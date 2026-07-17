@@ -1,5 +1,4 @@
-[fail] typed handoff is bound to the actual current source graph: SAFE-211 behavior-preserving current source graph handoff mismatch (exit=1, stderr=[FAIL] current graph hash and metrics are exact: debt:line-count-drift:src/ingress/product_ui_page_scripts.cpp
-)
+[pass] typed handoff is bound to the actual current source graph
 [pass] handoff plan covers each structure target and keeps behavior unchanged
 [pass] v390 inventory records handoff-ready status without claiming refactor completion
 [pass] roadmap and stream verification expose Step 19 as completed handoff planning
@@ -18,5 +17,5 @@
 - longrun30m120m: not-run-by-this-command
 - publishedMetadata: not-run-by-this-command
 - releaseActions: not-run-by-this-command
-- pass: 6
-- fail: 1
+- pass: 7
+- fail: 0
