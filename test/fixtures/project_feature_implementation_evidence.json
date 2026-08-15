@@ -423854,11 +423854,11 @@
         "decision": "approved",
         "reviewer": "review4-independent-audit",
         "reviewedOn": "2026-08-14",
-        "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818|approvalBasis=equivalent-flow-carry-forward",
+        "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1|approvalBasis=equivalent-flow-carry-forward",
         "approvalSource": "review4-independent-source-audit",
-        "sourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
-        "approvalDigest": "018d6ac85c937cad82f8b748a25b8fc33e9d8ccd0bb35e4aefcaaa34336114cb",
-        "semanticDigest": "787106d0cb193af395324cfaedb573695f48cb5912772dcfbe6ffbdd502c1289"
+        "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
+        "approvalDigest": "d12f8cc8714147765523573267194023b2c29c2b48d1ad34d67948dc7914aded",
+        "semanticDigest": "e88c8b19b7362876561c9edf6209a0d5fea457b9af1d986d616041fd6882a201"
       },
       "sourceEvidence": {
         "file": "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -423941,7 +423941,7 @@
           "assertionKind": "canonical-functional-source-readback",
           "assertionAnchor": "assert(historicalBoundaryObserved,",
           "command": "verify-release-metadata",
-          "assertedSemanticDigest": "787106d0cb193af395324cfaedb573695f48cb5912772dcfbe6ffbdd502c1289"
+          "assertedSemanticDigest": "e88c8b19b7362876561c9edf6209a0d5fea457b9af1d986d616041fd6882a201"
         },
         "callChain": {
           "schema": "media-server.feature-reviewed-call-chain.v1",
@@ -424075,7 +424075,7 @@
               "digest": "d6fdfb39654d38e03ad929e85f24dccd014027e385084d813deb7d008db606e3"
             }
           ],
-          "digest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818"
+          "digest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1"
         },
         "review4Proof": {
           "schema": "media-server.feature-reviewed-source-flow.v1",
@@ -424292,7 +424292,7 @@
                 "enclosingBodyScope": "exact-dispatch-arm"
               }
             },
-            "verifierFileSha256": "51d341ae9cdc7420eec13903edeb7051b47959698aa0832d10688927e25ccb22",
+            "verifierFileSha256": "5928c8f65c45907cdfa370cd42d1b186349f93d3b07f58d7eb399e71e85020d4",
             "dispatch": {
               "command": "verify-release-metadata",
               "file": "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -424303,14 +424303,14 @@
               "connectedExecSha256": null
             }
           },
-          "sourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
+          "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
           "candidateDigest": "66c1e58eef7ea4f1f134a147bdf7a25c343cdad4217f52af3dffab165215b912",
           "generationBoundarySha256": "e974f83760b5e9782801f8b90de5db28cf3f58a427f61ad5655d881b33b6a2fb",
           "approval": {
             "id": "OPS-041",
             "decision": "approved-source-flow",
             "featureContractSha256": "3c50b3e11199a71136cd03f9f9ef7e90ecf0c8381f7de6759c1f094fbd00b24c",
-            "sourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
+            "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
             "verifierCommand": "verify-release-metadata",
             "evidenceToken": "historicalBoundaryObserved",
             "actionSymbol": "action:OPS-041",
@@ -424320,13 +424320,13 @@
             "reviewedOn": "2026-08-14",
             "approvalBasis": "equivalent-flow-carry-forward",
             "priorSourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
-            "newSourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
+            "newSourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
             "strictEquivalenceDigest": "943cc7f7039722883a7b821f285aeb7b1c6a9bd69b3d5b3a3d7a1d21c31051df",
             "priorApprovalDigest": "6172519b1975025749122c1ec400cd8da1c7db7f0d39753116fa663b7d5b422c",
-            "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818|approvalBasis=equivalent-flow-carry-forward",
-            "reasonSha256": "6992ce48782ca17d88c88e6302b08f6e98910b781e38a38fc778221389904d9e"
+            "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1|approvalBasis=equivalent-flow-carry-forward",
+            "reasonSha256": "3863264c6efbede4137e1100ff58937cea0a3ac1b07800958ab0e90ad3f15ba7"
           },
-          "approvalDigest": "018d6ac85c937cad82f8b748a25b8fc33e9d8ccd0bb35e4aefcaaa34336114cb"
+          "approvalDigest": "d12f8cc8714147765523573267194023b2c29c2b48d1ad34d67948dc7914aded"
         }
       }
     },
@@ -494980,11 +494980,11 @@
     "approvedCount": 986,
     "orderedIdsSha256": "bcb11d087593e6660e9104b4d639ac6e0ce5ddec5085aa1ed88449c95158205a",
     "inventoryDigest": "6e816f354ef3763339a8d3718181dd2e85420a2305ded890d6c9c9abea167e3b",
-    "approvalsDigest": "f070e732948ca68904da3bbb480f868ead27839a04729b4d73105a754ad2e08e",
+    "approvalsDigest": "3b5ae9deea261293ddd0c7f858570536ed858de744a1bac69c39cfa821fe7157",
     "reviewerActor": "review4-migration-aware-ledger",
     "reviewerSource": "review4-independent-audit",
     "decisionArtifactSha256": "3500b7e14479df4bb20687cc5e801f572a9432a8d36cbdf24035ffed0a06dbea",
-    "approvalsSha256": "f070e732948ca68904da3bbb480f868ead27839a04729b4d73105a754ad2e08e",
+    "approvalsSha256": "3b5ae9deea261293ddd0c7f858570536ed858de744a1bac69c39cfa821fe7157",
     "auditSchema": "media-server.v390-review4-feature-semantic-source-audit.v1",
     "sourceRelease": "v3.9.0",
     "generationBoundarySha256": "e974f83760b5e9782801f8b90de5db28cf3f58a427f61ad5655d881b33b6a2fb"
