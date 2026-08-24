@@ -2,7 +2,7 @@
   "schema": "media-server.feature-implementation-evidence.v2",
   "semanticClosureSchema": "media-server.feature-semantic-implementation-closure.v2",
   "expectedFeatureRows": 986,
-  "inventorySha256": "f858aceddbc61297518436dc884054e702df73ae40caac5cabf00bd8c687550e",
+  "inventorySha256": "75e1fcd8f6429186dd9d42bc6b348cd93a5f631b68d35b2ee4472b402f9d92ac",
   "generatedFrom": "docs/project-feature-test-inventory.md",
   "generationPolicy": "review4-independent-proof-only; generated discovery cannot approve; source drift becomes review-required",
   "semanticClosurePolicy": "986 external reviewed source-flow proofs joined to an independent approval ledger and revalidated against current source",
@@ -423854,11 +423854,11 @@
         "decision": "approved",
         "reviewer": "review4-independent-audit",
         "reviewedOn": "2026-08-14",
-        "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1|approvalBasis=equivalent-flow-carry-forward",
+        "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372|approvalBasis=equivalent-flow-carry-forward",
         "approvalSource": "review4-independent-source-audit",
-        "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
-        "approvalDigest": "d12f8cc8714147765523573267194023b2c29c2b48d1ad34d67948dc7914aded",
-        "semanticDigest": "e88c8b19b7362876561c9edf6209a0d5fea457b9af1d986d616041fd6882a201"
+        "sourceFlowDigest": "d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372",
+        "approvalDigest": "8aed340c9fd951f4797532b3e60f191c3c05e0dc20d6ad6cd6bc65131922404c",
+        "semanticDigest": "d6ba9fcc54254206da3adc068bfa5bd04abffc09662e8c74b98d5d1fdfbe9b44"
       },
       "sourceEvidence": {
         "file": "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -423941,7 +423941,7 @@
           "assertionKind": "canonical-functional-source-readback",
           "assertionAnchor": "assert(historicalBoundaryObserved,",
           "command": "verify-release-metadata",
-          "assertedSemanticDigest": "e88c8b19b7362876561c9edf6209a0d5fea457b9af1d986d616041fd6882a201"
+          "assertedSemanticDigest": "d6ba9fcc54254206da3adc068bfa5bd04abffc09662e8c74b98d5d1fdfbe9b44"
         },
         "callChain": {
           "schema": "media-server.feature-reviewed-call-chain.v1",
@@ -424075,7 +424075,7 @@
               "digest": "d6fdfb39654d38e03ad929e85f24dccd014027e385084d813deb7d008db606e3"
             }
           ],
-          "digest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1"
+          "digest": "d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372"
         },
         "review4Proof": {
           "schema": "media-server.feature-reviewed-source-flow.v1",
@@ -424292,7 +424292,7 @@
                 "enclosingBodyScope": "exact-dispatch-arm"
               }
             },
-            "verifierFileSha256": "5928c8f65c45907cdfa370cd42d1b186349f93d3b07f58d7eb399e71e85020d4",
+            "verifierFileSha256": "89fa9fa4930153eaeaceed575cf2d90af851bbcbcf2e60e43e9361d83c13728d",
             "dispatch": {
               "command": "verify-release-metadata",
               "file": "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -424303,14 +424303,14 @@
               "connectedExecSha256": null
             }
           },
-          "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
+          "sourceFlowDigest": "d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372",
           "candidateDigest": "66c1e58eef7ea4f1f134a147bdf7a25c343cdad4217f52af3dffab165215b912",
           "generationBoundarySha256": "e974f83760b5e9782801f8b90de5db28cf3f58a427f61ad5655d881b33b6a2fb",
           "approval": {
             "id": "OPS-041",
             "decision": "approved-source-flow",
             "featureContractSha256": "3c50b3e11199a71136cd03f9f9ef7e90ecf0c8381f7de6759c1f094fbd00b24c",
-            "sourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
+            "sourceFlowDigest": "d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372",
             "verifierCommand": "verify-release-metadata",
             "evidenceToken": "historicalBoundaryObserved",
             "actionSymbol": "action:OPS-041",
@@ -424320,13 +424320,13 @@
             "reviewedOn": "2026-08-14",
             "approvalBasis": "equivalent-flow-carry-forward",
             "priorSourceFlowDigest": "999457a8f812670de4a933f934bbf853ba2cc6f2cb698ccacfab3225cc242818",
-            "newSourceFlowDigest": "49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1",
+            "newSourceFlowDigest": "d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372",
             "strictEquivalenceDigest": "943cc7f7039722883a7b821f285aeb7b1c6a9bd69b3d5b3a3d7a1d21c31051df",
             "priorApprovalDigest": "6172519b1975025749122c1ec400cd8da1c7db7f0d39753116fa663b7d5b422c",
-            "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=49bd04c43102ab8fc004600c390851a4647799482aa9b70166a6ffa48fcbc0f1|approvalBasis=equivalent-flow-carry-forward",
-            "reasonSha256": "3863264c6efbede4137e1100ff58937cea0a3ac1b07800958ab0e90ad3f15ba7"
+            "reason": "id=OPS-041|feature=V290-S00 source-of-truth와 latest published 분리 게이트|pass=`verify-release-metadata`, `verify-docs-links`, `verify-docs-ui-assets`가 source `2.9.0`, latest published `v2.8.0`, current roadmap `v2.9.0 Final 2.x Closure & Compatibility Baseline`을 확인하되 published metadata, PR/main/tag/push, UI/longrun 실행 PASS로 대체하지 않음|verifier=verify-release-metadata|evidence=historicalBoundaryObserved|action=action:OPS-041|state=state:historicalBoundaryObserved|sourceFlowDigest=d22c1f29ce3fa6a2b2e07f51245618dc6697f5a5fdc2f0e59128bf79da8df372|approvalBasis=equivalent-flow-carry-forward",
+            "reasonSha256": "6c479b08d818da4ca7b2a79ab62f0f9afaf1bc9bba523656817955ed03c4c99d"
           },
-          "approvalDigest": "d12f8cc8714147765523573267194023b2c29c2b48d1ad34d67948dc7914aded"
+          "approvalDigest": "8aed340c9fd951f4797532b3e60f191c3c05e0dc20d6ad6cd6bc65131922404c"
         }
       }
     },
@@ -492069,11 +492069,11 @@
         "decision": "approved",
         "reviewer": "review4-independent-audit",
         "reviewedOn": "2026-08-14",
-        "reason": "id=OPS-179|feature=V390 actual acceptance bundle 실행 게이트|pass=Current canonical command는 output root만 받아 throwaway server/ports/account/role-state/browser dependency를 자체 준비하고 build, current feature commands, 실제 30분, exact 424 v4 producer, owned server/artifact cleanup, Policy qualification, 조건부 120분, final integrity/report를 실행합니다. Contract fixture는 actual duration/UI evidence가 아니며 published metadata/release action을 실행하지 않습니다|verifier=verify-v390-test-acceptance-bundle-contract|evidence=server-longrun-120|action=runRealStage|state=runRealStage|sourceFlowDigest=59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7|approvalBasis=equivalent-flow-carry-forward",
+        "reason": "id=OPS-179|feature=V390 actual acceptance bundle 실행 게이트|pass=Current canonical command는 output root만 받아 throwaway server/ports/account/role-state/browser dependency를 자체 준비하고 build, current feature commands, 실제 30분, exact 424 v4 producer, owned server/artifact cleanup, Policy qualification, 조건부 120분, final integrity/report를 실행합니다. Contract fixture는 actual duration/UI evidence가 아니며 published metadata/release action을 실행하지 않습니다|verifier=verify-v390-test-acceptance-bundle-contract|evidence=server-longrun-120|action=runRealStage|state=runRealStage|sourceFlowDigest=6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302|approvalBasis=equivalent-flow-carry-forward",
         "approvalSource": "review4-independent-source-audit",
-        "sourceFlowDigest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7",
-        "approvalDigest": "023fb3a3d5142ace1023e2d1d70b1ef32ab7ecc3c7a376e5d094eeb660bbdc5c",
-        "semanticDigest": "041b7c8a109fcaef47cffcdab664bb67e2aa4d4bf46a4ed4d68c5e00c1e21883"
+        "sourceFlowDigest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302",
+        "approvalDigest": "5183c35463189cb4bc14bcfbcc04420b3a8370de6c73fbe6f4fcc569d0ae3fd5",
+        "semanticDigest": "f71e6a81d443557ca0e81f59448294acee944cf4cea759d833c3bc3c9fa72201"
       },
       "sourceEvidence": {
         "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
@@ -492156,7 +492156,7 @@
           "assertionKind": "acceptance-stage-orchestration-contract-readback",
           "assertionAnchor": "assert(summary.stages.find(item => item.id === \"server-longrun-120\")?.status === \"not-run\", \"120 stage must be not-run without trigger\");",
           "command": "verify-v390-test-acceptance-bundle-contract",
-          "assertedSemanticDigest": "041b7c8a109fcaef47cffcdab664bb67e2aa4d4bf46a4ed4d68c5e00c1e21883"
+          "assertedSemanticDigest": "f71e6a81d443557ca0e81f59448294acee944cf4cea759d833c3bc3c9fa72201"
         },
         "callChain": {
           "schema": "media-server.feature-reviewed-call-chain.v1",
@@ -492290,7 +492290,7 @@
               "digest": "6eafb7226204ad2c12bc2df731f992cfb68ead76283d286a2e46a75431d009f6"
             }
           ],
-          "digest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7"
+          "digest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302"
         },
         "review4Proof": {
           "schema": "media-server.feature-reviewed-source-flow.v1",
@@ -492494,7 +492494,7 @@
                 "enclosingBodyScope": "exact-dispatch-arm"
               }
             },
-            "verifierFileSha256": "6b1ace830326ba2a2babb05d23fc7354f88d5f317eec1691f1ba97df3ecf85e2",
+            "verifierFileSha256": "e52dcbe0374f17ff2fb57d0ecc1ffba49b8c49276292cbd8afebdae3f12a3828",
             "dispatch": {
               "command": "verify-v390-test-acceptance-bundle-contract",
               "file": "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
@@ -492505,14 +492505,14 @@
               "connectedExecSha256": null
             }
           },
-          "sourceFlowDigest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7",
+          "sourceFlowDigest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302",
           "candidateDigest": "66c1e58eef7ea4f1f134a147bdf7a25c343cdad4217f52af3dffab165215b912",
           "generationBoundarySha256": "e974f83760b5e9782801f8b90de5db28cf3f58a427f61ad5655d881b33b6a2fb",
           "approval": {
             "id": "OPS-179",
             "decision": "approved-source-flow",
             "featureContractSha256": "c5032d9cb4e380632878f8e4f744b184e327a44b158d19610cc004e0c7d5ed13",
-            "sourceFlowDigest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7",
+            "sourceFlowDigest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302",
             "verifierCommand": "verify-v390-test-acceptance-bundle-contract",
             "evidenceToken": "server-longrun-120",
             "actionSymbol": "runRealStage",
@@ -492521,14 +492521,14 @@
             "reviewerActor": "review4-migration-aware-ledger",
             "reviewedOn": "2026-08-14",
             "approvalBasis": "equivalent-flow-carry-forward",
-            "priorSourceFlowDigest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7",
-            "newSourceFlowDigest": "59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7",
+            "priorSourceFlowDigest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302",
+            "newSourceFlowDigest": "6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302",
             "strictEquivalenceDigest": "4d13f078a88a516d8881a31dcf276adad4070a29128af355aefd5c958f23512d",
             "priorApprovalDigest": "0be2ea9daef65d00578527c0eccde2443e858509503c5b74b51ba112b4423de8",
-            "reason": "id=OPS-179|feature=V390 actual acceptance bundle 실행 게이트|pass=Current canonical command는 output root만 받아 throwaway server/ports/account/role-state/browser dependency를 자체 준비하고 build, current feature commands, 실제 30분, exact 424 v4 producer, owned server/artifact cleanup, Policy qualification, 조건부 120분, final integrity/report를 실행합니다. Contract fixture는 actual duration/UI evidence가 아니며 published metadata/release action을 실행하지 않습니다|verifier=verify-v390-test-acceptance-bundle-contract|evidence=server-longrun-120|action=runRealStage|state=runRealStage|sourceFlowDigest=59b2487f579337265b0998469448dbf237f5c5e6b3933ca99349eab1f56d34f7|approvalBasis=equivalent-flow-carry-forward",
-            "reasonSha256": "0b09e08ae0cd669c0a09d261c167725a8675880fe9cd23747a5c68d8ba7539cd"
+            "reason": "id=OPS-179|feature=V390 actual acceptance bundle 실행 게이트|pass=Current canonical command는 output root만 받아 throwaway server/ports/account/role-state/browser dependency를 자체 준비하고 build, current feature commands, 실제 30분, exact 424 v4 producer, owned server/artifact cleanup, Policy qualification, 조건부 120분, final integrity/report를 실행합니다. Contract fixture는 actual duration/UI evidence가 아니며 published metadata/release action을 실행하지 않습니다|verifier=verify-v390-test-acceptance-bundle-contract|evidence=server-longrun-120|action=runRealStage|state=runRealStage|sourceFlowDigest=6f8c2a4af4a66bad6c6724ce601a8549cd08e089efc78ef0eb24ff6409e5f302|approvalBasis=equivalent-flow-carry-forward",
+            "reasonSha256": "fdff3c87e1fb34885e680cdb981bda49e537df3286a4ccdbf5892ba080bb7f1d"
           },
-          "approvalDigest": "023fb3a3d5142ace1023e2d1d70b1ef32ab7ecc3c7a376e5d094eeb660bbdc5c"
+          "approvalDigest": "5183c35463189cb4bc14bcfbcc04420b3a8370de6c73fbe6f4fcc569d0ae3fd5"
         }
       }
     },
