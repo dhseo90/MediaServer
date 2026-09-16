@@ -4,7 +4,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/env_common.sh"
-media_server_apply_homebrew_gst_env
 BUILD_DIR="$ROOT_DIR/build-gst-onnx"
 # 공유 ABI가 다른 object/archive를 섞지 않는다. 제품 변경 뒤 ./server.sh build가 선수조건이다.
 node -e 'const f=require("fs"),p=require("path"),root=process.argv[1],archive=process.argv[2],stamp=f.statSync(archive).mtimeMs;function check(dir){for(const name of f.readdirSync(dir)){const full=p.join(dir,name),s=f.statSync(full);if(s.isDirectory())check(full);else if(/\.(h|hpp|cpp)$/.test(name)&&s.mtimeMs>stamp)throw Error("제품 archive가 오래됨: ./server.sh build 선수조건; "+full)}}check(p.join(root,"include"));check(p.join(root,"src"))' "$ROOT_DIR" "$BUILD_DIR/libmedia_server_runtime.a"
@@ -16,6 +15,8 @@ cleanup() {
  echo "[elapsed] seconds=$SECONDS source=bash-SECONDS"
 }
 trap cleanup EXIT
+export GST_REGISTRY="$RUN_DIR/registry.bin"
+media_server_apply_homebrew_gst_env
 read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
 LINK_LIBS=();found=0
 for token in "${ORIGINAL_LINK[@]}";do
