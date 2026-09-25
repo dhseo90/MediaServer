@@ -2,7 +2,7 @@
   "schema": "media-server.feature-implementation-evidence.v2",
   "semanticClosureSchema": "media-server.feature-semantic-implementation-closure.v2",
   "expectedFeatureRows": 986,
-  "inventorySha256": "b02ac29b0f5c9b63b0610b66572c4aa34f354e1d7d304b67b8f15b004dbd3893",
+  "inventorySha256": "cbc94b00b0ca4eb935f066a79653bca6bce53fbf5aed1599f953945f751433e9",
   "generatedFrom": "docs/project-feature-test-inventory.md",
   "generationPolicy": "review4-independent-proof-only; generated discovery cannot approve; source drift becomes review-required",
   "semanticClosurePolicy": "986 external reviewed source-flow proofs joined to an independent approval ledger and revalidated against current source",
