@@ -5,8 +5,8 @@
 source `8fa98a99`, `./test_ui.sh`, exit0, 실제1533.026초. 아래는 과거 실행의 보존이며 이번 UI 재실행이 아니다.
 baseline424 PASS, 조작 1089행, 시각80 PASS, Policy eligible. 녹화8개와 별도 브라우저미디어·120분은 포함하지 않는다.
 
-원본 전체는 [압축 증거](lp31-ui-final-full.tar.xz), 전수 metadata/hash는 [구조화 결과](lp31-ui-final-result.json)다.
-직전 source1ab의 실제424/visual80 관측 후 Policy FAIL은 [실패 결과](lp30-ui-first-result.json)와 [최소 원출력](lp30-ui-first-minimum.json.gz)에 별도 보존한다.
+원본 전체는 압축 증거 (비공개 보존 원본 `lp31-ui-final-full.tar.xz`), 전수 metadata/hash는 [구조화 결과](lp31-ui-final-result.json)다.
+직전 source1ab의 실제424/visual80 관측 후 Policy FAIL은 [실패 결과](lp30-ui-first-result.json)와 최소 원출력 (비공개 보존 원본 `lp30-ui-first-minimum.json.gz`)에 별도 보존한다.
 
 ## 실행 단계
 
@@ -15,9 +15,9 @@ baseline424 PASS, 조작 1089행, 시각80 PASS, Policy eligible. 녹화8개와 
 | preflight | validate actual bundle inputs; exit=0; 0ms | PASS | 원본 summary의 해당 stage |
 | build | ./server.sh build; exit=0; 846ms | PASS | 원본 summary의 해당 stage |
 | ui-environment-bootstrap | bootstrap acceptance-owned throwaway server/auth roles/Playwright storage-state; exit=0; 1430ms | PASS | 원본 summary의 해당 stage |
-| ui-exact-424 | ./server.sh run-v390-ui-native-exact-cases --output-dir /Users/dhseo/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-exact-424 --http-base http://127.0.0.1:60422 --role-state-map /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/role-state-map.json --server-log /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/media-server.log --runtime-descriptor /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/runtime-descriptor.json --build-path build-gst-onnx/media_server; exit=0; 1490889ms | PASS | 원본 summary의 해당 stage |
+| ui-exact-424 | ./server.sh run-v390-ui-native-exact-cases --output-dir <home>/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-exact-424 --http-base http://127.0.0.1:60422 --role-state-map /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/role-state-map.json --server-log /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/media-server.log --runtime-descriptor /private/tmp/media-server-lp30-ui.wBzhhT/tmp/media_server_v390_ui-QvAo6u/runtime-descriptor.json --build-path build-gst-onnx/media_server; exit=0; 1490889ms | PASS | 원본 summary의 해당 stage |
 | ui-server-cleanup | stop exact UI throwaway server and verify ports; exit=0; 0ms | PASS | 원본 summary의 해당 stage |
-| ui-fulltest-qualification | ./server.sh verify-ui-fulltest-evidence-policy-v4 --summary /Users/dhseo/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-exact-424/policy-v4-summary.json --output-dir /Users/dhseo/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-fulltest-qualification --require-eligible; exit=0; 5724ms | PASS | 원본 summary의 해당 stage |
+| ui-fulltest-qualification | ./server.sh verify-ui-fulltest-evidence-policy-v4 --summary <home>/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-exact-424/policy-v4-summary.json --output-dir <home>/Workspace/mediaServer/.media_server.test/v4.1.0/ui-acceptance-current/runs/v390-test-acceptance-20260921233735-22074/ui-fulltest-qualification --require-eligible; exit=0; 5724ms | PASS | 원본 summary의 해당 stage |
 | cleanup | validate child cleanup and preserved evidence; exit=0; 0ms | PASS | 원본 summary의 해당 stage |
 | ui-final-integrity | validate canonical UI parent/424 children/Policy/current run/source/cleanup; exit=0; 0ms | PASS | 원본 summary의 해당 stage |
 | report | write acceptance summary/report; exit=0; 0ms | PASS | 원본 summary의 해당 stage |

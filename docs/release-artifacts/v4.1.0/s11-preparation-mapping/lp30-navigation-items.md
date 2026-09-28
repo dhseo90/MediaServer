@@ -2,7 +2,7 @@
 
 독자: 검증 유지보수자. lifecycle: 실행 이력. 정책은 AGENTS.md, 중앙 기록은 docs/release-test-records.md다.
 
-원출력·명령·exit·시각·최초 준비 실패·등록 전 실행은 [구조화 결과](lp30-navigation-result.json)와 [전체 보존물](lp30-navigation-evidence.json.gz)에 보존한다. 아래는 등록 후 현재 소스의 개별 단기 검사이며 실제 UI 전체 PASS가 아니다.
+원출력·명령·exit·시각·최초 준비 실패·등록 전 실행은 [구조화 결과](lp30-navigation-result.json)와 전체 보존물 (비공개 보존 원본 `lp30-navigation-evidence.json.gz`)에 보존한다. 아래는 등록 후 현재 소스의 개별 단기 검사이며 실제 UI 전체 PASS가 아니다.
 
 | 제목 | 테스트내용 | pass/fail | 비고 |
 | --- | --- | --- | --- |
@@ -175,4 +175,4 @@
 | 경로 | 종류 | 삭제 전 크기 | 조치 | 결과 | 근거 |
 | --- | --- | --- | --- | --- | --- |
 | /private/tmp/media-server-lp30.lgFabk | 실행 소유 자료·임시 cache | 3292411B | 필요한 증거 보존 후 삭제 | 부재 확인 | 소유 PID 종료·포트 재바인딩·277링크 대상 유지 |
-| /Users/dhseo/Workspace/mediaServer/.media_server.test/v3.9.0/ui-diagnostic-sweep/lp30-evt058-a | 실행 소유 자료·임시 cache | 14915500B | 필요한 증거 보존 후 삭제 | 부재 확인 | 소유 PID 종료·포트 재바인딩·0링크 대상 유지 |
+| <home>/Workspace/mediaServer/.media_server.test/v3.9.0/ui-diagnostic-sweep/lp30-evt058-a | 실행 소유 자료·임시 cache | 14915500B | 필요한 증거 보존 후 삭제 | 부재 확인 | 소유 PID 종료·포트 재바인딩·0링크 대상 유지 |

@@ -4,7 +4,7 @@
 
 Source `b9454076`, 2026-09-21T20:01:20.619Z~20:41:23.380Z, exit0·2402.756초·실제 반복20회.
 명령·환경·개별 단계는 [요약](lp29-30-pass-summary.json), 원출력308파일 및 자식 검사 전수1254행은
-[압축 증적](lp29-30-pass-outputs.json.gz)의 logs/itemResults에 각 제목·내용·PASS/FAIL·출처 행으로 보존했다.
+압축 증적 (비공개 보존 원본 `lp29-30-pass-outputs.json.gz`)의 logs/itemResults에 각 제목·내용·PASS/FAIL·출처 행으로 보존했다.
 1254행은 반복별 검사 행이며 독립 기능1254개가 아니다. 요약 작성 보조 도구의 출력 크기 초과로
 첫 표 생성은 미수행했고, 필요한 상위 필드만 읽어 작성했다. 제품/검증 실행에는 영향이 없다.
 
@@ -136,7 +136,7 @@ Source `b9454076`, 2026-09-21T20:01:20.619Z~20:41:23.380Z, exit0·2402.756초·�
 | --- | --- | --- | --- | --- | --- |
 | /private/tmp/media-server-lp29-soak.BceqcQ | 파일39/링크277 | 16066439B | 증거 이관 후 삭제 | 부재true·링크대상보존 | 요약 cleanup |
 | /private/tmp/media_server_predev-1790020880-12444 | 파일276/링크0 | 551663B | 증거 이관 후 삭제 | 부재true·링크대상보존 | 요약 cleanup |
-| /Users/dhseo/Workspace/mediaServer/.media_server.test/20260922-050122 | 파일24/링크0 | 37890B | 증거 이관 후 삭제 | 부재true·링크대상보존 | 요약 cleanup |
+| <home>/Workspace/mediaServer/.media_server.test/20260922-050122 | 파일24/링크0 | 37890B | 증거 이관 후 삭제 | 부재true·링크대상보존 | 요약 cleanup |
 
 PID12444/12460/12462/40447 부재, TCP52670/52671·UDP56978 재바인딩 확인. 서버 wait exit/signal은 기존 도구 미수집이다.
 토큰 start/end/consumed는 전용 집계 미제공으로 미집계이며 elapsed/source는 실측이다.
