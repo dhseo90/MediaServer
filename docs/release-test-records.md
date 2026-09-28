@@ -111,6 +111,10 @@ selector/expected 변경은0이다. 소유 migration 임시경로1개·45,306,79
 모두 통과했다(`b15-public-history-01`, 3.360초). 앞선 B14 기본500개를 축소·폐기한
 것이 아니라 이후 새 커밋의 차집합을 검사했다. 최종 기록 커밋의 추가 이력·clean/sync
 및 실제 외부 결과는 PR에 보존한다. 본문/원출력의 과거 실패는 그대로 유지한다.
+PR 작성 직전 공개 템플릿의 과거 live-only·녹화 전체 비범위 문구도 발견해
+현재 녹화 구현과 source-only 배포 의미로 바로잡았다. 제품/API·workflow 변경은
+없고 기존 수동 릴리즈·시각 증거·annotation 체크리스트는 유지했다. 동일 closeout과
+문서 링크 검사를 통과한 뒤 별도 보정 커밋에 포함한다. 이는 태그 생성 전 보정이다.
 
 | 제목 | 수행내용 | 사유 | 완료 evidence로 사용할 수 없는 경계 |
 | --- | --- | --- | --- |
@@ -387,7 +391,7 @@ writer만 수정한 첫 GREEN 시도에서는 재기동 active reader가 wrapper
 
 [31행 전수·시각 판정](release-artifacts/v4.1.0/s11-final-20260926/b11-final-ui.md),
 [95개 전체 증거](release-artifacts/v4.1.0/s11-final-20260926/b11-final-ui-evidence.tar.xz),
-[실행 원출력](release-artifacts/v4.1.0/s11-final-20260926/b11-final-ui.log.gz)을 보존한다.
+실행 원출력 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-final-20260926/b11-final-ui.log.gz`)을 보존한다.
 runner의 `uiFulltestPass=false`는 자동 자기승격 금지 표식이며 메인 hybrid 판정과 분리한다.
 공통424와 결합한 현재 UI 대상432개가 적격이다. 이 결과는 녹화120분을 대체하지 않는다.
 token start/end/consumed는 전용 집계가 없어 미집계다.
@@ -412,7 +416,7 @@ token start/end/consumed는 전용 집계가 없어 미집계다.
 계산하지 않았다. [109개 개별 결과](release-artifacts/v4.1.0/s11-final-20260926/predev-30-items.md),
 [구조화 요약](release-artifacts/v4.1.0/s11-final-20260926/predev-30-summary.json),
 [보고서](release-artifacts/v4.1.0/s11-final-20260926/predev-30-report.md),
-[민감 로그 제외 단계 압축본](release-artifacts/v4.1.0/s11-final-20260926/predev-30-steps.tar.gz),
+민감 로그 제외 단계 압축본 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-final-20260926/predev-30-steps.tar.gz`),
 [안전한 실행 원출력](release-artifacts/v4.1.0/s11-final-20260926/predev-30.log.gz)을 보존한다.
 token start/end/consumed는 전용 집계가 없어 미집계다.
 
@@ -639,7 +643,7 @@ TCP 8081/8555 해제를 확인했다. [109개 개별 결과·최초 실패·정�
 424/424 PASS·FAIL/미실행/미지원0으로 종료했다. 독립 Policy v4 판정에서
 424개 적격, `uiFulltestPass=true`, 시각·redaction·console·수동 개입 경계 및
 서버/포트/임시 자료 cleanup PASS를 확인했다. [424개 개별 판정표](release-artifacts/v4.1.0/s11-final-20260926/ui-baseline-items.md),
-[원출력·시각 상세 증거](release-artifacts/v4.1.0/s11-final-20260926/ui-baseline-full.tar.xz),
+원출력·시각 상세 증거 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-final-20260926/ui-baseline-full.tar.xz`),
 [실행 요약](release-artifacts/v4.1.0/s11-final-20260926/results.md)을 보존한다.
 이 PASS는 녹화 추가 I27~I34의 8 ID·31 action이나 전체 432개 PASS가 아니다.
 녹화 UI 추가 실행은 I27 시간 필터·페이지, I28 이벤트 우선, I29 원본 및
@@ -2228,14 +2232,14 @@ focused 명령을 `bash -o pipefail`로 한 번 수집했고, [원출력](releas
 | LP18-L15 checkpoint batch inode replacement poisons | 같은 재검증 원출력: 원장 inode 교체의 빈 출력·poison 확인 | pass |
 | LP18-L15 checkpoint batch generation mismatch rejects without poison | 같은 재검증 원출력: 세대 불일치 거부·기존 소유 상태 보존 확인 | pass |
 | LP26-O16 cold/crypto-off 집중 검사 | 담당자의 격리 직접 build/run에서 cold 26/26, crypto-off 3/3, `media_server_runtime` 빌드 exit0. 행별 raw/hash/strict Parse 유지, 묶음 전체 결박 시작·끝, 동일 길이 변조·inode 교체·세대 불일치 반례 확인. 첫 harness 중단을 이 결과로 소급 PASS 처리하지 않음 | pass |
-| LP26-O16 2,049개 공개 정상 수명 비교 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-public-full-after-binding.log.gz): 명령 exit0, 공개 삭제 96회로 자동 full 1회, checkpoint 최대 7,718,849µs 중 원장 읽기 최대 2,733,829µs·원본 의미 재적용 최대 4,764,192µs. 이전 동일 probe 읽기 4,209,922µs보다 낮으나 2,049개 전체 잠금 4초 이내는 아님. 재개방 시 삭제 ID 2,145개·관측 ID 1,526개, 손상/투영/정리 오류0, 소유 root 부재. 실제 HTTP 결과로 사용하지 않음 | pass |
+| LP26-O16 2,049개 공개 정상 수명 비교 | 원출력 (비공개 보존 원본 `release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-public-full-after-binding.log.gz`): 명령 exit0, 공개 삭제 96회로 자동 full 1회, checkpoint 최대 7,718,849µs 중 원장 읽기 최대 2,733,829µs·원본 의미 재적용 최대 4,764,192µs. 이전 동일 probe 읽기 4,209,922µs보다 낮으나 2,049개 전체 잠금 4초 이내는 아님. 재개방 시 삭제 ID 2,145개·관측 ID 1,526개, 손상/투영/정리 오류0, 소유 root 부재. 실제 HTTP 결과로 사용하지 않음 | pass |
 | LP26-O16 catalog/SQLite·JSONL 회귀 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-catalog-regression.log.gz): `./server.sh verify-v410-recording-catalog` exit0, 본문 234/234·crypto-off 3/3, SQLite fallback·손상·삭제·hold·재개방 검사 포함, 임시 root 27,548,382바이트 삭제 확인 | pass |
-| LP26-O16 빌드 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-build.log.gz): `./server.sh build` exit0. 실제 앱 통합 PASS로 승격하지 않음 | pass |
+| LP26-O16 빌드 | 원출력 (비공개 보존 원본 `release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-build.log.gz`): `./server.sh build` exit0. 실제 앱 통합 PASS로 승격하지 않음 | pass |
 | LP26-O16 통합 최초 준비 | [실패 원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-current-integration.log.gz): sandbox localhost bind EPERM으로 제품 요청 전 exit1, 소유 root 정리. 제품 회귀 판정 아님 | fail |
 | LP26-O16 권한 확장 현행 5단계 통합 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o16-current-integration-authorized.log.gz): 앞 네 단계 HTTP API35/35·인증40/40·lifecycle10/10·default46/46 통과. 실제 앱 두 번째 기동의 새 참조가 30초 전체 페이지 대기에서 완전 출력에 도달하지 않아 exit1·`currentIntegrationExecutionPass=false`; 프로세스 정상 종료·포트/root 정리. 기존 O14 PASS를 이번 변경의 통합 PASS로 승계하지 않음 | fail |
 | LP26-O18 사후 실패 코드 보존 자체검사 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o18-failure-capture-unit.log.gz): 허용/미등록 코드·기존 증거 충돌·정리 차단 포함 64/64, exit0. 실제 제품 통합 PASS 아님 | pass |
 | LP26-O18 실패 구간 한정 실제 앱 재현 | [원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o18-targeted-actual-app.log.gz)·[사후 상태](release-artifacts/v4.1.0/s11-preparation-mapping/state-5fd4da16-e458-485c-8b49-b37d90379649.json)·[고정 코드](release-artifacts/v4.1.0/s11-preparation-mapping/state-5fd4da16-e458-485c-8b49-b37d90379649.json.detail.json): 두 번째 기동의 선택 작업은 대기 30.319초 내 출력 0개, 작업 전이에서 다른 3개 뒤 네 번째로 remux를 시작함. 서버 종료 뒤 사후 상태 `failed`, 코드 `job-remux: work-cancelled` 보존. 종료 전에 작업 자체가 실패했다는 증거는 아님. 첫 기동 출력2개·HTTP·해시, 두 기동 정상 종료·포트/UDP/root 정리 확인. 명령 exit1; 원출력은 stdout 위주로 보존되어 stderr 최초 메시지는 없으나 종료 summary·전이·사후 코드가 남음 | fail |
-| LP26-O19 30초 늦은 반환 엄격 판정 | [예상 RED](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o19-strict-deadline-red.log.gz): 기존 helper가 늦은 성공을 수용해 새 assertion만 실패(26 pass/1 fail). [GREEN](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o19-strict-deadline-green.log.gz): `observeTransitionWait`의 실제 앱 strict 선택에서 응답 뒤 초과를 timeout으로 판정하고 같은 지연 trace 유지, 27/27·exit0. 제품의 두 번째 기동 30초 미충족은 해결되지 않았고 현행 통합 재실행은 안 함 | pass |
+| LP26-O19 30초 늦은 반환 엄격 판정 | 예상 RED (비공개 보존 원본 `release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o19-strict-deadline-red.log.gz`): 기존 helper가 늦은 성공을 수용해 새 assertion만 실패(26 pass/1 fail). [GREEN](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o19-strict-deadline-green.log.gz): `observeTransitionWait`의 실제 앱 strict 선택에서 응답 뒤 초과를 timeout으로 판정하고 같은 지연 trace 유지, 27/27·exit0. 제품의 두 번째 기동 30초 미충족은 해결되지 않았고 현행 통합 재실행은 안 함 | pass |
 | LP26-O20-A 페이지 경계 고정 진단 | [등록 뒤 재실행 원출력](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o20-verifier-focused.tap) 60번: top/offset/leaf 실패 코드와 숫자를 각각 확인하고 O18 timeout과 구분. 기존 상한·중복 거부 유지. O16 실측 원인 확정은 다음 실제 앱 실행 전까지 미확인 | pass |
 | LP26-O20-B dispatch 선택 근거 | 같은 원출력 27번 S11-CI04: 기존 기본 최소 track ID와 실제 앱 첫 dispatch를 구분하고 후보 수·원래 순서를 확인. 선택 뒤 다른 reference로 변경하지 않음 | pass |
 | LP26-O20-C terminal·전체 페이지 동시 필요 | 같은 원출력 76번: 두 출력·독립 terminal·전체 페이지 중 하나라도 빠지면 거부. 첫 작성 시 `ordinal` callback 누락으로 focused 80/81 실패했으나 최초 원출력은 보존되지 않았고, 수정·사전등록 뒤 전체 81/81·exit0을 재실행. 실제 앱 통합 PASS는 미확인 | pass |
@@ -2837,7 +2841,7 @@ R01~R04의 명령·수치·초기 실패·정리를 구분해 기록했다. 실�
 I31 공백 오인 재생을 수정한 작업 트리는 아직 미커밋이다. 기존 baseline424/424·visual80·Policy v4
 적격 결과는 아래 녹화 action의 결과와 별개로 보존한다. 새 소스의 전체432 UI PASS가 아니다.
 [녹화 UI 31개 action 전수·실패 이력·정리](release-artifacts/v4.1.0/s11-recording-ui-20260923/README.md)와
-[브라우저 보존 증거](release-artifacts/v4.1.0/s11-recording-ui-20260923/browser-evidence.tar.xz)를 따른다.
+브라우저 보존 증거 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-recording-ui-20260923/browser-evidence.tar.xz`)를 따른다.
 
 | 제목 | 수행내용 | 결과(pass/fail) |
 | --- | --- | --- |
@@ -2869,10 +2873,10 @@ start/end/consumed 미집계, elapsed는 각 실행 기록을 따른다. 미커�
 | LP31-E03 소유 중복 정리 | 최신/직전 소유 root 및 작업 중복8파일의 크기·소유·hash 대조 후 삭제·부재 확인 | PASS |
 
 개별 case·조작·시각·단계 전수 행은 [LP31 개별 결과](release-artifacts/v4.1.0/s11-preparation-mapping/lp31-ui-final-items.md)에,
-전체 원출력·파일별 hash는 [압축본](release-artifacts/v4.1.0/s11-preparation-mapping/lp31-ui-final-full.tar.xz)과
+전체 원출력·파일별 hash는 압축본 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-preparation-mapping/lp31-ui-final-full.tar.xz`)과
 [구조화 결과](release-artifacts/v4.1.0/s11-preparation-mapping/lp31-ui-final-result.json)에 보존했다.
 압축본16,666,968B/SHA256 `7082dad712c3b8dc445b61dc7c5970d6e4d3e55a2675e1ec26885cae598cb3ef`.
-직전 실패 [최소 원출력](release-artifacts/v4.1.0/s11-preparation-mapping/lp30-ui-first-minimum.json.gz)과
+직전 실패 최소 원출력 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-preparation-mapping/lp30-ui-first-minimum.json.gz`)과
 [전수 관측·실패 이유](release-artifacts/v4.1.0/s11-preparation-mapping/lp30-ui-first-result.json)는
 현재 PASS로 소급 승격하지 않는다.
 
@@ -2917,7 +2921,7 @@ UI 미실행. [전수 결과·정리](release-artifacts/v4.1.0/s11-preparation-m
 후속 명시 승인으로 주석160파일을 보완했다. 비주석 동등성160·구문71·주석 정책0/0·등록·UI목록계약60을 통과했다.
 기존985결속 승계/MEDIA-003 재검토·재결속이며 실제 UI PASS가 아니다.
 [주석 전수 결과](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-comments-summary.json)와
-[원출력·검토·실패 이력](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-comments-outputs.json.gz)을 보존한다.
+원출력·검토·실패 이력 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-preparation-mapping/lp29-comments-outputs.json.gz`)을 보존한다.
 주석 단계 `b9454076` 커밋 후 실제30분을 재개하여 exit0,전체2402.756초/20반복/108PASS·0FAIL·skip2를 확인했다.
 [실제30분 결과·정리](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-30-pass-items.md)를 보존했다.
 시간/원장 검사와 PID·port·소유3root 정리가 완료됐고 `9c5b4316`으로 커밋했다.
@@ -2925,7 +2929,7 @@ UI 미실행. [전수 결과·정리](release-artifacts/v4.1.0/s11-preparation-m
 조작 trace3개 PASS와 요청2개의 RESPONSE_MISSING이 함께 기록됐으나 최초 예외 상세가 없어 원인은 미확정이다.
 [UI 개별 전수·미실행·정리](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-ui-items.md),
 [UI 구조화 결과](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-ui-result.json)를 보존했다.
-사용자 승인으로 [전체 UI 증거19,045,901B](release-artifacts/v4.1.0/s11-preparation-mapping/lp29-ui-full-evidence.tar.gz)를
+사용자 승인으로 전체 UI 증거19,045,901B (비공개 보존 원본 `release-artifacts/v4.1.0/s11-preparation-mapping/lp29-ui-full-evidence.tar.gz`)를
 저장했다.1852파일 복원 일치·비밀검사와 PID/port/temp 정리 PASS다. 정리 helper 오류2회·보완 이력도 보존한다.
 423개 개별 PASS는 Policy 적격/UI 전체 PASS가 아니다. visual80·녹화실UI·별도browser 검증은 뒤 단계여서 보류했다.
 주석/30분 커밋2개 유지, UI 실패 기록은 미커밋. 푸시 가능: 아니오 / 수행하지 않음.
@@ -45777,7 +45781,7 @@ artifact/hash, 모든 command exit/count, repair/rerun 이력은 Task 8 report�
 
 합성 원장의 엄격 복구는 12.098초로 15초 안이었고 초기/회전 관측도 각각 11.249/10.820초로 15초 안이다. 그러나 수동 전체 체크포인트가 catalog 잠금을 점유하는 동안 타임라인 읽기는 7.166초 기다렸다. 이 합성 직접 catalog 읽기를 실제 HTTP 상태 지연으로 바꾸어 주장하지 않는다. 실제 앱 상태 HTTP는 모두 4초 안이지만, 이 원출력에 요청과 전체 체크포인트의 정확한 겹침을 증명하는 행은 없다. 그 경계는 앞선 동시성 집중 검사와 분리해 보존한다.
 
-자원 추세는 검증기가 `resourceTrendPass=false`, `reviewRequired=true`로 출력했다. 실제 제품 프로세스 RSS는 첫 92,356,608→마지막 677,609,472바이트, 준비 5분 이후 +164,560,896바이트/약 12.58MiB/분이었다. 최종 제품 소유 녹화는 155,773,670바이트, 전체 소유 root는 289,668,873바이트였다. 녹화가 계속 생산되는 동안의 RSS 증가는 관측 사실이고 누수/정상 증가 판정은 미확정이다. 녹화 전용 120분의 메모리·디스크 추세 판정은 별도로 필요하다. 이번 단기 1,024개를 120분 PASS로 승격하지 않는다. 실제 원출력은 [합성 원장](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o24-cumulative-2049.log.gz), [실제 앱](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o24-status-original.log.gz)이다. token start/end/consumed는 전용 집계가 없어 미집계, elapsed는 합성 133초·실제 앱 1,065.707초의 원출력 기준이다.
+자원 추세는 검증기가 `resourceTrendPass=false`, `reviewRequired=true`로 출력했다. 실제 제품 프로세스 RSS는 첫 92,356,608→마지막 677,609,472바이트, 준비 5분 이후 +164,560,896바이트/약 12.58MiB/분이었다. 최종 제품 소유 녹화는 155,773,670바이트, 전체 소유 root는 289,668,873바이트였다. 녹화가 계속 생산되는 동안의 RSS 증가는 관측 사실이고 누수/정상 증가 판정은 미확정이다. 녹화 전용 120분의 메모리·디스크 추세 판정은 별도로 필요하다. 이번 단기 1,024개를 120분 PASS로 승격하지 않는다. 실제 원출력은 합성 원장 (비공개 보존 원본 `release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o24-cumulative-2049.log.gz`), [실제 앱](release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o24-status-original.log.gz)이다. token start/end/consumed는 전용 집계가 없어 미집계, elapsed는 합성 133초·실제 앱 1,065.707초의 원출력 기준이다.
 
 | 제목 | 수행내용 | 사유 | 완료 evidence로 사용할 수 없는 경계 |
 | --- | --- | --- | --- |
@@ -46045,7 +46049,7 @@ fixture 잔여와4번 합성 자식을 정리하고 초기 cleanup 보고를 정
 
 명령은 `bash scripts/internal/verify_recording_generation_scale.sh bounded-deleted`, exit0,
 elapsed109초다. 원출력은
-[B11-O03 압축 로그](release-artifacts/v4.1.0/s11-final-20260926/b11-o03-scale-green.log.gz)에
+B11-O03 압축 로그 (비공개 보존 원본 `release-artifacts/v4.1.0/s11-final-20260926/b11-o03-scale-green.log.gz`)에
 보존했다. token start/end/consumed는 전용 집계 부재로 미집계다. 합성 단기 증거이며
 실제 HTTP·30분·UI·120분 완료 증거로 사용하지 않는다.
 
