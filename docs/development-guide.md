@@ -5,6 +5,8 @@
 UI 사용법은 [UI 가이드](ui-guide.md)를 봅니다. 변경별 검증 기준은
 [검증 정책과 명령](stream-verification.md), 기여 절차는 [CONTRIBUTING](../CONTRIBUTING.md)에 유지합니다.
 
+동결 제품과 배포물의 지문은 [아래 산출물 표](#v450-동결-산출물)에 있다. 아래 설치 절차는 개발 환경을 구성한다. 각 개발 호스트의 의존성 관측은 별도 출력 파일에 저장한다. [Linux SDK·Docker 빌드](../packaging/linux/README.md)
+
 ## 목차
 
 | 섹션 | 내용 |
@@ -25,11 +27,11 @@ UI 사용법은 [UI 가이드](ui-guide.md)를 봅니다. 변경별 검증 기�
 
 - OS: macOS 또는 Linux
 - 언어·빌드: C++17 컴파일러, CMake 3.16+, pkg-config
-- 미디어: GStreamer 1.28+와 RTSP/WebRTC 플러그인. API/pkg-config 이름은 `gstreamer-1.0`을 사용합니다.
+- 미디어: GStreamer 1.28+와 RTSP/WebRTC 플러그인. API/pkg-config 이름은 `gstreamer-1.0`을 사용합니다. 사설 Native Memory SDK 프로필은 같은 여섯 모듈을 1.28.1로 고정합니다.
   빌드 최소 버전과 정확한 파일 증거 생성 조건은 별개입니다. 파일 증거는 core/parser/mux가
   모두 정확한1.28.1이거나 Linux arm64에서 모두 정확한1.28.7이고,
   `h264parse/videoparsersbad`와 `mp4mux/isomp4`인 조합만 선택합니다.
-  실제 확인 범위는 macOS arm64/Homebrew1.28.1과 Debian forky/sid arm64/rc58의1.28.7입니다.
+  이전 파일 증거 호환성 시험은 macOS arm64/Homebrew 1.28.1, Debian forky/sid arm64/rc58의 1.28.7에서 수행했습니다. 동결 제품의 사설 SDK와 Linux 이미지의 실기 범위는 아래 산출물 표에 구분합니다.
   다른1.28.x·nano 개발 버전·혼합 조합은 허용하지 않습니다. 개별 파일의 시간·sample·hash
   검증도 필수이며 이 버전 선택만으로 모든 입력이 지원되지는 않습니다.
   새 프로그램은 기존 `gst-qtmux-1.28.1-default-v1`을 그대로 읽고, 새 조합은
@@ -409,3 +411,18 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 기존 명시 승인은 철회·대체·범위 변경이 없는 한 유지하며 상태 질문만으로 취소되지 않습니다.
 승인된 파일과 변경만 stage하고 사용자 변경을 섞거나 되돌리지 않습니다.
 상세 승인 경계와 공개 순서는 [AGENTS](../AGENTS.md)와 [릴리즈 정책](release-policy.md)을 따릅니다.
+
+## v4.5.0 동결 산출물
+
+| 대상 | SHA-256 |
+| --- | --- |
+| 제품 Source (432파일) | `bdb974423b6709c8900b251655b27c62251e217719b58a7d7c16863632339826` |
+| macOS 사설 SDK | `54d3036eca3f3806f698f647a80fd792fef39560f01d1e0cd58dcbd3ff820a5e` |
+| macOS 제품 Binary | `327da64da84095b975e64e56a2bf213fa22aa7de1e30ca910cb22943fd5b60f4` |
+| macOS 정적 Archive | `18afbb4e1bf985df8e8d87ff4f63ffe390ab1431d0ff44fc273049c1e44b3776` |
+| Linux native-sdk.tar | `d5f137f50fcfa05cbc9feb284cc82ff66b79b71f086aa61627c0fa2120556e87` |
+| linux/amd64 제품 ELF | `feafaf0083e65a61337e94642b33409ecca39df27cffeb4117e5862ed091f672` |
+| OCI index | `43c3a1219c0bb267f90e904757b1fdf9395f81de549410f84f5c46eaec5a8e01` |
+| 이미지 config ID | `d566429534dc9d62d12ec083b5fcfa2c67d8eef37f2e49c4f0c7ba46670d9575` |
+
+macOS ENV12는 사설 SDK의 빈 Registry 검색을 검증했다. Linux는 SDK 설치본, 제품 ELF 및 이미지의 실제 로더와 사설 Scanner 결속을 검증했다. 두 Scanner 병행은 macOS 전용이다. Native x86-64 실행은 미검증이다. [검증 결과](release-notes-v4.5.0.md#검증과-배포-경계)

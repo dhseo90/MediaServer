@@ -13,7 +13,7 @@ rules in a browser, watch live streams, and review recorded video.
 [v4.5.0 release candidate notes](docs/release-notes-v4.5.0.md)
 
 The current source and release target are the v4.5.0 release candidate. Distribution is source-only. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported scope and
-validation limits, and the Latest release link above for the published version. macOS qualification is complete. Native x86-64 acceptance of the frozen Linux image and distribution approval remain open.
+validation limits, and the Latest release link above for the published version. macOS qualification is complete. The approved public scope is source-only. Native x86-64 acceptance of the frozen Linux image and final publication remain open.
 
 ## Features
 

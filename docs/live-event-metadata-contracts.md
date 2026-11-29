@@ -4,10 +4,8 @@
 기존 Event POST payload, WebRTC DataChannel schema, SSE/WS runtime metadata
 schema를 변경하지 않고, 각 소비 경로의 역할과 검증 기준을 한곳에 모읍니다.
 
-상태:
+2026-05-12의 개발 기록에서는 선수 로드맵 5/6을 완료했고, 당시 RC에 Event POST/WebRTC/SSE/WS smoke matrix 확인을 남겼습니다. 현행 출시 조건은 [backlog](development-backlog.md)를 따릅니다.
 
-- `완료`: 2026-05-12 순차 close-out 기준으로 선수 로드맵 5/6을 닫았습니다.
-- RC 잔여 범위는 Event POST/WebRTC/SSE/WS smoke matrix가 유지되는지 확인하는 것입니다.
 - 별도 OpenAPI/JSON Schema artifact 생성은 RC blocker가 아니라 외부 integrator
   배포 확장 후보입니다.
 
@@ -195,7 +193,7 @@ schema/recovery를 재확인합니다. 비활성 상태 자체를 제품 회귀�
 역할:
 
 - WebRTC browser viewer가 video/audio stream과 별도로 VA metadata를 받습니다.
-- Lab viewer의 client-side canvas overlay가 이 metadata를 사용할 수 있습니다.
+- 해당 DataChannel을 구독하는 브라우저 클라이언트는 canvas에 overlay를 그릴 수 있습니다. Lab 진단 API와 제품 Client 화면의 역할·채널 권한을 유지합니다.
 - custom browser client schema와 최소 예제는
   [WebRTC VA Metadata Client](./webrtc-metadata-client.md)에 분리해 둡니다.
 

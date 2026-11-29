@@ -26,16 +26,13 @@
   "published": {
     "tag": "v4.4.0",
     "url": "https://github.com/dhseo90/MediaServer/releases/tag/v4.4.0",
-    "observedAt": "2026-10-06T23:17:01.233Z"
+    "observedAt": "2026-11-29T22:51:45.000Z"
   }
 }
 ```
 
 현재 소스·공개 목표는 v4.5.0 출시 후보이며 [릴리즈 노트](release-notes-v4.5.0.md)에 지원 범위와 검증 상태를 구분한다.
-위 시각에 GitHub Latest는 v4.4.0, draft/prerelease=false로 확인했고 원격 태그 객체는
-`172556b8aa79533d040438f08fabc08e98ee72ed`, 대상 commit은
-`5e103ea13d7f7c50ad532c5dd0fc989853856fad`였다. 이번 조회는 태그 생성·서명 재검증이나
-v4.5.0 공개가 아니다. required CI·PR/병합·서명 태그·공개 여부는 실제 최종 원격 상태로 확인한다.
+GitHub Latest는 v4.4.0이다. Release ID는 403301881이며 최초 발행 시각은 2026-10-05T01:47:56Z다. 2026-10-06 관측 이후 공개 이력 시정으로 태그가 교체됐다. 현재 v4.4.0 태그 객체는 `3aa05f04f57d2a9b040dfd27d645571abccc72b8`, 대상 커밋은 `ee2471939883a32c52d67c9caf9491d45aae6b35`이며 GitHub에서 새 서명이 Verified로 표시된다. 기존 Release의 발행 시각은 유지된다.
 
 ## 배포 범위
 
@@ -186,6 +183,8 @@ PR·병합·서명·공개·브랜치 정리를 수행한 결과가 아니다.
 
 ## CI와 배포 후보
 
+로컬 임시 사전검증 후 승인된 버전 브랜치에 일반 Commit·Push한다. 원격 SHA와 PR 검사 Tree를 확인하고 공식 검증을 해당 입력에 결속한다. 기존 실행은 제품·SDK·Runner·Fixture·Oracle 및 이미지 입력의 변경 영향에 따라 승계한다.
+
 Preflight/static-gates/guardrails와 로컬 gate 대응은
 `./server.sh verify-ci-local-gate-parity`의 `media-server.ci-local-gate-parity.v1`로 확인한다.
 required Actions와 `Licensing and Artifact Guardrails`의 실제 결과를 확인하며,
@@ -201,7 +200,7 @@ warning/failure annotation은 차단하며 미조회 상태를 PASS로 쓰지 �
 owner가 범위·만료일을 별도 정책으로 승인해야 하고, 도구를 임의 우회해 합격시키지 않는다.
 
 별도 배포 후보에는 `verify-release-bundle-dry-run`, `verify-runtime-model-bundle-rc-rehearsal`,
-`verify-bundle-policy --bundle-dir <release_bundle_dir>`, `dependency-snapshot`,
+`verify-bundle-policy --bundle-dir <release_bundle_dir>`, `dependency-snapshot --output <별도-관측-파일>`,
 `source-offer-checklist --bundle-policy-report <bundle_policy.json>`,
 `verify-public-repo-readiness`를 적용한다. 상세 입력과 라이선스 판단은
 [배포 정책](distribution-policy.md)·[runtime/model RC](runtime-model-bundle-rc-rehearsal.md)에 둔다.

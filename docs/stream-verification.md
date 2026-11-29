@@ -237,6 +237,8 @@ acceptance 명령에 그대로 연결한다. `./test_release.sh` 안내와 relea
 
 ## 검증 정책
 
+로컬 임시 검사는 변경 영향과 실행 적격성을 확인한다. 공식 실행은 버전 브랜치에 Push한 뒤 실제 SHA와 PR 검사 Tree를 기록하여 수행한다. 기존 결과는 원래 실행 Identity를 유지한 채 동일한 입력과 계약에만 적용한다. Inventory의 이전 후보별 FAIL·NOT_RUN은 해당 실행 기록이며 현재 출시 조건은 [backlog](development-backlog.md)를 따른다.
+
 실행 준비에 사용하는 [장시간 결과 템플릿](runtime-dashboard-longrun-evidence-template.md)과
 [VLM 격리 리허설 정의](vlm-test-rehearsal.md)는 현재 명령의 범위·예상값을 확인하는 자료다.
 템플릿이나 fixture 검사의 통과를 실제 장시간·제품 UI·외부 provider 성공으로 사용하지 않는다.

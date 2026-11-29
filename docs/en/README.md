@@ -5,7 +5,7 @@ Start with the [English product overview](../../README.en.md) or the
 the [full topic index](../README.md) provides the complete navigation path.
 Published versions are available on [GitHub Releases](https://github.com/dhseo90/MediaServer/releases/latest).
 
-The v4.5.0 candidate has passed macOS qualification. Its linux/amd64 image was verified under emulation. Native x86-64 acceptance and distribution approval remain open. [Candidate notes](../release-notes-v4.5.0.md)
+The v4.5.0 candidate has passed macOS qualification. Its linux/amd64 image was verified under emulation. The public scope is approved for source-only distribution. Native x86-64 acceptance and final publication remain open. [Candidate notes](../release-notes-v4.5.0.md)
 
 ## Installers: Set Up and Run
 
@@ -27,8 +27,7 @@ Runtime and model binaries are not included.
 | Configure analytics rules and scenarios | [Video analytics](../video-analysis.md) |
 | Diagnose live inputs and recover operational settings | [Source health runbook](../live-source-health.md#operator-runbook-and-reliability-handoff), [Backup and recovery](../ops-backup-recovery.md) |
 
-Recording uses bounded retention and role/channel access controls. Natural-language
-video search is part of the [future roadmap](../v410-v49-recording-search-roadmap.md).
+Recording uses bounded retention and role/channel access controls. Optional local scene similarity search accepts Korean or English descriptions with explicit camera and time filters. The [operator guide](../ui-guide.md) covers search and A review of recorded observations. Automatic temporal and relational query interpretation belongs to the [future roadmap](../v410-v49-recording-search-roadmap.md).
 The current product does not promise a complete VMS/NVR or indefinite video storage.
 
 ## Developers: Understand and Integrate
