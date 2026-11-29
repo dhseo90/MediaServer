@@ -17,6 +17,8 @@ Release asset 기준은 [release-policy.md](./release-policy.md)에서 함께 �
   `verify-bundle-policy`, `verify-release-bundle-dry-run`, `dependency-snapshot`,
   `source-offer-checklist`, `verify-rc-release-gate`로 확인합니다.
 
+과거 검증 실행 압축본 123·129·130·131을 받은 분은 [실행 파일 8개의 보완 고지](licenses/recording-verification-notice.txt)에서 해당 압축본의 SHA-256과 SentencePiece·protobuf-lite 고지 전문을 확인할 수 있다. 별도 수령인에게 실제 전달했는지는 각 배포 경로에서 확인한다.
+
 ## 배포 유형
 
 | 유형 | 기준 | 필수 확인 |
