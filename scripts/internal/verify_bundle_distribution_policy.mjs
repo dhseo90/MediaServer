@@ -2,6 +2,7 @@
 // 파일 용도: 배포 bundle 안에 기본 정책상 제외해야 하는 FFmpeg/GStreamer GPL-risk runtime 바이너리가 포함됐는지 검사한다.
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
@@ -25,8 +26,8 @@ Options:
   --output <path>           Markdown 리포트를 저장합니다.
   --json-output <path>      JSON 리포트를 저장합니다.
   --allow-risky-runtime     발견 항목을 실패가 아니라 경고로만 보고합니다.
-  --scan-linked-libs        Mach-O/ELF/PE binary의 linked library도 검사합니다. 기본값입니다.
-  --no-scan-linked-libs     linked library 검사를 건너뜁니다.
+  --scan-linked-libs        Mach-O/ELF의 동적 의존성을 판독합니다. PE는 미지원으로 보고합니다.
+  --no-scan-linked-libs     링크 판독을 생략하고 incomplete 및 실패 코드를 반환합니다.
   -h, --help                도움말 출력
 `);
 }
@@ -44,7 +45,8 @@ assertKnownOptions(rawArgs, [
 
 const args = parseArgs(rawArgs);
 const policyPath = path.resolve(rootDir, args.policy || "config/bundle_distribution_policy.json");
-const policy = readPolicy(policyPath);
+const policyBytes = fs.readFileSync(policyPath);
+const policy = readPolicy(policyBytes);
 const bundleDir = path.resolve(rootDir, args.bundleDir || ".");
 const scanLinkedLibraries = args.noScanLinkedLibs !== true;
 const allowRiskyRuntime = args.allowRiskyRuntime === true;
@@ -59,6 +61,7 @@ const rules = compileRules(policy.rules || []);
 const files = walkBundle(bundleDir, policy);
 const pathHits = [];
 const linkedHits = [];
+const inspections = [];
 
 for (const file of files) {
   const relative = toBundleRelative(bundleDir, file);
@@ -68,9 +71,17 @@ for (const file of files) {
         pathHits.push(hitPayload({ rule, file: relative, kind: "path" }));
     }
   }
-  if (scanLinkedLibraries && looksLikeBinary(file)) {
-    const linked = inspectLinkedLibraries(file);
-    for (const line of linked.lines) {
+  if (scanLinkedLibraries) {
+    let linked;
+    try {
+      linked = inspectLinkedLibraries(file, bundleDir);
+    } catch (error) {
+      linked = { status: "error", detail: error.message, lines: [] };
+    }
+    if (!linked) continue;
+    const { lines, ...inspection } = linked;
+    inspections.push({ file: relative, ...inspection });
+    for (const line of lines) {
       const normalizedLine = normalizePath(line);
       for (const rule of rules) {
         if (rule.linkedPatterns.some((pattern) => pattern.test(normalizedLine))) {
@@ -82,22 +93,27 @@ for (const file of files) {
 }
 
 const allHits = [...pathHits, ...linkedHits];
-const status = allHits.length === 0 ? "pass" : allowRiskyRuntime ? "warn" : "fail";
+const complete = scanLinkedLibraries && files.length > 0 && inspections.every(item => item.status === "ok");
+const status = !complete ? "incomplete" : allHits.length ? (allowRiskyRuntime ? "warn" : "fail") : "pass";
 const report = buildReport({ policyPath, bundleDir, files, pathHits, linkedHits, allHits, status });
 writeReports(report);
 printReport(report);
 
-if (allHits.length > 0 && !allowRiskyRuntime) {
+if (!complete || (allHits.length > 0 && !allowRiskyRuntime)) {
   process.exit(1);
 }
 
 function buildReport({ policyPath: reportPolicyPath, bundleDir: reportBundleDir, files: reportFiles, pathHits: reportPathHits, linkedHits: reportLinkedHits, allHits: reportAllHits, status: reportStatus }) {
   return {
-    schema: "media-server.bundle-policy-report.v1",
+    schema: "media-server.bundle-policy-report.v2",
     generatedAt: new Date().toISOString(),
     status: reportStatus,
     allowRiskyRuntime,
     scanLinkedLibraries,
+    complete,
+    inspections,
+    binaryCount: inspections.length,
+    policySha256: createHash("sha256").update(policyBytes).digest("hex"),
     policy: path.relative(rootDir, reportPolicyPath).replaceAll(path.sep, "/"),
     bundleDir: path.relative(rootDir, reportBundleDir).replaceAll(path.sep, "/") || ".",
     filesScanned: reportFiles.length,
@@ -121,7 +137,10 @@ function printReport(report) {
     console.log(`[${prefix}] ${hit.ruleId}: ${detail}`);
     console.log(`       ${hit.reason}`);
   }
-  if (report.hits.length > 0 && !report.allowRiskyRuntime) {
+  for (const item of inspections.filter(item => item.status !== "ok")) console.error("[incomplete]", item.file, item.detail);
+  if (!complete) {
+    console.error("[incomplete] 필수 파일 또는 동적 링크 검사를 완료하지 못했습니다.");
+  } else if (report.hits.length > 0 && !report.allowRiskyRuntime) {
     console.log("");
     console.log("[결론] 기본 bundle 정책을 위반하는 runtime 후보가 있습니다.");
     console.log("       의도적으로 포함하는 배포라면 --allow-risky-runtime과 별도 license 검토 기록을 사용하세요.");
@@ -155,7 +174,8 @@ function renderMarkdown(report) {
     "| 결과 | Rule | 종류 | 파일 | 상세 | 사유 |",
     "| --- | --- | --- | --- | --- | --- |",
   ];
-  if (report.hits.length === 0) {
+  if (!report.complete) lines.push("| INCOMPLETE | - | - | - | - | 필수 검사가 불완전합니다. |");
+  if (report.status === "pass") {
     lines.push("| PASS | - | - | - | - | 기본 bundle 정책 위반 항목이 없습니다. |");
   } else {
     const verdict = report.allowRiskyRuntime ? "WARN" : "FAIL";
@@ -178,10 +198,13 @@ function hitPayload({ rule, file, kind, line = "" }) {
   };
 }
 
-function readPolicy(filePath) {
-  if (!fs.existsSync(filePath)) throw new Error(`policy not found: ${filePath}`);
-  const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
-  if (!Array.isArray(payload.rules)) throw new Error("policy.rules must be an array");
+function readPolicy(bytes) {
+  const payload = JSON.parse(bytes.toString("utf8"));
+  if (payload.schema !== "media-server.bundle-distribution-policy.v1" || !Array.isArray(payload.rules) ||
+      !payload.rules.length || payload.rules.some(rule => !rule.id || !Array.isArray(rule.pathPatterns) ||
+        !Array.isArray(rule.linkedPatterns) || !rule.pathPatterns.length && !rule.linkedPatterns.length)) {
+    throw new Error("invalid bundle distribution policy");
+  }
   return payload;
 }
 
@@ -221,54 +244,59 @@ function walkBundle(dir, policyPayload) {
   }
 }
 
-function looksLikeBinary(filePath) {
-  const name = path.basename(filePath).toLowerCase();
-  const ext = path.extname(name);
-  if ([".o", ".a", ".lo", ".la", ".bc", ".pcm"].includes(ext)) return false;
-  const sharedLibraryName = /\.(dylib|dll|exe)$/.test(name) || /\.so($|\.)/.test(name);
-  const executableName = !ext && isExecutable(filePath);
-  if (!sharedLibraryName && !executableName) return false;
-  let fd = null;
-  try {
-    fd = fs.openSync(filePath, "r");
-    const buffer = Buffer.alloc(4);
-    const bytesRead = fs.readSync(fd, buffer, 0, 4, 0);
-    if (bytesRead < 2) return false;
-    return (
-      buffer[0] === 0x7f && buffer[1] === 0x45 && buffer[2] === 0x4c && buffer[3] === 0x46 ||
-      buffer[0] === 0xcf && buffer[1] === 0xfa && buffer[2] === 0xed && buffer[3] === 0xfe ||
-      buffer[0] === 0xca && buffer[1] === 0xfe && buffer[2] === 0xba && buffer[3] === 0xbe ||
-      buffer[0] === 0xfe && buffer[1] === 0xed && buffer[2] === 0xfa && buffer[3] === 0xcf ||
-      buffer[0] === 0x4d && buffer[1] === 0x5a
-    );
-  } catch {
-    return false;
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
+// 실행 파일을 시작하지 않고 형식에 맞는 도구로 링크 표를 읽는다. 판독 실패는 무적중과 구분한다.
+function inspectLinkedLibraries(filePath, bundleRoot) {
+  const target = fs.realpathSync(filePath);
+  const relative = path.relative(fs.realpathSync(bundleRoot), target);
+  if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) throw new Error("target outside bundle");
+  const stat = fs.statSync(target);
+  if (!stat.isFile()) throw new Error("expected regular file");
+  const fd = fs.openSync(target, "r");
+  const header = Buffer.alloc(64);
+  let length;
+  try { length = fs.readSync(fd, header, 0, header.length, 0); } finally { fs.closeSync(fd); }
+  const magic = header.subarray(0, 4).toString("hex");
+  let command, options, format;
+  if (magic === "7f454c46") {
+    format = "ELF";
+    command = "readelf";
+    options = ["--wide", "--file-header", "--dynamic", target];
+  } else if (["feedface","cefaedfe","feedfacf","cffaedfe","cafebabe","bebafeca","cafebabf","bfbafeca"].includes(magic)) {
+    format = "Mach-O";
+    command = "otool";
+    options = ["-arch", "all", "-l", target];
+  } else if (magic.startsWith("4d5a")) {
+    return { status: "unsupported", detail: "PE import inspection unavailable", lines: [] };
+  } else {
+    if (/\.(?:dylib|dll|exe|so(?:\.\d+)*)$/i.test(filePath)) throw new Error("unrecognized library or executable header");
+    if ((stat.mode & 0o111) && header.subarray(0, length).includes(0)) return { status: "unsupported", detail: "unknown executable format", lines: [] };
+    return null;
   }
-}
-
-function isExecutable(filePath) {
-  try {
-    return (fs.statSync(filePath).mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
-}
-
-function inspectLinkedLibraries(filePath) {
-  const command = process.platform === "darwin" ? "otool" : process.platform === "linux" ? "ldd" : "";
-  if (!command) return { status: "skipped", lines: [] };
-  const argsForCommand = process.platform === "darwin" ? ["-L", filePath] : [filePath];
-  const result = spawnSync(command, argsForCommand, {
-    cwd: rootDir,
-    encoding: "utf8",
-    timeout: 5000,
-    maxBuffer: 1024 * 1024,
+  const result = spawnSync(command, options, {
+    encoding: "utf8", timeout: 5000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, LC_ALL: "C" },
   });
-  if (result.status !== 0 || result.error) return { status: "error", lines: [] };
-  const lines = `${result.stdout || ""}${result.stderr || ""}`.split(/\n/).map((line) => line.trim()).filter(Boolean);
-  return { status: "ok", lines: process.platform === "darwin" ? lines.slice(1) : lines };
+  if (result.error || result.status !== 0 || result.stderr.trim()) {
+    throw new Error(result.error?.message || result.stderr.trim() || command + " exit " + result.status);
+  }
+  const output = result.stdout;
+  if (format === "ELF") {
+    if (!output.includes("ELF Header:") || !/Dynamic section at offset|There is no dynamic section/.test(output)) throw new Error("incomplete readelf output");
+    const entries = output.split("\n").filter(line => /\((NEEDED|FILTER|AUXILIARY)\)/.test(line));
+    const lines = entries.map(line => {
+      const name = line.match(/\[([^\]]+)\]/);
+      if (!name) throw new Error("unreadable ELF dependency");
+      return name[1];
+    });
+    return { format, status: "ok", lines };
+  }
+  if (!/^Load command \d+/m.test(output)) throw new Error("missing Mach-O load commands");
+  const loads = output.split(/^Load command \d+$/m).filter(block => /^\s*cmd LC_(?:LOAD(?:_WEAK|_UPWARD)?_DYLIB|REEXPORT_DYLIB|LAZY_LOAD_DYLIB)\s*$/m.test(block));
+  const lines = loads.map(block => {
+    const name = block.match(/^\s*name (.+) \(offset \d+\)$/m);
+    if (!name) throw new Error("unreadable Mach-O dependency");
+    return name[1];
+  });
+  return { format, status: "ok", lines };
 }
 
 function parseArgs(argv) {

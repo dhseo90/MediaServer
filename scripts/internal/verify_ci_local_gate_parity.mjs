@@ -2,6 +2,8 @@
 // 파일 용도: GitHub Actions static/guardrail gate와 로컬 release 명령의 parity를 검증한다.
 
 import fs from "node:fs";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -76,9 +78,11 @@ check("workflow command parity matrix is complete", () => {
 });
 
 check("preflight keeps shell/node syntax gates local and CI-visible", () => {
+  const shellSyntax = 'for file in server.sh scripts/internal/*.sh; do bash -n "$file" || exit 1; done';
+  assert(readText('scripts/internal/test_all.sh').includes("'" + shellSyntax + "'"), 'local shell gate must propagate each file failure');
   const preflight = readText(workflowPaths.preflight);
   for (const snippet of [
-    "bash -n server.sh scripts/internal/*.sh",
+    shellSyntax,
     "for file in scripts/internal/*.mjs; do",
     "node --check \"$file\"",
     "actions/checkout@v5",
@@ -86,6 +90,66 @@ check("preflight keeps shell/node syntax gates local and CI-visible", () => {
   ]) {
     assert(preflight.includes(snippet), `preflight missing snippet: ${snippet}`);
   }
+});
+
+check("release entry points distinguish failures, templates, hits and completed zero-hit scans", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mediaserver-gate-"));
+  try {
+    const bundle = path.join(tmp, "bundle");
+    const json = path.join(tmp, "inspection.json");
+    const offer = path.join(tmp, "offer.md");
+    const run = (command, argv, cwd, expected) => {
+      const child = spawnSync(command, argv, { cwd, encoding: "utf8", env: { ...process.env, TMPDIR: tmp } });
+      assert(!child.error && child.status === expected, [command, argv[0], child.status, child.stderr, child.stdout].join(" "));
+    };
+    const cli = (argv, code) => run(path.join(rootDir, "server.sh"), argv, rootDir, code);
+    const scan = (expected, ...options) => cli(["verify-bundle-policy", "--bundle-dir", bundle, "--json-output", json, ...options], expected);
+    const checklist = (expected, status, ...options) => {
+      cli(["source-offer-checklist", "--output", offer, ...options], expected);
+      assert(fs.readFileSync(offer, "utf8").includes("- status: " + status + "\n"), status);
+    };
+    const withReport = ["--bundle-policy-report", json];
+    fs.mkdirSync(path.join(tmp, "scripts/internal"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "server.sh"), ":\n");
+    fs.writeFileSync(path.join(tmp, "scripts/internal/a.sh"), "if then\n");
+    fs.writeFileSync(path.join(tmp, "scripts/internal/z.sh"), ":\n");
+    const shellStep = readText(workflowPaths.preflight).split("\n").find(line => line.includes("for file in server.sh")).trim();
+    run("bash", ["-c", shellStep], tmp, 1);
+    fs.mkdirSync(bundle);
+    fs.writeFileSync(path.join(bundle, "README"), "fixture\n");
+    checklist(0, "template-only");
+    checklist(1, "invalid-report", ...withReport);
+    for (const invalid of ["{", "{}", '{"schema":"media-server.bundle-policy-report.v1","status":"pass","hits":[]}']) {
+      fs.writeFileSync(json, invalid);
+      checklist(1, "invalid-report", ...withReport);
+    }
+    scan(1, "--no-scan-linked-libs");
+    checklist(1, "incomplete", ...withReport);
+    const binary = path.join(bundle, "reader");
+    fs.writeFileSync(binary, Buffer.from("7f454c46", "hex"));
+    scan(1);
+    checklist(1, "incomplete", ...withReport);
+    fs.writeFileSync(binary, Buffer.from("4d5a", "hex"));
+    scan(1);
+    checklist(1, "incomplete", ...withReport);
+    fs.unlinkSync(binary);
+    scan(0);
+    checklist(0, "default-bundle-no-runtime-hit", ...withReport);
+    const clean = fs.readFileSync(json, "utf8");
+    const otherPolicy = JSON.parse(clean);
+    otherPolicy.policySha256 = "0".repeat(64);
+    fs.writeFileSync(json, JSON.stringify(otherPolicy));
+    checklist(1, "invalid-report", ...withReport);
+    const inconsistent = JSON.parse(clean);
+    inconsistent.binaryCount = 1;
+    fs.writeFileSync(json, JSON.stringify(inconsistent));
+    checklist(1, "invalid-report", ...withReport);
+    fs.writeFileSync(path.join(bundle, "ffmpeg"), "path hit\n");
+    scan(1);
+    checklist(1, "requires-license-review", ...withReport);
+    scan(0, "--allow-risky-runtime");
+    checklist(1, "requires-license-review", ...withReport);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 check("preflight checks existing comment policy on every development branch push", () => {

@@ -38,7 +38,10 @@ jobs:
       - name: Bundle policy
         shell: bash
         run: |
-          ./server.sh verify-bundle-policy \
+          bundle=$(mktemp -d)
+          trap 'rm -r -- "$bundle"' EXIT
+          git archive HEAD | tar -x -C "$bundle"
+          ./server.sh verify-bundle-policy --bundle-dir "$bundle" \
             --output /tmp/media_server_bundle_policy.md \
             --json-output /tmp/media_server_bundle_policy.json
 

@@ -5,6 +5,8 @@ Start with the [English product overview](../../README.en.md) or the
 the [full topic index](../README.md) provides the complete navigation path.
 Published versions are available on [GitHub Releases](https://github.com/dhseo90/MediaServer/releases/latest).
 
+The v4.5.0 candidate has passed macOS qualification. Its linux/amd64 image was verified under emulation. Native x86-64 acceptance and distribution approval remain open. [Candidate notes](../release-notes-v4.5.0.md)
+
 ## Installers: Set Up and Run
 
 | Task | Guide |

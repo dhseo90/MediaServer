@@ -2,7 +2,7 @@
 
 2026-11-29 동결 제품의 검증과 남은 출시 조건은 [v4.5.0 릴리즈 노트](release-notes-v4.5.0.md#검증과-배포-경계)에 정리했다. 아래 개발 판단과 실행 권한은 각각 명시된 당시 후보에 귀속된다.
 
-2026-11-19 격리 통합 후보 결정. 사용자 승인에 따라 연속된 정상 Finalize는 R07의 유효 Coverage에서 신규 Raw와 SourceBinding을 재인증한다. 증명이 끊기면 전체 재인증한다. Currentness가 바뀐 결과는 게시하지 않으며 기존 요청 시도 상한 안에서 전체 재인증한다. 64 receipts·선택 Raw 32개·60초와 P0-02/03의 복사 전 예약을 유지한다. 원본 적용, 일반·진단·HTTP Runtime은 미실행이다. 아래 시점별 기록의 VERIFIED·FAIL은 해당 Fingerprint에 귀속된다.
+2026-11-19 격리 통합 후보 결정. 사용자 승인에 따라 연속된 정상 Finalize는 R07의 유효 Coverage에서 신규 Raw와 SourceBinding을 재인증한다. 증명이 끊기면 전체 재인증한다. Currentness가 바뀐 결과는 게시하지 않으며 기존 요청 시도 상한 안에서 전체 재인증한다. 64 receipts·선택 Raw 32개·60초와 P0-02/03의 복사 전 예약을 유지한다. 11월 19일 당시 원본 적용, 일반·진단·HTTP Runtime은 미실행이었다. 이후 동결 제품의 일반 미디어 120분과 승인 부하의 Memory B/R은 통과했다. 아래 시점별 기록의 VERIFIED·FAIL은 해당 Fingerprint에 귀속된다.
 
 격리 후보의 2차 영향 회귀에서 Native 1,674개, 진단 이벤트 해석 22개, 실행 제어 4개가 통과했다. 1차 Visual 최초 게시 실패와 두 빌드의 식별자는 동일 작업 Evidence에 보존했다. 이 결과의 적용 범위는 해당 통합 후보의 직접 검사까지다.
 
@@ -124,7 +124,7 @@ Commit·Push·제품 전체 Build/HTTP/State45는 이번 승인에 포함되지 
 | 현재 후속 결정 | Currentness/Preparation HOLD. 단일 bound Finalize 후보의 최종 Diff·새 신뢰 경계 리뷰는 당시 다음 작업 기록이며 현재 자동 다음 작업이 아니다. 재검토는 위 HOLD 해제 조건과 해당 범위 승인을 따른다. |
 | 별도 승인 대기 | 전체 Read Model 확장·백그라운드 무결성 scanner·최신성 지연의 실제 적용·제품 실행/Commit/Push. 단일 수직 구현 승인은 이 범위까지 포함하지 않는다. |
 | 보류 | R101-C02 v2 시간 계약, 추가 Parser·Projection 미세 최적화, 근거 없는 동시 Build 확대. |
-| 공식 상태 | State45 **FAIL**, Memory P0·Readiness120·Release **HOLD**. 근거는 아래 최신 공식 증거 절에 둔다. |
+| 당시 공식 상태 | State45 **FAIL**, Memory P0·Readiness120·Release **HOLD**. 근거는 아래 최신 공식 증거 절에 둔다. |
 
 사용자가 승인한 목표는 다음과 같다.
 

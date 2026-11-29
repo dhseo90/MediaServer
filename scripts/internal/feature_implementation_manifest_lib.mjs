@@ -9,6 +9,7 @@ import {
   SEMANTIC_CLOSURE_SCHEMA,
   summarizeSemanticClosure,
   validateReview4InventorySuccessor,
+  matchesReleaseInventorySuccessor,
   validateSemanticItem,
 } from "./feature_semantic_evidence_lib.mjs";
 import { serializeCompactJsonArtifact } from "./json_artifact_serialization_lib.mjs";
@@ -135,6 +136,7 @@ export function validateImplementationManifestStructure({ rootDir, inventoryText
     errors.push(`manifest item count must stay ${EXPECTED_FEATURE_ROWS}, got ${manifest.items.length}`);
   }
   if (manifest.inventorySha256 !== sha256(inventoryText) &&
+      !matchesReleaseInventorySuccessor(inventoryText, manifest.inventorySha256) &&
       !validateReview4InventorySuccessor({ rootDir, inventoryText, rows, manifest })) {
     errors.push("inventorySha256 drift; explicitly refresh and review the manifest");
   }

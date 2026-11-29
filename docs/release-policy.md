@@ -39,7 +39,7 @@ v4.5.0 공개가 아니다. required CI·PR/병합·서명 태그·공개 여부
 
 ## 배포 범위
 
-- 기본 공개는 Apache-2.0 소스와 문서 중심의 `source-only`다. 녹화 기능 미구현이나
+- 기본 공개는 자체 소스와 문서, 제3자 고지를 유지한 Rust·패치·선별 자산을 포함하는 `source-only`다. 녹화 기능 미구현이나
   live-only라는 뜻이 아니다. 제품 지원 범위는 [설정 참조](config-reference.md)와 릴리즈 노트를 따른다.
 - 별도 승인 전 binary/app bundle, container image, offline package를 릴리즈 asset으로 올리지 않는다.
   FFmpeg/FFprobe/libav*, x264/x265, GStreamer GPL-risk plugin, ONNX Runtime package,

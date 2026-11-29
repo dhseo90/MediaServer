@@ -19,7 +19,7 @@ jobs:
       - name: Shell syntax
         shell: bash
         run: |
-          bash -n server.sh scripts/internal/*.sh
+          for file in server.sh scripts/internal/*.sh; do bash -n "$file" || exit 1; done
 
       - name: Node syntax
         shell: bash

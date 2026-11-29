@@ -4850,7 +4850,7 @@ Duration/Iteration·최초 실패·Cleanup을 유지한다. `test_server_120min.
 실제 실행은 Source/Build·모델·Root/Port 보호와 별도 승인 이후이며 이번 정합화로 실행 준비 PASS를 부여하지 않는다.
 
 다음 선언은 E03의 **범위 계획**이며 실행 Receipt가 아니다. 과거 FAIL/NOT_RUN/PASS는 원래 Source에
-그대로 보존한다. 일반120분 미실행·모델 활성 Gate 보류·현재 거부 검사 결과를 서로 대체하지 않는다.
+그대로 보존한다. 이후 동결 제품의 [일반 미디어120분 실행 결과](release-notes-v4.5.0.md#검증과-배포-경계)는 63회 반복·exit 0이다. 아래 E03 계획의 NOT_RUN과 모델 채택 전 Q01/N03 보류를 유지한다.
 
 <!-- v450-readiness120: {"schema":"media-server.v450-readiness120-scope.v1","modelExecution":"not-adopted","activeModel":{"featureIds":["V450-Q01","V450-N03"],"status":"NOT_RUN","disposition":"DEFERRED_UNTIL_MODEL_ADOPTION","requiredOnAdoption":true,"evidenceKind":"actual-model-lifecycle-120min"},"generalMedia":{"required":true,"status":"NOT_RUN","evidenceKind":"general-media-120min","trigger":"current-cut-media-lifetime-change"},"historyResultPolicy":"preserve-original"} -->
 

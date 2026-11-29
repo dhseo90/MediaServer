@@ -10,7 +10,9 @@
 
 ## 현재 기준
 
-- 2026-11-10 현재 제품 기준은 `4320174b8c0f0cd2a8a2599b0ab2281cf5167e3a`다.
+동결 후보의 내부 검증은 릴리즈 노트를 따른다. 남은 인수는 실제 x86-64 실행, 운영 호스트 여유, 배포 권리와 대응 소스, 과거 요청 21건이다.
+
+- 2026-11-10 당시 제품 기준은 `4320174b8c0f0cd2a8a2599b0ab2281cf5167e3a`다.
   State45·Recovery는 VERIFIED, Memory P0는 `MEMORY_P0_EXTERNAL_BOUNDARY_REQUIRED / HOLD`,
   Readiness120·Release는 HOLD다. 기존 실패 원본과 아래 날짜별 기록은 소급 변경하지 않는다.
   모델 신규 Submit409는 유지한다. 다음 장시간 Gate는 [현재 출시 범위의 일반 미디어120분](project-feature-test-inventory.md#v450-readiness120-출시-적용-범위) 한 종류이며 별도 승인 전 미실행이다.

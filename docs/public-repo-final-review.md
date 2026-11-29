@@ -8,14 +8,14 @@
 ## 현재 공개 상태
 
 소스 버전·공개 목표·기록된 공개 관측은 [릴리즈 metadata](release-policy.md#소스와-기록된-공개-상태)를 따른다.
-현재 목표 v4.2.0의 기능·검증·운영 제한은 [릴리즈 노트](release-notes-v4.2.0.md)에 둔다.
+현재 목표 v4.5.0의 기능·검증·운영 제한은 [릴리즈 노트](release-notes-v4.5.0.md)에 둔다.
 GitHub의 실제 현재 공개 상태는 [Latest](https://github.com/dhseo90/MediaServer/releases/latest)에서 확인한다.
 public repository의 공개 범위는 source-only이며 signed tag·Release·외부 공개 확인을 검증 완료와 구분한다.
 아래 자동 검사·GitHub 설정 확인의 성공은 실제 해당 cut의 결과로 판정한다.
 
 ## 공개 대상
 
-- Apache-2.0 source code
+- 자체 Apache-2.0 소스, MPL-2.0 Rust 소스 및 upstream 조건을 유지한 패치
 - 문서, 설정 예시, 검증 스크립트
 - allowlist된 생성 sample fixture
 - cleanup과 민감정보 스캔을 마친 release UI full-test in-app screenshot evidence

@@ -5,7 +5,9 @@ Release asset 기준은 [release-policy.md](./release-policy.md)에서 함께 �
 
 ## 기본 원칙
 
-- 기본 공개 단위는 Apache-2.0 원본 소스와 문서입니다.
+- 공개 Git 아카이브에는 자체 Apache-2.0 소스·문서, MPL-2.0 Rust 파일, upstream 패치, 영상·문서 이미지·역사 캡처가 포함됩니다. [아카이브 자산 근거](sample-fixture-provenance.md)와 [제3자 고지](../THIRD_PARTY_NOTICES.md)를 함께 제공합니다.
+- 소스 제공 체크리스트를 보고서 없이 생성하면 양식입니다. 출시용 무적중 판정에는 실제 대상에서 필수 링크 판독을 완료한 v2 번들 보고서가 필요합니다. 판독 실패·미지원 형식·누락 보고서와 정책 적중은 별도 처리합니다.
+- 사설 Linux SDK에는 FFmpeg 실행 파일과 libav, ORT 1.25.0, GStreamer 및 WHEP/ICE가 들어갑니다. 이미지의 runtime 패키지 목록에는 libx264-165와 libx265-215가 있습니다. 배포 담당자는 정확한 버전·빌드 옵션·패치·잠금 입력·재빌드 방법·구성별 저작권 고지와 실제 대응 소스의 수령 방법을 확정합니다. 공개 저장소의 고지 갱신으로 기존 이미지나 과거 배포본의 내용을 변경할 수 없습니다. [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/) · [FFmpeg 배포 기준](https://ffmpeg.org/legal.html) · [GStreamer 라이선스](https://gstreamer.freedesktop.org/documentation/frequently-asked-questions/licensing.html)
 - 기본 binary bundle에는 FFmpeg, FFprobe, libav*, x264/x265, GStreamer GPL-risk plugin 바이너리를 포함하지 않습니다.
 - ONNX Runtime package와 YOLO/Re-ID/VLM model artifact는 기본 release asset에 포함하지 않습니다.
 - FFmpeg/GStreamer runtime은 사용자 package manager 설치물로 취급합니다.
@@ -19,7 +21,7 @@ Release asset 기준은 [release-policy.md](./release-policy.md)에서 함께 �
 
 | 유형 | 기준 | 필수 확인 |
 | --- | --- | --- |
-| Source release | 소스/문서/LICENSE/NOTICE만 공개 | `write-dependency-notice --check`, `verify-bundle-policy` |
+| Source release | 해당 SHA의 Git 아카이브에 포함한 코드·패치·문서·예시 자산 및 고지 | `write-dependency-notice --check`, `verify-bundle-policy --bundle-dir <archive-dir>` |
 | Local binary bundle | `media_server`와 문서만 묶음 | `verify-release-bundle-dry-run --candidate local-binary`, `verify-bundle-policy --bundle-dir <dir>` |
 | Offline package without runtime/model | `media_server`, 문서, 설치 안내만 묶음 | `verify-release-bundle-dry-run --candidate offline-package`, `verify-bundle-policy --bundle-dir <dir>` |
 | Runtime/model 포함 bundle | GStreamer/FFmpeg/plugin/ONNX Runtime/model까지 복사 | 별도 법무/라이선스 검토, source offer, license text, attribution, model provenance/checksum |

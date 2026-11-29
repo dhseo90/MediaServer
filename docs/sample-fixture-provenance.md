@@ -14,6 +14,7 @@
 | `video/va_four_scene_sample.mp4` | 4분할 VA overlay 문서/검증 | 검증용으로 생성한 VA scene fixture | 공개 가능 |
 | `video/va_sports_sample.mp4` | VA category/sample smoke | 검증용으로 생성한 sports-like fixture | 공개 가능 |
 | `video/imports/va_tracking_event_1280x720_30fps_h264.mp4` | tracking/event 회귀 | 검증용으로 생성한 allowlist import fixture | 공개 가능 |
+| `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4` | 동일 track 재진입 회귀 | v3.9.0의 추적 fixture, seed matrix에 고정한 7,284,400바이트 | 기존 공개 fixture. 원저작자·이용허락의 별도 증빙은 배포 담당자 확인 대상 |
 | `test/fixtures/onvif_live_import_stub.json` | ONVIF live source 지원 fixture draft 검증 | 실제 장비/credential 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_synthetic_vendor_fixture_pack.json` | ONVIF Profile S/T vendor-style 응답 차이 검증 | 실제 장비/credential 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_auth_method_design_matrix.json` | ONVIF Basic/Digest/WS-Security 인증 방식 설계 경계 검증 | secret/captured trace 없는 합성 JSON fixture | 공개 가능 |
@@ -21,6 +22,12 @@
 | `test/fixtures/onvif_field_smoke_artifact_sample/` | ONVIF 현장 smoke 산출물 redaction layout | 실제 장비/credential 없는 합성 sample bundle | 공개 가능 |
 | `test/fixtures/runtime_dashboard_longrun_evidence_sample/` | Runtime Dashboard longrun evidence template shape 검증 | 실제 longrun 실행 증거가 아닌 sample-only 합성 fixture | 공개 가능 |
 | [68 원본 archive](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/68-execution.tar.gz)의 `mixed/selected/input/a-seed.mp4` 및 `mixed/selected/evidence-packages/*.evp` 내부 PNG | 68 혼합 실행 최초 실패와 완료 A6건의 제한 원자료 보존 | `ConfirmedSeed` → `recording_media_test_fixture.h`의 `Encode(30,false,false,160,90,30,30)`가 `videotestsrc pattern=ball`로 생성한 영상. MP4 28,161bytes·SHA-256 `3d2135fbf45804087aa7c2d451c92bbd29755e1cac1e487604ee43f7fbd5989d`; PNG는 해당 영상에서 실제 추출. 각 package의 원본 hash/bytes는 archive `byte-index.json`에 결속 | 운영/고객/장비 영상·credential 없는 합성 자료만 제한 보존. detector 정확도·영상 사실 검증 또는 공개 릴리즈 자산으로 사용하지 않음 |
+
+## 아카이브에서 확인한 미디어
+
+[경로별 SHA-256](source-archive-inputs.json)은 Git 아카이브에서 읽은 영상 8개와 v3.9.0 역사 화면 45개를 식별합니다. 영상별 목적은 위 표에 있습니다. v3.9.0 화면은 당시 acceptance·UI 자동화 실행의 캡처이며 디렉터리가 해당 실행을 식별합니다. 원래 실패와 부분 관측을 유지합니다. 생성 기록과 공개 허용 목록은 별도 저작권자의 이용허락을 대신하지 않습니다.
+
+대표 UI·VA 이미지 20개의 용도·촬영/유지 구분·해시는 [문서 자산 목록](../config/docs_ui_assets.json)에 있습니다. v4.1.0 역사 JPEG 20개의 출처·해시·검수 범위는 [S09 기록](release-artifacts/v4.1.0/s11-final-20260926/b14-historical-ui-review.json)에 있습니다. 두 목록 모두 실제 아카이브 바이트와 대조했습니다. 과거 캡처는 현행 UI 검증 횟수에서 제외합니다.
 
 ## 공개 제외 대상
 

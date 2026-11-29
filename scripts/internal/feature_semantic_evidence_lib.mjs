@@ -524,6 +524,16 @@ function ledgerVersion(rootDir, file) {
   }
 }
 
+// 기능 986행의 원래 승인은 당시 문서 바이트에 귀속된다. 출시 결과를 연결한 단일 문장만 역대조한다.
+export function matchesReleaseInventorySuccessor(content, expected) {
+  if (expected !== currentLedgerRegistration.files["docs/project-feature-test-inventory.md"] ||
+      sha256(content) !== "4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78") return false;
+  const historical = content.toString().replace(
+    "그대로 보존한다. 이후 동결 제품의 [일반 미디어120분 실행 결과](release-notes-v4.5.0.md#검증과-배포-경계)는 63회 반복·exit 0이다. 아래 E03 계획의 NOT_RUN과 모델 채택 전 Q01/N03 보류를 유지한다.",
+    "그대로 보존한다. 일반120분 미실행·모델 활성 Gate 보류·현재 거부 검사 결과를 서로 대체하지 않는다.");
+  return sha256(historical) === expected;
+}
+
 // 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
 function verifiedLedgerSnapshot(rootDir, pin, previous) {
   const versions = new Map();
@@ -537,7 +547,8 @@ function verifiedLedgerSnapshot(rootDir, pin, previous) {
       const meta = fs.fstatSync(fd, { bigint: true });
       requireCi296(meta.isFile() && [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/") === versions.get(file), "ledger input replaced: " + file);
       const content = fs.readFileSync(fd);
-      requireCi296(sha256(content) === digest, "enrolled ledger input drift: " + file);
+      requireCi296(sha256(content) === digest || (file === "docs/project-feature-test-inventory.md" &&
+        matchesReleaseInventorySuccessor(content, digest)), "enrolled ledger input drift: " + file);
       if (retainBytes) bytes.set(file, content);
     } finally { fs.closeSync(fd); }
   }
