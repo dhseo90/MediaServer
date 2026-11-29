@@ -1,13 +1,17 @@
 #!/usr/bin/env node
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
+import { isolatedChromeArgs, browserEnvironment } from "./official_test_browser.mjs";
 // 파일 용도: V450-A01 실제 제품 HTTP/Auth/worker/재시작의 격리 단기 검사.
 import fs from 'node:fs';
-import {createReviewTestArtifacts} from './va_review_test_artifacts.mjs';
+import {recorder} from '../../../ui-trace.mjs';
+import {createReviewTestArtifacts,recordReviewCleanup} from './va_review_test_artifacts.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import dgram from 'node:dgram';
 import crypto from 'node:crypto';
-import {spawn,spawnSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
+import {runReviewSeed} from './va_review_seed_process.mjs';
 import {fileURLToPath} from 'node:url';
 import {bootstrapRecordingUiAuth,createUiAuthPasswords,reservePort,stopServer,assertPortClosed}
   from './verify_v410_recording_ui_contract.mjs';
@@ -16,13 +20,14 @@ import {resolvePlaywrightModule,resolveNativeBrowserExecutable} from './v390_ui_
 const materialMode=process.env.MEDIA_SERVER_VA_MATERIAL_CHECKS==='1';
 const phase=materialMode?'46':process.env.MEDIA_SERVER_VA_VALIDATION_PHASE==='56'?'56':'42';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const artifacts=createReviewTestArtifacts(repo);
+const artifacts=createReviewTestArtifacts(repo,process.env,'v450-A-http');
 const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'media-server-a-review-http-'));
 fs.chmodSync(root,0o700);const identity=fs.statSync(root);const started=Date.now();
 const report={featureId:materialMode?'V450-A03/U03':'V450-A02/U02',command:'python3 scripts/internal/verify_va_review_confirmed.py '+(materialMode?'--materials-http':'--http'),startedAtMs:started,
   sourceSha256:crypto.createHash('sha256').update(fs.readFileSync(fileURLToPath(import.meta.url))).digest('hex'),
   actualUiPass:false,actualModel:false,checks:[],cleanup:{},status:'RUNNING',root,
   rootIdentity:{dev:identity.dev,ino:identity.ino,uid:identity.uid}};
+let uiEvidence;
 const checkpoint=()=>artifacts.checkpoint(report);
 let browser,page,child,provider,udp,httpPort,rtspPort,providerPort,timer,expired=false,failed=false,admin;
 let delay=false,chatCalls=0,blockedRequests=0,providerError=false,diagnostics='';const pending=new Set(),secrets=[];
@@ -31,9 +36,10 @@ const check=(ok,id)=>{report.checks.push({id,status:ok?'PASS':'FAIL'});checkpoin
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const binary=path.join(repo,'build-gst-onnx/media_server');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
+const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
 process.once('SIGTERM',interrupted);process.once('SIGINT',interrupted);
 try{
+  uiEvidence=recorder(path.join(artifacts.outputDir,'browser-detail'),'V450-U02/U03',artifacts.detailScreenshot);
   checkpoint();
   for(const name of ['data','input','events','recordings','tmp','gst-cache','cache'])fs.mkdirSync(path.join(root,name),{mode:0o700});
   fs.copyFileSync(path.join(repo,'video/sample_h264_video_only.mp4'),path.join(root,'input/sample.mp4'));
@@ -41,8 +47,9 @@ try{
   fs.writeFileSync(path.join(root,'data/sources.json'),JSON.stringify({sources:['1','2'].map(sourceId=>({sourceId,
     displayName:'fixture '+sourceId,kind:'file',file:sourceId==='1'?'sample.mp4':'second.mp4',enabled:false,recording:{enabled:false}}))}),{mode:0o600});
   fs.writeFileSync(path.join(root,'data/views.json'),'{"views":[]}',{mode:0o600});
-  const seed=spawnSync(process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,[path.join(root,'recordings'),'--confirmed-seed','unused'],{encoding:'utf8',timeout:10000});
-  assert(seed.status===0,'seed');const seedInfo=JSON.parse(fs.readFileSync(path.join(root,'recordings/confirmed-seed.json'),'utf8')); const packages=[seedInfo.packageId,seedInfo.missingId];
+  report.confirmedSeed=runReviewSeed({fixture:process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,
+    root:path.join(root,'recordings'),mode:'--confirmed-seed',repo,artifacts,seedCache:path.join(root,'gst-cache')});
+  const seedInfo=JSON.parse(fs.readFileSync(path.join(root,'recordings/confirmed-seed.json'),'utf8')); const packages=[seedInfo.packageId,seedInfo.missingId];
   report.binarySha256=hash(binary);report.fixtureSha256=hash(process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN);
   provider=http.createServer((req,res)=>{++chatCalls;res.writeHead(503);res.end('{}');});
   await new Promise((resolve,reject)=>{provider.once('error',reject);provider.listen(0,'127.0.0.1',resolve);});providerPort=provider.address().port;
@@ -50,7 +57,7 @@ try{
   udp=dgram.createSocket('udp4');await new Promise((resolve,reject)=>{udp.once('error',reject);udp.bind(0,'127.0.0.1',resolve);});
   report.ports={http:httpPort,rtsp:rtspPort,provider:providerPort,udp:udp.address().port};
   const base=`http://127.0.0.1:${httpPort}`;
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C',LC_ALL:'C',TMPDIR:path.join(root,'tmp'),XDG_CACHE_HOME:path.join(root,'cache'),
+  const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C',LC_ALL:'C',TMPDIR:path.join(root,'tmp'),XDG_CACHE_HOME:path.join(root,'cache'),
     MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',MEDIA_SERVER_BIN_PATH:binary,
     MEDIA_SERVER_BUILD_DIR:path.dirname(binary),MEDIA_SERVER_AUTH_MODE:'auto',MEDIA_SERVER_ENABLE_OPS:'1',MEDIA_SERVER_ENABLE_CLIENT:'1',
     MEDIA_SERVER_ENABLE_LAB:'0',MEDIA_SERVER_ENABLE_AI:'1',MEDIA_SERVER_LISTEN_ADDRESS:'127.0.0.1',MEDIA_SERVER_HTTP_LISTEN_ADDRESS:'127.0.0.1',
@@ -149,32 +156,34 @@ try{
   check((await req(prefix+'/'+ok.done.reviewId)).evidenceAvailability==='error','package tamper separate from unavailable');fs.writeFileSync(packPath,preserved,{mode:0o600});
   fs.renameSync(packPath,path.join(root,'held-package.evp'));check((await req(prefix+'/'+ok.done.reviewId)).evidenceAvailability==='unavailable','missing package leaves saved verdict');fs.renameSync(path.join(root,'held-package.evp'),packPath);
   // 실제 브라우저. 네트워크 지연은 실제 응답을 유지한 채 선택 변경 경합만 재현한다.
-  const {playwright,moduleVersion}=resolvePlaywrightModule();browser=await playwright.chromium.launch({headless:true,executablePath:resolveNativeBrowserExecutable(),args:['--disable-background-networking','--disable-component-update','--no-first-run']});
-  report.browser={engine:'chromium',moduleVersion,checks:[],screenshots:[]};
+  const {playwright,moduleVersion}=resolvePlaywrightModule();browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,env:browserEnvironment(),executablePath:resolveNativeBrowserExecutable(),args:[...isolatedChromeArgs(),'--disable-background-networking','--disable-component-update','--no-first-run']});
+  await uiEvidence.attachBrowser(browser);
+  report.browser={engine:'chromium',moduleVersion,detailMatrix:'A-record-review-matrix.json',checks:[],screenshots:[]};
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const addCookie=async(ctx,cookie)=>ctx.addCookies(cookie.split('; ').map(v=>{const at=v.indexOf('=');return {name:v.slice(0,at),value:v.slice(at+1),url:base,httpOnly:true,sameSite:'Lax'};}));
   await addCookie(context,admin);page=await context.newPage();page.setDefaultTimeout(7000);const pageErrors=report.pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));report.browserResponses=[];page.on('response',r=>{if(r.url().includes('/a-record-'))report.browserResponses.push({url:new URL(r.url()).pathname,status:r.status()});});
-  const uiCheck=(ok,id)=>{check(ok,'browser '+id);report.browser.checks.push(id);};
+  const uiCheck=async(ok,id,observedPage=page)=>{await uiEvidence.mark(observedPage,id,ok);check(ok,'browser '+id);report.browser.checks.push(id);};
   const openA=async(track='track-77')=>{await page.goto(base+'/ops/events');await page.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await page.selectOption('#opsEvidenceChannel','1');await page.selectOption('#opsEvidenceKind','A');
     await page.locator(`[data-package-id="${track==='track-999'?packages[1]:packages[0]}"]`).click();await page.locator('#opsAReviewQuestion').waitFor();};
   await openA();await page.fill('#opsAReviewQuestion','끝 위치가 오른쪽인가요? <script>원문</script>');
-  uiCheck(await page.locator('#opsAReviewExecute').isDisabled(),'execute disabled until confirmation');
+  await uiCheck(await page.locator('#opsAReviewExecute').isDisabled(),'execute disabled until confirmation');
   await page.click('#opsAReviewPrepare');await page.locator('#opsAReviewConfirm').waitFor();await page.click('#opsAReviewConfirm');await page.waitForFunction(()=>!document.getElementById('opsAReviewExecute').disabled);
-  await page.selectOption('#opsAReviewRelation','endpoint-left');uiCheck(await page.locator('#opsAReviewExecute').isDisabled(),'spec edit invalidates confirmation');
+  await page.selectOption('#opsAReviewRelation','endpoint-left');await uiCheck(await page.locator('#opsAReviewExecute').isDisabled(),'spec edit invalidates confirmation');
   await page.selectOption('#opsAReviewRelation','endpoint-right');await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.waitForFunction(()=>!document.getElementById('opsAReviewExecute').disabled);
   let executeCount=0;page.on('request',r=>{if(r.url().endsWith('/execute'))++executeCount;});
   await page.locator('#opsAReviewExecute').evaluate(el=>{el.click();el.click();});
-  await page.locator('#opsAReviewResult h5').first().waitFor();uiCheck(executeCount===1,'duplicate click submits once');
-  uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지')&&await page.locator('#opsAReviewResult script').count()===0,'supported result and input escaping');
-  await page.locator('#opsAReviewResult button').first().click();await page.waitForFunction(()=>[...document.querySelectorAll('#opsAReviewPanel img')].every(x=>x.complete&&x.naturalWidth>0));uiCheck(true,'actual evidence PNG opened');
+  await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck(executeCount===1,'duplicate click submits once');
+  await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지')&&await page.locator('#opsAReviewResult script').count()===0,'supported result and input escaping');
+  await page.locator('#opsAReviewResult button').first().click();await page.waitForFunction(()=>[...document.querySelectorAll('#opsAReviewPanel img')].every(x=>x.complete&&x.naturalWidth>0));await uiCheck(true,'actual evidence PNG opened');
   const shot=async(name,width,theme)=>{await page.setViewportSize({width,height:900});await page.evaluate(t=>{document.documentElement.dataset.theme=t;localStorage.setItem('media-server-theme',t);},theme);
     await page.locator('#opsAReviewPanel').scrollIntoViewIfNeeded();const file='42-'+name+'-'+started+'.png';report.browser.screenshots.push(await artifacts.screenshot(page,file,{width,theme}));if(name==='desktop-light'||name==='mobile-dark'){const full=file.replace('.png','-panel.png');report.browser.screenshots.push(await artifacts.screenshot(page.locator('#opsAReviewPanel'),full,{width,theme,scope:'whole changed panel'}));}checkpoint();};
   await shot('desktop-light',1280,'light');await shot('mobile-dark',390,'dark');
-  uiCheck(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow');
+  await uiEvidence.matrix(page,'#opsAReviewPanel','A-record-review');
+  await uiCheck(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow');
   const uiExecute=async(relation)=>{await page.selectOption('#opsAReviewRelation',relation);await page.fill('#opsAReviewQuestion','명시한 관계를 확인합니다.');await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.click('#opsAReviewExecute');await page.waitForFunction(()=>document.getElementById('opsAReviewStatus').textContent.includes('A 기록 검토가 완료'));await page.locator('#opsAReviewResult').filter({hasText:'명시한 관계를 확인합니다.'}).waitFor();};
-  await uiExecute('continuous-motion');uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('미지원'),'unsupported shown separately');
+  await uiExecute('continuous-motion');await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('미지원'),'unsupported shown separately');
   await page.setViewportSize({width:1280,height:900});await openA('track-999');await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();
-  const allText=await page.locator('#opsAReviewResult').innerText();uiCheck(allText.includes('unavailable-limit')&&(allText.match(/분석 기록상의 관계/g)||[]).length===16&&allText.includes('추가로 필요한 자료 — 서버 규칙'),'projection unavailable displays all structured gaps');
+  const allText=await page.locator('#opsAReviewResult').innerText();await uiCheck(allText.includes('unavailable-limit')&&(allText.match(/분석 기록상의 관계/g)||[]).length===16&&allText.includes('추가로 필요한 자료 — 서버 규칙'),'projection unavailable displays all structured gaps');
   await shot('desktop-dark',1280,'dark');await shot('mobile-light',390,'light');
   // R55-F1: 실제 job 응답을 보류한다. payload/state를 조작하지 않고 과거 결과 조회와 교차한다.
   await page.setViewportSize({width:1280,height:900});await openA();await page.fill('#opsAReviewQuestion','진행 중 이력 조회 반례');
@@ -190,15 +199,15 @@ try{
     await page.click('#opsAReviewExecute');await jobArrival;
     await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();
     const historicalText=await page.locator('#opsAReviewResult').innerText();
-    await page.click('#opsAReviewRefresh');uiCheck(jobReads===1,'refresh during held GET does not start duplicate polling');
+    await page.click('#opsAReviewRefresh');await uiCheck(jobReads===1,'refresh during held GET does not start duplicate polling');
     releaseJob();await page.waitForFunction(()=>document.getElementById('opsAReviewStatus').textContent.includes('A 기록 검토가 완료'));
     await page.waitForFunction(()=>!document.getElementById('opsAReviewQuestion').disabled);
-    uiCheck((await page.locator('#opsAReviewResult').innerText())===historicalText,'pending real job GET survives history selection; completion leaves history visible');
+    await uiCheck((await page.locator('#opsAReviewResult').innerText())===historicalText,'pending real job GET survives history selection; completion leaves history visible');
     await page.locator('#opsAReviewRows button').filter({hasText:'진행 중 이력 조회 반례'}).waitFor();
-    uiCheck(await page.locator('#opsAReviewRows button').filter({hasText:'진행 중 이력 조회 반례'}).count()===1,'completed server result listed once');
+    await uiCheck(await page.locator('#opsAReviewRows button').filter({hasText:'진행 중 이력 조회 반례'}).count()===1,'completed server result listed once');
     await page.locator('#opsAReviewRows button').filter({hasText:'진행 중 이력 조회 반례'}).click();
     await page.locator('#opsAReviewResult').filter({hasText:'진행 중 이력 조회 반례'}).waitFor();
-    uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지'),'new completed result explicitly readable');
+    await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지'),'new completed result explicitly readable');
     await shot('poll-history-desktop',1280,'light');report.browser.jobReads=jobReads;
   }finally{releaseJob();await page.unroute('**/a-record-reviews/jobs/*');}
   // 늦게 돌아오는 실제 초안 응답은 현재 명세에 적용하지 않는다.
@@ -206,48 +215,67 @@ try{
   const arrival=new Promise(r=>arrived=r),release=new Promise(r=>releaseDraft=r);
   await page.route('**/a-record-reviews/drafts',async route=>{const response=await route.fetch();arrived();await release;try{await route.fulfill({response});}catch{}});
   await page.click('#opsAReviewPrepare');await arrival;await page.fill('#opsAReviewQuestion','변경한 원문');releaseDraft();await page.unroute('**/a-record-reviews/drafts');await pause(100);
-  uiCheck(await page.locator('#opsAReviewExecute').isDisabled()&&await page.locator('#opsAReviewConfirm').isDisabled(),'late real draft ignored after edit');
+  await uiCheck(await page.locator('#opsAReviewExecute').isDisabled()&&await page.locator('#opsAReviewConfirm').isDisabled(),'late real draft ignored after edit');
   await page.fill('#opsAReviewQuestion','선택 전환 검사');let releaseSelection,selectionArrived;
   const selectedArrival=new Promise(r=>selectionArrived=r),selectedRelease=new Promise(r=>releaseSelection=r);
   await page.route('**/a-record-reviews/drafts',async route=>{const response=await route.fetch();selectionArrived();await selectedRelease;try{await route.fulfill({response});}catch{}});
   await page.click('#opsAReviewPrepare');await selectedArrival;await page.selectOption('#opsEvidenceKind','v1');releaseSelection();await page.unroute('**/a-record-reviews/drafts');await pause(100);
-  uiCheck(await page.locator('#opsAReviewPanel').count()===0,'late response ignored after package selection changes');await openA();await page.fill('#opsAReviewQuestion','취소 경합 검사');
+  await uiCheck(await page.locator('#opsAReviewPanel').count()===0,'late response ignored after package selection changes');await openA();await page.fill('#opsAReviewQuestion','취소 경합 검사');
   // 실행 수명은 서버가 관리한다. 실제 GET 응답만 지연시켜 취소와 완료의 경합을 확인한다.
   await page.route('**/a-record-reviews/jobs/*',async route=>{if(route.request().method()!=='GET'){await route.continue();return;}const response=await route.fetch();await pause(350);try{await route.fulfill({response});}catch{}});
   await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.click('#opsAReviewExecute');
   const cancelButton=page.locator('#opsAReviewCancel');await page.waitForFunction(()=>!document.getElementById('opsAReviewCancel').disabled);
   await cancelButton.click();await page.waitForFunction(()=>/취소|이미 저장|저장된 구조화|A 기록 검토가 완료/.test(document.getElementById('opsAReviewStatus').textContent));
-  report.browser.cancelOutcome=await page.locator('#opsAReviewStatus').innerText();uiCheck(true,'actual cancel action respects publish race');
+  report.browser.cancelOutcome=await page.locator('#opsAReviewStatus').innerText();await uiCheck(true,'actual cancel action respects publish race');
   await page.unroute('**/a-record-reviews/jobs/*');
-  fs.renameSync(packPath,path.join(root,'held-package.evp'));await openA();await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('unavailable'),'missing evidence leaves structured result visible');fs.renameSync(path.join(root,'held-package.evp'),packPath);
+  fs.renameSync(packPath,path.join(root,'held-package.evp'));await openA();await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('unavailable'),'missing evidence leaves structured result visible');fs.renameSync(path.join(root,'held-package.evp'),packPath);
   await openA();await page.fill('#opsAReviewQuestion','저장 오류 확인');await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');
   const recordsPath=path.join(root,'recordings/va-reviews');fs.renameSync(recordsPath,recordsPath+'.held');fs.writeFileSync(recordsPath,'owned failure injection',{mode:0o600});
-  try{await page.click('#opsAReviewExecute');await page.waitForFunction(()=>/오류|읽을 수 없|실패/.test(document.getElementById('opsAReviewStatus').textContent));uiCheck(!(await page.locator('#opsAReviewStatus').innerText()).includes('근거 부족'),'storage error not insufficiency');}
+  try{await page.click('#opsAReviewExecute');await page.waitForFunction(()=>/오류|읽을 수 없|실패/.test(document.getElementById('opsAReviewStatus').textContent));await uiCheck(!(await page.locator('#opsAReviewStatus').innerText()).includes('근거 부족'),'storage error not insufficiency');}
   finally{fs.unlinkSync(recordsPath);fs.renameSync(recordsPath+'.held',recordsPath);}
   for(const index of [1,2,3]){const ctx=await browser.newContext();await addCookie(ctx,cookies[index]);const p=await ctx.newPage();await p.goto(base+'/ops/events');
-    if(index===1){await p.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await p.selectOption('#opsEvidenceKind','A');await p.locator(`[data-package-id="${packages[0]}"]`).click();await p.fill('#opsAReviewQuestion','read only');uiCheck(await p.locator('#opsAReviewPrepare').isDisabled(),'read-only browser cannot execute');}
-    else uiCheck(await p.locator('#opsAReviewPanel').count()===0,'viewer/no-source browser no review data '+index);await ctx.close();}
-  uiCheck(pageErrors.length===0,'no page script exceptions');await context.close();await browser.close();browser=null;
+    if(index===1){await p.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await p.selectOption('#opsEvidenceKind','A');await p.locator(`[data-package-id="${packages[0]}"]`).click();await p.fill('#opsAReviewQuestion','read only');await uiCheck(await p.locator('#opsAReviewPrepare').isDisabled(),'read-only browser cannot execute',p);}
+    else await uiCheck(await p.locator('#opsAReviewPanel').count()===0,'viewer/no-source browser no review data '+index,p);await ctx.close();}
+  await uiCheck(pageErrors.length===0,'no page script exceptions');await context.close();await browser.close();browser=null;
   report.scopedBrowserExecuted=true;report.actualUiPass=false;
   const pendingDraft=await draft();await action(pendingDraft,'confirm');
   report.cleanup.firstProcess=await stopServer(child);await assertPortClosed(httpPort);await assertPortClosed(rtspPort);child=null;
   await start(true);const login=await call('/login',{method:'POST',body:new URLSearchParams({username:'admin',password:passwords[0]})});await login.arrayBuffer();admin=login.headers.getSetCookie().map(v=>v.split(';',1)[0]).join('; ');secrets.push(admin);
   await action(pendingDraft,'execute',admin,410);await req(jobs+ok.job.id,admin,'GET',undefined,410);
   check((await req(prefix+'/'+ok.done.reviewId)).decisions[0].verdict==='supported','new server process saved confirmed verdict');
+  browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,env:browserEnvironment(),executablePath:resolveNativeBrowserExecutable(),args:[...isolatedChromeArgs(),'--disable-background-networking','--disable-component-update','--no-first-run']});await uiEvidence.attachBrowser(browser);const restartContext=await browser.newContext({viewport:{width:1180,height:900}});await addCookie(restartContext,admin);page=await restartContext.newPage();page.setDefaultTimeout(7000);await openA();await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck((await page.locator('#opsAReviewResult').innerText()).length>30,'actual browser reads saved result after product restart');await restartContext.close();await browser.close();browser=null;
   report.cleanup.secondProcess=await stopServer(child);await assertPortClosed(httpPort);await assertPortClosed(rtspPort);child=null;
   await start(false);const l=await call('/login',{method:'POST',body:new URLSearchParams({username:'admin',password:passwords[0]})});await l.arrayBuffer();admin=l.headers.getSetCookie().map(v=>v.split(';',1)[0]).join('; ');secrets.push(admin);
   await req(packs+'?channelId=1',admin,'GET',undefined,503);check(chatCalls===0,'no model/provider request in entire HTTP/browser run');check(!expired,'180 second bounded harness');
   }
-}catch(error){failed=true;report.status='FAIL';report.failure=error.message;report.stack=error.stack;if(page){report.failureUi=await page.locator('#opsEvidenceStatus').textContent().catch(()=>null);report.failureRows=await page.locator('#opsEvidenceRows').innerText().catch(()=>null);report.failureResult=await page.locator('#opsAReviewResult').innerText().catch(()=>null);}
+}catch(error){failed=true;report.status='FAIL';report.failure??=error.message;report.stack??=error.stack;if(page){report.failureUi=await page.locator('#opsEvidenceStatus').textContent().catch(()=>null);report.failureRows=await page.locator('#opsEvidenceRows').innerText().catch(()=>null);report.failureResult=await page.locator('#opsAReviewResult').innerText().catch(()=>null);}
   let safe=diagnostics;for(const value of secrets)if(value)safe=safe.split(value).join('[secret]');report.failureDiagnostics=safe.split('\n').filter(x=>/error|fail|fatal|invalid/i.test(x)).slice(-12);}
 finally{
   process.removeListener('SIGTERM',interrupted);process.removeListener('SIGINT',interrupted);
-  clearTimeout(timer);if(browser){await browser.close();report.cleanup.browserClosed=true;}else report.cleanup.browserClosed=true;
-  if(child){try{report.cleanup.process=await stopServer(child);}catch{failed=true;report.cleanup.process={exited:child.exitCode!==null||child.signalCode!==null};}}
-  for(const [name,port] of [['http',httpPort],['rtsp',rtspPort]])if(port){try{report.cleanup[name]=await assertPortClosed(port);}catch{failed=true;report.cleanup[name]={closed:false};}}
-  if(provider){provider.closeAllConnections();await new Promise(resolve=>provider.close(resolve));report.cleanup.provider=await assertPortClosed(providerPort);}
-  if(udp){await new Promise(resolve=>udp.close(resolve));report.cleanup.udpClosed=true;}
-  try{assert(!child||child.exitCode!==null||child.signalCode!==null,'active process');const s=fs.lstatSync(root);assert(!s.isSymbolicLink()&&s.dev===identity.dev&&s.ino===identity.ino&&s.uid===process.getuid(),'root ownership');fs.rmSync(root,{recursive:true});report.cleanup.rootAbsent=!fs.existsSync(root);assert(report.cleanup.rootAbsent,'cleanup remains');}catch{failed=true;report.cleanup.failed=true;}
-  report.modelCalls=chatCalls;report.status=failed?'FAIL':'PASS';report.exit=failed?1:0;report.elapsedMs=Date.now()-started;
+  clearTimeout(timer);
+  await recordReviewCleanup(report,'browser',async()=>{
+    if(browser) await browser.close();
+    report.cleanup.browserClosed = !browser || !browser.isConnected();
+    assert(report.cleanup.browserClosed,'browser still connected');
+  });
+  if(child) await recordReviewCleanup(report,'server',async()=>{report.cleanup.process=await stopServer(child);});
+  for(const [name,port] of [['http',httpPort],['rtsp',rtspPort]]) {
+    if(port) await recordReviewCleanup(report,name,async()=>{report.cleanup[name]=await assertPortClosed(port);});
+  }
+  if(provider) await recordReviewCleanup(report,'provider',async()=>{
+    provider.closeAllConnections();
+    if(provider.listening) await new Promise((resolve,reject)=>provider.close(error=>error?reject(error):resolve()));
+    report.cleanup.provider=providerPort?await assertPortClosed(providerPort):{neverOpened:true};
+  });
+  if(udp) await recordReviewCleanup(report,'udp',async()=>{await new Promise(resolve=>udp.close(resolve));report.cleanup.udpClosed=true;});
+  if(uiEvidence) await recordReviewCleanup(report,'browser-evidence',()=>uiEvidence.close());
+  await recordReviewCleanup(report,'fixture-root',async()=>{
+    assert(report.cleanup.browserClosed && (!child||child.exitCode!==null||child.signalCode!==null),'owned process exit unconfirmed');
+    const stat=fs.lstatSync(root);
+    assert(!stat.isSymbolicLink()&&stat.dev===identity.dev&&stat.ino===identity.ino&&stat.uid===process.getuid(),'root ownership');
+    fs.rmSync(root,{recursive:true});report.cleanup.rootAbsent=!fs.existsSync(root);assert(report.cleanup.rootAbsent,'cleanup remains');
+  });
+  if(report.cleanup.errors?.length){failed=true;report.cleanup.failed=true;report.failure??='cleanup '+report.cleanup.errors[0].step;}
+  report.serverDiagnostics=secrets.reduce((text,secret)=>secret?text.split(secret).join('[secret]'):text,diagnostics).replace(/\/(?:Users|private)\/[^\s"<>]+/g,'[local-path]').replace(/(?:rtsp|rtsps|file):\/\/[^\s"<>]+/g,'[source-url]');report.modelCalls=chatCalls;report.status=failed?'FAIL':'PASS';report.exit=failed?1:0;report.elapsedMs=Date.now()-started;
   checkpoint();console.log(JSON.stringify({status:report.status,checks:report.checks.length,failure:report.failure,elapsedMs:report.elapsedMs,cleanup:report.cleanup}));process.exitCode=report.exit;
 }

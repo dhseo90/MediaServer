@@ -16,16 +16,8 @@ cleanup() {
  echo "[elapsed] seconds=$SECONDS source=bash-SECONDS"
 }
 trap cleanup EXIT
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
- if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a FLAGS <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
  "$SCRIPT_DIR/recording_numeric_reference_smoke.cpp" \
- "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+ "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 "$RUN_DIR/check" "$RUN_DIR"

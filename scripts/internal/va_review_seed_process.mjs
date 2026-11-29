@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+import {sdkChildCommand} from './official_sdk_child.mjs';
 import assert from 'node:assert/strict';
 
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -20,21 +21,37 @@ function listing(root){
   }
   return {files,truncated:truncated||pending.length>0};
 }
-export function runReviewSeed({fixture,root,mode,repo,artifacts},launch=spawnSync){
+// 명시 State 결속은 Admission이 인증한 bundle의 Archive만 소비한다.
+export function resolveReviewRuntimeArchive({repo,stateExecution}){
+  if(stateExecution===undefined||stateExecution===null)return path.join(repo,'build-gst-onnx/libmedia_server_runtime.a');
+  assert(stateExecution.runtime&&/^[a-f0-9]{64}$/.test(stateExecution.sha256?.runtime??''),'state-runtime-binding-required');
+  if(stateExecution.successorContract){
+    assert(sha(fs.readFileSync(stateExecution.verifiedResult))===stateExecution.verifiedResultSha256,'state-runtime-bundle-hash');
+    const bound=JSON.parse(fs.readFileSync(stateExecution.verifiedResult,'utf8')).material.runtime;
+    assert(bound.path===stateExecution.runtime&&bound.sha256===stateExecution.sha256.runtime,'state-runtime-selection');
+  }
+  const archive=stateExecution.runtime;
+  assert(path.isAbsolute(archive)&&fs.realpathSync(archive)===archive&&fs.lstatSync(archive).isFile(),'state-runtime-path');
+  assert(sha(fs.readFileSync(archive))===stateExecution.sha256.runtime,'state-runtime-sha');
+  return archive;
+}
+export function runReviewSeed({fixture,root,mode,repo,artifacts,stateExecution,seedCache},launch=spawnSync){
   assert(['--seed','--confirmed-seed'].includes(mode),'unsupported seed mode');
   const label=mode.slice(2),args=[root,mode,'unused'];
   const clean=text=>text.replaceAll(root,'[owned-root]').replaceAll(repo,'[repo]')
     .replace(/(?:https?|rtsp|rtsps|stun|turn):\/\/\S+/g,'[url]')
     .replace(/\$argon2\S+/g,'[password-hash]').replace(/\/Users\/[^\s"']+/g,'[user-path]');
-  const archive=path.join(repo,'build-gst-onnx/libmedia_server_runtime.a');
+  const archive=resolveReviewRuntimeArchive({repo,stateExecution});
+  const env = seedCache ? {...process.env, MEDIA_SERVER_GST_CACHE_DIR:seedCache, MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless'} : process.env;
+  const [executable, childArgs] = seedCache ? sdkChildCommand(fixture,args,env) : [fixture,args];
   const environment=Object.fromEntries(['GST_PLUGIN_PATH','GST_PLUGIN_SYSTEM_PATH','GST_PLUGIN_SCANNER','GST_REGISTRY',
     'GST_PLUGIN_PATH_1_0','GST_PLUGIN_SYSTEM_PATH_1_0','GST_PLUGIN_SCANNER_1_0','GST_REGISTRY_1_0',
     'MEDIA_SERVER_GST_CACHE_DIR','MEDIA_SERVER_GST_PLUGIN_PROFILE','DYLD_LIBRARY_PATH','LD_LIBRARY_PATH','LANG','LC_ALL']
-    .filter(k=>process.env[k]!==undefined).map(k=>[k,clean(process.env[k])]));
-  const record={mode,command:[fixture,...args],cwd:repo,uid:process.getuid(),fixtureSha256:sha(fs.readFileSync(fixture)),
+    .filter(k=>env[k]!==undefined).map(k=>[k,clean(env[k])]));
+  const record={mode,command:[executable,...childArgs],cwd:repo,uid:process.getuid(),fixtureSha256:sha(fs.readFileSync(fixture)),
     runtimeArchiveSha256:sha(fs.readFileSync(archive)),environment,initial:listing(root),startedAt:new Date().toISOString(),timeoutMs:10000};
   const started=performance.now();let result;
-  try{result=launch(fixture,args,{cwd:repo,encoding:'buffer',timeout:10000,maxBuffer:1024*1024});}
+  try{result=launch(executable,childArgs,{cwd:repo,env,encoding:'buffer',timeout:10000,maxBuffer:1024*1024});}
   catch(error){result={status:null,signal:null,error,stdout:error.stdout,stderr:error.stderr};}
   record.elapsedMs=performance.now()-started;record.exitCode=result.status??null;record.signal=result.signal??null;
   record.spawnError=result.error?{code:result.error.code??null,message:clean(result.error.message)}:null;

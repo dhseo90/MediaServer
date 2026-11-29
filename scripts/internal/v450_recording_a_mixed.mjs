@@ -1,11 +1,14 @@
+// 파일 용도: 기존 혼합 실행기에 인증된 A 확인·저장 부하만 연결한 제한 관측. 짧은 준비 실행은 장시간/자원/UI PASS가 아니다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
+import {AnonymousForensicWriter,validateAnonymousDetail} from './recording_anonymous_forensic.mjs';
+import {selectSmokeBuild,smokeProductEnvironment} from './recording_smoke_build.mjs';
 import {completionCollection} from './recording_completion_collection.mjs';
 import {selectStateInputProfile,requireStateInputExecutable,validateQualifiedStateInput} from './recording_state_input_profile.mjs';
 import {memoryObservationMode,memoryAttributionCollector,collectMemoryAttribution,memoryAttributionSnapshot,finishMemoryAttribution} from './recording_memory_attribution.mjs';
 import {catalogHolderSummary} from './recording_latency_trace.mjs';
 import {resourceTraceCollector,collectResourceTrace,currentResourceTrace,finishResourceTrace} from './recording_resource_trace.mjs';
-// 파일 용도: 기존 혼합 실행기에 인증된 A 확인·저장 부하만 연결한 제한 관측. 짧은 준비 실행은 장시간/자원/UI PASS가 아니다.
 import {createReviewTestArtifacts} from './va_review_test_artifacts.mjs';
-import {runReviewSeed} from './va_review_seed_process.mjs';
+import {runReviewSeed,resolveReviewRuntimeArchive} from './va_review_seed_process.mjs';
 import {MixedALoad,requireMixedWindows} from './v450_recording_a_load.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +17,7 @@ import os from 'node:os';
 import dgram from 'node:dgram';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {CurrentRecordingObserver,CurrentLongrunProgress,CurrentObservationBudget,summarizeCurrentSamples,closedJournalComplete,disabledChannelsExact,measureCurrentRootStable,summarizeFixtureGeneration,captureRetentionFixture,freezeCurrentWorkspace,measureCurrentWorkspace,createWorkspaceFailureCapture,admitWorkspaceSnapshot,workspaceAnonymousBytes,runCurrentRecovery} from "./recording_current_observer.mjs";
+import {CurrentRecordingObserver,CurrentLongrunProgress,CurrentObservationBudget,summarizeCurrentSamples,closedJournalComplete,disabledChannelsExact,measureCurrentRootStable,rootCollectionEntry,summarizeFixtureGeneration,captureRetentionFixture,freezeCurrentWorkspace,measureCurrentWorkspace,createWorkspaceFailureCapture,admitWorkspaceSnapshot,workspaceAnonymousBytes,runCurrentRecovery} from "./recording_current_observer.mjs";
 import {collectProcess,newLaunchIdentity,captureLaunchIdentity,failLaunchIdentity,assertLaunchMetrics,recordLaunchMetricsFailure,launchIdentityCoverage} from "./recording_foundation_observer.mjs";
 import {mixedPreparationContract,mixedRecordingProfile,mixedRecordingSettings,assertMixedRecordingRegistry,assertMixedFixtureInput,visualRequestSummary,searchFailureSummary,visualPhaseSummary,parseLongrunArgs,sampleContinuity,nextRecordingSettings,mediaAbsent,assertSampleStep,summarizeAvailableSamples,slowTraceSummary,nextSampleDelay,frameTraceSummary,captureBoundedProcessLog,processLogCaptureComplete,assertMixedFrameTraceMode} from "./recording_longrun_progress.mjs";
 import {measuredHttpResponse,createRecordingStatusCapture,recordingStateSummary} from "./recording_current_app_helpers.mjs";
@@ -29,6 +32,9 @@ const root=process.argv[2],args=process.argv.slice(3),short=args.length===1&&arg
 const blockerMode=process.env.MEDIA_SERVER_BLOCKER_RESOLUTION==='1';
 if(blockerMode&&!short)throw Error('blocker-short-only');
 const stateExecution=requireStateInputExecutable(selectStateInputProfile(args,process.env.MEDIA_SERVER_STATE_INPUT_PROFILE));
+const smokeBuild=selectSmokeBuild(repo);
+if(smokeBuild&&(!short||stateExecution))throw Error('smoke-short-only');
+const executionArchive=resolveReviewRuntimeArchive({repo,stateExecution:smokeBuild??stateExecution});
 const qualificationRunId=process.env.MEDIA_SERVER_STATE_V2_SMOKE_RUN_ID;
 let qualification=null;
 if(qualificationRunId!==undefined){
@@ -52,8 +58,8 @@ if(!path.isAbsolute(root)||fs.realpathSync(root)!==root||!path.basename(root).st
 const artifacts=createReviewTestArtifacts(repo);
 const workspaceFailure=createWorkspaceFailureCapture(artifacts.outputDir);
 let statusAdmissionMetrics=null;
-const statusCapture=createRecordingStatusCapture(artifacts.outputDir,{admit:bytes=>{
- const storage=storageNow(),last=statusAdmissionMetrics;
+const statusCapture=createRecordingStatusCapture(artifacts.outputDir,{admit:async bytes=>{
+ const storage=await storageNow(null,{asyncRetry:true,purpose:'status'}),last=statusAdmissionMetrics;
  if(!last){const error=Error('workspace-status-measurement-missing');workspaceFailure.capture(error,{kind:'status-write-admission'});throw error;}
  admitWorkspaceSnapshot({storage,baseline:workspace??{fixedBytes:0,capBytes:448*1024*1024},
   metrics:last??null,expectedPid:last.expectedPid,...(short?{expectedStart:last.expectedStart}:{}),additionalBytes:bytes,
@@ -62,16 +68,32 @@ const statusCapture=createRecordingStatusCapture(artifacts.outputDir,{admit:byte
 let aLoad=null,auth=null,seedInfo=null;const passwords=createUiAuthPasswords();
 const start=performance.now(),deadline=start+(short?180000:contentionDiagnose?1080000:stateDiagnose?2880000:diagnose?780000:7380000),processes=[],samples=[],ports=[];
 const native=path.join(root,'normalize'),collector=path.join(root,'process-metrics');
+const anonymousForensic=stateDiagnose?new AnonymousForensicWriter(path.join(root,'anonymous-fd-observations.bin')):null;let anonymousForensicSummary=null;
 let workspace=null,fixtureGenerationEvidence=null;
 // 부모의 새 로그/receipt도 가변 비용이다. 복구 copy만 기존 별도 C 예산으로 센다.
-function storageNow(copy=null){const measuredAt=performance.now();try{
-  const storage=workspace?measureCurrentWorkspace(root,workspace,copy):measureCurrentRootStable(root);
-  const parentStartedAt=performance.now(),extra=fs.readdirSync(artifacts.allowedRoot).filter(n=>!n.startsWith('media-server-current-observer-')).reduce((sum,n)=>sum+size(path.join(artifacts.allowedRoot,n)),0);
+function storageNow(copy=null,{asyncRetry=false,purpose='cleanup'}={}){
+ const measuredAt=performance.now(),attemptId=(storageNow.attemptSerial=(storageNow.attemptSerial??0)+1);let scope='Root';
+ const options={asyncRetry,purpose,lastCompleteSample:samples.length,
+   deadlineAt:Math.min(deadline,observationStart===null?deadline:(samples.at(-1)?.phaseAt??observationStart)+15000),
+   cancelled:()=>purpose!=='cleanup'&&cancelled};
+ const capture=error=>{
+   error.rootCollection??={schema:'root-collection-failure-v1',purpose,scope,attemptId,attempt:1,retries:{missing:0,generation:0,publication:0},lastCompleteSample:samples.length,
+     startedAt:measuredAt,failedAt:performance.now(),first:rootCollectionEntry(scope==='Parent'?artifacts.allowedRoot:root,error.path,error),
+     last:rootCollectionEntry(scope==='Parent'?artifacts.allowedRoot:root,error.path,error),partialDiscarded:true,complete:false};
+   if(error.code)error.message='root-collection-'+(/^[A-Z0-9_]{1,24}$/.test(error.code)?error.code:'UNKNOWN');
+   workspaceFailure.capture(error,{kind:'root-measurement',purpose,scope,measurementStartedAt:measuredAt,measurementFailedAt:performance.now()});throw error;
+ };
+ const finish=storage=>{
+  scope='Parent';const parentStartedAt=performance.now(),extra=fs.readdirSync(artifacts.allowedRoot).filter(n=>!n.startsWith('media-server-current-observer-')).reduce((sum,n)=>sum+size(path.join(artifacts.allowedRoot,n)),0);
   const parentCompletedAt=performance.now(),combined={...storage,totalBytes:storage.totalBytes+extra,parentOutputBytes:extra,
     measurementStartedAt:storage.measurementStartedAt??measuredAt,measurementCompletedAt:parentCompletedAt,parentStartedAt,parentCompletedAt};
   const bounds=admitWorkspaceSnapshot({storage:combined,baseline:workspace??{fixedBytes:0,capBytes:448*1024*1024},context:{kind:'root-parent-copy'}},workspaceFailure);
   return {...combined,...bounds,capExceeded:false};
- }catch(error){workspaceFailure.capture(error,{kind:'root-measurement',measurementStartedAt:measuredAt,measurementFailedAt:performance.now()});throw error;}}
+ };
+ try{const measured=workspace?measureCurrentWorkspace(root,workspace,copy,options):measureCurrentRootStable(root,options);
+   return asyncRetry?measured.then(finish).catch(capture):finish(measured);
+ }catch(error){return capture(error);}
+}
 
 let cancelled=false,failed=0,passed=0,observer,progress,phaseResult,summary,udp,udpClosed=false,observationStart=null;
 process.on('SIGTERM',()=>{cancelled=true;});process.on('SIGINT',()=>{cancelled=true;});
@@ -86,9 +108,9 @@ function rootDiagnostic(reason,measurement=storageNow(),final=false){const journ
   console.log('[root-storage] '+JSON.stringify({reason,final,elapsedMs:Math.round(performance.now()-start),journalMutationTypes,journalMutationTypesCoverage,...measurement}));return measurement;}
 function cadence(){if(observationStart!==null){const now=performance.now(),previous=samples.at(-1)?.phaseAt??observationStart;
   if(now-previous>15000){console.log('[sample-gap] '+JSON.stringify({previousAt:previous,observedAt:now,gapMs:now-previous,limitMs:15000}));throw Error('sample-gap');}}}
-function budget(){if(cancelled)throw Error('observation-cancelled');if(performance.now()>deadline)throw Error('observation-deadline');cadence();const storage=storageNow();if(storage.capExceeded){rootDiagnostic('root-cap');throw Error('observation-root-cap');}const traceFailure=processes.find(p=>p.completionTrace?.error||p.resourceTrace?.error||(memoryObserve&&p.memoryTrace?.error));if(traceFailure)throw Error('resource-trace-collection:'+(traceFailure.completionTrace.error||traceFailure.resourceTrace.error||traceFailure.memoryTrace.error));if(processes.some(p=>p.overflow))throw Error('private-log-cap');cadence();}
-async function until(fn,ms=15000){const end=performance.now()+ms;while(performance.now()<end){budget();const v=await fn();if(v)return v;await pause(100);}throw Error('observation-wait-timeout');}
-function environment(http,rtsp,stun){const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp')};
+async function budget(){if(cancelled)throw Error('observation-cancelled');if(performance.now()>deadline)throw Error('observation-deadline');cadence();const storage=await storageNow(null,{asyncRetry:true,purpose:'budget'});if(storage.capExceeded){rootDiagnostic('root-cap');throw Error('observation-root-cap');}const traceFailure=processes.find(p=>p.completionTrace?.error||p.resourceTrace?.error||(memoryObserve&&p.memoryTrace?.error));if(traceFailure)throw Error('resource-trace-collection:'+(traceFailure.completionTrace.error||traceFailure.resourceTrace.error||traceFailure.memoryTrace.error));if(processes.some(p=>p.overflow))throw Error('private-log-cap');cadence();}
+async function until(fn,ms=15000){const end=performance.now()+ms;while(performance.now()<end){await budget();const v=await fn();if(v)return v;await pause(100);}throw Error('observation-wait-timeout');}
+function environment(http,rtsp,stun){const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp')};
   const values={SKIP_LOCAL_ENV:1,SKIP_BUILD:1,SKIP_ENV_CHECK:1,BUILD_DIR:path.join(repo,'build-gst-onnx'),BIN_PATH:path.join(repo,'build-gst-onnx/media_server'),AUTH_MODE:'auto',ENABLE_AI:0,ENABLE_LAB:0,ENABLE_OPS:1,ENABLE_CLIENT:0,ENABLE_YOUTUBE_SOURCE:0,
     LISTEN_ADDRESS:'127.0.0.1',HTTP_LISTEN_ADDRESS:'127.0.0.1',LISTEN_PORT:rtsp,HTTP_LISTEN_PORT:http,FORCE_RTSP_TCP:1,
     FILE_ROOT:path.join(root,'input'),DEFAULT_FILE:path.join(root,'input/retention-9101.mp4'),STATE_DIR:path.join(root,'state'),AUTH_USERS_FILE:path.join(root,'state/users.json'),
@@ -98,6 +120,7 @@ function environment(http,rtsp,stun){const env={PATH:process.env.PATH,HOME:proce
     VA_REVIEW_ENABLED:1,VA_REVIEW_LOCAL_ENDPOINT:'http://127.0.0.1:1',VISUAL_SEARCH_ENABLED:1,VISUAL_SEARCH_MODEL_DIRECTORY:stateExecution?.modelDirectory??qualification?.modelDirectory??path.join(repo,'models/v430-siglip2'),VISUAL_SEARCH_SCAN_SECONDS:1,VISUAL_SEARCH_SAMPLE_SECONDS:1,EVIDENCE_ENABLED:1,RECORDING_ENABLED:1,RECORDING_STORAGE_ROOT:path.join(root,'recordings'),RECORDING_SEGMENT_DURATION_SECONDS:2,RECORDING_RESERVED_FREE_BYTES:0,RECORDING_RETENTION_INTERVAL_MS:1000,
     VERIFY_RECORDING_STATE_TRACE:1,VERIFY_CATALOG_HOLDER_TRACE:diagnose&&!stateDiagnose?1:0,VERIFY_VISUAL_REQUEST_TRACE:1,VERIFY_RECORDING_SEARCH_TRACE:1,VERIFY_VISUAL_LATENCY_TRACE:short?1:0,VERIFY_RECORDING_RESOURCE_TRACE:1,VERIFY_FRAME_TRACE:frameTraceMode,VERIFY_RECORDING_LATENCY_TRACE:1,VERIFY_RECORDING_LATENCY_SLOW_ONLY:1,
     GST_CACHE_DIR:path.join(root,'gst-cache'),GST_PLUGIN_PROFILE:'headless',WEBRTC_STUN_SERVER:`stun://127.0.0.1:${stun}`,WEBRTC_TURN_SERVER:''};
+  Object.assign(values,smokeProductEnvironment(smokeBuild));
   if(stateExecution){values.BIN_PATH=stateExecution.product;values.BUILD_DIR=path.dirname(stateExecution.runtime);}
   if(memoryObserve||blockerMode)values.VERIFY_MEMORY_ATTRIBUTION=1;
   if(blockerMode)values.VERIFY_MULTIFINALIZE_BLOCKERS=1;
@@ -107,14 +130,14 @@ function environment(http,rtsp,stun){const env={PATH:process.env.PATH,HOME:proce
   if(contentionDiagnose||memoryDiagnose)values.VERIFY_CATALOG_HOLDER_WHOLE_REQUESTS='slow-first';
   for(const [k,v] of Object.entries(values))env['MEDIA_SERVER_'+k]=String(v);return env;
 }
-async function request(app,method,route,body,observeStatus=false){const begin=performance.now();budget();console.log('[request-budget] '+JSON.stringify({elapsedMs:Math.round(performance.now()-begin)}));
+async function request(app,method,route,body,observeStatus=false){const begin=performance.now();await budget();console.log('[request-budget] '+JSON.stringify({elapsedMs:Math.round(performance.now()-begin)}));
   const response=await measuredHttpResponse({route,method,correlateSearch:true,maxBytes:4*1024*1024,report:value=>console.log('[http-timing] '+JSON.stringify(value)),
     request:diagnosticHeaders=>fetch(app.base+route,{method,redirect:'error',signal:AbortSignal.timeout(4000),headers:{...diagnosticHeaders,...(app.cookie?{Cookie:app.cookie}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})});
   if(response.status!==200&&response.status!==201){console.log('[http-failed-response] '+JSON.stringify({method,route,status:response.status,body:response.bytes.toString()}));throw Error('http-status-'+response.status);}
   if(observeStatus){const receivedAt=performance.now(),metricBegin=receivedAt;let metricError=null;statusAdmissionMetrics=null;
-    try{statusAdmissionMetrics={...await collectProcess(collector,app.child.pid),expectedPid:app.child.pid,measurementStartedAt:metricBegin,measurementCompletedAt:performance.now(),productOwner:{...currentResourceTrace(app.resourceTrace),receivedAt:app.resourceTrace.receivedAt}};if(short){assertLaunchMetrics(app.identity,statusAdmissionMetrics);statusAdmissionMetrics.expectedStart=app.identity.startIdentity;app.identityStatusSamples++;}workspaceAnonymousBytes(statusAdmissionMetrics,app.child.pid);}
+    try{statusAdmissionMetrics={...await collectProcess(collector,app.child.pid,{anonymousDetail:stateDiagnose}),expectedPid:app.child.pid,measurementStartedAt:metricBegin,measurementCompletedAt:performance.now(),productOwner:{...currentResourceTrace(app.resourceTrace),receivedAt:app.resourceTrace.receivedAt}};if(short){assertLaunchMetrics(app.identity,statusAdmissionMetrics);statusAdmissionMetrics.expectedStart=app.identity.startIdentity;app.identityStatusSamples++;}workspaceAnonymousBytes(statusAdmissionMetrics,app.child.pid);if(stateDiagnose)validateAnonymousDetail(statusAdmissionMetrics);}
     catch(error){if(short)recordLaunchMetricsFailure(app.identity,error);workspaceFailure.capture(error,{kind:'status-metrics',pid:app.child.pid,measurementStartedAt:metricBegin,failedAt:performance.now()});metricError=error;}
-    const judged=statusCapture.inspect(response,{startedAt:begin,receivedAt});
+    const judged=await statusCapture.inspectAsync(response,{startedAt:begin,receivedAt});
     console.log('[recording-status-judgment] '+JSON.stringify(judged.summary));
     if(!judged.summary.passed)console.log('[recording-status-failure] '+JSON.stringify(statusCapture.failure()));
     if(judged.summary.parseFailure)throw Error('recording-status-json-parse');
@@ -267,6 +290,7 @@ async function runBlockers(stun){
 
 async function launch(stun,requiresFrameTrace=true){const http=await reservePort(),rtsp=await reservePort();ports.push(http,rtsp);
   const childEnv=environment(http,rtsp,stun);assertMixedFrameTraceMode(childEnv,frameTraceMode);
+  if(smokeBuild&&processes.length>=3)throw Error('smoke-spawn-limit');
   const child=spawn(path.join(repo,'server.sh'),['foreground'],{cwd:repo,env:childEnv,stdio:['ignore','pipe','pipe']});
   const spawnObservedAt=short?new Date().toISOString():null;
   console.log('[decoder-trace-settings] '+JSON.stringify({pid:child.pid,generatedMode:childEnv.MEDIA_SERVER_VERIFY_FRAME_TRACE,expectedMode:frameTraceMode,observationMs:blockerMode?null:duration}));
@@ -281,6 +305,10 @@ async function launch(stun,requiresFrameTrace=true){const http=await reservePort
   catch(error){if(short){try{failLaunchIdentity(app.identity,app.closed||app.error?'identity-process-exited':'identity-health-failed',artifacts.write);}catch{console.log('[fail] identity-artifact-write-failed');}}throw error;}
   if(short)await captureLaunchIdentity(app.identity,{collect:pid=>collectProcess(collector,pid),
     isRunning:()=>!app.closed&&!app.error&&child.exitCode===null&&child.signalCode===null,write:artifacts.write});
+  if(smokeBuild){const observed=spawnSync('/usr/sbin/lsof',['-a','-p',String(child.pid),'-d','txt','-Fn'],{encoding:'utf8',timeout:3000});
+    const executable=observed.stdout.split('\n').filter(v=>v.startsWith('n')).map(v=>v.slice(1));
+    check(observed.status===0&&executable.includes(smokeBuild.product),'external Smoke actual executable');
+    console.log('[smoke-product-identity] '+JSON.stringify({pid:child.pid,path:smokeBuild.product,sha256:crypto.createHash('sha256').update(fs.readFileSync(smokeBuild.product)).digest('hex')}));}
   if(!auth)auth=await bootstrapRecordingUiAuth(app.base,passwords);
   else{const response=await fetch(app.base+'/login',{method:'POST',body:new URLSearchParams({username:'admin',password:passwords[0]}),redirect:'manual',signal:AbortSignal.timeout(5000)});check(response.status===302,'A restart authenticated login');auth.cookies[0]=response.headers.getSetCookie().map(v=>v.split(';',1)[0]).join('; ');await response.arrayBuffer();}
   app.cookie=auth.cookies[0];assertLocalIceConfig(await request(app,'GET','/webrtc/config'),stun);check(true,'LP26-O05 isolated server healthy');return app;
@@ -310,17 +338,18 @@ async function drain(now){
   }catch(error){if(stateDiagnose)progress.invalidateActiveHistory();throw error;}
 }
 async function sample(app){const sampleStartNs=Number(process.hrtime.bigint());const begin=performance.now();let metricsMs=null,drainMs=null,storageMs=null;
-  try{const m=await collectProcess(collector,app.child.pid);const processCapturedNs=Number(process.hrtime.bigint());metricsMs=performance.now()-begin;if(short)assertLaunchMetrics(app.identity,m);if(m.valid!==true||m.error!==null)throw Error('process-metrics-invalid');check(m.rssBytes<=4*1024**3,'V440 peak RSS budget');const phaseAt=performance.now();
-  if(samples.length>=10000)throw Error('sample-cap');const cpu=spawnSync('ps',['-axo','pid=,ppid=,pcpu='],{encoding:'utf8',timeout:3000,maxBuffer:1024*1024});if(cpu.status!==0)throw Error('cpu-observation');const rows=cpu.stdout.trim().split('\n').map(x=>x.trim().split(/\s+/).map(Number)),own=rows.find(x=>x[0]===app.child.pid);if(!own||!Number.isFinite(own[2]))throw Error('cpu-observation');const children=new Set();let more=true;while(more){more=false;for(const row of rows)if((row[1]===app.child.pid||children.has(row[1]))&&!children.has(row[0])){children.add(row[0]);more=true;}}const previous=samples.at(-1),point={...m,cpuPercent:own[2],childPids:[...children],footprintBytes:m.footprintBytes,productOwner:{...currentResourceTrace(app.resourceTrace),receivedAt:app.resourceTrace.receivedAt},measurementStartedAt:begin,measurementCompletedAt:begin+metricsMs,phaseAt,mutationCount:observer.prefix.length};samples.push(point);
+  try{const collected=await collectProcess(collector,app.child.pid,{anonymousDetail:stateDiagnose});if(anonymousForensic)anonymousForensic.append(collected,samples.length+1);const {anonymousDetail:detailNotLogged,...m}=collected;const processCapturedNs=Number(process.hrtime.bigint());metricsMs=performance.now()-begin;if(short)assertLaunchMetrics(app.identity,m);if(m.valid!==true||m.error!==null)throw Error('process-metrics-invalid');check(m.rssBytes<=4*1024**3,'V440 peak RSS budget');const phaseAt=performance.now();
+  if(samples.length>=10000)throw Error('sample-cap');const cpu=spawnSync('ps',['-axo','pid=,ppid=,pcpu='],{encoding:'utf8',timeout:3000,maxBuffer:1024*1024});if(cpu.status!==0)throw Error('cpu-observation');const rows=cpu.stdout.trim().split('\n').map(x=>x.trim().split(/\s+/).map(Number)),own=rows.find(x=>x[0]===app.child.pid);if(!own||!Number.isFinite(own[2]))throw Error('cpu-observation');const children=new Set();let more=true;while(more){more=false;for(const row of rows)if((row[1]===app.child.pid||children.has(row[1]))&&!children.has(row[0])){children.add(row[0]);more=true;}}const previous=samples.at(-1),point={...m,cpuPercent:own[2],childPids:[...children],footprintBytes:m.footprintBytes,productOwner:{...currentResourceTrace(app.resourceTrace),receivedAt:app.resourceTrace.receivedAt},measurementStartedAt:begin,measurementCompletedAt:begin+metricsMs,phaseAt,mutationCount:observer.prefix.length};
   assertSampleStep(previous,point,observationStart,app.child.pid);
-  if(short)app.identitySampleIndexes.push(samples.length-1);
+
   const drainStart=performance.now();let r;try{r=await drain(phaseAt);point.mutationCount=r.mutationCount;}finally{drainMs=performance.now()-drainStart;}
-  const storageStart=performance.now();try{const storage=rootDiagnostic('sample');
-    if(memoryObserve)console.log('[memory-attribution-cycle] '+JSON.stringify({...(stateDiagnose?{sampleIndex:samples.length}:{}),sampleStartNs,owner:memoryAttributionSnapshot(app.memoryTrace),processCapturedNs,sampleEndNs:Number(process.hrtime.bigint()),metrics:m,workspace:{variableBytes:storage.variableBytes,totalBytes:storage.totalBytes},mutationCount:r.mutationCount,typeCounts:r.typeCounts}));
+  const storageStart=performance.now();try{const storage=rootDiagnostic('sample',await storageNow(null,{asyncRetry:true,purpose:'sample'}));
+    if(memoryObserve)console.log('[memory-attribution-cycle] '+JSON.stringify({...(stateDiagnose?{sampleIndex:samples.length+1}:{}),sampleStartNs,owner:memoryAttributionSnapshot(app.memoryTrace),processCapturedNs,sampleEndNs:Number(process.hrtime.bigint()),metrics:m,workspace:{variableBytes:storage.variableBytes,totalBytes:storage.totalBytes},mutationCount:r.mutationCount,typeCounts:r.typeCounts}));
     admitWorkspaceSnapshot({storage,baseline:workspace??{fixedBytes:0,capBytes:448*1024*1024},metrics:point,
       expectedPid:app.child.pid,expectedStart:short?app.identity.startIdentity:previous?.pid===app.child.pid?previous.startIdentity:null,
-      context:{kind:'sample',sampleIndex:samples.length,runStartedAt:start,drainStartedAt:drainStart,drainCompletedAt:storageStart,productOwner:point.productOwner}},workspaceFailure);
+      context:{kind:'sample',sampleIndex:samples.length+1,runStartedAt:start,drainStartedAt:drainStart,drainCompletedAt:storageStart,productOwner:point.productOwner}},workspaceFailure);
   }finally{storageMs=performance.now()-storageStart;}
+  samples.push(point);if(short)app.identitySampleIndexes.push(samples.length-1);
   console.log('[current-observation] '+JSON.stringify({pid:m.pid,startIdentity:m.startIdentity,sampledAt:m.sampledAt,phaseAt,rssBytes:m.rssBytes,threadCount:m.threadCount,fdCount:m.fdCount,cpuPercent:point.cpuPercent,childPids:point.childPids,footprintBytes:m.footprintBytes,footprintState:m.footprintBytes===null?"not-measured":"proc-pid-rusage",anonymousFileBytes:m.anonymousFileBytes,anonymousAllocatedBytes:m.anonymousAllocatedBytes,anonymousFiles:m.anonymousFiles,fdObservation:m.fdObservation,productOwner:point.productOwner,
     mutationCount:r.mutationCount,typeCounts:r.typeCounts,identityBytes:r.identityBytes,combinedLogicalIds:observer.budget.ids,combinedLogicalBytes:observer.budget.bytes,
     rotations:r.rotations,partialBytes:r.partialBytes,progress:progress.status(phaseAt),resourceTrendPass:false,
@@ -329,7 +358,7 @@ async function sample(app){const sampleStartNs=Number(process.hrtime.bigint());c
   }catch(error){if(/collector|process-metrics|anonymous|sample-identity/.test(error.message)||(short&&/^identity-/.test(error.message))){if(short)recordLaunchMetricsFailure(app.identity,error);workspaceFailure.capture(error,{kind:'sample-collection',pid:app.child.pid,sampleIndex:samples.length,measurementStartedAt:begin,failedAt:performance.now()});}throw error;}finally{console.log('[sample-timing] '+JSON.stringify({sampleIndex:samples.length,metricsMs,drainMs,storageMs,totalMs:performance.now()-begin}));}
 }
 function fileHash(file){const h=crypto.createHash('sha256'),fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);try{const chunk=Buffer.alloc(65536);let n;while((n=fs.readSync(fd,chunk,0,chunk.length,null)))h.update(chunk.subarray(0,n));return h.digest('hex');}finally{fs.closeSync(fd);}}
-function snapshotEnvironment(){const env={PATH:process.env.PATH,MEDIA_SERVER_ARCHIVE_PHASE_TRACE:'1'},allowed=['GST_REGISTRY','GST_REGISTRY_1_0','GST_PLUGIN_PATH','GST_PLUGIN_PATH_1_0','GST_PLUGIN_SYSTEM_PATH','GST_PLUGIN_SYSTEM_PATH_1_0','GST_PLUGIN_SCANNER','GST_PLUGIN_SCANNER_1_0','DYLD_LIBRARY_PATH','DYLD_FALLBACK_LIBRARY_PATH','MEDIA_SERVER_GST_CACHE_DIR','MEDIA_SERVER_GST_PLUGIN_PROFILE'];for(const key of allowed)if(typeof process.env[key]==='string')env[key]=process.env[key];return env;}
+function snapshotEnvironment(){const env={...sdkChildEnvironment(),PATH:process.env.PATH,MEDIA_SERVER_ARCHIVE_PHASE_TRACE:'1'},allowed=['GST_REGISTRY','GST_REGISTRY_1_0','GST_PLUGIN_PATH','GST_PLUGIN_PATH_1_0','GST_PLUGIN_SYSTEM_PATH','GST_PLUGIN_SYSTEM_PATH_1_0','GST_PLUGIN_SCANNER','GST_PLUGIN_SCANNER_1_0','DYLD_LIBRARY_PATH','DYLD_FALLBACK_LIBRARY_PATH','MEDIA_SERVER_GST_CACHE_DIR','MEDIA_SERVER_GST_PLUGIN_PROFILE'];if (env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX) return env;for(const key of allowed)if(typeof process.env[key]==='string')env[key]=process.env[key];return env;}
 function verifyStatusUsage(status){
   const mediaRoot=path.join(root,'recordings'),expected=new Map(['9101','9201'].map(id=>[id,{alive:0n,history:0n,deleted:0}]));
   for(const record of progress.records.values()){
@@ -365,7 +394,7 @@ async function snapshot(){
     copyTree=copyVerified(original,copy,sourceTree,n=>admitWorkspaceSnapshot({storage:{...admitted,copyBytes:n},baseline:workspace,context:{kind:'copy-write'}},workspaceFailure));copied=true;if(copyTree.bytes>=448*1024*1024)throw Error('snapshot-byte-cap');
     const manifestEntries=[
       {name:'catalog-source',file:path.join(repo,'src/recording/recording_catalog.cpp')},{name:'catalog-instrumented',file:path.join(root,'catalog-instrumented.cpp')},
-      {name:'runtime-archive',file:path.join(repo,'build-gst-onnx/libmedia_server_runtime.a')},{name:'native-source',file:path.join(repo,'scripts/internal/recording_current_observer_native.cpp')},
+      {name:'runtime-archive',file:executionArchive},{name:'native-source',file:path.join(repo,'scripts/internal/recording_current_observer_native.cpp')},
       {name:'trace-header',file:path.join(repo,'scripts/internal/recording_archive_phase_trace.h')},{name:'generation-observation',file:path.join(repo,'scripts/internal/recording_generation_observation.h')},{name:'native-binary',file:native}],manifest=sourceManifest(manifestEntries);
     const childStart=performance.now(),copyStat=fs.lstatSync(copyRoot);
     let recoverySamples=0,recoveryAnonymousPeak=0,recoveryIdentity=null;
@@ -413,9 +442,9 @@ async function snapshot(){
 }
 try{
   if(stateExecution)check((fs.statSync(stateExecution.product).mode&0o111)!==0,'qualified State executable');
-  else check(fs.statSync(path.join(repo,'build-gst-onnx/media_server')).isFile()&&(fs.statSync(path.join(repo,'build-gst-onnx/media_server')).mode&0o111)!==0,'LP26-O05 fixed current executable');
+  else check(fs.statSync(smokeBuild?.product??path.join(repo,'build-gst-onnx/media_server')).isFile()&&(fs.statSync(smokeBuild?.product??path.join(repo,'build-gst-onnx/media_server')).mode&0o111)!==0,'LP26-O05 fixed current executable');
   for(const d of ['input','state','events/clips','events/snapshots','recordings','tmp'])fs.mkdirSync(path.join(root,d),{recursive:true,mode:0o700});
-  const seedOptions={fixture:process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,repo,artifacts};
+  const seedOptions={fixture:process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,repo,artifacts,stateExecution:smokeBuild??stateExecution};
   runReviewSeed({...seedOptions,root,mode:'--seed'});
   runReviewSeed({...seedOptions,root:path.join(root,'recordings'),mode:'--confirmed-seed'});
   seedInfo=JSON.parse(fs.readFileSync(path.join(root,'recordings/confirmed-seed.json')));
@@ -443,8 +472,8 @@ try{
   if(short){console.log('[fixture-evidence] '+JSON.stringify(fixtureGenerationEvidence));if(!fixtureGenerationEvidence.ok)throw Error(fixtureGenerationEvidence.fixtureFailure??'fixture-evidence-failed');}
   check(generated.status===0&&!generated.error&&!generated.signal&&generatedBytes!==null&&generatedBytes>0&&generatedBytes<96*1024*1024,'LP26-O05 original bounded retention fixture');
   console.log('[fixture-input] '+JSON.stringify(stateExecution?validateQualifiedStateInput(fs.readFileSync(path.join(root,'input/retention.mp4'))):qualification?validateQualifiedStateInput(fs.readFileSync(path.join(root,'input/retention.mp4'))):assertMixedFixtureInput(fs.readFileSync(path.join(root,'input/retention.mp4')),fixtureProfile.name)));
-  budget();
-  for(const id of ['9101','9201']){fs.copyFileSync(path.join(root,'input/retention.mp4'),path.join(root,'input',source(id).file),fs.constants.COPYFILE_EXCL);budget();}
+  await budget();
+  for(const id of ['9101','9201']){fs.copyFileSync(path.join(root,'input/retention.mp4'),path.join(root,'input',source(id).file),fs.constants.COPYFILE_EXCL);await budget();}
   fs.unlinkSync(path.join(root,'input/retention.mp4'));
   if(!diagnose||stateDiagnose||contentionDiagnose){workspace=freezeCurrentWorkspace(root);console.log('[workspace-fixed] '+JSON.stringify(workspace));}
   check(new Set(['9101','9201'].map(id=>fs.realpathSync(path.join(root,'input',source(id).file)))).size===2,'LP26-O05 distinct canonical sources');
@@ -522,11 +551,12 @@ finally{
   try{if(observer)await observer.closeAsync();}catch{failed++;try{fs.writeFileSync(path.join(root,'cleanup-blocked'),'observer transport cleanup unresolved\n',{mode:0o600});}catch{}}if(udp)try{await new Promise(r=>udp.close(r));udpClosed=true;}catch{failed++;}else udpClosed=true;
   if(!udpClosed||processes.some(p=>!p.result?.archiveSafe)){fs.writeFileSync(path.join(root,'cleanup-blocked'),'process or port safety unresolved\n',{mode:0o600});failed++;}
   try{workspaceFailure.close();}catch{failed++;console.log('[fail] workspace-evidence-close');}
+  try{if(anonymousForensic)anonymousForensicSummary=anonymousForensic.close();}catch{failed++;console.log('[fail] anonymous-forensic-close');}
   const identityCoverage=short?launchIdentityCoverage(processes.map(app=>({identity:app.identity??null,log:app.identityLog??null,
     completion:app.identityCompletion??null,resource:app.identityResource??null,sampleIndexes:app.identitySampleIndexes??[],
     statusSamples:app.identityStatusSamples??0,cleanup:app.result??null})),artifacts.outputDir):null;
   const resultFailed=failed>0||(short&&identityCoverage.status!=='PASS');
-  const final={...(blockerMode?{blockerResults,verificationScope:'focused blocker resolution; not original mixed startup suite'}:{}),workspaceFailure:workspaceFailure.summary(),decoderTraceMode:frameTraceMode,preparationContract,mode:blockerMode?'multifinalize-blocker-resolution':memoryDiagnose?'v450-memory-attribution-diagnostic':short?'v450-startup-preparation-v2':contentionDiagnose?'v450-contention-diagnostic':stateDiagnose?'v450-state-diagnostic':diagnose?'v450-frame-diagnostic':'v450-recording-search-evidence-A-mixed-120',passed,failed,elapsedMs:Math.round(performance.now()-start),verifiedDurationMs:phaseResult?.elapsedMs??null,
+  const final={...(blockerMode?{blockerResults,verificationScope:'focused blocker resolution; not original mixed startup suite'}:{}),anonymousForensic:anonymousForensicSummary,workspaceFailure:workspaceFailure.summary(),decoderTraceMode:frameTraceMode,preparationContract,mode:blockerMode?'multifinalize-blocker-resolution':memoryDiagnose?'v450-memory-attribution-diagnostic':short?'v450-startup-preparation-v2':contentionDiagnose?'v450-contention-diagnostic':stateDiagnose?'v450-state-diagnostic':diagnose?'v450-frame-diagnostic':'v450-recording-search-evidence-A-mixed-120',passed,failed,elapsedMs:Math.round(performance.now()-start),verifiedDurationMs:phaseResult?.elapsedMs??null,
     longrunObservationCompleted:!short&&!diagnose&&failed===0&&!!phaseResult,shortPreparationPass:false,startupPreparationPass:short&&!blockerMode&&failed===0,cyclicRecoveryStatus:short?'not-run-in-this-process':null,contentionDiagnosticPass:contentionDiagnose&&failed===0&&!!phaseResult,memoryAttributionDiagnosticCompleted:memoryDiagnose&&failed===0&&!!phaseResult,frameDiagnosticPass:diagnose&&!memoryDiagnose&&!stateDiagnose&&!contentionDiagnose&&failed===0&&!!phaseResult,stateDiagnosticPass:stateDiagnose&&failed===0&&!!phaseResult,fixtureProfile,resourceTrendPass:false,reviewRequired:true,uiFulltestPass:false,
     recordingStatusFailure:statusCapture.failure(),evidenceLoad:mixed,aLoad:aLoad?.report()??null,phase:phaseResult??null,resources:summary??null,processCount:processes.length,processesClosed:processes.every(p=>p.result?.normalShutdownPass),udpClosed,
     ...(stateDiagnose?{activeHistory:progress?.activeHistorySnapshot()??null}:{}),

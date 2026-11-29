@@ -1330,3 +1330,23 @@ Recorder 동작:
 | `MEDIA_SERVER_YOUTUBE_FORMAT` | resolver default | yt-dlp format |
 | `MEDIA_SERVER_YOUTUBE_RESOLVE_TIMEOUT_MS` | code default | resolve timeout |
 | `MEDIA_SERVER_YOUTUBE_RECONNECT_DELAY_MS` | code default | reconnect delay |
+
+
+### Packet Admission 서비스 구성 경계
+
+`AppConfig::packet_admission`은 기본 cap이 없는 비활성 programmatic 구성이다.
+현재 운영 환경변수·배포 기본 cap·역할별 drop/backpressure 정책을 제공하지 않는다.
+`global_capacity_bytes`를 명시한 구성은 하나의 서비스 Budget으로 payload와 연결된
+Queue/GOP/priming deque block/map 요청 capacity를 합산한다. 0은 비활성이 아니라 양수
+할당 거부다. SourceRegistry의 count 제한 및 Search/Recording 640MiB domain과 별개다.
+StreamRegistry와 같은 SessionManager를 사용하는 WHIP adapter가 같은 구성을 전달한다.
+실제 bootstrap의 비활성 상태를 배포 메모리 상한 검증으로 해석하지 않는다.
+
+Budget은 SDK heap, 미연결 container, allocator metadata/padding, OS page/RSS를 포함하지
+않으며 global cap만으로 source 공정성을 보장하지 않는다. 활성화에는 배포 토폴로지·
+미디어/지연 envelope·cap·역할별 초과/복구 계약과 직접/실제 통합 검증이 필요하다.
+등록 실패는 기존 실패 경로로 반환하고 lease/count/Worker를 회수한다. 기존 FanOut의
+할당 실패 전파를 새로운 Client/Analysis drop 정책 또는 Recorder 손실 허용으로 채택하지 않는다.
+
+
+VP01은 별도 검증 executable이 명시 C++ composition entry로만 활성화한다. 일반 CLI/운영 환경변수는 이를 선택하지 않는다. `PacketAdmissionOptions::ValidationProfile01()`은 cap33554432와 역할별 Failure 정책을 함께 고정한다. Admission 실패는 producer에서 상태만 게시하고 서비스 제어 loop에서 역할별 Stop/Join을 수행한다. Source 입력/cache 실패와 소비자 queue/callback 실패를 구분한다. 같은 Global Budget의 다른 독립 거절 가능성을 공정성 보장으로 바꾸지 않는다. 수동 복구는 기존 Budget State를 유지하며, Recorder의 실패 Owner 실제 반환 전 재개를 허용하지 않는다.

@@ -1,0 +1,194 @@
+--- a/src/google/protobuf/arena.cc
++++ b/src/google/protobuf/arena.cc
+@@ -12,6 +12,8 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <limits>
++#include <new>
++#include "ms_native_memory.h"
+ #include <string>
+ #include <vector>
+ 
+@@ -57,7 +59,16 @@
+   return std::min(2 * last_size, max_size);
+ }
+ 
++SizedPtr AllocatePrivateBlock(size_t size) {
++  void* block = ms_native_alloc_v1(size, alignof(std::max_align_t));
++  if (!block) throw std::bad_alloc();
++  return {block, size};
++}
++
++void FreePrivateBlock(void* block, size_t) { ms_native_free_v1(block); }
++
+ SizedPtr AllocateMemory(const AllocationPolicy& policy, size_t size) {
++  if (!policy.block_alloc && !policy.block_dealloc) return AllocatePrivateBlock(size);
+   if (policy.block_alloc == nullptr) {
+     return AllocateAtLeast(size);
+   }
+@@ -85,14 +96,15 @@
+   static_assert(kStartSize % sizeof(cleanup::CleanupNode) == 0, "");
+ 
+   const size_t size = AllocationSize(last_size, kStartSize, kMaxSize);
+-  if (policy_ptr == nullptr) return AllocateAtLeast(size);
++  if (policy_ptr == nullptr) return AllocatePrivateBlock(size);
+   return AllocateMemory(*policy_ptr, size);
+ }
+ 
+ class GetDeallocator {
+  public:
+   explicit GetDeallocator(const AllocationPolicy* policy)
+-      : dealloc_(policy ? policy->block_dealloc : nullptr) {}
++      : dealloc_((!policy || (!policy->block_alloc && !policy->block_dealloc))
++                     ? FreePrivateBlock : policy->block_dealloc) {}
+ 
+   void operator()(SizedPtr mem) const {
+     if (dealloc_) {
+@@ -107,6 +119,12 @@
+ };
+ 
+ }  // namespace
++
++SizedPtr AllocatePrivateArray(size_t bytes) { return AllocatePrivateBlock(bytes); }
++void FreePrivateArray(void* block) { ms_native_free_v1(block); }
++
++void* StringBlock::AllocateOwnedBlock(size_t size) { return AllocatePrivateBlock(size).p; }
++void StringBlock::FreeOwnedBlock(void* block) { ms_native_free_v1(block); }
+ 
+ namespace cleanup {
+ struct ChunkList::Chunk {
+@@ -684,7 +702,7 @@
+   // If we allocate bigger memory than requested, we should expand
+   // size to use that extra space, and add extra entries permitted
+   // by the extra space.
+-  SizedPtr mem = AllocateAtLeast(next_bytes);
++  SizedPtr mem = AllocatePrivateBlock(next_bytes);
+   next_capacity = static_cast<uint32_t>(mem.n - kHeaderSize) / kEntrySize;
+   ABSL_DCHECK_LE(SerialArenaChunk::AllocSize(next_capacity), mem.n);
+   return new (mem.p) SerialArenaChunk{next_capacity, id, serial};
+@@ -776,8 +794,7 @@
+     }
+ 
+     // Delete the chunk as we're done with it.
+-    internal::SizedDelete(chunk,
+-                          SerialArenaChunk::AllocSize(chunk->capacity()));
++    ms_native_free_v1(chunk);
+   });
+ 
+   // The first block of the first arena is special and let the caller handle it.
+@@ -972,10 +989,17 @@
+     // This thread doesn't have any SerialArena, which also means it doesn't
+     // have any blocks yet.  So we'll allocate its first block now. It must be
+     // big enough to host SerialArena and the pending request.
+-    serial = SerialArena::New(
+-        AllocateBlock(alloc_policy_.get(), 0, n + kSerialArenaSize), *this);
+-
+-    AddSerialArena(id, serial);
++    if (n > std::numeric_limits<size_t>::max() - kSerialArenaSize) throw std::bad_alloc();
++    const SizedPtr block = AllocateBlock(alloc_policy_.get(), 0, n + kSerialArenaSize);
++    serial = SerialArena::New(block, *this);
++    try {
++      AddSerialArena(id, serial);
++    } catch (...) {
++      // No entry is published when allocating a new directory chunk fails.
++      auto deallocate = GetDeallocator(alloc_policy_.get());
++      deallocate(serial->Free(deallocate));
++      throw;
++    }
+   }
+ 
+   CacheSerialArena(serial);
+--- a/src/google/protobuf/port.h
++++ b/src/google/protobuf/port.h
+@@ -104,6 +104,10 @@
+   void* p;
+   size_t n;
+ };
++
++// Only storage whose matching release is in this private Protobuf runtime uses these functions.
++SizedPtr AllocatePrivateArray(size_t bytes);
++void FreePrivateArray(void* block);
+ 
+ // Debug hook allowing setting up test scenarios for AllocateAtLeast usage.
+ using AllocateAtLeastHookFn = SizedPtr (*)(size_t, void*);
+--- a/src/google/protobuf/repeated_field.h
++++ b/src/google/protobuf/repeated_field.h
+@@ -870,7 +870,7 @@
+     ABSL_DCHECK_EQ(arena, GetArena());
+     const size_t bytes = Capacity(false) * sizeof(Element) + kHeapRepHeaderSize;
+     if (arena == nullptr) {
+-      internal::SizedDelete(heap_rep(), bytes);
++      internal::FreePrivateArray(heap_rep());
+     } else if (!in_destructor) {
+       // If we are in the destructor, we might be being destroyed as part of
+       // the arena teardown. We can't try and return blocks to the arena then.
+@@ -1649,7 +1649,7 @@
+     ABSL_DCHECK_LE((bytes - kHeapRepHeaderSize) / sizeof(Element),
+                    static_cast<size_t>(std::numeric_limits<int>::max()))
+         << "Requested size is too large to fit element count into int.";
+-    internal::SizedPtr res = internal::AllocateAtLeast(bytes);
++    internal::SizedPtr res = internal::AllocatePrivateArray(bytes);
+     size_t num_available =
+         std::min((res.n - kHeapRepHeaderSize) / sizeof(Element),
+                  static_cast<size_t>(std::numeric_limits<int>::max()));
+--- a/src/google/protobuf/repeated_ptr_field.cc
++++ b/src/google/protobuf/repeated_ptr_field.cc
+@@ -59,7 +59,7 @@
+         << "New capacity is too large to fit into internal representation";
+     const size_t new_size = kRepHeaderSize + kPtrSize * new_capacity;
+     if (arena == nullptr) {
+-      const internal::SizedPtr alloc = internal::AllocateAtLeast(new_size);
++      const internal::SizedPtr alloc = internal::AllocatePrivateArray(new_size);
+       new_capacity = static_cast<int>((alloc.n - kRepHeaderSize) / kPtrSize);
+       new_rep = reinterpret_cast<Rep*>(alloc.p);
+     } else {
+@@ -80,7 +80,7 @@
+            new_rep->allocated_size * kPtrSize);
+     size_t old_total_size = old_capacity * kPtrSize + kRepHeaderSize;
+     if (arena == nullptr) {
+-      internal::SizedDelete(old_rep, old_total_size);
++      internal::FreePrivateArray(old_rep);
+     } else {
+       arena->ReturnArrayMemory(old_rep, old_total_size);
+     }
+--- a/src/google/protobuf/repeated_ptr_field.h
++++ b/src/google/protobuf/repeated_ptr_field.h
+@@ -295,8 +295,7 @@
+       Delete<H>(elems[i], nullptr);
+     }
+     if (!using_sso()) {
+-      internal::SizedDelete(rep(),
+-                            Capacity() * sizeof(elems[0]) + kRepHeaderSize);
++      internal::FreePrivateArray(rep());
+     }
+   }
+ 
+--- a/src/google/protobuf/string_block.h
++++ b/src/google/protobuf/string_block.h
+@@ -87,6 +87,8 @@
+   static_assert(alignof(std::string) <= sizeof(void*), "");
+   static_assert(alignof(std::string) <= ArenaAlignDefault::align, "");
+ 
++  static void* AllocateOwnedBlock(size_t size);
++  static void FreeOwnedBlock(void* block);
+   ~StringBlock() = default;
+ 
+   explicit StringBlock(StringBlock* next, bool heap_allocated, size_type size,
+@@ -139,7 +141,7 @@
+     next_size = std::min<size_type>(size * 2, max_size());
+   }
+   size = RoundedSize(size);
+-  void* p = Allocate(size);
++  void* p = AllocateOwnedBlock(size);
+   return new (p) StringBlock(next, true, size, next_size);
+ }
+ 
+@@ -147,7 +149,7 @@
+   ABSL_DCHECK(block != nullptr);
+   if (!block->heap_allocated_) return size_t{0};
+   size_t size = block->allocated_size();
+-  internal::SizedDelete(block, size);
++  FreeOwnedBlock(block);
+   return size;
+ }
+ 

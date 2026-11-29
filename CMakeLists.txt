@@ -10,10 +10,24 @@ option(MEDIA_SERVER_USE_GSTREAMER "Enable GStreamer RTSP server integration" OFF
 option(MEDIA_SERVER_USE_ONNXRUNTIME "Enable ONNX Runtime detectors and local encoders" OFF)
 option(MEDIA_SERVER_USE_SIGLIP2 "Enable verified local SigLIP2 visual search encoder" OFF)
 set(MEDIA_SERVER_SENTENCEPIECE_ROOT "" CACHE PATH "Isolated SentencePiece installation root")
+option(MEDIA_SERVER_REQUIRE_FULL_PROFILE "Require all dependencies used by the full media server build" OFF)
 option(MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE "Enable lab-only experimental YouTube source resolver" OFF)
 set(MEDIA_SERVER_ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime installation root")
 
+set(MEDIA_SERVER_NATIVE_MEMORY_PREFIX "$ENV{MEDIA_SERVER_NATIVE_MEMORY_PREFIX}" CACHE PATH "Isolated native memory SDK installation")
 find_package(PkgConfig QUIET)
+set(media_server_gst_packages gstreamer-1.0 gstreamer-rtsp-server-1.0 gstreamer-pbutils-1.0
+    gstreamer-app-1.0 gstreamer-webrtc-1.0 gstreamer-sdp-1.0)
+if(MEDIA_SERVER_NATIVE_MEMORY_PREFIX)
+    include(packaging/native-memory/configure.cmake)
+endif()
+if(DEFINED MEDIA_SERVER_CONFIGURED_SDK AND NOT "${MEDIA_SERVER_CONFIGURED_SDK}" STREQUAL "${native_root}")
+    message(FATAL_ERROR "SDK profile changed. Use a separate build directory.")
+elseif(native_root AND NOT DEFINED MEDIA_SERVER_CONFIGURED_SDK AND (GSTREAMER_FOUND OR ONNXRUNTIME_LIBRARY))
+    message(FATAL_ERROR "An unbound media SDK cache cannot be used for a native build")
+endif()
+set(MEDIA_SERVER_CONFIGURED_SDK "${native_root}" CACHE INTERNAL "SDK bound to this build tree")
+
 # 삭제된 녹화의 상세 원장 행을 가역 압축·복구하기 위한 필수 의존성.
 # 라이선스 원문: https://zlib.net/zlib_license.html (zlib License).
 find_package(ZLIB REQUIRED)
@@ -60,6 +74,7 @@ add_library(media_server_runtime STATIC
     src/core/analysis_runtime_port.cpp
     src/core/command_runner.cpp
     src/core/gst_decode_compatibility.cpp
+    src/core/packet_byte_budget.cpp
     src/core/shared_stream.cpp
     src/core/source_factory.cpp
     src/core/stream_registry.cpp
@@ -220,13 +235,30 @@ if(MEDIA_SERVER_USE_GSTREAMER)
     if(NOT PkgConfig_FOUND)
         message(FATAL_ERROR "pkg-config is required when MEDIA_SERVER_USE_GSTREAMER=ON")
     endif()
-    pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET
-        gstreamer-1.0>=1.28
-        gstreamer-rtsp-server-1.0>=1.28
-        gstreamer-pbutils-1.0>=1.28
-        gstreamer-app-1.0>=1.28
-        gstreamer-webrtc-1.0>=1.28
-        gstreamer-sdp-1.0>=1.28)
+    set(gst_version ">=1.28")
+    if(native_root)
+        set(gst_version "=1.28.1")
+    endif()
+    set(gst_requirements)
+    foreach(package IN LISTS media_server_gst_packages)
+        list(APPEND gst_requirements "${package}${gst_version}")
+    endforeach()
+    if(native_root)
+        pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH ${gst_requirements})
+        foreach(library IN LISTS GSTREAMER_LINK_LIBRARIES)
+            get_filename_component(name "${library}" NAME)
+            if(name MATCHES "^(lib)?gst")
+                media_server_private_path("GStreamer link input" "${library}")
+            endif()
+        endforeach()
+        foreach(directory IN LISTS GSTREAMER_INCLUDE_DIRS)
+            if(EXISTS "${directory}/gst")
+                media_server_private_path("GStreamer headers" "${directory}/gst/gst.h")
+            endif()
+        endforeach()
+    else()
+        pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET ${gst_requirements})
+    endif()
     target_link_libraries(media_server_runtime PUBLIC PkgConfig::GSTREAMER)
     target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_USE_GSTREAMER=1 GST_USE_UNSTABLE_API=1)
 else()
@@ -280,22 +312,34 @@ else()
 endif()
 
 if(MEDIA_SERVER_USE_ONNXRUNTIME)
-    find_path(ONNXRUNTIME_INCLUDE_DIR
-        NAMES onnxruntime_cxx_api.h
-        PATHS
-            ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/include
-            ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/include/onnxruntime/core/session
-            /opt/homebrew/include
-            /usr/local/include
-        PATH_SUFFIXES
-            onnxruntime
-            onnxruntime/core/session)
-    find_library(ONNXRUNTIME_LIBRARY
-        NAMES onnxruntime
-        PATHS
-            ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/lib
-            /opt/homebrew/lib
-            /usr/local/lib)
+    if(native_root)
+        unset(ONNXRUNTIME_INCLUDE_DIR CACHE)
+        unset(ONNXRUNTIME_LIBRARY CACHE)
+        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h PATHS "${native_root}/include"
+            PATH_SUFFIXES onnxruntime onnxruntime/core/session NO_DEFAULT_PATH)
+        find_library(ONNXRUNTIME_LIBRARY onnxruntime PATHS "${native_root}/lib" "${native_root}/lib64"
+            PATH_SUFFIXES ${CMAKE_LIBRARY_ARCHITECTURE} NO_DEFAULT_PATH)
+        media_server_private_path("ONNX Runtime headers" "${ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_cxx_api.h")
+        media_server_private_path("ONNX Runtime C API" "${ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_c_api.h")
+        media_server_private_path("ONNX Runtime library" "${ONNXRUNTIME_LIBRARY}")
+    else()
+        find_path(ONNXRUNTIME_INCLUDE_DIR
+            NAMES onnxruntime_cxx_api.h
+            PATHS
+                ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/include
+                ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/include/onnxruntime/core/session
+                /opt/homebrew/include
+                /usr/local/include
+            PATH_SUFFIXES
+                onnxruntime
+                onnxruntime/core/session)
+        find_library(ONNXRUNTIME_LIBRARY
+            NAMES onnxruntime
+            PATHS
+                ${MEDIA_SERVER_ONNXRUNTIME_ROOT}/lib
+                /opt/homebrew/lib
+                /usr/local/lib)
+    endif()
     if(NOT ONNXRUNTIME_INCLUDE_DIR OR NOT ONNXRUNTIME_LIBRARY)
         message(FATAL_ERROR "ONNX Runtime not found. Set MEDIA_SERVER_ONNXRUNTIME_ROOT or disable MEDIA_SERVER_USE_ONNXRUNTIME.")
     endif()
@@ -322,7 +366,9 @@ if(MEDIA_SERVER_USE_SIGLIP2)
     find_path(SENTENCEPIECE_INCLUDE_DIR NAMES sentencepiece_processor.h
         PATHS ${MEDIA_SERVER_SENTENCEPIECE_ROOT}/include NO_DEFAULT_PATH)
     find_library(SENTENCEPIECE_LIBRARY NAMES sentencepiece
-        PATHS ${MEDIA_SERVER_SENTENCEPIECE_ROOT}/lib NO_DEFAULT_PATH)
+        PATHS ${MEDIA_SERVER_SENTENCEPIECE_ROOT}/lib
+        PATH_SUFFIXES ${CMAKE_LIBRARY_ARCHITECTURE}
+        NO_DEFAULT_PATH)
     if(NOT SENTENCEPIECE_INCLUDE_DIR OR NOT SENTENCEPIECE_LIBRARY)
         message(FATAL_ERROR "SigLIP2 requires MEDIA_SERVER_SENTENCEPIECE_ROOT pointing to a prepared isolated prefix.")
     endif()
@@ -331,4 +377,55 @@ if(MEDIA_SERVER_USE_SIGLIP2)
     target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_USE_SIGLIP2=1)
 else()
     target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_USE_SIGLIP2=0)
+endif()
+
+# Linux 패키지는 선택 라이브러리가 빠져도 configure가 성공하는 축소 빌드를 허용하지 않는다.
+if(MEDIA_SERVER_REQUIRE_FULL_PROFILE)
+    if(NOT MEDIA_SERVER_USE_GSTREAMER OR NOT MEDIA_SERVER_USE_ONNXRUNTIME OR NOT MEDIA_SERVER_USE_SIGLIP2
+       OR NOT PANGOCAIRO_FOUND OR NOT SQLITE3_FOUND OR NOT LIBSODIUM_FOUND
+       OR (NOT OPENSSL_FOUND AND NOT OpenSSL_FOUND))
+        message(FATAL_ERROR "Full profile requires GStreamer, ONNX Runtime, SigLIP2, Pango/Cairo, SQLite, libsodium and OpenSSL")
+    endif()
+endif()
+
+# 운영 메모리 후보는 같은 비공개 SDK prefix의 공유 예산에 결속한다.
+if(MEDIA_SERVER_NATIVE_MEMORY_PREFIX)
+    # 별도 prefix로 바뀐 구성에서 이전 cache 항목을 사용하지 않는다.
+    unset(NATIVE_MEMORY_INCLUDE_DIR CACHE)
+    unset(NATIVE_MEMORY_LIBRARY CACHE)
+    find_path(NATIVE_MEMORY_INCLUDE_DIR ms_native_memory.h
+        PATHS "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX}/include" NO_DEFAULT_PATH)
+    find_library(NATIVE_MEMORY_LIBRARY ms_native_memory
+        PATHS "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX}/lib" NO_DEFAULT_PATH)
+    if(NOT NATIVE_MEMORY_INCLUDE_DIR OR NOT NATIVE_MEMORY_LIBRARY)
+        message(FATAL_ERROR "Private native memory ABI is missing from the selected SDK prefix")
+    endif()
+    target_include_directories(media_server_runtime PUBLIC "${NATIVE_MEMORY_INCLUDE_DIR}")
+    if(NOT MEDIA_SERVER_USE_ONNXRUNTIME OR NOT MEDIA_SERVER_USE_GSTREAMER)
+        message(FATAL_ERROR "Native memory profile requires the full media SDKs")
+    endif()
+    unset(NATIVE_AVUTIL_LIBRARY CACHE)
+    find_library(NATIVE_AVUTIL_LIBRARY avutil PATHS "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX}/lib" NO_DEFAULT_PATH)
+    if(NOT NATIVE_AVUTIL_LIBRARY)
+        message(FATAL_ERROR "Native memory profile requires private libavutil")
+    endif()
+    target_link_libraries(media_server_runtime PUBLIC "${NATIVE_MEMORY_LIBRARY}" "${NATIVE_AVUTIL_LIBRARY}" ${CMAKE_DL_LIBS})
+    media_server_private_path("Native memory header" "${NATIVE_MEMORY_INCLUDE_DIR}/ms_native_memory.h")
+    media_server_private_path("Native frame storage header" "${NATIVE_MEMORY_INCLUDE_DIR}/ms_native_storage.hpp")
+    media_server_private_path("Native memory library" "${NATIVE_MEMORY_LIBRARY}")
+    media_server_private_path("FFmpeg utility library" "${NATIVE_AVUTIL_LIBRARY}")
+    get_filename_component(abi_dir "${NATIVE_MEMORY_LIBRARY}" REALPATH)
+    get_filename_component(abi_dir "${abi_dir}" DIRECTORY)
+    file(RELATIVE_PATH sdk_parent "${abi_dir}" "${native_root}")
+    target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_SDK_PARENT="${sdk_parent}")
+    add_custom_command(TARGET media_server POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:media_server>" "-DSDK_PREFIX=${native_root}"
+            -DMODE=write -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/native-memory/binary-binding.cmake"
+        VERBATIM)
+    target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_NATIVE_MEMORY=1)
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Threads REQUIRED)
+    target_link_libraries(media_server_runtime PUBLIC Threads::Threads)
 endif()

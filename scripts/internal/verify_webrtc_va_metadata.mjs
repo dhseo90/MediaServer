@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironment, finishBrowserCheck } from "./official_test_browser.mjs";
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
@@ -64,7 +65,25 @@ const setRemoteOfferLifecycleSource = extractFunctionBody(egressSource, "bool We
 const addRemoteIceSource = extractFunctionBody(egressSource, "void WebRtcEgressSession::AddRemoteIceCandidate(");
 const boundedPromiseSource = extractFunctionBody(egressSource, "GstPromiseResult WaitForBoundedPromise(");
 const quarantineCleanupSource = extractFunctionBody(egressSource, "void QuarantineFailedWebRtcCleanup(");
-assertSourceContract(setRemoteAnswerSource.includes("ApplyNegotiatedPayloadTypes(sdp_answer)") && applyNegotiatedPayloadTypesSource.includes("encoding-name=H264") && applyNegotiatedPayloadTypesSource.includes('g_object_set(video_pay, "pt", *video_pt, nullptr)'), "MEDIA-015 exact H264 negotiation state missing from SetRemoteAnswer");
+const shutdownSource = fs.readFileSync("include/ingress/webrtc_transport_shutdown.h", "utf8");
+const stateCompletionSource = extractFunctionBody(shutdownSource, "inline bool SettleElementState(");
+const finalNullCall = "detail::SettleElementState(pipeline_, GST_STATE_NULL, 5 * GST_SECOND)";
+assertSourceContract(
+  setRemoteAnswerSource.includes("ApplyNegotiatedPayloadTypes(sdp_answer)") &&
+    applyNegotiatedPayloadTypesSource.includes('ExtractPrimaryPayloadType(sdp_text, "video")') &&
+    applyNegotiatedPayloadTypesSource.includes('OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_pay"))') &&
+    applyNegotiatedPayloadTypesSource.includes("encoding-name=H264") &&
+    applyNegotiatedPayloadTypesSource.includes('g_object_set(video_pay.get(), "pt", *video_pt, nullptr)'),
+  "MEDIA-015 exact H264 negotiation state missing from SetRemoteAnswer",
+);
+assertSourceContract(
+  stopSource.includes("peer_close_complete = " + finalNullCall) &&
+    stopSource.indexOf(finalNullCall) < stopSource.indexOf("if (peer_close_complete) {") &&
+    stateCompletionSource.includes("gst_element_set_state(element, target) == GST_STATE_CHANGE_FAILURE") &&
+    stateCompletionSource.includes("gst_element_get_state(element, &current, &pending, timeout)") &&
+    stateCompletionSource.includes("settled == GST_STATE_CHANGE_SUCCESS && current == target && pending == GST_STATE_VOID_PENDING"),
+  "SAFE-009 final teardown must confirm a settled NULL before releasing SDK references",
+);
 assertSourceContract(publishMetadataSource.includes("++metadata_send_failures_") && !publishMetadataSource.includes("StopMediaOutput") && iceStateSource.includes('StartMediaOutputIfReady("ice-connected")'), "MEDIA-018 metadata failure must remain isolated from media output readiness");
 assertSourceContract(publishMetadataSource.includes("gst_webrtc_data_channel_send_string_full") && publishMetadataSource.includes("++metadata_send_failures_") && publishMetadataSource.includes("return false;"), "MEDIA-020 DataChannel send failure counter must not become a media-path failure");
 assertSourceContract(
@@ -77,7 +96,7 @@ assertSourceContract(
     stopSource.indexOf("disconnect_handler(metadata_data_channel, &metadata_open_handler_id_)") <
       stopSource.indexOf("gst_webrtc_data_channel_close(metadata_data_channel)") &&
     stopSource.indexOf("gst_webrtc_data_channel_close(metadata_data_channel)") <
-      stopSource.indexOf("gst_element_set_state(pipeline_, GST_STATE_NULL)"),
+      stopSource.indexOf(finalNullCall),
   "MEDIA-025 DataChannel close must precede pipeline NULL teardown",
 );
 assertSourceContract(
@@ -96,7 +115,7 @@ assertSourceContract(
     stopSource.indexOf("WaitForBoundedPromise(close_promise, std::chrono::seconds(5))") <
       stopSource.indexOf("if (close_result != GST_PROMISE_RESULT_REPLIED)") &&
     stopSource.indexOf("if (close_result != GST_PROMISE_RESULT_REPLIED)") <
-      stopSource.indexOf("gst_element_set_state(pipeline_, GST_STATE_NULL)"),
+      stopSource.indexOf(finalNullCall),
   "MEDIA-025 GStreamer 1.28 PeerConnection close must reply before pipeline NULL teardown",
 );
 const signalingLockAnchor = "std::lock_guard lifecycle_lock(signaling_lifecycle_mu_)";
@@ -151,7 +170,11 @@ assertSourceContract(
       stopSource.indexOf("QuarantineFailedWebRtcCleanup(std::move(cleanup))") &&
     stopSource.indexOf("std::exchange(pipeline_, nullptr)") <
       stopSource.indexOf("QuarantineFailedWebRtcCleanup(std::move(cleanup))") &&
-    quarantineCleanupSource.includes("quarantine.entries.push_back(std::move(cleanup))") &&
+    startSource.indexOf("cleanup_reserve_ = std::make_unique<QuarantinedWebRtcCleanup>()") >= 0 &&
+    startSource.indexOf("cleanup_reserve_ = std::make_unique<QuarantinedWebRtcCleanup>()") < startSource.indexOf("gst_parse_launch(") &&
+    stopSource.includes("auto cleanup = std::move(cleanup_reserve_)") &&
+    quarantineCleanupSource.includes("cleanup->next = std::move(quarantine.first)") &&
+    quarantineCleanupSource.includes("quarantine.first = std::move(cleanup)") &&
     egressSource.includes("static auto* quarantine = new WebRtcCleanupQuarantine()") &&
     egressSource.includes("std::recursive_mutex& WebRtcStartQuarantineMutex()") &&
     quarantineCleanupSource.includes("std::lock_guard<std::recursive_mutex> start_quarantine_lock(WebRtcStartQuarantineMutex())") &&
@@ -237,20 +260,21 @@ try {
   logPass("WebRTC metadata tracks array 확인");
   logPass("WebRTC metadata events array 확인");
   logPass("WebRTC metadata sync diagnostics 확인");
-  console.log("[summary] pass=8 fail=0");
   process.exitCode = 0;
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   summary.error = message;
+  summary.ok = false;
   summary.pass = 0;
   summary.fail = 1;
   console.error(`[fail] ${message}`);
   console.error(`[log] ${logFile}`);
   process.exitCode = 1;
 } finally {
-  if (browser) {
-    await browser.close().catch(() => {});
-  }
+  await finishBrowserCheck(browser, summary);
+  if (summary.cleanupError) console.error(`[cleanup] ${summary.cleanupError}`);
+  process.exitCode = summary.ok ? 0 : 1;
+  console.log(`[summary] pass=${summary.pass} fail=${summary.fail}`);
   writeSummary(summaryFile, summary);
 }
 
@@ -630,6 +654,7 @@ async function launchBrowser(port) {
   const chrome = spawn(
     chromePath,
     [
+      ...isolatedChromeArgs(),
       `--user-data-dir=${userDataDir}`,
       `--remote-debugging-port=${port}`,
       "--headless=new",
@@ -640,8 +665,9 @@ async function launchBrowser(port) {
       "--no-default-browser-check",
       targetUrl,
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    { env: browserEnvironment(), stdio: ["ignore", "pipe", "pipe"] },
   );
+  chrome.once("error", error => process.stderr.write(`Chrome start error: ${error.message}\n`));
   chrome.stdout.on("data", (chunk) => logStream.write(chunk));
   chrome.stderr.on("data", (chunk) => logStream.write(chunk));
 
@@ -653,7 +679,7 @@ async function launchBrowser(port) {
     });
   };
 
-  const close = async () => {
+  const close = bindChromeCleanup(async () => {
     for (const [id, entry] of pending.entries()) {
       entry.reject(new Error(`CDP closed before response for message ${id}`));
     }
@@ -663,13 +689,10 @@ async function launchBrowser(port) {
         ws.close();
       } catch (_) {}
     }
-    if (chrome && !chrome.killed) {
-      chrome.kill("SIGTERM");
-      await onceExit(chrome, 5000).catch(() => chrome.kill("SIGKILL"));
-    }
+    await stopOwnedChrome(chrome);
     logStream.end();
     fs.rmSync(userDataDir, { recursive: true, force: true });
-  };
+  });
 
   try {
     const pageTarget = await waitForTarget(port, targetUrl, timeoutMs);
@@ -815,15 +838,6 @@ async function evaluateWithCdp(cdp, expression, evalTimeoutMs) {
   return result.result.value;
 }
 
-function onceExit(child, waitTimeoutMs) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("child exit timeout")), waitTimeoutMs);
-    child.once("exit", (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal });
-    });
-  });
-}
 
 function logPass(message) {
   console.log(`[pass] ${message}`);

@@ -25,7 +25,7 @@ exit 0, 전체 elapsed 7,273,913ms, 실제 장시간 관측 7,200,546.871ms,
 | 자원 핸들 | 전체 thread -3·FD -8, 워밍업 뒤 thread 0·FD +2 | pass |
 | 자원 추세 원자료 | 워밍업 뒤 RSS +174,063,616B/6,899,496.607ms, 1.4436MiB/분 | pass |
 
-[압축 원출력](b11-recording-120-attempt10.log.gz)의 SHA-256은
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt10.log.gz`)의 SHA-256은
 `d2b4154026187bac5c735061e7b6b1945635f319808fd5d94e0a44998ab07d69`다.
 token start/end/consumed는 전용 집계가 없어 미집계다. 원출력에서 인증 헤더·쿠키·
 비밀번호·source URL 패턴은 발견되지 않았다.

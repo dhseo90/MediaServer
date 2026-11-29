@@ -1,4 +1,5 @@
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_frame_proof.h"
+#include "recording/recording_operation_trace.h"
 // 파일 용도: 기존 검색/녹화 의미를 보존하며 출처·대표 프레임·있을 때 clip을 독립 저장한다.
 #include "recording/evidence_package_builder.h"
 #include "recording/evidence_observation.h"
@@ -128,7 +129,8 @@ bool SelectVisualClip(RecordingCatalog& catalog,SearchDocument* hit,const std::s
 } // namespace
 bool EvidencePackageBuilder::SelectSamples(const SearchDocument& hit,const RecordingSourceBindingV1& binding,
     std::vector<std::int64_t>* output,std::string* error){
-    if(!output||!binding.file_evidence||binding.segment_id!=hit.segment_id||binding.channel_id!=hit.channel_id)
+    if(!output||!HasFrameProof(binding)||
+       (binding.file_evidence_v2&&!ValidateRecordingSourceBindingV1(binding,error))||binding.segment_id!=hit.segment_id||binding.channel_id!=hit.channel_id)
         return Fail(error,"evidence-frame-unsupported");
     std::int64_t start=0,end=0;
     if(!hit.media_pts||!Ns(*hit.media_pts,hit.time_base_num,hit.time_base_den,&start)||
@@ -136,11 +138,13 @@ bool EvidencePackageBuilder::SelectSamples(const SearchDocument& hit,const Recor
         return Fail(error,"evidence-frame-unplaced");
     if(hit.media_end_pts&&end<=start)return Fail(error,"evidence-invalid-frame-range");
     std::vector<std::int64_t> candidates;
-    for(const auto& sample:binding.file_evidence->samples){
-        if(sample.native_pts<binding.file_evidence->edit_media_time)continue;
-        if(hit.media_end_pts?(sample.original_pts_ns>=start&&sample.original_pts_ns<end):sample.original_pts_ns==start)
-            candidates.push_back(sample.original_pts_ns);
-    }
+    VisitFrameProof(binding,[&](const auto& file) {
+        for(const auto& sample:file.samples){
+            if(sample.native_pts<file.edit_media_time)continue;
+            if(hit.media_end_pts?(sample.original_pts_ns>=start&&sample.original_pts_ns<end):sample.original_pts_ns==start)
+                candidates.push_back(sample.original_pts_ns);
+        }
+    });
     std::sort(candidates.begin(),candidates.end());
     if(std::adjacent_find(candidates.begin(),candidates.end())!=candidates.end())return Fail(error,"evidence-frame-ambiguous");
     if(candidates.empty())return Fail(error,"evidence-frame-not-found");
@@ -226,7 +230,7 @@ bool EvidencePackageBuilder::CreateImpl(bool observations,const SearchDocument& 
         }else{
             package.references.push_back({"recording",hit.segment_id,"referenced","original-not-copied",hash,{}});
             const auto binding=catalog_.FindSourceBinding(hit.segment_id);std::vector<std::int64_t> samples;std::string why;
-            if(!segment||!binding||!binding->file_evidence||!SelectSamples(hit,*binding,&samples,&why)){
+            if(!segment||!binding||!HasFrameProof(*binding)||!SelectSamples(hit,*binding,&samples,&why)){
                 if(why=="evidence-frame-ambiguous"||why=="evidence-invalid-frame-range")return Fail(error,why.c_str());
                 Missing(package,"frame",hit.segment_id,"unsupported",why.empty()?"native-frame-proof-unavailable":why);
             }else{

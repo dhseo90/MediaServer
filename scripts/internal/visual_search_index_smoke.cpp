@@ -24,6 +24,30 @@ int main() {
         const auto contract = VisualEmbeddingContract::Siglip2();
         std::shared_ptr<const VisualSearchIndex> index;
         std::string error;
+        {
+            auto scratch=std::make_shared<SearchModelResidency>(8192);
+            std::shared_ptr<SearchModelResidency> generation;
+            std::shared_ptr<const VisualSearchIndex> held;
+            const float* encoded_address=nullptr;
+            {
+                VisualBuildReservation work({20,65536},scratch);
+                generation=work.domain();
+                std::vector<VisualSearchDocument> candidate;
+                auto encoded=Doc("moved");encoded_address=encoded.embedding.data();
+                VisualRowAdmission rows(work);
+                Check(rows.Append(candidate,std::move(encoded))&&candidate.front().embedding.data()==encoded_address,"row transfers embedding storage");
+                Check(VisualSearchIndex::BuildReserved(contract,std::move(candidate),&held,&error,work)&&
+                      held->documents()[0].embedding.data()==encoded_address,"published embedding has same storage");
+                work.PrepareCoverage(290);work.PrepareCoverage(410);
+                auto pub=work.TakeCoverage();Check(scratch->used()==410&&pub.bytes()==410,"coverage grows by difference");
+            }
+            Check(held&&generation->used()==held->logical_bytes()&&scratch->used()==0,"last index independent of preparation/publication");
+            auto reader=held;held.reset();Check(generation->used()>0,"reader retains generation");
+            reader.reset();Check(generation->used()==0,"last generation release");
+            VisualBuildReservation tiny({2,1024},scratch);VisualRowAdmission rows(tiny);
+            std::vector<VisualSearchDocument> none;
+            Check(!rows.Append(none,Doc("over-budget"))&&none.capacity()==0,"insufficient row budget before vector growth");
+        }
         Check(VisualSearchIndex::Build(contract, {Doc("b"), Doc("a"), Doc("c",Unit(1)),Doc("d",Unit(0,-1))}, &index,&error), "build");
         VisualSearchQuery q{contract,Unit(),{"camera"},{},{},2,0};
         std::vector<VisualSearchHit> hits;

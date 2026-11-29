@@ -8,6 +8,29 @@ import subprocess
 import sys
 
 
+def apply_sdk_environment(env):
+    """허용된 컴파일 입력을 복원하고 등록된 미디어 .pc를 기본 설치본보다 먼저 선택한다."""
+    keys = pathlib.Path(__file__).with_name('official_sdk_child.keys')
+    for key in keys.read_text(encoding='utf-8').splitlines():
+        if os.environ.get(key):
+            env[key] = os.environ[key]
+    selected = env.get('MEDIA_SERVER_NATIVE_MEMORY_PREFIX')
+    if not selected:
+        return
+    root = pathlib.Path(selected)
+    if not root.is_absolute():
+        raise ValueError('absolute private SDK required')
+    root = root.resolve(strict=True)
+    expected = os.environ.get('MEDIA_SERVER_ONNXRUNTIME_ROOT')
+    if expected and pathlib.Path(expected).resolve(strict=True) != root:
+        raise ValueError('ONNX Runtime and media SDK roots differ')
+    query = pathlib.Path(__file__).resolve().parents[2] / 'packaging/native-memory/pkgconfig_path.py'
+    path = subprocess.check_output([sys.executable, '-I', '-B', str(query), '--search-path',
+                                   str(root), env.get('PKG_CONFIG_PATH', '')], text=True)
+    env.update(MEDIA_SERVER_NATIVE_MEMORY_PREFIX=str(root), MEDIA_SERVER_ONNXRUNTIME_ROOT=str(root),
+               PKG_CONFIG_PATH=path.rstrip('\n'))
+
+
 def environment(root):
     root = pathlib.Path(root)
     base = pathlib.Path('/tmp').resolve()
@@ -23,6 +46,7 @@ def environment(root):
         if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o022:
             raise ValueError('test root owner/type/mode rejected')
     env = {k: v for k, v in os.environ.items() if not k.startswith('MEDIA_SERVER_')}
+    apply_sdk_environment(env)
     env.update(MEDIA_SERVER_SKIP_LOCAL_ENV='1', MEDIA_SERVER_VERIFY_RECORDING_STATE_TRACE='1', PYTHONDONTWRITEBYTECODE='1')
     paths = {
         'MEDIA_SERVER_SOURCE_REGISTRY': 'sources.json', 'MEDIA_SERVER_PUBLISHED_VIEWS': 'views.json',

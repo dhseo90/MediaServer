@@ -1,4 +1,5 @@
 // 파일 용도: LP24 복구 내용 비용의 격리 RED 준비. 제품/보존 자료는 열지 않는다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -132,9 +133,10 @@ async function main(){
  const before=manifest(),parent=fs.realpathSync(os.tmpdir());
  const artifact=path.join(repo,'docs/release-artifacts/v4.1.0/s11-preparation-mapping',`${id}-${mode}.txt`);
  if(fs.existsSync(artifact))throw Error('recovery-artifact-exists');
+ const selectedSdk = sdkChildEnvironment();
  const root=fs.realpathSync(fs.mkdtempSync(path.join(parent,'media-server-catalog-cost.')));fs.chmodSync(root,0o700);
  fs.mkdirSync(path.join(root,'tmp'),{mode:0o700});
- const env={PATH:process.env.PATH,HOMEBREW_PREFIX:'/opt/homebrew',TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};
+ const env={...selectedSdk,PATH:process.env.PATH,HOMEBREW_PREFIX:'/opt/homebrew',TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};
  let raw='',groupSafe=true,failed=false,diagnosticsPreserved=true;
  const record=value=>{const text=typeof value==='string'?value:JSON.stringify(value);raw+=text+'\n';console.log(text);};
  const exact=(text,anchor,replacement)=>{if(text.split(anchor).length!==2)throw Error('recovery-exact');return text.replace(anchor,replacement);};
@@ -175,12 +177,12 @@ async function main(){
    }
    const target=path.join(root,file);fs.writeFileSync(target,text);sources.push(target);record({kind:'copy',file,insertions,originalSha256,instrumentedSha256:sha(text)});
   }
-  const flags=execFileSync('pkg-config',['--cflags','gstreamer-app-1.0','openssl','sqlite3'],{encoding:'utf8',timeout:5000,env}).trim().split(/\s+/);
+  const flags=[];
   flags.push('-DLP24_RECOVERY_CONTENT='+(recovery?'1':'0'));
   const binary=path.join(root,'check');
-  const phases=[{name:'compile',command:'c++',args:['-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1',
+  const phases=[{name:'compile',command:'python3',args:['-B',path.join(repo,'scripts/internal/recording_archive_fixture.py'),'-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1',
    '-I'+path.join(root,'include'),'-I'+path.join(repo,'include'),'-I'+path.join(repo,'src/recording'),'-I'+path.join(repo,'scripts/internal'),'-include',path.join(repo,'scripts/internal/recording_recovery_content_counter.h'),...flags,...sources,
-   path.join(repo,'scripts/internal/recording_recovery_content_smoke.cpp'),archive,...link.slice(index+1),'-o',binary]},
+   path.join(repo,'scripts/internal/recording_recovery_content_smoke.cpp'),archive,'-o',binary]},
    {name:'focused',command:'/bin/bash',args:['-c','set -euo pipefail; source "$1"; export MEDIA_SERVER_GST_CACHE_DIR="$2/gst-cache" MEDIA_SERVER_GST_PLUGIN_PROFILE=headless GST_REGISTRY="$2/registry.bin" GST_REGISTRY_1_0="$2/registry.bin"; unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0 GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_SYSTEM_PATH_1_0 MEDIA_SERVER_GST_MANAGED_REGISTRY MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH MEDIA_SERVER_GST_INPUT_PLUGIN_PATH; media_server_apply_homebrew_gst_env; shift 3; exec "$@"','recovery-content',path.join(repo,'scripts/internal/env_common.sh'),root,binary,binary,root,...(full?['full']:[])]}];
   if(realistic||prepareOnly){const command=phases.pop();for(const name of plan.slice(1))phases.push({...command,name,args:[...command.args,name],seconds:name.startsWith('prepare-')||name==='verify-realistic'?60:15});}
   let targetIntentSha=null;

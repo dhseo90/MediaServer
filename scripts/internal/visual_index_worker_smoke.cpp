@@ -119,7 +119,12 @@ int main(int argc,char**argv){
                 if(failure==1){*error="private encode";return false;}
                 row->embedding.assign(768,0);if(failure!=2)row->embedding[0]=1;return true;
             };});
-            VisualIndexWorker w(VisualIndexStore(path),VisualIndexWorker::SourceWithCoverage(collect),factory,1h);
+            auto preparation=std::make_shared<SearchModelResidency>();
+            VisualIndexWorker w(VisualIndexStore(path),
+                [&](auto* docs,auto* counts,const auto& cancel,auto* error,VisualBuildReservation& work){
+                    work.PrepareCoverage(1024);
+                    return collect(docs,counts,cancel,error);
+                },[&](VisualBuildReservation&){return factory();},1h,{},preparation);
             Check(!w.ReadView().index&&w.ReadView().status.attempt_state=="not-attempted","initial index unknown");
             w.Start();Check(Wait([&]{return entered.load();}),"source barrier");block=false;
             Check(Wait([&]{return w.Status().generation==1;}),"metadata initial publish");
@@ -139,8 +144,15 @@ int main(int argc,char**argv){
                 Check(Wait([&]{return w.Status().generation==2;}),"new publication inside old search");return true;},&hits,&error)&&
                 hits.size()==1&&old.index->documents()[hits.front().document_index].id=="1","in-flight search uses held publication");
             auto current=w.ReadView();Check(old.index->documents()[0].id=="1"&&old.publication->coverage->at("camera").examined_segments==1&&current.index->documents()[0].id=="5"&&current.publication->coverage->at("camera").examined_segments==5,"old reader result and stats cannot mix with new publication");
+            auto old_publication=old.publication;
             old={};current={};candidate=0;w.RequestRebuild();Check(Wait([&]{return w.Status().generation==3;}),"empty publication");
             Check(w.ReadView().index->documents().empty()&&w.ReadView().publication->coverage->at("camera").examined_segments==0,"empty is known zero");w.Stop();
+            const auto held_bytes=old_publication->storage.bytes();
+            const auto before_release=preparation->used();
+            Check(held_bytes&&old_publication->coverage->at("camera").examined_segments==1,
+                  "independent old coverage reader after third publication");
+            old_publication.reset();
+            Check(preparation->used()+held_bytes==before_release,"last publication consumer returns coverage ticket");
             block=true;entered=false;
             VisualIndexWorker restarted(VisualIndexStore(path),VisualIndexWorker::SourceWithCoverage(collect),factory,1h);
             restarted.Start();Check(Wait([&]{return entered.load();}),"cache read before blocked refresh");

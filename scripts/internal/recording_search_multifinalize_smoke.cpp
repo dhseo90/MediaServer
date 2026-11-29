@@ -150,6 +150,37 @@ struct Fixture {
   }else Need(!ok&&next==base&&(mode!="exception"||threw),"R184 "+mode+" cannot exchange pointer");
  }
  {
+  Fixture f(root/"adoption-retry",input); f.Seed();
+  auto& catalog=f.runtime.catalog();
+  RecordingReadService media(catalog);
+  ingress::RecordingApplicationService app(media,catalog,true,{});
+  const std::unordered_map<std::string,std::string> query{{"channelIds","a"},{"startTimeMs","1789200000000"},
+   {"endTimeMs","1789200005000"},{"includeUnplaced","true"},{"limit","1"}};
+  const auto request=[&]{return app.Search(query,"owner","scope",[](const auto& channel){return channel=="a";});};
+  Need(request().status==200,"adoption initial full service model");
+  f.Append(); f.Append();
+  const auto before=f.Refresh({"a"});
+  unsigned builds=0; std::array<std::size_t,2> raw{},fast{};
+  search_membership_work_test=0;search_projection_work_test={};
+  search_after_build_test=[&]{
+   Need(builds<raw.size(),"adoption bounded service recovery");
+   raw[builds]=search_projection_work_test[0];fast[builds]=search_membership_work_test;
+   if(++builds==1) f.Append();
+   search_membership_work_test=0;search_projection_work_test={};
+  };
+  const auto response=request();search_after_build_test={};
+  Need(response.status==200&&builds==2&&fast[0]==1&&raw[0]==2,"adoption valid pair inspected before actual Writer race");
+  search_projection_work_test={};
+  const auto after=f.Refresh({"a"});
+  Need(after->documents().size()==before->documents().size()+1&&fast[1]==0&&raw[1]==search_projection_work_test[0]&&raw[1]>raw[0],
+       "adoption currentness rejection retries with complete Raw authentication");
+  f.Append(); f.Append();builds=0;
+  search_after_build_test=[&]{++builds;f.Append();};
+  const auto refused=request();search_after_build_test={};
+  Need(refused.status==503&&builds==3,"adoption repeated currentness failures exhaust three attempts");
+  Need(request().status==200,"adoption healthy request after bounded refusal");
+ }
+ {
   Fixture f(root/"different-keys",input);f.Seed();auto& c=f.runtime.catalog();RecordingReadService media(c);
   ingress::RecordingApplicationService app(media,c,true,{});
   const auto request=[&](const std::string& channel){

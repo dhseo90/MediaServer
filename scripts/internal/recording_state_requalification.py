@@ -97,12 +97,15 @@ def validate_fixed_lineage_artifacts(b):
 def validate(repo, bundle, expected_sha):
     return _validate_current(repo, bundle, expected_sha, validate_lineage)
 
-def _validate_current(repo, bundle, expected_sha, lineage_validator):
+def _validate_current(repo, bundle, expected_sha, lineage_validator, historical_source=None):
     need(sha(bundle)==expected_sha,'bundle-sha')
     b=json.loads(Path(bundle).read_text())
     need(b['schema']==SCHEMA and b['officialAdoption'] is False,'schema-or-adoption')
     need(b['gates']==GATES,'gate-change')
-    current=identity(repo); need(current==read(b['source']),'source-head-or-bytes')
+    observed=identity(repo)
+    # FD 후속 결속은 검증된 원래 실행 Source로 과거 실측을 평가한다. 현재 Source는 별도 고정한다.
+    current=observed if historical_source is None else historical_source
+    need(current==read(b['source']),'source-head-or-bytes')
     binary=bound(b['binary']); bound(b['runtime']); bound(b['input'])
     fresh=read(b['freshness'])
     need(fresh['status']=='PASS_TARGET_AWARE_PREFLIGHT' and
@@ -143,9 +146,9 @@ def _validate_current(repo, bundle, expected_sha, lineage_validator):
         paths={entry['path'] for entry in manifest['files']}
         need({b['smokeExecution']['path'],b['smokeReport']['path']}<=paths,'smoke-raw-coverage')
     # Prototype는 실제 선행 검증의 바이트/측정값 결속만 판정한다. 공식 Gate는 절대 승격하지 않는다.
-    need(identity(repo)==current and sha(binary)==b['binary']['sha256'],'postflight-changed')
+    need(identity(repo)==observed and sha(binary)==b['binary']['sha256'],'postflight-changed')
     return dict(schema=SCHEMA,qualification='PROTOTYPE_BINDING_VALID',stateReady=False,
-                officialAdoption=False,officialRuns=0,writerChannels=channels,
+                officialAdoption=False,officialRuns=0,writerChannels=channels,validatedCurrentSource=observed,
                 limitations=['Historical Native/Shutdown lineage preserved; no new Native/Shutdown full-suite claim',
                              'short Smoke is not State45 or natural-retention qualification'])
 

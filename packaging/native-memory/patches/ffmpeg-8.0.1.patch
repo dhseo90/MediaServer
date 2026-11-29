@@ -1,0 +1,372 @@
+--- a/configure
++++ b/configure
+@@ -4134,9 +4134,9 @@
+ swscale_deps="avutil"
+ swscale_suggest="libm stdatomic"
+ 
+-avcodec_extralibs="pthreads_extralibs iconv_extralibs dxva2_extralibs liblcevc_dec_extralibs lcms2_extralibs"
++avcodec_extralibs="ms_native_memory_extralibs pthreads_extralibs iconv_extralibs dxva2_extralibs liblcevc_dec_extralibs lcms2_extralibs"
+ avfilter_extralibs="pthreads_extralibs"
+-avutil_extralibs="d3d11va_extralibs d3d12va_extralibs mediacodec_extralibs nanosleep_extralibs pthreads_extralibs vaapi_drm_extralibs vaapi_x11_extralibs vaapi_win32_extralibs vdpau_x11_extralibs"
++avutil_extralibs="ms_native_memory_extralibs d3d11va_extralibs d3d12va_extralibs mediacodec_extralibs nanosleep_extralibs pthreads_extralibs vaapi_drm_extralibs vaapi_x11_extralibs vaapi_win32_extralibs vdpau_x11_extralibs"
+ 
+ # programs
+ ffmpeg_deps="avcodec avfilter avformat threads"
+@@ -7031,6 +7031,7 @@
+ enabled libcelt           && require libcelt celt/celt.h celt_decode -lcelt0 &&
+                              { check_lib libcelt celt/celt.h celt_decoder_create_custom -lcelt0 ||
+                                die "ERROR: libcelt must be installed and version must be >= 0.11.0."; }
++require_pkg_config ms_native_memory "ms-native-memory = 1.0.0" ms_native_memory.h ms_native_domain_v1
+ enabled libcaca           && require_pkg_config libcaca caca caca.h caca_create_canvas
+ enabled libcodec2         && require libcodec2 codec2/codec2.h codec2_create -lcodec2
+ enabled libdav1d          && require_pkg_config libdav1d "dav1d >= 0.5.0" "dav1d/dav1d.h" dav1d_version
+--- a/libavcodec/decode.c
++++ b/libavcodec/decode.c
+@@ -56,6 +56,20 @@
+ #include "libavutil/refstruct.h"
+ #include "thread.h"
+ #include "threadprogress.h"
++
++#include "ms_native_memory.h"
++
++const void *av_ms_memory_domain_v1(void);
++const void *avcodec_ms_memory_domain_v1(void);
++const void *avcodec_ms_memory_domain_v1(void)
++{
++    if (!ms_native_same_module_v1((const void *)av_buffer_alloc,
++                                  (const void *)av_ms_memory_domain_v1) ||
++        !ms_native_same_module_v1((const void *)av_frame_get_buffer,
++                                  (const void *)av_ms_memory_domain_v1))
++        return NULL;
++    return av_ms_memory_domain_v1();
++}
+ 
+ typedef struct DecodeContext {
+     AVCodecInternal avci;
+--- a/libavcodec/h2645_parse.c
++++ b/libavcodec/h2645_parse.c
+@@ -114,15 +114,21 @@
+                 if (nal->skipped_bytes_pos) {
+                     nal->skipped_bytes++;
+                     if (nal->skipped_bytes_pos_size < nal->skipped_bytes) {
+-                        nal->skipped_bytes_pos_size *= 2;
+-                        av_assert0(nal->skipped_bytes_pos_size >= nal->skipped_bytes);
+-                        av_reallocp_array(&nal->skipped_bytes_pos,
+-                                nal->skipped_bytes_pos_size,
+-                                sizeof(*nal->skipped_bytes_pos));
+-                        if (!nal->skipped_bytes_pos) {
++                        int count;
++                        if (nal->skipped_bytes_pos_size > INT_MAX / 2)
++                            return AVERROR(ENOMEM);
++                        count = nal->skipped_bytes_pos_size * 2;
++                        if (nal->skipped_storage) {
++                            if (av_buffer_realloc(&nal->skipped_storage,
++                                                  (size_t)count * sizeof(int)) < 0)
++                                return AVERROR(ENOMEM);
++                            nal->skipped_bytes_pos = (int *)nal->skipped_storage->data;
++                        } else if (av_reallocp_array(&nal->skipped_bytes_pos, count,
++                                                     sizeof(int)) < 0) {
+                             nal->skipped_bytes_pos_size = 0;
+                             return AVERROR(ENOMEM);
+                         }
++                        nal->skipped_bytes_pos_size = count;
+                     }
+                     if (nal->skipped_bytes_pos)
+                         nal->skipped_bytes_pos[nal->skipped_bytes-1] = di - 1;
+@@ -416,7 +422,7 @@
+     return i + 3;
+ }
+ 
+-static void alloc_rbsp_buffer(H2645RBSP *rbsp, unsigned int size, int use_ref)
++static void alloc_rbsp_buffer(H2645RBSP *rbsp, unsigned int size)
+ {
+     int min_size = size;
+ 
+@@ -438,17 +444,11 @@
+     else
+         av_free(rbsp->rbsp_buffer);
+ 
+-    rbsp->rbsp_buffer = av_mallocz(size);
++    rbsp->rbsp_buffer_ref = av_buffer_allocz(size);
++    rbsp->rbsp_buffer = rbsp->rbsp_buffer_ref ? rbsp->rbsp_buffer_ref->data : NULL;
+     if (!rbsp->rbsp_buffer)
+         goto fail;
+     rbsp->rbsp_buffer_alloc_size = size;
+-
+-    if (use_ref) {
+-        rbsp->rbsp_buffer_ref = av_buffer_create(rbsp->rbsp_buffer, size,
+-                                                 NULL, NULL, 0);
+-        if (!rbsp->rbsp_buffer_ref)
+-            goto fail;
+-    }
+ 
+     return;
+ 
+@@ -473,7 +473,7 @@
+     int64_t padding = (flags & H2645_FLAG_SMALL_PADDING) ? 0 : MAX_MBPAIR_SIZE;
+ 
+     bytestream2_init(&bc, buf, length);
+-    alloc_rbsp_buffer(&pkt->rbsp, length + padding, !!(flags & H2645_FLAG_USE_REF));
++    alloc_rbsp_buffer(&pkt->rbsp, length + padding);
+ 
+     if (!pkt->rbsp.rbsp_buffer)
+         return AVERROR(ENOMEM);
+@@ -528,23 +528,23 @@
+ 
+         if (pkt->nals_allocated < pkt->nb_nals + 1) {
+             int new_size = pkt->nals_allocated + 1;
+-            void *tmp;
+ 
+             if (new_size >= INT_MAX / sizeof(*pkt->nals))
+                 return AVERROR(ENOMEM);
+ 
+-            tmp = av_fast_realloc(pkt->nals, &pkt->nal_buffer_size, new_size * sizeof(*pkt->nals));
+-            if (!tmp)
++            if (av_ms_fast_buffer_realloc_v1(&pkt->nal_storage,
++                                            new_size * sizeof(*pkt->nals)) < 0)
+                 return AVERROR(ENOMEM);
+ 
+-            pkt->nals = tmp;
++            pkt->nals = (H2645NAL *)pkt->nal_storage->data;
+             memset(pkt->nals + pkt->nals_allocated, 0, sizeof(*pkt->nals));
+ 
+             nal = &pkt->nals[pkt->nb_nals];
+             nal->skipped_bytes_pos_size = FFMIN(1024, extract_length/3+1); // initial buffer size
+-            nal->skipped_bytes_pos = av_malloc_array(nal->skipped_bytes_pos_size, sizeof(*nal->skipped_bytes_pos));
+-            if (!nal->skipped_bytes_pos)
++            if (av_buffer_realloc(&nal->skipped_storage,
++                                  (size_t)nal->skipped_bytes_pos_size * sizeof(int)) < 0)
+                 return AVERROR(ENOMEM);
++            nal->skipped_bytes_pos = (int *)nal->skipped_storage->data;
+ 
+             pkt->nals_allocated = new_size;
+         }
+@@ -605,10 +605,11 @@
+ {
+     int i;
+     for (i = 0; i < pkt->nals_allocated; i++) {
+-        av_freep(&pkt->nals[i].skipped_bytes_pos);
+-    }
+-    av_freep(&pkt->nals);
+-    pkt->nals_allocated = pkt->nal_buffer_size = 0;
++        av_buffer_unref(&pkt->nals[i].skipped_storage);
++    }
++    av_buffer_unref(&pkt->nal_storage);
++    pkt->nals = NULL;
++    pkt->nals_allocated = 0;
+     if (pkt->rbsp.rbsp_buffer_ref) {
+         av_buffer_unref(&pkt->rbsp.rbsp_buffer_ref);
+         pkt->rbsp.rbsp_buffer = NULL;
+--- a/libavcodec/h2645_parse.h
++++ b/libavcodec/h2645_parse.h
+@@ -69,6 +69,7 @@
+     int skipped_bytes;
+     int skipped_bytes_pos_size;
+     int *skipped_bytes_pos;
++    AVBufferRef *skipped_storage;
+ } H2645NAL;
+ 
+ typedef struct H2645RBSP {
+@@ -84,7 +85,7 @@
+     H2645RBSP rbsp;
+     int nb_nals;
+     int nals_allocated;
+-    unsigned nal_buffer_size;
++    AVBufferRef *nal_storage;
+ } H2645Packet;
+ 
+ /**
+--- a/libavutil/buffer.c
++++ b/libavutil/buffer.c
+@@ -24,6 +24,10 @@
+ #include "buffer_internal.h"
+ #include "common.h"
+ #include "mem.h"
++#include "ms_native_memory.h"
++
++const void *av_ms_memory_domain_v1(void);
++const void *av_ms_memory_domain_v1(void) { return ms_native_domain_v1(); }
+ #include "thread.h"
+ 
+ static AVBufferRef *buffer_create(AVBuffer *buf, uint8_t *data, size_t size,
+@@ -79,13 +83,18 @@
+     AVBufferRef *ret = NULL;
+     uint8_t    *data = NULL;
+ 
++    size_t charge = size ? size : 1;
++    if (!ms_native_acquire_v1(charge))
++        return NULL;
+     data = av_malloc(size);
+-    if (!data)
+-        return NULL;
+-
+-    ret = av_buffer_create(data, size, av_buffer_default_free, NULL, 0);
+-    if (!ret)
+-        av_freep(&data);
++    if (data)
++        ret = av_buffer_create(data, size, av_buffer_default_free, NULL, 0);
++    if (!ret) {
++        av_free(data);
++        ms_native_release_v1(charge);
++    } else {
++        ret->buffer->native_charge = charge;
++    }
+ 
+     return ret;
+ }
+@@ -130,7 +139,9 @@
+         /* b->free below might already free the structure containing *b,
+          * so we have to read the flag now to avoid use-after-free. */
+         int free_avbuffer = !(b->flags_internal & BUFFER_FLAG_NO_FREE);
++        size_t charge = b->native_charge;
+         b->free(b->opaque, b->data);
++        if (charge) ms_native_release_v1(charge);
+         if (free_avbuffer)
+             av_free(b);
+     }
+@@ -155,6 +166,14 @@
+ void *av_buffer_get_opaque(const AVBufferRef *buf)
+ {
+     return buf->buffer->opaque;
++}
++
++/* A surviving AVBufferRef owns the callback payload for this lookup. */
++void *av_ms_buffer_owner_v1(const AVBufferRef *ref, void (*release)(void *, uint8_t *))
++{
++    if (!ref || !release || ref->buffer->free != release)
++        return NULL;
++    return av_buffer_get_opaque(ref);
+ }
+ 
+ int av_buffer_get_ref_count(const AVBufferRef *buf)
+@@ -184,21 +203,29 @@
+ {
+     AVBufferRef *buf = *pbuf;
+     uint8_t *tmp;
++    size_t charge = size ? size : 1;
+     int ret;
+ 
+     if (!buf) {
+         /* allocate a new buffer with av_realloc(), so it will be reallocatable
+          * later */
+-        uint8_t *data = av_realloc(NULL, size);
+-        if (!data)
++        uint8_t *data;
++        if (!ms_native_acquire_v1(charge))
+             return AVERROR(ENOMEM);
++        data = av_realloc(NULL, size);
++        if (!data) {
++            ms_native_release_v1(charge);
++            return AVERROR(ENOMEM);
++        }
+ 
+         buf = av_buffer_create(data, size, av_buffer_default_free, NULL, 0);
+         if (!buf) {
+             av_freep(&data);
++            ms_native_release_v1(charge);
+             return AVERROR(ENOMEM);
+         }
+ 
++        buf->buffer->native_charge = charge;
+         buf->buffer->flags_internal |= BUFFER_FLAG_REALLOCATABLE;
+         *pbuf = buf;
+ 
+@@ -221,9 +248,16 @@
+         return 0;
+     }
+ 
++    /* realloc may keep both blocks resident until it completes. */
++    if (!ms_native_acquire_v1(charge))
++        return AVERROR(ENOMEM);
+     tmp = av_realloc(buf->buffer->data, size);
+-    if (!tmp)
++    if (!tmp) {
++        ms_native_release_v1(charge);
+         return AVERROR(ENOMEM);
++    }
++    ms_native_release_v1(buf->buffer->native_charge);
++    buf->buffer->native_charge = charge;
+ 
+     buf->buffer->data = buf->data = tmp;
+     buf->buffer->size = buf->size = size;
+@@ -306,6 +340,7 @@
+         pool->pool = buf->next;
+ 
+         buf->free(buf->opaque, buf->data);
++        if (buf->native_charge) ms_native_release_v1(buf->native_charge);
+         av_freep(&buf);
+     }
+ }
+@@ -380,6 +415,9 @@
+     buf->opaque = ret->buffer->opaque;
+     buf->free   = ret->buffer->free;
+     buf->pool   = pool;
++    buf->native_charge = ret->buffer->native_charge;
++    ret->buffer->native_charge = 0;
++    ret->buffer->flags_internal &= ~BUFFER_FLAG_REALLOCATABLE;
+ 
+     ret->buffer->opaque = buf;
+     ret->buffer->free   = pool_release_buffer;
+--- a/libavutil/buffer.h
++++ b/libavutil/buffer.h
+@@ -168,6 +168,11 @@
+  */
+ void *av_buffer_get_opaque(const AVBufferRef *buf);
+ 
++int av_ms_fast_buffer_realloc_v1(AVBufferRef **ref, size_t minimum);
++
++/** Private product ABI. The caller must hold the buffer reference. */
++void *av_ms_buffer_owner_v1(const AVBufferRef *ref, void (*release)(void *, uint8_t *));
++
+ int av_buffer_get_ref_count(const AVBufferRef *buf);
+ 
+ /**
+--- a/libavutil/buffer_internal.h
++++ b/libavutil/buffer_internal.h
+@@ -63,6 +63,7 @@
+      * A combination of BUFFER_FLAG_*
+      */
+     int flags_internal;
++    size_t native_charge;
+ };
+ 
+ typedef struct BufferPoolEntry {
+@@ -77,6 +78,7 @@
+ 
+     AVBufferPool *pool;
+     struct BufferPoolEntry *next;
++    size_t native_charge;
+ 
+     /*
+      * An AVBuffer structure to (re)use as AVBuffer for subsequent uses
+--- a/libavutil/mem.c
++++ b/libavutil/mem.c
+@@ -45,6 +45,7 @@
+ #include "intreadwrite.h"
+ #include "macros.h"
+ #include "mem.h"
++#include "buffer.h"
+ 
+ #ifdef MALLOC_PREFIX
+ 
+@@ -494,6 +495,20 @@
+     }
+ }
+ 
++/* Same amortized growth and runtime av_max_alloc as av_fast_realloc, with
++ * a retained AVBuffer owner. A failed growth leaves the old owner intact. */
++int av_ms_fast_buffer_realloc_v1(AVBufferRef **ref, size_t minimum)
++{
++    size_t maximum, target;
++    if (*ref && minimum <= (*ref)->size)
++        return 0;
++    maximum = FFMIN(atomic_load_explicit(&max_alloc_size, memory_order_relaxed), UINT_MAX);
++    if (minimum > maximum)
++        return AVERROR(ENOMEM);
++    target = minimum + FFMIN(maximum - minimum, minimum / 16 + 32);
++    return av_buffer_realloc(ref, target);
++}
++
+ void *av_fast_realloc(void *ptr, unsigned int *size, size_t min_size)
+ {
+     size_t max_size;

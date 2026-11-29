@@ -1,3 +1,7 @@
+#if MEDIA_SERVER_USE_GSTREAMER
+#include "ingress/webrtc_validation_lifetime.h"
+#include "ingress/webrtc_transport_shutdown.h"
+#endif
 // 파일 요약: SharedStream을 WebRTC peer connection으로 송출하는 egress 구현이다.
 // 동작 요약: GStreamer webrtcbin pipeline, SDP offer/answer, trickle ICE, RTP appsrc 입력을 관리한다.
 // 동작 요약: file/RTSP/URI/WebRTC source를 브라우저 consumer가 받을 수 있게 signaling 상태를 추적한다.
@@ -5,6 +9,7 @@
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsrc.h>
+#include "media/gstreamer_packet_payload.h"
 #include <gst/gst.h>
 #include <gst/sdp/sdp.h>
 #include <gst/webrtc/webrtc.h>
@@ -22,11 +27,20 @@
 
 #include "app_config.h"
 #include "core/shared_stream.h"
+#include "core/scope_exit.h"
 #include "ingress/webrtc_gst_utils.h"
 
 namespace ingress {
 
 #if MEDIA_SERVER_USE_GSTREAMER
+struct QuarantinedWebRtcCleanup {
+    GstElement* pipeline{nullptr};
+    GstElement* video_appsrc{nullptr};
+    GstElement* audio_appsrc{nullptr};
+    GstElement* webrtcbin{nullptr};
+    std::unique_ptr<QuarantinedWebRtcCleanup> next;
+};
+
 namespace {
 
 std::string BuildLaunch(const media::StreamDescriptor& descriptor);
@@ -36,8 +50,16 @@ constexpr std::int64_t kWebRtcDefaultAudioFrameDurationNs = 20000000;
 constexpr std::size_t kMaxVideoTimestampMappings = 8192;
 constexpr std::int64_t kMaxTimestampMappingDistanceNs = 2000000000LL;
 
+// SDK의 transfer-full 반환값은 다음 C++ 할당 전에 스택 소유권에 결속한다.
+template <auto Release, typename T>
+auto OwnSdk(T* value) {
+    const auto release = [](T* item) { Release(item); };
+    return std::unique_ptr<T, decltype(release)>(value, release);
+}
+
 struct SessionCallbackBinding {
     std::weak_ptr<WebRtcEgressSession> session;
+    std::uint64_t generation{0};
     GstElement* webrtcbin{nullptr};
 };
 
@@ -46,6 +68,7 @@ SessionCallbackBinding* NewSessionCallbackBinding(
     GstElement* webrtcbin = nullptr) {
     auto* binding = new SessionCallbackBinding();
     binding->session = session;
+    binding->generation = session->CallbackGeneration();
     binding->webrtcbin = webrtcbin != nullptr ? GST_ELEMENT(gst_object_ref(webrtcbin)) : nullptr;
     return binding;
 }
@@ -73,7 +96,7 @@ public:
             return;
         }
         session_ = binding->session.lock();
-        if (session_ != nullptr && !session_->TryBeginGStreamerCallback()) {
+        if (session_ != nullptr && !session_->TryBeginGStreamerCallback(binding->generation)) {
             session_.reset();
         }
     }
@@ -153,17 +176,10 @@ GstPromiseResult WaitForBoundedPromise(
                : bounded.state->result;
 }
 
-struct QuarantinedWebRtcCleanup {
-    GstElement* pipeline{nullptr};
-    GstElement* video_appsrc{nullptr};
-    GstElement* audio_appsrc{nullptr};
-    GstElement* webrtcbin{nullptr};
-    std::string session_id;
-};
-
 struct WebRtcCleanupQuarantine {
     std::mutex mu;
-    std::vector<std::shared_ptr<QuarantinedWebRtcCleanup>> entries;
+    std::unique_ptr<QuarantinedWebRtcCleanup> first;
+    std::size_t count{0};
 };
 
 WebRtcCleanupQuarantine& CleanupQuarantine() {
@@ -179,19 +195,20 @@ std::recursive_mutex& WebRtcStartQuarantineMutex() {
 bool HasQuarantinedWebRtcCleanup() {
     auto& quarantine = CleanupQuarantine();
     std::lock_guard lock(quarantine.mu);
-    return !quarantine.entries.empty();
+    return quarantine.first != nullptr;
 }
 
-void QuarantineFailedWebRtcCleanup(std::shared_ptr<QuarantinedWebRtcCleanup> cleanup) {
+void QuarantineFailedWebRtcCleanup(std::unique_ptr<QuarantinedWebRtcCleanup> cleanup) {
     std::lock_guard<std::recursive_mutex> start_quarantine_lock(WebRtcStartQuarantineMutex());
     auto& quarantine = CleanupQuarantine();
     std::size_t count = 0;
     {
         std::lock_guard lock(quarantine.mu);
-        quarantine.entries.push_back(std::move(cleanup));
-        count = quarantine.entries.size();
+        cleanup->next = std::move(quarantine.first);
+        quarantine.first = std::move(cleanup);
+        count = ++quarantine.count;
     }
-    std::cerr << "[webrtc-egress] cleanup quarantined; restart required count=" << count << "\n";
+    std::fprintf(stderr, "[webrtc-egress] cleanup quarantined; restart required count=%zu\n", count);
 }
 
 std::int64_t AbsDiff(std::int64_t lhs, std::int64_t rhs) {
@@ -454,17 +471,23 @@ std::string BuildLaunch(const media::StreamDescriptor& descriptor) {
            ")";
 }
 
-bool PushToAppSrc(GstElement* element, const media::Packet& packet, GstClockTime duration = GST_CLOCK_TIME_NONE) {
+enum class AppSrcPush { Delivered, Inactive, FlowFailure, StorageUnavailable };
+AppSrcPush PushToAppSrc(GstElement* element, const media::Packet& packet, GstClockTime duration = GST_CLOCK_TIME_NONE) {
     if (element == nullptr || packet.payload.empty()) {
-        return false;
+        return AppSrcPush::Inactive;
     }
 
-    GstBuffer* buffer = gst_buffer_new_allocate(nullptr, packet.payload.size(), nullptr);
+    GstBuffer* buffer = packet.payload.shared_owner()
+            ? media::NewSharedPacketBuffer(packet.payload)
+            : gst_buffer_new_allocate(nullptr, packet.payload.size(), nullptr);
     if (buffer == nullptr) {
-        return false;
+        return AppSrcPush::StorageUnavailable;
     }
 
-    gst_buffer_fill(buffer, 0, packet.payload.data(), packet.payload.size());
+    if (!packet.payload.shared_owner() && gst_buffer_fill(buffer, 0, packet.payload.data(), packet.payload.size()) != packet.payload.size()) {
+        gst_buffer_unref(buffer);
+        return AppSrcPush::FlowFailure;
+    }
     GST_BUFFER_PTS(buffer) = packet.pts >= 0 ? static_cast<GstClockTime>(packet.pts) : GST_CLOCK_TIME_NONE;
     GST_BUFFER_DTS(buffer) = packet.dts >= 0 ? static_cast<GstClockTime>(packet.dts) : GST_CLOCK_TIME_NONE;
     GST_BUFFER_DURATION(buffer) = duration;
@@ -472,10 +495,13 @@ bool PushToAppSrc(GstElement* element, const media::Packet& packet, GstClockTime
         GST_BUFFER_FLAG_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT);
     }
 
-    return gst_app_src_push_buffer(GST_APP_SRC(element), buffer) == GST_FLOW_OK;
+    const auto flow = gst_app_src_push_buffer(GST_APP_SRC(element), buffer);
+    if (flow >= GST_FLOW_OK) return AppSrcPush::Delivered;
+    if (flow == GST_FLOW_EOS || flow == GST_FLOW_FLUSHING) return AppSrcPush::Inactive;
+    return AppSrcPush::FlowFailure;
 }
 
-void TrimPendingPackets(std::deque<media::Packet>* packets) {
+void TrimPendingPackets(media::PacketQueue* packets) {
     if (packets == nullptr) {
         return;
     }
@@ -536,7 +562,7 @@ void ApplyRtpPayloadCaps(GstElement* payloader,
     gst_caps_unref(caps);
 }
 
-gboolean OnBusMessage(GstBus* /*bus*/, GstMessage* message, gpointer user_data) {
+gboolean OnBusMessage(GstBus* /*bus*/, GstMessage* message, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session) {
         return G_SOURCE_CONTINUE;
@@ -549,18 +575,25 @@ gboolean OnBusMessage(GstBus* /*bus*/, GstMessage* message, gpointer user_data) 
         gchar* dbg = nullptr;
         gst_message_parse_error(message, &err, &dbg);
         std::cerr << "[webrtc] pipeline error: " << (err != nullptr ? err->message : "unknown") << "\n";
+        const bool storage = err && err->domain == GST_RESOURCE_ERROR &&
+            err->code == GST_RESOURCE_ERROR_NO_SPACE_LEFT;
         if (err != nullptr) {
             g_error_free(err);
         }
         if (dbg != nullptr) {
             g_free(dbg);
         }
+        session->ReportOutputFailure(storage ? core::PacketAdmissionStatus::StorageUnavailable
+                                             : core::PacketAdmissionStatus::MediaFlowFailed);
     }
 
     return G_SOURCE_CONTINUE;
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return G_SOURCE_CONTINUE;
 }
 
-GstPadProbeReturn OnRtpProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) {
+GstPadProbeReturn OnRtpProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session || info == nullptr || !(info->type & GST_PAD_PROBE_TYPE_BUFFER)) {
         return GST_PAD_PROBE_OK;
@@ -572,9 +605,10 @@ GstPadProbeReturn OnRtpProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_d
     }
 
     const char* kind = "unknown";
-    GstObject* parent = gst_pad_get_parent(pad);
+    auto parent = OwnSdk<gst_object_unref>(gst_pad_get_parent(pad));
     if (parent != nullptr) {
-        const gchar* name = gst_object_get_name(parent);
+        auto owner_name = OwnSdk<g_free>(gst_object_get_name(parent.get()));
+        const gchar* name = owner_name.get();
         if (name != nullptr) {
             if (g_str_has_prefix(name, "video")) {
                 kind = "video";
@@ -582,14 +616,16 @@ GstPadProbeReturn OnRtpProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_d
                 kind = "audio";
             }
         }
-        gst_object_unref(parent);
     }
 
     session->TraceRtpOut(kind, gst_buffer_get_size(buffer));
     return GST_PAD_PROBE_OK;
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return GST_PAD_PROBE_OK;
 }
 
-GstPadProbeReturn OnElementPadProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) {
+GstPadProbeReturn OnElementPadProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session || info == nullptr || !(info->type & GST_PAD_PROBE_TYPE_BUFFER)) {
         return GST_PAD_PROBE_OK;
@@ -601,19 +637,23 @@ GstPadProbeReturn OnElementPadProbe(GstPad* pad, GstPadProbeInfo* info, gpointer
     }
 
     std::string label = "unknown";
-    GstObject* parent = gst_pad_get_parent(pad);
+    auto parent = OwnSdk<gst_object_unref>(gst_pad_get_parent(pad));
     if (parent != nullptr) {
-        const gchar* parent_name = gst_object_get_name(parent);
-        const gchar* pad_name = gst_object_get_name(GST_OBJECT(pad));
+        auto parent_text = OwnSdk<g_free>(gst_object_get_name(parent.get()));
+        auto pad_text = OwnSdk<g_free>(gst_object_get_name(GST_OBJECT(pad)));
+        const gchar* parent_name = parent_text.get();
+        const gchar* pad_name = pad_text.get();
         if (parent_name != nullptr && pad_name != nullptr) {
             label = std::string(parent_name) + ":" + pad_name;
         } else if (parent_name != nullptr) {
             label = parent_name;
         }
-        gst_object_unref(parent);
     }
 
     session->TracePadBuffer(label, gst_buffer_get_size(buffer));
+    return GST_PAD_PROBE_OK;
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
     return GST_PAD_PROBE_OK;
 }
 
@@ -865,62 +905,80 @@ const char* ToString(GstWebRTCICEConnectionState state) {
     return "unknown";
 }
 
-void OnNewTransceiver(GstElement* /*webrtcbin*/, GstWebRTCRTPTransceiver* transceiver, gpointer user_data) {
+void OnNewTransceiver(GstElement* /*webrtcbin*/, GstWebRTCRTPTransceiver* transceiver, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session || transceiver == nullptr) {
         return;
     }
     session->TraceTransceiver("on-new-transceiver", transceiver);
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
 void OnLocalIceCandidate(GstElement* /*webrtcbin*/,
                          guint sdp_mline_index,
                          gchar* candidate,
-                         gpointer user_data) {
+                         gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session || candidate == nullptr) {
         return;
     }
     session->HandleLocalIceCandidate(static_cast<std::uint32_t>(sdp_mline_index), candidate);
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnIceConnectionStateNotify(GObject* /*object*/, GParamSpec* /*pspec*/, gpointer user_data) {
+void OnIceConnectionStateNotify(GObject* /*object*/, GParamSpec* /*pspec*/, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session) {
         return;
     }
     session->HandleIceConnectionStateChanged();
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnMetadataChannelOpen(GstWebRTCDataChannel* /*channel*/, gpointer user_data) {
+void OnMetadataChannelOpen(GstWebRTCDataChannel* /*channel*/, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session) {
         return;
     }
     session->HandleMetadataChannelOpen();
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnMetadataChannelClose(GstWebRTCDataChannel* /*channel*/, gpointer user_data) {
+void OnMetadataChannelClose(GstWebRTCDataChannel* /*channel*/, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session) {
         return;
     }
     session->HandleMetadataChannelClose();
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnMetadataChannelError(GstWebRTCDataChannel* /*channel*/, GError* error, gpointer user_data) {
+void OnMetadataChannelError(GstWebRTCDataChannel* /*channel*/, GError* error, gpointer user_data) try {
     ScopedGStreamerCallback session(user_data);
     if (!session) {
         return;
     }
     session->HandleMetadataChannelError(error != nullptr ? error->message : "unknown data channel error");
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnOfferCreated(GstPromise* promise, gpointer user_data) {
+void OnOfferCreated(GstPromise* promise, gpointer user_data) try {
+    auto promise_owner = OwnSdk<gst_promise_unref>(promise);
     auto* binding = static_cast<SessionCallbackBinding*>(user_data);
     ScopedGStreamerCallback session(user_data);
     if (!session || binding == nullptr || binding->webrtcbin == nullptr) {
-        gst_promise_unref(promise);
         return;
     }
 
@@ -928,16 +986,15 @@ void OnOfferCreated(GstPromise* promise, gpointer user_data) {
     GstWebRTCSessionDescription* offer = nullptr;
     if (reply == nullptr || !gst_structure_get(reply, "offer", GST_TYPE_WEBRTC_SESSION_DESCRIPTION, &offer, nullptr)) {
         session->HandleOfferCreated("", "failed to create local WebRTC offer");
-        gst_promise_unref(promise);
         return;
     }
 
+    auto original = OwnSdk<gst_webrtc_session_description_free>(offer);
     GstWebRTCSessionDescription* sanitized_offer =
         webrtc_gst::BuildSessionDescriptionWithoutRtcpFeedback(offer);
+    auto sanitized = OwnSdk<gst_webrtc_session_description_free>(sanitized_offer);
     if (sanitized_offer == nullptr) {
         session->HandleOfferCreated("", "failed to sanitize local WebRTC offer");
-        gst_webrtc_session_description_free(offer);
-        gst_promise_unref(promise);
         return;
     }
 
@@ -947,21 +1004,18 @@ void OnOfferCreated(GstPromise* promise, gpointer user_data) {
     gst_promise_unref(local_desc_promise);
 
     gchar* sdp_text = gst_sdp_message_as_text(sanitized_offer->sdp);
+    auto text_owner = OwnSdk<g_free>(sdp_text);
     session->HandleOfferCreated(sdp_text != nullptr ? sdp_text : "", "");
-    if (sdp_text != nullptr) {
-        g_free(sdp_text);
-    }
-
-    gst_webrtc_session_description_free(sanitized_offer);
-    gst_webrtc_session_description_free(offer);
-    gst_promise_unref(promise);
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
-void OnAnswerCreated(GstPromise* promise, gpointer user_data) {
+void OnAnswerCreated(GstPromise* promise, gpointer user_data) try {
+    auto promise_owner = OwnSdk<gst_promise_unref>(promise);
     auto* binding = static_cast<SessionCallbackBinding*>(user_data);
     ScopedGStreamerCallback session(user_data);
     if (!session || binding == nullptr || binding->webrtcbin == nullptr) {
-        gst_promise_unref(promise);
         return;
     }
 
@@ -969,16 +1023,15 @@ void OnAnswerCreated(GstPromise* promise, gpointer user_data) {
     GstWebRTCSessionDescription* answer = nullptr;
     if (reply == nullptr || !gst_structure_get(reply, "answer", GST_TYPE_WEBRTC_SESSION_DESCRIPTION, &answer, nullptr)) {
         session->HandleOfferCreated("", "failed to create local WebRTC answer");
-        gst_promise_unref(promise);
         return;
     }
 
+    auto original = OwnSdk<gst_webrtc_session_description_free>(answer);
     GstWebRTCSessionDescription* sanitized_answer =
         webrtc_gst::BuildSessionDescriptionWithoutRtcpFeedback(answer);
+    auto sanitized = OwnSdk<gst_webrtc_session_description_free>(sanitized_answer);
     if (sanitized_answer == nullptr) {
         session->HandleOfferCreated("", "failed to sanitize local WebRTC answer");
-        gst_webrtc_session_description_free(answer);
-        gst_promise_unref(promise);
         return;
     }
 
@@ -988,29 +1041,35 @@ void OnAnswerCreated(GstPromise* promise, gpointer user_data) {
     gst_promise_unref(local_desc_promise);
 
     gchar* sdp_text = gst_sdp_message_as_text(sanitized_answer->sdp);
+    auto text_owner = OwnSdk<g_free>(sdp_text);
     session->HandleOfferCreated(sdp_text != nullptr ? sdp_text : "", "");
-    if (sdp_text != nullptr) {
-        g_free(sdp_text);
-    }
-
-    gst_webrtc_session_description_free(sanitized_answer);
-    gst_webrtc_session_description_free(answer);
-    gst_promise_unref(promise);
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-egress] callback allocation failed\n", stderr);
+    return;
 }
 
 }  // namespace
 #endif
 
-WebRtcEgressSession::WebRtcEgressSession() = default;
+WebRtcEgressSession::WebRtcEgressSession(media::PacketAllocation allocation)
+    : allocation_(std::move(allocation)), pending_packets_(allocation_.containers.WithMetrics(allocation_.telemetry ? allocation_.telemetry->Owner("webrtc-pending-container") : nullptr)) {
+#if MEDIA_SERVER_USE_GSTREAMER
+    // 한 번도 시작하지 않은 세션의 소멸에서도 잠금 초기화용 할당을 하지 않는다.
+    (void)WebRtcStartQuarantineMutex();
+    (void)CleanupQuarantine();
+    cleanup_reserve_ = std::make_unique<QuarantinedWebRtcCleanup>();
+#endif
+}
 
 WebRtcEgressSession::~WebRtcEgressSession() {
     Stop();
 }
 
 #if MEDIA_SERVER_USE_GSTREAMER
-bool WebRtcEgressSession::TryBeginGStreamerCallback() {
+bool WebRtcEgressSession::TryBeginGStreamerCallback(std::uint64_t generation) {
     std::lock_guard lock(callback_lifecycle_mu_);
-    if (stopping_gstreamer_callbacks_ || !started_.load(std::memory_order_acquire)) {
+    if (generation != CallbackGeneration() || stopping_gstreamer_callbacks_ ||
+        !started_.load(std::memory_order_acquire)) {
         return false;
     }
     ++active_gstreamer_callbacks_;
@@ -1034,7 +1093,7 @@ void WebRtcEgressSession::QueuePendingPacket(const media::Packet& packet) {
         // WebRTC 협상/transport link가 끝나기 전에는 최신 keyframe부터 GOP를 다시 모아야 한다.
         // 이전 GOP의 video delta frame만 버리고, 같은 timeline의 audio priming은 유지한다.
         last_video_keyframe_ = packet;
-        std::deque<media::Packet> kept_audio;
+        media::PacketQueue kept_audio(pending_packets_.get_allocator());
         for (const auto& pending : pending_packets_) {
             if (pending.kind == media::MediaKind::Audio) {
                 kept_audio.push_back(pending);
@@ -1202,7 +1261,22 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
     }
 #endif
 
+    if (started_) {
+        if (error_message) *error_message = "WebRTC egress session already started";
+        return false;
+    }
+    // 모든 시작 호출자는 부분 초기화와 예외에서 같은 종료 경로를 사용한다.
+    core::ScopeExit rollback([this] { Stop(); });
+#if MEDIA_SERVER_USE_GSTREAMER
+    {
+        std::lock_guard lock(callback_lifecycle_mu_);
+        ++callback_generation_;
+        stopping_gstreamer_callbacks_ = false;
+    }
+#endif
     session_id_ = session_id;
+    report_consumer_failure_ = stream ? stream->BindConsumerFailure(subscriber_id_.empty() ? session_id_ : subscriber_id_) : nullptr;
+    admission_terminal_ = false;
     negotiation_ready_ = false;
     ice_connected_ = false;
     media_output_ready_ = false;
@@ -1244,34 +1318,27 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
         }
         return false;
     }
-    GstElement* parsed_pipeline = gst_parse_launch(launch.c_str(), &parse_error);
+    // 실패한 SDK 종료는 재시작 전까지 보관한다. 파이프라인 취득 전에 격리 노드를 준비한다.
+    if (!cleanup_reserve_) cleanup_reserve_ = std::make_unique<QuarantinedWebRtcCleanup>();
+    auto parsed_pipeline = OwnSdk<gst_object_unref>(gst_parse_launch(launch.c_str(), &parse_error));
+    auto error_owner = OwnSdk<g_error_free>(parse_error);
     if (parsed_pipeline == nullptr) {
         if (error_message != nullptr) {
             *error_message = parse_error != nullptr ? parse_error->message : "failed to create WebRTC pipeline";
         }
-        if (parse_error != nullptr) {
-            g_error_free(parse_error);
-        }
         return false;
     }
-    if (parse_error != nullptr) {
-        g_error_free(parse_error);
-    }
 
-    if (GST_IS_PIPELINE(parsed_pipeline)) {
-        pipeline_ = parsed_pipeline;
+    if (GST_IS_PIPELINE(parsed_pipeline.get())) {
+        pipeline_ = parsed_pipeline.release();
     } else {
         pipeline_ = gst_pipeline_new(nullptr);
-        if (pipeline_ == nullptr || gst_bin_add(GST_BIN(pipeline_), parsed_pipeline) == FALSE) {
-            if (error_message != nullptr) {
-                *error_message = "failed to wrap WebRTC bin in a pipeline";
-            }
-            if (parsed_pipeline != nullptr) {
-                gst_object_unref(parsed_pipeline);
-            }
-            Stop();
+        if (pipeline_ == nullptr || !gst_bin_add(GST_BIN(pipeline_), parsed_pipeline.get())) {
+            if (error_message != nullptr) *error_message = "failed to wrap WebRTC bin in a pipeline";
+
             return false;
         }
+        parsed_pipeline.release();  // gst_bin_add가 floating reference를 인수했다.
     }
     webrtc_gst::ConfigurePipelineClockAndLatency(pipeline_);
     ConfigureParsedX264Encoder(pipeline_);
@@ -1280,11 +1347,12 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
     video_appsrc_ = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_src");
     audio_appsrc_ = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_src");
     webrtcbin_ = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "webrtc");
+    if(allocation_.validation_vp01)webrtc_validation::Watch(pipeline_,webrtcbin_,0);
     if (video_appsrc_ == nullptr || webrtcbin_ == nullptr) {
         if (error_message != nullptr) {
             *error_message = "missing WebRTC pipeline elements";
         }
-        Stop();
+
         return false;
     }
 
@@ -1298,7 +1366,7 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
         if (error_message != nullptr) {
             *error_message = "WebRTC egress session requires shared ownership";
         }
-        Stop();
+
         return false;
     }
     ice_candidate_handler_id_ = g_signal_connect_data(webrtcbin_,
@@ -1323,11 +1391,11 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
 
     // appsrc caps는 source descriptor 기반으로 고정하고, 이후 SDP 협상에서 payload type만 맞춘다.
     if (!ConfigureAppSrcCaps(*descriptor, error_message)) {
-        Stop();
+
         return false;
     }
     if (pipeline_attachment_ && !pipeline_attachment_(pipeline_, error_message)) {
-        Stop();
+
         return false;
     }
 
@@ -1346,21 +1414,20 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
     remote_video_mline_index_ = -1;
     remote_audio_mline_index_ = -1;
 
-    GstBus* bus = gst_element_get_bus(pipeline_);
+    auto bus = OwnSdk<gst_object_unref>(gst_element_get_bus(pipeline_));
     if (bus != nullptr) {
-    bus_watch_id_ = gst_bus_add_watch_full(bus,
+        bus_watch_id_ = gst_bus_add_watch_full(bus.get(),
                                           G_PRIORITY_DEFAULT,
                                           OnBusMessage,
                                           NewSessionCallbackBinding(self),
                                           DestroySessionCallbackBinding);
-        gst_object_unref(bus);
     }
 
     if (gst_element_set_state(pipeline_, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         if (error_message != nullptr) {
             *error_message = "failed to start WebRTC pipeline";
         }
-        Stop();
+
         return false;
     }
 
@@ -1370,6 +1437,7 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
 #endif
 
     started_ = true;
+    rollback.Release();
     return true;
 }
 
@@ -1378,6 +1446,7 @@ void WebRtcEgressSession::Stop() {
     std::unique_lock<std::recursive_mutex> start_quarantine_lock(WebRtcStartQuarantineMutex());
 #endif
     std::lock_guard lifecycle_lock(signaling_lifecycle_mu_);
+    admission_terminal_.store(true, std::memory_order_release);
     started_.store(false, std::memory_order_release);
     negotiation_ready_ = false;
     ice_connected_ = false;
@@ -1402,6 +1471,7 @@ void WebRtcEgressSession::Stop() {
         stopping_gstreamer_callbacks_ = true;
         callback_lifecycle_cv_.wait(lock, [this] { return active_gstreamer_callbacks_ == 0; });
     }
+    {std::lock_guard lock(pending_mu_);pending_packets_.clear();last_video_keyframe_.reset();}
     const auto disconnect_handler = [](gpointer instance, unsigned long* handler_id) {
         if (instance != nullptr && handler_id != nullptr && *handler_id != 0) {
             g_signal_handler_disconnect(instance, *handler_id);
@@ -1431,19 +1501,39 @@ void WebRtcEgressSession::Stop() {
         gst_webrtc_data_channel_close(metadata_data_channel);
         g_object_unref(metadata_data_channel);
     }
+    // GStreamer 1.28은 TransportReceiveBin이 NULL에 도달할 때까지 nicesrc를 PLAYING으로 잠근다.
+    // READY 이후 ICE를 닫기 전에 수신 작업을 중단한다.
+    // 이때 피어 연결의 이벤트 루프는 아직 실행 중이어야 한다.
     bool peer_close_complete = true;
-    if (webrtcbin_ != nullptr) {
+    if (pipeline_ != nullptr) {
+        peer_close_complete = detail::PreparePeerShutdown(pipeline_);
+        if (!peer_close_complete)
+            std::fprintf(stderr, "[webrtc-egress] transport stop incomplete; quarantining pipeline cleanup session=%s\n",
+                         session_id_.c_str());
+    }
+    if (peer_close_complete && webrtcbin_ != nullptr) {
+        peer_close_complete = detail::StopIceReceiveTasks(webrtcbin_);
+        if (!peer_close_complete) std::cerr << "[webrtc-egress] receive task stop incomplete; quarantining pipeline cleanup\n";
+    }
+    if (peer_close_complete && webrtcbin_ != nullptr) {
         const guint close_signal = g_signal_lookup("close", G_OBJECT_TYPE(webrtcbin_));
         if (close_signal == 0) {
             std::cerr << "[webrtc-egress] close signal unavailable; quarantining pipeline cleanup session="
                       << session_id_ << "\n";
             peer_close_complete = false;
         } else {
-            BoundedPromise close_promise = NewBoundedPromise();
-            g_signal_emit_by_name(webrtcbin_, "close", close_promise.promise);
-            const GstPromiseResult close_result =
-                WaitForBoundedPromise(close_promise, std::chrono::seconds(5));
-            gst_promise_unref(close_promise.promise);
+            BoundedPromise close_promise;
+            try {
+                close_promise = NewBoundedPromise();
+            } catch (const std::bad_alloc&) {
+                // promise 소유자를 만들 수 없으면 아래의 미확정 종료 격리 경로를 쓴다.
+            }
+            GstPromiseResult close_result = GST_PROMISE_RESULT_EXPIRED;
+            if (close_promise.promise != nullptr) {
+                g_signal_emit_by_name(webrtcbin_, "close", close_promise.promise);
+                close_result = WaitForBoundedPromise(close_promise, std::chrono::seconds(5));
+                gst_promise_unref(close_promise.promise);
+            }
             if (close_result != GST_PROMISE_RESULT_REPLIED) {
                 std::cerr << "[webrtc-egress] close did not complete; quarantining pipeline cleanup session="
                           << session_id_ << " result=" << static_cast<int>(close_result) << "\n";
@@ -1452,7 +1542,10 @@ void WebRtcEgressSession::Stop() {
         }
     }
     if (peer_close_complete && pipeline_ != nullptr) {
-        gst_element_set_state(pipeline_, GST_STATE_NULL);
+        peer_close_complete = detail::SettleElementState(pipeline_, GST_STATE_NULL, 5 * GST_SECOND);
+        if (!peer_close_complete)
+            std::fprintf(stderr, "[webrtc-egress] pipeline NULL unconfirmed; quarantining pipeline cleanup session=%s\n",
+                         session_id_.c_str());
     }
     GstElement* video_appsrc = nullptr;
     GstElement* audio_appsrc = nullptr;
@@ -1479,23 +1572,19 @@ void WebRtcEgressSession::Stop() {
             gst_object_unref(pipeline);
         }
     } else {
-        auto cleanup = std::make_shared<QuarantinedWebRtcCleanup>();
+        auto cleanup = std::move(cleanup_reserve_);
         cleanup->pipeline = pipeline;
         cleanup->video_appsrc = video_appsrc;
         cleanup->audio_appsrc = audio_appsrc;
         cleanup->webrtcbin = webrtcbin;
-        cleanup->session_id = session_id_;
         QuarantineFailedWebRtcCleanup(std::move(cleanup));
     }
-    {
-        std::lock_guard lock(callback_lifecycle_mu_);
-        stopping_gstreamer_callbacks_ = false;
-    }
-    callback_lifecycle_cv_.notify_all();
+    cleanup_reserve_.reset();
 #endif
 }
 
 void WebRtcEgressSession::HandleSample(const media::Packet& packet) {
+    if (admission_terminal_.load(std::memory_order_acquire)) return;
     if (!started_) {
         QueuePendingPacket(packet);
         return;
@@ -1518,6 +1607,7 @@ void WebRtcEgressSession::HandleSample(const media::Packet& packet) {
     switch (packet.kind) {
         case media::MediaKind::Video:
             if (video_track_id_.empty() || packet.track_id == video_track_id_) {
+                const auto normalized = NormalizeTimestamps(packet);
                 GstElement* video_appsrc = nullptr;
                 {
                     std::lock_guard lock(media_resource_mu_);
@@ -1528,11 +1618,16 @@ void WebRtcEgressSession::HandleSample(const media::Packet& packet) {
                 if (video_appsrc == nullptr) {
                     return;
                 }
-                const auto normalized = NormalizeTimestamps(packet);
-                const bool ok = PushToAppSrc(video_appsrc,
+                const auto result = PushToAppSrc(video_appsrc,
                                              normalized,
                                              static_cast<GstClockTime>(kWebRtcVideoFrameDurationNs));
                 gst_object_unref(video_appsrc);
+                if (result == AppSrcPush::StorageUnavailable || result == AppSrcPush::FlowFailure) {
+                    ReportOutputFailure(result == AppSrcPush::StorageUnavailable
+                            ? core::PacketAdmissionStatus::StorageUnavailable : core::PacketAdmissionStatus::MediaFlowFailed);
+                    return;
+                }
+                const bool ok = result == AppSrcPush::Delivered;
                 const auto& config = app::GetAppConfig();
                 if (config.webrtc_trace && config.webrtc_trace_verbose && traced_video_samples_ < 8) {
                     ++traced_video_samples_;
@@ -1552,6 +1647,7 @@ void WebRtcEgressSession::HandleSample(const media::Packet& packet) {
             break;
         case media::MediaKind::Audio:
             if (!audio_track_id_.empty() && packet.track_id == audio_track_id_) {
+                const auto normalized = NormalizeTimestamps(packet);
                 GstElement* audio_appsrc = nullptr;
                 {
                     std::lock_guard lock(media_resource_mu_);
@@ -1562,9 +1658,14 @@ void WebRtcEgressSession::HandleSample(const media::Packet& packet) {
                 if (audio_appsrc == nullptr) {
                     return;
                 }
-                const auto normalized = NormalizeTimestamps(packet);
-                const bool ok = PushToAppSrc(audio_appsrc, normalized);
+                const auto result = PushToAppSrc(audio_appsrc, normalized);
                 gst_object_unref(audio_appsrc);
+                if (result == AppSrcPush::StorageUnavailable || result == AppSrcPush::FlowFailure) {
+                    ReportOutputFailure(result == AppSrcPush::StorageUnavailable
+                            ? core::PacketAdmissionStatus::StorageUnavailable : core::PacketAdmissionStatus::MediaFlowFailed);
+                    return;
+                }
+                const bool ok = result == AppSrcPush::Delivered;
                 const auto& config = app::GetAppConfig();
                 if (config.webrtc_trace && config.webrtc_trace_verbose && traced_audio_samples_ < 8) {
                     ++traced_audio_samples_;
@@ -1641,46 +1742,19 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
     }
 
     // GStreamer webrtcbin의 request pad와 RTP branch를 명시적으로 연결해 sendonly media를 만든다.
-    GstElement* video_pay = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_pay");
-    GstElement* audio_pay = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_pay");
-    GstElement* video_rtp = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_rtp");
-    GstElement* audio_rtp = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_rtp");
-    GstElement* video_in_q = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_in_q");
-    GstElement* video_input_parse = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_input_parse");
-    GstElement* video_decoder = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_decoder");
-    GstElement* video_encoder = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_encoder");
-    GstElement* video_parse = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_parse");
+    auto video_pay = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_pay"));
+    auto audio_pay = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_pay"));
+    auto video_rtp = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_rtp"));
+    auto audio_rtp = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_rtp"));
+    auto video_in_q = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_in_q"));
+    auto video_input_parse = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_input_parse"));
+    auto video_decoder = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_decoder"));
+    auto video_encoder = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_encoder"));
+    auto video_parse = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_parse"));
     if (video_pay == nullptr || video_rtp == nullptr ||
         (has_audio && (audio_pay == nullptr || audio_rtp == nullptr))) {
         if (error_message != nullptr) {
             *error_message = "missing WebRTC payload elements";
-        }
-        if (video_pay != nullptr) {
-            gst_object_unref(video_pay);
-        }
-        if (audio_pay != nullptr) {
-            gst_object_unref(audio_pay);
-        }
-        if (video_rtp != nullptr) {
-            gst_object_unref(video_rtp);
-        }
-        if (audio_rtp != nullptr) {
-            gst_object_unref(audio_rtp);
-        }
-        if (video_parse != nullptr) {
-            gst_object_unref(video_parse);
-        }
-        if (video_in_q != nullptr) {
-            gst_object_unref(video_in_q);
-        }
-        if (video_input_parse != nullptr) {
-            gst_object_unref(video_input_parse);
-        }
-        if (video_decoder != nullptr) {
-            gst_object_unref(video_decoder);
-        }
-        if (video_encoder != nullptr) {
-            gst_object_unref(video_encoder);
         }
         return false;
     }
@@ -1690,8 +1764,8 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
         const int answer_video_pt = remote_video_payload_type_ >= 0 ? remote_video_payload_type_ : 96;
         const int answer_audio_pt = remote_audio_payload_type_ >= 0 ? remote_audio_payload_type_ : 111;
         ApplyRtpPayloadCaps(
-            video_pay,
-            video_rtp,
+            video_pay.get(),
+            video_rtp.get(),
             answer_video_pt,
             ("application/x-rtp,media=video,encoding-name=H264,payload=(int)" + std::to_string(answer_video_pt) +
              ",clock-rate=(int)90000,packetization-mode=(string)1,profile-level-id=(string)42e01f,"
@@ -1699,8 +1773,8 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
                 .c_str());
         if (has_audio) {
             ApplyRtpPayloadCaps(
-                audio_pay,
-                audio_rtp,
+                audio_pay.get(),
+                audio_rtp.get(),
                 answer_audio_pt,
                 ("application/x-rtp,media=audio,encoding-name=OPUS,payload=(int)" + std::to_string(answer_audio_pt) +
                  ",clock-rate=(int)48000,encoding-params=(string)2")
@@ -1708,50 +1782,47 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
         }
     }
 
-    GstPad* video_pay_sink_pad = gst_element_get_static_pad(video_pay, "sink");
-    GstPad* video_pay_src_pad = gst_element_get_static_pad(video_pay, "src");
-    GstPad* audio_pay_sink_pad = has_audio && audio_pay != nullptr ? gst_element_get_static_pad(audio_pay, "sink") : nullptr;
-    GstPad* audio_pay_src_pad = has_audio && audio_pay != nullptr ? gst_element_get_static_pad(audio_pay, "src") : nullptr;
-    GstPad* video_appsrc_src_pad = video_appsrc_ != nullptr ? gst_element_get_static_pad(video_appsrc_, "src") : nullptr;
-    GstPad* video_in_q_src_pad = video_in_q != nullptr ? gst_element_get_static_pad(video_in_q, "src") : nullptr;
-    GstPad* video_input_parse_src_pad =
-        video_input_parse != nullptr ? gst_element_get_static_pad(video_input_parse, "src") : nullptr;
-    GstPad* video_decoder_src_pad = video_decoder != nullptr ? gst_element_get_static_pad(video_decoder, "src") : nullptr;
-    GstPad* video_encoder_sink_pad =
-        video_encoder != nullptr ? gst_element_get_static_pad(video_encoder, "sink") : nullptr;
-    GstPad* video_encoder_src_pad =
-        video_encoder != nullptr ? gst_element_get_static_pad(video_encoder, "src") : nullptr;
-    GstPad* video_parse_src_pad = video_parse != nullptr ? gst_element_get_static_pad(video_parse, "src") : nullptr;
-    GstPad* video_src_pad = gst_element_get_static_pad(video_rtp, "src");
-    GstPad* audio_src_pad = has_audio && audio_rtp != nullptr ? gst_element_get_static_pad(audio_rtp, "src") : nullptr;
+    auto video_pay_sink_pad = OwnSdk<gst_object_unref>(gst_element_get_static_pad(video_pay.get(), "sink"));
+    auto video_pay_src_pad = OwnSdk<gst_object_unref>(gst_element_get_static_pad(video_pay.get(), "src"));
+    auto audio_pay_sink_pad = OwnSdk<gst_object_unref>(has_audio && audio_pay != nullptr ? gst_element_get_static_pad(audio_pay.get(), "sink") : nullptr);
+    auto audio_pay_src_pad = OwnSdk<gst_object_unref>(has_audio && audio_pay != nullptr ? gst_element_get_static_pad(audio_pay.get(), "src") : nullptr);
+    auto video_appsrc_src_pad = OwnSdk<gst_object_unref>(video_appsrc_ != nullptr ? gst_element_get_static_pad(video_appsrc_, "src") : nullptr);
+    auto video_in_q_src_pad = OwnSdk<gst_object_unref>(video_in_q != nullptr ? gst_element_get_static_pad(video_in_q.get(), "src") : nullptr);
+    auto video_input_parse_src_pad = OwnSdk<gst_object_unref>(video_input_parse != nullptr ? gst_element_get_static_pad(video_input_parse.get(), "src") : nullptr);
+    auto video_decoder_src_pad = OwnSdk<gst_object_unref>(video_decoder != nullptr ? gst_element_get_static_pad(video_decoder.get(), "src") : nullptr);
+    auto video_encoder_sink_pad = OwnSdk<gst_object_unref>(video_encoder != nullptr ? gst_element_get_static_pad(video_encoder.get(), "sink") : nullptr);
+    auto video_encoder_src_pad = OwnSdk<gst_object_unref>(video_encoder != nullptr ? gst_element_get_static_pad(video_encoder.get(), "src") : nullptr);
+    auto video_parse_src_pad = OwnSdk<gst_object_unref>(video_parse != nullptr ? gst_element_get_static_pad(video_parse.get(), "src") : nullptr);
+    auto video_src_pad = OwnSdk<gst_object_unref>(gst_element_get_static_pad(video_rtp.get(), "src"));
+    auto audio_src_pad = OwnSdk<gst_object_unref>(has_audio && audio_rtp != nullptr ? gst_element_get_static_pad(audio_rtp.get(), "src") : nullptr);
 
     const std::string video_pad_name =
         answerer_mode ? "sink_" + std::to_string(remote_video_mline_index_) : "sink_%u";
     const std::string audio_pad_name =
         has_audio ? (answerer_mode ? "sink_" + std::to_string(remote_audio_mline_index_) : "sink_%u") : std::string();
 
-    GstPad* video_sink_pad = gst_element_request_pad_simple(webrtcbin_, video_pad_name.c_str());
-    GstPad* audio_sink_pad = has_audio ? gst_element_request_pad_simple(webrtcbin_, audio_pad_name.c_str()) : nullptr;
+    auto video_sink_pad = OwnSdk<gst_object_unref>(gst_element_request_pad_simple(webrtcbin_, video_pad_name.c_str()));
+    auto audio_sink_pad = OwnSdk<gst_object_unref>(has_audio ? gst_element_request_pad_simple(webrtcbin_, audio_pad_name.c_str()) : nullptr);
 
-    GstCaps* video_rtp_caps = gst_caps_from_string(
+    auto video_rtp_caps = OwnSdk<gst_caps_unref>(gst_caps_from_string(
         "application/x-rtp,media=video,encoding-name=H264,clock-rate=90000,"
-        "packetization-mode=(string)1,profile-level-id=(string)42e01f,level-asymmetry-allowed=(string)1");
-    GstCaps* audio_rtp_caps = has_audio
+        "packetization-mode=(string)1,profile-level-id=(string)42e01f,level-asymmetry-allowed=(string)1"));
+    auto audio_rtp_caps = OwnSdk<gst_caps_unref>(has_audio
                                   ? gst_caps_from_string("application/x-rtp,media=audio,encoding-name=OPUS,clock-rate=48000")
-                                  : nullptr;
+                                  : nullptr);
 
     const bool configured_video_transceiver =
-        ConfigureSinkPadTransceiver(video_sink_pad,
+        ConfigureSinkPadTransceiver(video_sink_pad.get(),
                                     GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY,
-                                    video_rtp_caps,
+                                    video_rtp_caps.get(),
                                     this,
                                     answerer_mode ? "configured-video-answerer-pad-transceiver"
                                                   : "configured-video-offerer-pad-transceiver");
     const bool configured_audio_transceiver =
         !has_audio ||
-        ConfigureSinkPadTransceiver(audio_sink_pad,
+        ConfigureSinkPadTransceiver(audio_sink_pad.get(),
                                     GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY,
-                                    audio_rtp_caps,
+                                    audio_rtp_caps.get(),
                                     this,
                                     answerer_mode ? "configured-audio-answerer-pad-transceiver"
                                                   : "configured-audio-offerer-pad-transceiver");
@@ -1759,21 +1830,21 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
     GstPadLinkReturn video_link_result = GST_PAD_LINK_REFUSED;
     GstPadLinkReturn audio_link_result = GST_PAD_LINK_REFUSED;
     if (video_src_pad != nullptr && video_sink_pad != nullptr) {
-        video_link_result = gst_pad_link(video_src_pad, video_sink_pad);
+        video_link_result = gst_pad_link(video_src_pad.get(), video_sink_pad.get());
     }
     if (has_audio && audio_src_pad != nullptr && audio_sink_pad != nullptr) {
-        audio_link_result = gst_pad_link(audio_src_pad, audio_sink_pad);
+        audio_link_result = gst_pad_link(audio_src_pad.get(), audio_sink_pad.get());
     }
     const bool linked = video_src_pad != nullptr && video_sink_pad != nullptr &&
                         video_link_result == GST_PAD_LINK_OK &&
                         (!has_audio ||
                          (audio_src_pad != nullptr && audio_sink_pad != nullptr && audio_link_result == GST_PAD_LINK_OK));
     if (linked) {
-        TracePadCaps("video_rtp:src", video_src_pad, session_id_);
-        TracePadCaps("video_rtp:src-after-caps", video_src_pad, session_id_);
+        TracePadCaps("video_rtp:src", video_src_pad.get(), session_id_);
+        TracePadCaps("video_rtp:src-after-caps", video_src_pad.get(), session_id_);
         if (has_audio) {
-            TracePadCaps("audio_rtp:src", audio_src_pad, session_id_);
-            TracePadCaps("audio_rtp:src-after-caps", audio_src_pad, session_id_);
+            TracePadCaps("audio_rtp:src", audio_src_pad.get(), session_id_);
+            TracePadCaps("audio_rtp:src-after-caps", audio_src_pad.get(), session_id_);
         }
         const auto& config = app::GetAppConfig();
         if (config.webrtc_trace && config.webrtc_trace_verbose) {
@@ -1788,118 +1859,44 @@ bool WebRtcEgressSession::EnsureTransportPadsLinked(bool answerer_mode, std::str
                 }
             };
             if (video_parse_src_pad != nullptr) {
-                add_buffer_probe(video_parse_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_parse_src_pad.get(), OnElementPadProbe);
             }
             if (video_appsrc_src_pad != nullptr) {
-                add_buffer_probe(video_appsrc_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_appsrc_src_pad.get(), OnElementPadProbe);
             }
             if (video_in_q_src_pad != nullptr) {
-                add_buffer_probe(video_in_q_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_in_q_src_pad.get(), OnElementPadProbe);
             }
             if (video_input_parse_src_pad != nullptr) {
-                add_buffer_probe(video_input_parse_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_input_parse_src_pad.get(), OnElementPadProbe);
             }
             if (video_decoder_src_pad != nullptr) {
-                add_buffer_probe(video_decoder_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_decoder_src_pad.get(), OnElementPadProbe);
             }
             if (video_encoder_sink_pad != nullptr) {
-                add_buffer_probe(video_encoder_sink_pad, OnElementPadProbe);
+                add_buffer_probe(video_encoder_sink_pad.get(), OnElementPadProbe);
             }
             if (video_encoder_src_pad != nullptr) {
-                add_buffer_probe(video_encoder_src_pad, OnElementPadProbe);
+                add_buffer_probe(video_encoder_src_pad.get(), OnElementPadProbe);
             }
-            add_buffer_probe(video_pay_sink_pad, OnElementPadProbe);
-            add_buffer_probe(video_pay_src_pad, OnElementPadProbe);
-            add_buffer_probe(video_src_pad, OnRtpProbe);
+            add_buffer_probe(video_pay_sink_pad.get(), OnElementPadProbe);
+            add_buffer_probe(video_pay_src_pad.get(), OnElementPadProbe);
+            add_buffer_probe(video_src_pad.get(), OnRtpProbe);
             if (has_audio) {
-                add_buffer_probe(audio_pay_sink_pad, OnElementPadProbe);
-                add_buffer_probe(audio_pay_src_pad, OnElementPadProbe);
-                add_buffer_probe(audio_src_pad, OnRtpProbe);
+                add_buffer_probe(audio_pay_sink_pad.get(), OnElementPadProbe);
+                add_buffer_probe(audio_pay_src_pad.get(), OnElementPadProbe);
+                add_buffer_probe(audio_src_pad.get(), OnRtpProbe);
             }
         }
     }
 
-    if (video_pay_sink_pad != nullptr) {
-        gst_object_unref(video_pay_sink_pad);
-    }
-    if (video_pay_src_pad != nullptr) {
-        gst_object_unref(video_pay_src_pad);
-    }
-    if (audio_pay_sink_pad != nullptr) {
-        gst_object_unref(audio_pay_sink_pad);
-    }
-    if (audio_pay_src_pad != nullptr) {
-        gst_object_unref(audio_pay_src_pad);
-    }
-    if (video_appsrc_src_pad != nullptr) {
-        gst_object_unref(video_appsrc_src_pad);
-    }
-    if (video_in_q_src_pad != nullptr) {
-        gst_object_unref(video_in_q_src_pad);
-    }
-    if (video_input_parse_src_pad != nullptr) {
-        gst_object_unref(video_input_parse_src_pad);
-    }
-    if (video_decoder_src_pad != nullptr) {
-        gst_object_unref(video_decoder_src_pad);
-    }
-    if (video_encoder_sink_pad != nullptr) {
-        gst_object_unref(video_encoder_sink_pad);
-    }
-    if (video_encoder_src_pad != nullptr) {
-        gst_object_unref(video_encoder_src_pad);
-    }
-    if (video_parse_src_pad != nullptr) {
-        gst_object_unref(video_parse_src_pad);
-    }
-    if (video_src_pad != nullptr) {
-        gst_object_unref(video_src_pad);
-    }
-    if (audio_src_pad != nullptr) {
-        gst_object_unref(audio_src_pad);
-    }
-    if (video_sink_pad != nullptr) {
-        gst_object_unref(video_sink_pad);
-    }
-    if (audio_sink_pad != nullptr) {
-        gst_object_unref(audio_sink_pad);
-    }
-    gst_object_unref(video_pay);
-    if (audio_pay != nullptr) {
-        gst_object_unref(audio_pay);
-    }
-    gst_object_unref(video_rtp);
-    if (audio_rtp != nullptr) {
-        gst_object_unref(audio_rtp);
-    }
-    if (video_parse != nullptr) {
-        gst_object_unref(video_parse);
-    }
-    if (video_in_q != nullptr) {
-        gst_object_unref(video_in_q);
-    }
-    if (video_input_parse != nullptr) {
-        gst_object_unref(video_input_parse);
-    }
-    if (video_decoder != nullptr) {
-        gst_object_unref(video_decoder);
-    }
-    if (video_encoder != nullptr) {
-        gst_object_unref(video_encoder);
-    }
-    if (video_rtp_caps != nullptr) {
-        gst_caps_unref(video_rtp_caps);
-    }
-    if (audio_rtp_caps != nullptr) {
-        gst_caps_unref(audio_rtp_caps);
-    }
 
     if (!configured_video_transceiver || !configured_audio_transceiver || !linked) {
         if (app::GetAppConfig().webrtc_trace) {
             std::cerr << "[webrtc-egress] link-debug session=" << session_id_
                       << " answerer=" << (answerer_mode ? "yes" : "no")
-                      << " video_pad=" << (video_sink_pad != nullptr ? GST_PAD_NAME(video_sink_pad) : "<null>")
-                      << " audio_pad=" << (audio_sink_pad != nullptr ? GST_PAD_NAME(audio_sink_pad) : "<null>")
+                      << " video_pad=" << (video_sink_pad != nullptr ? GST_PAD_NAME(video_sink_pad.get()) : "<null>")
+                      << " audio_pad=" << (audio_sink_pad != nullptr ? GST_PAD_NAME(audio_sink_pad.get()) : "<null>")
                       << " video_link=" << video_link_result
                       << " audio_link=" << audio_link_result
                       << "\n";
@@ -1946,6 +1943,10 @@ bool WebRtcEgressSession::EnsureMetadataDataChannel() {
         return false;
     }
 
+    const auto self = shared_from_this();
+    auto on_open = OwnSdk<DestroySessionCallbackBinding>(NewSessionCallbackBinding(self));
+    auto on_close = OwnSdk<DestroySessionCallbackBinding>(NewSessionCallbackBinding(self));
+    auto on_error = OwnSdk<DestroySessionCallbackBinding>(NewSessionCallbackBinding(self));
     GstStructure* options =
         gst_structure_new("data-channel-options", "ordered", G_TYPE_BOOLEAN, FALSE, nullptr);
     GstWebRTCDataChannel* channel = nullptr;
@@ -1961,23 +1962,22 @@ bool WebRtcEgressSession::EnsureMetadataDataChannel() {
         return false;
     }
 
-    const auto self = shared_from_this();
     metadata_open_handler_id_ = g_signal_connect_data(channel,
                                                       "on-open",
                                                       G_CALLBACK(OnMetadataChannelOpen),
-                                                      NewSessionCallbackBinding(self),
+                                                      on_open.release(),
                                                       DestroySessionSignalBinding,
                                                       GConnectFlags(0));
     metadata_close_handler_id_ = g_signal_connect_data(channel,
                                                        "on-close",
                                                        G_CALLBACK(OnMetadataChannelClose),
-                                                       NewSessionCallbackBinding(self),
+                                                       on_close.release(),
                                                        DestroySessionSignalBinding,
                                                        GConnectFlags(0));
     metadata_error_handler_id_ = g_signal_connect_data(channel,
                                                        "on-error",
                                                        G_CALLBACK(OnMetadataChannelError),
-                                                       NewSessionCallbackBinding(self),
+                                                       on_error.release(),
                                                        DestroySessionSignalBinding,
                                                        GConnectFlags(0));
     g_object_set(channel, "buffered-amount-low-threshold", static_cast<guint64>(config.max_buffered_bytes / 2), nullptr);
@@ -2142,10 +2142,10 @@ bool WebRtcEgressSession::SetRemoteOffer(const std::string& sdp_offer, std::stri
         }
         return false;
     }
+    auto sdp_owner = OwnSdk<gst_sdp_message_free>(sdp);
     if (gst_sdp_message_parse_buffer(reinterpret_cast<const guint8*>(sdp_offer.data()),
                                      sdp_offer.size(),
                                      sdp) != GST_SDP_OK) {
-        gst_sdp_message_free(sdp);
         if (error_message != nullptr) {
             *error_message = "failed to parse remote SDP offer";
         }
@@ -2190,12 +2190,12 @@ bool WebRtcEgressSession::SetRemoteOffer(const std::string& sdp_offer, std::stri
 
     (void)EnsureMetadataDataChannel();
     if (!EnsureTransportPadsLinked(true, error_message)) {
-        gst_sdp_message_free(sdp);
         return false;
     }
 
     GstWebRTCSessionDescription* offer =
-        gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_OFFER, sdp);
+        gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_OFFER, sdp_owner.release());
+    auto description = OwnSdk<gst_webrtc_session_description_free>(offer);
     BoundedPromise promise = NewBoundedPromise();
     g_signal_emit_by_name(webrtcbin_, "set-remote-description", offer, promise.promise);
     const GstPromiseResult promise_result =
@@ -2205,13 +2205,13 @@ bool WebRtcEgressSession::SetRemoteOffer(const std::string& sdp_offer, std::stri
         if (error_message != nullptr) {
             *error_message = "timed out waiting for remote WebRTC offer";
         }
-        gst_webrtc_session_description_free(offer);
+
         return false;
     }
     TraceSdpSummary("remote-offer", sdp_offer);
     TraceTransceivers("after-set-remote-offer");
     ConfigureRtcpFeedbackRetention();
-    gst_webrtc_session_description_free(offer);
+
     return true;
 #else
     (void)sdp_offer;
@@ -2245,10 +2245,10 @@ bool WebRtcEgressSession::SetRemoteAnswer(const std::string& sdp_answer, std::st
         }
         return false;
     }
+    auto sdp_owner = OwnSdk<gst_sdp_message_free>(sdp);
     if (gst_sdp_message_parse_buffer(reinterpret_cast<const guint8*>(sdp_answer.data()),
                                      sdp_answer.size(),
                                      sdp) != GST_SDP_OK) {
-        gst_sdp_message_free(sdp);
         if (error_message != nullptr) {
             *error_message = "failed to parse remote SDP answer";
         }
@@ -2256,7 +2256,8 @@ bool WebRtcEgressSession::SetRemoteAnswer(const std::string& sdp_answer, std::st
     }
 
     GstWebRTCSessionDescription* answer =
-        gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_ANSWER, sdp);
+        gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_ANSWER, sdp_owner.release());
+    auto description = OwnSdk<gst_webrtc_session_description_free>(answer);
     BoundedPromise promise = NewBoundedPromise();
     g_signal_emit_by_name(webrtcbin_, "set-remote-description", answer, promise.promise);
     const GstPromiseResult promise_result =
@@ -2266,7 +2267,7 @@ bool WebRtcEgressSession::SetRemoteAnswer(const std::string& sdp_answer, std::st
         if (error_message != nullptr) {
             *error_message = "timed out waiting for remote WebRTC answer";
         }
-        gst_webrtc_session_description_free(answer);
+
         return false;
     }
     ApplyNegotiatedPayloadTypes(sdp_answer);
@@ -2274,7 +2275,7 @@ bool WebRtcEgressSession::SetRemoteAnswer(const std::string& sdp_answer, std::st
     TraceTransceivers("after-set-remote-answer");
     ConfigureRtcpFeedbackRetention();
     MarkNegotiationReady("set-remote-answer");
-    gst_webrtc_session_description_free(answer);
+
     return true;
 #else
     (void)sdp_answer;
@@ -2680,7 +2681,7 @@ media::Packet WebRtcEgressSession::NormalizeReplayVideoKeyframe(const media::Pac
 void WebRtcEgressSession::DropPendingVideoThroughKeyframe(const media::Packet& keyframe) {
     std::lock_guard lock(pending_mu_);
     bool drop_video_until_keyframe = true;
-    std::deque<media::Packet> kept;
+    media::PacketQueue kept(pending_packets_.get_allocator());
     for (const auto& packet : pending_packets_) {
         if (drop_video_until_keyframe && packet.kind == media::MediaKind::Video) {
             // replay로 이미 넣은 keyframe과 그 이전 video pending은 다시 넣지 않는다.
@@ -2727,8 +2728,22 @@ void WebRtcEgressSession::StartMediaOutputIfReady(const char* reason) {
                   << "\n";
     }
 
-    ReplayCachedVideoKeyframe();
-    FlushPendingPackets();
+    try {
+        ReplayCachedVideoKeyframe();
+        if (!admission_terminal_) FlushPendingPackets();
+    } catch(const core::PacketAdmissionError& error) {
+        if (error.status() == core::PacketAdmissionStatus::StorageUnavailable) {
+            ReportOutputFailure(core::PacketAdmissionStatus::StorageUnavailable);
+            return;
+        }
+        if(!allocation_.validation_vp01)throw;
+        admission_terminal_=true;
+        if (report_consumer_failure_) report_consumer_failure_(error.status());
+    } catch(const std::bad_alloc&) {
+        if(!allocation_.validation_vp01)throw;
+        admission_terminal_=true;
+        if (report_consumer_failure_) report_consumer_failure_(core::PacketAdmissionStatus::InvalidState);
+    }
 }
 
 void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_text) {
@@ -2742,14 +2757,14 @@ void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_tex
         return;
     }
 
-    GstElement* video_pay = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_pay");
-    GstElement* audio_pay = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_pay");
-    GstElement* video_rtp = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_rtp");
-    GstElement* audio_rtp = gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_rtp");
+    auto video_pay = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_pay"));
+    auto audio_pay = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_pay"));
+    auto video_rtp = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "video_rtp"));
+    auto audio_rtp = OwnSdk<gst_object_unref>(gst_bin_get_by_name_recurse_up(GST_BIN(pipeline_), "audio_rtp"));
 
     if (video_pt.has_value()) {
         if (video_pay != nullptr) {
-            g_object_set(video_pay, "pt", *video_pt, nullptr);
+            g_object_set(video_pay.get(), "pt", *video_pt, nullptr);
         }
         if (video_rtp != nullptr) {
             GstCaps* caps = gst_caps_from_string(
@@ -2758,7 +2773,7 @@ void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_tex
                  "level-asymmetry-allowed=(string)1")
                     .c_str());
             if (caps != nullptr) {
-                g_object_set(video_rtp, "caps", caps, nullptr);
+                g_object_set(video_rtp.get(), "caps", caps, nullptr);
                 gst_caps_unref(caps);
             }
         }
@@ -2766,7 +2781,7 @@ void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_tex
 
     if (audio_pt.has_value()) {
         if (audio_pay != nullptr) {
-            g_object_set(audio_pay, "pt", *audio_pt, nullptr);
+            g_object_set(audio_pay.get(), "pt", *audio_pt, nullptr);
         }
         if (audio_rtp != nullptr) {
             GstCaps* caps = gst_caps_from_string(
@@ -2774,7 +2789,7 @@ void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_tex
                  ",clock-rate=(int)48000,encoding-params=(string)2")
                     .c_str());
             if (caps != nullptr) {
-                g_object_set(audio_rtp, "caps", caps, nullptr);
+                g_object_set(audio_rtp.get(), "caps", caps, nullptr);
                 gst_caps_unref(caps);
             }
         }
@@ -2787,18 +2802,6 @@ void WebRtcEgressSession::ApplyNegotiatedPayloadTypes(const std::string& sdp_tex
                   << "\n";
     }
 
-    if (video_pay != nullptr) {
-        gst_object_unref(video_pay);
-    }
-    if (audio_pay != nullptr) {
-        gst_object_unref(audio_pay);
-    }
-    if (video_rtp != nullptr) {
-        gst_object_unref(video_rtp);
-    }
-    if (audio_rtp != nullptr) {
-        gst_object_unref(audio_rtp);
-    }
 }
 
 void WebRtcEgressSession::FlushPendingPackets() {
@@ -2806,7 +2809,7 @@ void WebRtcEgressSession::FlushPendingPackets() {
         return;
     }
 
-    std::deque<media::Packet> pending;
+    media::PacketQueue pending(pending_packets_.get_allocator());
     {
         std::lock_guard lock(pending_mu_);
         pending.swap(pending_packets_);
@@ -2816,6 +2819,11 @@ void WebRtcEgressSession::FlushPendingPackets() {
     for (const auto& packet : pending) {
         HandleSample(packet);
     }
+}
+
+void WebRtcEgressSession::ReportOutputFailure(core::PacketAdmissionStatus reason) {
+    if (admission_terminal_.exchange(true)) return;
+    if (report_consumer_failure_) report_consumer_failure_(reason);
 }
 
 void WebRtcEgressSession::ReplayCachedVideoKeyframe() {
@@ -2837,7 +2845,13 @@ void WebRtcEgressSession::ReplayCachedVideoKeyframe() {
     }
 
     const auto packet = NormalizeReplayVideoKeyframe(*cached_keyframe);
-    const bool ok = PushToAppSrc(video_appsrc_, packet, static_cast<GstClockTime>(kWebRtcVideoFrameDurationNs));
+    const auto result = PushToAppSrc(video_appsrc_, packet, static_cast<GstClockTime>(kWebRtcVideoFrameDurationNs));
+    if (result == AppSrcPush::StorageUnavailable || result == AppSrcPush::FlowFailure) {
+        ReportOutputFailure(result == AppSrcPush::StorageUnavailable
+                ? core::PacketAdmissionStatus::StorageUnavailable : core::PacketAdmissionStatus::MediaFlowFailed);
+        return;
+    }
+    const bool ok = result == AppSrcPush::Delivered;
     if (ok) {
         DropPendingVideoThroughKeyframe(*cached_keyframe);
     }

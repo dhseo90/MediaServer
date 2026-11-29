@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 제품 출시 제한과 이력/A의 실제 HTTP 및 변경 화면 단기 검사.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import {createReviewTestArtifacts} from './va_review_test_artifacts.mjs';
 import {runReviewSeed} from './va_review_seed_process.mjs';
@@ -14,7 +15,7 @@ import {bootstrapRecordingUiAuth,createUiAuthPasswords,reservePort,stopServer,as
   from './verify_v410_recording_ui_contract.mjs';
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const artifacts=createReviewTestArtifacts(repo);
+const artifacts=createReviewTestArtifacts(repo,process.env,'v450-release-http');
 const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'media-server-va-http-'));
 fs.chmodSync(root,0o700);const identity=fs.statSync(root);const started=Date.now();
 const report={featureId:'V450-E01/E02/A01/A02/A03',command:'bash scripts/internal/verify_va_review.sh --http-only',startedAtMs:started,
@@ -30,7 +31,7 @@ const check=(ok,id)=>{report.checks.push({id,status:ok?'PASS':'FAIL'});assert(ok
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const binary=path.join(repo,'build-gst-onnx/media_server');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
+const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
 process.once('SIGTERM',interrupted);process.once('SIGINT',interrupted);
 try{
   checkpoint();
@@ -41,7 +42,7 @@ try{
     displayName:'fixture '+sourceId,kind:'file',file:sourceId==='1'?'sample.mp4':'second.mp4',enabled:false,recording:{enabled:false}}))}),{mode:0o600});
   fs.writeFileSync(path.join(root,'data/views.json'),'{"views":[]}',{mode:0o600});
   report.binarySha256=hash(binary);report.fixtureSha256=hash(process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN);
-  const seedOptions={fixture:process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,repo,artifacts};
+  const seedOptions={fixture:process.env.MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN,repo,artifacts,seedCache:path.join(root,'gst-cache')};
   report.seed=runReviewSeed({...seedOptions,root,mode:'--seed'});checkpoint();
   const {packages,historicalId}=JSON.parse(fs.readFileSync(path.join(root,'seed.json'),'utf8'));
   report.confirmedSeed=runReviewSeed({...seedOptions,root:path.join(root,'recordings'),mode:'--confirmed-seed'});checkpoint();
@@ -53,7 +54,7 @@ try{
   report.ports={http:httpPort,rtsp:rtspPort,provider:providerPort,udp:udp.address().port};
   checkpoint();
   const base=`http://127.0.0.1:${httpPort}`;
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C',LC_ALL:'C',TMPDIR:path.join(root,'tmp'),XDG_CACHE_HOME:path.join(root,'cache'),
+  const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C',LC_ALL:'C',TMPDIR:path.join(root,'tmp'),XDG_CACHE_HOME:path.join(root,'cache'),
     MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',MEDIA_SERVER_BIN_PATH:binary,
     MEDIA_SERVER_BUILD_DIR:path.dirname(binary),MEDIA_SERVER_AUTH_MODE:'auto',MEDIA_SERVER_ENABLE_OPS:'1',MEDIA_SERVER_ENABLE_CLIENT:'1',
     MEDIA_SERVER_ENABLE_LAB:'0',MEDIA_SERVER_ENABLE_AI:'1',MEDIA_SERVER_LISTEN_ADDRESS:'127.0.0.1',MEDIA_SERVER_HTTP_LISTEN_ADDRESS:'127.0.0.1',
@@ -144,7 +145,7 @@ try{
   check((await req(prefix+'?packageId='+packages[0])).items.length===1,'shutdown publishes no result');
   check((await req(ap+'/'+done.reviewId)).confirmedAtMs>0,'A result survives restart');
   check(chatCalls===0,'model network calls zero through restart');check(!expired,'65 second work budget');report.status='PASS';
-}catch(error){failed=true;report.status='FAIL';report.failure=error.message.replace(/(?:\/[\w.-]+){2,}/g,'[route]');
+}catch(error){failed=true;report.status='FAIL';report.failure??=error.message.replace(/(?:\/[\w.-]+){2,}/g,'[route]');
   let safe=diagnostics;for(const value of secrets)if(value)safe=safe.split(value).join('[secret]');
   report.failureDiagnostics=safe.split('\n').filter(line=>/error|fail|fatal|invalid/i.test(line)).slice(-12)
     .map(line=>line.replace(/(?:https?|rtsp|stun|turn):\/\/\S+/g,'[url]').replace(/(?:\/[\w.-]+){2,}/g,'[path]'));
@@ -157,12 +158,16 @@ finally{
   if(provider){try{for(const res of pending)res.destroy();provider.closeAllConnections();await new Promise(resolve=>provider.close(resolve));report.cleanup.provider=providerPort?await assertPortClosed(providerPort):{neverOpened:true};}catch{failed=true;report.cleanup.provider={closed:false};}}
   if(udp){try{await new Promise(resolve=>udp.close(resolve));report.cleanup.udpClosed=true;}catch{failed=true;report.cleanup.udpClosed=!report.ports?.udp;}}
   try{
-    assert(!child||child.exitCode!==null||child.signalCode!==null,'active process prevents root cleanup');
+    assert((!report.browser || report.browser.closed===true) && (!child||child.exitCode!==null||child.signalCode!==null),'owned process exit unconfirmed');
     const stat=fs.lstatSync(root);assert(!stat.isSymbolicLink()&&stat.dev===identity.dev&&stat.ino===identity.ino&&stat.uid===process.getuid(),'cleanup ownership');
     fs.rmSync(root,{recursive:true});report.cleanup.rootAbsent=!fs.existsSync(root);assert(report.cleanup.rootAbsent,'cleanup remains');
   }catch{failed=true;report.cleanup.failed=true;}
+  if(report.cleanup.failed || report.cleanup.errors?.length){
+    failed=true;
+    report.failure??='cleanup '+(report.cleanup.errors?.[0]?.step || 'fixture');
+  }
   report.status=failed?'FAIL':'PASS';report.exit=failed?1:0;report.elapsedMs=Date.now()-started;
-  report.modelCalls=chatCalls;checkpoint();
+  report.serverDiagnostics=secrets.reduce((text,secret)=>secret?text.split(secret).join('[secret]'):text,diagnostics).replace(/\/(?:Users|private)\/[^\s"<>]+/g,'[local-path]').replace(/(?:rtsp|rtsps|file):\/\/[^\s"<>]+/g,'[source-url]');report.modelCalls=chatCalls;checkpoint();
   console.log(JSON.stringify({status:report.status,checks:report.checks.length,failure:report.failure,elapsedMs:report.elapsedMs,cleanup:report.cleanup}));
   process.exitCode=report.exit;
 }

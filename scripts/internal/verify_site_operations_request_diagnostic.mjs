@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 실제 격리 HTTP 서버의 두 운영 GET 진단 연결과 기본 off를 검증한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,7 +40,7 @@ async function run(enabled) {
   fs.writeFileSync(path.join(dir,'data/sources.json'),'{"sources":[]}');
   fs.writeFileSync(path.join(dir,'data/views.json'),'{"views":[]}');
   const rp=await port(),hp=await port(); if(rp===hp)throw Error('port collision');
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(dir,'tmp'),
+  const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(dir,'tmp'),
     MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',
     MEDIA_SERVER_BIN_PATH:path.join(repo,'build-gst-onnx/media_server'),MEDIA_SERVER_BUILD_DIR:path.join(repo,'build-gst-onnx'),
     MEDIA_SERVER_AUTH_MODE:'off',MEDIA_SERVER_ENABLE_OPS:'1',MEDIA_SERVER_ENABLE_CLIENT:'0',MEDIA_SERVER_ENABLE_LAB:'0',

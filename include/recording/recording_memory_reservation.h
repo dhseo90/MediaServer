@@ -1,6 +1,9 @@
 // 파일 용도: 검색 owner의 기존 byte admission과 실제 값 소유 예약을 공유한다.
 #pragma once
 #include <atomic>
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+#include <ms_native_memory.h>
+#endif
 #include "recording/recording_memory_diagnostic.h"
 #include <cstddef>
 #include <memory>
@@ -29,6 +32,16 @@ private:
     struct TicketState {State* owner{};Category category{Category::Unattributed};Site site{Site::Unspecified};};
     struct State {
         const std::size_t limit;
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+        // 부모 예산에 선점한 용량은 마지막 자식 ticket과 함께 반환한다.
+        ms_native_fund_v1 parent_fund{};
+        ms_native_charge_v1 active_charge{};
+        bool parent_capacity_reserved{false};
+        bool accounting_valid{true};
+        ~State() {
+            if (parent_capacity_reserved) ms_native_fund_retire_v1(&parent_fund);
+        }
+#endif
         std::atomic<std::size_t> used{0},peak{0},rejected{0};
         mutable std::mutex diagnostic_mutex;
         const bool diagnostic=memory_diagnostic::Enabled();
@@ -55,17 +68,44 @@ private:
             }else{w.live-=bytes;--w.tickets;++w.releases;w.lastReleaseNs=now;if(!w.tickets)w.zeroNs=now;}
         }
         explicit State(std::size_t n):limit(n){for(unsigned i=0;i<kinds.size();++i)for(unsigned j=0;j<kinds[i].size();++j)kinds[i][j]={this,Category(i),Site(j)};}
-        std::unique_lock<std::mutex> Guard() const {std::unique_lock<std::mutex> lock(diagnostic_mutex,std::defer_lock);if(diagnostic)lock.lock();return lock;}
+        std::unique_lock<std::mutex> Guard() const {std::unique_lock<std::mutex> lock(diagnostic_mutex,std::defer_lock);// 함께 관리하는 모드에서는 하위 판정과 부모 획득 사이에 같은 Owner가 바뀌지 않는다.
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+            lock.lock();
+#else
+            if(diagnostic)lock.lock();
+#endif
+            return lock;}
         bool Acquire(std::size_t bytes,Category category,Site site) noexcept {
             auto lock=Guard();
             auto n=used.load();
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+            if (!accounting_valid || n > limit || bytes > limit - n || !(parent_capacity_reserved
+                    ? ms_native_fund_charge_v1(&parent_fund, &active_charge, bytes)
+                    : ms_native_acquire_v1(bytes))) {
+                rejected.fetch_add(1);
+                return false;
+            }
+            used.store(n + bytes);
+#else
             do {if(n>limit||bytes>limit-n){rejected.fetch_add(1);return false;}}
             while(!used.compare_exchange_weak(n,n+bytes));
+#endif
             auto top=peak.load();while(top<n+bytes&&!peak.compare_exchange_weak(top,n+bytes)){}
             if(diagnostic){category_bytes[unsigned(category)]+=bytes;++category_tickets[unsigned(category)];Observe(site,bytes,true);if(category==Category::Unattributed)UnknownDelta(site,bytes,true);}
             return true;
         }
-        void Release(std::size_t bytes,Category category,Site site) noexcept {auto lock=Guard();used.fetch_sub(bytes);if(diagnostic){category_bytes[unsigned(category)]-=bytes;--category_tickets[unsigned(category)];Observe(site,bytes,false);if(category==Category::Unattributed)UnknownDelta(site,bytes,false);}}
+        void Release(std::size_t bytes,Category category,Site site) noexcept {
+            auto lock=Guard();
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+            if (bytes > used.load() || (parent_capacity_reserved &&
+                    !ms_native_charge_return_v1(&active_charge, bytes))) {
+                accounting_valid = false;
+                return;
+            }
+            if (!parent_capacity_reserved) ms_native_release_v1(bytes);
+#endif
+            used.fetch_sub(bytes);
+            if(diagnostic){category_bytes[unsigned(category)]-=bytes;--category_tickets[unsigned(category)];Observe(site,bytes,false);if(category==Category::Unattributed)UnknownDelta(site,bytes,false);}}
     };
     std::shared_ptr<State> state_;
 public:
@@ -88,6 +128,18 @@ public:
         Reservation& operator=(Reservation other) noexcept {swap(other);return *this;}
         ~Reservation(){if(state_)state_->owner->Release(bytes_,state_->category,state_->site);}
         void swap(Reservation& other) noexcept {state_.swap(other.state_);std::swap(bytes_,other.bytes_);}
+        Reservation AcquireSibling(std::size_t n) const {
+            if(!state_ || !state_->owner->Acquire(n,state_->category,state_->site))
+                throw RecordingResourceUnavailable();
+            return Reservation(state_,n);
+        }
+        void Grow(std::size_t n) {
+            if(n<=bytes_)return;
+            auto extra=AcquireSibling(n-bytes_);
+            // 회계 정보만 이동해 합친다. 바이트가 0인 임시 객체가 소멸하면
+            // 진단용 티켓 수가 다시 균형을 이룬다.
+            bytes_=n;extra.bytes_=0;
+        }
         std::size_t bytes()const noexcept{return bytes_;}
         void DiagnosticCategory(Category c) noexcept {
             if(!state_)return;
@@ -106,6 +158,14 @@ public:
     };
     static constexpr std::size_t kDefaultBytes=640ULL*1024*1024;
     explicit SearchModelResidency(std::size_t bytes=kDefaultBytes):state_(std::make_shared<State>(bytes)){}
+    static std::shared_ptr<SearchModelResidency> CreateRecordingRoot(std::size_t bytes=kDefaultBytes) {
+        auto owner=std::make_shared<SearchModelResidency>(bytes);
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+        if (!ms_native_fund_open_v1(&owner->state_->parent_fund, bytes)) return {};
+        owner->state_->parent_capacity_reserved=true;
+#endif
+        return owner;
+    }
     std::optional<Reservation> ReserveOwned(std::size_t bytes,Category category=Category::Unattributed,Site site=Site::Unspecified) {
         if(!state_->Acquire(bytes,category,site))return std::nullopt;
         return Reservation(std::shared_ptr<TicketState>(state_,&state_->kinds[unsigned(category)][unsigned(site)]),bytes);
@@ -114,7 +174,12 @@ public:
         auto value=ReserveOwned(bytes,category,site);if(!value)return {};
         try{return std::make_shared<Reservation>(std::move(*value));}catch(...){return {};}
     }
-    Diagnostic DiagnosticSnapshot() const {auto lock=state_->Guard();Diagnostic d;d.capturedNs=memory_diagnostic::Now();d.used=state_->used.load();d.bytes=state_->category_bytes;d.tickets=state_->category_tickets;d.sites=state_->sites;d.ticketPeak=state_->ticket_peak;d.ticketPeakNs=state_->ticket_peak_ns;d.atPeak=state_->at_peak;d.unknownPeak=state_->unknown_peak;d.unknownPeakNs=state_->unknown_peak_ns;d.unknownPeakTotal=state_->unknown_peak_total;d.unknownPeakTickets=state_->unknown_peak_tickets;d.unknownLive=state_->unknown_live;d.atUnknownPeak=state_->at_unknown_peak;for(unsigned i=1;i<d.bytes.size();++i)d.attributed+=d.bytes[i];d.valid=state_->diagnostic&&d.attributed<=d.used;if(d.valid)d.unattributed=d.used-d.attributed;return d;}
+    Diagnostic DiagnosticSnapshot() const {auto lock=state_->Guard();Diagnostic d;d.capturedNs=memory_diagnostic::Now();d.used=state_->used.load();d.bytes=state_->category_bytes;d.tickets=state_->category_tickets;d.sites=state_->sites;d.ticketPeak=state_->ticket_peak;d.ticketPeakNs=state_->ticket_peak_ns;d.atPeak=state_->at_peak;d.unknownPeak=state_->unknown_peak;d.unknownPeakNs=state_->unknown_peak_ns;d.unknownPeakTotal=state_->unknown_peak_total;d.unknownPeakTickets=state_->unknown_peak_tickets;d.unknownLive=state_->unknown_live;d.atUnknownPeak=state_->at_unknown_peak;for(unsigned i=1;i<d.bytes.size();++i)d.attributed+=d.bytes[i];d.valid=state_->diagnostic&&d.attributed<=d.used;
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+        d.valid = d.valid && state_->accounting_valid;
+#endif
+        if(d.valid)d.unattributed=d.used-d.attributed;
+        return d;}
     std::size_t used()const{return state_->used.load();}
     std::size_t peak()const{return state_->peak.load();}
     std::size_t limit()const{return state_->limit;}

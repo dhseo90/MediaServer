@@ -5,8 +5,8 @@
 source `8fa98a99`, `./test_ui.sh`, exit0, 실제1533.026초. 아래는 과거 실행의 보존이며 이번 UI 재실행이 아니다.
 baseline424 PASS, 조작 1089행, 시각80 PASS, Policy eligible. 녹화8개와 별도 브라우저미디어·120분은 포함하지 않는다.
 
-원본 전체는 압축 증거 (비공개 보존 원본 `lp31-ui-final-full.tar.xz`), 전수 metadata/hash는 [구조화 결과](lp31-ui-final-result.json)다.
-직전 source1ab의 실제424/visual80 관측 후 Policy FAIL은 [실패 결과](lp30-ui-first-result.json)와 최소 원출력 (비공개 보존 원본 `lp30-ui-first-minimum.json.gz`)에 별도 보존한다.
+원본 전체는 [압축 증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp31-ui-final-full.tar.xz`), 전수 metadata/hash는 [구조화 결과](lp31-ui-final-result.json)다.
+직전 source1ab의 실제424/visual80 관측 후 Policy FAIL은 [실패 결과](lp30-ui-first-result.json)와 [최소 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp30-ui-first-minimum.json.gz`)에 별도 보존한다.
 
 ## 실행 단계
 

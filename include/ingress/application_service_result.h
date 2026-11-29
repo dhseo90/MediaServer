@@ -8,6 +8,7 @@
 namespace ingress {
 
 struct ApplicationServiceResult {
+    bool admit_visual_wire{false};
     recording::SearchModelResidency::Reservation memory;
     int status{200};
     std::string status_text{"OK"};
@@ -18,7 +19,7 @@ struct ApplicationServiceResult {
     ApplicationServiceResult(const ApplicationServiceResult&)=default;
     ApplicationServiceResult(ApplicationServiceResult&&) noexcept=default;
     ApplicationServiceResult& operator=(ApplicationServiceResult other) noexcept {
-        memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);body.swap(other.body);return *this;
+        std::swap(admit_visual_wire,other.admit_visual_wire);memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);body.swap(other.body);return *this;
     }
 };
 

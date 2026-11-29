@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {spawn,spawnSync,execFileSync} from 'node:child_process';
-import {createReviewTestArtifacts,verifyReviewTestArtifacts} from './va_review_test_artifacts.mjs';
+import {createReviewTestArtifacts,verifyReviewTestArtifacts,createStabilizationRoot,stabilizationArtifactRoot,stabilizationRunIdentity,recordReviewCleanup} from './va_review_test_artifacts.mjs';
 import {runReviewSeed} from './va_review_seed_process.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from './v450_release_checks.mjs';
 import {collectSourceProvenanceWithAllowedArtifacts as collect} from './evidence_integrity_lib.mjs';
@@ -79,6 +79,19 @@ for(const kind of ['missing-root','missing-output','traversal','outside','reposi
  if(kind==='write-failure')fs.chmodSync(root,0o500);
  try{assert.throws(()=>createReviewTestArtifacts(repo,e));}finally{fs.chmodSync(root,0o700);}
 }));
+test('each observation captures its surface and identical PNG bytes share one owner file',()=>asyncFixture(async root=>{
+  const output=createReviewTestArtifacts(repo,env(root));let captures=0;
+  const surface={screenshot:async()=>{captures++;return png;}};
+  const initial=await output.screenshot(surface,'initial.png');
+  const action=await output.detailScreenshot(surface,'other-action.png');
+  assert.equal(captures,2);assert.equal(action.file,'../'+initial.file);
+  assert.equal(fs.readdirSync(output.outputDir).filter(name=>name.endsWith('.png')).length,1);
+  const distinct=Buffer.from(png);distinct[distinct.length-1]^=1;
+  const changed=await output.screenshot({screenshot:async()=>distinct},'other-state.png');
+  assert.notEqual(changed.sha256,initial.sha256);
+  fs.appendFileSync(path.join(output.outputDir,initial.file),'tampered');
+  await assert.rejects(output.detailScreenshot(surface,'later.png'),/identity or bytes changed/);
+}));
 test('file escape, overwrite, symlink replacement and screenshot tamper rejected',()=>asyncFixture(async root=>{
  const o=createReviewTestArtifacts(repo,env(root));await assert.rejects(o.screenshot({screenshot:async()=>png},'../out.png'));
  const shot=await o.screenshot({screenshot:async()=>png},'panel.png');await assert.rejects(o.screenshot({screenshot:async()=>png},'panel.png'),/collision/);
@@ -132,3 +145,73 @@ test('actual stage ordering wires early check once after feature-gates; final so
  assert.match(parentSource,/currentUiIntegritySource = collectSourceProvenanceWithAllowedArtifacts\(rootDir, outputDir\)/);
  for(const file of ['va_review_confirmed_http.mjs','va_review_http_checks.mjs','va_review_release_ui.mjs','va_review_material_http.mjs'])assert(!fs.readFileSync(path.join(repo,'scripts/internal',file),'utf8').includes('docs/release-artifacts/'),'fixed output remains '+file);
 });
+
+test('stabilization binds both HTTP children to the fresh parent run and preserves its reports',()=>fixture(repo=>{
+  fs.writeFileSync(path.join(repo,'VERSION'),'4.5.0');
+  const root=stabilizationArtifactRoot(repo,'v4.5.0');
+  createStabilizationRoot(repo,'v4.5.0',root);
+  const run=path.join(root,'runs','v390-test-acceptance-20261129010000-1234');
+  fs.mkdirSync(run,{recursive:true,mode:0o700});
+  const binding=stabilizationRunIdentity(root,run);
+  const specs=v450ReleaseCommands().map(spec=>withV450ArtifactOutput(spec,{artifactRoot:root,runDir:run}))
+    .filter(spec=>spec.env.MEDIA_SERVER_TEST_OUTPUT_DIR);
+  assert.deepEqual(specs.map(spec=>spec.id),['v450-A-http','v450-release-http']);
+  for(const spec of specs){
+    const childEnv={...spec.env,MEDIA_SERVER_STABILIZATION_RUN:binding};
+    assert.throws(()=>createReviewTestArtifacts(repo,spec.env,spec.id));
+    assert.throws(()=>createReviewTestArtifacts(repo,childEnv,specs.find(other=>other!==spec).id));
+    const out=createReviewTestArtifacts(repo,childEnv,spec.id);
+    success(out);
+    assert.equal(verifyReviewTestArtifacts(out.outputDir,binding,repo,spec.id).outputDir,out.outputDir);
+    assert.throws(()=>createReviewTestArtifacts(repo,childEnv,spec.id));
+  }
+  assert.throws(()=>createStabilizationRoot(repo,'v4.5.0',root));
+  const saved=run+'-saved';
+  fs.renameSync(run,saved);fs.mkdirSync(run,{mode:0o700});
+  assert.throws(()=>createReviewTestArtifacts(repo,{...specs[0].env,MEDIA_SERVER_STABILIZATION_RUN:binding},specs[0].id),/identity mismatch/);
+  fs.rmdirSync(run);fs.symlinkSync(saved,run);
+  assert.throws(()=>stabilizationRunIdentity(root,run),/symlink/);
+}));
+test('stabilization rejects linked or writable scope without creating child artifacts',()=>fixture(repo=>{
+  const folder=path.join(repo,'.media_server.test'),tag='v4.5.0',root=stabilizationArtifactRoot(repo,tag);
+  const target=path.join(repo,'outside');fs.mkdirSync(target);fs.symlinkSync(target,folder);
+  assert.throws(()=>createStabilizationRoot(repo,tag,root));assert.deepEqual(fs.readdirSync(target),[]);
+  fs.unlinkSync(folder);fs.mkdirSync(folder);fs.chmodSync(folder,0o777);
+  try{assert.throws(()=>createStabilizationRoot(repo,tag,root),/permissions/);assert.deepEqual(fs.readdirSync(folder),[]);}
+  finally{fs.chmodSync(folder,0o700);}
+}));
+
+test('independent cleanup steps preserve the first check failure',async()=>{
+  const report={failure:'HTTP assertion',cleanup:{}},attempts=[];
+  for(const step of ['browser','server','evidence']){
+    await recordReviewCleanup(report,step,async()=>{attempts.push(step);if(step!=='server')throw Error(step);});
+  }
+  assert.deepEqual(attempts,['browser','server','evidence']);
+  assert.deepEqual(report.cleanup.errors.map(row=>row.step),['browser','evidence']);
+  assert.equal(report.failure,'HTTP assertion');
+});
+
+test('two bound HTTP observations resolve to one PNG within their parent run',()=>asyncFixture(async repo=>{
+  fs.writeFileSync(path.join(repo,'VERSION'),'4.5.0');
+  const root=stabilizationArtifactRoot(repo,'v4.5.0');
+  createStabilizationRoot(repo,'v4.5.0',root);
+  const run=path.join(root,'runs','v390-test-acceptance-20261129010000-1234');
+  fs.mkdirSync(run,{recursive:true,mode:0o700});
+  const binding=stabilizationRunIdentity(root,run);
+  const captures=[];
+  for(const id of ['v450-A-http','v450-release-http']){
+    const output=createReviewTestArtifacts(repo,{MEDIA_SERVER_TEST_OUTPUT_DIR:path.join(run,id),
+      MEDIA_SERVER_TEST_ARTIFACT_ROOT:root,MEDIA_SERVER_STABILIZATION_RUN:binding},id);
+    const shot=await output.screenshot({screenshot:async()=>{captures.push(id);return png;}},id+'.png');
+    success(output,{browser:{screenshots:[shot]}});
+    verifyReviewTestArtifacts(output.outputDir,binding,repo,id);
+    assert.equal(shot.capture,id+'.png');
+    assert.equal(path.dirname(path.resolve(output.outputDir,shot.file)),run);
+  }
+  assert.deepEqual(captures,['v450-A-http','v450-release-http']);
+  const files=fs.readdirSync(run).filter(name=>name.endsWith('.png'));
+  assert.equal(files.length,1);
+  assert.deepEqual(fs.readFileSync(path.join(run,files[0])),png);
+  fs.appendFileSync(path.join(run,files[0]),'changed');
+  for(const id of captures)assert.throws(()=>verifyReviewTestArtifacts(path.join(run,id),binding,repo,id),/hash mismatch/);
+}));

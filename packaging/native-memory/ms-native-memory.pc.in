@@ -1,0 +1,8 @@
+prefix=${pcfiledir}/../..
+libdir=${prefix}/lib
+includedir=${prefix}/include
+Name: ms-native-memory
+Description: Private MediaServer shared memory budget ABI
+Version: 1.0.0
+Libs: -L${libdir} -lms_native_memory
+Cflags: -I${includedir}

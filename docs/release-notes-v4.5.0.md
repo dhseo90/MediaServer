@@ -39,9 +39,15 @@ A는 검토 대상 엔진의 **분석 기록상의 관계·내부 일관성**이
 검토는 **버전 미배정·미완료**이며 과거 모델 후보의 품질 FAIL을 이번 출시 PASS로 바꾸지 않는다.
 v4.6~v4.9의 합의된 범위는 [로드맵](v410-v49-recording-search-roadmap.md)을 유지한다.
 
-현재 FD 수명 관측과 최종 규모8조건의 통과는 [102 검증](release-artifacts/v4.5.0/102-validation.json)에 연결한다. 같은 제품 후보의45분1회는 약10분에 장면 검색 timeout으로 실패했다. 수집·공간 결과와 별개로 누적 지연·진행과 최종120분은 미충족이며 출시 보류를 유지한다.
+미채택 모델의 활성 Q01/N03는 `NOT_RUN / DEFERRED_UNTIL_MODEL_ADOPTION`이다.
+현재 거부·권한·A/과거 조회의 안전·호환 검사는 유지하고, 모델 재편입 시 원래 큐·원격 연결·
+실제120분 수명 Gate를 필수 적용한다. 현재 필요한 일반 미디어120분과의 구분은
+[Readiness120 적용 범위](project-feature-test-inventory.md#v450-readiness120-출시-적용-범위)를 따른다.
+문서 정합화는 실제120분·미채택 모델 품질·Memory P0 또는 Release PASS가 아니다.
 
-누적 이력의 비상주화와 소유·상한 보완의 직접 근거는 유지한다. 현재 메모리 P0는 수정 후보의
+당시 FD 수명 관측과 최종 규모8조건의 통과는 [102 검증](release-artifacts/v4.5.0/102-validation.json)에 연결한다. 같은 제품 후보의45분1회는 약10분에 장면 검색 timeout으로 실패했다. 수집·공간 결과와 별개로 누적 지연·진행과 최종120분은 미충족이며 출시 보류를 유지한다.
+
+누적 이력의 비상주화와 소유·상한 보완의 직접 근거는 유지한다. 당시 메모리 P0는 해당 수정 후보의
 필수 장시간·후속 수명 검증을 마치지 못해 차단 상태다. [현행 메모리 판단](development-backlog.md#녹화-누적-이력의-메모리-운영-한계)에 따라
 부분 기능·수명 PASS를 무제한 운용·누수 없음으로 확대하지 않는다.
 
@@ -52,7 +58,19 @@ macOS의 새 증거 PNG 추출은 처음부터 **SoftwareOnly 후보**를 사용
 
 ## 검증과 배포 경계
 
-2026-10-28 로컬 최신 기준은 State45 **FAIL**, Memory P0·Readiness120·Release **HOLD**다.
+2026-11-29 동결 소스 `bdb974423b6709c8900b251655b27c62251e217719b58a7d7c16863632339826`에서 macOS 제품 빌드, ENV12 94/94, 8채널 23/23, Archive 24/24, Inventory 986, 안정화 49/49·정리 4/4, 공식 30분·120분, UI 424·시각 80, Visual D/T 및 Memory B/R이 통과했다. B 변화량 상한은 4.28125 MiB, R 증가율 상한은 RSS 0.719·physical footprint 0.720 MiB/min이다.
+
+검증 부하에서 운영 Memory P0는 적격이다. 관리 예약은 4 GiB로 제한하고 외부 할당 4 GiB와 전체 8 GiB를 설계 예산으로 사용한다. 정상 관측 목표는 6 GiB다. 운영 현장에서는 전용 RAM 16 GiB 이상과 OS·기본 서비스 여유 4 GiB 이상을 확인해야 한다. SDK·GPU·파일 매핑·OS 캐시를 포함한 연속 물리 상한은 보장 범위 밖이다.
+
+Linux SDK와 amd64 이미지 빌드·ELF 검증은 통과했다. 이미지 digest는 `sha256:43c3a1219c0bb267f90e904757b1fdf9395f81de549410f84f5c46eaec5a8e01`이다. 동일 이미지의 실제 x86-64 런타임, 운영 호스트, 배포 권리와 사설 SDK 소스 제공 조건, 과거 Media Abort 21건 인수, 최종 CI와 병합·서명·발행은 별도 출시 조건이다. 모든 조건이 충족될 때까지 `RELEASE_VERIFIED=false`다.
+
+### 이전 후보별 기록
+
+아래 수치와 HOLD·미실행은 각 기록 당시의 소스와 실행에 귀속된다.
+
+2026-11-10 제품 기준 `4320174b8c0f0cd2a8a2599b0ab2281cf5167e3a`의 State45·Recovery는 VERIFIED이며,
+Memory P0·Readiness120·Release는 **HOLD**다. 해당 시점에는 일반 미디어120분이 미완료였다.
+2026-10-28 State45 **FAIL**은 당시 Source의 원본 결과로 보존하며 현재 PASS로 재작성하지 않는다.
 [현행 계획의 Source·공식 Result](v450-execution-performance-plan.md#최신-공식-증거)와
 [backlog 우선순위](development-backlog.md#v450-잔여-개발과-릴리즈-순서)를 따른다.
 아래 번호별 결과는 해당 소스·시점의 보존 근거이며 최신 제품의 장시간 PASS를 뜻하지 않는다.

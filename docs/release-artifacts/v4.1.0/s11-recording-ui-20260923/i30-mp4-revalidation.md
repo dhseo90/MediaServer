@@ -36,7 +36,7 @@ Event POST schema/recovery, redaction, runtime idle, 종료 후 queue·port 정�
 두 서버 PID의 종료와 8081/8555 포트 해제도 요약 원장에서 확인했다.
 
 - [전수 요약 JSON](predev-30-summary.json), [개별 보고서](predev-30-report.md),
-  원출력 묶음 (비공개 보존 원본 `predev-30-logs.tar.gz`)을 보존했다. 묶음은 279개 항목이며 raw server.log는
+  [원출력 묶음](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30-logs.tar.gz`)을 보존했다. 묶음은 279개 항목이며 raw server.log는
   RTSP 원본 URL을 포함하므로 제외했다. 나머지 로그·요약에서 비밀번호·인증 토큰 표식은 발견되지 않았다.
   묶음 SHA-256은 `0430a626e8445bba5f59cfef621334f8da31ba30e43c88582d92bbc6150ea843`이다.
 - 검증 소유 `/tmp/media_server_predev-1790126125-89029` 1.0MB와 별도 summary/report/HTML,

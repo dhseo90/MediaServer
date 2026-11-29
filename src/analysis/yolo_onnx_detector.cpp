@@ -3,12 +3,12 @@
 // 동작 요약: YOLOv8/YOLO11/YOLOv5 계열 output 차이를 profile 옵션으로 흡수한다.
 #include "analysis/detector.h"
 
+#include "inference_input_storage.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <iterator>
 #include <numeric>
 #include <optional>
 
@@ -103,11 +103,12 @@ struct YoloPreprocessInfo {
     int resized_width{0}, resized_height{0};
 };
 
-std::vector<float> ResizeRgbToNchwStretch(const RawVideoFrame& frame,
+template<class Element>
+InferenceInputStorage<Element> ResizeRgbToNchwStretch(const RawVideoFrame& frame,
                                           int target_width,
                                           int target_height,
                                           YoloPreprocessInfo* info) {
-    std::vector<float> tensor(static_cast<std::size_t>(3 * target_width * target_height), 0.0F);
+    InferenceInputStorage<Element> tensor(static_cast<std::size_t>(3 * target_width * target_height), Element(0.0F));
     if (frame.format != PixelFormat::RGB || frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
         return tensor;
     }
@@ -133,22 +134,23 @@ std::vector<float> ResizeRgbToNchwStretch(const RawVideoFrame& frame,
             if (src_offset + 2 >= frame.data.size()) {
                 continue;
             }
-            tensor[dst_offset] = static_cast<float>(frame.data[src_offset]) / 255.0F;
+            tensor[dst_offset] = Element(static_cast<float>(frame.data[src_offset]) / 255.0F);
             tensor[static_cast<std::size_t>(target_width * target_height) + dst_offset] =
-                static_cast<float>(frame.data[src_offset + 1]) / 255.0F;
+                Element(static_cast<float>(frame.data[src_offset + 1]) / 255.0F);
             tensor[static_cast<std::size_t>(2 * target_width * target_height) + dst_offset] =
-                static_cast<float>(frame.data[src_offset + 2]) / 255.0F;
+                Element(static_cast<float>(frame.data[src_offset + 2]) / 255.0F);
         }
     }
     return tensor;
 }
 
-std::vector<float> ResizeRgbToNchwLetterbox(const RawVideoFrame& frame,
+template<class Element>
+InferenceInputStorage<Element> ResizeRgbToNchwLetterbox(const RawVideoFrame& frame,
                                             int target_width,
                                             int target_height,
                                             YoloPreprocessInfo* info) {
     constexpr float kYoloPadValue = 114.0F / 255.0F;
-    std::vector<float> tensor(static_cast<std::size_t>(3 * target_width * target_height), kYoloPadValue);
+    InferenceInputStorage<Element> tensor(static_cast<std::size_t>(3 * target_width * target_height), Element(kYoloPadValue));
     if (frame.format != PixelFormat::RGB || frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
         return tensor;
     }
@@ -192,30 +194,31 @@ std::vector<float> ResizeRgbToNchwLetterbox(const RawVideoFrame& frame,
             if (src_offset + 2 >= frame.data.size()) {
                 continue;
             }
-            tensor[dst_offset] = static_cast<float>(frame.data[src_offset]) / 255.0F;
+            tensor[dst_offset] = Element(static_cast<float>(frame.data[src_offset]) / 255.0F);
             tensor[static_cast<std::size_t>(target_width * target_height) + dst_offset] =
-                static_cast<float>(frame.data[src_offset + 1]) / 255.0F;
+                Element(static_cast<float>(frame.data[src_offset + 1]) / 255.0F);
             tensor[static_cast<std::size_t>(2 * target_width * target_height) + dst_offset] =
-                static_cast<float>(frame.data[src_offset + 2]) / 255.0F;
+                Element(static_cast<float>(frame.data[src_offset + 2]) / 255.0F);
         }
     }
     return tensor;
 }
 
-std::vector<float> PreprocessRgbToNchw(const RawVideoFrame& frame,
+template<class Element>
+InferenceInputStorage<Element> PreprocessRgbToNchw(const RawVideoFrame& frame,
                                        const AnalysisProfile& profile,
                                        YoloPreprocessInfo* info) {
     if (profile.yolo_preprocess_mode == "stretch") {
-        return ResizeRgbToNchwStretch(frame, profile.model_input_width, profile.model_input_height, info);
+        return ResizeRgbToNchwStretch<Element>(frame, profile.model_input_width, profile.model_input_height, info);
     }
-    return ResizeRgbToNchwLetterbox(frame, profile.model_input_width, profile.model_input_height, info);
+    return ResizeRgbToNchwLetterbox<Element>(frame, profile.model_input_width, profile.model_input_height, info);
 }
 
-std::vector<std::uint8_t> ResizeRgbToHwcUint8Stretch(const RawVideoFrame& frame,
+InferenceInputStorage<std::uint8_t> ResizeRgbToHwcUint8Stretch(const RawVideoFrame& frame,
                                                      int target_width,
                                                      int target_height,
                                                      YoloPreprocessInfo* info) {
-    std::vector<std::uint8_t> tensor(static_cast<std::size_t>(target_width * target_height * 3), 0U);
+    InferenceInputStorage<std::uint8_t> tensor(static_cast<std::size_t>(target_width * target_height * 3), 0U);
     if (frame.format != PixelFormat::RGB || frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
         return tensor;
     }
@@ -249,12 +252,12 @@ std::vector<std::uint8_t> ResizeRgbToHwcUint8Stretch(const RawVideoFrame& frame,
     return tensor;
 }
 
-std::vector<std::uint8_t> ResizeRgbToHwcUint8Letterbox(const RawVideoFrame& frame,
+InferenceInputStorage<std::uint8_t> ResizeRgbToHwcUint8Letterbox(const RawVideoFrame& frame,
                                                        int target_width,
                                                        int target_height,
                                                        YoloPreprocessInfo* info) {
     constexpr std::uint8_t kYoloPadValue = 114U;
-    std::vector<std::uint8_t> tensor(static_cast<std::size_t>(target_width * target_height * 3), kYoloPadValue);
+    InferenceInputStorage<std::uint8_t> tensor(static_cast<std::size_t>(target_width * target_height * 3), kYoloPadValue);
     if (frame.format != PixelFormat::RGB || frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
         return tensor;
     }
@@ -306,7 +309,7 @@ std::vector<std::uint8_t> ResizeRgbToHwcUint8Letterbox(const RawVideoFrame& fram
     return tensor;
 }
 
-std::vector<std::uint8_t> PreprocessRgbToHwcUint8(const RawVideoFrame& frame,
+InferenceInputStorage<std::uint8_t> PreprocessRgbToHwcUint8(const RawVideoFrame& frame,
                                                   const AnalysisProfile& profile,
                                                   YoloPreprocessInfo* info) {
     if (profile.yolo_preprocess_mode == "stretch") {
@@ -520,9 +523,9 @@ public:
         try {
             YoloPreprocessInfo preprocess_info;
             Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-            std::vector<float> input;
-            std::vector<Ort::Float16_t> input_fp16;
-            std::vector<std::uint8_t> input_uint8;
+            InferenceInputStorage<float> input;
+            InferenceInputStorage<Ort::Float16_t> input_fp16;
+            InferenceInputStorage<std::uint8_t> input_uint8;
             std::optional<Ort::Value> input_tensor_holder;
             if (input_hwc_uint8_) {
                 input_uint8 = PreprocessRgbToHwcUint8(frame, profile_, &preprocess_info);
@@ -530,16 +533,12 @@ public:
                 input_tensor_holder.emplace(Ort::Value::CreateTensor<std::uint8_t>(
                     memory_info, input_uint8.data(), input_uint8.size(), shape.data(), shape.size()));
             } else if (input_element_type_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-                input = PreprocessRgbToNchw(frame, profile_, &preprocess_info);
+                input_fp16 = PreprocessRgbToNchw<Ort::Float16_t>(frame, profile_, &preprocess_info);
                 std::array<std::int64_t, 4> shape = {1, 3, profile_.model_input_height, profile_.model_input_width};
-                input_fp16.reserve(input.size());
-                std::transform(input.begin(), input.end(), std::back_inserter(input_fp16), [](float value) {
-                    return Ort::Float16_t(value);
-                });
                 input_tensor_holder.emplace(Ort::Value::CreateTensor<Ort::Float16_t>(
                     memory_info, input_fp16.data(), input_fp16.size(), shape.data(), shape.size()));
             } else {
-                input = PreprocessRgbToNchw(frame, profile_, &preprocess_info);
+                input = PreprocessRgbToNchw<float>(frame, profile_, &preprocess_info);
                 std::array<std::int64_t, 4> shape = {1, 3, profile_.model_input_height, profile_.model_input_width};
                 input_tensor_holder.emplace(Ort::Value::CreateTensor<float>(
                     memory_info, input.data(), input.size(), shape.data(), shape.size()));
@@ -576,6 +575,9 @@ public:
                 error_message->clear();
             }
             return true;
+        } catch (const std::bad_alloc&) {
+            if (error_message) *error_message = "YOLO inference storage unavailable";
+            return false;
         } catch (const Ort::Exception& ex) {
             if (error_message != nullptr) {
                 *error_message = std::string("YOLO ONNX inference failed: ") + ex.what();

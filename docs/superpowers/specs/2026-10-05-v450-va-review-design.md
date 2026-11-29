@@ -934,6 +934,11 @@ A package/draft/execute/list/get 모두에 영향을 준다. 전역 off는 A와 
 
 과거 [coverage FAIL](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/08-feature-coverage.log)은 당시 미해소였던 역사 근거다.
 현재 결속·검증 상태는 [현행 릴리즈 노트](../../release-notes-v4.5.0.md#검증과-배포-경계)를 따른다.
+2026-11-10 적용 정합화: 아래 Q01/N03 활성 수명 요구는 삭제하지 않고 모델 재편입 시 필수로 둔다.
+현재 거부·권한·A/과거 조회 검사는 유지하며 활성 경로는 `NOT_RUN / DEFERRED_UNTIL_MODEL_ADOPTION`이다.
+현재 일반 미디어120분과의 적용 구분은 [Inventory 정본](../../project-feature-test-inventory.md#v450-readiness120-출시-적용-범위)을 따른다.
+아래 원래 요구와 과거 FAIL/NOT_RUN은 보존하며 이번 결정은 활성 모델 실행 승인이나 Gate 면제가 아니다.
+
 최종 독립 검토·결속은 코드 고정 뒤 영향 범위에 적용한다. Q01/N03의 일반120분 필요성은 유지하며
 녹화 전용120분은 별도 변경 영향이 있을 때만 판단한다. 자동으로 두120분을 실행하지 않는다.
 VERSION/CMake·release metadata·최종 노트, 기록 보존/정리, PR/CI·main·서명/공개는 후속 마감이다.

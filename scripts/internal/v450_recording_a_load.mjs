@@ -23,7 +23,7 @@ export class MixedALoad {
     this.check(this.initial.names.length+124<512&&this.initial.bytes+124*(128*1024+8)<64*1024*1024,'A planned store quota including controls and restart');}
   inventory(){const dir=path.join(this.root,'recordings/va-reviews'),names=fs.readdirSync(dir).filter(x=>x.endsWith('.review')).sort();return {names,bytes:names.reduce((n,k)=>n+fs.statSync(path.join(dir,k)).size,0)};}
   remember(rel){const file=path.join(this.root,'recordings',rel),bytes=fs.readFileSync(file),digest=hash(bytes);if(this.immutable.has(rel))this.check(this.immutable.get(rel).sha256===digest,'A preserved bytes unchanged');else this.immutable.set(rel,{bytes:bytes.length,sha256:digest});}
-  async req(app,route,method='GET',body,expected=200){this.budget();const r=await this.request(app,route,method,body);let value;try{value=JSON.parse(r.bytes);}catch{throw Error('A response JSON');}
+  async req(app,route,method='GET',body,expected=200){await this.budget();const r=await this.request(app,route,method,body);let value;try{value=JSON.parse(r.bytes);}catch{throw Error('A response JSON');}
     console.log('[A-http] '+JSON.stringify({route:route.split('?')[0],method,status:r.status,elapsedMs:r.elapsedMs,bytes:r.bytes.length,error:value.error??null}));
     this.check(r.status===expected,'A HTTP '+method+' '+route.split('?')[0]+' '+expected);
     if(route.startsWith('/ops/api/recordings/'))this.check(r.headers.get('cache-control')==='no-store','A private no-store');return value;}

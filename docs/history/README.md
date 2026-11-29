@@ -323,6 +323,20 @@ runtime `b79e8fbf6589c379ef9f6cb001f1667b393faf6110d2065356a350f0a6dc5179`는 72
 
 ### 현재 입력 보호와 삭제 범위
 
+### 공개 트리에서 제외한 실행 자료
+
+공개 트리 정리 직전의 버전 브랜치 커밋은 `7a8ce420fbf8eeb839c238c7051f7f4c0135bb05`이다. 제외한 과거 실행 자료와 최초 실패는 해당 커밋의 원래 경로 및 로컬 보존본에서 확인한다. 현재 트리에서 정리한 파일은 과거 커밋에 남는다. 검증에 사용하는 요청 freeze 및 소스는 보존한다. `34-contract-text.log`에서 유래한 합성 반례의 원본 해시는 contract replay에 기록돼 있다.
+
+과거 실행 압축본에는 SentencePiece와 protobuf-lite 코드가 정적으로 포함된 검증 실행 파일이 있다. 해당 파일은 현재 공개 트리에서 제외했다. 고정한 SentencePiece v0.2.0 소스에서 추출한 [라이선스와 제3자 고지](../licenses/sentencepiece-0.2.0.txt)를 함께 제공한다. 과거 배포본에 고지가 동봉됐는지와 과거 객체의 제거 여부는 별도 판단이다.
+
+두 오프라인 검사의 공개 fixture에는 소비하는 행만 원래 순서와 바이트로 남겼다. 기존 원자료와 공개 발췌본은 다음 지문으로 식별한다.
+
+| 원자료 | 원자료 SHA-256 | 공개 fixture | 발췌본 SHA-256 |
+| --- | --- | --- | --- |
+| `35-text-uncertain.log` | `de0b4a7829f96babaff08383dcad9e88964d552a141a8858e7ca2257dad2ebc9` | `test/fixtures/v450_cause_transcript.txt` | `000eb483a15f7472547e1267f52dd5093f7856318f8eb47114803f04b4452c4b` |
+| `46-offline-3.log.gz` | `e28b1e958363745127c8b0de1e852bf8c0f388d719fd25fb0fffda7dbbaf1a4f` | `test/fixtures/v450_material_transcript.txt` | `012165e51b2f4cfad8a4fc484a08c583e537ab0b8ab6afffceccbfd345655472` |
+
+
 종료 상세 778개, 저장 표현 기준151,416,563바이트를 별도 정리 커밋의 정확한 삭제 diff로
 식별한다. 삭제 전 789파일/718고유 blob의 로컬 파일·Git blob 전체 바이트를 대조하고,
 원격 보존 subtree `dd69dc4dd906566cfe92bd25295afd857c39e10b`의 각 path/blob/size와 일치함을
@@ -330,7 +344,7 @@ runtime `b79e8fbf6589c379ef9f6cb001f1667b393faf6110d2065356a350f0a6dc5179`는 72
 기존 유효한 실행별 remote-byte receipt와 Git 객체 결속을 재사용했다.
 현재 Git 이력 용량을 줄이거나 같은 원본을 docs/archive로 재복사하는 작업도 아니다.
 
-현재 트리에는 다음11개(396,397바이트)를 보호한다.
+당시 트리에서 보호한 입력은 다음 11개(396,397바이트)다.
 
 - `34-contract-text.log`: 현행 contract replay 출처.
 - `35-evaluation-freeze.json`, `35-text-uncertain.log`, `36-request-freeze.json`: 명시 원인 분리 검사 입력.

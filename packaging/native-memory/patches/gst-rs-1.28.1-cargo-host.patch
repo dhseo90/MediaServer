@@ -1,0 +1,44 @@
+--- a/cargo_wrapper.py
++++ b/cargo_wrapper.py
+@@ -234,7 +234,19 @@
+         pkg_config_path = env['PKG_CONFIG_PATH'].split(os.pathsep)
+     else:
+         pkg_config_path = []
+-    pkg_config_path.append(str(opts.root_dir / 'meson-uninstalled'))
++    uninstalled = opts.root_dir / 'meson-uninstalled'
++    if sys.platform == 'darwin' and (uninstalled / 'gstreamer-1.0-uninstalled.pc').is_file():
++        # Cargo's native pkg-config crate gives target-specific paths precedence.
++        # Keep the generated core metadata first for every active native override.
++        private_path = str(uninstalled)
++        for key in ('PKG_CONFIG_PATH_aarch64-apple-darwin', 'PKG_CONFIG_PATH_aarch64_apple_darwin',
++                    'HOST_PKG_CONFIG_PATH'):
++            if key in env:
++                tail = [p for p in env[key].split(os.pathsep) if p and p != private_path]
++                env[key] = os.pathsep.join([private_path, *tail])
++        pkg_config_path = [private_path, *(p for p in pkg_config_path if p and p != private_path)]
++    else:
++        pkg_config_path.append(str(uninstalled))
+     env['PKG_CONFIG_PATH'] = os.pathsep.join(pkg_config_path)
+ 
+     if 'NASM' in env:
+@@ -307,9 +319,19 @@
+         for e in opts.examples:
+             cargo_cmd.extend(['--example', e])
+ 
++    # The private SDK uses the same Cargo environment as the standalone checks.
++    if sys.platform == 'darwin':
++        cargo_cmd.append('--frozen')
++        cargo_cmd = ['/bin/bash', str(opts.src_dir / 'net/webrtchttp/cargo-host.sh'), *cargo_cmd]
++
+     def run(cargo_cmd, env):
+         env_vars = []
+-        for key, value in sorted(env.items()):
++        # Only build identity belongs in this log. Credentials can be present in the parent environment.
++        build_identity_keys = ('SDKROOT', 'MACOSX_DEPLOYMENT_TARGET', 'CARGO_NET_OFFLINE')
++        for key in build_identity_keys:
++            if key not in env:
++                continue
++            value = env[key]
+             env_vars.append(f"\n{key}={shlex.quote(value)} \\")
+ 
+         full_command = ' '.join(env_vars + ['\n'] + [shlex_join([str(c) for c in cargo_cmd])])

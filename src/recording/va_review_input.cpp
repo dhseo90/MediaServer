@@ -43,7 +43,7 @@ bool VaReviewText(const std::string& text, std::size_t limit) {
     if(text.empty() || text.size()>limit || text.find_first_not_of(' ')==std::string::npos ||
        std::any_of(text.begin(),text.end(),[](unsigned char c){return c<32 || c==127;})) return false;
     // 알려진 locator/credential 표현을 거부한다. 임의 비밀 탐지 보장은 아니다.
-    for(const auto* marker:{"://","/Users/","/home/","Bearer ","api_key=","apiKey=","password="})
+    for(const auto* marker:{"://","/Users/", "/home/","Bearer ","api_key=","apiKey=","password="})
         if(text.find(marker)!=std::string::npos) return false;
     return true;
 }

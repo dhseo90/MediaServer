@@ -10,3 +10,16 @@ for(const [name,rows] of Object.entries({missing:[],sequence:[row(1,'opened')],o
 }
 const cut=resourceTraceCollector(42);collectResourceTrace(cut,Buffer.from('[recording-resource] {'));assert.throws(()=>finishResourceTrace(cut));
 console.log('PASS actual resource parser split sequence budget rejection missing truncated Finish-versus-last-owner');
+
+const peakFields={retentionActive:0,retentionPeak:2,retentionBudget:0,retentionPeakBudget:10000,retentionDeferred:2,retentionRejected:0,retentionStarved:0,retentionWaitMs:40};
+const peak=resourceTraceCollector(42);
+for(const [i,phase] of ['opened','before-Finish','after-Finish','after-storage-destruction'].entries())collectResourceTrace(peak,line(row(i,phase,peakFields)));
+assert.equal(finishResourceTrace(peak).final.retentionPeak,2);
+for(const bad of [{retentionActive:3},{retentionPeak:3},{retentionRejected:1},{retentionStarved:1},{retentionBudget:-1},{retentionWaitMs:null}]){
+ const sample=resourceTraceCollector(42);collectResourceTrace(sample,line(row(0,'opened',{...peakFields,...bad})));
+ assert.throws(()=>currentResourceTrace(sample));
+}
+const remaining=resourceTraceCollector(42);
+for(const [i,phase] of ['opened','before-Finish','after-Finish','after-storage-destruction'].entries())collectResourceTrace(remaining,line(row(i,phase,{...peakFields,retentionBudget:i===3?1:0})));
+assert.throws(()=>finishResourceTrace(remaining));
+console.log('PASS Retention measured peak, deferred progress, mandatory rejection/starvation and final reservation residue');

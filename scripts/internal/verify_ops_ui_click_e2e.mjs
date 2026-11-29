@@ -2683,7 +2683,7 @@ async function assertClientRuntimeIdle(browser, description) {
         .then(response => response.json().then(payload => ({ ok: response.ok, payload })))
         .then(({ ok, payload }) => {
           const lifecycle = payload?.sourceLifecycle || {};
-          const client_sessions = lifecycle.idle === true &&
+          const client_sessions = lifecycle.clientSessionAliases === 0 && lifecycle.idle === true &&
             Number(lifecycle.activeSessions || 0) === 0 &&
             Number(lifecycle.httpEgressSessions || 0) === 0 &&
             Number(lifecycle.resourceActiveStreams || 0) === 0;
@@ -2699,7 +2699,7 @@ async function assertClientRuntimeIdle(browser, description) {
     item => item?.ok === true,
     description,
   );
-  if (labRuntimeReadback?.client_sessions !== true || Number(labRuntimeReadback?.lifecycle?.activeSessions || 0) !== 0) {
+  if (labRuntimeReadback?.client_sessions !== true || labRuntimeReadback?.lifecycle?.clientSessionAliases !== 0) {
     throw new Error(`${description}: client_sessions cleanup readback mismatch ${JSON.stringify(labRuntimeReadback).slice(0, 320)}`);
   }
 }

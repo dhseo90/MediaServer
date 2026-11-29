@@ -1534,6 +1534,56 @@ HttpResponse CorsPreflightResponse(const HttpRequest& request) {
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 2847 function
+HttpResponse ApplicationHttpResponse(ApplicationServiceResult result) {
+    if(result.admit_visual_wire){
+        // 고정 응답 헤더 두 개와 맵 노드·버킷, 콘텐츠 형식을 포함한다.
+        constexpr std::size_t fields=512;
+        try {
+            if(result.memory.bytes()>SIZE_MAX-fields)throw recording::RecordingResourceUnavailable();
+            result.memory.Grow(result.memory.bytes()+fields);
+        }catch(const recording::RecordingResourceUnavailable&){
+            return JsonResponse(503,"Service Unavailable","{\"error\":\"visual-search-unavailable\"}");
+        }
+    }
+    HttpResponse response{result.status,std::move(result.status_text),"application/json; charset=utf-8",{},std::move(result.body)};
+    response.memory=std::move(result.memory);
+    response.admit_visual_wire=result.admit_visual_wire;
+    response.headers["Cache-Control"]="no-store";
+    response.headers["X-Content-Type-Options"]="nosniff";
+    return response;
+}
+
+bool AdmitVisualWire(HttpResponse& response,const HttpRequest* request,recording::SearchModelResidency::Reservation& wire) {
+    if(!response.admit_visual_wire)return true;
+    try {
+        std::size_t headers=512;
+        const auto add=[&](std::size_t n) {
+            if(n>std::numeric_limits<std::size_t>::max()-headers)throw recording::RecordingResourceUnavailable();
+            headers+=n;
+        };
+        add(response.status_text.size());add(response.content_type.size());
+        for(const auto& field:response.headers){add(128);add(field.first.size());add(field.second.size());}
+        // HeaderValue는 대소문자를 구분하지 않는다. 임시 키와 실제 Origin 및 Host 값의
+        // 크기를 계산할 때 요청 헤더를 복사하지 않는다.
+        const auto equals=[](const std::string& key,std::string_view lower){
+            return key.size()==lower.size() && std::equal(key.begin(),key.end(),lower.begin(),
+                [](unsigned char a,char b){return (a>='A'&&a<='Z'?a+('a'-'A'):a)==b;});
+        };
+        if(request)for(const auto& field:request->headers){
+            add(field.first.size());
+            if(equals(field.first,"origin")||equals(field.first,"host"))add(field.second.size());
+        }
+        // 최종 전송 버퍼와 헤더 맵, 스트림 및 그 복사본이 동시에 존재한다.
+        const auto max=std::numeric_limits<std::size_t>::max();
+        if(headers>max/8 || response.body.size()>(max-8*headers)/2)throw recording::RecordingResourceUnavailable();
+        wire=response.memory.AcquireSibling(8*headers+2*response.body.size());
+        return true;
+    }catch(const recording::RecordingResourceUnavailable&) {
+        response=JsonResponse(503,"Service Unavailable","{\"error\":\"visual-search-unavailable\"}");
+        return false;
+    }
+}
+
 std::string BuildHttpResponse(const HttpResponse& response, const HttpRequest* request) {
     // CORS 정규화에는 헤더만 필요하다. 본문 복사는 직렬화 전에 완성된
     // application 결과 전체를 중복시켰다. 응답 소유자는 SendAll이 끝날 때까지 살아 있다.
@@ -4937,6 +4987,7 @@ std::string WebRtcMetadataChannelsJson(const std::vector<WebRtcMediaApplicationM
 // 다채널 검증과 수동 진단에서 WebRTC session 수와 dedup stream 수를 비교할 수 있게 JSON으로 직렬화한다.
 std::string RuntimeStatusJson(const WebRtcMediaApplicationRuntimeStateSnapshot& snapshot,
                               std::size_t http_egress_sessions,
+                              std::size_t client_session_aliases,
                               std::size_t whip_publish_sessions,
                               const std::vector<WebRtcMediaApplicationMetadataChannelStats>& metadata_channel_stats,
                               int active_sse_metadata_clients,
@@ -5008,6 +5059,7 @@ std::string RuntimeStatusJson(const WebRtcMediaApplicationRuntimeStateSnapshot& 
         << "\"resourceActiveStreams\":" << snapshot.resource_active_streams << ","
         << "\"registryActiveStreams\":" << snapshot.registry_active_streams << ","
         << "\"activeAnalysisTaps\":" << snapshot.active_analysis_taps << ","
+        << "\"clientSessionAliases\":" << client_session_aliases << ","
         << "\"httpEgressSessions\":" << http_egress_sessions << ","
         << "\"whipPublishSessions\":" << whip_publish_sessions << ","
         << "\"activePublishSources\":" << active_publish_sources << ","
@@ -7631,20 +7683,14 @@ std::string StaticImageAnalysisJson(const StaticImageAnalysis& analysis) {
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 8795 function
 bool DetachAnalysisTapAndReleaseRuntimes(
                                          AnalysisSessionLifecycleApplicationService& analysis_session_lifecycle,
-                                         const std::string& tap_id) {
+                                         const std::string& tap_id, bool discard_idle) {
     if (tap_id.empty()) {
         return false;
     }
-    const auto detach_result = analysis_session_lifecycle.Detach(tap_id);
-    // 이벤트 룰 runtime은 enter/exit/line-crossing 이전 상태를 들고 있으므로 tap 수명과 함께 정리한다.
-    if (detach_result.removed) {
-        ReleaseEventRuleApplicationRuntime("webrtc-overlay:" + tap_id);
-        ReleaseEventRuleApplicationRuntime("tap-events:" + tap_id);
-        ReleaseEventRuleApplicationRuntime("tap-overlay:" + tap_id);
-        ReleaseEventRuleApplicationRuntime("tap-state-dump:" + tap_id);
-        ReleaseEventRuleApplicationRuntime("tap-metrics:" + tap_id);
-    }
-    return detach_result.ok;
+    bool removed = false;
+    const bool ok = analysis_session_lifecycle.ReleaseTap(tap_id, removed, discard_idle);
+    if (removed) ReleaseTapEventRuleApplicationRuntimes(tap_id);
+    return ok;
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 8818 function

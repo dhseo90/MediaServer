@@ -1,0 +1,114 @@
+{
+  "base": "v450-pair-close.43iykFR8/prepared",
+  "formal": "v450-memory-contract.LFiwpjL2/formal",
+  "files": {
+    "B/B/decide.py": {
+      "base": "04de388a213398bd641fb81d3c23c42f3a6d2da814814d1135a7d9f409a02587",
+      "qualified": "9dfd15e50e98591e2c11c63d3facd404eb82239336664626bc623e4840df61d3"
+    },
+    "B/B/fixed/b_join.py": {
+      "base": "59bce554645ecb077d9e6eb85270de82316a5174f759b07f8bb081eedee603ac",
+      "qualified": "d1bfabc9078d4da9957a918f1658881ba07c6b1ebb2c155bc5d8ecfaa5bf7822"
+    },
+    "B/B/fixed/clock_contract.py": {
+      "base": null,
+      "qualified": "edd74f820f2c5fb54694b7cc73fb465400256df2e3b5e15e93580ca14e23c506"
+    },
+    "B/B/fixed/diagnostic_readback.py": {
+      "base": "3bc8f296b6a951ab723270a9275104abb9f64ff42d847ea80eaca4abf1f6fff3",
+      "qualified": "0042849514fb13d62786ce4ce781f2e5c7c570cf7e25b9c5c401c4b86e5f3b56"
+    },
+    "B/B/fixed/evaluate_core.py": {
+      "base": "5160b32ea194751f340476ebd120f474b7661798fb5afc667e2ce4c49a2cb925",
+      "qualified": "6febd05a50d6ab4a8d169e3b73699f77b8bbc7bc70435bccce912e71be793f60"
+    },
+    "B/B/fixed/meter-config.json": {
+      "base": "27f5c29ea86bb0b2ca7439d11dfe7ca07daa13aa0f79e9e31d8e38102ad7c242",
+      "qualified": "6e25d800ffbeb214e771a3ba8cb4c197cefd2821ca06a36ece3b3ecedb023e8e"
+    },
+    "B/B/fixed/paired_meter.py": {
+      "base": "603a3cbdab022df6de1aef86985e726a0d54a1da3e3bb7a9e63ac9598da182e3",
+      "qualified": "4de1d7168f3e241c12d55c24b75a81e626b631acda956d4daf465ff77648a65e"
+    },
+    "B/B/fixed/series.py": {
+      "base": null,
+      "qualified": "e14999b1a589bde5cc6ccb2023e1788076a96fc8321f75ceaa888096d521e3f1"
+    },
+    "B/B/result/measurement-contract.json": {
+      "base": "ac9dc5508564f6a6855ded9eb84cc66d8105f37646ea7fa0415c96212aae8536",
+      "qualified": "629f9d9ad1535d6b3971e85c539badfd9702573ae3612f0cb8d61edf35cf916d"
+    },
+    "B/eight_phase.py": {
+      "base": "31f09a51d126587f88022063022dd2d87729806abbf37b7c2c16271c3d21c754",
+      "qualified": "011ef27e0bc550fb7ea230fa9fd9cbb567fa1509040d1435254e49f2eafa8574"
+    },
+    "B/input_check.py": {
+      "base": "57879aef1e00c1d7d343a5baab3e79991e43711abab1bee542d33a3e8edb1408",
+      "qualified": "cccd6ab2a278e0fbbc7a8ff1fd3b86d424aed9c6943a14a0ff30884d66b75864"
+    },
+    "B/plan.json": {
+      "base": "bc4c1dc06b1e57a84b76be1fb096212dbf2c5014a56f9452d1e5153c68a602b4",
+      "qualified": "b3095c92f3dceab1b890038fd515cd69aee536096605b0f73908224b1b95d437"
+    },
+    "R/R/fixed/clock_contract.py": {
+      "base": null,
+      "qualified": "edd74f820f2c5fb54694b7cc73fb465400256df2e3b5e15e93580ca14e23c506"
+    },
+    "R/R/fixed/diagnostic_readback.py": {
+      "base": "3bc8f296b6a951ab723270a9275104abb9f64ff42d847ea80eaca4abf1f6fff3",
+      "qualified": "0042849514fb13d62786ce4ce781f2e5c7c570cf7e25b9c5c401c4b86e5f3b56"
+    },
+    "R/R/fixed/meter-config.json": {
+      "base": "ad6a1ce0ab565a27eff566ac49059a4627040222b258ed8a0af286a422304598",
+      "qualified": "175697bdaf7362c3719ec912f9f66384be3b93d0b1c9b9ef0873e86f5e4b9745"
+    },
+    "R/R/fixed/paired_meter.py": {
+      "base": "603a3cbdab022df6de1aef86985e726a0d54a1da3e3bb7a9e63ac9598da182e3",
+      "qualified": "4de1d7168f3e241c12d55c24b75a81e626b631acda956d4daf465ff77648a65e"
+    },
+    "R/R/fixed/series.py": {
+      "base": null,
+      "qualified": "e14999b1a589bde5cc6ccb2023e1788076a96fc8321f75ceaa888096d521e3f1"
+    },
+    "R/R/qualify.py": {
+      "base": "349b03064307c1d1b950032b9c37d983027a09fe30039c51d9c87391debad5cf",
+      "qualified": "d97880859a0316700f0b8059c861f9a55122ea9e8c659348e24df8ec5d43fb89"
+    },
+    "R/R/result/measurement-contract.json": {
+      "base": "aaf53c6b5fcedafb86ac00318d46f789cdca994198f85c496cfc580bda66cdd9",
+      "qualified": "245c9571f3091963060dd7e0111e5c5e69d8b256752a50e33e57a6cd33e7f56f"
+    },
+    "R/eight_phase.py": {
+      "base": "fc349505a9a3e905fff5642f0dfed5e5259c4169aedaa2aeef3b6b927ddc1568",
+      "qualified": "7c113bf89ef7aeb319acde4204931b35f1c1b2468845ede51ab0e5eda6250d40"
+    },
+    "R/input_check.py": {
+      "base": "c5db7a149ec3bc4e9e5db5ec2c4af980ebd7a4a25dde484f60a0e3263bf93512",
+      "qualified": "7f6a91ebc416f9ba142962c816ab109f808e72bb01fcaa35c6e86948dd504627"
+    },
+    "R/plan.json": {
+      "base": "d420bdd01452c53e6641983bd88094df171d9d2623131bd318f0b769388c8d99",
+      "qualified": "f2533cc76b9eee616ffb7b947a58b73fd3b224aaae5e715a1837e57ec7544259"
+    },
+    "qualification-calibration/calibrate.py": {
+      "base": null,
+      "qualified": "12d6474e651d206fbc689899355b2210eeebd501f79833935951ac90b0495b22"
+    },
+    "qualification-calibration/calibration.cpp": {
+      "base": null,
+      "qualified": "b398cec792378b61d0e087cee95481247ec40d3ee83325a18012124a87c5bd75"
+    },
+    "qualification-calibration/qualified_reader.inc": {
+      "base": null,
+      "qualified": "373e3f3af440aa60b3673b8c93efedcd074ec584dd2812e034ea6bf3537babca"
+    },
+    "qualification-calibration/legacy_metrics.cpp": {
+      "base": null,
+      "qualified": "2ccd31b912d88a4f018cce56302e03be3388706b3bc00f372a3b47cf00a201d4"
+    },
+    "offline-final.py": {
+      "base": null,
+      "qualified": "112554b2d02913d23d892da1303bd30e167677c3f50a16a9c0407f14e18b4aa7"
+    }
+  }
+}

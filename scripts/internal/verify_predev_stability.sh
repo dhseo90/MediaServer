@@ -5,6 +5,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+source "${SCRIPT_DIR}/official_test_environment.sh"
+media_server_test_environment
 
 BUILD_DIR="${MEDIA_SERVER_VERIFY_PREDEV_BUILD_DIR:-build-gst-onnx}"
 RTSP_PORT="${MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT:-8555}"
@@ -340,11 +342,12 @@ run_step() {
   local log_file="${WORK_DIR}/${name//[^A-Za-z0-9_]/_}.log"
   local stdout_file="${WORK_DIR}/${name//[^A-Za-z0-9_]/_}.stdout.log"
   local stderr_file="${WORK_DIR}/${name//[^A-Za-z0-9_]/_}.stderr.log"
+  local event_root="${MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT:-$(dirname "${SUMMARY_FILE}")}"
   local context="case=${name}; rtspPort=${RTSP_PORT}; httpPort=${HTTP_PORT}; httpBase=${HTTP_BASE}; authMode=${AUTH_MODE}; workDir=${WORK_DIR}"
   local started_at="${SECONDS}"
   local next_heartbeat=$((SECONDS + HEARTBEAT_INTERVAL_S))
   log_info "${name} 시작"
-  (cd "${ROOT_DIR}" && env -u BASH_ENV bash -c "${command}") >"${stdout_file}" 2>"${stderr_file}" &
+  (cd "${ROOT_DIR}" && env -u BASH_ENV MEDIA_SERVER_VERIFY_EVENT_POST_CASE="${name}" MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT="${event_root}" bash -c "${command}") >"${stdout_file}" 2>"${stderr_file}" &
   local step_pid="$!"
   while kill -0 "${step_pid}" >/dev/null 2>&1; do
     if [[ "${HEARTBEAT_INTERVAL_S}" =~ ^[0-9]+$ ]] && (( HEARTBEAT_INTERVAL_S > 0 && SECONDS >= next_heartbeat )); then
@@ -518,40 +521,22 @@ start_server() {
 # runtime status가 idle 상태인지 확인한다.
 assert_runtime_idle() {
   local name="$1"
-  local log_file="${WORK_DIR}/${name//[^A-Za-z0-9_]/_}.json"
-  local status=""
+  local log_file="${WORK_DIR}/${name//[^A-Za-z0-9_]/_}.ndjson"
+  local body="${log_file}.response"
+  local http curl_exit sample_exit
   local deadline=$((SECONDS + 60))
   while (( SECONDS < deadline )); do
-    status="$(curl -fsS --max-time 3 "${HTTP_BASE}/lab/runtime/status" || printf '{}')"
-    printf '%s\n' "${status}" >"${log_file}"
-    if python3 - "${log_file}" <<'PY'
-import json
-import pathlib
-import sys
-
-payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8") or "{}")
-session = payload.get("sessionManager") or {}
-webrtc = payload.get("webrtcHttp") or {}
-checks = {
-    "activeSessions": session.get("activeSessions", 0),
-    "resourceActiveStreams": session.get("resourceActiveStreams", 0),
-    "registryActiveStreams": session.get("registryActiveStreams", 0),
-    "activeAnalysisTaps": session.get("activeAnalysisTaps", 0),
-    "egressSessions": webrtc.get("egressSessions", 0),
-    "publishSessions": webrtc.get("publishSessions", 0),
-    "publishSources": len(webrtc.get("publishSources") or []),
-}
-bad = {key: value for key, value in checks.items() if int(value or 0) != 0}
-if bad:
-    print(json.dumps(bad, ensure_ascii=False))
-    raise SystemExit(1)
-PY
-    then
+    curl_exit=0
+    http="$(umask 077; : > "${body}" && curl -sS --max-time 3 --output "${body}" --write-out '%{http_code}' "${HTTP_BASE}/lab/runtime/status")" || curl_exit=$?
+    sample_exit=0
+    python3 "${ROOT_DIR}/scripts/internal/predev_idle_sample.py" "${body}" "${log_file}" "${http}" "${curl_exit}" || sample_exit=$?
+    if [[ "${sample_exit}" -eq 0 ]]; then
       PASS_COUNT=$((PASS_COUNT + 1))
       append_step "${name}" "pass" "runtime idle check" "${log_file}" 0
       echo "[pass] ${name}"
       return 0
     fi
+    [[ "${sample_exit}" -eq 3 ]] || break
     sleep 1
   done
   FAIL_COUNT=$((FAIL_COUNT + 1))
@@ -563,7 +548,7 @@ PY
   print_first_failure_evidence "${name}" \
     "case=${name}; runtime did not become idle; httpBase=${HTTP_BASE}" "" \
     "curl -fsS ${HTTP_BASE}/lab/runtime/status"
-  cat "${log_file}"
+  echo "[idle] sample exit=${sample_exit:-2}; HTTP=${http:-unknown}; curl=${curl_exit:-unknown}"
   return 1
 }
 

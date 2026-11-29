@@ -112,6 +112,30 @@ struct RecordingFileEvidenceV1 {
     std::int64_t edit_duration{0}, edit_media_time{0};
     std::vector<RecordingFileSampleEvidenceV1> samples;
 };
+// File Evidence V2는 V1과 별도 적격성/직렬화를 가진다. 원본 DTS의 null은 그대로 저장한다.
+struct RecordingFileSampleEvidenceV2 {
+    std::uint64_t ordinal{0};
+    std::int64_t original_pts_ns{0}, original_duration_ns{-1};
+    std::optional<std::int64_t> original_dts_ns, derived_dts_ns;
+    std::string derivation_method, timing_sei_hex, buffering_period_sei_hex;
+    std::uint32_t cpb_removal_delay{0};
+    std::int64_t mux_pts_ns{0}, mux_dts_ns{0}, mux_duration_ns{0};
+    std::int64_t native_pts{0}, native_dts{0}, native_duration{0};
+    std::string vcl_sha256, sample_sha256;
+};
+struct RecordingFileEvidenceV2 {
+    std::uint32_t version{2};
+    std::string profile{"gst-qtmux-1.28.1-hrd-v2"};
+    std::int64_t writer_origin_ns{0};
+    std::uint64_t file_size_bytes{0};
+    std::string file_sha256, source_generation, sps_hex, pps_hex; // PPS is required only by the SDK reconstruction profile.
+    std::uint64_t generation_order{0};
+    std::uint32_t source_timebase_num{1}, source_timebase_den{1000000000};
+    std::string conversion_rule{"ns-to-track-nearest-half-up;edit-track-to-movie-nearest-half-up;hrd-zero-delay-exact"};
+    std::uint32_t timescale{0}, movie_timescale{0};
+    std::int64_t edit_duration{0}, edit_media_time{0}, movie_duration{0}, track_duration{0}, media_duration{0};
+    std::vector<RecordingFileSampleEvidenceV2> samples;
+};
 // appsrc 수락 연관이며 출력 decoded frame의 고유성·존재 증명이 아니다.
 struct RecordingSourceBindingV1Fields {
     std::string schema{"media-server.recording-source-binding.v1"};
@@ -124,9 +148,11 @@ struct RecordingSourceBindingV1Fields {
     std::uint64_t last_accepted_ordinal{0};
     std::string incomplete_reason;
     std::optional<RecordingFileEvidenceV1> file_evidence{};
+    std::optional<RecordingFileEvidenceV2> file_evidence_v2{};
 };
 using RecordingSourceBindingV1 = RecordingMemoryValue<RecordingSourceBindingV1Fields>;
 bool ValidateRecordingFileEvidence(const RecordingSourceBindingV1&, std::string* error);
+bool ValidateRecordingFileEvidenceV2(const RecordingSourceBindingV1&, std::string* error);
 bool ValidateRecordingSourceBindingV1(const RecordingSourceBindingV1&, std::string* error);
 bool ValidateRecordingSourceBindingForSegment(const RecordingSourceBindingV1&, const RecordingSegmentV2&, std::string* error);
 std::string SerializeRecordingSourceBindingV1(const RecordingSourceBindingV1&);

@@ -1,7 +1,7 @@
 # S11 B11 이후 최종 30분 개별 실행 결과
 
 독자: v4.1.0 검증·릴리즈 담당자. 수명: S11 최종 실행 이력.
-정책 기준은 AGENTS.md, 원자료는 [구조화 요약](predev-30-summary.json)과 민감 로그 제외 압축본 (비공개 보존 원본 `predev-30-steps.tar.gz`)이다. 아래 109행은 최종 writer 코드의 실제 실행 PASS를 하나씩 전사한다. 전체 명령 exit 0, duration 2438초, 반복 20회다.
+정책 기준은 AGENTS.md, 원자료는 [구조화 요약](predev-30-summary.json)과 [민감 로그 제외 압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30-steps.tar.gz`)이다. 아래 109행은 최종 writer 코드의 실제 실행 PASS를 하나씩 전사한다. 전체 명령 exit 0, duration 2438초, 반복 20회다.
 
 | 제목 | 테스트내용 | pass/fail | 비고 |
 | --- | --- | --- | --- |

@@ -1,5 +1,7 @@
 # 프로젝트 기능별 테스트 목록
 
+격리 후보 기능 ADOPT-RECEIPT-01. 실제 동일 채널 Finalize 2건에서 신규 Raw 2개만 인증하며 결과 전체 필드·순서를 독립 strict 조회와 대조한다. Coverage 누락·만료·상한 초과는 strict 인증, 준비 중 Currentness 변경은 이전 결과 게시 거부와 유한한 strict 재시도, 반복 변경은 기존 실패로 전파한다. R183 단일 Receipt의 과거 기대값과 R184 오류 검증을 유지한다. Native 직접 검사 범위이며 제품 Runtime·30분·120분·실제 UI는 이번 범위 밖이다.
+
 현재 검사 정의·기능 ID·독립 기대값은 이 문서와 연결된 검증 코드·fixture에 둔다.
 종료 버전의 실행 시점·실패·승인 기록은 [Git 이력 안내](history/README.md)에서 조회한다.
 아래 역사 링크는 출처 조회용이며 일반 검사 실행의 입력이나 현재 승인·PASS가 아니다.
@@ -209,6 +211,13 @@ V450-K09 / V450-A02 / V450-U02(사용자 확인 A 기록 검토): `verify_va_rev
 - `/ops/events` `opsEvidenceKind`, `opsAReviewPrepare/Confirm/Execute/Cancel/Result`: 선택·명세 확인·실행·결과/근거, 명세 변경·늦은 응답·중복 클릭, 다른 역할/채널, desktop/mobile light/dark를 실제 브라우저로 확인한다. 템플릿은 서버 규칙, 질문 not-generated/모델 not-evaluated 유지.
 - 이 ID는 변경 영역의 단기 native/HTTP/browser 검사다. 30분/120분/일반 acceptance/UI 풀테스트는 이번 제외이며 그 PASS를 대신하지 않는다. 모의 VA는 저장·전달 fixture이며 모델/영상 사실 품질 검사가 아니다.
 
+V450-K09/A02의 Source A(`d9e535d97efb2252ff0fffd60f8d77e6e3e0260b`) 한정 취소·미게시 수용 기준:
+
+- 게시 전 취소 확정 시 신규 Result의 영속 미게시·독립 재Open은 기존 Native 직접 증거로 수용한다. HTTP 계층은 정상 저장·조회, Catalog/Package 연결, 완료 결과 보존, 권한 회수·미게시 및 정상 종료의 기존 관측 범위를 수용한다.
+- Native 취소 우선 PASS와 HTTP 완료 결과 보존을 HTTP 취소 우선 PASS로 승격하지 않는다. `HTTP_COMPLETED_OUTCOME_VERIFIED`, `DELETE_PUBLICATION_ORDER_UNPROVEN`, `HTTP_CANCEL_WINS_NOT_OBSERVED`를 구분한다.
+- HTTP Cancel Wins 미관측만을 이 Source의 K09/A02 영향 검증에 새로운 독립 Release 차단으로 추가하지 않는다. 이는 잔여 위험의 제한적 수용이며 미관측 기능의 검증 완료나 전체 HTTP 영향 검증 PASS가 아니다.
+- 기존 API·V450-U02/browser·UI 풀테스트·Recovery/Restart·공식 성능/Memory/Readiness/Release Gate는 유지한다. 취소·게시 동작 또는 출시 Source가 달라지면 관련 증거 적격성을 다시 판단한다. 결정과 증거 참조는 [실행 계획](v450-execution-performance-plan.md#source-a의-k09a02-계층별-수용-결정)에 둔다.
+
 V450-K10(43·45 종료 후보의 질문 표현; 형식/무호출 반례는 영향 회귀): `bash scripts/internal/verify_va_review.sh --questions-only`와
 `--questions-local http://127.0.0.1:<port>`. [독립 의미 기준](../test/fixtures/v450_review_questions.json)을 호출 전에 고정한다.
 서버 core 실제 gap → 동일 gap 단일 슬롯 → 한국어 문장만 반환. 정상 단일/복수, 빈 슬롯 무호출,
@@ -354,6 +363,25 @@ GOP 디코드 의존 표본만 존재할 때는 관측 연관을 만들지 않�
 | V440-A01 | POST search/evidence 및 visual-search/evidence: 서버 hit만 소비, forged/expired400·410, 생성 ops:write 추가, 혼합/타채널403, disabled503. GET evidence 목록/상세/assets 현재 역할/scope, viewer403·익명401·path/raw source/인증 비노출, no-store/nosniff | application·격리 HTTP | 병행 | 종료 영향 판정 | 직접 조작 |
 | V440-R01 | 동시 생성1·8frame·256MiB package·2GiB store·reserve·30초 경계, 초과에서 기존 증거 불변. 녹화/검색 진행·종료/실패 cleanup·peak RSS≤4GiB·격리 작업공간≤8GiB | bounded native 혼합 | 별도 승인 | 별도 승인 | 내부 |
 | V440-U01 | 기존 검색 결과→명시 보존→목록→상세→이미지/clip; disabled/partial/forbidden/expired/손상·늦은 응답·중복 클릭, light/dark/mobile 가독성, nav 유지·viewer 비노출 | 상태 회귀+변경영역 UI | 릴리즈 별도 | 영향 판정 | 실제 UI 풀테스트 별도 |
+
+### Evidence 상세 선택 취소의 제한적 Network 적격 계약
+
+`V440-U01-late-selection-response`의 이전 채널 상세 GET만
+`EXPECTED_SUPERSEDED_SELECTION_ABORT`로 분류할 수 있다. 같은 실행의
+Run/Context/Page/Document/Action, 이전 Channel/Package, Fetch/Signal/Controller,
+실제 Request 및 failure event, 정제 Trace의 Identity와 순서가 유일하게 결속돼야 한다.
+진행 중 Fetch → 실제 채널 변경 → 동일 Controller/Signal abort → AbortError →
+해당 Request의 `net::ERR_ABORTED`, 목록·상세 초기화 및 이전 결과 덮어쓰기 방지를 확인한다.
+원본 실패 이벤트는 삭제하지 않고 `EXPECTED_SELECTION_ABORT`로 별도 집계한다.
+
+채널 변경은 새 상세를 자동 요청하지 않는다. 명시적 새 목록/Package 선택 전에는 취소
+적격만 판단하며, 새 상세를 실행했으면 새 Channel/Package·Request 완료·최신 UI와
+덮어쓰기 방지를 별도로 검증한다. 기존 진단은 설계 근거이며 다른 실행의 대체 증거가 아니다.
+필수 Signal/Trace/Request 누락·모호성·중복·다른 실행/Context/Action·미확정 Controller
+후속 이벤트·Collector 내부 오류는 FAIL이다. 별도 Network 실패도 전부 분류한다.
+일반 Network Failure FAIL, HTTP400/403/404/503 및 Role/Scope 계약은 유지한다.
+Visual Media의 HTTP206 후 Range 취소와 다른 기능의 ERR_ABORTED에는 적용하지 않는다.
+이 Test-only Gate 적격은 전체 UI·시각·접근성·릴리즈 적격을 대신하지 않는다.
 
 ### PR #77 영상 검색 수정의 실행 전 정의
 
@@ -4800,6 +4828,36 @@ transport/decoder/취소/저장/실패 전파를 실행한다. 테스트 전용 
 <!-- v450-unassigned: K13 K14 K15 A04 U04 -->
 <!-- v450-historical-experiment: K01 K02 K03 K04 K06 K10 K12 L01 -->
 
+### v450 Readiness120 출시 적용 범위
+
+2026-11-10 지원 범위 결정은 모델 신규 실행의 재편입이 아니다. 원래 Q01/N03 정의와
+위 `safety-compat` 분류·기존 Native 검사는 그대로 유지하며, 실제 적용을 아래 두 층으로 나눈다.
+
+| 적용 경로 | 현재 필수 확인 | 장시간 적용과 판정 |
+| --- | --- | --- |
+| 현재 출시의 거부·권한·호환 | E01/A01의 인증·채널 권한 선검사, 유효 Submit의 HTTP409 `review-model-not-adopted`, 관리자/설정 우회 거부, Job/Queue/Record·원격 전송/Child 미생성. A 검토·서버 자료 안내와 권한 있는 과거 결과/기존 Job 조회·취소, 녹화·검색·Evidence의 진행 유지 | 기존 직접 증거는 같은 Source 의미·수명 경계에 한해 재사용한다. 현재 거부 경로 검증을 활성 모델 Q01/N03 PASS로 승격하지 않는다. |
+| 모델 재편입 후 활성 Q01/N03 | Worker1/Queue4/Job64, Wait30초/Run60초, 중복·포화·Cancel/Stop/권한 회수·Restart 만료, Connector/Child Reap/Worker Join·미게시·Owner 반환 | 현재 `NOT_RUN / DEFERRED_UNTIL_MODEL_ADOPTION`. 별도 제품 재편입 승인 시 원래 정의와 실제120분 반복 수명을 필수 적용한다. Native/loopback·단회 검사나 일반 미디어120분으로 대체할 수 없다. 외부 GPU 반환은 직접 검증 전 미입증이다. |
+
+현재 제품 cut `4320174b8c0f0cd2a8a2599b0ab2281cf5167e3a`에는 **일반 미디어120분 한 종류가 별도로 필요**하다.
+과거 일반120분 Source `72cc7643d681b75228b80fd646921965ecacba75` 이후 SharedStream의 drain/Join·
+녹화 subscriber 수명, EP1·Checkpoint COW·Retention 소유 경계가 바뀌었다.
+[릴리즈 정책](release-policy.md#출시-전-검증-판정)의 미디어/수명 변경 기준에 따른 판단이며 모델 비활성으로 면제하지 않는다.
+현재 State45·Recovery 증거는 해당 기능·정확성·정리 범위에만 적용하며 일반120분 완료로 바꾸지 않는다.
+
+기존 일반 Runner의 VA 이벤트·Event POST schema/recovery·Redaction·Runtime Idle·Queue Restart·
+Duration/Iteration·최초 실패·Cleanup을 유지한다. `test_server_120min.sh`/`verify-v390-server-longrun`의
+기존120분 계약을 사용하며 Q01/N03 활성 검증과 합산하지 않는다. 별도 녹화 전용120분은 자동 추가하지 않는다.
+실제 실행은 Source/Build·모델·Root/Port 보호와 별도 승인 이후이며 이번 정합화로 실행 준비 PASS를 부여하지 않는다.
+
+다음 선언은 E03의 **범위 계획**이며 실행 Receipt가 아니다. 과거 FAIL/NOT_RUN/PASS는 원래 Source에
+그대로 보존한다. 일반120분 미실행·모델 활성 Gate 보류·현재 거부 검사 결과를 서로 대체하지 않는다.
+
+<!-- v450-readiness120: {"schema":"media-server.v450-readiness120-scope.v1","modelExecution":"not-adopted","activeModel":{"featureIds":["V450-Q01","V450-N03"],"status":"NOT_RUN","disposition":"DEFERRED_UNTIL_MODEL_ADOPTION","requiredOnAdoption":true,"evidenceKind":"actual-model-lifecycle-120min"},"generalMedia":{"required":true,"status":"NOT_RUN","evidenceKind":"general-media-120min","trigger":"current-cut-media-lifetime-change"},"historyResultPolicy":"preserve-original"} -->
+
+E03의 제품 없는 반례: 미채택 모델의 활성 PASS 표기, 재편입 후 Q01/N03 필수 Gate 누락,
+일반120분 증거의 활성 모델 대체, 모델 비활성에 의한 일반120분 면제, 과거 결과 재분류를 거부한다.
+이 검사는 문서/소비자 정합성만 판정하며 제품 단기·장시간·UI·Memory P0·Release PASS가 아니다.
+
 V450-U02 추가 반례는 실제 `openAnalysis` 스크립트를 읽는 `evidence_ui_state.test.mjs`에서
 진행 GET 보류→과거 결과 열람→응답 반환→단일 polling/완료 회수, 확인·실행 응답과 결과 조회의 독립성,
 늦은 결과/이전 job/취소 경합·종료·권한 오류를 검사한다. 실제 HTTP/변경 화면은
@@ -5543,6 +5601,10 @@ MEDIA-012-STATE-INPUT-F01 합성 계약 보충: `assessSyntheticStateWriterSegme
 
 ### STATE45-SELECTIVE-CUT-01 — Retention/Visual 고정 History 선택 복사
 
+- 선택 사본 수집 및 현재성 재검증은 원본의 노드와 값을 매번 읽어 SHA-256을 계산한다. OpenSSL 3에서는 동기 순회 중 같은 스레드의 연산 공간을 재사용한다. 기존 직접 경로와 봉합된 바이트, 손상 거부, FD 반환 및 5초 검색 계약을 확인한다.
+
+- 비공개 선택 사본의 연속 쓰기는 기존 Scratch 소유자에게 예약한 32KiB 버퍼로 묶는다. 예약이 불가능할 때의 직접 쓰기와 봉합된 파일 전체가 같아야 한다. 다중 flush·마지막 부분 쓰기 실패·소유 RAM 반환은 기존 request-proof Native에서 확인한다. 원본 인증·현재 cut·Reader·5초 검색 계약을 유지한다.
+
 - 기존 request-proof Native의 Retention/Visual prepared cut·Writer/Search 진행·현재 변경 ID·Hold/Pin·삭제·Checkpoint/Generation·오류 반환 회귀를 유지한다. 고정 cut은 segment-v1/v2, state-v2, tombstone-v1/v2, retired-v2, media-path, deletion-reason의 metadata/chunk/count를 포함하며, 현재 보호·예약·원본 인증/재검증은 기존 Catalog 경로를 따른다. 일반 CloneFrom·Generation export는 전체 복사를 유지한다.
 - 혼합 namespace의 16/64/256 observation 누적 입력으로 전체/선택 copy의 실제 할당 block을 비교한다. 필요한 8개 namespace와 제외 10개를 독립 기대값으로 대조하고, 제외 데이터 변경·손상, 미지 namespace, 부분 쓰기, 자원 부족에서 조용한 누락/성공·FD/Owner 누수가 없는지 검사한다. 선택 cut의 제외 namespace 접근은 명시적으로 거부한다.
 - 기존 진단 callback 및 prepared barrier를 재사용한다. `RECORDING_RETENTION_FULL_COPY_BASELINE=1`은 `MEDIA_SERVER_RECORDING_GENERATION_TESTING=1` 빌드에서만 Retention 원래 전체 복사를 선택하는 A/B 대조다. 새 256행 Checkpoint fixture만 입력용 ID 한도512(기존 사례100 불변)를 사용한다. 동일 fixture의 Checkpoint와 보유 cut 중첩 이벤트에서 파일별 logical/allocated, 실제 동시 합계 표본 peak, create/copy/close 시각을 대조한다. 부분 최대값 합산이나 State45 외삽은 하지 않는다. stdin은 `/dev/null`로 연결한다.
@@ -5564,6 +5626,9 @@ MEDIA-012-STATE-INPUT-F01 합성 계약 보충: `assessSyntheticStateWriterSegme
 - Source/scope/retry/generation/concurrent/playback 및 기존 Retention/Visual 검사를 재사용한다. 문서 재생성 감소를 Capture·Build·HTTP 재시도 감소로 계산하지 않는다. 단기 결과는 State45의503 해소·p95·Workspace·Memory P0·장시간/UI 검증을 대체하지 않는다.
 
 ### STATE45-SEARCH-DELTA-01 — 인증된 Retention 변경의 비공유 Capture 반영
+
+- 잠금 밖 적용과 겹친 같은 채널의 삭제 완료는 한 번의 추가 cut에서 현재 영수증과 연속 revision을 검증한다. 전체 구간 32개 고유 대상 상한, 혼합 변경 거부, 최종 현재성·게시 검사와 3회 요청 한도를 유지한다. 실제 pending→완료 사본을 독립 전체 Capture와 대조한다.
+- Retention의 인증된 선택 사본은 원본 잠금 아래 준비하고 변경 추적을 등록한 뒤 사본만 봉합한다. 동시에 확정된 Writer와 기존 Reader, 부분 쓰기·원본 손상 및 소유 자원 반환을 기존 request-proof 검증으로 확인한다.
 
 - 기존 고정1024 invalidation 항목의 문자열 공간에 channel·segment ID가 함께 들어가는 V2 삭제 대기/완료만 표시한다. 추가 영속 로그·공유 블록은 만들지 않는다. 동일 Generation Catalog instance, 완전한 revision coverage, 최대32개 대상, 인증된 현재 state/tombstone/retired와 일치하는 비공유 recordings-only 전체 배치만 전진한다. 비지원/혼합 변경·floor 유실·긴 ID·관측·shared/빈 delta 배치는 기존 재수집/실패를 유지한다. 전체 최초 raw 인증과 Build 이후·Playback 현재성 검사는 불변이다.
 - 기존 실제 Writer/Retention retry fixture의 baseline arm은 Capture3/rebuild2/Build0/503 assertion을 보존한다. delta arm은 같은 매-Capture 삭제 경쟁에서 Capture2/rebuild1/Build1/200과 독립 최신 전체 Search의 items/count/query 일치를 요구한다. 예상 RED는 제품 delta 미구현일 때 이 두 번째 arm의 개선 assertion이다. 반복 삭제 완료·Checkpoint·동시2요청·corruption/authority·부분 적용 예외·자원 부족·변경 이력 한계의 거부 및 마지막 예약/FD 반환을 직접 대조한다.
@@ -5835,3 +5900,307 @@ R153 표적 실행: `python3 -B scripts/internal/recording_http_cost_run.test.py
 | R4S07 | stale 위치·과거 binding 대입·edge 변조를 거부한다. |
 | R4S08 | 과거 source identity를 현행 결속으로 대입하면 거부한다. |
 | R4S09 | 소스 입력 누락으로 fixture 준비가 실패해도 생성한 임시 디렉터리는 제거되고 원래 오류를 전파한다. |
+
+
+### STATE45-RETENTION-PEAK-01 — 소유된 결과 뒤 사본 조기 반환과 유한 준비 Admission
+
+- 내부 Catalog/Retention 경로. 두 개 capture/scan permit을 기존 Scratch Owner가 소유한다. 전체 Workspace 예약을 의미하지 않는다. 수치 채택은 동일 고수위 입력의 실제 Anonymous Peak·Writer/검색 진행 비교에 종속된다.
+- 정상: 실제 Finalize API로 확장한 3569 후보, 서로 다른 세 Cut, 전체 현재 oracle/hold/삭제 재기준화, decision 전 사본 FD 반환, 두 동시 준비와 필수 Writer 우선·유한 대기, 주기 연기 뒤 실제 재개. Generation/Checkpoint 및 기존 Structured/Visual·Writer 영향 검증을 유지한다.
+- 오류·경계: 두 permit 포화에서 내부 주기 두 번 연기, 세 번째 명시적 starvation; 필수 요청 1000ms 상한 거부, 예외·Finish·취소 반환, 손상·현재성 overflow는 기존 실패. close 미확인은 과금을 유지하고 새 admission 거부. 실패를 성공이나 State45 PASS로 바꾸지 않는다.
+- Native는 기존 generation request proof와 보존 Catalog 비교에 국한한다. 실제 제품은 최종 Build/Writer/일반·blocker Smoke/공식 Admission 뒤 별도 조건부 State45 한 번으로 Workspace 각448MiB·검색 오류/Timeout0·2700/2880초·정상 Cleanup을 판정한다. UI/120분·Memory P0·Release 자격을 부여하지 않는다.
+
+### CKCUT-01 — Checkpoint 전용 불변 페이지 Cut
+
+- MEDIA-012 내부 Native 안정화. 정상: 원본 공유·변경 페이지 사본, 서로 다른 고정 Cut, Writer 갱신/append 중 고정 내용·순서·Digest, source/reader 선후 Close, 반복 Checkpoint·Recovery·Retention 진행.
+- 오류/경계: Cut 쓰기 거부, 원본 손상, 부분 쓰기/공간·FD 예약 실패, 예외/Stop/취소 후 실제 FD·disk·RAM 반환. 원본 append 실패의 기존 Poison 의미를 유지한다.
+- 같은 정상 API의3569개 이상 Catalog로 Snapshot spool과 COW 실제 논리/할당량, Root/Parent Workspace, Writer/Search/Retention 지연을 대조한다. 작은 페이지 fixture를 제품 장시간 PASS로 승격하지 않는다.
+- 변경 영향 Native·새 Build/Writer/30초 일반 Smoke/Blocker/공식 Admission 후 조건 충족 시에만 별도 승인된 State45 단회를 소비한다. UI 비대상.
+
+STATE45-ROOT-COLLECTION-CLOSEOUT 사전 정의 (Test-only, 제품/UI 변경 없음): 현재 Root 전체 재스캔의 ENOENT 2회·Generation 31회·Media/Review 공유 31회 재시도와 기존 총 Deadline/15초 Sample 간격을 유지한다. 정상 rename/unlink/nlink0·Generation Stage/Media/Review 게시·SQLite journal의 좁은 기존 예외는 결정적 실제 파일 전이 및 별도 OS 작업 주체로 검증한다. 완료 표본은 독립 합계와 일치해야 하며 부분 합계는 폐기한다. 지속 경합·필수 파일/Root 교체·권한/IO·불안전 링크·크기/Entry/시간 한도·취소는 실패한다. 최초/최종 원본 code·syscall·관측 metadata와 표본/시도 구분을 고정 실패 슬롯에 보존하고 자식 프로세스→공식 Receipt까지 전파한다. 공개 출력은 경로 식별값만, 소유 비공개 슬롯은 제한된 상대경로만 기록한다. 제품 Build/Writer/Smoke는 바이트 불변 근거로 재사용하며 실제 State45는 조건부 승인 단회와 별도로 판정한다.
+
+### V450 Visual 준비 원인 진단 (격리 Test-only)
+
+V450-VR01~VR11은 `visual_readiness_observation.test.mjs`의 대응 ID로 사전 정의한다.
+대상은 기존 `visual_search_ui_fixture.mjs --diagnose-readiness --evidence`,
+`visual_search_ui_seed.cpp`의 읽기 전용 이중 정책 probe와
+`GET /ops/api/recordings/visual-search/status`다. 기존 `--cache-check`는 변경하지 않는다.
+정상: 제품 정책의 유한/정규화 768차원 8개와 현행 Seed의 채널/segment/hash/PTS 결속,
+실제 ready/live publication API를 함께 관측한다. 오류/경계: 자산 누락/손상, 초기화 실패가 드러나는503,
+Health200+미완료, embedding만 완료, 늦은 응답/60초 경계, 과거source/index, 조기종료, cleanup 실패를 거부한다.
+VR11은 실제 Store를 사용하는 합성 native cache이며 실제 모델 성공 증거가 아니다.
+실제 진단 최대1회/재시도0, 원래60초 판정 유지, 총180초는 종료 보호 상한이며 합격 기한이 아니다.
+새 API 필드·모델 완료시각을 생성하지 않는다. API에 없는 내부 진행은 관측 불가로 표시한다.
+안정화: 이 단기 진단/직접 단위 검사만. 30분/120분/UI 풀테스트: 이번 미실행, 기존 증거 범위 유지.
+
+이번 Oracle 최소 수정의 V450-VR12는 실제 native Store의 누락/손상/다른 정책 파일을 거부하고 현재 정책 복원을 수락한다. V450-VR13은 현재 Seed/API 결속,60초 경계,조기 종료·cleanup 실패 전파를 검사한다. VR01~11은 유지하며 VR11의 수정된 Cache 기대값은 실제 제품 정책과 동일한 정상 cache Exit0이다. `--readiness-preflight --evidence`는 동일 준비 시작점의 compile/codec/seed/spawn/health/cache/API 전체60초를 적용하고 즉시 정상 종료한다. 기존 진단의 명시적 정책 비교는 유지한다. 안정화 집중 검사만이며 30분/120분/실제 UI는 이번 범위가 아니다.
+
+### V440-U01 통합 종료 및 추가 Inventory 직접 검증
+
+기존 11 Browser Action/5 Context 순서는 유지한다. 별도 `partial`, `expired`, `duplicate-click`, `disabled` Inventory 결과를 집계하며 기존 Action PASS로 대체하지 않는다. partial은 소유 채널 2의 실제 Retention 삭제 뒤 제품 Builder의 부분 패키지, expired는 실제 검색 Snapshot 8개 용량 초과에 따른 기존 Snapshot 소실, 중복 클릭은 실제 응답 보류 중 Browser 이중 클릭, disabled는 같은 Browser 세션의 격리 제품 정상 종료 후 Evidence 비활성 재시작으로 확인한다. 모의 HTTP 응답은 사용하지 않는다. 410/503은 정확한 Action·Admin Scope·실제 응답 본문·UI 문구·Trace 결속을 함께 만족해야 한다. 일반 Network Failure 및 Visual 예외 정책은 변경하지 않는다.
+
+Trace 결속 실패에도 안전한 수집 저장, Gate 시도, First Failure/후속 오류, 미실행 Action, 제품 종료를 각각 보존한다. Raw Trace는 최종 Evidence에 등록하지 않는다. 반응형 캡처 전에 실제 8개 이미지의 로드·decode 완료를 확인하며 Light/Dark의 원본 픽셀과 개별 Screenshot을 별도로 비교한다. 이미지 생성 사실과 시각 적격 판단은 구분한다.
+
+### V450 Memory Owner 실패 경계 집중 검사
+
+- `MEMORY-OWNER-SHAREDSTREAM-FAILURE`: `scripts/internal/memory_owner_boundary.test.cpp`. Client/Analysis/Recorder 구독 등록의 합성 할당 실패에서 등록 잔존 0·callback owner 해제·잘못된 drained callback 0; DrainHandle 두 할당 실패는 기존 구독 보존 후 정상 정리. 기존 제품 원본의 직접 반례는 예상 RED, 격리 후보는 동일 반례 PASS를 요구한다.
+- 정상/경계: 반복 생성·중복 등록/제거, 기존 queue count=2와 payload byte accounting, callback 오류·join, 공유 예약 정상/경계/초과/복사 실패/이동/분할/동시 예약/OOM 반환. 검사별 실제 PASS/FAIL은 새 Evidence에 기록한다. 기존 LC01–LC06 영향 회귀 유지. 구독 Added/Removed 계측의 할당 실패가 종료를 중단하지 않는지와 Trace 활성 상태의 counter 균형을 함께 검사한다. 새 상한·OS Hard RSS를 검증하지 않는다.
+- 안정화: 후보 Binary 단기 실행 최대1회·10분 이하. 기존45분/120분 증거를 대체하지 않는다. 내부 Owner 변경이며 실제 UI 검사는 이번 범위 아님. 장기/전체UI 재실행은 NOT_RUN.
+
+- 단기 Runtime 정의: `scripts/internal/memory_owner_runtime.mjs`; 제품 기동1회, 기존 파일 입력의 Recorder 구독 enable/active/disable 6주기, 각 active3.5초·조건대기15초·전체300초(사용자상한600초). Added/Removed6:6·큐계측6개·공유예약 최종0·관측RSS 기존4GiB 이하·Exit0·PID/PGID/port/temp 부재. 기본 queue256과 기존 예약640MiB 유지; 합성 OOM은 native 직접 검사에서만 수행한다.
+
+### V450 Packet/GOP/Subscription Owner 경계
+
+- `MEMORY-PACKET-ACCOUNTING`: SharedStream Client/Analysis/Recorder의 실제 payload.size와 payload.capacity, callback 이동 소유, dequeue/drop/cancel/close 반환, 실패한 push의 미게시·거부량, count 한도 및 경쟁 불변식. 동적 byte admission은 미구현이며 640MiB Search domain으로 전용하지 않는다. `scripts/internal/packet_queue_boundary.test.cpp`.
+- `MEMORY-GOP-CACHE`: SharedStream과 PublishedWebRtcSource의 기존4096개 상한에서 keyframe을 잃은 suffix를 priming하지 않음, 다음 keyframe부터 복원. live fan-out/녹화 packet을 새 정책으로 버리지 않는다. H264/H265 keyframe metadata, cache 할당 실패, source stop 회수 확인. bitstream 전체 호환성을 metadata 검사로 대체하지 않는다.
+- `MEMORY-PACKET-FAILURE`: 산술 overflow/underflow는 관측 valid=false, callback 예외·재진입, 다중 producer·close/drain, 부분 등록 실패 및 기존113개 Owner 회귀 유지. StopAll snapshot 할당 실패의 원본 반례를 먼저 보존하고 node ownership 이전을 검증한다. Native 직접묶음 최대3회.
+- `MEMORY-RECORDING-DISCONTINUITY`: 기존 R116 MarkerCases를 같은 assertion으로 재사용: delivery/source flag, video/audio loss 구분, 실제 managed writer의 accepted sample set·keyframe 재시작. 새로운 손실 허용·포맷/PTS/DTS 의미를 도입하지 않는다.
+- 실제 제품 단기 Runtime 최대1회·600초 이하. 기존 녹화 구독6주기, packet-owner/cache current/peak/release, shared resource 최종0·RSS 관측·Exit0·cleanup. 기존 headless 환경을 적용하고 직접 관련 CRITICAL은 실패로 처리한다. UI/45분/120분을 대체하지 않는다.
+
+- `MEMORY-PACKET-RUNTIME-ORACLE`: 단일 source를 6개 Recorder 수명이 재사용한다. Source 종료 보고는 구독 개수와 같다고 가정하지 않는다. 종료·소멸의 반복 보고를 허용하되 source 수 미확정, 다중 source, 누락, invalid/잔존 byte, 비정상 제품 종료·잔여 프로세스는 거부한다. 직접 검사: `node scripts/internal/packet_runtime_gate.test.mjs` (정상 2, 오류 14). 실행 결과는 별도 Evidence에 보관하며 실패한 Runtime을 사후 PASS로 승격하지 않는다.
+
+- `MEMORY-PACKET-RUNTIME-ORACLE` 실제 Source 결속: 기존 `SESSION_TRACE=1`의 StreamKey·created/source_running과 `SHUTDOWN_PROBE=1`의 scope id begin/end를 사용한다. 단일 file Source 실제 생성1·재사용5·Worker start/stop1·branch join3, Recorder stopId6개·join/owner release/예약 반환·queue callback 계상을 구독 수와 별도로 대조한다. 누락·중복·잔존·불명확한 결속은 FAIL. 기존16개와 추가 수명 반례를 실행하며 제품 Source/Binary 및 실행 deadline·6주기 계약은 변경하지 않는다.
+
+
+### V450 GStreamer 수명 집중 검증
+
+기능 ID `V450-GSL-SOURCE-REF`, `V450-GSL-WRITER-PARTIAL`, `V450-GSL-BUS-CALLBACK`: Source branch 부분 생성/연결 제거·Sample map 예외, Writer 부분 생성/Buffer 거부, RTSP Bus Watch default/custom context 및 진행 중 callback 종료를 직접 검사한다. 정상은 해당 owner 최종 ref0, 오류도 정확한 거부와 잔존0을 요구한다. `gstreamer_source_lifetime.test.cpp`, `gstreamer_writer_lifetime.test.cpp`, `gstreamer_bus_lifetime.test.cpp`가 제품 TU를 직접 사용한다. 기존 Count/Drop/Discontinuity는 불변. 실제 서버 검증은 직접 PASS 후 독립 후보1회/600초 이내이며 별도 `V450-GSL-RUNTIME`으로 Pipeline 생성·종료와 정상 제품 종료를 결속한다. 장시간/전체 UI는 실행하지 않는다.
+
+### V450 실제 RTSP Media 메시지 Owner 마감
+
+`V450-RTSP-MEDIA-OWNER`: SDK가 실제 Pipeline Bus/GSource/Thread를 소유하며 제품은 정상 순서의 handle-message/prepared/unprepared signal만 관찰한다. 정상 Factory/Prepare/Message/Unprepare, SDK 기본 반환·오류 처리, callback 해제·중복/종료 후 재등록 거부, 부분 설치/할당/Prepare 실패 및 진행 중 callback의 해제를 실제 Media fixture로 검사한다. 직접 SDK client PLAY/TEARDOWN2주기와 별도 제품 Runtime2주기를 구분한다. 실제 제품 Runtime은 직접 전체 PASS 뒤 독립 후보1회/600초 이내, CRITICAL/미분류 오류/수집 누락/Identity·참조·종료 불일치를 FAIL로 한다. 기존 일반 Pipeline 3개 수명 사례는 실제 Media default/custom/concurrent 사례로 영향 재검증하고 Source/Writer50개는 해당 Source와 의존성 불변 시 기존 증거를 재사용한다.
+
+
+### V450-MEMORY-EXTERNAL-OWNER (격리 후보 직접 검사)
+
+제품 외부 Owner의 예외 해제 경계. `scripts/internal/external_owner_{sqlite,ort}_probe.test.cpp`는 실제 SQLite/ORT를 사용한다. 정상/반복 생성·해제, C++ 할당 실패 후 Statement·오류 문자열·GLib 문자열 반환, 부분 Session 생성 실패, Run 실패, 입력 Buffer 수명과 join 후 Session 종료를 확인한다. Baseline 예상 RED와 최종 후보를 분리하며 임의 내부 예외는 검사 FAIL이다. SQLite 쓰기 transaction 소유권은 caller/자체 소유를 각각 검사한다. UI 없음. 장시간 안정성·SDK 전체 Heap·OS Hard RSS는 이 직접 검사의 PASS 범위가 아니다.
+
+
+### V450-EXTERNAL-OWNER-CLOSURE
+
+기존 외부 Owner 14개 ORT/GLib case를 보존하고 설치된 OrtApi noexcept 타입, Env 수명, Tensor 생성 실패, Callback 예외의 실패 Status 변환, GLib NULL/복사본/중복 해제 경계를 추가한다. 실제 고정 SigLIP2 모델과 CPU Provider를 사용하며 SQLite 36개는 Source/Test-only/의존성 동일 시 기존 증거를 재사용한다. 모든 직접 검사 후 새 제품 Binary의 격리 API Runtime 1회(600초 이내)에서 실제 ORT·GLib·SQLite Owner 수명 및 RSS를 관측한다. Fault 주입은 직접 fixture에 한정한다. UI·45분·120분·RSS Hard Cap의 성공 판정으로 대체하지 않는다.
+
+### V450-EXTERNAL-RUNTIME-EVIDENCE-GATE (Test-only, UI 해당 없음)
+
+제품 변경 없이 기존 외부 Owner Binary의 실제 5회 추론·빈 입력 거부 후 복구 계약을 유지한다.
+`external_owner_evidence_gate.test.mjs`의 P01–P12는 제품/Run/Owner Sequence, 실제 자식 관계, 입증된 외부 Stream 분리, RSS 및 정상 종료 결속을 검사한다. N01–N24는 PID/Run 재사용·미상 실행 파일·Sequence 누락/중복/역전·수집 내부 오류/중단·Owner 잔존·RSS0/미확정 종료·후속 Gate 미실행·로그 삭제를 정확한 원인으로 거부한다. H01은 과거 혼입 원자료의 UNKNOWN 거부, R01–R03은 RSS/Parser/최종 경계, L01–L02는 실제 Test-only 자식 프로세스와 수집 파일 변경/삭제를 검증한다. 합성 Policy 반례와 실제 native 수집 검증 및 실제 제품 Runtime을 구분한다.
+제품 Runtime은 동일 Binary, 독립 Run/Store/Log에서 최대1회/600초이며 모든 직접 검사 통과 후 수행한다. Stream별 start/final·연속 Sequence·실행 파일/시작 Identity와 부모를 결속한다. 미상 출처/불완전 수집은 FAIL이다. RSS 종료 후 조회 불가는 EXITED_UNAVAILABLE/null이며 RSS0 또는 Hard RSS PASS가 아니다. 제품/Runner Exit0, Owner 최종0, Cleanup 및 Manifest 재조회가 필수다.
+
+### V450-MEMORY-CANDIDATE-INTEGRATION (내부 수명, UI 해당 없음)
+
+기존 SharedStream/Packet/GOP/GStreamer/ORT/SQLite/GLib 제품 변경 포함을 Hash·Diff로 확인한 동일 Source를 전체 새 Build한다. 이번 영향 직접 회귀는 Owner113, Packet25, Source/Writer50, 실제 RTSP Media15, ORT/GLib27, SQLite36 및 실제 사용하는 Media/외부/통합 Gate 검사를 현재 Source에서 수행한다. 과거 baseline RED 재현과 대형 Suite는 반복하지 않는다.
+`memory_integration_runtime.mjs`는 기존 외부 Owner 인증·추론5/입력400/복구, 기존 Writer 녹화1주기(3.5초), RTSP2주기(각2.5초/75frame fixture)를 한 제품 실행에서 연결한다. 기존 조건대기15초/Client20초와 외부 준비60초를 유지하며 사용자 전체600초 이내 단1회다. 종료 후 Packet/GOP/SDK 최종0, Media 신호/SourceWorker close, RSS 상태 판정, Product/Runner Exit0, Cleanup을 모두 요구한다. 미실행 Owner는 NOT_RUN이며 통합 Gate PASS 불가. Packet Byte Cap/Drop/Hard RSS/미채택 모델은 변경하지 않는다.
+
+### Memory 통합 Fixture의 동일 Source 전환 직접 검사
+
+- ID: `V450-MEMORY-INTEGRATION-REGISTRY` — UI 없음. `memory_integration_registry.test.mjs/.cpp`.
+- 실제 Runner의 초기/활성 Fixture를 사용한다. 정상: 초기 비활성 Source 1개, 동일 ID PUT 활성화, 녹화 켜기/끄기 후 동일 Source 1개 유지. 오류: 다른 ID의 같은 파일은 409/duplicateSourceId=1, 잘못된 입력은 400이며 상태/Callback 변화 없음.
+- Runtime 중단 후 이 직접 검사는 SourceViewRegistry만 실행한다. 실패한 Runtime 또는 미실행 RTSP를 PASS로 승격하지 않는다.
+
+### V450-MEMORY-INTEGRATED-RUNTIME-FINAL (추가 승인 단1회)
+
+기존343/19회귀의 Source 동일 범위를 재사용한다. Source Store 행 삽입 없이 제품 default Source1을 인증 PUT으로 변경하고 HTTP200·응답/목록 ID·canonical file·전체 ID집합 불변을 결속한다. 동일 파일 다른ID/409, 잘못된 응답/목록/파일/녹화상태를 정상 등록으로 인정하지 않는다. `memory_integration_evidence.test.mjs`는 이 결속과 실제 녹화 segment/source/store/hash/index/디코딩 Gate의 정상·실패를 검증한다. 기존 통합 Gate12개를 보존하며 Source/Segment/Shared resource 누락4개를 추가한다. 실제 녹화 journal/MP4와ffprobe결과를 보존하고 RTSP file locator·Source shared key를 결속한다. 제품Source/Timeout/Drop/ByteCap/HardRSS 변경 없음. Runtime 최대1회600초, 실패 후 재실행 없음.
+
+- `V450-MEMORY-INTEGRATED-CATALOG-READBACK`: Test-only 녹화 증거 수집. 제품 종료 뒤 기존 managed generation Catalog의 V2 위치/SourceBinding을 읽기 전용으로 조회한다. 합성 generation + 빈 legacy journal 정상, 손상 marker/component와 잘못된 channel의 명시적 거부, 원본 바이트 보존을 직접 검사한다. 기존 Source/Media identity·hash·index·decode 및 Runtime 전체 Gate를 유지하며 기존 실패 Runtime은 재판정하지 않는다.
+
+### V450-MEMORY-INTEGRATED-GENERATION-RTSP-CLOSURE
+
+추가 승인: 직접 묶음 최대2회, 실제 제품Runtime 기본1회+입증된Test-only결함 수정·직접PASS·보호확인 때만 추가1회, 각600초. 기존 제품405/Binary불변. 공식 Encode packet Fixture를 실제RecordingRuntimeStorage/GStreamerSegmentWriter에 전달해 Generation게시·Writer/CatalogFinish·소유자0을 확인하고 동일 readonly reader로 Source1/Store/Segment/Generation/Byte/hash/decode를 조회한다. Generation부재/미게시·빈Segment·손상Metadata/StoreID·잘못된Source/RecordingID·Reader내부예외·부분결과를 거부한다. 최종화1회,FirstFailure보존,제품Exit와RunnerGate분리,Cleanup오류FAIL을 직접검사한다. 실제제품단계는Source→추론→녹화→RTSP2주기→정상종료→Metadata후처리→필수Gate→Cleanup 순서를 유지한다. Metadata실패는최종FAIL이며제품동작의독립결과를삭제하지않는다.
+
+
+### V450-RTSP-LIFECYCLE-FRAME75
+
+내부 Test-only SDK 관측·RTSP client 검증. UI 없음. 실제 product Binary/Source 유지.
+- LIFE-ACTIVE: OK 정상, 종료 증거 없는 FLUSHING/다른 Media·Client·Generation 종료는 FAIL/UNKNOWN.
+- LIFE-END: 같은 nonshared Media의 accepted TEARDOWN→target NULL→동일 AppSrc mutex setter/reject→Push 반환, 강한 참조/기존 queue drain 및 join direct 검증과 실제 owner/packet aggregate closure. 개별 Queue callback trace 주장 금지.
+- FRAME75: 실제 decoder framehash 75행·progress=end·Exit0·dup/drop0 모두 필수. 74행, Push75/Client74, 불완전 progress, 비정상 종료는 FAIL. 입력 fixture 불변, timeout20초 유지.
+- TRACE-BOUNDED: 고정 숫자 ring(비재사용), overflow/drop/missing SDK/identity mismatch FAIL. SDK hook 내 stack/format/file/추가mutex 없음. 별도 background sink 및 종료 drain 확인.
+- LIFE-OWNER: source direct cutoff 신규 admission 거부·기존 drain 허용·join 후 callback 없음, 실제 per-cycle owner closure·최종 packet/GOP live0.
+- FAILURE-CLEANUP: First Failure 유지·미실행 구분·소유 PID/포트/임시 Store 부재·SIGKILL0.
+검증 매핑: 이번 승인 focused/native 및 최대2회/합산600초 Runtime. 장시간30분/120분·실제UI는 이번 실행범위 아님. 변경 source 없는 기존 native/source 증거는 fingerprint별 재사용하며 SDK observer/Frame75/gate는 신규 직접 회귀로 검증한다.
+
+
+### V450-ADOPTION-STARTUP-PUBLICATION
+
+Test-only 채택: Frame75는 원본120frame/30fps fixture 기준 framehash timebase1/30, stream0, PTS/DTS·duration1·인접PTS+1, SHA25664자리, progress종료/통계 및 정상Exit 모두필수. gap/74/timeout/증거누락은FAIL. 최종observer events/summary필수. Runtime은명시root/build/output/fixture/model과direct의source/binary/observer/SDK identity를결속.
+제품 Startup: per-bridge 초기화/pending replay/callback/Stop 동일operation mutex, operation→pending lock순서. sharedproducer·다른subscriber·SDKblock=false계약유지. 초기callback, 초기화중Stop, Stop전Start·중복Start거부, 초기화실패/예외·등록실패·worker join·참조반환을native latch로검사. 구본정적race증명과Stop-during-init 반례RED를보존한다. UI없는내부기능; focused및이번최대1회/600초Runtime에매핑,장시간/UI미실행.
+
+### V450-STARTUP-COMPOSITE-OWNER-01
+
+SDK factory 잠금 밖의 기존 Native harness에서 실제 SharedStream worker → RtspEgressSession::HandleSample 완료 ack → Start를 순서화한다. Fixture packet 입력과 제품 구현을 구분한다. 두 Owner/Generation 각각 pending2 + post-publication1의 실제 appsink payload·정규화 PTS·정확히1회 consume, 중복 등록/Start 거부, 종료 EOS/weak Owner·Stream/Gst3개 반환을 요구한다. Publication 실패는 실제 pending 정리와 오류 전파·소비0. 과거 Startup/Stop RED→PASS 및 실패/예외/등록 회귀는 제품/SDK identity 동일 범위에서 재사용한다. Native receipt의 중복·다른 Generation·callback 미발생·replay/consume 누락·Owner 잔존은 독립 gate에서 거부한다. 동일 bytes의 별도 입력을 dedup하는 신규 계약은 만들지 않는다.
+
+정상 통합 Runtime의 필수는 초기화/worker/소유 종료, 실제 두75프레임·dup/drop0·미확정FLUSHING0, Recording/Packet/External 최종 gate·Exit0·cleanup이다. RTSP pending>0은 adoption 진단 oracle 출처이며 과거 필수 실행의 FAIL을 보존한다. 최신 사용자 §3/7/9 승인에 따라 실제 Owner Native proof를 현재 Source/Archive/Runner와 결속한 native-plus-runtime-v1에서 범위를 분리한다. 실제 RTSP replay는 event 결속 없으면 NOT_COVERED 또는 COUNTER_OBSERVED_EVENT_BINDING_NOT_VERIFIED이며 E2E PASS가 아니다. 기존 strict MEDIA_INTEGRATION_REQUIRE_STARTUP_PENDING=1 조건은 유지한다. 내부 기능: focused 및 승인된 단회 Runtime만, UI/30분/State45/120분 미실행.
+
+### V450-PACKET-BYTE-ADMISSION-CORE (정책 비활성, 내부 기능)
+
+직접 실행: `scripts/internal/packet_byte_budget.test.cpp`를 현재 `media_server_runtime` archive에 link한다.
+합성 cap만 사용하며 Packet/SharedStream의 기존 allocator·count limit·drop·GOP 정책은 변경하지 않는다.
+기존 `packet_queue_boundary.test.cpp` 25개 경계를 동일 archive로 재실행한다. Compile/Link와 static 검사를 먼저 수행하며 직접 묶음 최대3회다.
+
+| 기능 ID | 내부 action 및 정상/오류/경계 기대값 |
+| --- | --- |
+| MEMORY-ADMISSION-RESERVE | TryReserve/Commit: exact cap 성공, 초과/active out/잘못된 capacity 거부 후 counters 불변, shrink refund, 0 cap/0 ticket |
+| MEMORY-ADMISSION-CONCURRENT | 독립 ticket을 쓰는 16 producers: 동시에 보유한 8byte ticket 최대8개/64byte, 취소 후0; close와 admission/commit 경쟁은 직렬화 지점 전후로만 성공 |
+| MEMORY-ADMISSION-ALLOCATION | allocator.allocate 전에 capacity 예약 관측; OOM rollback; free 시점까지 charge 유지; vector 재할당은 old+new를 동시에 charge, 실패 시 old bytes 보존 |
+| MEMORY-ADMISSION-OWNER | 정상 Packet-like payload 해제, queue 취소/종료, GOP 무효화, 구독 해제, callback 예외/이동, 마지막 공유 참조 반환, 독립 복사 별도 charge |
+| MEMORY-ADMISSION-GENERATION | owner close는 outstanding 보고/새 reserve·commit 거부, 기존 ticket 해제 허용; 같은 숫자 generation의 별개 budget도 혼입 거부; owner 소멸 후 allocator 신규 할당 거부 |
+| MEMORY-ADMISSION-ARITHMETIC | UINT64_MAX 경계, n*sizeof(T)+header overflow, 중복 commit/rollback/release·moved-from 거부, underflow/잔존0, over-aligned allocation |
+| MEMORY-ADMISSION-LEGACY | 기존 실제 SharedStream/GOP/queue/callback/4096 count/독립 payload 복사/부분 OOM 경로 동일 기대값, 동일 입력 자동 dedup 없음 |
+
+위 기능은 focused native/direct 영역에만 매핑한다. 신규 Runtime/30분/120분/State45/실제 UI는 모두 NOT_RUN(승인0회); UI 없는 내부 기능이다.
+Queue/GOP/shared reference 신규 검사는 allocator를 사용하는 명시적 합성 소유 fixture이며 실제 제품 queue byte admission 증거가 아니다.
+이 단계의 기준 구현은 기본 allocator의 std::vector<unsigned char>를 사용했다. 이후 ALLOCATION 단계의 현행 PacketPayload는 예산 추적이 가능한 PacketAllocator<unsigned char>를 사용한다. 전체 제품 상한/Overflow 정책/SDK heap/OS RSS 보증은 별도 미완료다.
+
+v4.5.0 자원 반환 회귀는 SAFE-009와 MEDIA-013에 묶는다. ICE 참조 수집의 첫 할당·부분 수집 실패에서 참조 반환, 부분 시작 후 격리와 재시작 차단, 중복·경쟁 종료를 확인한다. 세션 구독 후 지속 할당 거절에서 세션 수·lease·stream 수가 원래대로 돌아오고 다른 소유자의 lease가 유지되어야 한다. SRC-024·CLIENT-005·MEDIA-002·003·008·011·012·SAFE-008은 해당 Owner와 기존 각 기능의 화면·신호·재생 계약을 함께 참조한다. LAB-063의 네 텍스트 투영은 JSON 결정성과 비공개 값 제거를 확인하며, SQLite 증거는 `verify-v250-incident-text-projection --require-sqlite`에서 FTS5 저장 및 네 문서의 검색까지 확인한다.
+
+### V450-PACKET-ADMISSION-ALLOCATION (기본 비활성, 내부 기능)
+
+실행 정의: `packet_allocation.test.cpp`, `packet_allocation_gst.test.cpp`를 현재 전체 새 archive/제품 source에 결속한다.
+`PacketAllocation{payload, containers}` 명시 주입만 허용하고 서비스 기본값은 두 영역 모두 비활성이다.
+Compile/Link 및 직접 회귀는 최대3묶음. 기존 core25(기본 CopyOwner=false 불변), Packet/GOP25를 변경 영향에 따라 재실행한다.
+
+| 기능 ID | 내부 action / 정상·오류·경계 기대값 |
+| --- | --- |
+| MEMORY-ALLOCATION-PACKET | 실제 media::Packet의 capacity 예약 후 allocation/commit, exact cap/초과 불변, deep copy/대입 owner 전달·move 및 원본 재사용·재할당 old+new peak |
+| MEMORY-ALLOCATION-SHARED | shared_ptr<const Packet> 참조는 동일 storage 한 번만 charge, 실제 fan-out 구독별 깊은 복사는 각각 charge, 마지막 참조 반환0 |
+| MEMORY-ALLOCATION-QUEUE | 실제 SharedStream worker/Queue/callback: payload와 deque block/map을 별도 budget으로 관측, enqueue cap/구조 비용 거부 시 원래 in-flight 보존, drain/cancel/예외/구독 종료 후 payload0 및 owner 소멸 후 container0 |
+| MEMORY-ALLOCATION-GOP | SharedStream와 PublishedWebRtcSource의 실제 cache 부족 시 전체 GOP 무효화·suffix 저장 없음·keyframe 회복; priming 실패 등록 및 callback owner 회수, 동시 재등록 identity 보호 |
+| MEMORY-ALLOCATION-CONCURRENT | 실제 Packet vector를 16 producer가 동시에 보유할 때 합성64byte/8ticket 이내, Close 경쟁과 closed publisher 재캐시 없음, 최종 allocation/ticket0 |
+| MEMORY-ALLOCATION-FAILURE | 실제 aligned new에서 예약 관측 후 합성 OOM/Close 주입, free 시점 charge 유지/rollback, 기존 중복 commit/release·정수 경계 재사용, 서로 다른 owner/generation 혼입 거부 |
+| MEMORY-ALLOCATION-GST | 실제 SourceFactory/WHIP BuildSampleFromGst 정상·cap초과·OOM·비활성, bytes/PTS/DTS/keyframe 불변; 실제 GstSample/Buffer/Memory weak owner 3개 반환·map 예외 해제 |
+| MEMORY-ALLOCATION-WORKER | 실제 File SourceWorker와 subscriber callback 최소3sample, payload/container 구성 전달 및 Stop/join/캐시·구독 반환0. 격리 sample_h264_video_only.mp4를 읽기만 한다 |
+| MEMORY-ALLOCATION-DISABLED | 기본 std::allocator 저장 경로와 무제한 기존 Packet 처리, 실제 기존 Packet/GOP25·기존 Owner 회귀. C++ allocator 타입/layout 변경으로 전체 새 build 필수 |
+
+위 기능은 focused native/direct 영역에만 매핑한다. Source/WHIP builder native는 실제 제품 함수와 SDK allocation이며 network WHIP나 제품 서버 Runtime이 아니다.
+Runtime/30분/120분/State45/전체 실제 UI는 승인0회 NOT_RUN. 변경된 RTSP Startup/Visual seed helper는 allocator-generic source 호환 Compile만 확인하고 해당 Runtime/UI 실행은 하지 않는다.
+새 native cap은 fixture 전용이다. container로 명시 연결한 deque block/map은 포함하고 문자열·subscriber map·callback snapshot·header/padding·SDK 내부 heap·OS RSS는 제외한다.
+
+직접 영향 묶음에는 기존 SharedStream 등록 실패3역할×32·drain4·반복/queue/callback3의103 cases를 포함한다.
+미변경 SearchModelResidency 전용4·기존 lifecycle6은 과거 결과를 보존하고 이번 실행 수에 넣지 않는다.
+Vcl allocator-generic 변경은 기존 `recording_file_evidence_capture_smoke.cpp`의 byte/hash/framing/Accept 오류·기존 profile assertion을 유지한 focused 검사를 포함한다.
+
+추가된 동일 묶음 경계: 기존 StopContext를 통한 queued2 취소/in-flight1 완료, 실제 SharedStream 종료와 producer4/Close/Release 경쟁, Published 중복 등록 시 기존 false·callback target copy 미실행을 직접 확인한다.
+
+
+### V450 Packet service admission 구성·등록 실패 경계
+
+실행 전 정의. 배포 A/B/C/D 미승인 상태에서는 service 기본 cap 없음, 운영 env 활성화 없음.
+실행 명령은 기존 제품 flags/archive로 `scripts/internal/packet_admission_service.test.cpp`를 compile/link한 native의 다음 mode다.
+
+| 기능 ID | 실제 route/control/action | 정상 / 오류 / 경계 기대값 | 안정화 / 30분 / 120분 / 실제 UI |
+|---|---|---|---|
+| V450-PAS01 | AppConfig → PacketAdmissionService → StreamRegistry → SourceFactory | disabled 기존 allocator; enabled 명시 cap·같은 payload/container State·dedup·실제 File callback/정상 반환. `disabled`, `binding`, `file` | focused / 활성화 이후 영향 판단 / 별도 승인 / 내부 기능 N/A |
+| V450-PAS02 | 실제 Packet 저장소·service Budget | 정상 reserve/commit/free, exact cap/초과/OOM, copy/move/growth/shared·16 thread/Close 정합. `boundary`, `oom`, `concurrent`, `close-race` 및 PAS01 | focused / 별도 / 별도 / N/A |
+| V450-PAS03 | Registry Acquire 두 map·SessionManager Create/auxiliary | 주입 실패/Closed/count/source 시작 실패 시 부분 등록/lease/count0, 기존 Source 보존. `registry-fault 0..11`, `closed-source`, `count-limit`, `source-failure`, `client` | focused / 별도 / 별도 / 기존 transport 의미 유지 |
+| V450-PAS04 | AnalysisManager AddAnalysisSubscriber 예외 | 실제 frame worker가 시작된 뒤 cap 거부: stop/join, tap 미게시, auxiliary lease 회수, 기존 subscriber 보존. `analysis` | focused / 별도 / 별도 / Event 정책 변경 없음 |
+| V450-PAS05 | 같은 SessionManager의 WebRTC media adapter → WHIP session | Close 뒤 Start false/기존 오류경로, publisher 미등록, 반복 Stop 안전. `whip`. 실제 network/sample catch 실행은 별도 NOT_RUN | focused / 별도 / WHIP 포함시 승인 / N/A |
+| V450-PAS06 | 외부 Stream 참조·새 service generation·종료 | Registry/서비스 반환 뒤 Stream의 Budget 객체 생존, 실제 storage 먼저 반환, 동일 숫자 generation의 다른 State 혼입 거부, Close 후 신규 거부/drained. `ownership`, `generation`, `close` | focused / 별도 / 별도 / N/A |
+| V450-PAS07 | 기존 Queue/GOP/priming/callback와 Recorder | `recorder`: 실제 RecordingSessionService 등록 실패/lease/Writer 반환(Writer/Store 경계 fixture); 새 소유 handle 영향의 기존 allocation 대표 검사, 별도 실제 Writer accepted prefix/marker 계약. 정책에 없는 live drop/복구는 비활성. 누락/조기 반환/불완전 suffix/무음 Recorder 손실은 실패 | focused / 활성화 이후 / 별도 승인 / 저장 형식 변경 없음 |
+
+정상/오류 결과는 실행 Evidence에만 기록한다. 합성 cap·native/File 직접 검사는 승인 배포 cap·실제 RTSP/WHIP 네트워크 통합·RSS 상한의 증거가 아니다. 새 Runtime은 요청의 여덟 선행조건 충족 시에만 1회/600초. 현재 기존 187 검사는 fingerprint별 재사용하며 일괄 재실행하지 않는다.
+
+
+### V450 VP01 검증 전용 Admission / Live Failure
+
+실행 전 정의. 승인 프로파일은 V450-VALIDATION-PROFILE-01: 2 실제 Source(RTSP/File), 기본 8/중첩10구독, H264 Baseline 720p15, AU256KiB/Config16KiB/GOP1MiB, normal30s, Global33554432byte. 운영 default disabled, WHIP/Audio 제외. 이 표는 결과가 아니다.
+
+| 기능 ID | route/control/action | 정상 / 오류 / 경계 | 검증 영역 |
+|---|---|---|---|
+| VP01-01 | 명시 C++ 검증 composition / AppConfig / Service | 운영 disabled; VP01만 동일32MiB; 임의cap 거부; 기본 경로 보존 | focused / 단회600초통합 / 30·120분별도승인 / UI N/A |
+| VP01-02 | SourceFactory 실제 File·RTSP → SharedStream | 실제2source/worker공유/8~10구독/중복등록거부; actual AU capacity, GOP, PTS/DTS, monotonic burst 계측; 한계 초과·누락FAIL | focused + 통합 / soak별도 / UI N/A |
+| VP01-03 | FanOut → subscriber queue/callback | 실제cap거절은 해당구독 Failure, cutoff/prefix/drain; Producer 예외유출금지; 독립거절만 허용; count silent drop 금지 | focused + 통합 / soak별도 / UI N/A |
+| VP01-04 | Source input/cache allocation | CapExceeded vs OOM 구분; cache invalidation; source전체 Failure; 다른source 임의종료금지; 제어Owner Stop/Join | focused + 통합 / soak별도 / UI N/A |
+| VP01-05 | RTSP/WebRTC client / Analysis tap / Recorder | 실제제품Owner 실패/정리, Analysis sampling제외와 선택frame미완료/gap 구분, Recorder prefix·generation·명시Failed·원자확정; 네트워크/Native범위분리 | focused + 통합 / UI풀테스트 아님 |
+| VP01-06 | 실제allocator pressure owner / recovery | 동일State 실제Storage로 CapExceeded; counter조작/mock금지; pressure free후 수동재개최대1; 동일Budget/새Owner generation; 자동retry0 | focused + 통합 |
+| VP01-07 | allocation-origin 계측 / logical Queue→callback | reservation/commit/OOM rollback/free후refund, deep-copy 별도/shared alias1, old+new, container block/map; 수명최종0. Origin과현재논리보유를분리 | focused + 통합 |
+| VP01-08 | 최종 통합 Gate | normal30초/RTSP각2x75framehash연속PTS·DTS dupdrop0/Recording실파일sizehash·read-onlycatalog/실제ORT/SQLite·GLib·SDK gate/Exit/정리/manifest. native pending을E2E로승격금지 | 통합1회600초cleanup포함; 장시간/UI는NOT_RUN |
+
+직접 회귀는 Compile/Link 뒤 최대3묶음. 기존41/187 일괄재실행이 아니라 변경 allocator/Owner/소비자 영향 검사만 선정한다. Runtime은 모든 preflight PASS 뒤1회, 최초실패보존/자동재실행0. 외부운영데이터·WHIP·Audio를 검증했다고 주장하지 않는다.
+
+
+### VP01 Blockers 원인 진단 사전 정의
+
+- VP01-BC-D01: 기존 MP4를 읽기 전용으로 mvhd/tkhd/mdhd/stts/ctts/elst/Frame Count/기간 교차 대조. 기존 artifact 수정 없음. 정상 파일과 현행 File Evidence 발급 가능 여부를 구분.
+- VP01-BC-D02: 실제 RTSP Source에서 SampleObservation의 generation/ordinal/PTS/DTS를 FanOut→Subscriber 동일 identity로 대조. 내부 정규화 DTS와 원본 부재를 구분. 누락을 PASS로 승격하지 않음.
+- VP01-BC-D03: 기존 WebRTC Native 실패/정상 종료의 phase/PID/thread/SDK 객체/FD 관측. Warning 원출력과 최초 실패를 보존. causal diagnostic은 제품 합격 회귀가 아니며 직접묶음3회 한도에 포함.
+- 모두 단기 원인 진단. 정상30초/30분/120분/UI 대체 아님. Runtime 선행 Gate 미충족이면 NOT_RUN 유지.
+
+- VP01-BC-W01: 수정된 제품/Native Peer READY→Close→NULL 종료. 실제 ICE/DTLS/RTP/decoder, 실패 종료·정상 종료·중복 Stop·Start 실패 Stop, 원출력 WARNING/CRITICAL 0, weak SDK owner 반환, Budget Drained. SDK 경고 미확정이면 FAIL.
+- VP01-BC-A01: 실제 ORT 결과 Observer를 조건변수로 보류하여 이미 선택된 대기 프레임을 만든 뒤 실제 Packet Allocation CapExceeded로 Tap 실패. queue cancellation/loss>0·sampling 제외 별도·실패 후 입력 미처리·새 Tap 복구·Join 확인. Synthetic Counter 조작 없음.
+- VP01-BC-E01: 두 실제 Source의 각30AU/2IDR 이상 관측·8~10 역할 구독. 정상30초 대체 금지. V1 File Evidence 계약은 유지하며 별도 승인 V2의 원본 부재/HRD 근거/실제 파일 Gate를 함께 확인.
+
+
+### VP01 승인 File Evidence V2 및 최종 통합 직접 묶음
+
+- VP01-BC-FV2-01: 실제 15fps/30AU/2segment writer에서 movie3000/media1500, 1초 duration3000/1500, STTS15×100, native DTS/PTS, original DTS, accepted Packet30/finalized Segment2 및 두 파일 Sample 합30, 실제 파일 SHA·size·각 sample hash를 교차 검증. V1 equal-timescale 거부와 기존 capture 오류 회귀는 그대로 유지.
+- VP01-BC-FV2-02: 별도 version2 strict roundtrip; 원본 부재 UNKNOWN, SPS만 존재한 파생값 거부, 원본/파생 혼합 거부, source/timebase/반올림 출처 불일치, 0.5tick 양쪽 경계, signed overflow, sample order/실파일 STTS 변조(재계산 SHA 포함) 거부.
+- VP01-BC-FV2-03: 실제 RTSP x264 HRD SEI 입력→원본 DTS 부재 유지→V2의 별도 derived DTS 및 method/source timebase/SPS/picture-timing/decode ordinal/PTS/source generation 결속→실제 MP4 SEI/SPS와 비교. 근거 불충분은 UNKNOWN 및 필수 Gate FAIL. File 입력 원본 DTS와 혼용 금지.
+- VP01-BC-R01: 실제 Application ValidationController에 14phase 연결. 별도 C++ PhaseGate/Node Runner 단기 반례는 순서·최초 실패·후행 NOT_RUN·기한·원본보호/컴파일/Runtime사용 한도·75프레임/15fps·dup/drop·Manifest 변조를 검사한다. 이 도구 검사는 제품 Runtime 성공 증거가 아니다.
+- VP01-BC-R02: 위 직접 필수 Gate 및 원본보호가 모두 PASS일 때만 동일 archive의 validation executable 1회, 600초 cleanup 포함. 정상30초, 2Sources/8→10구독, 실제 allocation 압박, 소비자/Source 범위, 같은 Budget 수동복구1, 각 Source 네트워크2×75프레임, actualORT/Recording V2/SQLite·GLib·SDK Owner 및 RSS/독립 Manifest. 운영 default disabled, 30분/120분/UI 미실행.
+
+직접 최종 묶음은 V2 file/capture V1/Writer prefix, Runner·Phase negative, WebRTC 정상·오류·반복·Start실패·Stop경쟁, Analysis 선택 손실, Recording 복구, 두 Source Envelope, 변경 SourceFailed 관측 callback과 Admission 대표 범위를 실행한다. 독립 직접 검사는 각 격리 경로·프로세스 종료가 확인되는 범위에서 결과를 수집한다. 필수 실패 이후 통합 Runtime은 NOT_RUN이며 남은 직접 한도를 추가하지 않는다.
+
+VP01-BC-E01 fixture 설정: RTSP IDR14frame(15fps에서 nominal14/15초), File IDR15frame. 실제 관측의 최대15frame/1초 Gate는 불변이며 14frame 설정만으로 PASS하지 않는다. VP01-BC-FV2-03은 buffering-period SEI의 실제 SPS ID/initial delay 검증과 다음 AU cpb restart도 결속한다.
+
+VP01-BC-FV2-04: Ready의 V2 실제 파일 검사와 version별 envelope 크기, Catalog source-binding exact 비교/retained byte 계상에 V2를 포함. 정상 Ready 재처리와 재계산 hash를 갖는 STTS 변조의 publish 이전 거부를 같은 최종 직접 묶음에서 검증한다. V1-only seek/visual/derived native 소비자는 V2를 unsupported로 유지한다.
+
+VP01-BC-R03: 통합 Runtime의 SDK causal gate가 요구하는 MediaOwner 적격성을 새 archive에서 `gstreamer_media_owner_probe` two-cycles/concurrent 두 대표 경계로 확인한다. 정상 실제 SDK prepare→unprepare→weak release 및 callback/close 경계를 재사용하며 75프레임 네트워크 결과로 승격하지 않는다.
+
+VP01-R02 사전 정의: 동일 30AU 입력의 V1/V2 Writer StopObserved 반환(완료/outcome/accepted Packet/finalized Segment/cancelled/durable/catalog/reservation 및 호출·반환 monotonic 시각)을 기록하고, 실제 Catalog 두 Segment의 중복 없는 ordinal1..30 및 파일 Sample 합30을 교차 검증한다. V2 Generation/Prefix 불일치·음수/Overflow·불완전 MP4·실제 publish 충돌의 확정 Prefix 보존을 직접 검사한다. 기존 V1 결과·계약은 변경하지 않는다. WebRTC 정상/실패/복구/반복/경쟁·SDK weak owner, Analysis 실제 선택 손실, 두 Source 30AU/2IDR, 80초/1200frame 입력을 첫 통합 묶음에 포함한다. Runtime 정상30초는 별도로 각 Source의 해당 구간450AU 이상·PTS기간과 결속한다. 정상·오류·경계는 focused 안정화 범위이며 30분/120분/UI는 승인 밖 NOT_RUN이다. Runtime Gate에는 필수 직접 case 누락/중복·Source/Binary/Archive 불일치 반례와 별도 프로세스 Manifest Readback을 포함한다.
+
+VP01-R02 Batch2 원인 기반 영향 정의: 실제 MP4 SPS에서 nal_hrd_present=0이 관측되어 x264enc의 전용 nal-hrd=vbr 속성으로 Fixture 설정을 바로잡는다. 동일 GStreamer1.28.1 Source에서 nicesrc는 PLAYING locked 상태이며 TransportReceiveBin READY→NULL에서만 해제됨을 확인했으므로 제품/Peer의 전체 NULL 완료 뒤 Close를 검증한다. SDK 내부 Mutex를 취득하거나 직접 FD를 닫지 않는다. 첫 묶음 Binary의 기존 경고를 읽기 전용 interpose 관측기로 재현해 Agent/Socket/FD를 결속하는 진단은 Batch2 안에서 별도 OBSERVED이며 수정 제품 PASS에 합산하지 않는다.
+
+R02 최종 직접 묶음 정의: READY 뒤 nicesrc NULL 완료 → Close → 전체 NULL 경계를 제품·Peer에서 함께 확인한다. SDK weak notification은 실패 때도 출력한다. 기존 실패 원문을 보존하며 V2 Mux 캡처의 고정 단계/코드를 그대로 보고한다. baseline FD 진단은 설치 GLib의 select EBADF와 NiceAgent socket FD를 결속해야 적격이며 제품 PASS 수와 분리한다. 모든 필수 직접 결과와 진단 적격 전 Runtime 금지.
+
+R03 `VP01-R03-DTS-01` (내부 Writer, UI 해당 없음): V2 Original DTS가 없는 H.264 AU에서만 h264parse → h264timestamper 1.28.1 → identity(single-segment) → mp4mux를 사용한다. 원본 DTS null, HRD/SEI·SPS/PPS·AU order·Source/Generation·실측 Mux DTS·실제 MP4의 결속을 요구한다. SDK weak owner/buffer notification과 입출력 수를 EOS/Stop 후 대조한다. 충분한 근거 없는 입력·reordering·순서/PTS·SPS/PPS·timebase·overflow·Mux/Evidence mismatch·Generation 혼입은 부적격이다. V1과 DTS-present File V2, Finalization 실패 prefix, WebRTC/Analysis/Admission, 두 Source Envelope, Controller gate를 같은 직접 묶음에서 검증한다. 직접 Gate 전부 PASS 후에만 기존 단회600초 Runtime으로 진행한다. State45/Recovery/GENERAL_MEDIA120/전체UI는 이번 범위에서 미실행이다.
+R03 Runner 정리 경계: 소유 프로세스 종료 뒤 GStreamer 캐시의 확인된 Homebrew Plugin 링크만 unlink하고 대상 바이트 불변을 대조한다. Manifest는 링크 없는 실제 보존 파일을 검증한다. 외부 링크 대상·소유 불명 링크는 삭제하지 않고 FAIL한다.
+R03 `VP01-R03-SOURCE-02`: 실제 AVC NAL 길이389의 prefix `00000185`를 Annex-B IDR로 오판한 실패를 보존한다. Source는 실제 Sample Caps의 stream-format/codec_data NAL 폭으로 구문을 선택하며 known AVC를 Annex-B로 재해석하지 않는다. 길이1/2/3/4, H264 IDR/non-IDR, H265 IRAP/non-IRAP, Annex-B, 잘린 payload의 직접 반례와 실제 두 Source Envelope/Recording/각 소비자를 함께 검증한다.
+
+### VP01 R04 Application RTSP Startup 통합 경계
+
+- `VP01-R04-START-01`: `vp01_application_startup.test.cpp`의 실제 custom-context 제품 RTSP server와 SourceWorker. 기본 Context 미구동 반례는 기존 3000ms 샘플 timeout·Packet0·Admission 거절0으로 실패해야 한다. Fixture 전용 Context Dispatch 뒤 DESCRIBE/SDP/SETUP/PLAY·RTP·Parsed AU·실제 Source/SharedStream 전달은 성공해야 한다. Port Listen은 Sample Ready를 대신하지 않는다.
+- `VP01-R04-START-02`: 실제 RTSP/File 두 Source와 서로 다른 Generation, Global32MiB, 첫 Packet CapExceeded의 SourceInput 귀속, Startup/Stop 경합·Stop 이후 Callback 없음·등록/Charge 반환을 검사한다.
+- `VP01-R04-INTEGRATED-01`: 기존 topology를 기본 MainLoop 없이 실행하고 Recording V2, WebRTC, Analysis/Admission 영향을 함께 검사한다. 제품412파일/Binary/Archive가 동일한 이전 직접 결과는 실행 Binary와 의존성 SHA가 같은 항목만 재사용한다.
+- `VP01-R04-RUNNER-01`: 3개 직접 묶음, 진단1회/최종1회, 합산1200초 한도를 검사한다. 최종 실행은 원인 반례·영향 회귀 PASS 후에만 허용하며 기존 600초 단회 상한도 유지한다. 실패 전파·NOT_RUN·Manifest·Cleanup Gate는 유지한다.
+- 네 영역 매핑: 위 직접 검사는 안정화에 해당한다. 최종 VP01 Runtime은 승인된 단기 통합 검사이며, 30분/120분/UI 전체 검증으로 승격하지 않는다. UI 없는 내부 Fixture 변경이므로 UI 신규 Case는 없다.
+
+### VP01 R05 요청 결속·Application Recording 직접 정의
+
+- `VP01-R05-CONSUMER`: 실제 RTSP/WebRTC 소비자 rtsp0→rtc0 순서. 정상 decoded frame, 정확한 Source/Generation/Allocation request, 실제 CapExceeded, failure publication, service 제거, pressure 반환, producer 지속, 다른 Source 정상. 별도 동시 Global 고갈의 두 Owner 실패를 구별한다. UI/장시간 미대상.
+- `VP01-R05-RECORDING`: 실제 RTSP/File 두 Source, Application과 동일 RuntimeStorage/Retention/Writer factory. 미등록 정책 반례의 Writer 거절과 Source별 집계/accepted0, Supervisor 등록 후 accepted>0·segment·native V2 readback·원본/파생 DTS, 최종 owner0. 기존 recorder-live의 실패 prefix/manual recovery 직접 증거를 함께 사용한다.
+- R05 Controller: 위 두 직접 검사와 기존 phase-order/runner-gates, startup/roles 영향 회귀가 적격이어야 단회 최종 Runtime 진입. 정상 30초에 실제 Catalog V2 파일 readback과 양쪽 accepted>0를 요구한다. Source/Queue만으로 Recording PASS 금지. Phase6→7 pressure0 및 실제 target service 제거, 요청별 개별 조건 기록. Phase8–14 미실행은 NOT_RUN.
+- 관측 TU는 원본 Budget/Writer/Session 소스에서 observation만 추가해 별도 링크한다. 원본 정상 Binary/Archive 유지, 생성기·원본·생성 TU·object·Controller hash를 결속한다. 판정값/반환값/Cap/Lock Order를 변경하지 않는다.
+
+R05 표적 검사는 모든 live callback이 제품/SDK lock 밖에서 다음 실제 Packet을 보유한 채 event barrier에 도착하고, 비표적 Source가 appsink pull 반환 뒤 Input checkpoint에 도착한 것을 확인한다. 준비 500ms/대기 1초 한도, Timeout UNKNOWN/FAIL, 실제 Reserve 뒤 pressure storage 반환 후 즉시 해제. 이 명시적 시험 순서 제어는 운영 Producer blocking 정책 변경이 아니다. 별도 무제어 Global 고갈 검사에서는 두 독립 Owner의 실제 거절을 보존한다.
+
+### VP01 R06 비동기 준비와 통합 진입 경계
+
+- `VP01-R06-READINESS`: 실제 SourceView 등록·Retention 정책·RecordingSession/Writer를 사용한다. 정상 등록/Keyframe 전 NOT_READY/실제 Keyframe Writer 시작/첫 Accepted/준비 PASS/정책 미등록/등록 오류/Keyframe Deadline 분류/Writer 실제 Start 실패/Stop 선행/이전 Generation/Callback 선행 후 관측/Callback 중 Stop/새 Owner Accepted0을 각각 검사한다. Writer Ready 직후 accepted0도 별도 관측하며 첫 Accept와 혼합하지 않는다. Deadline 반례는 기존 90초 기한의 만료 입력을 평가하고 장시간 sleep으로 재현하지 않는다. 실제 Callback을 제품 lock 밖 조건변수로 보류하는 종료 경쟁은 SDK Mutex를 잡지 않는다.
+- `VP01-R06-SOURCE-RECOVERY`: 실제 File Source Cache allocation의 CapExceeded, pressure 반환·SourceFailure 제거, 같은 Budget State와 새 Source Generation으로 수동 재생성 1회, 최종 Owner/Budget0. 기존 두 Source/독립 소비자 실패 증거와 함께 해석한다.
+- `VP01-R06-EXTERNAL`: 실제 SigLIP2 tokenizer/텍스트 추론/lower/digest 경로. 전체 SDK Lifetime 적격성은 단회 Application 종료 뒤의 독립 External Gate에서 별도로 확인한다.
+- Phase4는 준비 snapshot 이후 accepted 증가, reject 증가0, Source별 신규 finalized segment와 실제 V2 file/catalog를 요구한다. Phase10도 새 Owner/Generation 준비를 다시 확인한다. Phase6–8 pressure는 요청별 객체 게시로 이전 요청의 완료가 새 요청을 충족시키지 못한다.
+- Runner 한도는 R06에 한해 직접3묶음, 진단0, 최종1/600초(cleanup 포함)이며 진단 실행·한도 증가·재실행을 거부한다. 수정 Binary 의존 직접 검사는 다시 실행하고 동일 의존성의 과거 증거는 provenance를 유지해 재사용한다.
+- 네 영역 매핑: 위는 focused 안정화 및 승인된 단기 통합. State45/Recovery/GENERAL_MEDIA120/30분/120분/실제 UI/Release는 미승인 NOT_RUN/HOLD. 내부 Observer에는 제품 UI Case를 추가하지 않는다.
+
+R06 직접1 실패 후 영향 정의: 설치 libc++ vector allocator 교체가 빈 pointer/0을 반환하는 실제 경로에서 PacketBudgetAllocator가 Header를 역참조해 SIGSEGV. 제품 deallocate의 null 반환을 안전한 no-op으로 제한하고, 할당된 non-null zero-size Header는 원래 Release를 수행한다. 서로 다른 enabled Budget 간 빈/비어있지 않은 Packet 대입·enabled→disabled 대입·zero-size 실제 할당 반환을 검증한다. 제품 header 변경으로 fresh 전체 Archive/Binary와 28 직접 필수 Case를 새 Source에 다시 결속하며 과거 제품 성공은 역사 증거로만 유지한다.
+
+R06 직접3 영향 정의: Readiness fixture도 실제 RecordingRuntimeStorage Open/WriterOptions/Finish와 수명이 유지되는 root를 사용한다. 실제 StopSource가 이전 Priming payload를 회수한 뒤 새 Recorder의 accepted0을 확인하고, 실제 새 Callback으로 Ready를 검증한다. 이는 이전 캐시 재생을 금지하는 제품 변경이 아니다. 앞 묶음 Retention 거절/accepted0은 실패 원문으로 유지한다.
+
+### VP01 R07 Writer progression / reservation 경계
+
+- `VP01-R07-PROGRESSION`: 실제 Recorder/Retention/RuntimeStorage/V2 Writer. 종전 expected_segment_bytes=1에서 첫Keyframe 수락→후속Delta 실제 예약소진→정상Prefix Finalize→다음실제IDR 재개. 실제 RESERVED/overhead/payload/Owner/Generation/Segment 및 동일callback 순서를 확인한다. 정상구성은 제품동일64MiB Storage 예상예약, 20실제AU 연속수락·1초Keyframe rotation·2확정Segment·exact ordinal2..21·nativeMP4/catalog/metadata/size/SHA. Packet Global32MiB와 Storage 예약은 별개다.
+- `VP01-R06-READINESS` R07 영향: 정상 진행 검사를 유지하고 독립 그룹별 실패를 수집한다. 미등록policy/등록오류/실제WriterStart실패/Stop선행/oldGeneration/stop경쟁/lateObserver/중복Ready, actual Writer 실패의 readiness 전파를 확인한다. API반환/Accepted/Finalized 단위는 그대로다.
+- `VP01-R07-ALLOCATOR`: nullptr0 no-op와 실제 allocate0(non-null) Header/Reservation 반환을 구분. 정상할당/이동/복사/실제OOM rollback/commit직전Close/duplicate ticket/State owner수명·최종drain. raw pointer 이중해제는 유효계약이 아니므로 실행하지 않는다.
+- V1/V2 timestamp·duration·generation·actual MP4 변조/Finalization충돌과 acceptedprefix는 같은제품/의존Binary의 R06 직접증거를 재사용한다. Source/Binary가 달라지면 재사용하지 않는다.
+- 네영역: focused와 조건부단회600초통합만 승인. 장시간/UI/Release 미승인; 내부검증으로UI대체안함. Runtime preflight는 새 progression/allocator/readiness/기존필수case 모두PASS일때만 허용, 실패후NOT_RUN/cleanup/독립manifest 유지.
+
+
+### 일반 녹화의 15fps 원본 DTS File Evidence V2
+
+- FE15-WRITER. 기존 GStreamer 1.28.1 기본 MP4 구성에서 비실시간 H.264 AVC/AU 1280×720, 15/1 입력을 대상으로 한다. 입력과 파일 SPS, 연속 수락 Ordinal, Generation, 모든 원본 DTS·PTS, VCL, mux 표본 및 파일 해시를 확인한다. Movie 3000과 Track 1500에서 표본당 100 Track tick, 단일 정상 edit와 무재정렬 조건에만 일반 V2를 발급한다. 증명 부재 입력도 기존 녹화 종료 규칙을 따른다.
+- FE15-VISUAL. 주기 색인의 원본 프레임을 선택할 때 채널·원본·세대·Ordinal·PTS와 파일 표본을 연결하고 현재 원본 FD에서 재검증·디코딩한다. VP01의 DTS 재구성 경로와 Event Snapshot은 기존 범위다.
+- FE15-FRAME. 실제 검색 범위와 현재 원본에서만 PNG를 생성한다. 원본 증명이 없으면 Partial 규칙을 적용한다. V1 동일 시간척도·손상 반례, V2의 범위·해시·원본 시각·세대·편집 및 MP4 표 변조 거부는 기존 기준을 따른다. 직접 검증은 내부 Writer·Visual Source·Evidence Package 진입점을 사용한다. 전체 제품 관측은 최종 통합 후보에서 별도 판정한다.
+
+- FE15-OPTION / VP01-BC-FV2-01. validation_file_evidence_v2의 기본값 false는 일반 Writer, true는 VP01 증명 수집기를 선택한다. 동일한 비실시간 적격 15fps 입력은 양쪽에서 V2를 발급한다. 원본 DTS가 있는 같은 15개 AU에 live descriptor를 적용하면 일반 경로는 미발급, VP01 경로는 실파일 V2가 기대값이다. 원본 DTS 한 개가 빠지고 HRD 근거도 없는 VP01 입력은 녹화만 확정한다. 일반 30fps 3000/3000 입력은 V1 발급과 위조 sample hash 거부를 확인한다.
+- VP01-BC-FV2-04. V2 Ready의 Catalog 없는 게시 거부와 재시작 시 실제 MP4 검증을 각각 확인한다. 후자는 정확한 order 예약과 Segment 경로로 Ready를 영속화하고 SHA를 다시 계산한 STTS 변조본을 전달한다. 실파일 불일치 오류, 새 Finalize mutation 0건, final 부재, partial 및 Ready 보존이 합격 기준이다. 두 항목은 내부 단기 직접 검사에 해당한다.
+
+SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 직후 거절한다. 지속 할당 거절 중 구독·세션·소스 수를 복원하고 다른 lease와 같은 ID의 후속 등록을 보호해야 한다. 일반 HTTP와 WHEP는 실제 생성·삭제 및 오류 응답을 확인한다. 이전 PLAYING 전이가 실패해도 새 READY 요청을 시도한다. 확인된 READY 이후 ICE 종료 및 최종 NULL 확인이 필요하며, 미확정 시 격리를 유지한다. CLIENT-002 정상 종료에 이어 CLIENT-005·019·020·021 및 MEDIA-016·017을 동일 서버에서 확인한다. SDK 종료 미확정 시에는 위 6046행의 부분 시작·격리 계약과 `quarantine-oom` 사례에 따라 재시작을 요구한다. `final-null`은 최종 상태 요청 실패, 제한 시간 안의 비동기 완료·미완료, 현재 및 대기 상태 불일치에서 참조 반환 또는 격리를 판독한다.

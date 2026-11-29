@@ -15,8 +15,9 @@ cd "$task_repo"
 date -u '+[start] %Y-%m-%dT%H:%M:%SZ'
 uname -sm
 "${CXX:-c++}" --version | head -1
-task_sources=(src/recording/recording_search_model.cpp src/recording/recording_search_snapshots.cpp scripts/internal/recording_search_cursor_smoke.cpp)
-shasum -a 256 "${task_sources[@]}" include/recording/recording_search_model.h include/recording/recording_search_snapshots.h scripts/internal/verify_recording_search_lifetime.sh
+task_sources=(src/recording/recording_search_model.cpp scripts/internal/recording_search_cursor_smoke.cpp)
+# cursor fixture가 비공개 QueryHash를 확인하기 위해 snapshots 구현을 직접 포함한다.
+shasum -a 256 "${task_sources[@]}" src/recording/recording_search_snapshots.cpp include/recording/recording_search_model.h include/recording/recording_search_snapshots.h scripts/internal/verify_recording_search_lifetime.sh
 read -r -a task_flags <<<"$(pkg-config --cflags openssl)"
 read -r -a task_libs <<<"$(pkg-config --libs openssl)"
 for task_crypto in 1 0; do

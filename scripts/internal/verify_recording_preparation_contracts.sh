@@ -38,17 +38,9 @@ for(const name of files){const p=path.join(repo,name);if(!name.startsWith('scrip
 console.log('[archive] sha256='+crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex'));
 console.log('[environment] '+JSON.stringify({utc:new Date().toISOString(),platform:process.platform,arch:process.arch,uid:process.getuid(),network:false}));
 NODE
-read -r -a prep_link < "$prep_build/CMakeFiles/media_server.dir/link.txt"
-prep_libs=();prep_found=0
-for token in "${prep_link[@]}";do
-  if [[ "$token" == libmedia_server_runtime.a ]];then prep_found=1;prep_libs+=("$prep_build/$token");continue;fi
-  if ((prep_found));then prep_libs+=("$token");fi
-done
-test "$prep_found" = 1
-read -r -a prep_flags <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$prep_repo/include" "${prep_flags[@]}" \
+python3 -B "$prep_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$prep_repo/include"  \
   -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
-  "$prep_script/recording_preparation_contracts.cpp" "${prep_libs[@]}" -lz -o "$prep_root/probe"
+  "$prep_script/recording_preparation_contracts.cpp" "$prep_build/libmedia_server_runtime.a" -lz -o "$prep_root/probe"
 node - "$prep_root" <<'NODE'
 const {spawnSync}=require('child_process'),path=require('path'),crypto=require('crypto');
 const root=process.argv[2],start=performance.now();

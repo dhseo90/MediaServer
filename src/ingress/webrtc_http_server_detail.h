@@ -1631,6 +1631,7 @@ struct HttpRequest {
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 2721 type
 struct HttpResponse {
+    bool admit_visual_wire{false};
     recording::SearchModelResidency::Reservation memory;
     int status{200};
     std::string status_text{"OK"};
@@ -1643,7 +1644,7 @@ struct HttpResponse {
     HttpResponse(const HttpResponse&)=default;
     HttpResponse(HttpResponse&&) noexcept=default;
     HttpResponse& operator=(HttpResponse other) noexcept {
-        memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);
+        std::swap(admit_visual_wire,other.admit_visual_wire);memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);
         content_type.swap(other.content_type);headers.swap(other.headers);body.swap(other.body);return *this;
     }
 };
@@ -1686,6 +1687,8 @@ HttpResponse CorsForbiddenResponse();
 HttpResponse CorsPreflightResponse(const HttpRequest& request);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 2847 prototype
+HttpResponse ApplicationHttpResponse(ApplicationServiceResult result);
+bool AdmitVisualWire(HttpResponse& response,const HttpRequest* request,recording::SearchModelResidency::Reservation& wire);
 std::string BuildHttpResponse(const HttpResponse& response, const HttpRequest* request = nullptr);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 2863 prototype
@@ -1808,6 +1811,11 @@ struct WebRtcHttpServer::Impl {
     std::mutex public_access_request_rate_mu;
     std::unordered_map<std::string, PublicAccessRequestRateEntry> public_access_request_rate;
     std::atomic<std::uint64_t> next_session_id{1};
+    struct PendingEgress;
+    bool CloseEgress(const std::string& id, const WebRtcMediaApplicationEgressSession* expected, bool abort);
+    std::array<int, webrtc_http_server_detail::kMaxActiveHttpConnections> active_fds{};
+    std::mutex http_drain_mu;
+    std::condition_variable http_drain_cv;
     std::atomic<int> active_http_connections{0};
     std::atomic<int> active_sse_metadata_clients{0};
     std::atomic<int> active_ws_metadata_clients{0};
@@ -2405,6 +2413,7 @@ std::string WebRtcMetadataChannelsJson(const std::vector<WebRtcMediaApplicationM
 // 다채널 검증과 수동 진단에서 WebRTC session 수와 dedup stream 수를 비교할 수 있게 JSON으로 직렬화한다.
 std::string RuntimeStatusJson(const WebRtcMediaApplicationRuntimeStateSnapshot& snapshot,
                               std::size_t http_egress_sessions,
+                              std::size_t client_session_aliases,
                               std::size_t whip_publish_sessions,
                               const std::vector<WebRtcMediaApplicationMetadataChannelStats>& metadata_channel_stats,
                               int active_sse_metadata_clients,
@@ -2785,7 +2794,7 @@ std::string StaticImageAnalysisJson(const StaticImageAnalysis& analysis);
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 8795 prototype
 bool DetachAnalysisTapAndReleaseRuntimes(
                                          AnalysisSessionLifecycleApplicationService& analysis_session_lifecycle,
-                                         const std::string& tap_id);
+                                         const std::string& tap_id, bool discard_idle = false);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 8818 prototype
 std::string AnalysisEventJson(const analysis::AnalysisEvent& event);

@@ -42,8 +42,8 @@
         "candidatePresent": true,
         "necessity": "실제 현행 주석 정책 위반이나 원본 byte/hash 출처를 보존해야 하므로 정확한 역사 finding에 한정한 명시 예외를 제안한다. false positive로 재분류하지 않는다.",
         "preservationReference": [
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
         ]
       },
       {
@@ -77,8 +77,8 @@
         "candidatePresent": true,
         "necessity": "실제 현행 주석 정책 위반이나 원본 byte/hash 출처를 보존해야 하므로 정확한 역사 finding에 한정한 명시 예외를 제안한다. false positive로 재분류하지 않는다.",
         "preservationReference": [
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
         ]
       },
       {
@@ -112,8 +112,8 @@
         "candidatePresent": true,
         "necessity": "실제 현행 주석 정책 위반이나 원본 byte/hash 출처를 보존해야 하므로 정확한 역사 finding에 한정한 명시 예외를 제안한다. false positive로 재분류하지 않는다.",
         "preservationReference": [
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/159-evidence-manifest.json",
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/159-closure.json"
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/159-evidence-manifest.json",
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/159-closure.json"
         ]
       },
       {
@@ -135,8 +135,8 @@
         "candidatePresent": true,
         "necessity": "실제 현행 주석 정책 위반이나 원본 byte/hash 출처를 보존해야 하므로 정확한 역사 finding에 한정한 명시 예외를 제안한다. false positive로 재분류하지 않는다.",
         "preservationReference": [
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
         ]
       },
       {
@@ -158,8 +158,8 @@
         "candidatePresent": true,
         "necessity": "실제 현행 주석 정책 위반이나 원본 byte/hash 출처를 보존해야 하므로 정확한 역사 finding에 한정한 명시 예외를 제안한다. false positive로 재분류하지 않는다.",
         "preservationReference": [
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
-          "${HOME}/Workspace/mediaServer-candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-preservation.json",
+          "candidates/g07-inv04-p01-s01-b2714078e0bf/docs/release-artifacts/v4.5.0/158-closure.json"
         ]
       }
     ]

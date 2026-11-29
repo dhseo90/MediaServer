@@ -25,7 +25,11 @@ const objects=[];
 for(const file of ['recording_catalog.cpp','recording_journal.cpp','recording_contracts.cpp']){const obj=path.join(out,file+'.o');run([...args,'-c',path.join(out,file),'-o',obj]);objects.push(obj);}
 const targets=mode==='query'?[['recording_catalog_comparison_probe.cpp','comparison'],['recording_catalog_query_probe.cpp','comparison-query']]:[['recording_catalog_comparison_probe.cpp','comparison'],['recording_catalog_comparison_job_probe.cpp','comparison-job']];
 for(const [file,target] of targets){
- const main=path.join(repo,'scripts/internal',file);run([...args,main,...objects,archive,...tokens.slice(at+1),'-lz','-o',path.join(out,target)]);
+ const main=path.join(repo,'scripts/internal',file);
+ const result=cp.spawnSync('python3',['-B',path.join(repo,'scripts/internal/recording_archive_fixture.py'),
+   '-I'+path.join(out,'include'),'-I'+out,'-I'+path.join(repo,'scripts/internal'),'-I'+path.join(repo,'src/recording'),
+   '-Wall','-Wextra','-pthread',main,...objects,archive,'-lz','-o',path.join(out,target)],{stdio:'inherit'});
+ if(result.status!==0)process.exit(result.status||1);
  console.log('[lp17] '+JSON.stringify({kind:'binary',name:target,sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(out,target))).digest('hex')}));
 }
 NODE

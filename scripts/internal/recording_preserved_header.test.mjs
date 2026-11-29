@@ -12,11 +12,11 @@ const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 if(process.argv.slice(2).some(x=>!['--red','--exact-findings','--python-comments','--selected-files'].includes(x))||process.argv.length>3)process.exit(2);
 const EXACT_ORACLE = Object.freeze({
   "contractPath": path.join(repo, "test/fixtures/code-comment-policy/contract.json"),
-  "contractSha256": "4a771a8e66c2a8234985c44dcdd5448173b3be82034b7237009fc948d5b7e3ea",
+  "contractSha256": "8f0c538c2023800e56e096c5f91bad85b6cb37d145095c58a83be3fb7142581d",
   "ledgerPath": path.join(repo, "test/fixtures/code-comment-policy/findings.json.gz"),
   "ledgerSha256": "87d84e48fe0214c00555a0d58b9499fabae408aedcf756a5ada4cf51b6ffc15d",
   "approvalPath": path.join(repo, "config/code-comment-approval/approval-record.json"),
-  "approvalSha256": "84eb37232adfcd967dcacfc48ad2c83eac6aa141a1816add6345e8fb07e41b52",
+  "approvalSha256": "285ad92f3b8cddadcbb28654b2e80c87b408b2e0fc4c5c414610c4574b3218b5",
   "priorCheckerPath": path.join(repo, "test/fixtures/code-comment-policy/prior-checker.mjs.txt"),
   "priorCheckerSha256": "7f00a6deb738c5d8fdc77095ceacca1d192c9c6427bdf3682b9d005230c0ac2b",
   "priorPolicyPath": path.join(repo, "test/fixtures/code-comment-policy/prior-policy.json")

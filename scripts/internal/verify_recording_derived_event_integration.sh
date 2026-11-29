@@ -20,24 +20,16 @@ trap cleanup EXIT
 export MEDIA_SERVER_GST_CACHE_DIR="$RUN_DIR/gst-cache" MEDIA_SERVER_GST_PLUGIN_PROFILE=headless
 unset GST_REGISTRY GST_REGISTRY_1_0 MEDIA_SERVER_GST_MANAGED_REGISTRY
 media_server_apply_homebrew_gst_env
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
- if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a FLAGS <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
 CRYPTO=1;EXTRA_SOURCES=()
 if [[ "$MODE" == --diagnostics-no-crypto ]];then
  CRYPTO=0
  EXTRA_SOURCES+=("$ROOT_DIR/src/recording/recording_derived_event_worker.cpp")
 fi
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL="$CRYPTO" -DMEDIA_SERVER_USE_SQLITE3=1 \
  "$SCRIPT_DIR/recording_derived_event_integration_smoke.cpp" \
  ${EXTRA_SOURCES[@]+"${EXTRA_SOURCES[@]}"} \
- "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+ "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 "$RUN_DIR/check" "$RUN_DIR" ready-order
 if [[ "$MODE" == --diagnostics-only ]];then "$RUN_DIR/check" "$RUN_DIR" diagnostics;exit $?;fi
 if [[ "$MODE" == --diagnostics-no-crypto ]];then "$RUN_DIR/check" "$RUN_DIR" diagnostics-no-crypto;exit $?;fi

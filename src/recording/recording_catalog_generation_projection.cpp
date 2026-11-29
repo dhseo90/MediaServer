@@ -99,7 +99,7 @@ RecordingLifecycle Lifecycle(const RecordingCatalogGenerationProjection& p,const
     return state==p.states_v2.end()?RecordingLifecycle::Finalized:state->second.lifecycle;
 }
 bool BindingMatches(const RecordingSourceBindingV1& live,const RecordingSourceBindingV1& saved) {
-    if(saved.file_evidence)return SerializeRecordingSourceBindingV1(live)==SerializeRecordingSourceBindingV1(saved);
+    if(saved.file_evidence||saved.file_evidence_v2)return SerializeRecordingSourceBindingV1(live)==SerializeRecordingSourceBindingV1(saved);
     return live.schema==saved.schema&&live.segment_id==saved.segment_id&&live.source_id==saved.source_id&&
         live.channel_id==saved.channel_id&&live.store_id==saved.store_id&&live.media_epoch_id==saved.media_epoch_id&&
         live.source_generation==saved.source_generation&&live.generation_order==saved.generation_order&&live.track_id==saved.track_id&&

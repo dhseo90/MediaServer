@@ -75,10 +75,10 @@
 파일 증거 profile/bound 오류 문구 5건은 실제 managed seed의 이후 oracle 7건 PASS와 정리 PASS를
 막지 않은 기존 관측 메시지이며 이번 UI action 실패가 아니다.
 
-[전체 증거 압축본](b11-final-ui-evidence.tar.xz)은 6,894,344바이트, SHA-256
+[전체 증거 압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-final-ui-evidence.tar.xz`)은 6,894,344바이트, SHA-256
 `05c0693e514fc59b25c189fc53b4fe4676a767131910231a0908927f5b877e8d`다.
 95개 선언 artifact를 archive stream에서 다시 꺼내 원본 SHA와 전수 대조했고 불일치 0,
-XZ integrity PASS다. 실행 원출력 (비공개 보존 원본 `b11-final-ui.log.gz`)은 1,450바이트, SHA-256
+XZ integrity PASS다. [실행 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-final-ui.log.gz`)은 1,450바이트, SHA-256
 `690abbe00ff1af3c8369074c24d74a7cf2aeb7fd8fe00973ccce9356a20d16ad`다.
 token start/end/consumed는 전용 집계가 없어 미집계다.
 

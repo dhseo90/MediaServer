@@ -17,10 +17,13 @@
 #endif
 #ifdef RECORDING_SEARCH_TESTING
 namespace {
+std::FILE* attribution_wire=nullptr;
+std::array<char,2048> failure_line{};std::size_t failure_size=0;
 std::array<char,512> http_line{};std::size_t http_size=0;
 std::array<char,6144> diagnostic_line{};std::size_t diagnostic_size=0,diagnostic_writes=0;
 void DiagnosticSink(const char* data,std::size_t size) noexcept {
  ++diagnostic_writes;
+ if(std::string_view(data,size).find("[search-failure] ")==0){if(attribution_wire)std::fwrite(data,1,size,attribution_wire);failure_size=std::min(size,failure_line.size());std::memcpy(failure_line.data(),data,failure_size);}
  if(std::string_view(data,size).find("[search-http-cost] ")==0){http_size=std::min(size,http_line.size());std::memcpy(http_line.data(),data,http_size);}
  if(std::string_view(data,size).find("[search-request-cost] ")==0){
   diagnostic_size=std::min(size,diagnostic_line.size());std::memcpy(diagnostic_line.data(),data,diagnostic_size);
@@ -35,6 +38,9 @@ void ResetDetailBudget() {
 namespace recording {
 struct RecordingSearchRetryTestProbe {
  static bool Rebase(RecordingCatalog& c,SearchSourceBatch* b,SearchModelLimits limits,std::string* error){return c.RebaseRetentionSearchSource(b,limits,error);}
+ static bool Validate(RecordingCatalog& c,const SearchSourceBatch& b,std::string* e){return c.ValidateSearchSource(b,e);}
+ static bool Publish(RecordingCatalog& c,const SearchSourceBatch& b,std::shared_ptr<const RecordingSearchModel> m,std::shared_ptr<const RecordingSearchModel>* out,std::string* e){return c.PublishSearchMembership(b,std::move(m),out,e);}
+ static std::uint64_t Floor(RecordingCatalog& c,std::uint64_t v){std::lock_guard lock(c.mu_);auto old=c.search_invalidations_->floor;c.search_invalidations_->floor=v;return old;}
  static std::size_t Spans(const SearchSourceBatch& b){return b.segment_spans_.size();}
  static std::size_t Reused(const SearchSourceBatch& b){return b.reused_segments_;}
 #ifdef RECORDING_SEARCH_TESTING
@@ -178,6 +184,54 @@ int main(int argc,char** argv){
   };
 
 #ifdef RECORDING_SEARCH_TESTING
+  if(std::getenv("MEDIA_SERVER_STATE45_ATTRIBUTION_ONLY")) {
+    setenv("MEDIA_SERVER_VERIFY_RECORDING_SEARCH_TRACE","1",1);search_diagnostic_sink_test=DiagnosticSink;
+    attribution_wire=std::fopen((std::filesystem::path(argv[1])/"attribution-wire.log").c_str(),"wb");need(attribution_wire,"DIAG wire capture opened");
+    write("diag-base","9101");write("diag-other","9201");
+    RecordingReadService reads(catalog);RecordingSearchReader reader(catalog,reads);
+    auto owner=std::make_shared<SearchModelResidency>();SearchModelLimits limits{100000,64*1024*1024,owner};
+    const auto capture=[&]{SearchSourceBatch b;need(catalog.CaptureSearchSource({"9101"},nullptr,&b,&error,limits,false),"DIAG capture actual source");return b;};
+    {auto b=capture();write("diag-same","9101");SearchDiagnostic d;d.status=503;
+     need(!RecordingSearchRetryTestProbe::Validate(catalog,b,&error),"DIAG same-channel functional rejection");
+     auto a=d.attribution.attempts[0];need(a.first.site==1&&a.final.reason==4&&a.first.match==1&&a.first.kind==19&&(a.first.valid&64)&&a.first.value[6]>b.resolution_revision,"DIAG exact finalization entry and first/final site");}
+    {auto b=capture();write("diag-unrelated","9201");SearchDiagnostic d;d.status=200;
+     need(RecordingSearchRetryTestProbe::Validate(catalog,b,&error)&&!d.attribution.attempts[0].final.site,"DIAG unrelated channel succeeds without rejection");}
+    {auto b=capture();RecordingOrderReservationV1 order;
+     need(catalog.ReserveRecordingOrder(b.delta.upserts.front().store_id,"diag-order","diag-segment","9101",&order,&error),"DIAG actual order reservation");
+     SearchDiagnostic d;d.status=200;auto state=RecordingSearchRetryTestProbe::RingState(catalog);
+     need(state[1]>b.resolution_revision&&RecordingSearchRetryTestProbe::Validate(catalog,b,&error)&&!d.attribution.attempts[0].final.site,"DIAG order revision grows without invalidation");}
+    {auto b=capture();auto floor=RecordingSearchRetryTestProbe::Floor(catalog,b.resolution_revision+1);SearchDiagnostic d;d.status=503;
+     need(!RecordingSearchRetryTestProbe::Validate(catalog,b,&error)&&d.attribution.attempts[0].final.reason==2&&!(d.attribution.attempts[0].final.valid&64),"DIAG floor loss explicit unknown entry");RecordingSearchRetryTestProbe::Floor(catalog,floor);}
+    {auto b=capture();write("diag-rebase-refuse","9101");SearchDiagnostic d;d.status=503;
+     need(!RecordingSearchRetryTestProbe::Validate(catalog,b,&error),"DIAG rebase initial currentness rejection");
+     need(!RecordingSearchRetryTestProbe::Rebase(catalog,&b,limits,&error)&&d.attribution.attempts[0].rebase[0]==2&&d.attribution.attempts[0].first.site==1&&d.attribution.attempts[0].final.site==3,"DIAG rebase refusal has actual site and preserved first");}
+    {SearchDiagnostic d;d.status=200;std::shared_ptr<const RecordingSearchModel> m;
+     search_after_capture_test=[&]{const auto snapshot=catalog.RetentionSnapshot();for(const auto& c:snapshot.candidates)if(c.Channel()=="9101"){need(catalog.RequestDeletion(c.Id(),"continuous-capacity",&error),"DIAG actual retention pending");break;}};
+     const bool ok=reader.Refresh({"9101"},{},&m,&error,limits,false);search_after_capture_test={};
+     need(ok&&d.attribution.attempts[0].first.site==1&&d.attribution.attempts[0].rebase[0]==1&&!d.attribution.attempts[0].final.site,"DIAG rebase recovery preserves first and clears final");}
+    {SearchDiagnostic d;d.status=503;std::shared_ptr<const RecordingSearchModel> m;
+     search_after_build_test=[&]{write("diag-after-build","9101");};const bool ok=reader.Refresh({"9101"},{},&m,&error,limits,false);search_after_build_test={};
+     need(!ok&&d.attribution.attempts[0].final.site==2&&d.attribution.attempts[0].final.reason==4,"DIAG post-build validate exact rejection");}
+    {std::shared_ptr<const RecordingSearchModel> m,out;need(reader.Refresh({"9101"},{},&m,&error,limits,false),"DIAG publish model baseline");auto b=capture();
+     {SearchDiagnostic d;d.status=503;need(!RecordingSearchRetryTestProbe::Publish(catalog,b,m,&out,&error)&&d.attribution.attempts[0].final.site==4&&d.attribution.attempts[0].final.reason==13&&!d.attribution.attempts[0].first.site&&d.attribution.attempts[0].final.value[1]==d.attribution.attempts[0].final.value[2],"DIAG same-revision model ownership is not mutation");}
+     write("diag-before-publish","9101");SearchDiagnostic d;d.status=503;
+     need(!RecordingSearchRetryTestProbe::Publish(catalog,b,m,&out,&error)&&d.attribution.attempts[0].final.site==4&&d.attribution.attempts[0].final.reason==4,"DIAG actual Publish currentness rejection");}
+    {SearchDiagnostic d;d.status=503;for(unsigned a=0;a<3;++a){d.attempt=a;auto b=capture();write("diag-attempt-"+std::to_string(a),"9101");need(!RecordingSearchRetryTestProbe::Validate(catalog,b,&error),"DIAG actual attempt rejection");}
+     need(d.attribution.attempts[0].first.value[6]<d.attribution.attempts[1].first.value[6]&&d.attribution.attempts[1].first.value[6]<d.attribution.attempts[2].first.value[6],"DIAG three attempts independent");}
+    {auto b=capture();write("diag-tls","9101");std::array<std::future<bool>,2> jobs;
+     for(unsigned a=0;a<2;++a)jobs[a]=std::async(std::launch::async,[&,a]{SearchDiagnostic d;d.status=200;d.attempt=a;std::string e;const bool ok=RecordingSearchRetryTestProbe::Validate(catalog,b,&e);return !ok&&d.attribution.attempts[a].final.site==1&&!d.attribution.attempts[1-a].final.site;});
+     need(jobs[0].get()&&jobs[1].get(),"DIAG concurrent TLS separation");}
+    {setenv("MEDIA_SERVER_VERIFY_RECORDING_SEARCH_TRACE","0",1);auto b=capture();write("diag-off","9101");SearchDiagnostic d;d.status=503;const auto count=diagnostic_writes;
+     need(!RecordingSearchRetryTestProbe::Validate(catalog,b,&error)&&!d.attribution.attempts[0].first.site&&!d.attribution.attempts[0].final.site&&diagnostic_writes==count,"DIAG trace disabled preserves functional rejection without recording");}
+    setenv("MEDIA_SERVER_VERIFY_RECORDING_SEARCH_TRACE","1",1);
+    {SearchDiagnostic d;d.status=503;d.attempt=2;d.channels=32;d.rejection_start=UINT64_MAX;d.id=UINT32_MAX;d.exception="length_error";
+     for(auto& a:d.attempts){a.stage="reference-resolution";a.reason="search-playback-candidate-capacity";a.instance=a.current_instance=a.captured=a.current=a.documents=a.references=UINT64_MAX;}
+     for(auto& a:d.attribution.attempts){a.first.value.fill(UINT64_MAX);a.first.site=1;a.first.reason=4;a.first.valid=127;a.first.kind=22;a.first.match=1;a.first.structural=1;a.first.retention=2;a.final=a.first;a.rebase[0]=2;a.rebase[1]=45;}}
+    need(failure_size>544&&failure_size<=2048&&failure_line[failure_size-1]=='\n',"DIAG actual maximum-width complete failure line <=2048B");
+    std::ofstream(std::filesystem::path(argv[1])/"max-failure.log",std::ios::binary).write(failure_line.data(),failure_size);
+    std::cout<<"[diag-budget] bytes="<<failure_size<<" storage="<<sizeof(SearchDiagnostic::Attribution)<<" entry="<<RecordingSearchRetryTestProbe::InvalidationBytes()<<std::endl;
+    std::fclose(attribution_wire);attribution_wire=nullptr;search_diagnostic_sink_test=nullptr;need(runtime.Finish(&error),"DIAG focused store Finish");std::cout<<"[diag-result] assertions="<<passed<<" productSpawn=0"<<std::endl;return 0;
+  }
   if(std::getenv("MEDIA_SERVER_RETENTION_PUBLICATION_ONLY")) {
     write("scope-base","9101");write("other-base","9201");
     need(catalog.Checkpoint(&error),"scope publication cold generation checkpoint");
@@ -277,6 +331,34 @@ int main(int argc,char** argv){
         "tight fallback never revives retired mappings");
     }
     need(owner->used()==0,"pending and tight boundary owners returned");
+    // 비공개 pending 압축 중 같은 원본의 내구 삭제가 완료되는 실제 전이를 검사한다.
+    write("completion-tail","9101");
+    {
+      SearchSourceBatch capture,strict;
+      need(catalog.CaptureSearchSource({"9101"},nullptr,&capture,&error,limits,false),"capture before completion tail");
+      const auto it=std::find_if(capture.delta.upserts.begin(),capture.delta.upserts.end(),
+        [](const auto& d){return d.unavailable_reason=="media-not-checked";});
+      need(it!=capture.delta.upserts.end(),"completion-tail source is live");
+      const auto id=it->segment_id;const auto location=catalog.FindSegmentMediaLocation(id);
+      const auto original=catalog.FindSegmentV2ById(id);
+      need(location&&original&&catalog.RequestDeletion(id,"continuous-capacity",&error),"durable pending before apply");
+      bool completed=false;
+      search_retention_delta_apply_test=[&]{
+        if(completed)return;
+        RecordingTombstoneV2 tomb;tomb.tombstone_id="tail-"+id;tomb.segment=*original;
+        tomb.deletion_reason="continuous-capacity";tomb.deleted_at_ms=1793422500000LL;
+        need(std::filesystem::remove(location->first/location->second)&&catalog.CompleteDeletionV2(tomb,&error),"durable completion during private apply");
+        completed=true;
+      };
+      const bool updated=RecordingSearchRetryTestProbe::Rebase(catalog,&capture,limits,&error);
+      search_retention_delta_apply_test={};
+      need(completed&&updated&&catalog.ValidateSearchSource(capture,&error)&&
+        catalog.CaptureSearchSource({"9101"},nullptr,&strict,&error,limits,false)&&equal(capture.delta.upserts,strict.delta.upserts),
+        "complete tail agrees in every field with current full capture");
+      need(std::none_of(capture.delta.upserts.begin(),capture.delta.upserts.end(),[&](const auto& d){return d.segment_id==id;}),
+        "terminal receipt excludes all mappings");
+    }
+    need(owner->used()==0,"completion tail releases private reservations");
     write("concurrent-other","9201");
     {
       ingress::RecordingApplicationService application(reads,catalog,true,{});
@@ -467,9 +549,15 @@ int main(int argc,char** argv){
      need(r.Refresh({"publication"},before,&preserved,&error,{},false),
        "publication bounded strict fallback after unlocked Writer race");
     }
-    search_membership_work_test=0;append("gap-one");append("gap-two");
+    search_membership_work_test=0;search_projection_work_test={};append("gap-one");append("gap-two");
     need(r.Refresh({"publication"},preserved,&preserved,&error,{},false)&&search_membership_work_test==unsigned(publication),
       "publication multiple accepted Finalize mutations use bounded coverage");
+    need(publication ? search_projection_work_test[0]==2 : search_projection_work_test[0]>2,
+         "adoption: exactly the two new Raw records are read on proved coverage");
+    auto strict_pair=preserved;
+    need(r.Refresh({"publication"},{},&strict_pair,&error,{},false) &&
+         same(preserved->documents(),strict_pair->documents()),
+         "adoption: pair contents and order match independent full authentication");
     const auto id=preserved->documents().front().segment_id;
     need(c.MarkSegmentCorrupt(id,"container-invalid",&error),"publication actual lifecycle invalidation");
     search_membership_work_test=0;

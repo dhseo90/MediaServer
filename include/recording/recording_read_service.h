@@ -69,7 +69,7 @@ private:
     // V2 전용 준비이며 획득한 hold 하나가 검사와 응답이 끝날 때까지 파일을 소유한다.
     // legacy·fallback 탐색 없이 AcquireMediaWithContext가 namespace와 현재 상태를 강제한다.
     std::unique_ptr<ResolvedRecordingMedia> ResolveOriginalMediaV2(const std::string&,const std::string&,
-        RecordingSegmentV2*,std::pair<std::filesystem::path,std::filesystem::path>*,std::string*,MediaInspectionOptions) const;
+        RecordingSegmentV2*,std::pair<std::filesystem::path,std::filesystem::path>*,std::string*,MediaInspectionOptions,bool* retirement_candidate=nullptr) const;
     bool RevalidateCompactPreparedMedia(const ResolvedRecordingMedia&,const RecordingSegmentV2&,
         const std::pair<std::filesystem::path,std::filesystem::path>&,RecordingCatalog::SourceBindingReadContext*,std::string*) const;
     bool RevalidateHeldMediaV2(const ResolvedRecordingMedia&,const RecordingSegmentV2&,

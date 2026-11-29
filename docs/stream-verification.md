@@ -2054,3 +2054,18 @@ int main(){unsigned pass=0;auto check=[&](bool ok,const char* s){if(!ok)throw st
 - 검증 상태: **NOT_RUN**. 미입증/제약: ABBA wall-clock/Store 전체 수명·공간 사용 미실행. bounded loop count가 전체 시간 상한을 뜻하지 않는다.
 
 <!-- /standalone-contract -->
+
+### v4.5.0 독립 검증 진입점
+
+아래 구성요소는 모두 `scripts/internal/`에 있다. 네이티브 소스는 해당 프로필의 빌드·링크 설정과 함께 쓰고, Node 러너의 호출 인수는 파일 및 해당 프로필의 고정 입력에서 확인한다. 일반 미디어 30분 명령을 실행해도 이 독립 검증 전체가 실행되지는 않는다.
+
+| 대상 | 입력과 관측 범위 | 구성 파일 |
+|---|---|---|
+| SDK 외부 소유자 | macOS 수집기는 프로세스 식별과 SDK 관측기를 결속한다. ORT와 SQLite 검사는 실제 라이브러리에 맞춰 빌드한 probe를 쓴다. | `external_owner_collector_probe.test.cpp`, `external_owner_observer.cpp`, `external_owner_ort_probe.test.cpp`, `external_owner_process_reader.cpp`, `external_owner_runtime.mjs`, `external_owner_sqlite_probe.test.cpp` |
+| GStreamer와 패킷 | 수명 러너에 SDK 및 패킷 증거를 공급한다. Writer의 반환 경계는 별도의 네이티브 입력으로 확인한다. | `gstreamer_lifetime_runtime.mjs`, `gstreamer_media_gate.test.mjs`, `packet_queue_runtime.mjs`, `packet_writer_boundary.test.cpp` |
+| 통합 메모리와 녹화 세대 | 고정 세대 생성, Catalog 읽기, Registry와 두 소유 경계 판정을 연결한다. Writer와 Reader의 결과는 같은 데이터 디렉터리에 결속한다. | `memory_integration_catalog_fixture.cpp`, `memory_integration_catalog_reader.cpp`, `memory_integration_gate.test.mjs`, `memory_integration_generation.test.mjs`, `memory_integration_generation_writer.cpp`, `memory_integration_registry.test.cpp` |
+| 영상 검색과 스냅샷 | 전송은 네이티브 소켓 쌍으로 확인하고 스냅샷 항목은 반환 전후 소유권을 대조한다. | `owned_visual_wire_smoke.cpp`, `snapshot_entry_ownership_smoke.cpp` |
+| 파일·RTSP 녹화 증거 | 실제 Writer 파일, 새 MP4 입력, RTSP 원본 DTS와 패킷 프레이밍을 각각 확인한다. 코덱·GStreamer가 결속된 고정 입력을 사용한다. | `recording_file_evidence_v2.test.cpp`, `recording_original15_frame.test.cpp`, `recording_rtsp_dts_v2.test.cpp`, `source_keyframe_framing.test.cpp` |
+| 녹화 UI 준비와 대화상자 | 용량 재시작, listen 직전의 실패 전파, 대화상자 판정기를 직접 검사한다. 실제 UI 증거는 해당 실행에서 별도로 수집한다. | `recording_ui_capacity_readiness.test.mjs`, `recording_ui_prelisten_diagnostic.test.mjs`, `ui_blocking_dialog_oracle.test.mjs` |
+| RTSP 시작·반환 | 채택 입력과 수명 게이트, 네이티브 RTSP 세션 및 관측기, 시작 시 게시와 재생 증거를 함께 사용한다. 관측기는 지정한 검증 프로세스에만 결속한다. | `rtsp_adoption_binding.test.mjs`, `rtsp_lifecycle_gate.test.mjs`, `rtsp_lifecycle_native.cpp`, `rtsp_lifecycle_observer.cpp`, `rtsp_startup_publication.test.cpp`, `rtsp_startup_replay_gate.test.mjs` |
+| VP01 | R05 계측, R06 소스 분리, R07 할당 검사와 단계 게이트는 검증 전용 구성으로 실행한다. 전체 실행은 전용 컨트롤러·입력·시간·정리 승인이 필요하다. | `vp01_phase_gate.test.cpp`, `vp01_r05.test.cpp`, `vp01_r05_instrument.py`, `vp01_r06.test.cpp`, `vp01_r07_allocator.test.cpp`, `vp01_runtime.mjs`, `vp01_runtime_gate.test.mjs` |

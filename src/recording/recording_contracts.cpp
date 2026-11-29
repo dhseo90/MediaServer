@@ -1,6 +1,7 @@
 // 파일 요약: v4.1.0 녹화 v1 JSON 계약의 검증, 파싱, 정규 직렬화를 구현한다.
 // 동작 요약: strict JSON을 사용해 unknown optional field는 무시하고 known field를 보존한다.
 #include "recording/recording_contracts.h"
+#include "recording/recording_dts_evidence_v2.h"
 
 #include "domain/strict_json.h"
 #ifdef RECORDING_SEARCH_TESTING
@@ -543,6 +544,93 @@ bool ValidateRecordingFileEvidence(const RecordingSourceBindingV1& b,std::string
         return Fail(error,"file evidence origin/edit 오류");
     ClearError(error);return true;
 }
+bool ValidateRecordingFileEvidenceV2(const RecordingSourceBindingV1& b,std::string* error) {
+    if(!b.file_evidence_v2)return true;
+    const auto& e=*b.file_evidence_v2;
+    const bool sdk=e.profile==dts_v2::kSdkProfile;
+    const auto hex=[](const std::string& x){return x.size()==64&&std::all_of(x.begin(),x.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});};
+    const auto round=[](__int128 x,std::uint32_t n,std::uint32_t d)->__int128{return (x*n+d/2)/d;};
+    if(b.file_evidence||e.version!=2||(e.profile!="gst-qtmux-1.28.1-hrd-v2"&&!sdk)||!b.index_complete||
+       e.writer_origin_ns<0||!e.timescale||!e.movie_timescale||e.file_size_bytes==0||e.file_size_bytes>32U*1024*1024||!hex(e.file_sha256)||
+       e.source_generation!=b.source_generation||e.generation_order!=b.generation_order||e.source_timebase_num!=1||e.source_timebase_den!=1000000000||
+       e.conversion_rule!="ns-to-track-nearest-half-up;edit-track-to-movie-nearest-half-up;hrd-zero-delay-exact"||
+       e.samples.empty()||e.samples.size()>4096||e.samples.size()!=b.samples.size()||e.edit_media_time!=0||
+       e.edit_duration<=0||e.media_duration<=0||e.movie_duration<=0||e.track_duration<=0)return Fail(error,"v2-file-evidence-profile");
+    std::unordered_set<std::string> raw,vcl;std::int64_t end=0;bool prior_derived=false,prior_buffering_period=false;std::uint32_t prior_cpb=0;
+    for(std::size_t i=0;i<e.samples.size();++i){const auto& s=e.samples[i];
+        if(s.ordinal!=b.samples[i].ordinal||s.original_pts_ns<e.writer_origin_ns||static_cast<std::uint64_t>(s.original_pts_ns)!=b.samples[i].pts_ns||
+           s.original_duration_ns< -1||s.mux_pts_ns<0||s.mux_dts_ns<0||s.mux_duration_ns<=0||s.native_dts!=end||s.native_pts!=s.native_dts||s.native_duration<=0||
+           !hex(s.vcl_sha256)||!hex(s.sample_sha256)||!vcl.insert(s.vcl_sha256).second||!raw.insert(s.sample_sha256).second)return Fail(error,"v2-file-evidence-sample");
+        std::int64_t input_dts=0;
+        if(s.original_dts_ns){
+            if(s.derived_dts_ns||!s.derivation_method.empty()||!s.timing_sei_hex.empty()||!s.buffering_period_sei_hex.empty()||s.cpb_removal_delay)return Fail(error,"v2-dts-origin-mixed");
+            input_dts=*s.original_dts_ns;prior_derived=false;
+        }else{
+            if(!s.derived_dts_ns||s.derivation_method!=(sdk?dts_v2::kSdkMethod:"h264-hrd-picture-timing-zero-output-delay-v1"))return Fail(error,"v2-dts-unknown");
+            try {const auto sp=dts_v2::ParseSps(dts_v2::Unhex(e.sps_hex));const auto t=dts_v2::ParseTiming(sp,s.timing_sei_hex);
+                if(sdk){dts_v2::ValidatePps(sp,dts_v2::Unhex(e.pps_hex));if(sp.width!=1280||sp.height!=720||uint64_t(sp.units)*30!=sp.scale)return Fail(error,"v2-sdk-envelope");}
+                if(t.cpb!=s.cpb_removal_delay||*s.derived_dts_ns!=s.original_pts_ns)return Fail(error,"v2-dts-derivation");
+                if(!s.buffering_period_sei_hex.empty())dts_v2::BufferingPeriod(sp,s.buffering_period_sei_hex);
+                if(prior_derived){const std::uint64_t mask=(std::uint64_t{1}<<sp.cpb_bits)-1;if((prior_buffering_period?t.cpb!=2:((std::uint64_t(t.cpb)-prior_cpb)&mask)!=2)||s.ordinal!=e.samples[i-1].ordinal+1)return Fail(error,"v2-dts-decode-order");}
+                prior_cpb=t.cpb;prior_derived=true;prior_buffering_period=!s.buffering_period_sei_hex.empty();
+            } catch(...) {return Fail(error,"v2-dts-evidence-unknown");}
+            input_dts=*s.derived_dts_ns;
+        }
+        if(input_dts<e.writer_origin_ns||input_dts!=s.original_pts_ns||input_dts-e.writer_origin_ns!=s.mux_dts_ns||
+           s.original_pts_ns-e.writer_origin_ns!=s.mux_pts_ns)return Fail(error,"v2-dts-timeline");
+        const __int128 next=i+1<e.samples.size()?e.samples[i+1].mux_dts_ns:static_cast<__int128>(s.mux_dts_ns)+s.mux_duration_ns;
+        const __int128 native_end=static_cast<__int128>(s.native_dts)+s.native_duration;
+        if(next<=s.mux_dts_ns||next>INT64_MAX||native_end>INT64_MAX||round(s.mux_pts_ns,e.timescale,1000000000)!=s.native_pts||
+           round(s.mux_dts_ns,e.timescale,1000000000)!=s.native_dts||round(next,e.timescale,1000000000)-round(s.mux_dts_ns,e.timescale,1000000000)!=s.native_duration)
+            return Fail(error,"v2-file-evidence-forward-overflow");
+        end=static_cast<std::int64_t>(native_end);
+    }
+    const auto movie=round(end,e.movie_timescale,e.timescale);
+    if(e.samples.front().mux_dts_ns!=0||end!=e.media_duration||movie>INT64_MAX||movie!=e.movie_duration||movie!=e.track_duration||movie!=e.edit_duration)
+        return Fail(error,"v2-file-evidence-duration");
+    ClearError(error);return true;
+}
+namespace {
+std::string SerializeFileEvidenceV2(const RecordingFileEvidenceV2& e){
+    std::ostringstream o;o<<"{\"version\":"<<e.version<<",\"profile\":"<<Quote(e.profile)<<",\"origin\":"<<e.writer_origin_ns<<",\"bytes\":"<<e.file_size_bytes<<",\"sha256\":"<<Quote(e.file_sha256)
+      <<",\"timescale\":"<<e.timescale<<",\"movie_timescale\":"<<e.movie_timescale<<",\"edit\":["<<e.edit_duration<<','<<e.edit_media_time<<",65536]"
+      <<",\"headers\":["<<e.movie_duration<<','<<e.track_duration<<','<<e.media_duration<<"],\"source_generation\":"<<Quote(e.source_generation)<<",\"generation_order\":"<<e.generation_order
+      <<",\"source_timebase\":["<<e.source_timebase_num<<','<<e.source_timebase_den<<"],\"rule\":"<<Quote(e.conversion_rule)<<",\"sps\":"<<Quote(e.sps_hex);if(e.profile==dts_v2::kSdkProfile)o<<",\"pps\":"<<Quote(e.pps_hex);o<<",\"samples\":[";
+    for(std::size_t i=0;i<e.samples.size();++i){const auto& s=e.samples[i];if(i)o<<',';o<<'['<<s.ordinal<<','<<s.original_pts_ns<<',';
+        if(s.original_dts_ns)o<<*s.original_dts_ns;else o<<"null";
+        o<<','<<s.original_duration_ns<<',';if(s.derived_dts_ns)o<<*s.derived_dts_ns;else o<<"null";
+        o<<','<<Quote(s.derivation_method)<<','<<Quote(s.timing_sei_hex)<<','<<s.cpb_removal_delay<<','<<s.mux_pts_ns<<','<<s.mux_dts_ns<<','<<s.mux_duration_ns<<','
+         <<s.native_pts<<','<<s.native_dts<<','<<s.native_duration<<','<<Quote(s.vcl_sha256)<<','<<Quote(s.sample_sha256)<<','<<Quote(s.buffering_period_sei_hex)<<']';}
+    o<<"]}";return o.str();
+}
+bool ParseFileEvidenceV2(const Member& field,RecordingFileEvidenceV2* out,std::string* error){
+    Document d;RecordingFileEvidenceV2 e;
+    if(field.type!=Type::Object||!ingress::ParseStrictJsonObjectDocumentArrayViews(field.raw,&d,error)||(d.members.size()!=15&&d.members.size()!=16)||
+       !RequiredInteger(d,"version",&e.version,error)||!RequiredString(d,"profile",&e.profile,error)||!RequiredInteger(d,"origin",&e.writer_origin_ns,error)||
+       !RequiredInteger(d,"bytes",&e.file_size_bytes,error)||!RequiredString(d,"sha256",&e.file_sha256,error)||!RequiredInteger(d,"timescale",&e.timescale,error)||
+       !RequiredInteger(d,"movie_timescale",&e.movie_timescale,error)||!RequiredString(d,"source_generation",&e.source_generation,error)||
+       !RequiredInteger(d,"generation_order",&e.generation_order,error)||!RequiredString(d,"rule",&e.conversion_rule,error)||!RequiredString(d,"sps",&e.sps_hex,error))return false;
+    if(e.profile==dts_v2::kSdkProfile){if(d.members.size()!=16||!RequiredString(d,"pps",&e.pps_hex,error))return false;}
+    else if(d.members.size()!=15)return false;
+    auto values=[](std::string_view raw,auto& result){std::size_t n=0;return VisitArrayViews(raw,[&](std::string_view v){if(n==result.size())return false;result[n++]=v;return true;})&&n==result.size();};
+    auto str=[&](std::string_view v,std::string* s){Document item;return ParseDocument("{\"s\":"+std::string(v)+"}",&item,error)&&RequiredString(item,"s",s,error);};
+    auto opt=[](std::string_view v,std::optional<std::int64_t>* p){if(v=="null"){p->reset();return true;}std::int64_t x;if(!ParseIntegerRaw(v,&x))return false;*p=x;return true;};
+    std::array<std::string_view,3> a;std::array<std::string_view,2> tb;std::int64_t rate;
+    auto* edit=RequiredMember(d,"edit",Type::Array,error);auto* headers=RequiredMember(d,"headers",Type::Array,error);auto* timebase=RequiredMember(d,"source_timebase",Type::Array,error);
+    if(!edit||!headers||!timebase||!values(edit->array_view,a)||!ParseIntegerRaw(a[0],&e.edit_duration)||!ParseIntegerRaw(a[1],&e.edit_media_time)||!ParseIntegerRaw(a[2],&rate)||rate!=65536||
+       !values(headers->array_view,a)||!ParseIntegerRaw(a[0],&e.movie_duration)||!ParseIntegerRaw(a[1],&e.track_duration)||!ParseIntegerRaw(a[2],&e.media_duration)||
+       !values(timebase->array_view,tb)||!ParseIntegerRaw(tb[0],&e.source_timebase_num)||!ParseIntegerRaw(tb[1],&e.source_timebase_den))return false;
+    auto* rows=RequiredMember(d,"samples",Type::Array,error);if(!rows||ArrayViewCount(rows->array_view)==0||ArrayViewCount(rows->array_view)>4096)return false;
+    if(!VisitArrayViews(rows->array_view,[&](std::string_view row){RecordingFileSampleEvidenceV2 s;std::array<std::string_view,17> v;
+       if(!values(row,v)||!ParseIntegerRaw(v[0],&s.ordinal)||!ParseIntegerRaw(v[1],&s.original_pts_ns)||!opt(v[2],&s.original_dts_ns)||
+          !ParseIntegerRaw(v[3],&s.original_duration_ns)||!opt(v[4],&s.derived_dts_ns)||!str(v[5],&s.derivation_method)||!str(v[6],&s.timing_sei_hex)||
+          !ParseIntegerRaw(v[7],&s.cpb_removal_delay)||!ParseIntegerRaw(v[8],&s.mux_pts_ns)||!ParseIntegerRaw(v[9],&s.mux_dts_ns)||!ParseIntegerRaw(v[10],&s.mux_duration_ns)||
+          !ParseIntegerRaw(v[11],&s.native_pts)||!ParseIntegerRaw(v[12],&s.native_dts)||!ParseIntegerRaw(v[13],&s.native_duration)||!str(v[14],&s.vcl_sha256)||!str(v[15],&s.sample_sha256)||!str(v[16],&s.buffering_period_sei_hex))return false;
+       e.samples.push_back(std::move(s));return true;}))return false;
+    *out=std::move(e);return true;
+}
+}
+
 bool ValidateRecordingSourceBindingV1(const RecordingSourceBindingV1& b, std::string* error) {
     if(b.schema!="media-server.recording-source-binding.v1" || b.samples.empty() || b.samples.size()>4096 ||
        b.generation_order==0 || b.track_id.empty() || b.track_id.size()>1024 ||
@@ -560,7 +648,7 @@ bool ValidateRecordingSourceBindingV1(const RecordingSourceBindingV1& b, std::st
     if(b.index_complete ? (b.last_accepted_ordinal!=prior||!b.incomplete_reason.empty()) :
        (b.samples.size()!=4096||b.last_accepted_ordinal<=prior||b.incomplete_reason!="sample-index-cap"))
         return Fail(error,"source binding completeness 오류");
-    if(!ValidateRecordingFileEvidence(b,error))return false;
+    if(!ValidateRecordingFileEvidence(b,error)||!ValidateRecordingFileEvidenceV2(b,error))return false;
     ClearError(error);return true;
 }
 namespace {
@@ -572,6 +660,7 @@ bool ValidateSourceBindingSegmentRelation(const RecordingSourceBindingV1& b,cons
        b.store_id!=s.store_id||b.media_epoch_id!=s.media_epoch_id)return Fail(error,"source binding segment identity 불일치");
     if(b.file_evidence&&(s.container!="mp4"||b.file_evidence->file_size_bytes!=s.size_bytes||
        b.file_evidence->file_sha256!=s.checksum_sha256))return Fail(error,"file evidence segment file binding 불일치");
+    if(b.file_evidence_v2&&(s.container!="mp4"||b.file_evidence_v2->file_size_bytes!=s.size_bytes||b.file_evidence_v2->file_sha256!=s.checksum_sha256))return Fail(error,"v2 file evidence segment binding");
     const __int128 denominator=static_cast<__int128>(1000000000)*s.time_base_num;
     for(const auto& sample:b.samples) {
         const __int128 numerator=static_cast<__int128>(sample.pts_ns)*s.time_base_den;
@@ -610,14 +699,15 @@ std::string SerializeRecordingSourceBindingV1(const RecordingSourceBindingV1& b)
         }
         out<<"]}";
     }
-    out<<'}';auto text=out.str();return text.size()<=(b.file_evidence?2U*1024*1024:512U*1024)?text:std::string{};
+    if(b.file_evidence_v2)out<<",\"file_evidence_v2\":"<<SerializeFileEvidenceV2(*b.file_evidence_v2);
+    out<<'}';auto text=out.str();return text.size()<=((b.file_evidence||b.file_evidence_v2)?2U*1024*1024:512U*1024)?text:std::string{};
 }
 namespace {
 bool ParseSourceBinding(const std::string& json,RecordingSourceBindingV1* output,std::string* error,const RecordingSegmentV2* segment) {
     if(!output||json.size()>2U*1024*1024)return Fail(error,"source binding JSON 상한/output 오류");
     Document d;RecordingSourceBindingV1 b;
-    if(!ingress::ParseStrictJsonObjectDocumentArrayViews(json,&d,error)||d.members.size()!=(d.Find("file_evidence")?14U:13U)||
-       (!d.Find("file_evidence")&&json.size()>512U*1024))return Fail(error,"source binding field 집합 오류");
+    if(!ingress::ParseStrictJsonObjectDocumentArrayViews(json,&d,error)||d.members.size()!=((d.Find("file_evidence")||d.Find("file_evidence_v2"))?14U:13U)||
+       (!d.Find("file_evidence")&&!d.Find("file_evidence_v2")&&json.size()>512U*1024))return Fail(error,"source binding field 집합 오류");
     if(!RequiredString(d,"schema",&b.schema,error)||!RequiredString(d,"segment_id",&b.segment_id,error)||
        !RequiredString(d,"source_id",&b.source_id,error)||!RequiredString(d,"channel_id",&b.channel_id,error)||
        !RequiredString(d,"store_id",&b.store_id,error)||!RequiredString(d,"media_epoch_id",&b.media_epoch_id,error)||
@@ -672,6 +762,7 @@ bool ParseSourceBinding(const std::string& json,RecordingSourceBindingV1* output
         }))return false;
         b.file_evidence=std::move(e);
     }
+    if(const auto* field=d.Find("file_evidence_v2")){RecordingFileEvidenceV2 e;if(!ParseFileEvidenceV2(*field,&e,error))return Fail(error,"v2 file evidence fields");b.file_evidence_v2=std::move(e);}
     if(!ValidateRecordingSourceBindingV1(b,error)||
        (segment&&!ValidateSourceBindingSegmentRelation(b,*segment,error)))return false;
     *output=std::move(b);ClearError(error);return true;

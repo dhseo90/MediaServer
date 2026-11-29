@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { scanDialogSource, assertCurrentDialogDocuments, parserIdentity } from "./ui_blocking_dialog_oracle.mjs";
+
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +41,7 @@ const jsonReportPath = args.jsonReport ? path.resolve(rootDir, args.jsonReport) 
 const sourceTargets = [
   "src/ingress/product_ui_page_scripts.cpp",
   "src/ingress/product_ui_js.cpp",
+  "src/ingress/product_ui_client_scripts.cpp",
 ];
 const modalAllowlist = [
   {
@@ -48,6 +51,7 @@ const modalAllowlist = [
     reason: "read-only audit diff detail; closes with form method=dialog",
   },
 ];
+let actualSourceFindings;
 const checks = [];
 const payload = {
   schema: "media-server.ui-blocking-dialog-policy.v1",
@@ -64,6 +68,11 @@ const payload = {
   checks: [],
 };
 
+check("embedded JavaScript is structurally parsed", () => {
+  payload.parser = parserIdentity();
+  assert(!scanActualSources().some(item => ["parse-error", "source-region-error"].includes(item.category)), formatFindings(scanActualSources()));
+});
+
 check("product UI native dialog APIs are forbidden", () => {
   const findings = scanActualSources().filter(item => item.category === "native-dialog");
   assert(findings.length === 0, formatFindings(findings));
@@ -75,7 +84,7 @@ check("beforeunload handlers remain non-blocking cleanup only", () => {
   const clientScript = readText("src/ingress/product_ui_client_scripts.cpp");
   const beforeUnloadBlock = extractBeforeUnloadBlock(clientScript);
   assert(beforeUnloadBlock.includes("method: 'DELETE'") && beforeUnloadBlock.includes("keepalive: true"), "beforeunload cleanup block must use non-blocking DELETE keepalive");
-  assert(!/returnValue|preventDefault\s*\(|alert\s*\(|confirm\s*\(|prompt\s*\(/.test(beforeUnloadBlock), "beforeunload cleanup block must not request a blocking dialog");
+  assert(scanText("beforeunload-fixture.js", beforeUnloadBlock).length === 0, "beforeunload cleanup block must not request a blocking dialog");
 });
 
 check("product modal usage is allowlisted and non-mutating", () => {
@@ -94,26 +103,7 @@ check("manual UI and click harness document fail-fast blocking policy", () => {
   const checklist = readText("docs/manual-ui-checklist.md");
   const template = readText("docs/manual-ui-result-template.md");
   const clickE2e = readText("scripts/internal/verify_ops_ui_click_e2e.mjs");
-  assertIncludes(fulltest, [
-    "테스트 harness FAIL",
-    "위험 action은 제품 화면 안 2회 확인 상태",
-    "첫 클릭에는 write POST",
-    "verify-ui-blocking-dialog-policy",
-  ], "docs/manual-ui-fulltest.md");
-  assertIncludes(checklist, [
-    "native confirm/alert/prompt가 아니라 제품 화면 안",
-    "첫 클릭에서 POST가",
-    "발생하지",
-    "않는지와",
-    "verify-ui-blocking-dialog-policy",
-  ], "docs/manual-ui-checklist.md");
-  assertIncludes(template, [
-    "verify-ui-blocking-dialog-policy",
-    "blocking dialog policy",
-  ], "docs/manual-ui-result-template.md");
-  assertIncludes(clickE2e, [
-    "native dialog 없이 제품 화면 안 2회 확인 흐름",
-  ], "scripts/internal/verify_ops_ui_click_e2e.mjs");
+  assertCurrentDialogDocuments({ fulltest, checklist, template, clickE2e });
 });
 
 check("blocking dialog policy command is wired into release docs", () => {
@@ -184,87 +174,9 @@ function row(id, surface, policy, verdict, reason) {
 }
 
 function scanActualSources() {
-  return sourceTargets.flatMap(target => scanText(target, readText(target)));
+  return actualSourceFindings ??= sourceTargets.flatMap(target => scanText(target, readText(target)));
 }
-
-function scanText(file, text) {
-  return [
-    ...scanNativeDialogCalls(file, text),
-    ...scanBlockingBeforeUnload(file, text),
-    ...scanModalAllowlist(file, text),
-  ];
-}
-
-function scanNativeDialogCalls(file, text) {
-  const patterns = [
-    { pattern: "window.alert", regex: /\bwindow\s*\.\s*alert\s*\(/g },
-    { pattern: "window.confirm", regex: /\bwindow\s*\.\s*confirm\s*\(/g },
-    { pattern: "window.prompt", regex: /\bwindow\s*\.\s*prompt\s*\(/g },
-    { pattern: "bare alert", regex: /(?<![\w$.])alert\s*\(/g },
-    { pattern: "bare confirm", regex: /(?<![\w$.])confirm\s*\(/g },
-    { pattern: "bare prompt", regex: /(?<![\w$.])prompt\s*\(/g },
-  ];
-  return scanLinePatterns(file, text, patterns, "native-dialog");
-}
-
-function scanBlockingBeforeUnload(file, text) {
-  const findings = [];
-  const regex = /addEventListener\s*\(\s*['"]beforeunload['"][\s\S]{0,800}?\}\s*\)\s*;?/g;
-  for (const match of text.matchAll(regex)) {
-    const snippet = match[0];
-    if (!/\bpreventDefault\s*\(|\.returnValue\s*=|return\s+['"`]/.test(snippet)) continue;
-    findings.push({
-      category: "blocking-beforeunload",
-      file,
-      line: lineNumber(text, match.index || 0),
-      pattern: "beforeunload confirmation",
-      text: oneLine(snippet),
-    });
-  }
-  return findings;
-}
-
-function scanModalAllowlist(file, text) {
-  const findings = [];
-  const showModalRegex = /\.showModal\s*\(/g;
-  for (const match of text.matchAll(showModalRegex)) {
-    const start = Math.max(0, (match.index || 0) - 900);
-    const end = Math.min(text.length, (match.index || 0) + 300);
-    const context = text.slice(start, end);
-    const allowed = modalAllowlist.some(item => context.includes(item.id) || context.includes(item.className) || context.includes(item.functionName));
-    if (!allowed) {
-      findings.push({
-        category: "modal-allowlist",
-        file,
-        line: lineNumber(text, match.index || 0),
-        pattern: "unallowlisted showModal",
-        text: oneLine(context),
-      });
-    }
-  }
-  return findings;
-}
-
-function scanLinePatterns(file, text, patterns, category) {
-  const findings = [];
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    for (const pattern of patterns) {
-      pattern.regex.lastIndex = 0;
-      if (pattern.regex.test(line)) {
-        findings.push({
-          category,
-          file,
-          line: index + 1,
-          pattern: pattern.pattern,
-          text: line.trim(),
-        });
-      }
-    }
-  }
-  return findings;
-}
+function scanText(file, text) { return scanDialogSource(file, text); }
 
 function renderMarkdown(report) {
   const lines = [

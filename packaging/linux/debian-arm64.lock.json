@@ -1,0 +1,4466 @@
+{
+ "pool/main/a/a52dec/liba52-0.7.4_0.7.4-22_arm64.deb": [
+  "0.7.4-22",
+  "arm64",
+  27780,
+  "66585877dc480353bcc8298fc3003d17ced5109cd91a33e71d8cbcf068500b8d"
+ ],
+ "pool/main/a/aalib/libaa1_1.4p5-51.1+b2_arm64.deb": [
+  "1.4p5-51.1+b2",
+  "arm64",
+  47468,
+  "9849d135f843a7d5cdb9ed56c16cb7019d4f68e5c12bf57112dfd8a0f0f1fc59"
+ ],
+ "pool/main/a/abseil/libabsl20240722_20240722.0-4_arm64.deb": [
+  "20240722.0-4",
+  "arm64",
+  452500,
+  "eb6648c73cd69c577a2bc18c8d66d44de897c0207a734ffdb55f91945404d0ac"
+ ],
+ "pool/main/a/adduser/adduser_3.154_all.deb": [
+  "3.154",
+  "all",
+  210092,
+  "33757566174ae455f2f1c1a8e1bbe28acf7631210816dc7d376e19da1e9b0c6a"
+ ],
+ "pool/main/a/adios2/libadios2-mpi-auxiliary-2.11_2.11.0+dfsg1-6+b1_arm64.deb": [
+  "2.11.0+dfsg1-6+b1",
+  "arm64",
+  373168,
+  "973fad7dc66d588d5c1eb0706fd4ed87d7532914ab4bff4f1e1f422f246ffcec"
+ ],
+ "pool/main/a/adios2/libadios2-mpi-c++-2.11_2.11.0+dfsg1-6+b1_arm64.deb": [
+  "2.11.0+dfsg1-6+b1",
+  "arm64",
+  181300,
+  "9bc9a65db06d1e0b7561fe5642496640c89a628160ff040ee1efa70b8d4fb1bf"
+ ],
+ "pool/main/a/adios2/libadios2-mpi-c-2.11_2.11.0+dfsg1-6+b1_arm64.deb": [
+  "2.11.0+dfsg1-6+b1",
+  "arm64",
+  62348,
+  "1ce98a74e823f3d2162a347fa2a053d1433e0e60faecbfbd9cc606af8a3b7de2"
+ ],
+ "pool/main/a/adios2/libadios2-mpi-core-2.11_2.11.0+dfsg1-6+b1_arm64.deb": [
+  "2.11.0+dfsg1-6+b1",
+  "arm64",
+  1619304,
+  "6d108eca938a1d6fcf530c8c7502d00c21a9d3c284b87dc6bebd0f03de744e66"
+ ],
+ "pool/main/a/adios2/libadios2-mpi-plugins_2.11.0+dfsg1-6+b1_arm64.deb": [
+  "2.11.0+dfsg1-6+b1",
+  "arm64",
+  16792,
+  "c976bef924ad8eccf14b409c33348f61c64387f22aca6793db337544a71d89ff"
+ ],
+ "pool/main/a/adwaita-icon-theme/adwaita-icon-theme_50~alpha-1_all.deb": [
+  "50~alpha-1",
+  "all",
+  508272,
+  "515be9a249565ff4733fe4a8a16db59e76d6b18d9400c6e3bc55f015eda2f0b2"
+ ],
+ "pool/main/a/alsa-lib/libasound2-data_1.2.15.3-1_all.deb": [
+  "1.2.15.3-1",
+  "all",
+  21228,
+  "ad5d76d6a0f502ab21ac46b8997e8c6fc8bcf03a5bc5da023ee3bef5044d44c9"
+ ],
+ "pool/main/a/alsa-lib/libasound2t64_1.2.15.3-1_arm64.deb": [
+  "1.2.15.3-1",
+  "arm64",
+  347692,
+  "0c54445cca819367111e8cac1864e79cc6ea6406459a2c19d45b795d2cb554a2"
+ ],
+ "pool/main/a/aom/libaom3_3.13.1-2_arm64.deb": [
+  "3.13.1-2",
+  "arm64",
+  1632068,
+  "35f2d68e167d543e45f50ee06dd311ad829a57403d58bf16344e117e44594112"
+ ],
+ "pool/main/a/apparmor/libapparmor1_4.1.6-3_arm64.deb": [
+  "4.1.6-3",
+  "arm64",
+  35088,
+  "9bd40138b1f182b4c5d65c69c886e40a07e828ad476ced8d17acd209b41722a9"
+ ],
+ "pool/main/a/architecture-properties/native-architecture_0.2.6_all.deb": [
+  "0.2.6",
+  "all",
+  2264,
+  "cb065efb2dd0ad8de45ace298bdb959e4d66478ca8599312bde4fa543d8b7532"
+ ],
+ "pool/main/a/armadillo/libarmadillo15_15.2.1+dfsg-2_arm64.deb": [
+  "1:15.2.1+dfsg-2",
+  "arm64",
+  105816,
+  "5a721c5f82f7001f447bbec32193f76c582b153ed72e03a203c8ace5a8a9dd3e"
+ ],
+ "pool/main/a/arpack/libarpack2t64_3.9.1-6+b1_arm64.deb": [
+  "3.9.1-6+b1",
+  "arm64",
+  82300,
+  "e78184698076a337436dc2c531448e0875be03979ccb6df0f226437a4e2c0345"
+ ],
+ "pool/main/a/at-spi2-core/at-spi2-common_2.59.1-2_all.deb": [
+  "2.59.1-2",
+  "all",
+  174384,
+  "61797cc9fe3cbaa38039805f34e2448d8ad9598ed05389228dd93ce16b86d6ce"
+ ],
+ "pool/main/a/at-spi2-core/libatk-bridge2.0-0t64_2.59.1-2_arm64.deb": [
+  "2.59.1-2",
+  "arm64",
+  65660,
+  "d9d046f92518abb5fba533cb10baa617f82dd6eb16de6b619485edac6c1973fe"
+ ],
+ "pool/main/a/at-spi2-core/libatk1.0-0t64_2.59.1-2_arm64.deb": [
+  "2.59.1-2",
+  "arm64",
+  50368,
+  "156e87b39b831eb8ef77b9bd0ab58597485c6ca170c4ec28172521e76a701738"
+ ],
+ "pool/main/a/at-spi2-core/libatspi2.0-0t64_2.59.1-2_arm64.deb": [
+  "2.59.1-2",
+  "arm64",
+  76748,
+  "ec3eca2f457c168324cc589e34cf962ca5570afc3572c769ed32b9fbd29a990f"
+ ],
+ "pool/main/a/avahi/libavahi-client3_0.8-18_arm64.deb": [
+  "0.8-18",
+  "arm64",
+  47128,
+  "0ddf8d0827689b13f79b4597642b6635e41c8a3b7146a8f4f32ba8f45ec49bab"
+ ],
+ "pool/main/a/avahi/libavahi-common-data_0.8-18_arm64.deb": [
+  "0.8-18",
+  "arm64",
+  112696,
+  "96cf4a41fded70e1eedd3a6cba11fbd34ae617c00a71722fa228c98548a984b8"
+ ],
+ "pool/main/a/avahi/libavahi-common3_0.8-18_arm64.deb": [
+  "0.8-18",
+  "arm64",
+  43416,
+  "87c58aba8ef916661b21642e6fcd1936b7a6accfd9cec46a42460b3aacc24a96"
+ ],
+ "pool/main/b/binutils/binutils-aarch64-linux-gnu_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  866840,
+  "55084af7edf981402ac5398382e961c5b4e01101ec34d78ac67b0a7a4eac7d24"
+ ],
+ "pool/main/b/binutils/binutils-common_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  2631520,
+  "abe6cde43f5a1fd52fc6856a1e0cbef4a6bce1fa8dc5aecab1f460d6176800dd"
+ ],
+ "pool/main/b/binutils/binutils_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  278808,
+  "d0429bf11daacb442cf53382f6a2ccd74d7acd3b1ad21487f0e90173d552884d"
+ ],
+ "pool/main/b/binutils/libbinutils_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  686584,
+  "def9d252acbf671a46ad4fb3986a9f1b0317e2c69110fb8c84bcf43725423cd2"
+ ],
+ "pool/main/b/binutils/libctf-nobfd0_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  154592,
+  "d9d055cf270d8a9eee6722446466a303088973109b39f5b0a913c921171b444b"
+ ],
+ "pool/main/b/binutils/libctf0_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  85992,
+  "cfbcfc60b246fd92e7e69f727e06552be6effd3cb811d757203d192beb3f3224"
+ ],
+ "pool/main/b/binutils/libgprofng0_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  681432,
+  "f68d71546e78b30351b92a9a076cc3451aef038342bef86014ef8a7366853e00"
+ ],
+ "pool/main/b/binutils/libsframe3_2.46-3_arm64.deb": [
+  "2.46-3",
+  "arm64",
+  85000,
+  "18d058dd71732a48d947158b38b2d164780423389b263677efa4371d192f7cbf"
+ ],
+ "pool/main/b/brotli/libbrotli-dev_1.2.0-3_arm64.deb": [
+  "1.2.0-3",
+  "arm64",
+  310672,
+  "195707d6ef6abd6f89289883d5913a7ab858df523907ec456d6c07f88630a489"
+ ],
+ "pool/main/b/brotli/libbrotli1_1.2.0-3_arm64.deb": [
+  "1.2.0-3",
+  "arm64",
+  295140,
+  "927b7c88dde186fde8bfe2015d71ccfedac9c8573aa57bd97c25eedd6552ee84"
+ ],
+ "pool/main/b/bubblewrap/bubblewrap_0.11.0-2+b1_arm64.deb": [
+  "0.11.0-2+b1",
+  "arm64",
+  50072,
+  "a992afceebef49abf69dafbb5020ffce705a2d46c9cba42dddcecc39aa388f2d"
+ ],
+ "pool/main/b/bzip2/libbz2-dev_1.0.8-6+b1_arm64.deb": [
+  "1.0.8-6+b1",
+  "arm64",
+  30904,
+  "292c5636d1d48ce2e8fadd8868f7f85a17a583bea714db3b374aae3d4134ad1d"
+ ],
+ "pool/main/c/c-blosc/libblosc1_1.21.5+ds-2+b1_arm64.deb": [
+  "1.21.5+ds-2+b1",
+  "arm64",
+  39420,
+  "0b120cfbc54de6fb957941060bba1dc6dc433be04daa6fe5630fc854d839d3aa"
+ ],
+ "pool/main/c/c-blosc2/libblosc2-7_2.23.1+ds-1_arm64.deb": [
+  "2.23.1+ds-1",
+  "arm64",
+  168808,
+  "1a6218b422c1923eec7a00c6141a71fede2cc52afd8f9436f922f4028b55d979"
+ ],
+ "pool/main/c/ca-certificates/ca-certificates_20260223_all.deb": [
+  "20260223",
+  "all",
+  158048,
+  "0b5970c26e74d254bb2a59100d7b9d0612ea0b60bd78987cd71e0aebae5221d7"
+ ],
+ "pool/main/c/cairo/libcairo-gobject2_1.18.4-3_arm64.deb": [
+  "1.18.4-3",
+  "arm64",
+  129968,
+  "793db40fc4a677f6063657be5eec8114a57a757427464dedbc1ca0925447c9ec"
+ ],
+ "pool/main/c/cairo/libcairo-script-interpreter2_1.18.4-3_arm64.deb": [
+  "1.18.4-3",
+  "arm64",
+  57996,
+  "7ac07cceffedb5d6d7c920d20e0989f1a1f1c94435c5347507a48d21c97d103f"
+ ],
+ "pool/main/c/cairo/libcairo2-dev_1.18.4-3_arm64.deb": [
+  "1.18.4-3",
+  "arm64",
+  43240,
+  "56927d6479681814e3c7d8b36f3bce7c3696d86d7e7a34e63ac6b23c7aede1f1"
+ ],
+ "pool/main/c/cairo/libcairo2_1.18.4-3_arm64.deb": [
+  "1.18.4-3",
+  "arm64",
+  479192,
+  "7ad2cbb38d0c76c36c0547de73c9461ef3eac775fa879312ec6e1c69270f7db2"
+ ],
+ "pool/main/c/cdparanoia/libcdparanoia0_3.10.2+debian-14+b2_arm64.deb": [
+  "3.10.2+debian-14+b2",
+  "arm64",
+  41548,
+  "c06235da895d701e690fe0e896028b14f81d4bf0e3d5880dac5095a4597460d5"
+ ],
+ "pool/main/c/cfitsio/libcfitsio10t64_4.6.3-1+b1_arm64.deb": [
+  "4.6.3-1+b1",
+  "arm64",
+  523120,
+  "4815f6b8703d780c7efd36c6b0ce9278b3f93d5a4f0ccc1460d8c312463450cd"
+ ],
+ "pool/main/c/charls/libcharls2_2.4.2-2+b3_arm64.deb": [
+  "2.4.2-2+b3",
+  "arm64",
+  79840,
+  "6882d9ae7335b86fb62367fdf8901bf8ebb1e2a06c3fe6081635c92041ef78ae"
+ ],
+ "pool/main/c/chromaprint/libchromaprint1_1.6.0-2+b1_arm64.deb": [
+  "1.6.0-2+b1",
+  "arm64",
+  39420,
+  "eb54f04645c3a81de7665742df286f0aec9c7de3a6796521d2eb4b43852aff56"
+ ],
+ "pool/main/c/cjson/libcjson1_1.7.19-2_arm64.deb": [
+  "1.7.19-2",
+  "arm64",
+  28988,
+  "ec42cfb74e5bcd5301ec427d8adbf3a8c7038213a31bee3d07cd0152a7371a1b"
+ ],
+ "pool/main/c/cmake/cmake-data_4.2.3-2_all.deb": [
+  "4.2.3-2",
+  "all",
+  2556024,
+  "82cd4f1d4902c9227b7faebbfb546a89d145e3e2b0ddd958122d9e6f5d5879c9"
+ ],
+ "pool/main/c/cmake/cmake_4.2.3-2_arm64.deb": [
+  "4.2.3-2",
+  "arm64",
+  10722932,
+  "3b775d81aa38b3d5b0ed5111186d156e2a3c35d0535b3a7fb419aea8a0ed0f60"
+ ],
+ "pool/main/c/codec2/libcodec2-1.2_1.2.0-4_arm64.deb": [
+  "1.2.0-4",
+  "arm64",
+  8157084,
+  "74b9490ec4ccb492683bc195ffa338f886c6050b9213a907a7151604acbb88e6"
+ ],
+ "pool/main/c/colord/libcolord2_1.4.8-3_arm64.deb": [
+  "1.4.8-3",
+  "arm64",
+  127608,
+  "9d792c0c3da1e8951efadf34ae084044b64d9d01f83a370bd22c03eec2311f94"
+ ],
+ "pool/main/c/cpuinfo/libcpuinfo0_0.0~git20250905.877328f-1_arm64.deb": [
+  "0.0~git20250905.877328f-1",
+  "arm64",
+  25452,
+  "2ce29b855cf5e381e4b59e488c75e184fc3435a9d03232c1dfa30ff8085e9492"
+ ],
+ "pool/main/c/cups/libcups2t64_2.4.16-1_arm64.deb": [
+  "2.4.16-1",
+  "arm64",
+  235392,
+  "fb37af51167dba00f14780e5b500bbd0ecacd72abd1d4893d66430ac1cd3f0b8"
+ ],
+ "pool/main/c/curl/curl_8.19.0~rc3-1_arm64.deb": [
+  "8.19.0~rc3-1",
+  "arm64",
+  271188,
+  "e4f5690845a7cff4afd36adaeb2ca7ff4ba7188e419c9be60e737363bdadfb92"
+ ],
+ "pool/main/c/curl/libcurl3t64-gnutls_8.19.0~rc3-1_arm64.deb": [
+  "8.19.0~rc3-1",
+  "arm64",
+  362180,
+  "905130d5957234212137eb6de4ef18d1af8e1abf47722dad17c14136e967cf0f"
+ ],
+ "pool/main/c/curl/libcurl4t64_8.19.0~rc3-1_arm64.deb": [
+  "8.19.0~rc3-1",
+  "arm64",
+  368180,
+  "74f6ea64683e871d0d607fef528b5619213f01f4ccb565b3fd4d735e2b2649c9"
+ ],
+ "pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-10_arm64.deb": [
+  "2.1.28+dfsg1-10",
+  "arm64",
+  55016,
+  "2db575d25aa2d6b6a7ded3a81c2ae17554ae84ee03c67ef6e5c856bf5602f1cc"
+ ],
+ "pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-10_arm64.deb": [
+  "2.1.28+dfsg1-10",
+  "arm64",
+  19756,
+  "0f42fcc98a90315f8f0c16eb9ce7da6ba9a4b838de5b60c80e8bbdd89079e624"
+ ],
+ "pool/main/d/dav1d/libdav1d7_1.5.3-1+b1_arm64.deb": [
+  "1.5.3-1+b1",
+  "arm64",
+  246736,
+  "acae5f8c15ec6c96975d04678e233c3adf5776f3908deca9278ab910c0cbdbad"
+ ],
+ "pool/main/d/dbus/dbus-bin_1.16.2-4_arm64.deb": [
+  "1.16.2-4",
+  "arm64",
+  79596,
+  "4c76083673d23cba20311e0dba86185e88c3806b5d69e006273ef6ad033f044c"
+ ],
+ "pool/main/d/dbus/dbus-daemon_1.16.2-4_arm64.deb": [
+  "1.16.2-4",
+  "arm64",
+  151008,
+  "a0ce49b5c2c283690d6bb1ab2907bf3c2167c361d6dc019ccd3a793d3e965c36"
+ ],
+ "pool/main/d/dbus/dbus-session-bus-common_1.16.2-4_all.deb": [
+  "1.16.2-4",
+  "all",
+  53116,
+  "2cae58e1b7023012178e194331a097d57aab5e12497b8ba3ddb0da2a3e0625c3"
+ ],
+ "pool/main/d/dbus/dbus-system-bus-common_1.16.2-4_all.deb": [
+  "1.16.2-4",
+  "all",
+  54128,
+  "82be6bfc80579a50379e53818554fd5f5beb239067ec23229729f19ccaa9a172"
+ ],
+ "pool/main/d/dbus/dbus-user-session_1.16.2-4_arm64.deb": [
+  "1.16.2-4",
+  "arm64",
+  52996,
+  "14c5b0ea9ea3b2da47901e0e4bdcfa36f665a583d67e0436077acd3702d1cf70"
+ ],
+ "pool/main/d/dbus/dbus_1.16.2-4_arm64.deb": [
+  "1.16.2-4",
+  "arm64",
+  71368,
+  "0f6510b74d924a524fd49594232557373eb68350ab689adf5f83d376519199c2"
+ ],
+ "pool/main/d/dbus/libdbus-1-3_1.16.2-4_arm64.deb": [
+  "1.16.2-4",
+  "arm64",
+  169800,
+  "e06947a190358d86356351e66e418a64f3348a785262e12fa722e35bb74fb496"
+ ],
+ "pool/main/d/dconf/dconf-gsettings-backend_0.49.0-4_arm64.deb": [
+  "0.49.0-4",
+  "arm64",
+  28216,
+  "18eed92c276931d826adc6c670e6a36ad20495fe4245976c69f927e2cd1c3d72"
+ ],
+ "pool/main/d/dconf/dconf-service_0.49.0-4_arm64.deb": [
+  "0.49.0-4",
+  "arm64",
+  31976,
+  "5af105fddb640e775d0637f54d9914eff6eec4dfb2de12f4f38b776e6ce8837c"
+ ],
+ "pool/main/d/dconf/libdconf1_0.49.0-4_arm64.deb": [
+  "0.49.0-4",
+  "arm64",
+  41804,
+  "6881f2d963515b0806ef878cc3f7d7e69c53a19a31c4c8006ae201bd1be681d4"
+ ],
+ "pool/main/d/double-conversion/libdouble-conversion3_3.4.0-1_arm64.deb": [
+  "3.4.0-1",
+  "arm64",
+  37652,
+  "facd37abf8cc14e0194c5bbd58951cedab620738157c292aaf2ff23564ae713c"
+ ],
+ "pool/main/d/duktape/libduktape207_2.7.0-2+b3_arm64.deb": [
+  "2.7.0-2+b3",
+  "arm64",
+  126344,
+  "c88f4dcc671af75380b74911fbd5f68799813538b1eba35dce5cdcf7ca9990e2"
+ ],
+ "pool/main/e/e2fsprogs/libcom-err2_1.47.4-1_arm64.deb": [
+  "1.47.4-1",
+  "arm64",
+  19152,
+  "7ddc133ca0d8307fdb2d9ed9926e7da179306041b6f4bd7c3e69346c502ac1cd"
+ ],
+ "pool/main/e/elfutils/libelf1t64_0.194-1_arm64.deb": [
+  "0.194-1",
+  "arm64",
+  184144,
+  "fa9432d583955ba32a7ac43afdf835a25155d7e01a5f1422bff3d1ce676496f2"
+ ],
+ "pool/main/e/expat/libexpat1-dev_2.7.4-1_arm64.deb": [
+  "2.7.4-1",
+  "arm64",
+  295376,
+  "b869d3a958562f2116ad01fa96c2e8903f939706cfef9aceb49225d6f3a87562"
+ ],
+ "pool/main/e/expat/libexpat1_2.7.4-1_arm64.deb": [
+  "2.7.4-1",
+  "arm64",
+  100616,
+  "de3cb7e29c2c48d25af45b81d74a1824678e02321f1ac5f41ca42185ba73de9f"
+ ],
+ "pool/main/f/faad2/libfaad2_2.11.2-1+b1_arm64.deb": [
+  "2.11.2-1+b1",
+  "arm64",
+  158844,
+  "94f2945e0d04a2815d08bf5b1b86c5cb02f74359d6e4a6b5f1cceb9bfbe0f585"
+ ],
+ "pool/main/f/farmhash/libfarmhash0_0~git20190513.0d859a8-4+b1_arm64.deb": [
+  "0~git20190513.0d859a8-4+b1",
+  "arm64",
+  10280,
+  "049229013ef8b5f750c6d464901382c7ffec63fdd0cadda46929912488773f3d"
+ ],
+ "pool/main/f/ffmpeg/libavcodec-dev_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  6787052,
+  "5c3906e0b8591b8913e066e82f9a9dff61a759695dd66acba422c0a1ed1030c6"
+ ],
+ "pool/main/f/ffmpeg/libavcodec62_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  8186368,
+  "4434537e0e720c41923c1a5268fcc0f5cb02591f88d2e80e6b14597a02a02f3d"
+ ],
+ "pool/main/f/ffmpeg/libavfilter11_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  4077104,
+  "da24b3f5b1c63d6722edb84a687ce7cc341e11ab029779085f57bf37bc77c5d6"
+ ],
+ "pool/main/f/ffmpeg/libavformat-dev_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  1471652,
+  "61dbbf30a19447076a0575b7760aedeacc5cea5d152af964810a112cf0e8ea03"
+ ],
+ "pool/main/f/ffmpeg/libavformat62_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  1203944,
+  "23a79f4c5acd32d223ad5997aa791913d1ae74f50a261950d04477e979a579e2"
+ ],
+ "pool/main/f/ffmpeg/libavutil-dev_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  587072,
+  "7a92442c44ecbca481e85791c4181898a010977597bc821de2303c97c1ea92b9"
+ ],
+ "pool/main/f/ffmpeg/libavutil60_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  416456,
+  "f6b45dc2c19fe12f567e4c73bceafb78146dc44f9b6884e3e9ae86dd6309128b"
+ ],
+ "pool/main/f/ffmpeg/libswresample-dev_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  111364,
+  "e88515bea69903f142b857f58d746aed7883280acc1edeb9a08c214188e1c4b5"
+ ],
+ "pool/main/f/ffmpeg/libswresample6_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  99292,
+  "718aee6cd59746a5f42e10ec50e7376c250808c591fb86e6497c99d375f69654"
+ ],
+ "pool/main/f/ffmpeg/libswscale-dev_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  396220,
+  "a332876c918b518f784046bbe034adcd782e34f1c2870dab08ed798600bdd6ae"
+ ],
+ "pool/main/f/ffmpeg/libswscale9_8.0.1-3+b2_arm64.deb": [
+  "7:8.0.1-3+b2",
+  "arm64",
+  366228,
+  "eb33d7daba11fd5cc8a54305c13ced87e8108091cd173f480274b8e7f7aa30fe"
+ ],
+ "pool/main/f/fftw3/libfftw3-double3_3.3.10-2+b2_arm64.deb": [
+  "3.3.10-2+b2",
+  "arm64",
+  333356,
+  "6059a4d7a879aa8ba0b0f5f284f6fca6ba89e9826d824976388bc9e8a62c8525"
+ ],
+ "pool/main/f/fftw3/libfftw3-single3_3.3.10-2+b2_arm64.deb": [
+  "3.3.10-2+b2",
+  "arm64",
+  510580,
+  "18dc9f625f6601d0bece8b0710076f1642ba5aed74fd654edd64715d9f5354c6"
+ ],
+ "pool/main/f/flac/libflac14_1.5.0+ds-5_arm64.deb": [
+  "1.5.0+ds-5",
+  "arm64",
+  152804,
+  "ec0e59ae1ec68c2a288b1003b4ee30e7653306fbebab2609cf23f8a7d6b236e2"
+ ],
+ "pool/main/f/flite/libflite1_2.2-7+b1_arm64.deb": [
+  "2.2-7+b1",
+  "arm64",
+  12813644,
+  "31c044b21be35aa8820201a65d3078c3bfd0e3c1cc4372ce9d240b9795633df2"
+ ],
+ "pool/main/f/fluidsynth/libfluidsynth3_2.5.2+dfsg-1_arm64.deb": [
+  "2.5.2+dfsg-1",
+  "arm64",
+  255692,
+  "0db28bf4cf1428c25fb1b1f8896bb5d30ccbed8c6838dbefe666c0289767078c"
+ ],
+ "pool/main/f/fontconfig/fontconfig-config_2.17.1-5_arm64.deb": [
+  "2.17.1-5",
+  "arm64",
+  56060,
+  "8950a4836c8be844decd41a356015bd2ad8fcc91d30dd5f98c09959a8269f84e"
+ ],
+ "pool/main/f/fontconfig/fontconfig_2.17.1-5_arm64.deb": [
+  "2.17.1-5",
+  "arm64",
+  191036,
+  "1d7fd582950f3031ffd8dcd032ece525af387c5c2cf7a74a52daf2662a485dba"
+ ],
+ "pool/main/f/fontconfig/libfontconfig-dev_2.17.1-5_arm64.deb": [
+  "2.17.1-5",
+  "arm64",
+  149580,
+  "25cd7f979865fb0fbb63282cbadd90f071e5e2d799313dbb4259a162e7322bc6"
+ ],
+ "pool/main/f/fontconfig/libfontconfig1_2.17.1-5_arm64.deb": [
+  "2.17.1-5",
+  "arm64",
+  125280,
+  "a060fc66af0e596961062323435219b54b7a6c0eb629d0baf0b29512431c920f"
+ ],
+ "pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb": [
+  "2.37-8",
+  "all",
+  840460,
+  "86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12"
+ ],
+ "pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb": [
+  "2.37-8",
+  "all",
+  488808,
+  "3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014"
+ ],
+ "pool/main/f/freetype/libfreetype-dev_2.14.2+dfsg-1_arm64.deb": [
+  "2.14.2+dfsg-1",
+  "arm64",
+  632116,
+  "e5f4eca35710e6c8d51061e8f38f36df657374ac3c69fc3553fa9f653f213e8e"
+ ],
+ "pool/main/f/freetype/libfreetype6_2.14.2+dfsg-1_arm64.deb": [
+  "2.14.2+dfsg-1",
+  "arm64",
+  455096,
+  "41e97930b71ea727d10fac139bea5cc491be22ce2216644f75ed245eaf4c3324"
+ ],
+ "pool/main/f/freexl/libfreexl1_2.0.0-1+b4_arm64.deb": [
+  "2.0.0-1+b4",
+  "arm64",
+  38412,
+  "0affa53dd72a4c9be2c85ac0bd10bfc713417498ed4457d0e0e268448221ff00"
+ ],
+ "pool/main/f/fribidi/libfribidi-dev_1.0.16-5_arm64.deb": [
+  "1.0.16-5",
+  "arm64",
+  66144,
+  "971511aa19f0d09adb7d320b40b831e7152f8020aa13ac607893d4a06bcde91b"
+ ],
+ "pool/main/f/fribidi/libfribidi0_1.0.16-5_arm64.deb": [
+  "1.0.16-5",
+  "arm64",
+  26720,
+  "9650c4f45172f21b2a8b9f0e292ab17b869e7c9dca76e2bdb71adc27c4cbe1fd"
+ ],
+ "pool/main/f/fuse3/libfuse3-4_3.18.1-1_arm64.deb": [
+  "3.18.1-1",
+  "arm64",
+  96900,
+  "9486c37b5ef8e7113f6888ca3a18b11acd07afc54bd735061a9bdc39e7884e0c"
+ ],
+ "pool/main/f/fyba/libfyba0t64_4.1.1-11+b2_arm64.deb": [
+  "4.1.1-11+b2",
+  "arm64",
+  104716,
+  "1f6f287fd18bc89d2e7c81927f41c4c389efc790ef2bdb326c212c3b20440b0b"
+ ],
+ "pool/main/g/game-music-emu/libgme0_0.6.4-1_arm64.deb": [
+  "0.6.4-1",
+  "arm64",
+  130456,
+  "84b6bb3028051d5e85f5cc1959047cdfb39ec293bdf947c7e35eff4b47270ecf"
+ ],
+ "pool/main/g/gcc-15/cpp-15-aarch64-linux-gnu_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  10114248,
+  "88351d26f52584899e85d121bbcee1f0142ed097e3a32525f5c2c37ae1a3ac10"
+ ],
+ "pool/main/g/gcc-15/cpp-15_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  1276,
+  "d125c580bb6c09d9a2a72a44f85be69a53e7157e8667a3c122ca3e018eef33df"
+ ],
+ "pool/main/g/gcc-15/g++-15-aarch64-linux-gnu_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  11060812,
+  "00eadcbca3c9f884c9adce4a43f138672d1e0f718a1399a230cd87b75d450597"
+ ],
+ "pool/main/g/gcc-15/g++-15_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  26272,
+  "b6314a8436bb289ee25481d4ff5cd52d8f931a31e2d38b2ed2b6faab73dea661"
+ ],
+ "pool/main/g/gcc-15/gcc-15-aarch64-linux-gnu_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  19563784,
+  "346a2671048ebb67508947e68b310ba28531f62a4f5076d7f03d153677b84964"
+ ],
+ "pool/main/g/gcc-15/gcc-15-base_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  35896,
+  "d5fe47b1a44e2e44dba7c60521adb0c6d025f1c28607a77a72f374f84619d6de"
+ ],
+ "pool/main/g/gcc-15/gcc-15_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  525776,
+  "7da1cd998b2b82d2b365ffd2e1fb6c6021c76417bbdb3cddf4bb918f0eb250e1"
+ ],
+ "pool/main/g/gcc-15/libgcc-15-dev_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  2374036,
+  "c96c26e11ec568c61a48e04f934041c5970198bb434c2e483de6f478f7c81641"
+ ],
+ "pool/main/g/gcc-15/libstdc++-15-dev_15.2.0-15_arm64.deb": [
+  "15.2.0-15",
+  "arm64",
+  2649068,
+  "4020e749a0813798270211f00cfe7024f02eb10d5a19c7c0aac89cbc697553df"
+ ],
+ "pool/main/g/gcc-16/gcc-16-base_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  35360,
+  "5f41b3bc5c52cd7b53af8964126280823a4a2065cea9aa92dd8d39ba217cc045"
+ ],
+ "pool/main/g/gcc-16/libasan8_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  2672932,
+  "10b5f9c3414faa2e4e0ee3a0a50190ad40eba4a7f5136145f694e6724fa7a9ac"
+ ],
+ "pool/main/g/gcc-16/libatomic1_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  9844,
+  "e4a0d62d17c5082d4d8fb0fa6a614ad2e0642546fb9ddcc8aed7ae00ce09c0e0"
+ ],
+ "pool/main/g/gcc-16/libcc1-0_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  38764,
+  "050d37bb6f0961e35e28160da8cf65e63a942ed44b7c99f88d30a5f161c39699"
+ ],
+ "pool/main/g/gcc-16/libgcc-s1_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  53252,
+  "fc17ca8e5153d2b44874bed60a3618d14cc4e51cee6dc5a7691c98b611fd2c95"
+ ],
+ "pool/main/g/gcc-16/libgfortran5_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  369888,
+  "aecfe4665de78ac50077f03b24b7f8cb63ec0731eb7deef89cc5d506afd2962f"
+ ],
+ "pool/main/g/gcc-16/libgomp1_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  131520,
+  "205bbd6a43ce6fdebda5826de930d7309bf422f772cfd7174185d392f2520f83"
+ ],
+ "pool/main/g/gcc-16/libhwasan0_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  1506904,
+  "f52c0b501e7ddab3efe01c6109f75e6677bf08ebd6ab8748016815a8492975e5"
+ ],
+ "pool/main/g/gcc-16/libitm1_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  24244,
+  "f55c0b71a12f04da9b4b96c645fc11142177f9ede20ddc178df0d337f797c595"
+ ],
+ "pool/main/g/gcc-16/liblsan0_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  1211752,
+  "42b4a204bec630b4d6d1323cd5fcbcb37fbbe36fd4335a0350db15a25d02b80a"
+ ],
+ "pool/main/g/gcc-16/libstdc++6_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  653080,
+  "8c42861e8c49278e4b0776fa1437ca2db247113a654d034326f2abc0753a2718"
+ ],
+ "pool/main/g/gcc-16/libtsan2_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  2449608,
+  "472e44002f00f317d2c70c091006a04adc452c573263e3bdc6943b035b59fde6"
+ ],
+ "pool/main/g/gcc-16/libubsan1_16-20260308-1_arm64.deb": [
+  "16-20260308-1",
+  "arm64",
+  1079632,
+  "cd00d4250c7942f5fd5b5c57afd5d0029a606f542880919a0cb99a86c10bfd4f"
+ ],
+ "pool/main/g/gcc-defaults/cpp-aarch64-linux-gnu_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  5320,
+  "164bd7584dc699cb9401113396343caf86e0db39a2b6737e87f4fbfd2d2fe98a"
+ ],
+ "pool/main/g/gcc-defaults/cpp_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  1564,
+  "e3d4ab9af209e3c596baf04635c5fb60cf30201a170042f737d23e8e5a1f125b"
+ ],
+ "pool/main/g/gcc-defaults/g++-aarch64-linux-gnu_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  1196,
+  "2d59e84b58e24d91775e0f580e7f20d90d5b5c85c6161df3eeb9490c70141e98"
+ ],
+ "pool/main/g/gcc-defaults/g++_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  1332,
+  "64dabd05fa55ea8967530d50b4d7596a89f966f4470c31b0234a6f375077d926"
+ ],
+ "pool/main/g/gcc-defaults/gcc-aarch64-linux-gnu_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  1432,
+  "689ad0d66d5d27f36fbda5fccc303ebf1a4216e034d9257d20cd095f6b5a3167"
+ ],
+ "pool/main/g/gcc-defaults/gcc_15.2.0-5_arm64.deb": [
+  "4:15.2.0-5",
+  "arm64",
+  5160,
+  "22c5f742e537976493eddc522986ae2b2f4f9a2df43ea75fedb2ccf3acacfb0d"
+ ],
+ "pool/main/g/gdal/gdal-data_3.12.2+dfsg-1_all.deb": [
+  "3.12.2+dfsg-1",
+  "all",
+  442460,
+  "589e00eb6d970b936e1d25b5adee040595903457ab43ffd9a5dd738032a1854d"
+ ],
+ "pool/main/g/gdal/gdal-plugins_3.12.2+dfsg-1_arm64.deb": [
+  "3.12.2+dfsg-1",
+  "arm64",
+  213484,
+  "00e54b12d5619cedc4c0318a996ac1c4d6d64121f841adf2c165707a89bebb5e"
+ ],
+ "pool/main/g/gdal/libgdal38_3.12.2+dfsg-1_arm64.deb": [
+  "3.12.2+dfsg-1",
+  "arm64",
+  9494024,
+  "1b0c5f80fb6148f269614ac71e5ec39589f9bc722bfa5a65829c9ce6de50e5eb"
+ ],
+ "pool/main/g/gdcm/libgdcm-dev_3.0.24-9_arm64.deb": [
+  "3.0.24-9",
+  "arm64",
+  265420,
+  "4ebb543a7eb517dcd51a7146b47015af87df827798746f8e340b33097cb08327"
+ ],
+ "pool/main/g/gdcm/libgdcm3.0t64_3.0.24-9_arm64.deb": [
+  "3.0.24-9",
+  "arm64",
+  2104888,
+  "dfa2b43dfb5a6b55ed867da7888ee6f58a56274cb077bc83b507a8bbf3f664d8"
+ ],
+ "pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.44.5+dfsg-4_arm64.deb": [
+  "2.44.5+dfsg-4",
+  "arm64",
+  92432,
+  "3ad9d2c2eeb4f9d9c810212ec23e2021c336badde7cfcee167c49ec8f2511bfa"
+ ],
+ "pool/main/g/gdk-pixbuf/libgdk-pixbuf2.0-common_2.44.5+dfsg-4_all.deb": [
+  "2.44.5+dfsg-4",
+  "all",
+  315348,
+  "228c764290797cb29f084ed887605874782faecb04f957a9ca932b864d1bb133"
+ ],
+ "pool/main/g/geos/libgeos-c1t64_3.14.1-2_arm64.deb": [
+  "3.14.1-2",
+  "arm64",
+  106972,
+  "299d4cae234e3e4bccc6af6a3a2590e41878d823d3829723050d845f1dc199e7"
+ ],
+ "pool/main/g/geos/libgeos3.14.1_3.14.1-2_arm64.deb": [
+  "3.14.1-2",
+  "arm64",
+  911308,
+  "4bde930cef0282ab5a4f02cf979ddd0189a053e03a1ac8a4732191c638a1734d"
+ ],
+ "pool/main/g/giflib/libgif7_5.2.2-1+b2_arm64.deb": [
+  "5.2.2-1+b2",
+  "arm64",
+  43844,
+  "a8ed649c8415c5b691e0821ea4c023a025cdb6ec13d2fc85adefde23d775bb58"
+ ],
+ "pool/main/g/gl2ps/libgl2ps1.4_1.4.2+dfsg1-4_arm64.deb": [
+  "1.4.2+dfsg1-4",
+  "arm64",
+  39980,
+  "2c3eb56954df3826d8b50389c4aaca06024496836c10c612f28d6f40e4287a83"
+ ],
+ "pool/main/g/glib-networking/glib-networking-common_2.80.1-1_all.deb": [
+  "2.80.1-1",
+  "all",
+  86004,
+  "aa697ddbd07ba9e16391bd81f73661b2583859c8671d1ce92f28e6a870d37059"
+ ],
+ "pool/main/g/glib-networking/glib-networking-services_2.80.1-1+b1_arm64.deb": [
+  "2.80.1-1+b1",
+  "arm64",
+  12540,
+  "405fc0d5c0b2f0a8b7564dfc11ba49a6be049dd151905d59bb59c9594d1c6555"
+ ],
+ "pool/main/g/glib-networking/glib-networking_2.80.1-1+b1_arm64.deb": [
+  "2.80.1-1+b1",
+  "arm64",
+  65672,
+  "f1b35a7c7825e3a71aad12883bc403569e15f1095f3b86a65687d8bce655fa8c"
+ ],
+ "pool/main/g/glib2.0/gir1.2-glib-2.0-dev_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  922160,
+  "f9000b4677ba60e3c46990e2d8d4d4276ff4446068b4f6dd76ecc9879f7b1f84"
+ ],
+ "pool/main/g/glib2.0/gir1.2-glib-2.0_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  199680,
+  "aa484199699789f8e266f38eb1dcaedf3b3e43d7c6bef097d687539919d90b7a"
+ ],
+ "pool/main/g/glib2.0/girepository-tools_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  140616,
+  "3060598a5b95aa5a6f32eb8784cd4eb2b2fdd2bcbddd454e017ccaff7fa4f022"
+ ],
+ "pool/main/g/glib2.0/libgio-2.0-dev-bin_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  169580,
+  "f29777c0b9a7b37506cc970434e28b4728f74c2f12c0fb43f297799400bb2b90"
+ ],
+ "pool/main/g/glib2.0/libgio-2.0-dev_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  1703484,
+  "61ead1ce5f850f0e1a5bb7881fb653d8e36517fc67a5561d7dfb0abf5c463d12"
+ ],
+ "pool/main/g/glib2.0/libgirepository-2.0-0_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  136584,
+  "3da905940f4d6c6ca93b2a3f0b96ce894d3609f1f3d1784c6ae4e0956d20840b"
+ ],
+ "pool/main/g/glib2.0/libglib2.0-0t64_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  1444000,
+  "843330193ee1fbb2fbc0d1f1e131244738b930d0155f9324d136f198daae0a81"
+ ],
+ "pool/main/g/glib2.0/libglib2.0-bin_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  129320,
+  "b095caa51b5c52cb33097ef83b512914e67025da3d54c1a5c048d3f985d357d0"
+ ],
+ "pool/main/g/glib2.0/libglib2.0-data_2.87.2-3_all.deb": [
+  "2.87.2-3",
+  "all",
+  1291556,
+  "bfd461bf87fd88b2c10b08e9a917ad601c30a04aa54a4733bdb732c11da093cb"
+ ],
+ "pool/main/g/glib2.0/libglib2.0-dev-bin_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  58056,
+  "bdce41db6ceafe2f73fc7ffa9e5874538a19aa86d2f4508e21936a1c89c43f10"
+ ],
+ "pool/main/g/glib2.0/libglib2.0-dev_2.87.2-3_arm64.deb": [
+  "2.87.2-3",
+  "arm64",
+  58828,
+  "fda4bd97940c83845a8e5ea5291c6998a98439fce5dc0ee2ac310bbe9c67b72e"
+ ],
+ "pool/main/g/glibc/libc-dev-bin_2.42-13_arm64.deb": [
+  "2.42-13",
+  "arm64",
+  60384,
+  "d2344bd59d68e738d23bd1375dc94b9f674f66025695d8a255b8ced36b3f7835"
+ ],
+ "pool/main/g/glibc/libc6-dev_2.42-13_arm64.deb": [
+  "2.42-13",
+  "arm64",
+  1640016,
+  "4b169f0e0299499cf0318117eb062fb0d0396394998c6f39bae577dffc644399"
+ ],
+ "pool/main/g/glycin/glycin-loaders_2.0.8-1_arm64.deb": [
+  "2.0.8-1",
+  "arm64",
+  2451436,
+  "7eea2a2e69ace6b0b957c4289fb7a1f217c57da3b65d096a4efc12fabc290097"
+ ],
+ "pool/main/g/glycin/glycin-thumbnailers_2.0.8-1_arm64.deb": [
+  "2.0.8-1",
+  "arm64",
+  941188,
+  "ed4deddf069712c1af25ec9ad11a919e48f54a2de4cb58aec40cff20dfa6c081"
+ ],
+ "pool/main/g/glycin/libglycin-2-0_2.0.8-1_arm64.deb": [
+  "2.0.8-1",
+  "arm64",
+  1259552,
+  "ddbf60dfb7699056076e38cd9f0f76ba4f7385990527fac3ced9adc1100acb47"
+ ],
+ "pool/main/g/gnupg2/dirmngr_2.4.9-4_arm64.deb": [
+  "2.4.9-4",
+  "arm64",
+  354000,
+  "4b3e05d46966993af257cf143e968a108e57046057ac162c23d3011ce412e0fe"
+ ],
+ "pool/main/g/gnupg2/gnupg-l10n_2.4.9-4_all.deb": [
+  "2.4.9-4",
+  "all",
+  749072,
+  "6d19d691f7325f3f6ee6e1eaae87a1c4cd8288fc8e8b1b1cbffd1b8ed8ec9239"
+ ],
+ "pool/main/g/gnupg2/gnupg_2.4.9-4_all.deb": [
+  "2.4.9-4",
+  "all",
+  414572,
+  "c9599364f92992f3764344bd06b90a35504e72297bc89fa3fa3d17bd09afd692"
+ ],
+ "pool/main/g/gnupg2/gpg-agent_2.4.9-4_arm64.deb": [
+  "2.4.9-4",
+  "arm64",
+  245124,
+  "ec20a4c747d9e4236562713d6836cdc3619a35b65bf0e39ab71d48e55a71b831"
+ ],
+ "pool/main/g/gnupg2/gpg_2.4.9-4_arm64.deb": [
+  "2.4.9-4",
+  "arm64",
+  570008,
+  "1c392721219def5bfe6636a65439426dcffc2beeffc498f91e601a4b7466d031"
+ ],
+ "pool/main/g/gnupg2/gpgconf_2.4.9-4_arm64.deb": [
+  "2.4.9-4",
+  "arm64",
+  117312,
+  "69bbe834dfb0da8981288a65306679420c88a3d9dcd3698ac279d8afb606e4c0"
+ ],
+ "pool/main/g/gnupg2/gpgsm_2.4.9-4_arm64.deb": [
+  "2.4.9-4",
+  "arm64",
+  246128,
+  "138f47985d08ccb32f2af77c7835e7d8a75d8b1ab0d29886c3f04bc7b2359971"
+ ],
+ "pool/main/g/gnutls28/libgnutls30t64_3.8.12-3_arm64.deb": [
+  "3.8.12-3",
+  "arm64",
+  1409132,
+  "6b413ece372720705099745d4f59a139322a7566335e385bb1897d597765727e"
+ ],
+ "pool/main/g/gobject-introspection/gir1.2-freedesktop-dev_1.86.0-6_arm64.deb": [
+  "1.86.0-6",
+  "arm64",
+  52468,
+  "e0dffb6cd61876851295629f447ec50f5071b42f3cd747e781f208bc28b5f26f"
+ ],
+ "pool/main/g/gobject-introspection/gir1.2-freedesktop_1.86.0-6_arm64.deb": [
+  "1.86.0-6",
+  "arm64",
+  61392,
+  "1ab49fd4fac60148d0b72f97d8967eff702cb012704d8eb424db63e3a2bb030f"
+ ],
+ "pool/main/g/gpgme1.0/libgpgme45_2.0.1-2_arm64.deb": [
+  "2.0.1-2",
+  "arm64",
+  330628,
+  "adb7280fb94ebf8f1a7b0ff9a602eea9accfa51ea7d8bcb47620f41e611c84f9"
+ ],
+ "pool/main/g/gpgmepp/libgpgmepp7_2.0.0-2_arm64.deb": [
+  "2.0.0-2",
+  "arm64",
+  149292,
+  "c1218f93ede8b6228f982ad17e2a76275bca4030082d608a81179fdd22d737ef"
+ ],
+ "pool/main/g/gpm/libgpm2_1.20.7-12+b1_arm64.deb": [
+  "1.20.7-12+b1",
+  "arm64",
+  14640,
+  "49e9995d019496af25966273bf95116c117b0e9d0c6792c44bcee76fb31c1ad8"
+ ],
+ "pool/main/g/graphite2/libgraphite2-3_1.3.14-11+b1_arm64.deb": [
+  "1.3.14-11+b1",
+  "arm64",
+  71120,
+  "721f296cde3ba6d2abc7958fd0eb71f9c40dee9aed94c675390eb88574c478a3"
+ ],
+ "pool/main/g/graphite2/libgraphite2-dev_1.3.14-11+b1_arm64.deb": [
+  "1.3.14-11+b1",
+  "arm64",
+  21060,
+  "90bb53e8de8004b6c8fe88dcc250e10b99a837af3574634162c4da2a79210fbb"
+ ],
+ "pool/main/g/gsettings-desktop-schemas/gsettings-desktop-schemas_50~alpha-1_all.deb": [
+  "50~alpha-1",
+  "all",
+  752520,
+  "47835da197a831f325dac2499a54394d6e221461923cc800e3a48ce1a954b68c"
+ ],
+ "pool/main/g/gssdp/libgssdp-1.6-0_1.6.4-5_arm64.deb": [
+  "1.6.4-5",
+  "arm64",
+  37780,
+  "2b02b4bd2c8175c11c7a3f8657e040d9ee1614c2c32ab8b17aef3d535a9cb21f"
+ ],
+ "pool/main/g/gst-libav1.0/gstreamer1.0-libav_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  93968,
+  "ed440bdedb17cf3b3a7021d4f0eba61f3ee18f10ffa855136ea6e01583be8003"
+ ],
+ "pool/main/g/gst-plugins-bad1.0/gir1.2-gst-plugins-bad-1.0_1.28.1-1+b1_arm64.deb": [
+  "1.28.1-1+b1",
+  "arm64",
+  230144,
+  "2c338daf0b75b964adfcc4b16e9b944872081625f3ece7cb3e422801a407c343"
+ ],
+ "pool/main/g/gst-plugins-bad1.0/gstreamer1.0-plugins-bad_1.28.1-1+b1_arm64.deb": [
+  "1.28.1-1+b1",
+  "arm64",
+  2789452,
+  "3266da025d7d38c1f3357af197595857f2cb4b07697f56269f27054015711ff0"
+ ],
+ "pool/main/g/gst-plugins-bad1.0/libgstreamer-opencv1.0-0_1.28.1-1+b1_arm64.deb": [
+  "1.28.1-1+b1",
+  "arm64",
+  136156,
+  "9a60fdd68d0e9c6a24813ed235451368c9a5cad7fdeccfcffddd67feeda6c66d"
+ ],
+ "pool/main/g/gst-plugins-bad1.0/libgstreamer-plugins-bad1.0-0_1.28.1-1+b1_arm64.deb": [
+  "1.28.1-1+b1",
+  "arm64",
+  845064,
+  "ad040de84756a533f52213007e22cccdcbc3b20d0eae756b5ac3354c40b9ccb8"
+ ],
+ "pool/main/g/gst-plugins-bad1.0/libgstreamer-plugins-bad1.0-dev_1.28.1-1+b1_arm64.deb": [
+  "1.28.1-1+b1",
+  "arm64",
+  500304,
+  "9dd47515540cc909df170138e8d28a6a5a983ff73906cb9abbcc986fc5146a25"
+ ],
+ "pool/main/g/gst-plugins-base1.0/gir1.2-gst-plugins-base-1.0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  151672,
+  "5b138af643e6172d2c9771f1bd1fc30d173c51a3c3322c582e9ba2e96273816a"
+ ],
+ "pool/main/g/gst-plugins-base1.0/gstreamer1.0-plugins-base_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  669008,
+  "4088b2f04c1648e36817fb8f9cdd6662e94afc77335d6c0e1c9fc2b55ac247b0"
+ ],
+ "pool/main/g/gst-plugins-base1.0/libgstreamer-gl1.0-0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  240208,
+  "7e20ec343c6a4ac41dbe32ddb28c6451b5078806d161e5283d269ffbc245d20d"
+ ],
+ "pool/main/g/gst-plugins-base1.0/libgstreamer-plugins-base1.0-0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  903660,
+  "7e1d4c66a3ef21752b9a27d553982b75abf7b9c004091e3bb382c6b5ddeaf5ef"
+ ],
+ "pool/main/g/gst-plugins-base1.0/libgstreamer-plugins-base1.0-dev_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  536896,
+  "fc3838997e61bdb3b3b0b5309ee82c57924f4cabc3d693fab5da89231910b813"
+ ],
+ "pool/main/g/gst-plugins-good1.0/gstreamer1.0-plugins-good_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  2039432,
+  "ddbcc6aff9d79cb820795a1feccd7da2a451c77d00f84ef2a43a7ab394bf449d"
+ ],
+ "pool/main/g/gst-plugins-ugly1.0/gstreamer1.0-plugins-ugly_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  163212,
+  "19b739fc53156d46609a0d0a68a961e42394ce610cc724a314ec36d28270048d"
+ ],
+ "pool/main/g/gst-rtsp-server1.0/gir1.2-gst-rtsp-server-1.0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  20932,
+  "b5aea757b044f2f0a5c6bbd0dd7ac200d70e7dfa0c3db5844cf9005c7c3edacb"
+ ],
+ "pool/main/g/gst-rtsp-server1.0/gstreamer1.0-rtsp_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  38644,
+  "0960770e3317cdba982fd931d3942a2b4a1e72e61b682f87e0dca0f62b6fd725"
+ ],
+ "pool/main/g/gst-rtsp-server1.0/libgstrtspserver-1.0-0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  134312,
+  "841ecbffce79465e8ba957561a4d35037d52d18140cd55062c1a8b77a6054110"
+ ],
+ "pool/main/g/gst-rtsp-server1.0/libgstrtspserver-1.0-dev_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  74480,
+  "5226854fa698ddf8267a2ea3c17817848b8859d19469839e6f9a57030ba260c7"
+ ],
+ "pool/main/g/gstreamer1.0/gir1.2-gstreamer-1.0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  115284,
+  "c106e3e2e2382b41df261236ee5b0d51bb9e47005cf5f4c43e5a54c9443d3cf3"
+ ],
+ "pool/main/g/gstreamer1.0/gstreamer1.0-tools_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  96108,
+  "bc3316fd02b54a8f4069e33b7597528dd3897b9b576027beed62692b8149bd1f"
+ ],
+ "pool/main/g/gstreamer1.0/libgstreamer1.0-0_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  1299328,
+  "37b1597abb82d7d87d582543496839008a30ee25b2cd14f5721b33c56630a9b6"
+ ],
+ "pool/main/g/gstreamer1.0/libgstreamer1.0-dev_1.28.1-1_arm64.deb": [
+  "1.28.1-1",
+  "arm64",
+  599416,
+  "d0b98ed2c58313debfc6e2238e711a9516ccd2788949fd469caff3aaa1f14bfa"
+ ],
+ "pool/main/g/gtk+3.0/libgtk-3-0t64_3.24.51-4_arm64.deb": [
+  "3.24.51-4",
+  "arm64",
+  2693616,
+  "83a9ccd787fcf182a380dde11f69b2d6abad59bea6c0032e5c020831bcb6b785"
+ ],
+ "pool/main/g/gtk+3.0/libgtk-3-common_3.24.51-4_all.deb": [
+  "3.24.51-4",
+  "all",
+  4923224,
+  "5cdc8e5dc5039b22dcaf28b3925db47bb0778eddeb5baba2f8746567cdc048a9"
+ ],
+ "pool/main/g/gtk4/gtk-update-icon-cache_4.21.6+ds-1_arm64.deb": [
+  "4.21.6+ds-1",
+  "arm64",
+  38692,
+  "19b369c84edf8c18060d6a855e970b1a46e99194e90bd3a198a74e7eaa20a120"
+ ],
+ "pool/main/g/gupnp-igd/libgupnp-igd-1.6-0_1.6.0-5_arm64.deb": [
+  "1.6.0-5",
+  "arm64",
+  14836,
+  "1461dcd74db49582962cacd6a043e721090a1b055ed240998a24409a893ebfef"
+ ],
+ "pool/main/g/gupnp/libgupnp-1.6-0_1.6.9-4_arm64.deb": [
+  "1.6.9-4",
+  "arm64",
+  84544,
+  "591d89705ba42d8ee36971b750b26f2f70edac032a4ef645ba0208bae9b98cbc"
+ ],
+ "pool/main/h/harfbuzz/gir1.2-harfbuzz-0.0_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  41076,
+  "5fd13617aad833db1791338f980adcdd03aa83173a4dcc714532dce0f9893139"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz-cairo0_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  26200,
+  "48d9517f95b9987a443f305c004326f795b325b367ac4e47178e3cb94c6cfe6f"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz-dev_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  148532,
+  "b2d5655ff6c86b384fa58c65482a533c3bfbf1a918870e02128ac021f2e1cecb"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz-gobject0_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  30552,
+  "93cc73e62a686f2c574965c50245492f2bbd27da261bb9e57aabe490c51074dd"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz-icu0_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  13752,
+  "3183cb4c41c36851d29fd6027feaba6439c509fdeb629282c207fd25ba1630ba"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz-subset0_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  512792,
+  "51609690df3130f620151e15de49033088eb1d593b243b1a7f4d4b02f5eebbc9"
+ ],
+ "pool/main/h/harfbuzz/libharfbuzz0b_12.3.2-2+b2_arm64.deb": [
+  "12.3.2-2+b2",
+  "arm64",
+  471372,
+  "744875f8af03425cf54484551a9d0745993146001489e592a409b99973fc51eb"
+ ],
+ "pool/main/h/hdf5/libhdf5-310_1.14.6+repack-2_arm64.deb": [
+  "1.14.6+repack-2",
+  "arm64",
+  1121036,
+  "c1cc402bbeeccaf309a9890b7c696c044c7d5fb7d3fcbe1a126a2815f4cedc08"
+ ],
+ "pool/main/h/hdf5/libhdf5-hl-310_1.14.6+repack-2_arm64.deb": [
+  "1.14.6+repack-2",
+  "arm64",
+  61336,
+  "3fe26f5929c10af3dff92e8cf3b24449e7468d95e612a89d6e2a90d41b6d1847"
+ ],
+ "pool/main/h/hdf5/libhdf5-openmpi-310_1.14.6+repack-2_arm64.deb": [
+  "1.14.6+repack-2",
+  "arm64",
+  1169368,
+  "b0ab0bc11b8861b4282cbecb03dcb27d6014d6db34878a496555c31e7ce92091"
+ ],
+ "pool/main/h/hicolor-icon-theme/hicolor-icon-theme_0.18-2_all.deb": [
+  "0.18-2",
+  "all",
+  11832,
+  "d91fef83a186d3fc9fff293bfd7da4f684f736d15459d258a5a0d251168c1a35"
+ ],
+ "pool/main/h/highway/libhwy1t64_1.3.0-2_arm64.deb": [
+  "1.3.0-2",
+  "arm64",
+  425640,
+  "656df4a9af5db65765b85d620708a0738f98dbbfcf950301e926c15c1e63844e"
+ ],
+ "pool/main/h/hwloc/libhwloc-plugins_2.13.0-2_arm64.deb": [
+  "2.13.0-2",
+  "arm64",
+  18364,
+  "e54859d20a8c9c83a56318a74ebd0f6a7885e5f16af7afc33012ffb31884582c"
+ ],
+ "pool/main/h/hwloc/libhwloc15_2.13.0-2_arm64.deb": [
+  "2.13.0-2",
+  "arm64",
+  140996,
+  "8210470f9ccf596ab66934aa4edb8a5c9d5889f900b88fee84241ae1468077ad"
+ ],
+ "pool/main/i/icu/icu-devtools_78.2-2_arm64.deb": [
+  "78.2-2",
+  "arm64",
+  195076,
+  "f309b24311472c92baa705e01c4b250df6f5f1eaf6918223d69896a4ad235b50"
+ ],
+ "pool/main/i/icu/libicu-dev_78.2-2_arm64.deb": [
+  "78.2-2",
+  "arm64",
+  10880912,
+  "ee6e36a4e98b164bf72d9608cb174ec18b7ebf5ba6a576897cb15479b110e1fc"
+ ],
+ "pool/main/i/icu/libicu78_78.2-2_arm64.deb": [
+  "78.2-2",
+  "arm64",
+  9802248,
+  "12cc8d29cc4b25b8a9b4a4adfa6b9327a1f852fd6c05d670bc63bed796b56fc3"
+ ],
+ "pool/main/i/imath/libimath-3-1-29t64_3.1.12-1+b5_arm64.deb": [
+  "3.1.12-1+b5",
+  "arm64",
+  36776,
+  "3fd061e9ae55c33a011a2956d3caba3f3ccf4ed1c457f8aa788d12ff282effe5"
+ ],
+ "pool/main/i/imath/libimath-dev_3.1.12-1+b5_arm64.deb": [
+  "3.1.12-1+b5",
+  "arm64",
+  121100,
+  "7324a5670dbe01c9e26f2ec641e811cac56aaffa3d4c21be2fbabfa0e3331438"
+ ],
+ "pool/main/i/isl/libisl23_0.27-1+b1_arm64.deb": [
+  "0.27-1+b1",
+  "arm64",
+  599352,
+  "d7e2f1f0c062b1a0379c662ef81d4b82f5e9e506a57167b71fbe6c22f0185f0e"
+ ],
+ "pool/main/i/iso-codes/iso-codes_4.20.1-1_all.deb": [
+  "4.20.1-1",
+  "all",
+  3319108,
+  "b0403a0c7f2694116d361591c97b47b32fd31fed03f17178d15f15969de8cd91"
+ ],
+ "pool/main/j/jackd2/libjack-jackd2-0_1.9.22~dfsg-5+b1_arm64.deb": [
+  "1.9.22~dfsg-5+b1",
+  "arm64",
+  264040,
+  "86e7f46d534f2166f886cb2456703dc2fa323194ee7c8dd1549057644f40af65"
+ ],
+ "pool/main/j/jansson/libjansson4_2.14-2+b4_arm64.deb": [
+  "2.14-2+b4",
+  "arm64",
+  38888,
+  "1b200d93f10a22b4d03433afd957aa712407dfae3a9a45b8a258b23a5f365cfa"
+ ],
+ "pool/main/j/jbigkit/libjbig-dev_2.1-6.1+b3_arm64.deb": [
+  "2.1-6.1+b3",
+  "arm64",
+  30124,
+  "50e2b27ec55f6ba8fe80ba987ef75fb4ad0512e8f32a5b97277850687c10ec73"
+ ],
+ "pool/main/j/jbigkit/libjbig0_2.1-6.1+b3_arm64.deb": [
+  "2.1-6.1+b3",
+  "arm64",
+  30176,
+  "646f07ee43601d65802ba26a3ca8c4cac195f4cfbcc521d70103ef865671301e"
+ ],
+ "pool/main/j/jpeg-xl/libjxl0.11_0.11.1-6_arm64.deb": [
+  "0.11.1-6",
+  "arm64",
+  886272,
+  "7993313f51d2f0a5fb990aea00b926ccca10500f3ac4ac9ce256e4fcb2d9c799"
+ ],
+ "pool/main/j/json-c/libjson-c5_0.18+ds-3_arm64.deb": [
+  "0.18+ds-3",
+  "arm64",
+  43064,
+  "c5e2650289f01dea6d605ec0848847de85b9e531b71a7983debf7c9d8a2129f2"
+ ],
+ "pool/main/j/json-glib/libjson-glib-1.0-0_1.10.8+ds-2_arm64.deb": [
+  "1.10.8+ds-2",
+  "arm64",
+  59392,
+  "ab4d1affb06f6772e4d8cb2e00bc71fa927e27fe18207af228813c873388490a"
+ ],
+ "pool/main/j/json-glib/libjson-glib-1.0-common_1.10.8+ds-2_all.deb": [
+  "1.10.8+ds-2",
+  "all",
+  63732,
+  "a19a6754200afe3b887cb47938555084bf3052401ccfea054b6086b8812db30c"
+ ],
+ "pool/main/k/keyutils/libkeyutils1_1.6.3-6+b1_arm64.deb": [
+  "1.6.3-6+b1",
+  "arm64",
+  9852,
+  "f8bf117801e22c97ad7c7ba63aad8f0fb2f6786d5fa3531e6aa7280a7f0252f9"
+ ],
+ "pool/main/k/krb5/libgssapi-krb5-2_1.22.1-2_arm64.deb": [
+  "1.22.1-2",
+  "arm64",
+  127276,
+  "f3a853bc639f26f5a8b22355be08fc3ffd9f0aeeab4f7652d6c9a1e14f06c47b"
+ ],
+ "pool/main/k/krb5/libk5crypto3_1.22.1-2_arm64.deb": [
+  "1.22.1-2",
+  "arm64",
+  77080,
+  "1cf5075dabdac26cc7676aad1a715c60f21b4fddb9371bfe93a7d337ad46878d"
+ ],
+ "pool/main/k/krb5/libkrb5-3_1.22.1-2_arm64.deb": [
+  "1.22.1-2",
+  "arm64",
+  315492,
+  "16786238ce77dfe4e3f6060044e72ebb54646319c81b0b44dc3067c15fd9b215"
+ ],
+ "pool/main/k/krb5/libkrb5support0_1.22.1-2_arm64.deb": [
+  "1.22.1-2",
+  "arm64",
+  32248,
+  "13f03105345865d9e2c33d6ddc5ee4fa0fd53a09161df6778cca2be3c3907ed5"
+ ],
+ "pool/main/l/lame/libmp3lame0_3.101~svn6525+dfsg-2_arm64.deb": [
+  "3.101~svn6525+dfsg-2",
+  "arm64",
+  277064,
+  "79b0a5d439dc59354e761cb75f944f99e6746789795c9e6d47e92c76662a2bf4"
+ ],
+ "pool/main/l/lapack/libblas3_3.12.1-7+b1_arm64.deb": [
+  "3.12.1-7+b1",
+  "arm64",
+  131540,
+  "f1e329fc13730db18085cb2f5084ce35cd9f6eb91cca5a974476b72b3efd67ba"
+ ],
+ "pool/main/l/lapack/liblapack3_3.12.1-7+b1_arm64.deb": [
+  "3.12.1-7+b1",
+  "arm64",
+  1815460,
+  "dd06eaebca7d77987efb80642d2a8dad5a56301e6e1762beebb74c59328ab213"
+ ],
+ "pool/main/l/lcms2/liblcms2-2_2.17-1_arm64.deb": [
+  "2.17-1",
+  "arm64",
+  151964,
+  "396f13aada6c82b8b638f7cd2dd5291a4213cbfd01c66d139876b98502be3eac"
+ ],
+ "pool/main/l/leptonlib/libleptonica6_1.86.0-1_arm64.deb": [
+  "1.86.0-1",
+  "arm64",
+  980848,
+  "b745a001893f93d453d3ca676aba9e1b8985b535d5f8ec3a63cc3926d3062f81"
+ ],
+ "pool/main/l/lerc/liblerc-dev_4.0.0+ds-5+b1_arm64.deb": [
+  "4.0.0+ds-5+b1",
+  "arm64",
+  168664,
+  "ff408d3671937b32afe873809cecd6c1c004dbe23876364aaf7f59f8e6fffe64"
+ ],
+ "pool/main/l/lerc/liblerc4_4.0.0+ds-5+b1_arm64.deb": [
+  "4.0.0+ds-5+b1",
+  "arm64",
+  151608,
+  "8b962844aae77fa0c2fadb3c2ae2041bbd23a2f953440d6b3ee3945569946655"
+ ],
+ "pool/main/l/lilv/liblilv-0-0_0.26.4-1_arm64.deb": [
+  "0.26.4-1",
+  "arm64",
+  43536,
+  "c63845f228b21408ebe190641e9e84fdf7f4e1865ededed2c4d625e3e9068fa9"
+ ],
+ "pool/main/l/linux/linux-libc-dev_6.19.6-1_all.deb": [
+  "6.19.6-1",
+  "all",
+  1941976,
+  "57451272a5c2fa35fdfb42089e39f998bb99f54720aef82370497b3a29f07bde"
+ ],
+ "pool/main/l/llhttp/libllhttp9.3_9.3.3~really9.3.0+~cs12.11.8-3+b1_arm64.deb": [
+  "9.3.3~really9.3.0+~cs12.11.8-3+b1",
+  "arm64",
+  29148,
+  "26a9cffa513569a7762d2c56a527bc772de7cf621edcdcc59ec1d045975ab381"
+ ],
+ "pool/main/l/llvm-toolchain-21/libclang-common-21-dev_21.1.8-5_arm64.deb": [
+  "1:21.1.8-5",
+  "arm64",
+  767084,
+  "fd63d7da84f9766b17a9bdc69dceffcda448be0213d996c11261acdca4c5aaee"
+ ],
+ "pool/main/l/llvm-toolchain-21/libllvm21_21.1.8-5_arm64.deb": [
+  "1:21.1.8-5",
+  "arm64",
+  25365240,
+  "defb28fc5260ee8fadb0a5beabdb7eee6054f2cdab895db2b08bb9ae5e622128"
+ ],
+ "pool/main/l/lm-sensors/libsensors-config_3.6.2-2_all.deb": [
+  "1:3.6.2-2",
+  "all",
+  16236,
+  "3056da80c7d963af795dab480ab6f6f4b154ad4ac39f522dc52d17c834fea253"
+ ],
+ "pool/main/l/lm-sensors/libsensors5_3.6.2-2+b1_arm64.deb": [
+  "1:3.6.2-2+b1",
+  "arm64",
+  36784,
+  "aefac4b55ba14be64cb76ae9730d37d5a59bbd6d18e130769fe63dedfb1a9379"
+ ],
+ "pool/main/l/lzo2/liblzo2-2_2.10-3+b2_arm64.deb": [
+  "2.10-3+b2",
+  "arm64",
+  50720,
+  "3da35028991e5e6408d65d55e9e8468abd03932f335d2e7f3d45c7f8f7d90c65"
+ ],
+ "pool/main/liba/libaec/libaec0_1.1.6-1_arm64.deb": [
+  "1.1.6-1",
+  "arm64",
+  21300,
+  "8032d7dd135147103cae034ef825336a786f7a2e120e9fc95f99b9d345263b2a"
+ ],
+ "pool/main/liba/libaec/libsz2_1.1.6-1_arm64.deb": [
+  "1.1.6-1",
+  "arm64",
+  17684,
+  "719605818297cd0ae28739efd459ce1ac213f2eb34c9f7277395e9734f17dada"
+ ],
+ "pool/main/liba/libarchive/libarchive13t64_3.8.5-1_arm64.deb": [
+  "3.8.5-1",
+  "arm64",
+  329312,
+  "6a44f0495a52f6294e9e62ad8c36f931b090c863ab18797e4582f5ecc61b89c7"
+ ],
+ "pool/main/liba/libass/libass9_0.17.4-2+b1_arm64.deb": [
+  "1:0.17.4-2+b1",
+  "arm64",
+  101516,
+  "8a7cd45dc4b2d02db59bcf14ad701a25078de63a281bb9e462db2af462384cec"
+ ],
+ "pool/main/liba/libassuan/libassuan9_3.0.2-2+b1_arm64.deb": [
+  "3.0.2-2+b1",
+  "arm64",
+  58972,
+  "bbcd38a8e93e453b314c5bc8310d0b66078a334e31886b589e3aa7394624fa5d"
+ ],
+ "pool/main/liba/libasyncns/libasyncns0_0.8-7+b1_arm64.deb": [
+  "0.8-7+b1",
+  "arm64",
+  11692,
+  "95338ee6c046fd1a91dc242cd17a13ce5057cfd41ca0b9332d61d663aee969b6"
+ ],
+ "pool/main/liba/libavc1394/libavc1394-0_0.5.4-5+b3_arm64.deb": [
+  "0.5.4-5+b3",
+  "arm64",
+  17824,
+  "aff7f5b8c892ec754a19af1da3aafa39457c7e80cdfc87397e4070a799f77ee2"
+ ],
+ "pool/main/liba/libavif/libavif16_1.3.0-1+b2_arm64.deb": [
+  "1.3.0-1+b2",
+  "arm64",
+  126384,
+  "6953b0e693954d0145c830f708af91054136ce220172607c32fea75ebbbaf565"
+ ],
+ "pool/main/liba/libavtp/libavtp0_0.2.0-2+b1_arm64.deb": [
+  "0.2.0-2+b1",
+  "arm64",
+  6696,
+  "1c6aaacff7d71873260212d18e02871f934a3bb6bc8ec56d1925d67dd097bf2c"
+ ],
+ "pool/main/libb/libbluray/libbluray3_1.4.1-1_arm64.deb": [
+  "1:1.4.1-1",
+  "arm64",
+  120440,
+  "94eb8fb6d5c66a93d240d1c3da4c808eecf556330f830b43e9dba85f883a93d4"
+ ],
+ "pool/main/libb/libbs2b/libbs2b0_3.1.0+dfsg-8+b2_arm64.deb": [
+  "3.1.0+dfsg-8+b2",
+  "arm64",
+  11524,
+  "ee561f474955734723bb13550dfd699eb945ad2425caf1f28085bb0bd747ff47"
+ ],
+ "pool/main/libc/libcaca/libcaca0_0.99.beta20-6_arm64.deb": [
+  "0.99.beta20-6",
+  "arm64",
+  192436,
+  "45e2a72f9f1db0e7904d194f8636d844e3d7e18b9b5209f5a389037e2db07567"
+ ],
+ "pool/main/libc/libcap2/libcap2-bin_2.75-10+b9_arm64.deb": [
+  "1:2.75-10+b9",
+  "arm64",
+  33500,
+  "af77d7e069f72cb36f90cd835c4248ada4b08c58563a37ca913dec161e784e41"
+ ],
+ "pool/main/libc/libcap2/libcap2_2.75-10+b9_arm64.deb": [
+  "1:2.75-10+b9",
+  "arm64",
+  26244,
+  "9d98c3d229a685889a2f5eaa16516e0be094502e09490f71017310ae686e4b9c"
+ ],
+ "pool/main/libc/libcdio/libcdio19t64_2.2.0-4+b1_arm64.deb": [
+  "2.2.0-4+b1",
+  "arm64",
+  59216,
+  "7a8c12fb117108d8c53ae65e20a6d16ace93237a431c9af8de4abb27660e913d"
+ ],
+ "pool/main/libc/libcloudproviders/libcloudproviders0_0.4.0-2_arm64.deb": [
+  "0.4.0-2",
+  "arm64",
+  27680,
+  "1530d70946c426fefa86bf1a2e88dc846d9bc087f3eb997861192794abb9f4e3"
+ ],
+ "pool/main/libd/libdatrie/libdatrie-dev_0.2.14-1_arm64.deb": [
+  "0.2.14-1",
+  "arm64",
+  18376,
+  "a758d19c93814491249dfbd5a96e1e72c1de039ea3e411a2629fc0f33fbbad81"
+ ],
+ "pool/main/libd/libdatrie/libdatrie1_0.2.14-1_arm64.deb": [
+  "0.2.14-1",
+  "arm64",
+  38880,
+  "ed5be93c569747df6967907215cbf9154fd4f522886f5df2089774424f4569d3"
+ ],
+ "pool/main/libd/libdc1394/libdc1394-25_2.2.6-6+b1_arm64.deb": [
+  "2.2.6-6+b1",
+  "arm64",
+  108104,
+  "660cfdb63aebdb4a5d1c544fc915dd1da13c02db637d42e08c54d96516b7d819"
+ ],
+ "pool/main/libd/libdc1394/libdc1394-dev_2.2.6-6+b1_arm64.deb": [
+  "2.2.6-6+b1",
+  "arm64",
+  137940,
+  "3695d32761d469ff2cb74224d2686f41aff1361e8f6697215e90c8b064e0e378"
+ ],
+ "pool/main/libd/libdca/libdca0_0.0.7-2+b3_arm64.deb": [
+  "0.0.7-2+b3",
+  "arm64",
+  86076,
+  "c6b535c3679a940b879076eec1cf3d4ccc7f4ecba27c32b5e8d47bb0d76c7c5b"
+ ],
+ "pool/main/libd/libde265/libde265-0_1.0.16-1+b1_arm64.deb": [
+  "1.0.16-1+b1",
+  "arm64",
+  154720,
+  "6a2104f2a601b4d77a735982f26465cdaa2aa073c448bd95467b681697f8f0b7"
+ ],
+ "pool/main/libd/libdecor-0/libdecor-0-0_0.2.5-1_arm64.deb": [
+  "0.2.5-1",
+  "arm64",
+  15700,
+  "9d4693a268887868c5dfcd9b7ce92fbaca41a9735dadfb0b379a107276a72512"
+ ],
+ "pool/main/libd/libdeflate/libdeflate-dev_1.23-2+b1_arm64.deb": [
+  "1.23-2+b1",
+  "arm64",
+  51964,
+  "7d1a5f630d0d3f40998a3c924774bd3c302e08cd4a6f265510530ca21c3485d7"
+ ],
+ "pool/main/libd/libdeflate/libdeflate0_1.23-2+b1_arm64.deb": [
+  "1.23-2+b1",
+  "arm64",
+  42948,
+  "af2d089235416ee20dd6c339c8d52c8181effd8d1595e9ff4cd18950d7745e24"
+ ],
+ "pool/main/libd/libdrm/libdrm-amdgpu1_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  23260,
+  "8659325b02a77a68e84791cba7a2a727da1c10f775010dfb1d880eb4769241de"
+ ],
+ "pool/main/libd/libdrm/libdrm-common_2.4.131-1_all.deb": [
+  "2.4.131-1",
+  "all",
+  9168,
+  "93ada2e0ced4161e56db6870dd1b8cc7245bdda0f4fb4760e1e606ef1bf2b109"
+ ],
+ "pool/main/libd/libdrm/libdrm-dev_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  323908,
+  "4901c1a0ba41e404a317c49af8fc59eaa56e70c472c6ed403367198346eb4e53"
+ ],
+ "pool/main/libd/libdrm/libdrm-etnaviv1_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  15080,
+  "92ed4546652e719826d18f2d4318652c13f932a4dc298acfc524268c89acc540"
+ ],
+ "pool/main/libd/libdrm/libdrm-freedreno1_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  21776,
+  "15e48e4cd95c48aba5f57a6c27c37cfe597dc2eb032228e62244b5df79fa0c9c"
+ ],
+ "pool/main/libd/libdrm/libdrm-nouveau2_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  19964,
+  "19b53684646f2e75e2981c33025b6383cbb68db1a9573e99961ef9975ff9caee"
+ ],
+ "pool/main/libd/libdrm/libdrm-radeon1_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  21740,
+  "91ab5f64c16e8070accac38c8b70eba87751c87d797a15bfa7d1d4d06047518e"
+ ],
+ "pool/main/libd/libdrm/libdrm-tegra0_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  12400,
+  "060987c7a507a07150f3d904bc7c238331c61f7dc5e4f5d989603117d9e38fc5"
+ ],
+ "pool/main/libd/libdrm/libdrm2_2.4.131-1_arm64.deb": [
+  "2.4.131-1",
+  "arm64",
+  38336,
+  "cacd19378349ad3cd09d5a50fec2db776f35d731715ed64e2b0205639d62f8ad"
+ ],
+ "pool/main/libd/libdv/libdv4t64_1.0.0-17.1+b2_arm64.deb": [
+  "1.0.0-17.1+b2",
+  "arm64",
+  64812,
+  "ffef223e9c7445701f6b5c0a72fe0c92154280792672aa3798fb980c31b83df9"
+ ],
+ "pool/main/libd/libdvdnav/libdvdnav4_7.0.0-2_arm64.deb": [
+  "7.0.0-2",
+  "arm64",
+  41036,
+  "2f0cdb589ae006085edd4f3b7ab2fe686657259a55c2e1b682c1b57a087f94e3"
+ ],
+ "pool/main/libd/libdvdread/libdvdread8t64_7.0.1-1_arm64.deb": [
+  "7.0.1-1",
+  "arm64",
+  53484,
+  "ac91b1486cab80e730044f4d6f7690d8fffe707ea73a3353c72aad5504c94fc2"
+ ],
+ "pool/main/libe/libebur128/libebur128-1_1.2.6-2+b1_arm64.deb": [
+  "1.2.6-2+b1",
+  "arm64",
+  14656,
+  "47eddd87753cbcce16617be1f8e8189261e3eb41f9410f527d20e9f6cbf76011"
+ ],
+ "pool/main/libe/libedit/libedit2_3.1-20251016-1_arm64.deb": [
+  "3.1-20251016-1",
+  "arm64",
+  88720,
+  "952b208e1fd23f6146b9a2049337a2199fa39ef900f6f094e36210ad1bf07986"
+ ],
+ "pool/main/libe/libepoxy/libepoxy0_1.5.10-2+b1_arm64.deb": [
+  "1.5.10-2+b1",
+  "arm64",
+  202216,
+  "4601da11b7cfc48cf7de60ab8451f41cd001c3aacc3f1513893eaa6c6ae1f300"
+ ],
+ "pool/main/libe/libevdev/libevdev2_1.13.6+dfsg-1_arm64.deb": [
+  "1.13.6+dfsg-1",
+  "arm64",
+  30728,
+  "154532cbe07151be31add8bd820191a35a4b29433f43ce7ecf27bb9d9615525c"
+ ],
+ "pool/main/libe/libevent/libevent-core-2.1-7t64_2.1.12-stable-10+b2_arm64.deb": [
+  "2.1.12-stable-10+b2",
+  "arm64",
+  125780,
+  "a15caa924561c8a85810c9b87d8e9ddeb0ffe2ef7fb91b449cb2f0592870b43b"
+ ],
+ "pool/main/libe/libevent/libevent-pthreads-2.1-7t64_2.1.12-stable-10+b2_arm64.deb": [
+  "2.1.12-stable-10+b2",
+  "arm64",
+  54404,
+  "06d4c39e0446940d118785e27c8cef6f80507eb5d8a3ae11fc8f4d350a2c0486"
+ ],
+ "pool/main/libe/libexif/libexif-dev_0.6.25-2_arm64.deb": [
+  "0.6.25-2",
+  "arm64",
+  96748,
+  "2090b863defe71aafc9bce4cf53ac6458fc22fc1c9daf71f9845cd9ddfc24c59"
+ ],
+ "pool/main/libe/libexif/libexif12_0.6.25-2_arm64.deb": [
+  "0.6.25-2",
+  "arm64",
+  414504,
+  "3e45dde31cbaa90fb9769b353604c02499835c81300ec06b2e8df9903a165b94"
+ ],
+ "pool/main/libf/libfabric/libfabric1_2.1.0-1.1+b1_arm64.deb": [
+  "2.1.0-1.1+b1",
+  "arm64",
+  541256,
+  "1f2c78fa8f3a09b516a4cbace33c8aeaa89360cd917479e99c8d189103f33439"
+ ],
+ "pool/main/libf/libffi/libffi-dev_3.5.2-3+b1_arm64.deb": [
+  "3.5.2-3+b1",
+  "arm64",
+  60120,
+  "8aae8e68ed707db450c08f86d64942122a41e1f52f6609ed582a9737723d4ab7"
+ ],
+ "pool/main/libf/libffi/libffi8_3.5.2-3+b1_arm64.deb": [
+  "3.5.2-3+b1",
+  "arm64",
+  23320,
+  "08e8f1cc1766e6e9886b03e3e707d86ef5d376bfdea681f9ac24c4d434646017"
+ ],
+ "pool/main/libf/libfreeaptx/libfreeaptx0_0.2.2-1+b1_arm64.deb": [
+  "0.2.2-1+b1",
+  "arm64",
+  12248,
+  "160d951aa0e55f53251674d0dd38007a4eb8e7ea2921fc18ce88682bcae5d613"
+ ],
+ "pool/main/libg/libgav1/libgav1-2_0.20.0-2_arm64.deb": [
+  "0.20.0-2",
+  "arm64",
+  468652,
+  "b507d9e5c87621efcb3861fe7267580bccf8076a47c018051619dc8c75355003"
+ ],
+ "pool/main/libg/libgcrypt20/libgcrypt20_1.12.1-2_arm64.deb": [
+  "1.12.1-2",
+  "arm64",
+  787008,
+  "4f72cd0e6ea10a949aa62a70bce0bbf5160c5238e750857483a5a7c0eb42fbdf"
+ ],
+ "pool/main/libg/libgd2/libgd3_2.3.3-13+b1_arm64.deb": [
+  "2.3.3-13+b1",
+  "arm64",
+  115040,
+  "79f4d3a95dba46e4ad5d1580d9026400fe3d0237048b5359291d3c695e67dfb6"
+ ],
+ "pool/main/libg/libgeotiff/libgeotiff5_1.7.4-2_arm64.deb": [
+  "1.7.4-2",
+  "arm64",
+  65280,
+  "6dbd426819b8dab055f6d82a0508bfd9f52c335184dc17659bb5f215b15d272a"
+ ],
+ "pool/main/libg/libgit2/libgit2-1.9_1.9.2+ds-6_arm64.deb": [
+  "1.9.2+ds-6",
+  "arm64",
+  509144,
+  "b2ca93a1636c46456da0606c1375523c427152aa91d02f2b858381424ed4d7f7"
+ ],
+ "pool/main/libg/libglvnd/libegl-dev_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  19472,
+  "c96cfed6fe248fae7fc4cf44c036652af232c85c6d660b21278e1eb9ed1d5a12"
+ ],
+ "pool/main/libg/libglvnd/libegl1_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  34108,
+  "da0f70a5048eb065eb17ea09e05d417debbedea72349a7ed5365d4f3f3e3dfd9"
+ ],
+ "pool/main/libg/libglvnd/libgl-dev_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  100556,
+  "41e00b567d632cae0d2cf9b7809035ffc0911b8c685d9eadfeae69d89bfc1e9e"
+ ],
+ "pool/main/libg/libglvnd/libgl1_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  89860,
+  "8a55d2091b45697a3c74b83daec57669a31b44f9e3f6bea50466d7391ae5d552"
+ ],
+ "pool/main/libg/libglvnd/libgles-dev_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  50780,
+  "debf99c36d4792708f6cfebd81e68c7b80e79bc27f27277064e6769870c66c38"
+ ],
+ "pool/main/libg/libglvnd/libgles1_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  12672,
+  "cae95e2e0c623212ce1648a02de5aec4d093e6a606ce12fffb1b89c727e5981a"
+ ],
+ "pool/main/libg/libglvnd/libgles2_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  18148,
+  "efad14080a27a04cef90ac76973bd0250ab06ecfb76c382af3b307c1a72d5c5a"
+ ],
+ "pool/main/libg/libglvnd/libglvnd0_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  41464,
+  "f0c3c2b1a1454691dbd683203b6fef7050f9c96f667c8c57d964afe5a2a158b9"
+ ],
+ "pool/main/libg/libglvnd/libglx-dev_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  15768,
+  "b706b456ff0dad28d66971a17a136defb8da866ab4aee48a92400b9514cd6cfe"
+ ],
+ "pool/main/libg/libglvnd/libglx0_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  31524,
+  "588822b88ad5e2d37d88916d7d0bdc721c1bcb595860022bf7958ecbf0dd844c"
+ ],
+ "pool/main/libg/libglvnd/libopengl0_1.7.0-3_arm64.deb": [
+  "1.7.0-3",
+  "arm64",
+  32016,
+  "99e20bcb4167bd3776bb3c5df0cfe861c371139f41a7829b61fd1be90fa6acef"
+ ],
+ "pool/main/libg/libgpg-error/libgpg-error0_1.59-4_arm64.deb": [
+  "1.59-4",
+  "arm64",
+  83412,
+  "497eb9120811c5e98189e7322f4ec62d68cec22b2a61a843bc70b8a63728c3a9"
+ ],
+ "pool/main/libg/libgphoto2/libgphoto2-6t64_2.5.33-1_arm64.deb": [
+  "2.5.33-1",
+  "arm64",
+  726160,
+  "dc9b55b31e1251d12017253704d272c28305294cea05933aa159107b2504d1c9"
+ ],
+ "pool/main/libg/libgphoto2/libgphoto2-dev_2.5.33-1_arm64.deb": [
+  "2.5.33-1",
+  "arm64",
+  90744,
+  "a095cfb17ab3d079d9df029898dfeade7f9bcadc3d8ba597fbfd82d1c0f96a18"
+ ],
+ "pool/main/libg/libgphoto2/libgphoto2-port12t64_2.5.33-1_arm64.deb": [
+  "2.5.33-1",
+  "arm64",
+  139060,
+  "47e6bf602c5ec60637e1554f3ef58d9292ee4d965160ad0af33058ffd9ee5f51"
+ ],
+ "pool/main/libg/libgsm/libgsm1_1.0.23-2_arm64.deb": [
+  "1.0.23-2",
+  "arm64",
+  26656,
+  "71dffdc3f1ad7e600962190bc236b32066b6808a5806b190ddb684a783e175a4"
+ ],
+ "pool/main/libg/libgudev/gir1.2-gudev-1.0_238-7+b1_arm64.deb": [
+  "238-7+b1",
+  "arm64",
+  5544,
+  "88ccfb4525c55df03e89a04b9c87ba42a260b9f497057a26b156f508f435d80a"
+ ],
+ "pool/main/libg/libgudev/libgudev-1.0-0_238-7+b1_arm64.deb": [
+  "238-7+b1",
+  "arm64",
+  14348,
+  "27854144571df6082a752eb42313dea05c241e17e22ce8f3d71d889de68f5afe"
+ ],
+ "pool/main/libg/libgudev/libgudev-1.0-dev_238-7+b1_arm64.deb": [
+  "238-7+b1",
+  "arm64",
+  29268,
+  "8f4805e05e6d8b567ec48aa652fcdf639bdceeae3de9c3ff57804c73ea858a4c"
+ ],
+ "pool/main/libh/libhdf4/libhdf4-0_4.3.1-2_arm64.deb": [
+  "4.3.1-2",
+  "arm64",
+  264680,
+  "20e27cb7aff25a1bc01600d612a37ec4f9f8c2ca4c4f3cd088dd31bba4e5cc03"
+ ],
+ "pool/main/libh/libheif/libheif-plugin-dav1d_1.21.2-3_arm64.deb": [
+  "1.21.2-3",
+  "arm64",
+  19212,
+  "0832de9398d71f28c70394aebbb8eee298a0981e3b148195bac37a689a71c9c3"
+ ],
+ "pool/main/libh/libheif/libheif-plugin-libde265_1.21.2-3_arm64.deb": [
+  "1.21.2-3",
+  "arm64",
+  17196,
+  "f7a729e89840f94faca0236843544e238ff092127b29c370e8a7c34767dad286"
+ ],
+ "pool/main/libh/libheif/libheif1_1.21.2-3_arm64.deb": [
+  "1.21.2-3",
+  "arm64",
+  547428,
+  "677b9bedfead9a4868ff94206f54646e6164d4f5afe0b4710c70027be9cb4401"
+ ],
+ "pool/main/libi/libice/libice-dev_1.1.1-1+b1_arm64.deb": [
+  "2:1.1.1-1+b1",
+  "arm64",
+  73648,
+  "daa1685ea42794ccd798b8f4a41bf85889a05efa2ac1f6329bba7a42b4a3b23f"
+ ],
+ "pool/main/libi/libice/libice6_1.1.1-1+b1_arm64.deb": [
+  "2:1.1.1-1+b1",
+  "arm64",
+  63172,
+  "4e860664b2e70ca7b6de3643180c45d794d1b81151827469b78a2b1a749085cd"
+ ],
+ "pool/main/libi/libidn2/libidn2-0_2.3.8-4+b1_arm64.deb": [
+  "2.3.8-4+b1",
+  "arm64",
+  108140,
+  "9122940cbcc924bad7380c6bb86fdf437a849af6df4c164b0d9b30167220647c"
+ ],
+ "pool/main/libi/libiec61883/libiec61883-0_1.2.0-7+b1_arm64.deb": [
+  "1.2.0-7+b1",
+  "arm64",
+  29140,
+  "3d9585e74e00fdcd379bcb46681ec89ec66c15ef030eaa64694b2065b0969ad2"
+ ],
+ "pool/main/libi/libimagequant/libimagequant0_4.4.1-1+b1_arm64.deb": [
+  "4.4.1-1+b1",
+  "arm64",
+  218764,
+  "1a6c388e2487834505b5be006f29607e3e9f5585197780f8a9aa803ae57dd98e"
+ ],
+ "pool/main/libi/libinput/libinput-bin_1.31.0-1_arm64.deb": [
+  "1.31.0-1",
+  "arm64",
+  28720,
+  "399a30e7302d05e565c74cb613afea3d2082999f34979c9da737940c07a104e7"
+ ],
+ "pool/main/libi/libinput/libinput10_1.31.0-1_arm64.deb": [
+  "1.31.0-1",
+  "arm64",
+  142396,
+  "f3825761bdeaef9b8a8d041383b8ee6698385e7ec1573310ab5ae4934d195a2e"
+ ],
+ "pool/main/libj/libjpeg-turbo/libjpeg-dev_2.1.5-4_arm64.deb": [
+  "1:2.1.5-4",
+  "arm64",
+  72204,
+  "7277a226fce84b8e872b2f33a3b74e9ba42ce739634ebd22a66ab331e635286d"
+ ],
+ "pool/main/libj/libjpeg-turbo/libjpeg62-turbo-dev_2.1.5-4_arm64.deb": [
+  "1:2.1.5-4",
+  "arm64",
+  293172,
+  "bdd0dd56c1b33de4d19d761dfbd69729e813a57ef008a8dd3e0380a3e1b11163"
+ ],
+ "pool/main/libj/libjpeg-turbo/libjpeg62-turbo_2.1.5-4_arm64.deb": [
+  "1:2.1.5-4",
+  "arm64",
+  172784,
+  "e4989073bb0bac8a6ec043c7adb80e1dfe601d8552233da48bb24ab45d1a1d4a"
+ ],
+ "pool/main/libj/libjsoncpp/libjsoncpp26_1.9.6-5_arm64.deb": [
+  "1.9.6-5",
+  "arm64",
+  72396,
+  "68e7f45cf4bc173e941c25651c53c9604e1860025c4c60e219be01be7917a3c2"
+ ],
+ "pool/main/libk/libkml/libkmlbase1t64_1.3.0-13+b1_arm64.deb": [
+  "1.3.0-13+b1",
+  "arm64",
+  43900,
+  "80f80db3d44319b01df8b08c79f1b4a565b02172a5470c7931a8535b201c6e05"
+ ],
+ "pool/main/libk/libkml/libkmldom1t64_1.3.0-13+b1_arm64.deb": [
+  "1.3.0-13+b1",
+  "arm64",
+  145392,
+  "3b4f246b4f6180bdce281811cd086afd1d6377b454f47713054d75cd2b0532a0"
+ ],
+ "pool/main/libk/libkml/libkmlengine1t64_1.3.0-13+b1_arm64.deb": [
+  "1.3.0-13+b1",
+  "arm64",
+  72600,
+  "a248e00ec315aa9fe38f5695e085262d3aafbc38b9df4b7a2c51af78357f9139"
+ ],
+ "pool/main/libk/libksba/libksba8_1.6.7-2+b2_arm64.deb": [
+  "1.6.7-2+b2",
+  "arm64",
+  125064,
+  "6fbdbbe1d3561467de19090e9f8d50a3adb8e89773be3a76dcab257c7055b211"
+ ],
+ "pool/main/libl/liblc3/liblc3-1_1.1.3+dfsg-1+b1_arm64.deb": [
+  "1.1.3+dfsg-1+b1",
+  "arm64",
+  79560,
+  "d98e333f8bfb97eacf51a067c9d0ee2871ffd9da1cfd79c83fb8352797c52b96"
+ ],
+ "pool/main/libl/libldac/libldacbt-enc2_2.0.2.3+git20200429+ed310a0-5+b1_arm64.deb": [
+  "2.0.2.3+git20200429+ed310a0-5+b1",
+  "arm64",
+  24940,
+  "fe42e8b78f665c203104509c74dee6983b802a37f866988e1497c37722e1d8fe"
+ ],
+ "pool/main/libl/liblrdf/liblrdf0_0.6.1-5+b1_arm64.deb": [
+  "0.6.1-5+b1",
+  "arm64",
+  16828,
+  "c38b9694e547689dc72192f37d6d9434f2d81cd7d27ce87f5dd4d78be9aad795"
+ ],
+ "pool/main/libl/libltc/libltc11_1.3.2-1+b3_arm64.deb": [
+  "1.3.2-1+b3",
+  "arm64",
+  14928,
+  "12b7d179863c15effa1c0ae6859d89dcc52511b90d8dff9b11d156b351b0ca3f"
+ ],
+ "pool/main/libm/libmodplug/libmodplug1_0.8.9.0-3+b3_arm64.deb": [
+  "1:0.8.9.0-3+b3",
+  "arm64",
+  146840,
+  "81cef4a3a5066460688a2ba6bf692c6398732c0c7e9a7ccb006ee8c1957808f4"
+ ],
+ "pool/main/libm/libmpc/libmpcdec6_0.1~r495-3+b1_arm64.deb": [
+  "2:0.1~r495-3+b1",
+  "arm64",
+  30880,
+  "3ec9ac29b597696d780dee3f38de94a6227fea174fca163bf5192ecb2ffb0900"
+ ],
+ "pool/main/libm/libmysofa/libmysofa1_1.3.3+dfsg-1+b1_arm64.deb": [
+  "1.3.3+dfsg-1+b1",
+  "arm64",
+  1156944,
+  "49fd505b899f0046767a3be07d22dc27b83a4a97e37ddc8331cc62709696b779"
+ ],
+ "pool/main/libn/libnice/gstreamer1.0-nice_0.1.23-2_arm64.deb": [
+  "0.1.23-2",
+  "arm64",
+  24820,
+  "c419ffaa243342aa7f5fd47bb6394a508049cf3b10488581b5042b9f01efd1bc"
+ ],
+ "pool/main/libn/libnice/libnice10_0.1.23-2_arm64.deb": [
+  "0.1.23-2",
+  "arm64",
+  139924,
+  "c56288868c61391572a7e701d8ebc19349fadb964294046b9fc2fe9e7e2420d7"
+ ],
+ "pool/main/libn/libnl3/libnl-3-200_3.12.0-2_arm64.deb": [
+  "3.12.0-2",
+  "arm64",
+  58760,
+  "2387fa3504a3f1c68ad6e2b91da437e48856315c928e20bb5f381ce64d9288a9"
+ ],
+ "pool/main/libn/libnl3/libnl-route-3-200_3.12.0-2_arm64.deb": [
+  "3.12.0-2",
+  "arm64",
+  180452,
+  "a5cd922aece8129695ce03f202753266890a08724abb50dce266e23d748fa991"
+ ],
+ "pool/main/libn/libntlm/libntlm0_1.8-6+b1_arm64.deb": [
+  "1.8-6+b1",
+  "arm64",
+  22032,
+  "6e8d0846da4314a29fdef501a4ae94d09079488cb37104df8863be7010165cdf"
+ ],
+ "pool/main/libo/libogg/libogg0_1.3.6-2_arm64.deb": [
+  "1.3.6-2",
+  "arm64",
+  23660,
+  "948826bf6e8d69810a98589db5d483c79b983ef585f9cc64245b3afde2afd973"
+ ],
+ "pool/main/libo/libopenmpt/libopenmpt0t64_0.8.4-1_arm64.deb": [
+  "0.8.4-1",
+  "arm64",
+  788672,
+  "99322dbd7a7c24f67736af9a16c208748084bebdc6bd0f88da5126ecab3101e7"
+ ],
+ "pool/main/libp/libpciaccess/libpciaccess-dev_0.17-3+b4_arm64.deb": [
+  "0.17-3+b4",
+  "arm64",
+  55548,
+  "fbeaaea179bec31ea408f8743bb445ca8d5e6de07f248da0e19d1c286ac0037c"
+ ],
+ "pool/main/libp/libpciaccess/libpciaccess0_0.17-3+b4_arm64.deb": [
+  "0.17-3+b4",
+  "arm64",
+  50824,
+  "086bdd4217f74ba1703510e6c7bdd0b7f895e44cdd5365e08540c1430c7d0e23"
+ ],
+ "pool/main/libp/libpgm/libpgm-5.3-0t64_5.3.128~dfsg-2.1+b2_arm64.deb": [
+  "5.3.128~dfsg-2.1+b2",
+  "arm64",
+  150488,
+  "5efa96621cb43eeaa8d52472c862a76d69521fb8eb716c4d23e49a10ced7138f"
+ ],
+ "pool/main/libp/libplacebo/libplacebo360_7.360.0-3_arm64.deb": [
+  "7.360.0-3",
+  "arm64",
+  2478952,
+  "b077057494f0ca815a87da6cfaf19f302a4a99c9382cbf66f70aab777fa1d040"
+ ],
+ "pool/main/libp/libpng1.6/libpng-dev_1.6.55-1_arm64.deb": [
+  "1.6.55-1",
+  "arm64",
+  360788,
+  "d472892ddb2133a9ce2df16dba648dfd9d6af0a5c4d2e5de2a7d078d173dfad1"
+ ],
+ "pool/main/libp/libpng1.6/libpng16-16t64_1.6.55-1_arm64.deb": [
+  "1.6.55-1",
+  "arm64",
+  275748,
+  "67fd6e3c08184f118b84177af1f228ea4698aebc570bc000e4460543f0e569ca"
+ ],
+ "pool/main/libp/libproxy/libproxy1v5_0.5.12-1_arm64.deb": [
+  "0.5.12-1",
+  "arm64",
+  25684,
+  "06ce53471a4b3ad1e9e563993ad3221193aeb5773191702f24c3f27d2bc73638"
+ ],
+ "pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1+b2_arm64.deb": [
+  "0.21.2-1.1+b2",
+  "arm64",
+  59588,
+  "efba1892dea9b992c1486ff28bddb3b9607894a4e88655eabe3fc6744cab32c3"
+ ],
+ "pool/main/libr/librabbitmq/librabbitmq4_0.15.0-1+b1_arm64.deb": [
+  "0.15.0-1+b1",
+  "arm64",
+  40316,
+  "753562856fa6c6217f95a66b466dcf59b54566f87db2ac63a1ef9e7b06495082"
+ ],
+ "pool/main/libr/libraw1394/libraw1394-11_2.1.2-2+b3_arm64.deb": [
+  "2.1.2-2+b3",
+  "arm64",
+  37696,
+  "dd61da6132eb4abed7d533d2a7584898d080c49059afb987cdee67af73681123"
+ ],
+ "pool/main/libr/libraw1394/libraw1394-dev_2.1.2-2+b3_arm64.deb": [
+  "2.1.2-2+b3",
+  "arm64",
+  50696,
+  "fb1568e7f3632a245cd66a878cffd75dbe697f76d75bace40ac78c7bf3f0549a"
+ ],
+ "pool/main/libr/librist/librist4_0.2.11+dfsg-1+b1_arm64.deb": [
+  "0.2.11+dfsg-1+b1",
+  "arm64",
+  68624,
+  "11ecddac940032488627cf6b42dbe39cacd64b2e1ea1a0882523d2c5f0f0a18c"
+ ],
+ "pool/main/libr/librsvg/librsvg2-2_2.61.3+dfsg-3+b1_arm64.deb": [
+  "2.61.3+dfsg-3+b1",
+  "arm64",
+  1611204,
+  "56f2a0e22de55f12de45a3a945613bec0e0d6a19356d4545f5dbfd83a721f2f1"
+ ],
+ "pool/main/libr/librttopo/librttopo1_1.1.0-4+b1_arm64.deb": [
+  "1.1.0-4+b1",
+  "arm64",
+  165152,
+  "bd61d712ed1ecc9188072d292fe85a2ea09ba07ec4c6357b93214f4d549a20d8"
+ ],
+ "pool/main/libs/libsamplerate/libsamplerate0_0.2.2-4+b3_arm64.deb": [
+  "0.2.2-4+b3",
+  "arm64",
+  947024,
+  "67c810fa7f06ce8a810480039e4b73268aeef484af46e19225661a3efb6250a5"
+ ],
+ "pool/main/libs/libsdl3/libsdl3-0_3.4.2+ds-1_arm64.deb": [
+  "3.4.2+ds-1",
+  "arm64",
+  938640,
+  "6312aa9ced61c7a887fa6828ce99caa4b45d5ca009e4a8ce31fdb56c6def48fb"
+ ],
+ "pool/main/libs/libselinux/libselinux-dev_3.9-4+b1_arm64.deb": [
+  "3.9-4+b1",
+  "arm64",
+  173784,
+  "c6aea397d824ac55993da6a2b0f5a1ef234281c0d8aa79cceccba8f937443cd2"
+ ],
+ "pool/main/libs/libsepol/libsepol-dev_3.9-2_arm64.deb": [
+  "3.9-2",
+  "arm64",
+  353568,
+  "6863ce56f96775e2e2d744c2a5bb1ef63aa38cd84cbd46a860e4e48894492089"
+ ],
+ "pool/main/libs/libshout/libshout3_2.4.6-1+b6_arm64.deb": [
+  "2.4.6-1+b6",
+  "arm64",
+  46716,
+  "68117339afb1959f667ead4b0563376dc431fbf08f4b3c6348d57177bfba1b6d"
+ ],
+ "pool/main/libs/libsidplay/libsidplay1v5_1.36.60-1+b3_arm64.deb": [
+  "1.36.60-1+b3",
+  "arm64",
+  56492,
+  "ef0d2fb4b19f672d78bd8d0e9268d792bb1cab16efc5e76779425016b28d9e1d"
+ ],
+ "pool/main/libs/libsm/libsm-dev_1.2.6-1+b1_arm64.deb": [
+  "2:1.2.6-1+b1",
+  "arm64",
+  40416,
+  "431deac99f0d20f5eb8547c62cb2718369a27a21c29dc93d8054d04a6877f31f"
+ ],
+ "pool/main/libs/libsm/libsm6_1.2.6-1+b1_arm64.deb": [
+  "2:1.2.6-1+b1",
+  "arm64",
+  36748,
+  "aa07cff0b8bc7b49105619ec1755bd52588e4dc606ef92f9b45370cfe6fd737e"
+ ],
+ "pool/main/libs/libsndfile/libsndfile1_1.2.2-4_arm64.deb": [
+  "1.2.2-4",
+  "arm64",
+  187668,
+  "3ed824bfa78e5c3998bcb9c9050e2ca4a47fc4ae97f07f8eb920fb9246613161"
+ ],
+ "pool/main/libs/libsodium/libsodium-dev_1.0.18-2_arm64.deb": [
+  "1.0.18-2",
+  "arm64",
+  137772,
+  "ca6d2097a2ac62df5d0a35839e2500edd9a28c76c9c8e364368b576d25888bef"
+ ],
+ "pool/main/libs/libsodium/libsodium23_1.0.18-2_arm64.deb": [
+  "1.0.18-2",
+  "arm64",
+  118452,
+  "e227a445481498c914bdeb84f94a7003b47d37f5c82c6f214be94f010e2f795f"
+ ],
+ "pool/main/libs/libsoup3/libsoup-3.0-0_3.6.6-1_arm64.deb": [
+  "3.6.6-1",
+  "arm64",
+  265852,
+  "bf177bec98b0e5b902e89f0e911985d34e5fd553382ca91678aad5e4950872e3"
+ ],
+ "pool/main/libs/libsoup3/libsoup-3.0-common_3.6.6-1_all.deb": [
+  "3.6.6-1",
+  "all",
+  69380,
+  "95e43a90cd0e3bf282ae2e4d19f03afb1da4d62ecffd21a325ec743cf9357aa1"
+ ],
+ "pool/main/libs/libsoxr/libsoxr0_0.1.3-4.1_arm64.deb": [
+  "0.1.3-4.1",
+  "arm64",
+  53024,
+  "b5d15c3ae7c4717931fdb4ac7dc132f0515474161024fbbd3af5f56d0b17b3dd"
+ ],
+ "pool/main/libs/libsrtp2/libsrtp2-1_2.7.0-3+b1_arm64.deb": [
+  "2.7.0-3+b1",
+  "arm64",
+  46736,
+  "dd2c67e26b3dda32f11b42b18627a5b702c81f9e6072783761234b63bf41cdd8"
+ ],
+ "pool/main/libs/libssh/libssh-4_0.11.3-1+b1_arm64.deb": [
+  "0.11.3-1+b1",
+  "arm64",
+  195496,
+  "38b6abad67f573a67b10771eb226fdfa5fff58d2c927ff15583e9c86874a2ce7"
+ ],
+ "pool/main/libs/libssh2/libssh2-1t64_1.11.1-1+b1_arm64.deb": [
+  "1.11.1-1+b1",
+  "arm64",
+  235040,
+  "5d079403578d8d430b2584377b735993e7c8f261eca8013dc68b5e33b2662848"
+ ],
+ "pool/main/libt/libtasn1-6/libtasn1-6_4.21.0-2_arm64.deb": [
+  "4.21.0-2",
+  "arm64",
+  47976,
+  "f2f0373f520b5a993f4e97f73ad0cd3b87b99d674cb16da239d54206f2baceeb"
+ ],
+ "pool/main/libt/libthai/libthai-data_0.1.30-1_all.deb": [
+  "0.1.30-1",
+  "all",
+  172144,
+  "635384de92e08d0077da8ab7a45fbebf755bb923a7cc371febecee882d5ee1de"
+ ],
+ "pool/main/libt/libthai/libthai-dev_0.1.30-1_arm64.deb": [
+  "0.1.30-1",
+  "arm64",
+  23792,
+  "6f8376db1afd698cef5537ff74722f34027769495046d9071a6f1f214e350d7b"
+ ],
+ "pool/main/libt/libthai/libthai0_0.1.30-1_arm64.deb": [
+  "0.1.30-1",
+  "arm64",
+  51052,
+  "c338e46ef9867f75cd5393032f7c2b3cdb9c946eaf3f1b72723366d445f1d66c"
+ ],
+ "pool/main/libt/libtheora/libtheora1_1.2.0+dfsg-6+b1_arm64.deb": [
+  "1.2.0+dfsg-6+b1",
+  "arm64",
+  127756,
+  "dafdae0025603c247a82d6582f93dab7fb1e9db7f3f217f28ad684b73576e5dd"
+ ],
+ "pool/main/libt/libtheora/libtheoradec2_1.2.0+dfsg-6+b1_arm64.deb": [
+  "1.2.0+dfsg-6+b1",
+  "arm64",
+  52976,
+  "7c61f7e0250d05851034c5682b34b07547b48f619bbe7665106c027ea018de83"
+ ],
+ "pool/main/libt/libtheora/libtheoraenc2_1.2.0+dfsg-6+b1_arm64.deb": [
+  "1.2.0+dfsg-6+b1",
+  "arm64",
+  103500,
+  "d217a13b378327bb6623566fac62ef9d6c579ef8690943e5f59a8f13f23321d5"
+ ],
+ "pool/main/libt/libtool/libltdl7_2.5.4-9_arm64.deb": [
+  "2.5.4-9",
+  "arm64",
+  415240,
+  "2a6f595f60ad93c5efd9651225faf224b83a3bbdb65036bc6eb75517cf925fa8"
+ ],
+ "pool/main/libu/libudfread/libudfread3_1.2.0-2+b1_arm64.deb": [
+  "1.2.0-2+b1",
+  "arm64",
+  16356,
+  "2e7ef4755757b8c558b8a113cfb7c6358717eb8190e372f30dcd3d6230196109"
+ ],
+ "pool/main/libu/libunibreak/libunibreak6_6.1-3+b1_arm64.deb": [
+  "6.1-3+b1",
+  "arm64",
+  21728,
+  "6cca48d3a61e6eb79e15512a8cc9e2ee59ac4473fd8f5077179029edfd8847a9"
+ ],
+ "pool/main/libu/libunistring/libunistring5_1.4.2-1_arm64.deb": [
+  "1.4.2-1",
+  "arm64",
+  454972,
+  "532a6e1cc3d9f154d8892e5c58bcfb070c4fbad7d221c6f81af3acf9a9fcb12e"
+ ],
+ "pool/main/libu/libusb-1.0/libusb-1.0-0_1.0.29-2+b1_arm64.deb": [
+  "2:1.0.29-2+b1",
+  "arm64",
+  56648,
+  "073ec09a9ec57bfa6a3edd64cff303c5f4ba77cdc92af53b67f42d3b750588a8"
+ ],
+ "pool/main/libu/libuv1/libuv1t64_1.51.0-2+b1_arm64.deb": [
+  "1.51.0-2+b1",
+  "arm64",
+  149264,
+  "1607ddc27e99717a58a0c653cada71c6bf5082af800d8804304da545b5c3aed9"
+ ],
+ "pool/main/libv/libva/libva-drm2_2.23.0-1_arm64.deb": [
+  "2.23.0-1",
+  "arm64",
+  18764,
+  "1fff22577e75a5879f2e7f85909179984b3568418462009bcc7fafd24f9cbeae"
+ ],
+ "pool/main/libv/libva/libva-x11-2_2.23.0-1_arm64.deb": [
+  "2.23.0-1",
+  "arm64",
+  23148,
+  "059572483bdf46b0c162add91c064cbd31106d269c7d3dede7aa4161765e555e"
+ ],
+ "pool/main/libv/libva/libva2_2.23.0-1_arm64.deb": [
+  "2.23.0-1",
+  "arm64",
+  76096,
+  "8cbe7743804685d86f7d6286bd710817bd61ff93c25d2ba9f1bed434b686eb93"
+ ],
+ "pool/main/libv/libvdpau/libvdpau1_1.5-4_arm64.deb": [
+  "1.5-4",
+  "arm64",
+  23424,
+  "f8873813d59807488c397dcd84f6eb5d3369ffa6b72630998e32383c242cce97"
+ ],
+ "pool/main/libv/libvidstab/libvidstab1.1_1.1.0-2.1_arm64.deb": [
+  "1.1.0-2.1",
+  "arm64",
+  36452,
+  "99d936541826b0767401e86fb75af0f9a78ae206cad44420f9e89b4c938a4b17"
+ ],
+ "pool/main/libv/libvisual/libvisual-0.4-0_0.4.2-4_arm64.deb": [
+  "0.4.2-4",
+  "arm64",
+  131164,
+  "464b19e2ab65687d77ca27f4b3ac0e8f742aa21fd2d8db7c0385c39205e4d674"
+ ],
+ "pool/main/libv/libvorbis/libvorbis0a_1.3.7-3+b1_arm64.deb": [
+  "1.3.7-3+b1",
+  "arm64",
+  84460,
+  "578ce32a1058afb7782a3e43fba5b1a70a6b223b75719a7bfca94bd8081d45b3"
+ ],
+ "pool/main/libv/libvorbis/libvorbisenc2_1.3.7-3+b1_arm64.deb": [
+  "1.3.7-3+b1",
+  "arm64",
+  75712,
+  "7d8d2acc288eb1331d7ececbf6d2d5121d51df54b32f26c017c74e4c4ac50698"
+ ],
+ "pool/main/libv/libvorbis/libvorbisfile3_1.3.7-3+b1_arm64.deb": [
+  "1.3.7-3+b1",
+  "arm64",
+  20228,
+  "2efa0d1b4dcb17c2c33118bd430b0ffc0b1ad2bc11c3b99f637337540b039e0c"
+ ],
+ "pool/main/libv/libvpx/libvpx12_1.16.0-3_arm64.deb": [
+  "1.16.0-3",
+  "arm64",
+  1149712,
+  "bde9c981a444ce53b7289eb7e9ebc75693a215e3cbc57b4535e556995311fa90"
+ ],
+ "pool/main/libw/libwacom/libwacom-common_2.18.0-1_all.deb": [
+  "2.18.0-1",
+  "all",
+  116856,
+  "b611cf937798435c605325ff5431247de3226316d02a9926771ca3dede30fb03"
+ ],
+ "pool/main/libw/libwacom/libwacom9_2.18.0-1_arm64.deb": [
+  "2.18.0-1",
+  "arm64",
+  25712,
+  "7976dd99c9907358f3cf34707b905e41202fed01dbaa2d554c4570f839ed61da"
+ ],
+ "pool/main/libw/libwebp/libsharpyuv-dev_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  118164,
+  "e8db8dd66c7c73730c678dde1e2b0372cc04a246be4e1d143263b1a11dfbac67"
+ ],
+ "pool/main/libw/libwebp/libsharpyuv0_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  114476,
+  "6375a7459bcaccee63deb7e97dedae02aa40a6818a5e809a53bb1d58bda732f2"
+ ],
+ "pool/main/libw/libwebp/libwebp-dev_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  415068,
+  "5798acafe054975fbc702fced4172eba0527386e3f6c38edfc3af740179b3b31"
+ ],
+ "pool/main/libw/libwebp/libwebp7_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  280916,
+  "78ea1c4b898f338f1fb82c3c188597b2b42274873a820e24398a2da97a4345a7"
+ ],
+ "pool/main/libw/libwebp/libwebpdecoder3_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  190644,
+  "3594a5976f00b954b614070121600342d99c7b6d3785b97e51657f8aed5aa72f"
+ ],
+ "pool/main/libw/libwebp/libwebpdemux2_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  113188,
+  "4b03e7ef17d23f71b2d018fa37ba7e3410622e4de82499fb5a6842b8043a4019"
+ ],
+ "pool/main/libw/libwebp/libwebpmux3_1.5.0-0.1+b1_arm64.deb": [
+  "1.5.0-0.1+b1",
+  "arm64",
+  124628,
+  "894a218b8dceddded0a35e374dcfef2295f9f0cf5285cf9b537f4c104b635509"
+ ],
+ "pool/main/libx/libx11/libx11-6_1.8.13-1_arm64.deb": [
+  "2:1.8.13-1",
+  "arm64",
+  798776,
+  "3bdbe472e826f6c86ff640f2631c2d5b5b7b988ff7f26f8b2760fc00e948dcc7"
+ ],
+ "pool/main/libx/libx11/libx11-data_1.8.13-1_all.deb": [
+  "2:1.8.13-1",
+  "all",
+  346088,
+  "e711ddf5a618b355953688a7b45050e0aef7b1effbe4a01c8ad0296695ab2e86"
+ ],
+ "pool/main/libx/libx11/libx11-dev_1.8.13-1_arm64.deb": [
+  "2:1.8.13-1",
+  "arm64",
+  886808,
+  "a93419ce4312f0b8f1a39996e018229eb2fd4680e36c46a7c5651fe9844f83f1"
+ ],
+ "pool/main/libx/libx11/libx11-xcb-dev_1.8.13-1_arm64.deb": [
+  "2:1.8.13-1",
+  "arm64",
+  252260,
+  "94ac8ed70701b40ccf5bf534f91f971cd8a111cffa048572dc3118e27f4b763b"
+ ],
+ "pool/main/libx/libx11/libx11-xcb1_1.8.13-1_arm64.deb": [
+  "2:1.8.13-1",
+  "arm64",
+  250320,
+  "12abeb66fa6ed61953f423d7310952689e2ea4a007f11fe04c47191cd0a5874c"
+ ],
+ "pool/main/libx/libxau/libxau-dev_1.0.11-1+b1_arm64.deb": [
+  "1:1.0.11-1+b1",
+  "arm64",
+  24104,
+  "08e5b5ea90108f0bd58e540c7f589ee24b1b4061755be29c615a4ea9f31d95cb"
+ ],
+ "pool/main/libx/libxau/libxau6_1.0.11-1+b1_arm64.deb": [
+  "1:1.0.11-1+b1",
+  "arm64",
+  20800,
+  "1f9f5ca138f4646d825f14be71436ea8ce8832eaa92cd4c4d2551bf1cd6f0f3d"
+ ],
+ "pool/main/libx/libxcb/libxcb-dri3-0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  106900,
+  "adc602585ca5de21770768fe3a49124a56a0a17713e5b92a2fcd18b879177347"
+ ],
+ "pool/main/libx/libxcb/libxcb-glx0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  122172,
+  "c1edc90cd10e7e086de22a031a0b78530a1dd1225f849de1398bcf48e849291f"
+ ],
+ "pool/main/libx/libxcb/libxcb-present0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  105628,
+  "6bc9e0f84c66b0f92ddbfa8f4ab9d192f326e7364b9506197737b1e27027db55"
+ ],
+ "pool/main/libx/libxcb/libxcb-randr0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  116400,
+  "3f5d7c3db2bb6ee8e038d5af9835c23d52f2a37f797089642d2e3c88d10c4e49"
+ ],
+ "pool/main/libx/libxcb/libxcb-render0-dev_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  118476,
+  "f433ea1c6200162cee929eb5c87729d72413e7a1eabffc4be3d1d78a8af098c9"
+ ],
+ "pool/main/libx/libxcb/libxcb-render0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  114716,
+  "95fd720eebdaa16c953408891e44eafba54aa13a64f5b0eef48fb0addfd2bf36"
+ ],
+ "pool/main/libx/libxcb/libxcb-shape0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  105720,
+  "43a18a04b91f43314f2255b2d8d6a2170d5c64f1954821176534d00148e0ecc7"
+ ],
+ "pool/main/libx/libxcb/libxcb-shm0-dev_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  108036,
+  "37e86867a684c23eeb3816bcb0313274f2ead4700720dfd5a1816171643b870d"
+ ],
+ "pool/main/libx/libxcb/libxcb-shm0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  105372,
+  "a877402b2aeef44fc4a97a503f9e3775ca3ef7ea499e3a60eaeae4b6c9238fac"
+ ],
+ "pool/main/libx/libxcb/libxcb-sync1_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  108636,
+  "daee5093f316a6da8f13687d21d6cd2381858d591df8d5ecd003991f6f4762be"
+ ],
+ "pool/main/libx/libxcb/libxcb-xfixes0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  109324,
+  "ee26c1c1b2db3834713c47f397274883ddf680765d5980a6afbcabb8810b478e"
+ ],
+ "pool/main/libx/libxcb/libxcb-xinerama0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  105132,
+  "e185201d7fbd7f92695d112d74e8fcd01e17105a700ed64e219b28d73ee1f2b6"
+ ],
+ "pool/main/libx/libxcb/libxcb-xinput0_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  129244,
+  "b340512e3921284749d40f7eebe4972a096e93205ab867cf0d23b519ffe2658d"
+ ],
+ "pool/main/libx/libxcb/libxcb-xkb1_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  128172,
+  "6028853d1b805703a7e8a6ed6b845d38e388656ed4e0c646dedc8e8d0d0f4fc1"
+ ],
+ "pool/main/libx/libxcb/libxcb1-dev_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  182464,
+  "740a2bd30df6a7c3b0fd473c14973ff5ce0c2cb3cf2b86bb6a353070f40a1eda"
+ ],
+ "pool/main/libx/libxcb/libxcb1_1.17.0-2+b2_arm64.deb": [
+  "1.17.0-2+b2",
+  "arm64",
+  142272,
+  "65da730d6bb5e167ba2e391990a62b4a52b5f9ebdb837f8578f0962b7bcf37f8"
+ ],
+ "pool/main/libx/libxcomposite/libxcomposite1_0.4.6-1+b1_arm64.deb": [
+  "1:0.4.6-1+b1",
+  "arm64",
+  16744,
+  "3b14464d1db443422e2d132b25adb5aa6d0bf48267e5f644eb382ca85c4d69ac"
+ ],
+ "pool/main/libx/libxcursor/libxcursor1_1.2.3-1+b1_arm64.deb": [
+  "1:1.2.3-1+b1",
+  "arm64",
+  39436,
+  "c8dcf32c4f9ab6b42ae2cb94fd2483e20985bd8eb9cfb4cbb28f897c596774b0"
+ ],
+ "pool/main/libx/libxdamage/libxdamage1_1.1.7-1_arm64.deb": [
+  "1:1.1.7-1",
+  "arm64",
+  16176,
+  "48c47bf2c3551f02b140568b53a62659a38f513d89c0b4dd701b9afb2b4d01e5"
+ ],
+ "pool/main/libx/libxdmcp/libxdmcp-dev_1.1.5-2_arm64.deb": [
+  "1:1.1.5-2",
+  "arm64",
+  43528,
+  "4caa3cfd47e1a279141ce49ebd3219a2a7c7667263e1f3ea3171a9ebba5088c0"
+ ],
+ "pool/main/libx/libxdmcp/libxdmcp6_1.1.5-2_arm64.deb": [
+  "1:1.1.5-2",
+  "arm64",
+  27928,
+  "acd179322b1e69a7bdee9ca5c66f045d3bb0ca9aa6aad5b83b8884bb8e7a5b28"
+ ],
+ "pool/main/libx/libxext/libxext-dev_1.3.4-1+b4_arm64.deb": [
+  "2:1.3.4-1+b4",
+  "arm64",
+  104412,
+  "6d5f3f89542dc5166e2c13d0e66fc7cacaa2145bc9b5d81f5e9c7eebbf3d83e4"
+ ],
+ "pool/main/libx/libxext/libxext6_1.3.4-1+b4_arm64.deb": [
+  "2:1.3.4-1+b4",
+  "arm64",
+  49044,
+  "cf4196f69041c6cee2c3b162e4237108ad7a2f8c11987f5970ae3884c7d30a6c"
+ ],
+ "pool/main/libx/libxfixes/libxfixes3_6.0.0-2+b5_arm64.deb": [
+  "1:6.0.0-2+b5",
+  "arm64",
+  20364,
+  "063888619588a7f277ba99dbff615fe1b27dca349960fcac5b43f85e6e1bc72f"
+ ],
+ "pool/main/libx/libxi/libxi6_1.8.2-2_arm64.deb": [
+  "2:1.8.2-2",
+  "arm64",
+  77472,
+  "a60e71e733a2191005521c12a198411193cbdcf71edfa62aefe41b4a6ddf4618"
+ ],
+ "pool/main/libx/libxinerama/libxinerama1_1.1.4-3+b5_arm64.deb": [
+  "2:1.1.4-3+b5",
+  "arm64",
+  15988,
+  "d12d609f71dc44e1fe3cc64681bda798687982111c79d8f5b3a96be448e04688"
+ ],
+ "pool/main/libx/libxkbcommon/libxkbcommon-x11-0_1.13.1-1_arm64.deb": [
+  "1.13.1-1",
+  "arm64",
+  19732,
+  "23965453418a9d937ce88743be7568d37d8a722b3780dac33aebf39b6a29bd07"
+ ],
+ "pool/main/libx/libxkbcommon/libxkbcommon0_1.13.1-1_arm64.deb": [
+  "1.13.1-1",
+  "arm64",
+  136032,
+  "4a124636e1acaab46b288f4b659f3eb0107402037cdd97f75d631d7641a688e8"
+ ],
+ "pool/main/libx/libxml2/libxml2-16_2.15.1+dfsg-2+b1_arm64.deb": [
+  "2.15.1+dfsg-2+b1",
+  "arm64",
+  591336,
+  "1a6502eafee7790c254d50e065154f17055181fd6bc985c717a85dde4c6dbc68"
+ ],
+ "pool/main/libx/libxnvctrl/libxnvctrl0_535.171.04-1+b3_arm64.deb": [
+  "535.171.04-1+b3",
+  "arm64",
+  13968,
+  "171e4ffcde73e49c4948af0bc322b6b31009bd0c5da05617140bbcd4db764f2e"
+ ],
+ "pool/main/libx/libxpm/libxpm4_3.5.17-1+b4_arm64.deb": [
+  "1:3.5.17-1+b4",
+  "arm64",
+  52876,
+  "0b729c36822eaadd36552535dd0a941bb676d4915910bba1872fb702dc225550"
+ ],
+ "pool/main/libx/libxrandr/libxrandr2_1.5.4-1+b4_arm64.deb": [
+  "2:1.5.4-1+b4",
+  "arm64",
+  35572,
+  "b2c5039ea618598a21a5280ee08c5e94deefbd04d61b746b73e87f99b6cef675"
+ ],
+ "pool/main/libx/libxrender/libxrender-dev_0.9.12-1+b1_arm64.deb": [
+  "1:0.9.12-1+b1",
+  "arm64",
+  38916,
+  "073b6503290dd268725c28c80716ee8c81da0adeeb9e6b770ac9aa79c33ba729"
+ ],
+ "pool/main/libx/libxrender/libxrender1_0.9.12-1+b1_arm64.deb": [
+  "1:0.9.12-1+b1",
+  "arm64",
+  27156,
+  "b2db095f2203b18465dd365e91741643c21b10b498660bc66cdd7b9374c7edf8"
+ ],
+ "pool/main/libx/libxshmfence/libxshmfence1_1.3.3-1+b1_arm64.deb": [
+  "1.3.3-1+b1",
+  "arm64",
+  11396,
+  "cfd935f817437eb3955bbea55ba0c10dd9dd146e07816fe587206eaf3ac62021"
+ ],
+ "pool/main/libx/libxslt/libxslt1.1_1.1.43-0.3_arm64.deb": [
+  "1.1.43-0.3",
+  "arm64",
+  146124,
+  "088b33d8cec911ffee2ad2e1d1b633a039cd4096dcd02ab38409e9c8c39ffc88"
+ ],
+ "pool/main/libx/libxss/libxss1_1.2.3-1+b4_arm64.deb": [
+  "1:1.2.3-1+b4",
+  "arm64",
+  16956,
+  "c9cdb34041754ec0eea5b21152832a3f501f0737efbe6f6c0f70164376842e8b"
+ ],
+ "pool/main/libx/libxtst/libxtst6_1.2.5-1+b1_arm64.deb": [
+  "2:1.2.5-1+b1",
+  "arm64",
+  25956,
+  "758ab92f8353e2461e956a5c06bb47e649409582f9fabf6e84a3321091da42d0"
+ ],
+ "pool/main/libx/libxxf86vm/libxxf86vm1_1.1.4-2_arm64.deb": [
+  "1:1.1.4-2",
+  "arm64",
+  19468,
+  "7d24efa089c36bfa7c1680fecbe8c3eb3bcb9deb45218ff5cb2a5b24175717e2"
+ ],
+ "pool/main/liby/libyuv/libyuv0_0.0.1922.20260106-1_arm64.deb": [
+  "0.0.1922.20260106-1",
+  "arm64",
+  137340,
+  "dc5f8e9b7b1ede6d73c4da6ec605da84953eff88146a08c1af01484790234362"
+ ],
+ "pool/main/libz/libzstd/libzstd-dev_1.5.7+dfsg-3+b1_arm64.deb": [
+  "1.5.7+dfsg-3+b1",
+  "arm64",
+  330424,
+  "2ade2c56fe2eb5329c0450c972e4b637d8cc963ffd509abe220e73327be74299"
+ ],
+ "pool/main/m/mariadb/libmariadb3_11.8.6-2_arm64.deb": [
+  "1:11.8.6-2",
+  "arm64",
+  180316,
+  "1364ade26721ddde2ea3693b42f4ac262fdf12ef8bbc0c8747eb0b8b78f19179"
+ ],
+ "pool/main/m/mariadb/mariadb-common_11.8.6-2_all.deb": [
+  "1:11.8.6-2",
+  "all",
+  31016,
+  "da8d3bfdc35792ace327c21e9b839389a5c9833590f07f083d7a557c8d209525"
+ ],
+ "pool/main/m/mbedtls/libmbedcrypto16_3.6.5-0.1_arm64.deb": [
+  "3.6.5-0.1",
+  "arm64",
+  344616,
+  "43dfa4e085227bc8e49987e3dfa7ee99c732eab48e481102abc2903a3187130c"
+ ],
+ "pool/main/m/mbedtls/libmbedtls21_3.6.5-0.1_arm64.deb": [
+  "3.6.5-0.1",
+  "arm64",
+  229744,
+  "817a3a84e0245bf0172e80bc4a96b922af8c7649f78678f3dd68441c0ce8fae4"
+ ],
+ "pool/main/m/mbedtls/libmbedx509-7_3.6.5-0.1_arm64.deb": [
+  "3.6.5-0.1",
+  "arm64",
+  150620,
+  "e9e0c1580cca985df60987e78721c620129102536d02a4318d92b85ab79e2d6a"
+ ],
+ "pool/main/m/md4c/libmd4c0_0.5.2-2+b2_arm64.deb": [
+  "0.5.2-2+b2",
+  "arm64",
+  45980,
+  "20c5fbce541405a2150b07f382763651b9b921ccc0a3d7b52c9d162166ed7fef"
+ ],
+ "pool/main/m/media-types/media-types_14.0.0_all.deb": [
+  "14.0.0",
+  "all",
+  30760,
+  "c835983e7cfeac12fc5db143d5de009444e800ddc40eeb439fb556a6b9e99243"
+ ],
+ "pool/main/m/mesa/libegl-mesa0_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  116020,
+  "5ecf937aa1a06dfc0d29a09c9510ea24207da8990bae8f1e3fe1280b4b261d05"
+ ],
+ "pool/main/m/mesa/libgbm-dev_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  21052,
+  "e7e1a286798ad1a19cf3876fa8ac1186b04b88d55dc99157bc89538541f72052"
+ ],
+ "pool/main/m/mesa/libgbm1_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  46140,
+  "9b41e493367e7f867a1317ffceb3faec68230506719b7baab61a21b5ad912a10"
+ ],
+ "pool/main/m/mesa/libgl1-mesa-dri_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  42388,
+  "f9243cd1e3a581e2560d05cacdcc02ab421b3c40bc102420c21260e4a0dc6a03"
+ ],
+ "pool/main/m/mesa/libglx-mesa0_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  109172,
+  "a46253f31feadf95379a4e62af596eab6a2c4f8566910d06893e831b3110cedd"
+ ],
+ "pool/main/m/mesa/mesa-libgallium_26.0.1-2_arm64.deb": [
+  "26.0.1-2",
+  "arm64",
+  10515432,
+  "e10732f2df5e23807db1a3bda2afa07852fc8d7145764dd4e1b18607f9edaa77"
+ ],
+ "pool/main/m/mjpegtools/libmjpegutils-2.2-0_2.2.1-3_arm64.deb": [
+  "1:2.2.1-3",
+  "arm64",
+  25788,
+  "8c25819dae685f50aedcdc464103bd3180981397a56411761bd1657d52008a8c"
+ ],
+ "pool/main/m/mjpegtools/libmpeg2encpp-2.2-0_2.2.1-3_arm64.deb": [
+  "1:2.2.1-3",
+  "arm64",
+  70016,
+  "63a7c322c3500af7bdef2810cc8ce2b14e819dec0103a000ef56ffad90a6b4c2"
+ ],
+ "pool/main/m/mjpegtools/libmplex2-2.2-0_2.2.1-3_arm64.deb": [
+  "1:2.2.1-3",
+  "arm64",
+  46624,
+  "3dc11ca7e9a09ab627efef6d8641b7932cd3d3fa6da5131f84b93006746a978b"
+ ],
+ "pool/main/m/mpclib3/libmpc3_1.3.1-2+b1_arm64.deb": [
+  "1.3.1-2+b1",
+  "arm64",
+  49752,
+  "65b683f44384954da286e53de8410a7e3035e4e4c249d7f025ff8882eb18597e"
+ ],
+ "pool/main/m/mpeg2dec/libmpeg2-4_0.5.1-10_arm64.deb": [
+  "0.5.1-10",
+  "arm64",
+  40640,
+  "29d8224f43418560b12e60cce591e5ab7e7090a399f0ba9f9bd2be39d98c0131"
+ ],
+ "pool/main/m/mpfr4/libmpfr6_4.2.2-2+b1_arm64.deb": [
+  "4.2.2-2+b1",
+  "arm64",
+  691792,
+  "223c0607b892f261c02e564e363fb9e2cdc22e508d603be85619a687402c40e8"
+ ],
+ "pool/main/m/mpg123/libmpg123-0t64_1.33.4-2_arm64.deb": [
+  "1.33.4-2",
+  "arm64",
+  145808,
+  "079af3d35c29c270bc08a45da2edb6b054c4bd7b90746fac21b49a6a60dcbcde"
+ ],
+ "pool/main/m/mtdev/libmtdev1t64_1.1.7-1+b1_arm64.deb": [
+  "1.1.7-1+b1",
+  "arm64",
+  22928,
+  "639ca194b641954a84893d1a8d65859cbb65d17e31668ce53797dc7a191d6b29"
+ ],
+ "pool/main/m/munge/libmunge2_0.5.16-1.1_arm64.deb": [
+  "0.5.16-1.1",
+  "arm64",
+  19044,
+  "a68e5a65c742f405c59cfe76e98fd6dc19c9d4b5de2f40c0e82f7ae836014aa8"
+ ],
+ "pool/main/m/muparser/libmuparser2v5_2.3.4-2_arm64.deb": [
+  "2.3.4-2",
+  "arm64",
+  126220,
+  "42b53cc5dec9af9acc00c21607be661bfea189c8a81f866afc66d6e315adf443"
+ ],
+ "pool/main/m/mysql-defaults/mysql-common_5.8+1.1.1_all.deb": [
+  "5.8+1.1.1",
+  "all",
+  6784,
+  "a4e36be39be45d6f5267ac71b92d7eecd40a15f25d52a0bfb9c5eaca1b90e534"
+ ],
+ "pool/main/n/ncurses/libncurses6_6.6+20251231-1_arm64.deb": [
+  "6.6+20251231-1",
+  "arm64",
+  96744,
+  "89023747bf35c9a1f2641082284b363bd0fb26d3b4221e667f8d3b118d06966a"
+ ],
+ "pool/main/n/ncurses/libncursesw6_6.6+20251231-1_arm64.deb": [
+  "6.6+20251231-1",
+  "arm64",
+  124940,
+  "5f20b4404303b6c817427f1d2e4a820d1cb25e6ac1a3a29e97dead0faee0b030"
+ ],
+ "pool/main/n/neon27/libneon27t64_0.37.0-1_arm64.deb": [
+  "0.37.0-1",
+  "arm64",
+  96556,
+  "d917ac291563f469669c602fe202d224764921330cd373b6d1315745ec345ab3"
+ ],
+ "pool/main/n/netbase/netbase_6.5_all.deb": [
+  "6.5",
+  "all",
+  12436,
+  "76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216d318471e"
+ ],
+ "pool/main/n/netcdf/libnetcdf22_4.10.0-1_arm64.deb": [
+  "1:4.10.0-1",
+  "arm64",
+  482900,
+  "208f6cab2eaa6b3b1d55b6e6e998d74962c112e75506dae28e2b511a0a64e291"
+ ],
+ "pool/main/n/nghttp2/libnghttp2-14_1.68.0-2_arm64.deb": [
+  "1.68.0-2",
+  "arm64",
+  74416,
+  "847da7077b507907482bb4faba288c143e044391d26631b0a1a67f518882821f"
+ ],
+ "pool/main/n/nghttp3/libnghttp3-9_1.15.0-1_arm64.deb": [
+  "1.15.0-1",
+  "arm64",
+  61888,
+  "907a2ff56daed53d45d7289fc50482f5999f4f5086563b2e31d7804b81e2c45d"
+ ],
+ "pool/main/n/ngtcp2/libngtcp2-16_1.21.0-1_arm64.deb": [
+  "1.21.0-1",
+  "arm64",
+  122112,
+  "ebcfd7cc2850b02fdbaf44d503c6a81d7e364eb49664aeff0a5bfa92c7899053"
+ ],
+ "pool/main/n/ngtcp2/libngtcp2-crypto-gnutls8_1.21.0-1_arm64.deb": [
+  "1.21.0-1",
+  "arm64",
+  22156,
+  "9d9396b065858aa450c1cf9b2969602ef13ef28f06511fe21e071cb403fdf96a"
+ ],
+ "pool/main/n/ngtcp2/libngtcp2-crypto-ossl0_1.21.0-1_arm64.deb": [
+  "1.21.0-1",
+  "arm64",
+  24212,
+  "937fa4a3e5ec5aa822e2851b153fecd19de7efb5872e1fdcd6a1fb771645b601"
+ ],
+ "pool/main/n/ninja-build/ninja-build_1.13.2-1+b1_arm64.deb": [
+  "1.13.2-1+b1",
+  "arm64",
+  142284,
+  "b8374461ea16772f30d7887bbb98a37b30f5b75f3367c470f380b0dd60ec5090"
+ ],
+ "pool/main/n/norm/libnorm1t64_1.5.9+dfsg-4_arm64.deb": [
+  "1.5.9+dfsg-4",
+  "arm64",
+  204852,
+  "555a756666a56c5c20821c71d8821805b5557e8e93bcdcbac73e26bbef37b4db"
+ ],
+ "pool/main/n/npth/libnpth0t64_1.8-3+b1_arm64.deb": [
+  "1.8-3+b1",
+  "arm64",
+  23136,
+  "c9c8a3205309b908a5ef80f586d5dd720706568691854b3eb277572f726682ac"
+ ],
+ "pool/main/n/nspr/libnspr4_4.38.2-1_arm64.deb": [
+  "2:4.38.2-1",
+  "arm64",
+  101508,
+  "5d8a37d5fac99c12a4f93c6826773e95cf4e77c1cb404b8a7e5478c267093622"
+ ],
+ "pool/main/n/nss/libnss3_3.121-1_arm64.deb": [
+  "2:3.121-1",
+  "arm64",
+  1285740,
+  "0d5b32492d821e60222883d99dc71fb35ac2427b0d6f4a1105ac40bed1912963"
+ ],
+ "pool/main/n/numactl/libnuma1_2.0.19-1+b1_arm64.deb": [
+  "2.0.19-1+b1",
+  "arm64",
+  21920,
+  "c5fb84a9004c0a5d13a7f83540310cccfb86a048a1c968164c3715204cc2d31f"
+ ],
+ "pool/main/o/ocl-icd/ocl-icd-libopencl1_2.3.4-1_arm64.deb": [
+  "2.3.4-1",
+  "arm64",
+  42164,
+  "f74861bdec8782151306b49122bc33cb40ace58cd4173735b3613813245f5b23"
+ ],
+ "pool/main/o/onednn/libdnnl3.6_3.9.1+ds-2_arm64.deb": [
+  "3.9.1+ds-2",
+  "arm64",
+  3733392,
+  "0de141f9deca93187fb4ebcacd6ac69bab7389aae8f511d8649bf7a96a803744"
+ ],
+ "pool/main/o/onetbb/libtbb-dev_2022.3.0-2_arm64.deb": [
+  "2022.3.0-2",
+  "arm64",
+  204132,
+  "aa88741fd1af17c22036a6524bd6bf10363d22b6372407827403440bcd68d2e0"
+ ],
+ "pool/main/o/onetbb/libtbb12_2022.3.0-2_arm64.deb": [
+  "2022.3.0-2",
+  "arm64",
+  69224,
+  "ce338f018c13fafbdfabd83db14d2ea4c9dbfce91b7a70f26b913c5253a9467a"
+ ],
+ "pool/main/o/onetbb/libtbbbind-2-5_2022.3.0-2_arm64.deb": [
+  "2022.3.0-2",
+  "arm64",
+  14372,
+  "25947f0fa0c39f203cf35171fa6e5dc2c3fbf9a90cc0042f699698fe0f928a37"
+ ],
+ "pool/main/o/onetbb/libtbbmalloc2_2022.3.0-2_arm64.deb": [
+  "2022.3.0-2",
+  "arm64",
+  36168,
+  "b12097b5c744a818779c5a2138a1e5da9ea469bba06c9b351133b188439f9a30"
+ ],
+ "pool/main/o/onnx/libonnx1t64_1.20.0-1_arm64.deb": [
+  "1.20.0-1",
+  "arm64",
+  1202364,
+  "5ba7e0c5ddcaf47a9a2589143a118a637b2a441ea8ce39697aedc96e5b1ac39a"
+ ],
+ "pool/main/o/onnxruntime/libonnxruntime-providers_1.23.2+dfsg-6+b1_arm64.deb": [
+  "1.23.2+dfsg-6+b1",
+  "arm64",
+  264564,
+  "c557d29458fceac34f01aaac2fbfb87b66af83f04f1250b6219c473a72737023"
+ ],
+ "pool/main/o/onnxruntime/libonnxruntime1.23_1.23.2+dfsg-6+b1_arm64.deb": [
+  "1.23.2+dfsg-6+b1",
+  "arm64",
+  4479712,
+  "73c1005e7758f516793f6a2b59bc8c20740e9bb3493118e66fb5706482abe352"
+ ],
+ "pool/main/o/openal-soft/libopenal-data_1.25.1-2_all.deb": [
+  "1:1.25.1-2",
+  "all",
+  169744,
+  "cc9c0b6a0a4c1fa93d34893e71ef29a1b4d63160a4cea2877d74895353329187"
+ ],
+ "pool/main/o/openal-soft/libopenal1_1.25.1-2_arm64.deb": [
+  "1:1.25.1-2",
+  "arm64",
+  667872,
+  "3e403b3179a4daa94641e6233483d5564249c376d05af456fba8d00f3b055125"
+ ],
+ "pool/main/o/opencore-amr/libopencore-amrnb0_0.1.6-1+b3_arm64.deb": [
+  "0.1.6-1+b3",
+  "arm64",
+  90468,
+  "9d77d52d8cc782dc4ae4610c985722ef54a1377a39940602fc09881bd811860d"
+ ],
+ "pool/main/o/opencore-amr/libopencore-amrwb0_0.1.6-1+b3_arm64.deb": [
+  "0.1.6-1+b3",
+  "arm64",
+  50068,
+  "89b9fe94e03206d4e0efb45143489894af4a6d8aa8b1d57e233ba346922348dd"
+ ],
+ "pool/main/o/opencv/libopencv-calib3d-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  1004252,
+  "32b7444cef73f47171d44468d5f0e5035bc7356fbb876cafa1c6cce2bcbd368c"
+ ],
+ "pool/main/o/opencv/libopencv-calib3d410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  689824,
+  "d207f7553b24384cbca6dd7287c10cff64060572e47344fa542b24b70a76fd52"
+ ],
+ "pool/main/o/opencv/libopencv-contrib-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  4626624,
+  "afee09c7553e1ec37aa7685879f3b213d8c42c417385abc6864f8f37d030427f"
+ ],
+ "pool/main/o/opencv/libopencv-contrib410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  3301192,
+  "ae70e57fc9b10b0dc496c1af35190a8a4f0e4a712ec996502cc190f7e9c239ad"
+ ],
+ "pool/main/o/opencv/libopencv-core-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  1771808,
+  "6966f864a21293820321e1091dc9638f34c875314966055645bfdec041ea5e59"
+ ],
+ "pool/main/o/opencv/libopencv-core410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  926260,
+  "cf883f39d647e88c123f48853c02771a3c120940c1d844b428f3c451b9a47963"
+ ],
+ "pool/main/o/opencv/libopencv-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  85716,
+  "f786f43e7836b32c7c973fa6c48d79a063aa69a3137ee93856fef09ed9dd2444"
+ ],
+ "pool/main/o/opencv/libopencv-dnn-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  1879376,
+  "20982d3e204c65ceadfbcfe9e082018e2e55b224aa1124a9d029856678ebee31"
+ ],
+ "pool/main/o/opencv/libopencv-dnn410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  1219100,
+  "6468119f1d42f68ebdb318d9092d52322a35db2bd163dce7eb3775a999f0bfa5"
+ ],
+ "pool/main/o/opencv/libopencv-features2d-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  301708,
+  "b1dc6ba2bea02ece9d9a02c5aeda1e3cff1f6d046b025c48c667c1bf58ba2886"
+ ],
+ "pool/main/o/opencv/libopencv-features2d410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  217384,
+  "76149b544b7379f07715eeedc8aea6e5964b7c68dc34e9f6b8c3052564888f23"
+ ],
+ "pool/main/o/opencv/libopencv-flann-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  200376,
+  "b730cacbd4cce7c1bf0affce0312a81c8622d677c37ae4e0e9e9cb536bfc86b7"
+ ],
+ "pool/main/o/opencv/libopencv-flann410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  119892,
+  "53daea279a2ed7bed71b790c474d349ce23188c18d42e43d3c994e8a8ba4dcde"
+ ],
+ "pool/main/o/opencv/libopencv-highgui-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  160288,
+  "d4d0870ea4b9b9f4b3277fda718f8dcbaebdaacfcfd68c25b883b323cbd2d7e7"
+ ],
+ "pool/main/o/opencv/libopencv-highgui410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  119392,
+  "f40fde4e96d80381510abbfd60ebbbdad78a22a3e4228debe80ed3868cb7ce25"
+ ],
+ "pool/main/o/opencv/libopencv-imgcodecs-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  195212,
+  "b0df38d5ca5f0dec7fc668345104abc53f4716d61f359609c83cb328f905ee04"
+ ],
+ "pool/main/o/opencv/libopencv-imgcodecs410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  125980,
+  "716a53e7b1e2cf8b5a0f6fdb2eb9da1c8c0e2de242e7d118ede21dcf421cf47f"
+ ],
+ "pool/main/o/opencv/libopencv-imgproc-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  1287828,
+  "0a6867d92bc866f1cc5e8556165f79f92c40aeeb493518f435f15f93bbac2d37"
+ ],
+ "pool/main/o/opencv/libopencv-imgproc410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  976776,
+  "54808f96ff9f2291917b5219ba847c162e3350b7ab56404423258dc37a9a7621"
+ ],
+ "pool/main/o/opencv/libopencv-ml-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  267796,
+  "16f13f463b6b56e64b90f797251bbc3a78d3a636e4996bb27af8c9cefc040ece"
+ ],
+ "pool/main/o/opencv/libopencv-ml410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  182940,
+  "e7802dfa3dd3088262fa0c08726de5e9f7d9fbad7f62d261a37fc8e31574ca84"
+ ],
+ "pool/main/o/opencv/libopencv-objdetect-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  574124,
+  "79142a0d4bab63fae81ce550d5bae946409d84a493f5db82006a42928e2feade"
+ ],
+ "pool/main/o/opencv/libopencv-objdetect410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  456552,
+  "f79b135b2e95b0189744037394bc5933e7b3e173932d67e008c0bd44ddb80beb"
+ ],
+ "pool/main/o/opencv/libopencv-photo-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  206724,
+  "7fed4f8ddf6f812d82d0acc24ab7a975215a18f805fe5e0d568662e39e033bd1"
+ ],
+ "pool/main/o/opencv/libopencv-photo410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  162028,
+  "831165029aa88b6623b4c6e5f73352886396ce746777f8b6bda19543e668460e"
+ ],
+ "pool/main/o/opencv/libopencv-shape-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  68092,
+  "4a826516d230b01d0d62c3b2cf1558957430d5a5462c2ca49dc5df7cec91de2d"
+ ],
+ "pool/main/o/opencv/libopencv-shape410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  50544,
+  "4426f27fc91214641854a6f98459260f475aa8d57023822ffb873c06ef2498b9"
+ ],
+ "pool/main/o/opencv/libopencv-stitching-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  234480,
+  "1bcd9d75454225c61f00515a7e34b3bcf43315c90776f8f06f601df5de143242"
+ ],
+ "pool/main/o/opencv/libopencv-stitching410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  173472,
+  "662ca2428be3800c40f098362724875dd5972b3e5f6002952447db48a72fb856"
+ ],
+ "pool/main/o/opencv/libopencv-superres-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  59404,
+  "cdc91e3ede95972536a3eaded46a794c6f0e9604cd4ac05b8a7dfd7318933e5d"
+ ],
+ "pool/main/o/opencv/libopencv-superres410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  45520,
+  "69d99bfb6bcccdcee798ebbb4b74d980780000bc4a7090050a8fe1dec92b52a8"
+ ],
+ "pool/main/o/opencv/libopencv-video-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  233840,
+  "e478905d4be8e899c63f5f47c3ecf10bee6b6cf9622cf8cd17ff7c901ed3a0d8"
+ ],
+ "pool/main/o/opencv/libopencv-video410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  164604,
+  "9ecf9d85aafb401401e92c9e4347732b218968121ec1c67c526d9950c44ad6e1"
+ ],
+ "pool/main/o/opencv/libopencv-videoio-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  324532,
+  "6c2f82d54e609eb9d7826a19061a0d0fe46c23fd11bdae500fd7f05633d52d03"
+ ],
+ "pool/main/o/opencv/libopencv-videoio410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  225452,
+  "88b43b8e0d4a6c105abe820bd293f954b57c4cc6887fa70778d0f9af307d66b9"
+ ],
+ "pool/main/o/opencv/libopencv-videostab-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  100164,
+  "c2c981b7256d94bb44135d13b8aeb1b8847d3c11b59a3d7e0263feee06307a70"
+ ],
+ "pool/main/o/opencv/libopencv-videostab410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  71260,
+  "c2caa77de1513308fa4a02b12e093e8e7302342a08c8d8b43ba468daad3cdaec"
+ ],
+ "pool/main/o/opencv/libopencv-viz-dev_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  167232,
+  "df40d456801cd5158dbb131d828d8e8a6b46c962f24499422873d8849a0ea061"
+ ],
+ "pool/main/o/opencv/libopencv-viz410_4.10.0+dfsg-7_arm64.deb": [
+  "4.10.0+dfsg-7",
+  "arm64",
+  114200,
+  "94ca3fc720fb1edd023523353f06df392f85fe60c8950473790f3dc01e5c23e3"
+ ],
+ "pool/main/o/openexr/libopenexr-3-1-30_3.1.13-2+b1_arm64.deb": [
+  "3.1.13-2+b1",
+  "arm64",
+  874136,
+  "e7ab5356069d155009349aa462e7b14c4db84c0316694807e270cf522b85a870"
+ ],
+ "pool/main/o/openexr/libopenexr-dev_3.1.13-2+b1_arm64.deb": [
+  "3.1.13-2+b1",
+  "arm64",
+  202748,
+  "b905457943ca393aceced735498e3187b31f821441e2ccf6019cac1df5ecdf44"
+ ],
+ "pool/main/o/openh264/libopenh264-8_2.6.0+dfsg-2+b1_arm64.deb": [
+  "2.6.0+dfsg-2+b1",
+  "arm64",
+  333464,
+  "e47f70c313fd0b7830b05352696312634318f933ee4be66b79636f45fb6c2afb"
+ ],
+ "pool/main/o/openjpeg2/libopenjp2-7_2.5.4-1_arm64.deb": [
+  "2.5.4-1",
+  "arm64",
+  188480,
+  "ce9ea5635859f744b78dc7eb777441bffc03ad893e4fa31827727388de0315a7"
+ ],
+ "pool/main/o/openldap/libldap2_2.6.10+dfsg-1+b1_arm64.deb": [
+  "2.6.10+dfsg-1+b1",
+  "arm64",
+  178860,
+  "fa1907e5884020383fd4c82e556c72321e36dadac32ef659bdd02e21ff7520fc"
+ ],
+ "pool/main/o/openmpi/libopenmpi40_5.0.10-1_arm64.deb": [
+  "5.0.10-1",
+  "arm64",
+  1754720,
+  "f651de4d78f5eba72a0149413747058395b627254f66bf540c82307c241ec0f9"
+ ],
+ "pool/main/o/openni2/libopenni2-0_2.2.0.33+dfsg-19_arm64.deb": [
+  "2.2.0.33+dfsg-19",
+  "arm64",
+  360700,
+  "4e69c78b662a9e8f1bb530be4dd65f2abf99614f51463f38cda83fba47b1982a"
+ ],
+ "pool/main/o/openssl/libssl-dev_3.5.5-1_arm64.deb": [
+  "3.5.5-1",
+  "arm64",
+  3370116,
+  "dd079a9eafd6cb91db9cb8d1c72a2003b38b789b2653a3d4c2c0303667956180"
+ ],
+ "pool/main/o/openssl/openssl_3.5.5-1_arm64.deb": [
+  "3.5.5-1",
+  "arm64",
+  1461440,
+  "629f0e962fe2b132d800c35ae5b89b436176a406de89e724aa6729ddde348fb5"
+ ],
+ "pool/main/o/opus/libopus0_1.6.1-1_arm64.deb": [
+  "1.6.1-1",
+  "arm64",
+  3441700,
+  "17a2635e50560c307dda89cbf291eea84b9215d6f12190291733bd1589c80de4"
+ ],
+ "pool/main/o/orc/liborc-0.4-0t64_0.4.42-2_arm64.deb": [
+  "1:0.4.42-2",
+  "arm64",
+  236376,
+  "accbe882a4300aa5ba534513d6ebc3cafd787e28e8dc93f4168090c4a888061d"
+ ],
+ "pool/main/o/orc/liborc-0.4-dev-bin_0.4.42-2_arm64.deb": [
+  "1:0.4.42-2",
+  "arm64",
+  20880,
+  "9ef9f226a32976c61ba2803fad6458e0beeb6363bcef715e0759e6bc1167bfdf"
+ ],
+ "pool/main/o/orc/liborc-0.4-dev_0.4.42-2_arm64.deb": [
+  "1:0.4.42-2",
+  "arm64",
+  38120,
+  "5bfa239b8197c9fae3e81c741c4fca95fa0ea757175b08edf25bcb811a2112cd"
+ ],
+ "pool/main/p/p11-kit/libp11-kit0_0.26.2-2_arm64.deb": [
+  "0.26.2-2",
+  "arm64",
+  436204,
+  "11e9288607fe1cef05ea33eb56d8c11c35561742b6fa0f4c2c781499ecc6d81a"
+ ],
+ "pool/main/p/pango1.0/gir1.2-pango-1.0_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  39412,
+  "d9ff95871d218df8beb0df934a2028f5eda754f032f91127d5eb3f20263b87a6"
+ ],
+ "pool/main/p/pango1.0/libpango-1.0-0_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  214464,
+  "fa1f0c365ec27dc3f1a55d9b0c4b7e8b19530fa4ecc91ae0f57009209357cb0c"
+ ],
+ "pool/main/p/pango1.0/libpango1.0-dev_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  156376,
+  "93e35da71fe21665542b4c08431aac50bc59a5098e827c7910974c07a37ee125"
+ ],
+ "pool/main/p/pango1.0/libpangocairo-1.0-0_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  34140,
+  "6efd921546b9496550df3e1181156356791d6317b7017c88a84ac32a2ac68fd6"
+ ],
+ "pool/main/p/pango1.0/libpangoft2-1.0-0_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  54500,
+  "54b2bc326d369355b517b1bf15ad2216f1642e8d6740d0fc2914b4be2e782902"
+ ],
+ "pool/main/p/pango1.0/libpangoxft-1.0-0_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  27320,
+  "99a3a6ed527f969c58e9d0aa4b12a887a3961a38fd82eeb11da25ba51aa52b94"
+ ],
+ "pool/main/p/pango1.0/pango1.0-tools_1.57.0-1_arm64.deb": [
+  "1.57.0-1",
+  "arm64",
+  42388,
+  "527e4f2a5763ccdc89ab1f186bb7c91b1bf10b4334bc33e4f0cb289fcbc349d4"
+ ],
+ "pool/main/p/pcre2/libpcre2-16-0_10.46-1+b1_arm64.deb": [
+  "10.46-1+b1",
+  "arm64",
+  245720,
+  "f190ded7a6f6348e4bdab67938170746c17db9b87befe16b24608a765f9f4ab1"
+ ],
+ "pool/main/p/pcre2/libpcre2-32-0_10.46-1+b1_arm64.deb": [
+  "10.46-1+b1",
+  "arm64",
+  236328,
+  "d3cc2ea245fc57db2b23bcd9a18071a22b2fb76145d394d0ef0ba0cfca78b6d8"
+ ],
+ "pool/main/p/pcre2/libpcre2-dev_10.46-1+b1_arm64.deb": [
+  "10.46-1+b1",
+  "arm64",
+  743476,
+  "f85ce16a1d3597910fd0741ef9b74741dd4542d191a4bd465de28539735ef995"
+ ],
+ "pool/main/p/pcre2/libpcre2-posix3_10.46-1+b1_arm64.deb": [
+  "10.46-1+b1",
+  "arm64",
+  64384,
+  "419dc88c0a160139111e4415111696ca9b3c6a7f36795bf0c4c50061adbd80b1"
+ ],
+ "pool/main/p/pinentry/pinentry-curses_1.3.2-4_arm64.deb": [
+  "1.3.2-4",
+  "arm64",
+  84160,
+  "a15a4f53f289223fa320fde58c7217cdf8fb06651b97e261dfe99aec3a5bfd81"
+ ],
+ "pool/main/p/pipewire/libpipewire-0.3-0t64_1.6.1-1_arm64.deb": [
+  "1.6.1-1",
+  "arm64",
+  270340,
+  "215f2f819db840b26643c709f8433019dc6cc0fc16b5edb81816ef3f1069f318"
+ ],
+ "pool/main/p/pipewire/libspa-0.2-modules_1.6.1-1_arm64.deb": [
+  "1.6.1-1",
+  "arm64",
+  939412,
+  "838f2c057d22d88e92ce0b61b6f18a76f365237897925dca26546c18ef7e86da"
+ ],
+ "pool/main/p/pixman/libpixman-1-0_0.46.4-1+b1_arm64.deb": [
+  "0.46.4-1+b1",
+  "arm64",
+  174092,
+  "55abfcc95b92f2215437e1d9da01660deda23d4456724bcc61fb46559985ba76"
+ ],
+ "pool/main/p/pixman/libpixman-1-dev_0.46.4-1+b1_arm64.deb": [
+  "0.46.4-1+b1",
+  "arm64",
+  12224,
+  "a022cbbe37e83d737e316c6574c412bea447dbfd0bd2550db2994d25532de3d1"
+ ],
+ "pool/main/p/pkgconf/libpkgconf7_2.5.1-4_arm64.deb": [
+  "2.5.1-4",
+  "arm64",
+  45468,
+  "2bc9e6767bd4d04645a36d48b4fbe4a68f74858a69caf9951420142e94f4e3b7"
+ ],
+ "pool/main/p/pkgconf/pkg-config_2.5.1-4_arm64.deb": [
+  "2.5.1-4",
+  "arm64",
+  18080,
+  "f1685e6b2843d2097bdc45244c8bb4c36ff5fe63a452030edb16a846ee702dd8"
+ ],
+ "pool/main/p/pkgconf/pkgconf-bin_2.5.1-4_arm64.deb": [
+  "2.5.1-4",
+  "arm64",
+  35124,
+  "7c1fb5b5e703a7686b211678bd169d38c4762a34fbe4dcaa347a2c9ec0ef27f8"
+ ],
+ "pool/main/p/pkgconf/pkgconf_2.5.1-4_arm64.deb": [
+  "2.5.1-4",
+  "arm64",
+  33592,
+  "df3608234bf05d77a05c67377dd678388e9e15de31e803120944a7fb919976f2"
+ ],
+ "pool/main/p/pmix/libpmix2t64_6.0.0+really5.0.9-3_arm64.deb": [
+  "6.0.0+really5.0.9-3",
+  "arm64",
+  579316,
+  "34ac63a64369333d5109750fafc09dda6525684031b1500dce7cffe32bc6a67d"
+ ],
+ "pool/main/p/poppler/libpoppler147_25.03.0-11.1+b1_arm64.deb": [
+  "25.03.0-11.1+b1",
+  "arm64",
+  1909392,
+  "9e9cf3fbb44d346a2e3b15bde1d952b6eee8a99ae4549fac7724eb2eb0f14d6f"
+ ],
+ "pool/main/p/postgresql-18/libpq5_18.3-1+b1_arm64.deb": [
+  "18.3-1+b1",
+  "arm64",
+  247708,
+  "430ebf8cb4dc5e606268fc46d333d15bdd3684e25a356b9af306b98282a27b6a"
+ ],
+ "pool/main/p/procps/libproc2-0_4.0.4-9+b1_arm64.deb": [
+  "2:4.0.4-9+b1",
+  "arm64",
+  62444,
+  "0e253acd0260b4d18cf4edc0e606c6d265d267f4eb69f716c337752974511d01"
+ ],
+ "pool/main/p/procps/procps_4.0.4-9+b1_arm64.deb": [
+  "2:4.0.4-9+b1",
+  "arm64",
+  870752,
+  "4eb874292eb3d70c618f5e1ba56345c0192b4be6569fb9426c78a28a00dafa70"
+ ],
+ "pool/main/p/proj/libproj25_9.8.0-1_arm64.deb": [
+  "9.8.0-1",
+  "arm64",
+  1285904,
+  "fa59585b12cdb2307330af8d1a67c36724149518f5d80b98c8c87b3a0f5dfb65"
+ ],
+ "pool/main/p/proj/proj-data_9.8.0-1_all.deb": [
+  "9.8.0-1",
+  "all",
+  6377496,
+  "ab21864eeafda2b0b6e86977f374c15a443fd128dbd5eede3fb955f63cb53180"
+ ],
+ "pool/main/p/protobuf/libprotobuf32t64_3.21.12-15_arm64.deb": [
+  "3.21.12-15",
+  "arm64",
+  853176,
+  "525b940489d9f386837f3a508b04df7fa939787a1cbaa4a9af35ebb6b9679991"
+ ],
+ "pool/main/p/pthreadpool/libpthreadpool0_0.0~git20251020.0e6ca13-1.1_arm64.deb": [
+  "0.0~git20251020.0e6ca13-1.1",
+  "arm64",
+  31396,
+  "2ea230752f31e9c0c9c2cc8177c5d3e7408e7a8a47d6a78931763600fe522301"
+ ],
+ "pool/main/p/pugixml/libpugixml1v5_1.14-2+b1_arm64.deb": [
+  "1.14-2+b1",
+  "arm64",
+  79708,
+  "73802251eda03e2f97b9c64e18f23754a21b41f67ea4955593572843bd9a6ff0"
+ ],
+ "pool/main/p/pulseaudio/libpulse0_17.0+dfsg1-2.1_arm64.deb": [
+  "17.0+dfsg1-2.1",
+  "arm64",
+  232492,
+  "b7aa6d7668cbe239b67d3201f1e1f2dabac7edafa25a44cd085858a440001c58"
+ ],
+ "pool/main/p/python-packaging/python3-packaging_25.0-2_all.deb": [
+  "25.0-2",
+  "all",
+  56676,
+  "89241f63169fb5a8e317155ff05cb9743d77fef7553841d4b1da4de8a63aa2a1"
+ ],
+ "pool/main/p/python3-defaults/libpython3-stdlib_3.13.9-3_arm64.deb": [
+  "3.13.9-3",
+  "arm64",
+  10548,
+  "a29a876a172514427413c4102a1d4a8ec97a18573692000b63127f00c117e8f0"
+ ],
+ "pool/main/p/python3-defaults/python3-minimal_3.13.9-3_arm64.deb": [
+  "3.13.9-3",
+  "arm64",
+  27560,
+  "0815946c2b50b97a24250fac3413c69f43e9eb75517c6febb7130055e790f9ac"
+ ],
+ "pool/main/p/python3-defaults/python3_3.13.9-3_arm64.deb": [
+  "3.13.9-3",
+  "arm64",
+  27580,
+  "1723da7b3df9db8a90c7b5f365d16b66e960d79f80007e90b245a4710dac1cdf"
+ ],
+ "pool/main/p/python3.13/libpython3.13-minimal_3.13.12-1_arm64.deb": [
+  "3.13.12-1",
+  "arm64",
+  859604,
+  "33b22702cbe9e6c98a9f150eb25f95b20f6f4630821ee2962da19c90278e3514"
+ ],
+ "pool/main/p/python3.13/libpython3.13-stdlib_3.13.12-1_arm64.deb": [
+  "3.13.12-1",
+  "arm64",
+  1907908,
+  "f52d43d44e0f308d25b4618c8976c705970eafad79807784ed7595ea212ab7b2"
+ ],
+ "pool/main/p/python3.13/python3.13-minimal_3.13.12-1_arm64.deb": [
+  "3.13.12-1",
+  "arm64",
+  2069708,
+  "4816a2a9dbee4ea03c099c6b0bb65a41e1fffa78756b3a5cac303ccf03f17f25"
+ ],
+ "pool/main/p/python3.13/python3.13_3.13.12-1_arm64.deb": [
+  "3.13.12-1",
+  "arm64",
+  775908,
+  "87f32250ae61b906f64c8b328bcd47ba3b4cfa4f7eaa295fc24a133f95b75543"
+ ],
+ "pool/main/q/qhull/libqhull-r8.0_2020.2-8_arm64.deb": [
+  "2020.2-8",
+  "arm64",
+  226808,
+  "03611ea13a09e3fd785aac8429498fc59cb41df9a5c2a324f5f9e8cd5bb2d87d"
+ ],
+ "pool/main/q/qrencode/libqrencode4_4.1.1-2+b1_arm64.deb": [
+  "4.1.1-2+b1",
+  "arm64",
+  39508,
+  "6d158158119b6fccf10f0ec60e8769f9e65c553d76b03c98bd747735c6df233e"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5core5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  1804552,
+  "8c3458649997ad65599d8f2b49cb06687bd101acd929805f3638ad5b85c50e4b"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5dbus5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  196440,
+  "7aa07adc7aa480fd96186c1ad7473a67e656f12906e46b9300bd058660a8f12f"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5gui5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  3248128,
+  "06e0961b5133ccff76b19a3bdb160823691b5b7f21e93696d152e827236d97e8"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5network5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  641084,
+  "0f90e24557214b28e8466b934acb2ccd512b415202f5aaf8f8ce39488e148fc1"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5opengl5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  136876,
+  "a233fe309f860230b8d917aa1d3a028be437a1b4cfab7aae58aa438727f6e8eb"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5test5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  132208,
+  "7184c7eae3293e0192f03e93649363be3871b7144f85ebb8b0fcc31c548c54af"
+ ],
+ "pool/main/q/qtbase-opensource-src/libqt5widgets5t64_5.15.17+dfsg-7+b1_arm64.deb": [
+  "5.15.17+dfsg-7+b1",
+  "arm64",
+  2260044,
+  "9538a5cc18700689746cedfa8957a8f4bf57bf5e53db4a3848aadeda8a6fe4e6"
+ ],
+ "pool/main/r/raptor2/libraptor2-0_2.0.16-6+b3_arm64.deb": [
+  "2.0.16-6+b3",
+  "arm64",
+  162928,
+  "a30af53a9a3935e22c90f7a05d968f02ee62db8610ce7d8571faa6962b797f04"
+ ],
+ "pool/main/r/rdma-core/ibverbs-providers_61.0-2_arm64.deb": [
+  "61.0-2",
+  "arm64",
+  354728,
+  "75901cee141da099d2722dfd7bc474c7d5ad2e648f10846a9122275f02b23602"
+ ],
+ "pool/main/r/rdma-core/libibmad5_61.0-2_arm64.deb": [
+  "61.0-2",
+  "arm64",
+  42656,
+  "80796c1ab707d5bd98531a3096aa05ecafa4def33284aa1ef3eb60fcf9ebd7e8"
+ ],
+ "pool/main/r/rdma-core/libibumad3_61.0-2_arm64.deb": [
+  "61.0-2",
+  "arm64",
+  29488,
+  "3dac9ef76bd1be613b3abe6be59102ac3b0ef9aa95ba5f609d6a2d6254ea51ee"
+ ],
+ "pool/main/r/rdma-core/libibverbs1_61.0-2_arm64.deb": [
+  "61.0-2",
+  "arm64",
+  60684,
+  "e34d75cf8d6e7a7f953c7960292ac1774b8124545fef7dc295b7efa64c8c6fd0"
+ ],
+ "pool/main/r/rdma-core/librdmacm1t64_61.0-2_arm64.deb": [
+  "61.0-2",
+  "arm64",
+  69860,
+  "eceaf8258f641c5f0bc85ed42cdf7cafc582c7cc888596055e2bebc17c9cbf38"
+ ],
+ "pool/main/r/re2/libre2-11_20250805-1+b2_arm64.deb": [
+  "20250805-1+b2",
+  "arm64",
+  153392,
+  "738f2963e4e10d24bb49f70bb27aa5ea21d1cff131a96edcdfb3915dd2611831"
+ ],
+ "pool/main/r/readline/libreadline8t64_8.3-4_arm64.deb": [
+  "8.3-4",
+  "arm64",
+  167636,
+  "c8f93840910ad4db3778e3b730193e8f50ad947a9f6c978fa941cb6202e934b6"
+ ],
+ "pool/main/r/readline/readline-common_8.3-4_all.deb": [
+  "8.3-4",
+  "all",
+  74828,
+  "0fbae1769293deda3cf2a349c472bc50302225812d8900def5c9dfa02404ad6d"
+ ],
+ "pool/main/r/rhash/librhash1_1.4.6-1.1_arm64.deb": [
+  "1.4.6-1.1",
+  "arm64",
+  128064,
+  "5bdc87d7c2db86af85193a4639e210f4a451b911a4d667e602a541702723fd60"
+ ],
+ "pool/main/r/rocm-hipamd/libamdhip64-6_6.4.3-5_arm64.deb": [
+  "6.4.3-5",
+  "arm64",
+  9337780,
+  "7c6a74be7036cd87d6808972cdea07d79adf0fbd399eba232f7bfa8be1b049a3"
+ ],
+ "pool/main/r/rocm-llvm/libamd-comgr3_7.0.2+dfsg-3_arm64.deb": [
+  "7.0.2+dfsg-3",
+  "arm64",
+  12789992,
+  "100bdb3488227b914e185acbde047d1d64cc409aa0eb85ecfef5a00642d3691f"
+ ],
+ "pool/main/r/rocr-runtime/libhsa-runtime64-1_6.4.3+dfsg-5_arm64.deb": [
+  "6.4.3+dfsg-5",
+  "arm64",
+  385032,
+  "bfb76b80d22ad674e9bb4ae7054774b6e08a3ce1c2de2902bade90609edef3c5"
+ ],
+ "pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3-1+b2_arm64.deb": [
+  "1.4.3-1+b2",
+  "arm64",
+  60144,
+  "a63a36b50a731dbc42a07d0513a948a06375f2be17a9cd96baf09ae44b325722"
+ ],
+ "pool/main/r/rtmpdump/librtmp1_2.4+20151223.gitfa8646d.1-3+b1_arm64.deb": [
+  "2.4+20151223.gitfa8646d.1-3+b1",
+  "arm64",
+  57716,
+  "dde31d2f528e34b1681bdf0f52b5e2157a6e55002c0e83e3dea7b8339935eaa7"
+ ],
+ "pool/main/r/rubberband/librubberband3_4.0.0+dfsg-2_arm64.deb": [
+  "4.0.0+dfsg-2",
+  "arm64",
+  135792,
+  "43e5938b4ef9b2636436e164d135896e32631011270f958d051381d5837724e8"
+ ],
+ "pool/main/r/rust-rav1e/librav1e0.8_0.8.1-7_arm64.deb": [
+  "0.8.1-7",
+  "arm64",
+  686616,
+  "e08a13d802863f46ba54c41658e13e27272de893223aee236caa533286491764"
+ ],
+ "pool/main/r/rustc/cargo_1.92.0+dfsg1-1_arm64.deb": [
+  "1.92.0+dfsg1-1",
+  "arm64",
+  6324348,
+  "3dc3a378ff374b5505841778af836d3a7e5d754694aeda1465d2d759c211c5a0"
+ ],
+ "pool/main/r/rustc/libstd-rust-1.92_1.92.0+dfsg1-1_arm64.deb": [
+  "1.92.0+dfsg1-1",
+  "arm64",
+  18330252,
+  "4db40ff367f6d934ed13871a03190cf62b148883d1fc8c47e9b83eed18331ada"
+ ],
+ "pool/main/r/rustc/libstd-rust-dev_1.92.0+dfsg1-1_arm64.deb": [
+  "1.92.0+dfsg1-1",
+  "arm64",
+  37625296,
+  "aff52654e82ff9a7f7e4ec995c2c244e55ebda95ae0c3ccaa55f0ec6e44354df"
+ ],
+ "pool/main/r/rustc/rustc_1.92.0+dfsg1-1_arm64.deb": [
+  "1.92.0+dfsg1-1",
+  "arm64",
+  4100684,
+  "145dd1909e1df10c2335bb9cb34109e614ab9aff92b1ffacbf40a79d853170d7"
+ ],
+ "pool/main/s/sbc/libsbc1_2.1-1+b1_arm64.deb": [
+  "2.1-1+b1",
+  "arm64",
+  28184,
+  "da6b240f2e04fcdcb64cb3fa9bd9f075e1cf04deccd2145c84091a2ab3c5aad5"
+ ],
+ "pool/main/s/sentencepiece/libsentencepiece-dev_0.2.1-2_arm64.deb": [
+  "0.2.1-2",
+  "arm64",
+  12116,
+  "8f279152322c2ee4540fd00a3cc7749af6e7c7e7ae78f6a14fac726332db5028"
+ ],
+ "pool/main/s/sentencepiece/libsentencepiece0_0.2.1-2_arm64.deb": [
+  "0.2.1-2",
+  "arm64",
+  719284,
+  "c6fda9c190c5bb24d302a4a36c71b73ad0c71f80431d72ae158fe66681ace9de"
+ ],
+ "pool/main/s/serd/libserd-0-0_0.32.8-1_arm64.deb": [
+  "0.32.8-1",
+  "arm64",
+  45040,
+  "53a48c6b1718d06bdb81ebfa9cbfc9d0fe41bd428ffe98bd5886a3205ec04c57"
+ ],
+ "pool/main/s/shadow/login.defs_4.19.3-1_all.deb": [
+  "1:4.19.3-1",
+  "all",
+  210800,
+  "8979815a9a3ab4cc80d270c18737c784cbb70b05e3b8bd019d70ef1e7cc8b885"
+ ],
+ "pool/main/s/shadow/passwd_4.19.3-1_arm64.deb": [
+  "1:4.19.3-1",
+  "arm64",
+  1267728,
+  "c0d5a85b4f361288a9eeb054b6534713a023ff6f20000086cd71af9ff48aecc9"
+ ],
+ "pool/main/s/shared-mime-info/shared-mime-info_2.4-5+b4_arm64.deb": [
+  "2.4-5+b4",
+  "arm64",
+  754348,
+  "1a1aafa5b7818461b1942e7561852b983bd81ce88d52544fc7af975f1ef9575f"
+ ],
+ "pool/main/s/shine/libshine3_3.1.1-3_arm64.deb": [
+  "3.1.1-3",
+  "arm64",
+  23944,
+  "f1f6db37b7164647688de63e95aee4648ec05f1af968cc471b506111db7a3b39"
+ ],
+ "pool/main/s/slang2/libslang2_2.3.3-5+b3_arm64.deb": [
+  "2.3.3-5+b3",
+  "arm64",
+  506548,
+  "d2c41c4a2da3a111ffe1a4a6fc4156bf37e506c14813df4e4786e543bec9c975"
+ ],
+ "pool/main/s/snappy/libsnappy1v5_1.2.2-2+b1_arm64.deb": [
+  "1.2.2-2+b1",
+  "arm64",
+  28544,
+  "f623cccec7deb72f9d830990e01f05ec39b94da8fa2357bb5f02ad3f1ad75c0c"
+ ],
+ "pool/main/s/socket++/libsocket++1_1.12.13+git20131030.5d039ba-2_arm64.deb": [
+  "1.12.13+git20131030.5d039ba-2",
+  "arm64",
+  73692,
+  "8dd16252f5d433757d68cf8355966fcf4c75de16db088b7738d2fe316b37f151"
+ ],
+ "pool/main/s/sord/libsord-0-0_0.16.22-1_arm64.deb": [
+  "0.16.22-1",
+  "arm64",
+  16444,
+  "bbf90abd83464cfdd53dfc2d19924832cbe7b108adb51340bbbae832d6aac6d3"
+ ],
+ "pool/main/s/soundtouch/libsoundtouch1_2.4.0+ds-1+b1_arm64.deb": [
+  "2.4.0+ds-1+b1",
+  "arm64",
+  43764,
+  "a4f551c933e0fac92af9b068bf7f7b48f2446674d1aa505634196275ebd566d5"
+ ],
+ "pool/main/s/spandsp/libspandsp2t64_0.0.6+dfsg-2.2+b1_arm64.deb": [
+  "0.0.6+dfsg-2.2+b1",
+  "arm64",
+  273108,
+  "25519ac2f7b1acc13c9cffd5e3121bd807d2c29471e877f3d3dc76f190c82191"
+ ],
+ "pool/main/s/spatialite/libspatialite8t64_5.1.0-3+b5_arm64.deb": [
+  "5.1.0-3+b5",
+  "arm64",
+  1609452,
+  "e3248b9bdcc64cc7917b960675a8f45fcde444db8886a0a202c2290b58b31726"
+ ],
+ "pool/main/s/speex/libspeex1_1.2.1-3+b1_arm64.deb": [
+  "1.2.1-3+b1",
+  "arm64",
+  51880,
+  "c3c19f84ebbbbb1449a08ef499660f6f4736b47f84beaed8c03cff4fa7d98ece"
+ ],
+ "pool/main/s/sqlite3/libsqlite3-0_3.46.1-9+b1_arm64.deb": [
+  "3.46.1-9+b1",
+  "arm64",
+  851380,
+  "7151c16a8f7dc4150399938cc170f815e49fc5babf8bfa276bca7b2659eaa3db"
+ ],
+ "pool/main/s/sqlite3/libsqlite3-dev_3.46.1-9+b1_arm64.deb": [
+  "3.46.1-9+b1",
+  "arm64",
+  1057144,
+  "6856839814f54fe294b1ca6a9dbce7364e63c2e75ed9f31d489bb130429f938a"
+ ],
+ "pool/main/s/sratom/libsratom-0-0_0.6.22-1_arm64.deb": [
+  "0.6.22-1",
+  "arm64",
+  15716,
+  "49d2bbb0659e5ab98133d5fc69f84e609fcc9278e9edbdb20c5ee83eb21bd369"
+ ],
+ "pool/main/s/srt/libsrt1.5-gnutls_1.5.4-3_arm64.deb": [
+  "1.5.4-3",
+  "arm64",
+  304988,
+  "bfd16a85c115b4ca3f01f8ae52ba95b26f39d9091eca8bccb5add7706d2e3acf"
+ ],
+ "pool/main/s/superlu/libsuperlu7_7.0.1+dfsg1-2+b1_arm64.deb": [
+  "7.0.1+dfsg1-2+b1",
+  "arm64",
+  142136,
+  "c8f720f69ade8408ec7278cee4de8ebfd3ac6be6308cb3c7f0628793a5c27a57"
+ ],
+ "pool/main/s/svt-av1/libsvtav1enc2_2.3.0+dfsg-1_arm64.deb": [
+  "2.3.0+dfsg-1",
+  "arm64",
+  1557884,
+  "9b7de4fcdaba3fdc0fe8eed956cd5ce270158c858493db901bfcb9bd4a432fb6"
+ ],
+ "pool/main/s/sysprof/libsysprof-capture-4-dev_50~beta-1_arm64.deb": [
+  "50~beta-1",
+  "arm64",
+  49392,
+  "59a746bafe78e82e9d5540091b0da3e28e9486fe62e1ab45541a007c52a6dd41"
+ ],
+ "pool/main/s/systemd/libpam-systemd_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  271988,
+  "70dda11ff9044e64d6d975d8fa2326ef0d7aa44af81f6fc2dd596aa3e2ab00aa"
+ ],
+ "pool/main/s/systemd/libsystemd-shared_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  2108600,
+  "58a3722163337db55ddd9ecca63780bffbeca1c1e12bdcabd59412999eb09366"
+ ],
+ "pool/main/s/systemd/libsystemd0_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  404280,
+  "3cf035c6986e2e0558b7960acb32689f8eae52c4ffcdd3018314ccb7dd97fa92"
+ ],
+ "pool/main/s/systemd/libudev-dev_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  50024,
+  "49976dbadc7ee66e71318a322b2f934a5f8627fd783bdc68edc59e0cbc373114"
+ ],
+ "pool/main/s/systemd/libudev1_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  122224,
+  "8829e88f4b3cce462d22f7a681e8a983e13f4688c848b837c96991a8a31452de"
+ ],
+ "pool/main/s/systemd/systemd-sysv_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  36936,
+  "7d9d430fcac8776a6dbd220183058ab351edfa7ed8ef636c025bc0799fdb2cdb"
+ ],
+ "pool/main/s/systemd/systemd_260~rc2-1_arm64.deb": [
+  "260~rc2-1",
+  "arm64",
+  3085908,
+  "52827c682b97d04a5a135584915c6c3f27c3277d88f5f3e37baacd47f625f8ca"
+ ],
+ "pool/main/t/taglib/libtag2_2.2.1-1_arm64.deb": [
+  "2.2.1-1",
+  "arm64",
+  353608,
+  "47e5daeb7e183e7e55b2bd70f77eca7bfccc7313e444569fce69fef1eb5deca9"
+ ],
+ "pool/main/t/tensorflow/libtensorflow-lite2.14.1_2.14.1+dfsg-3+b1_arm64.deb": [
+  "2.14.1+dfsg-3+b1",
+  "arm64",
+  1260692,
+  "f4ccd44cc6e9610c1c98887ce8349af1866a2f00bb28dbd1eb66a61459973b5f"
+ ],
+ "pool/main/t/tesseract/libtesseract5_5.5.0-1+b3_arm64.deb": [
+  "5.5.0-1+b3",
+  "arm64",
+  1200904,
+  "26494d7670c4db6e0c85f9a5ce36d5da4274ff5ad523688d08222b027859bbe9"
+ ],
+ "pool/main/t/tiff/libtiff-dev_4.7.1-1_arm64.deb": [
+  "4.7.1-1",
+  "arm64",
+  481280,
+  "8af360e56355f4e7f02b8f9a6f9a7e1bf376f49a10f85b86f3eb28dfbcc5bf51"
+ ],
+ "pool/main/t/tiff/libtiff6_4.7.1-1_arm64.deb": [
+  "4.7.1-1",
+  "arm64",
+  334112,
+  "f075fe15c60cecb2d66b32ec01264de655b978af68d8d4e025ea572ed6d370bc"
+ ],
+ "pool/main/t/tiff/libtiffxx6_4.7.1-1_arm64.deb": [
+  "4.7.1-1",
+  "arm64",
+  174092,
+  "e2414ad67fab49915a4ba225cd54c8ea865d7643d48b132651533eabe15c3a6a"
+ ],
+ "pool/main/t/timgm6mb-soundfont/timgm6mb-soundfont_1.3-5_all.deb": [
+  "1.3-5",
+  "all",
+  5426644,
+  "034abdfb296d9353433513dad5dbdcab46425ee6008fc02fe7039b46e75edc54"
+ ],
+ "pool/main/t/twolame/libtwolame0_0.4.0-2+b3_arm64.deb": [
+  "0.4.0-2+b3",
+  "arm64",
+  49264,
+  "16464e11af50562a1d8c84b47f6256dcb54ba9fed5d449667b0d695ba54963ad"
+ ],
+ "pool/main/u/ucc/libucc1_1.7.0~rc1-1_arm64.deb": [
+  "1.7.0~rc1-1",
+  "arm64",
+  315924,
+  "4d3349c34e9aefaf19628c7b3a94c67f671ce348fbf0ca8bc684f1922c683e3a"
+ ],
+ "pool/main/u/ucx/libucx0_1.20.0+ds-4_arm64.deb": [
+  "1.20.0+ds-4",
+  "arm64",
+  784884,
+  "c632757a1d5e3c359c0e15586f0fcd2dcbe83b85e54151289d896c00a74cd1a5"
+ ],
+ "pool/main/u/unixodbc/libodbc2_2.3.14-1_arm64.deb": [
+  "2.3.14-1",
+  "arm64",
+  131836,
+  "c99acdb8d3217d29ff32ddded5f84243271b879b28d2c116c95156ad13d50447"
+ ],
+ "pool/main/u/unixodbc/libodbcinst2_2.3.14-1_arm64.deb": [
+  "2.3.14-1",
+  "arm64",
+  36872,
+  "feb7434b4ca95f48f33cd7b9b7311b78d9b0e0ed15a0744b25810019d3a89e13"
+ ],
+ "pool/main/u/unixodbc/unixodbc-common_2.3.14-1_all.deb": [
+  "2.3.14-1",
+  "all",
+  8768,
+  "885529da3dfba0a6f9775369098e80d538b8dac2f3ff1ded8e02dd92cb53ba93"
+ ],
+ "pool/main/u/unzip/unzip_6.0-29+b1_arm64.deb": [
+  "6.0-29+b1",
+  "arm64",
+  162700,
+  "01b6cbb80c7235a5162dfa3f0438c276ac49aa6704aa1cabaafc2d8bc069c5cd"
+ ],
+ "pool/main/u/uriparser/liburiparser1_0.9.8+dfsg-2+b1_arm64.deb": [
+  "0.9.8+dfsg-2+b1",
+  "arm64",
+  42404,
+  "728ccfd8307536755ab4fc2aba1f7e3064e348b231c30485c3d97cfcfd5d8fd0"
+ ],
+ "pool/main/u/util-linux/libblkid-dev_2.41.3-4_arm64.deb": [
+  "2.41.3-4",
+  "arm64",
+  212032,
+  "7c55740b1f4a6e44d9be8427666f9ed1d226eefcc723a62c857b44333657153a"
+ ],
+ "pool/main/u/util-linux/libmount-dev_2.41.3-4_arm64.deb": [
+  "2.41.3-4",
+  "arm64",
+  32096,
+  "22ffc0363ca62563503d0c883984d6fe443a3681cc136b027907e0da702b3d80"
+ ],
+ "pool/main/u/util-linux/uuid-dev_2.41.3-4_arm64.deb": [
+  "2.41.3-4",
+  "arm64",
+  50444,
+  "81f8aafff81fd94f5463d037b90265a5c1e7fb95a1fc3c29c937d8c1b444bb29"
+ ],
+ "pool/main/v/v4l-utils/libv4l-0t64_1.32.0-2_arm64.deb": [
+  "1.32.0-2",
+  "arm64",
+  208692,
+  "8a7c07c1656dde94180a80f743fe9f43c9df5225be3b3bee0ae7a70ab632309d"
+ ],
+ "pool/main/v/v4l-utils/libv4lconvert0t64_1.32.0-2_arm64.deb": [
+  "1.32.0-2",
+  "arm64",
+  146228,
+  "f6c4a1bd0feef4cc9bb87dcdbc2f6e0c611ceeb42edd17b57faa864c04849b18"
+ ],
+ "pool/main/v/vo-aacenc/libvo-aacenc0_0.1.3-3+b1_arm64.deb": [
+  "0.1.3-3+b1",
+  "arm64",
+  63940,
+  "6d16a332c62b6bd4edc3d2cb687521e2a55718645ada9dd35e5480b0a2ac6593"
+ ],
+ "pool/main/v/vo-amrwbenc/libvo-amrwbenc0_0.1.3-2+b3_arm64.deb": [
+  "0.1.3-2+b3",
+  "arm64",
+  69908,
+  "7b4eb4c38ef0385a5d90a5839780d45af5cd8490e55b41c652b92f02c9690cb8"
+ ],
+ "pool/main/v/vtk9/libvtk9.5_9.5.2+dfsg4-1_arm64.deb": [
+  "9.5.2+dfsg4-1",
+  "arm64",
+  37819732,
+  "6198d6b9ea85ce60eb13dad34f77e61498b89410817de51c17a6912eec60c2b1"
+ ],
+ "pool/main/v/vulkan-loader/libvulkan1_1.4.341.0-1_arm64.deb": [
+  "1.4.341.0-1",
+  "arm64",
+  139764,
+  "361c65aa888c61a73b6f809ec85555fd07b9f5feab8e884abc12b1dae39b3be1"
+ ],
+ "pool/main/w/wavpack/libwavpack1_5.9.0-1_arm64.deb": [
+  "5.9.0-1",
+  "arm64",
+  83276,
+  "2617e575c7b17cbc159ff7f10a42398ec4fa2005d52ef420d5808f76fb60e34b"
+ ],
+ "pool/main/w/wayland/libwayland-bin_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  21228,
+  "df87e7605354fab5f874d1289fab99d99b9cba55479b840378292c4b5c64ab60"
+ ],
+ "pool/main/w/wayland/libwayland-client0_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  27340,
+  "e25da1f8413cbf91218f4b4de6d20c2e156148a60e0dadc06436a7d7edf21314"
+ ],
+ "pool/main/w/wayland/libwayland-cursor0_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  12036,
+  "b1aafffde4d72ee1becfccff380c5b1b520c5b8a79f3b77afa01bae026c9f546"
+ ],
+ "pool/main/w/wayland/libwayland-dev_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  75648,
+  "617f869eb4f8da659b3b829d034972ce338329599fb45bb0705df1f33e6b6f56"
+ ],
+ "pool/main/w/wayland/libwayland-egl1_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  6308,
+  "03960b030dadf15509f0ff22681c6408d6d3823a5b507645d40fff3fcc4b1358"
+ ],
+ "pool/main/w/wayland/libwayland-server0_1.24.0-2+b2_arm64.deb": [
+  "1.24.0-2+b2",
+  "arm64",
+  34320,
+  "c5d72c2ad892c7b5612fe30494baf83390c5454223981d07b2835f70bd9c6923"
+ ],
+ "pool/main/w/webrtc-audio-processing/libwebrtc-audio-processing-1-3_1.3-3+b2_arm64.deb": [
+  "1.3-3+b2",
+  "arm64",
+  338952,
+  "493d44bdbe1be7f12a6712dea73c31f7100ff4efbefe29c12bde40c1daf65039"
+ ],
+ "pool/main/w/wildmidi/libwildmidi2_0.4.6-1+b1_arm64.deb": [
+  "0.4.6-1+b1",
+  "arm64",
+  65628,
+  "dea52e0eef112cf1e186e500dc89a4ee669b1dfea9aa3f5e170aed109eef5f96"
+ ],
+ "pool/main/x/x264/libx264-165_0.165.3222+gitb35605ac-3+b2_arm64.deb": [
+  "2:0.165.3222+gitb35605ac-3+b2",
+  "arm64",
+  441672,
+  "1583f119434e31dd36618f85bbc5461cec04bf175dfe78bd14da22ec70974e20"
+ ],
+ "pool/main/x/x265/libx265-215_4.1-4+b1_arm64.deb": [
+  "4.1-4+b1",
+  "arm64",
+  1632436,
+  "9809c2e7448a0ddbb9fa9bf222358539d6d5b18cc353d841166fd37393cce729"
+ ],
+ "pool/main/x/xcb-util-image/libxcb-image0_0.4.0-2+b3_arm64.deb": [
+  "0.4.0-2+b3",
+  "arm64",
+  21832,
+  "a2a54310614de84c0f4ac54acec6943573388b351b66543e7f1b31586ee863b6"
+ ],
+ "pool/main/x/xcb-util-keysyms/libxcb-keysyms1_0.4.1-1+b1_arm64.deb": [
+  "0.4.1-1+b1",
+  "arm64",
+  17084,
+  "fa3bcd5496744cb65636697f8e0e1057836ae85308f0c24ed4fac8ddcaffafb4"
+ ],
+ "pool/main/x/xcb-util-renderutil/libxcb-render-util0_0.3.10-1+b1_arm64.deb": [
+  "0.3.10-1+b1",
+  "arm64",
+  18644,
+  "5c9719d7bbe7c468143cd6d0b243a2eabac826e7ed99b6c04876fa19e3f4883a"
+ ],
+ "pool/main/x/xcb-util-wm/libxcb-icccm4_0.4.2-1+b1_arm64.deb": [
+  "0.4.2-1+b1",
+  "arm64",
+  27448,
+  "4059ce797f35e838eeee5a5757afb0b1af265bc2ccb117d88e0e82c2c60f2ac2"
+ ],
+ "pool/main/x/xcb-util/libxcb-util1_0.4.1-1+b1_arm64.deb": [
+  "0.4.1-1+b1",
+  "arm64",
+  23732,
+  "e551222fc764c1dff29dc0e835f0f2d043eefe61317e0794525ce8c87d6843dd"
+ ],
+ "pool/main/x/xerces-c/libxerces-c3.2t64_3.2.4+debian-1.3+b4_arm64.deb": [
+  "3.2.4+debian-1.3+b4",
+  "arm64",
+  785172,
+  "e486d63fa55c5e36eccd4de75eabc9dd0e452b5e74d99a221c956d7ed45f3743"
+ ],
+ "pool/main/x/xft/libxft-dev_2.3.6-1+b5_arm64.deb": [
+  "2.3.6-1+b5",
+  "arm64",
+  70804,
+  "8739468b0a0184361ffc7f0f760833cab9b26217bd52637dcb5fa9c645e8630e"
+ ],
+ "pool/main/x/xft/libxft2_2.3.6-1+b5_arm64.deb": [
+  "2.3.6-1+b5",
+  "arm64",
+  50612,
+  "d54078f80ae0c9b334062c44cb434484b83932ed6f854f2c831526a63e98eab7"
+ ],
+ "pool/main/x/xkeyboard-config/xkb-data_2.46-2_all.deb": [
+  "2.46-2",
+  "all",
+  830500,
+  "fbf77b2996a4faca8aef7fcfc633095c264e727c8f5857cfbf4c2ed6ea1a440a"
+ ],
+ "pool/main/x/xnnpack/libxnnpack0.20241108_0.0~git20241108.4ea82e5-2+b1_arm64.deb": [
+  "0.0~git20241108.4ea82e5-2+b1",
+  "arm64",
+  349416,
+  "12529e9824e152c2db471ebe2cf65aaa4e6b079bbfb3cdbc88498d561c6c7601"
+ ],
+ "pool/main/x/xorg-sgml-doctools/xorg-sgml-doctools_1.11-1.1_all.deb": [
+  "1:1.11-1.1",
+  "all",
+  22064,
+  "168345058319094e475a87ace66f5fb6ae802109650ea8434d672117982b5d0a"
+ ],
+ "pool/main/x/xorg/x11-common_7.7+26_all.deb": [
+  "1:7.7+26",
+  "all",
+  216876,
+  "f87c8913ba89bf843c5cd31758aef96177122ce6307f327cd868c416f5008015"
+ ],
+ "pool/main/x/xorgproto/x11proto-dev_2025.1-1_all.deb": [
+  "2025.1-1",
+  "all",
+  604564,
+  "01362eb7d3ca1d0f40b99bc1c369aa5d5f411b0d4a64323a21e111b65d89a45f"
+ ],
+ "pool/main/x/xtrans/xtrans-dev_1.6.0-1_all.deb": [
+  "1.6.0-1",
+  "all",
+  93536,
+  "47df2a677f60cdc9a5db718304cd2788c4f9bf10c9420c44942821a46f19c23d"
+ ],
+ "pool/main/x/xvidcore/libxvidcore4_1.3.7-3+b1_arm64.deb": [
+  "2:1.3.7-3+b1",
+  "arm64",
+  192376,
+  "2614018059eee9c7b0f34cd9709081484368db43299d45beee8f6572bf2d3f21"
+ ],
+ "pool/main/x/xz-utils/liblzma-dev_5.8.2-2_arm64.deb": [
+  "5.8.2-2",
+  "arm64",
+  360524,
+  "a48b7b1256ce195c467da70783432efa6503b7059e749978bf71edfa8e25cb85"
+ ],
+ "pool/main/y/yajl/libyajl2_2.1.0-5.1_arm64.deb": [
+  "2.1.0-5.1",
+  "arm64",
+  22184,
+  "143aecd6ecba20202898d6146d91935ab0696a2cb37dd8bedcd6abaf9fa5626b"
+ ],
+ "pool/main/y/yaml-cpp/libyaml-cpp0.8_0.8.0+dfsg-9_arm64.deb": [
+  "0.8.0+dfsg-9",
+  "arm64",
+  115356,
+  "5222853d3d978c65c8562fe2b67b9d2b986e574dd50848039b2f39f2d5e8d52b"
+ ],
+ "pool/main/z/z3/libz3-4_4.13.3-1+b1_arm64.deb": [
+  "4.13.3-1+b1",
+  "arm64",
+  7369740,
+  "8282e6c0da049d749342663f9c3d5ad05e606db226618fcb2e41c442daa71137"
+ ],
+ "pool/main/z/zbar/libzbar0t64_0.23.93-9+b1_arm64.deb": [
+  "0.23.93-9+b1",
+  "arm64",
+  121204,
+  "3782ab0c9ad2814147db8a14a46a37bacfbc12b482805e979ce4cd88803f33e1"
+ ],
+ "pool/main/z/zeromq3/libzmq5_4.3.5-1+b4_arm64.deb": [
+  "4.3.5-1+b4",
+  "arm64",
+  258416,
+  "e9a12052acba9d5e9cc73e0107c342bb9ce316a9de61438e4777f9c6aff814aa"
+ ],
+ "pool/main/z/zfp/libzfp1t64_1.0.1-4+b7_arm64.deb": [
+  "1.0.1-4+b7",
+  "arm64",
+  62340,
+  "07edad31d5be8e96df8945d006ff03133eef407e1b179ad1802f8abde05a7b3f"
+ ],
+ "pool/main/z/zimg/libzimg2_3.0.6+ds1-1+b1_arm64.deb": [
+  "3.0.6+ds1-1+b1",
+  "arm64",
+  114640,
+  "01202122b58983b2290614bf67559d7f09bfe811fea6ee12f5920ad5698a7980"
+ ],
+ "pool/main/z/zix/libzix-0-0_0.8.0-1_arm64.deb": [
+  "0.8.0-1",
+  "arm64",
+  23172,
+  "4f655749a3765445e33459ddf4263acb0bf6206333bac1a1631e07d7fa3c00e5"
+ ],
+ "pool/main/z/zlib/libminizip1t64_1.3.dfsg+really1.3.1-3_arm64.deb": [
+  "1:1.3.dfsg+really1.3.1-3",
+  "arm64",
+  52484,
+  "a66ea94ab2ad7ffddf36cde1def78b23fb44b30735c907c539e0b916f17962bc"
+ ],
+ "pool/main/z/zlib/zlib1g-dev_1.3.dfsg+really1.3.1-3_arm64.deb": [
+  "1:1.3.dfsg+really1.3.1-3",
+  "arm64",
+  917440,
+  "caf3cfd2ecba8ef5736bfa28c7492d62ba52216a9cf603961d499d5919bdb19f"
+ ],
+ "pool/main/z/zvbi/libzvbi-common_0.2.44-1_all.deb": [
+  "0.2.44-1",
+  "all",
+  71436,
+  "98ab88223df2380c79d048c6bd276449c64603eef4e43aa99d52406877ebee59"
+ ],
+ "pool/main/z/zvbi/libzvbi0t64_0.2.44-1+b1_arm64.deb": [
+  "0.2.44-1+b1",
+  "arm64",
+  259828,
+  "818d323428f8818ac711ad9e333bdbeb3523c4983625cb123f53e808453a1a61"
+ ],
+ "pool/main/z/zxing-cpp/libzxing4_3.0.2+ds-1_arm64.deb": [
+  "3.0.2+ds-1",
+  "arm64",
+  736704,
+  "a88fbd7cfee08a1cecb33d344c65c9af85c9594b17c866bffbf739e480569aaa"
+ ]
+}

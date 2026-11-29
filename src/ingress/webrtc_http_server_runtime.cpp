@@ -1,6 +1,4 @@
-#include "recording/shutdown_diagnostic.h"
-#include "recording/recording_search_diagnostic.h"
-#include "recording/recording_latency_trace.h"
+#include "ingress/recording_http_observation.h"
 // 파일 요약: WebRTC HTTP 서버의 공개 runtime lifecycle과 registry 검증 구현이다.
 #include "webrtc_http_server_detail.h"
 #include "site_operations_request_diagnostic.h"
@@ -336,6 +334,46 @@ bool ApplyWebRtcHttpVideoAnalysisRuleToQueryBackend(
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 35990 function
+bool WebRtcHttpServer::Impl::CloseEgress(const std::string& id,
+        const WebRtcMediaApplicationEgressSession* expected, bool abort) {
+    SessionEntry entry;
+    {
+        std::lock_guard lock(mu);
+        auto it = sessions.find(id);
+        if (it == sessions.end() || (expected && it->second.bridge.get() != expected)) return false;
+        entry = std::move(it->second);
+        sessions.erase(it);
+        for (auto alias = client_sessions.begin(); alias != client_sessions.end();) {
+            if (alias->second.session_id == id) alias = client_sessions.erase(alias);
+            else ++alias;
+        }
+    }
+    if (abort) entry.bridge->AbortStart();
+    else entry.bridge->Stop();
+    if (!entry.analysis_tap_id.empty())
+        DetachAnalysisTapAndReleaseRuntimes(analysis_session_lifecycle, entry.analysis_tap_id, abort);
+    return true;
+}
+
+// 응답을 모두 보낼 때까지 alias와 core 등록을 같은 요청이 소유한다.
+struct WebRtcHttpServer::Impl::PendingEgress {
+    Impl& impl;
+    std::string id;
+    std::string tap;
+    std::shared_ptr<WebRtcMediaApplicationEgressSession> bridge;
+    bool published{false};
+
+    ~PendingEgress() {
+        if (!bridge) return;
+        if (published) {
+            impl.CloseEgress(id, bridge.get(), true);
+        } else {
+            bridge->AbortStart();
+            if (!tap.empty()) DetachAnalysisTapAndReleaseRuntimes(impl.analysis_session_lifecycle, tap, true);
+        }
+    }
+};
+
 bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t port, std::string* error_message) {
     if (running_.load()) {
         return true;
@@ -409,33 +447,47 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 impl_->active_http_connections.fetch_sub(1);
                 SetHttpSocketTimeouts(client_fd);
                 SuppressSocketSigPipe(client_fd);
-                (void)SendAll(client_fd,
-                              BuildHttpResponse(PlainTextResponse(503,
-                                                                  "Service Unavailable",
-                                                                  "too many active connections")));
+                static constexpr char full[] =
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                    "Content-Length: 27\r\nConnection: close\r\n\r\ntoo many active connections";
+                (void)send(client_fd, full, sizeof(full) - 1, 0);
                 close(client_fd);
                 continue;
             }
 
             const auto recording_gate = impl_->recording_gate;
             auto* const recording_service = impl_->recording_service;
-            std::thread([this, client_fd, recording_gate, recording_service,
+            std::size_t slot;
+            {
+                std::lock_guard lock(impl_->http_drain_mu);
+                auto free = std::find(impl_->active_fds.begin(), impl_->active_fds.end(), 0);
+                slot = static_cast<std::size_t>(free - impl_->active_fds.begin());
+                *free = client_fd + 1;
+            }
+            try {
+            std::thread([this, client_fd, slot, recording_gate, recording_service,
                          site_request_diagnostic_enabled, accepted_at] {
                 struct ActiveConnectionGuard {
-                    std::atomic<int>& active_connections;
-                    bool finished{false};
-                    void Finish() {if(!finished){active_connections.fetch_sub(1);finished=true;}}
-                    ~ActiveConnectionGuard() {Finish();}
-                } active_connection_guard{impl_->active_http_connections};
-
+                    Impl& impl;
+                    std::size_t slot;
+                    ~ActiveConnectionGuard() {
+                        std::lock_guard lock(impl.http_drain_mu);
+                        close(impl.active_fds[slot] - 1);
+                        impl.active_fds[slot] = 0;
+                        impl.active_http_connections.fetch_sub(1);
+                        impl.http_drain_cv.notify_all();
+                    }
+                } active_connection_guard{*impl_, slot};
+                bool wire_started = false;
+                try {
+                Impl::PendingEgress pending{*impl_};
                 SetHttpSocketTimeouts(client_fd);
                 HttpResponse response;
                 auto request_opt = ReadHttpRequest(client_fd, &response);
-                recording::SearchDiagnostic::HttpRequest search_http(
-                    recording::SearchDiagnostic::Enabled()&&request_opt&&request_opt->method=="GET"&&request_opt->path=="/ops/api/recordings/search"
-                        ? HeaderValue(*request_opt,"X-Media-Search-Request-Id") : std::string{});
-                const bool visual_request=request_opt&&request_opt->method=="GET"&&request_opt->path=="/ops/api/recordings/visual-search";
-                recording::latency::VisualPhase visual_http("http-parsed-through-send",visual_request);
+                RecordingHttpObservation search_http(
+                    RecordingHttpObservation::SearchEnabled() && request_opt && request_opt->method=="GET" && request_opt->path=="/ops/api/recordings/search"
+                        ? HeaderValue(*request_opt,"X-Media-Search-Request-Id") : std::string{},
+                    request_opt && request_opt->method=="GET" && request_opt->path=="/ops/api/recordings/visual-search");
                 SiteOperationsRequestDiagnostic site_diagnostic(
                     site_request_diagnostic_enabled,
                     request_opt ? std::string_view(request_opt->method) : std::string_view{},
@@ -443,12 +495,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::Parsed);
                 // 검증용 사본에서만 선택적으로 제한된 요청·권한 상관관계를 관측한다.
                 // 인증 자료·사용자명·URL·query 원문을 포함하지 않으며 공개 응답을 바꾸지 않는다.
-                static const bool smoke_enabled=[] {const char* p=std::getenv("MEDIA_SERVER_VERIFY_MULTIFINALIZE_BLOCKERS");return p&&std::strcmp(p,"1")==0;}();
-                std::string smoke_id=smoke_enabled&&request_opt?HeaderValue(*request_opt,"X-Media-Search-Request-Id"):std::string{};
-                if(smoke_id.size()>64||smoke_id.compare(0,4,"mfb-")!=0||
-                   !std::all_of(smoke_id.begin(),smoke_id.end(),[](unsigned char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-';}))smoke_id.clear();
-                const auto smoke_begin=smoke_id.empty()?0:recording::latency::Now();
-                const char* smoke_auth="not-evaluated";unsigned smoke_allowed=0,smoke_denied=0;
+                search_http.BeginAccess(RecordingHttpObservation::AccessEnabled() && request_opt
+                    ? HeaderValue(*request_opt,"X-Media-Search-Request-Id") : std::string{});
                 const bool recording_request = request_opt &&
                     request_opt->path.compare(0, 20, "/ops/api/recordings/") == 0;
                 std::unique_ptr<RecordingRequestGate::Flight> recording_flight;
@@ -461,7 +509,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 } else {
                     const HttpRequest& request = *request_opt;
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::HandlerBegin);
-                    recording::latency::VisualPhase visual_handler("http-auth-handler",visual_request);
+                    auto visual_handler = search_http.Handler();
                     response = [&]() -> HttpResponse {
                         if (recording_request && !recording_flight)
                             return JsonResponse(503, "Service Unavailable", "{\"error\":\"recording shutdown\"}");
@@ -545,7 +593,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             return result;
                         };
                         const auth::AuthResult principal_result = build_request_principal();
-                        if(!smoke_id.empty())smoke_auth=principal_result.ok?"authenticated":"unauthenticated";
+                        search_http.Authenticated(principal_result.ok);
                         const std::string route_path = "/" + config.stream_route;
                         auto create_auth_session = [&](const auth::Principal& principal,
                                                        std::string* error_message) -> std::optional<std::string> {
@@ -589,7 +637,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         };
                         auto stream_metadata_sse_response = [&](const std::string& tap_id,
                                                                 bool detach_on_close) -> HttpResponse {
-                            response_sent = true;
+                            wire_started = response_sent = true;
                             impl_->active_sse_metadata_clients.fetch_add(1);
                             (void)StreamVaMetadataSse(client_fd,
                                                        running_,
@@ -617,7 +665,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                     "Too Many Requests",
                                                     "{\"error\":\"too many VA metadata WebSocket clients\"}");
                             }
-                            response_sent = true;
+                            wire_started = response_sent = true;
                             (void)StreamVaMetadataWebSocket(
                                 client_fd, running_, impl_->analysis_session_reads, tap_id, query, websocket_key, request);
                             impl_->active_ws_metadata_clients.fetch_sub(1);
@@ -631,34 +679,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             std::string session_capability;
                             std::string offer;
                         };
-                        auto close_webrtc_session = [&](const std::string& session_id) -> bool {
-                            Impl::SessionEntry entry;
-                            {
-                                std::lock_guard lock(impl_->mu);
-                                const auto it = impl_->sessions.find(session_id);
-                                if (it == impl_->sessions.end()) {
-                                    return false;
-                                }
-                                entry = it->second;
-                                impl_->sessions.erase(it);
-                                for (auto client_it = impl_->client_sessions.begin();
-                                     client_it != impl_->client_sessions.end();) {
-                                    if (client_it->second.session_id == session_id) {
-                                        client_it = impl_->client_sessions.erase(client_it);
-                                    } else {
-                                        ++client_it;
-                                    }
-                                }
-                            }
-                            // bridge 정리 전에 stream subscriber를 먼저 제거해 packet callback이
-                            // 중지 중인 pipeline에 쓰지 못하게 한다.
-                            impl_->media_sessions.CloseSession(entry.ingress_client_id);
-                            if (!entry.analysis_tap_id.empty()) {
-                                DetachAnalysisTapAndReleaseRuntimes(
-                                    impl_->analysis_session_lifecycle, entry.analysis_tap_id);
-                            }
-                            entry.bridge->Stop();
-                            return true;
+                        auto close_webrtc_session = [&](const std::string& id) {
+                            return impl_->CloseEgress(id, nullptr, false);
                         };
                         auto create_webrtc_session_response =
                             [&](std::unordered_map<std::string, std::string> session_query,
@@ -685,8 +707,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                     "Bad Request",
                                                     "{\"error\":\"" + JsonEscape(va_rule_error) + "\"}");
                             }
-                            auto bridge = impl_->media_sessions.CreateEgressSession();
-                            std::string analysis_tap_id;
+                            pending.id = session_id;
+                            pending.bridge = impl_->media_sessions.CreateEgressSession();
+                            const auto& bridge = pending.bridge;
+                            auto& analysis_tap_id = pending.tap;
                             std::string error_message;
                             if (!AttachWebRtcAnalysisOverlay(
                                     impl_->analysis_session_lifecycle,
@@ -703,12 +727,6 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             const auto start_result = bridge->Start(
                                 session_id, ProjectWebRtcMediaApplicationRequest(ingress_request));
                             if (!start_result.ok) {
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                if (start_result.session_created) {
-                                    impl_->media_sessions.CloseSession(ingress_client_id);
-                                }
                                 return JsonResponse(
                                     start_result.session_created ? 500 : 400,
                                     start_result.session_created ? "Internal Server Error" : "Bad Request",
@@ -717,11 +735,6 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             std::string offer;
                             if (!bridge->CreateOffer(&offer, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return JsonResponse(500,
                                                     "Internal Server Error",
                                                     "{\"error\":\"" + JsonEscape(error_message) + "\"}");
@@ -729,7 +742,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             {
                                 std::lock_guard lock(impl_->mu);
-                                impl_->sessions.emplace(session_id,
+                                pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
                                                             .ingress_client_id = ingress_client_id,
@@ -738,7 +751,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .owner_principal = principal_result.principal,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
-                                                        });
+                                                        }).second;
+                                if (!pending.published)
+                                    return JsonResponse(503, "Service Unavailable", "{\"error\":\"failed to allocate session\"}");
                             }
                             if (created_session != nullptr) {
                                 *created_session = CreatedWebRtcSession{
@@ -780,16 +795,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 return JsonResponse(503, "Service Unavailable", "{\"error\":\"recording unavailable\"}");
                             const auto authorize_channel = [&](const std::string& channel) {
                                 const bool ok=auth::RequireScope(principal_result.principal, "source:read:" + channel);
-                                if(!smoke_id.empty()){auto& n=ok?smoke_allowed:smoke_denied;if(n<65535)++n;}
+                                search_http.Access(ok);
                                 return ok;
                             };
-                            const auto api_response = [](ApplicationServiceResult result) {
-                                HttpResponse response{result.status,std::move(result.status_text),"application/json; charset=utf-8",{},std::move(result.body)};
-                                response.memory=std::move(result.memory);
-                                response.headers["Cache-Control"] = "no-store";
-                                response.headers["X-Content-Type-Options"] = "nosniff";
-                                return response;
-                            };
+                            const auto api_response = &ApplicationHttpResponse;
                             const std::string review_base="/ops/api/recordings/va-reviews";
                             const std::string job_prefix="/ops/api/recordings/va-review-jobs/";
                             const std::string analysis_base="/ops/api/recordings/a-record-reviews";
@@ -999,7 +1008,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                         << wire.content_type << "\r\nContent-Length: " << range->length << "\r\nConnection: close\r\n";
                                 for (const auto& header : wire.headers) headers << header.first << ": " << header.second << "\r\n";
                                 headers << "\r\n";
-                                response_sent = true;
+                                wire_started = response_sent = true;
                                 SuppressSocketSigPipe(client_fd);
                                 if (!recording_gate->Cancelled() && SendAll(client_fd, headers.str()) && request.method != "HEAD") {
                                     std::array<char, 256 * 1024> buffer{};
@@ -1111,12 +1120,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            return std::nullopt;
 	                        };
 	                        auto runtime_status_body = [&]() {
-	                            std::size_t http_egress_sessions = 0;
+	                            std::size_t client_session_aliases = 0;
+                                std::size_t http_egress_sessions = 0;
 	                            std::size_t whip_publish_sessions = 0;
 	                            std::vector<WebRtcMediaApplicationMetadataChannelStats> metadata_channel_stats;
 	                            {
 	                                std::lock_guard lock(impl_->mu);
 	                                http_egress_sessions = impl_->sessions.size();
+                                    client_session_aliases = impl_->client_sessions.size();
 	                                whip_publish_sessions = impl_->source_sessions.size();
 	                                metadata_channel_stats.reserve(impl_->sessions.size());
 	                                for (const auto& [_, entry] : impl_->sessions) {
@@ -1127,6 +1138,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            }
 	                            return RuntimeStatusJson(impl_->media_sessions.RuntimeStateSnapshot(),
 	                                                     http_egress_sessions,
+                                                     client_session_aliases,
 	                                                     whip_publish_sessions,
 	                                                     metadata_channel_stats,
 	                                                     impl_->active_sse_metadata_clients.load(),
@@ -3718,7 +3730,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 const auto client_session_id =
                                     GeneratePrefixedRandomId("client-live", &client_session_error);
                                 if (!client_session_id.has_value()) {
-                                    (void)close_webrtc_session(created_session.session_id);
+
                                     return JsonResponse(
                                         503,
                                         "Service Unavailable",
@@ -3744,14 +3756,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                    }
 	                                }
 	                                if (client_session_limit_reached) {
-	                                    (void)close_webrtc_session(created_session.session_id);
+
 	                                    return JsonResponse(
 	                                        409,
 	                                        "Conflict",
 	                                        "{\"error\":\"PublishedView maxTiles limit reached\"}");
 	                                }
 	                                if (!client_session_inserted) {
-	                                    (void)close_webrtc_session(created_session.session_id);
+
 	                                    return JsonResponse(
                                         503,
                                         "Service Unavailable",
@@ -4962,8 +4974,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (!ApplyApplicationVideoAnalysisRuleToQuery(&ingress_request.query, &va_rule_error)) {
                                 return HttpResponse{400, "Bad Request", "text/plain; charset=utf-8", {}, va_rule_error};
                             }
-                            auto bridge = impl_->media_sessions.CreateEgressSession();
-                            std::string analysis_tap_id;
+                            pending.id = session_id;
+                            pending.bridge = impl_->media_sessions.CreateEgressSession();
+                            const auto& bridge = pending.bridge;
+                            auto& analysis_tap_id = pending.tap;
                             std::string error_message;
                             if (!AttachWebRtcAnalysisOverlay(
                                     impl_->analysis_session_lifecycle,
@@ -4978,39 +4992,23 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             const auto start_result = bridge->Start(
                                 session_id, ProjectWebRtcMediaApplicationRequest(ingress_request));
                             if (!start_result.ok) {
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                if (start_result.session_created) {
-                                    impl_->media_sessions.CloseSession(ingress_client_id);
-                                }
                                 return HttpResponse{
                                     start_result.session_created ? 500 : 400,
                                     start_result.session_created ? "Internal Server Error" : "Bad Request",
                                     "text/plain; charset=utf-8", {}, start_result.message};
                             }
                             if (!bridge->SetRemoteOffer(request.body, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return HttpResponse{400, "Bad Request", "text/plain; charset=utf-8", {}, error_message};
                             }
 
                             std::string answer;
                             if (!bridge->CreateAnswer(&answer, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return HttpResponse{500, "Internal Server Error", "text/plain; charset=utf-8", {}, error_message};
                             }
 
                             {
                                 std::lock_guard lock(impl_->mu);
-                                impl_->sessions.emplace(session_id,
+                                pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
                                                             .ingress_client_id = ingress_client_id,
@@ -5019,7 +5017,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .owner_principal = principal_result.principal,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
-                                                        });
+                                                        }).second;
+                                if (!pending.published)
+                                    return JsonResponse(503, "Service Unavailable", "{\"error\":\"failed to allocate session\"}");
                             }
 
                             HttpResponse created;
@@ -5259,13 +5259,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::HandlerEnd);
                 }
 
-                if(!smoke_id.empty()) {
-                    static std::atomic<unsigned> smoke_rows{0};const auto n=smoke_rows.fetch_add(1);
-                    if(n<128)std::fprintf(stderr,"[blocker-http] {\"id\":\"%s\",\"status\":%d,\"auth\":\"%s\",\"allowed\":%u,\"denied\":%u,\"thread\":%u,\"beginNs\":%llu,\"endNs\":%llu}\n",
-                        smoke_id.c_str(),response.status,smoke_auth,smoke_allowed,smoke_denied,recording::latency::local.thread,
-                        (unsigned long long)smoke_begin,(unsigned long long)recording::latency::Now());
-                    else if(n==128)std::fputs("[blocker-http-loss] cap\n",stderr);
-                }
+                search_http.AccessPrepared(response.status);
+                recording::SearchModelResidency::Reservation wire_memory;
+                if(!response_sent)AdmitVisualWire(response,request_opt ? &*request_opt : nullptr,wire_memory);
                 search_http.Prepared(response.status);
                 if (!response_sent) {
                     SuppressSocketSigPipe(client_fd);
@@ -5273,9 +5269,11 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         request_opt.has_value() ? &request_opt.value() : nullptr;
                     const std::string encoded = BuildHttpResponse(response, request_for_headers);
                     const auto observation=recording_gate->SendObservation();
-                    recording::latency::VisualPhase visual_send("http-send",visual_request);
+                    auto visual_send = search_http.Sending();
                     search_http.SendBegin();
+                    wire_started = true;
                     const bool sent = SendAllObserved(client_fd, encoded, observation.get());
+                    if (sent && response.status >= 200 && response.status < 300) pending.bridge.reset();
                     search_http.SendEnd(sent);
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::SendEnd, sent);
                 }
@@ -5283,13 +5281,25 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 // Drain에 알리기 전에 body를 해제한다.
                 // Flight 제거는 여전히 close보다 먼저이므로 shutdown이 재사용된 descriptor를
                 // 대상으로 삼을 수 없다. 남아 있는 다른 reader는 독립적인 ticket을 소유한다.
+                wire_memory={};
                 search_http.End();
                 response = HttpResponse{};
-                // 녹화 drain 알림 뒤에는 Impl에 접근하는 작업이 남아 있으면 안 된다.
-                active_connection_guard.Finish();
                 recording_flight.reset();
-                close(client_fd);
+                } catch (const std::exception&) {
+                    if (!wire_started) {
+                        SuppressSocketSigPipe(client_fd);
+                        static constexpr char failure[] =
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        (void)send(client_fd, failure, sizeof(failure) - 1, 0);
+                    }
+                }
             }).detach();
+            } catch (const std::exception&) {
+                std::lock_guard lock(impl_->http_drain_mu);
+                impl_->active_fds[slot] = 0;
+                impl_->active_http_connections.fetch_sub(1);
+                close(client_fd);
+            }
         }
     });
 
@@ -5302,11 +5312,9 @@ void WebRtcHttpServer::Stop() {
         return;
     }
 
-    recording::shutdown_probe::Emit("http-flights","before-close",0,impl_->recording_gate->DiagnosticFlights());
+    RecordingHttpDrainObservation::BeforeClose(impl_->recording_gate->DiagnosticFlights());
     impl_->recording_gate->Close();
-    recording::shutdown_probe::Emit("http-admission","closed");
-    if(const char* p=std::getenv("MEDIA_SERVER_VERIFY_MULTIFINALIZE_BLOCKERS");p&&std::strcmp(p,"1")==0)
-        std::fprintf(stderr,"[blocker-stop] {\"phase\":\"admission-closed\",\"ns\":%llu}\n",(unsigned long long)recording::latency::Now());
+    RecordingHttpDrainObservation::Closed();
 
     if (impl_->listen_fd >= 0) {
         shutdown(impl_->listen_fd, SHUT_RDWR);
@@ -5314,37 +5322,30 @@ void WebRtcHttpServer::Stop() {
         impl_->listen_fd = -1;
     }
     if (impl_->accept_thread.joinable()) {
-        recording::shutdown_probe::Scope phase("http-accept-join");impl_->accept_thread.join();
+        auto phase = RecordingHttpDrainObservation::AcceptJoin();impl_->accept_thread.join();
     }
-    {recording::shutdown_probe::Scope phase("http-drain");impl_->recording_gate->Drain();}
-    recording::shutdown_probe::Emit("http-flights","after-drain",0,impl_->recording_gate->DiagnosticFlights());
-    if(const char* p=std::getenv("MEDIA_SERVER_VERIFY_MULTIFINALIZE_BLOCKERS");p&&std::strcmp(p,"1")==0)
-        std::fprintf(stderr,"[blocker-stop] {\"phase\":\"requests-drained\",\"ns\":%llu}\n",(unsigned long long)recording::latency::Now());
+    {auto phase = RecordingHttpDrainObservation::Drain();impl_->recording_gate->Drain();}
+    RecordingHttpDrainObservation::Drained(impl_->recording_gate->DiagnosticFlights());
 
-    std::vector<Impl::SessionEntry> sessions;
-    std::vector<Impl::SourceSessionEntry> source_sessions;
+    {
+        std::unique_lock lock(impl_->http_drain_mu);
+        for (int fd : impl_->active_fds) if (fd != 0) shutdown(fd - 1, SHUT_RDWR);
+        impl_->http_drain_cv.wait(lock, [this] { return impl_->active_http_connections.load() == 0; });
+    }
+    decltype(impl_->sessions) sessions;
+    decltype(impl_->source_sessions) source_sessions;
     {
         std::lock_guard lock(impl_->mu);
-        for (auto& [_, entry] : impl_->sessions) {
-            sessions.push_back(entry);
-        }
-        impl_->sessions.clear();
+        sessions.swap(impl_->sessions);
+        source_sessions.swap(impl_->source_sessions);
         impl_->client_sessions.clear();
-        for (auto& [_, entry] : impl_->source_sessions) {
-            source_sessions.push_back(entry);
-        }
-        impl_->source_sessions.clear();
     }
-    for (auto& entry : sessions) {
+    for (auto& [id, entry] : sessions) {
         entry.bridge->Stop();
-        if (!entry.analysis_tap_id.empty()) {
+        if (!entry.analysis_tap_id.empty())
             DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, entry.analysis_tap_id);
-        }
-        impl_->media_sessions.CloseSession(entry.ingress_client_id);
     }
-    for (auto& entry : source_sessions) {
-        entry.bridge->Stop();
-    }
+    for (auto& [id, entry] : source_sessions) entry.bridge->Stop();
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 40675 function

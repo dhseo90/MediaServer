@@ -72,24 +72,16 @@ for task_config in "${task_configs[@]}"; do
  if [[ "$task_case" == scale-load || "$task_case" == scale-visual ]]; then
   "$task_root/checkpoint-$task_crypto-$task_sqlite-$task_backend" "$task_root/load" scale-100000
   task_build="$task_repo/build-gst-onnx"
-  read -r -a task_product_link < "$task_build/CMakeFiles/media_server.dir/link.txt"
-  task_product_libs=();task_found=0
-  for task_token in "${task_product_link[@]}"; do
-   if [[ "$task_token" == libmedia_server_runtime.a ]]; then task_found=1;task_product_libs+=("$task_build/$task_token");continue;fi
-   if ((task_found));then task_product_libs+=("$task_token");fi
-  done
-  test "$task_found" = 1
-  read -r -a task_gst_flags <<< "$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-  task_load_source="$task_script/recording_search_runtime_load_smoke.cpp"
+    task_load_source="$task_script/recording_search_runtime_load_smoke.cpp"
   task_model_args=()
   if [[ "$task_case" == scale-visual ]]; then
    task_load_source="$task_script/visual_search_runtime_load_smoke.cpp"
    task_model_args+=("$task_repo/models/v430-siglip2")
   fi
   shasum -a 256 "$task_load_source" "$task_build/libmedia_server_runtime.a"
-  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude "${task_gst_flags[@]}" \
+  python3 -B "$task_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude  \
    -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
-   "$task_load_source" "${task_product_libs[@]}" -o "$task_root/runtime-load"
+   "$task_load_source" "$task_build/libmedia_server_runtime.a" -o "$task_root/runtime-load"
   export GST_REGISTRY="$task_root/gst-registry.bin" GST_REGISTRY_1_0="$task_root/gst-registry.bin" MEDIA_SERVER_SKIP_LOCAL_ENV=1
   python3 - "$task_root/runtime-load" "$task_root/load/scale" "${task_model_args[@]}" <<'PYLOAD'
 import subprocess,sys,time,pathlib,hashlib

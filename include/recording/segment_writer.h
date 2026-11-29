@@ -19,6 +19,7 @@ struct SegmentAdmissionDecision {
     bool allowed{true};
     bool start_new_epoch{false};
     std::uint64_t reserved_bytes{0};
+    bool stop_contended{false};
 };
 
 class SegmentWriter {
@@ -48,6 +49,10 @@ public:
     virtual void RequestStop(std::shared_ptr<const StopContext>) {}
     virtual PacketResult PushObserved(const media::Packet& packet, std::int64_t utc_ms) {
         Push(packet, utc_ms); return {};
+    }
+    // 전용 recorder 큐에서 꺼낸 패킷만 소유권을 넘길 수 있다. 기존 writer에는 같은 관찰 계약을 적용한다.
+    virtual PacketResult PushOwned(const std::shared_ptr<const media::Packet>& packet, std::int64_t utc_ms) {
+        return PushObserved(*packet, utc_ms);
     }
     virtual WriterStopResult StopObserved() { Stop(); return {}; }
     virtual std::optional<std::uint64_t> AcceptedPacketCount() const { return std::nullopt; }

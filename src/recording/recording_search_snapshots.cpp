@@ -1,4 +1,4 @@
-#include "recording/shutdown_diagnostic.h"
+#include "recording/recording_shutdown_phase.h"
 // 파일 용도: snapshot pool과 SHA-256 질의 결박, HMAC 인증 불투명 cursor.
 #include "recording/recording_search_snapshots.h"
 #include <algorithm>
@@ -21,19 +21,30 @@ std::string Hex(const unsigned char* data,std::size_t size){
 bool Identity(const std::string& s){return !s.empty()&&s.size()<=4096&&
     std::none_of(s.begin(),s.end(),[](unsigned char c){return c<32||c==127;});}
 bool QueryHash(const RecordingSearchQuery& q,std::string* result){
-    std::string value="recording-search-query-v1:";
-    const auto append=[&](const std::string& s){value+=std::to_string(s.size())+":"+s;};
-    append(std::to_string(q.start_time_ms));append(std::to_string(q.end_time_ms));
-    append(q.include_unplaced?"1":"0");append(std::to_string(q.limit));
-    for(const auto* list:{&q.channels,&q.objects,&q.tracks,&q.events,&q.zones,&q.rules,&q.behaviours}){
-        append(std::to_string(list->size()));for(const auto& s:*list)append(s);
-    }
 #if MEDIA_SERVER_USE_OPENSSL
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+    constexpr std::string_view prefix="recording-search-query-v1:";
+    if(!ctx || EVP_DigestInit_ex(ctx.get(),EVP_sha256(),nullptr)!=1 ||
+       EVP_DigestUpdate(ctx.get(),prefix.data(),prefix.size())!=1)return false;
+    const auto append=[&](std::string_view field) {
+        char length[32];
+        const auto written=std::to_chars(length,length+sizeof(length)-1,field.size());
+        if(written.ec!=std::errc{})return false;
+        *written.ptr=':';
+        return EVP_DigestUpdate(ctx.get(),length,written.ptr-length+1)==1 &&
+               EVP_DigestUpdate(ctx.get(),field.data(),field.size())==1;
+    };
+    if(!append(std::to_string(q.start_time_ms)) || !append(std::to_string(q.end_time_ms)) ||
+       !append(q.include_unplaced?"1":"0") || !append(std::to_string(q.limit)))return false;
+    for(const auto* list:{&q.channels,&q.objects,&q.tracks,&q.events,&q.zones,&q.rules,&q.behaviours}){
+        if(!append(std::to_string(list->size())))return false;
+        for(const auto& field:*list)if(!append(field))return false;
+    }
     unsigned char digest[32];unsigned length=0;
-    if(EVP_Digest(value.data(),value.size(),digest,&length,EVP_sha256(),nullptr)!=1||length!=32)return false;
+    if(EVP_DigestFinal_ex(ctx.get(),digest,&length)!=1||length!=32)return false;
     *result=Hex(digest,32);return true;
 #else
-    (void)result;return false;
+    (void)q;(void)result;return false;
 #endif
 }
 }
@@ -48,7 +59,7 @@ RecordingSearchSnapshots::RecordingSearchSnapshots(SearchSnapshotLimits limits,b
 RecordingSearchSnapshots::~RecordingSearchSnapshots(){
     {std::lock_guard<std::mutex> lock(mutex_);stopping_=true;}
     expiry_changed_.notify_all();
-    if(expiry_worker_.joinable()){recording::shutdown_probe::Scope phase("snapshot-expiry-join");expiry_worker_.join();}
+    if(expiry_worker_.joinable()){recording::ShutdownPhase phase(recording::ShutdownStage::SnapshotExpiryJoin);expiry_worker_.join();}
     memory_diagnostic::RemovePool(diagnostic_key_);
 }
 void RecordingSearchSnapshots::RunExpiry(){
@@ -116,7 +127,15 @@ bool RecordingSearchSnapshots::Begin(std::shared_ptr<const RecordingSearchModel>
     if(!ready_)return Fail(error,"search-crypto-unavailable");
     try {
         RecordingSearchQuery query;if(!NormalizeSearchQuery(input,&query,error))return false;
-        Entry entry;entry.model=std::move(model);entry.principal=principal;entry.scope=scope;entry.limit=query.limit;
+        Entry entry;
+        if(model->residency()) {
+            // Identity는 두 문자열을 각각 4096 이하로 검증하며 ID와 digest는 각각 32자리와 64자리 16진수다.
+            const auto bytes=sizeof(Entry)+2*(principal.size()+scope.size()+32+64+4);
+            auto charge=model->residency()->ReserveOwned(bytes,SearchModelResidency::Category::Preparation);
+            if(!charge)return Fail(error,"search-snapshot-capacity");
+            entry.metadata=std::move(*charge);
+        }
+        entry.model=std::move(model);entry.principal=principal;entry.scope=scope;entry.limit=query.limit;
         if(!entry.model->Query(query,&entry.matches,error))return false;
         if(!QueryHash(query,&entry.query_hash))return Fail(error,"search-crypto-unavailable");
         unsigned char id[16];
@@ -127,7 +146,7 @@ bool RecordingSearchSnapshots::Begin(std::shared_ptr<const RecordingSearchModel>
 #endif
         entry.id=Hex(id,sizeof(id));
         if(!limits_.max_snapshots||limits_.lifetime.count()<=0||limits_.lifetime>std::chrono::minutes(5))return Fail(error,"search-snapshot-capacity");
-        entry.bytes=sizeof(Entry)+entry.principal.capacity()+entry.scope.capacity()+entry.id.capacity()+entry.query_hash.capacity();
+        entry.bytes=sizeof(Entry)-sizeof(entry.metadata)+entry.principal.capacity()+entry.scope.capacity()+entry.id.capacity()+entry.query_hash.capacity();
         const auto add=[&](std::size_t n){if(entry.bytes>limits_.max_bytes||n>limits_.max_bytes-entry.bytes)return false;entry.bytes+=n;return true;};
         if(entry.matches.positions.capacity()>limits_.max_bytes/sizeof(std::size_t)||
             !add(entry.matches.positions.capacity()*sizeof(std::size_t))||!add(entry.model->accounted_bytes()))
@@ -136,9 +155,10 @@ bool RecordingSearchSnapshots::Begin(std::shared_ptr<const RecordingSearchModel>
         if(now>Clock::time_point::max()-lifetime)return Fail(error,"search-invalid-snapshot-time");
         entry.expires=now+lifetime;
         RecordingSearchPage page;if(!Page(entry,0,&page,error))return false;
-        std::lock_guard<std::mutex> lock(mutex_);Expire(now);
+        std::lock_guard<std::mutex> lock(mutex_);
         // 삽입이 성공한 뒤에만 기존 snapshot을 축출한다.
         entries_.push_back(std::move(entry));
+        Expire(now);
         while(entries_.size()>limits_.max_snapshots || bytes_>limits_.max_bytes-entries_.back().bytes){
             const auto reason=entries_.size()>limits_.max_snapshots?2U:3U;
             bytes_-=entries_.front().bytes;entries_.pop_front();

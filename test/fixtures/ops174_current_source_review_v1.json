@@ -542,7 +542,7 @@
     "fullInventoryRun": false,
     "existingPrimaryEntryCheck": {
       "command": [
-        "${HOME}/.nvm/versions/node/v24.13.0/bin/node",
+        "toolchains/nvm/versions/node/v24.13.0/bin/node",
         "/tmp/v450-feature-ops-entry.mjs"
       ],
       "exit": 1,

@@ -92,9 +92,13 @@ inline std::function<void(int&,int&)> detail_result_override;
 // test는 실제 OS identity를 읽은 다음 반환하는 identity만 바꾼다.
 inline std::function<void(std::string&)> identity_result_override;
 #endif
+// 한 round의 이미 조회한 익명 vnode만 기록한다. 경로·payload·추가 FD 조회는 없다.
+struct AnonymousFd {int fd;std::uint64_t dev,ino,birth,birthNs,bytes,allocated,mode,nlink,at;};
+constexpr std::size_t kAnonymousDetailLimit=32;
 struct Sample { std::string start; std::uint64_t rss{0}, threads{0}, fds{0};
     bool anonymousMeasured{false},footprintMeasured{false};
     std::uint64_t anonymousBytes{0},anonymousAllocated{0},anonymousFiles{0},footprint{0};
+    std::array<AnonymousFd,kAnonymousDetailLimit> detail{};std::size_t detailCount=0;
 };
 struct ObservedFile {std::uint64_t dev,ino,bytes,allocated;};
 void AddObserved(Sample& sample,std::vector<ObservedFile>& seen,std::uint64_t dev,std::uint64_t ino,std::uint64_t bytes,std::uint64_t blocks,std::size_t limit) {
@@ -110,6 +114,18 @@ void AddObserved(Sample& sample,std::vector<ObservedFile>& seen,std::uint64_t de
         seen.push_back({dev,ino,bytes,allocated});++sample.anonymousFiles;
     }else{it->bytes=std::max(it->bytes,bytes);it->allocated=std::max(it->allocated,allocated);}
     sample.anonymousBytes+=more;sample.anonymousAllocated+=more_allocated;
+}
+void AddAnonymousDetail(Sample& sample,int fd,std::uint64_t dev,std::uint64_t ino,std::uint64_t birth,std::uint64_t birthNs,
+    std::uint64_t bytes,std::uint64_t blocks,std::uint64_t mode,std::uint64_t nlink) {
+    if(sample.detailCount>=kAnonymousDetailLimit)throw std::runtime_error("anonymous-detail-capacity");
+    if(fd<0||blocks>UINT64_MAX/512||birthNs>=1000000000||nlink||!S_ISREG(mode))throw std::runtime_error("anonymous-detail-invalid");
+    sample.detail[sample.detailCount++]={fd,dev,ino,birth,birthNs,bytes,blocks*512,mode&S_IFMT,nlink,ClockMs()};
+}
+void PrintAnonymousDetail(std::ostream& out,const Sample& sample,bool complete,bool saturated) {
+    out<<"{\"schema\":1,\"complete\":"<<(complete?"true":"false")<<",\"saturated\":"<<(saturated?"true":"false")<<",\"files\":[";
+    if(complete)for(std::size_t i=0;i<sample.detailCount;++i){const auto& d=sample.detail[i];if(i)out<<',';
+        out<<'['<<d.fd<<",\""<<d.dev<<"\",\""<<d.ino<<"\",\""<<d.birth<<"\","<<d.birthNs<<','<<d.bytes<<','<<d.allocated<<','<<d.mode<<','<<d.nlink<<','<<d.at<<']';}
+    out<<"]}";
 }
 #ifdef __APPLE__
 using RetryClock = std::chrono::steady_clock;
@@ -144,7 +160,7 @@ std::string Identity(int pid) {
 #endif
     return "macos:" + std::to_string(value.pbi_start_tvsec) + ":" + std::to_string(value.pbi_start_tvusec);
 }
-Sample Collect(int pid, Observation* observation=nullptr) {
+Sample Collect(int pid, Observation* observation=nullptr,bool anonymousDetail=false) {
     Observation local;auto& diagnostic=observation?*observation:local;
     Sample sample;
     sample.start = Identity(pid);diagnostic.start=sample.start;
@@ -191,6 +207,11 @@ Sample Collect(int pid, Observation* observation=nullptr) {
         if (static_cast<std::size_t>(read) % sizeof(proc_fdinfo) != 0) throw std::runtime_error("fd-read-incomplete");
         if (CompleteFdRead(read, capacity, sizeof(proc_fdinfo))) {
             sample.fds = read / sizeof(proc_fdinfo);
+            // 높은 번호의 새 slot을 먼저 읽되 모든 vnode의 상세 조회를 완료해야 한다.
+            // 닫힌 FD의 누락 수용이나 round 사이 부분 계상 재사용은 허용하지 않는다.
+            std::sort(entries.begin(),entries.begin()+sample.fds,[](const auto& a,const auto& b){
+                return a.proc_fd>b.proc_fd;
+            });
             if(diagnostic.lastFailure>=0){
                 auto& last=diagnostic.failures[diagnostic.lastFailure];last.nextType=0;
                 for(std::size_t i=0;i<sample.fds;++i)if(static_cast<int>(entries[i].proc_fd)==last.fd){
@@ -204,13 +225,13 @@ Sample Collect(int pid, Observation* observation=nullptr) {
 #ifdef RECORDING_METRICS_TESTING
             if(after_fd_list)after_fd_list(attempt);
 #endif
-            sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;
+            sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;sample.detailCount=0;
             bool raced=false;
             // unlink된 일반 inode는 각각 한 번만 세며 이 바이트들은 root 순회에서 보이지 않는다.
             std::vector<ObservedFile> seen;
             // roster와 identity buffer는 기존 8MiB 상한을 공유한다.
-            if(capacity>max_bytes-sizeof(Observation))throw std::runtime_error("fd-capacity-limit");
-            const auto max_seen=(max_bytes-capacity-sizeof(Observation))/sizeof(ObservedFile);
+            if(capacity>max_bytes-sizeof(Observation)-sizeof(sample.detail))throw std::runtime_error("fd-capacity-limit");
+            const auto max_seen=(max_bytes-capacity-sizeof(Observation)-sizeof(sample.detail))/sizeof(ObservedFile);
             if(sample.fds>max_seen)throw std::runtime_error("fd-capacity-limit");
             seen.reserve(static_cast<std::size_t>(sample.fds));
             for(std::size_t i=0;i<sample.fds;++i){
@@ -236,6 +257,8 @@ Sample Collect(int pid, Observation* observation=nullptr) {
                 if(st.vst_size<0||st.vst_blocks<0)throw std::runtime_error("anonymous-fd-size-invalid");
                 AddObserved(sample,seen,static_cast<std::uint64_t>(st.vst_dev),static_cast<std::uint64_t>(st.vst_ino),
                     static_cast<std::uint64_t>(st.vst_size),static_cast<std::uint64_t>(st.vst_blocks),max_seen);
+                if(anonymousDetail)AddAnonymousDetail(sample,entries[i].proc_fd,st.vst_dev,st.vst_ino,
+                    st.vst_birthtime>0?st.vst_birthtime:0,st.vst_birthtimensec>=0?st.vst_birthtimensec:0,st.vst_size,st.vst_blocks,st.vst_mode,st.vst_nlink);
             }
             if(raced){++closed_retries;diagnostic.closed=closed_retries;previous_vnode_race=true;continue;}
             sample.anonymousMeasured=true;
@@ -285,7 +308,7 @@ std::uint64_t Count(const std::string& path) {
     if (error) throw std::runtime_error(ClassifyError(error.value(), "proc-directory-incomplete"));
     return count; // 외부 PID이므로 관측기 자신의 directory FD를 차감하지 않는다.
 }
-Sample Collect(int pid, Observation* observation=nullptr) {
+Sample Collect(int pid, Observation* observation=nullptr,bool anonymousDetail=false) {
     Observation local;auto& diagnostic=observation?*observation:local;
     Sample sample;
     sample.start = Identity(pid);diagnostic.start=sample.start;
@@ -299,7 +322,7 @@ Sample Collect(int pid, Observation* observation=nullptr) {
 #ifdef RECORDING_METRICS_TESTING
         if(before_fd_round)before_fd_round(attempt);
 #endif
-        sample.fds=sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;
+        sample.fds=sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;sample.detailCount=0;
         std::vector<ObservedFile> seen;
         bool raced=false;std::error_code error;
         std::filesystem::directory_iterator it(base+"/fd",error),end;
@@ -322,7 +345,8 @@ Sample Collect(int pid, Observation* observation=nullptr) {
             if(!S_ISREG(st.st_mode)||st.st_nlink!=0)continue;
             if(st.st_size<0||st.st_blocks<0)throw std::runtime_error("anonymous-fd-size-invalid");
             AddObserved(sample,seen,static_cast<std::uint64_t>(st.st_dev),static_cast<std::uint64_t>(st.st_ino),
-                static_cast<std::uint64_t>(st.st_size),static_cast<std::uint64_t>(st.st_blocks),(8*1024*1024-sizeof(Observation))/sizeof(ObservedFile));
+                static_cast<std::uint64_t>(st.st_size),static_cast<std::uint64_t>(st.st_blocks),(8*1024*1024-sizeof(Observation)-sizeof(sample.detail))/sizeof(ObservedFile));
+            if(anonymousDetail)AddAnonymousDetail(sample,static_cast<int>(number),st.st_dev,st.st_ino,0,0,st.st_size,st.st_blocks,st.st_mode,st.st_nlink);
         }
         if(error)throw std::runtime_error(ClassifyError(error.value(),"proc-directory-incomplete"));
         if(!raced){complete=true;sample.anonymousMeasured=true;break;}
@@ -334,7 +358,7 @@ Sample Collect(int pid, Observation* observation=nullptr) {
     return sample;
 }
 #else
-Sample Collect(int, Observation* =nullptr) { throw std::runtime_error("unsupported-platform"); }
+Sample Collect(int, Observation* =nullptr,bool =false) { throw std::runtime_error("unsupported-platform"); }
 #endif
 } // namespace recording_metrics
 #ifndef RECORDING_METRICS_NO_MAIN
@@ -343,9 +367,10 @@ int main(int argc, char** argv) {
     recording_metrics::Sample sample;
     recording_metrics::Observation observation;
     std::string error;
-    if (argc != 2 || !recording_metrics::ParsePid(argv[1], pid)) error = "invalid-pid";
+    const bool anonymousDetail=argc==3&&std::string(argv[2])=="--anonymous-detail";
+    if ((argc != 2&&!anonymousDetail) || !recording_metrics::ParsePid(argv[1], pid)) error = "invalid-pid";
     else {
-        try { sample = recording_metrics::Collect(pid,&observation); }
+        try { sample = recording_metrics::Collect(pid,&observation,anonymousDetail); }
         catch (const std::runtime_error& e) { error = e.what(); }
         catch (const std::exception&) { error = "measurement-unavailable"; }
     }
@@ -373,7 +398,9 @@ int main(int argc, char** argv) {
         if(comma){std::cout<<",";}comma=true;
         std::cout<<"{\"fd\":"<<f.fd<<",\"listedType\":"<<f.listedType<<",\"returned\":"<<f.returned<<",\"errno\":"<<f.error<<",\"nextType\":"<<f.nextType<<",\"at\":"<<f.at<<"}";
     }
-    std::cout<<"]}}\n";
+    std::cout<<"]}";
+    if(anonymousDetail){std::cout<<",\"anonymousDetail\":";recording_metrics::PrintAnonymousDetail(std::cout,sample,valid,error=="anonymous-detail-capacity");}
+    std::cout<<"}\n";
     return valid ? 0 : 1;
 }
 #endif

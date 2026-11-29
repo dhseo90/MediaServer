@@ -7,7 +7,7 @@
 
 ## 보존물과 결과 범위
 
-- 브라우저 증거 묶음 (비공개 보존 원본 `browser-evidence.tar.xz`): 3,278,428 bytes, 78 entries.
+- [브라우저 증거 묶음](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`browser-evidence.tar.xz`): 3,278,428 bytes, 78 entries.
 - SHA-256: `4a9db9ea002e3cdc6f1d484107960bf88c9cb2d37b785f0aa00250aa11f932ac`.
   작성 시 실제 파일 hash를 읽어 대조했다.
 - 압축 내부에 `ui-actions.json` 36개 관측, `ui-responsive.json` 6개 측정,

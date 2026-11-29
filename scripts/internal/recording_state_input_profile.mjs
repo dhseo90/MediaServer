@@ -351,6 +351,20 @@ export function assessQualifiedStateReview(review){
   need(review.cleanup?.workAbsent===true&&review.cleanup.processGroupAbsent===true,'state-writer-cleanup');
 }
 export function requireStateInputExecutable(profile,env=process.env){
+  const integrated='v2-search-integrated-1';
+  if(env.MEDIA_SERVER_STATE_CONTRACT===integrated){
+    need(profile===EARLY_STATE_INPUT,'integrated-profile');
+    const keys=['MEDIA_SERVER_STATE_CONTRACT','MEDIA_SERVER_STATE_INPUT_PROFILE','MEDIA_SERVER_STATE_INTEGRATED_BUNDLE','MEDIA_SERVER_STATE_INTEGRATED_SHA256','MEDIA_SERVER_STATE_ACTIVE_RUN','MEDIA_SERVER_STATE_CLAIM_NONCE'];
+    need(!Object.keys(env).some(k=>k.startsWith('MEDIA_SERVER_STATE_')&&!keys.includes(k)),'integrated-contract-mixed');
+    const file=env.MEDIA_SERVER_STATE_INTEGRATED_BUNDLE,digest=env.MEDIA_SERVER_STATE_INTEGRATED_SHA256;
+    need(typeof file==='string'&&path.isAbsolute(file)&&hash(digest),'integrated-bundle-required');
+    const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+    const binding=JSON.parse(execFileSync('python3',['-B',path.join(repo,'scripts/internal/recording_state_binding_integrated.py'),'--binding',repo,file,digest],{encoding:'utf8',timeout:20000,maxBuffer:131072}));
+    need(binding.contractVersion===integrated&&binding.profile===profile.name,'integrated-result');
+    validateQualifiedStateInput(boundFile(binding.input,binding.sha256.input));return binding;
+  }
+  need(env.MEDIA_SERVER_STATE_INTEGRATED_BUNDLE===undefined&&env.MEDIA_SERVER_STATE_INTEGRATED_SHA256===undefined,'integrated-explicit-selection-required');
+
   const searchContract='v2-recorder-search-1';
   if(env.MEDIA_SERVER_STATE_CONTRACT===searchContract){
     need(profile===EARLY_STATE_INPUT,'search-profile');

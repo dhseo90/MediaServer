@@ -1,5 +1,5 @@
-#include "recording/shutdown_diagnostic.h"
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_shutdown_phase.h"
+#include "recording/recording_operation_trace.h"
 // 파일 용도: 준비 실패에서 이전 완성 색인을 보존하고 한 개 작업만 재개하는 worker.
 #include "recording/visual_index_worker.h"
 #include <algorithm>
@@ -43,7 +43,14 @@ VisualIndexWorker::VisualIndexWorker(VisualIndexStore store,Source source,Encode
 }
 VisualIndexWorker::VisualIndexWorker(VisualIndexStore store,SourceWithCoverage source,EncodeFactory encode_factory,
     std::chrono::milliseconds interval,VisualIndexLimits limits)
-    :store_(std::move(store)),source_(std::move(source)),encode_factory_(std::move(encode_factory)),interval_(interval),limits_(limits),instance_id_(InstanceId()) {
+    :VisualIndexWorker(std::move(store),BudgetedSource([source](auto* docs,auto* coverage,const auto& cancel,
+        auto* error,VisualBuildReservation&){return source(docs,coverage,cancel,error);}),
+        [encode_factory](VisualBuildReservation&){return encode_factory();},interval,limits,{}) {
+    if(!source||!encode_factory)throw std::invalid_argument("visual-worker-invalid-config");
+}
+VisualIndexWorker::VisualIndexWorker(VisualIndexStore store,BudgetedSource source,BudgetedEncodeFactory encode_factory,
+    std::chrono::milliseconds interval,VisualIndexLimits limits,std::shared_ptr<SearchModelResidency> preparation)
+    :store_(std::move(store)),source_(std::move(source)),preparation_(std::move(preparation)),encode_factory_(std::move(encode_factory)),interval_(interval),limits_(limits),instance_id_(InstanceId()) {
     if(!source_||!encode_factory_||interval_.count()<=0||!limits_.max_documents||limits_.max_documents>20000||
         !limits_.max_bytes||limits_.max_bytes>96ULL*1024*1024)throw std::invalid_argument("visual-worker-invalid-config");
 }
@@ -55,7 +62,7 @@ bool VisualIndexWorker::Start(){
 }
 void VisualIndexWorker::Stop(){
     {std::lock_guard lock(mutex_);stopping_=true;changed_.notify_all();}
-    if(worker_.joinable()){recording::shutdown_probe::Scope phase("visual-worker-join");worker_.join();}
+    if(worker_.joinable()){recording::ShutdownPhase phase(recording::ShutdownStage::VisualWorkerJoin);worker_.join();}
     std::lock_guard lock(mutex_);status_.state="stopped";
     if(status_.attempt_state=="running"){status_.attempt_state="cancelled";status_.attempt_finished_ms=NowMs();}
 }
@@ -104,10 +111,11 @@ bool VisualIndexWorker::Rebuild(const Cancelled& cancelled,std::string* error){
         while(!retired_.expired()&&!stopping_)changed_.wait_for(lock,std::chrono::milliseconds(25));
         if(stopping_)return Fail(error,"visual-cancelled");base=current_;status_.state="indexing";
         status_.attempt_state="running";status_.attempt_started_ms=NowMs();status_.attempt_finished_ms.reset();status_.error.clear();}
+    VisualBuildReservation work(limits_,preparation_);
     std::vector<VisualSearchDocument> docs;
     std::optional<std::map<std::string,VisualSourceCoverage>> coverage;
     failure_trace.stage="collect";
-    {latency::VisualPhase collect("index-collect");if(!source_(&docs,&coverage,cancelled,error))return false;}
+    {latency::VisualPhase collect("index-collect");if(!source_(&docs,&coverage,cancelled,error,work))return false;}
     if(coverage&&coverage->size()>32)return Fail(error,"visual-index-capacity");
     if(coverage)for(const auto& entry:*coverage)if(entry.first.empty()||entry.first.size()>1024)return Fail(error,"visual-index-capacity");
     if(cancelled())return Fail(error,"visual-cancelled");
@@ -123,53 +131,86 @@ bool VisualIndexWorker::Rebuild(const Cancelled& cancelled,std::string* error){
             if(s->size()>1024||s->capacity()>limits_.max_bytes/4)return Fail(error,"visual-index-capacity");cost+=4*(s->capacity()+1);}
         if(cost>limits_.max_bytes-bytes)return Fail(error,"visual-index-capacity");bytes+=cost;
     }
-    std::unordered_map<std::string,const VisualSearchDocument*> prior;
-    if(base)for(const auto& row:base->documents())prior.emplace(row.id,&row);
-    auto encode=encode_factory_();if(!encode)return Fail(error,"visual-index-build-failed");
+    // 모든 입력 문자열과 개수는 위의 한도를 통과했다. 실패 키는 행마다 하나다.
+    std::size_t failure_keys=0;
+    for(const auto& row:docs)failure_keys+=256+2*(row.channel_id.size()+std::max(row.id.size(),row.segment_id.size())+2);
+    auto failure_work=work.Scratch(failure_keys);
+    auto encode=encode_factory_(work);if(!encode)return Fail(error,"visual-index-build-failed");
     std::set<std::pair<std::string,std::string>> unsupported_segments,unsupported_snapshots;
+    std::set<std::pair<std::string,std::string>> retired_segments;
     failure_trace.stage="encode";
-    for(auto& row:docs){
-        ++failure_trace.row;failure_trace.candidate_available=false;
-        if(row.event_id.empty()&&unsupported_segments.count({row.channel_id,row.segment_id}))continue;
+    // 삭제 전이 중인 행만 뒤로 미룬다. 두 번째 판단에서도 원본 인증이나 확정 영수증이 필요하다.
+    std::vector<std::size_t> pending;
+    auto pending_memory=work.Scratch(docs.size()*sizeof(std::size_t));
+    pending.reserve(docs.size());
+    const auto encode_row=[&](std::size_t index,bool allow_defer){
+        auto& row=docs[index];
+        failure_trace.row=index+1;failure_trace.candidate_available=false;
+        if(row.event_id.empty()&&(unsupported_segments.count({row.channel_id,row.segment_id})||retired_segments.count({row.channel_id,row.segment_id})))return true;
         if(cancelled())return Fail(error,"visual-cancelled");
-        const auto found=prior.find(row.id);
-        if(found!=prior.end()&&Same(row,*found->second))row.embedding=found->second->embedding;
+        const VisualSearchDocument* previous=nullptr;
+        if(base) {
+            const auto& published=base->documents();
+            auto found=std::lower_bound(published.begin(),published.end(),row.id,
+                [](const auto& doc,const auto& id){return doc.id<id;});
+            if(found!=published.end()&&found->id==row.id&&Same(row,*found))previous=&*found;
+        }
+        if(previous)row.embedding=previous->embedding;
         else if(!encode(&row,cancelled,error)){
             if(latency::SubcostEnabled())failure_trace.Candidate(row);
             if(cancelled())return Fail(error,"visual-cancelled");
+            if(error && *error=="visual-source-retired" && row.event_id.empty()){
+                retired_segments.emplace(row.channel_id,row.segment_id);
+                failure_trace.candidate_available=false;error->clear();return true;
+            }
+            if(allow_defer && error && *error=="visual-source-retiring" && row.event_id.empty()){
+                pending.push_back(index);
+                error->clear();
+                return true;
+            }
             if(!error||*error!="visual-frame-unsupported")return false;
             if(row.event_id.empty())unsupported_segments.emplace(row.channel_id,row.segment_id);
             else unsupported_snapshots.emplace(row.channel_id,row.id);
             failure_trace.candidate_available=false;
             error->clear();
         }
-    }
+        return true;
+    };
+    for(std::size_t i=0;i<docs.size();++i)if(!encode_row(i,true))return false;
+    for(const auto index:pending)if(!encode_row(index,false))return false;
     docs.erase(std::remove_if(docs.begin(),docs.end(),[&](const auto& row){
-        return row.event_id.empty()?unsupported_segments.count({row.channel_id,row.segment_id})!=0:
+        return row.event_id.empty()?(unsupported_segments.count({row.channel_id,row.segment_id})||retired_segments.count({row.channel_id,row.segment_id})):
             unsupported_snapshots.count({row.channel_id,row.id})!=0;
     }),docs.end());
     failure_trace.stage="build";
     std::shared_ptr<const VisualSearchIndex> complete;
-    if(!VisualSearchIndex::Build(VisualEmbeddingContract::Siglip2(),std::move(docs),&complete,error,limits_))return false;
+    if(!VisualSearchIndex::BuildReserved(VisualEmbeddingContract::Siglip2(),std::move(docs),&complete,error,work))return false;
     if(cancelled())return Fail(error,"visual-cancelled");
     failure_trace.stage="save";
-    {latency::VisualPhase save("index-save");if(!store_.Save(*complete,error))return false;}
+    {latency::VisualPhase save("index-save");if(!store_.Save(*complete,error,&work))return false;}
     // Stop 뒤 cache는 완성본일 수 있지만 종료 중 새 메모리 게시를 하지 않는다.
     if(cancelled())return Fail(error,"visual-cancelled");
-    auto publication=std::make_shared<VisualIndexPublication>();publication->instance_id=instance_id_;publication->origin="rebuild";
+    std::size_t metadata_bytes=sizeof(VisualIndexPublication)+256+2*instance_id_.size();
+    if(coverage)for(const auto& item:*coverage)metadata_bytes+=sizeof(item)+128+item.first.capacity();
+    work.PrepareCoverage(metadata_bytes);
+    auto publication=std::make_shared<VisualIndexPublication>();
+    publication->storage=work.TakeCoverage();
+    publication->instance_id=instance_id_;publication->origin="rebuild";
     publication->coverage=std::move(coverage);
     if(publication->coverage){
         for(const auto& entry:unsupported_segments)++publication->coverage->at(entry.first).unsupported_segments;
         for(const auto& entry:unsupported_snapshots)++publication->coverage->at(entry.first).unsupported_snapshots;
     }
     {std::lock_guard lock(mutex_);if(stopping_)return Fail(error,"visual-cancelled");
-        retired_=current_;current_=std::move(complete);++status_.generation;
-        publication->generation=status_.generation;publication->published_at_ms=NowMs();publication_=std::move(publication);
-        status_.last_success_ms=publication_->published_at_ms;status_.attempt_finished_ms=status_.last_success_ms;status_.attempt_state="succeeded";
-        status_.documents=current_->documents().size();status_.state="ready";status_.error.clear();
-        status_.unsupported_segments.clear();status_.unsupported_snapshots.clear();
-        for(const auto& entry:unsupported_segments)++status_.unsupported_segments[entry.first];
-        for(const auto& entry:unsupported_snapshots)++status_.unsupported_snapshots[entry.first];}
+        auto next=status_;
+        ++next.generation;publication->generation=next.generation;publication->published_at_ms=NowMs();
+        next.last_success_ms=publication->published_at_ms;next.attempt_finished_ms=next.last_success_ms;next.attempt_state="succeeded";
+        next.documents=complete->documents().size();next.state="ready";next.error.clear();
+        next.unsupported_segments.clear();next.unsupported_snapshots.clear();
+        for(const auto& entry:unsupported_segments)++next.unsupported_segments[entry.first];
+        for(const auto& entry:unsupported_snapshots)++next.unsupported_snapshots[entry.first];
+        retired_=current_;current_=std::move(complete);publication_=std::move(publication);
+        status_=std::move(next);}
     if(memory_diagnostic::Enabled()){
         ObserveMemory();auto& d=memory_diagnostic::Data();std::lock_guard diagnostic_lock(d.mutex);
         memory_diagnostic::EventLocked(d,6,{0,d.visualBytes,d.visualDocs,d.visualGeneration,false,0,true});
@@ -180,16 +221,24 @@ bool VisualIndexWorker::Rebuild(const Cancelled& cancelled,std::string* error){
 void VisualIndexWorker::Run(){
     const Cancelled cancelled=[this]{return stopping_.load();};
     std::shared_ptr<const VisualSearchIndex> loaded;std::string error;
-    if(store_.Load(VisualEmbeddingContract::Siglip2(),&loaded,&error,limits_)){
-        std::lock_guard lock(mutex_);if(!current_){current_=std::move(loaded);status_.documents=current_->documents().size();
-            auto publication=std::make_shared<VisualIndexPublication>();publication->instance_id=instance_id_;publication->origin="cache";
-            publication_=std::move(publication);}}
+    try {
+        if(store_.Load(VisualEmbeddingContract::Siglip2(),&loaded,&error,limits_)){
+        std::lock_guard lock(mutex_);if(!current_){
+            auto owner=preparation_?preparation_:std::make_shared<SearchModelResidency>();
+            auto metadata=owner->ReserveOwned(sizeof(VisualIndexPublication)+256+2*instance_id_.size());
+            if(!metadata)throw RecordingResourceUnavailable();
+            auto publication=std::make_shared<VisualIndexPublication>();publication->storage=std::move(*metadata);publication->instance_id=instance_id_;publication->origin="cache";
+            publication_=std::move(publication);current_=std::move(loaded);status_.documents=current_->documents().size();}}
     loaded.reset();
+    } catch(const std::exception&) {
+        // 사용할 수 없는 파생 캐시는 기준 원본에서 다시 구축한다.
+        loaded.reset();
+    }
     while(!cancelled()){
         {std::unique_lock lock(mutex_);changed_.wait_for(lock,interval_,[this]{return stopping_||requested_;});
             if(stopping_)break;requested_=false;}
         bool ok=false;
-        try{ok=Rebuild(cancelled,&error);}catch(const std::exception&){error="visual-index-build-failed";}
+        try{ok=Rebuild(cancelled,&error);}catch(const RecordingResourceUnavailable&){error="visual-index-capacity";}catch(const std::exception&){error="visual-index-build-failed";}
         if(!ok&&!cancelled()){std::lock_guard lock(mutex_);
             // 갱신 오류와 완성 색인의 사용 가능 여부를 분리한다. 각 조회는 현재 원본을 다시 확인한다.
             status_.state=current_?"degraded":"unavailable";

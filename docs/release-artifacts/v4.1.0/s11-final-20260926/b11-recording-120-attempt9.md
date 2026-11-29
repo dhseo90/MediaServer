@@ -23,7 +23,7 @@ exit 1, 전체 elapsed 6,503,543ms, 9,061 pass·1 fail이다. 약 108분 동안 
 | 자원 원자료 | 1,299표본, 최대 RSS737,820,672B, warmup 뒤 2.204MiB/min, FD +2·thread 0 | pass |
 | 세대 전환 관측 | generation 76→77에서 drain 3,002.468ms | fail |
 
-[압축 원출력](b11-recording-120-attempt9.log.gz)의 SHA-256은
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt9.log.gz`)의 SHA-256은
 `3401c0b6730db2915e3ac72117694dc9f27baf9a4df76af98dfb5d607378846a`다.
 [실패 root receipt](b11-recording-120-attempt9-root-receipt.json)의 SHA-256은
 `daca7a855a88a53a18d11330ff955ee5dca9760719a818ccced2f6b6f4dbc621`다.

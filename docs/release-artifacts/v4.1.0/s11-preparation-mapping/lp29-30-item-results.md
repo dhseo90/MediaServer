@@ -3,7 +3,7 @@
 독자: 검증·릴리즈 검토 담당자. 수명: v4.1.0 실패 실행 증적. 정책은 AGENTS.md, 중앙은 release-test-records.md다.
 
 실제 실행은 41.066775125초·exit1이며 30분 관측은 시작하지 못했다. 아래 주석177행은 정적 진단 항목이며 제품 기능177개 실패를 의미하지 않는다.
-원출력23파일은 압축 보존물 (비공개 보존 원본 `lp29-30-failure-outputs.json.gz`), 값·해시는 [요약](lp29-30-failure-summary.json)에 있다.
+원출력23파일은 [압축 보존물](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-30-failure-outputs.json.gz`), 값·해시는 [요약](lp29-30-failure-summary.json)에 있다.
 
 ## 실행한 항목
 

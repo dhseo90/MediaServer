@@ -34,7 +34,7 @@ function currentGenerationTransactionActive(root,lstat,recordingTop='recordings'
   }
   return false;
 }
-function retryGenerationTransition(){throw Object.assign(Error('root-generation-transition'),{code:'EAGAIN'});}
+function retryGenerationTransition(){throw Object.assign(Error('root-generation-transition'),{code:'EAGAIN',collectionOrigin:'generation-publication'});}
 function currentMediaPublicationActive(file,stat,lstat){
   const directory=path.dirname(file),name=path.basename(file),partial=mediaPartialName.exec(name);
   const candidates=partial?[partial[1]]:/\.(?:mp4|webm)$/.test(name)?fs.readdirSync(directory).filter(candidate=>{
@@ -47,7 +47,7 @@ function currentMediaPublicationActive(file,stat,lstat){
   }
   return false;
 }
-function retryMediaPublication(){throw Object.assign(Error('root-media-publication'),{code:'EAGAIN'});}
+function retryMediaPublication(){throw Object.assign(Error('root-media-publication'),{code:'EAGAIN',collectionOrigin:'media-publication'});}
 const reviewPendingName='.pending-review-v1',reviewFinalName=/^vr-[a-f0-9]{64}\.review$/;
 function currentReviewPublicationActive(file,stat,lstat){
   const safe=s=>s.isFile()&&!s.isSymbolicLink()&&s.uid===process.getuid()&&(s.mode&0o077)===0&&
@@ -234,22 +234,25 @@ export function measureCurrentRoot(root,{sqlitePages=false,lstat=fs.lstatSync,re
     return 'other';
   }
   function visit(file,parts){
+    let stat,operation='entry-bound';const itemCategory=category(parts);
+    try{
     need(++entries<=100000,'root-entry-bound');
-    const stat=statCurrentRunEntry(root,file,lstat,{recordingTop});
+    operation='lstat';stat=statCurrentRunEntry(root,file,lstat,{recordingTop});
     if(!stat){transientJournalMisses++;return;}
-    const itemCategory=category(parts);
+    operation='entry-validation';
     if(stat.isSymbolicLink())need(parts.length>1&&parts[0]==='gst-cache','root-unsafe-symlink');
-    else if(stat.isDirectory()){for(const name of fs.readdirSync(file))visit(path.join(file,name),[...parts,name]);return;}
+    else if(stat.isDirectory()){operation='readdir';const names=fs.readdirSync(file);for(const name of names)visit(path.join(file,name),[...parts,name]);operation='directory-recheck';const after=lstat(file);need(after.isDirectory()&&!after.isSymbolicLink()&&after.dev===stat.dev&&after.ino===stat.ino,'root-directory-replaced');return;}
     else if(stat.isFile()){
       // 이름 조회 직후 writer가 unlink하면 macOS lstat 결과가 일시적으로 nlink=0일 수 있다.
       // 이 항목을 누락하거나 허용하지 않고 전체 비원자 측정을 다시 시작한다.
-      if(stat.nlink===0)throw Object.assign(Error('entry unlinked during scan'),{code:'ENOENT'});
+      if(stat.nlink===0)throw Object.assign(Error('entry unlinked during scan'),{code:'ENOENT',collectionOrigin:'observed-nlink-zero'});
       // 세대 transaction은 검증한 component를 stage와 root에 잠시 두 링크로 결속한 뒤
       // root fsync와 stage unlink를 수행한다. 관리 파일의 정확한 두 링크만 재확인하며,
       // transaction 종료 또는 활성 receipt가 입증되면 부분 합산하지 않고 전체를 다시 잰다.
       if(stat.nlink===2&&generationManagedCategory(itemCategory)){
         const current=statCurrentRunEntry(root,file,lstat,{recordingTop});
         if(!current)throw Object.assign(Error('generation entry changed during scan'),{code:'ENOENT'});
+        need(current.dev===stat.dev&&current.ino===stat.ino,'root-entry-replaced');
         if(current.isFile()&&!current.isSymbolicLink()&&current.nlink===1)retryGenerationTransition();
         if(current.isFile()&&!current.isSymbolicLink()&&current.nlink===2&&currentGenerationTransactionActive(root,lstat,recordingTop))retryGenerationTransition();
       }
@@ -259,6 +262,7 @@ export function measureCurrentRoot(root,{sqlitePages=false,lstat=fs.lstatSync,re
       if(stat.nlink===2&&(itemCategory==='media'||itemCategory==='mediaPartial')){
         const current=statCurrentRunEntry(root,file,lstat,{recordingTop});
         if(!current)throw Object.assign(Error('media entry changed during scan'),{code:'ENOENT'});
+        need(current.dev===stat.dev&&current.ino===stat.ino,'root-entry-replaced');
         if(current.isFile()&&!current.isSymbolicLink()&&current.nlink===1)retryMediaPublication();
         if(current.isFile()&&!current.isSymbolicLink()&&current.nlink===2&&currentMediaPublicationActive(file,current,lstat))retryMediaPublication();
       }
@@ -266,13 +270,15 @@ export function measureCurrentRoot(root,{sqlitePages=false,lstat=fs.lstatSync,re
       // 소유권·내용이 결속된 이 쌍만 재시도하며 살아 있는 hardlink를 허용하거나 중복 제거하지 않는다.
       if(stat.nlink===2&&parts.length===3&&parts[0]===recordingTop&&parts[1]==='va-reviews'&&
           (parts[2]===reviewPendingName||reviewFinalName.test(parts[2]))&&currentReviewPublicationActive(file,stat,lstat))
-        throw Object.assign(Error('root-review-publication'),{code:'EAGAIN'});
+        throw Object.assign(Error('root-review-publication'),{code:'EAGAIN',collectionOrigin:'review-publication'});
       if(stat.nlink!==1)throw rootFileRejection(root,file,parts,itemCategory,stat,lstat,recordingTop);
     }else throw rootFileRejection(root,file,parts,itemCategory,stat,lstat,recordingTop);
     need(Number.isSafeInteger(stat.size)&&stat.size>=0&&Number.isSafeInteger(totalBytes+stat.size),'root-size-bound');
     const item=categories[itemCategory];item.bytes+=stat.size;item.files++;totalBytes+=stat.size;
+    }catch(error){error.rootEntry??=rootCollectionEntry(root,file,error,{operation,category:itemCategory,stat});throw error;}
   }
-  need(fs.lstatSync(root).isDirectory()&&!fs.lstatSync(root).isSymbolicLink(),'root-unsafe-directory');visit(root,[]);
+  const top=fs.lstatSync(root);need(top.isDirectory()&&!top.isSymbolicLink(),'root-unsafe-directory');visit(root,[]);
+  const after=fs.lstatSync(root);need(after.isDirectory()&&!after.isSymbolicLink()&&after.dev===top.dev&&after.ino===top.ino&&after.uid===top.uid,'workspace-root-changed');
   const ownership={productRecording:categoryTotal(categories,['media','mediaPartial','journal','checkpoint','generationSnapshot','generationIdentity','generationEvidence','generationManifest','generationTransaction','sqlite','wal','sqliteAux','recordingsOther']),
     fixtureInput:categoryTotal(categories,['input']),observerTools:categoryTotal(categories,['tools']),cache:categoryTotal(categories,['cache']),temporary:categoryTotal(categories,['tmp']),
     runtimeSupport:categoryTotal(categories,['log','state','events']),other:categoryTotal(categories,['other'])};
@@ -282,23 +288,64 @@ export function measureCurrentRoot(root,{sqlitePages=false,lstat=fs.lstatSync,re
 }
 // live writer의 rename/unlink와 비원자 순회가 교차하면 일부 항목을 생략하지 않고 전체 측정을 다시 시작한다.
 // 지속 ENOENT와 다른 권한/형식 오류는 고정 코드로 실패시켜 root 상한을 완화하지 않는다.
-export function measureCurrentRootStable(root,options={}){
-  let transientTreeRetries=0,missingRetries=0,generationRetries=0,mediaPublicationRetries=0;
-  for(;;)try{return {...measureCurrentRoot(root,options),transientTreeRetries};}
-  catch(error){
+// 첫/마지막 실패 두 개만 보존한다. 공개 요약에는 경로 대신 SHA 식별자를 사용한다.
+export function rootCollectionEntry(root,file,error,{operation='UNKNOWN',category='UNKNOWN',stat=null}={}){
+  const relative=typeof file==='string'?path.relative(root,file):null;
+  const owned=relative!==null&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);
+  const code=typeof error?.code==='string'&&/^[A-Z0-9_]{1,24}$/.test(error.code)?error.code:'UNKNOWN';
+  const text=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(v)?v:'UNKNOWN';
+  return {code,errno:Number.isInteger(error?.errno)?error.errno:'UNKNOWN',syscall:text(error?.syscall),
+    origin:text(error?.collectionOrigin??operation),category:text(category),
+    pathId:owned?crypto.createHash('sha256').update(relative).digest('hex'):'UNKNOWN',
+    relativePath:owned&&Buffer.byteLength(relative)<=512?relative:'UNKNOWN',
+    type:stat?(stat.isSymbolicLink()?'symlink':stat.isDirectory()?'directory':stat.isFile()?'regular':'other'):'UNKNOWN',
+    ...Object.fromEntries(['dev','ino','nlink','size'].map(k=>[k,Number.isSafeInteger(stat?.[k])?stat[k]:'UNKNOWN']))};
+}
+let rootAttemptSerial=0;
+function* rootCollectionAttempts(root,options){
+  let transientTreeRetries=0,missingRetries=0,generationRetries=0,mediaPublicationRetries=0,first=null,last=null;
+  const startedAt=performance.now(),attemptId=++rootAttemptSerial;
+  const check=()=>{if(options.cancelled?.())throw Error('observation-cancelled');
+    if(options.deadlineAt!==undefined&&performance.now()>=options.deadlineAt)throw Error('root-collection-deadline');};
+  let anchor=null;
+  try{for(;;){
+    check();
+    try{
+      const current=fs.lstatSync(root);
+      need(current.isDirectory()&&!current.isSymbolicLink(),'root-unsafe-directory');
+      if(anchor)need(current.dev===anchor.dev&&current.ino===anchor.ino&&current.uid===anchor.uid,'workspace-root-changed');else anchor=current;
+      try{options.validate?.();}catch(error){error.collectionOrigin='fixed-validation';throw error;}
+      const result=measureCurrentRoot(root,options);try{options.validate?.();}catch(error){error.collectionOrigin='fixed-validation';throw error;}const end=fs.lstatSync(root);need(end.dev===anchor.dev&&end.ino===anchor.ino&&!end.isSymbolicLink(),'workspace-root-changed');check();
+      return {...result,transientTreeRetries};
+    }catch(error){
+      last={...error.rootEntry??rootCollectionEntry(root,error.path??root,error),at:performance.now(),attempt:transientTreeRetries+1};first??=last;
+      let terminal=null;
+      if(error.code==='ENOENT'){if(!anchor||error.path===root||error.collectionOrigin==='fixed-validation')throw error;if(missingRetries>=2)terminal='root-snapshot-retry-exhausted';else missingRetries++;}
+      else if(error.code==='EAGAIN'&&error.message==='root-generation-transition'){
+        if(generationRetries>=31)terminal='root-generation-transition-retry-exhausted';else generationRetries++;
+      }else if(error.code==='EAGAIN'&&['root-media-publication','root-review-publication'].includes(error.message)){
+        if(mediaPublicationRetries>=31)terminal=error.message+'-retry-exhausted';else mediaPublicationRetries++;
+      }else throw error;
+      if(terminal)throw Object.assign(Error(terminal),{cause:error,collectorDiagnostic:error.collectorDiagnostic});
+      transientTreeRetries++;check();yield;
+    }
+  }}catch(error){
+    last??={...rootCollectionEntry(root,error.path??root,error),at:performance.now(),attempt:transientTreeRetries+1};first??=last;
     if(error.collectorDiagnostic?.schema==='root-file-rejection-v1')error.collectorDiagnostic.scan={attempt:transientTreeRetries+1,missingRetries,generationRetries,mediaPublicationRetries};
-    if(error?.code==='ENOENT'){
-      if(missingRetries++>=2)throw Error('root-snapshot-retry-exhausted');transientTreeRetries++;continue;
-    }
-    if(error?.code==='EAGAIN'&&error?.message==='root-generation-transition'){
-      if(generationRetries++>=31)throw Error('root-generation-transition-retry-exhausted');transientTreeRetries++;continue;
-    }
-    // media와 review publication은 기존 예산을 공유하며 deadline·retry를 추가하지 않는다.
-    if(error?.code==='EAGAIN'&&['root-media-publication','root-review-publication'].includes(error?.message)){
-      if(mediaPublicationRetries++>=31)throw Error(error.message+'-retry-exhausted');transientTreeRetries++;continue;
-    }
+    const terminalCode=error.code??error.message;if(error.code)error.message='root-collection-'+(/^[A-Z0-9_]{1,24}$/.test(error.code)?error.code:'UNKNOWN');
+    error.rootCollection={schema:'root-collection-failure-v1',terminalCode,purpose:options.purpose??'UNKNOWN',scope:options.scope??'Root',
+      attemptId,lastCompleteSample:options.lastCompleteSample??'UNKNOWN',startedAt,failedAt:performance.now(),
+      attempt:transientTreeRetries+1,retries:{missing:missingRetries,generation:generationRetries,publication:mediaPublicationRetries},
+      first,last,partialDiscarded:true,complete:false};
     throw error;
   }
+}
+export function measureCurrentRootStable(root,options={}){
+  const attempts=rootCollectionAttempts(root,options);
+  if(options.asyncRetry)return (async()=>{for(;;){const step=attempts.next();if(step.done)return step.value;
+    // 고정 sleep 없이 event loop에 반환한다. 기존 횟수와 호출자의 실제 Deadline을 유지한다.
+    await new Promise(resolve=>setImmediate(resolve));}})();
+  for(;;){const step=attempts.next();if(step.done)return step.value;}
 }
 export function closedJournalComplete(result){return result?.partialBytes===0&&result.backlog===false&&result.busy!==true;}
 export function disabledChannelsExact(status,expected){
@@ -631,7 +678,7 @@ function fixedWorkspaceFile(root,name){
   const file=path.join(root,name);
   need(fs.realpathSync(file)===file,'workspace-fixed-path');
   const s=fs.lstatSync(file);need(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1&&s.uid===process.getuid(),'workspace-fixed-owner');
-  return {file,identity:fixedIdentity(s)};
+  return {file,identity:fixedIdentity(s),stat:s};
 }
 export function freezeCurrentWorkspace(root,{capBytes=CURRENT_ROOT_CAP_BYTES,inputMaxBytes=96*1024*1024}={}){
   need(Number.isSafeInteger(capBytes)&&capBytes>0&&capBytes<=CURRENT_ROOT_CAP_BYTES&&Number.isSafeInteger(inputMaxBytes)&&inputMaxBytes>0&&inputMaxBytes<=96*1024*1024,'workspace-budget-options');
@@ -689,11 +736,11 @@ export function createWorkspaceFailureCapture(directory,{write=fs.writeSync,sync
   return {capture(error,context=null){
     if(first)return first;
     first={schema:'recording-workspace-failure-v1',status:'failed',primary:error.message,
-      decision:error.workspaceDecision??null,collectorDiagnostic:error.collectorDiagnostic??null,context,capturedAt:performance.now()};
+      decision:error.workspaceDecision??null,collectorDiagnostic:error.collectorDiagnostic??null,rootCollection:error.rootCollection??null,context,capturedAt:performance.now()};
     try{put(first);}catch(e){collectionError=e.message;}
     error.workspaceEvidence={preserved:collectionError===null,collectionError,primary:error.message};return first;
   },summary(){return {status:first?'failed':'no-workspace-failure',primary:first?.primary??null,
-    decision:first?.decision??null,collectorDiagnostic:first?.collectorDiagnostic??null,context:first?.context??null,collectionError,capacityBytes:capacity};},close(){if(!closed){closed=true;try{identity();}catch(e){collectionError??=e.message;}try{fs.closeSync(fd);}catch(e){collectionError??=e.message;}if(collectionError)throw Error(collectionError);}}};
+    decision:first?.decision??null,collectorDiagnostic:first?.collectorDiagnostic??null,rootCollection:first?.rootCollection?{...first.rootCollection,first:{...first.rootCollection.first,relativePath:undefined},last:{...first.rootCollection.last,relativePath:undefined}}:null,context:first?.context??null,collectionError,capacityBytes:capacity};},close(){if(!closed){closed=true;try{identity();}catch(e){collectionError??=e.message;}try{fs.closeSync(fd);}catch(e){collectionError??=e.message;}if(collectionError)throw Error(collectionError);}}};
 }
 // sample과 recovery는 이 동일한 admission 경로를 사용한다. 제품 reservation은
 // 관측값이며 실제 파일 바이트에서 빼거나 더하지 않는다.
@@ -716,22 +763,38 @@ export function admitWorkspaceSnapshot({storage,baseline,metrics=null,expectedPi
   }catch(error){capture.capture(error,detail);throw error;}
 }
 // 복제본은 symlink 예외 없이 모든 소유 임시 파일을 포함한다. 파일 목록은 외부에 출력하지 않는다.
-export function measureCurrentCopy(root,identity){
+export function measureCurrentCopy(root,identity,options={}){
+  const startedAt=performance.now(),attemptId=++rootAttemptSerial;let first=null,last=null,retry=0;
+  try{
   const top=fs.lstatSync(root);need(fs.realpathSync(root)===root&&top.dev===identity.dev&&top.ino===identity.ino&&top.uid===process.getuid()&&(top.mode&511)===448,'workspace-copy-owner');
   let bytes=0,entries=0;
   const visit=file=>{const s=fs.lstatSync(file);need(++entries<=4096&&s.uid===process.getuid()&&!s.isSymbolicLink(),'workspace-copy-entry');
     if(s.isDirectory())for(const name of fs.readdirSync(file))visit(path.join(file,name));
     else{need(s.isFile()&&s.nlink===1&&Number.isSafeInteger(s.size)&&s.size>=0,'workspace-copy-file');bytes+=s.size;need(Number.isSafeInteger(bytes),'workspace-copy-size');}};
   // 생성/삭제와 순회가 교차하면 항목을 누락하지 않고 전체를 제한적으로 다시 측정한다.
-  for(let retry=0;;retry++){bytes=0;entries=0;try{visit(root);return {bytes,entries};}catch(e){if(e.code!=='ENOENT'||retry>=2)throw e;}}
+  for(;;retry++){bytes=0;entries=0;try{visit(root);return {bytes,entries};}catch(e){
+    last={...rootCollectionEntry(root,e.path,e),at:performance.now(),attempt:retry+1};first??=last;
+    if(e.code!=='ENOENT'||retry>=2)throw e;}}
+  }catch(error){last??={...rootCollectionEntry(root,error.path,error),at:performance.now(),attempt:retry+1};first??=last;
+    error.rootCollection={schema:'root-collection-failure-v1',purpose:options.purpose??'UNKNOWN',scope:'Copy',
+      attemptId,lastCompleteSample:options.lastCompleteSample??'UNKNOWN',startedAt,failedAt:performance.now(),
+      attempt:retry+1,retries:{missing:retry,generation:0,publication:0},first,last,partialDiscarded:true,complete:false};throw error;}
 }
-export function measureCurrentWorkspace(root,baseline,copy=null){
-  need(root===baseline.root,'workspace-baseline-root');const st=fs.lstatSync(root);
-  need(st.dev===baseline.dev&&st.ino===baseline.ino&&st.uid===baseline.uid&&!st.isSymbolicLink(),'workspace-root-changed');
-  for(const f of baseline.files)need(JSON.stringify(fixedWorkspaceFile(root,f.name).identity)===JSON.stringify(Object.fromEntries(Object.keys(fixedIdentity(st)).map(k=>[k,f[k]]))),'workspace-fixed-changed');
-  const measurementStartedAt=performance.now(),storage=measureCurrentRootStable(root),copyStorage=copy?measureCurrentCopy(copy.root,copy.identity):{bytes:0,entries:0};
-  const measurementCompletedAt=performance.now(),context={kind:'root-and-copy',measurementStartedAt,measurementCompletedAt,categories:storage.categories,copyEntries:copyStorage.entries};
-  return {...storage,...workspaceBounds(storage.totalBytes,baseline.fixedBytes,copyStorage.bytes,baseline.capBytes,context),measurementStartedAt,measurementCompletedAt,copyEntries:copyStorage.entries,capBytes:baseline.fixedBytes+baseline.capBytes,capExceeded:false,workspacePolicy:'fixed-plus-variable-v1'};
+export function measureCurrentWorkspace(root,baseline,copy=null,options={}){
+  const validate=()=>{
+    need(root===baseline.root,'workspace-baseline-root');const st=fs.lstatSync(root);
+    need(st.dev===baseline.dev&&st.ino===baseline.ino&&st.uid===baseline.uid&&!st.isSymbolicLink(),'workspace-root-changed');
+    for(const f of baseline.files){const observed=fixedWorkspaceFile(root,f.name);if(JSON.stringify(observed.identity)!==JSON.stringify(Object.fromEntries(Object.keys(fixedIdentity(st)).map(k=>[k,f[k]])))){const error=Error('workspace-fixed-changed');error.rootEntry=rootCollectionEntry(root,observed.file,error,{operation:'fixed-identity',category:'fixed',stat:observed.stat});throw error;}}
+  };
+  const measurementStartedAt=performance.now();
+  const complete=storage=>{let copyStorage;try{copyStorage=copy?measureCurrentCopy(copy.root,copy.identity,options):{bytes:0,entries:0};}
+    catch(error){error.rootCollection??={schema:'root-collection-failure-v1',scope:'Copy',purpose:options.purpose??'UNKNOWN',
+      first:rootCollectionEntry(copy.root,error.path,error),last:rootCollectionEntry(copy.root,error.path,error),partialDiscarded:true,complete:false};throw error;}
+    const measurementCompletedAt=performance.now(),context={kind:'root-and-copy',measurementStartedAt,measurementCompletedAt,categories:storage.categories,copyEntries:copyStorage.entries};
+    return {...storage,...workspaceBounds(storage.totalBytes,baseline.fixedBytes,copyStorage.bytes,baseline.capBytes,context),measurementStartedAt,measurementCompletedAt,copyEntries:copyStorage.entries,capBytes:baseline.fixedBytes+baseline.capBytes,capExceeded:false,workspacePolicy:'fixed-plus-variable-v1'};
+  };
+  const measured=measureCurrentRootStable(root,{...options,validate});
+  return options.asyncRetry?measured.then(complete):complete(measured);
 }
 // spawnSync와 달리 실제 자식 실행 중 감시한다. 100ms 주기이며 표본 사이 순간 최고치는 보장하지 않는다.
 export async function runCurrentRecovery({command,args,env,observe,onGroup=null,timeoutMs=15000,outputCap=16384,intervalMs=100}){

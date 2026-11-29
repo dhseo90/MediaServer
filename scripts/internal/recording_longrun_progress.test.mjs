@@ -1,4 +1,4 @@
-import {visualPhaseSummary} from './recording_longrun_progress.mjs';
+import {decodeSearchAttribution,visualPhaseSummary} from './recording_longrun_progress.mjs';
 // 파일 용도: 장시간 관측 진행·표본 연속성·삭제 확인 계약 검사.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -487,3 +487,38 @@ check('AH20 bounded aggregate size independent of History payload count',()=>{
  console.log('[active-history-encoding] '+JSON.stringify({records:p.records.size,channels:2,snapshotBytes:bytes,fullMapScans:0,actual45MinuteCapacity:'NOT_PROVEN'}));
 });
 console.log(`[ACTIVE-HISTORY-summary] passed=${passed} failed=${failed}`);if(failed)process.exitCode=1;
+
+// STATE45: 실제 출력과 동일한 고정 wire 경계를 검증한다. 과거 원인 증명은 아니다.
+const attributionBytes=()=>{
+ const b=Buffer.alloc(408);for(let a=0;a<3;a++)for(const o of [a*136,a*136+72]){
+  for(let i=0;i<7;i++)b.writeBigUInt64LE(18446744073709551615n,o+i*8);
+  b.set([1,4,127,19,1,1,0,0],o+56);
+ }return b;
+};
+const extension=b=>({v:1,id:296,loss:false,data:b.toString('base64')});
+const oldAttempt={stage:'validate-source',reason:'search-source-changed',instance:1,currentInstance:1,captured:7,current:8,documents:1,references:0,rebuild:true,authority:true};
+const failureRecord=diag=>({version:1,status:503,channels:1,exception:'none',resourceRejectionsBefore:0,resourceRejectionsAfter:0,attempts:[oldAttempt,oldAttempt,oldAttempt],...(diag===undefined?{}:{diag})});
+const terminal=r=>'[search-failure-probe] {"version":1,"attempts":3}\n[search-failure] '+JSON.stringify(r)+'\n';
+check('DIAG canonical extension and uint64 values remain exact',()=>{
+ const d=extension(attributionBytes());assert.equal(decodeSearchAttribution(d,3)[2].final.values[6],'18446744073709551615');assert.equal(searchFailureSummary(terminal(failureRecord(d))).status,'captured');
+});
+check('DIAG existing V1 without extension remains accepted',()=>assert.equal(searchFailureSummary(terminal(failureRecord())).status,'captured'));
+check('DIAG explicit unobserved slots are null',()=>assert.equal(decodeSearchAttribution(extension(Buffer.alloc(408)),3)[0].final,null));
+for(const [name,mutate] of [
+ ['version',d=>d.v=2],['base64',d=>d.data='!'+d.data.slice(1)],['length',d=>d.data=d.data.slice(4)],['loss',d=>d.loss=true],['id',d=>d.id=0],
+ ...[['site',56,6],['reason',57,62],['validity',58,1],['kind',59,23],['match',60,3],['structural',61,2],['retention',62,3],['reserved',63,1],['rebase-code',64,4],['rebase-reserved',67,1],['unknown-nonzero',56,0]].map(([name,o,v])=>[name,d=>{const b=Buffer.from(d.data,'base64');b[o]=v;d.data=b.toString('base64');}])
+])check('DIAG rejects '+name,()=>{const d=extension(attributionBytes());mutate(d);assert.equal(searchFailureSummary(terminal(failureRecord(d))).status,'incomplete');});
+check('DIAG recognizes lost coverage only at publication',()=>{
+ const b=Buffer.alloc(408);b.set([4,62,1],56);
+ assert.equal(decodeSearchAttribution(extension(b),1)[0].first.reason,62);
+ b[57]=63;assert.throws(()=>decodeSearchAttribution(extension(b),1),/attribution-code/);
+ b[56]=1;b[57]=62;assert.throws(()=>decodeSearchAttribution(extension(b),1),/attribution-code/);
+});
+check('DIAG populated unused attempt rejected',()=>assert.throws(()=>decodeSearchAttribution(extension(attributionBytes()),1)));
+check('DIAG 2048 boundary and overlong/truncated failure rejected',()=>{
+ const r=failureRecord(extension(attributionBytes()));let l=terminal(r);const row=l.split('\n')[1];const exact=row+' '.repeat(2048-Buffer.byteLength(row));
+ assert.equal(searchFailureSummary(l.split('\n')[0]+'\n'+exact+'\n').status,'captured');
+ assert.equal(searchFailureSummary(l.split('\n')[0]+'\n'+exact+' '+ '\n').status,'incomplete');
+ assert.equal(searchFailureSummary(l.slice(0,-8)).status,'incomplete');
+});
+console.log(`[diag-consumer-summary] passed=${passed} failed=${failed}`);process.exitCode=failed?1:0;

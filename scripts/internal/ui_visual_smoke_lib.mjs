@@ -1,3 +1,4 @@
+import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironment } from "./official_test_browser.mjs";
 // 파일 용도: UI visual smoke script들이 공유하는 Chrome 실행, 페이지 검사, screenshot helper를 제공한다.
 import fs from "node:fs";
 import os from "node:os";
@@ -327,6 +328,7 @@ async function launchBrowser(port, width, viewportHeight, targetUrl, options) {
   const chrome = spawn(
     options.chromePath,
     [
+      ...isolatedChromeArgs(),
       `--user-data-dir=${userDataDir}`,
       `--remote-debugging-port=${port}`,
       `--window-size=${width},${viewportHeight}`,
@@ -337,8 +339,9 @@ async function launchBrowser(port, width, viewportHeight, targetUrl, options) {
       "--no-default-browser-check",
       "about:blank",
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    { env: browserEnvironment(), stdio: ["ignore", "pipe", "pipe"] },
   );
+  chrome.once("error", error => process.stderr.write(`Chrome start error: ${error.message}\n`));
   chrome.stdout.on("data", (chunk) => {
     if (options.verbose) process.stdout.write(`[chrome] ${chunk}`);
   });
@@ -353,7 +356,7 @@ async function launchBrowser(port, width, viewportHeight, targetUrl, options) {
       pending.set(id, { resolve, reject });
     });
   };
-  const close = async () => {
+  const close = bindChromeCleanup(async () => {
     for (const [id, entry] of pending.entries()) {
       entry.reject(new Error(`CDP closed before response for message ${id}`));
     }
@@ -361,14 +364,9 @@ async function launchBrowser(port, width, viewportHeight, targetUrl, options) {
     if (ws) {
       try { ws.close(); } catch (_) {}
     }
-    if (chrome && !chrome.killed) {
-      chrome.kill("SIGTERM");
-      await onceExit(chrome, 5000).catch(() => {
-        chrome.kill("SIGKILL");
-      });
-    }
+    await stopOwnedChrome(chrome);
     fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  };
+  });
   try {
     const target = await waitForAnyPageTarget(port, options.timeoutMs);
     ws = await connectWebSocket(target.webSocketDebuggerUrl, pending);
@@ -486,14 +484,4 @@ async function evaluateWithCdp(cdp, expression, evalTimeoutMs) {
     throw new Error(String(detail));
   }
   return result.result.value;
-}
-
-function onceExit(child, waitTimeoutMs) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("child exit timeout")), waitTimeoutMs);
-    child.once("exit", (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal });
-    });
-  });
 }

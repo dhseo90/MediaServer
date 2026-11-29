@@ -1,3 +1,4 @@
+import { isolatedChromeArgs, browserEnvironment } from "./official_test_browser.mjs";
 // 파일 용도: V450-A03/U03 자료 요청 GET과 변경 화면만 실제 HTTP/브라우저로 검사한다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +30,7 @@ export async function checkMaterials({repo,root,artifacts,base,req,execute,body,
   report.browser={engine:'chromium',moduleVersion,checks:[],screenshots:[],pageErrors:[]};
   const ui=(ok,id)=>{check(ok,'browser '+id);report.browser.checks.push(id);};
   try{
-    browser=await playwright.chromium.launch({headless:true,executablePath:resolveNativeBrowserExecutable(),args:['--disable-background-networking','--disable-component-update','--no-first-run']});
+    browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,env:browserEnvironment(),executablePath:resolveNativeBrowserExecutable(),args:[...isolatedChromeArgs(),'--disable-background-networking','--disable-component-update','--no-first-run']});
     const ctx=await browser.newContext({viewport:{width:1280,height:1000}});
     const login=(context,cookie)=>context.addCookies(cookie.split('; ').map(v=>{const at=v.indexOf('=');return {name:v.slice(0,at),value:v.slice(at+1),url:base,httpOnly:true,sameSite:'Lax'};}));
     await login(ctx,admin);const page=await ctx.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>report.browser.pageErrors.push(e.message));

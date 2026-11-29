@@ -170,14 +170,7 @@ if(mode==='transition-comparison'||mode==='intent-comparison')for(const name of 
 if(locationMode)for(const name of ['scripts/internal/recording_journal_location_smoke.cpp','scripts/internal/recording_journal_location_counter.h','scripts/internal/recording_immutable_ownership_build.sh'])console.log('[source] '+JSON.stringify({name,sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(repo,name))).digest('hex')}));
 if(mode==='catalog-thin')console.log('[source] '+JSON.stringify({name:'scripts/internal/recording_catalog_thin_link_smoke.cpp',sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(repo,'scripts/internal/recording_catalog_thin_link_smoke.cpp'))).digest('hex')}));
 NODE
-read -r -a lp_original_link < "$lp_repo/build-gst-onnx/CMakeFiles/media_server.dir/link.txt"
-lp_libs=(); lp_found=0
-for lp_token in "${lp_original_link[@]}";do
- if [[ "$lp_token" == libmedia_server_runtime.a ]];then lp_found=1;lp_libs+=("$lp_repo/build-gst-onnx/$lp_token");continue;fi
- if ((lp_found));then lp_libs+=("$lp_token");fi
-done
-test "$lp_found" = 1
-read -r -a lp_flags <<< "$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
+lp_flags=()
 lp_shared=(-DLP18_SHARED_RECORDS=0); if [[ -s "$lp_root/ownership_flags" ]];then lp_shared=(-DLP18_SHARED_RECORDS=1);fi
 lp_accepted=(-DLP18_ACCEPTED_SHARED=0); if [[ -s "$lp_root/accepted_flags" ]];then lp_accepted=(-DLP18_ACCEPTED_SHARED=1);fi
 lp_binding=(-DLP18_BINDING_SHARED=0); if [[ -s "$lp_root/binding_flags" ]];then lp_binding=(-DLP18_BINDING_SHARED=1);fi
@@ -200,6 +193,6 @@ if [[ "$lp_mode" == transition-comparison ]];then lp_sources=("$lp_script/record
 if [[ "$lp_mode" == context ]];then lp_sources=("$lp_script/recording_job_validation_context_smoke.cpp" "$lp_root/recording_derived_job.cpp" "$lp_root/recording_derived_job_ready.cpp" "$lp_repo/src/recording/recording_timeline_projection.cpp");fi
 if [[ "$lp_mode" == automatic-noop || "$lp_mode" == automatic-noop-crypto-off ]];then read -r lp_noop_flag < "$lp_root/noop_flags" || [[ -n "$lp_noop_flag" ]];lp_flags+=("$lp_noop_flag" -DLP18_TYPED_LIFETIME=1);lp_sources=("$lp_script/recording_checkpoint_noop_smoke.cpp" "$lp_repo/src/recording/recording_timeline_projection.cpp");fi
 if [[ "$lp_mode" == snapshot-offload ]];then read -r lp_snapshot_flag < "$lp_root/snapshot_flags" || [[ -n "$lp_snapshot_flag" ]];lp_flags+=("$lp_snapshot_flag" -DLP18_TYPED_LIFETIME=1);lp_sources=("$lp_script/recording_snapshot_offload_smoke.cpp" "$lp_repo/src/recording/recording_timeline_projection.cpp");fi
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$lp_root/include" -I"$lp_repo/include" -I"$lp_script" -I"$lp_repo/src/recording" "${lp_flags[@]}" "${lp_shared[@]}" \
+python3 -B "$lp_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$lp_root/include" -I"$lp_repo/include" -I"$lp_script" -I"$lp_repo/src/recording" ${lp_flags[@]+"${lp_flags[@]}"} "${lp_shared[@]}" \
  "${lp_accepted[@]}" "${lp_binding[@]}" "${lp_job[@]}" -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
- "${lp_location_crypto[@]}" "${lp_sources[@]}" "$lp_root/recording_journal.cpp" "$lp_root/recording_catalog.cpp" "${lp_libs[@]}" -lz -o "$lp_root/check"
+ "${lp_location_crypto[@]}" "${lp_sources[@]}" "$lp_root/recording_journal.cpp" "$lp_root/recording_catalog.cpp" "$lp_repo/build-gst-onnx/libmedia_server_runtime.a" -lz -o "$lp_root/check"

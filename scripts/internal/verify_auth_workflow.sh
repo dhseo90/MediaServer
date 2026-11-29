@@ -145,7 +145,10 @@ start_server() {
   mkdir -p "$TMP_DIR/state" "$TMP_DIR/recordings" "$TMP_DIR/events" "$TMP_DIR/cache" "$TMP_DIR/tmp" "$TMP_DIR/media"
   cp "${ROOT_DIR}/video/sample_h264.mp4" "$TMP_DIR/media/sample_h264.mp4"
   auth_start_ice || fail '소유 UDP 준비 실패'
-  env -i PATH="$PATH" HOME="$TMP_DIR" TMPDIR="$TMP_DIR/tmp" \
+  local -a media_sdk_args
+  source "${ROOT_DIR}/scripts/internal/official_test_environment.sh"
+  media_server_test_sdk_arguments
+  env -i PATH="$PATH" ${media_sdk_args[@]+"${media_sdk_args[@]}"} HOME="$TMP_DIR" TMPDIR="$TMP_DIR/tmp" \
   MEDIA_SERVER_SKIP_LOCAL_ENV=1 \
   MEDIA_SERVER_SKIP_BUILD=1 \
   MEDIA_SERVER_AUTH_MODE="${auth_mode}" \

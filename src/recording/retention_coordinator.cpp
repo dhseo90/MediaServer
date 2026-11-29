@@ -1,4 +1,5 @@
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_state_trace.h"
 // 파일 요약: 등급별 녹화 순환 삭제와 disk reserve writer admission을 구현한다.
 // 동작 요약: oldest-first 계획 뒤 journal→pending→unlink→tombstone 순서로 공간을 회수한다.
@@ -15,6 +16,7 @@
 #if defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
@@ -31,6 +33,22 @@ std::uint64_t DurableOutstanding(const RetentionSnapshot& snapshot) {
     std::uint64_t bytes=0;
     for(const auto& reservation:snapshot.durable_reservations)bytes=SaturatingAdd(bytes,reservation.bytes);
     return bytes;
+}
+
+// 녹화 여유분은 녹화 경로에서 보호한다. 두 경로가 물리 공간을 공유해도
+// 안전하도록 recording_claims에는 아직 디스크에 반영되지 않은 본문 예약도 들어간다.
+constexpr bool HasTemporaryBodyCapacity(std::uint64_t recording_free,
+                                        std::uint64_t recording_claims,
+                                        std::uint64_t recording_floor,
+                                        std::uint64_t scratch_free,
+                                        std::uint64_t pending_bodies,
+                                        std::uint64_t requested) {
+    if (!requested || recording_claims > recording_free || pending_bodies > scratch_free)
+        return false;
+    const auto recording_unclaimed = recording_free - recording_claims;
+    return recording_floor <= recording_unclaimed &&
+           requested <= recording_unclaimed - recording_floor &&
+           requested <= scratch_free - pending_bodies;
 }
 
 bool IsEligible(const RetentionCandidate& candidate) {
@@ -286,7 +304,7 @@ bool RemoveContainedMediaFile(const std::filesystem::path& media_root,
                               const std::filesystem::path& media_path,
                               std::string* error,
                               BeforeContainedUnlinkHook before_unlink,
-                              bool require_single_link) {
+                              bool require_single_link, int expected_fd) {
     if (media_root.empty() || media_path.empty()) {
         if (error != nullptr) *error = "녹화 storage root 또는 media 경로가 비어 있음";
         return false;
@@ -329,6 +347,15 @@ bool RemoveContainedMediaFile(const std::filesystem::path& media_root,
             return false;
         }
     }
+    if(expected_fd>=0){
+        struct stat owned{},current{};
+        if(::fstat(expected_fd,&owned)!=0 || ::fstatat(directory.get(),leaf.c_str(),&current,AT_SYMLINK_NOFOLLOW)!=0 ||
+           !S_ISREG(owned.st_mode)||!S_ISREG(current.st_mode)||current.st_nlink!=1||
+           current.st_dev!=owned.st_dev||current.st_ino!=owned.st_ino){
+            if(error)*error="writer partial binding changed";
+            return false;
+        }
+    }
     if (::unlinkat(directory.get(), leaf.c_str(), 0) != 0) {
         if (errno != ENOENT) return SetErrnoError(error, "녹화 media unlink 실패");
     } else if (::fsync(directory.get()) != 0) {
@@ -339,6 +366,7 @@ bool RemoveContainedMediaFile(const std::filesystem::path& media_root,
 #else
     (void)before_unlink;
     (void)require_single_link;
+    (void)expected_fd;
     if (error != nullptr) *error = "지원하지 않는 플랫폼의 안전 unlink";
     return false;
 #endif
@@ -419,7 +447,7 @@ RetentionCoordinator::RetentionCoordinator(RecordingCatalog& catalog,
 }
 
 RetentionSnapshot RetentionCoordinator::ReadSnapshot(RetentionSnapshotSelection selection,const std::string& id,
-    const std::function<bool(std::string*)>& before_current) const {
+    const std::function<bool(std::string*)>& before_current,bool periodic) const {
     recording::latency::WorkScope holder_work_scope(recording::latency::Work::Retention);
     RetentionSnapshot snapshot;
     try {
@@ -429,7 +457,7 @@ RetentionSnapshot RetentionCoordinator::ReadSnapshot(RetentionSnapshotSelection 
         }
         if(!snapshot_provider_)throw std::runtime_error("snapshot provider 없음");
         if(before_current){
-            if(native_catalog_)snapshot=native_catalog_->RetentionSnapshotPrepared(selection,id,before_current);
+            if(native_catalog_)snapshot=native_catalog_->RetentionSnapshotPrepared(selection,id,before_current,nullptr,periodic);
             else {if(!before_current(&snapshot.error)){snapshot.authoritative=false;return snapshot;}snapshot=snapshot_provider_();}
         }else snapshot=native_catalog_?native_catalog_->RetentionSnapshot(selection,id):snapshot_provider_();
         if(!snapshot.authoritative)return snapshot;
@@ -869,7 +897,10 @@ void RetentionCoordinator::RunPeriodic(std::int64_t now_ms) {
     };
     // admission과 같은 인증 All cut 및 changed-ID·hold·reservation 재기준화를 사용한다.
     // policy는 decision 안에서만 읽으며 잠금 없는 scan 전에 읽지 않는다.
-    const auto snapshot=costs.Measure(3,[&]{return ReadSnapshot(RetentionSnapshotSelection::All,{},decision);});
+    const auto snapshot=costs.Measure(3,[&]{return ReadSnapshot(RetentionSnapshotSelection::All,{},decision,true);});
+    // 유한 내부 연기는 성공 삭제나 오류 해소로 기록하지 않는다. 연속 세 번째
+    // 포화는 명시적 starvation 오류로 전달하고 다음 기존 주기에만 재평가한다.
+    if(!snapshot.authoritative&&snapshot.error=="retention-preparation-deferred")return;
     if(!snapshot.authoritative||!admission_lock.owns_lock()){
         std::lock_guard lock(mu_);
         for(auto& item:statuses_)item.second.last_error=snapshot.error;
@@ -909,15 +940,22 @@ void RetentionCoordinator::RunPeriodic(std::int64_t now_ms) {
 RetentionAdmissionResult RetentionCoordinator::AdmitContinuousWrite(
     const std::string& channel_id,
     std::uint64_t expected_segment_bytes,
-    std::int64_t now_ms) {
+    std::int64_t now_ms, bool (*stopping)()) {
     recorder_probe::Span p1_admission("admission");
     AdmissionCosts costs;
     std::unique_lock admission_lock(admission_mu_,std::defer_lock);
+    bool stop_contended=false;
     RetentionPolicy policy;
     std::uint64_t event_bound=0;
     const auto decision=[&](std::string* failure){
         const auto wait=costs.active?recording::latency::Now():0;
-        admission_lock.lock();
+        if(stopping && stopping()){
+            if(!admission_lock.try_lock()){
+                stop_contended=true;
+                if(failure)*failure="recording-stop-admission-busy";
+                return false;
+            }
+        }else admission_lock.lock();
         if(costs.active)costs.ns[0]+=recording::latency::Now()-wait;
         const auto reject=[&](const std::string& reason){if(failure)*failure=reason;return false;};
         {
@@ -966,6 +1004,8 @@ RetentionAdmissionResult RetentionCoordinator::AdmitContinuousWrite(
     // decision 잠금 획득 전에 snapshot 준비가 실패할 수 있다.
     // 어느 쪽이든 실패하면 plan을 만들거나 예약을 추가하지 않는다.
     if(!admission_snapshot.authoritative||!admission_lock.owns_lock()){
+        if(stop_contended && admission_snapshot.error=="recording-stop-admission-busy")
+            return {false,false,0,admission_snapshot.error,true};
         TraceRecordingState(channel_id,"admission-snapshot-rejected",admission_snapshot.error);
         return {false,false,0,admission_snapshot.error};
     }
@@ -1225,8 +1265,40 @@ void RetentionCoordinator::UpdateEventWriteProgress(
         std::min(written_bytes, it->second.reserved_bytes));
 }
 
+bool RetentionCoordinator::AllocateTemporaryBody(int directory, std::uint64_t bytes,
+                                                 const std::function<bool()>& cancelled,
+                                                 const std::function<bool()>& allocate) {
+    if (!bytes || !cancelled || !allocate || !native_catalog_) return false;
+    {
+        std::unique_lock admission(admission_mu_, std::defer_lock);
+        while (!cancelled() && !admission.try_lock_for(std::chrono::milliseconds(5))) {}
+        if (!admission.owns_lock() || cancelled()) return false;
+        const auto durable = native_catalog_->RetentionReservations();
+        if (!durable.authoritative) return false;
+        std::lock_guard reservations(reservation_mu_);
+        struct statvfs space{};
+        if (fstatvfs(directory, &space) || !space.f_frsize ||
+            space.f_bavail > UINT64_MAX / space.f_frsize) return false;
+        const std::uint64_t scratch_free = space.f_bavail * space.f_frsize;
+        std::uint64_t recording_free = 0;
+        std::string error;
+        if (!free_space_provider_ || !free_space_provider_(&recording_free, &error)) return false;
+        const auto claims = SaturatingAdd(OutstandingReservationsLocked(), DurableOutstanding(durable));
+        if (!HasTemporaryBodyCapacity(recording_free, claims, options_.reserved_free_bytes,
+                                      scratch_free, pending_body_bytes_, bytes)) return false;
+        pending_body_bytes_ += bytes;
+    }
+    // 실제 디스크 할당은 Catalog/Retention lock 밖에서 완료한다. 다른 admission은
+    // 그동안 pending을 본다. 반환 후에는 파일시스템 가용 블록 수가 이를 반영한다.
+    bool allocated = false;
+    try { allocated = !cancelled() && allocate(); } catch (...) {}
+    std::lock_guard reservations(reservation_mu_);
+    pending_body_bytes_ -= bytes;
+    return allocated;
+}
+
 std::uint64_t RetentionCoordinator::OutstandingReservationsLocked() const {
-    std::uint64_t outstanding = 0;
+    std::uint64_t outstanding = pending_body_bytes_;
     for (const auto& [_, reservation] : inflight_reservations_) {
         const std::uint64_t written =
             std::min(reservation.written_bytes, reservation.reserved_bytes);

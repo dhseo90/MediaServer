@@ -36,16 +36,18 @@ for folder in ('src', 'include'):
             raise RuntimeError('product archive is stale: ' + str(source.relative_to(repo)))
 observation_mode = sys.argv[3] == '--observations'
 smoke = 'evidence_observation_smoke.cpp' if observation_mode else 'evidence_package_smoke.cpp'
-link = shlex.split((build / 'CMakeFiles/media_server.dir/link.txt').read_text())
-index = link.index('libmedia_server_runtime.a')
-libs = [str(archive), *link[index + 1:]]
-flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'gstreamer-app-1.0', 'openssl', 'sqlite3'], text=True))
+if os.environ.get('MEDIA_SERVER_EVIDENCE_SELECTION_DIAGNOSTIC') == '1':
+    if sys.argv[3] != '--ui': raise RuntimeError('diagnostic seed is UI-only')
+    smoke = 'evidence_selection_diagnostic_seed.cpp'
+if os.environ.get('MEDIA_SERVER_EVIDENCE_INTEGRATED_UI') == '1':
+    if sys.argv[3] != '--ui': raise RuntimeError('integrated seed is UI-only')
+    smoke = 'evidence_integrated_ui_seed.cpp'
 for source in sorted([*(repo/'src/recording').glob('evidence_*.cpp'), *(repo/'include/recording').glob('evidence_*.h'), repo/'scripts/internal'/smoke]):
     print('[source]', str(source.relative_to(repo)), hashlib.sha256(source.read_bytes()).hexdigest(), flush=True)
-command = [os.environ.get('CXX', 'c++'), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-I'+str(repo/'include'),
+command = [sys.executable, '-B', str(repo / 'scripts/internal/recording_archive_fixture.py'), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-I'+str(repo/'include'),
     '-DMEDIA_SERVER_USE_GSTREAMER=1', '-DMEDIA_SERVER_USE_OPENSSL=1', '-DMEDIA_SERVER_USE_SQLITE3=1',
-    '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1', *flags, str(repo/'scripts/internal'/smoke),
-    *libs, '-o', str(root/'evidence-smoke')]
+    '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1', str(repo/'scripts/internal'/smoke),
+    str(archive), '-o', str(root/'evidence-smoke')]
 subprocess.run(command, check=True, timeout=60)
 if observation_mode:
     subprocess.run([str(root/'evidence-smoke'), str(root), 'seed'], check=True, timeout=90)

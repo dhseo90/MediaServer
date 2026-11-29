@@ -28,7 +28,7 @@
   "execution": {
     "command": [
       "bash",
-      "${HOME}/Workspace/mediaServer/scripts/internal/verify_v450_recording_a_mixed.sh",
+      "repository/scripts/internal/verify_v450_recording_a_mixed.sh",
       "--contention-diagnostic"
     ],
     "observationSeconds": 900,

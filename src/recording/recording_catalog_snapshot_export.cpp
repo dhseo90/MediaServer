@@ -12,7 +12,7 @@
 
 namespace recording {
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
-thread_local std::uint64_t snapshot_export_calls=0,snapshot_spool_serializations=0;
+thread_local std::uint64_t snapshot_export_calls=0,snapshot_spool_serializations=0,checkpoint_spool_logical=0,checkpoint_spool_allocated=0;
 #endif
 namespace {
 bool Fail(std::string* error, const char* message) {
@@ -259,8 +259,8 @@ bool RecordingCatalog::CaptureGenerationSnapshotViewLocked(GenerationSnapshotVie
     auto rows=std::make_shared<RecordingHistoryIndex>();
     output->finish=[cold,rows](std::string* detail){bool ok=rows->Close(detail);std::string cleanup;
         if(!cold->Finish(&cleanup)){if(detail)*detail+="; fixed history cleanup: "+cleanup;ok=false;}return ok;};
-    if(!cold->CloneFrom(*completed_history_,error)||!rows->Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),
-        RecordingHistoryIndex::BytesForRows(0),error)||!rows->BeginSequentialBuild(error))return false;
+    if(!cold->CloneCheckpointFrom(*completed_history_,error)||!rows->Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),
+        RecordingHistoryIndex::BytesForRows(0),error)||!rows->BeginBufferedBuild(error))return false;
     std::uint64_t chunks=0,total=0,row_count=0;
     const auto add=[&](const char* kind,const std::string& key,std::string value){
         std::string bytes;
@@ -269,9 +269,9 @@ bool RecordingCatalog::CaptureGenerationSnapshotViewLocked(GenerationSnapshotVie
         const auto added=bytes.size()/RecordingHistoryIndex::kValueBytes+(bytes.size()%RecordingHistoryIndex::kValueBytes!=0);
         if(added>UINT64_MAX-chunks||!rows->ReserveRows(chunks+added,error))throw std::runtime_error("fixed snapshot scratch admission");
         for(std::size_t offset=0,part=0;offset<bytes.size();offset+=RecordingHistoryIndex::kValueBytes,++part){
-            const auto ordinal=std::to_string(row_count),digits=std::to_string(part);
+            const auto digits=std::to_string(part);
             // capture 순서는 비공개이며 잠금 밖 spool에서 canonical kind·key 정렬을 한 번 수행한다.
-            if(!rows->Put(std::string(20-ordinal.size(),'0')+ordinal+std::string(1,'\0')+std::string(20-digits.size(),'0')+digits,
+            if(!rows->Put(std::string(kind)+std::string(1,'\0')+key+std::string(1,'\0')+std::string(20-digits.size(),'0')+digits,
                 bytes.substr(offset,RecordingHistoryIndex::kValueBytes),false,error))throw std::runtime_error("fixed snapshot write");
         }
         chunks+=added;total+=bytes.size();++row_count;
@@ -293,7 +293,10 @@ bool RecordingCatalog::CaptureGenerationSnapshotViewLocked(GenerationSnapshotVie
         for(const auto& item:derived_jobs_){const auto& v=item.second;std::string bytes;
             if(!SerializeRecordingCatalogJobSummary({v.id,v.channel,v.reference,v.state,v.files,v.reserved_bytes,v.output_ids,v.source_ids,v.latest_mutation_id},&bytes,error))return false;
             add("derived-job",item.first,std::move(bytes));}
-        if(!rows->SealSequentialBuild(error))return false;
+        if(!rows->SealBufferedBuild(error))return false;
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+        rows->ProbeCheckpointCapture();
+#endif
         AppliedPrefixDigest digest;const auto visible=generation_visible_ordinal_;
         if(!journal_.VisitGenerationFirst([&](const auto& first,std::string*){
             if(!visible||first.first_global_ordinal>*visible)return true;
@@ -303,15 +306,14 @@ bool RecordingCatalog::CaptureGenerationSnapshotViewLocked(GenerationSnapshotVie
         output->visit=[rows,cold,total,chunks,row_count](const RecordingCatalogSnapshotRowVisitor& visit,std::string* detail){
             std::string current,raw;std::uint64_t seen=0,bytes=0,emitted=0,part=0;
             const auto emit=[&](){if(raw.empty())return true;RecordingCatalogSnapshotRow row;
-                if(!ParseRecordingCatalogSnapshotRow(raw,&row,detail))return false;
+                if(!ParseRecordingCatalogSnapshotRow(raw,&row,detail)||current!=row.kind+std::string(1,'\0')+row.key)return false;
                 raw.clear();++emitted;return visit(row,detail);};
             if(!rows->Visit([&](const std::string& key,const std::string& value,std::string*){
                 const auto end=key.rfind('\0');if(end==std::string::npos)return false;
                 const auto prefix=key.substr(0,end);
                 if(current!=prefix){if(!emit())return false;current=prefix;part=0;}
-                const auto ordinal=std::to_string(emitted),chunk=std::to_string(part++);
-                if(prefix!=std::string(20-ordinal.size(),'0')+ordinal||
-                   key.substr(end+1)!=std::string(20-chunk.size(),'0')+chunk)return Fail(detail,"fixed snapshot sequence coverage mismatch");
+                const auto chunk=std::to_string(part++);
+                if(key.substr(end+1)!=std::string(20-chunk.size(),'0')+chunk)return Fail(detail,"fixed snapshot sequence coverage mismatch");
                 if(value.size()>kRecordingCatalogSnapshotMaxBytes-raw.size()||value.size()>total-bytes)return false;
                 raw+=value;bytes+=value.size();++seen;return true;
             },detail)||!emit()||seen!=chunks||bytes!=total||emitted!=row_count)return Fail(detail,"fixed snapshot row coverage mismatch");
@@ -321,7 +323,23 @@ bool RecordingCatalog::CaptureGenerationSnapshotViewLocked(GenerationSnapshotVie
                 }else if(!cold->Visit(kind,[&](const auto& id,const auto& value,std::string* e){return visit({kind,id,value},e);},detail))return false;
             return true;
         };
-        output->bytes=rows->usage().file_bytes+cold->Bytes();output->allocated=rows->usage().allocated_bytes+cold->Bytes(true);
+        output->find=[rows,cold](const std::string& kind,const std::string& key,RecordingCatalogSnapshotRow* out,std::string* detail){
+            if(!out)return Fail(detail,"fixed snapshot lookup output missing");
+            RecordingColdRow value;bool found=false;
+            if(!cold->GetOwned(kind,key,&value,&found,detail))return false;
+            if(found){*out={kind,key,std::move(value.bytes),std::move(value.event_reason)};return true;}
+            const auto prefix=kind+std::string(1,'\0')+key+std::string(1,'\0');
+            std::string raw;std::uint64_t part=0;
+            if(!rows->VisitRange(prefix,prefix+char(127),[&](const std::string& id,const std::string& bytes,std::string*){
+                const auto digits=std::to_string(part++);
+                if(id!=prefix+std::string(20-digits.size(),'0')+digits||bytes.size()>kRecordingCatalogSnapshotMaxBytes-raw.size())return false;
+                raw+=bytes;return true;
+            },detail)||!part||!ParseRecordingCatalogSnapshotRow(raw,out,detail)||out->kind!=kind||out->key!=key)
+                return Fail(detail,"fixed snapshot lookup coverage mismatch");
+            return true;
+        };
+        output->scratch_usage=[rows,cold]{return std::make_pair(rows->usage().file_bytes+cold->Bytes(),rows->usage().allocated_bytes+cold->Bytes(true));};
+        const auto usage=output->scratch_usage();output->bytes=usage.first;output->allocated=usage.second;
         return true;
     }catch(...){return Fail(error,"fixed snapshot capture exception");}
 #else
@@ -392,56 +410,88 @@ bool RecordingCatalog::PrepareGenerationSnapshotStreamLocked(const RecordingIden
     RecordingScratchResidency::Scope resources(journal_.ScratchOwner());
     if(!output||(!frozen&&(!opened_||!derived_job_state_authoritative_||!journal_.managed_)))return Fail(error,"snapshot stream authority unavailable");
     auto sorted=std::make_shared<RecordingHistoryIndex>();
-    output->finish=[sorted](std::string* detail){return sorted->Close(detail);};
+    auto payload=std::make_shared<RecordingHistoryIndex>();
+    output->finish=[sorted,payload](std::string* detail){bool ok=sorted->Close(detail);std::string cleanup;
+        if(!payload->Close(&cleanup)){if(detail)*detail+="; snapshot payload cleanup: "+cleanup;ok=false;}return ok;};
     bool ok=false;
     try {ok=[&](){
-        RecordingCatalogSnapshot header;std::uint64_t chunks=0,total=0;
-        // snapshot_bytes 대신 실제 허용된 row chunk에 필요한 파생 저장소를 예약한다.
-        // ReserveRows는 overflow·여유 공간을 검사하며 사전 할당하거나 source 허용 기준을 바꾸지 않는다.
-        if(!sorted->Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),
-            RecordingHistoryIndex::BytesForRows(0),error)||!sorted->BeginBufferedBuild(error))return false;
+        RecordingCatalogSnapshot header;std::uint64_t rows=0,total=0;
+        const auto directory=std::filesystem::canonical(std::filesystem::temp_directory_path()).string();
+        if(!sorted->Create(directory,RecordingHistoryIndex::BytesForRows(0),error)||!sorted->BeginBufferedBuild(error)||
+           (!frozen&&!payload->Create(directory,RecordingHistoryIndex::BytesForRows(0),error)))return false;
+        if(frozen&&!frozen->find)return Fail(error,"fixed snapshot row lookup missing");
         const auto spool=[&](const RecordingCatalogSnapshotRow& row,std::string* detail){
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
             ++snapshot_spool_serializations;
 #endif
-            std::string pending;std::uint64_t part=0,row_bytes=0;
-            const auto flush=[&](){
-                if(pending.empty())return true;
-                if(!sorted->ReserveRows(chunks+1,detail))return false;
-                const auto digits=std::to_string(part++);
-                const auto key=row.kind+std::string(1,'\0')+row.key+std::string(1,'\0')+std::string(20-digits.size(),'0')+digits;
-                if(!sorted->Put(key,pending,false,detail))return false;
-                ++chunks;pending.clear();return true;
-            };
+            std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+            if(!hash||EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return Fail(detail,"snapshot spool digest init");
+            const auto begin=payload->usage().file_bytes;std::uint64_t row_bytes=0;
             if(!VisitRecordingCatalogSnapshotRow(row,[&](std::string_view bytes,std::string*){
                 if(bytes.size()>kRecordingCatalogSnapshotMaxBytes-total-row_bytes)return false;
-                row_bytes+=bytes.size();
-                while(!bytes.empty()){
-                    const auto n=std::min<std::size_t>(RecordingHistoryIndex::kValueBytes-pending.size(),bytes.size());
-                    pending.append(bytes.data(),n);bytes.remove_prefix(n);
-                    if(pending.size()==RecordingHistoryIndex::kValueBytes&&!flush())return false;
-                }return true;
-            },detail)||!flush())return false;
-            total+=row_bytes;return true;
+                std::uint64_t offset=0;
+                if((!frozen&&(!payload->AppendSnapshotBytes(bytes,&offset,detail)||offset!=begin+row_bytes))||
+                   EVP_DigestUpdate(hash.get(),bytes.data(),bytes.size())!=1)return false;
+                row_bytes+=bytes.size();return true;
+            },detail))return false;
+            std::string reference(48,'\0');
+            for(unsigned i=0;i<8;++i){reference[i]=static_cast<char>((begin>>(8*i))&255);reference[8+i]=static_cast<char>((row_bytes>>(8*i))&255);}
+            unsigned digest_bytes=0;
+            if(EVP_DigestFinal_ex(hash.get(),reinterpret_cast<unsigned char*>(reference.data()+16),&digest_bytes)!=1||digest_bytes!=32||
+               !sorted->ReserveRows(rows+1,detail)||!sorted->Put(row.kind+std::string(1,'\0')+row.key,reference,false,detail))return false;
+            ++rows;total+=row_bytes;return true;
         };
         if(!(frozen?ExportFrozenGenerationValues(chain,generation,cut,*frozen,&header,spool,error):
-            ExportGenerationValuesLocked(chain.store_id,chain,generation,cut,&header,error,spool))||sorted->usage().rows!=chunks||
-           !sorted->SealBufferedBuild(error))
-            return Fail(error,"snapshot stream coverage mismatch");
+            ExportGenerationValuesLocked(chain.store_id,chain,generation,cut,&header,error,spool))||sorted->usage().rows!=rows||
+           !sorted->SealBufferedBuild(error))return Fail(error,"snapshot stream coverage mismatch");
         std::string prefix;if(!SerializeRecordingCatalogSnapshotHeader(header,&prefix,error)||prefix.size()>kRecordingCatalogSnapshotMaxBytes-total)return false;
-        output->produce=[sorted,prefix,total](const RecordingGenerationByteSink& sink,std::string* detail){
+        const auto find=frozen?frozen->find:decltype(frozen->find){};
+        output->produce=[sorted,payload,prefix,total,find,chain](const RecordingGenerationByteSink& sink,std::string* detail){
             if(!sink||!sink(prefix,detail))return false;
-            std::uint64_t emitted=0;
-            if(!sorted->Visit([&](const std::string&,const std::string& value,std::string* row_error){
-                if(value.size()>total-emitted)return Fail(row_error,"snapshot stream output overflow");
-                emitted+=value.size();return sink(value,row_error);
+            std::uint64_t emitted=0;std::array<unsigned char,RecordingHistoryIndex::kValueBytes> buffer{};
+            if(!sorted->Visit([&](const std::string& key,const std::string& reference,std::string* row_error){
+                if(reference.size()!=48)return Fail(row_error,"snapshot spool reference invalid");
+                std::uint64_t offset=0,length=0;
+                for(unsigned i=0;i<8;++i){offset|=std::uint64_t(static_cast<unsigned char>(reference[i]))<<(8*i);length|=std::uint64_t(static_cast<unsigned char>(reference[8+i]))<<(8*i);}
+                if(!length||length>total-emitted)return Fail(row_error,"snapshot stream output overflow");
+                std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+                if(!hash||EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return Fail(row_error,"snapshot output digest init");
+                if(find){
+                    const auto split=key.find('\0');if(split==std::string::npos)return Fail(row_error,"snapshot row key invalid");
+                    const auto kind=key.substr(0,split),id=key.substr(split+1);RecordingCatalogSnapshotRow row;
+                    if(kind=="accepted-state"){
+                        std::optional<RecordingIdentityFirstAcceptance> first;
+                        if(!FindRecordingIdentityFirst(chain,id,&first,row_error)||!first||!RecordingSnapshotRequiresAcceptedState(first->first_row.type))
+                            return Fail(row_error,"fixed accepted-state lookup mismatch");
+                        row={kind,id,"{\"mutationId\":"+Quote(first->mutation_id)+",\"globalOrdinal\":"+std::to_string(first->first_global_ordinal)+
+                            ",\"type\":"+Quote(RecordingMutationTypeName(first->first_row.type))+"}"};
+                    }else if(!find(kind,id,&row,row_error))return false;
+                    std::uint64_t produced=0;
+                    if(!VisitRecordingCatalogSnapshotRow(row,[&](std::string_view bytes,std::string*){
+                        if(bytes.size()>length-produced||EVP_DigestUpdate(hash.get(),bytes.data(),bytes.size())!=1||!sink(bytes,row_error))return false;
+                        produced+=bytes.size();return true;
+                    },row_error)||produced!=length)return Fail(row_error,"fixed snapshot regenerated size mismatch");
+                }else for(std::uint64_t done=0;done<length;){const auto n=static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(),length-done));
+                    if(!payload->ReadSnapshotBytes(offset+done,buffer.data(),n,row_error)||
+                       EVP_DigestUpdate(hash.get(),buffer.data(),n)!=1||!sink(std::string_view(reinterpret_cast<const char*>(buffer.data()),n),row_error))return false;
+                    done+=n;
+                }
+                std::array<unsigned char,32> digest{};unsigned digest_bytes=0;
+                if(EVP_DigestFinal_ex(hash.get(),digest.data(),&digest_bytes)!=1||digest_bytes!=digest.size()||
+                   std::memcmp(digest.data(),reference.data()+16,digest.size()))return Fail(row_error,"snapshot payload hash mismatch");
+                emitted+=length;return true;
             },detail))return false;
             return emitted==total||Fail(detail,"snapshot stream final size mismatch");
         };
         return true;
     }();}catch(...){Fail(error,"snapshot stream resource failure");}
-    const auto usage=sorted->usage();
-    {std::lock_guard lock(journal_.mu_);journal_.AccountGenerationScratchLocked(chain.history,usage.file_bytes+chain.checkpoint_archive_bytes+(frozen?frozen->bytes:0),usage.allocated_bytes+chain.checkpoint_archive_allocated+(frozen?frozen->allocated:0));}
+    const auto usage=sorted->usage(),body=payload->usage();
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+    checkpoint_spool_logical=usage.file_bytes+body.file_bytes;checkpoint_spool_allocated=usage.allocated_bytes+body.allocated_bytes;
+#endif
+    const auto fixed=frozen?(frozen->scratch_usage?frozen->scratch_usage():std::make_pair(frozen->bytes,frozen->allocated)):std::make_pair(std::uint64_t(0),std::uint64_t(0));
+    {std::lock_guard lock(journal_.mu_);journal_.AccountGenerationScratchLocked(chain.history,usage.file_bytes+body.file_bytes+chain.checkpoint_archive_bytes+fixed.first,
+        usage.allocated_bytes+body.allocated_bytes+chain.checkpoint_archive_allocated+fixed.second);}
     return ok;
 #else
     (void)chain;(void)generation;(void)cut;(void)output;(void)frozen;return Fail(error,"snapshot stream unsupported");

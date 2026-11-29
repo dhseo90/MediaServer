@@ -161,7 +161,7 @@
         "./server.sh",
         "verify-v390-review4-feature-semantic-source-audit"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 32.6994129170198,
       "exit": 0,
@@ -175,7 +175,7 @@
         "./server.sh",
         "verify-v390-review4-feature-semantic-source-approvals"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 20.550932542071678,
       "exit": 0,
@@ -189,7 +189,7 @@
         "./server.sh",
         "verify-feature-implementation-evidence"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 50.48886516597122,
       "exit": 0,
@@ -204,7 +204,7 @@
         "diff",
         "--check"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.20951241604052484,
       "exit": 0,
@@ -218,7 +218,7 @@
         "./server.sh",
         "verify-release-metadata"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.21168645902071148,
       "exit": 0,
@@ -232,7 +232,7 @@
         "./server.sh",
         "verify-script-inventory"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 26.799903583945706,
       "exit": 0,
@@ -246,7 +246,7 @@
         "./server.sh",
         "verify-docs-links"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.4146059169434011,
       "exit": 0,
@@ -260,7 +260,7 @@
         "./server.sh",
         "verify-release-evidence-index"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.21203749999403954,
       "exit": 0,
@@ -274,7 +274,7 @@
         "./server.sh",
         "verify-feature-inventory-coverage"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 81.94078141695354,
       "exit": 0,
@@ -288,7 +288,7 @@
         "./server.sh",
         "verify-project-inventory"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 41.49856358394027,
       "exit": 0,
@@ -304,7 +304,7 @@
     "state": "local-and-remote-Git-bytes-verified",
     "originals": "Selected task-owned original bytes and exact post-checkpoint generation3 fixture; deleted prior snapshot2 is not reconstructed. No oldarchive duplication, runtime/model binaries/authstores excluded.",
     "receipt": {
-      "path": "${HOME}/Workspace/mediaServer/docs/release-artifacts/v4.5.0/86-execution.tar.gz",
+      "path": "repository/docs/release-artifacts/v4.5.0/86-execution.tar.gz",
       "bytes": 2385062,
       "sha256": "2300739b3e1dbc55027724ed12c8de3ea2716a0b2f2f0b469d79dc82083763e9",
       "originalMembers": 314,

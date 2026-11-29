@@ -1,22 +1,34 @@
 # 개발 backlog
 
+2026-11-29 동결 제품의 검증과 남은 출시 조건은 [v4.5.0 릴리즈 노트](release-notes-v4.5.0.md#검증과-배포-경계)에 정리했다. 아래 개발 판단과 실행 권한은 각각 명시된 당시 후보에 귀속된다.
+
+2026-11-19 격리 통합 후보는 R07 다중 Finalize 계약과 P0-02/03 Owner 계상을 함께 사용한다. 아래 단일 Finalize 및 State45 기록은 각 당시 후보에 귀속된다. 당시 사용자 원본 채택과 Release는 보류였다.
+
 현재 남은 일과 알려진 제한을 관리한다. 버전별 목표·순서·완료 기준은
 [녹화·검색 로드맵](v410-v49-recording-search-roadmap.md)에 둔다.
 과거 실행 결과를 현재 미완료 작업이나 이번 실행의 검증 결과로 해석하지 않는다.
 
 ## 현재 기준
 
+- 2026-11-10 현재 제품 기준은 `4320174b8c0f0cd2a8a2599b0ab2281cf5167e3a`다.
+  State45·Recovery는 VERIFIED, Memory P0는 `MEMORY_P0_EXTERNAL_BOUNDARY_REQUIRED / HOLD`,
+  Readiness120·Release는 HOLD다. 기존 실패 원본과 아래 날짜별 기록은 소급 변경하지 않는다.
+  모델 신규 Submit409는 유지한다. 다음 장시간 Gate는 [현재 출시 범위의 일반 미디어120분](project-feature-test-inventory.md#v450-readiness120-출시-적용-범위) 한 종류이며 별도 승인 전 미실행이다.
+  활성 모델 Q01/N03는 `NOT_RUN / DEFERRED_UNTIL_MODEL_ADOPTION`; 재편입 시 원래 필수 Gate를 적용한다.
+
 - VERSION/CMake의 소스와 releaseTarget은 `4.5.0`/`v4.5.0` 후보로 정합화됐다.
   완료 기능·배포 경계는 [v4.5.0 릴리즈 노트](release-notes-v4.5.0.md#검증과-배포-경계),
   현재 실행·성능 개발과 승인 상태는 [현행 계획](v450-execution-performance-plan.md)에 둔다.
-- 2026-10-28 공식 실행 증거의 제품 기준: `v4.5.0` / `08493307528d72a42c11ed67a49c2ee14e64d017`.
-  EP1 개발·단기 검증 기준 `5f02c6f310720d3d95e8529113fdf8cb8b2306ec`까지의 두 Commit은 문서 변경이며,
-  [EP1 검증 범위와 증거](v450-execution-performance-plan.md#최신-ep1-후보와-검증-범위)는
-  Native·최종 리뷰·제품 Build/Link·짧은 HTTP VERIFIED다. 현재 후보의 공식 State45는 NOT_TESTED,
-  최종 장시간 채택·Release는 NOT_APPROVED다. 과거 Visual 실험의 보존·복구는 유지한다.
-  최신 공식 State45는 **FAIL**, Memory P0·Readiness120·Release는 **HOLD**다.
-  [최신 Result·보존 근거](v450-execution-performance-plan.md#최신-공식-증거)를 현재 기준으로 사용하며
-  아래 과거 실행의 다음 작업·보류 해제 문구를 현재 지시로 해석하지 않는다.
+- 현재 Currentness/Preparation은 **HOLD / 구현 GO 없음**이다. C1-S 인과관계 관측은 완료됐지만
+  목표 503/Timeout은 미재현·미해결이며 공식 State45 FAIL과 각 HOLD를 유지한다.
+  상세 기준과 HOLD 해제 조건은 [실행 계획](v450-execution-performance-plan.md#currentnesspreparation-hold-결정)을 따른다.
+- 과거 2026-10-29 계약 검토 기준은 `v4.5.0` / `5a3b7b9a0890e2a7950c644ed398092e378a5da5`다.
+  EP1 Commit `fa820bcb`와 결속 수정은 유지한다. Native·Build/Link·짧은 HTTP 검증은 보존하지만
+  그 당시 후속 공식 State45는 **FAIL**, Memory P0·Readiness120·Release는 **HOLD**다.
+  Structured 요청 182 Timeout 및 SIGKILL 종료로 Shutdown P0와 정상 반환도 미해결이다.
+  [최신 공식 증거](v450-execution-performance-plan.md#최신-공식-증거)와
+  [B안 미채택·보존](v450-execution-performance-plan.md#별도-결정-structured-요청-기준점-b안)을 현재 기준으로 사용한다.
+  B안 14개 파일의 HEAD 복구 완료로 제품 최신성 의미는 변경되지 않았다. 아래 과거 실행의 다음 작업은 현재 지시가 아니다.
 - 저장소의 기록된 공개 버전·관측 시각·공개 URL의 기준은
   [릴리즈 metadata](release-policy.md#소스와-기록된-공개-상태)이며 원격 상태의 실시간 확인과 구분한다.
 - v4.1.0 녹화 기반은 [릴리즈 노트](release-notes-v4.1.0.md)의 구현 범위로 마감됐다.
@@ -26,26 +38,33 @@
 
 ## v4.5.0 잔여 개발과 릴리즈 순서
 
+다음 순서는 과거 개발 시점의 잔여 작업이다. 동결 후보의 실제 출시 조건은 위 릴리즈 노트를 따른다.
+모델 신규 실행은 재활성화하지 않고, 거부·권한·과거 조회·A 호환 검사는 유지한다.
+아래 EP 순서와 실행 승인은 **2026-10-28 당시 기록**이며 완료된 State45/Recovery의 재실행 지시가 아니다.
+
 기간이 늘어나더라도 기존 녹화·검색·증거·A를 유지하며 실행 경계·자원 배분·누적 성능/수명/복구
 기반을 완성한다. 현재는 [EP0](v450-execution-performance-plan.md#개발-단계와-선행-관계)의 기준·합격 조건
-중 해당 소규모 Native 비교 범위를 확인했고, EP1 후보의 Native·제품 단기 검증을 마쳐 공식 State45 적격성을 확인한다.
-이번 문서 갱신은 기존 결과의 반영이며 새 제품 구현·검증·최종 채택이 아니다.
+중 해당 소규모 Native 비교 범위를 확인했고 EP1 Commit 이후 공식 실패를 확인했다. B안 실험은 미채택 종료했다.
+후속 승인된 한 건 게시 멤버십 후보는 소규모 Native 정합성·비용 검증을 완료했다. 미커밋이며 최종 채택·공식 제품 성능은 미확정이다.
 
 | 우선순위 | 현재 남은 작업 | 진입·완료 조건 |
 | --- | --- | --- |
-| 1 · P0 | EP1 Commit에 결속된 공식 State45 단회 검증 | Native·제품 단기 검증 범위와 P2는 정본 참조. 승인된 Commit 고정 후 Clean-source·제품/Runtime/Helper·입력 및 기존 실행 선택기 적격성 통과 시 1회 실행. 결속 차단 시 우회·자동 재실행 금지 |
+| 1 · HOLD (과거 후보 리뷰) | recordings-only 정상 bound Finalize 한 건의 인증된 게시 멤버십 Diff·신뢰 경계 리뷰 | [현행 계약](v450-execution-performance-plan.md#search-read-model-구조-결정)에 따라 새 Raw/accepted SourceBinding·완전 적용 범위·Stop/오류 반환 및 동일 조건 요청 비용을 검증. 당시 리뷰 범위로 보존하며 현재 자동 다음 작업이 아님. HOLD 해제 조건 충족 시에만 재검토하고 해당 범위 승인을 확인 |
+| 별도 P0 · 미해결 | SIGTERM 이후 Stop/join·Hold·Resource 반환 | 최신 SIGKILL의 마지막 정체 위치와 정상 종료 조건 확인이 필요. 검색 성능과 동일 원인으로 단정하지 않고 이번 구조 결정에 종료 구현을 묶지 않음 |
 | 2 · 필요 시 | EP2 전경 검색·녹화·배경 색인의 제한된 실행·자원 배분 | 자동 시작하지 않음. 실제 동시 실행·적체·자원 문제로 필요할 때 기존 admission을 사용해 포화·예약·기아·상한과 Writer/검색 진행 확인 |
 | 3 · 조건부 | EP3 느린 단계 병렬도 비교 | 실제 병목·자원 여유가 확인될 때만 외부 워커/ONNX 내부 병렬도 비교. 중복 Build/Decode·모델 보유량·tail 악화면 직렬 유지 |
 | 4 · P0 | EP4 제품 통합·공식 검증과 Memory P0/복구 | 관련 Native·Build/Source 결속·단기 제품 검증 이후 별도 승인된 State45. 장시간·삭제 후 안정성·Readiness120·복구를 각각 충족; 기존 Gate/Quota 불변 |
 | 5 · 출시 잔여 | 기존 검색 화면/범위/갱신 표시의 잔여 연결·영향 확인과 출시 기능 경계·품질/호환 마감 | 완료된 화면·A·서버 자료 안내를 재구현하지 않음. 필수 검증 미완료를 문서로 면제하지 않음 |
 | 6 · 별도 승인 | 출시 채택·PR/CI·main 병합·서명 태그·Release·공개 후 브랜치 정리 | 기존 릴리즈 정책과 각 단계 실행 승인. 현재 HOLD |
 
-**다음 제품 작업은 1번의 EP1 Commit에 결속된 공식 State45 1회 검증**이다.
-이번 사용자 지시는 검증된 14개 파일의 Commit과 사전 적격성이 통과한 State45 단회를 승인했다.
-Push·추가 장시간 검사·Release는 미승인이다. 문서 자체가 추가 실행 권한을 부여하지 않는다.
-기존 추론 동시성 1을 유지하고 EP2·EP3·B안을 동시에 구현하지 않는다.
-과거 Visual 패치는 참고 자료이며 자동 재적용/채택하지 않는다.
-Structured 요청 기준점 B안은 설계 후보 편입만 승인됐고 최신성 의미·C++ 구현은 승인 대기다.
+**현재 Currentness/Preparation 작업은 HOLD로 종료한다.** 1번의 한 건 수직 후보 최종 리뷰는 당시 다음 작업 기록이다.
+소규모 Native 결과와 미접근 Raw 손상 발견 지연의 과거 승인 경계는 보존하며, 신규 구현·제품 Build/단기 검증을 자동 선정하지 않는다.
+큰 게시 엔진·새 영구 원장·scanner·장시간 제품 검증으로 자동 확대하지 않는다.
+기존 추론 동시성 1과 EP1, EP0~EP4 순서는 유지하고 EP2·EP3를 자동 시작하지 않는다.
+Structured B안은 과거 후보 승인·Native 검증 후 `STRUCTURED_B_SAFE_BUT_INEFFECTIVE`로 미채택됐다.
+Capture·Owner 감소는 전체 지연 개선이 아니며 고밀도·실제 HTTP 효과는 미검증이다.
+현재 최신성·삭제·권한·Playback 계약은 유지한다. 멤버십 인증과 미접근 Raw의 손상 발견 시점만
+후속 제한 승인에 따라 분리한다. 이 승인은 미채택 B안 재개가 아니다. 과거 Visual 패치도 자동 재적용하지 않는다.
 Visual 개선의 선행조건으로 만들거나 동시에 적용하지 않는다. History COW는 No-Go,
 R101-C02 v1 180초는 유지·v2는 보류, 추가 Parser/Projection 미세 최적화는 진행하지 않는다.
 8~16채널은 향후 목표이며 이번 필수 Gate가 아니다. 상세 안전 조건과 재개 경계는 현행 계획을 따른다.

@@ -38,24 +38,16 @@ const fs=require('fs'),path=require('path'),root=process.argv[2],build=process.a
 const stamp=fs.statSync(path.join(build,'libmedia_server_runtime.a')).mtimeMs;
 function check(dir){for(const name of fs.readdirSync(dir)){const p=path.join(dir,name),s=fs.statSync(p);if(s.isDirectory())check(p);else if(/\.(h|hpp|cpp)$/.test(name)&&s.mtimeMs>stamp)throw Error('stale-product-build');}}check(path.join(root,'include/recording'));check(path.join(root,'src/recording'));
 NODE
-read -r -a observer_link < "$observer_build/CMakeFiles/media_server.dir/link.txt"
-observer_libs=();observer_found=0
-for token in "${observer_link[@]}";do
-  if [[ "$token" == libmedia_server_runtime.a ]];then observer_found=1;observer_libs+=("$observer_build/$token");continue;fi
-  if ((observer_found));then observer_libs+=("$token");fi
-done
-test "$observer_found" = 1
-read -r -a observer_flags <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
 node --input-type=module - "$observer_repo" "$observer_run/catalog-instrumented.cpp" <<'NODE'
 import fs from 'node:fs';import path from 'node:path';import {pathToFileURL} from 'node:url';
 const [repo,destination]=process.argv.slice(2),{instrumentCatalog}=await import(pathToFileURL(path.join(repo,'scripts/internal/recording_archive_diagnostic_profile.mjs'))),source=fs.readFileSync(path.join(repo,'src/recording/recording_catalog.cpp'),'utf8');
 fs.writeFileSync(destination,instrumentCatalog(source),{flag:'wx',mode:0o600});
 NODE
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include" -I"$observer_repo/src/recording" "${observer_flags[@]}" \
+python3 -B "$observer_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include" -I"$observer_repo/src/recording"  \
   -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
   -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
   -include "$observer_script/recording_archive_phase_trace.h" "$observer_run/catalog-instrumented.cpp" \
-  "$observer_script/recording_current_observer_native.cpp" "${observer_libs[@]}" -o "$observer_run/normalize"
+  "$observer_script/recording_current_observer_native.cpp" "$observer_build/libmedia_server_runtime.a" -o "$observer_run/normalize"
 if [[ "$1" == --metadata-self-test ]];then
   node "$observer_script/recording_generation_observation.test.mjs" "$observer_run" --metadata-self-test
 elif [[ "$1" == --generation-self-test ]];then

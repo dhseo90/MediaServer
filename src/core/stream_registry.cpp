@@ -16,6 +16,8 @@ StreamRegistry::~StreamRegistry() {
 
 StreamRegistry::AcquireResult StreamRegistry::Acquire(const StreamKey& key, const media::SourceSpec& source_spec) {
     std::lock_guard lock(mu_);
+    if (admission_) admission_->CheckOpen();
+    const auto allocation = admission_ ? admission_->Allocation() : media::PacketAllocation{};
     const auto it = streams_.find(key);
     if (it != streams_.end()) {
         // 이미 같은 원본을 읽는 stream이 있으면 source worker를 새로 만들지 않고 공유한다.
@@ -23,9 +25,14 @@ StreamRegistry::AcquireResult StreamRegistry::Acquire(const StreamKey& key, cons
         return {.stream = it->second, .created = false};
     }
 
-    auto stream = std::make_shared<SharedStream>(source_spec);
-    streams_[key] = stream;
-    outstanding_leases_[key] = 1;
+    auto stream = std::make_shared<SharedStream>(source_spec, allocation);
+    const auto inserted = streams_.emplace(key, stream);
+    try {
+        outstanding_leases_.emplace(key, 1);
+    } catch (...) {
+        streams_.erase(inserted.first);
+        throw;
+    }
     return {.stream = std::move(stream), .created = true};
 }
 

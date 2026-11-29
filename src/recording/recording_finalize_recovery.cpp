@@ -5,6 +5,9 @@
 #include "recording/recording_catalog.h"
 #include "recording/recording_media_inspector.h"
 #include "recording/recording_finalize_ticket_io.h"
+#if MEDIA_SERVER_USE_OPENSSL
+#include "recording_ready_snapshot.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -100,7 +103,7 @@ static bool PublishValidatedReady(const std::filesystem::path& root,const Finali
     const bool has_a=::fstatat(p.fd.fd,partial.c_str(),&a,AT_SYMLINK_NOFOLLOW)==0;const int a_error=errno;
     const bool has_b=::fstatat(p.fd.fd,final.c_str(),&b,AT_SYMLINK_NOFOLLOW)==0;const int b_error=errno;
     if((!has_a&&a_error!=ENOENT)||(!has_b&&b_error!=ENOENT)||(!has_a&&!has_b))return Fail(error,"publish media 불가");
-    if(t.source_binding&&t.source_binding->file_evidence) {
+    if(t.source_binding&&(t.source_binding->file_evidence||t.source_binding->file_evidence_v2)) {
         Fd media(::openat(p.fd.fd,(has_b?final:partial).c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
         if(media.fd<0||!VerifyRecordingFileEvidenceFd(media.fd,*t.source_binding,error)||!p.Stable())return Fail(error,"publish file evidence 실제 파일 불일치");
     }
@@ -194,17 +197,7 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
     }
     std::error_code ec;
     if(!std::filesystem::exists(root,ec))return !ec||Fail(error,"ready root 불가");
-    if(Directory(normalized_root).fd<0) {
-        if(report)++report->errors;
-        return Fail(error,"ready 안전 root 열기 실패");
-    }
-    std::vector<std::filesystem::path> tickets;
-    for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
-        if(it->path().extension()==".finalize-ready")tickets.push_back(it->path().lexically_relative(root));
-    }
-    if(ec)return Fail(error,"ready scan 실패");
-    std::sort(tickets.begin(),tickets.end());
-    for(const auto& path:tickets){
+    const auto recover_one = [&](const std::filesystem::path& path) {
         FinalizeReadyTicket t;bool missing=false;bool inserted=false;struct stat ticket_binding{};
         if(!Read(root,path,&t,&missing,error,&ticket_binding)||missing||catalog.IsDeletedSegmentId(t.segment.segment_id)){
             if(report)++report->errors;
@@ -226,7 +219,7 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
                 return false;
             }
             if(report){if(inserted)++report->recovered;else ++report->already_committed;}
-            continue;
+            return true;
         }
         const auto known=catalog.FindSegmentById(t.segment.segment_id);
         auto identity=known.value_or(t.segment);
@@ -262,7 +255,7 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
             const auto inspected=InspectRecordingMedia(root,inspected_relative,t.segment);
             if(!exists_error&&inspected.state==MediaInspectionState::Corrupt&&inspected.detail!="missing-media"&&Quarantine(catalog,root,t,inspected,inspected_relative,inspected_binding,ticket_binding,error)){
                 if(report)++report->quarantined;
-                continue;
+                return true;
             }
             if(report)++report->errors;
             return Fail(error,"ready 논리 격리 검사/진단 불일치: 원본 보존");
@@ -272,7 +265,32 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
             return false;
         }
         if(report){if(inserted)++report->recovered;else ++report->already_committed;}
+        return true;
+    };
+#if MEDIA_SERVER_USE_OPENSSL
+    bool root_open_failure = false;
+    try {
+        if (!detail::ready_snapshot::Visit(normalized_root, catalog.ScratchResidency(), recover_one, error,
+                                           &root_open_failure)) {
+            if (root_open_failure && report) ++report->errors;
+            return false;
+        }
+    } catch (const std::exception& failure) {
+        return Fail(error, failure.what());
     }
+#else
+    if(Directory(normalized_root).fd<0) {
+        if(report)++report->errors;
+        return Fail(error,"ready 안전 root 열기 실패");
+    }
+    std::vector<std::filesystem::path> tickets;
+    for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+        if(it->path().extension()==".finalize-ready")tickets.push_back(it->path().lexically_relative(root));
+    }
+    if(ec)return Fail(error,"ready scan 실패");
+    std::sort(tickets.begin(),tickets.end());
+    for (const auto& path : tickets) if (!recover_one(path)) return false;
+#endif
     if(error)error->clear();
     return true;
 }

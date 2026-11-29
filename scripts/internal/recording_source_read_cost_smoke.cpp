@@ -2,6 +2,7 @@
 #include "recording/recording_runtime_composition.h"
 #include "recording/recording_visual_source.h"
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording_writer_test_isolation.h"
 #include <iostream>
 #include <chrono>

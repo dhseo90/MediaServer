@@ -28,23 +28,15 @@ export MEDIA_SERVER_GST_CACHE_DIR="$RUN_DIR/gst-cache"
 export GST_REGISTRY="$RUN_DIR/gst-cache/registry.bin"
 export GST_REGISTRY_1_0="$RUN_DIR/gst-cache/registry.bin"
 media_server_apply_homebrew_gst_env
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
- if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a FLAGS <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
- "$SCRIPT_DIR/recording_checkpoint_identity_smoke.cpp" "${LINK_LIBS[@]}" -o "$RUN_DIR/identity"
+ "$SCRIPT_DIR/recording_checkpoint_identity_smoke.cpp" "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/identity"
 "$RUN_DIR/identity"
 if [[ "$IDENTITY_ONLY" == 1 ]]; then exit 0; fi
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
  "$SCRIPT_DIR/recording_checkpoint_reproduction_smoke.cpp" \
- "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+ "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 node - "$RUN_DIR" "$DIAGNOSTIC" <<'NODE'
 const fs=require('fs'),path=require('path'),{spawn}=require('child_process');
 const root=process.argv[2],diagnostic=process.argv[3]==='1';let count=0,limit=false,equality=0,duplicate=0;

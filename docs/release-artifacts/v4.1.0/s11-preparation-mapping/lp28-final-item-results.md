@@ -5,25 +5,25 @@
 
 ## 명령·원출력
 
-모든 로그는 무손실 gzip이며 각 원본 SHA·압축 SHA·명령·UTC·elapsed·exit는 [구조화 전수](lp28-final-short-summary.json)에 있다. 토큰 시작/종료/소비는 전용 집계 부재로 미집계다. gzip 해제 후 로그 행 번호를 따른다.
+모든 로그는 무손실 gzip이며 각 원본 SHA·압축 SHA·명령·UTC·elapsed·exit는 [구조화 전수](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-short-summary.json`)에 있다. 토큰 시작/종료/소비는 전용 집계 부재로 미집계다. gzip 해제 후 로그 행 번호를 따른다.
 
 | 실행 | 명령 | exit | elapsed(ms) | 원본/보존(B) | 원출력 |
 | --- | --- | --- | --- | --- | --- |
-| final-assets-01.log | ./server.sh verify-docs-ui-assets | 0 | 57 | 1027/603 | [전체 로그](lp28-final-assets-01.log.gz) |
-| final-auth-bootstrap-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-bootstrap | 0 | 6905 | 1873/896 | [전체 로그](lp28-final-auth-bootstrap-01.log.gz) |
-| final-auth-routes-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-routes | 0 | 18001 | 8657/2402 | [전체 로그](lp28-final-auth-routes-01.log.gz) |
-| final-auth-users-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-users | 0 | 9868 | 4229/1650 | [전체 로그](lp28-final-auth-users-01.log.gz) |
-| final-build-01.log | env MEDIA_SERVER_SKIP_LOCAL_ENV=1 MEDIA_SERVER_ENABLE_AI=1 MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE=0 MEDIA_SERVER_BUILD_DIR=<home>/Workspace/mediaServer/build-gst-onnx MEDIA_SERVER_GST_CACHE_DIR=/private/tmp/media-server-lp28.K2YANY/s11-build-cache ./server.sh build | 0 | 850 | 1054/613 | 전체 로그 (비공개 보존 원본 `lp28-final-build-01.log.gz`) |
-| final-closeout-01.log | ./server.sh verify-release-closeout-helper --dry-run | 1 | 104 | 1002/612 | [전체 로그](lp28-final-closeout-01.log.gz) |
-| final-closeout-02.log | ./server.sh verify-release-closeout-helper --dry-run | 0 | 86 | 935/571 | [전체 로그](lp28-final-closeout-02.log.gz) |
-| final-diff-01.log | git diff --check | 0 | 46 | 374/292 | [전체 로그](lp28-final-diff-01.log.gz) |
-| final-docs-01.log | ./server.sh verify-docs-links | 0 | 161 | 574/419 | [전체 로그](lp28-final-docs-01.log.gz) |
-| final-entry-01.log | ./server.sh verify-v410-entry-baseline | 0 | 92 | 1587/626 | [전체 로그](lp28-final-entry-01.log.gz) |
-| final-entry-02.log | ./server.sh verify-v410-entry-baseline | 0 | 107 | 1588/625 | [전체 로그](lp28-final-entry-02.log.gz) |
-| final-env-fixture-01.log | bash scripts/internal/verify_gst_environment.sh | 0 | 4386 | 5656/1075 | [전체 로그](lp28-final-env-fixture-01.log.gz) |
-| final-metadata-01.log | ./server.sh verify-release-metadata | 0 | 76 | 1741/787 | [전체 로그](lp28-final-metadata-01.log.gz) |
-| final-metadata-02.log | ./server.sh verify-release-metadata | 0 | 78 | 1741/787 | [전체 로그](lp28-final-metadata-02.log.gz) |
-| final-recording-01.log | bash scripts/internal/verify_v410_recording_foundation.sh --current-integration | 0 | 125422 | 621780/41583 | [전체 로그](lp28-final-recording-01.log.gz) |
+| final-assets-01.log | ./server.sh verify-docs-ui-assets | 0 | 57 | 1027/603 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-assets-01.log.gz`) |
+| final-auth-bootstrap-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-bootstrap | 0 | 6905 | 1873/896 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-auth-bootstrap-01.log.gz`) |
+| final-auth-routes-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-routes | 0 | 18001 | 8657/2402 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-auth-routes-01.log.gz`) |
+| final-auth-users-01.log | env MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-users | 0 | 9868 | 4229/1650 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-auth-users-01.log.gz`) |
+| final-build-01.log | env MEDIA_SERVER_SKIP_LOCAL_ENV=1 MEDIA_SERVER_ENABLE_AI=1 MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE=0 MEDIA_SERVER_BUILD_DIR=<home>/Workspace/mediaServer/build-gst-onnx MEDIA_SERVER_GST_CACHE_DIR=/private/tmp/media-server-lp28.K2YANY/s11-build-cache ./server.sh build | 0 | 850 | 1054/613 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-build-01.log.gz`) |
+| final-closeout-01.log | ./server.sh verify-release-closeout-helper --dry-run | 1 | 104 | 1002/612 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-closeout-01.log.gz`) |
+| final-closeout-02.log | ./server.sh verify-release-closeout-helper --dry-run | 0 | 86 | 935/571 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-closeout-02.log.gz`) |
+| final-diff-01.log | git diff --check | 0 | 46 | 374/292 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-diff-01.log.gz`) |
+| final-docs-01.log | ./server.sh verify-docs-links | 0 | 161 | 574/419 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-docs-01.log.gz`) |
+| final-entry-01.log | ./server.sh verify-v410-entry-baseline | 0 | 92 | 1587/626 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-entry-01.log.gz`) |
+| final-entry-02.log | ./server.sh verify-v410-entry-baseline | 0 | 107 | 1588/625 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-entry-02.log.gz`) |
+| final-env-fixture-01.log | bash scripts/internal/verify_gst_environment.sh | 0 | 4386 | 5656/1075 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-env-fixture-01.log.gz`) |
+| final-metadata-01.log | ./server.sh verify-release-metadata | 0 | 76 | 1741/787 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-metadata-01.log.gz`) |
+| final-metadata-02.log | ./server.sh verify-release-metadata | 0 | 78 | 1741/787 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-metadata-02.log.gz`) |
+| final-recording-01.log | bash scripts/internal/verify_v410_recording_foundation.sh --current-integration | 0 | 125422 | 621780/41583 | [전체 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-recording-01.log.gz`) |
 
 ## 개별 판정 전수
 

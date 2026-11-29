@@ -1,4 +1,5 @@
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_frame_proof.h"
+#include "recording/recording_operation_trace.h"
 // 파일 용도: 원본 참조와 검색의 UTC/PTS를 결합한다. 검색 결과를 파일 재생 증명으로 사용하지 않는다.
 #include "recording/recording_search_reader.h"
 #include "recording/recording_search_diagnostic.h"
@@ -90,7 +91,13 @@ bool RecordingSearchReader::Refresh(const std::vector<std::string>& channels,
 #ifdef RECORDING_SEARCH_TESTING
     sharing=search_projection_reuse_test_enabled;
 #endif
-    return RefreshImpl(channels,previous,output,error,limits,include_observations,retry_capture,sharing);
+    const bool ok=RefreshImpl(channels,previous,output,error,limits,include_observations,retry_capture,sharing);
+    if(SearchDiagnostic::Attributing()){
+        auto& d=SearchDiagnostic::active->attribution;
+        if(ok)d.attempts[SearchDiagnostic::active->attempt].final={};
+        else if(error&&*error=="search-source-changed"&&!d.attempts[SearchDiagnostic::active->attempt].final.site)d.loss=true;
+    }
+    return ok;
 }
 bool RecordingSearchReader::RefreshImpl(const std::vector<std::string>& channels,
     const std::shared_ptr<const RecordingSearchModel>& previous,
@@ -98,6 +105,7 @@ bool RecordingSearchReader::RefreshImpl(const std::vector<std::string>& channels
     bool include_observations,SearchSourceBatch* retry_capture,bool allow_document_sharing) const {
     if (!output) {if(error)*error="search-invalid-output";return false;}
     if(!limits.residency)limits.residency=catalog_.SearchResidency();
+    if(SearchDiagnostic::Attributing())SearchDiagnostic::active->attribution.attempts[SearchDiagnostic::active->attempt].final={};
     SearchSourceBatch batch;
     {SearchDiagnostic::Phase cost("Capture");if (!catalog_.CaptureSearchSourceImpl(channels, previous.get(), &batch, error, limits, include_observations, retry_capture,true,allow_document_sharing)) {if(retry_capture)*retry_capture=SearchSourceBatch{};return false;}}
     if(retry_capture)*retry_capture=SearchSourceBatch{};
@@ -176,7 +184,7 @@ bool RecordingSearchReader::RefreshImpl(const std::vector<std::string>& channels
 #ifdef RECORDING_SEARCH_TESTING
     if(search_after_build_test)search_after_build_test();
 #endif
-    if(!catalog_.ValidateSearchSource(batch,error)) {
+    if(!SearchDiagnostic::AfterBuild([&]{return catalog_.ValidateSearchSource(batch,error);})) {
         // 아직 공개하지 않고 단독 소유한 이 source model만 회수할 수 있다.
         // WithPlayback·event projection이나 공개 snapshot은 이 경로에 들어오지 않는다.
         // 과거 revision은 절대 허용하지 않는다. retry는 현재 raw 전체를 다시 순회·인증하고
@@ -346,7 +354,8 @@ bool RecordingSearchReader::SourceSeek(const std::string& channel,const std::str
     if(scaled%den||scaled/den>std::numeric_limits<std::int64_t>::max())return unavailable("seek-unavailable-unrepresentable-time");
     const auto ns=static_cast<std::int64_t>(scaled/den);
     const auto binding=catalog_.FindSourceBinding(segment);
-    if(!binding||binding->channel_id!=channel||binding->segment_id!=segment||!binding->file_evidence)
+    if(!binding||binding->channel_id!=channel||binding->segment_id!=segment||!HasFrameProof(*binding)||
+       (binding->file_evidence_v2&&!verified_media))
         return unavailable("seek-unavailable-file-evidence");
     const auto expired=[&]{return std::chrono::steady_clock::now()>=deadline||(cancelled&&cancelled());};
     if(expired())return unavailable("seek-cancelled");
@@ -355,9 +364,9 @@ bool RecordingSearchReader::SourceSeek(const std::string& channel,const std::str
         owned=reader_.ResolveMedia(channel,segment,std::move(options));verified_media=owned.get();}
     if(!verified_media)return unavailable(expired()?"seek-cancelled":"seek-unavailable-media");
     std::string evidence_error;
-    if(!VerifyRecordingFileEvidenceFd(verified_media->fd(),*binding,&evidence_error,expired))
+    if(!VerifyRecordingFrameProofFd(verified_media->fd(),*binding,&evidence_error,expired))
         return unavailable(expired()?"seek-cancelled":"seek-unavailable-file-evidence");
-    return NativeSeek(*binding->file_evidence,ns,output,error,expired);
+    return VisitFrameProof(*binding,[&](const auto& file){return NativeSeek(file,ns,output,error,expired);});
 }
 struct RecordingSearchReader::PreparedSource::Impl {
     RecordingCatalog* catalog{};
@@ -393,10 +402,7 @@ bool RecordingSearchReader::PreparedSource::MatchesFrame(std::int64_t pts,const 
             std::equal(sha.begin(),sha.end(),sample.sample_sha256.begin()))++found;
         return found==1;
     }
-    if(!impl_->binding||!impl_->binding->file_evidence)return false;
-    unsigned found=0;
-    for(const auto& sample:impl_->binding->file_evidence->samples)if(sample.original_pts_ns==pts&&sample.sample_sha256==sha)++found;
-    return found==1;
+    return impl_->binding && HasFrameProof(*impl_->binding) && MatchesFrameProof(*impl_->binding,pts,sha);
 }
 std::size_t RecordingSearchReader::PreparedSource::retained_bytes() const {
     // 가상의 직렬화 사본 네 개 대신 실제 소유한 typed row의 비용을 계산한다.
@@ -415,20 +421,22 @@ std::size_t RecordingSearchReader::PreparedSource::retained_bytes() const {
 }
 std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::PrepareSource(
     const std::string& channel,const std::string& id,std::string* error,const std::function<bool()>& cancelled,
-    std::chrono::steady_clock::time_point deadline) const {
-    return PrepareSourceImpl(channel,id,error,cancelled,deadline,nullptr,0,nullptr,nullptr);
+    std::chrono::steady_clock::time_point deadline,bool* retirement_candidate) const {
+    return PrepareSourceImpl(channel,id,error,cancelled,deadline,nullptr,0,nullptr,nullptr,retirement_candidate);
 }
 std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::PrepareSourceAndSeek(
     const std::string& channel,const std::string& id,const std::string& media_sha,std::int64_t original_ns,
     const std::string& frame_sha,SearchSeekTarget* target,std::string* error,const std::function<bool()>& cancelled,
-    std::chrono::steady_clock::time_point deadline) const {
+    std::chrono::steady_clock::time_point deadline,bool* retirement_candidate) const {
+    if(retirement_candidate)*retirement_candidate=false;
     if(!target||original_ns<0){if(error)*error="visual-invalid-frame-reference";return {};}
-    return PrepareSourceImpl(channel,id,error,cancelled,deadline,&media_sha,original_ns,&frame_sha,target);
+    return PrepareSourceImpl(channel,id,error,cancelled,deadline,&media_sha,original_ns,&frame_sha,target,retirement_candidate);
 }
 std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::PrepareSourceImpl(
     const std::string& channel,const std::string& id,std::string* error,const std::function<bool()>& cancelled,
     std::chrono::steady_clock::time_point deadline,const std::string* media_sha,std::int64_t original_ns,
-    const std::string* frame_sha,SearchSeekTarget* target) const {
+    const std::string* frame_sha,SearchSeekTarget* target,bool* retirement_candidate) const {
+    if(retirement_candidate)*retirement_candidate=false;
     const auto expired=[&]{return std::chrono::steady_clock::now()>=deadline||(cancelled&&cancelled());};
     const auto fail=[&](const char* reason)->std::unique_ptr<PreparedSource>{if(error)*error=reason;return {};};
     if(expired())return fail("seek-cancelled");
@@ -438,7 +446,7 @@ std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::Pr
     // V2 acquisition에서 이미 삭제·legacy·fallback·derived-link 충돌을 거부했다.
     // 그 단일 hold를 그대로 media로 넘기며 일반 ResolveMedia로 다시 찾지 않는다.
     {latency::VisualPhase phase("prepare-media-inspect");
-        proof->media=reader_.ResolveOriginalMediaV2(channel,id,&proof->segment,&proof->location,&acquisition_error,std::move(options));}
+        proof->media=reader_.ResolveOriginalMediaV2(channel,id,&proof->segment,&proof->location,&acquisition_error,std::move(options),retirement_candidate);}
     if(!proof->media&&!acquisition_error.empty()){if(error)*error=std::move(acquisition_error);return {};}
     if(!proof->media)return fail(expired()?"seek-cancelled":"seek-unavailable-media");
     // 소유한 row는 여기서부터 마지막 prepared reader까지 불변이다.
@@ -449,11 +457,11 @@ std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::Pr
     // 이 경계는 동일한 현재 media row에 대해 binding을 검증한다.
     // 최초 materialization에서는 전체 source·sample 도메인 검사도 수행한다.
     const auto binding=catalog_.ReadSourceBindingForMedia(proof->segment,proof->location,&proof->context,error);first_binding.End();
-    if(!binding||!binding->file_evidence)return fail("seek-unavailable-file-evidence");
+    if(!binding||!HasFrameProof(*binding))return fail("seek-unavailable-file-evidence");
     latency::VisualPhase file_proof("prepare-file-proof");
     struct stat after{};
     if(::fstat(proof->media->fd(),&proof->verified)!=0||
-        !VerifyRecordingFileEvidenceFd(proof->media->fd(),*binding,error,expired)||
+        !VerifyRecordingFrameProofFd(proof->media->fd(),*binding,error,expired)||
         ::fstat(proof->media->fd(),&after)!=0||!SameFileState(proof->verified,after))return fail(expired()?"seek-cancelled":"seek-unavailable-file-evidence");
     file_proof.End();proof->binding=binding;
     const auto current=reader_.RevalidatePreparedMedia(*proof->media,proof->segment,proof->location,&proof->context,error);
@@ -467,23 +475,23 @@ std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::Pr
         if(!media_sha||!frame_sha||proof->segment.checksum_sha256!=*media_sha||
             ::fstat(proof->media->fd(),&now)!=0||!SameFileState(proof->verified,now))
             return fail("visual-invalid-frame-reference");
-        unsigned matches=0;
-        for(const auto& sample:proof->binding->file_evidence->samples)
-            if(sample.original_pts_ns==original_ns&&sample.sample_sha256==*frame_sha)++matches;
-        if(matches!=1)return fail("visual-source-unavailable");
-        if(!NativeSeek(*proof->binding->file_evidence,original_ns,&initial,error,expired))return {};
+        if(!MatchesFrameProof(*binding,original_ns,*frame_sha))return fail("visual-source-unavailable");
+        if(!VisitFrameProof(*binding,[&](const auto& file){return NativeSeek(file,original_ns,&initial,error,expired);}))return {};
     }
     if(!proof->context.envelope_identity.empty()){
         // 전체 source·file 검증이 완료됐다. 이후 seek에는 이 정확한 native table만
         // 필요하며 현재 raw 인증은 별도의 증명을 유지한다.
-        const auto& evidence=*binding->file_evidence;
-        auto reservation=catalog_.SearchResidency()->ReserveOwned(sizeof(PreparedSource::Impl)+evidence.samples.size()*sizeof(PreparedSource::Impl::NativeSample),SearchModelResidency::Category::PreparedNative);
-        if(!reservation)return fail("recording-resource-unavailable");
-        proof->native_memory=std::move(*reservation);
-        proof->native.samples.reserve(evidence.samples.size());
-        proof->native.writer_origin_ns=evidence.writer_origin_ns;proof->native.edit_media_time=evidence.edit_media_time;proof->native.timescale=evidence.timescale;
-        for(const auto& sample:evidence.samples){PreparedSource::Impl::NativeSample compact{sample.ordinal,sample.original_pts_ns,sample.native_pts,sample.native_duration,{}};
-            std::copy(sample.sample_sha256.begin(),sample.sample_sha256.end(),compact.sample_sha256.begin());proof->native.samples.push_back(compact);}
+        const bool reserved=VisitFrameProof(*binding,[&](const auto& evidence) {
+            auto reservation=catalog_.SearchResidency()->ReserveOwned(sizeof(PreparedSource::Impl)+evidence.samples.size()*sizeof(PreparedSource::Impl::NativeSample),SearchModelResidency::Category::PreparedNative);
+            if(!reservation)return false;
+            proof->native_memory=std::move(*reservation);
+            proof->native.samples.reserve(evidence.samples.size());
+            proof->native.writer_origin_ns=evidence.writer_origin_ns;proof->native.edit_media_time=evidence.edit_media_time;proof->native.timescale=evidence.timescale;
+            for(const auto& sample:evidence.samples){PreparedSource::Impl::NativeSample compact{sample.ordinal,sample.original_pts_ns,sample.native_pts,sample.native_duration,{}};
+                std::copy(sample.sample_sha256.begin(),sample.sample_sha256.end(),compact.sample_sha256.begin());proof->native.samples.push_back(compact);}
+            return true;
+        });
+        if(!reserved)return fail("recording-resource-unavailable");
         proof->compact=true;proof->binding.reset();proof->context.binding.reset();
         // 두 번째 canonical 사본 대신 모든 media 검사에서 사용한 동일한 불변 typed row를
         // 유지한다. Impl은 이 heap 주소에 계속 존재한다.
@@ -519,9 +527,9 @@ bool RecordingSearchReader::SourceSeekPrepared(const PreparedSource& prepared,st
     }
     const auto binding=reader_.RevalidatePreparedMedia(*proof.media,proof.segment,proof.location,&proof.context,error);
     struct stat current{};
-    if(!binding||!binding->file_evidence||binding!=proof.binding||
+    if(!binding||!HasFrameProof(*binding)||binding!=proof.binding||
         ::fstat(proof.media->fd(),&current)!=0||!SameFileState(proof.verified,current))return fail("seek-unavailable-source-changed");
-    return NativeSeek(*binding->file_evidence,static_cast<std::int64_t>(scaled/den),output,error,expired);
+    return VisitFrameProof(*binding,[&](const auto& file){return NativeSeek(file,static_cast<std::int64_t>(scaled/den),output,error,expired);});
 }
 bool RecordingSearchReader::DerivedSeek(const std::string& channel,const std::string& job_id,
     const std::string& original_id,const std::string& output_id,std::int64_t original_ns,

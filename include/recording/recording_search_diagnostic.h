@@ -50,6 +50,125 @@ inline void SearchCapacityReject(const char* condition,std::size_t before,std::s
     d.condition=condition;d.before=before;d.addition=addition;
 }
 struct SearchDiagnostic {
+
+    // STATE45: 요청별 첫 거부/복구/최종 거부. 0 값은 valid 비트가 있을 때만 관측값이다.
+    // Wire v1 site: 1 Validate, 2 post-Build Validate, 3 Rebase, 4 Publish, 5 Capture. — 요청 진단의 단계 번호 대응표.
+    // reason 1: NO_INVALIDATIONS — 무효화 이력이 없음.
+    // reason 2: BELOW_FLOOR — 보존된 무효화 이력의 하한보다 이전 리비전.
+    // reason 3: FUTURE_REVISION — 현재 리비전보다 미래의 리비전.
+    // reason 4: MATCHED_CHANNEL — 대상 채널과 일치하는 변경.
+    // reason 5: GLOBAL_ENTRY — 전체 채널에 적용되는 변경.
+    // reason 6: AUTHORITY — 읽기 권한 검증.
+    // reason 7: REVISION_INVALID — Snapshot 리비전의 유효성 검증.
+    // reason 8: INSTANCE — Catalog 인스턴스 일치 검증.
+    // reason 9: EMPTY_CHANNELS — 채널 집합이 비어 있음.
+    // reason 10: NO_OUTPUT — 검색 출력이 없음.
+    // reason 11: NO_MODEL — 검색 모델이 없음.
+    // reason 12: NOT_OPEN — Catalog가 열려 있지 않음.
+    // reason 13: MODEL_NOT_UNIQUE — 검색 모델의 단독 소유 조건.
+    // reason 14: MEMBERSHIP_RESERVATION — 멤버십 메모리 예약 조건.
+    // reason 15: MEMBERSHIP_RELEVANT_RECEIPT — 멤버십 관련 Receipt 조건.
+    // reason 16: REBASE_ELIGIBILITY:!batch — Rebase 대상 batch가 없음.
+    // reason 17: REBASE_ELIGIBILITY:!batch->rebuild — batch가 재구축 대상이 아님.
+    // reason 18: REBASE_ELIGIBILITY:!batch->pending.empty() — 미처리 pending 항목이 남아 있음.
+    // reason 19: REBASE_ELIGIBILITY:!batch->shared_documents_.empty() — 공유 문서가 남아 있음.
+    // reason 20: REBASE_ELIGIBILITY:batch->sharing_memory_.bytes() — 공유 메모리 보유량이 남아 있음.
+    // reason 21: REBASE_ELIGIBILITY:batch->retry_model_ — 재시도 모델이 남아 있음.
+    // reason 22: REBASE_ELIGIBILITY:!batch->delta.removed_ids.empty() — 삭제된 ID가 포함되어 있음.
+    // reason 23: REBASE_ELIGIBILITY:batch->delta.source_instance.rfind("recordings:",0)!=0 — 변경 Source가 recordings 계열이 아님.
+    // reason 24: REBASE_ELIGIBILITY:!limits.residency — Residency 소유자가 없음.
+    // reason 25: REBASE_ELIGIBILITY:batch->residency_!=limits.residency.get() — batch와 현재 Residency 소유자가 다름.
+    // reason 26: REBASE_ELIGIBILITY:batch->memory.bytes()<limits.max_bytes — batch 메모리 예약량이 요구 상한보다 작음.
+    // reason 27: REBASE_ELIGIBILITY:batch->delta.revision!=batch->resolution_revision — 변경 리비전과 해석 리비전이 다름.
+    // reason 28: REBASE_AUTHORITY:!opened_ — 권한 검사 시 Catalog가 닫혀 있음.
+    // reason 29: REBASE_AUTHORITY:!generation_backend_ — Generation 백엔드가 없음.
+    // reason 30: REBASE_AUTHORITY:!CanReadLocked(error) — 현재 읽기 권한을 확인할 수 없음.
+    // reason 31: REBASE_AUTHORITY:!source_snapshot_revision_valid_ — 권한 검사 시 Snapshot 리비전이 유효하지 않음.
+    // reason 32: REBASE_AUTHORITY:recovery_report_.projection_error_count — 복구 보고에 Projection 오류가 있음.
+    // reason 33: REBASE_AUTHORITY:recovery_report_.corrupt_line_count — 복구 보고에 손상된 행이 있음.
+    // reason 34: REBASE_AUTHORITY:batch->catalog_instance!=search_instance_ — batch와 현재 Catalog 인스턴스가 다름.
+    // reason 35: REBASE_AUTHORITY:!search_invalidations_ — 무효화 이력 소유자가 없음.
+    // reason 36: REBASE_AUTHORITY:batch->resolution_revision<search_invalidations_->floor — 해석 리비전이 보존 이력 하한보다 이전임.
+    // reason 37: REBASE_AUTHORITY:batch->resolution_revision>source_snapshot_revision_ — 해석 리비전이 현재 Snapshot보다 미래임.
+    // reason 38: REBASE_RECHECK:!opened_ — 재검사 시 Catalog가 닫혀 있음.
+    // reason 39: REBASE_RECHECK:!CanReadLocked(error) — 재검사 시 읽기 권한을 확인할 수 없음.
+    // reason 40: REBASE_RECHECK:batch->catalog_instance!=search_instance_ — 재검사 시 Catalog 인스턴스가 다름.
+    // reason 41: REBASE_RECHECK:!source_snapshot_revision_valid_ — 재검사 시 Snapshot 리비전이 유효하지 않음.
+    // reason 42: REBASE_RECHECK:recovery_report_.projection_error_count — 재검사 시 Projection 오류가 있음.
+    // reason 43: REBASE_RECHECK:recovery_report_.corrupt_line_count — 재검사 시 손상된 행이 있음.
+    // reason 44: REBASE_BRANCH:if(!entry.channel[0]){SearchDiagnostic::Entry(entry.revision,entry.mutation_kind,2,entry.structural,entry.retention); — 채널 없는 변경의 진단 귀속을 기록하는 분기.
+    // reason 45: REBASE_BRANCH:if(!entry.retention) — Retention 변경이 아닌 항목의 분기.
+    // reason 46: REBASE_BRANCH:if(at==count_changes){if(at==changes.size()) — 수집한 변경 수의 경계와 저장 공간 경계를 확인하는 분기.
+    // reason 47: REBASE_BRANCH:if(!count_changes) — 변경 개수가 없는 분기.
+    // reason 48: REBASE_BRANCH:if(retired){if(retired->channel_id!=change.channel) — 은퇴한 항목과 변경 채널이 다른 분기.
+    // reason 49: REBASE_BRANCH:else if(tomb==tombstones_v2_.end()||tomb->second.segment.channel_id!=change.channel) — Tombstone이 없거나 변경 채널과 다른 분기.
+    // reason 50: REBASE_BRANCH:state->second.lifecycle!=RecordingLifecycle::DeletionPending) — 삭제 대기 상태가 아닌 수명 조건.
+    // reason 51: REBASE_BRANCH:if(!AccountOwnedSearchDocument(d,&bytes,limits.max_bytes)) — 검색 문서의 소유 메모리를 계상할 수 없는 분기.
+    // reason 52: REBASE_BRANCH:if(d.kind!=SearchDocumentKind::Recording||d.channel_id!=changes[i].channel) — 녹화 문서 종류 또는 채널이 다른 분기.
+    // reason 53: REBASE_BRANCH:d.unavailable_reason.capacity()<std::strlen("deletion-pending")) — 삭제 대기 사유 문자열을 담을 용량이 부족한 조건.
+    // reason 54: REBASE_BRANCH:for(std::size_t i=0;i<count_changes;++i)if(!seen[i]) — 변경 항목 중 확인되지 않은 항목이 남은 분기.
+    // reason 55: REBASE_BRANCH:if(bytes>limits.max_bytes||extra>(limits.max_bytes-bytes)/sizeof(SearchDocument)) — 추가 문서가 메모리 상한을 넘는 조건.
+    // reason 56: REBASE_BRANCH:if(removed){compact.reserve(docs.size()-removed);if(compact.capacity()!=docs.size()-removed) — 압축 후 문서 용량이 크기와 다른 분기.
+    // reason 57: REBASE_EXCEPTION:RecordingRetainedReadError — 보존 읽기 오류 예외.
+    // reason 58: REBASE_EXCEPTION:RecordingResourceUnavailable — 자원 이용 불가 예외.
+    // reason 59: REBASE_EXCEPTION:std::bad_alloc — 메모리 할당 실패 예외.
+    // reason 60: REBASE_EXCEPTION:std::length_error — 컨테이너 길이 제한 예외.
+    // reason 61: CAPTURE_SHARED_RECEIPT_CONFLICT — Capture의 공유 Receipt 충돌.
+    // reason 62: PUBLISH_RECEIPT_COVERAGE_LOST — 증분 모델 게시 직전 연속 증명 유실.
+    struct Rejection {
+        std::array<std::uint64_t,7> value{}; // tick, captured, current, instance, current-instance, floor, entry
+        std::uint8_t site=0,reason=0,valid=0,kind=0,match=0,structural=0,retention=0,reserved=0;
+    };
+    struct AttributionAttempt { Rejection first; std::array<std::uint8_t,8> rebase{}; Rejection final; };
+    struct Attribution {
+        std::array<AttributionAttempt,3> attempts{};Rejection pending{};
+        std::uint8_t validation_site=1;bool loss=false;
+    } attribution;
+    static_assert(sizeof(Rejection)==64 && sizeof(AttributionAttempt)==136 && sizeof(Attribution)<=512);
+    static bool Attributing() noexcept {return active&&active->detail_enabled&&active->attempt<3;}
+    static void Context(std::uint8_t site,std::uint64_t captured,std::uint64_t current,
+                        std::uint64_t instance,std::uint64_t current_instance,std::uint64_t floor,std::uint8_t valid=62) noexcept {
+        if(!Attributing())return;
+        auto& p=active->attribution.pending;p={};p.site=site;p.valid=valid;
+        p.value[1]=captured;p.value[2]=current;p.value[3]=instance;p.value[4]=current_instance;p.value[5]=floor;
+    }
+    static bool Reject(bool bad,std::uint8_t reason,bool currentness=false) noexcept {
+        if(!bad||!Attributing())return bad;
+        auto& d=active->attribution;auto& a=d.attempts[active->attempt];
+        // Entry는 해당 거부 분기의 결정 근거일 때만 유효하다.
+        if(reason!=4&&reason!=5&&reason!=44&&reason!=45&&reason!=46&&reason!=48&&reason!=49&&reason!=50&&reason!=52&&reason!=53&&reason!=54){
+            d.pending.valid&=std::uint8_t(~64);d.pending.value[6]=0;d.pending.kind=d.pending.match=d.pending.structural=d.pending.retention=0;
+        }
+        d.pending.reason=reason;d.pending.value[0]=Tick();d.pending.valid|=1;
+        if(currentness&&!a.first.site)a.first=d.pending;
+        a.final=d.pending;return true;
+    }
+    static void Entry(std::uint64_t revision,std::uint8_t kind,std::uint8_t match,bool structural,std::uint8_t retention) noexcept {
+        if(!Attributing())return;auto& p=active->attribution.pending;
+        p.value[6]=revision;p.valid|=64;p.kind=kind;p.match=match;p.structural=structural;p.retention=retention;
+    }
+    static void Rebase(std::uint8_t outcome,std::uint8_t reason=0) noexcept {
+        if(!Attributing())return;auto& a=active->attribution.attempts[active->attempt];
+        a.rebase={outcome,std::uint8_t(reason?reason:(outcome>=2?a.final.reason:0)),0,0,0,0,0,0};if(outcome==1)a.final={};
+    }
+    template<class F> static bool AfterBuild(F&& fn) {
+        struct Restore {SearchDiagnostic* d;std::uint8_t before;~Restore(){if(d)d->attribution.validation_site=before;}};
+        auto* d=Attributing()?active:nullptr;Restore restore{d,d?d->attribution.validation_site:std::uint8_t(1)};
+        if(d)d->attribution.validation_site=2;return fn();
+    }
+    // 구조체 padding을 읽지 않는다. 명시적 little-endian 408B -> Base64 544B.
+    void EncodeAttribution(char (&out)[545]) const noexcept {
+        std::array<std::uint8_t,408> raw{};std::size_t n=0;
+        const auto put=[&](const Rejection& r){
+            for(auto v:r.value)for(unsigned k=0;k<8;++k)raw[n++]=std::uint8_t(v>>(k*8));
+            for(auto v:{r.site,r.reason,r.valid,r.kind,r.match,r.structural,r.retention,r.reserved})raw[n++]=v;
+        };
+        for(const auto& a:attribution.attempts){put(a.first);for(auto v:a.rebase)raw[n++]=v;put(a.final);}
+        constexpr char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        n=0;for(std::size_t k=0;k<raw.size();k+=3){const unsigned v=(unsigned(raw[k])<<16)|(unsigned(raw[k+1])<<8)|raw[k+2];
+            out[n++]=alphabet[v>>18];out[n++]=alphabet[(v>>12)&63];out[n++]=alphabet[(v>>6)&63];out[n++]=alphabet[v&63];}out[n]=0;
+    }
+
     struct Attempt {const char* stage="start";const char* reason="none";std::uint64_t instance=0,current_instance=0,captured=0,current=0,documents=0,references=0;bool rebuild=false,authority=false;};
     std::array<Attempt,3> attempts{};
     // 여기서는 출력·할당하지 않는다. 소유 overlay가 unlock 뒤에 제한된 종료 기록을 공개한다.
@@ -200,7 +319,13 @@ struct SearchDiagnostic {
         char line[2048];int n=std::snprintf(line,sizeof(line),"[search-failure] {\"version\":1,\"status\":%d,\"channels\":%u,\"exception\":\"%s\",\"resourceRejectionsBefore\":%llu,\"resourceRejectionsAfter\":%llu,\"attempts\":[",status,channels,exception,(unsigned long long)rejection_start,(unsigned long long)(resources?resources->rejected():0));
         for(unsigned i=0;i<=attempt&&n>0&&n<int(sizeof(line));++i){const auto& a=attempts[i];n+=std::snprintf(line+n,sizeof(line)-n,
             "%s{\"stage\":\"%s\",\"reason\":\"%s\",\"instance\":%llu,\"currentInstance\":%llu,\"captured\":%llu,\"current\":%llu,\"documents\":%llu,\"references\":%llu,\"rebuild\":%s,\"authority\":%s}",i?",":"",a.stage,a.reason,(unsigned long long)a.instance,(unsigned long long)a.current_instance,(unsigned long long)a.captured,(unsigned long long)a.current,(unsigned long long)a.documents,(unsigned long long)a.references,a.rebuild?"true":"false",a.authority?"true":"false");}
-        if(n>0&&n+4<int(sizeof(line))){std::memcpy(line+n,"]}\n",3);n+=3;Write(line,static_cast<std::size_t>(n));}
+        if(n>0&&n<int(sizeof(line))&&detail_enabled) {
+            char extension[545];EncodeAttribution(extension);
+            n+=std::snprintf(line+n,sizeof(line)-n,
+                "],\"diag\":{\"v\":1,\"id\":%u,\"loss\":%s,\"data\":\"%s\"}}\n",
+                id,attribution.loss?"true":"false",extension);
+            if(n>0&&n<int(sizeof(line)))Write(line,static_cast<std::size_t>(n));else Write("[search-failure-loss]\n",sizeof("[search-failure-loss]\n")-1);
+        } else if(n>0&&n+4<int(sizeof(line))){std::memcpy(line+n,"]}\n",3);n+=3;Write(line,static_cast<std::size_t>(n));}
         else {constexpr char loss[]="[search-failure-loss]\n";Write(loss,sizeof(loss)-1);}
     }
 };

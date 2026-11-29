@@ -23,7 +23,7 @@ native snapshot이 고정 15초 안에 끝나지 않아 최종 suite는 FAIL이�
 | 종료 후 snapshot | 15,006ms에 SIGTERM, query 완료 뒤 media 단계에서 timeout | fail |
 | 실패 복제본 보존 | 원본 불변·manifest 불변·process group closed인 287,807,743B 복제본과 receipt 확보 | pass |
 
-[압축 원출력](b11-recording-120-attempt8.log.gz)의 SHA-256은
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt8.log.gz`)의 SHA-256은
 `1d96928b77f178cb43f0f7f956e21bd43df54abcfae6c3a64dfcd50068b3da1d`다.
 [실패 snapshot receipt](../lp26-o10-accumulation-20260923/o28-current-snapshot-7229c685-fb50-4afb-bcf0-a0b3ae4a4538.json)은
 status null·SIGTERM·timeout·lastCompleted `query`·lastOpened `media`와 원본
@@ -69,12 +69,12 @@ media 단계3.954초로 성공했다. 따라서 저장 손상이나 15초 기준
 
 | 원출력 | SHA-256 |
 | --- | --- |
-| generation 소비자 (비공개 보존 원본 `b11-deleted-fastpath-consumers.log.gz`) | `d57c46ab94fd1824881c6a3646493584fd3de33ba7156f4ef07eefde97d0193d` |
-| build (비공개 보존 원본 `b11-deleted-fastpath-build.log.gz`) | `6279e693df782a9dfc903ead6e056abb071d6ab4bdf59a82eaf3a19f282e9e14` |
-| [대규모 증거 실행](b11-deleted-fastpath-large.log.gz) | `4d5c36ad693021d9b0d780192648cb6dcf29d904e51132db7e8d87cda25521bd` |
-| [관측기 자기검사](b11-deleted-fastpath-observer.log.gz) | `1526a810d747a1a9e0746a87e209aa81aab4dd84878944bd94b96a5def763b98` |
-| [실제 앱 준비 실패](b11-deleted-fastpath-app-sandbox-fail.log.gz) | `10f77cfa70c1bd3b70778001dec87ec00eb1469d5f531c902e463864777e62f5` |
-| [실제 앱 성공](b11-deleted-fastpath-app.log.gz) | `b681ecaaebe03612fac5264e3a94a259cfb23ce3fac2002d50c7661e0024d3f0` |
+| [generation 소비자](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-consumers.log.gz`) | `d57c46ab94fd1824881c6a3646493584fd3de33ba7156f4ef07eefde97d0193d` |
+| [build](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-build.log.gz`) | `6279e693df782a9dfc903ead6e056abb071d6ab4bdf59a82eaf3a19f282e9e14` |
+| [대규모 증거 실행](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-large.log.gz`) | `4d5c36ad693021d9b0d780192648cb6dcf29d904e51132db7e8d87cda25521bd` |
+| [관측기 자기검사](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-observer.log.gz`) | `1526a810d747a1a9e0746a87e209aa81aab4dd84878944bd94b96a5def763b98` |
+| [실제 앱 준비 실패](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-app-sandbox-fail.log.gz`) | `10f77cfa70c1bd3b70778001dec87ec00eb1469d5f531c902e463864777e62f5` |
+| [실제 앱 성공](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-deleted-fastpath-app.log.gz`) | `b681ecaaebe03612fac5264e3a94a259cfb23ce3fac2002d50c7661e0024d3f0` |
 
 집중 실행에서 생성된 성공 receipt 3개의 SHA-256은
 `7b496f8bfdf26afd69d392c388405a69822102e7accb9ade5d014f104dd6014d`,

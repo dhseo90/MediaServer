@@ -9,11 +9,17 @@ trap cleanup EXIT
 cp "$repo/src/recording/recording_catalog.cpp" "$run/recording_catalog.cpp"
 node - "$run/recording_catalog.cpp" <<'NODE'
 const fs=require('fs'),file=process.argv[2];let s=fs.readFileSync(file,'utf8');
-const inject=(anchor,value)=>{if(!s.includes(anchor))return;s=s.replace(anchor,anchor+value)};
+const inject=(anchor,value)=>{if(s.split(anchor).length!==2)throw Error('S11 hook must bind once: '+anchor);s=s.replace(anchor,anchor+value)};
 inject('CheckpointStatusGuard checkpoint_status(*this);','S11StatusCheckpointBarrier();if(S11StatusCheckpointForceFailure())return false;');
-inject('bool RecordingCatalog::AdjustHoldCount(const std::string& segment_id,\n                                       std::int64_t delta,\n                                       std::string* error) {\n    recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__);','S11StatusOrdinaryBarrier();');
+inject('bool RecordingCatalog::AdjustHoldCount(const std::string& segment_id,\n                                       std::int64_t delta,\n                                       std::string* error) {\n    recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,false,__func__);','S11StatusOrdinaryBarrier();');
 s='extern void S11StatusCheckpointBarrier();\nextern bool S11StatusCheckpointForceFailure();\nextern void S11StatusOrdinaryBarrier();\n'+s;fs.writeFileSync(file,s);
 NODE
+if [[ -n "${MEDIA_SERVER_STATUS_SNAPSHOT_BUILD_DIR:-}" ]]; then
+    build="$MEDIA_SERVER_STATUS_SNAPSHOT_BUILD_DIR"
+    python3 -B "$script_dir/recording_archive_fixture.py" -I"$repo/src/recording" -pthread \
+        "$script_dir/recording_status_snapshot_smoke.cpp" "$run/recording_catalog.cpp" \
+        "$build/libmedia_server_runtime.a" -o "$run/check"
+else
 read -r -a sqlite_flags <<<"$(pkg-config --cflags --libs sqlite3)"
 read -r -a crypto_flags <<<"$(pkg-config --cflags --libs openssl)"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$repo/include" -I"$repo/src/recording" \
@@ -25,4 +31,5 @@ read -r -a crypto_flags <<<"$(pkg-config --cflags --libs openssl)"
  "$repo/src/recording/recording_derived_job.cpp" "$repo/src/recording/recording_derived_job_ready.cpp" \
  "$repo/src/recording/recording_contracts.cpp" "$repo/src/recording/recording_timeline_projection.cpp" "$repo/src/domain/strict_json.cpp" \
  "${sqlite_flags[@]}" "${crypto_flags[@]}" -lz -o "$run/check"
+fi
 "$run/check" "$run/store"

@@ -5,6 +5,7 @@
 #undef main
 #include "recording_writer_test_isolation.h"
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_search_diagnostic.h"
 #include <fstream>
 #include <sstream>

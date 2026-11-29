@@ -178,8 +178,8 @@ manifest 전체 재생성 없이 inventory 문서 SHA만 직접 대조 후 갱�
 | AUTH-P11 실제 users | `MEDIA_SERVER_VERIFY_AUTH_VISUAL=0 ./server.sh verify-auth-users`; exit0, 72/72 | pass | 새 임시값·격리 계정/포트, 종료·root1,968KiB 제거 |
 | AUTH-P11 문법·공백 | `bash -n scripts/internal/verify_auth_workflow.sh`, `git diff --check`; exit0 | pass | 제품 빌드·실제 UI 재실행 아님 |
 
-[자체검사 원출력 8묶음](b13-auth-unit-outputs.json.gz), [실제 users](b13-auth-users.log.gz),
-[inventory](b13-inventory.log.gz), [개별 전수 결과표](b13-auth-items.md.gz)를 보존한다.
+[자체검사 원출력 8묶음](b13-auth-unit-outputs.json.gz), [실제 users](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b13-auth-users.log.gz`),
+[inventory](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b13-inventory.log.gz`), [개별 전수 결과표](b13-auth-items.md.gz)를 보존한다.
 작업공간·사용자 임시 절대경로만 치환했고 비밀 원문은 없다. 자체검사 압축 SHA는
 `5cc9bf02f308d93010d5c77a101ccbbfaa4151edfd786c2fd0695c9a59714c7d`, users는
 `4be8026d0cf2bd00a9fe3efc3905acde7e7a3e04a228badfa76712bfb22a4487`, inventory는

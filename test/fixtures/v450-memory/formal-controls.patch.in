@@ -1,0 +1,1836 @@
+--- a/B/B/decide.py
++++ b/B/B/decide.py
+@@ -14,10 +14,15 @@
+  with f.open() as inp:
+   for line in inp:
+    if line.startswith('[memory-attribution] '):yield json.loads(line.split('] ',1)[1])
++sys.path.insert(0,str(w/'fixed'))
++from series import b_metrics, FIELDS, overall
++
+ def memory():
+  d=w/'fixed/evidence';m=js(d/'memory-result.json');p=js(d/'matched-observations.json')
+- samples=rows(d/'measurement-executed/samples.jsonl')
+- ids=m['crossWindowPairIndices'];selected={i for pair in ids for i in pair}
++ ids=p['crossWindowPairIndices']
++ matched=[[p['windows'][lane]['pairs'][ij[lane]] for ij in ids] for lane in (0,1)]
++ if m['crossWindowPairIndices']!=[[a['externalIndex'],b['externalIndex']] for a,b in zip(*matched)]:
++  raise ValueError('B paired window index binding')
+  pop=[q for win in p['windows'] for q in win['pairs']]
+  models={json.dumps(sorted(q['inner']['models']),separators=(',',':')) for q in pop}
+  # Full row includes counters as well as identities; separately bind the fixed identity/size and owner-role prefix.
+@@ -25,16 +30,15 @@
+  advance=all(len(win['pairs'])>1 and all(bb>aa for aa,bb in zip(win['pairs'][0]['external']['decodes'],win['pairs'][-1]['external']['decodes'])) and all(win['pairs'][-1]['external']['analyzed'][k]>v for k,v in win['pairs'][0]['external']['analyzed'].items()) for win in p['windows'])
+  ok=m['status']=='QUALIFIED_TECHNICAL_CHARACTERIZATION' and len(stable_ids)==1 and all(q['inner']['models'] for q in pop) and advance
+  out={'prior23PairsCredited':False,'methodConditions':m['conditions'],'pairs':len(ids),'modelIdentities':sorted(stable_ids),'fullModelRowVariantCount':len(models),'allPeersAndAnalysisAdvanced':advance,'singleReadingUncertaintyMiB':0.5,'metrics':{},'operationalPass':False}
+- for field,diff in [('rssBytes','rssDifference'),('footprintBytes','footprintDifference')]:
+-  delta=max([abs(q[diff])/1048576 for q in m['calibration'] if q['externalIndex'] in selected],default=None)
+-  entry={'maximumInstrumentDisagreementMiB':delta,'verdict':'INDETERMINATE'}
+-  if ok and delta is not None and delta<=0.5:
+-   obs=m['technicalEstimates'][field];xs=[samples[b]['externalMonotonic'] for a,b in ids];avg=statistics.mean(xs);den=sum((t-avg)**2 for t in xs)
+-   entry['B_MiB']=band(obs['B_bytes']/1048576,1.,8.)
+-   entry['R_MiB_min']=band(obs['R_late_MiB_per_min'],30*sum(abs(t-avg) for t in xs)/den,1.5)
+-   entry['verdict']=combine([entry['B_MiB']['verdict'],entry['R_MiB_min']['verdict']])
++ for field in FIELDS:
++  try:
++   if not ok:raise ValueError('fixed cohort or workload did not qualify')
++   entry=b_metrics(matched,m['subject']['dispatchNs'],field)
++   entry['verdict']=overall([entry['B_MiB']['verdict'],entry['R_MiB_min']['verdict']])
++  except ValueError as exc:
++   entry=dict(verdict='INCONCLUSIVE',reason=str(exc))
+   out['metrics'][field]=entry
+- out['fixedTechnical']=combine([v['verdict'] for v in out['metrics'].values()])
++ out['fixedTechnical']=overall([v['verdict'] for v in out['metrics'].values()])
+  save(w/'result/fixed-decision.json',out)
+ def rotation():
+  d=w/'rotation';a=d/'evidence/measurement-executed';rt=js(a/'result.json');p=js(a/'product.json');cl=rows(a/'visual-clock.jsonl')
+--- a/B/B/fixed/b_join.py
++++ b/B/B/fixed/b_join.py
+@@ -34,7 +34,15 @@
+         acquisition_begin=min(inner['sampleStartNs'],ext['memoryBeginNs'])
+         j=bisect.bisect_right(ends,acquisition_begin)-1
+         # Outside B's two original windows only raw evidence is needed. Do not invent state.
+-        in_window=any(origin+a*NS<=inner['processCapturedNs']<=w['endNs']<origin+b*NS for a,b in ((300,420),(480,600)))
++        from series import point,FIELDS
++        moments=[point(inner,ext,k,lane) for k in FIELDS for lane in ('productV4','external')]
++        begin=min(x[0] for x in moments);finish=max(x[1] for x in moments)
++        in_window=False
++        for start,stop in ((300,420),(480,600)):
++            lo,hi=origin+start*NS,origin+stop*NS
++            if begin<hi and finish>=lo:
++                require(lo<=begin<=finish<hi,'B field acquisition crosses a fixed window boundary')
++                in_window=True
+         if not (0<=j<len(samples)-1):
+             require(not in_window,'B missing workload bracket');continue
+         left,right=samples[j],samples[j+1]
+--- /dev/null
++++ b/B/B/fixed/clock_contract.py
+@@ -0,0 +1,80 @@
++"""macOS에서 제품 steady_clock과 외부 Mach uptime의 차이를 실제 표본 양측에서 제한한다."""
++import ctypes
++import hashlib
++import math
++import struct
++import time
++
++NS=1_000_000_000
++
++def implementation():
++    cpp=ctypes.CDLL('/usr/lib/libc++.1.dylib')
++    symbol=getattr(cpp,'_ZNSt3__16chrono12steady_clock3nowEv')
++    code=ctypes.string_at(symbol,60)
++    clock=time.get_clock_info('monotonic')
++    if code[20:24]!=bytes.fromhex('80008052') or time.CLOCK_MONOTONIC_RAW!=4 or clock.implementation!='mach_absolute_time()':
++        raise ValueError('installed steady_clock or external clock implementation changed')
++    return dict(cppSHA256=hashlib.sha256(code).hexdigest(),cppArm64Prefix=code.hex(),
++                productClock='CLOCK_MONOTONIC_RAW',pythonClock=clock.implementation,
++                quantumNs=max(math.ceil(clock.resolution*NS),round(time.clock_getres(4)*NS)),clockId=4)
++
++def witness():
++    left=time.monotonic_ns()
++    continuous=time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
++    right=time.monotonic_ns()
++    return [left,continuous,right]
++
++def mapped(q,wire,acquired,limit,quantum):
++    # Darwin uptime/continuous share a timebase. Accumulated sleep offset is nondecreasing.
++    # First/last sandwiches enclose the offset even if the machine slept between them.
++    a,b=wire['clockBeforeArm'],wire['clockAfterCapture']
++    if not (0<a[0]<=a[2]<=wire['armedNs'] and wire['receivedNs']<=b[0]<=b[2] and a[1]<=b[1]):
++        raise ValueError('clock witnesses do not bracket this capture')
++    low=a[1]-a[2]-quantum-1;high=b[1]-b[0]+quantum+1
++    if low>high:raise ValueError('unbounded Darwin time mapping')
++    if not low<=0<=high:raise ValueError('local witnesses contradict the complete common-epoch proof')
++    low=high=0
++    bounds=[q['rolesCapturedNs']-high-quantum-1,q['processCapturedNs']-low+quantum+1]
++    if not (a[0]<=bounds[0]<=bounds[1]<=b[2]):raise ValueError('product event outside actual clock witnesses')
++    status=True
++    if acquired['acquired']:
++        primary=acquired['primaryCalls'];after=acquired['witnessCalls']
++        status=(primary[1]['endNs']+quantum+1<=bounds[0] and after[0]['beginNs']-quantum-1>=bounds[1] and
++                max(bounds[1]-primary[0]['beginNs']+quantum+1,after[1]['endNs']+quantum+1-bounds[0],
++                    wire['endNs']-bounds[0]+quantum+1)<=limit)
++    return dict(productIntervalNs=bounds,offsetNs=[low,high],quantumNs=quantum,temporalBracketQualified=status)
++
++
++def simultaneous():
++    u64=ctypes.c_uint64
++    lib=ctypes.CDLL(None)
++    absolute,continuous=u64(),u64()
++    call=lib.mach_get_times
++    call.argtypes=[ctypes.POINTER(u64),ctypes.POINTER(u64),ctypes.c_void_p]
++    # xnu/libsyscall/wrappers/mach_get_times.c uses the very same absolute tick.
++    left=time.monotonic_ns()
++    rc=call(ctypes.byref(absolute),ctypes.byref(continuous),None)
++    right=time.monotonic_ns()
++    tick=(ctypes.c_uint32*2)()
++    if rc or lib.mach_timebase_info(ctypes.byref(tick)) or min(*tick,absolute.value,continuous.value)<=0:
++        raise ValueError('kernel simultaneous clock reading')
++    ns=absolute.value*tick[0]//tick[1]
++    if not left-1<=ns<=right+1:raise ValueError('Python clock / simultaneous absolute tick identity')
++    return dict(absolute=absolute.value,continuous=continuous.value,sleepTicks=continuous.value-absolute.value,
++                numerator=tick[0],denominator=tick[1],absoluteNs=ns,beforeNs=left,afterNs=right)
++
++def common_epoch(first,last):
++    if not (first['sleepTicks']==last['sleepTicks']==0 and
++            first['absolute']==first['continuous']<=last['absolute']==last['continuous'] and
++            (first['numerator'],first['denominator'])==(last['numerator'],last['denominator'])):
++        raise ValueError('time coordinates changed during this product lifetime')
++
++
++def certify(path,origin):
++    import json
++    first=json.loads((path/'clock-origin.json').read_bytes())
++    last=json.loads((path/'clock-closure.json').read_bytes())
++    if last.get('qualified') is not True:raise ValueError('run clock proof incomplete')
++    common_epoch(first,last['snapshot'])
++    if not first['afterNs']<=origin<last['snapshot']['beforeNs']:
++        raise ValueError('clock receipts do not enclose product dispatch')
+--- a/B/B/fixed/diagnostic_readback.py
++++ b/B/B/fixed/diagnostic_readback.py
+@@ -7,6 +7,9 @@
+  gate=gate or ('B' if (root/'B/fixed').is_dir() else 'R')
+  f=root/gate/'fixed';h=f/'evidence/measurement-executed';cfg=json.loads((f/'meter-config.json').read_bytes())
+  p=json.loads((h/'product.json').read_bytes());producer=Producer(p['pid']);inner={};trace=[];errors=[]
++ from clock_contract import certify
++ try:certify(root/gate/'result',p['dispatchNs'])
++ except Exception as exc:errors.append(dict(kind='clock-basis',error=repr(exc)))
+  for number,line in enumerate((f/'profile/product.stderr').read_bytes().splitlines(keepends=True),1):
+   try:
+    r=producer.consume(line)
+@@ -23,7 +26,7 @@
+    i,sha=inner[w['sequence']];require(sha==w['producerSHA256'],'producer changed')
+    x=decode(w,bytes.fromhex(w['stdout']),p['pid'],p['startIdentity']);validate_times(w,i)
+    row.update(productBracket=[i['rolesCapturedNs'],i['processCapturedNs']],inner=dict(rssBytes=i['rssBytes'],footprintBytes=i['footprintBytes']),primaryIndex=x['primaryIndex'],witnessIndex=x['witnessIndex'],acquired=x['acquired'],comparison=comparisons(i,x),raw=w['raw'],totalCalls=x['calls'],resourceMarker=w['resourceMarker'],nativeError=x['error'],nativeCanContinue=x['canContinue'],completeLagNs=w['endNs']-i['processCapturedNs'])
+-   for k in ['primaryCalls','witnessCalls','nearCalls','adjacentGapNs','worstSkewNs','windowRangeBytes','legacy100usExceeded']:
++   for k in ['clockMapping','primaryCalls','witnessCalls','nearCalls','adjacentGapNs','worstSkewNs','windowRangeBytes','legacy100usExceeded']:
+     if k in x:row[k]=x[k]
+    row['qualified']=row['comparison']['qualified']
+   except Exception as exc:row['readbackError']=repr(exc)
+@@ -42,13 +45,13 @@
+  runtime=json.loads((h/'result.json').read_bytes());hostfile=root/gate/'result/host-result.json'
+  host=json.loads(hostfile.read_bytes()) if hostfile.exists() else None
+  if not(runtime['cleanup'] and runtime['status']=='OBSERVATION_COMPLETE' and runtime['productStarts']==1 and runtime['peers']==2 and runtime['automaticRetries']==0 and runtime['firstFailure'] is None):errors.append(dict(kind='runtime',error='incomplete workload or cleanup'))
+- if host is not None and not(host['ownerProcessesAndPortsAbsent'] and host['dispatcherExit']==0):errors.append(dict(kind='host',error='owned PID/port or dispatcher failure'))
++ if host is None or not(host['ownerProcessesAndPortsAbsent'] and host['dispatcherExit']==0):errors.append(dict(kind='host',error='owned PID/port or dispatcher failure'))
+  counterexamples=[r['sequence'] for r in rows if not r['qualified']]
+  journal=h/'first-measurement-failure.json'
+  first_measurement=json.loads(journal.read_bytes()) if journal.exists() else None
+  if first_measurement is not None and first_measurement.get('sequence') not in counterexamples:errors.append(dict(kind='first-failure-binding',error='journal does not identify a failed raw row'))
+  structural=not errors and all('readbackError' not in r for r in rows)
+- return dict(schema='media-server.v450-common-pair-readback.v2',mode=cfg['mode'],gate=gate,status='QUALIFIED_DIAGNOSTIC_OBSERVATIONS' if not errors and not counterexamples else 'INCONCLUSIVE',formalPass=False,formalEligible=False,product=p,expectedPairs=expected,pairs=len(rows),rows=rows,counterexamples=counterexamples,errors=errors,firstFailure=(first_measurement if first_measurement is not None else next((r for r in rows if not r['qualified']),errors[0] if errors else None)),firstMeasurementFailure=first_measurement,structuralComplete=structural,allRawIncluded=coverage,runtime=runtime,host=host,limits='Observed independent OS intervals and discrepancies only. No same-kernel-instant guarantee, interpolation, value-selected pair, omitted failed sample or full B/R-window substitute.')
++ return dict(schema='media-server.v450-common-pair-readback.v2',mode=cfg['mode'],gate=gate,status='QUALIFIED_FORMAL_ACQUISITION' if not errors and not counterexamples else 'INCONCLUSIVE',formalPass=False,formalEligible=False,product=p,expectedPairs=expected,pairs=len(rows),rows=rows,counterexamples=counterexamples,errors=errors,firstFailure=(first_measurement if first_measurement is not None else next((r for r in rows if not r['qualified']),errors[0] if errors else None)),firstMeasurementFailure=first_measurement,structuralComplete=structural,allRawIncluded=coverage,runtime=runtime,host=host,limits='Observed independent OS intervals and discrepancies only. No same-kernel-instant guarantee, interpolation, value-selected pair, omitted failed sample or full B/R-window substitute.')
+
+ def main():
+  root=Path(sys.argv[1]);gate=sys.argv[2] if len(sys.argv)>2 else None
+@@ -57,5 +60,5 @@
+  target=root/'common-meter-readback.json'
+  with target.open('x') as out:json.dump(result,out,indent=2,allow_nan=False);out.write('\n')
+  print(json.dumps({k:result.get(k) for k in ['status','pairs','expectedPairs','counterexamples','errors']}))
+- return 0 if result['status']=='QUALIFIED_DIAGNOSTIC_OBSERVATIONS' else 1
++ return 0 if result['status']=='QUALIFIED_FORMAL_ACQUISITION' else 1
+ if __name__=='__main__':sys.exit(main())
+--- a/B/B/fixed/evaluate_core.py
++++ b/B/B/fixed/evaluate_core.py
+@@ -21,6 +21,8 @@
+  x=statistics.mean(t);z=statistics.mean(y);den=sum((v-x)**2 for v in t)
+  return sum((a-x)*(b-z) for a,b in zip(t,y))/den*60/1048576 if den else None
+ result=read(H/'result.json');subject=read(H/'product.json') if (H/'product.json').exists() else {};pid=subject.get('pid');start=subject.get('dispatchMonotonic',0)
++from clock_contract import certify
++certify(W.parent/'result',subject['dispatchNs'])
+ workload_samples=rows(H/'samples.jsonl')
+ from b_join import joined
+ samples=joined(P,H,workload_samples,subject);ext=[];core=[];bad=[];resources=[]
+@@ -30,7 +32,7 @@
+   ext.append(dict(i=i,at=s['externalMonotonic']-start,value=s))
+  else:bad.append(dict(kind='external',i=i))
+ if (P/'product.stderr').exists():
+- for line in (P/'product.stderr').read_bytes().splitlines():
++ for line in (P/'product.stderr').read_bytes().splitlines(keepends=True):
+   if line.startswith(b'[recording-resource] '):
+    try:resources.append(json.loads(line.split(b'] ',1)[1]))
+    except Exception:bad.append(dict(kind='resource-json',sha256=hashlib.sha256(line).hexdigest()))
+--- a/B/B/fixed/meter-config.json
++++ b/B/B/fixed/meter-config.json
+@@ -1,16 +1,24 @@
+ {
+   "binarySHA256": "821e8d90c582a032dba57e514510204100d224dfbb08bc19df5c1f118265693e",
+-  "mode": "paired",
++  "mode": "formal",
+   "gate": "B",
+-  "formalEligible": false,
++  "formalEligible": "requires verified admission receipt",
+   "rawBudgetBytes": 469762048,
+   "method": "last-complete-pair-before-roles; first-pair-start-after-process",
+   "cadenceNs": 20000,
+   "windowLeadNs": 1000000,
+   "windowWidthNs": 500000000,
+-  "reviewRequired": "One complete common diagnostic if needed; independent review and actual outer/cleanup binding. No automatic retry.",
++  "reviewRequired": "Frozen same-event calibration and independent review at dispatch",
+   "maxSkewNs": 5000000000,
+   "acquisitionUntilSeconds": 600,
+   "expectedPairs": null,
+-  "timingBasis": "R original paired acquisition250ms; B original externalInternalSkewAtMost5s. 100us was a superseded developmental diagnostic criterion, not a numerical accuracy proof."
++  "timingBasis": "R original paired acquisition250ms; B original externalInternalSkewAtMost5s. 100us was a superseded developmental diagnostic criterion, not a numerical accuracy proof.",
++  "clock": {
++    "cppSHA256": "e2efb6bd0575def5db2a33c8540795c8a88910c34d228f1ee79b3bb5ec057441",
++    "cppArm64Prefix": "7f2303d5ff8300d1fd7b01a9fd430091e1030091800080524c47ac9400010035e82740a90a4099524a73a77200250a9bfd7b41a9ff830091ff0f5fd6",
++    "productClock": "CLOCK_MONOTONIC_RAW",
++    "pythonClock": "mach_absolute_time()",
++    "quantumNs": 42,
++    "clockId": 4
++  }
+ }
+--- a/B/B/fixed/paired_meter.py
++++ b/B/B/fixed/paired_meter.py
+@@ -3,7 +3,10 @@
+ from contextlib import closing
+ import hashlib,json,os,select,stat,subprocess,threading,time,traceback
+ from legacy_pair import Producer,NS,GAP,MAX_LAG,MEMORY,RESOURCE,KEYS,require,digest,positive_int,check_watchdog
+-from window_contract import summarize,comparisons,PERIOD,WIDTH,LEAD,ROW,R_MAX_SKEW,B_MAX_SKEW
++from window_contract import summarize,PERIOD,WIDTH,LEAD,ROW,R_MAX_SKEW,B_MAX_SKEW
++
++from clock_contract import witness,implementation,mapped
++from series import observations as comparisons
+
+ ROOT=Path(__file__).resolve().parent
+
+@@ -13,16 +16,25 @@
+
+ def require_admission(root):
+     cfg=json.loads((ROOT/'meter-config.json').read_bytes())
+-    if cfg['mode']=='diagnostic':
+-        from diagnostic_contract import check_entry
+-        return check_entry(root)
+-    require(cfg.get('formalEligible') is True,'formal B/R metrology remains HOLD')
++    require(root.resolve()==ROOT.parents[1] and cfg['gate']==root.name and cfg['mode']=='formal','formal entry')
+     proof=json.loads((ROOT/'meter-admission.json').read_bytes())
+-    require(proof['gate']==cfg['gate'] and proof['mode']=='formal' and proof['causeAndCorrectionEstablished'] is True and
+-            proof['meterSHA256']==cfg['binarySHA256'] and proof['automaticRetries']==0,'formal metrology not admitted')
+-    evidence=Path(proof['causalEvidence']['path'])
+-    require(evidence.is_file() and not evidence.is_symlink() and digest(evidence.read_bytes())==proof['causalEvidence']['sha256'],'causal evidence changed')
++    require(implementation()==cfg['clock'],'installed runtime clock identity')
++    subject=root.parents[1]
++    evidence=Path('@QUALIFIED_WORKSPACE@/mediaServer-evidence/v450-memory-contract.LFiwpjL2')
++    from clock_contract import simultaneous,common_epoch
++    epoch=simultaneous();common_epoch(epoch,epoch)
++    refs={'contract':subject/'contract.json','inputs':subject/'qualification-calibration/calibration-inputs.json',
++          'calibration':evidence/'calibration.json','review':evidence/'calibration-final.json'}
++    for key,path in refs.items():
++        require(path.is_file() and not path.is_symlink() and digest(path.read_bytes())==proof[key],key+' changed')
++    calibration=json.loads(refs['calibration'].read_bytes());review=json.loads(refs['review'].read_bytes())
++    require(calibration['subject']==proof['inputs'] and calibration['contract']==proof['contract'] and
++            calibration['status']=='PASS' and calibration['groupAbsent'] and calibration['attempts']==1 and
++            calibration['proof']['maxTransferErrorBytes']==0 and calibration['proof']['scoringAllowanceBytes']==524288 and
++            len(calibration['proof']['rounds'])==9 and review['subject']==proof['calibration'] and review['verdict']=='PASS' and
++            proof['meterSHA256']==cfg['binarySHA256']==digest((ROOT/'paired-meter').read_bytes()),'calibrated meter')
+     return proof
++
+
+ def raw_slice(receipt):
+     ref=receipt['raw'];p=Path(ref['path']);require(p.name=='meter-api.raw' and p.is_absolute(),'raw path')
+@@ -56,7 +68,10 @@
+             all(a['endNs']<=b['beginNs'] for a,b in zip(calls,calls[1:])),'FD API ordering')
+     if receipt['endNs']-q['processCapturedNs']>gate_bound():
+         s['timingIssues'].append('complete acquisition exceeds original gate bound');s['timingQualified']=False
+-    return dict(q,**s)
++    clock=mapped(q,receipt,s,gate_bound(),json.loads((ROOT/'meter-config.json').read_bytes())['clock']['quantumNs'])
++    if not clock['temporalBracketQualified']:
++        s['timingIssues'].append('cross-clock acquisition order or original lag unproved');s['timingQualified']=False
++    return dict(q,clockMapping=clock,**s)
+
+ def validate_times(record,inner):
+     q=json.loads(bytes.fromhex(record['stdout']))
+@@ -105,7 +120,7 @@
+                 require(not tail,'unsolicited response');self.pending=tail;return b+b'\n'
+     def arm(self,seq,anchor):
+         require(seq==self.last+1 and self.p.poll() is None,'arm sequence/early exit');self.last=seq
+-        start=anchor+seq*PERIOD-LEAD;stop=start+WIDTH;self.armed=time.monotonic_ns();require(self.armed<start,'window armed late')
++        start=anchor+seq*PERIOD-LEAD;stop=start+WIDTH;self.clock_before=witness();self.armed=time.monotonic_ns();require(self.armed<start,'window armed late')
+         self.p.stdin.write(f'ARM {seq} {start} {stop}\n'.encode());q=json.loads(self.response())
+         require(q==dict(armed=seq,startNs=start,stopNs=stop),'ARM acknowledgement: '+json.dumps(q))
+     def finish(self,seq,inner):
+@@ -176,7 +191,7 @@
+                             try:raw,ref=native.finish(seq,inner)
+                             except BaseException as e:error=repr(e)
+                             row=dict(sequence=seq,producerSHA256=digest(full),resourceMarker=marker,armedNs=native.armed,
+-                                receivedNs=received,beginNs=begin,endNs=time.monotonic_ns(),exit=0 if error is None else None,error=error,
++                                clockBeforeArm=native.clock_before,clockAfterCapture=witness(),receivedNs=received,beginNs=begin,endNs=time.monotonic_ns(),exit=0 if error is None else None,error=error,
+                                 wallBeginMs=wall,wallEndMs=time.time_ns()//1_000_000,stdout=raw.hex(),stderr='',sha256=digest(raw),raw=ref)
+                             # Write immutable raw receipt before any validation/first failure.
+                             wire.write(json.dumps(row,separators=(',',':'))+'\n');q=decode(row,raw,self.pid,self.identity);validate_times(row,inner)
+--- /dev/null
++++ b/B/B/fixed/series.py
+@@ -0,0 +1,113 @@
++"""OS가 각 호출에서 보고한 정수 바이트를 호출 시간 구간과 함께 판정한다."""
++from fractions import Fraction as F
++from statistics import median
++
++MIB = 1048576
++EPS = 524288
++NS = 1000000000
++FIELDS = ('rssBytes', 'footprintBytes')
++
++
++def require(ok, reason):
++    if not ok:
++        raise ValueError(reason)
++
++
++def interval(low, high, limit):
++    require(low <= high, 'invalid interval')
++    verdict = 'PASS' if high < limit else 'FAIL' if low > limit else 'INCONCLUSIVE'
++    return dict(low=float(low), high=float(high), limit=float(limit), verdict=verdict)
++
++
++def point(inner, outer, field, instrument):
++    if instrument == 'productV4':
++        result = (*outer['clockMapping']['productIntervalNs'],inner[field])
++    else:
++        call = outer['primaryCalls'][0 if field == 'rssBytes' else 1]
++        result = call['beginNs'], call['endNs'], call[field]
++    require(all(type(x) is int for x in result) and 0 < result[0] <= result[1] and 0 < result[2] < 2**63,
++            'invalid OS observation')
++    pad=outer['clockMapping']['quantumNs']+1 if instrument=='external' else 0
++    return result[0]-pad, result[1]+pad, result[2]
++
++
++def slope(points):
++    n = len(points)
++    require(n >= 2, 'insufficient slope points')
++    require(all(a[1] < b[0] for a,b in zip(points,points[1:])), 'overlapping acquisition intervals')
++    mid = [F(lo + hi, 2) for lo,hi,_ in points]
++    half = [F(hi - lo, 2) for lo,hi,_ in points]
++    y = [v for _,_,v in points]
++    center_t, center_y, center_half = sum(mid)/n, F(sum(y), n), sum(half)/n
++    numerator = radius = den_lo = den_hi = F(0)
++    for t,dt,v in zip(mid,half,y):
++        x = t - center_t
++        dx = dt + center_half
++        numerator += x * (v - center_y)
++        radius += dx * abs(v - center_y) + (abs(x) + dx) * EPS
++        den_lo += max(0,abs(x) - dx)**2
++        den_hi += (abs(x) + dx)**2
++    require(den_lo > 0, 'unbounded time denominator')
++    bounds = [60*NS*F(z,den*MIB) for z in (numerator-radius,numerator+radius) for den in (den_lo,den_hi)]
++    band=interval(min(bounds),max(bounds),F(3,2))
++    band['estimate']=float(60*NS*numerator/(MIB*sum((t-center_t)**2 for t in mid)))
++    return band
++
++
++def change(early, late):
++    require(len(early)==len(late)>=20, 'unmatched B windows')
++    diff=median([F(x[2]) for x in late])-median([F(x[2]) for x in early])
++    band=interval((diff-2*EPS)/MIB,(diff+2*EPS)/MIB,8)
++    band['estimate']=float(diff/MIB)
++    return band
++
++
++def agreement(bands):
++    verdicts={b['verdict'] for b in bands}
++    if verdicts == {'PASS'}: return 'PASS'
++    if verdicts == {'FAIL'}: return 'FAIL'
++    return 'INCONCLUSIVE'
++
++
++def overall(verdicts):
++    verdicts=list(verdicts)
++    return 'FAIL' if 'FAIL' in verdicts else 'PASS' if verdicts and all(v=='PASS' for v in verdicts) else 'INCONCLUSIVE'
++
++
++def observations(inner,outer):
++    from window_contract import comparisons
++    result=comparisons(inner,outer)
++    result['historicalSimultaneityCriterion']=result['numericQualified']
++    result['qualified']=result['acquired'] and result['timingQualified']
++    result['purpose']='two independent OS call streams at recorded times'
++    return result
++
++
++def window(points,lo,hi,minimum):
++    require(len(points)>=minimum,'insufficient fixed pairs')
++    require(all(lo<=a<=b<=hi for a,b,_ in points),'ambiguous window membership')
++    require(all(a[1]<b[0] for a,b in zip(points,points[1:])), 'nonmonotone observation')
++    gap=max([points[0][1]-lo,hi-points[-1][0]]+[b[1]-a[0] for a,b in zip(points,points[1:])])
++    require(gap<=10*NS,'observation gap including endpoint uncertainty')
++    return gap
++
++
++def compare(streams):
++    a,b=streams.values()
++    return dict(streams=streams,estimateDifference= b['estimate']-a['estimate'],verdict=agreement((a,b)))
++
++
++def b_metrics(pairs,origin,field):
++    early,late=pairs
++    changes,rates={},{}
++    for instrument in ('productV4','external'):
++        def measured(rows):
++            return [point(row['inner'],row['external']['external'],field,instrument) for row in rows]
++        left,right=measured(early),measured(late)
++        window(left,origin+300*NS,origin+420*NS-1,20)
++        window(right,origin+480*NS,origin+600*NS-1,20)
++        require(all(max(b[1]-a[0]-180*NS,180*NS+a[1]-b[0])<=5*NS//2
++                    for a,b in zip(left,right)),'cross-window skew')
++        changes[instrument]=change(left,right)
++        rates[instrument]=slope(right)
++    return dict(B_MiB=compare(changes),R_MiB_min=compare(rates))
+--- a/B/B/result/measurement-contract.json
++++ b/B/B/result/measurement-contract.json
+@@ -10,12 +10,9 @@
+   "oneBatch": {
+     "maxSeconds": 2700,
+     "cleanupSeconds": 1200,
+-    "maxStarts": 2,
+     "fixed": 1,
+-    "rotation": 1,
+-    "autoRetries": 0,
+-    "officialRuns": 0,
+-    "macBuild": 0
++    "rotation": 0,
++    "autoRetries": 0
+   },
+   "fixed": {
+     "scanSeconds": 620,
+@@ -36,8 +33,9 @@
+     "externalInternalSkewAtMost": 5,
+     "minMatchingPairs": 20,
+     "membership": "whole immutable corpus and complete reader, model, ticket and owner signatures; actual progress, unique PID and exact four brackets; strict paired samples. Same method as prior cohort. Fixed scan only freezes publication identity across windows.",
+-    "B": "late median minus early median; prior tolerance propagated to \u00b11 MiB",
+-    "R": "OLS late slope, \u00b130*sum(abs(t-mean))/sum((t-mean)^2) MiB/min for seconds. Per-field compare worst matched disagreement to 0.5MiB. If upper bound <= limit PASS; lower bound > limit FAIL; inclusive crossing INDETERMINATE. Both RSS and footprint must pass both metrics. No replacement by empirical smaller error. Do not propagate a later rotating-phase status into completed isolated windows."
++    "B": "Median change on each measured OS stream, deterministic interval including two single-reading errors.",
++    "R": "Late-window slopes of each stream are retained. Formal long R uses its independent original 700-second run.",
++    "oracle": "Compute B and slopes separately for each stream and metric. Same predeclared window membership, one-to-one fixed population and all structural checks; no filter by values or disagreement. Compare threshold classification in both implementations. Report differences of estimates; conflicts or unsupported errors are INCONCLUSIVE. Conservative extrema include call-time interval and amplitude uncertainty. If upper strictly below threshold PASS, if lower strictly above threshold FAIL, otherwise INCONCLUSIVE. A confirmed metric violation fails the gate. No reinterpretation of old runs."
+   },
+   "rotation": {
+     "scanSeconds": 60,
+@@ -60,5 +58,6 @@
+   },
+   "operationalApproval": false,
+   "fixedAndRotation": "Two sequential isolated profiles in one batch enable actual fixed population first and full rate rotation next. Neither repeats the other or the official120 run. Retain all failures and scope independent outcomes.",
+-  "freezeEpoch": 1795690037.7488
+-}
+\ No newline at end of file
++  "freezeEpoch": 1795690037.7488,
++  "currentContractSHA256": "1d5d5a83d572b472ab548e5527c2d79408d5d1ee7ee41069704e4cdafba81ad4"
++}
+--- a/B/eight_phase.py
++++ b/B/eight_phase.py
+@@ -59,11 +59,23 @@
+             phase='rotation' if name=='DT' else 'fixed';base=ROOT/name;d=base/phase;h=d/'evidence/measurement-executed'
+             check(end-time.monotonic()>=plan['minimumProductWindowSeconds'][name],'original product window cannot fit; next case unused')
+             guard_disk(ROOT,plan['diskPeakBytes'])
++            sys.path.insert(0,str(d))
++            from clock_contract import simultaneous,common_epoch
++            initial_clock=simultaneous();common_epoch(initial_clock,initial_clock)
++            write(base/'result/clock-origin.json',initial_clock)
+             step(name+'-prepare',[sys.executable,'-B',ROOT/'prepare_profile.py',name],ROOT,120)
+             step(name+'-preflight',[sys.executable,'-B',d/'dispatch.py','--preflight'],d,150)
+             check(end-time.monotonic()>=plan['minimumProductWindowSeconds'][name],'original window no longer fits after preflight; product unused')
+             code=step(name+'-runtime',[sys.executable,'-B',d/'dispatch.py'],d,plan['runtimeCapsSeconds'][name],True)
+             rt=host_result(base,phase,code)
++            closure={'qualified':False}
++            try:
++                closure['snapshot']=simultaneous()
++                common_epoch(initial_clock,closure['snapshot'])
++                closure['qualified']=True
++            except Exception as exc:
++                closure['error']=repr(exc)
++            write(base/'result/clock-closure.json',closure)
+             # Host absence and complete dispatcher cleanup authorize only fixture return.
+             # A numeric/metrology verdict never erases first failure or prevents safe return.
+             entry=dict(passed=False,safeToContinue=False,safeToReturnFixture=False,originalInputsRechecked=False)
+@@ -86,7 +98,7 @@
+                 decision=rd(base/'result/fixed-decision.json')
+                 flags=[v.get('B_MiB',{}).get('verdict') for v in decision['metrics'].values()]
+                 passed=bool(flags) and all(f=='PASS' for f in flags)
+-                entry.update(numericOraclePassed=passed,decision=dict(B='PASS' if passed else 'HOLD',originalDecision=decision,shortWindowR='Not substituted for independent original R'),passed=bool(passed and entry['safeToContinue'] and meter['structuralComplete'] and observation['normalGoal']=='PASS' and oracle_code==decision_code==0))
++                entry.update(numericOraclePassed=passed,decision=dict(B='PASS' if passed else 'HOLD',originalDecision=decision,shortWindowR='Not substituted for independent original R'),passed=bool(passed and entry['safeToContinue'] and closure['qualified'] and meter_code==0 and meter['status']=='QUALIFIED_FORMAL_ACQUISITION' and meter['allRawIncluded'] and meter['structuralComplete'] and observation['normalGoal']=='PASS' and oracle_code==decision_code==0))
+                 if not entry['passed']:first('memory stage '+name+' did not qualify','MEASUREMENT_OR_NUMERIC' if entry['safeToContinue'] else 'SAFETY_OR_QUALIFICATION')
+             except BaseException as exc:
+                 stage_error=exc;entry['stageError']=repr(exc);first(repr(exc),'COLLECTION_OR_QUALIFICATION')
+--- a/B/input_check.py
++++ b/B/input_check.py
+@@ -41,8 +41,11 @@
+         d=ROOT/label/('rotation' if label=='DT' else 'fixed');text=(d/'dispatch.py').read_text()
+         for marker in ("'Authorization':'Bearer '+admin",'MEDIA_SERVER_AUTH_ADMIN_TOKEN=admin','p=admit(subprocess.Popen','adapted.start_peer','adapted.peer_return','state_begin_ns=time.monotonic_ns()',"event('load-windows'","(W/'one-preflight').mkdir", "(W/'one-dispatch').open('x')"):
+             check(marker in text,'actual consumer '+label+' '+marker)
++    sys.path.insert(0,str(d))
++    from paired_meter import require_admission
++    require_admission(ROOT)
+     from job import assert_freeze
+     subject=assert_freeze()
+-    return dict(verdict='PASS',subject=subject,pythonFiles=len(files),unchangedOraclesAndReceiver=len(present),seedFilesPerProfile=99,documentsPerProfile=88,productsStarted=0,SDKExchanges=0,receiverStarts=0,modelBuilds=0,mediaClones=0,scope='Static syntax, complete input hashes, unchanged original numerical methods, new Build source/object/graph binding. Runtime private GST preflight and native behavior not claimed.',disk='35 GiB plus current phase original forecast/margin; no ratio threshold',authority='Main independent review must match this exact freeze before sdk_guardian entry')
++    return dict(verdict='PASS',subject=subject,pythonFiles=len(files),unchangedOraclesAndReceiver=len(present),seedFilesPerProfile=99,documentsPerProfile=88,productsStarted=0,SDKExchanges=0,receiverStarts=0,modelBuilds=0,mediaClones=0,scope='Static syntax, complete input hashes, calibration-bound separate counter series, new Build source/object/graph binding. Runtime private GST preflight and native behavior not claimed.',disk='35 GiB plus current phase original forecast/margin; no ratio threshold',authority='Main independent review must match this exact freeze before sdk_guardian entry')
+ if __name__=='__main__':
+     report=preflight();write(ROOT/'preflight.json',report);write(ROOT/'qualification/product-preflight.json',report);print(json.dumps(report))
+--- a/B/plan.json
++++ b/B/plan.json
+@@ -56,7 +56,8 @@
+     "witness": "first start after V4",
+     "allBetweenCalls": true,
+     "gateOriginalMaxSkewNs": 5000000000,
+-    "onePairErrorBytes": 524288,
+-    "continueAfterSafeMismatch": true
++    "continueAfterSafeMismatch": true,
++    "fieldBoundBytes": 524288,
++    "uncertaintyScope": "per OS event, subject to confirmed calibration"
+   }
+ }
+--- /dev/null
++++ b/R/R/fixed/clock_contract.py
+@@ -0,0 +1,80 @@
++"""macOS에서 제품 steady_clock과 외부 Mach uptime의 차이를 실제 표본 양측에서 제한한다."""
++import ctypes
++import hashlib
++import math
++import struct
++import time
++
++NS=1_000_000_000
++
++def implementation():
++    cpp=ctypes.CDLL('/usr/lib/libc++.1.dylib')
++    symbol=getattr(cpp,'_ZNSt3__16chrono12steady_clock3nowEv')
++    code=ctypes.string_at(symbol,60)
++    clock=time.get_clock_info('monotonic')
++    if code[20:24]!=bytes.fromhex('80008052') or time.CLOCK_MONOTONIC_RAW!=4 or clock.implementation!='mach_absolute_time()':
++        raise ValueError('installed steady_clock or external clock implementation changed')
++    return dict(cppSHA256=hashlib.sha256(code).hexdigest(),cppArm64Prefix=code.hex(),
++                productClock='CLOCK_MONOTONIC_RAW',pythonClock=clock.implementation,
++                quantumNs=max(math.ceil(clock.resolution*NS),round(time.clock_getres(4)*NS)),clockId=4)
++
++def witness():
++    left=time.monotonic_ns()
++    continuous=time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
++    right=time.monotonic_ns()
++    return [left,continuous,right]
++
++def mapped(q,wire,acquired,limit,quantum):
++    # Darwin uptime/continuous share a timebase. Accumulated sleep offset is nondecreasing.
++    # First/last sandwiches enclose the offset even if the machine slept between them.
++    a,b=wire['clockBeforeArm'],wire['clockAfterCapture']
++    if not (0<a[0]<=a[2]<=wire['armedNs'] and wire['receivedNs']<=b[0]<=b[2] and a[1]<=b[1]):
++        raise ValueError('clock witnesses do not bracket this capture')
++    low=a[1]-a[2]-quantum-1;high=b[1]-b[0]+quantum+1
++    if low>high:raise ValueError('unbounded Darwin time mapping')
++    if not low<=0<=high:raise ValueError('local witnesses contradict the complete common-epoch proof')
++    low=high=0
++    bounds=[q['rolesCapturedNs']-high-quantum-1,q['processCapturedNs']-low+quantum+1]
++    if not (a[0]<=bounds[0]<=bounds[1]<=b[2]):raise ValueError('product event outside actual clock witnesses')
++    status=True
++    if acquired['acquired']:
++        primary=acquired['primaryCalls'];after=acquired['witnessCalls']
++        status=(primary[1]['endNs']+quantum+1<=bounds[0] and after[0]['beginNs']-quantum-1>=bounds[1] and
++                max(bounds[1]-primary[0]['beginNs']+quantum+1,after[1]['endNs']+quantum+1-bounds[0],
++                    wire['endNs']-bounds[0]+quantum+1)<=limit)
++    return dict(productIntervalNs=bounds,offsetNs=[low,high],quantumNs=quantum,temporalBracketQualified=status)
++
++
++def simultaneous():
++    u64=ctypes.c_uint64
++    lib=ctypes.CDLL(None)
++    absolute,continuous=u64(),u64()
++    call=lib.mach_get_times
++    call.argtypes=[ctypes.POINTER(u64),ctypes.POINTER(u64),ctypes.c_void_p]
++    # xnu/libsyscall/wrappers/mach_get_times.c uses the very same absolute tick.
++    left=time.monotonic_ns()
++    rc=call(ctypes.byref(absolute),ctypes.byref(continuous),None)
++    right=time.monotonic_ns()
++    tick=(ctypes.c_uint32*2)()
++    if rc or lib.mach_timebase_info(ctypes.byref(tick)) or min(*tick,absolute.value,continuous.value)<=0:
++        raise ValueError('kernel simultaneous clock reading')
++    ns=absolute.value*tick[0]//tick[1]
++    if not left-1<=ns<=right+1:raise ValueError('Python clock / simultaneous absolute tick identity')
++    return dict(absolute=absolute.value,continuous=continuous.value,sleepTicks=continuous.value-absolute.value,
++                numerator=tick[0],denominator=tick[1],absoluteNs=ns,beforeNs=left,afterNs=right)
++
++def common_epoch(first,last):
++    if not (first['sleepTicks']==last['sleepTicks']==0 and
++            first['absolute']==first['continuous']<=last['absolute']==last['continuous'] and
++            (first['numerator'],first['denominator'])==(last['numerator'],last['denominator'])):
++        raise ValueError('time coordinates changed during this product lifetime')
++
++
++def certify(path,origin):
++    import json
++    first=json.loads((path/'clock-origin.json').read_bytes())
++    last=json.loads((path/'clock-closure.json').read_bytes())
++    if last.get('qualified') is not True:raise ValueError('run clock proof incomplete')
++    common_epoch(first,last['snapshot'])
++    if not first['afterNs']<=origin<last['snapshot']['beforeNs']:
++        raise ValueError('clock receipts do not enclose product dispatch')
+--- a/R/R/fixed/diagnostic_readback.py
++++ b/R/R/fixed/diagnostic_readback.py
+@@ -7,6 +7,9 @@
+  gate=gate or ('B' if (root/'B/fixed').is_dir() else 'R')
+  f=root/gate/'fixed';h=f/'evidence/measurement-executed';cfg=json.loads((f/'meter-config.json').read_bytes())
+  p=json.loads((h/'product.json').read_bytes());producer=Producer(p['pid']);inner={};trace=[];errors=[]
++ from clock_contract import certify
++ try:certify(root/gate/'result',p['dispatchNs'])
++ except Exception as exc:errors.append(dict(kind='clock-basis',error=repr(exc)))
+  for number,line in enumerate((f/'profile/product.stderr').read_bytes().splitlines(keepends=True),1):
+   try:
+    r=producer.consume(line)
+@@ -23,7 +26,7 @@
+    i,sha=inner[w['sequence']];require(sha==w['producerSHA256'],'producer changed')
+    x=decode(w,bytes.fromhex(w['stdout']),p['pid'],p['startIdentity']);validate_times(w,i)
+    row.update(productBracket=[i['rolesCapturedNs'],i['processCapturedNs']],inner=dict(rssBytes=i['rssBytes'],footprintBytes=i['footprintBytes']),primaryIndex=x['primaryIndex'],witnessIndex=x['witnessIndex'],acquired=x['acquired'],comparison=comparisons(i,x),raw=w['raw'],totalCalls=x['calls'],resourceMarker=w['resourceMarker'],nativeError=x['error'],nativeCanContinue=x['canContinue'],completeLagNs=w['endNs']-i['processCapturedNs'])
+-   for k in ['primaryCalls','witnessCalls','nearCalls','adjacentGapNs','worstSkewNs','windowRangeBytes','legacy100usExceeded']:
++   for k in ['clockMapping','primaryCalls','witnessCalls','nearCalls','adjacentGapNs','worstSkewNs','windowRangeBytes','legacy100usExceeded']:
+     if k in x:row[k]=x[k]
+    row['qualified']=row['comparison']['qualified']
+   except Exception as exc:row['readbackError']=repr(exc)
+@@ -42,13 +45,13 @@
+  runtime=json.loads((h/'result.json').read_bytes());hostfile=root/gate/'result/host-result.json'
+  host=json.loads(hostfile.read_bytes()) if hostfile.exists() else None
+  if not(runtime['cleanup'] and runtime['status']=='OBSERVATION_COMPLETE' and runtime['productStarts']==1 and runtime['peers']==2 and runtime['automaticRetries']==0 and runtime['firstFailure'] is None):errors.append(dict(kind='runtime',error='incomplete workload or cleanup'))
+- if host is not None and not(host['ownerProcessesAndPortsAbsent'] and host['dispatcherExit']==0):errors.append(dict(kind='host',error='owned PID/port or dispatcher failure'))
++ if host is None or not(host['ownerProcessesAndPortsAbsent'] and host['dispatcherExit']==0):errors.append(dict(kind='host',error='owned PID/port or dispatcher failure'))
+  counterexamples=[r['sequence'] for r in rows if not r['qualified']]
+  journal=h/'first-measurement-failure.json'
+  first_measurement=json.loads(journal.read_bytes()) if journal.exists() else None
+  if first_measurement is not None and first_measurement.get('sequence') not in counterexamples:errors.append(dict(kind='first-failure-binding',error='journal does not identify a failed raw row'))
+  structural=not errors and all('readbackError' not in r for r in rows)
+- return dict(schema='media-server.v450-common-pair-readback.v2',mode=cfg['mode'],gate=gate,status='QUALIFIED_DIAGNOSTIC_OBSERVATIONS' if not errors and not counterexamples else 'INCONCLUSIVE',formalPass=False,formalEligible=False,product=p,expectedPairs=expected,pairs=len(rows),rows=rows,counterexamples=counterexamples,errors=errors,firstFailure=(first_measurement if first_measurement is not None else next((r for r in rows if not r['qualified']),errors[0] if errors else None)),firstMeasurementFailure=first_measurement,structuralComplete=structural,allRawIncluded=coverage,runtime=runtime,host=host,limits='Observed independent OS intervals and discrepancies only. No same-kernel-instant guarantee, interpolation, value-selected pair, omitted failed sample or full B/R-window substitute.')
++ return dict(schema='media-server.v450-common-pair-readback.v2',mode=cfg['mode'],gate=gate,status='QUALIFIED_FORMAL_ACQUISITION' if not errors and not counterexamples else 'INCONCLUSIVE',formalPass=False,formalEligible=False,product=p,expectedPairs=expected,pairs=len(rows),rows=rows,counterexamples=counterexamples,errors=errors,firstFailure=(first_measurement if first_measurement is not None else next((r for r in rows if not r['qualified']),errors[0] if errors else None)),firstMeasurementFailure=first_measurement,structuralComplete=structural,allRawIncluded=coverage,runtime=runtime,host=host,limits='Observed independent OS intervals and discrepancies only. No same-kernel-instant guarantee, interpolation, value-selected pair, omitted failed sample or full B/R-window substitute.')
+
+ def main():
+  root=Path(sys.argv[1]);gate=sys.argv[2] if len(sys.argv)>2 else None
+@@ -57,5 +60,5 @@
+  target=root/'common-meter-readback.json'
+  with target.open('x') as out:json.dump(result,out,indent=2,allow_nan=False);out.write('\n')
+  print(json.dumps({k:result.get(k) for k in ['status','pairs','expectedPairs','counterexamples','errors']}))
+- return 0 if result['status']=='QUALIFIED_DIAGNOSTIC_OBSERVATIONS' else 1
++ return 0 if result['status']=='QUALIFIED_FORMAL_ACQUISITION' else 1
+ if __name__=='__main__':sys.exit(main())
+--- a/R/R/fixed/meter-config.json
++++ b/R/R/fixed/meter-config.json
+@@ -1,16 +1,24 @@
+ {
+   "binarySHA256": "821e8d90c582a032dba57e514510204100d224dfbb08bc19df5c1f118265693e",
+-  "mode": "paired",
++  "mode": "formal",
+   "gate": "R",
+-  "formalEligible": false,
++  "formalEligible": "requires verified admission receipt",
+   "rawBudgetBytes": 805306368,
+   "method": "last-complete-pair-before-roles; first-pair-start-after-process",
+   "cadenceNs": 20000,
+   "windowLeadNs": 1000000,
+   "windowWidthNs": 500000000,
+-  "reviewRequired": "One complete common diagnostic if needed; independent review and actual outer/cleanup binding. No automatic retry.",
++  "reviewRequired": "Frozen same-event calibration and independent review at dispatch",
+   "maxSkewNs": 250000000,
+   "acquisitionUntilSeconds": 1000,
+   "expectedPairs": null,
+-  "timingBasis": "R original paired acquisition250ms; B original externalInternalSkewAtMost5s. 100us was a superseded developmental diagnostic criterion, not a numerical accuracy proof."
++  "timingBasis": "R original paired acquisition250ms; B original externalInternalSkewAtMost5s. 100us was a superseded developmental diagnostic criterion, not a numerical accuracy proof.",
++  "clock": {
++    "cppSHA256": "e2efb6bd0575def5db2a33c8540795c8a88910c34d228f1ee79b3bb5ec057441",
++    "cppArm64Prefix": "7f2303d5ff8300d1fd7b01a9fd430091e1030091800080524c47ac9400010035e82740a90a4099524a73a77200250a9bfd7b41a9ff830091ff0f5fd6",
++    "productClock": "CLOCK_MONOTONIC_RAW",
++    "pythonClock": "mach_absolute_time()",
++    "quantumNs": 42,
++    "clockId": 4
++  }
+ }
+--- a/R/R/fixed/paired_meter.py
++++ b/R/R/fixed/paired_meter.py
+@@ -3,7 +3,10 @@
+ from contextlib import closing
+ import hashlib,json,os,select,stat,subprocess,threading,time,traceback
+ from legacy_pair import Producer,NS,GAP,MAX_LAG,MEMORY,RESOURCE,KEYS,require,digest,positive_int,check_watchdog
+-from window_contract import summarize,comparisons,PERIOD,WIDTH,LEAD,ROW,R_MAX_SKEW,B_MAX_SKEW
++from window_contract import summarize,PERIOD,WIDTH,LEAD,ROW,R_MAX_SKEW,B_MAX_SKEW
++
++from clock_contract import witness,implementation,mapped
++from series import observations as comparisons
+
+ ROOT=Path(__file__).resolve().parent
+
+@@ -13,16 +16,25 @@
+
+ def require_admission(root):
+     cfg=json.loads((ROOT/'meter-config.json').read_bytes())
+-    if cfg['mode']=='diagnostic':
+-        from diagnostic_contract import check_entry
+-        return check_entry(root)
+-    require(cfg.get('formalEligible') is True,'formal B/R metrology remains HOLD')
++    require(root.resolve()==ROOT.parents[1] and cfg['gate']==root.name and cfg['mode']=='formal','formal entry')
+     proof=json.loads((ROOT/'meter-admission.json').read_bytes())
+-    require(proof['gate']==cfg['gate'] and proof['mode']=='formal' and proof['causeAndCorrectionEstablished'] is True and
+-            proof['meterSHA256']==cfg['binarySHA256'] and proof['automaticRetries']==0,'formal metrology not admitted')
+-    evidence=Path(proof['causalEvidence']['path'])
+-    require(evidence.is_file() and not evidence.is_symlink() and digest(evidence.read_bytes())==proof['causalEvidence']['sha256'],'causal evidence changed')
++    require(implementation()==cfg['clock'],'installed runtime clock identity')
++    subject=root.parents[1]
++    evidence=Path('@QUALIFIED_WORKSPACE@/mediaServer-evidence/v450-memory-contract.LFiwpjL2')
++    from clock_contract import simultaneous,common_epoch
++    epoch=simultaneous();common_epoch(epoch,epoch)
++    refs={'contract':subject/'contract.json','inputs':subject/'qualification-calibration/calibration-inputs.json',
++          'calibration':evidence/'calibration.json','review':evidence/'calibration-final.json'}
++    for key,path in refs.items():
++        require(path.is_file() and not path.is_symlink() and digest(path.read_bytes())==proof[key],key+' changed')
++    calibration=json.loads(refs['calibration'].read_bytes());review=json.loads(refs['review'].read_bytes())
++    require(calibration['subject']==proof['inputs'] and calibration['contract']==proof['contract'] and
++            calibration['status']=='PASS' and calibration['groupAbsent'] and calibration['attempts']==1 and
++            calibration['proof']['maxTransferErrorBytes']==0 and calibration['proof']['scoringAllowanceBytes']==524288 and
++            len(calibration['proof']['rounds'])==9 and review['subject']==proof['calibration'] and review['verdict']=='PASS' and
++            proof['meterSHA256']==cfg['binarySHA256']==digest((ROOT/'paired-meter').read_bytes()),'calibrated meter')
+     return proof
++
+
+ def raw_slice(receipt):
+     ref=receipt['raw'];p=Path(ref['path']);require(p.name=='meter-api.raw' and p.is_absolute(),'raw path')
+@@ -56,7 +68,10 @@
+             all(a['endNs']<=b['beginNs'] for a,b in zip(calls,calls[1:])),'FD API ordering')
+     if receipt['endNs']-q['processCapturedNs']>gate_bound():
+         s['timingIssues'].append('complete acquisition exceeds original gate bound');s['timingQualified']=False
+-    return dict(q,**s)
++    clock=mapped(q,receipt,s,gate_bound(),json.loads((ROOT/'meter-config.json').read_bytes())['clock']['quantumNs'])
++    if not clock['temporalBracketQualified']:
++        s['timingIssues'].append('cross-clock acquisition order or original lag unproved');s['timingQualified']=False
++    return dict(q,clockMapping=clock,**s)
+
+ def validate_times(record,inner):
+     q=json.loads(bytes.fromhex(record['stdout']))
+@@ -105,7 +120,7 @@
+                 require(not tail,'unsolicited response');self.pending=tail;return b+b'\n'
+     def arm(self,seq,anchor):
+         require(seq==self.last+1 and self.p.poll() is None,'arm sequence/early exit');self.last=seq
+-        start=anchor+seq*PERIOD-LEAD;stop=start+WIDTH;self.armed=time.monotonic_ns();require(self.armed<start,'window armed late')
++        start=anchor+seq*PERIOD-LEAD;stop=start+WIDTH;self.clock_before=witness();self.armed=time.monotonic_ns();require(self.armed<start,'window armed late')
+         self.p.stdin.write(f'ARM {seq} {start} {stop}\n'.encode());q=json.loads(self.response())
+         require(q==dict(armed=seq,startNs=start,stopNs=stop),'ARM acknowledgement: '+json.dumps(q))
+     def finish(self,seq,inner):
+@@ -176,7 +191,7 @@
+                             try:raw,ref=native.finish(seq,inner)
+                             except BaseException as e:error=repr(e)
+                             row=dict(sequence=seq,producerSHA256=digest(full),resourceMarker=marker,armedNs=native.armed,
+-                                receivedNs=received,beginNs=begin,endNs=time.monotonic_ns(),exit=0 if error is None else None,error=error,
++                                clockBeforeArm=native.clock_before,clockAfterCapture=witness(),receivedNs=received,beginNs=begin,endNs=time.monotonic_ns(),exit=0 if error is None else None,error=error,
+                                 wallBeginMs=wall,wallEndMs=time.time_ns()//1_000_000,stdout=raw.hex(),stderr='',sha256=digest(raw),raw=ref)
+                             # Write immutable raw receipt before any validation/first failure.
+                             wire.write(json.dumps(row,separators=(',',':'))+'\n');q=decode(row,raw,self.pid,self.identity);validate_times(row,inner)
+--- /dev/null
++++ b/R/R/fixed/series.py
+@@ -0,0 +1,113 @@
++"""OS가 각 호출에서 보고한 정수 바이트를 호출 시간 구간과 함께 판정한다."""
++from fractions import Fraction as F
++from statistics import median
++
++MIB = 1048576
++EPS = 524288
++NS = 1000000000
++FIELDS = ('rssBytes', 'footprintBytes')
++
++
++def require(ok, reason):
++    if not ok:
++        raise ValueError(reason)
++
++
++def interval(low, high, limit):
++    require(low <= high, 'invalid interval')
++    verdict = 'PASS' if high < limit else 'FAIL' if low > limit else 'INCONCLUSIVE'
++    return dict(low=float(low), high=float(high), limit=float(limit), verdict=verdict)
++
++
++def point(inner, outer, field, instrument):
++    if instrument == 'productV4':
++        result = (*outer['clockMapping']['productIntervalNs'],inner[field])
++    else:
++        call = outer['primaryCalls'][0 if field == 'rssBytes' else 1]
++        result = call['beginNs'], call['endNs'], call[field]
++    require(all(type(x) is int for x in result) and 0 < result[0] <= result[1] and 0 < result[2] < 2**63,
++            'invalid OS observation')
++    pad=outer['clockMapping']['quantumNs']+1 if instrument=='external' else 0
++    return result[0]-pad, result[1]+pad, result[2]
++
++
++def slope(points):
++    n = len(points)
++    require(n >= 2, 'insufficient slope points')
++    require(all(a[1] < b[0] for a,b in zip(points,points[1:])), 'overlapping acquisition intervals')
++    mid = [F(lo + hi, 2) for lo,hi,_ in points]
++    half = [F(hi - lo, 2) for lo,hi,_ in points]
++    y = [v for _,_,v in points]
++    center_t, center_y, center_half = sum(mid)/n, F(sum(y), n), sum(half)/n
++    numerator = radius = den_lo = den_hi = F(0)
++    for t,dt,v in zip(mid,half,y):
++        x = t - center_t
++        dx = dt + center_half
++        numerator += x * (v - center_y)
++        radius += dx * abs(v - center_y) + (abs(x) + dx) * EPS
++        den_lo += max(0,abs(x) - dx)**2
++        den_hi += (abs(x) + dx)**2
++    require(den_lo > 0, 'unbounded time denominator')
++    bounds = [60*NS*F(z,den*MIB) for z in (numerator-radius,numerator+radius) for den in (den_lo,den_hi)]
++    band=interval(min(bounds),max(bounds),F(3,2))
++    band['estimate']=float(60*NS*numerator/(MIB*sum((t-center_t)**2 for t in mid)))
++    return band
++
++
++def change(early, late):
++    require(len(early)==len(late)>=20, 'unmatched B windows')
++    diff=median([F(x[2]) for x in late])-median([F(x[2]) for x in early])
++    band=interval((diff-2*EPS)/MIB,(diff+2*EPS)/MIB,8)
++    band['estimate']=float(diff/MIB)
++    return band
++
++
++def agreement(bands):
++    verdicts={b['verdict'] for b in bands}
++    if verdicts == {'PASS'}: return 'PASS'
++    if verdicts == {'FAIL'}: return 'FAIL'
++    return 'INCONCLUSIVE'
++
++
++def overall(verdicts):
++    verdicts=list(verdicts)
++    return 'FAIL' if 'FAIL' in verdicts else 'PASS' if verdicts and all(v=='PASS' for v in verdicts) else 'INCONCLUSIVE'
++
++
++def observations(inner,outer):
++    from window_contract import comparisons
++    result=comparisons(inner,outer)
++    result['historicalSimultaneityCriterion']=result['numericQualified']
++    result['qualified']=result['acquired'] and result['timingQualified']
++    result['purpose']='two independent OS call streams at recorded times'
++    return result
++
++
++def window(points,lo,hi,minimum):
++    require(len(points)>=minimum,'insufficient fixed pairs')
++    require(all(lo<=a<=b<=hi for a,b,_ in points),'ambiguous window membership')
++    require(all(a[1]<b[0] for a,b in zip(points,points[1:])), 'nonmonotone observation')
++    gap=max([points[0][1]-lo,hi-points[-1][0]]+[b[1]-a[0] for a,b in zip(points,points[1:])])
++    require(gap<=10*NS,'observation gap including endpoint uncertainty')
++    return gap
++
++
++def compare(streams):
++    a,b=streams.values()
++    return dict(streams=streams,estimateDifference= b['estimate']-a['estimate'],verdict=agreement((a,b)))
++
++
++def b_metrics(pairs,origin,field):
++    early,late=pairs
++    changes,rates={},{}
++    for instrument in ('productV4','external'):
++        def measured(rows):
++            return [point(row['inner'],row['external']['external'],field,instrument) for row in rows]
++        left,right=measured(early),measured(late)
++        window(left,origin+300*NS,origin+420*NS-1,20)
++        window(right,origin+480*NS,origin+600*NS-1,20)
++        require(all(max(b[1]-a[0]-180*NS,180*NS+a[1]-b[0])<=5*NS//2
++                    for a,b in zip(left,right)),'cross-window skew')
++        changes[instrument]=change(left,right)
++        rates[instrument]=slope(right)
++    return dict(B_MiB=compare(changes),R_MiB_min=compare(rates))
+--- a/R/R/qualify.py
++++ b/R/R/qualify.py
+@@ -35,20 +35,7 @@
+             'coverage gap or nonmonotone sample')
+     return max(gaps)
+
+-def score(times, values):
+-    # Subtract origin in integer ns first. Time is never binned to nominal slots.
+-    seconds = [(n-times[0])/NS for n in times]
+-    avg = statistics.mean(seconds)
+-    den = sum((t-avg)**2 for t in seconds)
+-    estimate = slope(seconds,values)
+-    radius = 30*sum(abs(t-avg) for t in seconds)/den
+-    residual = [(v-statistics.mean(values))/1048576-estimate*(t-avg)/60 for t,v in zip(seconds,values)]
+-    lag = (statistics.correlation(residual[:-1],residual[1:])
+-           if len(residual)>2 and min(map(statistics.pvariance,(residual[:-1],residual[1:])))>0 else None)
+-    low, high = estimate-radius, estimate+radius
+-    return dict(estimate=estimate,low=low,high=high,deterministicRadius=radius,
+-                residualSDMiB=statistics.pstdev(residual),descriptiveLagOne=lag,
+-                verdict='PASS' if high<=1.5 else 'FAIL' if low>1.5 else 'INCONCLUSIVE')
++from series import point, window, slope as bounded_slope, compare
+
+ def acquire(rawfile, wire, product, start, end):
+     producer = Producer(product['pid'])
+@@ -75,10 +62,20 @@
+
+ def run():
+     product=read(h/'product.json'); origin=product['dispatchNs']; lo=origin+300*NS; hi=origin+1000*NS
++    from clock_contract import certify
++    certify(w/'result',origin)
+     all_pairs=acquire(r/'product.stderr',rows(h/'paired-wire.jsonl'),product,lo,hi)
+     lifecycle=audit(h,origin,all_pairs)
+     write(w/'result/request-lifecycle.json',lifecycle)
+     selected=[(a,b,c) for a,b,c in all_pairs if lo<=min(a['sampleStartNs'],c['memoryBeginNs']) and b['endNs']<=hi]
++    for a,b,c in all_pairs:
++        offset=c['clockMapping']['offsetNs'];pad=c['clockMapping']['quantumNs']+1
++        earliest=min(a['sampleStartNs']-offset[1]-pad,c['memoryBeginNs']-pad)
++        latest=min(a['sampleStartNs']-offset[0]+pad,c['memoryBeginNs']+pad)
++        original=lo<=min(a['sampleStartNs'],c['memoryBeginNs']) and b['endNs']<=hi
++        definite=lo<=earliest and b['endNs']+pad<=hi
++        possible=lo<=latest and b['endNs']-pad<=hi
++        require(original==definite==possible,'uncertain fixed window membership')
+     external=[c['memoryEndNs'] for _,b,c in selected]
+     internal=[a['processCapturedNs'] for a,_,_ in selected]
+     gaps=[coverage(times,lo,hi) for times in (external,internal)]
+@@ -133,15 +130,19 @@
+             for s in stops),'Finalize or Owner release')
+     metrics={}
+     for name in KEYS:
+-        discrepancies=[abs(a[name]-c[name]) for a,b,c in selected]
+-        result=score(external,[c[name] for a,b,c in selected])
+-        result['maxDisagreementBytes']=max(discrepancies)
+-        result['violatingSequences']=[b['sequence'] for (a,b,c),delta in zip(selected,discrepancies) if delta>524288]
+-        result['witnessViolatingSequences']=[b['sequence'] for a,b,c in selected if abs(c['witness'][name]-a[name])>524288]
+-        result['rapidVariationSequences']=[b['sequence'] for a,b,c in selected if c['nearRangeBytes'][name]>524288 or any(abs(x['deltaBytes'])>524288 for x in comparisons(a,c)['allBracketDeltas'] if x['field']==name)]
+-        if result['violatingSequences'] or result['witnessViolatingSequences'] or result['rapidVariationSequences']:
+-            result['verdict']='INCONCLUSIVE'
+-        metrics[name]=result
++        bands={}
++        for lane in ('productV4','external'):
++            points=[point(a,c,name,lane) for a,b,c in selected]
++            gap=window(points,lo,hi,133)
++            band=bounded_slope(points)
++            times=[(x[0]+x[1]-points[0][0]-points[0][1])/(2*NS) for x in points]
++            values=[x[2]/1048576 for x in points]
++            residual=[v-statistics.mean(values)-band['estimate']*(t-statistics.mean(times))/60 for t,v in zip(times,values)]
++            band.update(maxGapNs=gap,residualSDMiB=statistics.pstdev(residual),
++                        descriptiveLagOne=statistics.correlation(residual[:-1],residual[1:]) if
++                        min(map(statistics.pvariance,(residual[:-1],residual[1:])))>0 else None)
++            bands[lane]=band
++        metrics[name]=compare(bands)
+     verdicts={m['verdict'] for m in metrics.values()}
+     return dict(fixedR='FAIL' if 'FAIL' in verdicts else 'PASS' if verdicts=={'PASS'} else 'INCONCLUSIVE',
+                 metrics=metrics,windowSeconds=700,pairs=len(selected),totalCalls=len(all_pairs),
+--- a/R/R/result/measurement-contract.json
++++ b/R/R/result/measurement-contract.json
+@@ -1,10 +1,10 @@
+ {
+   "scope": "Prospective official macOS fixed-cohort R only. Historical R remains INCONCLUSIVE; B, D/T, rotating operating memory, release and other gates retain independent decisions.",
+-  "producer": "Frozen opt-in producer Poll checks elapsed steady_clock >=5s in the one-second application loop. The product sequence and the independent host meter are the two instruments. Resource seq from opened to final teardown must be complete, valid and paired with a full memory trace. No replay, interpolation or replacement.",
++  "producer": "Frozen TraceSchedule in final product; monotonic absolute five-second clock; complete trace and external witness.",
+   "scheduler": "Unchanged paired instruments. Original absolute 5s polling and every-sixth search slot, clock-only intra-slot placement and full-window transaction readback as specified by phase-contract.md.",
+   "population": "Single frozen product, original 8 writers (63 MiB each), 8 taps, 2 WHEP decoders, 18 subscriptions, 5 pinned model/assets, 88 fixed documents. Same signed-off inputs and search/playback. Observe one growing partial per writer, Finalize and return of 8 owners. 1320s scan/segment, stop by product origin+1012s, 2700s overall + 1200s cleanup.",
+   "window": "Same 300s warmup then exactly 700s [300,1000] from dispatch, identified by integer monotonic ns. A pair participates iff its entire joined acquisition interval is enclosed. Include all such pairs once, raw events before/after bracket the interval. >=133 pairs; both actual time series and both window edges must be within 10s. No value-based matching, rounding, post-hoc selection or extrapolation.",
+-  "oracle": "Each RSS/footprint instrument discrepancy <=524288 bytes. Use the previous OLS slope on actual external completion times. For t in seconds, R=60*sum((t-mean(t))*(y-mean(y)))/sum((t-mean(t))^2) for MiB y; deterministic radius=30*sum(abs(t-mean(t)))/sum((t-mean(t))^2). Upper <=1.5 PASS, lower >1.5 FAIL, otherwise INCONCLUSIVE. Invalid readings, qualification failure or incomplete cleanup cannot pass. Report residual dispersion/lag-one; no independence, sqrt(n) discount or operating-population confidence claim. No change to Memory B window.",
++  "oracle": "Compute B and slopes separately for each stream and metric. Same predeclared window membership, one-to-one fixed population and all structural checks; no filter by values or disagreement. Compare threshold classification in both implementations. Report differences of estimates; conflicts or unsupported errors are INCONCLUSIVE. Conservative extrema include call-time interval and amplitude uncertainty. If upper strictly below threshold PASS, if lower strictly above threshold FAIL, otherwise INCONCLUSIVE. A confirmed metric violation fails the gate. No reinterpretation of old runs.",
+   "budget": {
+     "formalStarts": 1,
+     "retries": 0,
+@@ -12,6 +12,7 @@
+     "cleanupSeconds": 1200,
+     "oldOwnerOrReleaseGateReruns": 0
+   },
+-  "limitedPreflight": "Prior actual meter qualification reused for unchanged meter; integrated offline replay, mock and fixture validation of workload changes.",
+-  "phaseContract": "phase-contract.md"
+-}
+\ No newline at end of file
++  "limitedPreflight": "Independent same-call ABI calibration, cumulative frozen preflight and direct raw readback.",
++  "phaseContract": "phase-contract.md",
++  "currentContractSHA256": "1d5d5a83d572b472ab548e5527c2d79408d5d1ee7ee41069704e4cdafba81ad4"
++}
+--- a/R/eight_phase.py
++++ b/R/eight_phase.py
+@@ -59,11 +59,23 @@
+             phase='rotation' if name=='DT' else 'fixed';base=ROOT/name;d=base/phase;h=d/'evidence/measurement-executed'
+             check(end-time.monotonic()>=plan['minimumProductWindowSeconds'][name],'original product window cannot fit; next case unused')
+             guard_disk(ROOT,plan['diskPeakBytes'])
++            sys.path.insert(0,str(d))
++            from clock_contract import simultaneous,common_epoch
++            initial_clock=simultaneous();common_epoch(initial_clock,initial_clock)
++            write(base/'result/clock-origin.json',initial_clock)
+             step(name+'-prepare',[sys.executable,'-B',ROOT/'prepare_profile.py',name],ROOT,120)
+             step(name+'-preflight',[sys.executable,'-B',d/'dispatch.py','--preflight'],d,150)
+             check(end-time.monotonic()>=plan['minimumProductWindowSeconds'][name],'original window no longer fits after preflight; product unused')
+             code=step(name+'-runtime',[sys.executable,'-B',d/'dispatch.py'],d,plan['runtimeCapsSeconds'][name],True)
+             rt=host_result(base,phase,code)
++            closure={'qualified':False}
++            try:
++                closure['snapshot']=simultaneous()
++                common_epoch(initial_clock,closure['snapshot'])
++                closure['qualified']=True
++            except Exception as exc:
++                closure['error']=repr(exc)
++            write(base/'result/clock-closure.json',closure)
+             # Host absence and complete dispatcher cleanup authorize only fixture return.
+             # A numeric/metrology verdict never erases first failure or prevents safe return.
+             entry=dict(passed=False,safeToContinue=False,safeToReturnFixture=False,originalInputsRechecked=False)
+@@ -83,7 +95,7 @@
+                 entry['safeToContinue']=bool(code==0 and rt['cleanup'] and rt['firstFailure'] is None and observation['observedDesignBudget']=='PASS' and observation['teardownReturn']=='PASS' and observation['writerFinalizeAndJoin'] and observation['ownerResourcesReturned'] and not observation['errors'])
+                 oracle_code=step('R-oracle',[sys.executable,'-B',base/'qualify.py'],base,25,True)
+                 selected=rd(base/'result/R-decision.json');passed=selected['fixedR']=='PASS'
+-                entry.update(numericOraclePassed=passed,decision=selected,passed=bool(passed and entry['safeToContinue'] and meter['structuralComplete'] and observation['normalGoal']=='PASS' and oracle_code==0))
++                entry.update(numericOraclePassed=passed,decision=selected,passed=bool(passed and entry['safeToContinue'] and closure['qualified'] and meter_code==0 and meter['status']=='QUALIFIED_FORMAL_ACQUISITION' and meter['allRawIncluded'] and meter['structuralComplete'] and observation['normalGoal']=='PASS' and oracle_code==0))
+                 if not entry['passed']:first('memory stage '+name+' did not qualify','MEASUREMENT_OR_NUMERIC' if entry['safeToContinue'] else 'SAFETY_OR_QUALIFICATION')
+             except BaseException as exc:
+                 stage_error=exc;entry['stageError']=repr(exc);first(repr(exc),'COLLECTION_OR_QUALIFICATION')
+--- a/R/input_check.py
++++ b/R/input_check.py
+@@ -41,8 +41,11 @@
+         d=ROOT/label/('rotation' if label=='DT' else 'fixed');text=(d/'dispatch.py').read_text()
+         for marker in ("'Authorization':'Bearer '+admin",'MEDIA_SERVER_AUTH_ADMIN_TOKEN=admin','p=admit(subprocess.Popen','adapted.start_peer','adapted.peer_return','state_begin_ns=time.monotonic_ns()',"event('load-windows'","(W/'one-preflight').mkdir", "(W/'one-dispatch').open('x')"):
+             check(marker in text,'actual consumer '+label+' '+marker)
++    sys.path.insert(0,str(d))
++    from paired_meter import require_admission
++    require_admission(ROOT)
+     from job import assert_freeze
+     subject=assert_freeze()
+-    return dict(verdict='PASS',subject=subject,pythonFiles=len(files),unchangedOraclesAndReceiver=len(present),seedFilesPerProfile=99,documentsPerProfile=88,productsStarted=0,SDKExchanges=0,receiverStarts=0,modelBuilds=0,mediaClones=0,scope='Static syntax, complete input hashes, unchanged original numerical methods, new Build source/object/graph binding. Runtime private GST preflight and native behavior not claimed.',disk='35 GiB plus current phase original forecast/margin; no ratio threshold',authority='Main independent review must match this exact freeze before sdk_guardian entry')
++    return dict(verdict='PASS',subject=subject,pythonFiles=len(files),unchangedOraclesAndReceiver=len(present),seedFilesPerProfile=99,documentsPerProfile=88,productsStarted=0,SDKExchanges=0,receiverStarts=0,modelBuilds=0,mediaClones=0,scope='Static syntax, complete input hashes, calibration-bound separate counter series, new Build source/object/graph binding. Runtime private GST preflight and native behavior not claimed.',disk='35 GiB plus current phase original forecast/margin; no ratio threshold',authority='Main independent review must match this exact freeze before sdk_guardian entry')
+ if __name__=='__main__':
+     report=preflight();write(ROOT/'preflight.json',report);write(ROOT/'qualification/product-preflight.json',report);print(json.dumps(report))
+--- a/R/plan.json
++++ b/R/plan.json
+@@ -56,7 +56,8 @@
+     "witness": "first start after V4",
+     "allBetweenCalls": true,
+     "gateOriginalMaxSkewNs": 250000000,
+-    "onePairErrorBytes": 524288,
+-    "continueAfterSafeMismatch": true
++    "continueAfterSafeMismatch": true,
++    "fieldBoundBytes": 524288,
++    "uncertaintyScope": "per OS event, subject to confirmed calibration"
+   }
+ }
+--- /dev/null
++++ b/qualification-calibration/calibrate.py
+@@ -0,0 +1,90 @@
++"""사전 동결한 단회 비제품 교정의 실행·원자료·독립 바이트 판독 및 프로세스 반환."""
++from pathlib import Path
++import os,json,hashlib,struct,signal,time,subprocess,sys,resource,shutil,traceback
++T=Path('@QUALIFIED_TMP@/v450-memory-contract.LFiwpjL2');D=Path('@QUALIFIED_WORKSPACE@/mediaServer-candidates/v450-memory-contract.LFiwpjL2');V=Path('@QUALIFIED_WORKSPACE@/mediaServer-evidence/v450-memory-contract.LFiwpjL2');C=Path('@QUALIFIED_WORKSPACE@/mediaServer-candidates/v450-stabilization-final.ULyEgJUK/checkout');P=Path('@QUALIFIED_TMP@/v450-pair-close.43iykFR8')
++U=D/'qualification-calibration'
++def rd(p):return json.loads(p.read_bytes())
++def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
++def put(p,x):
++ with p.open('x') as f:json.dump(x,f,ensure_ascii=False,indent=2);f.write('\n')
++def ok(x,k):
++ if not x:raise ValueError(k)
++def bounds():
++ resource.setrlimit(resource.RLIMIT_CPU,(12,15));resource.setrlimit(resource.RLIMIT_FSIZE,(1<<20,1<<20));resource.setrlimit(resource.RLIMIT_CORE,(0,0))
++def isgroup(pid):
++ try:os.killpg(pid,0);return True
++ except ProcessLookupError:return False
++def decode(out,raw):
++ events=out.decode().splitlines();head=events[0].split();tail=events[-1].split();ok(len(head)==3 and head[0]=='BOUND' and tail==['REAP',head[1],'0'],'reap');pid=int(head[1])
++ ok(len(events)==20 and len(raw)==18*72,'all nine rounds and wire length');result=[];ident=None
++ le=lambda b,n:int.from_bytes(b[n:n+8],'little')
++ wire=struct.Struct('<iiiiQQQQQ16s');roots=[(1<<32)-1,(1<<53)-1,(1<<53)+1,(1<<63)-10000]
++ for i in range(9):
++  pre,msg=events[1+2*i].split(' [memory-attribution] ',1);v,seq,rc,ts1,ts2,hex4=pre.split();v4=bytes.fromhex(hex4);rec=json.loads(msg)
++  ext,n,taskrc,rurc,hext,hex2=events[2+2*i].split();ti=bytes.fromhex(hext);v2=bytes.fromhex(hex2)
++  ok((len(v4),len(v2),len(ti))==(296, 160, 96),'complete SDK ABI structs')
++  a,b=wire.unpack_from(raw,2*i*72),wire.unpack_from(raw,(2*i+1)*72)
++  ok(v=='V4' and ext=='EXT' and int(seq)==int(n)==i and rec['pid']==pid and rec['valid'] and not rec['loss'],'phase and product identity')
++  ok(rec['rolesCapturedNs']-1<=int(ts1)<=int(ts2)<=rec['processCapturedNs']+1 and a[4]<=a[5]<=b[4]<=b[5],'actual time brackets')
++  ok(a[0]==4 and b[0]==102 and int(taskrc)==a[1] and int(rurc)==b[1],'API return binding')
++  if i==8:
++   ok((int(rc),rec['rssBytes'],rec['footprintBytes'],a[1],b[1],a[6],b[6],b[7])==(-1,-1,-1,len(ti)-1,-1,0,0,0),'short/failed reads must remain invalid')
++   result.append(dict(phase=i,negative='short TASKINFO, invalid V2/V4'));continue
++  r4,f4,rss,r2,f2=le(v4,64),le(v4,72),le(ti,8),le(v2,64),le(v2,72)
++  ok(int(rc)==b[1]==0 and a[1]==len(ti)==96 and (rec['rssBytes'],rec['footprintBytes'],a[6],b[6],b[7])==(r4,f4,rss,r2,f2),'OS struct to independently decoded bytes')
++  if i<4:
++   pair=(le(v2,80),v2[:16].hex());ok(pair[0]>0 and pair==(le(v4,80),v4[:16].hex()) and ident in (None,pair) and b[8]==pair[0] and b[9].hex()==pair[1],'same calibration process generation');ident=pair
++   ok(all(0<v<(1<<63) for v in (r4,f4,rss,r2,f2)),'live OS samples')
++  else:
++   q=roots[i-4];ok((r4,f4,rss,r2,f2)==(q,q+2050,q+1025,q+733,q+4099),'independent ABI sentinel values')
++  result.append(dict(phase=i,V4=[r4,f4],external=[rss,f2],v2RSS=r2,v4IntervalNs=[int(ts1),int(ts2)],externalWindowsNs=[[a[4],a[5]],[b[4],b[5]]],representationErrorBytes=0))
++ for key in ('V4','external'):
++  for f in (0,1):
++   vals=[r[key][f] for r in result[:4]]
++   ok(vals[1]>vals[0]+1048576 and vals[2]>vals[1]+1048576 and vals[3]+1048576<vals[2],'independent controlled page-touch/release response')
++ return dict(generation=ident,rounds=result,maxTransferErrorBytes=0,domain='Reported OS integer byte counter at its own acquisition event; OS physical-model accuracy not certified.',scoringAllowanceBytes=524288)
++def main():
++ beg=time.monotonic();os.umask(0o077);plan=rd(D/'contract.json');inputs=rd(U/'calibration-inputs.json')
++ for file,h in inputs.items():ok(sha(Path(file))==h,file)
++ review=rd(V/'calibration-entry.json');ok(review['verdict']=='PASS' and review['subject']==sha(U/'calibration-inputs.json'),'independent diagnostic entry')
++ ok(shutil.disk_usage(D).free>(35<<30)+(16<<20),'host disk protection')
++ cal=D/'calibration';cal.mkdir(mode=0o700);put(cal/'attempt.json',dict(attempt=1,automaticRetries=0,productStarts=0))
++ raw=cal/'wire.raw';child=None;absent=False;err=None;proof=None;exitcode=None;cleanup=[];seen=None;stopped=False
++ try:
++  with (cal/'stdout.raw').open('xb') as fo,(cal/'stderr.raw').open('xb') as fe:
++   child=subprocess.Popen([str(U/'calibration-tool'),str(raw)],stdin=subprocess.DEVNULL,stdout=fo,stderr=fe,start_new_session=True,preexec_fn=bounds)
++   deadline=beg+45
++   while time.monotonic()<deadline:
++    seen=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
++    if seen is not None:break
++    time.sleep(.02)
++   ok(seen is not None and seen.si_pid==child.pid,'wall deadline or identity')
++   ok(seen.si_code==os.CLD_EXITED and seen.si_status==0,'native exit '+str(seen))
++  content=(cal/'stdout.raw').read_bytes()
++  ok(content.splitlines()[0].split()[-1]==str(child.pid).encode(),'session leader identity')
++  proof=decode(content,raw.read_bytes())
++ except BaseException:err=traceback.format_exc()
++ finally:
++  if child is not None:
++   if err is not None:
++    # Popen.poll/wait have not run; even an exited child pins this session's numeric PID.
++    try:
++     state=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
++     if state is not None and state.si_pid!=child.pid:raise ValueError('waitid identity')
++     os.killpg(child.pid,signal.SIGKILL);stopped=True
++    except ProcessLookupError:pass
++    except Exception:cleanup.append(traceback.format_exc())
++   try:exitcode=child.wait(timeout=6)
++   except Exception:cleanup.append(traceback.format_exc())
++   try:
++    limit=time.monotonic()+5
++    while time.monotonic()<limit and isgroup(child.pid):time.sleep(.03)
++    absent=exitcode is not None and not isgroup(child.pid)
++   except Exception:cleanup.append(traceback.format_exc())
++  else:absent=True
++ duration=time.monotonic()-beg
++ passed=bool(not err and not cleanup and absent and child and exitcode==0 and duration<=120 and proof)
++ receipt=dict(status='PASS' if passed else 'INCONCLUSIVE',subject=sha(U/'calibration-inputs.json'),contract=sha(D/'contract.json'),inputs=inputs,exit=exitcode,groupAbsent=absent,attempts=1,productStarts=0,seconds=duration,proof=proof,firstFailure=err or (cleanup[0] if cleanup else None),cleanupErrors=cleanup,groupKillBeforeReap=stopped,raw={str(f):sha(f) for f in cal.iterdir() if f.is_file()})
++ put(V/'calibration.json',receipt);print(receipt['status'],'seconds',duration,'cleanup',absent,'failure',err);return int(not passed)
++if __name__=='__main__':sys.exit(main())
++
+--- /dev/null
++++ b/qualification-calibration/calibration.cpp
+@@ -0,0 +1,112 @@
++// 교정 전용 TU. 제품/SDK 이미지를 로드하지 않고 동결 소스의 계측/직렬화 함수를 호출한다.
++#include <libproc.h>
++#include <mach/mach_time.h>
++#include <sys/proc_info.h>
++#include <sys/mman.h>
++#include <sys/wait.h>
++#include <sys/resource.h>
++#include <chrono>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <unistd.h>
++#include <string>
++#include <iostream>
++#include <stdexcept>
++static unsigned char raw4[sizeof(rusage_info_v4)], raw2[sizeof(rusage_info_v2)], rawTask[sizeof(proc_taskinfo)];
++static int mode=0;
++static uint64_t big=0,open4=0,close4=0;
++static int result4=0;
++static uint64_t producerNs(){return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
++static void setPhase(int phase){ mode=phase<4?0:phase==8?2:1; static const uint64_t fields[]={ (1ULL<<32)-1,(1ULL<<53)-1,(1ULL<<53)+1,(1ULL<<63)-10000 };if(mode==1)big=fields[phase-4];}
++static int refUsage(int pid,int flavor,rusage_info_t* out) {
++    int rc=0;
++    const uint64_t opened=producerNs();
++    if(mode==0)rc=::proc_pid_rusage(pid,flavor,out);
++    else if(mode==2)rc=-1;
++    else if(flavor==4){auto* v=reinterpret_cast<rusage_info_v4*>(out);v->ri_resident_size=big;v->ri_phys_footprint=big+2050;}
++    else {auto* v=reinterpret_cast<rusage_info_v2*>(out);v->ri_resident_size=big+733;v->ri_phys_footprint=big+4099;}
++    if(flavor==4){open4=opened;close4=producerNs();result4=rc;}
++    if(flavor==4)std::memcpy(raw4,out,sizeof raw4);else std::memcpy(raw2,out,sizeof raw2);
++    return rc;
++}
++static int refInfo(int pid,int flavor,uint64_t arg,void* buf,int size) {
++    int rc=size;
++    if(mode==0)rc=::proc_pidinfo(pid,flavor,arg,buf,size);
++    else if(mode==2)rc=size-1;
++    else static_cast<proc_taskinfo*>(buf)->pti_resident_size=big+1025;
++    std::memcpy(rawTask,buf,sizeof rawTask);return rc;
++}
++#define proc_pid_rusage refUsage
++#include "recording/recording_memory_diagnostic_output.h"
++#undef proc_pid_rusage
++#define main original_meter_entry
++#include "qualified_reader.inc"
++#undef main
++static_assert(sizeof(rusage_info_v4)==296 && sizeof(rusage_info_v2)==160 && sizeof(proc_taskinfo)==96);
++static_assert(offsetof(proc_taskinfo,pti_resident_size)==8);
++static_assert(offsetof(rusage_info_v4,ri_resident_size)==64 && offsetof(rusage_info_v4,ri_phys_footprint)==72);
++static_assert(offsetof(rusage_info_v2,ri_resident_size)==64 && offsetof(rusage_info_v2,ri_phys_footprint)==72);
++static std::string linebuf;
++static bool receive(const char* s,std::size_t n){linebuf.assign(s,n);return true;}
++static std::string bytes(const unsigned char* p,std::size_t n) {
++    constexpr char hexchars[]="0123456789abcdef";std::string s;s.reserve(n*2);
++    for(std::size_t i=0;i<n;++i){s+=hexchars[p[i]>>4];s+=hexchars[p[i]&15];}return s;
++}
++static void product(recording::SearchModelResidency& owner,int phase){
++    namespace d=recording::memory_diagnostic;
++    if(!d::Emit(owner,"sample",receive))throw std::runtime_error("trace Emit failed");
++    std::cout<<"V4 "<<phase<<" "<<result4<<" "<<open4<<" "<<close4<<" "<<bytes(raw4,sizeof raw4)<<" "<<linebuf<<std::flush;
++}
++static void external(int pid,int phase,int wire){
++    auto t=task(pid);auto u=usage(pid);std::vector<Call> rows{t,u};
++    append_raw(wire,rows,1<<16);
++    std::cout<<"EXT "<<phase<<" "<<t.result<<" "<<u.result<<" "<<bytes(rawTask,sizeof rawTask)<<" "<<bytes(raw2,sizeof raw2)<<std::endl;
++}
++static void token(int fd,char c){if(write(fd,&c,1)!=1)throw std::runtime_error("write control");}
++static char take(int fd){char c;if(read(fd,&c,1)!=1)throw std::runtime_error("unexpected EOF");return c;}
++int main(int argc,char** argv) {
++    if(argc!=2)return 64;
++    setenv("MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION","1",1);
++    const int wire=open(argv[1],O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(wire<0)return 65;
++    int cmd[2],ready[2];if(pipe(cmd)||pipe(ready))return 66;
++    sigset_t timers;sigemptyset(&timers);sigaddset(&timers,SIGALRM);sigprocmask(SIG_UNBLOCK,&timers,nullptr);signal(SIGALRM,SIG_DFL);alarm(32);
++    const pid_t child=fork();if(child<0)return 67;
++    if(child==0){
++      alarm(28);
++      close(wire);close(cmd[1]);close(ready[0]);
++      try {
++        recording::SearchModelResidency owner;
++        void* area=nullptr;size_t active=0;
++        for(int phase=0;phase<9;++phase) {
++          if(take(cmd[0])!=phase)throw std::runtime_error("phase order");
++          setPhase(phase);
++          if(active){if(munmap(area,active))throw std::runtime_error("unmap");active=0;}
++          if(phase==1||phase==2){
++            active=(phase==1?8U:32U)<<20;area=mmap(nullptr,active,PROT_READ|PROT_WRITE,MAP_ANON|MAP_PRIVATE,-1,0);
++            if(area==MAP_FAILED)throw std::runtime_error("mmap");
++            const auto page=static_cast<size_t>(getpagesize());
++            for(size_t i=0;i<active;i+=page)static_cast<volatile unsigned char*>(area)[i]=static_cast<unsigned char>(phase+1);
++          }
++          product(owner,phase);token(ready[1],static_cast<char>(phase));
++        }
++        if(take(cmd[0])!=9)throw std::runtime_error("terminal");
++        _exit(0);
++      } catch(const std::exception& e){std::cerr<<e.what()<<std::endl;_exit(68);}
++    }
++    close(ready[1]);close(cmd[0]);signal(SIGPIPE,SIG_IGN);int rc=0;
++    try{
++      std::cout<<"BOUND "<<child<<" "<<getpid()<<std::endl;
++      for(int phase=0;phase<9;++phase){
++        token(cmd[1],static_cast<char>(phase));if(take(ready[0])!=phase)throw std::runtime_error("reply order");
++        setPhase(phase);external(child,phase,wire);
++      }
++      token(cmd[1],9);
++    }catch(const std::exception& ex){std::cerr<<ex.what()<<std::endl;rc=69;}
++    close(cmd[1]);close(ready[0]);close(wire);int status=0;
++    if(waitpid(child,&status,0)!=child||!WIFEXITED(status)||WEXITSTATUS(status)!=0)rc=70;
++    std::cout<<"REAP "<<child<<" "<<status<<std::endl;return rc;
++}
++
+--- /dev/null
++++ b/qualification-calibration/qualified_reader.inc
+@@ -0,0 +1,100 @@
++// 검증 전용 독립 시간창 계측. 제품 신호/자손/SDK/경로 변경을 수행하지 않는다.
++#include <libproc.h>
++#include <sys/proc_info.h>
++#include <sys/stat.h>
++#include <mach/mach_time.h>
++#include <poll.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <unistd.h>
++#include <array>
++#include <vector>
++#include <cstring>
++#include <cerrno>
++#include <cstdint>
++#include <string>
++#include <sstream>
++#include <iostream>
++#include <iomanip>
++#include <stdexcept>
++#include <algorithm>
++
++using U=uint64_t;
++constexpr U NS=1000000000ULL,PERIOD=5*NS,WINDOW=500000000ULL,CADENCE=20000;
++constexpr size_t MAX_PAIRS=25001,ROW_BYTES=72;
++static U now_ns(){static mach_timebase_info_data_t b=[] {mach_timebase_info_data_t t{};if(mach_timebase_info(&t)!=KERN_SUCCESS||!t.denom)_exit(70);return t;}();return U((__uint128_t(mach_absolute_time())*b.numer)/b.denom);}
++static void need(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
++struct Call{int api{},result{},error{},threads{};U begin{},end{},rss{},foot{},birth{};std::array<unsigned char,16> uuid{};};
++static Call task(int pid){Call c;c.api=4;proc_taskinfo t{};c.begin=now_ns();errno=0;c.result=refInfo(pid,PROC_PIDTASKINFO,0,&t,sizeof(t));c.error=errno;c.end=now_ns();if(c.result==sizeof(t)){c.rss=t.pti_resident_size;c.threads=t.pti_threadnum;}return c;}
++static Call usage(int pid){Call c;c.api=102;rusage_info_v2 u{};c.begin=now_ns();errno=0;c.result=refUsage(pid,RUSAGE_INFO_V2,reinterpret_cast<rusage_info_t*>(&u));c.error=errno;c.end=now_ns();if(c.result==0){c.rss=u.ri_resident_size;c.foot=u.ri_phys_footprint;c.birth=u.ri_proc_start_abstime;std::memcpy(c.uuid.data(),u.ri_uuid,16);}return c;}
++static bool good_usage(const Call& c){return c.result==0&&c.birth&&c.rss&&c.foot;}
++static void same(const Call& a,const Call& b){need(good_usage(a)&&good_usage(b)&&a.birth==b.birth&&a.uuid==b.uuid,"generation-exec-or-rusage");}
++// 원 complete FD/vnode 알고리즘과 실패를 유지하고 그 API 시각도 별도로 보존한다.
++static std::vector<Call> fd_calls;
++static int traced_info(int pid,int flavor,uint64_t arg,void* out,int size){U b=now_ns();errno=0;int r=proc_pidinfo(pid,flavor,arg,out,size);int e=errno;U end=now_ns();if(flavor==PROC_PIDTASKINFO){Call c;c.api=4;c.result=r;c.error=e;c.begin=b;c.end=end;if(r==sizeof(proc_taskinfo)){auto* t=static_cast<proc_taskinfo*>(out);c.rss=t->pti_resident_size;c.threads=t->pti_threadnum;}need(fd_calls.size()<16,"fd-trace-cap");fd_calls.push_back(c);}errno=e;return r;}
++static int traced_usage(int pid,int flavor,rusage_info_t* out){U b=now_ns();errno=0;int r=proc_pid_rusage(pid,flavor,out);int e=errno;U end=now_ns();auto* u=reinterpret_cast<rusage_info_v2*>(out);Call c;c.api=100+flavor;c.result=r;c.error=e;c.begin=b;c.end=end;if(r==0){c.rss=u->ri_resident_size;c.foot=u->ri_phys_footprint;c.birth=u->ri_proc_start_abstime;std::memcpy(c.uuid.data(),u->ri_uuid,16);}need(fd_calls.size()<16,"fd-trace-cap");fd_calls.push_back(c);errno=e;return r;}
++#define proc_pidinfo traced_info
++#define proc_pid_rusage traced_usage
++#define RECORDING_METRICS_NO_MAIN
++#include "legacy_metrics.cpp"
++#undef proc_pidinfo
++#undef proc_pid_rusage
++
++static std::string hex(const std::array<unsigned char,16>& a){std::ostringstream s;for(auto b:a)s<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(b);return s.str();}
++static void json_call(const Call& c){std::cout<<"{\"api\":"<<c.api<<",\"return\":"<<c.result<<",\"errno\":"<<c.error<<",\"threads\":"<<c.threads<<",\"beginNs\":"<<c.begin<<",\"endNs\":"<<c.end<<",\"rssBytes\":"<<c.rss<<",\"footprintBytes\":"<<c.foot<<",\"birthAbs\":"<<c.birth<<",\"execUUID\":\""<<hex(c.uuid)<<"\"}";}
++static void le(std::vector<unsigned char>& o,U n,unsigned bytes){for(unsigned j=0;j<bytes;++j)o.push_back(static_cast<unsigned char>(n>>(j*8)));}
++static U append_raw(int fd,const std::vector<Call>& rows,U budget){std::vector<unsigned char> bytes;bytes.reserve(rows.size()*ROW_BYTES);for(const auto& c:rows){le(bytes,uint32_t(c.api),4);le(bytes,uint32_t(c.result),4);le(bytes,uint32_t(c.error),4);le(bytes,uint32_t(c.threads),4);for(U n:{c.begin,c.end,c.rss,c.foot,c.birth})le(bytes,n,8);bytes.insert(bytes.end(),c.uuid.begin(),c.uuid.end());}auto at=lseek(fd,0,SEEK_CUR);need(at>=0&&U(at)+bytes.size()<=budget,"raw-byte-budget");size_t done=0;while(done<bytes.size()){auto n=write(fd,bytes.data()+done,bytes.size()-done);if(n<0&&errno==EINTR)continue;need(n>0,"raw-write");done+=size_t(n);}return U(at);}
++static std::string pending;
++static bool line(std::string& out,int timeout){pollfd f{STDIN_FILENO,POLLIN,0};int n=poll(&f,1,timeout);if(n<0&&errno==EINTR)return false;need(n>=0,"input-poll");if(!n)return false;char b[192];auto k=read(STDIN_FILENO,b,sizeof(b));if(k<0&&(errno==EINTR||errno==EAGAIN))return false;need(k>0,"input-eof");pending.append(b,size_t(k));need(pending.size()<=192,"input-cap");auto p=pending.find('\n');if(p==std::string::npos)return false;need(p+1==pending.size(),"unsolicited-input");out=pending.substr(0,p);pending.clear();return true;}
++static bool parse(const std::string& text,const char* expected,U& a,U& b,U& c){std::istringstream s(text);std::string cmd,tail;return bool(s>>cmd>>a>>b>>c)&&cmd==expected&&!(s>>tail);}
++
++int main(int argc,char** argv){
++ if(argc!=6)return 64;int pid=0;U deadline=0,rawfd=0,budget=0;
++ if(!recording_metrics::ParsePid(argv[1],pid)||!recording_metrics::Unsigned(argv[3],deadline)||!recording_metrics::Unsigned(argv[4],rawfd)||!recording_metrics::Unsigned(argv[5],budget))return 64;
++ const std::string expected=argv[2];struct stat st{};
++ if(rawfd<3||rawfd>1024||fstat(int(rawfd),&st)||!S_ISREG(st.st_mode)||st.st_uid!=getuid()||st.st_nlink!=1||st.st_size!=0||budget>1200ULL*1024*1024)return 64;
++ if(deadline<=now_ns()||deadline-now_ns()>1210*NS)return 64;
++ signal(SIGPIPE,SIG_DFL);int flags=fcntl(0,F_GETFL);if(flags<0||fcntl(0,F_SETFL,flags|O_NONBLOCK))return 70;
++ U previous=0,origin=0;Call binding;bool bound=false;
++ try{while(now_ns()<deadline){
++  std::string cmd;if(!line(cmd,100))continue;if(cmd=="CLOSE"){std::cout<<"{\"closed\":true}"<<std::endl;return 0;}
++  U seq=0,start=0,stop=0;need(parse(cmd,"ARM",seq,start,stop)&&seq==previous+1&&seq<=210&&stop-start==WINDOW&&now_ns()<start&&stop<deadline,"arm-contract");
++  if(!origin)origin=start-PERIOD;need(start==origin+seq*PERIOD,"fixed-grid");previous=seq;
++  need(recording_metrics::Identity(pid)==expected,"identity-before-window");Call first=usage(pid);
++  if(!good_usage(first)||(bound&&(binding.birth!=first.birth||binding.uuid!=first.uuid))){
++   std::vector<Call> failure{first};U off=append_raw(int(rawfd),failure,budget);
++   std::cout<<"{\"armed\":"<<seq<<",\"error\":\"initial-rusage-or-generation\",\"rawOffset\":"<<off<<",\"rawBytes\":"<<ROW_BYTES<<",\"initialCall\":";json_call(first);std::cout<<"}"<<std::endl;return 1;
++  }
++  if(!bound){binding=first;bound=true;}
++  std::vector<Call> rows;rows.reserve(1+2*MAX_PAIRS);rows.push_back(first);fd_calls.clear();
++  U roles=0,process=0,next=start;bool ended=false;std::string error;
++  std::cout<<"{\"armed\":"<<seq<<",\"startNs\":"<<start<<",\"stopNs\":"<<stop<<"}"<<std::endl;
++  try{while(true){
++   U now=now_ns();need(now<deadline&&now<start+PERIOD-NS/20,"window-response-deadline");
++   if(line(cmd,(now+1000000<start||now>=stop)?1:0)){U s=0;need(parse(cmd,"END",s,roles,process)&&s==seq&&roles>0&&roles<=process&&process<=now_ns(),"end-protocol");ended=true;}
++   now=now_ns();if(now>=stop){if(error.empty())error="window-deadline";if(ended)break;continue;}if(now<next)continue;
++   need((rows.size()-1)/2<MAX_PAIRS,"window-row-cap");Call a=task(pid);rows.push_back(a);Call b=usage(pid);rows.push_back(b);need(a.result==sizeof(proc_taskinfo)&&a.rss&&a.threads>0,"task-api");same(binding,b);
++   next=std::max(next+CADENCE,a.begin+CADENCE);
++   if(ended&&a.begin>=process)break;
++  }}catch(const std::exception& e){error=e.what();}
++  U offset=append_raw(int(rawfd),rows,budget);U rawend=now_ns();
++  long primary=-1,witness=-1;recording_metrics::Sample legacy;recording_metrics::Observation fd;U fdbegin=now_ns(),fdend=0;
++  try{
++   need(error.empty()||error=="window-deadline",error.c_str());
++   for(size_t k=1;k+1<rows.size();k+=2){if(rows[k+1].end<=roles)primary=long((k-1)/2);if(witness<0&&rows[k].begin>=process)witness=long((k-1)/2);}
++   need(primary>=0&&witness>=0,"missing-bracket");const auto& b=rows[2+size_t(primary)*2];const auto& c=rows[1+size_t(witness)*2];
++   (void)b;(void)c; // Per-gate original timing bounds are evaluated independently in Python.
++  }catch(const std::exception& e){if(error.empty())error=e.what();}
++  bool closed=false;
++  try{
++   need(recording_metrics::Identity(pid)==expected,"identity-after-window");
++   legacy=recording_metrics::Collect(pid,&fd,false);fdend=now_ns();need(legacy.start==expected&&fd.start==expected,"fd-generation");Call terminal=usage(pid);same(binding,terminal);fd_calls.push_back(terminal);
++   need(now_ns()<deadline,"absolute-helper-deadline");closed=true;
++  }catch(const std::exception& e){if(error.empty())error=e.what();else error+="; fd: "+std::string(e.what());}
++  bool recoverable=closed&&(error.empty()||error=="missing-bracket"||error=="window-deadline");
++  U end=now_ns();std::cout<<"{\"schema\":2,\"sequence\":"<<seq<<",\"pid\":"<<pid<<",\"startIdentity\":\""<<expected<<"\",\"valid\":"<<(error.empty()?"true":"false")<<",\"error\":"<<(error.empty()?"null":"\""+error+"\"")<<",\"canContinue\":"<<(recoverable?"true":"false")<<",\"clock\":\"mach_absolute_time-ns\",\"unit\":\"bytes\",\"windowStartNs\":"<<start<<",\"windowStopNs\":"<<stop<<",\"rolesCapturedNs\":"<<roles<<",\"processCapturedNs\":"<<process<<",\"rawOffset\":"<<offset<<",\"rawBytes\":"<<rows.size()*ROW_BYTES<<",\"rawCalls\":"<<rows.size()<<",\"rawCompleteNs\":"<<rawend<<",\"primaryIndex\":"<<primary<<",\"witnessIndex\":"<<witness<<",\"birthAbs\":"<<binding.birth<<",\"execUUID\":\""<<hex(binding.uuid)<<"\",\"sampledAt\":"<<recording_metrics::ClockMs()<<",\"endNs\":"<<end<<",\"fdBeginNs\":"<<fdbegin<<",\"fdEndNs\":"<<fdend<<",\"fdObservation\":{\"scope\":\"complete-round-sequential-v1\",\"complete\":"<<(closed?"true":"false")<<",\"startIdentity\":\""<<fd.start<<"\",\"rounds\":"<<fd.rounds<<",\"detailCalls\":"<<fd.detailCalls<<",\"capacityRetries\":"<<fd.capacity<<",\"closedRetries\":"<<fd.closed<<"},\"legacy\":{\"rssBytes\":"<<legacy.rss<<",\"footprintBytes\":"<<legacy.footprint<<",\"fdCount\":"<<legacy.fds<<",\"anonymousFileBytes\":"<<legacy.anonymousBytes<<",\"anonymousAllocatedBytes\":"<<legacy.anonymousAllocated<<"},\"fdCalls\":[";
++  for(size_t k=0;k<fd_calls.size();++k){if(k)std::cout<<',';json_call(fd_calls[k]);}std::cout<<"]}"<<std::endl;
++  if(!std::cout.good()||!recoverable)return 1;
++ }}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
++ return 124;
++}
+--- /dev/null
++++ b/qualification-calibration/legacy_metrics.cpp
+@@ -0,0 +1,406 @@
++// 파일 용도: 외부 PID 자원 관측기. 순차 관측이며 카운터 전체의 원자적 스냅샷은 아니다.
++#include <algorithm>
++#include <array>
++#ifdef RECORDING_METRICS_TESTING
++#include <functional>
++#endif
++#include <charconv>
++#include <cerrno>
++#include <chrono>
++#include <cstdint>
++#include <filesystem>
++#include <fstream>
++#include <iostream>
++#include <limits>
++#include <sstream>
++#include <stdexcept>
++#include <string>
++#include <vector>
++#include <sys/stat.h>
++#include <unistd.h>
++#ifdef __APPLE__
++#include <libproc.h>
++#include <sys/proc_info.h>
++#include <thread>
++#endif
++namespace recording_metrics {
++std::string ClassifyError(int code, const char* stage) {
++    if (code == EACCES || code == EPERM) return "permission-denied";
++    if (code == ESRCH || code == ENOENT) return "process-exited-or-absent";
++    return stage;
++}
++std::string IoError(const char* stage) { return ClassifyError(errno, stage); }
++bool Unsigned(const std::string& text, std::uint64_t& value) {
++    if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) return false;
++    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
++    return result.ec == std::errc{} && result.ptr == text.data() + text.size();
++}
++bool ParsePid(const std::string& text, int& pid) {
++    std::uint64_t number = 0;
++    if (!Unsigned(text, number) || number == 0 || number > std::numeric_limits<int>::max()) return false;
++    pid = static_cast<int>(number);
++    return true;
++}
++bool ResidentBytes(const std::string& text, std::uint64_t page, std::uint64_t& bytes) {
++    std::istringstream stream(text);
++    std::string total, resident;
++    std::uint64_t total_pages = 0, resident_pages = 0;
++    if (!(stream >> total >> resident) || !Unsigned(total, total_pages) || !Unsigned(resident, resident_pages) ||
++        page == 0 || resident_pages > std::numeric_limits<std::uint64_t>::max() / page) return false;
++    bytes = resident_pages * page;
++    return bytes > 0;
++}
++bool StatStart(const std::string& text, int pid, std::string& identity) {
++    const auto open = text.find('('), close = text.rfind(')');
++    if (open == std::string::npos || close == std::string::npos || close <= open || open < 2) return false;
++    int observed = 0;
++    if (!ParsePid(text.substr(0, open - 1), observed) || observed != pid) return false;
++    std::istringstream fields(text.substr(close + 1));
++    std::string field;
++    for (int i = 3; i <= 22; ++i) if (!(fields >> field)) return false;
++    std::uint64_t start = 0;
++    if (!Unsigned(field, start) || start == 0) return false;
++    identity = "linux:" + std::to_string(start);
++    return true;
++}
++bool CompleteFdRead(int bytes, std::size_t capacity, std::size_t entry) {
++    return bytes > 0 && entry > 0 && static_cast<std::size_t>(bytes) < capacity &&
++        static_cast<std::size_t>(bytes) % entry == 0;
++}
++std::string FdExhaustionError(unsigned capacity, unsigned closed) {
++    return "fd-observation-incomplete:capacity=" + std::to_string(capacity) + ":closed=" + std::to_string(closed);
++}
++// 실패한 round는 진단에만 쓰며 일부 비용을 정상 sample로 승격하지 않는다.
++std::uint64_t ClockMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
++struct FdFailure { int fd=-1, listedType=0, returned=0, error=0, nextType=-1; std::uint64_t at=0; };
++struct Observation {
++    std::uint64_t started=ClockMs(),completed=0,roundStarted=0,roundCompleted=0,detailCalls=0;
++    unsigned rounds=0,capacity=0,closed=0;int lastFailure=-1;
++    std::string start;
++    std::array<FdFailure,4> failures{};
++};
++#ifdef RECORDING_METRICS_TESTING
++inline std::function<void(unsigned)> before_fd_round;
++inline std::function<void(unsigned)> after_fd_round;
++struct TestRoundScope {
++    unsigned attempt;
++    ~TestRoundScope(){if(after_fd_round)after_fd_round(attempt);}
++};
++inline std::function<void(unsigned)> after_fd_list;
++inline std::function<void(int)> before_fd_detail;
++inline std::function<void(int&,int&)> detail_result_override;
++// test는 실제 OS identity를 읽은 다음 반환하는 identity만 바꾼다.
++inline std::function<void(std::string&)> identity_result_override;
++#endif
++// 한 round의 이미 조회한 익명 vnode만 기록한다. 경로·payload·추가 FD 조회는 없다.
++struct AnonymousFd {int fd;std::uint64_t dev,ino,birth,birthNs,bytes,allocated,mode,nlink,at;};
++constexpr std::size_t kAnonymousDetailLimit=32;
++struct Sample { std::string start; std::uint64_t rss{0}, threads{0}, fds{0};
++    bool anonymousMeasured{false},footprintMeasured{false};
++    std::uint64_t anonymousBytes{0},anonymousAllocated{0},anonymousFiles{0},footprint{0};
++    std::array<AnonymousFd,kAnonymousDetailLimit> detail{};std::size_t detailCount=0;
++};
++struct ObservedFile {std::uint64_t dev,ino,bytes,allocated;};
++void AddObserved(Sample& sample,std::vector<ObservedFile>& seen,std::uint64_t dev,std::uint64_t ino,std::uint64_t bytes,std::uint64_t blocks,std::size_t limit) {
++    if(blocks>UINT64_MAX/512)throw std::runtime_error("anonymous-fd-size-overflow");
++    const auto allocated=blocks*512;
++    auto it=std::find_if(seen.begin(),seen.end(),[&](const auto& f){return f.dev==dev&&f.ino==ino;});
++    const auto more=it==seen.end()?bytes:(bytes>it->bytes?bytes-it->bytes:0);
++    const auto more_allocated=it==seen.end()?allocated:(allocated>it->allocated?allocated-it->allocated:0);
++    if(more>UINT64_MAX-sample.anonymousBytes||more_allocated>UINT64_MAX-sample.anonymousAllocated)throw std::runtime_error("anonymous-fd-size-overflow");
++    if(it==seen.end()){
++        if(seen.size()>=limit)throw std::runtime_error("fd-capacity-limit");
++        if(seen.size()==seen.capacity())seen.reserve(std::min(limit,std::max(std::size_t(64),seen.capacity()*2)));
++        seen.push_back({dev,ino,bytes,allocated});++sample.anonymousFiles;
++    }else{it->bytes=std::max(it->bytes,bytes);it->allocated=std::max(it->allocated,allocated);}
++    sample.anonymousBytes+=more;sample.anonymousAllocated+=more_allocated;
++}
++void AddAnonymousDetail(Sample& sample,int fd,std::uint64_t dev,std::uint64_t ino,std::uint64_t birth,std::uint64_t birthNs,
++    std::uint64_t bytes,std::uint64_t blocks,std::uint64_t mode,std::uint64_t nlink) {
++    if(sample.detailCount>=kAnonymousDetailLimit)throw std::runtime_error("anonymous-detail-capacity");
++    if(fd<0||blocks>UINT64_MAX/512||birthNs>=1000000000||nlink||!S_ISREG(mode))throw std::runtime_error("anonymous-detail-invalid");
++    sample.detail[sample.detailCount++]={fd,dev,ino,birth,birthNs,bytes,blocks*512,mode&S_IFMT,nlink,ClockMs()};
++}
++void PrintAnonymousDetail(std::ostream& out,const Sample& sample,bool complete,bool saturated) {
++    out<<"{\"schema\":1,\"complete\":"<<(complete?"true":"false")<<",\"saturated\":"<<(saturated?"true":"false")<<",\"files\":[";
++    if(complete)for(std::size_t i=0;i<sample.detailCount;++i){const auto& d=sample.detail[i];if(i)out<<',';
++        out<<'['<<d.fd<<",\""<<d.dev<<"\",\""<<d.ino<<"\",\""<<d.birth<<"\","<<d.birthNs<<','<<d.bytes<<','<<d.allocated<<','<<d.mode<<','<<d.nlink<<','<<d.at<<']';}
++    out<<"]}";
++}
++#ifdef __APPLE__
++using RetryClock = std::chrono::steady_clock;
++#ifdef RECORDING_METRICS_TESTING
++inline std::function<RetryClock::time_point()> retry_now_override;
++inline std::function<void(RetryClock::time_point)> retry_sleep_override;
++inline std::function<void(int&,std::size_t)> fd_list_result_override;
++#endif
++RetryClock::time_point RetryNow() {
++#ifdef RECORDING_METRICS_TESTING
++    if(retry_now_override)return retry_now_override();
++#endif
++    return RetryClock::now();
++}
++void RetrySleepUntil(RetryClock::time_point target) {
++#ifdef RECORDING_METRICS_TESTING
++    if(retry_sleep_override){retry_sleep_override(target);return;}
++#endif
++    std::this_thread::sleep_until(target);
++}
++std::string Identity(int pid) {
++    proc_bsdinfo value{};
++    errno = 0;
++    const int read = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &value, sizeof(value));
++    if (read != sizeof(value) || value.pbi_pid != static_cast<unsigned>(pid) || value.pbi_start_tvsec == 0 || value.pbi_start_tvusec >= 1000000)
++        throw std::runtime_error(IoError("process-identity-unavailable"));
++#ifdef RECORDING_METRICS_TESTING
++    if(identity_result_override){
++        auto identity="macos:"+std::to_string(value.pbi_start_tvsec)+":"+std::to_string(value.pbi_start_tvusec);
++        identity_result_override(identity);return identity;
++    }
++#endif
++    return "macos:" + std::to_string(value.pbi_start_tvsec) + ":" + std::to_string(value.pbi_start_tvusec);
++}
++Sample Collect(int pid, Observation* observation=nullptr,bool anonymousDetail=false) {
++    Observation local;auto& diagnostic=observation?*observation:local;
++    Sample sample;
++    sample.start = Identity(pid);diagnostic.start=sample.start;
++    proc_taskinfo info{};
++    errno = 0;
++    if (proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, sizeof(info)) != sizeof(info) ||
++        info.pti_resident_size == 0 || info.pti_threadnum <= 0) throw std::runtime_error(IoError("task-info-unavailable"));
++    sample.rss = info.pti_resident_size;
++    sample.threads = info.pti_threadnum;
++    constexpr std::size_t max_bytes = 8 * 1024 * 1024;
++    bool complete = false;
++    unsigned capacity_retries=0, closed_retries=0;
++    std::size_t minimum = 64 * sizeof(proc_fdinfo);
++    const auto retry_anchor=RetryNow();
++    bool previous_vnode_race=false;
++    constexpr std::array<int,4> retry_start_ms{0,25,100,250};
++    for (int attempt = 0; attempt < 4; ++attempt) {
++        // 하나의 공통 시도 예산을 사용한다. 앞선 vnode 경합만 이번 round를 지연시키며
++        // capacity retry는 대기 중인 지연을 이어받지 않는다. 이 값들은 누적 sleep이 아닌
++        // 절대 monotonic offset이다.
++        if(previous_vnode_race){
++            const auto target=retry_anchor+std::chrono::milliseconds(retry_start_ms[attempt]);
++            if(RetryNow()<target)RetrySleepUntil(target);
++        }
++        previous_vnode_race=false;
++        diagnostic.rounds=attempt+1;diagnostic.roundStarted=ClockMs();
++#ifdef RECORDING_METRICS_TESTING
++        TestRoundScope round_scope{static_cast<unsigned>(attempt)};
++        if(before_fd_round)before_fd_round(attempt);
++#endif
++        errno = 0;
++        const int needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nullptr, 0);
++        if (needed <= 0) throw std::runtime_error(IoError("fd-list-unavailable"));
++        const auto requested = std::max(minimum, static_cast<std::size_t>(needed) * 2);
++        if (requested > max_bytes) throw std::runtime_error("fd-capacity-limit");
++        std::vector<proc_fdinfo> entries((requested + sizeof(proc_fdinfo) - 1) / sizeof(proc_fdinfo));
++        const auto capacity = entries.size() * sizeof(proc_fdinfo);
++        errno = 0;
++        int read = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, entries.data(), static_cast<int>(capacity));
++#ifdef RECORDING_METRICS_TESTING
++        if(fd_list_result_override)fd_list_result_override(read,capacity);
++#endif
++        if (read <= 0) throw std::runtime_error(IoError("fd-read-unavailable"));
++        if (static_cast<std::size_t>(read) % sizeof(proc_fdinfo) != 0) throw std::runtime_error("fd-read-incomplete");
++        if (CompleteFdRead(read, capacity, sizeof(proc_fdinfo))) {
++            sample.fds = read / sizeof(proc_fdinfo);
++            // 높은 번호의 새 slot을 먼저 읽되 모든 vnode의 상세 조회를 완료해야 한다.
++            // 닫힌 FD의 누락 수용이나 round 사이 부분 계상 재사용은 허용하지 않는다.
++            std::sort(entries.begin(),entries.begin()+sample.fds,[](const auto& a,const auto& b){
++                return a.proc_fd>b.proc_fd;
++            });
++            if(diagnostic.lastFailure>=0){
++                auto& last=diagnostic.failures[diagnostic.lastFailure];last.nextType=0;
++                for(std::size_t i=0;i<sample.fds;++i)if(static_cast<int>(entries[i].proc_fd)==last.fd){
++                    last.nextType=entries[i].proc_fdtype;
++                    // 경합한 slot을 먼저 검사하되 새 roster 전체를 다시 읽는다.
++                    // FD 번호만으로 객체 identity를 입증하지 않는다.
++                    if(entries[i].proc_fdtype==PROX_FDTYPE_VNODE){std::swap(entries[0],entries[i]);}
++                    break;
++                }
++            }
++#ifdef RECORDING_METRICS_TESTING
++            if(after_fd_list)after_fd_list(attempt);
++#endif
++            sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;sample.detailCount=0;
++            bool raced=false;
++            // unlink된 일반 inode는 각각 한 번만 세며 이 바이트들은 root 순회에서 보이지 않는다.
++            std::vector<ObservedFile> seen;
++            // roster와 identity buffer는 기존 8MiB 상한을 공유한다.
++            if(capacity>max_bytes-sizeof(Observation)-sizeof(sample.detail))throw std::runtime_error("fd-capacity-limit");
++            const auto max_seen=(max_bytes-capacity-sizeof(Observation)-sizeof(sample.detail))/sizeof(ObservedFile);
++            if(sample.fds>max_seen)throw std::runtime_error("fd-capacity-limit");
++            seen.reserve(static_cast<std::size_t>(sample.fds));
++            for(std::size_t i=0;i<sample.fds;++i){
++                if(entries[i].proc_fdtype!=PROX_FDTYPE_VNODE)continue;
++#ifdef RECORDING_METRICS_TESTING
++                if(before_fd_detail)before_fd_detail(entries[i].proc_fd);
++#endif
++                vnode_fdinfo node{};errno=0;++diagnostic.detailCalls;
++                int returned=proc_pidfdinfo(pid,entries[i].proc_fd,PROC_PIDFDVNODEINFO,&node,sizeof(node));
++                int immediate_errno=errno;
++#ifdef RECORDING_METRICS_TESTING
++                if(detail_result_override)detail_result_override(returned,immediate_errno);
++#endif
++                if(returned!=sizeof(node)) {
++                    diagnostic.lastFailure=attempt;diagnostic.failures[attempt]={static_cast<int>(entries[i].proc_fd),static_cast<int>(entries[i].proc_fdtype),returned,immediate_errno,-1,ClockMs()};
++                    // 목록의 FD는 검사 전에 닫히거나 재사용될 수 있다. 제한된 전체 관측을 다시 시작하며
++                    // 읽지 못한 descriptor를 0바이트로 취급하지 않는다.
++                    if(returned<=0&&(immediate_errno==EBADF||immediate_errno==ENOENT)){raced=true;break;}
++                    throw std::runtime_error(ClassifyError(immediate_errno,"anonymous-fd-read-incomplete"));
++                }
++                const auto& st=node.pvi.vi_stat;
++                if(!S_ISREG(st.vst_mode)||st.vst_nlink!=0)continue;
++                if(st.vst_size<0||st.vst_blocks<0)throw std::runtime_error("anonymous-fd-size-invalid");
++                AddObserved(sample,seen,static_cast<std::uint64_t>(st.vst_dev),static_cast<std::uint64_t>(st.vst_ino),
++                    static_cast<std::uint64_t>(st.vst_size),static_cast<std::uint64_t>(st.vst_blocks),max_seen);
++                if(anonymousDetail)AddAnonymousDetail(sample,entries[i].proc_fd,st.vst_dev,st.vst_ino,
++                    st.vst_birthtime>0?st.vst_birthtime:0,st.vst_birthtimensec>=0?st.vst_birthtimensec:0,st.vst_size,st.vst_blocks,st.vst_mode,st.vst_nlink);
++            }
++            if(raced){++closed_retries;diagnostic.closed=closed_retries;previous_vnode_race=true;continue;}
++            sample.anonymousMeasured=true;
++            rusage_info_v2 usage{};
++            if(proc_pid_rusage(pid,RUSAGE_INFO_V2,reinterpret_cast<rusage_info_t*>(&usage))==0){sample.footprintMeasured=true;sample.footprint=usage.ri_phys_footprint;}
++            complete = true;
++            break;
++        }
++        ++capacity_retries;diagnostic.capacity=capacity_retries;minimum = capacity * 2;
++    }
++    if (!complete) throw std::runtime_error(FdExhaustionError(capacity_retries,closed_retries));
++    if (Identity(pid) != sample.start) throw std::runtime_error("process-identity-changed");
++    diagnostic.roundCompleted=ClockMs();diagnostic.completed=diagnostic.roundCompleted;
++    return sample;
++}
++#elif defined(__linux__)
++std::string Read(const std::string& path) {
++    errno = 0;
++    std::ifstream input(path);
++    if (!input) throw std::runtime_error(IoError("proc-read-unavailable"));
++    std::string value(8192, '\0');
++    input.read(value.data(), value.size());
++    const auto read = input.gcount();
++    if (input.bad() || read == 8192) throw std::runtime_error("proc-read-incomplete");
++    value.resize(static_cast<std::size_t>(read));
++    return value;
++}
++std::string Identity(int pid) {
++    std::string value;
++    if (!StatStart(Read("/proc/" + std::to_string(pid) + "/stat"), pid, value)) throw std::runtime_error("process-identity-unavailable");
++#ifdef RECORDING_METRICS_TESTING
++    if(identity_result_override)identity_result_override(value);
++#endif
++    return value;
++}
++std::uint64_t Count(const std::string& path) {
++    std::uint64_t count = 0;
++    std::error_code error;
++    std::filesystem::directory_iterator it(path, error), end;
++    if (error) throw std::runtime_error(ClassifyError(error.value(), "proc-directory-unavailable"));
++    for (; it != end; it.increment(error)) {
++        if (error) throw std::runtime_error(ClassifyError(error.value(), "proc-directory-incomplete"));
++        std::uint64_t number = 0;
++        if (Unsigned(it->path().filename().string(), number)) ++count;
++        if (count > 1048576) throw std::runtime_error("proc-directory-limit");
++    }
++    if (error) throw std::runtime_error(ClassifyError(error.value(), "proc-directory-incomplete"));
++    return count; // 외부 PID이므로 관측기 자신의 directory FD를 차감하지 않는다.
++}
++Sample Collect(int pid, Observation* observation=nullptr,bool anonymousDetail=false) {
++    Observation local;auto& diagnostic=observation?*observation:local;
++    Sample sample;
++    sample.start = Identity(pid);diagnostic.start=sample.start;
++    const auto base = "/proc/" + std::to_string(pid);
++    const long page = sysconf(_SC_PAGESIZE);
++    if (page <= 0 || !ResidentBytes(Read(base + "/statm"), static_cast<std::uint64_t>(page), sample.rss)) throw std::runtime_error("rss-unavailable");
++    sample.threads = Count(base + "/task");
++    bool complete=false;
++    for(unsigned attempt=0;attempt<4;++attempt){
++        diagnostic.rounds=attempt+1;diagnostic.roundStarted=ClockMs();
++#ifdef RECORDING_METRICS_TESTING
++        if(before_fd_round)before_fd_round(attempt);
++#endif
++        sample.fds=sample.anonymousBytes=sample.anonymousAllocated=sample.anonymousFiles=0;sample.detailCount=0;
++        std::vector<ObservedFile> seen;
++        bool raced=false;std::error_code error;
++        std::filesystem::directory_iterator it(base+"/fd",error),end;
++        if(error)throw std::runtime_error(ClassifyError(error.value(),"proc-directory-unavailable"));
++        for(;it!=end;it.increment(error)){
++            if(error)throw std::runtime_error(ClassifyError(error.value(),"proc-directory-incomplete"));
++            std::uint64_t number=0;if(!Unsigned(it->path().filename().string(),number))continue;
++            if(++sample.fds>1048576)throw std::runtime_error("proc-directory-limit");
++            // proc fd 링크를 따라 해당 열린 inode를 stat한다. leaf 이름의 '(deleted)' 문자열은 권위가 아니다.
++            struct stat st{};
++#ifdef RECORDING_METRICS_TESTING
++            if(before_fd_detail)before_fd_detail(static_cast<int>(number));
++#endif
++            ++diagnostic.detailCalls;
++            errno=0;int returned=stat(it->path().c_str(),&st);int immediate_errno=errno;
++#ifdef RECORDING_METRICS_TESTING
++            if(detail_result_override)detail_result_override(returned,immediate_errno);
++#endif
++            if(returned!=0){diagnostic.lastFailure=attempt;diagnostic.failures[attempt]={static_cast<int>(number),-1,returned,immediate_errno,-1,ClockMs()};if(immediate_errno==ENOENT){raced=true;++diagnostic.closed;break;}throw std::runtime_error(ClassifyError(immediate_errno,"anonymous-fd-read-incomplete"));}
++            if(!S_ISREG(st.st_mode)||st.st_nlink!=0)continue;
++            if(st.st_size<0||st.st_blocks<0)throw std::runtime_error("anonymous-fd-size-invalid");
++            AddObserved(sample,seen,static_cast<std::uint64_t>(st.st_dev),static_cast<std::uint64_t>(st.st_ino),
++                static_cast<std::uint64_t>(st.st_size),static_cast<std::uint64_t>(st.st_blocks),(8*1024*1024-sizeof(Observation)-sizeof(sample.detail))/sizeof(ObservedFile));
++            if(anonymousDetail)AddAnonymousDetail(sample,static_cast<int>(number),st.st_dev,st.st_ino,0,0,st.st_size,st.st_blocks,st.st_mode,st.st_nlink);
++        }
++        if(error)throw std::runtime_error(ClassifyError(error.value(),"proc-directory-incomplete"));
++        if(!raced){complete=true;sample.anonymousMeasured=true;break;}
++    }
++    if(!complete)throw std::runtime_error(FdExhaustionError(0,4));
++    if (sample.threads == 0) throw std::runtime_error("thread-count-unavailable");
++    if (Identity(pid) != sample.start) throw std::runtime_error("process-identity-changed");
++    diagnostic.roundCompleted=ClockMs();diagnostic.completed=diagnostic.roundCompleted;
++    return sample;
++}
++#else
++Sample Collect(int, Observation* =nullptr,bool =false) { throw std::runtime_error("unsupported-platform"); }
++#endif
++} // namespace recording_metrics
++#ifndef RECORDING_METRICS_NO_MAIN
++int main(int argc, char** argv) {
++    int pid = 0;
++    recording_metrics::Sample sample;
++    recording_metrics::Observation observation;
++    std::string error;
++    const bool anonymousDetail=argc==3&&std::string(argv[2])=="--anonymous-detail";
++    if ((argc != 2&&!anonymousDetail) || !recording_metrics::ParsePid(argv[1], pid)) error = "invalid-pid";
++    else {
++        try { sample = recording_metrics::Collect(pid,&observation,anonymousDetail); }
++        catch (const std::runtime_error& e) { error = e.what(); }
++        catch (const std::exception&) { error = "measurement-unavailable"; }
++    }
++    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
++    const bool valid = error.empty();
++    observation.completed=recording_metrics::ClockMs();
++    std::cout << "{\"pid\":" << (pid ? std::to_string(pid) : "null")
++        << ",\"startIdentity\":" << (valid ? "\"" + sample.start + "\"" : "null")
++        << ",\"rssBytes\":" << (valid ? std::to_string(sample.rss) : "null")
++        << ",\"threadCount\":" << (valid ? std::to_string(sample.threads) : "null")
++        << ",\"fdCount\":" << (valid ? std::to_string(sample.fds) : "null")
++        << ",\"anonymousFileBytes\":" << (valid&&sample.anonymousMeasured?std::to_string(sample.anonymousBytes):"null")
++        << ",\"anonymousAllocatedBytes\":" << (valid&&sample.anonymousMeasured?std::to_string(sample.anonymousAllocated):"null")
++        << ",\"anonymousFiles\":" << (valid&&sample.anonymousMeasured?std::to_string(sample.anonymousFiles):"null")
++        << ",\"footprintBytes\":" << (valid&&sample.footprintMeasured?std::to_string(sample.footprint):"null")
++        << ",\"sampledAt\":" << now << ",\"valid\":" << (valid ? "true" : "false")
++        << ",\"error\":" << (valid ? "null" : "\"" + error + "\"")
++        << ",\"fdObservation\":{\"scope\":\"complete-round-sequential-v1\",\"complete\":" << (valid?"true":"false")
++        << ",\"startIdentity\":" << (observation.start.empty()?"null":"\""+observation.start+"\"")
++        << ",\"startedAt\":" << observation.started << ",\"completedAt\":" << observation.completed
++        << ",\"roundStartedAt\":" << observation.roundStarted << ",\"roundCompletedAt\":" << observation.roundCompleted
++        << ",\"rounds\":" << observation.rounds << ",\"capacityRetries\":" << observation.capacity << ",\"closedRetries\":" << observation.closed
++        << ",\"detailCalls\":" << observation.detailCalls << ",\"failures\":[";
++    bool comma=false;for(const auto& f:observation.failures)if(f.fd>=0){
++        if(comma){std::cout<<",";}comma=true;
++        std::cout<<"{\"fd\":"<<f.fd<<",\"listedType\":"<<f.listedType<<",\"returned\":"<<f.returned<<",\"errno\":"<<f.error<<",\"nextType\":"<<f.nextType<<",\"at\":"<<f.at<<"}";
++    }
++    std::cout<<"]}";
++    if(anonymousDetail){std::cout<<",\"anonymousDetail\":";recording_metrics::PrintAnonymousDetail(std::cout,sample,valid,error=="anonymous-detail-capacity");}
++    std::cout<<"}\n";
++    return valid ? 0 : 1;
++}
++#endif
+--- /dev/null
++++ b/offline-final.py
+@@ -0,0 +1,59 @@
++from pathlib import Path
++import sys,json,random,itertools,hashlib,ast
++from fractions import Fraction as F
++T=Path('@QUALIFIED_TMP@/v450-memory-contract.LFiwpjL2');D=Path('@QUALIFIED_WORKSPACE@/mediaServer-candidates/v450-memory-contract.LFiwpjL2');V=Path('@QUALIFIED_WORKSPACE@/mediaServer-evidence/v450-memory-contract.LFiwpjL2');G=1<<30
++sys.path[:0]=[str(D/'formal/B/B/fixed')]
++from series import slope,change,compare,window,point,agreement,observations,NS,EPS,MIB
++from clock_contract import mapped,implementation,simultaneous,common_epoch
++from window_contract import comparisons
++checks=[]
++def check(ok,label):
++ if not ok:raise ValueError(label)
++ checks.append(label)
++def rejects(f):
++ try:f();return False
++ except (ValueError,FileNotFoundError,KeyError):return True
++for g in ('B','R'):
++ root=D/'formal'/g
++ for p in root.rglob('*.py'):ast.parse(p.read_bytes(),filename=str(p))
++ check((root/g/'fixed/series.py').read_bytes()==(D/'B/B/fixed/series.py').read_bytes(),g+' actual oracle')
++ check('QUALIFIED_FORMAL_ACQUISITION' in (root/'eight_phase.py').read_text(),g+' stage consumes full acquisition')
++ from paired_meter import require_admission
++ check(require_admission(root)['gate']=='B' if g=='B' else rejects(lambda:require_admission(root)),g+' fixed admission gate identity')
++# Direct extrema for the finite example, including extrema of time and of signal error.
++pts=[(3*NS,3*NS+101,7*MIB),(8*NS,8*NS+40,12*MIB),(14*NS,14*NS+91,17*MIB)]
++def actual(t,y):
++ x=[F(z)-F(sum(t),len(t)) for z in t]
++ return F(60*NS*sum(a*b for a,b in zip(x,y)),MIB*sum(a*a for a in x))
++band=slope(pts)
++for edge in itertools.product((0,1),repeat=6):
++ t=[q[edge[i]] for i,q in enumerate(pts)]
++ y=[q[2]+(-EPS,EPS)[edge[3+i]] for i,q in enumerate(pts)]
++ assert band['low']<=actual(t,y)<=band['high']
++check(True,'slope contains all 64 independent time and value endpoint combinations')
++early=[(i,i,100*MIB) for i in range(20)]
++def late(v):return [(a,b,y+v*MIB) for a,b,y in early]
++for v,expected in ((6,'PASS'),(7,'INCONCLUSIVE'),(8,'INCONCLUSIVE'),(9,'INCONCLUSIVE'),(10,'FAIL')):
++ res=change(early,late(v));check(res['verdict']==expected and res['estimate']==v,'B inclusive threshold uncertainty '+str(v))
++check(compare({'a':change(early,late(6)),'b':change(early,late(10))})['verdict']=='INCONCLUSIVE','cross-meter conflict')
++points=[((2+5*i)*NS,(2+5*i)*NS+200,700*MIB) for i in range(140)]
++check(window(points,0,700*NS,133)<10*NS and slope(points)['verdict']=='PASS','full 700s real timestamp coverage')
++check(rejects(lambda:window(points[:132],0,700*NS,133)),'132 cannot enter R')
++check(rejects(lambda:window(points[2:],0,700*NS,133)),'leading coverage gap')
++check(rejects(lambda:window([(0,1,2),(9*NS,11*NS,2)],0,11*NS,2)),'worst-case inter-event gap')
++check(rejects(lambda:slope([(100,110,3),(105,108,3)])),'overlap rejected')
++w=dict(clockBeforeArm=[100,102,105],clockAfterCapture=[400,409,410],armedNs=110,receivedNs=385,endNs=420)
++q=dict(rolesCapturedNs=220,processCapturedNs=230)
++c={'acquired':True,'primaryCalls':[{'beginNs':160},{'endNs':180}],'witnessCalls':[{'beginNs':255},{'endNs':290}]}
++clock=mapped(q,w,c,500,1);check(clock['temporalBracketQualified'],'cross-clock qualified bracket')
++c['primaryCalls'][1]['endNs']=221;check(not mapped(q,w,c,500,1)['temporalBracketQualified'],'uncertain ordering cannot pass')
++check(rejects(lambda:point({'rssBytes':-1},{'clockMapping':clock},'rssBytes','productV4')),'negative is not zero')
++old=Path('@QUALIFIED_WORKSPACE@/mediaServer-candidates/v450-gate-close.AFW9TaRZ/diagnostic')
++raw=next(old.rglob('common-meter-readback.json'));receipt=json.loads(raw.read_bytes())
++check(receipt['pairs']==23 and receipt['counterexamples']==[4],'previous diagnostic and first failure preserved')
++snap=simultaneous()
++common_epoch(snap,snap)
++check(rejects(lambda:common_epoch(snap,dict(snap,sleepTicks=100))),'changed epoch cannot qualify')
++check(rejects(lambda:mapped(q,dict(w,clockBeforeArm=[100,202,105]),c,500,1)),'mixed clock evidence rejected')
++print(json.dumps(dict(verdict='PASS',checks=checks,oldStatus=receipt['status'],oldReadback=str(raw),actualClock=implementation(),officialRuns=0),ensure_ascii=False,indent=2))
++

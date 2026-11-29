@@ -1,4 +1,4 @@
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 // 파일 용도: 현재 channel 권한·원본 검증 뒤 local text→video 검색과 재생을 연결한다.
 #include "ingress/visual_search_application_service.h"
 #include "ingress/evidence_application_service.h"
@@ -90,6 +90,47 @@ std::string Publication(const recording::VisualIndexReadView& view,const std::st
         ",\"statisticsScope\":\"authorized-channels-all-indexed-samples-before-query-filters\","
         "\"coverage\":\"unknown\",\"coverageReason\":\"sampled-index-no-continuous-coverage\","
         "\"sourceValidation\":\"search-revalidates-current-originals\",\"channels\":"+channels+"}";
+}
+// JSON 구두점과 숫자 필드, 이스케이프 처리하여 소유하는 문자열의 상한이다.
+class VisualResponseSize {
+public:
+    void Add(std::size_t n) {
+        if(n>std::numeric_limits<std::size_t>::max()-bytes_)throw recording::RecordingResourceUnavailable();
+        bytes_+=n;
+    }
+    void Quoted(const std::string& s) {
+        Add(2);
+        for(unsigned char c:s)Add(c<32?6:(c=='"'||c=='\\'?2:1));
+    }
+    void PublicationFields(const recording::VisualIndexReadView& v,const std::vector<std::string>& channels) {
+        Quoted(v.status.state);Quoted(v.status.state);Quoted(v.status.error);Quoted(v.status.error);
+        Quoted(v.status.attempt_state);
+        if(v.publication){Quoted(v.publication->instance_id);Quoted(v.publication->origin);}
+        for(const auto& id:channels){Add(1024);Quoted(id);Quoted(id);}
+    }
+    recording::SearchModelResidency::Reservation Reserve(recording::SearchModelResidency& domain) const {
+        // 스트림 버퍼, 반환 문자열, 게시 및 이스케이프 처리 중 중첩되는 임시 값을 포함한다.
+        if(bytes_>domain.limit()/8)throw recording::RecordingResourceUnavailable();
+        auto ticket=domain.ReserveOwned(8*bytes_,recording::SearchModelResidency::Category::Response);
+        if(!ticket)throw recording::RecordingResourceUnavailable();
+        return std::move(*ticket);
+    }
+private:
+    std::size_t bytes_{2048};
+};
+ApplicationServiceResult VisualBody(std::string body,recording::SearchModelResidency::Reservation& working) {
+    auto ticket=working.Split(body.capacity()+1);
+    ApplicationServiceResult response{200,"OK",std::move(body),std::move(ticket)};
+    response.admit_visual_wire=true;
+    return response;
+}
+ApplicationServiceResult FixedVisualBody(const char* body,recording::SearchModelResidency& domain) {
+    try {
+        const auto n=std::char_traits<char>::length(body);
+        auto ticket=domain.ReserveOwned(2*(n+32),recording::SearchModelResidency::Category::Response);
+        if(ticket)return VisualBody(body,*ticket);
+    }catch(const std::exception&){}
+    return Error(503,"visual-search-unavailable");
 }
 struct Flight {
     std::atomic<unsigned>& count;bool admitted{false};
@@ -203,11 +244,7 @@ public:
         }
         return true;
     }
-    std::unique_ptr<recording::RecordingVisualSource::PreparedImage> PrepareImage(const recording::VisualSearchDocument& doc,std::string* error){
-        if(!doc.event_id.empty())return source_.PrepareImage(doc,error,cancelled_);
-        std::unique_ptr<Prepared> temporary;const auto* proof=Acquire(doc,temporary,error);if(!proof)return {};
-        return source_.PrepareImage(doc,error,cancelled_,proof);
-    }
+
 };
 bool EventFacts(bool enabled,const std::vector<std::string>& channels,
     std::vector<recording::VisualSnapshotEvent>* facts,const std::function<bool()>& cancelled){
@@ -253,7 +290,7 @@ std::string Playback(const recording::VisualSearchDocument& doc,const recording:
 }
 VisualSearchApplicationService::VisualSearchApplicationService(recording::RecordingCatalog& catalog,
     recording::RecordingReadService& reader,Options options,Channels channels)
-    :options_(std::move(options)),channels_(std::move(channels)),source_(catalog,reader,options_.snapshot_directory){
+    :options_(std::move(options)),channels_(std::move(channels)),residency_(catalog.SearchResidency()),source_(catalog,reader,options_.snapshot_directory){
     if(!options_.enabled)return;
     if(!channels_||options_.model_directory.empty()||options_.cache_directory.empty()||options_.scan_seconds<1||options_.scan_seconds>3600||options_.sample_seconds<1||options_.sample_seconds>3600)
         throw std::invalid_argument("visual-invalid-config");
@@ -262,23 +299,31 @@ VisualSearchApplicationService::VisualSearchApplicationService(recording::Record
     if(::mkdir(options_.cache_directory.c_str(),0700)!=0&&errno!=EEXIST)throw std::runtime_error("visual-cache-unavailable");
     encoder_=std::make_unique<analysis::Siglip2Encoder>(options_.model_directory);
     worker_=std::make_unique<recording::VisualIndexWorker>(recording::VisualIndexStore(options_.cache_directory,recording::StoredVisualIndexDecodePolicy()),
-        recording::VisualIndexWorker::SourceWithCoverage([this](auto* docs,auto* coverage,const auto& cancelled,std::string* error){
+        recording::VisualIndexWorker::BudgetedSource([this](auto* docs,auto* coverage,const auto& cancelled,std::string* error,recording::VisualBuildReservation& work){
             std::vector<std::string> channels;if(!channels_(&channels)){*error="visual-source-unavailable";return false;}
+            if(channels.size()>8){*error="visual-invalid-source-scope";return false;}
+            std::size_t metadata=sizeof(recording::VisualIndexPublication)+512;
+            for(const auto& channel:channels){
+                if(channel.size()>1024){*error="visual-invalid-source-scope";return false;}
+                metadata+=sizeof(recording::VisualSourceCoverage)+256+2*channel.size();
+            }
+            work.PrepareCoverage(metadata);
             std::map<std::string,recording::VisualSourceCoverage> counts;
-            if(channels.empty())docs->clear();else if(!source_.Collect(channels,options_.sample_seconds,docs,&counts,error,cancelled))return false;
+            if(channels.empty())docs->clear();else if(!source_.Collect(channels,options_.sample_seconds,docs,&counts,error,cancelled,&work))return false;
             std::vector<recording::VisualSnapshotEvent> events;
             if(!EventFacts(!options_.snapshot_directory.empty(),channels,&events,cancelled)){*error="visual-source-unavailable";return false;}
-            if(!source_.CollectSnapshots(events,docs,&counts,error,cancelled))return false;
+            if(!source_.CollectSnapshots(events,docs,&counts,error,cancelled,&work))return false;
             *coverage=std::move(counts);return true;
-        }),recording::VisualIndexWorker::EncodeFactory([this]{
-            auto media=std::make_shared<RequestMedia>(source_,[this]{return stopped_.load();},std::chrono::steady_clock::time_point::max(),"visual-index-build");
-            return [this,media](auto* doc,const auto& cancelled,std::string* error){
+        }),recording::VisualIndexWorker::BudgetedEncodeFactory([this](recording::VisualBuildReservation& work){
+            auto build=std::make_shared<recording::RecordingVisualSource::IndexBuild>(*residency_,*encoder_);
+            return [this,build,&work](auto* doc,const auto& cancelled,std::string* error){
                 // Worker 한 개, 동기 인계 한 개. 준비/Decode는 추론 직렬 구역과 독립이며
                 // RGB·Hold·예약은 대기/추론/예외가 끝날 때까지 이 호출만 소유한다.
 #ifdef RECORDING_SEARCH_TESTING
                 if(const auto hook=visual_image_prepare_test_hook.load())hook();
 #endif
-                auto image=media->PrepareImage(*doc,error);if(!image)return false;
+                auto image=source_.PrepareIndexImage(*doc,*build,error,cancelled);
+                if(!image)return false;
 #ifdef RECORDING_SEARCH_TESTING
                 if(const auto hook=visual_image_ready_test_hook.load())hook();
 #endif
@@ -287,9 +332,9 @@ VisualSearchApplicationService::VisualSearchApplicationService(recording::Record
                 while(!lock.try_lock_for(std::chrono::milliseconds(25)))if(cancelled())return false;
                 wait.End();recording::latency::VisualPhase hold("image-inference-held");
                 if(cancelled())return false;
-                return source_.EncodePreparedImage(doc,std::move(image),*encoder_,error,cancelled);
+                return source_.EncodePreparedImage(doc,std::move(image),*encoder_,error,cancelled,&work,build.get());
             };
-        }),std::chrono::seconds(options_.scan_seconds));
+        }),std::chrono::seconds(options_.scan_seconds),recording::VisualIndexLimits{},catalog.SearchResidency());
     worker_->Start();
     } catch(const std::exception&) { worker_.reset(); encoder_.reset(); }
 }
@@ -297,21 +342,24 @@ VisualSearchApplicationService::~VisualSearchApplicationService(){Stop();}
 void VisualSearchApplicationService::ObserveMemory() const {if(worker_)worker_->ObserveMemory();}
 void VisualSearchApplicationService::Stop(){stopped_=true;if(worker_)worker_->Stop();}
 ApplicationServiceResult VisualSearchApplicationService::Status(const Authorize& authorize)const{
-    if(!options_.enabled)return {200,"OK","{\"enabled\":false,\"state\":\"disabled\",\"channels\":[]}"};
+    if(!options_.enabled)return FixedVisualBody("{\"enabled\":false,\"state\":\"disabled\",\"channels\":[]}",*residency_);
     if(!worker_)return Error(503,"visual-search-unavailable");
     try{
         std::vector<std::string> channels;if(!channels_(&channels))return Error(503,"visual-search-unavailable");
         channels.erase(std::remove_if(channels.begin(),channels.end(),[&](const auto& id){return !authorize||!authorize(id);}),channels.end());
         if(channels.size()>32)return Error(503,"visual-search-unavailable");
-        if(channels.empty())return {200,"OK","{\"enabled\":true,\"state\":\"restricted\",\"searchAvailable\":false,\"index\":null,\"refresh\":null,\"channels\":[]}"};
-        const auto view=worker_->ReadView();const auto summaries=ChannelsSummary(view,channels);
+        if(channels.empty())return FixedVisualBody("{\"enabled\":true,\"state\":\"restricted\",\"searchAvailable\":false,\"index\":null,\"refresh\":null,\"channels\":[]}",*residency_);
+        const auto view=worker_->ReadView();
+        VisualResponseSize size;size.PublicationFields(view,channels);
+        auto working=size.Reserve(*residency_);
+        const auto summaries=ChannelsSummary(view,channels);
         for(const auto& channel:channels)if(!authorize(channel))return Error(403,"recording-channel-forbidden");
         std::ostringstream out;out<<"{\"enabled\":true,\"state\":"<<Quote(view.status.state)<<",\"error\":"<<Quote(view.status.error)
             <<",\"searchAvailable\":"<<((view.index&&!stopped_)?"true":"false")
             <<",\"sampleSeconds\":"<<options_.sample_seconds<<",\"scanSeconds\":"<<options_.scan_seconds
             <<",\"eventSnapshots\":"<<Quote(options_.snapshot_directory.empty()?"disabled":"verified-original-pixels")
             <<",\"index\":"<<Publication(view,summaries)<<",\"refresh\":"<<Refresh(view)<<",\"channels\":"<<summaries<<"}";
-        return {200,"OK",out.str()};
+        return VisualBody(out.str(),working);
     }catch(const std::exception&){return Error(503,"visual-search-unavailable");}
 }
 ApplicationServiceResult VisualSearchApplicationService::Search(const Query& raw,const Authorize& authorize){
@@ -362,6 +410,13 @@ ApplicationServiceResult VisualSearchApplicationService::Search(const Query& raw
         {recording::latency::VisualPhase phase("index-search-current-sources");
         if(!index->Search(query,eligible,&hits,&error))return Error(503,"visual-search-unavailable");}
         if(expired())return Error(503,"visual-search-busy");
+        VisualResponseSize size;size.PublicationFields(view,query.channels);
+        size.Quoted(text.original_text);size.Quoted(text.encoder_text);
+        for(const auto& hit:hits){
+            const auto& d=index->documents()[hit.document_index];
+            size.Add(512);size.Quoted(d.id);size.Quoted(d.channel_id);size.Quoted(d.segment_id);
+        }
+        auto working=size.Reserve(*residency_);
         std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17)<<"{\"kind\":\"visual-frame\",\"scoreMeaning\":\"similarity-not-evidence\",\"appliedQuery\":{\"text\":"
             <<Quote(text.original_text)<<",\"encoderText\":"<<Quote(text.encoder_text)<<",\"bodyTokens\":"<<text.body_tokens
             <<",\"maxBodyTokens\":"<<analysis::Siglip2Encoder::kTextLength-1<<",\"channelIds\":[";
@@ -388,7 +443,7 @@ ApplicationServiceResult VisualSearchApplicationService::Search(const Query& raw
             <<",\"returnedItems\":"<<hits.size()<<"}";
         if(expired())return Error(503,"visual-search-busy");
         recording::latency::VisualRequestSummary::Count(5,hits.size());recording::latency::VisualRequestSummary::Result(200,"ok");
-        return {200,"OK",out.str()};
+        return VisualBody(out.str(),working);
     }catch(const std::exception&){return Error(503,"visual-search-unavailable");}
 }
 ApplicationServiceResult VisualSearchApplicationService::Seek(const Query& raw,const Authorize& authorize){
@@ -414,7 +469,9 @@ ApplicationServiceResult VisualSearchApplicationService::Seek(const Query& raw,c
         const auto resolved=source_.Resolve(*it,&seek,&media,&error,expired,deadline);
         if(expired())return Error(503,"visual-search-busy");
         if(!resolved)return Error(410,"visual-hit-unavailable");
-        return {200,"OK","{\"hitId\":"+Quote(it->id)+","+Playback(*it,seek)+"}"};
+        VisualResponseSize size;size.Quoted(it->id);size.Quoted(it->segment_id);size.Quoted(seek.basis);
+        auto working=size.Reserve(*residency_);
+        return VisualBody("{\"hitId\":"+Quote(it->id)+","+Playback(*it,seek)+"}",working);
     }catch(const std::exception&){return Error(503,"visual-search-unavailable");}
 }
 ApplicationServiceResult VisualSearchApplicationService::Evidence(const Query& raw,const Authorize& authorize,

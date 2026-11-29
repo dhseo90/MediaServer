@@ -1,6 +1,7 @@
 // 파일 용도: 운영 timeline의 조회 전용 투영.
 #include "recording/recording_read_service.h"
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_completion_trace.h"
 #include "recording/recording_timeline_calculations.h"
 #include <stdexcept>
@@ -406,7 +407,8 @@ bool RecordingReadService::RevalidateHeldMediaV2(const ResolvedRecordingMedia& m
 }
 std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveOriginalMediaV2(
     const std::string& channel,const std::string& id,RecordingSegmentV2* output,
-    std::pair<std::filesystem::path,std::filesystem::path>* output_location,std::string* acquisition_error,MediaInspectionOptions options) const try {
+    std::pair<std::filesystem::path,std::filesystem::path>* output_location,std::string* acquisition_error,MediaInspectionOptions options,bool* retirement_candidate) const try {
+    if(retirement_candidate)*retirement_candidate=false;
     if(acquisition_error)acquisition_error->clear();
     const auto expired=[&]{return std::chrono::steady_clock::now()>=options.deadline||(options.cancelled&&options.cancelled());};
     if(!output||!output_location||expired()||!ValidateOpaqueId(id,nullptr))return {};
@@ -414,7 +416,7 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveOriginalMed
     // 획득 전에 할당·복사를 마쳐 획득 후 소유권 설정에서 예외가 발생하지 않게 한다.
     media->segment_id_=id;
     RecordingSegmentV2 current;std::pair<std::filesystem::path,std::filesystem::path> location;
-    if(!catalog_.AcquireMediaV2(channel,id,&current,&location,acquisition_error))return {};
+    if(!catalog_.AcquireMediaV2(channel,id,&current,&location,acquisition_error,retirement_candidate))return {};
     media->catalog_=&catalog_;
     media->fd_=OpenMedia(location.first,location.second);
     if(media->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);

@@ -488,6 +488,34 @@ def run_owned(command, log_path, budget_seconds, cwd, env, started, registry=Non
             signal.signal(sig, handler)
 
 
+def collect_workspace_failure(directory):
+    """고정 실패 슬롯 원문은 소유 artifact에 남기고 Receipt에는 정제된 원인을 전달한다."""
+    file=Path(directory)/'artifacts/workspace-first-failure.json'
+    try:
+        st=file.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or st.st_uid!=os.getuid() or st.st_size!=32768:
+            raise ValueError('workspace-failure-slot-owner-size')
+        fd=os.open(file,os.O_RDONLY|os.O_NOFOLLOW)
+        with os.fdopen(fd,'rb') as stream:
+            opened=os.fstat(stream.fileno())
+            if (opened.st_dev,opened.st_ino)!=(st.st_dev,st.st_ino):raise ValueError('workspace-failure-slot-replaced')
+            raw=stream.read(32769)
+        if len(raw)!=32768:raise ValueError('workspace-failure-slot-partial')
+        value=json.loads(raw)
+        if value.get('schema')!='recording-workspace-failure-v1' or value.get('status') not in ('reserved','failed'):
+            raise ValueError('workspace-failure-slot-schema')
+        diagnostic=value.get('rootCollection')
+        if diagnostic:
+            diagnostic={**diagnostic}
+            for key in ['first','last']:
+                diagnostic[key]={k:v for k,v in diagnostic[key].items() if k!='relativePath'}
+        return dict(status=value['status'],primary=value.get('primary'),rootCollection=diagnostic,
+                    decision=value.get('decision'),collectorDiagnostic=value.get('collectorDiagnostic'),
+                    context=value.get('context'),artifactSha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw))
+    except Exception as error:
+        return dict(status='collection-evidence-failed',code=type(error).__name__)
+
+
 def save_final_record(receipt, record):
     try:
         receipt.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n')
@@ -679,6 +707,8 @@ def state_execution_binding(repo):
 
 
 def source_binding(repo):
+    from recording_smoke_build import select
+    smoke = select(repo)
     names = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=repo).decode().split('\0')
     rows = []
     for name in sorted(set(names)):
@@ -692,24 +722,37 @@ def source_binding(repo):
             'fixtureProfileSourceSha256': hashlib.sha256((repo / 'scripts/internal/recording_longrun_progress.mjs').read_bytes()).hexdigest(),
             'tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=repo, text=True).strip(),
             'sourceSha256': hashlib.sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-            'binarySha256': hashlib.sha256((Path(state['product']) if state else repo / 'build-gst-onnx/media_server').read_bytes()).hexdigest()}
+            'binarySha256': hashlib.sha256((Path(smoke['product']) if smoke else Path(state['product']) if state else repo / 'build-gst-onnx/media_server').read_bytes()).hexdigest(),
+            **({'smokeBuild':smoke,'runtimeArchiveSha256':smoke['sha256']['runtime']} if smoke else {})}
 
 
 def claim_state_v2(binding, directory):
     # 같은 qualification UUID로 공식 부하를 두 번 시작하지 않는다. 실패해도 claim을 보존한다.
     import uuid
     run_id=binding['runId']
-    if str(uuid.UUID(run_id))!=run_id or binding['contractVersion'] not in ('v2','v2-recorder-1','v2-recorder-search-1'):raise ValueError('v2-run-claim')
+    if str(uuid.UUID(run_id))!=run_id or binding['contractVersion'] not in ('v2','v2-recorder-1','v2-recorder-search-1','v2-search-integrated-1'):raise ValueError('v2-run-claim')
     file=Path(binding['verifiedResult']).parent/('state45-'+run_id+'.started.json')
     fd=os.open(file,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    nonce=str(uuid.uuid4()) if binding['contractVersion']=='v2-search-integrated-1' else None
     with os.fdopen(fd,'w') as output:
-        json.dump({'contractVersion':binding['contractVersion'],'runId':run_id,'directory':str(directory),
+        json.dump({'nonce':nonce,'supervisorPid':os.getpid(),'contractVersion':binding['contractVersion'],'runId':run_id,'directory':str(directory),
                    'source':binding['sourceBinding'],'startedAt':utc_now()},output,indent=2)
         output.flush();os.fsync(output.fileno())
+    if nonce:
+        os.environ['MEDIA_SERVER_STATE_CLAIM_NONCE']=nonce
+        os.environ['MEDIA_SERVER_STATE_ACTIVE_RUN']=str(directory)
     return str(file)
 
 
 def main():
+    if sys.argv[1:]==['--admission-only']:
+        repo=Path(__file__).resolve().parents[2]
+        if os.environ.get('MEDIA_SERVER_STATE_CONTRACT')!='v2-search-integrated-1':raise ValueError('admission-contract')
+        began=time.monotonic();binding=state_execution_binding(repo)
+        print(json.dumps(dict(status='PASS',binding=binding,elapsedSeconds=time.monotonic()-began,
+                             productSpawns=0,claimsCreated=0)))
+        return
+
     if len(sys.argv)==3 and sys.argv[1]=='--limited-search-diagnostic':
         raise SystemExit(limited_entry(Path(sys.argv[2])))
     if len(sys.argv) != 3 or sys.argv[1] not in ('--memory-attribution-diagnostic', '--prepare', '--120', '--frame-diagnostic', '--state-diagnostic', '--contention-diagnostic'):
@@ -717,6 +760,8 @@ def main():
     repo = Path(__file__).resolve().parents[2]
     if os.environ.get('MEDIA_SERVER_STATE_INPUT_PROFILE') and sys.argv[1] != '--state-diagnostic':
         raise SystemExit('state-input-mode')
+    if os.environ.get('MEDIA_SERVER_SMOKE_BUILD_BINDING') or os.environ.get('MEDIA_SERVER_SMOKE_BUILD_SHA256'):
+        if sys.argv[1]!='--prepare' or subprocess.check_output(['git','status','--porcelain'],cwd=repo):raise ValueError('smoke-clean-short-source')
     binding=None
     if os.environ.get('MEDIA_SERVER_STATE_INPUT_PROFILE'):
         binding=state_execution_binding(repo)
@@ -727,7 +772,7 @@ def main():
         raise SystemExit('parent ownership')
     if sys.argv[1] in ('--120', '--state-diagnostic') and subprocess.check_output(['git', 'status', '--porcelain'], cwd=repo):
         raise SystemExit('commit source before long observation')
-    claim=claim_state_v2(binding,directory) if binding and binding.get('contractVersion') in ('v2','v2-recorder-1','v2-recorder-search-1') else None
+    claim=claim_state_v2(binding,directory) if binding and binding.get('contractVersion') in ('v2','v2-recorder-1','v2-recorder-search-1','v2-search-integrated-1') else None
     directory.mkdir(mode=0o700)
     timeout = 780 if sys.argv[1] == '--memory-attribution-diagnostic' else 1080 if sys.argv[1] == '--contention-diagnostic' else 2880 if sys.argv[1] == '--state-diagnostic' else 180 if sys.argv[1] == '--prepare' else 780 if sys.argv[1] == '--frame-diagnostic' else 7380
     command = ['bash', str(repo / 'scripts/internal/verify_v450_recording_a_mixed.sh')] + (
@@ -759,6 +804,8 @@ def main():
                        dict(os.environ, MEDIA_SERVER_TEST_ARTIFACT_ROOT=str(directory),
                             MEDIA_SERVER_OWNED_RECOVERY_GROUPS=str(registry)), started, registry)
     record.update(result)
+    record['workspaceFailure']=collect_workspace_failure(directory)
+    if record['workspaceFailure']['status']!='reserved':record.update(status='FAIL',exit=1)
     def expired(number, frame):
         raise TimeoutError('final source binding deadline')
     previous_alarm = signal.signal(signal.SIGALRM, expired)

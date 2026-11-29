@@ -29,6 +29,22 @@ struct sqlite3_stmt;
 namespace analysis {
 namespace {
 
+#if MEDIA_SERVER_USE_SQLITE3
+// 명시적 조기 finalize와 예외 unwinding이 같은 handle을 이중 해제하지 않는다.
+int FinalizeStatement(sqlite3_stmt*& statement) noexcept {
+    return sqlite3_finalize(std::exchange(statement, nullptr));
+}
+class StatementLifetime {
+public:
+    explicit StatementLifetime(sqlite3_stmt*& statement) noexcept : statement_(statement) {}
+    ~StatementLifetime() { FinalizeStatement(statement_); }
+    StatementLifetime(const StatementLifetime&) = delete;
+    StatementLifetime& operator=(const StatementLifetime&) = delete;
+private:
+    sqlite3_stmt*& statement_;
+};
+#endif
+
 std::string Trim(std::string value) {
     while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front())) != 0) {
         value.erase(value.begin());
@@ -792,14 +808,14 @@ private:
             }
         }
         sqlite3* db = nullptr;
-        if (sqlite3_open(path.c_str(), &db) != SQLITE_OK) {
+        const int open_rc = sqlite3_open(path.c_str(), &db);
+        std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db_owner(db, sqlite3_close);
+        if (open_rc != SQLITE_OK) {
             SetError(error_message, sqlite3_errmsg(db));
-            if (db != nullptr) {
-                sqlite3_close(db);
-            }
             return false;
         }
-        sqlite_db_ = db;
+        sqlite_db_ = db_owner.release();
+        try {
         if (!ExecSql("CREATE TABLE IF NOT EXISTS incident_memory_documents ("
                      "document_id TEXT PRIMARY KEY,"
                      "source_kind TEXT,"
@@ -819,6 +835,10 @@ private:
             return false;
         }
         return true;
+        } catch (...) {
+            CloseSqlite();
+            throw;
+        }
 #else
         (void)sqlite_path;
         SetError(error_message, "sqlite3 support is not compiled");
@@ -830,9 +850,9 @@ private:
 #if MEDIA_SERVER_USE_SQLITE3
         char* raw_error = nullptr;
         const int rc = sqlite3_exec(sqlite_db_, sql.c_str(), nullptr, nullptr, &raw_error);
+        std::unique_ptr<char, decltype(&sqlite3_free)> error_owner(raw_error, sqlite3_free);
         if (rc != SQLITE_OK) {
             const std::string message = raw_error != nullptr ? raw_error : sqlite3_errmsg(sqlite_db_);
-            sqlite3_free(raw_error);
             SetError(error_message, message);
             return false;
         }
@@ -846,7 +866,7 @@ private:
 
     bool LoadSqliteDocuments(std::string* error_message) {
 #if MEDIA_SERVER_USE_SQLITE3
-        sqlite3_stmt* stmt = nullptr;
+        sqlite3_stmt* stmt = nullptr; StatementLifetime statement_lifetime(stmt);
         const char* sql =
             "SELECT document_json FROM incident_memory_documents ORDER BY document_id ASC;";
         if (sqlite3_prepare_v2(sqlite_db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -863,7 +883,7 @@ private:
                 }
             }
         }
-        const int rc = sqlite3_finalize(stmt);
+        const int rc = FinalizeStatement(stmt);
         if (rc != SQLITE_OK) {
             SetError(error_message, sqlite3_errmsg(sqlite_db_));
             return false;
@@ -877,7 +897,7 @@ private:
 
     bool UpsertSqlite(const IncidentProjectionDocument& document, std::string* error_message) {
 #if MEDIA_SERVER_USE_SQLITE3
-        sqlite3_stmt* stmt = nullptr;
+        sqlite3_stmt* stmt = nullptr; StatementLifetime statement_lifetime(stmt);
         const char* upsert_sql =
             "REPLACE INTO incident_memory_documents "
             "(document_id, source_kind, incident_id, source_id, title, summary, searchable_text, document_json) "
@@ -930,7 +950,7 @@ private:
         }
         candidate_ids->clear();
         const std::string query = JoinOrFtsQuery(terms);
-        sqlite3_stmt* stmt = nullptr;
+        sqlite3_stmt* stmt = nullptr; StatementLifetime statement_lifetime(stmt);
         const char* sql =
             "SELECT document_id FROM incident_memory_fts "
             "WHERE incident_memory_fts MATCH ? "
@@ -952,10 +972,10 @@ private:
                 break;
             }
             SetError(error_message, sqlite3_errmsg(sqlite_db_));
-            sqlite3_finalize(stmt);
+            FinalizeStatement(stmt);
             return false;
         }
-        const int finalize_rc = sqlite3_finalize(stmt);
+        const int finalize_rc = FinalizeStatement(stmt);
         if (finalize_rc != SQLITE_OK) {
             SetError(error_message, sqlite3_errmsg(sqlite_db_));
             return false;
@@ -984,15 +1004,15 @@ private:
 #endif
     }
 
-    bool StepDone(sqlite3_stmt* stmt, std::string* error_message) const {
+    bool StepDone(sqlite3_stmt*& stmt, std::string* error_message) const {
 #if MEDIA_SERVER_USE_SQLITE3
         const int rc = sqlite3_step(stmt);
         if (rc != SQLITE_DONE) {
             SetError(error_message, sqlite3_errmsg(sqlite_db_));
-            sqlite3_finalize(stmt);
+            FinalizeStatement(stmt);
             return false;
         }
-        const int finalize_rc = sqlite3_finalize(stmt);
+        const int finalize_rc = FinalizeStatement(stmt);
         if (finalize_rc != SQLITE_OK) {
             SetError(error_message, sqlite3_errmsg(sqlite_db_));
             return false;

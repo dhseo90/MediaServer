@@ -45,109 +45,148 @@ SessionManager::~SessionManager() {
 }
 
 SessionManager::CreateResult SessionManager::CreateSession(const media::IngressRequest& request,
-                                                           SharedStream::SubscriberCallback callback) {
-    // 세션 수 제한은 source 파싱보다 먼저 적용해서 잘못된 요청도 과도하게 누적되지 않게 한다.
+                                                           SharedStream::SubscriberCallback callback, std::function<void()> on_admission_failure) {
     if (!resource_guard_.AdmitSession()) {
         return {.ok = false, .message = "session limit exceeded", .stream = nullptr};
     }
-
-    std::string parse_error;
-    const auto source_spec = ParseSourceSpec(request, &parse_error);
-    if (!source_spec.has_value()) {
-        resource_guard_.ReleaseSession();
-        return {.ok = false,
-                .message = parse_error.empty() ? "invalid source spec" : parse_error,
-                .stream = nullptr};
-    }
-
-    // 동일한 원본 URI/file/source id는 같은 StreamKey로 묶어 source worker를 하나만 띄운다.
-    const StreamKey key = BuildStreamKey(*source_spec);
+    StreamKey key;
     StreamRegistry::AcquireResult acquired;
-    {
-        std::lock_guard acquire_lock(stream_acquire_mu_);
-        acquired = registry_.Acquire(key, *source_spec);
-        if (acquired.created && !resource_guard_.AdmitStream()) {
-            registry_.ReleaseLeaseAndTryRemoveIfIdle(key);
-            resource_guard_.ReleaseSession();
-            return {.ok = false, .message = "stream limit exceeded", .stream = nullptr};
+    bool lease_owned = false, subscribed = false, stream_admitted = false, session_owned = true;
+    const auto rollback = [&] {
+        if (subscribed) { acquired.stream->RemoveSubscriber(request.client_id); subscribed = false; }
+        if (lease_owned) {
+            lease_owned = false;
+            if (registry_.ReleaseLeaseAndTryRemoveIfIdle(key) &&
+                (!acquired.created || stream_admitted)) resource_guard_.ReleaseStream();
         }
-    }
-    TraceSessionEvent("acquire key=" + key +
-                      " created=" + (acquired.created ? std::string("yes") : std::string("no")) +
-                      " source_running=" +
-                      (acquired.stream->IsSourceRunning() ? std::string("yes") : std::string("no")) +
-                      " client=" + request.client_id);
-
-    // source를 먼저 시작하면 빠른 VOD/HTTP source의 첫 keyframe이 사라질 수 있으므로
-    // subscriber를 먼저 연결해 RTSP/WebRTC egress의 pending queue가 초기 샘플을 받을 수 있게 한다.
-    if (!acquired.stream->AddSubscriber(request.client_id, std::move(callback))) {
-        if (registry_.ReleaseLeaseAndTryRemoveIfIdle(key)) {
-            resource_guard_.ReleaseStream();
+        if (session_owned) { session_owned = false; resource_guard_.ReleaseSession(); }
+    };
+    try {
+        std::string parse_error;
+        const auto source_spec = ParseSourceSpec(request, &parse_error);
+        if (!source_spec) {
+            rollback();
+            return {.ok = false, .message = parse_error.empty() ? "invalid source spec" : parse_error,
+                    .stream = nullptr};
         }
-        resource_guard_.ReleaseSession();
-        return {.ok = false, .message = "duplicate session id", .stream = nullptr};
-    }
-    registry_.ReleaseLease(key);
-
-    // 새 stream이거나 이전 worker가 죽은 stream이면 SourceWorker를 새로 시작한다.
-    if (acquired.created || !acquired.stream->IsSourceRunning()) {
-        auto worker = CreateSourceWorker(*source_spec);
-        std::string source_error;
-        const std::string start_reason =
-            acquired.created ? std::string("new-stream") : std::string("source-not-running");
-        bool source_started = false;
-        if (!acquired.stream->StartSource(std::move(worker), &source_error, &source_started)) {
-            acquired.stream->RemoveSubscriber(request.client_id);
-            if (registry_.TryRemoveIfIdle(key)) {
-                resource_guard_.ReleaseStream();
+        key = BuildStreamKey(*source_spec);
+        {
+            std::lock_guard acquire_lock(stream_acquire_mu_);
+            acquired = registry_.Acquire(key, *source_spec);
+            lease_owned = true;
+            if (acquired.created) {
+                stream_admitted = resource_guard_.AdmitStream();
+                if (!stream_admitted) {
+                    rollback();
+                    return {.ok = false, .message = "stream limit exceeded", .stream = nullptr};
+                }
             }
-            resource_guard_.ReleaseSession();
-            return {.ok = false,
-                     .message = source_error.empty() ? "failed to start source worker" : source_error,
-                     .stream = nullptr};
         }
-        TraceSessionEvent(std::string(source_started ? "started" : "reused") + " source worker key=" + key +
-                          " reason=" + start_reason);
-        if (!acquired.created && source_started) {
-            RecordSourceReconnect(key);
+        TraceSessionEvent("acquire key=" + key +
+                          " created=" + (acquired.created ? std::string("yes") : std::string("no")) +
+                          " source_running=" + (acquired.stream->IsSourceRunning() ? std::string("yes") : std::string("no")) +
+                          " client=" + request.client_id);
+        // 초기화 실패 시 AddSubscriber가 Worker/queue를 반환한다. 서비스는 lease/count를 반환한다.
+        subscribed = acquired.stream->AddSubscriber(request.client_id, std::move(callback));
+        if (!subscribed) {
+            rollback();
+            return {.ok = false, .message = "duplicate session id", .stream = nullptr};
         }
+        if (acquired.created || !acquired.stream->IsSourceRunning()) {
+            auto worker = CreateSourceWorker(*source_spec);
+            std::string source_error;
+            bool started = false;
+            if (!acquired.stream->StartSource(std::move(worker), &source_error, &started)) {
+                rollback();
+                return {.ok = false, .message = source_error.empty() ? "failed to start source worker" : source_error,
+                        .stream = nullptr};
+            }
+            TraceSessionEvent(std::string(started ? "started" : "reused") + " source worker key=" + key +
+                              " reason=" + (acquired.created ? "new-stream" : "source-not-running"));
+            if (!acquired.created && started) RecordSourceReconnect(key);
+        }
+        // 결과 문자열과 map node도 publication 전에 준비한다.
+        CreateResult result{.ok = true, .message = "ok", .stream_key = key,
+                            .stream = acquired.stream, .stream_created = acquired.created};
+        bool inserted = false;
+        {
+            std::lock_guard lock(mu_);
+            result.registration = next_registration_++;
+            inserted = sessions_.emplace(request.client_id,
+                SessionEntry{key, acquired.stream, std::move(on_admission_failure), result.registration}).second;
+            if (inserted) registry_.ReleaseLease(key);
+        }
+        if (!inserted) {
+            rollback();
+            return {.ok = false, .message = "duplicate session id", .stream = nullptr};
+        }
+        return result;
+    } catch (const PacketAdmissionError& error) {
+        rollback();
+        // 기존 CreateResult 실패/transport 오류 분기를 사용한다. 새 HTTP status/payload 없음.
+        return {.ok = false, .message = error.what(), .stream = nullptr};
+    } catch (...) {
+        rollback();
+        throw;
     }
-
-    {
-        std::lock_guard lock(mu_);
-        sessions_[request.client_id] = SessionEntry{
-            .stream_key = key,
-            .stream = acquired.stream,
-        };
-    }
-
-    return {.ok = true, .message = "ok", .stream_key = key, .stream = acquired.stream, .stream_created = acquired.created};
 }
 
 bool SessionManager::CloseSession(const std::string& session_id) {
+    return CloseOwnedSession(session_id, 0, false);
+}
+
+bool SessionManager::CloseOwnedSession(const std::string& session_id, std::uint64_t registration,
+                                       bool discard_idle) {
     SessionEntry entry;
     {
         std::lock_guard lock(mu_);
         const auto it = sessions_.find(session_id);
-        if (it == sessions_.end()) {
+        if (it == sessions_.end() || (registration != 0 && registration != it->second.registration)) {
             return false;
         }
-        entry = it->second;
+        entry = std::move(it->second);
         sessions_.erase(it);
     }
 
+    CloseEntry(session_id, entry, discard_idle);
+    return true;
+}
+
+void SessionManager::CloseEntry(const std::string& session_id, const SessionEntry& entry, bool discard_idle) {
     entry.stream->RemoveSubscriber(session_id);
     resource_guard_.ReleaseSession();
-    // live source는 마지막 subscriber가 빠지면 즉시 닫아 upstream 연결을 오래 물고 있지 않게 한다.
-    if (entry.stream->RefCount() == 0 && entry.stream->source_spec().kind != media::SourceSpec::Kind::File) {
-        if (registry_.TryRemoveIfIdle(entry.stream_key)) {
-            TraceSessionEvent("immediate cleanup removed live key=" + entry.stream_key);
-            resource_guard_.ReleaseStream();
-            return true;
-        }
+    if (discard_idle || entry.stream->source_spec().kind != media::SourceSpec::Kind::File) {
+        if (registry_.TryRemoveIfIdle(entry.stream_key)) resource_guard_.ReleaseStream();
+        return;
     }
     ScheduleIdleCleanup(entry.stream_key);
-    return true;
+    return;
+}
+
+std::size_t SessionManager::ProcessAdmissionFailures() {
+    // 입력/캐시 실패에서 Source Join은 제어 thread에만 있다.
+    if (NativeStorageAdmission() || (packet_admission() && packet_admission()->validation_vp01())) {
+        for (const auto& item : registry_.Snapshot())
+            if (item.second->SourceAdmissionFailure()) item.second->StopSource();
+    }
+    std::size_t count = 0;
+    for (;;) {
+        decltype(sessions_)::node_type failed;
+        {
+            std::lock_guard lock(mu_);
+            for (auto it = sessions_.begin(); it != sessions_.end(); ++it) {
+                const auto memory = it->second.stream->SubscriberMemorySnapshot(it->first);
+                if (memory && memory->failure) {
+                    failed = sessions_.extract(it);
+                    break;
+                }
+            }
+        }
+        if (failed.empty()) return count;
+        CloseEntry(failed.key(), failed.mapped());
+        if (failed.mapped().on_admission_failure) failed.mapped().on_admission_failure();
+        ++count;
+    }
 }
 
 std::size_t SessionManager::ActiveSessionCount() const {
@@ -284,26 +323,40 @@ SessionManager::AuxiliaryStreamHandle SessionManager::AcquireAuxiliaryStream(
 
     const StreamKey key = BuildStreamKey(*source_spec);
     StreamRegistry::AcquireResult acquired;
-    {
-        std::lock_guard acquire_lock(stream_acquire_mu_);
-        acquired = registry_.Acquire(key, *source_spec);
-        if (acquired.created && !resource_guard_.AdmitStream()) {
-            registry_.ReleaseLeaseAndTryRemoveIfIdle(key);
-            return {.ok = false, .message = "stream limit exceeded"};
+    bool lease_owned = false, stream_admitted = false;
+    const auto rollback = [&] {
+        if (lease_owned) {
+            lease_owned = false;
+            if (registry_.ReleaseLeaseAndTryRemoveIfIdle(key) &&
+                (!acquired.created || stream_admitted)) resource_guard_.ReleaseStream();
         }
+    };
+    try {
+        {
+            std::lock_guard acquire_lock(stream_acquire_mu_);
+            acquired = registry_.Acquire(key, *source_spec);
+            lease_owned = true;
+            if (acquired.created) {
+                stream_admitted = resource_guard_.AdmitStream();
+                if (!stream_admitted) {
+                    rollback();
+                    return {.ok = false, .message = "stream limit exceeded"};
+                }
+            }
+        }
+        TraceSessionEvent("auxiliary acquire key=" + key +
+                          " created=" + (acquired.created ? std::string("yes") : std::string("no")) +
+                          " source_running=" + (acquired.stream->IsSourceRunning() ? std::string("yes") : std::string("no")) +
+                          " client=" + request.client_id);
+        return {.ok = true, .message = "ok", .stream_key = key, .stream = acquired.stream,
+                .source_spec = *source_spec, .stream_created = acquired.created};
+    } catch (const PacketAdmissionError& error) {
+        rollback();
+        return {.ok = false, .message = error.what()};
+    } catch (...) {
+        rollback();
+        throw;
     }
-    TraceSessionEvent("auxiliary acquire key=" + key +
-                      " created=" + (acquired.created ? std::string("yes") : std::string("no")) +
-                      " source_running=" +
-                      (acquired.stream->IsSourceRunning() ? std::string("yes") : std::string("no")) +
-                      " client=" + request.client_id);
-
-    return {.ok = true,
-            .message = "ok",
-            .stream_key = key,
-            .stream = acquired.stream,
-            .source_spec = *source_spec,
-            .stream_created = acquired.created};
 }
 
 bool SessionManager::StartAuxiliaryStream(const AuxiliaryStreamHandle& handle,
@@ -342,7 +395,6 @@ void SessionManager::DiscardAuxiliaryStream(const AuxiliaryStreamHandle& handle)
 void SessionManager::ReleaseAuxiliaryStreamWhenIdle(const AuxiliaryStreamHandle& handle) {
     if (handle.source_spec.kind != media::SourceSpec::Kind::File) {
         if (registry_.ReleaseLeaseAndTryRemoveIfIdle(handle.stream_key)) {
-            TraceSessionEvent("auxiliary cleanup removed live key=" + handle.stream_key);
             resource_guard_.ReleaseStream();
         }
         return;
@@ -396,21 +448,20 @@ SessionManager::AuxiliaryStreamRuntimeSnapshot SessionManager::AuxiliaryRuntimeS
     return snapshot;
 }
 
-void SessionManager::ScheduleIdleCleanup(StreamKey stream_key) const {
+void SessionManager::ScheduleIdleCleanup(const StreamKey& stream_key) const {
     // file/VOD stream은 짧은 grace period를 둬 연속 요청 시 재시작 비용을 줄인다.
     const auto grace = std::chrono::milliseconds(app::GetAppConfig().idle_grace_period_ms);
     std::lock_guard lock(idle_cleanup_mu_);
     if (idle_cleanup_closing_) return;
     ++idle_cleanup_calls_;
     try {
-        std::thread([this, key = std::move(stream_key), grace] {
+        std::thread([this, key = stream_key, grace] {
             std::unique_lock callback_lock(idle_cleanup_mu_);
             const bool cancelled = idle_cleanup_cv_.wait_for(
                 callback_lock, grace, [this] { return idle_cleanup_closing_; });
             if (!cancelled) {
                 callback_lock.unlock();
                 if (registry_.TryRemoveIfIdle(key)) {
-                    TraceSessionEvent("idle cleanup removed key=" + key);
                     resource_guard_.ReleaseStream();
                 }
                 callback_lock.lock();
@@ -421,7 +472,8 @@ void SessionManager::ScheduleIdleCleanup(StreamKey stream_key) const {
         }).detach();
     } catch (...) {
         --idle_cleanup_calls_;
-        throw;
+        // 유예 스레드 준비 실패 시에만 유휴 여부를 동기 확인한다.
+        if (registry_.TryRemoveIfIdle(stream_key)) resource_guard_.ReleaseStream();
     }
 }
 

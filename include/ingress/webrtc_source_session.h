@@ -3,7 +3,10 @@
 // 동작 요약: 브라우저 publisher와 서버 내부 stream 모델 사이를 연결한다.
 #pragma once
 
+#include "core/packet_admission_service.h"
+
 #include <chrono>
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <memory>
@@ -26,7 +29,8 @@ namespace ingress {
 
 class WebRtcSourceSession {
 public:
-    WebRtcSourceSession();
+    explicit WebRtcSourceSession(media::PacketAllocation allocation = {});
+    explicit WebRtcSourceSession(std::shared_ptr<core::PacketAdmissionService> admission);
     ~WebRtcSourceSession();
 
     bool Start(const std::string& session_id, const std::string& source_id, std::string* error_message);
@@ -56,6 +60,8 @@ private:
     void ConfigureWebRtcSessionWorkarounds();
 #endif
 
+    const std::shared_ptr<core::PacketAdmissionService> admission_;
+    const media::PacketAllocation allocation_;
     std::string session_id_;
     std::string source_id_;
     std::shared_ptr<PublishedWebRtcSource> published_source_;
@@ -65,7 +71,7 @@ private:
     std::optional<std::string> local_answer_;
     std::vector<WebRtcIceCandidate> pending_local_ice_candidates_;
     std::string negotiation_error_;
-    bool started_{false};
+    std::atomic<bool> started_{false};
 
 #if MEDIA_SERVER_USE_GSTREAMER
     GstElement* pipeline_{nullptr};

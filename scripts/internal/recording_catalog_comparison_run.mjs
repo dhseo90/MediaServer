@@ -1,4 +1,5 @@
 // 파일 용도: LP17 승인된 단기 진단 실행. 제품·기존 verifier는 수정하지 않는다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -33,8 +34,8 @@ function sources(){
 }
 const start=Date.now();let sourceBefore=null,seedBefore=null;
 function safeEnv(){
- const env={};for(const name of ['PATH','LANG','LC_ALL','TMPDIR','SDKROOT','DEVELOPER_DIR','MACOSX_DEPLOYMENT_TARGET','PKG_CONFIG_PATH','CXX'])if(process.env[name])env[name]=process.env[name];
- const prefix=['/opt/homebrew','/usr/local'].find(p=>fs.existsSync(path.join(p,'lib/gstreamer-1.0')));
+ const env=sdkChildEnvironment(process.env, {inheritPackagePath:true});for(const name of ['PATH','LANG','LC_ALL','TMPDIR','CXX'])if(process.env[name])env[name]=process.env[name];
+ const prefix=!env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX && ['/opt/homebrew','/usr/local'].find(p=>fs.existsSync(path.join(p,'lib/gstreamer-1.0')));
  if(prefix)env.HOMEBREW_PREFIX=prefix;
  Object.assign(env,{MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless',MEDIA_SERVER_GST_CACHE_DIR:path.join(root,'gst-cache'),
   GST_REGISTRY:path.join(root,'registry.bin'),GST_REGISTRY_1_0:path.join(root,'registry.bin'),MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'});

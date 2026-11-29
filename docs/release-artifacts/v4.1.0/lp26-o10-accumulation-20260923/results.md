@@ -35,7 +35,7 @@
 
 독자/유지주기: S11 4번 집중 회귀의 최초 실패와 한정 재검증을 보존한다.
 완료 판정이 아니다. 최종 제품 범위·전체 릴리즈 gate는 미확인이다.
-`o12-recovery.log`의 두 행끝 공백은 Git 공백 검사 때문에 표시본에서만 제거했다. 원출력 바이트는 [압축본](o12-recovery.log.gz)에 보존했다.
+`o12-recovery.log`의 두 행끝 공백은 Git 공백 검사 때문에 표시본에서만 제거했다. 원출력 바이트는 [압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`o12-recovery.log.gz`)에 보존했다.
 
 | 실행 | 관측 결과 | 원출력 |
 | --- | --- | --- |
@@ -944,7 +944,7 @@ raw payload·영상·source URL·credentials는 보존하지 않았다. source/f
 
 | 명령 | exit | 결과/시간 | 근거 |
 | --- | --- | --- | --- |
-| `node --test scripts/internal/recording_longrun_cadence.test.mjs` RED |1|helper export 미구현4개 예상 assertion 실패/36.005458ms|원출력 (비공개 보존 원본 `cadence-red.log.gz`)|
+| `node --test scripts/internal/recording_longrun_cadence.test.mjs` RED |1|helper export 미구현4개 예상 assertion 실패/36.005458ms|[원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`cadence-red.log.gz`)|
 | 동일 GREEN |0|4/4,31.563708ms|[원출력](public-evidence-86ffeafb1d436711.txt)|
 | `node scripts/internal/recording_longrun_progress.test.mjs` |0|45/45,57ms|[원출력](public-evidence-a0ff1c481f29aae4.txt)|
 | `node scripts/internal/recording_current_longrun_diagnostics.test.mjs` |0|6/6,6.23725ms|[원출력](public-evidence-cbc1d9848c2e9486.txt)|
@@ -960,10 +960,10 @@ token start/end/consumed는 모두 미집계(하위작업 usage 집계 미제공
 
 | 제목 | 수행내용 | 결과(pass/fail) |
 | --- | --- | --- |
-| LP26-O10-G01 5초 시작간격은 이미 처리한 시간을 차감한다 | 최초 미구현 assertion; RED (비공개 보존 원본 `cadence-red.log.gz`) exit1 | fail |
-| LP26-O10-G01 종료 잔여시간까지만 대기한다 | 최초 미구현 assertion; RED (비공개 보존 원본 `cadence-red.log.gz`) exit1 | fail |
-| LP26-O10-G01 기존15초 초과는 즉시 실패한다 | 최초 미구현 assertion; RED (비공개 보존 원본 `cadence-red.log.gz`) exit1 | fail |
-| LP26-O10-G01 비정상 시간은 거부한다 | 최초 미구현 assertion; RED (비공개 보존 원본 `cadence-red.log.gz`) exit1 | fail |
+| LP26-O10-G01 5초 시작간격은 이미 처리한 시간을 차감한다 | 최초 미구현 assertion; [RED](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`cadence-red.log.gz`) exit1 | fail |
+| LP26-O10-G01 종료 잔여시간까지만 대기한다 | 최초 미구현 assertion; [RED](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`cadence-red.log.gz`) exit1 | fail |
+| LP26-O10-G01 기존15초 초과는 즉시 실패한다 | 최초 미구현 assertion; [RED](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`cadence-red.log.gz`) exit1 | fail |
+| LP26-O10-G01 비정상 시간은 거부한다 | 최초 미구현 assertion; [RED](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`cadence-red.log.gz`) exit1 | fail |
 | LP26-O10-G01 5초 시작간격은 이미 처리한 시간을 차감한다 | 구현 후 독립 시간 oracle; [GREEN](public-evidence-86ffeafb1d436711.txt) exit0 | pass |
 | LP26-O10-G01 종료 잔여시간까지만 대기한다 | 구현 후 독립 시간 oracle; [GREEN](public-evidence-86ffeafb1d436711.txt) exit0 | pass |
 | LP26-O10-G01 기존15초 초과는 즉시 실패한다 | 구현 후 독립 시간 oracle; [GREEN](public-evidence-86ffeafb1d436711.txt) exit0 | pass |

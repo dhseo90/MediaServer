@@ -1,6 +1,7 @@
 // 파일 요약: analysis application service와 core media-analysis port를 구현한다.
 // 동작 요약: 분석 tap 재사용/정리, source accounting, RTSP overlay·event 결속을 한 owner에서 조율한다.
 #include "analysis/analysis_session_service.h"
+#include "core/scope_exit.h"
 
 #include <algorithm>
 #include <chrono>
@@ -132,14 +133,10 @@ void AnalysisSessionService::Shutdown() {
 }
 
 void AnalysisSessionService::DrainAnalysisTaps() {
-    std::vector<std::pair<std::string, AnalysisTapEntry>> entries;
+    decltype(analysis_taps_) entries;
     {
         std::lock_guard lock(mu_);
-        entries.reserve(analysis_taps_.size());
-        for (const auto& entry : analysis_taps_) {
-            entries.push_back(entry);
-        }
-        analysis_taps_.clear();
+        entries.swap(analysis_taps_);
     }
     analysis_manager_.DetachAll();
     for (const auto& [tap_id, entry] : entries) {
@@ -166,6 +163,7 @@ AnalysisSessionService::AnalysisTapResult AnalysisSessionService::AttachAnalysis
         return {.ok = false, .message = stream_handle.message};
     }
 
+    core::ScopeExit lease([&] { session_manager_.DiscardAuxiliaryStream(stream_handle); });
     const auto context = BuildAnalysisContext(request, stream_handle.source_spec);
     profile = ingress::ResolveAnalysisProfileForContext(std::move(profile), context);
     const std::string reuse_key = BuildAnalysisReuseKey(stream_handle.stream_key, profile);
@@ -190,14 +188,12 @@ AnalysisSessionService::AnalysisTapResult AnalysisSessionService::AttachAnalysis
         if (!has_existing_reuse_key &&
             config.analysis_max_active_taps_per_source > 0 &&
             source_tap_count >= config.analysis_max_active_taps_per_source) {
-            session_manager_.DiscardAuxiliaryStream(stream_handle);
             core::RecordAnalysisTapRejected(reuse_key);
             return {.ok = false, .message = "analysis tap limit exceeded for source"};
         }
         if (!has_existing_reuse_key &&
             config.analysis_max_active_profiles_per_source > 0 &&
             source_profile_keys.size() >= config.analysis_max_active_profiles_per_source) {
-            session_manager_.DiscardAuxiliaryStream(stream_handle);
             core::RecordAnalysisTapRejected(reuse_key);
             return {.ok = false, .message = "analysis profile limit exceeded for source"};
         }
@@ -209,38 +205,41 @@ AnalysisSessionService::AnalysisTapResult AnalysisSessionService::AttachAnalysis
                                                         context,
                                                         reuse_key);
     if (!attach_result.ok) {
-        session_manager_.DiscardAuxiliaryStream(stream_handle);
         core::RecordAnalysisTapRejected(reuse_key);
         return {.ok = false,
                 .message = attach_result.message.empty() ? "failed to attach analysis tap"
                                                          : attach_result.message};
     }
 
+    core::ScopeExit tap_ref([&] { analysis_manager_.Detach(attach_result.tap_id, false); });
     std::string source_error;
     if (!session_manager_.StartAuxiliaryStream(stream_handle, &source_error)) {
-        analysis_manager_.Detach(attach_result.tap_id);
         core::RecordAnalysisTapRefCount(attach_result.reuse_key,
                                                        attach_result.ref_count > 0
                                                            ? attach_result.ref_count - 1
                                                            : 0);
-        session_manager_.DiscardAuxiliaryStream(stream_handle);
         return {.ok = false,
                 .message = source_error.empty() ? "failed to start source worker" : source_error};
     }
     TraceAnalysisSessionEvent(std::string(stream_handle.stream_created ? "analysis started" : "analysis reused") +
                               " source worker key=" + stream_handle.stream_key);
 
+    AnalysisTapResult result{.ok = true,
+            .message = "ok",
+            .tap_id = attach_result.tap_id,
+            .stream_key = stream_handle.stream_key,
+            .stream_created = stream_handle.stream_created,
+            .reused = attach_result.reused,
+            .reuse_key = attach_result.reuse_key,
+            .ref_count = attach_result.ref_count};
+    AnalysisTapEntry entry{stream_handle, attach_result.reuse_key, 1};
     {
         std::lock_guard lock(mu_);
-        auto& entry = analysis_taps_[attach_result.tap_id];
-        if (entry.ref_count == 0) {
-            entry.stream_handle = stream_handle;
-            entry.reuse_key = attach_result.reuse_key;
-            entry.ref_count = 1;
-        } else {
-            ++entry.ref_count;
-        }
+        auto [it, inserted] = analysis_taps_.try_emplace(attach_result.tap_id, std::move(entry));
+        if (!inserted) ++it->second.ref_count;
     }
+    tap_ref.Release();
+    lease.Release();
     core::RecordAnalysisTapAttached(attach_result.tap_id);
     if (attach_result.reused) {
         core::RecordAnalysisTapReused(attach_result.tap_id,
@@ -253,76 +252,59 @@ AnalysisSessionService::AnalysisTapResult AnalysisSessionService::AttachAnalysis
     }
     core::RecordAnalysisTapRefCount(attach_result.reuse_key, attach_result.ref_count);
 
-    return {.ok = true,
-            .message = "ok",
-            .tap_id = attach_result.tap_id,
-            .stream_key = stream_handle.stream_key,
-            .stream_created = stream_handle.stream_created,
-            .reused = attach_result.reused,
-            .reuse_key = attach_result.reuse_key,
-            .ref_count = attach_result.ref_count};
+    return result;
 }
 
 AnalysisSessionService::AnalysisTapDetachResult AnalysisSessionService::DetachAnalysisTapRef(
-    const std::string& tap_id) {
-    std::lock_guard attach_lock(attach_mu_);
-    AnalysisTapEntry entry;
-    bool had_entry = false;
+    const std::string& tap_id, bool details, bool discard_idle) {
+    std::lock_guard lifecycle(attach_mu_);
+    AnalysisTapDetachResult result;
+    if (details) result.tap_id = tap_id;
+    AnalysisTapEntry* entry = nullptr;
     {
         std::lock_guard lock(mu_);
-        const auto it = analysis_taps_.find(tap_id);
-        if (it == analysis_taps_.end()) {
-            return {.ok = false, .tap_id = tap_id};
-        }
-        entry = it->second;
-        had_entry = true;
-        if (it->second.ref_count > 1) {
-            --it->second.ref_count;
-        } else {
-            analysis_taps_.erase(it);
-        }
+        auto it = analysis_taps_.find(tap_id);
+        if (it == analysis_taps_.end()) return result;
+        entry = &it->second;
+        if (details) result.reuse_key = entry->reuse_key;
     }
-
-    const auto detach_result = analysis_manager_.Detach(tap_id);
+    const auto detached = analysis_manager_.Detach(tap_id, false);
+    if (!detached.ok) return result;
+    result.ok = true;
+    result.removed = detached.removed;
+    result.ref_count = detached.ref_count;
+    decltype(analysis_taps_)::node_type last;
+    {
+        std::lock_guard lock(mu_);
+        if (detached.removed) last = analysis_taps_.extract(tap_id);
+        else entry->ref_count = detached.ref_count;
+    }
+    if (last) entry = &last.mapped();
     core::RecordAnalysisTapDetached(tap_id);
-    const std::size_t ref_count = detach_result.ok ? detach_result.ref_count : entry.ref_count;
-    const std::string counter_reuse_key =
-        !detach_result.reuse_key.empty() ? detach_result.reuse_key : entry.reuse_key;
-    core::RecordAnalysisTapRefCount(counter_reuse_key, ref_count);
-    if (!detach_result.ok) {
-        if (had_entry) {
-            std::lock_guard lock(mu_);
-            analysis_taps_[tap_id] = entry;
-        }
-        return {.ok = false,
-                .removed = false,
-                .tap_id = tap_id,
-                .reuse_key = counter_reuse_key,
-                .ref_count = ref_count};
-    }
-    if (!detach_result.removed) {
-        AnalysisTapEntry restored = entry;
-        restored.ref_count = ref_count == 0 ? 1 : ref_count;
-        {
-            std::lock_guard lock(mu_);
-            analysis_taps_[tap_id] = restored;
-        }
-        session_manager_.ReleaseAuxiliaryStreamWhenIdle(entry.stream_handle);
-        return {.ok = true,
-                .removed = false,
-                .tap_id = tap_id,
-                .reuse_key = counter_reuse_key,
-                .ref_count = ref_count};
-    }
+    core::RecordAnalysisTapRefCount(entry->reuse_key, detached.ref_count);
+    if (discard_idle) session_manager_.DiscardAuxiliaryStream(entry->stream_handle);
+    else session_manager_.ReleaseAuxiliaryStreamWhenIdle(entry->stream_handle);
+    return result;
+}
+
+std::size_t AnalysisSessionService::ProcessAdmissionFailures() {
+    if(!core::NativeStorageAdmission() && (!session_manager_.packet_admission() || !session_manager_.packet_admission()->validation_vp01()))return 0;
+    std::vector<std::pair<std::string,std::size_t>> failed;
     {
         std::lock_guard lock(mu_);
-        analysis_taps_.erase(tap_id);
+        for(const auto& entry:analysis_taps_) {
+            const auto memory=entry.second.stream_handle.stream->SubscriberMemorySnapshot(entry.first);
+            if(memory && memory->failure)failed.emplace_back(entry.first,entry.second.ref_count);
+        }
     }
-    session_manager_.ReleaseAuxiliaryStreamWhenIdle(entry.stream_handle);
-    return {.ok = true,
-            .removed = true,
-            .tap_id = tap_id,
-            .reuse_key = counter_reuse_key};
+    for(const auto& entry:failed) {
+        analysis_manager_.MarkAdmissionFailure(entry.first);
+        for(std::size_t i=0;i<entry.second;++i) {
+            const auto result=DetachAnalysisTapRef(entry.first);
+            if(!result.ok || result.removed)break;
+        }
+    }
+    return failed.size();
 }
 
 bool AnalysisSessionService::DetachAnalysisTap(const std::string& tap_id) {

@@ -19,7 +19,7 @@
     "sealedRequestModified": false
   },
   "reviewedSource": {
-    "repository": "${HOME}/Workspace/mediaServer-candidates/v450-release-integration-y484i1b1",
+    "repository": "candidates/v450-release-integration-y484i1b1",
     "originalCommit": "b7fc459364f564ed7819c6c5980bfeef0687e8b2",
     "publishedCommit": "7b93ccd79bfaefb0663798fc76a71d3b509f674e",
     "tree": "9b2bf3b846ad7f9bb2b6d018f35347f08d23a35a",
@@ -12108,49 +12108,49 @@
   },
   "boundArtifacts": [
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/independent-review/binding-map.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/independent-review/binding-map.json",
       "bytes": 2008984,
       "sha256": "b49493e0e3bc3211dfb50611ed5e0f578eefc1ff02452799aa4c30e70170ec45"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/independent-review/collect-bindings.mjs",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/independent-review/collect-bindings.mjs",
       "bytes": 7781,
       "sha256": "fd5fd62332d3e5dce9f70e17523b0820ce9282bd62b0b8e8577ff5c10f96d744"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/independent-review/inventory-transition.patch",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/independent-review/inventory-transition.patch",
       "bytes": 155473,
       "sha256": "a747a157e98bbfdb0f82c7896eea3bb7185638965be8c287d5a0a4fa0d1a40d3"
     }
   ],
   "sealedInputProvenance": [
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/review-request.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/review-request.json",
       "bytes": 3855,
       "sha256": "974bafe7a71e20ca8a39287edf5ef84e0a358a1e0bcb072c0fa7f1f46655ceeb"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/affected-review-inputs.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/affected-review-inputs.json",
       "bytes": 8372568,
       "sha256": "610b41028eb346796b4f9918dd13398c8f046170f8e7d45167ecd944f812aaae"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/current-trust-diagnosis.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/current-trust-diagnosis.json",
       "bytes": 53141,
       "sha256": "5b7fc3bd3ba51b1f349672a653958f38e397e654022d1454e1884774c67cbdcb"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/historical-to-current-runtime.patch",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/historical-to-current-runtime.patch",
       "bytes": 9259,
       "sha256": "91068a4164cb45bc1dee0232e171da623846103f77e9c88afd3ebd868e709b56"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/push-ci-observation.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/push-ci-observation.json",
       "bytes": 4772,
       "sha256": "1bdeff3b549e0f2a7111a8d0adda7a8a0e5bf4195f7d4bcfa215bb136f3fce0a"
     },
     {
-      "path": "${HOME}/Workspace/mediaServer-evidence/v450-ci-trust-drift-tjopvhbc/execution.json",
+      "path": "evidence/v450-ci-trust-drift-tjopvhbc/execution.json",
       "bytes": 679,
       "sha256": "a1f212de78ea30f9e57dddb27a70533591ede887b1273c431acf90a293162440"
     }

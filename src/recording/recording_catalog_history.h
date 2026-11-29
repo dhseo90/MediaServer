@@ -17,6 +17,7 @@ public:
     inline static thread_local bool probe_throw_after_chunk=false;
 #if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     int ProbeIndexFd()const{return index_.ProbeFd();}
+    RecordingHistoryIndex::CheckpointUsage CheckpointPages()const{std::lock_guard<std::recursive_mutex> lock(mu_);return index_.checkpoint_usage();}
     inline static thread_local void (*probe_retention_copy_step)(std::uint64_t)=nullptr;
     bool ProbeRawPut(const std::string& key,const std::string& value,std::string* error){
         return index_.ReserveRows(index_.usage().rows+1,error)&&index_.Put(key,value,false,error);
@@ -47,10 +48,37 @@ public:
         (void)error;return false;
 #endif
     }
+    // Checkpoint 고정 Cut만 원본 페이지와 쓰기 전 사본을 공유한다.
+    bool CloneCheckpointFrom(RecordingCatalogHistoryRows& source,std::string* error) {
+        if(this==&source)return Fail(error,"checkpoint history aliases source");
+        std::scoped_lock lock(mu_,source.mu_);
+#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(!source.healthy_||!index_.CheckpointFrom(source.index_,error))return false;
+        counts_=source.counts_;retired_continuous_only_=source.retired_continuous_only_;
+        slot_limit_=source.slot_limit_;retention_cut_=source.retention_cut_;return true;
+#else
+        (void)error;return false;
+#endif
+    }
+    std::uint64_t RetentionCloneUpperBytes()const {
+        std::lock_guard<std::recursive_mutex> lock(mu_);
+#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        return RecordingHistoryIndex::BytesForRows(index_.usage().rows);
+#else
+        throw RecordingResourceUnavailable();
+#endif
+    }
     // Retention/Visual 전용 불변 cut. 원본의 전체 인증 순회를 생략하지 않되,
     // 필요한 namespace의 metadata/chunk만 직접 새 index에 쓴다. 전체 임시 복제는 없다.
     // caller는 Catalog mu_를 보유한다. 두 store lock도 copy 완료까지 유지한다.
     bool CloneRetentionFrom(RecordingCatalogHistoryRows& source,std::string* error) {
+        return CaptureRetentionFrom(source,error)&&SealRetentionCopy(source,error);
+    }
+
+private:
+    friend class RecordingCatalog;
+    // 실제 원본의 모든 행을 인증한다. 이 시점의 비공개 사본은 아직 조회할 수 없다.
+    bool CaptureRetentionFrom(RecordingCatalogHistoryRows& source,std::string* error) {
         if(this==&source)return Fail(error,"retention clone aliases source");
         recorder_probe::Span p1_total("history-clone");
         const auto p1_wait=recorder_probe::Enabled()?recorder_probe::Now():0;
@@ -58,13 +86,14 @@ public:
         if(p1_wait)recorder_probe::Record("history-lock-wait",p1_wait,recorder_probe::Now());
         recorder_probe::Span p1_hold("history-clone-held");
 #if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        [[maybe_unused]] RecordingHistoryIndex::DigestBatch digest_batch;
         bool ok=false;std::exception_ptr copy_exception;
         std::uint64_t p1_insert_ns=0,p1_rows=0;
         struct P1CopyCost {std::uint64_t& ns;std::uint64_t& rows;~P1CopyCost(){if(recorder_probe::Enabled())recorder_probe::Record("history-insert-total",0,ns,rows);}} p1_cost{p1_insert_ns,p1_rows};
         try {
             if(!source.healthy_||source.retention_cut_||!source.index_.Healthy(error))return Fail(error,"retention clone source unavailable");
             if(!index_.Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),
-                RecordingHistoryIndex::BytesForRows(0),error,source.index_.resources()))return Fail(error,"retention clone allocation failed");
+                RecordingHistoryIndex::BytesForRows(source.index_.usage().rows),error,source.index_.resources()))return Fail(error,"retention clone allocation failed");
             ok=index_.BeginOrderedBuild(error)&&source.index_.Visit([&](const std::string& key,const std::string& value,std::string* detail){
                 try {
                 const auto slash=key.find('/');
@@ -72,20 +101,20 @@ public:
                 const auto kind=key.substr(0,slash);const int selection=RetentionSelection(kind);
                 if(selection<0)return source.Fail(detail,"retention clone unknown namespace");
                 if(!selection)return true; // Value() has already authenticated even this excluded chunk.
-                const auto rows=index_.usage().rows;
+                const auto rows=index_.row_count();
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
                 if(!rows&&probe_retention_copy_step)probe_retention_copy_step(0);
 #endif
                 if(rows==UINT64_MAX||rows>=source.slot_limit_)return Fail(detail,"retention clone row capacity");
                 const auto p1_insert=recorder_probe::Enabled()?recorder_probe::Now():0;
-                if(!index_.ReserveRows(rows+1,detail)||!index_.Put(key,value,false,detail))return false;
+                if(!index_.Put(key,value,false,detail))return false;
                 if(p1_insert){p1_insert_ns+=recorder_probe::Now()-p1_insert;++p1_rows;}
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
                 if(probe_retention_copy_step)probe_retention_copy_step(rows+1);
 #endif
                 return true;
                 }catch(...){copy_exception=std::current_exception();return false;}
-            },error)&&source.index_.Healthy(error)&&index_.SealOrderedBuild(error);
+            },error)&&source.index_.Healthy(error);
             // Visit(false)는 source를 오염 상태로 만들지 않고 실패한다. Read·Value 인증은
             // 이 callback 밖에서 계속 수행하며 index의 기존 오류 정책을 유지한다.
             if(copy_exception)std::rethrow_exception(copy_exception);
@@ -94,9 +123,7 @@ public:
                 for(const char* kind:{"segment-v1","segment-v2","state-v2","tombstone-v1","tombstone-v2","retired-v2","media-path","deletion-reason"})
                     counts_[Kind(kind)-1]=source.counts_[Kind(kind)-1];
                 retired_continuous_only_=source.retired_continuous_only_;slot_limit_=source.slot_limit_;retention_cut_=true;
-#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) && defined(RECORDING_HISTORY_OWNER_DIAGNOSTIC)
-                if(RecordingHistoryIndex::probe_owner_event)RecordingHistoryIndex::probe_owner_event("selective-copy",&index_,index_.ProbeFd(),&source.index_,__FILE__,__LINE__,__func__);
-#endif
+
                 return true;
             }
         }catch(const RecordingResourceUnavailable& e){if(error)*error=e.what();}
@@ -110,6 +137,26 @@ public:
         (void)source;return Fail(error,"catalog history unsupported");
 #endif
     }
+    // 사본에만 쓰는 균형 트리 봉합과 재인증은 원본 Catalog 잠금 밖에서 끝낸다.
+    bool SealRetentionCopy([[maybe_unused]] RecordingCatalogHistoryRows& source,std::string* error) {
+#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        std::lock_guard<std::recursive_mutex> lock(mu_);
+        if(!index_.SealOrderedBuild(error)){
+            healthy_=false;
+            std::string cleanup;
+            if(!index_.Close(&cleanup)&&error)*error+="; retention clone cleanup: "+cleanup;
+            return false;
+        }
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) && defined(RECORDING_HISTORY_OWNER_DIAGNOSTIC)
+                if(RecordingHistoryIndex::probe_owner_event)RecordingHistoryIndex::probe_owner_event("selective-copy",&index_,index_.ProbeFd(),&source.index_,__FILE__,__LINE__,__func__);
+#endif
+        return true;
+#else
+        return Fail(error,"catalog history unsupported");
+#endif
+    }
+
+public:
     bool Get(const std::string& kind,const std::string& id,std::string* value,bool* found,std::string* error) override {
         std::lock_guard<std::recursive_mutex> lock(mu_);
 #if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
@@ -401,6 +448,7 @@ public:
     bool ValidateRetentionCurrent(std::string* error) {
         std::lock_guard<std::recursive_mutex> lock(mu_);
 #if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        [[maybe_unused]] RecordingHistoryIndex::DigestBatch digest_batch;
         if(!healthy_)return Fail(error,"catalog retention history unavailable");
         for(const char* kind:{"segment-v1","segment-v2","state-v2","tombstone-v1",
                              "tombstone-v2","retired-v2","media-path","deletion-reason"})

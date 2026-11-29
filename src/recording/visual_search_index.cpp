@@ -1,4 +1,4 @@
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 // 파일 용도: 유한 정규화 벡터 admission과 안정 ID 순서의 bounded exact top-k.
 #include "recording/visual_search_index.h"
 #include "analysis/siglip2_encoder.h"
@@ -43,9 +43,67 @@ VisualEmbeddingContract VisualEmbeddingContract::Siglip2() {
 bool VisualEmbeddingContract::operator==(const VisualEmbeddingContract& c) const {
     return image_id == c.image_id && text_id == c.text_id && space_id == c.space_id && dimensions == c.dimensions;
 }
+bool VisualRowAdmission::Account(const VisualSearchDocument& row) {
+    const auto limit=work_.limits().max_bytes;
+    auto next=payload_;
+    if(!Add(768*sizeof(float)+256,&next,limit))return false;
+    for(const auto* field:{&row.id,&row.channel_id,&row.segment_id,&row.event_id,&row.media_sha256,&row.frame_sha256}) {
+        if(field->size()>1024 || field->capacity()>=(SIZE_MAX/4) ||
+           !Add(4*(field->capacity()+1),&next,limit))return false;
+    }
+    payload_=next;return true;
+}
+bool VisualRowAdmission::Slots(std::size_t capacity) const {
+    const auto limit=work_.limits().max_bytes;
+    return payload_<=limit && capacity<=(limit-payload_)/sizeof(VisualSearchDocument);
+}
+bool VisualRowAdmission::Append(std::vector<VisualSearchDocument>& rows,VisualSearchDocument&& row) {
+    if(rows.size()>=work_.limits().max_documents || !Account(row))return false;
+    if(rows.size()==rows.capacity()){
+        const auto next=std::max<std::size_t>(1,2*rows.size());
+        if(!Slots(next))return false;
+        auto relocation=work_.Scratch(rows.capacity()*sizeof(VisualSearchDocument));
+        rows.reserve(next);
+    }
+    if(!Slots(rows.capacity()))return false;
+    rows.push_back(std::move(row));return true;
+}
+
 bool VisualSearchIndex::Build(const VisualEmbeddingContract& contract,
-    std::vector<VisualSearchDocument> docs, std::shared_ptr<const VisualSearchIndex>* output,
+    const std::vector<VisualSearchDocument>& source, std::shared_ptr<const VisualSearchIndex>* output,
     std::string* error, VisualIndexLimits limits) {
+    if(!output || !(contract==VisualEmbeddingContract::Siglip2()))return Fail(error,"visual-contract-mismatch");
+    if(source.size()>limits.max_documents || source.size()>limits.max_bytes/sizeof(VisualSearchDocument))
+        return Fail(error,"visual-index-capacity");
+    try {
+        VisualBuildReservation work(limits);
+        std::size_t bytes=source.size()*sizeof(VisualSearchDocument);
+        for(const auto& row:source) {
+            if(row.embedding.size()!=contract.dimensions)return Fail(error,"visual-invalid-document");
+            if(!Add(row.embedding.size()*sizeof(float),&bytes,limits.max_bytes))return Fail(error,"visual-index-capacity");
+            for(const auto* field:{&row.id,&row.channel_id,&row.segment_id,&row.event_id,&row.media_sha256,&row.frame_sha256}){
+                if(field->size()>1024)return Fail(error,"visual-invalid-document");
+                if(!Add(2*(field->size()+1),&bytes,limits.max_bytes))return Fail(error,"visual-index-capacity");
+            }
+        }
+        std::vector<VisualSearchDocument> owned=source;
+        return BuildReserved(contract,std::move(owned),output,error,work);
+    }catch(const RecordingResourceUnavailable&){return Fail(error,"visual-index-capacity");}
+      catch(const std::bad_alloc&){return Fail(error,"visual-index-capacity");}
+}
+bool VisualSearchIndex::Build(const VisualEmbeddingContract& contract,
+    std::vector<VisualSearchDocument>&& docs, std::shared_ptr<const VisualSearchIndex>* output,
+    std::string* error, VisualIndexLimits limits) {
+    try {
+        VisualBuildReservation work(limits);
+        return BuildReserved(contract,std::move(docs),output,error,work);
+    } catch(const RecordingResourceUnavailable&) {return Fail(error,"visual-index-capacity");}
+      catch(const std::bad_alloc&) {return Fail(error,"visual-index-capacity");}
+}
+bool VisualSearchIndex::BuildReserved(const VisualEmbeddingContract& contract,
+    std::vector<VisualSearchDocument>&& docs,std::shared_ptr<const VisualSearchIndex>* output,
+    std::string* error,VisualBuildReservation& work) {
+    const auto limits=work.limits();
     if (!output || !(contract == VisualEmbeddingContract::Siglip2())) return Fail(error, "visual-contract-mismatch");
     if (!limits.max_documents || !limits.max_bytes || docs.size() > limits.max_documents)
         return Fail(error, "visual-index-capacity");
@@ -73,13 +131,20 @@ bool VisualSearchIndex::Build(const VisualEmbeddingContract& contract,
             if (!ids.insert(d.id).second) return Fail(error, "visual-duplicate-id");
         }
         std::sort(docs.begin(), docs.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
-        auto* raw_index=new VisualSearchIndex;
-        memory_diagnostic::Add(memory_diagnostic::VisualIndices,1);
-        auto index = std::shared_ptr<VisualSearchIndex>(raw_index,[](auto* value){
-            const auto bytes=value->logical_bytes();delete value;
-            memory_diagnostic::Add(memory_diagnostic::VisualIndices,-1);
-            memory_diagnostic::Add(memory_diagnostic::VisualIndexBytes,-std::int64_t(bytes));
-        });
+        struct OwnedIndex {
+            SearchModelResidency::Reservation storage;
+            VisualSearchIndex value;
+            explicit OwnedIndex(SearchModelResidency::Reservation held):storage(std::move(held)){
+                memory_diagnostic::Add(memory_diagnostic::VisualIndices,1);
+            }
+            ~OwnedIndex(){
+                memory_diagnostic::Add(memory_diagnostic::VisualIndices,-1);
+                memory_diagnostic::Add(memory_diagnostic::VisualIndexBytes,-std::int64_t(value.logical_bytes()));
+            }
+        };
+        auto owner=std::make_shared<OwnedIndex>(work.Commit(bytes));
+        auto index=std::shared_ptr<VisualSearchIndex>(owner,&owner->value);
+
         index->contract_ = contract; index->documents_ = std::move(docs); index->logical_bytes_ = bytes;memory_diagnostic::Add(memory_diagnostic::VisualIndexBytes,bytes);
         *output = std::move(index);
         if (error) error->clear();

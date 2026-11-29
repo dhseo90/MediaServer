@@ -29,7 +29,7 @@
         "/private/tmp/media-server-r125-6r1a76fz/mixed45"
       ],
       "env": {
-        "PATH": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:${HOME}/.grok/bin:${HOME}/.local/bin:${HOME}/.nvm/versions/node/v24.13.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Applications/VMware Fusion.app/Contents/Public:${HOME}/.codex/tmp/arg0/codex-arg0M2somc:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:${HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:${HOME}/.grok/bin:${HOME}/.local/bin:${HOME}/.nvm/versions/node/v24.13.0/bin:${HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+        "PATH": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:operator-home/.grok/bin:operator-home/.local/bin:toolchains/nvm/versions/node/v24.13.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Applications/VMware Fusion.app/Contents/Public:operator-home/.codex/tmp/arg0/codex-arg0M2somc:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:operator-home/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:operator-home/.grok/bin:operator-home/.local/bin:toolchains/nvm/versions/node/v24.13.0/bin:operator-home/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
         "HOME": "/private/tmp/media-server-r125-6r1a76fz/mixed45",
         "XDG_CACHE_HOME": "/private/tmp/media-server-r125-6r1a76fz/mixed45/cache",
         "TMPDIR": "/private/tmp/media-server-r125-6r1a76fz/tmp",
@@ -45,7 +45,7 @@
       "resultScope": "existing mixed mode",
       "command": [
         "bash",
-        "${HOME}/Workspace/mediaServer/scripts/internal/verify_v450_recording_a_mixed.sh",
+        "repository/scripts/internal/verify_v450_recording_a_mixed.sh",
         "--state-diagnostic"
       ],
       "startedAt": "2026-10-15T21:28:20.310703+00:00",
@@ -98,12 +98,12 @@
       "status": "",
       "artifacts": [
         {
-          "path": "${HOME}/Workspace/mediaServer/build-gst-onnx/media_server",
+          "path": "repository/build-gst-onnx/media_server",
           "bytes": 37621072,
           "sha256": "770d50540285eb90f899d5060ecb6ba9ed23987f6fc5fa1ca7dce70aaf6efb08"
         },
         {
-          "path": "${HOME}/Workspace/mediaServer/build-gst-onnx/libmedia_server_runtime.a",
+          "path": "repository/build-gst-onnx/libmedia_server_runtime.a",
           "bytes": 111871208,
           "sha256": "e04b4e5752fd5527926bc728bfd6eb9774ac33b086bfbac75f93861609dc0871"
         }

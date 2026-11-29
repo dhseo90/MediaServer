@@ -13,6 +13,10 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <new>
+#include <mutex>
+#include <map>
+#include <vector>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -29,6 +33,39 @@ namespace recording {
 // 프로세스 root hash가 빈 child까지 결박한다. 파일만 복사/재개방해 신뢰를 복원하지 않는다.
 // 실패한 쓰기는 객체를 poison한다. 원본 append 후 실패라면 caller owner도 poison해야 한다.
 class RecordingHistoryIndex final {
+    // Checkpoint만 공유한다. source의 실제 FD와 예약은 마지막 Cut까지 함께 산다.
+    struct CheckpointCut;
+    struct CheckpointFile {
+        int fd{-1};
+        RecordingScratchResidency::Reservation reservation;
+        std::mutex mutex;
+        std::size_t holders{1};
+        std::map<CheckpointCut*,std::weak_ptr<CheckpointCut>> cuts;
+        bool Finish() {
+            if(fd<0)return true;
+            const int owned=fd;fd=-1;
+            if(close(owned)){reservation.PreserveDisk();reservation.PreserveFd();return false;}
+            reservation={};
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+            if(RecordingHistoryIndex::probe_fault==4)return false;
+#endif
+            return true;
+        }
+        bool Release(){std::lock_guard lock(mutex);return --holders?true:Finish();}
+        ~CheckpointFile(){Finish();}
+    };
+    struct CheckpointCut {
+        std::uint64_t bytes{0},copied{0};
+        std::vector<std::uint64_t> offsets;
+        std::unique_ptr<RecordingHistoryIndex> preimages;
+        RecordingScratchResidency::Reservation memory;
+    };
+    static constexpr std::uint64_t kCheckpointPage=4096;
+    std::shared_ptr<CheckpointFile> checkpoint_file_;
+    std::shared_ptr<CheckpointCut> checkpoint_cut_;
+    RecordingScratchResidency::Reservation& FileReservation() {
+        return checkpoint_file_?checkpoint_file_->reservation:reservation_;
+    }
 public:
     static constexpr std::size_t kKeyBytes=256, kNodeBytes=512, kDepth=96;
     static constexpr std::size_t kInlineBytes=kNodeBytes-144-kKeyBytes;
@@ -36,6 +73,37 @@ public:
     static constexpr std::uint64_t BytesForRows(std::uint64_t rows) {
         return rows>(INT64_MAX-kNodeBytes)/(kNodeBytes+kValueBytes)?0:kNodeBytes+rows*(kNodeBytes+kValueBytes);
     }
+    // Retention이 동기적으로 소유한 두 인덱스의 순회 동안만 provider와 연산 공간을 빌린다.
+    // 행과 해시 결과는 보관하지 않는다. 중첩 호출·예외를 벗어나면 이전 범위를 복구한다.
+    class DigestBatch final {
+    public:
+#if defined(OPENSSL_VERSION_MAJOR) && OPENSSL_VERSION_MAJOR >= 3
+        DigestBatch() noexcept : previous_(active_) {
+            if (!previous_) {
+                method_ = EVP_MD_fetch(nullptr, "SHA256", nullptr);
+                context_ = method_ ? EVP_MD_CTX_new() : nullptr;
+                if (context_) active_ = this;
+            }
+        }
+        ~DigestBatch() noexcept {
+            active_ = previous_;
+            EVP_MD_CTX_free(context_);
+            EVP_MD_free(method_);
+        }
+#else
+        DigestBatch() = default;
+#endif
+        DigestBatch(const DigestBatch&) = delete;
+        DigestBatch& operator=(const DigestBatch&) = delete;
+    private:
+#if defined(OPENSSL_VERSION_MAJOR) && OPENSSL_VERSION_MAJOR >= 3
+        friend class RecordingHistoryIndex;
+        inline static thread_local DigestBatch* active_ = nullptr;
+        DigestBatch* previous_;
+        EVP_MD* method_ = nullptr;
+        EVP_MD_CTX* context_ = nullptr;
+#endif
+    };
     struct Usage { std::uint64_t rows, file_bytes, node_reads, node_writes; std::size_t cache_bytes; std::uint64_t allocated_bytes; };
     enum class Lookup { Found, Absent, Error };
     using Visitor=std::function<bool(const std::string&,const std::string&,std::string*)>;
@@ -134,20 +202,82 @@ public:
         }catch(const RecordingResourceUnavailable& e){if(error)*error=e.what();return false;}
         catch(const std::exception& e){return Fail(error,e.what());}
     }
+    // Catalog/History writer lock 아래 한 번 고정한다. root·size·count는 별도 값이며,
+    // 이후 writer의 실제 덮어쓰기 전에만 원본 페이지를 저장한다. 일반 Reader에는 적용하지 않는다.
+    bool CheckpointFrom(RecordingHistoryIndex& source,std::string* error) {
+        try {
+            if(fd_>=0||this==&source||source.checkpoint_cut_||source.ordered_||source.sequential_||source.build_)
+                throw Failure("checkpoint cut source/destination invalid");
+            if(!source.Healthy(error))return false;
+            const auto pages=source.size_/kCheckpointPage+(source.size_%kCheckpointPage!=0);
+            if(pages>(INT64_MAX-kNodeBytes)/kCheckpointPage)throw Failure("checkpoint cut capacity overflow");
+            auto memory=source.resources_->Reserve({0,0,pages*sizeof(std::uint64_t)+kWorkingBytes+1024});
+            if(!memory)throw RecordingResourceUnavailable();
+            auto cut=std::make_shared<CheckpointCut>();cut->memory=std::move(*memory);
+            cut->bytes=source.size_;cut->offsets.assign(pages,UINT64_MAX);
+            cut->preimages=std::make_unique<RecordingHistoryIndex>();
+            if(!cut->preimages->Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),
+                kNodeBytes+pages*kCheckpointPage,error,source.resources_))return false;
+            if(!source.checkpoint_file_){
+                auto file=std::make_shared<CheckpointFile>();
+                file->fd=source.fd_;file->reservation=std::move(source.reservation_);
+                source.checkpoint_file_=std::move(file);
+            }
+            {std::lock_guard lock(source.checkpoint_file_->mutex);source.checkpoint_file_->cuts.emplace(cut.get(),cut);++source.checkpoint_file_->holders;}
+            checkpoint_file_=source.checkpoint_file_;checkpoint_cut_=std::move(cut);
+            fd_=source.fd_;binding_=source.binding_;pid_=source.pid_;anonymous_=true;
+            size_=source.size_;budget_=source.size_;rows_=source.rows_;root_=source.root_;
+            resources_=source.resources_;poisoned_=false;return Healthy(error);
+        }catch(const std::exception& e){return Fail(error,e.what());}
+    }
+    struct CheckpointUsage {std::uint64_t shared_pages{0},copied_pages{0},logical_bytes{0},allocated_bytes{0};};
+    CheckpointUsage checkpoint_usage()const {
+        CheckpointUsage result;
+        if(!checkpoint_file_)return result;
+        std::lock_guard lock(checkpoint_file_->mutex);
+        const auto add=[&](const CheckpointCut& cut){const auto u=cut.preimages->usage();
+            result.shared_pages+=cut.offsets.size()-cut.copied;result.copied_pages+=cut.copied;
+            result.logical_bytes+=u.file_bytes;result.allocated_bytes+=u.allocated_bytes;};
+        if(checkpoint_cut_)add(*checkpoint_cut_);
+        else for(const auto& item:checkpoint_file_->cuts)if(auto cut=item.second.lock())add(*cut);
+        return result;
+    }
     // 확장하는 파생 namespace는 호출자가 명시적으로 허용하며 암묵적 Put fallback은 없다.
     bool ReserveRows(std::uint64_t rows,std::string* error) {
         try {
-            Check();const auto wanted=BytesForRows(rows);
+            Check();if(checkpoint_cut_)throw Failure("checkpoint cut is immutable");const auto wanted=BytesForRows(rows);
             if(!wanted)throw Failure("history scratch capacity overflow");
             if(wanted<=budget_)return true;
             struct statvfs space{};const auto additional=wanted-size_;
             if(fstatvfs(fd_,&space)||!space.f_frsize)throw Failure("history scratch space lookup failed");
             if(additional/space.f_frsize+(additional%space.f_frsize!=0)>space.f_bavail)
                 throw RecordingResourceUnavailable();
-            if(!reservation_.GrowDisk(resources_->DiskCharge(wanted)))throw RecordingResourceUnavailable();
+            if(!FileReservation().GrowDisk(resources_->DiskCharge(wanted)))throw RecordingResourceUnavailable();
             budget_=wanted;return true;
         }catch(const RecordingResourceUnavailable& e){if(error)*error=e.what();return false;}
         catch(const std::exception& e){return Fail(error,e.what());}
+    }
+    // Snapshot 본문만 연속 저장한다. 정렬 index에는 별도 인증된 위치·길이·digest를 둔다.
+    bool AppendSnapshotBytes(std::string_view bytes,std::uint64_t* offset,std::string* error) {
+        try {
+            Check();if(!offset||root_.offset||rows_||build_||ordered_||sequential_||checkpoint_file_)
+                throw Failure("snapshot payload owner invalid");
+            if(bytes.size()>static_cast<std::uint64_t>(INT64_MAX)-size_)throw Failure("snapshot payload overflow");
+            const auto wanted=size_+bytes.size();
+            if(wanted>budget_){
+                struct statvfs space{};const auto extra=wanted-size_;
+                if(fstatvfs(fd_,&space)||!space.f_frsize)throw Failure("snapshot payload space lookup");
+                if(extra/space.f_frsize+(extra%space.f_frsize!=0)>space.f_bavail||
+                    !reservation_.GrowDisk(resources_->DiskCharge(wanted)))throw RecordingResourceUnavailable();
+                budget_=wanted;
+            }
+            *offset=Append(bytes.data(),bytes.size());return true;
+        }catch(const std::exception& e){return Fail(error,e.what());}
+    }
+    bool ReadSnapshotBytes(std::uint64_t offset,void* bytes,std::size_t count,std::string* error) {
+        try {Check();if(root_.offset||rows_||checkpoint_file_)throw Failure("snapshot payload reader invalid");
+            ReadBytes(offset,bytes,count);return true;
+        }catch(const std::exception& e){return Fail(error,e.what());}
     }
     // 비공개 빈 build만 node 덮어쓰기를 지연할 수 있으며 원본·history reader는 사용하지 않는다.
     // 고정 checkpoint capture 전용으로 정순 append·인증된 전체 순회를 수행하고 lookup은 없다.
@@ -165,11 +295,18 @@ public:
     bool BeginOrderedBuild(std::string* error) {
         try {Check();if(ordered_||sequential_||rows_||root_.offset||build_||visiting_)
                 throw Failure("ordered build requires empty private index");
+            // 선택 사본의 연속 tail만 묶는다. RAM 여유가 없으면 같은 바이트를 즉시 쓴다.
+            if(auto ticket=resources_->Reserve({0,0,sizeof(OrderedAppendBuffer)})){
+                ordered_append_.reset(new(std::nothrow) OrderedAppendBuffer);
+                if(ordered_append_)ordered_append_->reservation=std::move(*ticket);
+            }
             ordered_=true;return true;
         }catch(const std::exception& e){return Fail(error,e.what());}
     }
     bool SealOrderedBuild(std::string* error) {
         try {Check();if(!ordered_)throw Failure("ordered build missing");
+            FlushOrderedAppend();
+            ordered_append_.reset();
             const auto balanced=BalanceOrdered();root_=balanced;ordered_=false;
             std::string{}.swap(sequence_key_);return Healthy(error);
         }catch(const std::exception& e){return Fail(error,e.what());}
@@ -205,7 +342,7 @@ public:
     // overwrite=false이면 같은 key도 거부하며 retry 동등성은 상위 원본 계약에서 판단한다.
     bool Put(const std::string& key,const std::string& value,bool overwrite,std::string* error) {
         try {
-            Check();if(visiting_||(build_&&overwrite))throw Failure("history mutation during visit/buffered overwrite");Key(key);if(value.size()>kValueBytes)throw Failure("history index row admission");
+            Check();if(checkpoint_cut_)throw Failure("checkpoint cut is immutable");if(visiting_||(build_&&overwrite))throw Failure("history mutation during visit/buffered overwrite");Key(key);if(value.size()>kValueBytes)throw Failure("history index row admission");
             if(ordered_) {
                 if(overwrite||(!sequence_key_.empty()&&key<=sequence_key_)||
                    rows_>=(budget_-kNodeBytes)/(kNodeBytes+kValueBytes))
@@ -232,6 +369,10 @@ public:
     }
     bool Visit(const Visitor& visitor,std::string* error) {
         try {
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+            if(probe_checkpoint_capture_&&probe_fault==6&&root_.offset){const unsigned char altered=1;
+                if(::pwrite(fd_,&altered,1,static_cast<off_t>(root_.offset+500))!=1)throw Failure("checkpoint test corruption write failed");}
+#endif
             Check();if(ordered_||build_||(sequential_&&!sequential_sealed_)||!visitor)throw Failure("history index visitor missing/unsealed build");
             struct VisitGuard { bool& flag; ~VisitGuard(){flag=false;} } guard{visiting_};
             if(visiting_)throw Failure("history recursive visit");
@@ -258,12 +399,23 @@ public:
         try{Check();if(ordered_||build_||(sequential_&&!sequential_sealed_))throw Failure("history health before build seal");if(root_.offset)(void)Read(root_);return true;}
         catch(const std::exception& e){return Fail(error,e.what());}
     }
-    Usage usage()const{struct stat st{};const bool valid=fd_>=0&&!fstat(fd_,&st);return {rows_,size_,reads_,writes_,build_?sizeof(BuildBuffer):0,valid?static_cast<std::uint64_t>(st.st_blocks)*512:0};}
+    std::uint64_t row_count() const noexcept {return rows_;}
+    Usage usage()const{if(checkpoint_cut_){const auto u=checkpoint_usage();return {rows_,u.logical_bytes,reads_,writes_,0,u.allocated_bytes};}struct stat st{};const bool valid=fd_>=0&&!fstat(fd_,&st);return {rows_,size_,reads_,writes_,build_?sizeof(BuildBuffer):(ordered_append_?sizeof(OrderedAppendBuffer):0),valid?static_cast<std::uint64_t>(st.st_blocks)*512:0};}
     const std::string& owned_name()const{return name_;}
     const std::shared_ptr<RecordingScratchResidency>& resources()const{return resources_;}
     bool Close(std::string* error) {
+        ordered_append_.reset(); // 실패한 미게시 tail은 버리고 RAM 예약을 반환한다.
         build_.reset();build_reservation_={}; // unpublished private build is discarded on failure, never flushed into authority
         bool ok=true;
+        if(checkpoint_file_){
+            if(checkpoint_cut_){
+                {std::lock_guard lock(checkpoint_file_->mutex);checkpoint_file_->cuts.erase(checkpoint_cut_.get());}
+                ok=checkpoint_cut_->preimages->Close(error);checkpoint_cut_.reset();
+            }
+            fd_=-1;
+            if(!checkpoint_file_->Release())ok=false;
+            checkpoint_file_.reset();
+        }
         if(fd_>=0) {
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) && defined(RECORDING_HISTORY_OWNER_DIAGNOSTIC)
             if(probe_owner_event)probe_owner_event("closing",this,fd_,nullptr,__FILE__,__LINE__,__func__);
@@ -298,6 +450,8 @@ public:
     }
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
     int ProbeFd()const{return fd_;}
+    void ProbeCheckpointCapture(){probe_checkpoint_capture_=true;}
+    int ProbeCheckpointCopyFd()const{return checkpoint_cut_?checkpoint_cut_->preimages->fd_:-1;}
 #if defined(RECORDING_HISTORY_OWNER_DIAGNOSTIC)
     // 임시 Native 진단만: 관측 callback은 noexcept이며 객체를 소유/변경하지 않는다.
     inline static void (*probe_owner_event)(const char*,const RecordingHistoryIndex*,int,
@@ -309,6 +463,9 @@ public:
     int ProbeFd()const{return fd_;}
 #endif
 private:
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+    bool probe_checkpoint_capture_=false;
+#endif
     static constexpr std::size_t kWorkingBytes=kDepth*(4*kNodeBytes+4*kKeyBytes)+kValueBytes+kKeyBytes;
     std::shared_ptr<RecordingScratchResidency> resources_;
     RecordingScratchResidency::Reservation reservation_,build_reservation_;
@@ -318,6 +475,18 @@ private:
     struct BuildBuffer {std::array<BuildEntry,256> entries{};std::uint64_t clock{0};};
     static_assert(sizeof(BuildBuffer)<=160*1024,"bounded checkpoint node writer");
     std::unique_ptr<BuildBuffer> build_;
+    struct OrderedAppendBuffer {
+        RecordingScratchResidency::Reservation reservation;
+        std::array<unsigned char,32*1024> bytes;
+        std::size_t used{0};
+    };
+    std::unique_ptr<OrderedAppendBuffer> ordered_append_;
+    void FlushOrderedAppend() {
+        if(!ordered_append_ || !ordered_append_->used)return;
+        WriteBytes(size_,ordered_append_->bytes.data(),ordered_append_->used);
+        size_+=ordered_append_->used;
+        ordered_append_->used=0;
+    }
     bool ordered_=false,sequential_=false,sequential_sealed_=false;std::string sequence_key_;
     void Flush(BuildEntry& entry) {
         if(!entry.offset)return;
@@ -344,6 +513,15 @@ private:
     static Hash Digest(const void* data,std::size_t bytes) {
         latency::CaptureSubcost cost(latency::HistoryAuth);
         Hash hash{};unsigned count=0;
+#if defined(OPENSSL_VERSION_MAJOR) && OPENSSL_VERSION_MAJOR >= 3
+        if (auto* batch = DigestBatch::active_) {
+            if (EVP_DigestInit_ex(batch->context_, batch->method_, nullptr) != 1 ||
+                EVP_DigestUpdate(batch->context_, data, bytes) != 1 ||
+                EVP_DigestFinal_ex(batch->context_, hash.data(), &count) != 1 || count != hash.size())
+                throw Failure("history index hash failure");
+            return hash;
+        }
+#endif
         if(EVP_Digest(data,bytes,hash.data(),&count,EVP_sha256(),nullptr)!=1||count!=hash.size())
             throw Failure("history index hash failure");
         return hash;
@@ -356,7 +534,7 @@ private:
     void Check()const {
         struct stat state{};
         if(poisoned_||fd_<0||pid_!=getpid()||fstat(fd_,&state)||state.st_dev!=binding_.st_dev||
-           state.st_ino!=binding_.st_ino||state.st_nlink!=0||state.st_size<0||static_cast<std::uint64_t>(state.st_size)!=size_)
+           state.st_ino!=binding_.st_ino||state.st_nlink!=0||state.st_size<0||(checkpoint_cut_?static_cast<std::uint64_t>(state.st_size)<size_:static_cast<std::uint64_t>(state.st_size)!=size_))
             throw Failure("history index unavailable/binding changed");
     }
     static void Set(unsigned char* p,std::uint64_t value){for(unsigned i=0;i<8;++i){p[i]=value&255;value>>=8;}}
@@ -365,13 +543,49 @@ private:
         latency::CaptureSubcost cost(latency::HistoryRead);
         if(offset>size_||count>size_-offset)throw Failure("history index read bounds");
         auto* p=static_cast<unsigned char*>(bytes);
+        if(checkpoint_cut_){
+            std::lock_guard lock(checkpoint_file_->mutex);
+            for(std::size_t done=0;done<count;){
+                const auto position=offset+done,page=position/kCheckpointPage,within=position%kCheckpointPage;
+                const auto length=static_cast<std::size_t>(std::min<std::uint64_t>(count-done,kCheckpointPage-within));
+                const auto saved=checkpoint_cut_->offsets.at(page);
+                if(saved!=UINT64_MAX){checkpoint_cut_->preimages->Check();checkpoint_cut_->preimages->ReadBytes(saved+within,p+done,length);}
+                else ReadExact(fd_,position,p+done,length);
+                done+=length;
+            }
+            return;
+        }
         for(std::size_t done=0;done<count;){const auto n=pread(fd_,p+done,count-done,static_cast<off_t>(offset+done));
             if(n<0&&errno==EINTR)continue;
             if(n<=0)throw Failure("history index short read");
             done+=static_cast<std::size_t>(n);}
     }
+    static void ReadExact(int fd,std::uint64_t offset,void* bytes,std::size_t count) {
+        auto* p=static_cast<unsigned char*>(bytes);
+        for(std::size_t done=0;done<count;){const auto n=pread(fd,p+done,count-done,static_cast<off_t>(offset+done));
+            if(n<0&&errno==EINTR)continue;
+            if(n<=0)throw Failure("checkpoint original short read");
+            done+=static_cast<std::size_t>(n);}
+    }
     void WriteBytes(std::uint64_t offset,const void* bytes,std::size_t count) {
+        if(checkpoint_cut_)throw Failure("checkpoint cut is immutable");
         if(offset>budget_||count>budget_-offset)throw Failure("history index disk admission");
+        std::unique_lock<std::mutex> cut_lock;
+        if(checkpoint_file_){
+            cut_lock=std::unique_lock<std::mutex>(checkpoint_file_->mutex);
+            for(const auto& item:checkpoint_file_->cuts)if(auto cut=item.second.lock()){
+                if(!count||offset>=cut->bytes)continue;
+                const auto end=std::min<std::uint64_t>(offset+count,cut->bytes);
+                for(auto page=offset/kCheckpointPage;page<=(end-1)/kCheckpointPage;++page){
+                    if(cut->offsets.at(page)!=UINT64_MAX)continue;
+                    std::array<unsigned char,kCheckpointPage> original{};
+                    const auto position=page*kCheckpointPage;
+                    ReadExact(fd_,position,original.data(),static_cast<std::size_t>(std::min<std::uint64_t>(kCheckpointPage,cut->bytes-position)));
+                    const auto saved=cut->preimages->Append(original.data(),original.size());
+                    cut->offsets[page]=saved;++cut->copied;
+                }
+            }
+        }
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
         if(probe_fault==3){if(count)::pwrite(fd_,bytes,1,static_cast<off_t>(offset));throw Failure("injected partial write failure");}
 #endif
@@ -381,7 +595,20 @@ private:
             if(n<=0)throw Failure("history index short write");
             done+=static_cast<std::size_t>(n);}
     }
-    std::uint64_t Append(const void* bytes,std::size_t count){const auto offset=size_;WriteBytes(offset,bytes,count);size_+=count;return offset;}
+    std::uint64_t Append(const void* bytes,std::size_t count){
+        if(ordered_append_){
+            auto& tail=*ordered_append_;
+            // size_는 실제 FD 길이다. 미기록 tail을 포함해 예산을 쓰기 전에 확인한다.
+            const auto offset=size_+tail.used;
+            if(offset>budget_||count>budget_-offset)throw Failure("history index disk admission");
+            if(count>tail.bytes.size())throw Failure("ordered append exceeds buffer");
+            if(count>tail.bytes.size()-tail.used)FlushOrderedAppend();
+            std::memcpy(tail.bytes.data()+tail.used,bytes,count);
+            tail.used+=count;
+            return offset;
+        }
+        const auto offset=size_;WriteBytes(offset,bytes,count);size_+=count;return offset;
+    }
     Node Read(const Ref& ref) {
         if(!ref.offset||ref.offset<kNodeBytes)throw Failure("history index node offset");
         std::array<unsigned char,kNodeBytes> bytes{};

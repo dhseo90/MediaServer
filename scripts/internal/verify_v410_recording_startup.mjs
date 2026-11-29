@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 실제 앱 startup fixture. 운영 환경·파일·포트를 재사용하지 않는다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,7 +94,7 @@ function setup(name) {
   return dir;
 }
 function environment(dir, rp, hp) {
-  const env = {HOME: process.env.HOME, PATH: process.env.PATH, TMPDIR: path.join(dir, 'tmp')};
+  const env = {...sdkChildEnvironment(), HOME: process.env.HOME, PATH: process.env.PATH, TMPDIR: path.join(dir, 'tmp')};
   for (const k of ['USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE'])
     if (process.env[k]) env[k] = process.env[k];
   return Object.assign(env, {

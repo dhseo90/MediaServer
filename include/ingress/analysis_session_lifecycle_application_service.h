@@ -40,6 +40,12 @@ public:
         const AnalysisSessionLifecycleApplicationRequest& request) = 0;
     virtual AnalysisSessionLifecycleApplicationDetachResult Detach(
         const std::string& tap_id) = 0;
+    virtual bool ReleaseTap(const std::string& id, bool& removed, bool discard_idle) {
+        (void)discard_idle;
+        const auto result = Detach(id);
+        removed = result.removed;
+        return result.ok;
+    }
 };
 
 }  // namespace ingress

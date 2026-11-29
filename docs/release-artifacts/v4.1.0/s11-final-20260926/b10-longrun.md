@@ -48,7 +48,7 @@ token start/end/consumed는 전용 집계가 없어 미집계이며 시간/표�
 | 서버·포트·UDP | PID31761 exit0, 강제 종료 없음, HTTP52075/RTSP52076 closed, UDP closed | pass | archiveSafe=true, processesClosed=true |
 | 사후 read-only 진단 | 기존 helper·seen4422·3초, 종료 뒤 원본 불변 대조 | pass | exit0,2,630.124ms·stderr0, 자식34597 종료. [실제 결과](b10-observer-poststop.json) |
 
-[전체 원출력](b10-recording-120.log.gz)은 최초 실패·225개 자원 표본·HTTP 단계·느린
+[전체 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b10-recording-120.log.gz`)은 최초 실패·225개 자원 표본·HTTP 단계·느린
 완결 구간64개와 정리를 보존한다. 실제 성공 관측은 최종224개이며,225번째에는
 외부 프로세스 측정 뒤 원장 drain이 실패했다. 중간 PASS를120분 PASS로 합산하지 않는다.
 

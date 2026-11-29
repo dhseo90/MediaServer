@@ -256,6 +256,31 @@ export function visualPhaseSummary(text,required=true) {
   } catch(e) {return {status:'incomplete',reason:e.message,rows,open:pending.size,phases,overlappingPhasesNotAdditive:true};}
 }
 
+// STATE45 진단 확장: 명시적 LE 숫자만 해석하며 원문 식별자는 포함하지 않는다.
+export function decodeSearchAttribution(diag,attemptCount) {
+ if(!diag||diag.v!==1||!Number.isSafeInteger(diag.id)||diag.id<1||diag.id>0xffffffff||
+    diag.loss!==false||typeof diag.data!=='string'||!/^[A-Za-z0-9+/]{544}$/.test(diag.data))throw Error('attribution-header');
+ const bytes=Buffer.from(diag.data,'base64');
+ if(bytes.length!==408||bytes.toString('base64')!==diag.data)throw Error('attribution-size');
+ const record=offset=>{
+  const values=Array.from({length:7},(_,i)=>bytes.readBigUInt64LE(offset+i*8));
+  const [site,reason,valid,kind,match,structural,retention,reserved]=bytes.subarray(offset+56,offset+64);
+  if(!site){if(bytes.subarray(offset,offset+64).some(x=>x))throw Error('attribution-unobserved');return null;}
+  const lostPublicationCoverage=site===4&&reason===62;
+  if(site>5||reason<1||(reason>61&&!lostPublicationCoverage)||valid>127||!(valid&1)||reserved||kind>22||match>2||structural>1||retention>2)throw Error('attribution-code');
+  for(let i=0;i<7;i++)if(!(valid&(1<<i))&&values[i]!==0n)throw Error('attribution-validity');
+  if(!(valid&64)&&(kind||match||structural||retention))throw Error('attribution-entry');
+  if((valid&64)&&(!match||!values[6]))throw Error('attribution-entry');
+  return {site,reason,valid,kind,match,structural,retention,values:values.map((v,i)=>valid&(1<<i)?v.toString():null)};
+ };
+ return Array.from({length:3},(_,i)=>{
+  const o=i*136,first=record(o),final=record(o+72),r=bytes.subarray(o+64,o+72);
+  if(r[0]>3||r[1]>61||r.subarray(2).some(x=>x)||(!r[0]&&r[1])||(r[0]===1&&r[1])||(r[0]>=2&&!r[1]))throw Error('attribution-rebase');
+  if(i>=attemptCount&&bytes.subarray(o,o+136).some(x=>x))throw Error('attribution-unused-attempt');
+  return {first,rebase:{outcome:r[0],reason:r[1]},final};
+ });
+}
+
 // 종료 시 구조화 실패는 전체 성능 phase 추적과 독립적으로 처리한다.
 export function searchFailureSummary(text,required=true) {
   const issues=[],failures=[];let probes=0;
@@ -278,6 +303,7 @@ export function searchFailureSummary(text,required=true) {
           typeof a.rebuild!=='boolean'||typeof a.authority!=='boolean')throw Error('attempt');
         for(const k of ['instance','currentInstance','captured','current','documents','references'])if(!Number.isSafeInteger(a[k])||a[k]<0)throw Error('numeric');
       }
+      if(row.diag!==undefined)row.attribution=decodeSearchAttribution(row.diag,row.attempts.length);
       failures.push(row);
     }catch{issues.push('invalid-record');}
   }

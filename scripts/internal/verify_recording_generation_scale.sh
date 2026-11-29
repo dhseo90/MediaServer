@@ -30,17 +30,9 @@ export GST_REGISTRY="$task_root/registry.bin" GST_REGISTRY_1_0="$task_root/regis
 unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0 GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_SYSTEM_PATH_1_0 MEDIA_SERVER_GST_MANAGED_REGISTRY MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH MEDIA_SERVER_GST_INPUT_PLUGIN_PATH
 source "$task_script/env_common.sh"
 media_server_apply_homebrew_gst_env
-read -r -a task_original_link < "$task_build/CMakeFiles/media_server.dir/link.txt"
-task_libs=();task_found=0
-for token in "${task_original_link[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then task_found=1;task_libs+=("$task_build/$token");continue;fi
- if ((task_found));then task_libs+=("$token");fi
-done
-test "$task_found" = 1
-read -r -a task_flags <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$task_repo/include" "${task_flags[@]}" \
+python3 -B "$task_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$task_repo/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
- "$task_script/recording_generation_scale_probe.cpp" "${task_libs[@]}" -o "$task_root/probe"
+ "$task_script/recording_generation_scale_probe.cpp" "$task_build/libmedia_server_runtime.a" -o "$task_root/probe"
 mkdir -m 700 "$task_root/data"
 if [[ "$task_mode" == receipt-compat ]]; then
  node - "$task_repo" "$task_root/data" <<'NODE'

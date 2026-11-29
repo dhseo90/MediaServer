@@ -149,7 +149,7 @@ test('review publication: product publication and bounded retry contract binding
  const src=fs.readFileSync('src/recording/va_review_store.cpp','utf8'),observer=fs.readFileSync('scripts/internal/recording_current_observer.mjs','utf8');
  for(const t of ['pending=".pending-review-v1"','::linkat(dir.n,pending,dir.n,(result+".review").c_str(),0)','::fsync(dir.n)||::unlinkat(dir.n,pending,0)||::fsync(dir.n)','const auto result="vr-"+digest','EvidenceSha256(bytes.data(),bytes.size())'])assert(src.includes(t),t);
  assert(fs.readFileSync('include/recording/va_review_store.h','utf8').includes('record_bytes{128*1024}'));
- assert(observer.includes('mediaPublicationRetries++>=31'));assert(observer.includes('missingRetries++>=2'));
+ assert(observer.includes('mediaPublicationRetries>=31')&&observer.includes('else mediaPublicationRetries++;'));assert(observer.includes('missingRetries>=2')&&observer.includes('else missingRetries++;'));
  assert(observer.includes("if(stat.nlink!==1)throw rootFileRejection"));
  assert.equal(workspaceCap,469762048);assert.equal(workspaceReserve,6291456);
 });
@@ -2011,13 +2011,16 @@ def macho(name='/usr/lib/libSystem.B.dylib'):
 if mode=='plan':
  b=root/'reference/build';b.mkdir(parents=True,mode=0o700);work=root/'work';work.mkdir(mode=0o700)
  original=(m.SCRIPTS/'verify_v450_recording_a_mixed.sh').read_text()
- put(b/'CMakeFiles/media_server.dir/link.txt',b'/usr/bin/c++ -o media_server libmedia_server_runtime.a /fixture/libone.dylib -pthread\n')
+ put(b/'libmedia_server_runtime.a',b'fixture archive')
+ put(b/'CMakeFiles/media_server_runtime.dir/flags.make',b'# compile CXX with /usr/bin/c++\nCXX_DEFINES = -DMEDIA_SERVER_USE_GSTREAMER=1\nCXX_INCLUDES = -I/fixture/gst\nCXX_FLAGS = -std=c++17\n')
+ put(b/'CMakeFiles/media_server.dir/link.txt',b'/usr/bin/c++ -Wl,-rpath,/fixture/lib CMakeFiles/media_server.dir/src/main.cpp.o -o media_server libmedia_server_runtime.a /fixture/libone.dylib -pthread\n')
  with patch.object(m,'helper_inputs',return_value=({'compiler':'/usr/bin/c++','node':'/mock/node'},b)):
   plan=m.helper_plan(work,{'sourceManifest':{}},['-I/fixture/gst','-DFIXTURE=1'])
  assert len(plan['commands'])==3 and plan['runtimeConsumers']==['normalize','review-seed']
  c=plan['commands'];assert c[1]==['/usr/bin/c++','-std=c++17',str(m.SCRIPTS/'recording_process_metrics.cpp'),'-o',str(work/'helpers/process-metrics')]
  for i in (0,2):
   for flag in ['-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1']:assert flag in c[i] and flag in original
+  assert '-Wl,-rpath,/fixture/lib' in c[i] and '-I/fixture/gst' in c[i]
   assert c[i][-5:]==[str(b/'libmedia_server_runtime.a'),'/fixture/libone.dylib','-pthread','-o',str(work/'helpers'/m.HELPER_NAMES[i])]
  assert plan['instrumentSource']==original.split("<<'NODE'\n",1)[1].split('\nNODE\n',1)[0]
  assert not any('cmake' in v or v.endswith('/media_server') for c in c for v in c)

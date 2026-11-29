@@ -2,6 +2,7 @@
 // 동작 요약: buffer PTS를 source PTS로 매핑하고 최신 AnalysisResult를 찾아 box/label/event highlight를 그린다.
 // 동작 요약: overlay 실패가 송출 pipeline을 깨지 않도록 방어적으로 동작한다.
 #include "ingress/analysis_overlay_probe.h"
+#include "core/scope_exit.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/gst.h>
@@ -71,7 +72,7 @@ bool ReadFrameInfo(GstPad* pad, int* width, int* height, analysis::PixelFormat* 
     return ok && *width > 0 && *height > 0 && *format != analysis::PixelFormat::Unknown;
 }
 
-GstPadProbeReturn OnOverlayBuffer(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) {
+GstPadProbeReturn OnOverlayBuffer(GstPad* pad, GstPadProbeInfo* info, gpointer user_data) try {
     auto* state = static_cast<ProbeState*>(user_data);
     if (state == nullptr || !state->config.enabled || state->config.result_provider == nullptr) {
         return GST_PAD_PROBE_OK;
@@ -112,6 +113,7 @@ GstPadProbeReturn OnOverlayBuffer(GstPad* pad, GstPadProbeInfo* info, gpointer u
         return GST_PAD_PROBE_OK;
     }
 
+    core::ScopeExit unmap([&] { gst_buffer_unmap(writable, &map); });
     const std::size_t expected_size = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3U;
     if (map.size >= expected_size) {
         analysis::RawVideoFrame frame;
@@ -130,7 +132,8 @@ GstPadProbeReturn OnOverlayBuffer(GstPad* pad, GstPadProbeInfo* info, gpointer u
         }
     }
 
-    gst_buffer_unmap(writable, &map);
+    return GST_PAD_PROBE_OK;
+} catch (const std::bad_alloc&) {
     return GST_PAD_PROBE_OK;
 }
 
@@ -162,21 +165,20 @@ bool AttachAnalysisOverlayProbe(GstElement* root, AnalysisOverlayConfig config, 
         return false;
     }
 
+    core::ScopeExit release_overlay([&] { gst_object_unref(overlay); });
     GstPad* pad = gst_element_get_static_pad(overlay, "src");
     if (pad == nullptr) {
-        gst_object_unref(overlay);
         SetError(error_message, "analysis overlay element has no src pad");
         return false;
     }
 
+    core::ScopeExit release_pad([&] { gst_object_unref(pad); });
     auto* state = new ProbeState{.config = std::move(config)};
     const gulong probe_id =
         gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, OnOverlayBuffer, state, DestroyProbeState);
     if (probe_id != 0) {
         core::RecordAnalysisOverlayProbeAttached();
     }
-    gst_object_unref(pad);
-    gst_object_unref(overlay);
     if (error_message != nullptr) {
         error_message->clear();
     }

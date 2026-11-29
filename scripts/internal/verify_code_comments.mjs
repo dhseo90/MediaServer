@@ -34,6 +34,8 @@ assertKnownOptions(rawArgs, ["h", "help", "files"]);
 const EXACT_APPROVAL = Object.freeze({
   "version": "media-server.exact-preserved-findings.v1",
   "contractSha256": "4a771a8e66c2a8234985c44dcdd5448173b3be82034b7237009fc948d5b7e3ea",
+  "publicRecordSha256": "285ad92f3b8cddadcbb28654b2e80c87b408b2e0fc4c5c414610c4574b3218b5",
+  "publicRequestSha256": "1fe503ba61cb9ef2528c8cabebe2db5bbd0d8d9f4d73065094554ea7d76c4969",
   "recordSha256": "84eb37232adfcd967dcacfc48ad2c83eac6aa141a1816add6345e8fb07e41b52",
   "requestSha256": "5c9fe856732c03578262e26b0252aca3e3839bfe8e8bc5ab3a36e5300ce346e4",
   "scopeSha256": "ba4d2c70157c785dd0f28d50e290adca02204a9b22cf613de7af17aed7d07cb1"
@@ -246,16 +248,18 @@ function validateExactFindings(buffers) {
     requireKeys(block, ["version", "contractSha256", "approvalRecord", "findings"]);
     if (block.version !== EXACT_APPROVAL.version || block.contractSha256 !== EXACT_APPROVAL.contractSha256) throw Error("unsupported-exact-contract");
     requireKeys(block.approvalRecord, ["path", "sha256"]);
-    if (block.approvalRecord.sha256 !== EXACT_APPROVAL.recordSha256) throw Error("approval-record-anchor-mismatch");
+    // 공개 투영은 검토한 정확한 바이트 쌍만 허용하며 역사 승인 범위는 별도로 검증한다.
+    const isPublic = block.approvalRecord.sha256 === EXACT_APPROVAL.publicRecordSha256;
+    if (!isPublic && block.approvalRecord.sha256 !== EXACT_APPROVAL.recordSha256) throw Error("approval-record-anchor-mismatch");
     if (!Array.isArray(block.findings) || block.findings.length !== 5 ||
         digest(stableJson({ version: block.version, contractSha256: block.contractSha256, findings: block.findings })) !== EXACT_APPROVAL.scopeSha256) throw Error("finding-scope-anchor-mismatch");
     const recordPath = resolveApprovalFile(block.approvalRecord.path);
     const recordBytes = readRegularFile(recordPath);
-    if (digest(recordBytes) !== EXACT_APPROVAL.recordSha256) throw Error("approval-record-bytes-mismatch");
+    if (digest(recordBytes) !== block.approvalRecord.sha256) throw Error("approval-record-bytes-mismatch");
     const record = JSON.parse(recordBytes.toString("utf8"));
     if (record.status !== "POLICY_APPROVED_FOR_EXACT_5_FINDINGS" || record.contractSha256 !== EXACT_APPROVAL.contractSha256 ||
         record.policyVersion !== EXACT_APPROVAL.version || record.requestSha256 !== EXACT_APPROVAL.requestSha256 ||
-        digest(readRegularFile(path.join(path.dirname(recordPath), "user-approval.txt"))) !== EXACT_APPROVAL.requestSha256) throw Error("external-user-approval-mismatch");
+        digest(readRegularFile(path.join(path.dirname(recordPath), "user-approval.txt"))) !== (isPublic ? EXACT_APPROVAL.publicRequestSha256 : EXACT_APPROVAL.requestSha256)) throw Error("external-user-approval-mismatch");
     const headers = new Set(), english = new Set(), seen = new Set(), targets = new Set(), applied = [];
     for (const item of block.findings) {
       requireKeys(item, ["path", "fileSha256", "fileBytes", "findingType", "originalFindingId", "originalFindingIdentitySha256", "location"]);

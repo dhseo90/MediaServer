@@ -1,0 +1,35 @@
+--- a/gst/gstnice.c
++++ b/gst/gstnice.c
+@@ -41,6 +41,20 @@
+ #include "gstnicesrc.h"
+ #include "gstnicesink.h"
+ 
++/* Verify the Gst allocator used by the ICE elements before creating sessions. */
++#include <ms_native_memory.h>
++extern const void *gst_ms_memory_domain_v1 (void);
++GST_PLUGIN_EXPORT const void *gst_nice_ms_memory_domain_v1 (void);
++
++const void *
++gst_nice_ms_memory_domain_v1 (void)
++{
++  if (!ms_native_same_module_v1 ((const void *) gst_allocator_alloc,
++          (const void *) gst_ms_memory_domain_v1))
++    return NULL;
++  return gst_ms_memory_domain_v1 ();
++}
++
+ static gboolean
+ plugin_init (GstPlugin *plugin)
+ {
+--- a/gst/meson.build
++++ b/gst/meson.build
+@@ -13,7 +13,8 @@
+ libgstnice = library('gstnice',
+   gst_nice_sources,
+   c_args : gst_nice_args,
+-  dependencies: [libnice_dep, gst_dep],
++  dependencies: [libnice_dep, gst_dep, dependency('ms-native-memory', version: '=1.0.0')],
++  install_rpath: host_machine.system() == 'darwin' ? '@loader_path/..' : '',
+   install_dir: gst_plugins_install_dir,
+   install: true)
+ plugins = [libgstnice]

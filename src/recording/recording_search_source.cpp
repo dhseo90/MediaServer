@@ -2,7 +2,7 @@
 #include "recording/recording_catalog.h"
 #include "recording/recording_search_diagnostic.h"
 #ifdef RECORDING_SEARCH_TESTING
-#include "recording/recording_search_reader.h"
+#include "recording/recording_search_capture_test_hooks.h"
 #endif
 #include "recording/recording_latency_trace.h"
 #include <algorithm>
@@ -18,6 +18,12 @@ namespace recording {
 namespace {
 // 한정된 검증 기록이며 Catalog lock을 해제한 뒤에만 출력한다.
 // 개수는 capture별 값이며 전체 HTTP 요청이나 추정 CPU 시간을 뜻하지 않는다.
+// 이 계산 전에 채널 수와 식별자 길이를 검증한다.
+std::size_t CaptureChannelBytes(const std::vector<std::string>& channels) {
+    std::size_t bytes=channels.size()*sizeof(std::string);
+    for(const auto& channel:channels) bytes+=2*(channel.size()+1);
+    return bytes;
+}
 struct OptionalCaptureCapacity {};
 struct CaptureCost {
     bool attribution=(latency::SearchAttributionEnabled()||SearchDiagnostic::Enabled())&&SearchDiagnostic::active;
@@ -113,11 +119,17 @@ std::string SearchSourceIdentity(std::uint64_t instance, std::vector<std::string
 }
 
 bool RecordingCatalog::SearchChangedLocked(const std::vector<std::string>& channels,
-    std::uint64_t since,bool structural_only) const {
-    if(!search_invalidations_ || since<search_invalidations_->floor || since>source_snapshot_revision_)return true;
+    std::uint64_t since,bool structural_only,bool diagnose) const {
+    if(!search_invalidations_)return diagnose?SearchDiagnostic::Reject(true,1,true):true;
+    if(since<search_invalidations_->floor)return diagnose?SearchDiagnostic::Reject(true,2,true):true;
+    if(since>source_snapshot_revision_)return diagnose?SearchDiagnostic::Reject(true,3,true):true;
     for(const auto& entry:search_invalidations_->entries) {
         if(entry.revision<=since || (structural_only&&!entry.structural))continue;
-        if(!entry.channel[0] || std::find(channels.begin(),channels.end(),entry.channel)!=channels.end())return true;
+        if(!entry.channel[0] || std::find(channels.begin(),channels.end(),entry.channel)!=channels.end()) {
+            if(diagnose){SearchDiagnostic::Entry(entry.revision,entry.mutation_kind,entry.channel[0]?1:2,entry.structural,entry.retention);
+                SearchDiagnostic::Reject(true,entry.channel[0]?4:5,true);}
+            return true;
+        }
     }
     return false;
 }
@@ -128,9 +140,10 @@ bool RecordingCatalog::ValidateSearchSource(const SearchSourceBatch& batch, std:
     SearchDiagnostic::Stage("validate-source");
     const bool readable=opened_&&CanReadLocked(error);
     SearchDiagnostic::Source(batch.catalog_instance,batch.resolution_revision,source_snapshot_revision_,search_instance_,readable,batch.rebuild,batch.delta.upserts.size()+batch.shared_documents_.size(),batch.pending.size());
-    if (!readable || !source_snapshot_revision_valid_ ||
-        batch.catalog_instance != search_instance_ || batch.channels.empty() ||
-        SearchChangedLocked(batch.channels,batch.resolution_revision,false))
+    SearchDiagnostic::Context(SearchDiagnostic::Attributing()?SearchDiagnostic::active->attribution.validation_site:1,batch.resolution_revision,source_snapshot_revision_,batch.catalog_instance,search_instance_,search_invalidations_?search_invalidations_->floor:0,search_invalidations_?62:30);
+    if (SearchDiagnostic::Reject(!readable,6,true) || SearchDiagnostic::Reject(!source_snapshot_revision_valid_,7,true) ||
+        SearchDiagnostic::Reject(batch.catalog_instance != search_instance_,8,true) || SearchDiagnostic::Reject(batch.channels.empty(),9,true) ||
+        SearchChangedLocked(batch.channels,batch.resolution_revision,false,true))
         return Fail(error, "search-source-changed");
     if (error) error->clear();
     return true;
@@ -146,25 +159,30 @@ bool RecordingCatalog::PublishSearchMembership(const SearchSourceBatch& batch,
     std::shared_ptr<const RecordingSearchModel> next,std::shared_ptr<const RecordingSearchModel>* output,std::string* error) const {
     {
         latency::Lock lock(mu_,latency::Source::Catalog,__LINE__,false,__func__);
-        if(!output||!next||!opened_||!CanReadLocked(error)||!source_snapshot_revision_valid_||
-           batch.catalog_instance!=search_instance_||SearchChangedLocked(batch.channels,batch.resolution_revision,false))
+        SearchDiagnostic::Context(4,batch.resolution_revision,source_snapshot_revision_,batch.catalog_instance,search_instance_,search_invalidations_?search_invalidations_->floor:0,search_invalidations_?62:30);
+        if(SearchDiagnostic::Reject(!output,10)||SearchDiagnostic::Reject(!next,11)||SearchDiagnostic::Reject(!opened_,12)||
+           SearchDiagnostic::Reject(!CanReadLocked(error),6)||SearchDiagnostic::Reject(!source_snapshot_revision_valid_,7)||
+           SearchDiagnostic::Reject(batch.catalog_instance!=search_instance_,8)||SearchChangedLocked(batch.channels,batch.resolution_revision,false,true))
             return Fail(error,"search-source-changed");
-        if(next.use_count()!=1)return Fail(error,"search-source-changed");
+        if(SearchDiagnostic::Reject(next.use_count()!=1,13))return Fail(error,"search-source-changed");
         auto* owned=const_cast<RecordingSearchModel*>(next.get());
         if(batch.delta.source_instance.rfind("recordings:",0)==0&&search_invalidations_&&batch.membership_epoch_){
             bool certified=true;
             if(batch.membership_epoch_!=search_invalidations_->membership_epoch) {
                 std::array<SearchInvalidations::Receipt,SearchInvalidations::receipt_capacity> tail{};std::size_t count=0;
                 auto memory=SearchResidency()->ReserveOwned(sizeof(tail),SearchModelResidency::Category::Preparation);
-                if(!memory)return Fail(error,"search-source-changed");
+                if(SearchDiagnostic::Reject(!memory,14))return Fail(error,"search-source-changed");
                 certified=!search_invalidations_->Cover(batch.membership_epoch_,batch.resolution_revision,
                     source_snapshot_revision_,&tail,&count);
+                // 증분 모델은 게시 직전까지 연속 증명이 필요하다. 전체 인증 모델은 아래 scope 검사를 따른다.
+                if(batch.membership_append_ && SearchDiagnostic::Reject(!certified,62,true))
+                    return Fail(error,"search-source-changed");
                 // 요청 scope는 같은 lock 안에서 currentness 검사를 통과했다.
                 // 무관한 channel의 barrier는 선택적 전역 certificate를 무효화할 뿐,
                 // 완전히 인증한 이 불변 model을 무효화하지 않는다.
                 // coverage가 없으면 다음 요청은 다시 strict capture를 수행해야 한다.
                 for(std::size_t i=0;certified&&i<count;++i)
-                    if(std::find(batch.channels.begin(),batch.channels.end(),tail[i].channel)!=batch.channels.end())
+                    if(SearchDiagnostic::Reject(std::find(batch.channels.begin(),batch.channels.end(),tail[i].channel)!=batch.channels.end(),15))
                         return Fail(error,"search-source-changed");
             }
             owned->membership_instance_=certified?search_instance_:0;
@@ -181,132 +199,169 @@ bool RecordingCatalog::RebaseRetentionSearchSource(SearchSourceBatch* batch,Sear
     bool applied=false;
     struct Count {bool& applied;~Count(){++search_retention_delta_work_test[applied?1:2];}} count{applied};
 #endif
-    const auto refused=[&]{return Fail(error,"search-source-changed");};
+    SearchDiagnostic::Context(3,batch?batch->resolution_revision:0,0,batch?batch->catalog_instance:0,0,0,batch?10:0);
+    const auto refused=[&](std::uint8_t reason){if(reason)SearchDiagnostic::Reject(true,reason);SearchDiagnostic::Rebase(2,reason);return Fail(error,"search-source-changed");};
     // reader가 비공개로 소유한 완전한 recordings-only capture만 앞으로 진행할 수 있다.
     // 공개된 model·observation resolution·공유 document block은 불변으로 유지하며
     // 기존 recapture 경로를 따른다.
-    if(!batch||!batch->rebuild||!batch->pending.empty()||!batch->shared_documents_.empty()||
-       batch->sharing_memory_.bytes()||batch->retry_model_||!batch->delta.removed_ids.empty()||
-       batch->delta.source_instance.rfind("recordings:",0)!=0||!limits.residency||
-       batch->residency_!=limits.residency.get()||batch->memory.bytes()<limits.max_bytes||
-       batch->delta.revision!=batch->resolution_revision)return refused();
+    if(SearchDiagnostic::Reject(!batch,16)||
+       SearchDiagnostic::Reject(!batch->rebuild,17)||
+       SearchDiagnostic::Reject(!batch->pending.empty(),18)||
+       SearchDiagnostic::Reject(!batch->shared_documents_.empty(),19)||
+       SearchDiagnostic::Reject(batch->sharing_memory_.bytes(),20)||
+       SearchDiagnostic::Reject(bool(batch->retry_model_),21)||
+       SearchDiagnostic::Reject(!batch->delta.removed_ids.empty(),22)||
+       SearchDiagnostic::Reject(batch->delta.source_instance.rfind("recordings:",0)!=0,23)||
+       SearchDiagnostic::Reject(!limits.residency,24)||
+       SearchDiagnostic::Reject(batch->residency_!=limits.residency.get(),25)||
+       SearchDiagnostic::Reject(batch->memory.bytes()<limits.max_bytes,26)||
+       SearchDiagnostic::Reject(batch->delta.revision!=batch->resolution_revision,27))return refused(0);
     try {
         latency::Lock lock(mu_,latency::Source::Catalog,__LINE__,false,__func__);
-        if(!opened_||!generation_backend_||!CanReadLocked(error)||!source_snapshot_revision_valid_||
-           recovery_report_.projection_error_count||recovery_report_.corrupt_line_count||
-           batch->catalog_instance!=search_instance_||!search_invalidations_||
-           batch->resolution_revision<search_invalidations_->floor||batch->resolution_revision>source_snapshot_revision_)return refused();
-        // 고정 invalidation ring을 재사용하며 영속 delta 소유자나 log를 두지 않는다.
-        // 서로 다른 짧은 identity를 최대 32개만 허용하며 초과하면 strict recapture를 한다.
-        std::array<SearchInvalidations::Entry,32> changes{};std::size_t count_changes=0;
-        const auto id=[](const auto& entry){return entry.channel+std::strlen(entry.channel)+1;};
-        for(const auto& entry:search_invalidations_->entries) {
-            if(entry.revision<=batch->resolution_revision)continue;
-            if(!entry.channel[0])return refused();
-            if(std::find(batch->channels.begin(),batch->channels.end(),entry.channel)==batch->channels.end())continue;
-            if(!entry.retention)return refused();
-            std::size_t at=0;for(;at<count_changes;++at)if(!std::strcmp(id(changes[at]),id(entry)))break;
-            if(at==count_changes){if(at==changes.size())return refused();++count_changes;}
-            if(entry.revision>changes[at].revision)changes[at]=entry;
-        }
-        if(!count_changes)return refused();
-        for(std::size_t i=0;i<count_changes;++i) {
-            const auto& change=changes[i];const std::string key=id(change);
-            const auto retired=RetiredLocked(key);
-            const auto tomb=tombstones_v2_.find(key);
-            if(change.retention==2) {
-                // 전체 source capture와 동일한 인증된 receipt·domain을 사용한다.
-                if(retired){if(retired->channel_id!=change.channel)return refused();}
-                else if(tomb==tombstones_v2_.end()||tomb->second.segment.channel_id!=change.channel)return refused();
-            } else {
-                const auto segment=segments_v2_.find(key);const auto state=states_v2_.find(key);
-                if(retired||tomb!=tombstones_v2_.end()||tombstones_.count(key)||segment==segments_v2_.end()||
-                   segment->second.channel_id!=change.channel||state==states_v2_.end()||
-                   state->second.lifecycle!=RecordingLifecycle::DeletionPending)return refused();
+        const auto first_revision=batch->resolution_revision;
+        const auto apply_cut=[&](bool completion_tail) {
+            SearchDiagnostic::Context(3,batch->resolution_revision,source_snapshot_revision_,batch->catalog_instance,search_instance_,search_invalidations_?search_invalidations_->floor:0,search_invalidations_?62:30);
+            if(SearchDiagnostic::Reject(!opened_,28)||
+               SearchDiagnostic::Reject(!generation_backend_,29)||
+               SearchDiagnostic::Reject(!CanReadLocked(error),30)||
+               SearchDiagnostic::Reject(!source_snapshot_revision_valid_,31)||
+               SearchDiagnostic::Reject(recovery_report_.projection_error_count,32)||
+               SearchDiagnostic::Reject(recovery_report_.corrupt_line_count,33)||
+               SearchDiagnostic::Reject(batch->catalog_instance!=search_instance_,34)||
+               SearchDiagnostic::Reject(!search_invalidations_,35)||
+               SearchDiagnostic::Reject(first_revision<search_invalidations_->floor,36)||
+               SearchDiagnostic::Reject(batch->resolution_revision>source_snapshot_revision_,37))return refused(0);
+            // 고정 invalidation ring을 재사용하며 영속 delta 소유자나 log를 두지 않는다.
+            // 서로 다른 짧은 identity를 최대 32개만 허용하며 초과하면 strict recapture를 한다.
+            std::array<SearchInvalidations::Entry,32> changes{};std::size_t count_changes=0;
+            const auto id=[](const auto& entry){return entry.channel+std::strlen(entry.channel)+1;};
+            for(const auto& entry:search_invalidations_->entries) {
+                if(entry.revision<=first_revision)continue;
+                if(!entry.channel[0]){SearchDiagnostic::Entry(entry.revision,entry.mutation_kind,2,entry.structural,entry.retention);return refused(44);}
+                if(std::find(batch->channels.begin(),batch->channels.end(),entry.channel)==batch->channels.end())continue;
+                SearchDiagnostic::Entry(entry.revision,entry.mutation_kind,1,entry.structural,entry.retention);
+                if(!entry.retention||(completion_tail&&entry.revision>batch->resolution_revision&&entry.retention!=2))return refused(45);
+                std::size_t at=0;for(;at<count_changes;++at)if(!std::strcmp(id(changes[at]),id(entry)))break;
+                if(at==count_changes){if(at==changes.size())return refused(46);++count_changes;}
+                if(entry.revision>changes[at].revision)changes[at]=entry;
             }
-        }
-        const auto revision=source_snapshot_revision_;
-        // 선택적 retry 증명은 동일한 capture envelope 안에서만 유지한다.
-        // 이번 rebase가 성공해도 이후 Finalize가 Build를 무효화할 수 있다.
-        {
-            // 문서 순회·압축은 Catalog/History lock 보유 시간을 늘리지 않는다.
-            // 소유한 변경 identity는 unlock 중 ring이 순환해도 유지된다.
-            latency::Lock::Unlocked outside(lock);
-            auto& docs=batch->delta.upserts;
-            const auto change_for=[&](const SearchDocument& d)->std::size_t {
-                for(std::size_t i=0;i<count_changes;++i)if(d.segment_id==id(changes[i]))return i;
-                return count_changes;
-            };
-            std::array<bool,32> seen{};std::size_t removed=0,bytes=sizeof(SearchSourceBatch)+sizeof(changes)+1024;
-            for(const auto& d:docs) {
-                if(!AccountOwnedSearchDocument(d,&bytes,limits.max_bytes))return refused();
-                const auto i=change_for(d);if(i==count_changes)continue;
-                if(d.kind!=SearchDocumentKind::Recording||d.channel_id!=changes[i].channel)return refused();
-                seen[i]=true;
-                if(changes[i].retention==2)++removed;
-                else if((d.unavailable_reason!="media-not-checked"&&d.unavailable_reason!="deletion-pending")||
-                        d.unavailable_reason.capacity()<std::strlen("deletion-pending"))return refused();
+            // 전체 revision 구간에서 32개 고유 ID 한도를 먼저 적용한다. 이미 반영한 변경은 제외한다.
+            if(completion_tail){
+                const auto end=std::remove_if(changes.begin(),changes.begin()+count_changes,
+                    [&](const auto& entry){return entry.revision<=batch->resolution_revision;});
+                count_changes=static_cast<std::size_t>(end-changes.begin());
             }
-            for(std::size_t i=0;i<count_changes;++i)if(!seen[i])return refused();
-            // 두 vector buffer 모두 이미 허용된 capture envelope 안에 들어간다.
-            // 정확한 압축으로 제거된 payload와 여유 공간을 Build 전에 해제한다.
-            const auto extra=docs.capacity()-docs.size()+(removed?docs.size()-removed:0);
-            if(bytes>limits.max_bytes||extra>(limits.max_bytes-bytes)/sizeof(SearchDocument))return refused();
-            std::size_t span_bytes=0;
-            const auto available=limits.max_bytes-bytes-extra*sizeof(SearchDocument);
-            for(const auto& entry:batch->segment_spans_) {
-                const auto charge=sizeof(entry)+4*sizeof(void*)+2*(entry.first.size()+1);
-                if(charge>available-span_bytes){batch->segment_spans_.clear();break;}
-                span_bytes+=charge;
+            if(!count_changes)return refused(47);
+            for(std::size_t i=0;i<count_changes;++i) {
+                const auto& change=changes[i];SearchDiagnostic::Entry(change.revision,change.mutation_kind,1,change.structural,change.retention);const std::string key=id(change);
+                const auto retired=RetiredLocked(key);
+                const auto tomb=tombstones_v2_.find(key);
+                if(change.retention==2) {
+                    // 전체 source capture와 동일한 인증된 receipt·domain을 사용한다.
+                    if(retired){if(retired->channel_id!=change.channel)return refused(48);}
+                    else if(tomb==tombstones_v2_.end()||tomb->second.segment.channel_id!=change.channel)return refused(49);
+                } else {
+                    const auto segment=segments_v2_.find(key);const auto state=states_v2_.find(key);
+                    if(retired||tomb!=tombstones_v2_.end()||tombstones_.count(key)||segment==segments_v2_.end()||
+                       segment->second.channel_id!=change.channel||state==states_v2_.end()||
+                       state->second.lifecycle!=RecordingLifecycle::DeletionPending)return refused(50);
+                }
             }
-            std::vector<SearchDocument> compact;
-            if(removed){compact.reserve(docs.size()-removed);if(compact.capacity()!=docs.size()-removed)return refused();}
-            for(auto& d:docs) {
-                const auto i=change_for(d);
-                if(i<count_changes&&changes[i].retention==2)continue;
-                if(i<count_changes)d.unavailable_reason="deletion-pending";
-                if(removed)compact.push_back(std::move(d));
+            const auto revision=source_snapshot_revision_;
+            // 선택적 retry 증명은 동일한 capture envelope 안에서만 유지한다.
+            // 이번 rebase가 성공해도 이후 Finalize가 Build를 무효화할 수 있다.
+            {
+                // 문서 순회·압축은 Catalog/History lock 보유 시간을 늘리지 않는다.
+                // 소유한 변경 identity는 unlock 중 ring이 순환해도 유지된다.
+                latency::Lock::Unlocked outside(lock);
+                auto& docs=batch->delta.upserts;
+                const auto change_for=[&](const SearchDocument& d)->std::size_t {
+                    for(std::size_t i=0;i<count_changes;++i)if(d.segment_id==id(changes[i]))return i;
+                    return count_changes;
+                };
+                std::array<bool,32> seen{};std::size_t removed=0,bytes=sizeof(SearchSourceBatch)+sizeof(changes)+1024;
+                for(const auto& d:docs) {
+                    if(!AccountOwnedSearchDocument(d,&bytes,limits.max_bytes))return refused(51);
+                    const auto i=change_for(d);if(i==count_changes)continue;
+                    SearchDiagnostic::Entry(changes[i].revision,changes[i].mutation_kind,1,changes[i].structural,changes[i].retention);
+                    if(d.kind!=SearchDocumentKind::Recording||d.channel_id!=changes[i].channel)return refused(52);
+                    seen[i]=true;
+                    if(changes[i].retention==2)++removed;
+                    else if((d.unavailable_reason!="media-not-checked"&&d.unavailable_reason!="deletion-pending")||
+                            d.unavailable_reason.capacity()<std::strlen("deletion-pending"))return refused(53);
+                }
+                for(std::size_t i=0;i<count_changes;++i)if(!seen[i]){SearchDiagnostic::Entry(changes[i].revision,changes[i].mutation_kind,1,changes[i].structural,changes[i].retention);return refused(54);}
+                // 두 vector buffer 모두 이미 허용된 capture envelope 안에 들어간다.
+                // 정확한 압축으로 제거된 payload와 여유 공간을 Build 전에 해제한다.
+                const auto extra=docs.capacity()-docs.size()+(removed?docs.size()-removed:0);
+                if(bytes>limits.max_bytes||extra>(limits.max_bytes-bytes)/sizeof(SearchDocument))return refused(55);
+                std::size_t span_bytes=0;
+                const auto available=limits.max_bytes-bytes-extra*sizeof(SearchDocument);
+                for(const auto& entry:batch->segment_spans_) {
+                    const auto charge=sizeof(entry)+4*sizeof(void*)+2*(entry.first.size()+1);
+                    if(charge>available-span_bytes){batch->segment_spans_.clear();break;}
+                    span_bytes+=charge;
+                }
+                std::vector<SearchDocument> compact;
+                if(removed){compact.reserve(docs.size()-removed);if(compact.capacity()!=docs.size()-removed)return refused(56);}
+                for(auto& d:docs) {
+                    const auto i=change_for(d);
+                    if(i<count_changes&&changes[i].retention==2)continue;
+                    if(i<count_changes)d.unavailable_reason="deletion-pending";
+                    if(removed)compact.push_back(std::move(d));
 #ifdef RECORDING_SEARCH_TESTING
-                if(search_retention_delta_apply_test)search_retention_delta_apply_test();
+                    if(search_retention_delta_apply_test)search_retention_delta_apply_test();
 #endif
+                }
+                if(removed)docs.swap(compact);
+                // 압축은 segment grouping을 유지한다. 할당 없이 offset을 재구축하며
+                // digest는 계속 capture한 불변 Raw를 나타낸다.
+                // 삭제된 span은 사라지고 pending span은 입증된 lifecycle을 전달한다.
+                for(auto it=batch->segment_spans_.begin();it!=batch->segment_spans_.end();) {
+                    std::size_t at=0;for(;at<count_changes;++at)if(it->first==id(changes[at]))break;
+                    if(at<count_changes&&changes[at].retention==2){it=batch->segment_spans_.erase(it);continue;}
+                    auto& span=it->second;span.begin=span.count=span.shared_begin=span.shared_count=0;
+                    if(at<count_changes)span.lifecycle=RecordingLifecycle::DeletionPending;
+                    ++it;
+                }
+                if(!batch->segment_spans_.empty())for(std::size_t i=0;i<docs.size();++i) {
+                    auto found=batch->segment_spans_.find(docs[i].segment_id);
+                    if(found==batch->segment_spans_.end()){batch->segment_spans_.clear();break;}
+                    auto& span=found->second;
+                    if(!span.count)span.begin=i;
+                    else if(span.begin+span.count!=i){batch->segment_spans_.clear();break;}
+                    ++span.count;
+                }
+                batch->retry_model_.reset();batch->append_order_hint=false;
+                batch->resolution_revision=revision;batch->delta.revision=revision;
+                // 기존 strict retention rebase는 현재 query 내용을 입증하며 전역 bound-Finalize
+                // 구간을 입증하지 않는다. 해당 결과는 계속 사용할 수 있지만 이후 재사용을 위한
+                // 선택적 membership certificate는 부여하지 않는다.
+                batch->membership_epoch_=0;
             }
-            if(removed)docs.swap(compact);
-            // 압축은 segment grouping을 유지한다. 할당 없이 offset을 재구축하며
-            // digest는 계속 capture한 불변 Raw를 나타낸다.
-            // 삭제된 span은 사라지고 pending span은 입증된 lifecycle을 전달한다.
-            for(auto it=batch->segment_spans_.begin();it!=batch->segment_spans_.end();) {
-                std::size_t at=0;for(;at<count_changes;++at)if(it->first==id(changes[at]))break;
-                if(at<count_changes&&changes[at].retention==2){it=batch->segment_spans_.erase(it);continue;}
-                auto& span=it->second;span.begin=span.count=span.shared_begin=span.shared_count=0;
-                if(at<count_changes)span.lifecycle=RecordingLifecycle::DeletionPending;
-                ++it;
-            }
-            if(!batch->segment_spans_.empty())for(std::size_t i=0;i<docs.size();++i) {
-                auto found=batch->segment_spans_.find(docs[i].segment_id);
-                if(found==batch->segment_spans_.end()){batch->segment_spans_.clear();break;}
-                auto& span=found->second;
-                if(!span.count)span.begin=i;
-                else if(span.begin+span.count!=i){batch->segment_spans_.clear();break;}
-                ++span.count;
-            }
-            batch->retry_model_.reset();batch->append_order_hint=false;
-            batch->resolution_revision=revision;batch->delta.revision=revision;
-            // 기존 strict retention rebase는 현재 query 내용을 입증하며 전역 bound-Finalize
-            // 구간을 입증하지 않는다. 해당 결과는 계속 사용할 수 있지만 이후 재사용을 위한
-            // 선택적 membership certificate는 부여하지 않는다.
-            batch->membership_epoch_=0;
-        }
-        if(!opened_||!CanReadLocked(error)||batch->catalog_instance!=search_instance_||!source_snapshot_revision_valid_||
-           recovery_report_.projection_error_count||recovery_report_.corrupt_line_count||
-           SearchChangedLocked(batch->channels,revision,false))return refused();
+            return true;
+        };
+        if(!apply_cut(false))return false;
+        // 최초 cut의 잠금 밖 적용과 겹친 확정 삭제만 한 번 결속한다. 두 cut 모두 같은
+        // instance·연속 원장·현재 영수증을 요구하며 최종 현재성 및 게시 검사는 그대로다.
+        if(search_invalidations_&&SearchChangedLocked(batch->channels,batch->resolution_revision,false)&&
+           !apply_cut(true))return false;
+        SearchDiagnostic::Context(3,batch->resolution_revision,source_snapshot_revision_,batch->catalog_instance,search_instance_,search_invalidations_?search_invalidations_->floor:0,search_invalidations_?62:30);
+        if(SearchDiagnostic::Reject(!opened_,38)||
+           SearchDiagnostic::Reject(!CanReadLocked(error),39)||
+           SearchDiagnostic::Reject(batch->catalog_instance!=search_instance_,40)||
+           SearchDiagnostic::Reject(!source_snapshot_revision_valid_,41)||
+           SearchDiagnostic::Reject(recovery_report_.projection_error_count,42)||
+           SearchDiagnostic::Reject(recovery_report_.corrupt_line_count,43)||
+           SearchChangedLocked(batch->channels,batch->resolution_revision,false,true))return refused(0);
 #ifdef RECORDING_SEARCH_TESTING
         applied=true;
 #endif
-        if(error)error->clear();return true;
-    } catch(const RecordingRetainedReadError&) {*batch=SearchSourceBatch{};return Fail(error,"search-source-unavailable");}
-      catch(const RecordingResourceUnavailable&) {*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
-      catch(const std::bad_alloc&) {*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
-      catch(const std::length_error&) {*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
+        SearchDiagnostic::Rebase(1);if(error)error->clear();return true;
+    } catch(const RecordingRetainedReadError&) {SearchDiagnostic::Reject(true,57);SearchDiagnostic::Rebase(3,57);*batch=SearchSourceBatch{};return Fail(error,"search-source-unavailable");}
+      catch(const RecordingResourceUnavailable&) {SearchDiagnostic::Reject(true,58);SearchDiagnostic::Rebase(3,58);*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
+      catch(const std::bad_alloc&) {SearchDiagnostic::Reject(true,59);SearchDiagnostic::Rebase(3,59);*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
+      catch(const std::length_error&) {SearchDiagnostic::Reject(true,60);SearchDiagnostic::Rebase(3,60);*batch=SearchSourceBatch{};return Fail(error,"search-capacity-exceeded");}
 }
 
 bool RecordingCatalog::CaptureSearchSource(const std::vector<std::string>& channels,
@@ -337,11 +392,18 @@ bool RecordingCatalog::CaptureSearchSourceImpl(const std::vector<std::string>& c
             auto log=std::make_unique<SearchInvalidations>();log->memory=std::move(*reservation);
             log->floor=source_snapshot_revision_;search_invalidations_=std::move(log);
         }
-        SearchSourceBatch batch;batch.channels=channels;
+        SearchSourceBatch batch;
         if(!limits.residency)limits.residency=SearchResidency();
-        auto charge=limits.residency->ReserveOwned(limits.max_bytes,SearchModelResidency::Category::SourceBatch);
+        // 검증된 채널 목록은 배치가 별도로 소유한다.
+        // 그 저장소는 공유 Residency에 예약하고 기존 문서 예산을 보존한다.
+        const auto channel_cost=CaptureChannelBytes(channels);
+        if(channel_cost>SIZE_MAX-limits.max_bytes)return Fail(error,"search-capacity-exceeded");
+        auto charge=limits.residency->ReserveOwned(limits.max_bytes+channel_cost,SearchModelResidency::Category::SourceBatch);
         if(!charge){SearchCapacityReject("shared-reservation",0,limits.max_bytes);return Fail(error,"search-capacity-exceeded");}
         batch.memory=std::move(*charge);
+        // 재시도에서도 채널 키 사본은 이 배치가 소유한다.
+        batch.channels.reserve(channels.size());
+        for(const auto& channel : channels) batch.channels.emplace_back(channel);
         // Valid SearchDocument의17개4096-byte text, 세64-entry 목록,64개3-text facts.
         // source adapter의 단일 DTO/복사 임시값은 vector envelope와 별도 예약한다.
         constexpr std::size_t temporary_bound=2*(sizeof(SearchDocument)+17*8192+
@@ -707,7 +769,7 @@ bool RecordingCatalog::CaptureSearchSourceImpl(const std::vector<std::string>& c
                     CaptureCost::Interval outside_cost(costs.outside_ns,costs.outside_observed,costs.enabled);
                     for(const auto& document:previous->shared_documents_){
                         for(std::size_t i=0;i<receipt_count;++i)
-                            if(document->segment_id==receipts[i].id)return Fail(error,"search-source-changed");
+                            if(document->segment_id==receipts[i].id){SearchDiagnostic::Context(5,batch.resolution_revision,0,batch.catalog_instance,0,0,10);SearchDiagnostic::Reject(true,61,true);return Fail(error,"search-source-changed");}
                         if(!add_shared(document))throw OptionalCaptureCapacity{};
                     }
                 }
@@ -716,8 +778,9 @@ bool RecordingCatalog::CaptureSearchSourceImpl(const std::vector<std::string>& c
                     // 선택한 모든 receipt는 Catalog 안에서 현재 Raw와 허용된 binding envelope를
                     // 다시 획득한다. Catalog 밖에서 준비하는 동안 cold row 하나와
                     // binding 하나를 보유한다.
-                    if(!CanReadLocked(error)||!source_snapshot_revision_valid_||batch.catalog_instance!=search_instance_||
-                       SearchChangedLocked(channels,batch.resolution_revision,false))return Fail(error,"search-source-changed");
+                    SearchDiagnostic::Context(5,batch.resolution_revision,source_snapshot_revision_,batch.catalog_instance,search_instance_,search_invalidations_?search_invalidations_->floor:0,search_invalidations_?62:30);
+                    if(SearchDiagnostic::Reject(!CanReadLocked(error),6,true)||SearchDiagnostic::Reject(!source_snapshot_revision_valid_,7,true)||SearchDiagnostic::Reject(batch.catalog_instance!=search_instance_,8,true)||
+                       SearchChangedLocked(channels,batch.resolution_revision,false,true))return Fail(error,"search-source-changed");
                     const std::string id=receipts[i].id;
                     const auto current=segments_v2_.find(id);SourceBindingHandle binding;
                     if(current==segments_v2_.end()||current->second.channel_id!=receipts[i].channel||

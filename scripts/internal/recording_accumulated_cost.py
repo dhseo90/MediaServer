@@ -3,6 +3,7 @@
 import hashlib,json,shlex,subprocess,sys,os,stat  # 파일 용도: 생성한 소유 사본만 계측하며 실제 선택 단계의 적격성이 미확인인 실행은 차단한다.
 from pathlib import Path
 from recording_http_cost_overlay import replace
+from recording_archive_fixture import compile_command
 REPO=Path(__file__).resolve().parents[2]
 SCRIPTS=REPO/'scripts/internal'
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -508,16 +509,18 @@ def helper_inputs(approved):
 
 def helper_plan(work,approved,cflags):
     h,b=helper_inputs(approved);out=work/'helpers'
-    # wrapper의 archive token과 뒤따르는 모든 인수를 같은 순서로 유지한다.
-    link=shlex.split((b/'CMakeFiles/media_server.dir/link.txt').read_text())
-    idx=link.index('libmedia_server_runtime.a');libs=[str(b/'libmedia_server_runtime.a'),*link[idx+1:]]
-    # 상대 linker 입력은 과거 build 작업 디렉터리에 의존하므로 다른 경로로 조용히 해석하지 않는다.
-    if any(not v.startswith(('-','/')) for v in libs):raise ValueError('helper-relative-link-input')
-    common=[h['compiler'],'-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(REPO/'include')]
-    definitions=['-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1']
-    commands=[[*common,'-I'+str(REPO/'src/recording'),*cflags,*definitions,'-include',str(SCRIPTS/'recording_archive_phase_trace.h'),str(out/'catalog-instrumented.cpp'),str(SCRIPTS/'recording_current_observer_native.cpp'),*libs,'-o',str(out/'normalize')],
-      [h['compiler'],'-std=c++17',str(SCRIPTS/'recording_process_metrics.cpp'),'-o',str(out/'process-metrics')],
-      [*common,*cflags,*definitions,str(SCRIPTS/'va_review_smoke.cpp'),*libs,'-o',str(out/'review-seed')]]
+    archive = str(b/'libmedia_server_runtime.a')
+    common = ['-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(REPO/'include')]
+    definitions = ['-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1',
+                   '-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1']
+    commands = [
+        compile_command([*common,'-I'+str(REPO/'src/recording'),*definitions,'-include',
+                         str(SCRIPTS/'recording_archive_phase_trace.h'),str(out/'catalog-instrumented.cpp'),
+                         str(SCRIPTS/'recording_current_observer_native.cpp'),archive,'-o',str(out/'normalize')]),
+        [h['compiler'],'-std=c++17',str(SCRIPTS/'recording_process_metrics.cpp'),'-o',str(out/'process-metrics')],
+        compile_command([*common,*definitions,str(SCRIPTS/'va_review_smoke.cpp'),archive,'-o',str(out/'review-seed')])]
+    if any(command[0] != h['compiler'] for command in commands):
+        raise ValueError('approved helper compiler differs from the runtime archive')
     wrapper=(SCRIPTS/'verify_v450_recording_a_mixed.sh').read_text()
     instrument=wrapper.split("<<'NODE'\n",1)[1].split('\nNODE\n',1)[0]
     return {'commands':commands,'names':HELPER_NAMES,'instrument':[h['node'],'--input-type=module','-',str(REPO),str(out/'catalog-instrumented.cpp')],
@@ -683,7 +686,11 @@ def build(parent):
     if '--failure-attribution' in sys.argv:native=replace(native,'X-R171-ID: 1\\r\\n":"")','X-R171-ID: 1\\r\\n":id==1?"X-R171-ID: 2\\r\\n":"")')
     (out/'recording_accumulated_http_smoke.cpp').write_text(native)
     (out/'selected-focused.cpp').write_text((SCRIPTS/'recording_accumulated_cost_smoke.cpp').read_text())
-    focused_cmd=[*common,'-I'+str(REPO/'src/ingress'),str(out/'selected-focused.cpp'),*objects,str(b/'libmedia_server_runtime.a'),*link[link.index('libmedia_server_runtime.a')+1:],'-Wl,-map,'+str(parent/'focused.map'),'-o',str(parent/'selected-focused')]
+    focused_cmd = compile_command([
+        '-I' + str(out), '-I' + str(SCRIPTS), '-I' + str(REPO / 'src/ingress'),
+        str(out / 'selected-focused.cpp'), *objects, str(b / 'libmedia_server_runtime.a'),
+        '-Wl,-map,' + str(parent / 'focused.map'), '-o', str(parent / 'selected-focused'),
+    ])
     run(focused_cmd,'focused-link')
     (parent/'focused-build.json').write_text(json.dumps({'command':focused_cmd,'binarySha':sha(parent/'selected-focused'),'sourceSha':sha(out/'selected-focused.cpp'),'helperSha':sha(out/'recording_accumulated_http_smoke.cpp'),'mapSha':sha(parent/'focused.map')},indent=2)+'\n')
     if '--parser' not in sys.argv:return
@@ -696,7 +703,11 @@ def build(parent):
     parser=replace(parser,'mode=="missing"?""','mode=="missing"?"X-R154-ID: \\r\\n"')
     parser=replace(parser,'X-R154-ID: 129','X-R154-ID: 16')
     (out/'parser.cpp').write_text(parser)
-    run([*common,'-I'+str(REPO/'src/ingress'),str(out/'parser.cpp'),*objects,str(b/'libmedia_server_runtime.a'),*link[link.index('libmedia_server_runtime.a')+1:],'-o',str(parent/'parser')],'parser-link')
+    run(compile_command([
+        '-I' + str(out), '-I' + str(SCRIPTS), '-I' + str(REPO / 'src/ingress'),
+        str(out / 'parser.cpp'), *objects, str(b / 'libmedia_server_runtime.a'),
+        '-o', str(parent / 'parser'),
+    ]), 'parser-link')
 if __name__=='__main__':
     if sys.argv[1:2]==['--install-limited-helpers']:
         if len(sys.argv)!=5:raise ValueError('helper-install-arguments')

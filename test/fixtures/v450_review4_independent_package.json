@@ -1,0 +1,41 @@
+{
+  "schema": "media-server.v390-review4-semantic-independent-review-package.v1",
+  "candidate": {
+    "rows": 986,
+    "unresolved": 0,
+    "candidateDigest": "3996d7e7c17b341e462a3efe1c891b78ac456df83056fcd22f00a969f697f2ba"
+  },
+  "bindings": {
+    "stagedEquivalentTreeOid": "54f68bfe7c1fff1a6ce273ac885bc324de33dcaa",
+    "trackedWorktreeDiffSha256": "c2ef89ce085fe6b092ce5dee8f9026118ace01af89115a4e5acc83d7d7a762a8",
+    "changedFiles": [
+      "scripts/internal/va_review_test_artifacts.mjs",
+      "scripts/internal/va_review_test_artifacts.test.mjs",
+      "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+    ],
+    "reboundFiles": [],
+    "additionalSourceFiles": [],
+    "migrationSha256": "9319bb5290341ef27293e4e5a711c43740b05798eb1e33032d3d7703b15cf8d5",
+    "freshAuditSha256": "d4fc5feb610634d2ff445cb43232b42e4451e9c88b18437f9a121103b27021ab"
+  },
+  "reviewScope": {
+    "changedIds": [
+      "SAFE-212",
+      "OPS-179"
+    ]
+  },
+  "trustRebindRows": [
+    {
+      "id": "SAFE-212",
+      "featureContractSha256": "860fda53f707d44a84bc5070a4206f4609a130c83eebd0c71abd5f40f348ac7f",
+      "sourceFlowDigest": "7ee0a9b97e6e1be001ce1f12248021540525f56c222c9719b4a4e82c8135f1b6",
+      "currentTrustBindingsSha256": "91584ba89189004cafeeed15d075464a88a7a33ab8582cd8f84e8432f2afc715"
+    },
+    {
+      "id": "OPS-179",
+      "featureContractSha256": "c5032d9cb4e380632878f8e4f744b184e327a44b158d19610cc004e0c7d5ed13",
+      "sourceFlowDigest": "8e0b1b25b534496a92d5ffabd0de859e8f079f219a474a14cb0dadaf078f7f17",
+      "currentTrustBindingsSha256": "50bb06601fbae3a2633e781a032af4f09fe2a28b199a4a77398d82bbda994692"
+    }
+  ]
+}

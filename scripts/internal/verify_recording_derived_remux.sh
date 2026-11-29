@@ -15,18 +15,10 @@ cleanup() {
 trap cleanup EXIT
 export GST_REGISTRY="$RUN_DIR/registry.bin"
 media_server_apply_homebrew_gst_env
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}"; do
-  if [[ "$token" == libmedia_server_runtime.a ]]; then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
-  if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a GST_CFLAGS <<< "$(pkg-config --cflags gstreamer-app-1.0)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${GST_CFLAGS[@]}" \
-  "$SCRIPT_DIR/recording_derived_remux_budget_smoke.cpp" -DMEDIA_SERVER_USE_GSTREAMER=1 "${LINK_LIBS[@]}" -o "$RUN_DIR/budget-check"
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
+  "$SCRIPT_DIR/recording_derived_remux_budget_smoke.cpp" -DMEDIA_SERVER_USE_GSTREAMER=1 "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/budget-check"
 "$RUN_DIR/budget-check"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${GST_CFLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
   "$SCRIPT_DIR/recording_derived_remux_smoke.cpp" "$ROOT_DIR/src/recording/recording_derived_remux.cpp" \
-  -DMEDIA_SERVER_USE_GSTREAMER=1 "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+  -DMEDIA_SERVER_USE_GSTREAMER=1 "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 "$RUN_DIR/check" "$RUN_DIR"

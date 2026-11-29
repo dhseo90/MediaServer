@@ -1387,7 +1387,7 @@ cleanup: no owned temporary files or child processes were created by these pure 
 
 첫 GREEN 명령: `node --test scripts/internal/recording_completion_trace.test.mjs scripts/internal/recording_current_observation.test.mjs`,
 exit0/7PASS, Node duration886.686416ms. RED 파일의 tool wall_time_seconds는 검사 전체 소요가 아니므로 위 Node duration을 사용한다.
-원출력: [예상 RED](lp22-observation-red-01.txt), [첫 GREEN](lp22-completion-green-01.txt).
+원출력: [예상 RED](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp22-observation-red-01.txt`), [첫 GREEN](lp22-completion-green-01.txt).
 
 | 경로 | 종류 | 삭제 전 크기 | 조치 | 삭제/보존 결과 | 근거 |
 | --- | --- | --- | --- | --- | --- |
@@ -5583,7 +5583,7 @@ elapsed_observed_ms=46989
 
 ### lp19-owner-red-01.txt
 
-[보존 출력](lp19-owner-red-01.txt), 3097B, SHA256 `f6d8b20e04843c94c1d612a2971267af5d1b89dbe1851f4b36e97297c1c8ca0d`.
+[보존 출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp19-owner-red-01.txt`), 3097B, SHA256 `f6d8b20e04843c94c1d612a2971267af5d1b89dbe1851f4b36e97297c1c8ca0d`.
 최초3105B/SHA256 `b95c58f58fc67c3eca1d39809fab7a325167dc6df703e4830267d66d86d0595f`에서
 빈 줄4개의 뒤 공백8B만 정리했다. 행수·실패 assertion·실제 결과는 그대로다.
 

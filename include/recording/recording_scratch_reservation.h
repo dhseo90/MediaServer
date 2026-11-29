@@ -7,9 +7,11 @@
 #include <cerrno>
 #include <cstdlib>
 #include <mutex>
+#include <condition_variable>
+#include <chrono>
 #include <string>
 #include <limits>
-#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+#if (MEDIA_SERVER_USE_OPENSSL || defined(MEDIA_SERVER_NATIVE_MEMORY)) && !defined(_WIN32)
 #include <dirent.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -72,6 +74,65 @@ public:
         }
         void PromoteToOriginal(){ReleaseDisk();} // original admission owns these bytes; not reclaimed space
     };
+    // 두 독립 capture/scan의 수명만 제한한다. 전체 Workspace 예약이 아니다.
+    // decision/currentness 전에 cold FD를 닫으므로 admission lock 보유자가 이 permit을
+    // 기다려도 reader가 같은 admission lock을 기다리는 순환이 생기지 않는다.
+    struct RetentionUsage {
+        std::uint64_t active{0},peak{0},bytes{0},peak_bytes{0},deferred{0},rejected{0},starved{0},wait_ms{0};
+    };
+    class RetentionPermit {
+        friend class RecordingScratchResidency;
+        std::shared_ptr<RecordingScratchResidency> owner_;
+        std::uint64_t bytes_{0};
+        explicit RetentionPermit(std::shared_ptr<RecordingScratchResidency> owner):owner_(std::move(owner)){}
+    public:
+        RetentionPermit(const RetentionPermit&)=delete;
+        RetentionPermit& operator=(const RetentionPermit&)=delete;
+        RetentionPermit(RetentionPermit&& other)noexcept:owner_(std::move(other.owner_)),bytes_(other.bytes_){}
+        RetentionPermit& operator=(RetentionPermit&&)=delete;
+        ~RetentionPermit(){
+            if(!owner_)return;
+            {std::lock_guard lock(owner_->mu_);--owner_->retention_.active;owner_->retention_.bytes-=bytes_;}
+            owner_->retention_cv_.notify_all();
+        }
+        void SetBudget(std::uint64_t bytes){
+            std::lock_guard lock(owner_->mu_);
+            if(bytes_||bytes>UINT64_MAX-owner_->retention_.bytes)throw RecordingResourceUnavailable();
+            bytes_=bytes;owner_->retention_.bytes+=bytes;
+            owner_->retention_.peak_bytes=std::max(owner_->retention_.peak_bytes,owner_->retention_.bytes);
+        }
+        // close 실패는 실제 FD/disk 반환으로 계상하지 않으며 이후 admission도 거부한다.
+        void Preserve(){
+            if(!owner_)return;
+            {std::lock_guard lock(owner_->mu_);owner_->retention_failed_=true;}
+            owner_->retention_cv_.notify_all();owner_.reset();
+        }
+    };
+    std::optional<RetentionPermit> AcquireRetention(bool periodic,std::string* error=nullptr){
+        std::unique_lock lock(mu_);
+        const auto fail=[&](const char* message){if(error)*error=message;};
+        if(retention_failed_){fail("retention-preparation-cleanup-unconfirmed");return std::nullopt;}
+        if(periodic&&(retention_.active>=2||retention_waiters_)){
+            ++retention_.deferred;
+            if(retention_defer_streak_<3)++retention_defer_streak_;
+            if(retention_defer_streak_==3){++retention_.starved;fail("retention-preparation-starved");}
+            else fail("retention-preparation-deferred");
+            return std::nullopt;
+        }
+        if(!periodic&&retention_.active>=2){
+            const auto begin=std::chrono::steady_clock::now();++retention_waiters_;
+            bool ready=false;
+            try {ready=retention_cv_.wait_until(lock,begin+std::chrono::milliseconds(1000),[&]{return retention_failed_||retention_.active<2;});}
+            catch(...){--retention_waiters_;throw;}
+            --retention_waiters_;
+            retention_.wait_ms+=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-begin).count();
+            if(!ready||retention_failed_){++retention_.rejected;fail("retention-preparation-unavailable");return std::nullopt;}
+        }
+        if(periodic)retention_defer_streak_=0;
+        ++retention_.active;retention_.peak=std::max(retention_.peak,retention_.active);
+        return RetentionPermit(shared_from_this());
+    }
+    RetentionUsage retention()const{std::lock_guard lock(mu_);return retention_;}
     // 명시적 한도는 결정적인 포화 조건 주입 경계로도 사용한다.
     // 제품의 Discover는 기존 filesystem 가용 공간과 process FD 여유를 고정한다.
     // 이는 저장 형식·process 전체 RAM·물리 할당을 보장하는 값이 아니다.
@@ -99,7 +160,7 @@ public:
         return ((bytes+block-1)/block)*block;
     }
     std::size_t DomainForDirectory(const std::string& directory){
-#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+#if (MEDIA_SERVER_USE_OPENSSL || defined(MEDIA_SERVER_NATIVE_MEMORY)) && !defined(_WIN32)
         struct stat st{};struct statvfs space{};
         if(stat(directory.c_str(),&st)||statvfs(directory.c_str(),&space)||!space.f_frsize||space.f_bavail>UINT64_MAX/space.f_frsize)
             throw RecordingResourceUnavailable();
@@ -118,6 +179,19 @@ public:
     Usage peak()const{std::lock_guard<std::mutex> lock(mu_);return peak_;}
     Usage limits()const{return limits_;}
     void ReportReaderCleanupFailure(){std::lock_guard<std::mutex> lock(mu_);reader_cleanup_failed_=true;}
+    // 늦게 반환된 읽기 오류는 데이터 경로의 실패다. 정상적으로 닫힌 FD나 공간을 부채로 남기지 않는다.
+    void ReportMuxReadFailure(){std::lock_guard lock(mu_);mux_read_failed_=true;}
+    void OpenMuxFile(){std::lock_guard<std::mutex> lock(mu_);++mux_files_;}
+    void FinishMuxFile(bool confirmed){
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!confirmed || !mux_files_) {reader_cleanup_failed_=true;return;}
+        --mux_files_;
+    }
+    struct MuxStatus { bool reads_ok; bool cleanup_complete; };
+    MuxStatus MuxOutcome()const{
+        std::lock_guard lock(mu_);return {!mux_read_failed_,!mux_files_ && !reader_cleanup_failed_};
+    }
+    bool MuxCleanupComplete()const{return MuxOutcome().cleanup_complete;}
     bool ReaderCleanupHealthy()const{std::lock_guard<std::mutex> lock(mu_);return !reader_cleanup_failed_;}
     std::uint64_t preserved_fds()const{std::lock_guard<std::mutex> lock(mu_);return preserved_fds_;}
     std::uint64_t preserved_disk_bytes()const{std::lock_guard<std::mutex> lock(mu_);return preserved_disk_;}
@@ -125,7 +199,7 @@ public:
     const std::shared_ptr<SearchModelResidency>& memory()const{return ram_;}
     static std::shared_ptr<RecordingScratchResidency> Discover(const std::string& directory,
         const std::shared_ptr<SearchModelResidency>& ram){
-#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+#if (MEDIA_SERVER_USE_OPENSSL || defined(MEDIA_SERVER_NATIVE_MEMORY)) && !defined(_WIN32)
         struct stat st{};struct statvfs space{};struct rlimit files{};
         if(!ram||stat(directory.c_str(),&st)||statvfs(directory.c_str(),&space)||!space.f_frsize||
            space.f_bavail>UINT64_MAX/space.f_frsize||getrlimit(RLIMIT_NOFILE,&files)||files.rlim_cur==RLIM_INFINITY)
@@ -161,9 +235,13 @@ public:
 private:
     void Release(Usage amount,std::size_t domain){std::lock_guard<std::mutex> lock(mu_);domains_[domain].used-=amount.disk_bytes;used_.disk_bytes-=amount.disk_bytes;used_.file_descriptors-=amount.file_descriptors;used_.ram_bytes-=amount.ram_bytes;}
     void PeakLocked(){peak_.disk_bytes=std::max(peak_.disk_bytes,used_.disk_bytes);peak_.file_descriptors=std::max(peak_.file_descriptors,used_.file_descriptors);peak_.ram_bytes=std::max(peak_.ram_bytes,used_.ram_bytes);}
+    RetentionUsage retention_{};std::condition_variable retention_cv_;
+    std::uint64_t retention_waiters_{0};unsigned retention_defer_streak_{0};bool retention_failed_{false};
     const Usage limits_;std::shared_ptr<SearchModelResidency> ram_;
     std::uint64_t preserved_fds_{0};
     bool reader_cleanup_failed_{false};
+    std::uint64_t mux_files_{0};
+    bool mux_read_failed_{false};
     struct DiskDomain {std::uint64_t device{0},block{1},limit{0},used{0};};
     std::array<DiskDomain,2> domains_{};std::size_t domain_count_{1};std::uint64_t preserved_disk_{0};
     const std::uint64_t device_;mutable std::mutex mu_;Usage used_{},peak_{};

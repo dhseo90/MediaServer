@@ -7,6 +7,9 @@
 #include <cctype>
 #include <cmath>
 #include <fcntl.h>
+#if MEDIA_SERVER_USE_OPENSSL
+#include <openssl/evp.h>
+#endif
 #include <set>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -26,28 +29,37 @@ int Directory(const std::string& name){
     for(const auto& part:p.relative_path()){if(part.empty()||part==".")continue;int next=::openat(fd,part.c_str(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);::close(fd);fd=next;if(fd<0)return -1;}
     struct stat st{};if(::fstat(fd,&st)||st.st_uid!=::geteuid()||(st.st_mode&0022)){::close(fd);return -1;}return fd;
 }
-bool Bytes(int fd,std::size_t cap,std::vector<unsigned char>* out){
+template<class Consume>
+bool ReadChecked(int fd,std::size_t cap,std::size_t& size,Consume consume){
     struct stat a{},b{};if(fd<0||::fstat(fd,&a)||!S_ISREG(a.st_mode)||a.st_size<=0||std::uint64_t(a.st_size)>cap||a.st_uid!=::geteuid()||(a.st_mode&0022)||a.st_nlink!=1)return false;
-    std::vector<unsigned char> bytes(std::size_t(a.st_size));std::size_t offset=0;
-    while(offset<bytes.size()){auto n=::pread(fd,bytes.data()+offset,bytes.size()-offset,off_t(offset));if(n<0&&errno==EINTR)continue;if(n<=0)return false;offset+=std::size_t(n);}
+    std::array<unsigned char,16384> block;
+    std::size_t offset=0;
+    while(offset<std::size_t(a.st_size)){
+        const auto count=std::min(block.size(),std::size_t(a.st_size)-offset);
+        const auto n=::pread(fd,block.data(),count,off_t(offset));
+        if(n<0&&errno==EINTR)continue;
+        if(n<=0||!consume(block.data(),std::size_t(n)))return false;
+        offset+=std::size_t(n);
+    }
     if(::fstat(fd,&b)||a.st_size!=b.st_size||a.st_ino!=b.st_ino||a.st_dev!=b.st_dev)return false;
 #ifdef __APPLE__
     if(a.st_mtimespec.tv_sec!=b.st_mtimespec.tv_sec||a.st_mtimespec.tv_nsec!=b.st_mtimespec.tv_nsec||a.st_ctimespec.tv_sec!=b.st_ctimespec.tv_sec||a.st_ctimespec.tv_nsec!=b.st_ctimespec.tv_nsec)return false;
 #else
     if(a.st_mtim.tv_sec!=b.st_mtim.tv_sec||a.st_mtim.tv_nsec!=b.st_mtim.tv_nsec||a.st_ctim.tv_sec!=b.st_ctim.tv_sec||a.st_ctim.tv_nsec!=b.st_ctim.tv_nsec)return false;
 #endif
-    *out=std::move(bytes);return true;
+    size=offset;return true;
 }
 struct Snapshot {
-    analysis::EventSnapshotProof proof;std::string source,id;std::vector<unsigned char> image;
+    analysis::EventSnapshotProof proof;std::string source,id;std::size_t image_size{};
     Fd image_fd;
 };
-bool Read(const std::string& root,const std::string& event,const std::string& channel,Snapshot* out,std::string* error=nullptr){
+bool Read(const std::string& root,const std::string& event,const std::string& channel,Snapshot* out,std::string* error=nullptr,const std::function<bool()>& cancelled={}){
     if(event.empty()||event.size()>1024||channel.empty()||channel.size()>1024)return Fail(error,"visual-snapshot-invalid-reference");
     Fd dir(Directory(root));if(dir.value<0)return Fail(error,"visual-snapshot-read-failed");
     const auto base=Token(event)+".snapshot";Fd manifest(::openat(dir.value,(base+".json").c_str(),O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));
     if(manifest.value<0)return Fail(error,errno==ENOENT?"visual-snapshot-unsupported":"visual-snapshot-read-failed");
-    std::vector<unsigned char> bytes;if(!Bytes(manifest.value,65536,&bytes))return Fail(error,"visual-snapshot-read-failed");
+    std::vector<unsigned char> bytes;std::size_t manifest_size{};
+    if(!ReadChecked(manifest.value,65536,manifest_size,[&](const auto* data,std::size_t n){bytes.insert(bytes.end(),data,data+n);return true;}))return Fail(error,"visual-snapshot-read-failed");
     ingress::StrictJsonObjectDocument d;std::string parse_error;
     if(!ingress::ParseStrictJsonObjectDocument(std::string(bytes.begin(),bytes.end()),&d,&parse_error))return Fail(error,"visual-snapshot-invalid-proof");
     auto s=[&](const char* key){return ingress::StrictJsonStringField(d,key).value_or("");};
@@ -67,8 +79,23 @@ bool Read(const std::string& root,const std::string& event,const std::string& ch
     out->image_fd.value=::openat(dir.value,(base+".jpg").c_str(),O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
     // 운영 evidence cleanup은 manifest를 남기고 이미지만 삭제할 수 있다.
     if(out->image_fd.value<0&&errno==ENOENT)return Fail(error,"visual-snapshot-unsupported");
-    if(!Bytes(out->image_fd.value,16*1024*1024,&out->image))return Fail(error,"visual-snapshot-read-failed");
-    if(analysis::SnapshotBytesSha256(out->image.data(),out->image.size())!=out->proof.image_sha256)return Fail(error,"visual-snapshot-integrity-failed");
+#if MEDIA_SERVER_USE_OPENSSL
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> digest(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+    if(!digest || EVP_DigestInit_ex(digest.get(),EVP_sha256(),nullptr)!=1)
+        return Fail(error,"visual-snapshot-integrity-failed");
+    if(!ReadChecked(out->image_fd.value,16*1024*1024,out->image_size,[&](const auto* data,std::size_t n){
+        return !(cancelled&&cancelled()) && EVP_DigestUpdate(digest.get(),data,n)==1;
+    }))return Fail(error,"visual-snapshot-read-failed");
+    std::array<unsigned char,32> hash{};unsigned length=0;
+    if(EVP_DigestFinal_ex(digest.get(),hash.data(),&length)!=1 || length!=hash.size() ||
+       out->proof.image_sha256.size()!=2*length)return Fail(error,"visual-snapshot-integrity-failed");
+    constexpr char hex[]="0123456789abcdef";
+    for(std::size_t i=0;i<hash.size();++i)
+        if(out->proof.image_sha256[2*i]!=hex[hash[i]>>4] || out->proof.image_sha256[2*i+1]!=hex[hash[i]&15])
+            return Fail(error,"visual-snapshot-integrity-failed");
+#else
+    return Fail(error,"visual-snapshot-integrity-failed");
+#endif
     // 전체 manifest hash로 event/channel/source와 proof 변경 모두 cache 재사용에서 분리한다.
     out->id="snapshot:"+analysis::SnapshotBytesSha256(bytes.data(),bytes.size());
     if(out->id.size()!=73)return Fail(error,"visual-snapshot-integrity-failed");
@@ -97,14 +124,27 @@ bool RecordingVisualSource::SnapshotDocument(const std::string& event,const std:
 }
 bool RecordingVisualSource::CollectSnapshots(const std::vector<VisualSnapshotEvent>& events,
     std::vector<VisualSearchDocument>* docs,std::map<std::string,VisualSourceCoverage>* coverage,std::string* error,
-    const std::function<bool()>& cancelled)const{
+    const std::function<bool()>& cancelled,VisualBuildReservation* supplied)const{
     if(!docs||!coverage||events.size()>20000)return Fail(error,"visual-index-capacity");
     if(snapshots_.empty())return true;
+    std::optional<VisualBuildReservation> local;
+    if(!supplied)supplied=&local.emplace(VisualIndexLimits{},catalog_.SearchResidency());
+    VisualRowAdmission admission(*supplied);
+    for(const auto& row:*docs)if(!admission.Account(row))return Fail(error,"visual-index-capacity");
+    // seen은 문자열을 복사하지 않고 불변 이벤트 목록의 키를 빌린다.
+    auto seen_memory=supplied->Scratch(events.size()*(sizeof(std::pair<std::string_view,std::string_view>)+8*sizeof(void*)));
+    std::size_t coverage_bytes=0;
+    for(const auto& item:*coverage)coverage_bytes+=sizeof(item)+128+2*item.first.size();
+    auto counts_memory=supplied->Scratch(coverage_bytes);
+    auto prior_slots=supplied->Scratch(docs->capacity()*sizeof(VisualSearchDocument));
     std::vector<VisualSearchDocument> additions;std::map<std::string,VisualSourceCoverage> counts=*coverage;
-    std::set<std::pair<std::string,std::string>> seen;
+    std::set<std::pair<std::string_view,std::string_view>> seen;
     for(const auto& event:events){if(cancelled&&cancelled())return Fail(error,"visual-cancelled");
         if(!counts.count(event.channel_id)||!seen.emplace(event.event_id,event.channel_id).second)continue;
-        auto& c=counts[event.channel_id];++c.examined_snapshots;VisualSearchDocument doc;std::string reason;
+        auto& c=counts[event.channel_id];++c.examined_snapshots;
+        // 검증한 행 하나를 임시 보관한 뒤 후보에 전달한다.
+        auto staging=supplied->Scratch(sizeof(VisualSearchDocument)+4*(event.event_id.size()+event.channel_id.size()+1024+2*64+73+6));
+        VisualSearchDocument doc;std::string reason;
         if(!SnapshotDocument(event.event_id,event.channel_id,&doc,&reason)){
             if(reason!="visual-snapshot-unsupported")return Fail(error,reason.c_str());
             ++c.unsupported_snapshots;continue;
@@ -114,7 +154,15 @@ bool RecordingVisualSource::CollectSnapshots(const std::vector<VisualSnapshotEve
             ++c.unsupported_snapshots;continue;
         }
         if(docs->size()+additions.size()>=20000)return Fail(error,"visual-index-capacity");
-        ++c.event_snapshots;additions.push_back(std::move(doc));}
+        if(!admission.Append(additions,std::move(doc)))return Fail(error,"visual-index-capacity");
+        ++c.event_snapshots;
+    }
+    const auto required=docs->size()+additions.size();
+    const auto capacity=required>docs->capacity()?std::max(required,2*docs->size()):docs->capacity();
+    if(!admission.Slots(capacity))return Fail(error,"visual-index-capacity");
+    if(capacity==docs->capacity())prior_slots={};
+    auto relocation=supplied->Scratch(additions.capacity()*sizeof(VisualSearchDocument));
+    docs->reserve(capacity);
     docs->insert(docs->end(),std::make_move_iterator(additions.begin()),std::make_move_iterator(additions.end()));
     *coverage=std::move(counts);if(error)error->clear();return true;
 }
@@ -128,19 +176,21 @@ bool RecordingVisualSource::PrepareSnapshotImage(const VisualSearchDocument& doc
     const std::function<bool()>& cancelled)const{
     SearchSeekTarget seek;std::unique_ptr<ResolvedRecordingMedia> media;
     if(!Resolve(doc,&seek,&media,error,cancelled))return false;
-    Snapshot snapshot;if(!Read(snapshots_,doc.event_id,doc.channel_id,&snapshot)||snapshot.id!=doc.id)return Fail(error,"visual-snapshot-changed");
+    Snapshot snapshot;if(!Read(snapshots_,doc.event_id,doc.channel_id,&snapshot,error,cancelled)||snapshot.id!=doc.id)return Fail(error,"visual-snapshot-changed");
     const long double ns=static_cast<long double>(seek.seconds)*1000000000;
     if(!std::isfinite(ns)||ns<0||ns>=std::ldexp(1.0L,63))return Fail(error,"visual-invalid-frame-reference");
+    const auto owner=catalog_.SearchResidency();
+    {
     SearchModelResidency::Reservation original_memory;
     VisualRgbFrame original;
-    const auto owner=catalog_.SearchResidency();
     if(!DecodeVisualFrame(media->fd(),media->size_bytes(),std::llround(ns),&original,error,cancelled,5000,
         VisualDecodePolicy::Automatic,owner,&original_memory))return false;
     if(original.width!=snapshot.proof.width||original.height!=snapshot.proof.height||
         analysis::SnapshotBytesSha256(original.rgb.data(),original.rgb.size())!=snapshot.proof.rgb_sha256)return Fail(error,"visual-snapshot-pixels-mismatch");
-    if(!DecodeVisualFrame(snapshot.image_fd.value,snapshot.image.size(),0,&output->frame_,error,cancelled,5000,
+    }
+    if(!DecodeVisualFrame(snapshot.image_fd.value,snapshot.image_size,0,&output->frame_,error,cancelled,5000,
         VisualDecodePolicy::Automatic,owner,&output->rgb_memory_))return false;
-    if(output->frame_.width!=original.width||output->frame_.height!=original.height)return Fail(error,"visual-snapshot-pixels-mismatch");
+    if(output->frame_.width!=snapshot.proof.width||output->frame_.height!=snapshot.proof.height)return Fail(error,"visual-snapshot-pixels-mismatch");
     if(cancelled&&cancelled())return Fail(error,"visual-cancelled");
     output->hold_=std::move(media);
     if(error)error->clear();return true;

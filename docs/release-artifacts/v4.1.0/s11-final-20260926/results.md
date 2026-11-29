@@ -122,10 +122,10 @@ token start/end/consumed 및 명령 전체 elapsed는 전용 집계 미보존으
 | 제목 | 테스트내용 | pass/fail | 비고 |
 | --- | --- | --- | --- |
 | 첫 실행: 서버 시작 | 같은 30분 명령의 `server-start-queue-256` | fail | 로컬 RTSP bind `Operation not permitted`; soak 미진입·제품 실패 미판정. 3 pass/1 fail, 나머지 건너뜀. 원문 서버 로그에는 source URL이 있어 저장소에 보존하지 않음 |
-| 권한 조정 후 통합 smoke | 로컬 소켓 권한의 같은 명령, `integrated-smoke` | fail | 71개 파일의 상단 용도 주석 누락·영어 전용 주석 1개. 4 pass/1 fail, soak 미진입. [실패 요약](predev-30-comment-fail-summary.json), [정적 실패 원출력](predev-30-comment-fail.log.gz) |
+| 권한 조정 후 통합 smoke | 로컬 소켓 권한의 같은 명령, `integrated-smoke` | fail | 71개 파일의 상단 용도 주석 누락·영어 전용 주석 1개. 4 pass/1 fail, soak 미진입. [실패 요약](predev-30-comment-fail-summary.json), [정적 실패 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30-comment-fail.log.gz`) |
 | 한정 수정·집중 검증 | 71개 파일의 한글 용도 주석과 영어 주석 1개 번역, `verify-code-comments` | pass | 1,253파일·누락0·영어전용0; 변경은 주석뿐, 제품 로직·합격 기준 불변 |
-| 최종 30분 | `./server.sh verify-predev --soak-minutes 30 --fail-fast --heartbeat-interval 60` | pass | G03 writer 반영 최종 재실행 exit0, 2,438초·실제 반복20회, 109 pass/0 fail/0 notRun. 외부 TURN 1건 skip은 제외 범위. [전수 109행](predev-30-items.md)·[구조화 요약](predev-30-summary.json)·[보고](predev-30-report.md)·[원출력](predev-30.log.gz) |
-| 종료·정리 | 정상 종료 원장의 서버 2개 PID와 TCP 8081/8555 | pass | 양 PID aliveAfter=false, LISTEN 없음, ports-clean. 민감 서버 로그 제외 개별 로그 (비공개 보존 원본 `predev-30-steps.tar.gz`) 278파일 |
+| 최종 30분 | `./server.sh verify-predev --soak-minutes 30 --fail-fast --heartbeat-interval 60` | pass | G03 writer 반영 최종 재실행 exit0, 2,438초·실제 반복20회, 109 pass/0 fail/0 notRun. 외부 TURN 1건 skip은 제외 범위. [전수 109행](predev-30-items.md)·[구조화 요약](predev-30-summary.json)·[보고](predev-30-report.md)·[원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30.log.gz`) |
+| 종료·정리 | 정상 종료 원장의 서버 2개 PID와 TCP 8081/8555 | pass | 양 PID aliveAfter=false, LISTEN 없음, ports-clean. [민감 서버 로그 제외 개별 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30-steps.tar.gz`) 278파일 |
 
 최종 요약 SHA-256은 `7fa011bd59a8933ff2f0db7251b85932b0807dce48ca57d9a340918ce2662371`,
 로그 묶음은 `a70f0e8fa1c2f7b5e85b0fda19ab64d8a28d2fe0984538d180b19f8ae1c4ba4b`다.
@@ -157,10 +157,10 @@ token start/end/consumed는 전용 집계가 없어 미집계이며 source는 �
 
 실행 source는 `5aed4af1`, 제품 바이너리 SHA-256은
 `6c2149d468bb7f86cb29f1d683eec6cb21c7f2b383e0c4619fe4f35db2a6aabc`다.
-전체 424개 상세 증거 (비공개 보존 원본 `ui-baseline-full.tar.xz`)는 4,564파일·원본 약 343 MiB를
+[전체 424개 상세 증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`ui-baseline-full.tar.xz`)는 4,564파일·원본 약 343 MiB를
 압축한 약 16 MiB 자료이며 SHA-256은
 `90c9f628de5776770f4c3c7dfc74976270f3e830839f2ef0101d816835d8c28c`다.
-archive 자체 검사와 저장소 사본 hash 대조를 통과했다. 실행 로그 (비공개 보존 원본 `ui-baseline.log.gz`)와
+archive 자체 검사와 저장소 사본 hash 대조를 통과했다. [실행 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`ui-baseline.log.gz`)와
 원출력의 최종 summary도 압축본 안에 있다. 메인은 320 dark와 1180 dark 대표 화면을
 직접 확인했고 전체 visual/action 적격은 Policy v4 독립 판정에 근거한다.
 
@@ -291,7 +291,7 @@ token start/end/consumed는 집계 기능 부재로 미집계. elapsed/source는
 | B11 scratch 최초 | generation scratch runner, exit1 | fail | [로그](public-evidence-b1e5eee8a1208167.txt).56 PASS/1 FAIL. V2 삭제 뒤 구형 V1 tombstone이 이어지는 early/late cut 표현 불일치 |
 | B11 scratch 수정 후 | 같은 runner, exit0 | pass | [로그](public-evidence-0afa9f5d40c3f14b.txt).59 PASS. 이 구형 공존 경계만 검증된 cold full로 복원하여 기존 호환 결과 유지, 기존 assertion 유지 |
 | B11 저장 전 검사 | generation preappend runner, exit0 | pass | [로그](public-evidence-67bf57bc97df9765.txt).510 PASS. 손상·권위·보호·상태 불변 및 unsupported 경계 |
-| B11 append 최초 | generation append runner, exit2 | fail | 압축 원출력 (비공개 보존 원본 `b11-runtime-append-regression.log.gz`).56 PASS 뒤 기존 SQL oracle이 제거된 full tombstone 행을 요구하여 fixture 종료. PASS assertion 수로 suite 성공 처리하지 않음 |
+| B11 append 최초 | generation append runner, exit2 | fail | [압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-runtime-append-regression.log.gz`).56 PASS 뒤 기존 SQL oracle이 제거된 full tombstone 행을 요구하여 fixture 종료. PASS assertion 수로 suite 성공 처리하지 않음 |
 | B11 append 보완 | 같은 runner, exit0 | pass | [로그](public-evidence-c89facb58cc8c9ff.txt).220 PASS. 고정 입력의 독립23필드 영수증과 기존 detail key 부재로 current oracle만 변경, 원장·내구·복구 기준 유지 |
 | B11 최종 제품 빌드 | `./server.sh build`, exit0 | pass | [로그](public-evidence-bf0217c074ab99eb.txt).100% 완료. 이후 제품 수정 없음, 검사 기대값만 보완 |
 
@@ -488,7 +488,7 @@ timeline은 정확히 2,049개였고 모두 UTC 배치된 `deleted`·재생 불�
 | B11-O03 저장·메모리 상한 | 같은 실행의 실제 root/RSS 계측 | pass | root 51,810,038B≤448MiB, peak RSS 141,574,144B≤1GiB |
 | B11-O03 정리 | runner 소유 root 63,821,405B 제거 | pass | removed=true, 서버·포트 사용 없음 |
 
-압축 원출력 (비공개 보존 원본 `b11-o03-scale-green.log.gz`)은 36,814B, SHA-256
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-o03-scale-green.log.gz`)은 36,814B, SHA-256
 `c85a85a1feaf189e3a6617e2291882828f5c8234d795f847ce91674c2637c8fd`다.
 `recording-complete-summary`의 최대 lock hold 2,486,331,125ns는 timeline 전체 투영과
 일치하며 4초 HTTP 기준 안이다. 이 결과는 합성 generation 입력의 단기 비용 판정이며
@@ -499,8 +499,8 @@ timeline은 정확히 2,049개였고 모두 UTC 배치된 `deleted`·재생 불�
 
 | 제목 | 테스트내용 | pass/fail | 비고 |
 | --- | --- | --- | --- |
-| B11-H01 샌드박스 준비 | `--app-observe`의 격리 H264 fixture 생성 | fail | 30,008ms ETIMEDOUT/SIGTERM, macOS 서비스 대기 분류. 서버 기동0·HTTP 미실행. [압축 로그](b11-http-observe-sandbox-fail.log.gz) |
-| B11-H01 권한 조정 재검증 | 같은 코드·명령·30초 fixture 상한으로 실제 앱 HTTP/보존/재기동 | pass | exit0·74/74, fixture1.667초, 실제 관측30.102초, 성공 HTTP최대1,431ms, 서버3회 exit0·포트/UDP/root 정리. [압축 로그](b11-http-observe-green.log.gz) |
+| B11-H01 샌드박스 준비 | `--app-observe`의 격리 H264 fixture 생성 | fail | 30,008ms ETIMEDOUT/SIGTERM, macOS 서비스 대기 분류. 서버 기동0·HTTP 미실행. [압축 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-http-observe-sandbox-fail.log.gz`) |
+| B11-H01 권한 조정 재검증 | 같은 코드·명령·30초 fixture 상한으로 실제 앱 HTTP/보존/재기동 | pass | exit0·74/74, fixture1.667초, 실제 관측30.102초, 성공 HTTP최대1,431ms, 서버3회 exit0·포트/UDP/root 정리. [압축 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-http-observe-green.log.gz`) |
 | B11-I01 현행 5단계 | HTTP API→인증→수명→default composition→실제 앱 | pass | exit0·35+40+10+46+27, currentIntegrationExecutionPass=true. timeline최대3,965ms≤4초, media6회 최대578ms |
 | B11-I01 출력·재기동 | 실제 EventRecord→reference/job→출력, 종료·동일 archive 두 번째 기동 | pass | 두 기동 각각 완전 출력2개·HTTP200·소유 파일 hash, 기존 출력2개 보존과 새 event/reference/job/output 분리 |
 | B11-I01 정리 | 실제 앱 통합의 두 서버·포트·격리 root | pass | 두 서버 exit0, 강제 종료 없음, 포트4개 해제, root397,246,226B 삭제·failureCount0 |
@@ -508,7 +508,7 @@ timeline은 정확히 2,049개였고 모두 UTC 배치된 `deleted`·재생 불�
 샌드박스 실패는 제품 회귀로 계산하지 않았고 최초 실패 이력은 유지했다. 같은 실패를
 반복하거나 timeout을 늘리지 않았으며, 이전 동일 macOS/GStreamer 권한 경계와 대조한 뒤
 권한 조정 환경에서 같은 검사를 한 번 실행했다. 통합 원출력은
-[압축 로그](b11-current-integration-green.log.gz)에 보존한다. 이 결과의
+[압축 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-current-integration-green.log.gz`)에 보존한다. 이 결과의
 `currentIntegrationExecutionPass=true`는 현행 5단계 단기 통합에 한정되며
 `fullFoundationPass/resourceTrendPass/uiFulltestPass=false`와 30분·UI·120분 미실행을 유지한다.
 
@@ -560,8 +560,8 @@ monotonic duration 2,438초,
 | B11-G01 정리 | 두 서버 aliveAfter=false, 8555/8081 해제·ports-clean | pass | 강제 종료 없음 |
 
 [전수 109행](predev-30-items.md), [구조화 요약](predev-30-summary.json),
-[보고서](predev-30-report.md), 단계 압축본 (비공개 보존 원본 `predev-30-steps.tar.gz`),
-[원출력](predev-30.log.gz)을 현행 실행 결과로 갱신했다. 단계 압축본에서는 원본 source URL이
+[보고서](predev-30-report.md), [단계 압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30-steps.tar.gz`),
+[원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30.log.gz`)을 현행 실행 결과로 갱신했다. 단계 압축본에서는 원본 source URL이
 포함될 수 있는 `server.log`를 제외했다. 원출력·summary·report SHA-256은 각각
 `fb5701608677ce450c2b87fd45b3b5371aec92056b4b525b3a51b8d18cff275c`,
 `6d5183a9f84d45fcb3a14bc822f11761c29d4e40cf530bde0780d5f3558d1e4e`,
@@ -594,8 +594,8 @@ exit0, 31 pass·0 fail·0 notRun이며 공통424는 UI 제품 변경이 없어 �
 텍스트54개 민감 패턴0이다. runner의 `uiFulltestPass=false`는 자동 자기승격 금지이며
 메인 hybrid 판정과 구분한다.
 
-[전수31행·시각·정리](b11-final-ui.md), [전체 증거](b11-final-ui-evidence.tar.xz),
-원출력 (비공개 보존 원본 `b11-final-ui.log.gz`)을 보존한다. archive 6,894,344B, SHA-256
+[전수31행·시각·정리](b11-final-ui.md), [전체 증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-final-ui-evidence.tar.xz`),
+[원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-final-ui.log.gz`)을 보존한다. archive 6,894,344B, SHA-256
 `05c0693e514fc59b25c189fc53b4fe4676a767131910231a0908927f5b877e8d`,
 원출력 gzip SHA-256은
 `690abbe00ff1af3c8369074c24d74a7cf2aeb7fd8fe00973ccce9356a20d16ad`다.
@@ -670,7 +670,7 @@ root 계약11/11과 실제 앱73/73이 통과했으며 live page 조회 부재�
 후속 1,020개 진단은 원본1,032개·1,246/1,246, 상태 HTTP200/2ms, 정상 종료·정리로
 통과했다. 4차 실패의 원본854개를 같은 코드·입력에서 넘겼고 live SQLite page 조회는
 재발하지 않았다. 이는 관측기 간섭 원인을 닫는 집중 증거이며 120분 전체·자원 PASS를
-대체하지 않는다. [압축 원출력](b11-status1020-after-sqlite-fix.log.gz)을 보존했다.
+대체하지 않는다. [압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-status1020-after-sqlite-fix.log.gz`)을 보존했다.
 
 ### B11-G03 120분 5차 관측기 누적 비용 실패
 
@@ -756,7 +756,7 @@ partial0을 확인했다. 주 PID와 복구 PID 2개는 모두 정상 종료했�
 120분 자원 gate를 PASS로 판정했다. 무기한 누수 부재나 외부 실기기 증거로 확대하지 않는다.
 
 [10차 상세 기록](b11-recording-120-attempt10.md)과
-[압축 원출력](b11-recording-120-attempt10.log.gz)을 따른다. 9차의 표본1,299
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt10.log.gz`)을 따른다. 9차의 표본1,299
 generation 전환 timeout은 표본1,440까지 재발하지 않았다. 다음 순서는 S11 최종 로컬
 gate이며 30분·UI 전체를 다시 시작하지 않는다.
 

@@ -7,10 +7,13 @@ import path from "node:path";
 import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { validateCanonicalCaseInputs } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 
 import { parseFeatureRows, loadImplementationManifest } from "./feature_implementation_manifest_lib.mjs";
 import {
   applyApprovedReview4SemanticClosure,
+  projectApprovedReview4SemanticClosure,
+  validateAppliedRows,
   replaceJsonFixturesAtomically,
 } from "./feature_semantic_review4_apply.mjs";
 import { REVIEW4_APPROVAL_PRODUCER, REVIEW4_APPROVAL_REVIEWER_SOURCE, REVIEW4_APPROVAL_SCHEMA, REVIEW4_AUDIT_SCHEMA, REVIEW4_GENERATION_BOUNDARY, review4ApprovalReason, review4CandidateDigest, review4GenerationBoundaryDigest, review4HardCandidateItems, review4InventoryDigest, sha256, stableStringify, validateReview4ApprovalEnvelope } from "./feature_semantic_review4_trust_lib.mjs";
@@ -34,12 +37,14 @@ if (hasHelpFlag(args)) printUsageAndExit(`V390 REVIEW4 migration-aware approval 
 Usage:
   ./server.sh produce-v390-review4-migration-aware-approvals --write-ledger --prior-audit PATH --prior-approvals PATH --migration-evidence PATH --decisions PATH --review-package PATH
 
+  --enroll-to ABSOLUTE_NEW_DIRECTORY --decision-sha256 REVIEWER_DIGEST prepares and validates a separate registered candidate before publication.
+
 The producer generates a fresh candidate in a temporary path, verifies the old applied audit and
 approval plus migration evidence, then derives and atomically replaces audit, approval, applied
 manifest, and native exact manifest only after complete readback validation. It cannot create
 approval without exact strict-equivalent prior approval coverage and independent decisions for
 every changed row.`);
-assertKnownOptions(args, ["h", "help", "write-ledger", "prior-audit", "prior-approvals", "migration-evidence", "decisions", "review-package"]);
+assertKnownOptions(args, ["h", "help", "write-ledger", "prior-audit", "prior-approvals", "migration-evidence", "decisions", "review-package", "enroll-to", "decision-sha256"]);
 if (!args.includes("--write-ledger")) throw new Error("migration-aware producer requires --write-ledger");
 const priorAuditPath = optionValue("prior-audit");
 const priorApprovalsPath = optionValue("prior-approvals");
@@ -54,6 +59,11 @@ const migrationInput = readInputJson("migration-evidence", migrationPath);
 const decisionsInput = readInputJson("decisions", decisionsPath);
 const packageInput = readInputJson("review-package", packagePath);
 
+const enrollment = optionValue("enroll-to");
+if (enrollment && (!path.isAbsolute(enrollment) || !/^[0-9a-f]{64}$/.test(optionValue("decision-sha256") || "") ||
+    sha256(fs.readFileSync(decisionsInput.absolute)) !== optionValue("decision-sha256"))) {
+  throw new Error("explicit isolated destination and independently supplied decision digest required");
+}
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "v390-review4-migration-producer-"));
 try {
   const freshPath = path.join(tempDir, "fresh-audit.json");
@@ -87,8 +97,10 @@ try {
     packageAbsolute,
     currentSnapshot,
   });
+  validateBindingOnlyRegistration(priorAudit, freshAudit, migration, reviewPackage, decisions, enrollment);
   const approval = buildMigrationApproval({ freshAudit, rows, priorAudit, priorAuditAbsolute, priorApprovals, migration, migrationAbsolute, decisions, reviewPackage, approvalInput });
-  const manifest = applyApprovedReview4SemanticClosure({ rootDir, inventoryText, rows, manifest: priorManifest, audit: freshAudit, approvals: approval });
+  const project = enrollment ? projectApprovedReview4SemanticClosure : applyApprovedReview4SemanticClosure;
+  const manifest = project({ rootDir, inventoryText, rows, manifest: priorManifest, audit: freshAudit, approvals: approval });
   const canonical = readJson(path.join(rootDir, canonicalRelative));
   const native = buildNativeExactManifest({ canonical, implementation: manifest });
   validateNativeExactManifest({ manifest: native, canonical, implementation: manifest });
@@ -99,7 +111,10 @@ try {
     [path.join(rootDir, manifestRelative), manifest],
     [path.join(rootDir, nativeRelative), native],
   ];
-  replaceJsonFixturesAtomically({
+  if (enrollment) {
+    enrollReviewedCandidate({ destination: enrollment, currentSnapshot, replacements, freshAudit, approval, rows,
+      packageInput, decisionsInput, priorAuditInput, priorApprovalsInput });
+  } else replaceJsonFixturesAtomically({
     replacements,
     validateReadback: () => {
       const readbackAudit = readJson(path.join(rootDir, auditRelative));
@@ -117,6 +132,7 @@ try {
         canonical,
         implementation: readbackManifest,
       });
+      requireCanonicalPolicyInputs(rootDir);
     },
   });
   console.log("== V390 REVIEW4 migration-aware approval producer ==");
@@ -126,6 +142,236 @@ try {
   console.log("- atomic replacements: audit,approval,manifest,native");
   console.log("- failures: 0");
 } finally { fs.rmSync(tempDir, { recursive: true, force: true }); }
+
+// 등록 전용 사본을 검증한 뒤 한 번에 공개한다. 원래 원장의 네 파일은 쓰기 대상이 아니다.
+function validateBindingOnlyRegistration(prior, fresh, migration, pkg, decision, destination) {
+  const mode = "current-binding-only";
+  const selected = [migration.registrationScope, pkg.reviewScope?.registrationScope, decision.reviewScope?.registrationScope];
+  if (migration.unapproved?.length && selected.every(value => value === undefined)) return;
+  if (!destination || !selected.every(value => value === mode) ||
+      !Array.isArray(migration.unapproved) || migration.unapproved.length !== 0 ||
+      !Array.isArray(migration.carryForward) || migration.carryForward.length !== 986 ||
+      prior.schema !== REVIEW4_AUDIT_SCHEMA || prior.sourceRelease !== "v3.9.0" ||
+      prior.summary?.resolvedCandidates !== 986 || prior.summary?.unresolvedCandidates !== 0 ||
+      prior.items.length !== 986 || new Set(prior.items.map(row => row.id)).size !== 986 ||
+      !prior.items.every(row => row.status === "source-resolved-candidate") ||
+      stableStringify(prior) !== stableStringify(fresh) || prior.candidateDigest !== review4CandidateDigest(prior.items)) {
+    throw new Error("binding-only registration requires exact independently reviewed subjects");
+  }
+  const files = pkg.bindings?.reboundFiles;
+  const source = files?.[0]?.file;
+  const supportingFiles = new Map([
+    ["src/recording/recording_catalog.cpp", ["scripts/internal/verify_v390_review4_semantic_migration_contract.mjs"]],
+    ["src/recording/recording_search_snapshots.cpp", [
+      "scripts/internal/recording_search_cursor_smoke.cpp", "scripts/internal/verify_recording_search_lifetime.sh",
+    ]],
+  ]);
+  const permitted = new Set([source, "scripts/internal/produce_v390_review4_migration_aware_approvals.mjs",
+    ...(supportingFiles.get(source) || [])]);
+  if (!Array.isArray(files) || files.length !== 1 || !supportingFiles.has(source) ||
+      ![files[0].before, files[0].after].every(value => /^[0-9a-f]{64}$/.test(value)) ||
+      files[0].before === files[0].after || stableStringify(decision.sourceRebind) !== stableStringify(files) ||
+      stableStringify(pkg.bindings.additionalSourceFiles) !== "[]" || pkg.bindings.coreOracleProjection !== undefined ||
+      !pkg.bindings.changedFiles.includes(source) || !pkg.bindings.changedFiles.every(file => permitted.has(file)) ||
+      !decision.reviewer || decision.reviewerIsCandidateGenerator !== false || decision.verdict !== "approved") {
+    throw new Error("binding-only independent recording source scope mismatch");
+  }
+}
+
+// 선행 등록은 실제 조상 커밋과 당시 소비자의 전체 봉인 파일에서 확인한다.
+function previousRegistration(staging, packageInput, priorAuditInput, priorApprovalsInput) {
+  const consumerRelative = "scripts/internal/feature_semantic_evidence_lib.mjs";
+  const consumer = path.join(staging, consumerRelative);
+  const source = fs.readFileSync(consumer, "utf8");
+  const pattern = /^const currentLedgerRegistration = (null|\{[\s\S]*?^\});$/gm;
+  const matches = [...source.matchAll(pattern)];
+  if (matches.length !== 1) throw new Error("consumer registration point drift");
+  const marker = matches[0][0], pin = JSON.parse(matches[0][1]);
+  if (!pin && packageInput.value.reviewScope?.registrationScope === "current-binding-only") {
+    throw new Error("binding-only registration requires a previously enrolled candidate");
+  }
+  if (!pin) return { consumer, source, marker, pin, dependencies: [] };
+
+  // 기존 등록은 Git 기준 바이트, 독립 심의의 변경 목록, 현재 입력을 각각 확인한다.
+  const transition = packageInput.value.bindings?.dispatchEnvironmentMigration;
+  const predecessor = transition?.predecessorCommit ?? "HEAD";
+  if (transition) {
+    if (!/^[0-9a-f]{40}$/.test(predecessor)) throw new Error("invalid registered predecessor");
+    execFileSync("git", ["merge-base", "--is-ancestor", predecessor, "HEAD"], { cwd: staging });
+  }
+  const committed = relative => execFileSync("git", ["show", predecessor + ":" + relative], {
+    cwd: staging, maxBuffer: 256 * 1024 * 1024,
+  });
+  if (!fs.readFileSync(consumer).equals(committed(consumerRelative))) throw new Error("predecessor consumer drift");
+  const approved = packageInput.value.bindings?.reboundFiles;
+  const dependencies = packageInput.value.bindings?.additionalSourceFiles;
+  if (!Array.isArray(approved) || !Array.isArray(dependencies)) throw new Error("reviewed source bindings missing");
+  // 검증 명령 진입 전 환경을 설정하는 단일 덧셈만 표현한다. 기존 명령 본문 전체를 대조한다.
+  const dispatch = "server.sh";
+  if (transition) {
+    const before = committed(dispatch).toString("utf8");
+    const point = "shift || true\n";
+    const environment = ['case "$cmd" in', '  verify-*|test-*)',
+      '    source "${INTERNAL_DIR}/official_test_environment.sh"', '    media_server_test_environment', "    ;;", "esac", ""].join("\n");
+    const current = fs.readFileSync(path.join(staging, dispatch), "utf8");
+    if (before.split(point).length !== 2 || before.replace(point, () => point + environment) !== current ||
+        transition.before !== pin.files[dispatch] || transition.after !== sha256(current) ||
+        !Array.isArray(transition.inputs) || transition.inputs.length === 0 ||
+        new Set(transition.inputs.map(row => row.file)).size !== transition.inputs.length) {
+      throw new Error("reviewed dispatcher entry or dependency binding invalid");
+    }
+    for (const row of transition.inputs) {
+      // 새로 결속하는 읽기 전용 의존성은 기존 보호 파일을 교체할 수 없다.
+      const relative = row.file;
+      if (!/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+$/.test(relative) ||
+          relative.split("/").some(part => part.startsWith(".")) || Object.hasOwn(pin.files, relative)) {
+        throw new Error("unsafe additional dispatcher dependency");
+      }
+      const file = path.join(staging, relative);
+      if (fs.realpathSync(file) !== file || !fs.statSync(file).isFile() ||
+          sha256(fs.readFileSync(file)) !== row.sha256) throw new Error("dispatcher dependency drift: " + relative);
+    }
+  }
+  const changes = [];
+  for (const [file, before] of Object.entries(pin.files).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const target = path.join(staging, file);
+    if (fs.realpathSync(target) !== target || !fs.statSync(target).isFile() || sha256(committed(file)) !== before)
+      throw new Error("predecessor input drift: " + file);
+    const after = sha256(fs.readFileSync(target));
+    if (after === before) continue;
+    if (transition && file === dispatch && before === transition.before && after === transition.after) continue;
+    if (!/^(src|include)\//.test(file)) throw new Error("unregistered change to existing ledger: " + file);
+    changes.push({file, before, after});
+  }
+  if (stableStringify(changes) !== stableStringify(approved) ||
+      sha256(fs.readFileSync(priorAuditInput.absolute)) !== pin.files[auditRelative] ||
+      sha256(fs.readFileSync(priorApprovalsInput.absolute)) !== pin.files[approvalRelative])
+    throw new Error("independent predecessor or current source scope mismatch");
+  for (const item of dependencies) {
+    const target = path.join(staging, item.file);
+    if (!/^(include|src)\/[a-zA-Z0-9_./-]+$/.test(item.file) || item.file.split("/").some(p => !p || p === "." || p === "..") ||
+        target !== fs.realpathSync(target) || !fs.statSync(target).isFile() || sha256(fs.readFileSync(target)) !== item.sha256)
+      throw new Error("additional reviewed source mismatch");
+  }
+  return { consumer, source, marker, pin, dependencies: [
+    ...dependencies.map(item => item.file), ...(transition?.inputs || []).map(item => item.file),
+  ] };
+}
+
+// 독립 심의가 결속한 두 기대 지문만 등록 사본에 반영한다. 기존 oracle과 과거 원장은 보존한다.
+function registerCoreOracleProjection(staging, transition, bound) {
+  if (!transition) return;
+  const owners = ["scripts/internal/v390_ui_exact_core_oracles.mjs", "scripts/internal/verify_v390_ui_exact_core_oracles_contract.mjs"];
+  if (!/^[0-9a-f]{64}$/.test(transition.before) || !/^[0-9a-f]{64}$/.test(transition.after) ||
+      transition.before === transition.after || stableStringify(Object.keys(transition.files || {}).sort()) !== stableStringify(owners))
+    throw new Error("invalid reviewed core projection scope");
+  for (const relative of owners) {
+    const file = path.join(staging, relative);
+    if (fs.realpathSync(file) !== file || !fs.statSync(file).isFile()) throw new Error("invalid core oracle input");
+    const before = fs.readFileSync(file, "utf8"), expected = transition.files[relative];
+    const literal = '"' + transition.before + '"';
+    if (sha256(before) !== expected.before || before.split(literal).length !== 2)
+      throw new Error("core oracle predecessor mismatch: " + relative);
+    const after = before.replace(literal, '"' + transition.after + '"');
+    if (sha256(after) !== expected.after) throw new Error("core oracle successor mismatch: " + relative);
+    fs.writeFileSync(file, after, "utf8");
+    bound.add(relative);
+  }
+}
+
+function enrollReviewedCandidate({ destination, currentSnapshot, replacements, freshAudit, approval, rows,
+  packageInput, decisionsInput, priorAuditInput, priorApprovalsInput }) {
+  const parent = fs.realpathSync(path.dirname(destination));
+  if (parent === rootDir || parent.startsWith(rootDir + path.sep) || fs.existsSync(destination) ||
+      path.join(parent, path.basename(destination)) !== destination) throw new Error("unsafe enrollment destination");
+  const staging = fs.mkdtempSync(path.join(parent, ".review4-stage-"));
+  try {
+    // 현재 Git 입력과 독립 인덱스만 격리하여 모델·녹화·빌드 출력 복제를 피한다.
+    const paths = execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z"], { cwd: rootDir, encoding: "utf8" });
+    const copy = { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE };
+    fs.cpSync(path.join(rootDir, ".git"), path.join(staging, ".git"), copy);
+    for (const name of new Set(paths.split("\0").filter(Boolean))) {
+      const input = path.join(rootDir, name), output = path.join(staging, name);
+      if (!fs.existsSync(input) && !fs.lstatSync(input, { throwIfNoEntry: false })) continue;
+      fs.mkdirSync(path.dirname(output), { recursive: true });
+      fs.cpSync(input, output, copy);
+    }
+    const stagedSnapshot = currentReviewSnapshotBindings(tempDir, staging);
+    if (stableStringify(stagedSnapshot) !== stableStringify(currentSnapshot)) throw new Error("enrollment input snapshot drift");
+    const prior = previousRegistration(staging, packageInput, priorAuditInput, priorApprovalsInput);
+    const bound = new Set(["docs/project-feature-test-inventory.md", ...Object.keys(prior.pin?.files || {}), ...prior.dependencies]);
+    for (const [target, value] of replacements) {
+      const relative = path.relative(rootDir, target);
+      bound.add(relative);
+      const file = path.join(staging, relative);
+      const text = JSON.stringify(value, null, relative === manifestRelative ? undefined : 2) + "\n";
+      fs.writeFileSync(file, text);
+      if (stableStringify(readJson(file)) !== stableStringify(value)) throw new Error("enrollment output readback: " + relative);
+    }
+    for (const [name, input, digest] of [
+      ["v450_review4_scoped_decision.json", decisionsInput, approval.decisionArtifactSha256],
+      ["v450_review4_independent_package.json", packageInput, approval.reviewPackageSha256]
+    ]) {
+      const relative = "test/fixtures/" + name;
+      const bytes = fs.readFileSync(input.absolute);
+      if (sha256(bytes) !== digest || stableStringify(JSON.parse(bytes)) !== stableStringify(input.value)) throw new Error("approval input changed");
+      const target = path.join(staging, relative);
+      if (prior.pin) {
+        if (sha256(fs.readFileSync(target)) !== prior.pin.files[relative]) throw new Error("scoped predecessor approval drift");
+        fs.unlinkSync(target);
+      }
+      fs.writeFileSync(target, bytes, { flag: "wx" });
+      bound.add(relative);
+    }
+    for (const name of ["ci296_current_source_review_v1.json","ops174_current_source_review_v1.json"]) {
+      const relative = "test/fixtures/" + name;
+      bound.add(relative);
+      for (const entry of readJson(path.join(staging, relative)).currentSourceBindingFiles) bound.add(entry.file);
+    }
+    const oracleTransition = packageInput.value.bindings?.coreOracleProjection;
+    registerCoreOracleProjection(staging, oracleTransition, bound);
+    const previousAudit = sha256(fs.readFileSync(priorAuditInput.absolute));
+    const previousApproval = sha256(stableStringify(readJson(priorApprovalsInput.absolute)));
+    if (previousAudit !== approval.priorAuditSha256 || previousApproval !== approval.priorApprovalLedgerSha256) throw new Error("predecessor drift");
+    const pin = { candidateDigest: freshAudit.candidateDigest, reviewedTree: currentSnapshot.stagedEquivalentTreeOid,
+      priorAudit: previousAudit, priorApproval: previousApproval, files: {} };
+    for (const relative of [...bound].sort()) pin.files[relative] = sha256(fs.readFileSync(path.join(staging, relative)));
+    fs.writeFileSync(prior.consumer, prior.source.replace(prior.marker, () => "const currentLedgerRegistration = " + JSON.stringify(pin, null, 2) + ";"));
+    // 새 process가 실제 등록 지문과 네 파일을 열어 최종 소비 경로로 986행을 검증한다.
+    execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import fs from "node:fs";
+      import { validateSemanticItem, assertReview4AppliedManifestValid } from "./scripts/internal/feature_semantic_evidence_lib.mjs";
+      ${validateAppliedRows.toString()}
+      import { parseFeatureRows, loadImplementationManifest } from "./scripts/internal/feature_implementation_manifest_lib.mjs";
+      const root=process.cwd(), rows=parseFeatureRows(fs.readFileSync("docs/project-feature-test-inventory.md","utf8"));
+      import { validateNativeExactManifest } from "./scripts/internal/v390_ui_native_exact_cases_lib.mjs";
+      import { validateCanonicalCaseInputs } from "./scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs";
+      import path from "node:path";
+      ${requireCanonicalPolicyInputs.toString()}
+      const implementation = loadImplementationManifest(root);
+      validateAppliedRows(root, rows, implementation);
+      const readFixture = name => JSON.parse(fs.readFileSync("test/fixtures/" + name, "utf8"));
+      validateNativeExactManifest({
+        canonical: readFixture("ui_fulltest_case_manifest_policy_v4.json"),
+        manifest: readFixture("v390_ui_native_exact_cases.json"),
+        implementation,
+      });
+      requireCanonicalPolicyInputs(root);
+    `], { cwd: staging, stdio: "inherit" });
+    if (oracleTransition) execFileSync(process.execPath, ["scripts/internal/verify_v390_ui_exact_core_oracles_contract.mjs"], { cwd: staging, stdio: "inherit" });
+    if (fs.existsSync(destination)) throw new Error("enrollment destination already exists");
+    fs.renameSync(staging, destination);
+  } finally {
+    if (fs.existsSync(staging)) fs.rmSync(staging, {recursive:true,force:true});
+  }
+}
+
+// 등록된 native 목록과 별개로 공식 UI 사전검사가 읽는 canonical·구현 간 결속을 확인한다.
+function requireCanonicalPolicyInputs(rootDir) {
+  const policy = JSON.parse(fs.readFileSync(path.join(rootDir, "test/fixtures/ui_fulltest_evidence_policy_v4.json"), "utf8"));
+  const errors = validateCanonicalCaseInputs({ policy, rootDir });
+  if (errors.length) throw new Error("canonical UI inputs invalid: " + errors.join("; "));
+}
 
 function prevalidateMigrationApprovalInputs({ freshAudit, migration, decisions, reviewPackage, decisionsAbsolute, packageAbsolute, currentSnapshot }) {
   const reviewedOn = normalizeReviewedOn(decisions.reviewedAt);
@@ -171,19 +417,19 @@ function prevalidateMigrationApprovalInputs({ freshAudit, migration, decisions, 
   return { reviewedOn, requiredIndependentIds, packageSha256, decisionSha256, independentById };
 }
 
-function currentReviewSnapshotBindings(tempDir) {
+function currentReviewSnapshotBindings(tempDir, sourceRoot = rootDir) {
   const indexPath = path.join(tempDir, "review-snapshot.index");
   const env = { ...process.env, GIT_INDEX_FILE: indexPath };
-  execFileSync("git", ["read-tree", "HEAD"], { cwd: rootDir, env, stdio: "pipe" });
-  execFileSync("git", ["add", "-A"], { cwd: rootDir, env, stdio: "pipe" });
+  execFileSync("git", ["read-tree", "HEAD"], { cwd: sourceRoot, env, stdio: "pipe" });
+  execFileSync("git", ["add", "-A"], { cwd: sourceRoot, env, stdio: "pipe" });
   const stagedEquivalentTreeOid = execFileSync("git", ["write-tree"], {
-    cwd: rootDir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    cwd: sourceRoot, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   }).trim();
   const trackedDiff = execFileSync("git", ["diff", "--binary"], {
-    cwd: rootDir, encoding: null, maxBuffer: 256 * 1024 * 1024,
+    cwd: sourceRoot, encoding: null, maxBuffer: 256 * 1024 * 1024,
   });
   const changedFiles = execFileSync("git", ["diff", "--name-only"], {
-    cwd: rootDir, encoding: "utf8",
+    cwd: sourceRoot, encoding: "utf8",
   }).trim().split("\n").filter(Boolean);
   return {
     stagedEquivalentTreeOid,

@@ -25,7 +25,7 @@ check("catalog covers every canonical UI/AUTH/SRC/RULE case in exact order", () 
     `core exact oracle prefix counts mismatch: ${JSON.stringify(result.prefixCounts)}`);
   assert(result.specializedCount === 13 && result.genericGet200ExistsOnlyCount === 0,
     "specialized/generic closure mismatch");
-  assert(result.coreBindingSha256 === "f88e7c45367c8679d0a277cacead048dbab77f779e04c029854f1b8924a5d819",
+  assert(result.coreBindingSha256 === "15d794770162093daf0fbb88d4076bf0db31c536086eb4c1938d073fb3bc0f78",
     "independent canonical/source semantic binding digest drift");
 });
 

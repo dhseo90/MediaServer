@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # 파일 용도: 확인된 A 경로의 단기 직접 검사. 소유 root, 즉시 종료 코드, 별도 프로세스 재조회를 보존한다.
 import hashlib, os, pathlib, shlex, shutil, subprocess, tempfile, sys
+from recording_native_isolation import apply_sdk_environment
+
+apply_sdk_environment(os.environ)
 repo=pathlib.Path(__file__).resolve().parents[2];build=repo/'build-gst-onnx';archive=build/'libmedia_server_runtime.a'
 for folder in ('src','include'):
     for p in (repo/folder).rglob('*'):
@@ -13,9 +16,7 @@ try:
     for name in paths:
         if name.startswith(('src/','include/','scripts/internal/')) and ('review' in name or name in ('src/ingress/webrtc_http_server_runtime.cpp','src/ingress/product_ui_page_scripts.cpp','src/ingress/product_ui_server_pages.cpp')):
             print('[source]',name,hashlib.sha256((repo/name).read_bytes()).hexdigest(),flush=True)
-    link=shlex.split((build/'CMakeFiles/media_server.dir/link.txt').read_text());libs=[str(archive),*link[link.index('libmedia_server_runtime.a')+1:]]
-    flags=shlex.split(subprocess.check_output(['pkg-config','--cflags','openssl','sqlite3','gstreamer-app-1.0'],text=True))
-    run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(repo/'include'),'-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1',*flags,str(repo/'scripts/internal/va_review_smoke.cpp'),*libs,'-o',str(root/'smoke')])
+    run([sys.executable, '-B', str(repo / 'scripts/internal/recording_archive_fixture.py'), '-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(repo/'include'),'-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1',str(repo/'scripts/internal/va_review_smoke.cpp'),str(archive),'-o',str(root/'smoke')])
     if '--http' in sys.argv or '--materials-http' in sys.argv:
         env=dict(os.environ,MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN=str(root/'smoke'),MEDIA_SERVER_VA_MATERIAL_CHECKS='1' if '--materials-http' in sys.argv else '0')
         run(['node',str(repo/'scripts/internal/va_review_confirmed_http.mjs')],timeout=240,env=env)

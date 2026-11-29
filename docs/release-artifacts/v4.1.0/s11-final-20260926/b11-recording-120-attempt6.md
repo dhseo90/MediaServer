@@ -19,7 +19,7 @@ exit 1, elapsed 3,304,162ms, 4,597 pass·1 fail이며 약 55분 4초에
 | 자원 관측 | 최대 RSS579,436,544B, warmup 뒤 1.3563MiB/min, FD -6·thread 0 | pass |
 | live root 안전 판정 | 정상 세대 transaction 중 잠시 생긴 링크 수 2를 영구 hardlink로 오판 | fail |
 
-[압축 원출력](b11-recording-120-attempt6.log.gz)은 6차 실패·종료·자원 결과를 보존하며
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt6.log.gz`)은 6차 실패·종료·자원 결과를 보존하며
 SHA-256은 `c429ffe1945460d198d8db2fbd17353ee46a1605adbd818990cd4ee45e0d3ea0`다.
 압축 전 원출력은 2,664,711B, SHA-256
 `2e40cd2fa1d66eadea04a8d711c5d0d79841a47cba7eaeb05f00ba360aac9623`이다.
@@ -71,7 +71,7 @@ symlink·특수 파일·다중 링크는 없었고 모든 세대 파일은 일�
 | 실제 앱 집중 검증 | `--app-observe`, exit0·73/73·실제30.188초 | pass |
 | 실제 앱 수명·정리 | 서버3회 정상 종료·복구 receipt3개·포트/UDP 폐쇄·289,373,785B root 제거 | pass |
 
-[실제 앱 압축 원출력](b11-generation-transition-app.log.gz)의 SHA-256은
+[실제 앱 압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-generation-transition-app.log.gz`)의 SHA-256은
 `5061c6af7cb903d120a3587518d0a12a8461598dfda0e89fc1ea174a1d7abf68`이다.
 새 O28 receipt 3개의 SHA-256은
 `64a61546159ce0867f8cdbf33a763e21b752a6634aba4b69fcb57f57f9ce721e`,

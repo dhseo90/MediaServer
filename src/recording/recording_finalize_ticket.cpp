@@ -108,7 +108,7 @@ bool Parse(const std::string& text,FinalizeReadyTicket* t,std::string* error){
         const auto json=ingress::StrictJsonObjectField(d,"sourceBinding");RecordingSourceBindingV1 binding;
         if(!json||!ParseRecordingSourceBindingV1(*json,&binding,error))return Fail(error,"ready sourceBinding 오류");
         t->source_binding=std::move(binding);
-        if(!t->source_binding->file_evidence&&text.size()>2U*1024*1024)return Fail(error,"legacy ready envelope 크기 오류");
+        if(!t->source_binding->file_evidence&&!t->source_binding->file_evidence_v2&&text.size()>2U*1024*1024)return Fail(error,"legacy ready envelope 크기 오류");
     }
     if(version->raw!="1") {RecordingSegmentV2 v;if(!ParseRecordingSegmentV2(*segment,&v,error))return false;t->segment_v2=v;}
     else if(!ParseRecordingSegmentV1(*segment,&t->segment,error))return false;
@@ -139,7 +139,7 @@ using namespace detail::finalize_ticket;
 bool WriteFinalizeReadyTicket(const std::filesystem::path& root,const FinalizeReadyTicket& ticket,std::string* error){
     if(!Validate(ticket,error))return false;
     const auto text=Serialize(ticket);
-    const std::size_t envelope_limit=ticket.source_binding?(ticket.source_binding->file_evidence?3U*1024*1024+16U*1024:2U*1024*1024):1024U*1024;
+    const std::size_t envelope_limit=ticket.source_binding?((ticket.source_binding->file_evidence||ticket.source_binding->file_evidence_v2)?3U*1024*1024+16U*1024:2U*1024*1024):1024U*1024;
     if(text.size()>envelope_limit)return Fail(error,"ready envelope 크기 거부");
     Parent p;if(!p.Open(root,TicketPath(ticket)))return Fail(error,"ready parent 불가");
     Fd fd(::openat(p.fd.fd,TicketPath(ticket).filename().c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));

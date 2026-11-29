@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Bounded direct HTTP build/run; preserve product, collector and postprocessing outcomes separately."""
 import tarfile  # 파일 용도: 제한된 직접 HTTP build·실행에서 제품·collector·후처리 결과를 분리해 보존한다.
-import argparse, hashlib, json, os, pathlib, selectors, shlex, signal, subprocess, time, sys, shutil
+import argparse, hashlib, json, os, pathlib, selectors, signal, subprocess, time, sys, shutil
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from recording_degraded_http_qualification import qualify
+from recording_archive_fixture import compile_command
 from recording_native_isolation import environment
 from recording_visual_contention_contract import validate_output
 p=argparse.ArgumentParser();p.add_argument('action',choices=['build','run']);p.add_argument('parent');p.add_argument('--label',required=True);p.add_argument('--scale',choices=['4','53','cycle'],default='53');p.add_argument('--mode',choices=['single','visual-pair','parallel','background','source-parallel','source-small'],default='parallel');a=p.parse_args()
@@ -12,11 +13,11 @@ assert a.label and pathlib.Path(a.label).name==a.label and a.label not in ('.','
 environment(parent) # 실행 하위 디렉터리를 만들기 전에 소유권이 확인된 경로인지 검사한다.
 root=parent/a.label;root.mkdir(mode=0o700);env=environment(root);build=repo/'build-gst-onnx';binary=parent/('http-'+a.label.split('-')[0]);cap=4*1024*1024
 if a.action=='build':
- flags={}
- for line in (build/'CMakeFiles/media_server_runtime.dir/flags.make').read_text().splitlines():
-  if ' = ' in line:k,v=line.split(' = ',1);flags[k]=shlex.split(v)
- link=shlex.split((build/'CMakeFiles/media_server.dir/link.txt').read_text());libs=link[link.index('libmedia_server_runtime.a')+1:]
- command=[link[0]]+flags['CXX_DEFINES']+flags['CXX_INCLUDES']+flags['CXX_FLAGS']+['-Wall','-Wextra','-Werror','-I'+str(repo/'scripts/internal'),str(repo/'scripts/internal/recording_degraded_http_smoke.cpp'),str(build/'libmedia_server_runtime.a')]+libs+['-o',str(binary)]
+ command = compile_command([
+     '-Wall', '-Wextra', '-Werror', '-I' + str(repo / 'scripts/internal'),
+     str(repo / 'scripts/internal/recording_degraded_http_smoke.cpp'),
+     str(build / 'libmedia_server_runtime.a'), '-o', str(binary),
+ ])
 else:
  assert not any((root/'recording').iterdir())
  if a.mode!='source-small':

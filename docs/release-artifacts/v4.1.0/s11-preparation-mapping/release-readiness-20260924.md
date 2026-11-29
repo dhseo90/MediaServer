@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | 재산정 1번 실제 앱 시간·증거 계약 | 완료 | 제품 작업 30초·원본 대기·검증기 선택 참조/전체 페이지 30초를 분리, 과거 늦은 PASS를 유지하지 않음 | [계약](s11-current-app-time-and-evidence-contract.md) |
 | 2 | 2번 검증기 반례 | 완료 | 페이지 경계·첫 dispatch·독립 terminal/전체 페이지 81/81 뒤 O25의 분리 상한 83/83까지 확인 | [O25 결과](../lp26-o10-accumulation-20260923/o25-results.md) |
-| 3 | 3번 타임라인 지연 | 범위 한정 완료 | 요청 간 후보의 현재 원장 대조, 한정 앱 통과. O25 전체 통합에서 HTTP 최대 3.392초/4초; 전역 revision 후보 무효화의 비용은 별도 판정 필요 | [O25 원출력](../lp26-o10-accumulation-20260923/o25-current-integration-final.log.gz) |
+| 3 | 3번 타임라인 지연 | 범위 한정 완료 | 요청 간 후보의 현재 원장 대조, 한정 앱 통과. O25 전체 통합에서 HTTP 최대 3.392초/4초; 전역 revision 후보 무효화의 비용은 별도 판정 필요 | [O25 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`../lp26-o10-accumulation-20260923/o25-current-integration-final.log.gz`) |
 | 4 | 4번 누적 checkpoint·상태 HTTP | 단기 판정 완료·자원 미확정 | O24 합성 2,049개/8,196행 복구 12.098초/15초, 실제 1,024개·상태 HTTP 198건 최대 32ms/4초. 자동 checkpoint와 실제 HTTP의 최악 동시성, RSS 증가의 누수 여부는 이 결과만으로 확정하지 않음 | [O24 중앙 결과](../../../history/README.md#중앙-기록과-backlog-종료-본문) |
 | 5 | 5번 최종 집중·현행 5단계 통합 | 완료 | O25 최초 페이지 경계·작업 후순위 실패를 보완한 뒤 API35·인증40·수명10·기본46·실제 앱27개, 전체 exit0·정리 PASS | [O25 결과](../../../history/README.md#중앙-기록과-backlog-종료-본문) |
 | 6 | 분할 커밋·가능할 때 푸시 | 완료 | O24 기록·O25 페이지 경계·작업 순서·증거를 분할 커밋. 검증 뒤 `v4.1.0` 개발 브랜치를 origin에 푸시하고 clean/sync 확인. 릴리즈 실행은 별도 | Git 상태·AGENTS 5장 |
@@ -37,7 +37,7 @@
 | 확인 대상 | 실제 파일·route·함수·API·UI·verifier | 확인 결과 | 근거 |
 | --- | --- | --- | --- |
 | 장시간 실패 요청 | `webrtc_http_server_runtime.cpp`의 `GET /ops/api/recordings/status`, `RecordingApplicationService::Status` | 3차 녹화 120분의 4초 시간초과 지점. O24 현행 1,024개·198건 최대 32ms, 관측 최대 간격 11.052초이나 자동 checkpoint와 동시 겹침의 일반 보증 및 120분 자원 판정은 아님 | [O24 중앙 결과](../../../history/README.md#중앙-기록과-backlog-종료-본문) |
-| 이번 실제 HTTP | 같은 runtime의 `/ops/api/recordings/timeline`, `verify_recording_current_app.mjs` | O25 두 기동·HTTP 378건 전체 최대 3.392초/4초. 전역 revision 후보 무효화의 요청 간 비용이 관측됐으나 단독 인과는 미확정. **status 장시간 자원 결과로 승격하지 않음** | [O25 원출력](../lp26-o10-accumulation-20260923/o25-current-integration-final.log.gz) |
+| 이번 실제 HTTP | 같은 runtime의 `/ops/api/recordings/timeline`, `verify_recording_current_app.mjs` | O25 두 기동·HTTP 378건 전체 최대 3.392초/4초. 전역 revision 후보 무효화의 요청 간 비용이 관측됐으나 단독 인과는 미확정. **status 장시간 자원 결과로 승격하지 않음** | [O25 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`../lp26-o10-accumulation-20260923/o25-current-integration-final.log.gz`) |
 | 누적 저장 | `RecordingCatalog::PutObservationV2`, checkpoint·재개방 probe | O24 2,049개/8,196행 자동 checkpoint·엄격 복구 12.098초/15초, 수동 checkpoint catalog 잠금 약 7.16초. 해당 잠금을 실제 HTTP 4초 시간초과로 오인하지 않으며 동시성 위험은 별도 | [O24 중앙 결과](../../../history/README.md#중앙-기록과-backlog-종료-본문) |
 | 현행 통합 | `./server.sh verify-v410-recording-foundation --current-integration`, `verify_recording_current_app.mjs` | O25 전체 5단계 158개 검사 exit0·두 기동 각각 완전 출력2개·HTTP/파일 해시·재시작 보존·정리. 최초 페이지·작업 대기 FAIL은 이력 보존 | [O25 개별 결과](../lp26-o10-accumulation-20260923/o25-results.md) |
 | 녹화 화면 | `/ops/events` 및 I27~I34, Policy v4 | 이전 31조작 중 1건 실패 뒤 관련 MP4 브라우저 재생만 범위 한정 통과. 전체 31조작·시각/trace 적격은 미완료 | [수정 전 UI](../s11-recording-ui-20260923/README.md)·[I30 재검증](../s11-recording-ui-20260923/i30-mp4-revalidation.md) |
@@ -98,9 +98,9 @@ O25의 최신 정리 전수는 [O25 개별 결과](../lp26-o10-accumulation-2026
 
 | 경로 | 종류 | 삭제 전 크기 | 조치 | 삭제/보존 결과 | 근거 |
 | --- | --- | --- | --- | --- | --- |
-| `<owned-temp>/media-server-current-integration-W2iVBH` | O21 실제 앱 | 397,914,204바이트 | 계측 충돌 후 PID 부재·소유권·비링크를 확인하고 해당 root만 제거 | 수동 제거·부재 확인, 원출력은 실패로 보존 | [O21 원출력](../lp26-o10-accumulation-20260923/o21-targeted-actual-app.log.gz) |
-| `<owned-temp>/media-server-current-integration-py5HFT` | O22 실제 앱 | 375,854,587바이트 | 검증기 정리 | root 부재·실패 0 | [O22 원출력](../lp26-o10-accumulation-20260923/o22-targeted-actual-app.log.gz) |
-| `<owned-temp>/media-server-current-integration-5u0IJc` | O23 실제 앱 | 398,618,017바이트 | 검증기 정리 | root 부재·실패 0 | [O23 원출력](../lp26-o10-accumulation-20260923/o23-targeted-actual-app.log.gz) |
+| `<owned-temp>/media-server-current-integration-W2iVBH` | O21 실제 앱 | 397,914,204바이트 | 계측 충돌 후 PID 부재·소유권·비링크를 확인하고 해당 root만 제거 | 수동 제거·부재 확인, 원출력은 실패로 보존 | [O21 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`../lp26-o10-accumulation-20260923/o21-targeted-actual-app.log.gz`) |
+| `<owned-temp>/media-server-current-integration-py5HFT` | O22 실제 앱 | 375,854,587바이트 | 검증기 정리 | root 부재·실패 0 | [O22 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`../lp26-o10-accumulation-20260923/o22-targeted-actual-app.log.gz`) |
+| `<owned-temp>/media-server-current-integration-5u0IJc` | O23 실제 앱 | 398,618,017바이트 | 검증기 정리 | root 부재·실패 0 | [O23 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`../lp26-o10-accumulation-20260923/o23-targeted-actual-app.log.gz`) |
 | `<owned-temp>/media-server-catalog-cost.jzAlUL` | O23 권한 실패 집중 검사 | 약 372KiB | 프로세스 부재·소유권·비링크 확인 뒤 정확한 root 제거 | 수동 제거·부재 확인 | [첫 집중 실패](lp22-read-context-green-lp22-media-lp26-o23-a.txt) |
 | `<owned-temp>/media-server-catalog-cost.lyX5Op` | O23 첫 권한 확장 | 10,674,614바이트 | 검증기 정리 | 제거 확인 | [첫 권한 확장](lp22-read-context-green-lp22-media-lp26-o23-b.txt) |
 | `<owned-temp>/media-server-catalog-cost.AnEg9V` | O23 집중 재검증 | 10,674,614바이트 | 검증기 정리 | 제거 확인 | [집중 PASS](lp22-read-context-green-lp22-media-lp26-o23-c.txt) |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """R101 bounded direct executable build/run. Owned native isolation precedes gst/product initialization."""
-import argparse, hashlib, json, os, pathlib, selectors, shlex, signal, subprocess, time  # 파일 용도: native 격리를 먼저 확인한 뒤 R101 직접 실행 파일을 제한적으로 build·실행·수집한다.
+import argparse, hashlib, json, os, pathlib, selectors, signal, subprocess, time  # 파일 용도: native 격리를 먼저 확인한 뒤 R101 직접 실행 파일을 제한적으로 build·실행·수집한다.
+from recording_archive_fixture import compile_command
 from recording_native_isolation import environment
 from recording_visual_contention_contract import validate_output
 p=argparse.ArgumentParser();p.add_argument('action',choices=['build','run']);p.add_argument('parent');p.add_argument('--label',required=True);p.add_argument('--scale',choices=['4','53','cycle'],default='53');p.add_argument('--mode',choices=['single','visual-pair','parallel','background'],default='parallel');p.add_argument("--density-snapshot");a=p.parse_args()
@@ -9,11 +10,11 @@ assert a.label and pathlib.Path(a.label).name==a.label and a.label not in ('.','
 environment(parent) # 실행 하위 디렉터리를 만들기 전에 소유권이 확인된 경로인지 검사한다.
 root=parent/a.label;root.mkdir(mode=0o700);env=environment(root);build=repo/'build-gst-onnx';binary=parent/'contention';cap=4*1024*1024
 if a.action=='build':
- flags={}
- for line in (build/'CMakeFiles/media_server_runtime.dir/flags.make').read_text().splitlines():
-  if ' = ' in line:k,v=line.split(' = ',1);flags[k]=shlex.split(v)
- link=shlex.split((build/'CMakeFiles/media_server.dir/link.txt').read_text());libs=link[link.index('libmedia_server_runtime.a')+1:]
- command=[link[0]]+flags['CXX_DEFINES']+flags['CXX_INCLUDES']+flags['CXX_FLAGS']+['-Wall','-Wextra','-Werror','-I'+str(repo/'scripts/internal'),str(repo/'scripts/internal/recording_visual_contention_smoke.cpp'),str(build/'libmedia_server_runtime.a')]+libs+['-o',str(binary)]
+ command = compile_command([
+     '-Wall', '-Wextra', '-Werror', '-I' + str(repo / 'scripts/internal'),
+     str(repo / 'scripts/internal/recording_visual_contention_smoke.cpp'),
+     str(build / 'libmedia_server_runtime.a'), '-o', str(binary),
+ ])
 else:
  command=[str(binary),str(root),str(repo/'models/v430-siglip2'),a.scale,a.mode]
  env.update(MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE='1',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_SLOW_ONLY='1',MEDIA_SERVER_VERIFY_VISUAL_REQUEST_TRACE='1',MEDIA_SERVER_VERIFY_CATALOG_HOLDER_TRACE='1',MEDIA_SERVER_VERIFY_CATALOG_HOLDER_WHOLE_REQUESTS='late' if a.mode in ('parallel','visual-pair') else '1',MEDIA_SERVER_VERIFY_FRAME_TRACE='bounded',MEDIA_SERVER_VERIFY_CONTENTION_OBSERVER='1')

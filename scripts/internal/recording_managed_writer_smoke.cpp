@@ -60,7 +60,7 @@ Encoded Encode(bool h264,int frames=60,bool bframes=false,bool actual_probe=fals
         p.is_key_frame=!GST_BUFFER_FLAG_IS_SET(b,GST_BUFFER_FLAG_DELTA_UNIT);
         p.pts=static_cast<std::int64_t>(GST_BUFFER_PTS(b)-origin);
         p.dts=GST_BUFFER_DTS_IS_VALID(b)?static_cast<std::int64_t>(GST_BUFFER_DTS(b)-origin):p.pts;
-        p.payload.resize(gst_buffer_get_size(b));gst_buffer_extract(b,0,p.payload.data(),p.payload.size());
+        p.payload.resize(gst_buffer_get_size(b));gst_buffer_extract(b,0,p.payload.mutable_data(),p.payload.size());
         media::SampleObservation o;o.source_generation="source-a";o.generation_order=1;o.ordinal=static_cast<std::uint64_t>(i+1);
         o.pts_ns=static_cast<std::uint64_t>(p.pts);o.dts_ns=static_cast<std::uint64_t>(p.dts);o.duration_ns=GST_BUFFER_DURATION(b);
         o.clock_process_id="fixture-process";o.mono_before_ns=1000000000LL+p.pts;o.mono_after_ns=o.mono_before_ns+1000;
@@ -263,7 +263,7 @@ Encoded MixedInput(const std::filesystem::path& root,const std::filesystem::path
         auto* b=gst_sample_get_buffer(sample);need(i<120&&GST_BUFFER_PTS_IS_VALID(b)&&GST_BUFFER_DTS_IS_VALID(b)&&GST_BUFFER_DURATION_IS_VALID(b),"mixed-packet-time");
         media::Packet p;p.kind=media::MediaKind::Video;p.codec=media::CodecId::H264;p.track_id="video-0";
         p.is_key_frame=!GST_BUFFER_FLAG_IS_SET(b,GST_BUFFER_FLAG_DELTA_UNIT);p.pts=GST_BUFFER_PTS(b);p.dts=GST_BUFFER_DTS(b);
-        p.payload.resize(gst_buffer_get_size(b));gst_buffer_extract(b,0,p.payload.data(),p.payload.size());payload+=p.payload.size();max_packet=std::max(max_packet,std::uint64_t(p.payload.size()));
+        p.payload.resize(gst_buffer_get_size(b));gst_buffer_extract(b,0,p.payload.mutable_data(),p.payload.size());payload+=p.payload.size();max_packet=std::max(max_packet,std::uint64_t(p.payload.size()));
         media::SampleObservation o;o.source_generation="mixed-bound";o.generation_order=1;o.ordinal=i+1;o.pts_ns=p.pts;o.dts_ns=p.dts;o.duration_ns=GST_BUFFER_DURATION(b);p.observation=o;
         if(input.descriptor.tracks.empty()){auto* caps=gst_caps_to_string(gst_sample_get_caps(sample));input.descriptor.tracks.push_back({"video-0",media::MediaKind::Video,p.codec,"h264",caps,0,0});g_free(caps);}
         input.packets.push_back(std::move(p));gst_sample_unref(sample);

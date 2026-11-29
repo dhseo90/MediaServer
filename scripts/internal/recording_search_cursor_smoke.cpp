@@ -1,5 +1,5 @@
 // 파일 용도: V420-C01~03 불변 페이지, 질의/권한 결박, 만료·축출·재시작 경계.
-#include "recording/recording_search_snapshots.h"
+#include "../../src/recording/recording_search_snapshots.cpp"
 #include <iostream>
 #include "ingress/application_service_result.h"
 #include <array>
@@ -42,6 +42,46 @@ int main(){
     Check(RecordingSearchModel::Build({Doc("b","one",1000),Doc("a","one",1000),Doc("c","two",1000),
         Doc("d","one",1500),u},"catalog",1,&model,&error),"fixture");
     RecordingSearchQuery q;q.channels={"two","one"};q.start_time_ms=1000;q.end_time_ms=2000;q.include_unplaced=true;q.limit=2;
+    std::string golden;
+#if MEDIA_SERVER_USE_OPENSSL
+    Check(QueryHash(q,&golden)&&golden=="949bf71b4b0d31e2c5af743972a3513f6f548dff25ca60c87ccd2ba9c28d848f",
+          "R07 length-prefix digest with nonempty and empty lists");
+#else
+    golden="unchanged";
+    Check(!QueryHash(q,&golden)&&golden=="unchanged","R07 unavailable digest leaves output untouched");
+#endif
+    {
+        auto domain=std::make_shared<SearchModelResidency>();
+        std::shared_ptr<const RecordingSearchModel> owned;
+        Check(RecordingSearchModel::Build({Doc("x","one",1500),Doc("y","two",1600),Doc("z","one",1700)},
+              "owned",1,&owned,&error,{100000,64*1024*1024,domain}),"charged snapshot fixture");
+        const auto baseline=domain->used();RecordingSearchPage external;
+#if MEDIA_SERVER_USE_OPENSSL
+        {
+            RecordingSearchSnapshots entries;
+            Check(entries.Begin(owned,q,"alice","scope-1",&external,&error),"charged metadata and external page");
+            const auto previous_cursor=external.next_cursor;
+            auto pressure=domain->ReserveOwned(domain->limit()-domain->used());
+            RecordingSearchPage untouched;
+            Check(pressure&&!entries.Begin(owned,q,std::string(4000,'p'),"scope-1",&untouched,&error)&&
+                  error=="search-snapshot-capacity"&&untouched.positions.empty(),"metadata rejection before pool mutation");
+            pressure.reset();
+            Check(entries.Resume(previous_cursor,q,"alice","scope-1",&untouched,&error),"previous cursor survives admission failure");
+        }
+        Check(domain->used()>baseline&&external.model==owned,"external page survives entry destruction");
+        external={};Check(domain->used()==baseline,"entry matches and last page return separate tickets");
+#else
+        {
+            RecordingSearchSnapshots entries;
+            external.snapshot_id="unchanged";
+            Check(!entries.Begin(owned,q,"alice","scope-1",&external,&error)&&error=="search-crypto-unavailable"&&
+                  external.snapshot_id=="unchanged"&&!external.model&&domain->used()==baseline,
+                  "crypto refusal preserves page and owner balance");
+        }
+        Check(domain->used()==baseline,"disabled snapshot pool releases its owner");
+#endif
+        owned.reset();Check(domain->used()==0,"all snapshot storage returned");
+    }
     const auto now=RecordingSearchSnapshots::Clock::time_point(std::chrono::seconds(100));
     RecordingSearchSnapshots pool;RecordingSearchPage first,page;
 #if !MEDIA_SERVER_USE_OPENSSL
@@ -83,6 +123,7 @@ int main(){
         if(mode==2)changed.include_unplaced=false;
         if(mode==3)changed.objects={"person"};
         Check(!pool.Resume(cursor,changed,"alice","scope-1",&page,&error,now),"query change rejected");}
+    if(cursor.empty()){Check(false,"cursor fixture supplies a MAC");return 1;}
     auto tampered=cursor;tampered.back()=tampered.back()=='a'?'b':'a';
     Check(!pool.Resume(tampered,q,"alice","scope-1",&page,&error,now)&&error=="search-invalid-cursor","tampered MAC rejected");
     Check(!pool.Resume("v2."+cursor.substr(3),q,"alice","scope-1",&page,&error,now),"schema mismatch rejected");

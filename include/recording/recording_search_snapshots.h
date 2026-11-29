@@ -45,11 +45,37 @@ public:
         std::string* error, Clock::time_point now=Clock::now());
 private:
     struct Entry {
+        SearchModelResidency::Reservation metadata;
         std::shared_ptr<const RecordingSearchModel> model;
         RecordingSearchMatches matches;
         std::string id, query_hash, principal, scope;
         std::size_t limit{0}, bytes{0};
         Clock::time_point expires;
+
+        Entry() = default;
+        Entry(const Entry&) = delete;
+        Entry& operator=(const Entry&) = delete;
+        Entry(Entry&& other) noexcept : Entry() { Swap(other); }
+        Entry& operator=(Entry&& other) noexcept {
+            Entry displaced(std::move(other));
+            Swap(displaced);
+            // 밀려난 문자열과 matches가 소멸한 뒤 첫 멤버 metadata가 반환된다.
+            return *this;
+        }
+
+    private:
+        void Swap(Entry& other) noexcept {
+            metadata.swap(other.metadata);
+            model.swap(other.model);
+            std::swap(matches, other.matches);
+            id.swap(other.id);
+            query_hash.swap(other.query_hash);
+            principal.swap(other.principal);
+            scope.swap(other.scope);
+            std::swap(limit, other.limit);
+            std::swap(bytes, other.bytes);
+            std::swap(expires, other.expires);
+        }
     };
     bool Page(const Entry&, std::size_t offset, RecordingSearchPage*, std::string*) const;
     bool Mac(const std::string&, std::string*) const;

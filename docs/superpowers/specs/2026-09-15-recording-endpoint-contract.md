@@ -257,3 +257,14 @@ native 끝 단일 변환 모델로 EP01~08을 검증한다. literal 기대값은
 | 5 | P0 | 공통 적용·실제 통합 | 생성/Ready/복구/타임라인 동일 판정·위조/손상/누락 음성, 실제 완전 출력2개 HTTP/hash, 재기동 보존·새 녹화, 기존5stage 검증 |
 
 3~5번은 이번 미착수다. 이후 S11 최종 안정화/30분/UI 및 필요성 판정된120분과 release action은 별도 권한/완료 기준을 따른다.
+
+
+## 2026-11-15 VP01 File Evidence V2 (사용자 승인 확장)
+
+V1의 schema/validator/equality 검사와 과거 FAIL은 유지한다. VP01의 명시 writer 옵션에만 `file_evidence_v2`를 발급하며 기본 writer는 기존 V1이다. SourceBinding 외피는 유지하되 V1/V2 증거는 상호 배타적 필드와 별도 version/validator로 구분한다. V1 전용 파생 녹화·선택 소비자는 V2를 V1로 승격하지 않는다.
+
+V2는 실제 MP4 `mvhd/tkhd/mdhd/elst/stts/ctts`와 샘플 byte hash/VCL hash를 원본 generation/order/ordinal에 결속한다. ns→Media tick 및 Media duration→Movie tick은 양수 정수 nearest-half-up이며 `__int128` 중간값으로 signed64 결과 경계를 검사한다. 허용 오차는 해당 변환에서의 최대 0.5 목적 tick이며 잘못된 반올림 결과를 허용 오차로 덮지 않는다. 현재 profile은 단일 video track, non-fragmented MP4, edit media start0, native PTS=DTS, GStreamer/qtmux1.28.1이다. 다른 profile은 UNKNOWN이다. Movie/Track duration은 Movie 단위, STTS 합과 Media duration은 Media 단위로 일치해야 한다.
+
+`original_dts_ns`는 원본 관측이 없으면 null이다. 별도 `derived_dts_ns`를 발급하려면 실제 H264 Baseline/progressive SPS의 fixed timing/NAL HRD와 각 AU의 picture-timing SEI가 필요하다. 지원 method는 `h264-hrd-picture-timing-zero-output-delay-v1`이며 실제 `dpb_output_delay=0`, P/I slice, 연속 decode ordinal 및 HRD cpb delay 진행을 요구한다. 실제 buffering-period SEI의 SPS ID/initial-delay 필드를 검증한 경우에만 다음 AU cpb delay 재시작(2tick)을 인정하며 나머지는 2tick 진행을 요구한다. 이때만 동일 Source timebase의 관측 PTS가 파생 DTS와 같다는 관계를 검증한다. SPS만 있거나 SEI/순서/시간 근거가 부족하면 UNKNOWN이며 필수 Gate는 실패한다. 원본 필드에 파생값을 복사하지 않는다.
+
+V2에는 source timebase1/1e9, 실제 SPS bytes, AU별 실제 timing/buffering-period SEI bytes/cpb delay, method, 변환 규칙, 원본 PTS/optional DTS/duration, 별도 derived DTS, mux/native timeline, source generation/order/ordinal과 파일/샘플 hash를 저장한다. 발급과 재검증 모두 실제 파일의 SPS/SEI/샘플 표를 다시 대조한다. schema 최대2MiB, sample4096, 파일32MiB 한도에서 기존 accepted-prefix/generation/metadata/원자 확정 계약은 유지한다. UNKNOWN 증거는 정상 녹화 파일을 임의 조작하지 않으며, VP01의 증거 필수 Gate에서 거부한다. 이 확장은 운영 Admission 활성화나 Release 승인이 아니다.

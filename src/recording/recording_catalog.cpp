@@ -2,10 +2,11 @@
 // 동작 요약: idempotent replay, FK 검증, 손상 DB 격리와 range query parity를 구현한다.
 #include "recording/recording_catalog.h"
 #ifdef RECORDING_SEARCH_TESTING
-#include "recording/recording_search_reader.h"
+#include "recording/recording_search_capture_test_hooks.h"
 #endif
 #include "recording/recording_search_model.h"
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_completion_trace.h"
 #include "recording_checkpoint_validation.h"
 #include "recording_catalog_history.h"
@@ -21,6 +22,9 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <exception>
+#include <memory>
+#include <utility>
 #include <iostream>
 #include <limits>
 #include <sstream>
@@ -45,6 +49,22 @@
 
 namespace recording {
 namespace {
+
+#if MEDIA_SERVER_USE_SQLITE3
+// 명시적 조기 finalize와 예외 unwinding이 같은 handle을 이중 해제하지 않는다.
+int FinalizeStatement(sqlite3_stmt*& statement) noexcept {
+    return sqlite3_finalize(std::exchange(statement, nullptr));
+}
+class StatementLifetime {
+public:
+    explicit StatementLifetime(sqlite3_stmt*& statement) noexcept : statement_(statement) {}
+    ~StatementLifetime() { FinalizeStatement(statement_); }
+    StatementLifetime(const StatementLifetime&) = delete;
+    StatementLifetime& operator=(const StatementLifetime&) = delete;
+private:
+    sqlite3_stmt*& statement_;
+};
+#endif
 
 using CatalogHistoryError = RecordingRetainedReadError;
 
@@ -314,12 +334,26 @@ std::string EventStatusName(EventRecordingLinkStatus value) {
 bool Exec(sqlite3* db, const std::string& sql, std::string* error) {
     char* raw_error = nullptr;
     const int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &raw_error);
+    std::unique_ptr<char, decltype(&sqlite3_free)> error_owner(raw_error, sqlite3_free);
     if (rc == SQLITE_OK) return true;
     const std::string message = raw_error != nullptr ? raw_error : sqlite3_errmsg(db);
-    sqlite3_free(raw_error);
     return Fail(error, message);
 }
-
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
+bool WriteEventCacheBlob(sqlite3* db,const EventRecordingLinkV1& event,std::size_t length,std::string* error) {
+    sqlite3_blob* blob=nullptr;
+    if(sqlite3_blob_open(db,"main","b_current","value_json",sqlite3_last_insert_rowid(db),1,&blob)!=SQLITE_OK)return false;
+    std::unique_ptr<sqlite3_blob, decltype(&sqlite3_blob_close)> blob_owner(blob, sqlite3_blob_close);
+    std::size_t offset=0;
+    const bool streamed=VisitEventRecordingLinkV1(event,[&](std::string_view chunk,std::string*){
+        if(chunk.size()>length-offset||sqlite3_blob_write(blob,chunk.data(),static_cast<int>(chunk.size()),static_cast<int>(offset))!=SQLITE_OK)return false;
+        offset+=chunk.size();return true;
+    },error);
+    const bool closed=sqlite3_blob_close(blob_owner.release())==SQLITE_OK;
+    if(!streamed||!closed||offset!=length)return Fail(error,"event cache stream failed");
+    return true;
+}
+#endif
 void BindText(sqlite3_stmt* statement, int index, const std::string& value) {
     sqlite3_bind_text(statement, index, value.c_str(), -1, SQLITE_TRANSIENT);
 }
@@ -681,11 +715,11 @@ bool RecordingCatalog::PrepareGenerationSqliteLocked(const std::shared_ptr<Recor
         "DELETE FROM b_meta;DELETE FROM b_current;DELETE FROM b_source_summary;DELETE FROM b_job_summary;DELETE FROM b_identity;DELETE FROM b_hold;";
     if(!Exec(db,schema,error))return false;
     const auto insert=[&](const char* sql,const std::vector<std::string>& values) {
-        sqlite3_stmt* statement=nullptr;
+        sqlite3_stmt* statement=nullptr; StatementLifetime statement_lifetime(statement);
         if(sqlite3_prepare_v2(db,sql,-1,&statement,nullptr)!=SQLITE_OK)return Fail(error,sqlite3_errmsg(db));
         bool ok=true;int index=1;
         for(const auto& value:values)if(sqlite3_bind_text(statement,index++,value.data(),static_cast<int>(value.size()),SQLITE_TRANSIENT)!=SQLITE_OK)ok=false;
-        ok=ok&&sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        ok=ok&&sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         return ok?true:Fail(error,sqlite3_errmsg(db));
     };
     const auto& manifest=session->projection.manifest;
@@ -707,20 +741,12 @@ bool RecordingCatalog::PrepareGenerationSqliteLocked(const std::shared_ptr<Recor
         const auto compact_json=SerializeEventRecordingLinkV1(compact);
         const auto length=compact_json.size()-1+p.second.completeness_reason.source()->encoded_size();
         if(length>static_cast<std::size_t>(std::numeric_limits<int>::max()))return Fail(error,"event cache length invalid");
-        sqlite3_stmt* statement=nullptr;
+        sqlite3_stmt* statement=nullptr; StatementLifetime statement_lifetime(statement);
         if(sqlite3_prepare_v2(db,"INSERT INTO b_current VALUES('event-link',?,zeroblob(?))",-1,&statement,nullptr)!=SQLITE_OK)return false;
         sqlite3_bind_text(statement,1,p.first.data(),static_cast<int>(p.first.size()),SQLITE_TRANSIENT);
         sqlite3_bind_int64(statement,2,static_cast<sqlite3_int64>(length));
-        const bool inserted=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);if(!inserted)return false;
-        sqlite3_blob* blob=nullptr;
-        if(sqlite3_blob_open(db,"main","b_current","value_json",sqlite3_last_insert_rowid(db),1,&blob)!=SQLITE_OK)return false;
-        std::size_t offset=0;
-        const bool streamed=VisitEventRecordingLinkV1(p.second,[&](std::string_view chunk,std::string*){
-            if(chunk.size()>length-offset||sqlite3_blob_write(blob,chunk.data(),static_cast<int>(chunk.size()),static_cast<int>(offset))!=SQLITE_OK)return false;
-            offset+=chunk.size();return true;
-        },error);
-        const bool closed=sqlite3_blob_close(blob)==SQLITE_OK;
-        if(!streamed||!closed||offset!=length)return Fail(error,"event cache stream failed");
+        const bool inserted=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);if(!inserted)return false;
+        if(!WriteEventCacheBlob(db,p.second,length,error))return false;
     }
     CURRENT_ROWS(observations_,"observation-v1",SerializeAnalysisObservationV1);
     CURRENT_ROWS(observations_v2_,"observation-v2",SerializeAnalysisObservationV2);
@@ -756,12 +782,12 @@ bool RecordingCatalog::UpdateGenerationHoldsLocked(const std::vector<std::pair<s
     auto* db=generation_sqlite_db_;if(!db)return true;
     if(!Exec(db,"BEGIN IMMEDIATE",error))return false;
     for(const auto& p:values) {
-        sqlite3_stmt* statement=nullptr;
+        sqlite3_stmt* statement=nullptr; StatementLifetime statement_lifetime(statement);
         if(sqlite3_prepare_v2(db,"INSERT INTO b_hold VALUES(?,?) ON CONFLICT(id) DO UPDATE SET count=excluded.count",-1,&statement,nullptr)!=SQLITE_OK) {
             Exec(db,"ROLLBACK",nullptr);return Fail(error,sqlite3_errmsg(db));
         }
         BindText(statement,1,p.first);sqlite3_bind_int64(statement,2,static_cast<sqlite3_int64>(p.second));
-        const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!ok){Exec(db,"ROLLBACK",nullptr);return Fail(error,sqlite3_errmsg(db));}
     }
     if(!journal_.CommitGenerationProtection(this,[&]{return Exec(db,"COMMIT",error);},error)){Exec(db,"ROLLBACK",nullptr);return false;}return true;
@@ -927,11 +953,11 @@ bool RecordingCatalog::CheckpointGenerationLocked(std::string* error) {
         const auto fail=[&](){Exec(db,"ROLLBACK",nullptr);return false;};
         try {
             const auto gen=std::to_string(generation),next=std::to_string(cut);
-            sqlite3_stmt* statement=nullptr;
+            sqlite3_stmt* statement=nullptr; StatementLifetime statement_lifetime(statement);
             if(sqlite3_prepare_v2(db,"UPDATE b_meta SET generation=?,cut=?",-1,&statement,nullptr)!=SQLITE_OK)return fail();
             const bool bound=sqlite3_bind_text(statement,1,gen.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK&&
                 sqlite3_bind_text(statement,2,next.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
-            const bool updated=bound&&sqlite3_step(statement)==SQLITE_DONE&&sqlite3_changes(db)==1;sqlite3_finalize(statement);
+            const bool updated=bound&&sqlite3_step(statement)==SQLITE_DONE&&sqlite3_changes(db)==1;FinalizeStatement(statement);
             if(!updated||!journal_.ValidateGenerationCheckpointCommitLocked(error)||!Exec(db,"COMMIT",error))return fail();
             return true;
         }catch(...){return fail();}
@@ -1020,7 +1046,7 @@ bool RecordingCatalog::DerivedJobProtectsLocked(const std::string& id) const {
 bool RecordingCatalog::ValidateDerivedJobSourcesLocked(const DerivedJobIntentV1& job,std::string* error) const try {
     recording::latency::Scope latency_scope(recording::latency::Operation::ValidateSources,recording::latency::Source::Catalog,__LINE__,false);
     const auto binding_matches=[](const RecordingSourceBindingV1& live,const RecordingSourceBindingV1& saved) {
-        if(saved.file_evidence)return SerializeRecordingSourceBindingV1(live)==SerializeRecordingSourceBindingV1(saved);
+        if(saved.file_evidence||saved.file_evidence_v2)return SerializeRecordingSourceBindingV1(live)==SerializeRecordingSourceBindingV1(saved);
         // 기존 job은 file_evidence 비소비 snapshot이다. 원본 identity의 모든 기존 필드는 동일해야 한다.
         return live.schema==saved.schema&&live.segment_id==saved.segment_id&&live.source_id==saved.source_id&&
             live.channel_id==saved.channel_id&&live.store_id==saved.store_id&&live.media_epoch_id==saved.media_epoch_id&&
@@ -1496,7 +1522,7 @@ bool RecordingCatalog::OpenLocked(std::string* error) {
         hold_counts_[segment_id] = next;
 #if MEDIA_SERVER_USE_SQLITE3
         if (sqlite_db_ != nullptr) {
-            sqlite3_stmt* statement = nullptr;
+            sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
             if (sqlite3_prepare_v2(sqlite_db_,
                                    "UPDATE recording_segments SET hold_count=? WHERE segment_id=?",
                                    -1, &statement, nullptr) != SQLITE_OK) {
@@ -1507,7 +1533,7 @@ bool RecordingCatalog::OpenLocked(std::string* error) {
             const bool updated = sqlite3_step(statement) == SQLITE_DONE &&
                                  sqlite3_changes(sqlite_db_) == 1;
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement);
+            FinalizeStatement(statement);
             if (!updated) return Fail(error, message);
         }
 #endif
@@ -1578,11 +1604,13 @@ bool RecordingCatalog::SnapshotStatus(RecordingCatalogStatusSnapshot* result,std
 bool RecordingCatalog::SnapshotStatusImpl(RecordingCatalogStatusSnapshot* result,std::string* error,bool include_capacity) const {
     if(result)*result={};
     if(!result)return Fail(error,"recording status output 없음");
+    RecordingStatusMutex::ReadTurn turn(mu_);
     auto backoff=std::chrono::milliseconds(1);
     for(;;){
         if(checkpoint_status_poisoned_.load(std::memory_order_acquire))return Fail(error,"recording status checkpoint 실패");
         recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,std::try_to_lock,__func__);
         if(lock.owns_lock()){
+            turn.Release();
             if(include_capacity)return BuildStatusSnapshotLocked(result,error);
             // Visual Collect 호출자만 이 token-only 경로를 사용한다.
             // 이어지는 통합 scan에서 모든 capacity·retention 검증을 수행한다.
@@ -1594,11 +1622,14 @@ bool RecordingCatalog::SnapshotStatusImpl(RecordingCatalogStatusSnapshot* result
             const auto snapshot=std::atomic_load_explicit(&checkpoint_status_snapshot_,std::memory_order_acquire);
             if(snapshot&&!checkpoint_status_poisoned_.load(std::memory_order_acquire)&&
                checkpoint_status_active_.load(std::memory_order_acquire)){
+                turn.Release();
                 *result=*snapshot;
                 if(ValidateStatusSnapshot(*result)){if(error)error->clear();return true;}
                 *result={};return Fail(error,"recording status checkpoint snapshot 무효");
             }
         }
+        // 체크포인트 게시 통지를 계속 받을 수 있도록 Catalog 밖에서만 예약한다.
+        turn.Reserve();
         std::unique_lock<std::mutex> wait_lock(checkpoint_status_wait_mu_);
         checkpoint_status_wait_cv_.wait_for(wait_lock,backoff,[&]{
             return checkpoint_status_active_.load(std::memory_order_acquire)||
@@ -1716,6 +1747,33 @@ bool RecordingCatalog::ValidateMutationLocked(const RecordingMutationV1& mutatio
     return ApplyMutationLocked(parsed,false,error,nullptr,{},nullptr,nullptr,nullptr,{},nullptr,false);
 } catch(const CatalogHistoryError& failure) { return Fail(error,failure.what()); }
   catch(const RecordingResourceUnavailable& failure) { return Fail(error,failure.what()); }
+static std::uint8_t SearchMutationKind(RecordingMutationType type) noexcept {
+    switch(type) {
+    case RecordingMutationType::SegmentFinalized:return 1;
+    case RecordingMutationType::EventLinkCreated:return 2;
+    case RecordingMutationType::ObservationPut:return 3;
+    case RecordingMutationType::ObservationV2Put:return 4;
+    case RecordingMutationType::ConsumerReferencePut:return 5;
+    case RecordingMutationType::DerivedReferenceAccepted:return 6;
+    case RecordingMutationType::ReferencedObservationPut:return 7;
+    case RecordingMutationType::DerivedJobIntent:return 8;
+    case RecordingMutationType::DerivedJobFiles:return 9;
+    case RecordingMutationType::DerivedJobReady:return 10;
+    case RecordingMutationType::DerivedJobCommitted:return 11;
+    case RecordingMutationType::DerivedJobComplete:return 12;
+    case RecordingMutationType::DerivedJobFailed:return 13;
+    case RecordingMutationType::DeletionRequested:return 14;
+    case RecordingMutationType::DeletionCompleted:return 15;
+    case RecordingMutationType::CorruptionDetected:return 16;
+    case RecordingMutationType::RecordingOrderReserved:return 17;
+    case RecordingMutationType::SegmentV2Finalized:return 18;
+    case RecordingMutationType::SegmentV2BoundFinalized:return 19;
+    case RecordingMutationType::SegmentV2State:return 20;
+    case RecordingMutationType::SegmentV2Deleted:return 21;
+    case RecordingMutationType::EventLinkReceipt:return 22;
+    case RecordingMutationType::Unknown:return 0;
+    }return 0;
+}
 void RecordingCatalog::NoteSearchMutationLocked(const RecordingMutationV1& mutation,const std::string& channel,bool structural,bool retention) noexcept {
     // 순서 예약은 ID/sequence만 확정한다. 파일·locator·재생 후보는 생기지 않으며
     // 이어지는 실제 finalized/state mutation이 검색의 resolution을 무효화한다.
@@ -1727,7 +1785,7 @@ void RecordingCatalog::NoteSearchMutationLocked(const RecordingMutationV1& mutat
         auto& log=*search_invalidations_;
         auto& entry=log.entries[log.next];
         if(log.count==log.entries.size())log.floor=entry.revision;else ++log.count;
-        entry={};entry.revision=source_snapshot_revision_;entry.structural=!observation;
+        entry={};entry.mutation_kind=SearchMutationKind(mutation.mutation_type);entry.revision=source_snapshot_revision_;entry.structural=!observation;
         // binding이 있는 성공한 finalization만 이전에 없던 V2 ID를 입증한다.
         // 이는 순서 힌트이며 현재 raw 읽기를 생략할 권한을 주지 않는다.
         entry.new_bound_segment=mutation.mutation_type==RecordingMutationType::SegmentV2BoundFinalized;
@@ -2326,7 +2384,7 @@ bool RecordingCatalog::ProjectGenerationDeltaLocked(const GenerationDelta& delta
             if(sqlite3_prepare_v2(db,sql,-1,&query,nullptr)!=SQLITE_OK)return Fail(error,sqlite3_errmsg(db));
             bool ok=true;int at=1;
             for(const auto& value:values)if(sqlite3_bind_text(query,at++,value.data(),static_cast<int>(value.size()),SQLITE_TRANSIENT)!=SQLITE_OK)ok=false;
-            ok=ok&&sqlite3_step(query)==SQLITE_DONE;sqlite3_finalize(query);
+            ok=ok&&sqlite3_step(query)==SQLITE_DONE;FinalizeStatement(query);
             return ok?true:Fail(error,sqlite3_errmsg(db));
         };
         for(const auto& key:delta) {
@@ -2829,10 +2887,11 @@ bool RecordingCatalog::ReleaseInactiveDetailsLocked(const std::string* changed,s
     }catch(...){derived_job_state_authoritative_=false;return Fail(error,"상세 resident 해제 미확인");}
 }
 bool RecordingCatalog::CaptureVisualSourceKeys(const std::set<std::string>& channels,std::vector<VisualSourceKey>* output,
-    std::map<std::string,std::size_t>* legacy,std::string* error,bool full_status_validation) const try {
+    std::map<std::string,std::size_t>* legacy,std::string* error,bool full_status_validation,std::uint64_t* instance) const try {
     recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,false,__func__);
     if(!output||!legacy||!opened_||!CanReadLocked(error))return Fail(error,"visual-source-unavailable");
     std::vector<VisualSourceKey> keys;std::map<std::string,std::size_t> unsupported;
+    const auto captured_instance=search_instance_;
     if(full_status_validation){
         if(!derived_job_state_authoritative_)return Fail(error,"recording status snapshot 미확인");
         VisualSourceScan scan{channels,keys,unsupported};
@@ -2843,6 +2902,8 @@ bool RecordingCatalog::CaptureVisualSourceKeys(const std::set<std::string>& chan
         {recording::latency::Lock::Unlocked outside(lock);
             checked=RetentionSnapshotPrepared(RetentionSnapshotSelection::All,{}, {},&scan);}
         if(!checked.authoritative)return Fail(error,checked.error.empty()?"recording status capacity 미확인":checked.error);
+        if(search_instance_!=captured_instance)return Fail(error,"visual-source-changed");
+        if(instance)*instance=captured_instance;
         *output=std::move(keys);*legacy=std::move(unsupported);if(error)error->clear();return true;
     }
     for(const auto& [id,row]:segments_)if(row.lifecycle==RecordingLifecycle::Finalized&&channels.count(row.channel_id)&&!segments_v2_.count(id))++unsupported[row.channel_id];
@@ -2857,23 +2918,35 @@ bool RecordingCatalog::CaptureVisualSourceKeys(const std::set<std::string>& chan
         if(keys.size()>=100000)return Fail(error,"visual-index-capacity");
         // 재배치를 포함해 기하급수적으로 증가하는 vector 저장 공간과 소유 문자열을
         // 계산한다. ticket은 정렬·수집 중 자기 key보다 오래 유지된다.
-        auto memory=search_residency_->ReserveOwned(4*sizeof(VisualSourceKey)+2*(id.size()+row.channel_id.size()+row.media_epoch_id.size())+256);
+        auto memory=search_residency_->ReserveOwned(4*sizeof(VisualSourceKey)+2*(id.size()+row.channel_id.size()+row.media_epoch_id.size()+row.store_id.size())+256);
         if(!memory)return Fail(error,"recording-resource-unavailable");
-        VisualSourceKey key;key.memory=std::move(*memory);key.channel=row.channel_id;key.epoch=row.media_epoch_id;key.start=row.media_start_pts;key.id=id;
+        VisualSourceKey key;key.memory=std::move(*memory);key.channel=row.channel_id;key.epoch=row.media_epoch_id;key.start=row.media_start_pts;key.id=id;key.store=row.store_id;key.order=row.order_sequence;
         keys.push_back(std::move(key));
     }
+    if(instance)*instance=captured_instance;
     *output=std::move(keys);*legacy=std::move(unsupported);if(error)error->clear();return true;
 } catch(const CatalogHistoryError& failure){return Fail(error,failure.what());}
   catch(const RecordingResourceUnavailable& failure){return Fail(error,failure.what());}
-bool RecordingCatalog::ReadVisualSource(const VisualSourceKey& key,RecordingSegmentV2* segment,SourceBindingHandle* binding,
-    bool* finalized,std::string* error) const try {
+bool RecordingCatalog::ReadVisualSource(const VisualSourceKey& key,std::uint64_t instance,RecordingSegmentV2* segment,SourceBindingHandle* binding,
+    bool* finalized,bool* retired,std::string* error) const try {
     recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,false,__func__);
-    if(!segment||!binding||!finalized||!opened_||!CanReadLocked(error))return Fail(error,"visual-source-unavailable");
+    if(!segment||!binding||!finalized||!retired||!opened_||!CanReadLocked(error))return Fail(error,"visual-source-unavailable");
+    if(instance!=search_instance_)return Fail(error,"visual-source-changed");
     const auto row=segments_v2_.find(key.id);
-    if(row==segments_v2_.end()||row->second.channel_id!=key.channel||row->second.media_epoch_id!=key.epoch||row->second.media_start_pts!=key.start)
+    const bool missing=row==segments_v2_.end();
+    RecordingSegmentV2 current;
+    if(missing){
+        // 현재의 삭제 영수증과 원본 tombstone mutation 둘 다 검증한다.
+        if(!RetiredLocked(key.id))return Fail(error,"visual-source-changed");
+        RecordingTombstoneV2 tomb;
+        if(!AcquireRetiredV2Locked(key.id,&tomb,error))return false;
+        current=std::move(tomb.segment);
+    }else current=row->second;
+    if(current.segment_id!=key.id||current.store_id!=key.store||current.order_sequence!=key.order||
+       current.channel_id!=key.channel||current.media_epoch_id!=key.epoch||current.media_start_pts!=key.start)
         return Fail(error,"visual-source-changed");
-    RecordingSegmentV2 current=row->second;
-    const bool active=EffectiveLifecycleV2Locked(key.id,true)==RecordingLifecycle::Finalized;
+    *retired=missing;
+    const bool active=!missing&&EffectiveLifecycleV2Locked(key.id,true)==RecordingLifecycle::Finalized;
     SourceBindingReadContext context;SourceBindingHandle value;
     // FindSourceBinding의 수집 의미를 유지한다. binding을 사용할 수 없으면 미지원이다.
     // Collect는 기존 최종 상태 검증을 유지한다.
@@ -3024,6 +3097,11 @@ RecordingCatalog::SourceBindingHandle RecordingCatalog::ReadSourceBindingLocked(
                     retained+=evidence.profile.capacity()+evidence.file_sha256.capacity()+2+
                         evidence.samples.capacity()*sizeof(RecordingFileSampleEvidenceV1);
                     for(const auto& sample:evidence.samples)retained+=sample.vcl_sha256.capacity()+sample.sample_sha256.capacity()+2;
+                }
+                if(parsed->file_evidence_v2){const auto& evidence=*parsed->file_evidence_v2;
+                    retained+=evidence.samples.capacity()*sizeof(RecordingFileSampleEvidenceV2);
+                    for(const auto* text:{&evidence.profile,&evidence.file_sha256,&evidence.source_generation,&evidence.sps_hex,&evidence.conversion_rule})retained+=text->capacity()+1;
+                    for(const auto& sample:evidence.samples)for(const auto* text:{&sample.vcl_sha256,&sample.sample_sha256,&sample.derivation_method,&sample.timing_sei_hex,&sample.buffering_period_sei_hex})retained+=text->capacity()+1;
                 }
                 if(envelope_identity.empty())for(const auto* text:{&envelope->schema,&envelope->mutation_id,&envelope->entity_id,&envelope->payload_json,&envelope->physical_json})
                     retained+=2*(text->capacity()+1);
@@ -3197,15 +3275,23 @@ bool RecordingCatalog::MediaV2EligibleLocked(const std::string& channel,const st
     return path!=media_relpaths_.end()&&path->second==owner->intent.outputs[index].final_relpath;
 } catch(const CatalogHistoryError&) { return false; }
 bool RecordingCatalog::AcquireMediaV2(const std::string& channel,const std::string& id,RecordingSegmentV2* segment,
-    std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error) {
-    return AcquireMediaWithContext(channel,id,segment,location,error,nullptr);
+    std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error,bool* retirement_candidate) {
+    return AcquireMediaWithContext(channel,id,segment,location,error,nullptr,retirement_candidate);
 }
 bool RecordingCatalog::AcquireMediaWithContext(const std::string& channel,const std::string& id,RecordingSegmentV2* segment,
-    std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error,JobReadContext* context) {
+    std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error,JobReadContext* context,bool* retirement_candidate) {
     recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,false,__func__);
+    if(retirement_candidate)*retirement_candidate=false;
     if(segment)*segment={};
     if(location)*location={};
-    if(!segment||!location||!MediaV2EligibleLocked(channel,id,context))return Fail(error,"V2 media 결박/상태 거부");
+    if(!segment||!location||!MediaV2EligibleLocked(channel,id,context)){
+        if(retirement_candidate && opened_ && derived_job_state_authoritative_ && CanReadLocked(nullptr)){
+            const auto live=segments_v2_.find(id);
+            *retirement_candidate=live==segments_v2_.end() ||
+                (live->second.channel_id==channel && EffectiveLifecycleV2Locked(id,true)==RecordingLifecycle::DeletionPending);
+        }
+        return Fail(error,"V2 media 결박/상태 거부");
+    }
     const auto path=media_relpaths_.find(id);
     if(path==media_relpaths_.end())return Fail(error,"V2 media 경로 없음");
     *segment=segments_v2_.at(id);*location={options_.media_root,path->second};
@@ -3496,7 +3582,7 @@ bool RecordingCatalog::FinalizeSegmentLocked(const RecordingSegmentV1& segment,
     hold_counts_[segment.segment_id] = current + 1;
 #if MEDIA_SERVER_USE_SQLITE3
     if (sqlite_db_ != nullptr) {
-        sqlite3_stmt* statement = nullptr;
+        sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
         if (sqlite3_prepare_v2(sqlite_db_,
                                "UPDATE recording_segments SET hold_count=hold_count+1 "
                                "WHERE segment_id=? AND lifecycle='finalized'",
@@ -3509,7 +3595,7 @@ bool RecordingCatalog::FinalizeSegmentLocked(const RecordingSegmentV1& segment,
         BindText(statement, 1, segment.segment_id);
         const bool updated = sqlite3_step(statement) == SQLITE_DONE &&
                              sqlite3_changes(sqlite_db_) == 1;
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
         if (!updated) {
             CloseSqliteLocked();
             catalog_mode_ = "jsonl-fallback";
@@ -4434,9 +4520,9 @@ RetentionSnapshot RecordingCatalog::RetentionCandidatesFromCut(RetentionSnapshot
             // path filtering 전에 capture한다. finalized 상태에서 path가 없는 row도
             // visual source key 집합에 속하며 reader가 거부한다.
             if(visual->keys.size()>=100000)throw CatalogHistoryError("visual-index-capacity");
-            auto charge=search_residency_->ReserveOwned(4*sizeof(VisualSourceKey)+2*(id.size()+v.channel_id.size()+v.media_epoch_id.size())+256);
+            auto charge=search_residency_->ReserveOwned(4*sizeof(VisualSourceKey)+2*(id.size()+v.channel_id.size()+v.media_epoch_id.size()+v.store_id.size())+256);
             if(!charge)throw RecordingResourceUnavailable();
-            VisualSourceKey key;key.memory=std::move(*charge);key.channel=v.channel_id;key.epoch=v.media_epoch_id;key.start=v.media_start_pts;key.id=id;
+            VisualSourceKey key;key.memory=std::move(*charge);key.channel=v.channel_id;key.epoch=v.media_epoch_id;key.start=v.media_start_pts;key.id=id;key.store=v.store_id;key.order=v.order_sequence;
             visual->keys.push_back(std::move(key));
         }
         if(lifecycle==RecordingLifecycle::Deleted)return true;
@@ -4557,12 +4643,16 @@ void RecordingCatalog::NoteRetentionChangeLocked(const char* kind,const std::str
 thread_local std::function<void()> RecordingCatalog::retention_prepared_hook_;
 #endif
 RetentionSnapshot RecordingCatalog::RetentionSnapshotPrepared(RetentionSnapshotSelection selection,const std::string& id,
-    const std::function<bool(std::string*)>& before_current,VisualSourceScan* visual) const {
+    const std::function<bool(std::string*)>& before_current,VisualSourceScan* visual,bool periodic) const {
     struct RetentionSnapshot result;
     std::unique_ptr<RetentionReadState> read;
     std::unique_ptr<RecordingCatalog> frozen;
     std::shared_ptr<RecordingCatalogHistoryRows> cold;
-    bool registered=false;
+#if !defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) || !defined(RECORDING_RETENTION_FULL_COPY_BASELINE)
+    std::shared_ptr<RecordingCatalogHistoryRows> captured_from;
+#endif
+    bool registered=false,cold_finished=false,close_attempted=false;
+    std::optional<RecordingScratchResidency::RetentionPermit> permit;
     std::uint64_t instance=0;
     std::string first,cleanup;
     const auto detach=[&](){
@@ -4585,6 +4675,14 @@ RetentionSnapshot RecordingCatalog::RetentionSnapshotPrepared(RetentionSnapshotS
                 lock.HolderRetentionCosts("RetentionLegacy",cost);return result;
             }
             if(!opened_||!CanReadLocked(&first))throw CatalogHistoryError(first.empty()?"retention authority unavailable":first);
+            instance=search_instance_;
+            // FD 생성 전 admission. Catalog 잠금을 해제한 유한 대기만 허용한다.
+            {recording::latency::Lock::Unlocked unlocked(lock);
+             auto acquired=ScratchResidency()->AcquireRetention(periodic,&first);if(acquired)permit.emplace(std::move(*acquired));}
+            if(!permit)throw CatalogHistoryError(first);
+            if(!opened_||instance!=search_instance_||!completed_history_||!CanReadLocked(&first))
+                throw CatalogHistoryError(first.empty()?"retention owner changed":first);
+            permit->SetBudget(completed_history_->RetentionCloneUpperBytes());
             const auto path_bytes=options_.sqlite_path.native().size()+options_.media_root.native().size();
             constexpr auto fixed=sizeof(RetentionReadState)+sizeof(RecordingCatalog)+4096;
             if(path_bytes>(SIZE_MAX-fixed)/8)throw RecordingResourceUnavailable();
@@ -4596,7 +4694,8 @@ RetentionSnapshot RecordingCatalog::RetentionSnapshotPrepared(RetentionSnapshotS
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) && defined(RECORDING_RETENTION_FULL_COPY_BASELINE)
             if(!cold->CloneFrom(*completed_history_,&first))throw CatalogHistoryError(first);
 #else
-            if(!cold->CloneRetentionFrom(*completed_history_,&first))throw CatalogHistoryError(first);
+            captured_from=completed_history_;
+            if(!cold->CaptureRetentionFrom(*captured_from,&first))throw CatalogHistoryError(first);
 #endif
             frozen=std::make_unique<RecordingCatalog>(journal_,options_);
             frozen->completed_history_=cold;
@@ -4609,11 +4708,21 @@ RetentionSnapshot RecordingCatalog::RetentionSnapshotPrepared(RetentionSnapshotS
 #if MEDIA_SERVER_RECORDING_GENERATION_TESTING
         if(retention_prepared_hook_){auto hook=retention_prepared_hook_;hook();}
 #endif
+#if !defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING) || !defined(RECORDING_RETENTION_FULL_COPY_BASELINE)
+        // 추적기는 이미 등록됐다. 봉합 중 확정된 변경도 아래 최종 cut에서 검증한다.
+        if(!cold->SealRetentionCopy(*captured_from,&first))throw CatalogHistoryError(first);
+        captured_from.reset();
+#endif
         // mutable iterator는 mu_ 경계를 넘지 않는다. 비공개 scratch가 바이트 사본과
         // process 내부에서 인증한 root를 보유한다. 하위 대상 coverage는 lock 안의 구현과
         // 동일한 완전한 cursor·join으로 확인한다.
         result=frozen->RetentionCandidatesFromCut(selection,id,nullptr,visual);
         if(!result.authoritative)throw CatalogHistoryError(result.error);
+        // 결과는 자체 문자열/값 ticket을 소유한다. 사본 FD는 decision lock 대기 전에
+        // 반환하며 변경 ID 추적은 아래 현재성 재검증이 끝날 때까지 유지한다.
+        close_attempted=true;
+        if(!cold->Finish(&cleanup))throw CatalogHistoryError("retention scratch cleanup: "+cleanup);
+        cold_finished=true;permit.reset();
         // 비공개 바이트는 소유한 값이다. coordinator는 현재 인증과 changed-ID rebase 전에
         // 여기서 decision lock을 획득한다.
         if(before_current&&!before_current(&first))throw CatalogHistoryError(first);
@@ -4704,7 +4813,12 @@ RetentionSnapshot RecordingCatalog::RetentionSnapshotPrepared(RetentionSnapshotS
     } catch(const std::exception& error) {first=error.what();}
       catch(...) {first="retention preparation exception";}
     if(registered){recording::latency::Lock lock(mu_,recording::latency::Source::Catalog,__LINE__,false,"RetentionDetach");detach();}
-    if(cold&&!cold->Finish(&cleanup)){if(!first.empty())first+="; ";first+="retention scratch cleanup: "+cleanup;}
+    if(cold&&!close_attempted){
+        close_attempted=true;cold_finished=cold->Finish(&cleanup);
+        if(!cold_finished){if(!first.empty())first+="; ";first+="retention scratch cleanup: "+cleanup;}
+    }
+    if(permit&&cold&&!cold_finished)permit->Preserve();
+    permit.reset();
     if(!first.empty()){result={};result.authoritative=false;result.error=first;}
     return result;
 }
@@ -4864,7 +4978,7 @@ bool RecordingCatalog::AcquireEventSourceLease(
     if (sqlite_db_ != nullptr) {
         if (!Exec(sqlite_db_, "BEGIN IMMEDIATE", error)) return false;
         for (const auto& candidate : acquired) {
-            sqlite3_stmt* statement = nullptr;
+            sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
             if (sqlite3_prepare_v2(sqlite_db_,
                                    "UPDATE recording_segments SET hold_count=hold_count+1 WHERE segment_id=? AND lifecycle='finalized'",
                                    -1, &statement, nullptr) != SQLITE_OK) {
@@ -4875,7 +4989,7 @@ bool RecordingCatalog::AcquireEventSourceLease(
             const bool ok = sqlite3_step(statement) == SQLITE_DONE &&
                             sqlite3_changes(sqlite_db_) == 1;
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement);
+            FinalizeStatement(statement);
             if (!ok) {
                 Exec(sqlite_db_, "ROLLBACK", nullptr);
                 return Fail(error, message.empty() ? "event source hold 갱신 실패" : message);
@@ -4918,7 +5032,7 @@ bool RecordingCatalog::ReleaseEventSourceLease(const EventSourceLease& lease,
     if (sqlite_db_ != nullptr) {
         if (!Exec(sqlite_db_, "BEGIN IMMEDIATE", error)) return false;
         for (const auto& candidate : lease.sources) {
-            sqlite3_stmt* statement = nullptr;
+            sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
             if (sqlite3_prepare_v2(sqlite_db_,
                                    "UPDATE recording_segments SET hold_count=hold_count-1 WHERE segment_id=? AND hold_count>0",
                                    -1, &statement, nullptr) != SQLITE_OK) {
@@ -4929,7 +5043,7 @@ bool RecordingCatalog::ReleaseEventSourceLease(const EventSourceLease& lease,
             const bool ok = sqlite3_step(statement) == SQLITE_DONE &&
                             sqlite3_changes(sqlite_db_) == 1;
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement);
+            FinalizeStatement(statement);
             if (!ok) {
                 Exec(sqlite_db_, "ROLLBACK", nullptr);
                 return Fail(error, message.empty() ? "event source hold 해제 실패" : message);
@@ -4985,7 +5099,7 @@ bool RecordingCatalog::AdjustHoldCountLocked(const std::string& segment_id,std::
     if(generation_backend_&&!UpdateGenerationHoldsLocked({{segment_id,next}},error))return false;
 #if MEDIA_SERVER_USE_SQLITE3
     if (sqlite_db_ != nullptr) {
-        sqlite3_stmt* statement = nullptr;
+        sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
         if (sqlite3_prepare_v2(sqlite_db_,
                                v2?"UPDATE recording_segment_states_v2 SET hold_count=? WHERE segment_id=?":
                                   "UPDATE recording_segments SET hold_count=? WHERE segment_id=?",
@@ -4998,10 +5112,10 @@ bool RecordingCatalog::AdjustHoldCountLocked(const std::string& segment_id,std::
                         sqlite3_changes(sqlite_db_) == 1;
         if (!ok) {
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement);
+            FinalizeStatement(statement);
             return Fail(error, message);
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
     }
 #endif
     if (next == 0) hold_counts_.erase(segment_id);
@@ -5042,13 +5156,13 @@ bool RecordingCatalog::OpenSqliteLocked(std::string* error) {
     if (sqlite3_open(options_.sqlite_path.string().c_str(), &sqlite_db_) != SQLITE_OK) {
         CloseSqliteLocked();
     } else {
-        sqlite3_stmt* statement = nullptr;
+        sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
         bool healthy = sqlite3_prepare_v2(sqlite_db_, "PRAGMA quick_check", -1, &statement, nullptr) == SQLITE_OK;
         if (healthy && sqlite3_step(statement) == SQLITE_ROW) {
             const auto* text = sqlite3_column_text(statement, 0);
             healthy = text != nullptr && std::string(reinterpret_cast<const char*>(text)) == "ok";
         } else healthy = false;
-        if (statement != nullptr) sqlite3_finalize(statement);
+        if (statement != nullptr) FinalizeStatement(statement);
         if (healthy) return InitializeSqliteSchemaLocked(error);
         CloseSqliteLocked();
     }
@@ -5178,7 +5292,16 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
     };
     if(prepared){if(!PreparedDerivedMatchesLocked(mutation,*prepared,true,error))return false;prepared->phase=PreparedDerivedMutation::Phase::Consumed;}
     if (!ProjectionExec(sqlite_db_, "BEGIN", error)) return false;
-    sqlite3_stmt* statement = nullptr;
+    struct ExceptionRollback {
+        sqlite3* db;
+        bool owns;
+        int exceptions = std::uncaught_exceptions();
+        ~ExceptionRollback() {
+            if (owns && std::uncaught_exceptions() > exceptions)
+                sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+        }
+    } rollback_on_exception{sqlite_db_, own_transaction};
+    sqlite3_stmt* statement = nullptr; StatementLifetime statement_lifetime(statement);
     if (sqlite3_prepare_v2(sqlite_db_, "INSERT OR IGNORE INTO recording_mutations VALUES(?,?,?,?)", -1, &statement, nullptr) != SQLITE_OK) { ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, sqlite3_errmsg(sqlite_db_)); }
     BindText(statement, 1, mutation.mutation_id); BindText(statement, 2, RecordingMutationTypeName(mutation.mutation_type));
     sqlite3_bind_int64(statement, 3, mutation.occurred_at_ms); BindText(statement, 4, mutation.entity_id);
@@ -5186,7 +5309,7 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
     const bool inserted = mutation_step == SQLITE_DONE && sqlite3_changes(sqlite_db_) > 0;
     const std::string mutation_error =
         mutation_step == SQLITE_DONE ? std::string() : sqlite3_errmsg(sqlite_db_);
-    sqlite3_finalize(statement);
+    FinalizeStatement(statement);
     if (mutation_step != SQLITE_DONE) {
         ProjectionExec(sqlite_db_, "ROLLBACK", nullptr);
         return Fail(error, mutation_error);
@@ -5200,17 +5323,17 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
            sqlite3_prepare_v2(sqlite_db_,"INSERT OR REPLACE INTO recording_derived_jobs VALUES(?,?)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         const auto& job=prepared?*prepared->applied:recovered?*recovered:parsed_job;
         BindText(statement,1,job.intent.job_id);BindText(statement,2,prepared?prepared->payload:recovered?mutation.payload_json:SerializeDerivedJobRecord(job));
-        const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,"derived job SQLite projection 실패");}
         if(mutation.mutation_type==RecordingMutationType::DerivedJobCommitted) {
             for(std::size_t i=0;i<job.ready->outputs.size();++i) {
                 const auto& s=job.ready->outputs[i].segment;
                 if(sqlite3_prepare_v2(sqlite_db_,"INSERT OR IGNORE INTO recording_segments_v2 VALUES(?,?,?)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
                 BindText(statement,1,s.segment_id);BindText(statement,2,SerializeRecordingSegmentV2(s));BindText(statement,3,job.intent.outputs[i].final_relpath);
-                const bool inserted=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+                const bool inserted=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
                 if(!inserted){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,"derived output SQLite 원자 INSERT 실패");}
                 if(sqlite3_prepare_v2(sqlite_db_,"INSERT OR IGNORE INTO recording_segment_states_v2 VALUES(?,'finalized','','',0)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
-                BindText(statement,1,s.segment_id);const bool state=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+                BindText(statement,1,s.segment_id);const bool state=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
                 if(!state){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
             }
         }
@@ -5224,7 +5347,7 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
             ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;
         }
         BindText(statement,1,pair.observation.observation_id);BindText(statement,2,SerializeReferencedObservationV1(pair));
-        const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
     } else if (mutation.mutation_type == RecordingMutationType::ConsumerReferencePut ||
                mutation.mutation_type == RecordingMutationType::DerivedReferenceAccepted) {
@@ -5237,7 +5360,7 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
             ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;
         }
         BindText(statement,1,reference.reference_id);BindText(statement,2,SerializeRecordingConsumerReferenceV1(reference));
-        const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
     } else if (mutation.mutation_type == RecordingMutationType::SegmentFinalized) {
         const auto segment_json = ObjectField(mutation.payload_json, "segment");
@@ -5249,8 +5372,8 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         int i=1; BindText(statement,i++,s.segment_id); BindText(statement,i++,s.source_id); BindText(statement,i++,s.channel_id); BindText(statement,i++,s.stream_epoch_id);
         sqlite3_bind_int64(statement,i++,s.start.utc_ms); sqlite3_bind_int64(statement,i++,s.end.utc_ms); sqlite3_bind_int64(statement,i++,s.start.pts); sqlite3_bind_int64(statement,i++,s.end.pts); sqlite3_bind_int(statement,i++,s.start.time_base_num); sqlite3_bind_int(statement,i++,s.start.time_base_den);
         BindText(statement,i++,s.container); BindText(statement,i++,SerializeRecordingSegmentV1(s)); sqlite3_bind_int64(statement,i++,static_cast<sqlite3_int64>(s.size_bytes)); BindText(statement,i++,s.checksum_sha256); BindText(statement,i++,RetentionName(s.retention_class)); BindText(statement,i++,LifecycleName(s.lifecycle)); sqlite3_bind_int(statement,i++,s.pinned?1:0); BindText(statement,i++,*relpath); sqlite3_bind_int64(statement,i++,s.created_at_ms); sqlite3_bind_int64(statement,i++,s.finalized_at_ms);
-        if (sqlite3_step(statement) != SQLITE_DONE) { const std::string message=sqlite3_errmsg(sqlite_db_); sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error,message); }
-        sqlite3_finalize(statement);
+        if (sqlite3_step(statement) != SQLITE_DONE) { const std::string message=sqlite3_errmsg(sqlite_db_); FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error,message); }
+        FinalizeStatement(statement);
     } else if (mutation.mutation_type == RecordingMutationType::SegmentV2Finalized ||
                mutation.mutation_type == RecordingMutationType::SegmentV2BoundFinalized) {
         const auto* recovery=RecoveryContentLocked(mutation);
@@ -5285,10 +5408,10 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         if(!relative||(!reused&&(!json||!ParseRecordingSegmentV2(*json,&v,error)))||
            sqlite3_prepare_v2(sqlite_db_,"INSERT OR IGNORE INTO recording_segments_v2 VALUES(?,?,?)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         BindText(statement,1,v.segment_id);BindText(statement,2,recovered?recovery->segment_json:SerializeRecordingSegmentV2(v));BindText(statement,3,*relative);
-        const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,"V2 SQLite INSERT 실패");}
         if(sqlite3_prepare_v2(sqlite_db_,"INSERT OR IGNORE INTO recording_segment_states_v2 VALUES(?,'finalized','','',0)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
-        BindText(statement,1,v.segment_id);const bool state_ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        BindText(statement,1,v.segment_id);const bool state_ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!state_ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         if(mutation.mutation_type==RecordingMutationType::SegmentV2BoundFinalized) {
             const auto json=ingress::StrictJsonObjectField(payload,"sourceBinding");RecordingSourceBindingV1 binding;
@@ -5296,7 +5419,7 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
                sqlite3_prepare_v2(sqlite_db_,"INSERT INTO recording_source_bindings VALUES(?,?)",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
             BindText(statement,1,v.segment_id);BindText(statement,2,recovered?recovery->binding_json:
                 live_binding?SerializeRecordingSourceBindingV1(*live_binding):SerializeRecordingSourceBindingV1(binding));
-            const bool binding_ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+            const bool binding_ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
             if(!binding_ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         }
     } else if(mutation.mutation_type==RecordingMutationType::SegmentV2State ||
@@ -5310,16 +5433,16 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         BindText(statement,2,deleted?tombstone.deletion_reason:state.reason);
         // 전체 tombstone은 원장에 남고 SQLite는 재구축 가능한 현재 상태 투영이다.
         BindText(statement,3,deleted?SqliteDeletionReceipt(tombstone):"");BindText(statement,4,mutation.entity_id);
-        const bool state_ok=sqlite3_step(statement)==SQLITE_DONE&&sqlite3_changes(sqlite_db_)==1;sqlite3_finalize(statement);
+        const bool state_ok=sqlite3_step(statement)==SQLITE_DONE&&sqlite3_changes(sqlite_db_)==1;FinalizeStatement(statement);
         if(!state_ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         if(deleted) {
             if(sqlite3_prepare_v2(sqlite_db_,"DELETE FROM recording_segments_v2 WHERE segment_id=?",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
-            BindText(statement,1,mutation.entity_id);const bool ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+            BindText(statement,1,mutation.entity_id);const bool ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
             if(!ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
             // SQLite는 JSONL의 재구축 가능한 투영이다. 삭제된 원본의 상세 결박은
             // journal에서 검증·재획득하되, 투영에는 동일한 큰 payload를 중복 보관하지 않는다.
             if(sqlite3_prepare_v2(sqlite_db_,"DELETE FROM recording_source_bindings WHERE segment_id=?",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
-            BindText(statement,1,mutation.entity_id);const bool binding_ok=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+            BindText(statement,1,mutation.entity_id);const bool binding_ok=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
             if(!binding_ok){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         }
     } else if (mutation.mutation_type == RecordingMutationType::EventLinkCreated) {
@@ -5327,9 +5450,9 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         if(!link_json||!ParseEventRecordingLinkV1(*link_json,&link,error)){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         const char* sql="INSERT OR REPLACE INTO recording_event_links VALUES(?,?,?,?,?,?,?,?,?,0)";
         sqlite3_prepare_v2(sqlite_db_,sql,-1,&statement,nullptr); int i=1; BindText(statement,i++,link.link_id); BindText(statement,i++,link.event_id); BindText(statement,i++,link.channel_id); sqlite3_bind_int64(statement,i++,link.requested_range.has_value()?link.requested_range->start_ms:0); sqlite3_bind_int64(statement,i++,link.requested_range.has_value()?link.requested_range->end_ms:0); BindText(statement,i++,link.derived_segment_id.value_or("")); BindText(statement,i++,link.fallback_evidence_id.value_or("")); BindText(statement,i++,EventStatusName(link.status)); BindText(statement,i++,SerializeEventRecordingLinkV1(link));
-        if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);sqlite3_finalize(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);} sqlite3_finalize(statement);
-        if(sqlite3_prepare_v2(sqlite_db_,"DELETE FROM recording_event_link_segments WHERE link_id=?",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,sqlite3_errmsg(sqlite_db_));}BindText(statement,1,link.link_id);if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);sqlite3_finalize(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);}sqlite3_finalize(statement);
-        for(const auto& overlap:link.ordered_overlaps){sqlite3_prepare_v2(sqlite_db_,"INSERT INTO recording_event_link_segments VALUES(?,?,?,?)",-1,&statement,nullptr);BindText(statement,1,link.link_id);BindText(statement,2,overlap.segment_id);sqlite3_bind_int64(statement,3,overlap.range.start_ms);sqlite3_bind_int64(statement,4,overlap.range.end_ms);if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);sqlite3_finalize(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);}sqlite3_finalize(statement);}
+        if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);FinalizeStatement(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);} FinalizeStatement(statement);
+        if(sqlite3_prepare_v2(sqlite_db_,"DELETE FROM recording_event_link_segments WHERE link_id=?",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,sqlite3_errmsg(sqlite_db_));}BindText(statement,1,link.link_id);if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);FinalizeStatement(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);}FinalizeStatement(statement);
+        for(const auto& overlap:link.ordered_overlaps){sqlite3_prepare_v2(sqlite_db_,"INSERT INTO recording_event_link_segments VALUES(?,?,?,?)",-1,&statement,nullptr);BindText(statement,1,link.link_id);BindText(statement,2,overlap.segment_id);sqlite3_bind_int64(statement,3,overlap.range.start_ms);sqlite3_bind_int64(statement,4,overlap.range.end_ms);if(sqlite3_step(statement)!=SQLITE_DONE){const std::string message=sqlite3_errmsg(sqlite_db_);FinalizeStatement(statement);ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return Fail(error,message);}FinalizeStatement(statement);}
     } else if (mutation.mutation_type == RecordingMutationType::ObservationV2Put) {
         const auto json = ObjectField(mutation.payload_json, "observation");
         AnalysisObservationV2 observation;
@@ -5354,7 +5477,7 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         sqlite3_bind_int64(statement, 4, observation.pts);
         BindText(statement, 5, SerializeAnalysisObservationV2(observation));
         const bool ok = sqlite3_step(statement) == SQLITE_DONE;
-        sqlite3_finalize(statement); statement = nullptr;
+        FinalizeStatement(statement); statement = nullptr;
         if (!ok) { ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, sqlite3_errmsg(sqlite_db_)); }
     } else if (mutation.mutation_type == RecordingMutationType::ObservationPut) {
         const auto observation_json = ObjectField(mutation.payload_json, "observation");
@@ -5386,9 +5509,9 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         BindText(statement, i++, *observation_json);
         if (sqlite3_step(statement) != SQLITE_DONE) {
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
+            FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
     } else if (mutation.mutation_type == RecordingMutationType::CorruptionDetected) {
         if (sqlite3_prepare_v2(sqlite_db_,
             "UPDATE recording_segments SET lifecycle='corrupt' WHERE segment_id=? AND lifecycle='finalized'",
@@ -5398,9 +5521,9 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         BindText(statement, 1, mutation.entity_id);
         if (sqlite3_step(statement) != SQLITE_DONE) {
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
+            FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
     } else if (mutation.mutation_type == RecordingMutationType::DeletionRequested) {
         if (sqlite3_prepare_v2(sqlite_db_,
                                "UPDATE recording_segments SET lifecycle='deletion_pending' WHERE segment_id=?",
@@ -5409,10 +5532,10 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         }
         BindText(statement, 1, mutation.entity_id);
         if (sqlite3_step(statement) != SQLITE_DONE || sqlite3_changes(sqlite_db_) != 1) {
-            sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr);
+            FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr);
             return Fail(error, "SQLite 삭제 요청 대상 segment가 없음");
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
     } else if (mutation.mutation_type == RecordingMutationType::DeletionCompleted) {
         const auto tombstone_json = ObjectField(mutation.payload_json, "tombstone");
         RecordingTombstoneV1 tombstone;
@@ -5434,12 +5557,12 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         BindText(statement, 9, tombstone.checksum_sha256);
         if (sqlite3_step(statement) != SQLITE_DONE) {
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
+            FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
         if(sqlite3_prepare_v2(sqlite_db_,"DELETE FROM recording_segments_v2 WHERE segment_id=?",-1,&statement,nullptr)!=SQLITE_OK){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         BindText(statement,1,tombstone.segment_id);
-        const bool v2_deleted=sqlite3_step(statement)==SQLITE_DONE;sqlite3_finalize(statement);
+        const bool v2_deleted=sqlite3_step(statement)==SQLITE_DONE;FinalizeStatement(statement);
         if(!v2_deleted){ProjectionExec(sqlite_db_,"ROLLBACK",nullptr);return false;}
         sqlite3_prepare_v2(sqlite_db_,
                            "UPDATE recording_segments SET lifecycle='deleted', media_relpath='' WHERE segment_id=?",
@@ -5447,9 +5570,9 @@ bool RecordingCatalog::ProjectMutationSqliteInTransactionLocked(const RecordingM
         BindText(statement, 1, tombstone.segment_id);
         if (sqlite3_step(statement) != SQLITE_DONE) {
             const std::string message = sqlite3_errmsg(sqlite_db_);
-            sqlite3_finalize(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
+            FinalizeStatement(statement); ProjectionExec(sqlite_db_, "ROLLBACK", nullptr); return Fail(error, message);
         }
-        sqlite3_finalize(statement);
+        FinalizeStatement(statement);
     }
     return ProjectionExec(sqlite_db_, "COMMIT", error);
 #endif

@@ -2,6 +2,7 @@
 // 파일 용도: 내부 검증 전용: 원본 mutex/제품 계약을 바꾸지 않는 bounded steady-clock 계측.
 #pragma once
 #include "recording/recording_recorder_probe.h"
+#include "recording/recording_status_mutex.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -37,7 +38,6 @@ struct MutexRegistry {
 inline MutexRegistry mutex_registry;
 enum class Work : unsigned { Other=0, Visual=1, Structured=2, Retention=3, Index=4, Writer=5, Evidence=6 };
 inline thread_local Work holder_work=Work::Other;
-struct WorkScope {Work previous;explicit WorkScope(Work work):previous(holder_work){holder_work=work;}~WorkScope(){holder_work=previous;}};
 inline bool HolderEnabled() noexcept {static const bool yes=[] {const char* p=std::getenv("MEDIA_SERVER_VERIFY_CATALOG_HOLDER_TRACE");return p&&std::strcmp(p,"1")==0;}();return yes;}
 // R107 선택적 경과 시간 세부 비용이며 CPU 시간이 아니다. Journal 대기·관리 권한 확인·
 // identity 조회·cold mutation 읽기와 파싱을 측정한다. 중첩 authority 시간은 하위 구간을 포함한다.
@@ -400,7 +400,9 @@ struct CaptureLockCost {
     ~CaptureLockCost(){if(active==this)active=previous;}
 };
 class Lock {
-    std::mutex& mutex_;bool enabled_;Row row_;std::uint64_t previous_=0;
+    std::mutex& mutex_;
+    RecordingStatusMutex* status_mutex_=nullptr;
+    bool enabled_;Row row_;std::uint64_t previous_=0;
     bool owned_=false,always_;Lock* enclosing_=nullptr;
     bool holder_=false,retention_costs_=false;const char* site_=nullptr;HolderTrace::Event event_;std::array<std::uint64_t,4> begin_counts_{};
     inline static thread_local Lock* current_=nullptr;
@@ -411,6 +413,7 @@ class Lock {
         auto* capture=CaptureLockCost::active;
         if(capture&&capture->mutex==&mutex_)capture->waiting=Now();
         if(p1_)p1_begin_=recorder_probe::Now();
+        if(status_mutex_)status_mutex_->AwaitReadTurn();
         mutex_.lock();owned_=true;retention_costs_=false;
         if(p1_)p1_acquired_=recorder_probe::Now();
         if(capture&&capture->mutex==&mutex_){capture->acquired=Now();capture->ns[capture->acquisitions?2:0]+=capture->acquired-capture->waiting;++capture->acquisitions;}
@@ -429,7 +432,9 @@ class Lock {
         if(enabled_){--local.depth;local.mutex=previous_;Append(row_,always_);if(!local.request&&local.fast_events>=256)FlushFast();else Flush();}
     }
 public:
-    Lock(std::mutex& mutex,Source source,unsigned line,bool always=false,const char* site=nullptr,bool catalog_holder=false):mutex_(mutex),enabled_(Enabled()),always_(always),holder_(Enabled()&&HolderEnabled()&&(source==Source::Catalog||catalog_holder)),site_(site){
+    Lock(RecordingStatusMutex& mutex,Source source,unsigned line,bool always=false,const char* site=nullptr,bool catalog_holder=false)
+        :Lock(static_cast<std::mutex&>(mutex),source,line,always,site,catalog_holder,&mutex){}
+    Lock(std::mutex& mutex,Source source,unsigned line,bool always=false,const char* site=nullptr,bool catalog_holder=false,RecordingStatusMutex* status_mutex=nullptr):mutex_(mutex),status_mutex_(status_mutex),enabled_(Enabled()),always_(always),holder_(Enabled()&&HolderEnabled()&&(source==Source::Catalog||catalog_holder)),site_(site){
         if(enabled_){row_.o=1;row_.s=static_cast<unsigned>(source);row_.l=line;row_.m=MutexId(&mutex);}
         p1_=recorder_probe::Enabled()&&source==Source::Catalog;
         Acquire();enclosing_=current_;current_=this;
@@ -479,33 +484,6 @@ public:
 };
 // Visual 진단은 진행 중인 단계까지 포함해 제한된 start/end 기록을 즉시 출력한다.
 // 고정 literal 이름만 쓰며 query·path·token·media 내용은 제외한다. 같은 process의 steady clock을 쓴다.
-class VisualPhase {
-    inline static std::atomic<unsigned> sequence_{0},lines_{0};
-    inline static std::atomic<bool> failed_{false};
-    inline static thread_local unsigned current_{0};
-    shutdown_probe::Scope shutdown_scope_;
-    const char* name_;unsigned id_=0,parent_=0;bool active_=false;std::uint64_t summaryStart_=0;bool summary_=false;
-    void Emit(bool end) noexcept {
-        const auto n=lines_.fetch_add(1);
-        if(n>=4096){if(!failed_.exchange(true))std::fputs("[visual-phase-loss] cap\n",stderr);return;}
-        char row[256];const int size=std::snprintf(row,sizeof(row),
-            "[visual-phase] {\"id\":%u,\"parent\":%u,\"thread\":%u,\"phase\":\"%s\",\"end\":%s,\"ns\":%llu}\n",
-            id_,parent_,local.thread,name_,end?"true":"false",(unsigned long long)Now());
-        if(size<=0||size>=int(sizeof(row))||std::fwrite(row,1,std::size_t(size),stderr)!=std::size_t(size)){
-            failed_=true;std::fputs("[visual-phase-loss] write\n",stderr);
-        }
-    }
-public:
-    static bool Enabled() noexcept {static const bool yes=[] {const char* p=std::getenv("MEDIA_SERVER_VERIFY_VISUAL_LATENCY_TRACE");return p&&std::strcmp(p,"1")==0;}();return yes;}
-    explicit VisualPhase(const char* name,bool selected=true,bool detailed=true) noexcept:shutdown_scope_(name,!std::strcmp(name,"index-rebuild")||!std::strcmp(name,"visual-search")||!std::strcmp(name,"image-session-run")||!std::strcmp(name,"text-session-run")),name_(name){
-        summary_=selected&&VisualRequestSummary::current;if(summary_)summaryStart_=Now();
-        if(!(active_=selected&&detailed&&Enabled()))return;
-        id_=++sequence_;parent_=current_;current_=id_;Emit(false);
-    }
-    void End() noexcept {if(summary_){VisualRequestSummary::Phase(name_,Now()-summaryStart_);summary_=false;}if(active_){Emit(true);current_=parent_;active_=false;}}
-    ~VisualPhase(){End();}
-    VisualPhase(const VisualPhase&)=delete;VisualPhase& operator=(const VisualPhase&)=delete;
-};
 inline void FinishThread() noexcept {if(Enabled())FlushFast();}
 inline Local::~Local(){if(Enabled())FlushFast();}
 } // namespace recording::latency

@@ -1,4 +1,4 @@
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 // 파일 요약: SigLIP2 전처리·토큰화·CPU ONNX 추론. 미사용 빌드는 명확한 disabled 오류이다.
 #include "analysis/siglip2_encoder.h"
 
@@ -23,6 +23,9 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+#include "siglip2_weight_loader.h"
+#endif
 #endif
 #ifndef MEDIA_SERVER_SIGLIP2_TEST_IO
 #define MEDIA_SERVER_SIGLIP2_TEST_IO 0
@@ -164,10 +167,10 @@ std::vector<std::uint8_t> VerifiedBytes(const std::filesystem::path& path, std::
     if (file.gcount() != static_cast<std::streamsize>(size) || file.peek() != std::char_traits<char>::eof()) {
         throw std::runtime_error("SigLIP2 asset changed while reading");
     }
-    gchar* digest = g_compute_checksum_for_data(G_CHECKSUM_SHA256, bytes.data(), bytes.size());
+    std::unique_ptr<gchar, decltype(&g_free)> digest(
+        g_compute_checksum_for_data(G_CHECKSUM_SHA256, bytes.data(), bytes.size()), g_free);
     if (!digest) throw std::runtime_error("SigLIP2 asset checksum failed");
-    const bool matches = std::string(digest) == expected_digest;
-    g_free(digest);
+    const bool matches = std::string(digest.get()) == expected_digest;
     if (!matches) throw std::runtime_error("SigLIP2 asset SHA256 mismatch");
     return bytes;
 }
@@ -191,7 +194,8 @@ private:
 // 고정 크기와 SHA 검증 후 원본 경로를 다시 열지 않는다.
 class VerifiedTemporaryFile {
 public:
-    VerifiedTemporaryFile(const std::filesystem::path& path, std::size_t size, const char* digest) {
+    VerifiedTemporaryFile(const std::filesystem::path& path, std::size_t size, const char* digest)
+        : size_(size) {
         try {
             std::error_code error;
             const auto base = std::filesystem::temp_directory_path(error);
@@ -232,11 +236,23 @@ public:
         return "/proc/self/fd/" + std::to_string(fd_);
 #endif
     }
+    std::unique_ptr<Ort::Session> OpenSession(Ort::Env& env, const Ort::SessionOptions& options) const {
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+        const bool image = size_ == Siglip2Encoder::kImageOnnxBytes;
+        siglip2_weights::Require(image || size_ == Siglip2Encoder::kTextOnnxBytes);
+        siglip2_weights::BoundWeights weights(fd_, DescriptorPath());
+        return std::make_unique<Ort::Session>(weights.Load(env, options, size_,
+            image ? 210U : 198U, image ? 371536896U : 1129214976U));
+#else
+        return std::make_unique<Ort::Session>(env, DescriptorPath().c_str(), options);
+#endif
+    }
     void Close() {
         const int value = std::exchange(fd_, -1);
         if (value >= 0 && ::close(value) != 0) throw std::runtime_error("SigLIP2 temporary descriptor close failed");
     }
 private:
+    [[maybe_unused]] const std::size_t size_;
     int fd_ = -1;
     std::string directory_, pathname_;
     void Cleanup() noexcept {
@@ -391,7 +407,7 @@ struct Siglip2Encoder::Impl {
         {
             VerifiedTemporaryFile bytes(root / "onnx/image_encoder.onnx", kImageOnnxBytes, kImageOnnxSha256);
             Diagnostic("image_hash");
-            try { image = std::make_unique<Ort::Session>(env, bytes.DescriptorPath().c_str(), options); }
+            try { image = bytes.OpenSession(env, options); }
             catch (const Ort::Exception&) { throw std::runtime_error("SigLIP2 image model is invalid"); }
             Diagnostic("image_ort");
             bytes.Close();
@@ -400,7 +416,7 @@ struct Siglip2Encoder::Impl {
         {
             VerifiedTemporaryFile bytes(root / "onnx/text_encoder.onnx", kTextOnnxBytes, kTextOnnxSha256);
             Diagnostic("text_hash");
-            try { text = std::make_unique<Ort::Session>(env, bytes.DescriptorPath().c_str(), options); }
+            try { text = bytes.OpenSession(env, options); }
             catch (const Ort::Exception&) { throw std::runtime_error("SigLIP2 text model is invalid"); }
             Diagnostic("text_ort");
             bytes.Close();
@@ -445,10 +461,10 @@ struct Siglip2Encoder::Impl {
             if (!g_unichar_isspace(g_utf8_get_char(current))) { content = true; break; }
         }
         if (!content) throw TextInputError("visual-text-empty", "SigLIP2 text query is empty");
-        gchar* lower = g_utf8_strdown(value.data(), value.size());
+        std::unique_ptr<gchar, decltype(&g_free)> lower(
+            g_utf8_strdown(value.data(), value.size()), g_free);
         if (!lower) throw std::runtime_error("SigLIP2 lowercase failed");
-        const std::string normalized(lower);
-        g_free(lower);
+        const std::string normalized(lower.get());
         std::vector<int> content_ids;
         if (!tokenizer.Encode(normalized, &content_ids).ok()) throw std::runtime_error("SigLIP2 tokenization failed");
         PreparedText prepared;

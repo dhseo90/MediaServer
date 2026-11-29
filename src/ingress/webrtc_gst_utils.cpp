@@ -1,3 +1,4 @@
+#include <memory>
 // 파일 요약: GStreamer WebRTC pipeline에서 반복되는 SDP/RTCP/clock 보정 유틸리티 구현이다.
 // 동작 요약: RTCP feedback 제거, SDP sanitize, pipeline base time/latency 설정을 공통화한다.
 // 동작 요약: WebRTC egress와 source ingest가 같은 workaround 정책을 쓰게 한다.
@@ -340,8 +341,8 @@ GstWebRTCSessionDescription* BuildSessionDescriptionWithoutRtcpFeedback(
         return nullptr;
     }
 
+    const std::unique_ptr<gchar, decltype(&g_free)> text_owner(original_text, &g_free);
     const std::string sanitized_text = StripRtcpFeedbackLines(original_text);
-    g_free(original_text);
 
     GstSDPMessage* sanitized_sdp = nullptr;
     if (gst_sdp_message_new(&sanitized_sdp) != GST_SDP_OK) {

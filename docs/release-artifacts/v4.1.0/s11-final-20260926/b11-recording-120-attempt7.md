@@ -19,7 +19,7 @@ exit 1, elapsed 1,046,949ms, 1,453 pass·1 fail이며 약 17분 27초에
 | 자원 관측 | 최대 RSS479,854,592B, warmup 뒤 2.284MiB/min, FD -6·thread 0 | pass |
 | live root 안전 판정 | 정상 세그먼트 partial→final 무교체 게시의 링크 수2를 영구 hardlink로 오판 | fail |
 
-[압축 원출력](b11-recording-120-attempt7.log.gz)은 7차 실패·종료·자원 결과를 보존하며
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt7.log.gz`)은 7차 실패·종료·자원 결과를 보존하며
 SHA-256은 `23d9ff7351dcf63f0c653cf4d6d51ac26272367d07843fc0b7774bc5c7701bea`다.
 압축 전 원출력은 851,904B, SHA-256
 `391521454423a76d8281a388803e5a703a6c2aa90797b33621dcfe8f5a160166`이다.
@@ -56,9 +56,9 @@ MP4/WebM 게시 쌍에만 제한한다. 부분 합산하지 않고 root 측정 �
 | 실제 앱 집중 검증 | 동일 상한의 권한 적용 실행, exit0·73/73·실제30.171초 | pass |
 | 실제 앱 수명·정리 | 두 채널 finalized28·deleted24, 서버3회 정상 종료·복구·포트/UDP 폐쇄·root 제거 | pass |
 
-[실제 앱 압축 원출력](b11-media-publication-app.log.gz)은 61,311B 원출력의 실행이며
+[실제 앱 압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-media-publication-app.log.gz`)은 61,311B 원출력의 실행이며
 SHA-256은 `4e5e82b66e6ec785dc4d9f539658ee661b8bfbca64f7ea25dcd184b2c595a8ed`다.
-[샌드박스 준비 실패](b11-media-publication-sandbox-fail.log.gz)의 SHA-256은
+[샌드박스 준비 실패](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-media-publication-sandbox-fail.log.gz`)의 SHA-256은
 `4452258b9d883dbda55e46883c025c2236e6e9f52170a7a0a83e565408d5c3ff`다.
 새 O28 복구 receipt 3개의 SHA-256은
 `7023d1df2e78023d6c77f9a6d6ace39fa51a4c9f1b66bc2011d0d76921abef6e`,

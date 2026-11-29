@@ -23,17 +23,9 @@ export MEDIA_SERVER_GST_CACHE_DIR="$RUN_DIR/gst-cache" MEDIA_SERVER_GST_PLUGIN_P
 export GST_REGISTRY="$RUN_DIR/registry.bin" GST_REGISTRY_1_0="$RUN_DIR/registry.bin"
 source "$SCRIPT_DIR/env_common.sh"
 media_server_apply_homebrew_gst_env
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
- if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a FLAGS <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$ROOT_DIR/include"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
- "$SCRIPT_DIR/recording_current_ui_seed.cpp" "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+ "$SCRIPT_DIR/recording_current_ui_seed.cpp" "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 if [[ "${1:-}" == "--self-test" ]];then
  test "$#" = 1
  "$RUN_DIR/check" "$RUN_DIR/recordings" "$RUN_DIR/manifest.json" 1789084800000 none

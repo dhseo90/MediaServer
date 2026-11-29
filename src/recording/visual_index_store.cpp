@@ -55,6 +55,12 @@ int Directory(const std::filesystem::path& p) {
 }
 struct Stream {
     int fd;bool writing;std::uint64_t remaining;Digest digest;
+    std::size_t* index_remaining=nullptr;
+    void Admit(std::size_t bytes) {
+        if(!index_remaining)return;
+        if(bytes>*index_remaining)throw std::length_error("visual-index-capacity");
+        *index_remaining-=bytes;
+    }
     void Bytes(void* p,std::size_t n,bool hashed=true){
         if(n>remaining)throw std::runtime_error("visual-cache-invalid");
         std::size_t offset=0;
@@ -68,10 +74,17 @@ struct Stream {
         Bytes(b.data(),b.size());if(!writing){v=0;for(unsigned i=0;i<8;++i)v|=std::uint64_t(b[i])<<(8*i);}}
     void I64(std::int64_t& v){std::uint64_t bits;std::memcpy(&bits,&v,8);U64(bits);if(!writing)std::memcpy(&v,&bits,8);}
     void Text(std::string& s){std::uint64_t n=s.size();U64(n);if(n>1024||n>remaining)throw std::runtime_error("visual-cache-invalid");
-        if(!writing)s.resize(std::size_t(n));Bytes(s.data(),s.size());}
+        if(!writing){
+            // 기술자의 길이는 최대 1024다. 확장 전에 최소량을 차감하고
+            // 다음 필드에 앞서 실제 문자열 용량을 반영한다.
+            Admit(4*(std::size_t(n)+1));
+            s.resize(std::size_t(n));
+            Admit(4*(s.capacity()-std::size_t(n)));
+        }
+        Bytes(s.data(),s.size());}
     void Vector(std::vector<float>& v){static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559,"FP32 required");
         std::uint64_t n=v.size();U64(n);if(n!=768||n>remaining/4)throw std::runtime_error("visual-cache-invalid");
-        if(!writing)v.resize(std::size_t(n));
+        if(!writing){v.resize(std::size_t(n));Admit((v.capacity()-n)*sizeof(float));}
         std::array<unsigned char,768*4> packed{};
         if(writing)for(std::size_t j=0;j<v.size();++j){std::uint32_t bits;std::memcpy(&bits,&v[j],4);
             for(unsigned i=0;i<4;++i)packed[j*4+i]=static_cast<unsigned char>(bits>>(8*i));}
@@ -81,6 +94,17 @@ struct Stream {
     }
     void Contract(VisualEmbeddingContract& c){Text(c.image_id);Text(c.text_id);Text(c.space_id);std::uint64_t n=c.dimensions;U64(n);
         if(n!=768)throw std::runtime_error("visual-contract-mismatch");c.dimensions=std::size_t(n);}
+    bool MatchesContract(const VisualEmbeddingContract& contract){
+        std::array<char,1024> field;
+        for(const auto* expected:{&contract.image_id,&contract.text_id,&contract.space_id}){
+            std::uint64_t n=0;U64(n);
+            if(n>field.size()||n>remaining)throw std::runtime_error("visual-cache-invalid");
+            Bytes(field.data(),std::size_t(n));
+            if(n!=expected->size() || !std::equal(field.begin(),field.begin()+n,expected->begin()))return false;
+        }
+        std::uint64_t dimensions=0;U64(dimensions);
+        return dimensions==contract.dimensions;
+    }
     void Document(VisualSearchDocument& d){
         for(auto* s:{&d.id,&d.channel_id,&d.segment_id,&d.event_id,&d.media_sha256,&d.frame_sha256})Text(*s);
         I64(d.media_pts);std::uint64_t num=d.time_base_num,den=d.time_base_den;U64(num);U64(den);
@@ -92,7 +116,7 @@ struct Stream {
 };
 #endif
 } // namespace
-bool VisualIndexStore::Save(const VisualSearchIndex& index,std::string* error) const {
+bool VisualIndexStore::Save(const VisualSearchIndex& index,std::string* error,VisualBuildReservation* work) const {
 #if MEDIA_SERVER_USE_SIGLIP2
     Fd directory{Directory(directory_)};if(directory.value<0)return Fail(error,"visual-cache-directory");
     // 한 cache directory의 writer를 process 간에도 직렬화한다. 고정 scratch 한 개만 남길 수 있다.
@@ -116,9 +140,18 @@ bool VisualIndexStore::Save(const VisualSearchIndex& index,std::string* error) c
         temporary=scratch;
         if(::ftruncate(file.value,0)!=0)throw std::runtime_error("visual-cache-write-failed");
         Stream s{file.value,true,kMaxFile,{}};std::uint64_t magic=policy_==VisualDecodePolicy::SoftwareOnly?0x324958564d534dULL:0x314958564d534dULL;s.U64(magic);
+        std::optional<VisualBuildReservation> local;
+        if(!work)work=&local.emplace(VisualIndexLimits{0,0});
+        auto contract_memory=work->Scratch(256+2*(index.contract().image_id.size()+index.contract().text_id.size()+index.contract().space_id.size()));
         auto contract=index.contract();s.Contract(contract);std::uint64_t n=index.documents().size();s.U64(n);
         // 단일 행만 복사한다. 전체 벡터 게시본 복제는 하지 않는다.
-        for(const auto& original:index.documents()){auto row=original;s.Document(row);}
+        for(const auto& original:index.documents()){
+            std::size_t bytes=sizeof(VisualSearchDocument)+original.embedding.size()*sizeof(float);
+            for(const auto* field:{&original.id,&original.channel_id,&original.segment_id,&original.event_id,&original.media_sha256,&original.frame_sha256})
+                bytes+=2*(field->size()+32);
+            auto temporary_row=work->Scratch(bytes);
+            auto row=original;s.Document(row);
+        }
         auto digest=s.digest.Finish();s.Bytes(digest.data(),digest.size(),false);
         if(::fsync(file.value)!=0)throw std::runtime_error("visual-cache-write-failed");
 #ifdef MEDIA_SERVER_VISUAL_STORE_TEST
@@ -150,14 +183,23 @@ bool VisualIndexStore::Load(const VisualEmbeddingContract& contract,std::shared_
             return Fail(error,"visual-cache-invalid");
         Stream s{file.value,false,std::uint64_t(st.st_size),{}};std::uint64_t magic=0;s.U64(magic);
         if(magic!=(policy_==VisualDecodePolicy::SoftwareOnly?0x324958564d534dULL:0x314958564d534dULL))return Fail(error,"visual-cache-invalid");
-        VisualEmbeddingContract stored;s.Contract(stored);if(!(stored==contract))return Fail(error,"visual-contract-mismatch");
+        if(!s.MatchesContract(contract))return Fail(error,"visual-contract-mismatch");
         std::uint64_t n=0;s.U64(n);if(n>limits.max_documents||n>20000||n>s.remaining/(768*4)||n>limits.max_bytes/sizeof(VisualSearchDocument))return Fail(error,"visual-index-capacity");
+        VisualBuildReservation work(limits);
+        std::size_t available=limits.max_bytes;
+        s.index_remaining=&available;
+        s.Admit(sizeof(VisualSearchIndex)+contract.image_id.capacity()+contract.text_id.capacity()+contract.space_id.capacity()+3);
+        // 각 슬롯과 ID 검증 노드, 임베딩의 알려진 비용을 할당 전에 차감한다.
+        s.Admit(std::size_t(n)*(sizeof(VisualSearchDocument)+256+768*sizeof(float)));
         std::vector<VisualSearchDocument> docs;docs.reserve(std::size_t(n));
+        s.Admit((docs.capacity()-n)*sizeof(VisualSearchDocument));
         for(std::uint64_t i=0;i<n;++i){VisualSearchDocument row;s.Document(row);docs.push_back(std::move(row));}
         const auto expected=s.digest.Finish();std::array<unsigned char,32> actual{};s.Bytes(actual.data(),actual.size(),false);
         char extra;if(s.remaining||actual!=expected||::read(file.value,&extra,1)!=0)return Fail(error,"visual-cache-invalid");
-        return VisualSearchIndex::Build(contract,std::move(docs),output,error,limits);
-    }catch(const std::exception&){return Fail(error,"visual-cache-invalid");}
+        return VisualSearchIndex::BuildReserved(contract,std::move(docs),output,error,work);
+    }catch(const RecordingResourceUnavailable&){return Fail(error,"visual-index-capacity");}
+     catch(const std::length_error&){return Fail(error,"visual-index-capacity");}
+     catch(const std::exception&){return Fail(error,"visual-cache-invalid");}
 #else
     (void)contract;(void)output;(void)limits;return Fail(error,"visual-disabled");
 #endif

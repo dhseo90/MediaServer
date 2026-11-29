@@ -113,8 +113,8 @@
       "originalPreservedField": "symbols/media_server denotes local pre-run safety copy inside owned temporary root, not an archive member",
       "archiveDisposition": "executables/runtime intentionally excluded; no crash in this run",
       "afterCleanup": "temporary safety copy removed with owned root; original product/runtime retained in build-gst-onnx with verified hashes and executable embedded symbols",
-      "retainedProduct": "${HOME}/Workspace/mediaServer/build-gst-onnx/media_server",
-      "retainedRuntime": "${HOME}/Workspace/mediaServer/build-gst-onnx/libmedia_server_runtime.a",
+      "retainedProduct": "repository/build-gst-onnx/media_server",
+      "retainedRuntime": "repository/build-gst-onnx/libmedia_server_runtime.a",
       "originalReceiptUnchanged": true
     }
   },

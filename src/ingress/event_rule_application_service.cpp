@@ -160,6 +160,21 @@ void ReleaseEventRuleApplicationRuntime(const std::string& key) {
     EventRuleApplicationRuntimeMap().erase(key);
 }
 
+void ReleaseTapEventRuleApplicationRuntimes(const std::string& tap_id) {
+    std::lock_guard lock(EventRuleApplicationRuntimeMapMutex());
+    auto& runtimes = EventRuleApplicationRuntimeMap();
+    for (auto it = runtimes.begin(); it != runtimes.end();) {
+        const std::string_view key = it->first;
+        const auto split = key.find(':');
+        const auto prefix = key.substr(0, split);
+        if (split != key.npos && key.substr(split + 1) == tap_id &&
+            (prefix == "webrtc-overlay" || prefix == "tap-events" || prefix == "tap-overlay" ||
+             prefix == "tap-state-dump" || prefix == "tap-metrics"))
+            it = runtimes.erase(it);
+        else ++it;
+    }
+}
+
 EventRuleApplicationEvaluation EvaluateEventRulesForApplication(
     const analysis::AnalysisResult& result,
     const std::shared_ptr<EventRuleApplicationRuntime>& runtime) {

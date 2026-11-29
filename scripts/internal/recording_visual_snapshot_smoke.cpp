@@ -12,6 +12,9 @@
 #include <fstream>
 #include <cmath>
 #include <sys/resource.h>
+// 순차 디코딩 전후의 기존 메모리 차감을 네이티브 코드에서 관측한다.
+thread_local std::size_t owned_rgb_observations[4]{};
+extern "C" void ObserveOwnedRgb(unsigned phase,std::size_t used) {owned_rgb_observations[phase]=used;}
 namespace {
 unsigned checks=0;void Check(bool b,const std::string& name){++checks;if(!b)throw std::runtime_error(name);}
 std::string Read(const std::filesystem::path& p){std::ifstream in(p,std::ios::binary);return {std::istreambuf_iterator<char>(in),{}};}
@@ -48,7 +51,7 @@ int main(int argc,char** argv){try{
     recording::MediaInspectionOptions expired_options;expired_options.deadline=std::chrono::steady_clock::now()-std::chrono::seconds(1);
     Check(!reader.ResolveMedia(reference.channel_id,reference.segment_id,expired_options),"expired media reader rejects before inspection");
     analysis::RawVideoFrame frame;frame.source_key="snapshot-channel";frame.track_id=binding.track_id;frame.pts=sample.original_pts_ns;
-    frame.width=decoded.width;frame.height=decoded.height;frame.format=analysis::PixelFormat::RGB;frame.data=decoded.rgb;
+    frame.width=decoded.width;frame.height=decoded.height;frame.format=analysis::PixelFormat::RGB;frame.data.assign(decoded.rgb.begin(),decoded.rgb.end());
     frame.source_association={analysis::SourceAssociationQuality::TimestampMatch,analysis::OriginalSampleIdentity{
         binding.source_generation,binding.generation_order,sample.ordinal,binding.track_id,std::uint64_t(sample.original_pts_ns)}};
     analysis::RecordEventFrame("snapshot-channel","snapshot-channel",frame);
@@ -92,6 +95,9 @@ int main(int argc,char** argv){try{
         !source.SnapshotMatchesEvent(docs.front(),""),"current event epoch must match producer binding");
     {analysis::Siglip2Encoder encoder(argv[2]);Check(source.Encode(&docs.front(),encoder,&error),"snapshot JPEG embedding: "+error);
     auto split=source.PrepareImage(docs.front(),&error);Check(bool(split),"EP1 authenticated snapshot input");
+    Check(owned_rgb_observations[1]>owned_rgb_observations[0]&&
+        owned_rgb_observations[2]==owned_rgb_observations[0]&&owned_rgb_observations[3]>owned_rgb_observations[2],
+        "first decoded RGB returned before JPEG RGB allocation");
     auto split_doc=docs.front();split_doc.embedding.clear();
     Check(source.EncodePreparedImage(&split_doc,std::move(split),encoder,&error)&&split_doc.embedding==docs.front().embedding,"EP1 snapshot embedding byte equality");
     auto cancelled_image=source.PrepareImage(docs.front(),&error);Check(bool(cancelled_image),"EP1 snapshot cancel input");
@@ -160,6 +166,7 @@ int main(int argc,char** argv){try{
         Check(ready,"actual snapshot service ready: "+service.Status(allowed).body);
         const Service::Query query{{"text","움직이는 공"},{"channelIds","snapshot-channel"},{"limit","10"}};
         const auto found=service.Search(query,allowed);Check(found.status==200&&found.body.find("event-snapshot")!=std::string::npos,"snapshot in real Korean query");
+        Check(found.admit_visual_wire&&found.memory.bytes()>=found.body.capacity()+1,"real search transfers complete serialized body");
         for(const auto* secret:{"rgbSha256","imageSha256","sourceGeneration","snapshot-event","mediaPath"})Check(found.body.find(secret)==std::string::npos,"snapshot private fields omitted");
         const Service::Query select{{"hitId",docs.front().id},{"channelId","snapshot-channel"}};
         Check(service.Seek(select,allowed).status==200,"snapshot current API seek");

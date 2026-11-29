@@ -1,4 +1,3 @@
-#include "recording/shutdown_diagnostic.h"
 // 파일 요약: source 정책 revision을 채널별 recorder 수명주기에 반영한다.
 // 동작 요약: global/source/channel opt-in을 모두 만족할 때만 recorder를 유지한다.
 #include "recording/recording_supervisor.h"

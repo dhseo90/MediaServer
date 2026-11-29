@@ -23,71 +23,124 @@ bool DescriptorHasKind(const media::StreamDescriptor& descriptor, media::MediaKi
     return false;
 }
 
-void TrimCachedGop(std::deque<media::Packet>* packets) {
-    if (packets == nullptr) {
-        return;
-    }
-    while (packets->size() > kMaxCachedGopPackets) {
-        packets->pop_front();
-    }
-}
-
 }  // namespace
 
-PublishedWebRtcSource::PublishedWebRtcSource(std::string source_id) : source_id_(std::move(source_id)) {}
+PublishedWebRtcSource::PublishedWebRtcSource(std::string source_id, media::PacketAllocation allocation)
+    : source_id_(std::move(source_id)), allocation_(std::move(allocation)),
+      video_gop_cache_(allocation_.containers) {}
 
 const std::string& PublishedWebRtcSource::source_id() const {
     return source_id_;
 }
 
 bool PublishedWebRtcSource::AddSubscriber(const std::string& subscriber_id, SubscriberCallback callback) {
-    std::deque<media::Packet> cached_gop;
-    SubscriberCallback installed_callback;
-    {
-        std::unique_lock lock(subscribers_mu_);
-        const auto [it, inserted] = subscribers_.emplace(subscriber_id, std::move(callback));
-        if (!inserted) {
-            return false;
-        }
-        installed_callback = it->second;
-    }
+    return AddSubscriber(subscriber_id, std::move(callback),
+                         std::chrono::steady_clock::time_point::max(), nullptr);
+}
+
+bool PublishedWebRtcSource::AddSubscriber(const std::string& subscriber_id, SubscriberCallback callback,
+                                         std::chrono::steady_clock::time_point deadline,
+                                         std::string* error_message) {
+    auto entry = std::allocate_shared<Registration>(
+        media::PacketAllocator<Registration>(allocation_.containers), std::move(callback), allocation_, deadline);
+    media::PacketHistory replay(allocation_.containers);
     {
         std::lock_guard lock(descriptor_mu_);
-        cached_gop = video_gop_cache_;
+        if (!active_ || subscribers_.count(subscriber_id)) return false;
+        replay = video_gop_cache_;
+        subscribers_.emplace(subscriber_id, entry);
     }
-    for (const auto& packet : cached_gop) {
-        installed_callback(packet);
+    try {
+        auto installed = entry->callback;
+        for (;;) {
+            for (const auto& packet : replay) {
+                if (!entry->accepting.load() || std::chrono::steady_clock::now() >= deadline) break;
+                installed(packet);
+            }
+            replay.clear();
+            std::lock_guard lock(descriptor_mu_);
+            if (entry->failure) std::rethrow_exception(entry->failure);
+            const auto it = subscribers_.find(subscriber_id);
+            if (!active_ || it == subscribers_.end() || it->second != entry) return false;
+            if (entry->rejection || std::chrono::steady_clock::now() >= deadline) {
+                subscribers_.erase(it);
+                if (error_message) *error_message = entry->rejection ? entry->rejection : "WebRTC source priming timed out";
+                return false;
+            }
+            if (entry->pending.empty()) {
+                entry->priming = false;
+                return true;
+            }
+            replay.splice(replay.end(), entry->pending);
+        }
+    } catch (...) {
+        std::lock_guard lock(descriptor_mu_);
+        const auto it = subscribers_.find(subscriber_id);
+        if (it != subscribers_.end() && it->second == entry) subscribers_.erase(it);
+        throw;
     }
-    return true;
 }
 
 void PublishedWebRtcSource::RemoveSubscriber(const std::string& subscriber_id) {
-    std::unique_lock lock(subscribers_mu_);
-    subscribers_.erase(subscriber_id);
+    std::lock_guard lock(descriptor_mu_);
+    const auto it = subscribers_.find(subscriber_id);
+    if (it != subscribers_.end()) {
+        it->second->accepting = false;
+        it->second->pending.clear();
+        subscribers_.erase(it);
+    }
 }
 
 void PublishedWebRtcSource::Publish(const media::Packet& packet) {
-    if (packet.kind == media::MediaKind::Video) {
-        std::lock_guard lock(descriptor_mu_);
-        if (packet.is_key_frame) {
-            video_gop_cache_.clear();
-        }
-        if (packet.is_key_frame || !video_gop_cache_.empty()) {
-            video_gop_cache_.push_back(packet);
-            TrimCachedGop(&video_gop_cache_);
-        }
-    }
+    if (allocation_.payload.enabled() && packet.payload.get_allocator() != allocation_.payload)
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::ForeignOwner);
 
-    std::vector<SubscriberCallback> callbacks;
+    std::vector<std::shared_ptr<Registration>, media::PacketAllocator<std::shared_ptr<Registration>>>
+        live(allocation_.containers);
     {
-        std::shared_lock lock(subscribers_mu_);
-        callbacks.reserve(subscribers_.size());
-        for (const auto& [_, callback] : subscribers_) {
-            callbacks.push_back(callback);
+        std::lock_guard lock(descriptor_mu_);
+        if (!active_) return;
+        live.reserve(subscribers_.size());
+        if (packet.kind == media::MediaKind::Video) {
+            if (packet.is_key_frame || packet.analysis_video_discontinuity || packet.analysis_video_corrupted)
+                video_gop_cache_.clear();
+            if (!packet.analysis_video_corrupted && (packet.is_key_frame || !video_gop_cache_.empty())) {
+                if (video_gop_cache_.size() >= kMaxCachedGopPackets) {
+                    video_gop_cache_.clear();
+                } else {
+                    try { video_gop_cache_.push_back(packet); }
+                    catch (...) { video_gop_cache_.clear(); throw; }
+                }
+            }
+        }
+        for (const auto& item : subscribers_) {
+            const auto& entry = item.second;
+            if (!entry->priming) {
+                live.push_back(entry);
+            } else if (entry->accepting) {
+                // 구독 연결 중에는 콜백이 실행되는 동안 재생 구간 하나를 추가 보유할 수 있다.
+                // 활성 구독자와 녹화기는 각자의 실시간 접근 단위를 유지한다.
+                if (entry->pending.size() >= kMaxCachedGopPackets ||
+                    std::chrono::steady_clock::now() >= entry->deadline) {
+                    entry->rejection = "WebRTC source priming could not catch up within the replay window";
+                    entry->accepting = false;
+                    entry->pending.clear();
+                    continue;
+                }
+                // 승인한 같은 접근 단위가 캐시와 대기 중인 전달을 뒷받침한다.
+                // 대기 노드는 소비될 때까지 처음 할당한 allocator에 계상한다.
+                try {
+                    entry->pending.push_back(packet);
+                } catch (...) {
+                    entry->failure = std::current_exception();
+                    entry->accepting = false;
+                    entry->pending.clear();
+                }
+            }
         }
     }
-
-    for (const auto& callback : callbacks) {
+    for (const auto& entry : live) {
+        auto callback = entry->callback;
         callback(packet);
     }
 }
@@ -152,6 +205,10 @@ void PublishedWebRtcSource::Close() {
         std::lock_guard lock(descriptor_mu_);
         active_ = false;
         video_gop_cache_.clear();
+        for (auto& item : subscribers_) {
+            item.second->accepting = false;
+            item.second->pending.clear();
+        }
     }
     descriptor_cv_.notify_all();
 }
@@ -174,9 +231,6 @@ PublishedWebRtcSource::Snapshot PublishedWebRtcSource::GetSnapshot() const {
             snapshot.has_audio = DescriptorHasKind(*descriptor_, media::MediaKind::Audio);
             snapshot.descriptor = *descriptor_;
         }
-    }
-    {
-        std::shared_lock lock(subscribers_mu_);
         snapshot.subscriber_count = subscribers_.size();
     }
     return snapshot;

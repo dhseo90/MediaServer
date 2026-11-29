@@ -26,7 +26,31 @@ export function v450ReleaseCommands(){
 }
 export const v450ExplicitModelExperiments=['--local','--diagnostic-text','--diagnostic-text-uncertain','--diagnostic-text-decisive','--diagnostic-inversion','--cause-ab','--observe-local','--questions-local','--rephrase-local','--visual-local','--local-lifecycle'];
 export const v450OfflineModelSafety=['--contract-only','--core-only','--observer-only','--questions-only','--rephrase-only','--visual-only','--visual-regression'];
+// 범위 선언만 검증한다. Runtime 결과 소비나 과거 Receipt의 상태 변경은 수행하지 않는다.
+export function validateV450ReadinessScope(inventory,readSource){
+  const declarations=[...inventory.matchAll(/<!-- v450-readiness120: (\{[^\n]+\}) -->/g)];
+  assert.equal(declarations.length,1,'missing/duplicate readiness scope');
+  const scope=JSON.parse(declarations[0][1]);
+  assert.equal(scope.schema,'media-server.v450-readiness120-scope.v1','readiness scope schema');
+  const restriction=readSource('include/recording/va_review_service.h').match(/ModelExecutionRestriction\(\)\{return "([^"]*)";\}/);
+  assert(restriction,'unresolved product model admission policy');
+  const adopted=restriction[1]==='';
+  assert(adopted||restriction[1]==='review-model-not-adopted','unknown product model admission policy');
+  assert.equal(scope.modelExecution,adopted?'adopted':'not-adopted','product/scope adoption mismatch');
+  assert.deepEqual(scope.activeModel.featureIds,['V450-Q01','V450-N03'],'active model feature IDs');
+  assert.equal(scope.activeModel.requiredOnAdoption,true,'missing mandatory active model gate on adoption');
+  assert.equal(scope.activeModel.evidenceKind,'actual-model-lifecycle-120min','general media cannot replace active model evidence');
+  assert.equal(scope.activeModel.status,'NOT_RUN','scope declaration cannot grant active model PASS');
+  assert.equal(scope.activeModel.disposition,adopted?'REQUIRED':'DEFERRED_UNTIL_MODEL_ADOPTION','active model gate applicability');
+  assert.equal(scope.generalMedia.required,true,'current media lifetime changes still require general120');
+  assert.equal(scope.generalMedia.trigger,'current-cut-media-lifetime-change','general120 independent trigger');
+  assert.equal(scope.generalMedia.evidenceKind,'general-media-120min','general120 evidence scope');
+  assert.equal(scope.generalMedia.status,'NOT_RUN','scope declaration cannot grant general120 PASS');
+  assert.equal(scope.historyResultPolicy,'preserve-original','historical results must not be reclassified');
+  return scope;
+}
 export function validateV450ReleaseRegistration(root,inventory=fs.readFileSync(path.join(root,'docs/project-feature-test-inventory.md'),'utf8'),commands=v450ReleaseCommands(),readSource=file=>fs.readFileSync(path.join(root,file),'utf8')){
+  const readiness120=validateV450ReadinessScope(inventory,readSource);
   const rows=inventory.split('\n').filter(x=>/^\| V450-[A-Z]\d+(?:\/[A-Z]\d+)* \|/.test(x));
   const ids=rows.flatMap(x=>x.split('|')[1].trim().replace('V450-','').split('/').map(id=>'V450-'+id));
   assert.equal(new Set(ids).size,ids.length,'duplicate V450 ID');
@@ -64,7 +88,16 @@ export function validateV450ReleaseRegistration(root,inventory=fs.readFileSync(p
   for(const mode of ['seed','recover','readback'])need('scripts/internal/verify_evidence_package.sh',"subprocess.run([str(root/'evidence-smoke'), str(root), '"+mode+"'], check=True",'K07 '+mode);
   need('scripts/internal/verify_va_review_confirmed.py',"if '--http' in sys.argv or '--materials-http' in sys.argv:",'U02 option');
   need('scripts/internal/verify_va_review_confirmed.py',"run(['node',str(repo/'scripts/internal/va_review_confirmed_http.mjs')],timeout=240,env=env)",'U02 HTTP/browser');
-  need('scripts/internal/va_review_confirmed_http.mjs','playwright.chromium.launch','U02 browser');
+  const browserFlow = readSource('scripts/internal/va_review_confirmed_http.mjs');
+  let previousStop = 0;
+  for (const [phase, receipt] of [['initial', 'firstProcess'], ['restart', 'secondProcess']]) {
+    const start = browserFlow.indexOf('await start(true);', previousStop);
+    const stop = browserFlow.indexOf(`report.cleanup.${receipt}=await stopServer(child);`, previousStop);
+    const hasLaunch = start >= previousStop && stop > start &&
+      browserFlow.slice(start, stop).includes('browser=await playwright.chromium.launch(');
+    assert(hasLaunch, `missing transitive scope U02 ${phase} browser`);
+    previousStop = stop + 1;
+  }
   need('scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs','testV450ReleaseRegistration(rootDir);','E03 registration');
   assert.deepEqual(commands,v450ReleaseCommands(),'release command/owner/action/proof mismatch');
   const byId=id=>rows.find(x=>x.startsWith('| '+id+' |'))||'';
@@ -81,7 +114,7 @@ export function validateV450ReleaseRegistration(root,inventory=fs.readFileSync(p
   const defaultBody=smoke.slice(smoke.indexOf('else if(std::string(argv[2])=="--protocol")'));
   for(const fn of ['ReleaseAdmissionChecks','InputChecks','RecordChecks','QueueChecks','ProviderChecks','ConnectionChecks'])assert(defaultBody.includes(fn+'(argv[1]'),'missing default safety '+fn);
   assert(!/QualityChecks|VisualLocal|QuestionsLocal|RephraseLocal|CoreObserve/.test(defaultBody),'default quality invocation');
-  return {currentV450Rows:rows.length,tableIds:ids,currentDefinedIds:[...declared].sort(),linkedIds:[...new Set(linked)],requiredIds:required,classification:groups,scope:'registration-not-independent-approval',explicitExperiments:v450ExplicitModelExperiments,offlineSafety:v450OfflineModelSafety};
+  return {currentV450Rows:rows.length,tableIds:ids,currentDefinedIds:[...declared].sort(),linkedIds:[...new Set(linked)],requiredIds:required,classification:groups,scope:'registration-not-independent-approval',readiness120,explicitExperiments:v450ExplicitModelExperiments,offlineSafety:v450OfflineModelSafety};
 }
 export function testV450ReleaseRegistration(root){
   const inventory=fs.readFileSync(path.join(root,'docs/project-feature-test-inventory.md'),'utf8');const result=validateV450ReleaseRegistration(root,inventory);

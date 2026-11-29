@@ -26,11 +26,11 @@ export function completeFdObservation(metrics){
   return !!f&&f.complete&&f.startIdentity===metrics.startIdentity&&f.rounds>=1&&f.startedAt>0&&
     f.startedAt<=f.roundStartedAt&&f.roundStartedAt<=f.roundCompletedAt&&f.roundCompletedAt<=f.completedAt;
 }
-export function collectProcess(binary,pid) {
+export function collectProcess(binary,pid,{anonymousDetail=false}={}) {
   return new Promise((resolve,reject)=>{
-    execFile(binary,[String(pid)],{timeout:3000,killSignal:'SIGKILL',maxBuffer:16384,env:{PATH:process.env.PATH}},(error,stdout)=>{
+    execFile(binary,[String(pid),...(anonymousDetail?['--anonymous-detail']:[])],{timeout:3000,killSignal:'SIGKILL',maxBuffer:16384,env:{PATH:process.env.PATH}},(error,stdout)=>{
       let parsed=null;try{parsed=JSON.parse(stdout);}catch{}
-      if(error||!parsed?.valid||!completeFdObservation(parsed)){
+      if(error||!parsed?.valid||!completeFdObservation(parsed)||(anonymousDetail&&(!parsed.anonymousDetail?.complete||parsed.anonymousDetail.saturated))){
         const failure=Error('observer-collector-unavailable');let measurement=null;
         try{if(!parsed)throw Error();measurement=Object.fromEntries(Object.entries(parsed).filter(([key,value])=>
           ['pid','startIdentity','rssBytes','threadCount','fdCount','anonymousFileBytes','anonymousAllocatedBytes','anonymousFiles','footprintBytes','sampledAt','valid','error'].includes(key)&&

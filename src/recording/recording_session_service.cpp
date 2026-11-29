@@ -1,5 +1,3 @@
-#include "recording/recording_recorder_probe.h"
-#include "recording/shutdown_diagnostic.h"
 #include "recording/recording_state_trace.h"
 // 파일 요약: 녹화 채널을 SharedStream의 독립 Recorder subscriber에 연결한다.
 // 동작 요약: descriptor와 첫 keyframe이 준비된 뒤 writer를 시작하고 detach 순서를 고정한다.
@@ -31,7 +29,7 @@ struct RecordingSessionService::ChannelState {
     bool deadline_failed{false}, owner_released{false}, subscribed{false};
     bool finish_started{false}, finish_complete{false};
     bool explicit_stop{false}; // stop_mu: 시작 실패 정리와 외부 Stop 요청을 구별한다.
-    std::atomic<bool> start_failed{false};
+    std::atomic<bool> start_failed{false}, admission_failed{false};
     std::uint64_t recorder_admitted{0}, before_writer_cancelled{0}, rejected_before_accept{0}, failed_after_accept{0};
 
 };
@@ -80,7 +78,7 @@ RecordingSessionService::StartResult RecordingSessionService::StartChannel(
                 (result.writer.outcome==StopOutcome::Completed ||
                  result.writer.outcome==StopOutcome::CompletedWithCancellation) &&
                 !previous->writer && !previous->drain && !previous->lease_owned && !previous->handle.stream;
-            if(!previous->joined || (!result.Succeeded() && !retryable_start_failure))
+            if(previous->admission_failed || !previous->joined || (!result.Succeeded() && !retryable_start_failure))
                 return {.ok=false,.message="channel recorder 또는 실패 소유권이 남아 있음"};
             state->writer = writer_factory_ ? writer_factory_() : nullptr;
             if(!state->writer) return {.ok=false,.message="segment writer 생성 실패"};
@@ -118,10 +116,21 @@ RecordingSessionService::StartResult RecordingSessionService::StartChannel(
         {
             std::lock_guard start_stop_lock(state->stop_mu);
             if(!state->stopping) {
-                subscribed=state->handle.stream->AddRecordingSubscriber(
+                subscribed=state->handle.stream->AddRecordingConsumer(
                     state->subscriber_id,
-                    [this, weak=std::weak_ptr<ChannelState>(state)](const media::Packet& packet) {
-                        if(const auto locked=weak.lock()) OnPacket(locked,packet);
+                    [this, weak=std::weak_ptr<ChannelState>(state)](media::Packet& packet) {
+                        if (const auto locked = weak.lock()) {
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+                            std::shared_ptr<const media::Packet> owner;
+                            try { owner = std::make_shared<media::Packet>(std::move(packet)); }
+                            catch (const std::bad_alloc&) {
+                                throw core::PacketAdmissionError(core::PacketAdmissionStatus::StorageUnavailable);
+                            }
+                            OnPacket(locked, *owner, owner);
+#else
+                            OnPacket(locked, packet);
+#endif
+                        }
                     },[this, weak=std::weak_ptr<ChannelState>(state)] {
                         if(const auto locked=weak.lock()) FinishChannel(locked);
                     });
@@ -151,8 +160,9 @@ RecordingSessionService::StartResult RecordingSessionService::StartChannel(
 }
 
 void RecordingSessionService::OnPacket(const std::shared_ptr<ChannelState>& state,
-                                       const media::Packet& packet) {
-    recorder_probe::Context p1_context(recorder_probe::Enabled()?recorder_probe::Key(state->channel_id):0,packet.observation?packet.observation->generation_order:0,packet.observation?packet.observation->ordinal:0);
+                                       const media::Packet& packet,
+                                       const std::shared_ptr<const media::Packet>& owner) {
+    RecorderPacketTrace p1_context(state->channel_id,packet.observation?packet.observation->generation_order:0,packet.observation?packet.observation->ordinal:0);
     std::lock_guard lock(state->mu);
     // stopping은 신규 Queue cutoff다. 이미 dequeue된 permit은 deadline 전까지 유효하다.
     const auto context=std::atomic_load(&state->context);
@@ -190,7 +200,8 @@ void RecordingSessionService::OnPacket(const std::shared_ptr<ChannelState>& stat
         TraceRecordingState(state->channel_id,"writer-started","ok");
     }
     ++state->recorder_admitted;
-    const auto result=state->writer->PushObserved(packet, NowMs());
+    const auto now = NowMs();
+    const auto result = owner ? state->writer->PushOwned(owner, now) : state->writer->PushObserved(packet, now);
     if(result.outcome==PacketOutcome::RejectedBeforeAccept || result.outcome==PacketOutcome::FailedBeforeAccept)++state->rejected_before_accept;
     if(result.outcome==PacketOutcome::AcceptedThenFailed)++state->failed_after_accept;
     if(result.outcome==PacketOutcome::AcceptedThenFailed || result.outcome==PacketOutcome::FailedBeforeAccept)
@@ -273,7 +284,7 @@ RecorderStopResult RecordingSessionService::WaitStop(const std::shared_ptr<Chann
     else if(observed.failed || state->input_failed || !out.owner_released || !out.writer.operation_complete ||
             out.writer.outcome==StopOutcome::Failed || out.writer.outcome==StopOutcome::DeadlineUnconfirmed)out.outcome=StopOutcome::Failed;
     else out.outcome=out.cancelled ? StopOutcome::CompletedWithCancellation : StopOutcome::Completed;
-    if(out.Succeeded() || (state->start_failed && out.joined && state->owner_released &&
+    if(out.Succeeded() || ((state->start_failed || state->admission_failed) && out.joined && state->owner_released &&
                            out.writer.operation_complete && !out.writer.reservation_retained)) {
         // 같은 Stop의 결과만 남긴다. 종료한 Writer/GOP/worker 소유권을 보관하지 않는다.
         state->writer.reset();state->handle={};state->drain.reset();
@@ -344,6 +355,34 @@ void RecordingSessionService::JoinOwned() {
         else { std::unique_lock lock(state->stop_mu);state->stop_cv.wait(lock,[&]{return state->finish_complete;}); }
         (void)WaitStop(state);
     }
+}
+
+std::size_t RecordingSessionService::ProcessAdmissionFailures() {
+    if(!core::NativeStorageAdmission() && (!session_manager_.packet_admission() || !session_manager_.packet_admission()->validation_vp01()))return 0;
+    std::vector<std::shared_ptr<ChannelState>> failed;
+    {
+        std::lock_guard lock(mu_);
+        for(const auto& entry:channels_) {
+            auto state=entry.second;
+            std::lock_guard stop_lock(state->stop_mu);
+            if(!state->initialized || state->joined || state->admission_failed || !state->handle.stream)continue;
+            const auto memory=state->handle.stream->SubscriberMemorySnapshot(state->subscriber_id);
+            if(memory && memory->failure) {state->admission_failed=true;state->input_failed=true;failed.push_back(state);}
+        }
+    }
+    for(const auto& state:failed) { BeginStop(state,StopContext::Grace()); (void)WaitStop(state); }
+    return failed.size();
+}
+bool RecordingSessionService::AcknowledgeAdmissionFailure(const std::string& id) {
+    if(!core::NativeStorageAdmission() && (!session_manager_.packet_admission() || !session_manager_.packet_admission()->validation_vp01()))return false;
+    std::lock_guard lock(mu_); const auto it=channels_.find(id);if(it==channels_.end())return false;
+    const auto state=it->second;std::lock_guard stop_lock(state->stop_mu);const auto& r=state->result;
+    if(!state->admission_failed || !state->joined || !r.owner_released || r.unfinished ||
+       !r.writer.operation_complete || r.writer.reservation_retained || state->writer || state->drain || state->handle.stream)return false;
+    std::fprintf(stderr,"[packet-admission-recorder-recovery] channel=%s previousStop=%llu failurePreserved=1 manual=1\n",
+        id.c_str(),(unsigned long long)r.stop_id);
+    channels_.erase(it); // 기존 Failed 결과는 raw ledger에 보존. 새로운 Start는 새 generation을 받는다.
+    return true;
 }
 
 std::size_t RecordingSessionService::ActiveChannelCount() const {

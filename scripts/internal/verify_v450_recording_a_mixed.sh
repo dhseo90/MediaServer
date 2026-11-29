@@ -28,33 +28,37 @@ if [[ "$*" = --state-diagnostic && -n "${MEDIA_SERVER_STATE_INPUT_PROFILE:-}" ]]
   node "$observer_script/recording_state_input_profile.mjs" --install-helpers "$observer_run"
 else
 observer_build="$observer_repo/build-gst-onnx"
-if [[ "$*" = --qualify-helpers ]]; then python3 -B "$observer_script/recording_state_binding_v2.py" --helpers-begin "$observer_repo" "$observer_run"; fi
-python3 "$observer_script/recording_build_freshness.py" --repo "$observer_repo" --build "$observer_build"
-read -r -a observer_link < "$observer_build/CMakeFiles/media_server.dir/link.txt"
-observer_libs=();observer_found=0
-for token in "${observer_link[@]}";do
-  if [[ "$token" == libmedia_server_runtime.a ]];then observer_found=1;observer_libs+=("$observer_build/$token");continue;fi
-  if ((observer_found));then observer_libs+=("$token");fi
-done
-test "$observer_found" = 1
-read -r -a observer_flags <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
+observer_source="$observer_repo"; observer_installed=no
+if [[ -n "${MEDIA_SERVER_SMOKE_BUILD_BINDING:-}${MEDIA_SERVER_SMOKE_BUILD_SHA256:-}" ]]; then
+  [[ "$*" = --app-observe || "$*" = --qualify-helpers ]] || exit 2
+  observer_selection="$(python3 -B "$observer_script/recording_smoke_build.py" --shell "$observer_run")"
+  IFS=$'\t' read -r observer_source observer_build observer_installed <<<"$observer_selection"
+fi
+if [[ "$observer_installed" != yes ]]; then
+if [[ "$*" = --qualify-helpers && -z "${MEDIA_SERVER_SMOKE_BUILD_BINDING:-}" ]]; then python3 -B "$observer_script/recording_state_binding_v2.py" --helpers-begin "$observer_repo" "$observer_run"; fi
+python3 "$observer_script/recording_build_freshness.py" --repo "$observer_source" --build "$observer_build"
 node --input-type=module - "$observer_repo" "$observer_run/catalog-instrumented.cpp" <<'NODE'
 import fs from 'node:fs';import path from 'node:path';import {pathToFileURL} from 'node:url';
 const [repo,destination]=process.argv.slice(2),{instrumentCatalog}=await import(pathToFileURL(path.join(repo,'scripts/internal/recording_archive_diagnostic_profile.mjs'))),source=fs.readFileSync(path.join(repo,'src/recording/recording_catalog.cpp'),'utf8');
 fs.writeFileSync(destination,instrumentCatalog(source),{flag:'wx',mode:0o600});
 NODE
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include" -I"$observer_repo/src/recording" "${observer_flags[@]}" \
+python3 -B "$observer_driver/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include" -I"$observer_repo/src/recording"  \
   -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
   -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
   -include "$observer_script/recording_archive_phase_trace.h" "$observer_run/catalog-instrumented.cpp" \
-  "$observer_script/recording_current_observer_native.cpp" "${observer_libs[@]}" -o "$observer_run/normalize"
+  "$observer_script/recording_current_observer_native.cpp" "$observer_build/libmedia_server_runtime.a" -o "$observer_run/normalize"
 c++ -std=c++17 "$observer_script/recording_process_metrics.cpp" -o "$observer_run/process-metrics"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include" "${observer_flags[@]}" \
+python3 -B "$observer_driver/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$observer_repo/include"  \
   -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
-  -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 "$observer_script/va_review_smoke.cpp" "${observer_libs[@]}" -o "$observer_run/review-seed"
+  -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 "$observer_script/va_review_smoke.cpp" "$observer_build/libmedia_server_runtime.a" -o "$observer_run/review-seed"
+fi
 fi
 if [[ "$*" = --qualify-helpers ]]; then
-  python3 -B "$observer_script/recording_state_binding_v2.py" --helpers-end "$observer_repo" "$observer_run"
+  if [[ -n "${MEDIA_SERVER_SMOKE_BUILD_BINDING:-}" ]]; then
+    python3 -B "$observer_script/recording_smoke_build.py" --record-helpers "$observer_run"
+  else
+    python3 -B "$observer_script/recording_state_binding_v2.py" --helpers-end "$observer_repo" "$observer_run"
+  fi
   exit 0
 fi
 export MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN="$observer_run/review-seed"

@@ -1,4 +1,5 @@
 // 파일 용도: LP18 단기 공유 소유 검사: 기존 bounded guard를 재사용하고 원출력/정리를 보존한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -27,7 +28,7 @@ const manifest=()=>names.map(name=>({name,sha256:crypto.createHash('sha256').upd
 if(suite==='catalog-thin'||suite==='ownership-metrics')names.push('scripts/internal/recording_catalog_thin_link_smoke.cpp','scripts/internal/recording_journal_location_counter.h','scripts/internal/recording_catalog_comparison_ownership.h','scripts/internal/recording_process_memory_probe.h');
 let before=null;
 function emit(value){let text=typeof value==='string'?value:JSON.stringify(value);if(root)text=text.split(root).join('<owned-root>');text=text.split(repo).join('<repo>');if(!text.endsWith('\n'))text+='\n';const b=Buffer.from(text);if(bytes+b.length>limits.output)throw Error('LP18_LOG_CAP');fs.writeSync(log,b);process.stdout.write(b);bytes+=b.length;}
-function env(){const e={};for(const n of ['PATH','LANG','LC_ALL','TMPDIR','SDKROOT','DEVELOPER_DIR','MACOSX_DEPLOYMENT_TARGET','PKG_CONFIG_PATH','CXX'])if(process.env[n])e[n]=process.env[n];const prefix=['/opt/homebrew','/usr/local'].find(p=>fs.existsSync(path.join(p,'lib/gstreamer-1.0')));if(prefix)e.HOMEBREW_PREFIX=prefix;return {...e,MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless',MEDIA_SERVER_GST_CACHE_DIR:path.join(root,'gst-cache'),GST_REGISTRY:path.join(root,'registry.bin'),GST_REGISTRY_1_0:path.join(root,'registry.bin'),MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};}
+function env(){const e=sdkChildEnvironment(process.env, {inheritPackagePath:true});for(const n of ['PATH','LANG','LC_ALL','TMPDIR','CXX'])if(process.env[n])e[n]=process.env[n];const prefix=!e.MEDIA_SERVER_NATIVE_MEMORY_PREFIX && ['/opt/homebrew','/usr/local'].find(p=>fs.existsSync(path.join(p,'lib/gstreamer-1.0')));if(prefix)e.HOMEBREW_PREFIX=prefix;return {...e,MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless',MEDIA_SERVER_GST_CACHE_DIR:path.join(root,'gst-cache'),GST_REGISTRY:path.join(root,'registry.bin'),GST_REGISTRY_1_0:path.join(root,'registry.bin'),MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};}
 async function phase(label,command,args){
  emit({kind:'command',label,command,args,seconds:60});
  const r=await runBounded({root,command:'/bin/bash',args:['-c','set -euo pipefail; source "$1"; shift; media_server_apply_homebrew_gst_env; exec "$@"','lp18',path.join(here,'env_common.sh'),command,...args],env:env(),seconds:60});

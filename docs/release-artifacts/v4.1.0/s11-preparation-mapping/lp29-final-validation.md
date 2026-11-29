@@ -39,8 +39,8 @@ SHA256은 `7082dad712c3b8dc445b61dc7c5970d6e4d3e55a2675e1ec26885cae598cb3ef`다.
 canonical-implementation-evidence-projection-drift 두 개로 유지했다. 원본 결과를 바꾸지 않았다.
 
 사용자 권장 방향 확정에 따라 최신 전체 증거와 직전 실패의 최소 증거를 저장소에 이관했다.
-최신 전체 압축 증거 (비공개 보존 원본 `lp31-ui-final-full.tar.xz`)와 [최신 구조화 전수 결과](lp31-ui-final-result.json),
-[개별 결과표](lp31-ui-final-items.md), 직전 실패 최소 증거 (비공개 보존 원본 `lp30-ui-first-minimum.json.gz`)와
+[최신 전체 압축 증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp31-ui-final-full.tar.xz`)와 [최신 구조화 전수 결과](lp31-ui-final-result.json),
+[개별 결과표](lp31-ui-final-items.md), [직전 실패 최소 증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp30-ui-first-minimum.json.gz`)와
 [직전 실패 구조화 결과](lp30-ui-first-result.json)가 각각 존재한다. 전체 압축본의 저장소 SHA256은 위 복원 검사와 일치한다.
 기록된 서버 PID22217 및
 실행 PID20961/22074는 직접 조회에서 부재였으며 HTTP60422/RTSP60423/UDP64511도 점유 출력이 없었다.
@@ -214,7 +214,7 @@ NAV01의 첫 예상 RED와 첫83개 GREEN은 LP30-D03 포괄 정의 이후지만
 
 [165개 등록 후 단기 검사·정리 전수](lp30-navigation-items.md),
 [구조화 진단·명령 결과](lp30-navigation-result.json),
-진단·3조건 비교·최초 오류·도구·전체 원출력 (비공개 보존 원본 `lp30-navigation-evidence.json.gz`)을 보존했다.
+[진단·3조건 비교·최초 오류·도구·전체 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp30-navigation-evidence.json.gz`)을 보존했다.
 압축1,244,864B/48파일 복원 해시 일치, 소유 PID4개 부재·TCP50459/50460·UDP51896 재바인딩,
 두 임시root 삭제·277cache 링크 대상 보존을 확인했다. 큰14MB 생성 manifest는 압축물 안에만
 있으며 별도 소스 파일로 복제하지 않는다. 이 커밋 단위는 검증기 한정 수정·단기 회귀 완료다.
@@ -323,13 +323,13 @@ primaryFailureEvidence는 null, marker lifecycle은 not-reached다. **응답 관
 Policy qualification, 별도 녹화 I27~34/seek 실제UI와 브라우저미디어 검증은 진행하지 않았다.
 423개 결과를 자동화 적격423개로 승격하지 않으며, 향후 변경 영향·증거 경계로 재사용 여부를 판정한다.
 
-사용자는 **전체 증거 약19MB 보존**을 승인했다. 전체 압축물 (비공개 보존 원본 `lp29-ui-full-evidence.tar.gz`)은
+사용자는 **전체 증거 약19MB 보존**을 승인했다. [전체 압축물](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-ui-full-evidence.tar.gz`)은
 19,045,901B/1,852파일/해제180,909,290B, SHA256
 `963679bb8c63c5a78dfda63f7620cdc9f718ddd7de43226420095f41cddbc9cd`다.
 경로 containment·전체 파일 해시/크기 복원 일치·기존 비밀 스캔 PASS를 확인했다.
 이는 생성된 전체 자료 보존이지 모든 적격 증거가 충족됐다는 뜻은 아니다.
 [424개·1089action·실행/미실행·정리 전수](lp29-ui-items.md), [구조화 요약](lp29-ui-result.json),
-실행/정리 도구·원출력 (비공개 보존 원본 `lp29-ui-run-outputs.json.gz`)을 연결한다.
+[실행/정리 도구·원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-ui-run-outputs.json.gz`)을 연결한다.
 token start/end/consumed는 실측 집계 제공 도구가 없어 미집계이며 elapsed/source는 실측이다.
 
 UI runtime/임시계정1,668,883B는 runner가 삭제했다. 서버 PID42523 및 wrapper40896/41958 부재,
@@ -358,7 +358,7 @@ UTC 2026-09-21T20:01:20.619Z~20:41:23.380Z, exit0/signal없음, monotonic2402.75
 순수 관측 시간이라고 부르지 않는다. integrated21PASS/0FAIL/skip9와 상위집계를 혼합하지 않는다.
 
 [개별 결과·미실행·정리](lp29-30-pass-items.md), [시간·원장·명령 요약](lp29-30-pass-summary.json),
-원출력308개·자식결과1254행 (비공개 보존 원본 `lp29-30-pass-outputs.json.gz`)을 보존했다.
+[원출력308개·자식결과1254행](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-30-pass-outputs.json.gz`)을 보존했다.
 압축66,735B/해제1,208,873B, SHA256 `5c3ba9d573595b364d838bb4854ceb92164e7e9155aa57bfad287655edea11a1`.
 로컬 RTSP 입력URL14개를 제거했고 계정/원본영상은 이관하지 않았다.
 소유3root의16,655,992B를 삭제하고 부재·PID4개종료·TCP2/UDP1재바인딩을 확인했다.
@@ -387,7 +387,7 @@ binary SHA256=`2ce43399ce33fd6863a9aa8d0e21e65ae32975ee52ad08d065b09e065aca9fd7`
 
 전수 개별 결과·명령/exit/시간은 [주석 검사 요약·전수 행](lp29-comments-summary.json),
 원출력·동등성160행·migration986행·검토 결정·실패 준비 패키지·실제 fixture leaf diff는
-주석 보완 압축 증적 (비공개 보존 원본 `lp29-comments-outputs.json.gz`)에 보존했다. 기존 audit/approval 원문은 시작
+[주석 보완 압축 증적](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-comments-outputs.json.gz`)에 보존했다. 기존 audit/approval 원문은 시작
 커밋2055ed9b에 있으므로 중복 대용량 사본 대신 hash/복원 근거만 보존한다. 선택 파일41개에
 정적 자료만 선택했으며 계정/실제 영상/브라우저 trace는 없다. 최초 helper의 출력 버퍼 ENOBUFS도
 읽기 보조 도구 오류로 보존하고, 버퍼 수용량만 보완해 fixture 대조를 완료했다. timeout 변경이 아니다.
@@ -444,7 +444,7 @@ predev 요약은 PASS3/FAIL1/skip1/notRun6, 실제 soak 반복0이며 30분 관�
 과거 실행 결과를 지우지 않으며 이번 정정은 새로운 제품 회귀나 기존 모든 증거의 폐기를 뜻하지 않는다.
 
 원출력23개·RTSP URL4곳 제거·gzip 해제 동일성·해시는
-[실행 요약](lp29-30-failure-summary.json), 압축 원출력 (비공개 보존 원본 `lp29-30-failure-outputs.json.gz`),
+[실행 요약](lp29-30-failure-summary.json), [압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-30-failure-outputs.json.gz`),
 [개별 결과·전체 주석 지적·정리](lp29-30-item-results.md)에 보존했다.
 기존 duration/iteration validator는 1800초 미달·빈 반복 원장을 거부했다. 이를 PASS로 바꾸지 않는다.
 서버 PID4093 및 wrapper/호출 PID4091/4075 부재, TCP50458/50459·UDP55388 재바인딩을 확인했다.

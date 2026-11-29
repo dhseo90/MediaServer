@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 모델 OFF 실제 HTTP의 인증·scope·응답 경계를 소유 fixture에서 검사한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -121,7 +122,7 @@ async function runHarness(){
     udp=dgram.createSocket('udp4');await new Promise((resolve,reject)=>{udp.once('error',reject);udp.bind(0,'127.0.0.1',resolve);});
     udpPort=udp.address().port;report.ports={http:httpPort,rtsp:rtspPort,udp:udpPort};
     // HOME은 기존 사용자 값을 보존하고 cache/temp·제품 상태만 소유 경로로 격리한다.
-    const environment={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
+    const environment={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
       XDG_CACHE_HOME:path.join(root,'cache'),LANG:'C',LC_ALL:'C',
       MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',
       MEDIA_SERVER_BUILD_DIR:path.dirname(binary),MEDIA_SERVER_BIN_PATH:binary,MEDIA_SERVER_AUTH_MODE:'auto',

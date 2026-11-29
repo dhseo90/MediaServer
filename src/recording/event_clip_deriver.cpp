@@ -14,6 +14,9 @@
 #endif
 
 #if MEDIA_SERVER_USE_GSTREAMER
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+#include "recording_mux_scratch.h"
+#endif
 #include <fcntl.h>
 #include <glib.h>
 #include <gst/gst.h>
@@ -389,7 +392,7 @@ EventClipDeriveResult GStreamerEventClipDeriver::Derive(
     std::ostringstream launch;
     auto append_mux_and_sink = [&] {
         if (h264_mp4) launch << "mpegtsmux alignment=7 ! ";
-        else launch << "webmmux ! ";
+        else launch << "webmmux name=recording_webm_mux ! ";
         // MPEG-TS는 downstream seek가 필요 없어 pre-opened regular-file fd에
         // 직접 쓸 수 있다. 경로를 다시 여는 filesink는 사용하지 않는다.
         launch << "fdsink fd=" << sink_fd.value << " sync=false ";
@@ -429,6 +432,14 @@ EventClipDeriveResult GStreamerEventClipDeriver::Derive(
     std::vector<GstPad*> timeline_pads;
     timeline_pads.reserve(request.sources.size());
     bool probes_ready = true;
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+    detail::MuxGenerationOwner mux_generation;
+    if (!h264_mp4) {
+        GstElement* mux = gst_bin_get_by_name(GST_BIN(pipeline), "recording_webm_mux");
+        probes_ready = detail::BindMuxScratch(mux, scratch_, mux_generation);
+        if (mux) gst_object_unref(mux);
+    }
+#endif
     for (std::size_t index = 0; index < request.sources.size(); ++index) {
         const std::string name = "event_probe_" + std::to_string(index);
         GstElement* identity = gst_bin_get_by_name(GST_BIN(pipeline), name.c_str());
@@ -511,6 +522,13 @@ EventClipDeriveResult GStreamerEventClipDeriver::Derive(
         if (pad != nullptr) gst_object_unref(pad);
     }
 
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+    const bool mux_returned = !mux_generation || mux_generation->OutputComplete();
+    if (!mux_returned) {
+        if (result.error.empty()) result.error = "event remux metadata cleanup unconfirmed";
+        ok = false;
+    }
+#endif
     struct stat output_status {};
     struct stat output_path_status {};
     if (!ok || ::fsync(output_fd.value) != 0 ||
@@ -518,6 +536,9 @@ EventClipDeriveResult GStreamerEventClipDeriver::Derive(
         if (result.error.empty()) result.error = "event remux seek/EOS/fsync 실패";
         result.cleanup_complete = CleanupUnpublishedOutput(
             event_fd.value, partial_name, marker_name);
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+        result.cleanup_complete = result.cleanup_complete && mux_returned;
+#endif
         return result;
     }
     if (::lstat(result.partial_path.c_str(), &output_path_status) != 0 ||

@@ -34,7 +34,7 @@
     "binarySha256": "3203e7eb66e44e6d2737caedae7c0972772e2fd1b972426e1d7f61ed16bc1cd4",
     "inputSha256": "50a5b9127e5b5a46ecc1b625e2778cc72068844979acfa6dfff34a0aff46b0b7",
     "buildExecution": "r129-build/execution.json",
-    "runtimePath": "${HOME}/Workspace/mediaServer/build-gst-onnx/libmedia_server_runtime.a",
+    "runtimePath": "repository/build-gst-onnx/libmedia_server_runtime.a",
     "model": "existing repo/models/v430-siglip2",
     "buildMode": "existing CMake flags unchanged",
     "policy": "Automatic; observed factory determined in external run",
@@ -57,7 +57,7 @@
     "command": [
       "/private/tmp/media-server-r129-xiz87d62/http-r129",
       "/private/tmp/media-server-r129-xiz87d62/r129-run",
-      "${HOME}/Workspace/mediaServer/models/v430-siglip2",
+      "repository/models/v430-siglip2",
       "source-parallel"
     ],
     "launcher": "python3 scripts/internal/recording_degraded_http_run.py run PARENT --label r129-run --scale cycle --mode source-parallel",

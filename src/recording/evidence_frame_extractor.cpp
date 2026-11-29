@@ -1,3 +1,4 @@
+#include "recording/recording_frame_proof.h"
 // 파일 용도: sample 고유성·원본 hash를 검증한 독립 FD decode와 무손실 PNG 생성.
 #include "recording/evidence_frame_extractor.h"
 #include "recording/recording_search_reader.h"
@@ -92,23 +93,30 @@ bool EvidenceFrameExtractor::ExtractMedia(const std::string& channel, const std:
     if (!segment || segment->channel_id != channel) return Fail(error, "evidence-source-unavailable");
     if (segment->checksum_sha256 != expected) return Fail(error, "evidence-source-changed");
     const auto binding = catalog_.FindSourceBinding(id);
-    if (!binding || !binding->file_evidence || !ValidateRecordingSourceBindingForSegment(*binding, *segment, nullptr))
+    if (!binding || !HasFrameProof(*binding) || !ValidateRecordingSourceBindingForSegment(*binding, *segment, nullptr))
         return Fail(error, "evidence-frame-unsupported");
-    const auto& file = *binding->file_evidence;
-    const RecordingFileSampleEvidenceV1* selected = nullptr;
-    for (const auto& sample : file.samples) if (sample.original_pts_ns == pts) {
-        if (selected) return Fail(error, "evidence-frame-ambiguous"); selected = &sample;
-    }
-    if (!selected || selected->native_pts < file.edit_media_time || !file.timescale)
-        return Fail(error, "evidence-frame-not-found");
+    std::uint64_t ordinal=0;
+    const std::string* sample_hash=nullptr;
+    __int128 target=0;
+    const bool located=VisitFrameProof(*binding,[&](const auto& file) {
+        for (const auto& sample:file.samples) {
+            if (sample.original_pts_ns!=pts) continue;
+            if (sample_hash) return Fail(error,"evidence-frame-ambiguous");
+            if (!file.timescale || sample.native_pts<file.edit_media_time) return Fail(error,"evidence-frame-not-found");
+            sample_hash=&sample.sample_sha256;
+            ordinal=sample.ordinal;
+            const __int128 ticks=(static_cast<__int128>(sample.native_pts)-file.edit_media_time)*1000000000;
+            target=(ticks+file.timescale/2)/file.timescale;
+        }
+        return sample_hash!=nullptr || Fail(error,"evidence-frame-not-found");
+    });
+    if (!located) return false;
     MediaInspectionOptions options; options.deadline = deadline; options.cancelled = expired;
     auto media = reader_.ResolveMedia(channel, id, std::move(options));
     if (!media) return Fail(error, expired() ? "evidence-timeout" : "evidence-source-unavailable");
     SearchSeekTarget seek; RecordingSearchReader search(catalog_, reader_);
     if (!search.SourceSeek(channel, id, pts, 1, 1000000000, &seek, error, media.get(), expired, deadline)) return false;
-    if (seek.sample_ordinal != selected->ordinal) return Fail(error, "evidence-source-changed");
-    const __int128 tick = (static_cast<__int128>(selected->native_pts) - file.edit_media_time) * 1000000000;
-    const __int128 target = (tick + file.timescale / 2) / file.timescale;
+    if (seek.sample_ordinal != ordinal) return Fail(error, "evidence-source-changed");
     if (target < 0 || target > INT64_MAX) return Fail(error, "evidence-invalid-frame");
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
     if (remaining <= 0 || expired()) return Fail(error, "evidence-timeout");
@@ -128,10 +136,10 @@ bool EvidenceFrameExtractor::ExtractMedia(const std::string& channel, const std:
     if (!DecodeVisualFrame(media->fd(), media->size_bytes(), static_cast<std::int64_t>(target), &decoded,
         error, expired, static_cast<std::uint32_t>(std::min<std::int64_t>(5000, remaining)), policy)) return false;
     EvidenceFrameV1 result;
-    result.segment_id = id; result.media_sha256 = expected; result.sample_sha256 = selected->sample_sha256;
+    result.segment_id = id; result.media_sha256 = expected; result.sample_sha256 = *sample_hash;
     result.source_generation = binding->source_generation; result.generation_order = binding->generation_order;
     result.media_epoch_id = binding->media_epoch_id; result.track_id = binding->track_id;
-    result.sample_ordinal = selected->ordinal; result.pts_ns = pts; result.presentation_ns = decoded.presentation_ns;
+    result.sample_ordinal = ordinal; result.pts_ns = pts; result.presentation_ns = decoded.presentation_ns;
     result.width = decoded.width; result.height = decoded.height;
     result.rgb_sha256 = EvidenceSha256(decoded.rgb.data(), decoded.rgb.size());
     if (!Png(decoded, &result.png)) return Fail(error, "evidence-png-failed");

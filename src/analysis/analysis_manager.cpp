@@ -2,6 +2,7 @@
 // 동작 요약: raw decode, sampling, bounded queue, detector worker, 최신 frame/result snapshot을 조율한다.
 // 동작 요약: route/profile/rule matching과 adaptive tuner 상태를 tap별로 노출한다.
 #include "analysis/analysis_manager.h"
+#include "core/scope_exit.h"
 
 #include "analysis/event_storage.h"
 #include "analysis/tracked_object_metadata.h"
@@ -207,6 +208,17 @@ AnalysisManager::AttachResult AnalysisManager::AttachStream(const core::StreamKe
     tap->attached_at = std::chrono::steady_clock::now();
     tap->last_used_at = tap->attached_at;
 
+    const auto acquire_existing = [&](const std::shared_ptr<AnalysisTap>& existing) {
+        std::lock_guard tap_lock(existing->mu);
+        AttachResult result{true, "reused", existing->tap_id, true, existing->reuse_key, existing->ref_count + 1};
+        auto context = existing->context;
+        MergeReusableContext(&context, tap->context);
+        existing->context = std::move(context);
+        ++existing->ref_count;
+        ++existing->reuse_attach_count;
+        existing->last_used_at = std::chrono::steady_clock::now();
+        return result;
+    };
     AttachResult raced_reuse;
     bool has_raced_reuse = false;
     {
@@ -215,17 +227,7 @@ AnalysisManager::AttachResult AnalysisManager::AttachStream(const core::StreamKe
         if (reuse_it != reuse_key_to_tap_id_.end()) {
             const auto tap_it = taps_.find(reuse_it->second);
             if (tap_it != taps_.end() && tap_it->second != nullptr) {
-                auto existing = tap_it->second;
-                std::size_t ref_count = 0;
-                {
-                    std::lock_guard tap_lock(existing->mu);
-                    MergeReusableContext(&existing->context, tap->context);
-                    ++existing->ref_count;
-                    ++existing->reuse_attach_count;
-                    existing->last_used_at = std::chrono::steady_clock::now();
-                    ref_count = existing->ref_count;
-                }
-                return {true, "reused", existing->tap_id, true, existing->reuse_key, ref_count};
+                return acquire_existing(tap_it->second);
             }
             reuse_key_to_tap_id_.erase(reuse_it);
         }
@@ -244,80 +246,80 @@ AnalysisManager::AttachResult AnalysisManager::AttachStream(const core::StreamKe
         return {false, error_message.empty() ? "failed to start detector" : error_message, ""};
     }
 
-    std::weak_ptr<AnalysisTap> weak_tap = tap;
-    tap->frame_worker = std::thread([weak_tap] { AnalysisWorkerLoop(weak_tap); });
-    if (!stream->AddAnalysisSubscriber(tap->tap_id, [weak_tap](const media::Packet& packet) {
-            HandlePacket(weak_tap, packet);
-        })) {
+    bool subscribed = false;
+    core::ScopeExit cleanup([&] {
+        tap->closing.store(true);
+        if (subscribed) stream->RemoveSubscriber(tap->tap_id);
         StopTapRuntime(tap);
         tap->detector->Stop();
-        return {false, "duplicate analysis tap id", ""};
+    });
+    std::weak_ptr<AnalysisTap> weak_tap = tap;
+    tap->frame_worker = std::thread([weak_tap] { AnalysisWorkerLoop(weak_tap); });
+    try {
+        subscribed = stream->AddAnalysisSubscriber(tap->tap_id, [weak_tap](const media::Packet& packet) {
+            HandlePacket(weak_tap, packet);
+        });
+    } catch (const std::bad_alloc&) {
+        return {false, "failed to attach analysis tap", ""};
     }
+    if (!subscribed) return {false, "duplicate analysis tap id", ""};
 
+    AttachResult created{true, "attached", tap->tap_id, false, tap->reuse_key, tap->ref_count};
     {
         std::lock_guard lock(mu_);
         const auto reuse_it = reuse_key_to_tap_id_.find(tap->reuse_key);
         if (reuse_it != reuse_key_to_tap_id_.end()) {
             const auto tap_it = taps_.find(reuse_it->second);
             if (tap_it != taps_.end() && tap_it->second != nullptr) {
-                auto existing = tap_it->second;
-                std::size_t ref_count = 0;
-                {
-                    std::lock_guard tap_lock(existing->mu);
-                    MergeReusableContext(&existing->context, tap->context);
-                    ++existing->ref_count;
-                    ++existing->reuse_attach_count;
-                    existing->last_used_at = std::chrono::steady_clock::now();
-                    ref_count = existing->ref_count;
-                }
-                raced_reuse = {true, "reused", existing->tap_id, true, existing->reuse_key, ref_count};
+                raced_reuse = acquire_existing(tap_it->second);
                 has_raced_reuse = true;
             } else {
                 reuse_key_to_tap_id_.erase(reuse_it);
             }
         }
         if (!has_raced_reuse) {
-            reuse_key_to_tap_id_[tap->reuse_key] = tap->tap_id;
-            taps_.emplace(tap->tap_id, tap);
+            auto entry = taps_.emplace(tap->tap_id, tap);
+            try {
+                reuse_key_to_tap_id_.emplace(tap->reuse_key, tap->tap_id);
+            } catch (...) {
+                taps_.erase(entry.first);
+                throw;
+            }
         }
     }
-    if (has_raced_reuse) {
-        stream->RemoveSubscriber(tap->tap_id);
-        StopTapRuntime(tap);
-        if (tap->detector != nullptr) {
-            tap->detector->Stop();
-        }
-        return raced_reuse;
-    }
-
-    return {true, "attached", tap->tap_id, false, tap->reuse_key, tap->ref_count};
+    if (has_raced_reuse) return raced_reuse;
+    cleanup.Release();
+    return created;
 }
 
-AnalysisManager::DetachResult AnalysisManager::Detach(const std::string& tap_id) {
+void AnalysisManager::MarkAdmissionFailure(const std::string& tap_id) {
+    std::lock_guard lock(mu_); const auto it=taps_.find(tap_id); if(it==taps_.end())return;
+    std::lock_guard tap_lock(it->second->mu);it->second->admission_failed=true;
+}
+AnalysisManager::DetachResult AnalysisManager::Detach(const std::string& tap_id, bool details) {
     std::shared_ptr<AnalysisTap> tap;
+    DetachResult result;
+    if (details) result.tap_id = tap_id;
     {
         std::lock_guard lock(mu_);
         const auto it = taps_.find(tap_id);
-        if (it == taps_.end()) {
-            return {.ok = false, .tap_id = tap_id};
-        }
+        if (it == taps_.end()) return result;
         tap = it->second;
+        if (details) result.reuse_key = tap->reuse_key;
+        result.ok = true;
         {
             std::lock_guard tap_lock(tap->mu);
             if (tap->ref_count > 1) {
-                --tap->ref_count;
+                result.ref_count = --tap->ref_count;
                 tap->last_used_at = std::chrono::steady_clock::now();
-                return {.ok = true,
-                        .removed = false,
-                        .tap_id = tap_id,
-                        .reuse_key = tap->reuse_key,
-                        .ref_count = tap->ref_count};
+                return result;
             }
         }
         reuse_key_to_tap_id_.erase(tap->reuse_key);
         taps_.erase(it);
     }
 
+    tap->closing.store(true);
     // manager lock을 놓고 subscriber worker를 종료해야 callback과의 교착을 피할 수 있다.
     if (auto stream = tap->stream.lock()) {
         stream->RemoveSubscriber(tap_id);
@@ -326,22 +328,20 @@ AnalysisManager::DetachResult AnalysisManager::Detach(const std::string& tap_id)
     if (tap->detector != nullptr) {
         tap->detector->Stop();
     }
-    return {.ok = true, .removed = true, .tap_id = tap_id, .reuse_key = tap->reuse_key, .ref_count = 0};
+    result.removed = true;
+    return result;
 }
 
 void AnalysisManager::DetachAll() {
-    std::vector<std::shared_ptr<AnalysisTap>> taps;
+    decltype(taps_) taps;
     {
         std::lock_guard lock(mu_);
-        taps.reserve(taps_.size());
-        for (auto& [_, tap] : taps_) {
-            taps.push_back(tap);
-        }
-        taps_.clear();
+        taps.swap(taps_);
         reuse_key_to_tap_id_.clear();
     }
 
-    for (const auto& tap : taps) {
+    for (const auto& [id, tap] : taps) {
+        tap->closing.store(true);
         if (auto stream = tap->stream.lock()) {
             stream->RemoveSubscriber(tap->tap_id);
         }
@@ -490,7 +490,7 @@ std::size_t AnalysisManager::ActiveTapCount() const {
 
 void AnalysisManager::HandlePacket(const std::weak_ptr<AnalysisTap>& weak_tap, const media::Packet& packet) {
     auto tap = weak_tap.lock();
-    if (tap == nullptr || packet.kind != media::MediaKind::Video) {
+    if (tap == nullptr || tap->closing.load() || packet.kind != media::MediaKind::Video) {
         return;
     }
 
@@ -503,6 +503,13 @@ void AnalysisManager::HandlePacket(const std::weak_ptr<AnalysisTap>& weak_tap, c
             config.source_key = tap->stream_key;
             config.track = ResolveVideoTrack(tap, packet);
             std::weak_ptr<AnalysisTap> frame_tap = tap;
+            config.report_frame_error = [frame_tap] {
+                if (auto owner = frame_tap.lock()) {
+                    std::lock_guard lock(owner->mu);
+                    ++owner->decoder_errors;
+                    ++owner->dropped_packets;
+                }
+            };
             auto decoder_instance = CreateRawVideoDecoder(
                 std::move(config),
                 [frame_tap](RawVideoFrame frame) { HandleFrame(frame_tap, std::move(frame)); });
@@ -889,6 +896,7 @@ AnalysisManager::TapSnapshot AnalysisManager::BuildSnapshotLocked(const std::sha
         .selected_rule_priority = tap->profile.selected_rule_priority,
         .selected_rule_specificity = tap->profile.selected_rule_specificity,
         .detector_type = tap->profile.detector_type,
+        .admission_failed = tap->admission_failed,
         .received_video_packets = tap->received_video_packets,
         .decoded_frames = tap->decoded_frames,
         .sampled_frames = tap->sampled_frames,
@@ -1006,14 +1014,26 @@ void AnalysisManager::StopTapRuntime(const std::shared_ptr<AnalysisTap>& tap) {
             tap->frame_queue.clear();
         }
     }
+    if (tap->observer && tap->admission_failed) {
+        std::size_t selected=0,completed=0,cancelled=0;
+        {std::lock_guard lock(tap->mu);selected=tap->sampled_frames;completed=tap->analyzed_packets;cancelled=tap->queue_dropped_frames;}
+        try {tap->observer->OnAdmissionQueueStopped(selected,completed,cancelled);} catch (...) {}
+    }
     tap->frame_cv.notify_one();
     tap->result_cv.notify_all();
     if (tap->frame_worker.joinable()) {
         tap->frame_worker.join();
     }
+    if (tap->admission_failed) {
+        std::lock_guard lock(tap->mu);
+        std::fprintf(stderr,"[packet-admission-analysis] id=%s failed=1 gap=1 sampled=%zu analyzed=%zu selectedUncompleted=%zu queueCancelled=%zu stale=%zu samplingExcluded=%zu joined=1\n",
+            tap->tap_id.c_str(),tap->sampled_frames,tap->analyzed_packets,
+            tap->sampled_frames>=tap->analyzed_packets ? tap->sampled_frames-tap->analyzed_packets : 0,
+            tap->queue_dropped_frames,tap->stale_queue_dropped_frames,tap->sample_dropped_frames);
+    }
     if (tap->observer) {
         try { tap->observer->OnStopped(tap->observation_namespace + "-r" +
-            std::to_string(tap->observation_generation), "stream-stopped"); } catch (...) {}
+            std::to_string(tap->observation_generation), tap->admission_failed ? "packet-admission-failed" : "stream-stopped"); } catch (...) {}
     }
 }
 

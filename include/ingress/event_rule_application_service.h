@@ -107,6 +107,7 @@ private:
 std::shared_ptr<EventRuleApplicationRuntime> CreateEphemeralEventRuleApplicationRuntime();
 std::shared_ptr<EventRuleApplicationRuntime> AcquireEventRuleApplicationRuntime(const std::string& key);
 void ReleaseEventRuleApplicationRuntime(const std::string& key);
+void ReleaseTapEventRuleApplicationRuntimes(const std::string& tap_id);
 
 EventRuleApplicationEvaluation EvaluateEventRulesForApplication(
     const analysis::AnalysisResult& result,

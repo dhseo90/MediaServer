@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/shared_stream.h"
+#include "core/packet_admission_service.h"
 #include "core/stream_key.h"
 #include "stdafx.h"
 
@@ -11,6 +12,9 @@ namespace core {
 
 class StreamRegistry {
 public:
+    explicit StreamRegistry(std::shared_ptr<PacketAdmissionService> admission = {})
+        : admission_(std::move(admission)) {}
+    const std::shared_ptr<PacketAdmissionService>& packet_admission() const noexcept { return admission_; }
     ~StreamRegistry();
 
     struct AcquireResult {
@@ -26,6 +30,7 @@ public:
     std::vector<std::pair<StreamKey, std::shared_ptr<SharedStream>>> Snapshot() const;
 
 private:
+    const std::shared_ptr<PacketAdmissionService> admission_;
     mutable std::mutex mu_;
     std::unordered_map<StreamKey, std::shared_ptr<SharedStream>> streams_;
     std::unordered_map<StreamKey, std::size_t> outstanding_leases_;

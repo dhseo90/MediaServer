@@ -11,6 +11,9 @@ import tempfile
 import sys
 import time
 
+from recording_native_isolation import apply_sdk_environment
+
+apply_sdk_environment(os.environ)
 repo = pathlib.Path(__file__).resolve().parents[2]
 if sys.argv[1:] not in ([], ['--write-permission-diagnostic']):
     raise SystemExit('only --write-permission-diagnostic is supported; default runs all regressions')
@@ -48,17 +51,14 @@ def run(args, timeout=60):
     result.check_returncode()
 
 try:
-    link = shlex.split((build / 'CMakeFiles/media_server.dir/link.txt').read_text())
-    libs = [str(archive), *link[link.index('libmedia_server_runtime.a') + 1:]]
-    flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'openssl', 'sqlite3', 'gstreamer-app-1.0'], text=True))
     for relative in ('scripts/internal/va_review_bound_record_checks.h', 'scripts/internal/va_review_smoke.cpp',
                      'scripts/internal/verify_va_review_bound_record.py', 'src/recording/va_review_bound_record.cpp',
                      'src/recording/va_review_store.cpp', 'src/recording/evidence_observation.cpp'):
         print('[source]', relative, hashlib.sha256((repo / relative).read_bytes()).hexdigest(), flush=True)
-    run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-I' + str(repo / 'include'),
+    run([sys.executable, '-B', str(repo / 'scripts/internal/recording_archive_fixture.py'), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-I' + str(repo / 'include'),
          '-DMEDIA_SERVER_USE_OPENSSL=1', '-DMEDIA_SERVER_USE_SQLITE3=1', '-DMEDIA_SERVER_USE_GSTREAMER=1',
-         '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1', *flags,
-         str(repo / 'scripts/internal/va_review_smoke.cpp'), *libs, '-o', str(root / 'smoke')])
+         '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1',
+         str(repo / 'scripts/internal/va_review_smoke.cpp'), str(archive), '-o', str(root / 'smoke')])
     print('[binary]', json.dumps({'fixtureSha256': hashlib.sha256((root / 'smoke').read_bytes()).hexdigest(),
           'runtimeArchiveSha256': hashlib.sha256(archive.read_bytes()).hexdigest()}), flush=True)
     for name in ('seed', 'read', 'legacy', 'core'):

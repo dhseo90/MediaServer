@@ -107,16 +107,7 @@ else
 fi
 
 echo "[1/2] configure: ${BUILD_DIR} (ai=${MEDIA_SERVER_ENABLE_AI}, youtube=${MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE})"
-if ! cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" "${CMAKE_ARGS[@]}"; then
-  if [[ -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
-    echo "[configure] stale CMake cache detected. resetting ${BUILD_DIR}"
-    rm -f "${BUILD_DIR}/CMakeCache.txt"
-    rm -rf "${BUILD_DIR}/CMakeFiles"
-    cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" "${CMAKE_ARGS[@]}"
-  else
-    exit 1
-  fi
-fi
+media_server_configure_build "${ROOT_DIR}" "${BUILD_DIR}" "${CMAKE_ARGS[@]}" || exit 1
 
 echo "[2/2] build"
 cmake --build "${BUILD_DIR}"

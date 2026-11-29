@@ -8,9 +8,9 @@
 - 실제 브라우저 exact424개 실행: 423 PASS, 1 FAIL(EVT-058), notRun/unsupported/runnerAbort 0. 아래 개별 PASS는 Policy v4 적격/전체 UI PASS가 아니다.
 - actions 1089개를 아래 각 행과 [구조화 결과](lp29-ui-result.json)에 보존했다. route/role/viewport/theme는 requested와 observed를 각각 표시한다. scope·응답·oracle 상세는 원본 policy-input/trace에서 확인하며 미수집 값을 추정하지 않는다.
 - 실패 case는 generic CASE_EXECUTION_FAILED 및 RESPONSE_MISSING 2건이다. 세 trace action은 PASS이지만 primary failure 상세가 없어 원인 미확정이다. 누락 관측을 실제 서버 무응답으로 단정하지 않는다.
-- 전체 증거 압축물 (비공개 보존 원본 `lp29-ui-full-evidence.tar.gz`): 19,045,901B, 파일1852개, 해제180,909,290B. 사용자 '전체 증거 약 19MB 보존' 승인. SHA256 `963679bb8c63c5a78dfda63f7620cdc9f718ddd7de43226420095f41cddbc9cd`. 경로 containment·전체1852개 해시/크기의 복원 일치·비밀 검사 PASS.
+- 전체 [증거 압축물](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-ui-full-evidence.tar.gz`): 19,045,901B, 파일1852개, 해제180,909,290B. 사용자 '전체 증거 약 19MB 보존' 승인. SHA256 `963679bb8c63c5a78dfda63f7620cdc9f718ddd7de43226420095f41cddbc9cd`. 경로 containment·전체1852개 해시/크기의 복원 일치·비밀 검사 PASS.
 - 압축 내부 기준 경로: `runs/v390-test-acceptance-20260921204759-41958/ui-exact-424/`. 각 행은 이 아래 `cases/<번호-ID>/summary.json, policy-input.json, traces/, screenshots/, logs/`를 가리킨다. 원출력/단계별 내부 정의·결과도 압축물에 보존했다.
-- 실행·정리 도구/원출력 (비공개 보존 원본 `lp29-ui-run-outputs.json.gz`)과 [요약·해시·정리 전수](lp29-ui-result.json)를 연결한다. 실패 census는 보존하며 같은 배치 내 수집 후 후속 단계는 중단했다.
+- [실행·정리 도구/원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp29-ui-run-outputs.json.gz`)과 [요약·해시·정리 전수](lp29-ui-result.json)를 연결한다. 실패 census는 보존하며 같은 배치 내 수집 후 후속 단계는 중단했다.
 - token start/end/consumed: 미집계(도구 실제 집계 미제공). elapsed/source는 실측이다.
 
 ## 실행 단계 결과

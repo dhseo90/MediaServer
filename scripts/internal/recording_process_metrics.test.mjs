@@ -64,9 +64,10 @@ try {
     check(released.value.threadCount === baseline.value.threadCount, 'PM02 released threads return baseline');
     if(process.platform==='darwin'||process.platform==='linux'){
       child.stdin.write('anonymous\n');if(await line()!=='anonymous')throw Error('anonymous fixture failed');
-      const anon=sample(child.pid);console.log(`[sample] anonymous ${JSON.stringify(anon.value)}`);
+      const anon=sample([String(child.pid),'--anonymous-detail']);console.log(`[sample] anonymous ${JSON.stringify(anon.value)}`);
       check(anon.exit===0&&anon.value.anonymousFiles===1&&anon.value.anonymousFileBytes===8192&&anon.value.anonymousAllocatedBytes>=8192,'PM06 unlinked inode actual bytes');
       check(anon.value.fdCount===baseline.value.fdCount+3,'PM06 three duplicate FDs counted once as inode');
+      check(anon.value.anonymousDetail.complete&&anon.value.anonymousDetail.files.length===3&&!anon.value.anonymousDetail.saturated,'AFD01 actual CLI duplicate FD detail');
       child.stdin.write('release\n');if(await line()!=='released')throw Error('anonymous release failed');
       const closedAnon=sample(child.pid);
       check(closedAnon.exit===0&&closedAnon.value.anonymousFiles===0&&closedAnon.value.anonymousFileBytes===0&&closedAnon.value.anonymousAllocatedBytes===0&&closedAnon.value.fdCount===baseline.value.fdCount,'PM06 anonymous last FD released');
@@ -83,6 +84,7 @@ try {
     const transitions=spawnSync(path.join(root,'fixture'),['--transitions'],{cwd:root,encoding:'utf8',timeout:5000});
     process.stdout.write(transitions.stdout);passed+=(transitions.stdout.match(/^\[pass\]/gm)||[]).length;
     if(transitions.status!==0)throw Error('PM07 transition failed: '+transitions.stderr);
+    const forensic=spawnSync(path.join(root,'fixture'),['--forensic'],{cwd:root,encoding:'utf8',timeout:5000});process.stdout.write(forensic.stdout);passed+=(forensic.stdout.match(/^\[pass\]/gm)||[]).length;if(forensic.status!==0)throw Error('AFD01 forensic failed: '+forensic.stderr);
     if(process.platform==='darwin'){
       compile('recording_process_metrics_timing_fixture.cpp',path.join(root,'timing'));
       const timing=spawnSync(path.join(root,'timing'),['candidate'],{cwd:root,encoding:'utf8',timeout:5000});

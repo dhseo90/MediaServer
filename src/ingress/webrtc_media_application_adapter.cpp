@@ -77,20 +77,30 @@ WebRtcMediaApplicationSourceDescriptorSnapshot::Descriptor ProjectDescriptor(
 }
 
 class CanonicalWebRtcMediaApplicationEgressSession final
-    : public WebRtcMediaApplicationEgressSession {
+    : public WebRtcMediaApplicationEgressSession,
+      public std::enable_shared_from_this<CanonicalWebRtcMediaApplicationEgressSession> {
 public:
     CanonicalWebRtcMediaApplicationEgressSession(
         core::SessionManager& session_manager,
         std::shared_ptr<WebRtcEgressSession> session)
         : session_manager_(session_manager), session_(std::move(session)) {}
 
+    ~CanonicalWebRtcMediaApplicationEgressSession() override {
+        CloseRegistration(true);
+    }
+
     WebRtcMediaApplicationEgressStartResult Start(
         const std::string& session_id,
         const WebRtcMediaApplicationRequest& request) override {
+        std::lock_guard lock(lifecycle_mu_);
+        if (registration_ != 0) return {false, false, "duplicate session id"};
         const auto canonical_request = ToCanonicalRequest(request);
+        ingress_id_ = canonical_request.client_id;
+        session_->BindAdmissionSubscriber(ingress_id_);
         const auto create_result = session_manager_.CreateSession(
             canonical_request,
-            [session = session_](const media::Packet& packet) { session->HandleSample(packet); });
+            [session = session_](const media::Packet& packet) { session->HandleSample(packet); },
+            [weak = weak_from_this()] { if (auto owner = weak.lock()) owner->Stop(); });
         if (!create_result.ok) {
             WebRtcMediaApplicationEgressStartResult output;
             output.ok = false;
@@ -98,21 +108,33 @@ public:
             output.message = create_result.message;
             return output;
         }
-        std::string error_message;
-        if (!session_->Start(session_id, create_result.stream, &error_message)) {
-            WebRtcMediaApplicationEgressStartResult output;
-            output.ok = false;
-            output.session_created = true;
-            output.message = std::move(error_message);
-            return output;
+        registration_ = create_result.registration;
+        try {
+            std::string error_message;
+            if (!session_->Start(session_id, create_result.stream, &error_message)) {
+                CloseRegistration(true);
+                session_->Stop();
+                return {false, true, std::move(error_message)};
+            }
+            return {true, true, {}};
+        } catch (...) {
+            CloseRegistration(true);
+            session_->Stop();
+            throw;
         }
-        WebRtcMediaApplicationEgressStartResult output;
-        output.ok = true;
-        output.session_created = true;
-        return output;
     }
 
-    void Stop() override { session_->Stop(); }
+    void Stop() override {
+        std::lock_guard lock(lifecycle_mu_);
+        CloseRegistration(false);
+        session_->Stop();
+    }
+
+    void AbortStart() override {
+        std::lock_guard lock(lifecycle_mu_);
+        CloseRegistration(true);
+        session_->Stop();
+    }
 
     void ConfigureAnalysisOverlay(
         const std::unordered_map<std::string, std::string>& query,
@@ -193,6 +215,14 @@ public:
     }
 
 private:
+    void CloseRegistration(bool discard_idle) {
+        const auto registration = std::exchange(registration_, 0);
+        if (registration != 0) session_manager_.CloseOwnedSession(ingress_id_, registration, discard_idle);
+    }
+
+    std::string ingress_id_;
+    std::mutex lifecycle_mu_;
+    std::uint64_t registration_{0};
     core::SessionManager& session_manager_;
     std::shared_ptr<WebRtcEgressSession> session_;
 };
@@ -248,12 +278,12 @@ public:
 
     std::shared_ptr<WebRtcMediaApplicationEgressSession> CreateEgressSession() override {
         return std::make_shared<CanonicalWebRtcMediaApplicationEgressSession>(
-            session_manager_, std::make_shared<WebRtcEgressSession>());
+            session_manager_, std::make_shared<WebRtcEgressSession>(session_manager_.packet_admission()->Allocation()));
     }
 
     std::shared_ptr<WebRtcMediaApplicationSourceSession> CreateSourceSession() override {
         return std::make_shared<CanonicalWebRtcMediaApplicationSourceSession>(
-            std::make_shared<WebRtcSourceSession>());
+            std::make_shared<WebRtcSourceSession>(session_manager_.packet_admission()));
     }
 
     bool CloseSession(const std::string& session_id) override {

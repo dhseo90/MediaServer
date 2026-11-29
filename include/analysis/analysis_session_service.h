@@ -39,12 +39,13 @@ public:
                                     std::shared_ptr<AnalysisResultObserver> observer = {});
     ~AnalysisSessionService() override;
     void Shutdown();
+    std::size_t ProcessAdmissionFailures();
 
     AnalysisSessionService(const AnalysisSessionService&) = delete;
     AnalysisSessionService& operator=(const AnalysisSessionService&) = delete;
 
     AnalysisTapResult AttachAnalysisTap(const media::IngressRequest& request, AnalysisProfile profile);
-    AnalysisTapDetachResult DetachAnalysisTapRef(const std::string& tap_id);
+    AnalysisTapDetachResult DetachAnalysisTapRef(const std::string& tap_id, bool details = true, bool discard_idle = false);
     bool DetachAnalysisTap(const std::string& tap_id);
     std::optional<AnalysisManager::TapSnapshot> AnalysisTapSnapshot(const std::string& tap_id) const;
     std::vector<AnalysisManager::TapSnapshot> AnalysisTapSnapshots() const;

@@ -4,6 +4,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,7 @@
 #include "recording/recording_finalize_recovery.h"
 
 namespace recording {
+class RecordingScratchResidency;
 
 struct EventClipSource {
     RecordingSegmentV1 segment;
@@ -62,7 +65,11 @@ public:
 
 class GStreamerEventClipDeriver final : public EventClipDeriver {
 public:
+    explicit GStreamerEventClipDeriver(std::shared_ptr<RecordingScratchResidency> scratch = {})
+        : scratch_(std::move(scratch)) {}
     EventClipDeriveResult Derive(const EventClipDeriveRequest& request) override;
+private:
+    std::shared_ptr<RecordingScratchResidency> scratch_;
 };
 
 }  // namespace recording

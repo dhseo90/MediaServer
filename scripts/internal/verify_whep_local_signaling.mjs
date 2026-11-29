@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 실제 /whep 신호협상과 세션 수명만 검사한다. RTP 수신/ICE 연결/브라우저 PASS가 아니다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -125,7 +126,7 @@ async function run(){
     phase='bind-udp';
     udp=dgram.createSocket('udp4');await new Promise((resolve,reject)=>{udp.once('error',reject);udp.bind(0,'127.0.0.1',resolve);});udpPort=udp.address().port;
     phase='environment';
-    env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
+    env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
       MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',MEDIA_SERVER_BIN_PATH:binary,
       MEDIA_SERVER_ENABLE_AI:'1',MEDIA_SERVER_AUTH_MODE:'off',MEDIA_SERVER_ENABLE_OPS:'1',MEDIA_SERVER_ENABLE_CLIENT:'1',MEDIA_SERVER_ENABLE_LAB:'1',
       MEDIA_SERVER_LISTEN_ADDRESS:'127.0.0.1',MEDIA_SERVER_HTTP_LISTEN_ADDRESS:'127.0.0.1',MEDIA_SERVER_LISTEN_PORT:String(rtspPort),MEDIA_SERVER_HTTP_LISTEN_PORT:String(httpPort),
@@ -144,6 +145,7 @@ async function run(){
     const offer=await native('bash',['-c','set -euo pipefail; source "$1"; media_server_apply_homebrew_gst_env; exec "$2"','whep-offer',path.join(here,'env_common.sh'),offerBinary],10000,true);
     const expected=validateOffer(offer);passed(stage,'native recvonly H264 offer bounded and validated');
     stage='WLR03';phase='server-ready';server=childProcess('./server.sh',['foreground'],env);
+    if(Number.isInteger(server.child.pid))console.log('[owned-server] '+JSON.stringify({pid:server.child.pid,httpPort,rtspPort}));
     const deadline=performance.now()+10000;let ready=false;
     while(performance.now()<deadline){check(server.child.exitCode===null&&server.child.signalCode===null,'server-early-exit');try{if((await request('/health')).status===200){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
     check(ready,'server-not-ready');passed(stage,'owned server ready');

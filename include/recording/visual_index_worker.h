@@ -20,6 +20,7 @@ struct VisualIndexWorkerStatus {
 };
 // 세대는 이 worker instance 안에서만 비교한다. cache 복구 시 원 게시 시각/세대는 미확인이다.
 struct VisualIndexPublication {
+    SearchModelResidency::Reservation storage;
     memory_diagnostic::Activity diagnostic_lifetime{memory_diagnostic::VisualPublications};
     std::string instance_id,origin;
     std::optional<std::uint64_t> generation;
@@ -39,15 +40,20 @@ public:
     using Source = std::function<bool(std::vector<VisualSearchDocument>*,const Cancelled&,std::string*)>;
     using SourceWithCoverage = std::function<bool(std::vector<VisualSearchDocument>*,
         std::optional<std::map<std::string,VisualSourceCoverage>>*,const Cancelled&,std::string*)>;
+    using BudgetedSource=std::function<bool(std::vector<VisualSearchDocument>*,
+        std::optional<std::map<std::string,VisualSourceCoverage>>*,const Cancelled&,std::string*,VisualBuildReservation&)>;
     using Encode = std::function<bool(VisualSearchDocument*,const Cancelled&,std::string*)>;
     // 생성한 callback과 자원은 Rebuild의 모든 종료 경로에서 함께 파괴된다.
     using EncodeFactory = std::function<Encode()>;
+    using BudgetedEncodeFactory=std::function<Encode(VisualBuildReservation&)>;
     VisualIndexWorker(VisualIndexStore store,Source source,Encode encode,
         std::chrono::milliseconds interval,VisualIndexLimits limits = {});
     VisualIndexWorker(VisualIndexStore store,Source source,EncodeFactory encode_factory,
         std::chrono::milliseconds interval,VisualIndexLimits limits = {});
     VisualIndexWorker(VisualIndexStore store,SourceWithCoverage source,EncodeFactory encode_factory,
         std::chrono::milliseconds interval,VisualIndexLimits limits = {});
+    VisualIndexWorker(VisualIndexStore,BudgetedSource,BudgetedEncodeFactory,std::chrono::milliseconds,
+        VisualIndexLimits,std::shared_ptr<SearchModelResidency>);
     ~VisualIndexWorker();
     VisualIndexWorker(const VisualIndexWorker&)=delete;
     VisualIndexWorker& operator=(const VisualIndexWorker&)=delete;
@@ -62,8 +68,9 @@ private:
     void Run();
     bool Rebuild(const Cancelled&,std::string*);
     VisualIndexStore store_;
-    SourceWithCoverage source_;
-    EncodeFactory encode_factory_;
+    BudgetedSource source_;
+    std::shared_ptr<SearchModelResidency> preparation_;
+    BudgetedEncodeFactory encode_factory_;
     std::chrono::milliseconds interval_;
     VisualIndexLimits limits_;
     mutable std::mutex mutex_;

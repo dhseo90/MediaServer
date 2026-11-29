@@ -135,7 +135,7 @@ def _bind_current(repo,file,expected,schema,contract,qualifier):
             library=line.strip().split(' (',1)[0]
             if library.startswith('/opt/'):
                 need(str(Path(library).resolve()) in deps,'v2-dynamic-library-coverage')
-    need(identity(repo)==source,'v2-source-changed')
+    need(identity(repo)==result.get('validatedCurrentSource',source),'v2-source-changed')
     return dict(contractVersion=contract,evidenceSchema=schema,runId=b['runId'],profile='state-early-cbr224-v1',
         input=inner['input']['path'],product=inner['binary']['path'],runtime=inner['runtime']['path'],modelDirectory=str(model),
         helpers=helper['helpers'],matched=len(source['sources']),sha256={k:inner[v]['sha256'] for k,v in [('input','input'),('product','binary'),('runtime','runtime')]},

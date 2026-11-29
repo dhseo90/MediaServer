@@ -130,7 +130,7 @@ B10-U03 자체검사는 9/9: AU01 CLI, AU02 exact manifest, AU03 비밀 제거,
 AU04 containment, AU05 독립 행 선택, AU06 시간/프레임/Range 반례,
 AU07 geometry/label, AU08 known/unplaced, AU09 console 세션/중복/오류 반례.
 LAB 설정 경계 보완 후 DB01~06도6/6 재확인했다.
-원출력은 실행 로그 (비공개 보존 원본 `b10-ui-runs.log.gz`), 원증거는 [압축본](b10-ui-evidence.tar.xz)이다.
+원출력은 [실행 로그](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b10-ui-runs.log.gz`), 원증거는 [압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b10-ui-evidence.tar.xz`)이다.
 최종 run 전부와 앞선 실패의 JSON·최종 화면, 390px 중간 화면을 보존했다.
 앞선 중간 PASS PNG 중복은 보존하지 않으며 해당 개별 PASS를 재사용하지 않는다.
 

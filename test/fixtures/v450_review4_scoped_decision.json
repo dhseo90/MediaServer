@@ -1,0 +1,190 @@
+{
+  "schema": "media-server.v390-review4-semantic-independent-scoped-decisions.v1",
+  "reviewedAt": "2026-11-29T02:42:20.865Z",
+  "reviewer": "/root/guard_review",
+  "reviewerIsCandidateGenerator": false,
+  "verdict": "approved",
+  "candidate": {
+    "candidateDigest": "3996d7e7c17b341e462a3efe1c891b78ac456df83056fcd22f00a969f697f2ba",
+    "stagedEquivalentTreeOid": "54f68bfe7c1fff1a6ce273ac885bc324de33dcaa",
+    "trackedWorktreeDiffSha256": "c2ef89ce085fe6b092ce5dee8f9026118ace01af89115a4e5acc83d7d7a762a8"
+  },
+  "reviewPackage": {
+    "path": "test/fixtures/v450_review4_independent_package.json",
+    "sha256": "075d74915ec6363924f6f1e3c950c35347c73b80bc6b332614cf66c1666c9ab6"
+  },
+  "reviewScope": {
+    "ids": [
+      "SAFE-212",
+      "OPS-179"
+    ],
+    "approvalKind": "current-source-flow-and-exact-source-binding-only",
+    "generator": "/root",
+    "runtimeTests": 0,
+    "officialGateRuns": 0
+  },
+  "decisions": [
+    {
+      "id": "SAFE-212",
+      "decision": "approved",
+      "featureContractSha256": "860fda53f707d44a84bc5070a4206f4609a130c83eebd0c71abd5f40f348ac7f",
+      "sourceFlowDigest": "7ee0a9b97e6e1be001ce1f12248021540525f56c222c9719b4a4e82c8135f1b6",
+      "verifierCommand": "verify-v390-test-acceptance-bundle",
+      "verifierFile": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+      "dispatchArmSha256": "d6bbf94d9336e61d7b9d1134cd61207a3b51308f7e1a856b92467ebeb85095dd",
+      "evidenceToken": "laterStagesNotRun",
+      "actionSymbol": "action:SAFE-212",
+      "stateSymbol": "state:laterStagesNotRun",
+      "currentTrustBindingsSha256": "91584ba89189004cafeeed15d075464a88a7a33ab8582cd8f84e8432f2afc715",
+      "justification": "SAFE-212의 assertFirstFailureClosure와 laterStagesNotRun 생성·assertion, server.sh verify-v390-test-acceptance-bundle dispatcher는 이전 enclosing body SHA와 의미가 동일하다. 변경된 부모의 전체 지문과 3행 이동을 현재 바이트에 결속한다. 최초 실패 뒤 ordinary 단계가 not-run으로 유지되고 cleanup/report/final integrity가 필요한 실패를 보존한다. 새 이미지 seal 오류는 기존 try/catch→recordFailure 경로로 처리되어 기능 PASS만으로 suite PASS를 만들지 않는다. 변경된 저장기는 모든 surface.screenshot 호출을 유지한 뒤 동일 run 안에서 같은 SHA와 실제 바이트의 PNG만 공유한다. 부모 root/runs/run의 dev·ino·UID, child identity, 정규 상대 참조, O_NOFOLLOW·regular·nlink1·권한·SHA/길이/치수를 확인한다. 두 HTTP의 report와 browser-evidence/matrix 바이트는 child 종료 영수증과 최종 seal에서 다시 일치해야 하며 collection.checks 이중 표현을 비교한다. sharedReviewRun은 actual stabilization 및 canonical release 두 HTTP에만 적용되고 독립 tmp/다른 parent 소비자와 UI exact/finalizer는 기존 경로를 유지한다. 기존 duplicate PNG 전역 검사와 첫 실패/nonzero 전파를 없애지 않는다.",
+      "justificationSha256": "a982f5885ddbe9229fd575a87e45f153b6097a7fef236c34d79737b963f29de1",
+      "reviewedRoleLocations": {
+        "owner": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 275,
+          "symbol": "owner:SAFE-212",
+          "contextSha256": "dd27a675d65ff1af002bb94b184f71712ea764b95e0f5945a745ead56d14cb99"
+        },
+        "dispatch": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 277,
+          "symbol": "dispatch:SAFE-212",
+          "contextSha256": "fb59daf564aee1dd139d89d68ef5a7494088e2bed9666e0db0dacff648f7ab42"
+        },
+        "action": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 278,
+          "symbol": "action:SAFE-212",
+          "contextSha256": "eb140477b3e93d6c438158e6302dc2538bfd3b38bfa71ce45e76b4aa93cd63be"
+        },
+        "state": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 280,
+          "symbol": "state:laterStagesNotRun",
+          "contextSha256": "fd35f39a21b6bcc982b34bb013a1f526b8d41ba300d2cb0d1af94edd788391ae"
+        },
+        "readback": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 283,
+          "symbol": "readback:SAFE-212",
+          "contextSha256": "495c88547ca035238ebbf2c7ed59743523809f0e5de23197f22cc6c82c61fc4d"
+        },
+        "verifier": {
+          "file": "server.sh",
+          "line": 2608,
+          "symbol": "server:verify-v390-test-acceptance-bundle",
+          "contextSha256": "8e4ff802782cebfcdfff32785061d0ad721111fc4f8c457abd41c810202ecd9f"
+        }
+      },
+      "changedEnclosingBodies": [],
+      "priorSourceFlowDigest": "fc039552139341cccfcafd720584844a131fd5225065463948293a891f61e5f2"
+    },
+    {
+      "id": "OPS-179",
+      "decision": "approved",
+      "featureContractSha256": "c5032d9cb4e380632878f8e4f744b184e327a44b158d19610cc004e0c7d5ed13",
+      "sourceFlowDigest": "8e0b1b25b534496a92d5ffabd0de859e8f079f219a474a14cb0dadaf078f7f17",
+      "verifierCommand": "verify-v390-test-acceptance-bundle-contract",
+      "verifierFile": "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
+      "dispatchArmSha256": "e1ce46f07a732664e68b4081593bbaee886a69a50390a6147d53e00a2a1d6371",
+      "evidenceToken": "server-longrun-120",
+      "actionSymbol": "runRealStage",
+      "stateSymbol": "runRealStage",
+      "currentTrustBindingsSha256": "50bb06601fbae3a2633e781a032af4f09fe2a28b199a4a77398d82bbda994692",
+      "justification": "OPS-179의 runActualBundle→runRealStage→server-longrun-120 경로와 conditional 120 판단·원 명령·child summary/cleanup 검증, 독립 bundle-contract의 actual-mode-fixture-order 및 server dispatcher는 보존된다. 이번 runRealStage enclosing body는 cleanup에서 sealReviewImages를 호출하도록 실제 변경되었으므로 단순 줄/전체 파일 hash 갱신으로 취급하지 않았다. 해당 호출은 이전 실패가 없는 bound actual run에만 최종 보고서·참조 봉인을 추가한다. 실패하면 cleanup FAIL/exit1로 전파되며 fixtures/dry-run/미선택120을 실제 UI·장시간·Release PASS로 승격하지 않는다. 변경된 저장기는 모든 surface.screenshot 호출을 유지한 뒤 동일 run 안에서 같은 SHA와 실제 바이트의 PNG만 공유한다. 부모 root/runs/run의 dev·ino·UID, child identity, 정규 상대 참조, O_NOFOLLOW·regular·nlink1·권한·SHA/길이/치수를 확인한다. 두 HTTP의 report와 browser-evidence/matrix 바이트는 child 종료 영수증과 최종 seal에서 다시 일치해야 하며 collection.checks 이중 표현을 비교한다. sharedReviewRun은 actual stabilization 및 canonical release 두 HTTP에만 적용되고 독립 tmp/다른 parent 소비자와 UI exact/finalizer는 기존 경로를 유지한다. 기존 duplicate PNG 전역 검사와 첫 실패/nonzero 전파를 없애지 않는다.",
+      "justificationSha256": "90a633c522595982b131170b97efcfe3bf3a058ac3bf79380a7fbeaa68e70cd0",
+      "reviewedRoleLocations": {
+        "owner": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 234,
+          "symbol": "runActualBundle",
+          "contextSha256": "f1c8ac678cde0a2912fcfcc629c6ff78b33b49be45da8638d5028fb72b52192f"
+        },
+        "dispatch": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 256,
+          "symbol": "runActualBundle",
+          "contextSha256": "d4d5396fdb977ada91fe8406f3f8f41aba55d8d71f5db43410c45f1a28ba0b53"
+        },
+        "action": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 286,
+          "symbol": "runRealStage",
+          "contextSha256": "1e1d934d84abb1fb4f43edc6c440ec103eb0309b281bbfa302f988c308167f87"
+        },
+        "state": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+          "line": 530,
+          "symbol": "runRealStage",
+          "contextSha256": "9076c980368dfe995329b3a4eef97034f5885824a519a405604b7f82062263c5"
+        },
+        "readback": {
+          "file": "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
+          "line": 1039,
+          "symbol": "check:actual-mode-fixture-order",
+          "contextSha256": "99a58fdc0a75623fcb160ad21075ffe6aa7cd6e3177c9b93f59a00b81fe9c3ca"
+        },
+        "verifier": {
+          "file": "server.sh",
+          "line": 2612,
+          "symbol": "server-dispatch:verify-v390-test-acceptance-bundle-contract",
+          "contextSha256": "84e1857d8c454cd75ef64fa236737e8330147316c75deb0243a401755cdc0b83"
+        }
+      },
+      "changedEnclosingBodies": [
+        {
+          "role": "action",
+          "before": "ae6ca263268c8432a6aafdbec6e48301ce97c0866f43333282552d42b47362f0",
+          "after": "7ceb425a685d876a29a4a626bb3492a5585dedfb973bb107563ac6ac1b22b3b9"
+        },
+        {
+          "role": "state",
+          "before": "ae6ca263268c8432a6aafdbec6e48301ce97c0866f43333282552d42b47362f0",
+          "after": "7ceb425a685d876a29a4a626bb3492a5585dedfb973bb107563ac6ac1b22b3b9"
+        }
+      ],
+      "priorSourceFlowDigest": "89c7a65fd9a99c434249a1cbca7efacbdbf3c531e763110725c448adffb80924"
+    }
+  ],
+  "reviewedSourceBindings": {
+    "stagedEquivalentTreeOid": "54f68bfe7c1fff1a6ce273ac885bc324de33dcaa",
+    "trackedWorktreeDiffSha256": "c2ef89ce085fe6b092ce5dee8f9026118ace01af89115a4e5acc83d7d7a762a8",
+    "changedFiles": [
+      "scripts/internal/va_review_test_artifacts.mjs",
+      "scripts/internal/va_review_test_artifacts.test.mjs",
+      "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+    ],
+    "reboundFiles": [],
+    "additionalSourceFiles": [],
+    "migrationSha256": "9319bb5290341ef27293e4e5a711c43740b05798eb1e33032d3d7703b15cf8d5",
+    "freshAuditSha256": "d4fc5feb610634d2ff445cb43232b42e4451e9c88b18437f9a121103b27021ab"
+  },
+  "reviewEvidence": {
+    "independentTrackedTree": {
+      "files": 2767,
+      "bytes": 199749570,
+      "oid": "54f68bfe7c1fff1a6ce273ac885bc324de33dcaa",
+      "method": "Read actual tracked bytes; compute Git blob/tree hashes in memory without index/object mutation"
+    },
+    "sealedReplay": {
+      "resultPath": "evidence/v450-stabilization-final.ULyEgJUK/sealed-replay.json",
+      "resultSha256": "404f1923eb69b6cfed9db02d545152d0c5385166ca4d51eea422e40a05a67677",
+      "manifestPath": "evidence/v450-stabilization-final.ULyEgJUK/replay-screenshot-manifest.json",
+      "manifestSha256": "5b47b6935f30305aa9e6fc4682e7f18249e8867634694fc8710c69d5136239e0",
+      "referenceMapPath": "evidence/v450-stabilization-final.ULyEgJUK/replay-reference-map.json",
+      "referenceMapSha256": "b2988c65d624583c8965819159dbb04b11cd4fe0f8aa14fe962ce4e085f7570b",
+      "originalRawFilesVerified": 174,
+      "originalRawBytesVerified": 18146101,
+      "referencesVerified": 85,
+      "uniquePNGContent": 73,
+      "reconstructedReportAndDetailDigestsMatching": 6,
+      "method": "Read retained original bytes and replay manifest; reconstruct JSON in memory only; no candidate module or runtime execution"
+    }
+  },
+  "limits": [
+    "986행 중984행 전체 JSON은 이전 audit와 동일하고 두 행의 feature contract/semantic obligation은 동일하다. SAFE-212의 전부 및 OPS-179 owner/dispatch/readback/dispatcher 본문은 동일하며 OPS-179 action/state의 cleanup 봉인 추가만 실제 변경이다.",
+    "원 historical proof/등록 verifier/server dispatcher/실제 제품·SDK·HTTP workload·인증·브라우저 action은 이3파일 변경으로 수정되지 않았다. UI exact/finalizer의 독립 저장범위나 canonical 전체 실행의 중복 없음/실제 PASS를 이번 심의로 보장하지 않는다.",
+    "이 결정은 등록 source-flow 승인이다. 실제 안정화49 진입은 정식 등록 및 동결 입력/감독 사전검토 후 별도 판단하며, 기존49기능PASS·cleanupFAIL·exit1은 그대로 보존한다. Replay-only를 fresh 공식 suite PASS로 승격하지 않는다.",
+    "제품·SDK·공식·진단·브라우저 실행0, 원본/후보/기존Evidence 수정0. B/R 교정·운영P0·Linux준비의 미충족은 이 등록 판단으로 해소되지 않는다."
+  ]
+}

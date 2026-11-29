@@ -1,4 +1,5 @@
 // 파일 용도: R165의 기존 mixed 요청 중 사전 고정 15건만 결속하는 제품·API·부하와 독립인 시험용 소비자다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import {diagnosticLines} from './recording_diagnostic_lines.mjs';
 export const batches=[0,40,80,92,100], slots=[0,10,20,23,25];
 const required=['service-wait','service-hold','preparation-wait','preparation-hold','Refresh','WithPlayback','SnapshotBegin','CurrentnessJson'];
@@ -921,9 +922,9 @@ export async function runLimitedIsolatedBuild({root,approved,python,env=process.
   }
   json(name+'.receipt.json',receipt);check();need(!result.firstFailure,'build-stopped');
  }
- const buildEnv={PATH:env.PATH,HOMEBREW_PREFIX:env.HOMEBREW_PREFIX??'/opt/homebrew',LANG:'C.UTF-8',LC_ALL:'C.UTF-8',
+ const buildEnv={...sdkChildEnvironment(env),PATH:env.PATH,HOMEBREW_PREFIX:env.HOMEBREW_PREFIX??'/opt/homebrew',LANG:'C.UTF-8',LC_ALL:'C.UTF-8',
   HOME:path.join(work,'home'),TMPDIR:path.join(work,'tmp'),XDG_CACHE_HOME:path.join(work,'cache'),
-  PYTHONDONTWRITEBYTECODE:'1',GIT_OPTIONAL_LOCKS:'0',...(helperOnly?{
+  PYTHONDONTWRITEBYTECODE:'1',GIT_OPTIONAL_LOCKS:'0',...(helperOnly&&!env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX?{
    PKG_CONFIG_PATH:'/opt/homebrew/lib/pkgconfig:/opt/homebrew/share/pkgconfig',
    DYLD_LIBRARY_PATH:'/opt/homebrew/lib:/usr/local/lib:/usr/lib',DYLD_FALLBACK_LIBRARY_PATH:'/opt/homebrew/lib:/usr/local/lib:/usr/lib'}:{})};
  try{

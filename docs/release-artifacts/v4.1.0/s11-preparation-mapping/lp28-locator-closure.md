@@ -742,7 +742,7 @@ v4.0.0 절을 과거 공개 이력으로 정정한다. 기존 검증기의 문�
 
 제품 소스는 `13d82e46`의287파일/digest 고정을 유지하며 실제 실행 HEAD는 `fa5afd8d`다.
 새 인증값5개는 검증 프로세스에만 전달했고 `MEDIA_SERVER_VERIFY_AUTH_VISUAL=0`을 사용했다.
-운영 계정·외부 서비스·실기기를 사용하지 않았다. [실행 명령·UTC·exit·전체 로그 SHA](lp28-final-short-summary.json),
+운영 계정·외부 서비스·실기기를 사용하지 않았다. [실행 명령·UTC·exit·전체 로그 SHA](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-short-summary.json`),
 [개별 판정 및 정리 전수](lp28-final-item-results.md)를 보존한다. 원출력은 끝 공백도 유지한 무손실 gzip이다.
 
 | 실행 | 직접 결과 | 범위/한계 |

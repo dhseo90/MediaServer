@@ -15,7 +15,7 @@
 | --- | --- | --- | --- |
 | 외부 TURN | 외부 endpoint·자격증명·실기기 | 사용자 명시 제외 1건 | 공통120분의 외부 연결 성공으로 주장하지 않음 |
 
-[전수 구조화 결과](predev-120-pass-summary.json)에는 80회 반복 및 각 검사 결과·명령·exit·시각을 보존했다. [410개 개별 판정표](common-120-items.md), [자동 보고서](predev-120-pass-report.md), 안전 로그 압축본 (비공개 보존 원본 `predev-120-pass-logs.tar.gz`), [코덱 단계 진단](predev-120-pass-codec-diagnostics.jsonl)을 함께 보존한다. 압축본 1,059개 항목의 구조 검증은 통과했으며 URL 노출 가능성이 있는 원문 `server.log`는 포함하지 않았다. 제품 바이너리 SHA256은 `beca63166d0db227adbac8036149947b22516127d5d213b02f231046f9c9a35e`다.
+[전수 구조화 결과](predev-120-pass-summary.json)에는 80회 반복 및 각 검사 결과·명령·exit·시각을 보존했다. [410개 개별 판정표](common-120-items.md), [자동 보고서](predev-120-pass-report.md), [안전 로그 압축본](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-120-pass-logs.tar.gz`), [코덱 단계 진단](predev-120-pass-codec-diagnostics.jsonl)을 함께 보존한다. 압축본 1,059개 항목의 구조 검증은 통과했으며 URL 노출 가능성이 있는 원문 `server.log`는 포함하지 않았다. 제품 바이너리 SHA256은 `beca63166d0db227adbac8036149947b22516127d5d213b02f231046f9c9a35e`다.
 
 | 산출물 | SHA256 |
 | --- | --- |

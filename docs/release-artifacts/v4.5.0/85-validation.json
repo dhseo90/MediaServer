@@ -145,7 +145,7 @@
         "scripts/internal/verify_recording_generation_checkpoint.sh",
         "history-large"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 123.33611274999566,
       "exit": 0,
@@ -160,7 +160,7 @@
         "scripts/internal/verify_recording_generation_checkpoint.sh",
         "history-product"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 66.33819354197476,
       "exit": 0,
@@ -174,7 +174,7 @@
         "bash",
         "scripts/internal/verify_recording_generation_transaction.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 47.71593258297071,
       "exit": 0,
@@ -189,7 +189,7 @@
         "scripts/internal/verify_recording_generation_checkpoint.sh",
         "concurrency"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 191.2093561249785,
       "exit": 0,
@@ -203,7 +203,7 @@
         "bash",
         "scripts/internal/verify_recording_search_lifetime.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 2.8565196249401197,
       "exit": 0,
@@ -220,7 +220,7 @@
         "-j",
         "4"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 4.894889916991815,
       "exit": 0,
@@ -235,7 +235,7 @@
         "/private/tmp/media-server-memory85-c6xh2hns/build-bc.py",
         "after"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 1.8400963329477236,
       "exit": 0,
@@ -249,7 +249,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/lifecycle85.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 356.72399112500716,
       "exit": 0,
@@ -263,7 +263,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/combined-d.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.818077459000051,
       "exit": 0,
@@ -277,7 +277,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/overlap85.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 35.13419541704934,
       "exit": 0,
@@ -291,7 +291,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/http-stop.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 3.2557425829581916,
       "exit": 0,
@@ -305,7 +305,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/http85-filter.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 14.895122332964092,
       "exit": 1,
@@ -319,7 +319,7 @@
         "bash",
         "/private/tmp/media-server-memory85-c6xh2hns/http85-mss.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 14.894535082974471,
       "exit": 1,
@@ -475,7 +475,7 @@
         "./server.sh",
         "verify-script-inventory"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 28.17587612499483,
       "exit": 0,
@@ -489,7 +489,7 @@
         "./server.sh",
         "verify-project-inventory"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 50.226419042097405,
       "exit": 1,
@@ -503,7 +503,7 @@
         "./server.sh",
         "verify-docs-links"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.6159441670170054,
       "exit": 0,
@@ -517,7 +517,7 @@
         "./server.sh",
         "verify-release-metadata"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.20759545802138746,
       "exit": 0,
@@ -531,7 +531,7 @@
         "./server.sh",
         "verify-release-evidence-index"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.41283558402210474,
       "exit": 0,
@@ -545,7 +545,7 @@
         "./server.sh",
         "verify-feature-inventory-coverage"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 91.8209100420354,
       "exit": 1,

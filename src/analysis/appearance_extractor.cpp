@@ -5,6 +5,7 @@
 
 #include "core/analysis_runtime_port.h"
 
+#include "inference_input_storage.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -146,10 +147,11 @@ std::int64_t TimestampMs(std::int64_t timestamp_ns) {
     return timestamp_ns / 1000000LL;
 }
 
-std::vector<float> ResizeRgbCropToNchw(const AppearanceExtractionInput& input,
+template<class Element>
+InferenceInputStorage<Element> ResizeRgbCropToNchw(const AppearanceExtractionInput& input,
                                        int target_width,
                                        int target_height) {
-    std::vector<float> tensor(static_cast<std::size_t>(3 * target_width * target_height), 0.0F);
+    InferenceInputStorage<Element> tensor(static_cast<std::size_t>(3 * target_width * target_height), Element(0.0F));
     if (input.crop_width <= 0 || input.crop_height <= 0 || target_width <= 0 || target_height <= 0 ||
         input.crop_rgb.empty()) {
         return tensor;
@@ -173,11 +175,11 @@ std::vector<float> ResizeRgbCropToNchw(const AppearanceExtractionInput& input,
             const std::size_t src_offset =
                 static_cast<std::size_t>((src_y * input.crop_width + src_x) * 3);
             const std::size_t dst_offset = static_cast<std::size_t>(y * target_width + x);
-            tensor[dst_offset] = static_cast<float>(input.crop_rgb[src_offset]) / 255.0F;
+            tensor[dst_offset] = Element(static_cast<float>(input.crop_rgb[src_offset]) / 255.0F);
             tensor[static_cast<std::size_t>(target_width * target_height) + dst_offset] =
-                static_cast<float>(input.crop_rgb[src_offset + 1]) / 255.0F;
+                Element(static_cast<float>(input.crop_rgb[src_offset + 1]) / 255.0F);
             tensor[static_cast<std::size_t>(2 * target_width * target_height) + dst_offset] =
-                static_cast<float>(input.crop_rgb[src_offset + 2]) / 255.0F;
+                Element(static_cast<float>(input.crop_rgb[src_offset + 2]) / 255.0F);
         }
     }
     return tensor;
@@ -316,21 +318,17 @@ public:
         try {
             Ort::MemoryInfo memory_info =
                 Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-            std::vector<float> input_tensor =
-                ResizeRgbCropToNchw(input, options_.input_width, options_.input_height);
-            std::vector<Ort::Float16_t> input_fp16;
+            InferenceInputStorage<float> input_tensor;
+            InferenceInputStorage<Ort::Float16_t> input_fp16;
             std::optional<Ort::Value> input_tensor_holder;
             std::array<std::int64_t, 4> shape = {
                 1, 3, options_.input_height, options_.input_width};
             if (input_element_type_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-                input_fp16.reserve(input_tensor.size());
-                std::transform(input_tensor.begin(),
-                               input_tensor.end(),
-                               std::back_inserter(input_fp16),
-                               [](float value) { return Ort::Float16_t(value); });
+                input_fp16 = ResizeRgbCropToNchw<Ort::Float16_t>(input, options_.input_width, options_.input_height);
                 input_tensor_holder.emplace(Ort::Value::CreateTensor<Ort::Float16_t>(
                     memory_info, input_fp16.data(), input_fp16.size(), shape.data(), shape.size()));
             } else {
+                input_tensor = ResizeRgbCropToNchw<float>(input, options_.input_width, options_.input_height);
                 input_tensor_holder.emplace(Ort::Value::CreateTensor<float>(
                     memory_info, input_tensor.data(), input_tensor.size(), shape.data(), shape.size()));
             }
@@ -364,6 +362,9 @@ public:
                 std::chrono::duration<double, std::milli>(finished_at - started_at).count();
             RecordSuccess(elapsed_ms, input);
             return profile;
+        } catch (const std::bad_alloc&) {
+            RecordFailure("Re-ID inference storage unavailable");
+            return std::nullopt;
         } catch (const Ort::Exception& ex) {
             RecordFailure(std::string("ONNX Re-ID inference failed: ") + ex.what());
             return std::nullopt;

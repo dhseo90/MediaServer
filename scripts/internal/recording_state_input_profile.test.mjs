@@ -113,7 +113,12 @@ test('existing Driver body, duration and protection guard remain bound',()=>{
   assert(driver.indexOf('requireStateInputExecutable(selectStateInputProfile(')<driver.indexOf('const stateDiagnose='));
   assert(driver.includes("num-buffers=120','pattern=ball'"));assert(driver.includes("'pass=quant','quantizer=0'"));
   assert(driver.includes('stateDiagnose?2700000'));assert(driver.includes('stateDiagnose?2880000'));
-  const tail=driver.slice(driver.indexOf('  }catch(error){failed++;if(error.workspaceDecision)')).replace('fixtureGenerationEvidence,processIdentityEvidencePass:','processIdentityEvidencePass:');
+  let tail=driver.slice(driver.indexOf('  }catch(error){failed++;if(error.workspaceDecision)')).replace('fixtureGenerationEvidence,processIdentityEvidencePass:','processIdentityEvidencePass:');
+  // AFD01 추가 종료·결과 줄만 정확히 확인한다. 나머지 보호 본문의 기존 Hash는 유지한다.
+  for(const addition of ["  try{if(anonymousForensic)anonymousForensicSummary=anonymousForensic.close();}catch{failed++;console.log('[fail] anonymous-forensic-close');}\n",
+    'anonymousForensic:anonymousForensicSummary,']){
+    assert.equal(tail.split(addition).length,2);tail=tail.replace(addition,'');
+  }
   // focused blocker 출력 필드는 추가 정보이며 공식 실행 시간·보호 검사는 유지한다.
   assert.equal(sha(tail),'f08330647a8eeaa8da3aec38e5795a43132781044b81a5168245f63b3c5bdf97');
   const retention=fs.readFileSync(new URL('../../src/recording/retention_coordinator.cpp',import.meta.url),'utf8');

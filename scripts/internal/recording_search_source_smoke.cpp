@@ -210,6 +210,19 @@ int main(int argc,char**argv) {
         RecordingReadService reader(catalog);RecordingSearchReader search(catalog,reader);
         Check(!search.Refresh({"channel-one"},{},&model,&error)&&!model,"closed-source-rejected");
         Check(catalog.Open(&error),"catalog-open");
+        {
+            auto domain=std::make_shared<SearchModelResidency>();
+            SearchSourceBatch batch;
+            std::vector<std::string> channels{"channel-one",std::string(128,'z')};
+            Check(catalog.CaptureSearchSource(channels,nullptr,&batch,&error,{100000,1<<20,domain})&&batch.channels==channels&&
+                  batch.channels[1].data()!=channels[1].data()&&domain->used()>=batch.memory.bytes()&&batch.memory.bytes()==(1U<<20)+2*sizeof(std::string)+2*(channels[0].size()+channels[1].size()+2),
+                  "owned channel independent storage admitted");
+            channels[1][0]='x';
+            auto pressure=domain->ReserveOwned(domain->limit()-domain->used());
+            Check(pressure&&!catalog.CaptureSearchSource(channels,nullptr,&batch,&error,{100000,1<<20,domain})&&
+                error=="search-capacity-exceeded"&&batch.channels[1][0]=='z',"capture denial preserves prior batch");
+            pressure.reset();batch={};Check(domain->used()==0,"last capture returns channel residency");
+        }
         Check(search.Refresh({"channel-one"},{},&model,&error)&&model->documents().empty(),"empty-source-success");
         held=model;
         Check(!search.Refresh({},model,&model,&error)&&model==held,"invalid-channel-output-unchanged");

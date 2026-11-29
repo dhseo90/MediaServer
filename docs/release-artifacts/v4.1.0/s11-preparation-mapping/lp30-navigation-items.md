@@ -2,7 +2,7 @@
 
 독자: 검증 유지보수자. lifecycle: 실행 이력. 정책은 AGENTS.md, 중앙 기록은 docs/release-test-records.md다.
 
-원출력·명령·exit·시각·최초 준비 실패·등록 전 실행은 [구조화 결과](lp30-navigation-result.json)와 전체 보존물 (비공개 보존 원본 `lp30-navigation-evidence.json.gz`)에 보존한다. 아래는 등록 후 현재 소스의 개별 단기 검사이며 실제 UI 전체 PASS가 아니다.
+원출력·명령·exit·시각·최초 준비 실패·등록 전 실행은 [구조화 결과](lp30-navigation-result.json)와 [전체 보존물](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp30-navigation-evidence.json.gz`)에 보존한다. 아래는 등록 후 현재 소스의 개별 단기 검사이며 실제 UI 전체 PASS가 아니다.
 
 | 제목 | 테스트내용 | pass/fail | 비고 |
 | --- | --- | --- | --- |

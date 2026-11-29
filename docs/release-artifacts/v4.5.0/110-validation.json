@@ -107,7 +107,7 @@
         "command": [
           "/private/tmp/media-server-r110-kg2gfzcp/http-before",
           "/private/tmp/media-server-r110-kg2gfzcp/before-http",
-          "${HOME}/Workspace/mediaServer/models/v430-siglip2"
+          "repository/models/v430-siglip2"
         ],
         "cwd": "/private/tmp/media-server-r110-kg2gfzcp/before-http",
         "uid": 501,
@@ -460,7 +460,7 @@
         "command": [
           "/private/tmp/media-server-r110-kg2gfzcp/http-after",
           "/private/tmp/media-server-r110-kg2gfzcp/after-http",
-          "${HOME}/Workspace/mediaServer/models/v430-siglip2"
+          "repository/models/v430-siglip2"
         ],
         "cwd": "/private/tmp/media-server-r110-kg2gfzcp/after-http",
         "uid": 501,

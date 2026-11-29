@@ -248,7 +248,7 @@ export function createRecordingStatusCapture(outputDir,{write=(name,bytes)=>{
   const shape=v=>v===null?'null':Array.isArray(v)?'array':typeof v;
   const field=(row,key)=>({present:row!==null&&typeof row==='object'&&Object.hasOwn(row,key),type:shape(row?.[key]),
     value:['boolean','number'].includes(typeof row?.[key])||row?.[key]===null?row[key]:typeof row?.[key]==='string'?row[key].slice(0,64):undefined});
-  return {inspect(response,{startedAt,receivedAt,channelIds=['9101','9201']}={}){
+  function* inspect(response,{startedAt,receivedAt,channelIds=['9101','9201']}={}){
     need(Buffer.isBuffer(response.bytes)&&response.bytes.length<=4*1024*1024,'status-response-cap');
     need(channelIds.length<=2&&channelIds.every(x=>typeof x==='string'&&/^[0-9]{1,8}$/.test(x)),'status-targets');
     const requestId=++ordinal;let parsed,parseFailure=false;
@@ -265,12 +265,16 @@ export function createRecordingStatusCapture(outputDir,{write=(name,bytes)=>{
       passed:!parseFailure&&!filterFailure&&rows.every(x=>x.passed),filterFailure};
     if(!summary.passed&&!firstFailure){
       firstFailure={...summary,recent:[...recent],rawFile:`recording-status-${requestId}.private.json`,collectionErrors:[]};
-      try{admit(response.bytes.length+16384);persist(firstFailure.rawFile,response.bytes);}catch(e){firstFailure.collectionErrors.push({stage:'raw',code:e.code??'capture-failed'});}
-      try{const bytes=Buffer.from(JSON.stringify(firstFailure)+'\n');admit(bytes.length);persist(`recording-status-${requestId}.diagnostic.json`,bytes);}catch(e){firstFailure.collectionErrors.push({stage:'summary',code:e.code??'capture-failed'});}
+      try{yield response.bytes.length+16384;persist(firstFailure.rawFile,response.bytes);}catch(e){firstFailure.collectionErrors.push({stage:'raw',code:e.code??'capture-failed'});}
+      try{const bytes=Buffer.from(JSON.stringify(firstFailure)+'\n');yield bytes.length;persist(`recording-status-${requestId}.diagnostic.json`,bytes);}catch(e){firstFailure.collectionErrors.push({stage:'summary',code:e.code??'capture-failed'});}
     }
     if(summary.passed){recent.push({requestId,startedAt,receivedAt,judgedAt:summary.judgedAt,sha256:summary.sha256,rows:rows.map(x=>({channelId:x.channelId,passed:x.passed}))});if(recent.length>8)recent.shift();}
     return {parsed,summary};
-  },failure:()=>firstFailure};
+  }
+  // 같은 판정·보존 순서를 사용한다. live 호출만 admission 사이에 event loop를 반환한다.
+  return {inspect(response,options){const it=inspect(response,options);let step=it.next();while(!step.done){try{admit(step.value);step=it.next();}catch(error){step=it.throw(error);}}return step.value;},
+    async inspectAsync(response,options){const it=inspect(response,options);let step=it.next();while(!step.done){try{await admit(step.value);step=it.next();}catch(error){step=it.throw(error);}}return step.value;},
+    failure:()=>firstFailure};
 }
 
 export function recordingStateSummary(text,required=true){

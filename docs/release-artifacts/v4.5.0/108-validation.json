@@ -348,7 +348,7 @@
         "command": [
           "/private/tmp/media-server-r108-xirdf4lq/http-before",
           "/private/tmp/media-server-r108-xirdf4lq/before-http",
-          "${HOME}/Workspace/mediaServer/models/v430-siglip2"
+          "repository/models/v430-siglip2"
         ],
         "cwd": "/private/tmp/media-server-r108-xirdf4lq/before-http",
         "uid": 501,
@@ -934,7 +934,7 @@
         "command": [
           "/private/tmp/media-server-r108-xirdf4lq/http-after2",
           "/private/tmp/media-server-r108-xirdf4lq/after2-http",
-          "${HOME}/Workspace/mediaServer/models/v430-siglip2"
+          "repository/models/v430-siglip2"
         ],
         "cwd": "/private/tmp/media-server-r108-xirdf4lq/after2-http",
         "uid": 501,

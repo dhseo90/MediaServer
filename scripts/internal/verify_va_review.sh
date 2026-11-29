@@ -7,8 +7,12 @@ if [[ "${1:-}" == "--plan" && "$#" == 1 ]]; then
  node --input-type=module -e 'import {v450ReleaseCommands,v450ExplicitModelExperiments,v450OfflineModelSafety} from "./scripts/internal/v450_release_checks.mjs"; console.log(JSON.stringify({defaultMode:"--protocol",defaultModelCalls:0,release:v450ReleaseCommands(),explicitQuality:v450ExplicitModelExperiments,offlineSafety:v450OfflineModelSafety,status:"plan-only"},null,2));'
  exit 0
 fi
+if [[ -n "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" ]]; then
+ source "$task_repo/scripts/internal/env_common.sh"
+ media_server_private_build_env
+fi
 python3 - "$task_repo" "$@" <<'PY'
-import ctypes, gzip, hashlib, http.server, json, os, pathlib, shlex, shutil, subprocess, sys, tempfile, threading, urllib.request, time, ssl
+import ctypes, hashlib, http.server, json, os, pathlib, shlex, shutil, subprocess, sys, tempfile, threading, urllib.request, time, ssl
 def wait_model_unloaded(fetch, deadline, clock=time.monotonic, sleep=time.sleep):
     started=clock(); observations=[]
     try:
@@ -50,9 +54,6 @@ root=pathlib.Path(tempfile.mkdtemp(prefix='media-server-va-review-')).resolve()
 identity=root.stat(); print('[fixture]',root,flush=True)
 tls_servers=[]; server=None; thread=None; stop=threading.Event(); monitor=None; resources={'modelBytes':0,'modelVramBytes':0,'modelRssPlusVramBytes':0,'modelPhysicalFootprintBytes':0,'workspaceBytes':0}
 try:
-    link=shlex.split((build/'CMakeFiles/media_server.dir/link.txt').read_text())
-    libs=[str(archive),*link[link.index('libmedia_server_runtime.a')+1:]]
-    flags=shlex.split(subprocess.check_output(['pkg-config','--cflags','openssl','sqlite3','gstreamer-app-1.0'],text=True))
     sources=sorted([*repo.glob('src/recording/va_review*.cpp'),*repo.glob('src/recording/va_review*.h'),*repo.glob('include/recording/va_review*.h'),repo/'scripts/internal/va_review_smoke.cpp',repo/'scripts/internal/va_review_quality_fixture.h',repo/'scripts/internal/verify_va_review.sh',repo/'scripts/internal/va_review_contract_replay.json',repo/'scripts/internal/va_review_cause_diagnostic.h',repo/'scripts/internal/va_review_core_checks.h',repo/'scripts/internal/va_review_question_checks.h',repo/'scripts/internal/va_review_material_checks.h',repo/'scripts/internal/va_review_rephrase_checks.h',repo/'scripts/internal/va_review_visual_checks.h',repo/'test/fixtures/v450_review_visual.json',repo/'test/fixtures/v450_review_questions.json',repo/'test/fixtures/v450_review_core.json',repo/'test/fixtures/v450_review_observer.json'])
     for source in sources: print('[source]',source.relative_to(repo),hashlib.sha256(source.read_bytes()).hexdigest(),flush=True)
     shutil.copyfile(repo/'scripts/internal/va_review_contract_replay.json',root/'contract-replay.json')
@@ -66,7 +67,7 @@ try:
             shutil.copyfile(candidate,root/'question-candidate.json')
             if questions_local or rephrase_only or rephrase_local or visual_regression:shutil.copyfile(candidate_plan,root/'candidate-questions-plan.json')
     if rephrase_only or rephrase_local or visual_regression:
-        raw=gzip.decompress((repo/'docs/release-artifacts/v4.5.0/46-offline-3.log.gz').read_bytes()).decode()
+        raw=(repo/'test/fixtures/v450_material_transcript.txt').read_text()
         rows=[line.removeprefix('[material-case] ') for line in raw.splitlines() if line.startswith('[material-case] ')]
         if len(rows)!=6:raise RuntimeError('original46 six outputs missing')
         (root/'material-baseline.json').write_text('{"cases":['+','.join(rows)+']}')
@@ -83,7 +84,7 @@ try:
         artifact=repo/'docs/release-artifacts/v4.5.0'
         prior=json.loads((artifact/'35-evaluation-freeze.json').read_text())
         cases=[];current=None;request_hash=None
-        for line in (artifact/'35-text-uncertain.log').read_text().splitlines():
+        for line in (repo/'test/fixtures/v450_cause_transcript.txt').read_text().splitlines():
             if line.startswith('[diagnostic-input] '):current=line.split('case=')[1].split(' ')[0]
             elif line.startswith('[wire-provenance] '):request_hash=line.split('requestSha256=')[1].split(' ')[0]
             elif line.startswith('[synthetic-raw-response] '):
@@ -93,10 +94,10 @@ try:
             raise RuntimeError('original four-case provenance mismatch')
         (root/'cause-replay.json').write_text(json.dumps({'modelDigest':prior['modelDigest'],'cases':cases},ensure_ascii=False))
         if cause_ab:shutil.copyfile(artifact/'36-request-freeze.json',root/'cause-plan.json')
-    subprocess.run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(repo/'include'),
+    subprocess.run([sys.executable, '-B', str(repo / 'scripts/internal/recording_archive_fixture.py'), '-std=c++17','-Wall','-Wextra','-Werror','-pthread','-I'+str(repo/'include'),
         '-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-DMEDIA_SERVER_USE_GSTREAMER=1',
-        '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1',*flags,
-        str(repo/'scripts/internal/va_review_smoke.cpp'),*libs,'-o',str(root/'smoke')],check=True,timeout=60)
+        '-DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1',
+        str(repo/'scripts/internal/va_review_smoke.cpp'),str(archive),'-o',str(root/'smoke')],check=True,timeout=60)
     if http_mode:
         environment=dict(os.environ,MEDIA_SERVER_VA_REVIEW_FIXTURE_BIN=str(root/'smoke'))
         subprocess.run(['node',str(repo/'scripts/internal/va_review_http_checks.mjs')],env=environment,check=True,timeout=70)

@@ -185,7 +185,7 @@ public:
     std::optional<RecordingSegmentV2> FindSegmentV2ById(const std::string& id) const;
     // 현재 V2/파생 출처 검증과 hold 획득을 같은 잠금에서 수행한다. 성공 시 호출자가 hold를 해제한다.
     bool AcquireMediaV2(const std::string& channel,const std::string& id,RecordingSegmentV2* segment,
-                        std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error);
+                        std::pair<std::filesystem::path,std::filesystem::path>* location,std::string* error,bool* retirement_candidate=nullptr);
     bool ValidateMediaV2(const RecordingSegmentV2& segment,
                          const std::pair<std::filesystem::path,std::filesystem::path>& location) const;
     bool SnapshotTimelineV2(const RecordingTimelineQuery&,RecordingTimelineResult*,std::string*) const;
@@ -349,7 +349,8 @@ private:
     friend class RecordingVisualSource;
     struct VisualSourceKey {
         SearchModelResidency::Reservation memory;
-        std::string channel,epoch,id;
+        std::string channel,epoch,id,store;
+        std::int64_t order{0};
         std::int64_t start{0};
     };
     struct VisualSourceScan {
@@ -358,9 +359,9 @@ private:
         std::map<std::string,std::size_t>& legacy;
     };
     bool CaptureVisualSourceKeys(const std::set<std::string>&,std::vector<VisualSourceKey>*,
-        std::map<std::string,std::size_t>*,std::string*,bool full_status_validation=false) const;
+        std::map<std::string,std::size_t>*,std::string*,bool full_status_validation=false,std::uint64_t* instance=nullptr) const;
     bool SnapshotStatusImpl(RecordingCatalogStatusSnapshot*,std::string*,bool include_capacity) const;
-    bool ReadVisualSource(const VisualSourceKey&,RecordingSegmentV2*,SourceBindingHandle*,bool*,std::string*) const;
+    bool ReadVisualSource(const VisualSourceKey&,std::uint64_t instance,RecordingSegmentV2*,SourceBindingHandle*,bool*,bool*,std::string*) const;
     // 외부 DTO가 아닌 호출 범위 증명. 현재 원장 bytes를 재확인한 뒤 파싱 결과만 재사용한다.
     struct SourceBindingReadContext {
         SearchModelResidency::Reservation memory;
@@ -439,7 +440,7 @@ private:
     bool SnapshotTimelineWithContext(const RecordingTimelineQuery&,RecordingTimelineResult*,std::string*,JobReadContext*,
         bool event_candidates_only = false) const;
     bool AcquireMediaWithContext(const std::string&,const std::string&,RecordingSegmentV2*,
-        std::pair<std::filesystem::path,std::filesystem::path>*,std::string*,JobReadContext*);
+        std::pair<std::filesystem::path,std::filesystem::path>*,std::string*,JobReadContext*,bool* retirement_candidate=nullptr);
     bool ValidateMediaWithContext(const RecordingSegmentV2&,const std::pair<std::filesystem::path,std::filesystem::path>&,JobReadContext*) const;
     bool ValidateMediaLocked(const RecordingSegmentV2&,const std::pair<std::filesystem::path,std::filesystem::path>&,JobReadContext*) const;
     SourceBindingHandle ReadSourceBindingLocked(const std::string&,SourceBindingReadContext*,std::string*,const RecordingSegmentV2* validated_media=nullptr,bool* continuous_cut=nullptr,bool* validation_only=nullptr,const std::pair<std::filesystem::path,std::filesystem::path>* validated_location=nullptr) const;
@@ -562,7 +563,9 @@ private:
         const RecordingCatalogSnapshotRowVisitor& visitor={}) const;
     struct GenerationSnapshotView {
         std::function<bool(const RecordingCatalogSnapshotRowVisitor&,std::string*)> visit;
+        std::function<bool(const std::string&,const std::string&,RecordingCatalogSnapshotRow*,std::string*)> find;
         std::function<bool(std::string*)> finish;
+        std::function<std::pair<std::uint64_t,std::uint64_t>()> scratch_usage;
         std::array<unsigned char,32> applied_digest{};
         std::uint64_t applied_count=0,bytes=0,allocated=0;
     };
@@ -610,7 +613,7 @@ private:
     struct RetentionSnapshot RetentionCandidatesFromCut(RetentionSnapshotSelection,const std::string&,
         std::array<std::uint64_t,4>*,VisualSourceScan* visual=nullptr) const;
     struct RetentionSnapshot RetentionSnapshotPrepared(RetentionSnapshotSelection,const std::string&,
-        const std::function<bool(std::string*)>& before_current={},VisualSourceScan* visual=nullptr) const;
+        const std::function<bool(std::string*)>& before_current={},VisualSourceScan* visual=nullptr,bool periodic=false) const;
 #if MEDIA_SERVER_RECORDING_GENERATION_TESTING
     static thread_local std::function<void()> retention_prepared_hook_;
 #endif
@@ -662,12 +665,12 @@ private:
     void CloseSqliteLocked();
     void ResolveObservationV2Locked(AnalysisObservationV2* observation) const;
     void NoteSearchMutationLocked(const RecordingMutationV1&, const std::string& channel, bool structural = false, bool retention = false) noexcept;
-    bool SearchChangedLocked(const std::vector<std::string>&, std::uint64_t since, bool structural_only) const;
+    bool SearchChangedLocked(const std::vector<std::string>&, std::uint64_t since, bool structural_only, bool diagnose=false) const;
 
     std::shared_ptr<SearchModelResidency> search_residency_;
     RecordingJournal& journal_;
     Options options_;
-    mutable std::mutex mu_;
+    mutable RecordingStatusMutex mu_;
     latency::MutexIdentity latency_mutex_identity_{&mu_};
     bool opened_{false};
     bool generation_read_only_{false};
@@ -688,7 +691,7 @@ private:
         SearchModelResidency::Reservation memory;
         // Retention은 같은 고정 buffer에 channel\0segment\0을 선택적으로 저장한다.
         // 긴 identity에는 기존 무효화를 유지하며 delta로 처리하지 않는다.
-        struct Entry { std::uint64_t revision=0; char channel[129]{}; bool structural=false, new_bound_segment=false; std::uint8_t retention=0; };
+        struct Entry { std::uint64_t revision=0; char channel[129]{}; bool structural=false, new_bound_segment=false; std::uint8_t retention=0, mutation_kind=0; };
         std::array<Entry,1024> entries{};
         std::size_t next=0, count=0;
         std::uint64_t floor=0;

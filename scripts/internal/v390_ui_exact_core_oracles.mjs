@@ -129,7 +129,7 @@ const jsonResponsePaths = Object.freeze({
 });
 
 const coreCases = canonical.cases.filter(item => corePrefixes.has(item.testId.split("-")[0]));
-const coreBindingSha256 = "f88e7c45367c8679d0a277cacead048dbab77f779e04c029854f1b8924a5d819";
+const coreBindingSha256 = "15d794770162093daf0fbb88d4076bf0db31c536086eb4c1938d073fb3bc0f78";
 assert(coreProjectionSha256(coreCases) === coreBindingSha256,
   "core canonical/source semantic binding drift; review and update the independent oracle catalog explicitly");
 const catalog = buildCoreExactOracleCatalog(implementation);

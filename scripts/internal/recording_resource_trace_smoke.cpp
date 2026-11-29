@@ -6,6 +6,15 @@
 static std::string captured;static bool fail=false;
 static bool Sink(const char* p,std::size_t n){if(fail)return false;captured.append(p,n);return true;}
 int main(){
+ using Schedule = recording::RecordingTraceSchedule;
+ using namespace std::chrono_literals;
+ const Schedule::Clock::time_point origin{};
+ Schedule schedule(origin);
+ assert(schedule.next()==origin+5s);
+ assert(schedule.advance(origin+5s+30ms)==0 && schedule.next()==origin+10s);
+ assert(schedule.advance(origin+10s+55ms)==0 && schedule.next()==origin+15s);
+ assert(schedule.advance(origin+19s+900ms)==1 && schedule.next()==origin+25s);
+ assert(schedule.advance(origin+35s)==2 && schedule.next()==origin+40s);
  auto memory=std::make_shared<recording::SearchModelResidency>();
  auto scratch=std::make_shared<recording::RecordingScratchResidency>(recording::RecordingScratchResidency::Usage{1048576,16,671088640},memory);
  {recording::RecordingResourceTrace off("0",Sink);assert(off.Bind(memory,scratch));assert(off.Poll());}assert(captured.empty());

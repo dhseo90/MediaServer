@@ -22,6 +22,7 @@ public:
         StreamKey stream_key{};
         std::shared_ptr<SharedStream> stream;
         bool stream_created{false};
+        std::uint64_t registration{0};
     };
 
     struct RuntimeStateSnapshot {
@@ -75,9 +76,15 @@ public:
 
     SessionManager(StreamRegistry& registry, ResourceGuard& resource_guard);
     ~SessionManager();
+    const std::shared_ptr<PacketAdmissionService>& packet_admission() const noexcept {
+        return registry_.packet_admission();
+    }
 
-    CreateResult CreateSession(const media::IngressRequest& request, SharedStream::SubscriberCallback callback);
+    CreateResult CreateSession(const media::IngressRequest& request, SharedStream::SubscriberCallback callback,
+                               std::function<void()> on_admission_failure = {});
+    std::size_t ProcessAdmissionFailures();
     bool CloseSession(const std::string& session_id);
+    bool CloseOwnedSession(const std::string& session_id, std::uint64_t registration, bool discard_idle);
     std::size_t ActiveSessionCount() const;
     // 다채널 검증에서 session 수와 dedup stream 수가 기대대로 움직이는지 확인한다.
     RuntimeStateSnapshot GetRuntimeStateSnapshot() const;
@@ -94,9 +101,12 @@ private:
     struct SessionEntry {
         StreamKey stream_key;
         std::shared_ptr<SharedStream> stream;
+        std::function<void()> on_admission_failure;
+        std::uint64_t registration{0};
     };
+    void CloseEntry(const std::string& session_id, const SessionEntry& entry, bool discard_idle = false);
 
-    void ScheduleIdleCleanup(StreamKey stream_key) const;
+    void ScheduleIdleCleanup(const StreamKey& stream_key) const;
     void RecordSourceReconnect(const StreamKey& stream_key);
     AuxiliaryStreamRuntimeSnapshot AuxiliaryRuntimeSnapshot() const;
 
@@ -108,6 +118,7 @@ private:
     mutable std::condition_variable idle_cleanup_cv_;
     mutable std::size_t idle_cleanup_calls_{0};
     mutable bool idle_cleanup_closing_{false};
+    std::uint64_t next_registration_{1};
     std::unordered_map<std::string, SessionEntry> sessions_;
     std::unordered_map<StreamKey, SourceReconnectStats> source_reconnect_stats_;
     mutable std::mutex auxiliary_stream_runtime_provider_mu_;

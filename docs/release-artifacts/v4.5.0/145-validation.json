@@ -33,7 +33,7 @@
     "resultScope": "existing mixed mode",
     "command": [
       "bash",
-      "${HOME}/Workspace/mediaServer/scripts/internal/verify_v450_recording_a_mixed.sh",
+      "repository/scripts/internal/verify_v450_recording_a_mixed.sh",
       "--state-diagnostic"
     ],
     "startedAt": "2026-10-17T05:46:07.215956+00:00",

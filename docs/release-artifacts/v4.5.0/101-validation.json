@@ -65,7 +65,7 @@
     "command": [
       "/private/tmp/media-server-r101-efj0l7cx/contention",
       "/private/tmp/media-server-r101-efj0l7cx/publication-cycle-background",
-      "${HOME}/Workspace/mediaServer/models/v430-siglip2",
+      "repository/models/v430-siglip2",
       "cycle",
       "background"
     ],

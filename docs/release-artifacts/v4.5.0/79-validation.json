@@ -46,7 +46,7 @@
         "scripts/internal/verify_recording_generation_checkpoint.sh",
         "all"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 57.69279304193333,
       "exit": 0,
@@ -61,7 +61,7 @@
         "scripts/internal/verify_recording_generation_checkpoint.sh",
         "history-product"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 60.04556108394172,
       "exit": 0,
@@ -75,7 +75,7 @@
         "bash",
         "scripts/internal/verify_recording_generation_consumers.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 52.882658916991204,
       "exit": 0,
@@ -93,7 +93,7 @@
         "media_server",
         "-j1"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 4.754046416957863,
       "exit": 0,
@@ -107,7 +107,7 @@
         "bash",
         "scripts/internal/verify_recording_generation_active.sh"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 4.78328870900441,
       "exit": 0,
@@ -122,7 +122,7 @@
         "scripts/internal/verify_evidence_package.sh",
         "--observations"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 5.993822667049244,
       "exit": 0,
@@ -136,7 +136,7 @@
         "python3",
         "scripts/internal/verify_va_review_confirmed.py"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 3.320913042058237,
       "exit": 0,
@@ -152,7 +152,7 @@
         "-a",
         "mediaserver-memory79-final-qostwy57"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 250.77487399999518,
       "exit": 0,
@@ -166,7 +166,7 @@
         "node",
         "scripts/internal/verify_docs_links.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.4196625839686021,
       "exit": 0,
@@ -180,7 +180,7 @@
         "node",
         "scripts/internal/verify_script_inventory.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 28.457555957953446,
       "exit": 0,
@@ -194,7 +194,7 @@
         "node",
         "scripts/internal/verify_project_feature_test_inventory.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 48.28167920804117,
       "exit": 1,
@@ -298,7 +298,7 @@
         "scripts/internal/verify_v390_review4_feature_semantic_source_audit.mjs",
         "--apply-approved-manifest"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 89.98636049998458,
       "exit": 0,
@@ -321,7 +321,7 @@
         "node",
         "scripts/internal/verify_project_feature_test_inventory.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 42.63798179093283,
       "exit": 0,
@@ -335,7 +335,7 @@
         "node",
         "scripts/internal/verify_feature_inventory_coverage.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 83.03693625004962,
       "exit": 0,
@@ -471,7 +471,7 @@
         "node",
         "scripts/internal/verify_docs_links.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 0.4196625839686021,
       "exit": 0,
@@ -485,7 +485,7 @@
         "node",
         "scripts/internal/verify_script_inventory.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 28.457555957953446,
       "exit": 0,
@@ -499,7 +499,7 @@
         "node",
         "scripts/internal/verify_project_feature_test_inventory.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 42.63798179093283,
       "exit": 0,
@@ -513,7 +513,7 @@
         "node",
         "scripts/internal/verify_feature_inventory_coverage.mjs"
       ],
-      "cwd": "${HOME}/Workspace/mediaServer",
+      "cwd": "repository",
       "uid": 501,
       "elapsedSeconds": 83.03693625004962,
       "exit": 0,

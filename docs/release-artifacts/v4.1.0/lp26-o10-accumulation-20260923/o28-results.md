@@ -169,7 +169,7 @@ receipt 대상은 `case-16/1020/2048/2049` 저장소로 한정했다. 의존성 
 사후 binary hash를 실행 당시 값으로 둔갑시키지 않았다. 네 case 33파일·65,815,282바이트의 총 hash는
 `4e24d17f29629b36b537cbe7cd506dcada64a9a3c631e03efa451ccd426822f6`이다.
 메인이 원자료·원로그·binary hash, 제품 소스와 runtime 불변, root uid/mode/dev/ino, 열린 FD 부재를 대조한 뒤
-정리했다. 최초 exit1은 유지한다. 개별 검사는 [3번 전수표](o28-stage3-items.md.gz)와 원로그에 보존한다.
+정리했다. 최초 exit1은 유지한다. 개별 검사는 [3번 전수표](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`o28-stage3-items.md.gz`)와 원로그에 보존한다.
 
 | 경로 | 종류 | 삭제 전 크기 | 조치 | 삭제/보존 결과 | 근거 |
 | --- | --- | --- | --- | --- | --- |
@@ -256,7 +256,7 @@ snapshot 관측은 실제 소유 첫 페이지(최대1000행)의 개수이며 �
 compile 실패 root의 초기 cleanup 두 번은 `/var`와 canonical `/private/var` 불일치로 거부됐다.
 그 두 실패의 별도 원출력 파일은 없고 도구 출력만 있으며 추정 복원하지 않는다. 최종 cleanup JSON은 그 횟수와
 성공한 사후 부재만 보존한다. 이 자료 누락을 제품 실패나 진단 비교 PASS로 사용하지 않는다.
-개별 테스트·관측값은 [4번 전수표](o28-stage4-items.md.gz)와 각 stage4 원로그에 보존한다.
+개별 테스트·관측값은 [4번 전수표](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`o28-stage4-items.md.gz`)와 각 stage4 원로그에 보존한다.
 
 메인 최종 확인: `o28-final-cleanup-audit.json`의 확인된8개 root 부재·현재 exact 합성 자식0.
 이는 사후 현재 상태의 직접 증거이고 최초 실패 당시의 종료 증거를 소급 생성하지 않는다.

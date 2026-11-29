@@ -85,7 +85,7 @@ test('LP26-O05 actual mixed request child preserves first failure to parent repo
   const script=`import vm from 'node:vm';import http from 'node:http';import {once} from 'node:events';import {measuredHttpResponse,createRecordingStatusCapture} from ${JSON.stringify(new URL('./recording_current_app_helpers.mjs',import.meta.url).href)};
   let calls=0;const server=http.createServer((q,r)=>{calls++;r.end(${JSON.stringify(body)});});server.listen(0,'127.0.0.1');await once(server,'listening');
   const statusCapture=createRecordingStatusCapture(${JSON.stringify(dir)});
-  const c=vm.createContext({short:false,measuredHttpResponse,statusCapture,fetch,AbortSignal,performance,console,statusAdmissionMetrics:null,collector:'stub',collectProcess:async()=>({valid:true}),currentResourceTrace:()=>({}),workspaceFailure:{capture(){}},workspaceAnonymousBytes(){},budget(){},check(ok,label){if(!ok)throw Error(label);}});
+  const c=vm.createContext({short:false,stateDiagnose:false,measuredHttpResponse,statusCapture,fetch,AbortSignal,performance,console,statusAdmissionMetrics:null,collector:'stub',collectProcess:async()=>({valid:true}),currentResourceTrace:()=>({}),workspaceFailure:{capture(){}},workspaceAnonymousBytes(){},budget(){},check(ok,label){if(!ok)throw Error(label);}});
   vm.runInContext(${JSON.stringify(source.slice(begin,end))},c);
   c.app={base:'http://127.0.0.1:'+server.address().port,child:{pid:123},resourceTrace:{receivedAt:0}};let error;
   try{await vm.runInContext("request(app,'GET','/ops/api/recordings/status',undefined,true)",c);}catch(e){error=e.message;}
@@ -112,7 +112,7 @@ test('LP26-O06 mixed status keeps original judgment when fresh metrics fail or a
   const bytes=Buffer.from(JSON.stringify({channels:['9101','9201'].map(channelId=>({channelId,enabled:true,active,storageBlocked:!active}))}));
   let clock=10;const failures=[];
   const capture=createRecordingStatusCapture(dir,{admit:()=>{throw Error('workspace-process-measurement-invalid');},now:()=>clock});
-  const context=vm.createContext({short:false,measuredHttpResponse:async()=>({status:200,bytes}),statusCapture:capture,
+  const context=vm.createContext({short:false,stateDiagnose:false,measuredHttpResponse:async()=>({status:200,bytes}),statusCapture:capture,
    performance:{now:()=>clock},console:{log(){}},budget(){},check(ok,label){if(!ok)throw Error(label);},
    collector:'test',statusAdmissionMetrics:null,workspaceAnonymousBytes,
    collectProcess:async()=>{clock=20;if(!incomplete)throw Error('collector-failed');return {valid:false,pid:123};},

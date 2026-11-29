@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <iostream>
 #include <mutex>
@@ -176,7 +178,8 @@ inline std::string JsonEscape(const std::string& value) {
 
 inline void StoreAnalysisTapReuseKey(const std::string& reuse_key) {
     std::lock_guard lock(g_analysis_tap_reuse_key_mu);
-    g_analysis_tap_reuse_key = reuse_key;
+    try { g_analysis_tap_reuse_key = reuse_key; }
+    catch (const std::bad_alloc&) { g_analysis_tap_reuse_key.clear(); }
 }
 
 inline bool TraceEnabled() {
@@ -185,8 +188,8 @@ inline bool TraceEnabled() {
         if (value == nullptr) {
             return false;
         }
-        const std::string text(value);
-        return !text.empty() && text != "0" && text != "false" && text != "FALSE";
+        return *value && std::strcmp(value, "0") != 0 &&
+               std::strcmp(value, "false") != 0 && std::strcmp(value, "FALSE") != 0;
     }();
     return enabled;
 }
@@ -352,22 +355,23 @@ inline void RecordOverlayProbeRemoved() {
 
 inline void RecordSharedStreamSubscriberAdded(const char* role) {
     Increment(g_shared_stream_subscriber_added_count);
-    TraceLifecycle(std::string("shared.subscriber.added role=") + (role != nullptr ? role : ""));
+    // 구독 ownership 변경 뒤 진단용 문자열 할당 실패가 수명 처리를 중단하지 않게 한다.
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] shared.subscriber.added role=%s\n", role != nullptr ? role : "");
 }
 
 inline void RecordSharedStreamSubscriberRemoved(const char* role) {
     Increment(g_shared_stream_subscriber_removed_count);
-    TraceLifecycle(std::string("shared.subscriber.removed role=") + (role != nullptr ? role : ""));
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] shared.subscriber.removed role=%s\n", role != nullptr ? role : "");
 }
 
 inline void RecordAnalysisTapAttached(const std::string& tap_id) {
     Increment(g_analysis_tap_attached_count);
-    TraceLifecycle("analysis.tap.attached tap=" + tap_id);
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] analysis.tap.attached tap=%s\n", tap_id.c_str());
 }
 
 inline void RecordAnalysisTapDetached(const std::string& tap_id) {
     Increment(g_analysis_tap_detached_count);
-    TraceLifecycle("analysis.tap.detached tap=" + tap_id);
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] analysis.tap.detached tap=%s\n", tap_id.c_str());
 }
 
 inline void RecordAnalysisTapCreated(const std::string& tap_id,
@@ -376,7 +380,7 @@ inline void RecordAnalysisTapCreated(const std::string& tap_id,
     Increment(g_analysis_tap_created_count);
     g_analysis_tap_ref_count.store(static_cast<std::uint64_t>(ref_count), std::memory_order_relaxed);
     StoreAnalysisTapReuseKey(reuse_key);
-    TraceLifecycle("analysis.tap.created tap=" + tap_id + " reuseKey=" + reuse_key);
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] analysis.tap.created tap=%s reuseKey=%s\n", tap_id.c_str(), reuse_key.c_str());
 }
 
 inline void RecordAnalysisTapReused(const std::string& tap_id,
@@ -385,14 +389,13 @@ inline void RecordAnalysisTapReused(const std::string& tap_id,
     Increment(g_analysis_tap_reused_count);
     g_analysis_tap_ref_count.store(static_cast<std::uint64_t>(ref_count), std::memory_order_relaxed);
     StoreAnalysisTapReuseKey(reuse_key);
-    TraceLifecycle("analysis.tap.reused tap=" + tap_id + " reuseKey=" + reuse_key +
-                   " refCount=" + std::to_string(ref_count));
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] analysis.tap.reused tap=%s reuseKey=%s refCount=%zu\n", tap_id.c_str(), reuse_key.c_str(), ref_count);
 }
 
 inline void RecordAnalysisTapRejected(const std::string& reuse_key) {
     Increment(g_analysis_tap_rejected_count);
     StoreAnalysisTapReuseKey(reuse_key);
-    TraceLifecycle("analysis.tap.rejected reuseKey=" + reuse_key);
+    if (TraceEnabled()) std::fprintf(stderr, "[runtime-debug-counter] analysis.tap.rejected reuseKey=%s\n", reuse_key.c_str());
 }
 
 inline void RecordAnalysisTapRefCount(const std::string& reuse_key, std::size_t ref_count) {

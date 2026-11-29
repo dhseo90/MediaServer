@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: 녹화 UI 계약과 HTTP 권한의 격리 검증.
 
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from "node:fs";
 import {verifyRecordingSearchHttp} from "./recording_search_http_checks.mjs";
 import net from "node:net";
@@ -8,7 +9,7 @@ import dgram from "node:dgram";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {startRecordingUiRangeProxy,finishRecordingUiProxy} from './recording_ui_range_proxy.mjs';
 import {validateCurrentUiSeed} from './recording_current_ui_seed.mjs';
@@ -33,26 +34,186 @@ export async function reservePort() {
   return port;
 }
 
-async function waitReady(baseUrl, child, logState) {
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (logState.processErrorCode) {
-      throw new Error(`서버 process error(code=${logState.processErrorCode}; 원문 로그 출력 생략)`);
+// 준비 판정은 그대로 두고 각 epoch의 고정 크기 결과만 보존한다. 오류 원문·URL은 기록하지 않는다.
+export async function waitReady(baseUrl, child, logState) {
+  const row={kind:'readiness',epoch:logState.epoch??0,pid:child.pid??null,port:Number(new URL(baseUrl).port),
+    startMs:performance.now(),polls:0,httpResponses:0,connectionRefused:0,requestTimeout:0,otherErrors:0,lastStatus:null,lastOutcome:'not-started'};
+  try {
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      if (logState.processErrorCode) {
+        row.lastOutcome='process-error';
+        throw new Error(`서버 process error(code=${logState.processErrorCode}; 원문 로그 출력 생략)`);
+      }
+      if (child.exitCode !== null || child.signalCode !== null) {
+        row.lastOutcome='process-exited';
+        throw new Error(
+          `서버가 준비 전에 종료됨(exit=${child.exitCode}, signal=${child.signalCode}, ` +
+          `capturedLogLines=${logState.lineCount}; 원문 로그 출력 생략)`,
+        );
+      }
+      row.polls+=1;
+      try {
+        const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(500) });
+        row.httpResponses+=1;row.lastStatus=response.status;row.lastOutcome=response.status===200?'ready':'http-non200';
+        if (response.status === 200) return;
+      } catch(error) {
+        if(error?.cause?.code==='ECONNREFUSED'){row.connectionRefused+=1;row.lastOutcome='connection-refused';}
+        else if(error?.name==='TimeoutError'){row.requestTimeout+=1;row.lastOutcome='request-timeout';}
+        else {row.otherErrors+=1;row.lastOutcome='request-error';}
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error(
-        `서버가 준비 전에 종료됨(exit=${child.exitCode}, signal=${child.signalCode}, ` +
-        `capturedLogLines=${logState.lineCount}; 원문 로그 출력 생략)`,
-      );
-    }
-    try {
-      const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(500) });
-      if (response.status === 200) return;
-    } catch { /* 준비 중 */ }
-    await new Promise(resolve => setTimeout(resolve, 100));
+    throw new Error(
+      `서버 준비 시간 초과(capturedLogLines=${logState.lineCount}; 원문 로그 출력 생략)`,
+    );
+  } finally {
+    row.endMs=performance.now();row.elapsedMs=row.endMs-row.startMs;
+    row.exitCode=child.exitCode;row.signalCode=child.signalCode;
+    logState.lastReadiness=row;child.uiObserve?.(row);
   }
-  throw new Error(
-    `서버 준비 시간 초과(capturedLogLines=${logState.lineCount}; 원문 로그 출력 생략)`,
-  );
+}
+
+
+// M03의 명시적인 성공한 오프라인 mutation만 다른 준비 계약을 선택할 수 있다.
+export function selectCapacityReadinessProfile(request, current) {
+  if(!request?.profile)return 'default';
+  assert(request.profile==='capacity-restart'&&request.caseId==='M03-capacity'&&request.action==='capacity','capacity profile scope');
+  assert(request.mutationExit===0&&request.oracle?.refresh===false&&request.oracle.outputNull===true&&
+    request.oracle.error==='search-capacity-exceeded'&&request.oracle.maxBytes===67108864&&request.oracle.maxDocuments===100000,'capacity fixture binding');
+  assert(request.store?.dev===current.store?.dev&&request.store?.ino===current.store?.ino,'capacity Store identity');
+  assert(Number.isInteger(current.pid)&&current.pid>0&&current.pid!==request.previousPid&&current.epoch===request.previousEpoch+1,'capacity new PID/epoch');
+  return 'capacity-restart';
+}
+
+// HTTP200을 보낸 포트가 소유 제품의 Listener인지 확인한다. 조회 실패는 수용하지 않는다.
+export async function capacityListenerOwnership(pid, port, timeoutMs) {
+  assert(Number.isInteger(pid)&&pid>0&&Number.isInteger(port)&&port>0&&timeoutMs>0,'capacity listener identity');
+  const result=await new Promise(resolve=>execFile('/usr/sbin/lsof',['-nP','-a',`-iTCP:${port}`,'-sTCP:LISTEN','-Fpn'],
+    {encoding:'utf8',timeout:timeoutMs,maxBuffer:16384},(error,stdout)=>resolve({exit:error?.code??0,stdout:stdout??''})));
+  const pids=[...new Set(result.stdout.split('\n').filter(x=>/^p\d+$/.test(x)).map(x=>Number(x.slice(1))))];
+  const endpoint=result.stdout.split('\n').includes(`n127.0.0.1:${port}`);
+  return {owned:result.exit===0&&pids.length===1&&pids[0]===pid&&endpoint,pids,port,queryExit:result.exit};
+}
+
+// Spawn에 고정한 20초 예산이다. 응답 본문 완료와 소유권 조회 뒤에도 시각을 재검사한다.
+export async function waitCapacityRestartReady(baseUrl, child, state, spawnedAtMs, controls={}) {
+  const now=controls.now??(()=>performance.now()),delay=controls.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+  const request=controls.request??fetch,owner=controls.owner??capacityListenerOwnership;
+  const url=new URL(baseUrl),port=Number(url.port),startMs=now(),deadlineMs=spawnedAtMs+20000;
+  assert(url.hostname==='127.0.0.1'&&port===state.expectedHttpPort&&Number.isFinite(spawnedAtMs)&&spawnedAtMs<=startMs,'capacity expected endpoint/clock');
+  const row={kind:'readiness',profile:'capacity-restart',epoch:state.epoch,pid:child.pid,port,spawnedAtMs,startMs,deadlineMs,
+    polls:0,httpResponses:0,connectionRefused:0,requestTimeout:0,otherErrors:0,health200AtMs:null,lastOutcome:'not-started'};
+  const exitAbort=new AbortController(),onExit=()=>exitAbort.abort(new Error('capacity-process-exited'));
+  child.once('exit',onExit);
+  const fail=reason=>{row.lastOutcome=reason;const error=new Error('capacity-restart '+reason);error.capacityReadiness=true;throw error;};
+  const check=()=>{
+    if(controls.signal?.aborted)fail('cancelled');
+    if(state.processErrorCode||state.privateLogFailed)fail('environment-error');
+    if(child.exitCode!==null||child.signalCode!==null)fail('process-exited');
+    if(now()>=deadlineMs)fail('deadline-exceeded');
+  };
+  try {
+    for(;;){
+      check();const remaining=Math.floor(deadlineMs-now());if(remaining<1)fail('deadline-exceeded');
+      const requestMs=Math.min(500,remaining);row.polls++;
+      const timeout=AbortSignal.timeout(requestMs);
+      const signal=AbortSignal.any([timeout,exitAbort.signal,...(controls.signal?[controls.signal]:[])]);
+      try {
+        const response=await request(`${baseUrl}/health`,{signal,timeoutMs:requestMs});
+        await response.arrayBuffer();
+        row.httpResponses++;row.lastStatus=response.status;row.responseCompletedAtMs=now();
+        check();
+        if(response.status===200){
+          row.health200AtMs=row.responseCompletedAtMs;
+          const ownerMs=Math.min(500,Math.floor(deadlineMs-now()));if(ownerMs<1)fail('deadline-exceeded');
+          row.listener=await owner(child.pid,port,ownerMs);
+          check();if(!row.listener.owned)fail('listener-owner-mismatch');
+          row.lastOutcome='ready';child.uiReady=true;return row;
+        }
+        row.lastOutcome='http-non200';
+      } catch(error){
+        if(error.capacityReadiness)throw error;
+        check();
+        if(error?.cause?.code==='ECONNREFUSED'){row.connectionRefused++;row.lastOutcome='connection-refused';}
+        else if(error?.name==='TimeoutError'){row.requestTimeout++;row.lastOutcome='request-timeout';}
+        else{row.otherErrors++;row.lastOutcome='request-error';}
+      }
+      check();const wait=Math.min(100,Math.floor(deadlineMs-now()));if(wait<1)fail('deadline-exceeded');await delay(wait);
+    }
+  } finally {
+    child.removeListener('exit',onExit);row.endMs=now();row.elapsedMs=row.endMs-spawnedAtMs;
+    row.exitCode=child.exitCode;row.signalCode=child.signalCode;state.lastReadiness=row;child.uiObserve?.(row);
+  }
+}
+
+// 실패 전 OS 회수와 Ready 이후 정상 제품 종료를 같은 성공으로 기록하지 않는다.
+export function classifyUiStop(child, cleanup) {
+  const phase=child?.uiReady===true?'after-ready':child?.uiReady===false?'before-ready':'unknown';
+  const reaped=!!child&&(child.exitCode!==null||child.signalCode!==null);
+  const exit0=reaped&&child.exitCode===0&&child.signalCode===null;
+  return {phase,osReaped:reaped,exit0Observed:exit0,normalProductShutdown:phase==='after-ready'&&exit0&&cleanup?.process?.graceful===true,
+    normalCleanupPass:phase==='after-ready'&&exit0&&cleanup?.failureCount===0,preReadySignalReap:phase==='before-ready'&&reaped&&child.signalCode!==null};
+}
+
+// M03 전용 원인 관측이다. 기존 준비 실패는 보존하고 90초를 합격 기준으로 사용하지 않는다.
+export async function observeM03Prelisten(baseUrl, child, state, spawnedAtMs) {
+  assert(Number.isFinite(spawnedAtMs)&&spawnedAtMs<=performance.now(),'M03 diagnostic spawn clock');
+  assert(state.epoch===2&&state.lastReadiness?.polls===80&&state.lastReadiness.lastOutcome!=='ready','M03 diagnostic requires original epoch2 failure');
+  const deadlineMs=spawnedAtMs+90000;
+  const result={kind:'prelisten-diagnostic',epoch:2,pid:child.pid,spawnedAtMs,deadlineMs,
+    startMs:performance.now(),originalReadiness:{...state.lastReadiness},originalReadinessPass:false,
+    officialM03Pass:false,polls:0,httpResponses:0,connectionRefused:0,requestTimeout:0,otherErrors:0,health200AtMs:null,outcome:'diagnostic-deadline'};
+  try {
+    while(performance.now()<deadlineMs) {
+      if(child.exitCode!==null||child.signalCode!==null){result.outcome='process-exited';break;}
+      const remaining=deadlineMs-performance.now();if(remaining<=1)break;result.polls++;
+      try {
+        const response=await fetch(`${baseUrl}/health`,{signal:AbortSignal.timeout(Math.max(1,Math.min(500,Math.floor(remaining))))});
+        result.httpResponses++;result.lastStatus=response.status;
+        await response.body?.cancel();
+        if(response.status===200){result.health200AtMs=performance.now();result.outcome='late-health200';break;}
+      } catch(error) {
+        if(error?.cause?.code==='ECONNREFUSED')result.connectionRefused++;
+        else if(error?.name==='TimeoutError')result.requestTimeout++;else result.otherErrors++;
+      }
+      const wait=Math.min(250,deadlineMs-performance.now());if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+    }
+    return result;
+  } finally {
+    result.endMs=performance.now();result.sinceSpawnMs=result.endMs-spawnedAtMs;
+    result.exitCode=child.exitCode;result.signalCode=child.signalCode;
+    child.uiObserve?.(result);
+  }
+}
+
+// 소유 fixture의 바이트/구성만 읽는다. 링크는 따라가지 않으며 SQLite는 readonly로 조회한다.
+export function captureM03Store(store) {
+  const files=[];const kinds={};let bytes=0,allocatedBytes=0,symlinks=0;
+  const walk=directory=>{for(const name of fs.readdirSync(directory).sort()){
+    const full=path.join(directory,name),st=fs.lstatSync(full),relative=path.relative(store,full);
+    if(st.isSymbolicLink()){symlinks++;files.push({path:relative,symlink:true});continue;}
+    if(st.isDirectory()){walk(full);continue;}if(!st.isFile())continue;
+    const data=fs.readFileSync(full);bytes+=st.size;allocatedBytes+=st.blocks*512;
+    const row={path:relative,bytes:st.size,allocatedBytes:st.blocks*512,sha256:crypto.createHash('sha256').update(data).digest('hex')};
+    if(name.endsWith('.jsonl')){
+      row.rows=0;row.parseErrors=0;
+      for(const line of data.toString('utf8').split('\n'))if(line){row.rows++;try{const x=JSON.parse(line);const kind=String(x.type??x.kind??x.mutation?.type??x.mutation?.kind??'unspecified');kinds[kind]=(kinds[kind]??0)+1;}catch{row.parseErrors++;}}
+    }
+    if(name==='recording-generation.json'){try{const m=JSON.parse(data);row.generation={schema:m.schema,generation:m.generation,cutOrdinal:m.cutOrdinal,snapshot:m.snapshot,active:m.active,identity:m.identity};}catch{row.parseError=true;}}
+    files.push(row);
+  }};walk(store);
+  const sqlite=[];
+  for(const row of files.filter(x=>x.path.endsWith('.sqlite3')&&!x.symlink)){
+    const file=path.join(store,row.path);
+    try{
+      const query="SELECT 'current' AS source,kind AS kind,count(*) AS count FROM b_current GROUP BY kind UNION ALL SELECT 'identity','all',count(*) FROM b_identity UNION ALL SELECT 'source_summary','all',count(*) FROM b_source_summary;";
+      const counts=execFileSync('/usr/bin/sqlite3',['-readonly','-json',file,query],{encoding:'utf8',timeout:2000,maxBuffer:32768});
+      const meta=execFileSync('/usr/bin/sqlite3',['-readonly','-json',file,'SELECT schema,generation,cut FROM b_meta;'],{encoding:'utf8',timeout:2000,maxBuffer:32768});
+      const quickCheck=execFileSync('/usr/bin/sqlite3',['-readonly',file,'PRAGMA quick_check;'],{encoding:'utf8',timeout:2000,maxBuffer:32768}).trim();
+      sqlite.push({path:row.path,counts:JSON.parse(counts||'[]'),meta:JSON.parse(meta||'[]'),quickCheck});
+    }catch(error){sqlite.push({path:row.path,readStatus:'unavailable',exit:Number.isInteger(error.status)?error.status:null,code:error.code??null});}
+  }
+  return {atMs:performance.now(),fileCount:files.filter(x=>!x.symlink).length,bytes,allocatedBytes,symlinks,jsonlKinds:kinds,files,sqlite,scope:'owned Store metadata; not a product reopen or crash-recovery verification'};
 }
 
 function observedChildExit(child) {
@@ -90,6 +251,8 @@ async function waitForChildExit(child, timeoutMs) {
 }
 
 export async function stopServer(child, options = {}) {
+  const started=performance.now(),signals=[];
+  try {
   const graceMs = options.graceMs ?? 5000;
   const forceWaitMs = options.forceWaitMs ?? 5000;
   if (observedChildExit(child)) {
@@ -99,7 +262,9 @@ export async function stopServer(child, options = {}) {
 
   const gracefulWait = waitForChildExit(child, graceMs);
   options.onSignal?.("SIGTERM", "before");
+  const termAt=performance.now();
   const termSent=child.kill("SIGTERM");
+  signals.push({signal:"SIGTERM",atMs:termAt,sent:termSent});
   options.onSignal?.("SIGTERM", "after", termSent);
   if (!termSent && !observedChildExit(child)) {
     throw new Error("서버 SIGTERM 전달 실패");
@@ -111,7 +276,9 @@ export async function stopServer(child, options = {}) {
 
   const forcedWait = waitForChildExit(child, forceWaitMs);
   options.onSignal?.("SIGKILL", "before");
+  const killAt=performance.now();
   const killSent=child.kill("SIGKILL");
+  signals.push({signal:"SIGKILL",atMs:killAt,sent:killSent});
   options.onSignal?.("SIGKILL", "after", killSent);
   if (!killSent && !observedChildExit(child)) {
     throw new Error("서버 SIGKILL 전달 실패");
@@ -120,6 +287,9 @@ export async function stopServer(child, options = {}) {
     throw new Error("서버 강제 종료(SIGKILL) 후 exit 관찰 시간 초과");
   }
   throw new Error(`서버 강제 종료(SIGKILL) 사용(exit=${child.exitCode}, signal=${child.signalCode})`);
+  } finally {
+    child.uiObserve?.({kind:'stop',pid:child.pid??null,startMs:started,endMs:performance.now(),signals,exitCode:child.exitCode,signalCode:child.signalCode});
+  }
 }
 
 export async function assertPortClosed(port, options = {}) {
@@ -255,6 +425,7 @@ function isolatedEnvironment(root, binary, rtspPort, httpPort) {
   assert(process.env.HOME, "HOME 누락: 격리 launcher 실행을 거부함");
   assert(process.env.PATH, "PATH 누락: 격리 launcher 실행을 거부함");
   const env = {
+    ...sdkChildEnvironment(),
     HOME: process.env.HOME,
     PATH: process.env.PATH,
     TMPDIR: path.join(root, "tmp"),
@@ -713,6 +884,8 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
   const uiMode = mode === '--ui-direct' || mode === '--ui-auth-direct';
   if (uiDriver !== undefined && (!uiMode || typeof uiDriver !== 'function')) throw new Error('UI driver는 ui-direct/ui-auth-direct mode에서만 허용됨');
   const uiAuth = mode === '--ui-auth-direct' ? uiAuthPreparationOptions(uiArgs) : null;
+  const m03Diagnostic=options.m03PrelistenDiagnostic===true;
+  if(m03Diagnostic)assert(uiAuth?.searchFixture&&typeof uiDriver==='function'&&options.diagnosticOutput&&fs.realpathSync(options.diagnosticOutput)===options.diagnosticOutput&&options.diagnosticOutput.startsWith(fs.realpathSync(os.tmpdir())+path.sep),'M03 diagnostic owned output');
   const uiDirect = mode === '--ui-direct' && uiArgs.length > 0 ? uiAuthPreparationOptions(uiArgs) : null;
   if (!uiAuth && !uiDirect && uiArgs.some(flag=>['--ui-seek-fixture','--ui-search-fixture'].includes(flag))) throw new Error('seek fixture requires UI anchor');
   if(uiDirect?.searchFixture)throw new Error('search fixture requires authenticated UI mode');
@@ -796,19 +969,29 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
         ? Object.freeze({ ...isolatedEnv, MEDIA_SERVER_ENABLE_LAB: '1' })
         : isolatedEnv;
     if (uiAuth) assertLocalIceEnvironment(env, uiUdpPort);
-    const logState = { lineCount: 0, processErrorCode: "" };
+    const logState = { lineCount: 0, processErrorCode: "", expectedHttpPort: httpPort };
     uiStage = 'spawn';
     const privateLog = uiMode ? path.join(root,'server-private.log') : null;
     if (privateLog) fs.writeFileSync(privateLog,'',{flag:'wx',mode:0o600});
     let privateLogBytes = 0;
     const baseUrl = `http://127.0.0.1:${httpPort}`;
-    let uiRestarting=false;
-    const launchPreparedServer=async()=>{
+    let uiRestarting=false,restartEpoch=0,prelistenDiagnostic=null;
+    const observe=(row)=>console.log('[ui-readiness] '+JSON.stringify(row));
+    const storeIdentity=()=>{const stat=fs.statSync(path.join(root,'recordings'));return {dev:stat.dev,ino:stat.ino};};
+    const productHash=crypto.createHash('sha256').update(fs.readFileSync(binary)).digest('hex');
+    const environmentHash=crypto.createHash('sha256').update(JSON.stringify(env)).digest('hex');
+    const launchPreparedServer=async(readinessRequest=null)=>{
+    const epoch=++restartEpoch;logState.epoch=epoch;
+    observe({kind:'spawn-request',epoch,atMs:performance.now(),store:storeIdentity(),rtspPort,httpPort,productHash,environmentHash});
+    const spawnCallAtMs=performance.now();
     child = spawn("./server.sh", ["foreground"], {
       cwd: repo,
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    child.uiReady=false;
+    child.uiObserve=row=>observe({epoch,...row});
+    child.once('exit',(code,signal)=>observe({kind:'exit',epoch,pid:child.pid,atMs:performance.now(),exitCode:code,signalCode:signal}));
     const spawned = new Promise((resolve, reject) => {
       const cleanup = () => {
         child.removeListener("spawn", onSpawn);
@@ -840,28 +1023,61 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
       });
     }
     await spawned;
+    const spawnedAtMs=performance.now();
+    observe({kind:'spawned',epoch,pid:child.pid,atMs:spawnedAtMs,spawnCallAtMs});
     child.on("error", error => {
       logState.processErrorCode = error?.code || "unknown";
     });
     uiStage = 'ready';
-    await waitReady(baseUrl, child, logState);
+    const profile=selectCapacityReadinessProfile(readinessRequest,{store:storeIdentity(),pid:child.pid,epoch});
+    observe({kind:'readiness-profile',epoch,pid:child.pid,profile,caseId:readinessRequest?.caseId??null,spawnCallAtMs});
+    try {
+      if(profile==='capacity-restart')await waitCapacityRestartReady(baseUrl,child,logState,spawnCallAtMs,{signal:readinessRequest.signal});
+      else await waitReady(baseUrl, child, logState);
+    }
+    catch(error){
+      if(!m03Diagnostic||epoch!==2||logState.lastReadiness?.polls!==80||child.exitCode!==null||child.signalCode!==null)throw error;
+      observe({kind:'original-readiness-failure',epoch,pid:child.pid,atMs:performance.now(),originalPass:false});
+      prelistenDiagnostic=await observeM03Prelisten(baseUrl,child,logState,spawnedAtMs);
+      fs.writeFileSync(path.join(options.diagnosticOutput,'prelisten-result.json'),JSON.stringify(prelistenDiagnostic,null,2)+'\n',{flag:'wx',mode:0o600});
+      if(prelistenDiagnostic.outcome!=='late-health200')throw error;
+    }
+    child.uiReady=true;
     };
     await launchPreparedServer();
-    const mutateSearchFixture=async action=>{
+    const mutateSearchFixture=async(action,selection={})=>{
       assert(uiAuth?.searchFixture&&!uiRestarting&&['add','capacity','restart'].includes(action),'search fixture mutation scope');
+      assert(!selection.profile||(selection.profile==='capacity-restart'&&selection.caseId==='M03-capacity'&&action==='capacity'&&!m03Diagnostic),'capacity profile request scope');
+      const originalStore=storeIdentity(),previousEpoch=restartEpoch;
       uiRestarting=true;
       const marker=path.join(root,'search-server-stopped');
+      let capacityOracle=null;
       try {
-        const stopped=await stopServer(child);
+        const stopped={...await stopServer(child),pid:child.pid};
+        observe({kind:'prior-stopped',epoch:restartEpoch,pid:child.pid,atMs:performance.now(),exitCode:stopped.exitCode,signalCode:stopped.signalCode});
         await assertPortClosed(httpPort);await assertPortClosed(rtspPort);
         assert(!fs.existsSync(marker),'search stopped marker exists');
         fs.writeFileSync(marker,'owned server stopped and both ports closed\n',{flag:'wx',mode:0o600});
-        execFileSync(path.join(root,'search-fixture-tool'),['--search-mutate',path.join(root,'recordings'),action],
-          {cwd:repo,env:uiSeedEnvironment(),timeout:60000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+        const mutationStart=performance.now();
+        observe({kind:'mutation-start',epoch:restartEpoch+1,atMs:mutationStart,store:storeIdentity(),markerPresent:fs.existsSync(marker)});
+        let mutationOutput;
+        try {mutationOutput=execFileSync(path.join(root,'search-fixture-tool'),['--search-mutate',path.join(root,'recordings'),action],
+          {cwd:repo,env:uiSeedEnvironment(),timeout:60000,maxBuffer:65536,stdio:['ignore','pipe','pipe'],encoding:'utf8'});
+        } catch(error) {observe({kind:'mutation-end',epoch:restartEpoch+1,atMs:performance.now(),elapsedMs:performance.now()-mutationStart,exitCode:Number.isInteger(error.status)?error.status:null,signalCode:typeof error.signal==='string'?error.signal:null,success:false});throw error;}
+        observe({kind:'mutation-end',epoch:restartEpoch+1,atMs:performance.now(),elapsedMs:performance.now()-mutationStart,exitCode:0,signalCode:null,success:true,store:storeIdentity()});
+        if(action==='capacity'){
+          const lines=mutationOutput.split('\n').filter(line=>line.startsWith('[m03-capacity] '));
+          assert(lines.length===1,'capacity diagnostic receipt');capacityOracle=JSON.parse(lines[0].slice('[m03-capacity] '.length));
+          assert(capacityOracle.refresh===false&&capacityOracle.outputNull===true&&capacityOracle.error==='search-capacity-exceeded'&&capacityOracle.maxBytes===67108864,'capacity diagnostic binding');
+          console.log(lines[0]);
+        }
         fs.unlinkSync(marker);
-        await launchPreparedServer();
+        observe({kind:'restart-prepared',epoch:restartEpoch+1,atMs:performance.now(),markerAbsent:!fs.existsSync(marker),store:storeIdentity()});
+        if(m03Diagnostic)fs.writeFileSync(path.join(options.diagnosticOutput,'store-before-restart.json'),JSON.stringify(captureM03Store(path.join(root,'recordings')),null,2)+'\n',{flag:'wx',mode:0o600});
+        const readinessRequest=selection.profile?{...selection,action,mutationExit:0,oracle:capacityOracle,store:originalStore,previousPid:stopped.pid,previousEpoch}:null;
+        await launchPreparedServer(readinessRequest);
         console.log('[ui-search-restart] '+JSON.stringify({action,previousStop:stopped,pid:child.pid,ready:true}));
-        return {action,previousStop:stopped,ready:true};
+        return {action,previousStop:stopped,ready:true,readiness:logState.lastReadiness,readinessContractPassed:!prelistenDiagnostic,...(prelistenDiagnostic?{prelistenDiagnostic}:{}),...(capacityOracle?{capacityOracle}:{})};
       } finally {uiRestarting=false;}
     };
 
@@ -961,7 +1177,10 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
   const cleanupStartedAt = Date.now();
   if (uiMode) console.log(JSON.stringify({uiPreparationLog:uiLogReport,actualUiPass:false}));
   try {
-    cleanupResult = await finishRecordingUiProxy(uiProxy, () => cleanupHarnessResources({ child, rtspPort, httpPort, root }));
+    cleanupResult = await finishRecordingUiProxy(uiProxy, () => cleanupHarnessResources({ child, rtspPort, httpPort, root },m03Diagnostic?{removeRoot:owned=>{
+      try{fs.writeFileSync(path.join(options.diagnosticOutput,'store-after-stop.json'),JSON.stringify(captureM03Store(path.join(owned,'recordings')),null,2)+'\n',{flag:'wx',mode:0o600});}
+      finally{fs.rmSync(owned,{recursive:true,force:true});}
+    }}:{}));
   } catch (error) {
     cleanupError = error;
     cleanupResult = error.cleanupReport;
@@ -985,6 +1204,7 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
     rootSymlinksNotFollowed: cleanupResult?.rootBefore?.symlinks ?? null,
     rootAbsent: cleanupResult?.rootAbsent ?? (!root || !fs.existsSync(root)),
     process: cleanupResult?.process ?? null,
+    startupStopClassification: classifyUiStop(child,cleanupResult),
     ports: cleanupResult?.ports ?? [],
     attempted: cleanupResult?.attempted ?? 0,
     failureCount: cleanupResult?.failureCount ?? 1,

@@ -115,6 +115,7 @@ extern "C" int RecordingRetainedDigestForTest(const void* data,size_t count,unsi
 namespace recording {
 struct RecordingGenerationRequestProofProbe {
     static void RetentionHook(std::function<void()> hook){RecordingCatalog::retention_prepared_hook_=std::move(hook);}
+    static RetentionSnapshot DecisionRetention(RecordingCatalog& c,const std::function<bool(std::string*)>& decision){return c.RetentionSnapshotPrepared(RetentionSnapshotSelection::All,{},decision);}
     static RetentionSnapshot LockedRetention(RecordingCatalog& c){std::lock_guard lock(c.mu_);return c.RetentionSnapshotLocked();}
 #if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     static std::shared_ptr<RecordingCatalogHistoryRows> History(RecordingCatalog& c){std::lock_guard lock(c.mu_);return c.completed_history_;}
@@ -369,6 +370,53 @@ void RetentionPreparedCases(const std::filesystem::path& root){
         if(checkpoint)std::fprintf(stderr,"[history-owner-window] end %s\n",mode.c_str());
 #endif
     }
+}
+// STATE45-RETENTION-PEAK-01: 실제 두 준비 수명, 내부 연기와 필수 Writer 진행을 구분한다.
+void RetentionPeakCases(const std::filesystem::path& root){
+    std::filesystem::create_directories(root);CompleteFixture(root);
+    RecordingJournal journal(Options(root));Need(journal.Open(&error));auto options=ReadOptions(root);options.enable_generation_writes=true;
+    RecordingCatalog catalog(journal,options);Need(catalog.Open(&error));auto owner=catalog.ScratchResidency();
+    RetentionCoordinator coordinator(catalog,[](auto* bytes,auto*){*bytes=1024ULL*1024*1024;return true;},
+        [](const auto&,auto*){return false;},{0,1,root});
+    Need(coordinator.UpdateChannelPolicy("channel",{1024ULL*1024*1024,0,1024ULL*1024*1024,0},&error));
+    const auto fds=OpenDescriptors();
+    std::promise<void> resume;auto released=resume.get_future().share();std::array<std::promise<void>,2> entered;
+    std::array<std::thread,2> threads;std::array<RetentionSnapshot,2> result;std::array<std::exception_ptr,2> failures;
+    struct Guard {std::promise<void>& resume;std::array<std::thread,2>& threads;bool sent=false;
+        void Release(){if(!sent){sent=true;resume.set_value();}}
+        ~Guard(){Release();for(auto& t:threads)if(t.joinable())t.join();}} guard{resume,threads};
+    for(unsigned i=0;i<2;++i){auto ready=entered[i].get_future();threads[i]=std::thread([&,i]{try{
+        ProofProbe::RetentionHook([&,i]{ProofProbe::RetentionHook({});entered[i].set_value();released.wait();});
+        result[i]=catalog.RetentionSnapshot();
+    }catch(...){failures[i]=std::current_exception();}ProofProbe::RetentionHook({});});
+        Need(ready.wait_for(std::chrono::seconds(3))==std::future_status::ready);
+    }
+    Check("STATE45-RETENTION-PEAK-01",owner->retention().active==2&&owner->retention().bytes>0&&OpenDescriptors()==fds+2,
+        "two actual prepared cuts own two anonymous FDs and conservative byte reservations");
+    coordinator.RunPeriodic(10);coordinator.RunPeriodic(11);
+    Check("STATE45-RETENTION-PEAK-01",owner->retention().deferred==2&&owner->retention().starved==0&&coordinator.ChannelStatus("channel").last_error.empty(),
+        "two periodic attempts defer without creating a third clone or publishing success");
+    coordinator.RunPeriodic(12);
+    Check("STATE45-RETENTION-PEAK-01",owner->retention().starved==1&&coordinator.ChannelStatus("channel").last_error=="retention-preparation-starved",
+        "third consecutive internal deferral is explicit failure");
+    auto writer=std::async(std::launch::async,[&]{return coordinator.AdmitContinuousWrite("channel",128,13);});
+    const auto waiting=writer.wait_for(std::chrono::milliseconds(50));
+    guard.Release();for(auto& t:threads)t.join();for(const auto& f:failures)if(f)std::rethrow_exception(f);
+    const auto ready=writer.wait_for(std::chrono::seconds(3));
+    const auto admission=writer.get();
+    Check("STATE45-RETENTION-PEAK-01",waiting==std::future_status::timeout&&ready==std::future_status::ready&&admission.allowed&&result[0].authoritative&&result[1].authoritative,
+        "required writer waits for actual release then progresses within existing Native deadline");
+    coordinator.RunPeriodic(14);
+    Check("STATE45-RETENTION-PEAK-01",coordinator.ChannelStatus("channel").last_error.empty()&&owner->retention().active==0&&owner->retention().bytes==0&&owner->retention().peak==2&&OpenDescriptors()==fds,
+        "existing next periodic cycle completes; reservations and both FDs return");
+    bool observed=false;
+    auto current=ProofProbe::DecisionRetention(catalog,[&](std::string*){
+        observed=owner->retention().active==0&&owner->retention().bytes==0&&OpenDescriptors()==fds;
+        return catalog.AdjustHoldCount("segment",1,&error);
+    });
+    Check("STATE45-RETENTION-PEAK-01",observed&&current.authoritative&&RetentionOracle(current)==RetentionOracle(ProofProbe::LockedRetention(catalog)),
+        "decision starts after clone close but changed-ID/current hold revalidation remains exact");
+    Need(catalog.AdjustHoldCount("segment",-1,&error));Need(journal.Finish(&error));
 }
 // R119: admission 직렬화 전에 실제 비공개 Catalog cut을 보유한다.
 void AdmissionPreparedCases(const std::filesystem::path& root){
@@ -634,7 +682,46 @@ void SelectiveCopyExceptionCases(const std::filesystem::path& root){
         Need(journal.Finish(&error));
     }
 }
+// 같은 오름차순 행으로 미기록 tail·다중 flush·예산 거부 경로의 실제 파일을 대조한다.
+void OrderedAppendCases(){
+    using Index=RecordingHistoryIndex;
+    const auto dir=std::filesystem::temp_directory_path().string();
+    Index direct,buffered;
+    Need(direct.Create(dir,Index::BytesForRows(96),&error));
+    Need(buffered.Create(dir,Index::BytesForRows(96),&error,direct.resources()));
+    const auto memory=direct.resources()->memory();const auto before=memory->used();
+    {
+        auto consumed=memory->ReserveOwned(memory->limit()-before);Need(bool(consumed));
+        Need(direct.BeginOrderedBuild(&error));
+        Check("STATE45-SELECTIVE-CUT-01",direct.usage().cache_bytes==0,"direct fallback needs no optional RAM");
+    }
+    Need(buffered.BeginOrderedBuild(&error));
+    Check("STATE45-SELECTIVE-CUT-01",buffered.usage().cache_bytes>0 && memory->used()>before,"private append buffer accounted");
+    for(unsigned i=0;i<96;++i){
+        const auto key="key-"+std::to_string(1000+i);
+        const std::string value(i%2?2048:8,static_cast<char>('a'+i%26));
+        Need(direct.Put(key,value,false,&error));Need(buffered.Put(key,value,false,&error));
+        if(i==0)Check("STATE45-SELECTIVE-CUT-01",buffered.usage().file_bytes<direct.usage().file_bytes,"pending private tail does not extend the file");
+    }
+    Need(direct.SealOrderedBuild(&error));Need(buffered.SealOrderedBuild(&error));
+    const auto bytes=direct.usage().file_bytes;
+    bool equal=bytes==buffered.usage().file_bytes;
+    for(std::uint64_t at=0;equal && at<bytes;){
+        std::array<char,4096> a{},b{};const auto n=std::min<std::uint64_t>(a.size(),bytes-at);
+        equal=pread(direct.ProbeFd(),a.data(),n,at)==static_cast<ssize_t>(n) &&
+            pread(buffered.ProbeFd(),b.data(),n,at)==static_cast<ssize_t>(n) && a==b;
+        at+=n;
+    }
+    Check("STATE45-SELECTIVE-CUT-01",equal && memory->used()==before,"buffered and direct sealed bytes match and RAM returns");
+    Need(direct.Close(&error));Need(buffered.Close(&error));
+    Index failed;Need(failed.Create(dir,Index::BytesForRows(1),&error));Need(failed.BeginOrderedBuild(&error));
+    Need(failed.Put("key","value",false,&error));Index::probe_fault=3;
+    const bool sealed=failed.SealOrderedBuild(&error);Index::probe_fault=0;
+    Check("STATE45-SELECTIVE-EXCEPTION-01",!sealed && error.find("injected partial write failure")!=std::string::npos,"partial tail write prevents publication");
+    Need(failed.Close(&error));
+}
 void SelectiveCutCases(){
+    OrderedAppendCases();
     const std::vector<std::string> required={"segment-v1","segment-v2","state-v2","tombstone-v1","tombstone-v2","retired-v2","media-path","deletion-reason"};
     const std::vector<std::string> excluded={"source-binding","derived-job","job-output","job-reference","observation-v1","observation-v2","consumer-reference","referenced-observation","event-link","derived-reference-accepted"};
     const auto fd_before=OpenDescriptors();
@@ -1277,6 +1364,7 @@ int main(int argc,char** argv){
         ColdReadProgressCases(root/"cold-read-progress");SourceReadCases(root/"source-read");SharedSourceReadCases(root/"shared-source-read");
         VerifiedDecodeCases();DecodeRecencyCase();EventCandidateClassificationCases();SearchChannelClassificationCases();FusedVisualCases(root/"fused-visual");PreparedVisualCases(root/"prepared-visual");
         SelectiveCutCases();SelectiveCopyExceptionCases(root/"selective-exceptions");RetentionSharedDecodeCase();
+        RetentionPeakCases(root/"retention-prepared" / "peak");
         RetentionPreparedCases(root/"retention-prepared");
         AdmissionPreparedCases(root/"admission-prepared");
         PeriodicPreparedCases(root/"periodic-prepared");

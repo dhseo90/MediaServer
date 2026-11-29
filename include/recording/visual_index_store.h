@@ -12,7 +12,7 @@ class VisualIndexStore {
 public:
     explicit VisualIndexStore(std::filesystem::path directory, VisualDecodePolicy policy=VisualDecodePolicy::Automatic)
         : directory_(std::move(directory)),policy_(policy) {}
-    bool Save(const VisualSearchIndex&, std::string* error) const;
+    bool Save(const VisualSearchIndex&, std::string* error, VisualBuildReservation* work=nullptr) const;
     bool Load(const VisualEmbeddingContract&, std::shared_ptr<const VisualSearchIndex>* output,
         std::string* error, VisualIndexLimits limits = {}) const;
 private:

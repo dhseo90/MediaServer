@@ -298,7 +298,7 @@ close-out dry-run을 통과했다. 따라서 개발 브랜치의 로컬 release 
 | branch/VERSION/CMake | `v4.1.0`/`4.1.0`/`4.1.0` | 일치 | `verify-v410-entry-baseline` 33/33 |
 | 현재 기능 inventory | 986행·UI424·30분50·120분7 | 986/986, implementation/source/verifier986, manual UI424 | project inventory18/18·semantic negative15/15 |
 | 빌드 | 현행 source C++17/GStreamer | runtime98%·server100%, exit0 | `./server.sh build` |
-| HTTP·재기동 | 4초·출력2개·기존 보존·새 출력 | 최대3,965ms, 두 기동 각각2개, hash/HTTP200·보존·새 event/job/output | [I01 원출력](b11-current-integration-green.log.gz) |
+| HTTP·재기동 | 4초·출력2개·기존 보존·새 출력 | 최대3,965ms, 두 기동 각각2개, hash/HTTP200·보존·새 event/job/output | [I01 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-current-integration-green.log.gz`) |
 | cleanup | 프로세스·포트·소유 root 정리 | 실제 통합 서버 exit0·포트4/root 삭제, 최종 8080/8081/8554/8555 LISTEN 없음 | [결과](results.md), `lsof` |
 | published/release action | latest published v4.0.0, 별도 승인 | 현행 source v4.1.0·published external-not-checked, PR/merge/tag/Release 미실행 | release metadata18/18·close-out dry-run6/6 |
 
@@ -417,7 +417,7 @@ S11 마감과 푸시는 보류했다. 제품 코드는 이번 작업에서 변�
 | S10/B안 | 구현·단기 통과 이력, 장시간 별도 | 새 장시간에서 삭제 상세의 현재 snapshot 누적 확인. 기존 단기 PASS를 장시간 보장으로 확대 불가 | 최신 상단에 실패·미해소 반영 | [로드맵](../../../v410-v49-recording-search-roadmap.md),[원인](b10-longrun.md) |
 | S11 30분 | 현재 소스 PASS |20회109PASS·0FAIL | 없음 | [전수](predev-30-items.md) |
 | S11 UI | baseline424+녹화8 ID 적격 | 실제424·31action, main 시각/권한·cleanup | 없음 | [baseline](ui-baseline-items.md),[녹화](b10-ui.md) |
-| S11 120분·마감 | 미완료 | observer timeout·자원 미판정 | 없음 | [원출력](b10-recording-120.log.gz) |
+| S11 120분·마감 | 미완료 | observer timeout·자원 미판정 | 없음 | [원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b10-recording-120.log.gz`) |
 
 ### 4. 구현·실행 연결
 
@@ -501,7 +501,7 @@ S11 마감과 푸시는 보류했다. 제품 코드는 이번 작업에서 변�
 | 브랜치·버전 | `v4.1.0`·`4.1.0` | 일치 | `git branch --show-current`, `VERSION`, `CMakeLists.txt:3` |
 | 커밋·원격 | S11 성공 범위만 커밋, 푸시 전 clean·gate | HEAD `4fc1b768`, upstream 대비 ahead 3/behind 0, 실패·잔여 기록 6파일 미커밋 | `git log -4`, `git status`, `git rev-list --left-right --count HEAD...@{upstream}` |
 | 단기 gate | 현재 코드 build·인증·미디어·문서 | B09-F01 당시 통과; 이번 최종 소스의 주석 외 제품 변경 없음 | [B09 결과](https://github.com/dhseo90/MediaServer/blob/0f85cec7ea066ff626f7b2983f924468467c9717/docs/release-artifacts/v4.1.0/b09-final-short-20260926/results.md), [30분 결과](results.md) |
-| 30분 | 실제 30분과 정리 | 2,437초·20회·109 PASS/0 FAIL, 외부 TURN 1건 제외 | [전수](predev-30-items.md), [원출력](predev-30.log.gz) |
+| 30분 | 실제 30분과 정리 | 2,437초·20회·109 PASS/0 FAIL, 외부 TURN 1건 제외 | [전수](predev-30-items.md), [원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`predev-30.log.gz`) |
 | 실제 UI | 현재 버전 424+녹화 8 ID·31 action | 공통 424/424 적격; 녹화 31 action은 부분 관측 뒤 탭 충돌 | [공통 전수](ui-baseline-items.md), [녹화 시도](recording-ui-attempt.md) |
 | 120분 | 녹화 전용·자원 증거 | 이번 미실행; 과거 공통 120분은 이전 바이너리·녹화 비활성 범위 | [과거 공통 결과](../s11-recording-ui-20260923/common-120-pass.md) |
 
@@ -521,7 +521,7 @@ S11 마감과 푸시는 보류했다. 제품 코드는 이번 작업에서 변�
 | 녹화 API | `src/ingress/webrtc_http_server_runtime.cpp`의 `/ops/api/recordings/status`, `/timeline`, `/media/` | route 구현 위치 확인; 이 표는 동작 PASS가 아님 | 해당 소스 766~771행 |
 | 녹화 UI 정의 | `docs/manual-ui-result-template.md`의 V410-S06-I27~I34 | 8 ID·31 action 등록 확인 | [정의](../../../manual-ui-result-template.md) |
 | 녹화 UI fixture | `scripts/internal/verify_v410_recording_ui_contract.mjs`의 `--ui-direct`, `--ui-auth-direct` | 격리 fixture 실행·종료; 자체 `actualUiPass=false` | [실패](recording-ui-attempt.md) |
-| 브라우저 공통 검사 | `./test_ui.sh` | source `5aed4af1`에서 424/424·Policy v4 적격 | [전수](ui-baseline-items.md), 원증거 (비공개 보존 원본 `ui-baseline-full.tar.xz`) |
+| 브라우저 공통 검사 | `./test_ui.sh` | source `5aed4af1`에서 424/424·Policy v4 적격 | [전수](ui-baseline-items.md), [원증거](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`ui-baseline-full.tar.xz`) |
 | 녹화 장시간 | `./server.sh verify-v410-recording-longrun --duration-minutes 120` | 명령 연결 확인, 이번 미실행 | `server.sh:1249,3235`, [결과](results.md) |
 
 ## 근거 분류

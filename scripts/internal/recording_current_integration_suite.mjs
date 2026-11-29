@@ -1,4 +1,5 @@
 // 파일 용도: 현행 통합 실행 전용. legacy --all의 완료 의미와 분리한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
@@ -79,7 +80,7 @@ export async function runCurrentIntegration(execute){
 }
 export function executeCurrentStep(step,write=chunk=>process.stdout.write(chunk)){
   return new Promise(resolve=>{
-    const child=spawn(step.file.endsWith('.sh')?'/bin/bash':process.execPath,[path.join(directory,step.file),...step.args],{cwd:directory,env:{PATH:process.env.PATH,HOME:process.env.HOME||'/tmp',TMPDIR:process.env.TMPDIR||'/tmp'},stdio:['ignore','pipe','pipe']});
+    const child=spawn(step.file.endsWith('.sh')?'/bin/bash':process.execPath,[path.join(directory,step.file),...step.args],{cwd:directory,env:{...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME||'/tmp',TMPDIR:process.env.TMPDIR||'/tmp'},stdio:['ignore','pipe','pipe']});
     const capture=boundedOutput();let error=null;
     child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
     child.stdout.on('data',capture.feed);child.stderr.on('data',capture.feed);

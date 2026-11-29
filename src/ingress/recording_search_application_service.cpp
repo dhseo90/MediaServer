@@ -1,7 +1,7 @@
-#include "recording/shutdown_diagnostic.h"
+#include "recording/recording_shutdown_phase.h"
 // 파일 용도: 인증 이후 녹화 검색·스냅샷 재생 요청의 값 파싱과 공개 응답.
 #include "ingress/recording_application_service.h"
-#include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_search_diagnostic.h"
 #include "recording/recording_search_reader.h"
 #include "recording/recording_search_snapshots.h"
@@ -131,7 +131,7 @@ std::string Url(const std::string& id){return recording::ValidateOpaqueId(id,nul
 }
 ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,const std::string& principal,
     const std::string& scope,const ChannelAuthorizer& authorize) const {
-    recording::shutdown_probe::Scope structured_probe("structured");
+    recording::ShutdownPhase structured_probe(recording::ShutdownStage::Structured);
     recording::memory_diagnostic::Activity request_activity(recording::memory_diagnostic::StructuredRequests);
     recording::SearchDiagnostic diagnostic(catalog_.SearchResidency().get());
     try {
@@ -159,11 +159,19 @@ ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,co
             if(!selected)return Failure("search-capacity-exceeded");
             auto& source=selected->model;
             recording::SearchSourceBatch retry_capture;
+            const std::shared_ptr<const recording::RecordingSearchModel> no_previous;
             bool prepared=false;
             for(unsigned attempt=0;attempt<3;++attempt){
                 diagnostic.attempt=attempt;recording::SearchDiagnostic::Stage("refresh");
                 const auto prior_model=source?source->diagnostic_identity():0;
-                bool refreshed=false;{recording::SearchDiagnostic::Phase cost("Refresh");refreshed=search.Refresh(query.channels,source,&source,&error,{},observations,&retry_capture);}
+                // recordings-only 요청의 Currentness 재시도는 이전 인증과 부분 Capture를 재사용하지 않는다.
+                const bool strict_retry=attempt>0 && !observations;
+                if(strict_retry) retry_capture={};
+                const auto& previous=strict_retry ? no_previous : source;
+                bool refreshed=false;
+                {recording::SearchDiagnostic::Phase cost("Refresh");
+                    refreshed=search.Refresh(query.channels,previous,&source,&error,{},observations,
+                                             strict_retry ? nullptr : &retry_capture);}
                 recording::memory_diagnostic::Current(prior_model,source?source->diagnostic_identity():0);
                 if(!refreshed){
                     if(error=="search-source-changed"){recording::SearchDiagnostic::Reason(error);recording::latency::VisualPhase phase("structured-source-changed");continue;}
@@ -180,6 +188,7 @@ ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,co
                 }
                 recording::SearchDiagnostic::Stage("snapshot-begin");
                 {recording::SearchDiagnostic::Phase cost("SnapshotBegin");if(!state->snapshots.Begin(model,query,principal,scope,&page,&error))return Failure(error);}
+                if(recording::SearchDiagnostic::Attributing())recording::SearchDiagnostic::active->attribution.attempts[attempt].final={};
                 prepared=true;break;
             }
             if(!prepared){recording::latency::VisualPhase phase("structured-retries-exhausted");return Failure(error);}

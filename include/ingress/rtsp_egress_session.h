@@ -23,9 +23,9 @@ namespace ingress {
 class RtspEgressSession final : public core::EgressSession {
 public:
 #if MEDIA_SERVER_USE_GSTREAMER
-    RtspEgressSession(GstElement* media_element, VideoCodec video_codec, media::CodecId audio_codec);
+    RtspEgressSession(GstElement* media_element, VideoCodec video_codec, media::CodecId audio_codec, media::PacketAllocation allocation = {});
 #else
-    RtspEgressSession(void* media_element, VideoCodec video_codec, media::CodecId audio_codec);
+    RtspEgressSession(void* media_element, VideoCodec video_codec, media::CodecId audio_codec, media::PacketAllocation allocation = {});
 #endif
     ~RtspEgressSession() override;
 
@@ -39,6 +39,10 @@ public:
     std::int64_t ResolveOverlaySourcePts(std::int64_t normalized_pts) const;
 
 private:
+    // 게시와 실행의 소유권은 브리지별로 관리한다. SharedStream FanOut은 이 잠금을 잡지 않는다.
+    bool StartLocked(const std::string&, const std::shared_ptr<core::SharedStream>&, std::string*);
+    void StopLocked();
+    void HandleSampleLocked(const media::Packet&);
     struct TimestampMapping {
         std::int64_t normalized_pts{0};
         std::int64_t source_pts{0};
@@ -59,8 +63,11 @@ private:
     std::string audio_track_id_;
     VideoCodec video_codec_;
     media::CodecId audio_codec_;
+    // operation_mu_ 다음에 pending_mu_를 잡는다. Overlay 조회는 pending_mu_만 잡는다.
+    std::mutex operation_mu_;
+    bool start_attempted_{false};
     mutable std::mutex pending_mu_;
-    std::deque<media::Packet> pending_packets_;
+    media::PacketQueue pending_packets_;
     std::optional<std::int64_t> video_base_pts_;
     std::optional<std::int64_t> audio_base_pts_;
     std::optional<std::int64_t> last_video_pts_;

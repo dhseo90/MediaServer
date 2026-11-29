@@ -30,6 +30,7 @@ private:
     friend struct VisualSearchPublicationTestProbe;
     Options options_;
     Channels channels_;
+    std::shared_ptr<recording::SearchModelResidency> residency_;
     recording::RecordingVisualSource source_;
     std::unique_ptr<analysis::Siglip2Encoder> encoder_;
     std::unique_ptr<recording::VisualIndexWorker> worker_;

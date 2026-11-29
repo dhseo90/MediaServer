@@ -23,7 +23,7 @@ RecordingCatalog::Options RuntimeCatalogOptions(const std::filesystem::path& roo
 }
 RecordingRuntimeStorage::RecordingRuntimeStorage(std::filesystem::path root)
     :root_(std::move(root)) {
-    (void)ResetOwner(nullptr);
+    if (memory_) (void)ResetOwner(nullptr);
 }
 bool RecordingRuntimeStorage::ResetOwner(std::string* error)try{
     // Catalog destructor가 Journal attachment를 해제한 다음에만 Journal lease를 닫는다.
@@ -34,7 +34,11 @@ bool RecordingRuntimeStorage::ResetOwner(std::string* error)try{
     catalog_=std::make_unique<RecordingCatalog>(*journal_,RuntimeCatalogOptions(root_));
     return true;
 }catch(const RecordingResourceUnavailable& e){if(error)*error=e.what();return false;}
-bool RecordingRuntimeStorage::Finish(std::string* error){opened_=false;if(catalog_)catalog_->StopSearchPublication();return !journal_||journal_->Finish(error);}
+bool RecordingRuntimeStorage::Finish(std::string* error){
+    opened_=false;
+    if(catalog_)catalog_->StopSearchPublication();
+    return !journal_ || journal_->Finish(error);
+}
 bool RecordingRuntimeStorage::Open(std::string* error){
     // 시작 구성 전용이다. 실패한/복구한 owner를 외부 생산자에 재사용하지 않는다.
     if(open_attempted_){
@@ -43,6 +47,10 @@ bool RecordingRuntimeStorage::Open(std::string* error){
         return false;
     }
     open_attempted_=true;
+    if (!memory_ || !journal_ || !catalog_) {
+        if (error) *error="recording runtime initialization unavailable";
+        return false;
+    }
     const bool success=[&](){
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     RecordingCutoverCandidateLimits limits;
@@ -65,9 +73,18 @@ bool RecordingRuntimeStorage::Open(std::string* error){
     root_=journal_->managed_root_;
     catalog_.reset();catalog_=std::make_unique<RecordingCatalog>(*journal_,RuntimeCatalogOptions(root_));
     if(!catalog_->Open(error))return false;
+    {
+        std::lock_guard lock(catalog_->mu_);
+        if(!catalog_->RecoverWriterCleanupMarkersLocked(error))return false;
+    }
 #else
     // 기존 비지원 빌드의 V1 의미는 유지한다. B marker는 Journal에서 계속 거부한다.
     if(!journal_->Open(error)||!catalog_->Open(error))return false;
+#endif
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+    try { scratch_ = journal_->ScratchOwner(); }
+    catch (const std::exception& e) { if (error) *error = e.what(); return false; }
+    if (!scratch_) { if (error) *error = "recording scratch owner unavailable"; return false; }
 #endif
     opened_=true;if(error)error->clear();return true;
     }();

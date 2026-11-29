@@ -38,6 +38,8 @@
 - binary bundle, app bundle, container image, offline package를 만들 때는 verify-bundle-policy gate를 통과해야 합니다.
 - GPL-risk runtime을 의도적으로 포함하는 배포는 별도 법무/라이선스 검토와 upstream license text/source offer/attribution을 준비해야 합니다.
 
+사설 SDK 프로필은 Google Protobuf 34.1의 수정된 lite 런타임을 ONNX Runtime에 정적으로 링크하도록 구성합니다. 이 프로필의 설치 프로그램은 원본 저작권과 재배포 조건을 SDK의 `share/licenses/protobuf/LICENSE`에 복사합니다. 배포물 심사에는 이 고지와 실제 링크된 의존성 목록을 포함합니다.
+
 ## Release Checklist
 
 - [ ] binary bundle 안의 동적 library와 plugin 목록을 확인했습니다.

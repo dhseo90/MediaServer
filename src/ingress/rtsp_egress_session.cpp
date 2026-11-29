@@ -4,10 +4,12 @@
 #include "ingress/rtsp_egress_session.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <limits>
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsrc.h>
+#include "media/gstreamer_packet_payload.h"
 #include <gst/gst.h>
 #endif
 
@@ -157,13 +159,19 @@ bool PushToAppSrc(GstElement* element,
         return false;
     }
 
-    GstBuffer* buffer = gst_buffer_new_allocate(nullptr, packet.payload.size(), nullptr);
+    GstBuffer* buffer = packet.payload.shared_owner()
+            ? media::NewSharedPacketBuffer(packet.payload)
+            : gst_buffer_new_allocate(nullptr, packet.payload.size(), nullptr);
     if (buffer == nullptr) {
         core::runtime_debug::RecordRtspAppsrcPush(false);
-        return false;
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::StorageUnavailable);
     }
 
-    gst_buffer_fill(buffer, 0, packet.payload.data(), packet.payload.size());
+    if (!packet.payload.shared_owner() && gst_buffer_fill(buffer, 0, packet.payload.data(), packet.payload.size()) != packet.payload.size()) {
+        gst_buffer_unref(buffer);
+        core::runtime_debug::RecordRtspAppsrcPush(false);
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::MediaFlowFailed);
+    }
     GST_BUFFER_PTS(buffer) = packet.pts >= 0 ? static_cast<GstClockTime>(packet.pts) : GST_CLOCK_TIME_NONE;
     GST_BUFFER_DTS(buffer) = packet.dts >= 0 ? static_cast<GstClockTime>(packet.dts) : GST_CLOCK_TIME_NONE;
     if (!packet.is_key_frame) {
@@ -174,6 +182,8 @@ bool PushToAppSrc(GstElement* element,
     const bool ok = flow == GST_FLOW_OK;
     core::runtime_debug::RecordRtspAppsrcPush(ok);
     RecordAppsrcFlowReturn(flow, phase);
+    if (flow == GST_FLOW_ERROR || flow == GST_FLOW_NOT_NEGOTIATED || flow == GST_FLOW_NOT_SUPPORTED)
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::MediaFlowFailed);
     return ok;
 }
 
@@ -190,7 +200,7 @@ bool PushRawSilenceToAppSrc(GstElement* element,
     GstBuffer* buffer = gst_buffer_new_allocate(nullptr, sample_count, nullptr);
     if (buffer == nullptr) {
         core::runtime_debug::RecordRtspAppsrcPush(false);
-        return false;
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::StorageUnavailable);
     }
     gst_buffer_memset(buffer, 0, 0, sample_count);
     GST_BUFFER_PTS(buffer) = static_cast<GstClockTime>(pts);
@@ -200,6 +210,8 @@ bool PushRawSilenceToAppSrc(GstElement* element,
     const bool ok = flow == GST_FLOW_OK;
     core::runtime_debug::RecordRtspAppsrcPush(ok);
     RecordAppsrcFlowReturn(flow, phase);
+    if (flow == GST_FLOW_ERROR || flow == GST_FLOW_NOT_NEGOTIATED || flow == GST_FLOW_NOT_SUPPORTED)
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::MediaFlowFailed);
     return ok;
 }
 
@@ -207,16 +219,16 @@ bool PushRawSilenceToAppSrc(GstElement* element,
 #endif
 
 #if MEDIA_SERVER_USE_GSTREAMER
-RtspEgressSession::RtspEgressSession(GstElement* media_element, VideoCodec video_codec, media::CodecId audio_codec)
-    : video_codec_(video_codec), audio_codec_(audio_codec), media_element_(media_element) {
+RtspEgressSession::RtspEgressSession(GstElement* media_element, VideoCodec video_codec, media::CodecId audio_codec, media::PacketAllocation allocation)
+    : video_codec_(video_codec), audio_codec_(audio_codec), pending_packets_(allocation.containers.WithMetrics(allocation.telemetry ? allocation.telemetry->Owner("rtsp-pending-container") : nullptr)), media_element_(media_element) {
     core::runtime_debug::RecordRtspEgressSessionCreated();
     if (media_element_ != nullptr) {
         gst_object_ref(media_element_);
     }
 }
 #else
-RtspEgressSession::RtspEgressSession(void* /*media_element*/, VideoCodec video_codec, media::CodecId audio_codec)
-    : video_codec_(video_codec), audio_codec_(audio_codec) {
+RtspEgressSession::RtspEgressSession(void* /*media_element*/, VideoCodec video_codec, media::CodecId audio_codec, media::PacketAllocation allocation)
+    : video_codec_(video_codec), audio_codec_(audio_codec), pending_packets_(allocation.containers.WithMetrics(allocation.telemetry ? allocation.telemetry->Owner("rtsp-pending-container") : nullptr)) {
     core::runtime_debug::RecordRtspEgressSessionCreated();
 }
 #endif
@@ -255,7 +267,7 @@ void RtspEgressSession::FlushPendingPackets() {
         return;
     }
 
-    std::deque<media::Packet> pending;
+    media::PacketQueue pending(pending_packets_.get_allocator());
     {
         std::lock_guard lock(pending_mu_);
         pending.swap(pending_packets_);
@@ -267,7 +279,7 @@ void RtspEgressSession::FlushPendingPackets() {
 
     // started_ 이후에 다시 HandleSample을 태워 appsrc caps/filter 조건을 동일하게 적용한다.
     for (const auto& packet : pending) {
-        HandleSample(packet);
+        HandleSampleLocked(packet);
     }
 }
 
@@ -343,6 +355,27 @@ media::Packet RtspEgressSession::NormalizeTimestamps(const media::Packet& packet
 bool RtspEgressSession::Start(const std::string& session_id,
                               const std::shared_ptr<core::SharedStream>& stream,
                               std::string* error_message) {
+    std::lock_guard operation(operation_mu_);
+    if (start_attempted_ || stop_recorded_) {
+        if (error_message) *error_message = "RTSP bridge already started or stopped";
+        return false;
+    }
+    start_attempted_ = true;
+    bool ok = false;
+    try {
+        ok = stream && StartLocked(session_id, stream, error_message);
+    } catch (...) {
+        StopLocked();
+        if (error_message) { try { *error_message = "RTSP initialization exception"; } catch (...) {} }
+        return false;
+    }
+    if (!ok) StopLocked();
+    return ok;
+}
+
+bool RtspEgressSession::StartLocked(const std::string& session_id,
+                                  const std::shared_ptr<core::SharedStream>& stream,
+                                  std::string* error_message) {
     session_id_ = session_id;
 
 #if MEDIA_SERVER_USE_GSTREAMER
@@ -389,61 +422,80 @@ bool RtspEgressSession::Start(const std::string& session_id,
     started_ = true;
     stop_recorded_ = false;
     core::runtime_debug::RecordRtspEgressSessionStarted(session_id_);
+#if MEDIA_SERVER_USE_GSTREAMER
     PushSilentAudioPriming();
+#endif
     // SessionManager가 source보다 subscriber를 먼저 붙이므로, Start 전 들어온 초기 패킷을 여기서 밀어 넣는다.
     FlushPendingPackets();
     return true;
 }
 
 void RtspEgressSession::Stop() {
-    if (!stop_recorded_ && started_) {
-        core::runtime_debug::RecordRtspEgressSessionStopped(session_id_);
-        stop_recorded_ = true;
-    }
+    std::lock_guard operation(operation_mu_);
+    StopLocked();
+}
+
+void RtspEgressSession::StopLocked() {
+    if (stop_recorded_) return;
+    const bool was_started = started_;
+    stop_recorded_ = true;
     started_ = false;
+    std::size_t pending_size = 0;
     {
         std::lock_guard lock(pending_mu_);
-        core::runtime_debug::RecordRtspPendingQueueSizeAtStop(pending_packets_.size());
+        pending_size = pending_packets_.size();
         pending_packets_.clear();
-        video_base_pts_.reset();
-        audio_base_pts_.reset();
-        last_video_pts_.reset();
-        last_video_dts_.reset();
+        video_base_pts_.reset(); audio_base_pts_.reset();
+        last_video_pts_.reset(); last_video_dts_.reset();
         last_video_frame_duration_ns_ = 0;
         video_timestamp_mappings_.clear();
-        last_audio_pts_.reset();
-        last_audio_frame_duration_ns_ = 0;
+        last_audio_pts_.reset(); last_audio_frame_duration_ns_ = 0;
         synthesize_silent_audio_ = false;
     }
-
 #if MEDIA_SERVER_USE_GSTREAMER
-    if (video_appsrc_ != nullptr) {
-        const GstFlowReturn flow = gst_app_src_end_of_stream(GST_APP_SRC(video_appsrc_));
-        core::runtime_debug::RecordAppsrcEosSent();
-        RecordAppsrcFlowReturn(flow, core::runtime_debug::RtspAppsrcFlowPhase::Stopping);
-        gst_object_unref(video_appsrc_);
-        video_appsrc_ = nullptr;
-        core::runtime_debug::RecordAppsrcCleared();
+    GstFlowReturn flows[2];
+    unsigned cleared = 0;
+    for (GstElement** slot : {&video_appsrc_, &audio_appsrc_}) {
+        if (*slot) {
+            auto* element = *slot; *slot = nullptr;
+            flows[cleared++] = gst_app_src_end_of_stream(GST_APP_SRC(element));
+            gst_object_unref(element);
+        }
     }
-    if (audio_appsrc_ != nullptr) {
-        const GstFlowReturn flow = gst_app_src_end_of_stream(GST_APP_SRC(audio_appsrc_));
-        core::runtime_debug::RecordAppsrcEosSent();
-        RecordAppsrcFlowReturn(flow, core::runtime_debug::RtspAppsrcFlowPhase::Stopping);
-        gst_object_unref(audio_appsrc_);
-        audio_appsrc_ = nullptr;
-        core::runtime_debug::RecordAppsrcCleared();
-    }
-    if (media_element_ != nullptr) {
-        gst_object_unref(media_element_);
-        media_element_ = nullptr;
+    if (media_element_) {
+        auto* element = media_element_; media_element_ = nullptr;
+        gst_object_unref(element);
     }
 #endif
+    // 할당이 필요한 선택적 진단보다 필수 정리를 먼저 실행한다. 로그 기록 중 메모리가 부족해도
+    // 종료한 소유자에 Gst 참조나 대기 큐가 남지 않아야 한다.
+    try {
+        if (was_started) core::runtime_debug::RecordRtspEgressSessionStopped(session_id_);
+        core::runtime_debug::RecordRtspPendingQueueSizeAtStop(pending_size);
+#if MEDIA_SERVER_USE_GSTREAMER
+        for (unsigned i = 0; i < cleared; ++i) {
+            core::runtime_debug::RecordAppsrcEosSent();
+            RecordAppsrcFlowReturn(flows[i], core::runtime_debug::RtspAppsrcFlowPhase::Stopping);
+            core::runtime_debug::RecordAppsrcCleared();
+        }
+#endif
+    } catch (...) {
+        // 진단 카운터는 불완전할 수 있다. 증거가 누락됐을 때 호출자가 성공으로
+        // 판정해서는 안 된다. 이 시점에 소유권은 이미 반환됐다.
+        std::fputs("[gst] RTSP cleanup diagnostic incomplete\n", stderr);
+    }
 }
 
 void RtspEgressSession::HandleSample(const media::Packet& packet) {
+    std::lock_guard operation(operation_mu_);
+    HandleSampleLocked(packet);
+}
+
+void RtspEgressSession::HandleSampleLocked(const media::Packet& packet) {
     if (!started_) {
         if (stop_recorded_) {
             core::runtime_debug::RecordAppsrcPushAfterStop();
+            return; // Rejected callback must not resurrect a terminal pending queue.
         }
         QueuePendingPacket(packet);
         return;
@@ -472,6 +524,7 @@ void RtspEgressSession::HandleSample(const media::Packet& packet) {
 }
 
 void RtspEgressSession::SetPipelineAttachment(core::MediaPipelineAttachment attachment) {
+    std::lock_guard operation(operation_mu_);
     pipeline_attachment_ = std::move(attachment);
 }
 

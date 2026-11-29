@@ -16,11 +16,13 @@ RULE_ID_BASE="$(media_server_numeric_id_base \
   "${MEDIA_SERVER_VERIFY_EVENT_POST_RULE_ID_BASE:-}" \
   "$((9300 + ($$ % 50) * 8))")"
 RULE_ID_COUNTER=0
-RECEIVED_FILE="/tmp/media_server_${RUN_ID}_received.ndjson"
-EVENTS_FILE="/tmp/media_server_${RUN_ID}_events.json"
-STATUS_BEFORE_FILE="/tmp/media_server_${RUN_ID}_status_before.json"
-STATUS_AFTER_FILE="/tmp/media_server_${RUN_ID}_status_after.json"
-SUMMARY_FILE="${MEDIA_SERVER_VERIFY_EVENT_POST_SUMMARY_FILE:-/tmp/media_server_${RUN_ID}_summary.json}"
+CASE_DIR="$(mktemp -d "${MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT:-${TMPDIR:-/tmp}}/media_server_${RUN_ID}.XXXXXX")"
+printf '%s\n' "${MEDIA_SERVER_VERIFY_EVENT_POST_CASE:-standalone}" > "${CASE_DIR}/case.txt"
+RECEIVED_FILE="${CASE_DIR}/received.ndjson"
+EVENTS_FILE="${CASE_DIR}/dispatch-1.body"
+STATUS_BEFORE_FILE="${CASE_DIR}/status-before.json"
+STATUS_AFTER_FILE="${CASE_DIR}/status-after.json"
+SUMMARY_FILE="${MEDIA_SERVER_VERIFY_EVENT_POST_SUMMARY_FILE:-${CASE_DIR}/summary.json}"
 RULE_IDS=()
 TAP_ID=""
 RECEIVER_PID=""
@@ -107,8 +109,15 @@ event_storage_status() {
 
 cleanup() {
   # 검증 중 생성한 rule/tap/receiver를 정리해 다음 검증에 영향을 남기지 않는다.
+  local result=$?
   set +e
   set +u
+  if [[ "${result}" -ne 0 && -f "${STATUS_BEFORE_FILE}" ]]; then
+    curl -fsS --max-time 2 "${HTTP_BASE}/lab/analysis/event-post/status" > "${CASE_DIR}/status-at-failure.body"
+    if [[ ! -e "${CASE_DIR}/delivery-binding.json" && -e "${CASE_DIR}/dispatch-1.body" && -f "${RECEIVED_FILE}" ]]; then
+      bind_received_events > "${CASE_DIR}/failure-binding.log" 2>&1
+    fi
+  fi
   if [[ -n "${TAP_ID}" ]]; then
     curl -fsS -X DELETE "${HTTP_BASE}/lab/analysis/taps/${TAP_ID}" >/dev/null 2>&1
   fi
@@ -130,6 +139,9 @@ import json
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import pathlib
+import threading
+receipt_lock = threading.Lock()
 
 received_path = sys.argv[1]
 port = int(sys.argv[2])
@@ -140,28 +152,44 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0") or "0")
         body = self.rfile.read(length).decode("utf-8", errors="replace")
-        with open(received_path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"path": self.path, "body": body}, ensure_ascii=False) + "\n")
-        if self.path.startswith("/flaky"):
-            Handler.flaky_count += 1
-            self.send_response(500 if Handler.flaky_count <= 3 else 204)
-        elif self.path.startswith("/slow"):
+        with receipt_lock:
+            if self.path.startswith("/flaky"):
+                Handler.flaky_count += 1
+                status = 500 if Handler.flaky_count <= 3 else 204
+            else:
+                status = 500 if self.path.startswith("/fail") else 204
+            with open(received_path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"path": self.path, "body": body, "receivedMs": time.time_ns() // 1000000,
+                                         "selectedStatus": status}, ensure_ascii=False) + "\n")
+        if self.path.startswith("/slow"):
             time.sleep(1.5)
-            self.send_response(204)
-        elif self.path.startswith("/fail"):
-            self.send_response(500)
-        else:
-            self.send_response(204)
-        self.end_headers()
+        event_id = json.loads(body).get("eventId")
+        try:
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.flush()
+            outcome = {"eventId":event_id, "httpStatus":status}
+        except OSError as error:
+            outcome = {"eventId":event_id, "error":str(error)}
+            raise
+        finally:
+            with receipt_lock, open(received_path + ".responses", "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(outcome) + "\n")
 
     def log_message(self, *_args):
         return
 
 server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+pathlib.Path(received_path).with_suffix('.ready').touch(exist_ok=False)
 server.serve_forever()
 PY
   RECEIVER_PID=$!
-  sleep 0.3
+  for _ in {1..30}; do
+    [[ -f "${CASE_DIR}/received.ready" ]] && break
+    kill -0 "${RECEIVER_PID}" 2>/dev/null || { log_fail "수신기 시작 실패"; return 1; }
+    sleep 0.01
+  done
+  [[ -f "${CASE_DIR}/received.ready" ]] || { log_fail "수신기 bind 미확인"; return 1; }
   log_pass "임시 POST 수신 서버 시작: http://127.0.0.1:${RECEIVER_PORT}"
 }
 
@@ -196,13 +224,154 @@ create_tap() {
     echo "${response}" | sed 's/^/  /'
     exit 1
   fi
-  sleep 2
   log_pass "analysis tap 생성: ${TAP_ID}"
 }
 
 dispatch_events() {
-  # dispatch=1은 events 응답 생성과 동시에 POST dispatcher enqueue를 수행한다.
-  curl -fsS "${HTTP_BASE}/lab/analysis/taps/${TAP_ID}/events?dispatch=1" > "${EVENTS_FILE}"
+  # 준비 확인은 조회만 수행한다. 실제 POST를 일으키는 요청 횟수는 모드 계약에 고정한다.
+  python3 - "${CASE_DIR}" "${HTTP_BASE}" "${TAP_ID}" "${RUN_ID}" "${MODE}" "${1:-1}" "${RULE_IDS[@]}" <<'PY'
+import http.client
+import json
+import pathlib
+import sys
+import time
+import urllib.parse
+
+root, base, tap, run, mode, count, *rules = sys.argv[1:]
+root = pathlib.Path(root)
+base = urllib.parse.urlsplit(base)
+case = (root / 'case.txt').read_text().strip()
+clock_ms = lambda: time.time_ns() // 1_000_000
+
+def observe(tag, dispatch, timeout):
+    request_id = run + '-' + tag
+    url = base.path.rstrip('/') + '/lab/analysis/taps/' + urllib.parse.quote(tap, safe='') + '/events'
+    if dispatch:
+        url += '?dispatch=1'
+    record = dict(case=case, mode=mode, requestId=request_id, path=url, tapId=tap,
+                  ruleIds=rules, startedMs=clock_ms(), rawFile=tag + '.body')
+    connect = http.client.HTTPSConnection if base.scheme == 'https' else http.client.HTTPConnection
+    conn = connect(base.hostname, base.port, timeout=timeout)
+    try:
+        conn.request('GET', url, headers={'X-Request-ID': request_id})
+        response = conn.getresponse()
+        record.update(status=response.status, headers=response.getheaders())
+        raw = response.read()
+        record['endedMs'] = clock_ms()
+        with (root / record['rawFile']).open('xb') as stream:
+            stream.write(raw)
+        if response.status != 200:
+            raise ValueError('unexpected HTTP ' + str(response.status))
+        data = json.loads(raw)
+        if data['tapId'] != tap or not isinstance(data['events'], list):
+            raise ValueError('event response tap or events mismatch')
+        result = data.get('result') or {}
+        if data['hasResult'] and not isinstance(result.get('detections'), list):
+            raise ValueError('missing result.detections')
+        owned = {str(e['ruleId']) for e in data['events']
+                 if e['type'] == 'presence' and e['object']['label'] == 'person'
+                 and e['object']['score'] >= .25 and e['action']['post']['enabled']}
+        record.update(pts=result.get('pts'), detections=result.get('detections',[]),
+                      activeRules=data['activeRuleCount'], matched=data['matchedDetectionCount'],
+                      observedRules=sorted(owned))
+        eligible = data['hasResult'] and set(rules) <= owned
+        record['classification'] = ('eligible' if eligible else 'no-result' if not data['hasResult']
+                                    else 'no-person' if not any(d['label']=='person' for d in result['detections'])
+                                    else 'rules-not-matched')
+        return eligible, record
+    except Exception as error:
+        record['error'] = str(error)
+        raise
+    finally:
+        conn.close()
+        record.setdefault('endedMs', clock_ms())
+        with (root / (tag+'.json')).open('x') as stream:
+            json.dump(record, stream, ensure_ascii=False)
+
+# 기존 고정 2초를 실제 규칙에 맞는 결과를 관측하는 데 쓴다.
+deadline = time.monotonic() + 2
+number = 0
+while time.monotonic() < deadline:
+    number += 1
+    eligible, receipt = observe('ready-%02d' % number, False, max(.001, deadline-time.monotonic()))
+    if eligible:
+        break
+    time.sleep(max(0, min(.05, deadline-time.monotonic())))
+else:
+    raise SystemExit('입력 준비 실패: 2초 내 이번 tap의 전체 규칙에 맞는 실제 person 결과 없음')
+for number in range(1, int(count)+1):
+    # 제품 eventId 시각은 millisecond 단위다. 두 요청의 발급 구간을 분리한다.
+    if number > 1:
+        if clock_ms() < receipt['endedMs']:
+            raise SystemExit('dispatch clock moved backwards')
+        if clock_ms() == receipt['endedMs']:
+            time.sleep(.002)
+        if clock_ms() <= receipt['endedMs']:
+            raise SystemExit('dispatch clock intervals overlap')
+    eligible, receipt = observe('dispatch-%d' % number, True, 2)
+    if not eligible:
+        raise SystemExit('dispatch 응답의 이벤트 입력 불충족: ' + receipt['classification'])
+PY
+}
+
+bind_received_events() {
+  python3 - "${CASE_DIR}" "${RECEIVED_FILE}" "${MODE}" <<'PY'
+import json
+import pathlib
+import sys
+root = pathlib.Path(sys.argv[1])
+received = pathlib.Path(sys.argv[2])
+mode = sys.argv[3]
+expected = {'schema': {'/event','/fail'}, 'recovery': {'/flaky'}, 'queue': {'/slow'}}[mode]
+outputs = []
+requests = []
+for path in sorted(root.glob('dispatch-*.json')):
+    meta = json.loads(path.read_text())
+    body = json.loads((root / meta['rawFile']).read_bytes())
+    requests.append((meta, body))
+errors = []
+seen = set()
+ack_path = pathlib.Path(str(received) + '.responses')
+ack = {r['eventId']:r for r in (json.loads(line) for line in ack_path.read_text().splitlines())} if ack_path.exists() else {}
+for line in received.read_text().splitlines():
+    row = json.loads(line)
+    body = json.loads(row['body'])
+    source, obj = body['source'], body['object']
+    rule = str(body['rule']['id'])
+    candidates = []
+    for meta, payload in requests:
+        result = payload['result']
+        if not(meta['startedMs'] <= body['timestampMs'] <= meta['endedMs'] and
+               (source['key'],source['clientId'],source['pts']) ==
+               (result['sourceKey'],result['context']['clientId'],result['pts'])):
+            continue
+        if any(str(e['ruleId']) == rule and e['object']['trackId'] == obj['trackId']
+               and e['object']['classId'] == obj['classId'] and e['object']['label'] == obj['class']
+               and e['action']['post']['url'].endswith(row['path']) for e in payload['events']):
+            candidates.append(meta['requestId'])
+    event = body['eventId']
+    if len(candidates) != 1 or event in seen or not event.startswith('evt_'):
+        errors.append('unbound, ambiguous or repeated event ' + event)
+    seen.add(event)
+    outputs.append(dict(eventId=event,requestIds=candidates,ruleId=rule,pts=source['pts'],
+                        endpoint=row['path'],httpStatus=ack.get(event,{}).get('httpStatus'),
+                        responseError=ack.get(event,{}).get('error'),receivedMs=row['receivedMs']))
+if {r['endpoint'] for r in outputs} != expected:
+    errors.append('missing or unexpected receiver endpoint')
+completed = [r for r in outputs if r['httpStatus'] is not None]
+if any(r['responseError'] for r in outputs):
+    errors.append('receiver response write failed')
+if mode=='queue' and not any(r['httpStatus']==204 for r in completed):
+    errors.append('queue had no completed slow endpoint delivery')
+if mode=='recovery' and {r['httpStatus'] for r in completed}!={500,204}:
+    errors.append('both recovery outcomes required')
+if mode=='schema' and {(r['endpoint'],r['httpStatus']) for r in completed}!={('/event',204),('/fail',500)}:
+    errors.append('schema receiver outcome mismatch')
+with (root/'delivery-binding.json').open('x') as f:
+    json.dump(dict(requests=[m['requestId'] for m,_ in requests],receipts=outputs,errors=errors),f)
+if errors:
+    raise SystemExit('; '.join(errors))
+PY
 }
 
 wait_for_status_delta() {
@@ -217,8 +386,11 @@ wait_for_status_delta() {
     status="$(event_post_status)"
     current="$(json_field "${status}" "${field}")"
     if [[ $((current - before)) -ge "${expected_delta}" ]]; then
-      printf '%s' "${status}" > "${STATUS_AFTER_FILE}"
-      return 0
+      # Queue drop은 enqueue 중 발생하고 수신/성공은 worker에서 나중에 발생한다.
+      if [[ -z "${5:-}" || ( -s "${RECEIVED_FILE}.responses" && "$(json_field "${status}" sentCount)" -gt "${5:-0}" ) ]]; then
+        printf '%s' "${status}" > "${STATUS_AFTER_FILE}"
+        return 0
+      fi
     fi
     sleep 0.2
   done
@@ -234,8 +406,7 @@ validate_schema_mode() {
   before_failed="$(json_field "${before_json}" "failedCount")"
   before_suppressed="$(json_field "${before_json}" "suppressedCount")"
 
-  dispatch_events
-  dispatch_events
+  dispatch_events 2
 
   if ! wait_for_status_delta "sentCount" "${before_sent}" 1 40; then
     log_fail "sentCount 증가를 확인하지 못했습니다"
@@ -387,7 +558,8 @@ PY
 validate_queue_mode() {
   # slow endpoint를 여러 rule로 누적해 bounded queue drop counter가 증가하는지 확인한다.
   local before_json="$1"
-  local before_dropped before_max_queue
+  local before_dropped before_max_queue before_sent
+  before_sent="$(json_field "${before_json}" "sentCount")"
   before_dropped="$(json_field "${before_json}" "droppedCount")"
   before_max_queue="$(json_field "${before_json}" "maxQueueSize")"
   if [[ "${before_max_queue}" -gt 2 ]]; then
@@ -396,7 +568,7 @@ validate_queue_mode() {
   fi
 
   dispatch_events
-  if ! wait_for_status_delta "droppedCount" "${before_dropped}" 1 40; then
+  if ! wait_for_status_delta "droppedCount" "${before_dropped}" 1 40 "${before_sent}"; then
     log_fail "droppedCount 증가를 확인하지 못했습니다"
     exit 1
   fi
@@ -609,6 +781,7 @@ if [[ "${MODE}" != "disabled" && "${MODE}" != "schema" && "${MODE}" != "queue" &
   exit 1
 fi
 
+log_info "event_evidence=${CASE_DIR}"
 log_info "http_base=${HTTP_BASE}"
 log_info "mode=${MODE}"
 log_info "file=${FILE_TOKEN}"
@@ -688,6 +861,7 @@ else
   validate_recovery_mode "${status_before}"
   validate_event_storage_recovery_policy
 fi
+bind_received_events
 
 echo
 echo "== Event POST dispatcher 검증 요약 =="

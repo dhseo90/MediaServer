@@ -44,17 +44,9 @@ console.log('[source] build-gst-onnx/libmedia_server_runtime.a sha256='+crypto.c
 NODE
 printf '[environment] utc=%s platform=%s machine=%s head=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uname -s)" "$(uname -m)" "$(git -C "$impact_repo" rev-parse HEAD)"
 pkg-config --modversion gstreamer-1.0 gstreamer-app-1.0
-read -r -a impact_link < "$impact_build/CMakeFiles/media_server.dir/link.txt"
-impact_libs=(); impact_found=0
-for token in "${impact_link[@]}";do
-  if [[ "$token" == libmedia_server_runtime.a ]];then impact_found=1;impact_libs+=("$impact_build/$token");continue;fi
-  if ((impact_found));then impact_libs+=("$token");fi
-done
-test "$impact_found" = 1
-read -r -a impact_flags <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$impact_repo/include" "${impact_flags[@]}" \
+python3 -B "$impact_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$impact_repo/include"  \
   -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
-  "$impact_script/recording_hw_impact_probe.cpp" "${impact_libs[@]}" -o "$impact_run/probe"
+  "$impact_script/recording_hw_impact_probe.cpp" "$impact_build/libmedia_server_runtime.a" -o "$impact_run/probe"
 node - "$impact_run" "$1" <<'NODE'
 const {spawnSync}=require('child_process'),path=require('path'),crypto=require('crypto');
 const root=process.argv[2],mode=process.argv[3],started=Date.now();

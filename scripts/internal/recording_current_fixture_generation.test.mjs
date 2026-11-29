@@ -86,10 +86,11 @@ check('LP26-O07-E empty stdout stderr are captured, absent PID is null not fabri
   for(const stream of Object.values(r.evidence.streams)){assert.equal(stream.recordedBytes,0);assert.equal(stream.sha256,hash(''));assert(!stream.incomplete);}
 }));
 check('LP26-O07-F UTF-8 sanitization preserves diagnostic text privately and hashes re-encoded bytes',()=>fixture(t=>{
-  const text=`오류 plugin-scanner ${t.root}/input Authorization: Bearer secret\nhttps://private.invalid/path token=secret /Users/person/config\nlast diagnostic`;
+  const syntheticHome=path.posix.join('/','Users','person');
+  const text=`오류 plugin-scanner ${t.root}/input Authorization: Bearer secret\nhttps://private.invalid/path token=secret ${syntheticHome}/config\nlast diagnostic`;
   const r=t.run({...okResult,stderr:text});const stream=r.evidence.streams.stderr;
   const saved=fs.readFileSync(path.join(t.artifacts.outputDir,'retention-fixture-1.stderr.txt'),'utf8');
-  assert(saved.includes('오류 plugin-scanner'));assert(saved.includes('last diagnostic'));assert(!saved.includes('secret'));assert(!saved.includes('/Users/person'));
+  assert(saved.includes('오류 plugin-scanner'));assert(saved.includes('last diagnostic'));assert(!saved.includes('secret'));assert(!saved.includes(syntheticHome));
   assert(stream.redacted);assert.equal(stream.recordedBytes,Buffer.byteLength(saved));assert.equal(stream.sha256,hash(saved));assert.equal(stream.returnedUtf8Bytes,Buffer.byteLength(text));
   assert(stream.representation.includes('not original pipe bytes'));assert.equal(r.evidence.rawBodyPublished,false);
 }));

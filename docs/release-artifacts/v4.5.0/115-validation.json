@@ -29,7 +29,7 @@
     "resultScope": "existing mixed mode",
     "command": [
       "bash",
-      "${HOME}/Workspace/mediaServer/scripts/internal/verify_v450_recording_a_mixed.sh",
+      "repository/scripts/internal/verify_v450_recording_a_mixed.sh",
       "--contention-diagnostic"
     ],
     "startedAt": "2026-10-14T13:35:01.616265+00:00",

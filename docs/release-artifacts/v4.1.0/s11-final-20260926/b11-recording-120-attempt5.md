@@ -21,7 +21,7 @@ exit 1, elapsed 6,374,818ms, 8,885 pass·1 fail이며 약 106분 15초에
 | 자원 관측 | 최대 RSS712,179,712B, warmup 뒤 3.7856MiB/min, FD -6·thread 0 | pass |
 | 관측기 고정 상한 | persistent native 응답이 3,002.592ms로 3초 초과 | fail |
 
-[압축 원출력](b11-recording-120-attempt5.log.gz)은 5차 실패·종료·자원 결과를 보존하며
+[압축 원출력](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-recording-120-attempt5.log.gz`)은 5차 실패·종료·자원 결과를 보존하며
 SHA-256은 `caac99db0a9e9205cfaecde71944e8bdf641235180d306419a90aa78b0c01d3c`다.
 제품 private log에는 `ERROR`·`WARNING`·`storageBlocked`가 없었다. token
 start/end/consumed는 전용 집계가 없어 미집계다.
@@ -62,11 +62,11 @@ identity chain 검증, 누적 prefix 직렬화·비교를 반복했다. 따라�
 | 실제 앱 최초 재검증 | live 삭제 교차를 `root-unsafe-file`로 잘못 분류, 서버 exit0·포트 폐쇄 | fail |
 | 실제 앱 보완 재검증 | 동일 명령 exit0·74/74·실제30.199초·서버3회 종료·root 정리 | pass |
 
-원출력은 [세대36개](b11-observer-generation-final.log.gz),
-[소규모67개](b11-observer-self-final.log.gz),
-[metadata5개](b11-observer-metadata-final.log.gz),
-[실제 앱 최초 실패](b11-observer-app-attempt1.log.gz),
-[실제 앱 최종 통과](b11-observer-app-attempt2.log.gz),
+원출력은 [세대36개](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-observer-generation-final.log.gz`),
+[소규모67개](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-observer-self-final.log.gz`),
+[metadata5개](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-observer-metadata-final.log.gz`),
+[실제 앱 최초 실패](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-observer-app-attempt1.log.gz`),
+[실제 앱 최종 통과](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`b11-observer-app-attempt2.log.gz`),
 [5차 저장소 비용](public-evidence-ed394a4b90675f0c.txt)에 보존한다. 실제 앱 최종 실행의 O28
 snapshot receipt 3개도 중앙 O28 artifact 디렉터리에 보존한다.
 

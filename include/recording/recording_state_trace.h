@@ -1,11 +1,22 @@
 // 파일 용도: 검증용 상태 전이만 기록하며 공개 API·상태·보호 판정에는 관여하지 않는다.
 #pragma once
+#include "recording/recording_recorder_probe.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 namespace recording {
+class RecorderPacketTrace final {
+public:
+    RecorderPacketTrace(std::string_view channel, std::uint64_t generation, std::uint64_t ordinal)
+        : context_(recorder_probe::Enabled() ? recorder_probe::Key(channel) : 0, generation, ordinal) {}
+    RecorderPacketTrace(const RecorderPacketTrace&) = delete;
+    RecorderPacketTrace& operator=(const RecorderPacketTrace&) = delete;
+private:
+    recorder_probe::Context context_;
+};
+
 inline void TraceRecordingState(const std::string& channel,const char* phase,const std::string& reason) noexcept {
     try {
     static const bool enabled=[] {const char* v=std::getenv("MEDIA_SERVER_VERIFY_RECORDING_STATE_TRACE");return v&&std::string(v)=="1";}();

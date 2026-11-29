@@ -1171,7 +1171,7 @@ RecordingJournal::RecordingJournal(ManagedOptions options)
     : memory_(options.memory?std::move(options.memory):std::make_shared<SearchModelResidency>()),scratch_(std::move(options.scratch)),generation_limits_(options.generation_limits),managed_(true),managed_root_(std::move(options.root)),managed_store_id_(std::move(options.store_id)),
       path_(managed_root_/"recording-v2-mutations.jsonl") {}
 const std::shared_ptr<RecordingScratchResidency>& RecordingJournal::ScratchOwner()const {
-#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+#if (MEDIA_SERVER_USE_OPENSSL || defined(MEDIA_SERVER_NATIVE_MEMORY)) && !defined(_WIN32)
     std::call_once(scratch_once_,[&](){if(!scratch_)scratch_=RecordingScratchResidency::Discover(
         std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),memory_);});
 #endif
@@ -1195,7 +1195,15 @@ bool RecordingJournal::Finish(std::string* error) {
     if(managed_fd_>=0){const int fd=managed_fd_;managed_fd_=-1;if(::close(fd)){ok=false;detail+="; journal close failure";}}
     if(lease_fd_>=0){const int fd=lease_fd_;lease_fd_=-1;if(::close(fd)){ok=false;detail+="; lease close failure";}}
 #endif
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+    if (scratch_) {
+        const auto mux = scratch_->MuxOutcome();
+        if (!mux.reads_ok) {ok=false;detail+="; recording mux metadata read failed";}
+        if (!mux.cleanup_complete) {ok=false;detail+="; recording scratch cleanup unconfirmed";}
+    }
+#else
     if(scratch_&&!scratch_->ReaderCleanupHealthy()){ok=false;detail+="; event reader cleanup failed";}
+#endif
     opened_=false;poisoned_=true;
     if(!ok&&error)*error=detail;
     return ok;
