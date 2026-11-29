@@ -1,19 +1,13 @@
 {
   "schema": "media-server.public-repo-policy.v1",
   "maxTrackedFileBytes": 26214400,
-  "reviewedHistoricalAssets": {
-    "manifest": "docs/release-artifacts/v4.1.0/s11-final-20260926/b14-historical-ui-review.json",
-    "sha256": "2df576811c964166cd8bf912739d8ac1779d24eb0bfa6d43e38725610ec83cfb",
-    "count": 20,
-    "root": "docs/release-artifacts/v4.1.0/s09-recording-ui-21777"
-  },
   "deniedTrackedPathPatterns": [
     "^models/",
     "^third_party/",
     "^\\.media_server",
     "^scripts/\\.media_server\\.env$",
     "^.*\\.(gguf|ggml|safetensors|ckpt)$",
-    "^video/imports/(?!va_tracking_event_(?:long_)?1280x720_30fps_h264\\.mp4$).+",
+    "^video/imports/(?!va_tracking_event_1280x720_30fps_h264\\.mp4$).+",
     "^.*\\.DS_Store$"
   ],
   "deniedTrackedContentPatterns": [
@@ -66,12 +60,7 @@
     "^video/va_four_scene_sample\\.mp4$",
     "^video/va_sports_sample\\.mp4$",
     "^video/imports/va_tracking_event_1280x720_30fps_h264\\.mp4$",
-    "^video/imports/va_tracking_event_long_1280x720_30fps_h264\\.mp4$",
     "^docs/assets/.+\\.(png|jpg|jpeg)$",
-    "^docs/release-artifacts/v[0-9]+\\.[0-9]+\\.[0-9]+/ui-fulltest-[0-9]{8}/in-app-screenshots/.+\\.png$",
-    "^docs/release-artifacts/v[0-9]+\\.[0-9]+\\.[0-9]+/ui-fulltest-[0-9]{8}/in-app-final-screenshots/.+\\.png$",
-    "^docs/release-artifacts/v3\\.9\\.0/(?:test-acceptance-final|test-acceptance-post-ui-final|ui-automation-case-completeness-final|ui-automation-native-final|ui-automation-playwright-final|ui-automation-visible-dom-final|ui-native-adapter-final)/.+\\.png$",
-    "^docs/release-artifacts/v3\\.9\\.0/test-acceptance-failure-20260813-efb44bd1/.+\\.png$",
     "^test/fixtures/.+\\.(json|csv)$"
   ],
   "requiredDocs": [

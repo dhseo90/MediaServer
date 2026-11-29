@@ -1,6 +1,6 @@
 {
   "algorithm": "SHA-256",
-  "scope": "공개 소스 아카이브의 SDK 수정 입력·영상 fixture·역사 화면. SDK와 바이너리의 배포 승인은 별도다.",
+  "scope": "공개 소스 아카이브에 포함된 SDK 수정 입력, 생성 영상과 문서 이미지의 SHA-256.",
   "webrtchttpRust": {
     "packaging/native-memory/webrtchttp_body.rs": "0ac38937b4df0e073a80750a669815123b67293015a4709b474f7e20fb32929c",
     "packaging/native-memory/webrtchttp_remote.rs": "e76b5296870071cd84d5cd07cd7e6fce1c38a2454476a19a74f8daa8938c8749",
@@ -22,7 +22,6 @@
   },
   "fixtureVideos": {
     "video/imports/va_tracking_event_1280x720_30fps_h264.mp4": "02d046c3df9acd44b2dd5d2fd50db46b6b1f8c3b3b5b44c3dd710bdc50cff2fa",
-    "video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4": "24147fb07bb3a1e1f86bb41d2cce6274a6f39eb75671a299a61ca9852f37a122",
     "video/sample.mp4": "31face92a7528dc935943b00a1301566ab23e278cbf379ee603475d9c6d86059",
     "video/sample_h264.mp4": "4e7dd9a8c0a699df3e301ea07b0e251f54abe757df3de02b4cf35aa6333a3111",
     "video/sample_h264_video_only.mp4": "b1d90231de3c6b816e58715c9b12ba54bd31583301d08e943e678e46b02ad18b",
@@ -30,61 +29,9 @@
     "video/va_four_scene_sample.mp4": "bba0c676f6cfc5fcad72ecaaf1c8db104d3a96b89329f96ca3108621ec3abb0b",
     "video/va_sports_sample.mp4": "5286cafe6678a6434b58c3a8c94c663bcc6cb4dfa7b9b65932de0a1ad00458cb"
   },
-  "v390HistoricalScreens": {
-    "docs/release-artifacts/v3.9.0/test-acceptance-failure-20260813-efb44bd1/runs/v390-test-acceptance-20260813154309-10950/ui-exact-424/cases/369-MEDIA-017/screenshots/MEDIA-017.png": "ba1d5b49ce90cdda651327613f2c4a8148ffb8d13eee6dd1e7a304f34b430314",
-    "docs/release-artifacts/v3.9.0/test-acceptance-final/runs/v390-test-acceptance-20260710160754-54907/ui-automation/screenshots/ui-108.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/test-acceptance-final/runs/v390-test-acceptance-20260710160754-54907/ui-automation/screenshots/ui-110.png": "cb372a1517c59502dc8c9066cb6eba253eaa1d1e9bc2c9bd83b61e8bbef92c96",
-    "docs/release-artifacts/v3.9.0/test-acceptance-final/runs/v390-test-acceptance-20260710160754-54907/ui-automation/screenshots/ui-111.png": "490acae718d6fe2259c6d5786a7d96f3d93db1ec43a5feb1dee8603f38db14bb",
-    "docs/release-artifacts/v3.9.0/test-acceptance-final/runs/v390-test-acceptance-20260710160754-54907/ui-automation/screenshots/ui-113.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-108.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-109.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-110.png": "cb372a1517c59502dc8c9066cb6eba253eaa1d1e9bc2c9bd83b61e8bbef92c96",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-111.png": "490acae718d6fe2259c6d5786a7d96f3d93db1ec43a5feb1dee8603f38db14bb",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-112.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-113.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-114.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/ui-115.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-108.png": "f0819525674780f943457c0ae902e710ad7759c3106871122d5cf11597d38abb",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-109.png": "f0819525674780f943457c0ae902e710ad7759c3106871122d5cf11597d38abb",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-110.png": "f24ca3a8113b5b61feba337961e72c63e1b5b54fa23baecc926af379b7ad4b97",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-111.png": "21366746d5659071c5a8ede0267f68d77de5b1197585be8177df4f63c8c5a574",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-112.png": "dfad826e5a94cb522d3dd9ae0cd52f1404f90f88766ec332dc63bdb662dda5e4",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-113.png": "e65d4137fa4987bbc39b2dacc375c750bb4dcf8e2dfa4f5c737dacf0abd6e2e0",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-114.png": "e65d4137fa4987bbc39b2dacc375c750bb4dcf8e2dfa4f5c737dacf0abd6e2e0",
-    "docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/ui-115.png": "e65d4137fa4987bbc39b2dacc375c750bb4dcf8e2dfa4f5c737dacf0abd6e2e0",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-108.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-109.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-110.png": "cb372a1517c59502dc8c9066cb6eba253eaa1d1e9bc2c9bd83b61e8bbef92c96",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-111.png": "490acae718d6fe2259c6d5786a7d96f3d93db1ec43a5feb1dee8603f38db14bb",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-112.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-113.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-114.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/ui-115.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-108.png": "1d7cdd132fc9300e3133559aa694eaae0d00bb90b2daf166dc68940a50066572",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-109.png": "1d7cdd132fc9300e3133559aa694eaae0d00bb90b2daf166dc68940a50066572",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-110.png": "f24ca3a8113b5b61feba337961e72c63e1b5b54fa23baecc926af379b7ad4b97",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-111.png": "78c3342fb99d1599dd74d92d8681e14bead1d06a3b35d92d2ac9e5c6d81fc13f",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-113.png": "16f962c93c87cccb1ab031f59e1946f0ca4bef8a8e33bf398fcda4d7d54d2fdd",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-114.png": "16f962c93c87cccb1ab031f59e1946f0ca4bef8a8e33bf398fcda4d7d54d2fdd",
-    "docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/ui-115.png": "16f962c93c87cccb1ab031f59e1946f0ca4bef8a8e33bf398fcda4d7d54d2fdd",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-108.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-109.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-110.png": "cb372a1517c59502dc8c9066cb6eba253eaa1d1e9bc2c9bd83b61e8bbef92c96",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-111.png": "490acae718d6fe2259c6d5786a7d96f3d93db1ec43a5feb1dee8603f38db14bb",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-112.png": "aef8b2dec089ffe842816dca2f7433895fe8765eca86ad663145064653f15a89",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-113.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-114.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/ui-115.png": "83c5cc8680ceda816c425e89c0fb969f94fc77292a0a84795a2742662cd5d893",
-    "docs/release-artifacts/v3.9.0/ui-native-adapter-final/native-adapter.png": "b8a3207713012e46e957db5dd30beb798fa63af154b449e94d97afb07477e77d"
-  },
   "documentationImages": {
     "count": 20,
     "manifest": "config/docs_ui_assets.json",
     "collection": "directReview.assets"
-  },
-  "v410HistoricalScreens": {
-    "count": 20,
-    "manifest": "docs/release-artifacts/v4.1.0/s11-final-20260926/b14-historical-ui-review.json",
-    "collection": "entries"
   }
 }

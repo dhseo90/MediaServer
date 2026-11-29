@@ -43,7 +43,7 @@ v4.6~v4.9의 합의된 범위는 [로드맵](v410-v49-recording-search-roadmap.m
 [Readiness120 적용 범위](project-feature-test-inventory.md#v450-readiness120-출시-적용-범위)를 따른다.
 문서 정합화는 실제120분·미채택 모델 품질·Memory P0 또는 Release PASS가 아니다.
 
-당시 FD 수명 관측과 최종 규모8조건의 통과는 [102 검증](release-artifacts/v4.5.0/102-validation.json)에 연결한다. 같은 제품 후보의45분1회는 약10분에 장면 검색 timeout으로 실패했다. 수집·공간 결과와 별개로 누적 지연·진행과 최종120분은 미충족이며 출시 보류를 유지한다.
+당시 FD 수명 관측과 최종 규모8조건의 통과는 102 검증에 연결한다. 같은 제품 후보의45분1회는 약10분에 장면 검색 timeout으로 실패했다. 수집·공간 결과와 별개로 누적 지연·진행과 최종120분은 미충족이며 출시 보류를 유지한다.
 
 누적 이력의 비상주화와 소유·상한 보완의 직접 근거는 유지한다. 당시 메모리 P0는 해당 수정 후보의
 필수 장시간·후속 수명 검증을 마치지 못해 차단 상태다. [현행 메모리 판단](development-backlog.md#녹화-누적-이력의-메모리-운영-한계)에 따라
@@ -60,7 +60,7 @@ macOS의 새 증거 PNG 추출은 처음부터 **SoftwareOnly 후보**를 사용
 
 검증 부하에서 운영 Memory P0는 적격이다. 관리 예약은 4 GiB로 제한하고 외부 할당 4 GiB와 전체 8 GiB를 설계 예산으로 사용한다. 정상 관측 목표는 6 GiB다. 운영 현장에서는 전용 RAM 16 GiB 이상과 OS·기본 서비스 여유 4 GiB 이상을 확인해야 한다. SDK·GPU·파일 매핑·OS 캐시를 포함한 연속 물리 상한은 보장 범위 밖이다.
 
-Linux SDK와 amd64 이미지 빌드·ELF 검증은 통과했다. 이미지 digest는 `sha256:43c3a1219c0bb267f90e904757b1fdf9395f81de549410f84f5c46eaec5a8e01`이다. 동일 이미지의 실제 x86-64 런타임, 운영 호스트, 배포 권리와 사설 SDK 소스 제공 조건, 과거 Media Abort 21건 인수, 최종 CI와 병합·서명·발행은 별도 출시 조건이다. 모든 조건이 충족될 때까지 `RELEASE_VERIFIED=false`다.
+Linux SDK와 amd64 이미지 빌드·ELF 검증은 통과했다. 이미지 digest는 `sha256:43c3a1219c0bb267f90e904757b1fdf9395f81de549410f84f5c46eaec5a8e01`이다. 동일 이미지의 실제 x86-64 런타임, 운영 호스트, 배포 권리와 사설 SDK 소스 제공 조건, 과거 Media Abort 21건 인수, 최종 채택 SHA의 CI와 병합·서명·발행은 별도 출시 조건이다. 버전 브랜치 `b23a1843`의 push Preflight(46270309246), PR Preflight(46270317215), PR Guardrails(46270317194)가 모두 통과했다. 정제한 공개 트리에는 채택 SHA에 대응하는 CI 결과가 필요하다. 모든 조건이 충족될 때까지 `RELEASE_VERIFIED=false`다.
 
 일반 미디어 120분은 제품 빌드 기준 커밋 `ae6908c4`의 기존 Runner에서 7,825초 동안 63회 반복했다. PASS 323, SKIP 2(빌드·외부 TURN), FAIL 0, exit 0이며 프로세스·포트 정리를 확인했다. 요약 SHA-256은 `44b0e54e44d908e2f1e37c390bea4a33b86ffaa59ee4fc0a972d85f4e7bc5158`이다. E03 계획의 NOT_RUN과 모델 채택 전 Q01/N03 보류를 보존한다.
 
@@ -69,6 +69,10 @@ Memory B/R 실행 HEAD는 `6865affb`다. 제품 소스 432파일, macOS SDK `54d
 동결 Linux 이미지의 ELF·ABI·SDK/Scanner 결속은 기존 digest에서 유효하다. 이미지 최종 단계에는 LICENSE·NOTICE·THIRD_PARTY_NOTICES.md와 docs/assets도 들어간다. 이 소스의 고지 개정은 기존 이미지에 포함되지 않았다. SDK·이미지 전달 전 배포 담당자가 실제 구성에 대응하는 고지와 소스 제공 경로를 확인해야 한다. [배포 기준](distribution-policy.md)
 
 과거 Media Abort 21건 중 녹화 14건은 관측 창 밖 1건·I30 재생 1건·I34 화면 조건 12건, 검색 7건은 P01 원본 2건·U02 1건·U01 seek 2건·M03 2건이다. 21건 모두 취소 주체와 동일 요청의 서버 본문 전송 완료가 미확인이다. 원본에는 브라우저·서버의 동일 요청을 연결할 필드가 없다. 후속 HTTP 403 응답 본문 2건(52·48바이트)과 별도 206 응답 27건은 각각 해당 요청에만 귀속된다. UI 담당자는 요청 ID와 화면 동작·취소 주체를, 서버 담당자는 같은 요청의 Range·전송 바이트·종료 사유를 대조한다. 원본 복구가 불가능한 건은 출시 책임자가 잔여 위험 인수 여부를 결정한다.
+
+동결 제품의 8채널 검사에서는 녹화와 구조화 검색 reader의 실제 206 응답 본문을 각각 확정 파일의 첫 64바이트 및 전체 길이와 대조했다. UI 424개 실행에서 녹화·검색 전용 화면의 재생·취소 조작은 별도 검증 대상이다.
+
+공개 소스에는 프로젝트 생성 영상 7개와 문서 화면 20개를 포함한다. 긴 재진입 영상과 과거 실행 화면은 허가된 작업 사본에서 원본 지문을 확인해 재현한다. [입력 준비 방법](sample-fixture-provenance.md)과 [이전 실행 자료의 비공개 보존 범위](history/README.md)를 따른다.
 
 ### 이전 후보별 기록
 
@@ -83,12 +87,12 @@ Memory P0·Readiness120·Release는 **HOLD**다. 해당 시점에는 일반 미�
 Structured 요청 기준점 B안의 API 의미 변경은 승인 대기이며 공개 기능/schema로 확정하지 않았다.
 
 Recorder 큐의 영상 손실과 입력 ordinal 공백을 인지해 기존 수용 구간을 보존하고 실제 keyframe에서 회복하는
-[한정 직접 검증](release-artifacts/v4.5.0/116-validation.json)을 추가했다. 과부하의 녹화 공백을 숨기거나
+한정 직접 검증을 추가했다. 과부하의 녹화 공백을 숨기거나
 기존 혼합 FAIL·메모리 P0·출시 보류를 해소한 결과는 아니다.
-이후 [고정116 후보의117 혼합](release-artifacts/v4.5.0/117-validation.json)은 증거 생성이 진행됐으나 최종 검색 지연에서 FAIL했다.
-[118의 한정 retention 보완](release-artifacts/v4.5.0/118-validation.json)은 직접 회귀를 통과했으나 누적 HTTP 목표가 실패해 새900초는 미실행이다.
-[119의 admission·원본 읽기 보완](release-artifacts/v4.5.0/119-validation.json)은 누적12응답·새 문서·명시 Finish를 통과했으나 별도limit200이 실패했다. 전체 직접 목표와900초는 미완료이며 메모리P0·출시 보류를 유지한다.
-[120의 요청 원본 준비 보완](release-artifacts/v4.5.0/120-validation.json)은 보조limit200 전체200을 단회4.963초에 받았으나 원래12응답p95가2317.92ms로 실패했다. 새 게시·Recorder·명시Finish와 한정 회귀는 유지하며900초는 부적격·미실행이다.
+이후 고정116 후보의117 혼합은 증거 생성이 진행됐으나 최종 검색 지연에서 FAIL했다.
+118의 한정 retention 보완은 직접 회귀를 통과했으나 누적 HTTP 목표가 실패해 새900초는 미실행이다.
+119의 admission·원본 읽기 보완은 누적12응답·새 문서·명시 Finish를 통과했으나 별도limit200이 실패했다. 전체 직접 목표와900초는 미완료이며 메모리P0·출시 보류를 유지한다.
+120의 요청 원본 준비 보완은 보조limit200 전체200을 단회4.963초에 받았으나 원래12응답p95가2317.92ms로 실패했다. 새 게시·Recorder·명시Finish와 한정 회귀는 유지하며900초는 부적격·미실행이다.
 반복 녹화 공백과 지속 응답 지연을 별도 잔여로 두며45분·최종120분·메모리P0·출시 완료로 확대하지 않는다.
 
 75 마감 당시 제품 src/include는 `9257ed8b2044f9e8def4dd9984abea8c022fae1b` 후보와 같았다.
@@ -138,23 +142,23 @@ Qwen/Ollama 생성·미채택 모델 품질 실험·외부 서비스/원격 GPU 
 source-only도 운영위험 판단을 면제하지 않는다. 사용법은 [설정 참조](config-reference.md#recording-env)와
 [UI 가이드](ui-guide.md), 공개 순서는 [릴리즈 정책](release-policy.md)을 따른다.
 종료 기록은 원격 Git 원본 확인 후 별도 정리하며 보존/삭제 이력을 squash하지 않는다.
-77의 미채택 통합/최초 실패는 [당시 원본](release-artifacts/v4.5.0/77-validation.json)에 유지한다.
+77의 미채택 통합/최초 실패는 당시 원본에 유지한다.
 78은 파생 scratch의 자원·접근·명시적 마감을 보완하고 실제 Journal의 역사 identity 조회를
 비상주 경로에 연결한다. 원본 journal/shard/archive의 형식·권위·허용량은 유지한다.
-[78 제품 연결](release-artifacts/v4.5.0/78-validation.json)을 유지하며,
-[79 통합 체크포인트](release-artifacts/v4.5.0/79-validation.json)의 정상 generation 비상주/streaming
-경계는 유지한다. [80 부분 검증](release-artifacts/v4.5.0/80-validation.json)은 중복 checkpoint
+78 제품 연결을 유지하며,
+79 통합 체크포인트의 정상 generation 비상주/streaming
+경계는 유지한다. 80 부분 검증은 중복 checkpoint
 순회·구형 완료 행 join·완료 job 상주를 보완했지만, 녹화/검색 병행 검증의 deadline 실패와
-전체 reader·보존 집합의 메모리 잔여가 있다. [81 부분 검증](release-artifacts/v4.5.0/81-validation.json)은
+전체 reader·보존 집합의 메모리 잔여가 있다. 81 부분 검증은
 90초 안의 종료와 기존 비상주 경계를 확인했으나, checkpoint 병행 검색 p95가 기준을 넘어
-FAIL이다. [82 검증](release-artifacts/v4.5.0/82-validation.json)은 고정 cut과 후속 내구 쓰기를
+FAIL이다. 82 검증은 고정 cut과 후속 내구 쓰기를
 분리한 checkpoint에서 실제 녹화·검색 병행 지연과 정상 종료를 충족한다. 과거 FAIL은 유지하며,
-[83 부분 구현](release-artifacts/v4.5.0/83-validation.json)은 보존 행·축약 불가능 legacy의 cold 소비,
+83 부분 구현은 보존 행·축약 불가능 legacy의 cold 소비,
 검색 모델 소유 수명의 논리 예약과 queued A 취소 입력 해제를 연결하고 B/C를 별도 실행했다.
-[84 부분 연결](release-artifacts/v4.5.0/84-validation.json)은 실제 소유 예약·동시 D와 병행 지연을
-검증했으나 당시 최대 입력과 B/C의 한계가 남았다. [85 보완](release-artifacts/v4.5.0/85-validation.json)은
+84 부분 연결은 실제 소유 예약·동시 D와 병행 지연을
+검증했으나 당시 최대 입력과 B/C의 한계가 남았다. 85 보완은
 큰 legacy 대표형·B1024·실제 만료 후 C16·D/병행을 검증했다.
-[86 검증](release-artifacts/v4.5.0/86-validation.json)은 큰 필드의 lossless bounded 소비·실제 HTTP
+86 검증은 큰 필드의 lossless bounded 소비·실제 HTTP
 per-send timeout 종료·최종 독립 candidate 결속을 마감했다. 700MiB는 정적 사례이며 당시 FAIL은
 보존한다. 86 당시 수정 후보의 최종 혼합 검증은 미실행이었으며, 전체 메모리 P0 완료를 뜻하지 않는다.
 87의 준비 FAIL은 보존하며 88에서 장면 검색 준비 차단을 해소했다. 89의 고정 후보 혼합120분

@@ -30,7 +30,7 @@ validation limits, and the Latest release link above for the published version. 
 Optional Korean/English visual similarity search uses a separately prepared local SigLIP2 model.
 It searches representative frames and event snapshots with verified source links; similarity is not evidence of an event.
 This is not a complete VMS/NVR or a guarantee of indefinite video retention.
-The default distribution is source-only; AI models and media-runtime binaries are not included.
+The default distribution is source-only. The [fixture inventory](docs/sample-fixture-provenance.md) identifies the generated samples, documentation images, and inputs required separately for private replay. Supply AI models and media runtimes separately.
 
 ## Quick Start
 

@@ -14,28 +14,39 @@
 | `video/va_four_scene_sample.mp4` | 4분할 VA overlay 문서/검증 | 검증용으로 생성한 VA scene fixture | 공개 가능 |
 | `video/va_sports_sample.mp4` | VA category/sample smoke | 검증용으로 생성한 sports-like fixture | 공개 가능 |
 | `video/imports/va_tracking_event_1280x720_30fps_h264.mp4` | tracking/event 회귀 | 검증용으로 생성한 allowlist import fixture | 공개 가능 |
-| `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4` | 동일 track 재진입 회귀 | v3.9.0의 추적 fixture, seed matrix에 고정한 7,284,400바이트 | 기존 공개 fixture. 원저작자·이용허락의 별도 증빙은 배포 담당자 확인 대상 |
 | `test/fixtures/onvif_live_import_stub.json` | ONVIF live source 지원 fixture draft 검증 | 실제 장비/credential 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_synthetic_vendor_fixture_pack.json` | ONVIF Profile S/T vendor-style 응답 차이 검증 | 실제 장비/credential 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_auth_method_design_matrix.json` | ONVIF Basic/Digest/WS-Security 인증 방식 설계 경계 검증 | secret/captured trace 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_credential_store_policy_decision.json` | ONVIF persistent credential store 후속 gate 결정 검증 | secret/captured trace 없는 합성 JSON fixture | 공개 가능 |
 | `test/fixtures/onvif_field_smoke_artifact_sample/` | ONVIF 현장 smoke 산출물 redaction layout | 실제 장비/credential 없는 합성 sample bundle | 공개 가능 |
 | `test/fixtures/runtime_dashboard_longrun_evidence_sample/` | Runtime Dashboard longrun evidence template shape 검증 | 실제 longrun 실행 증거가 아닌 sample-only 합성 fixture | 공개 가능 |
-| [68 원본 archive](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/68-execution.tar.gz)의 `mixed/selected/input/a-seed.mp4` 및 `mixed/selected/evidence-packages/*.evp` 내부 PNG | 68 혼합 실행 최초 실패와 완료 A6건의 제한 원자료 보존 | `ConfirmedSeed` → `recording_media_test_fixture.h`의 `Encode(30,false,false,160,90,30,30)`가 `videotestsrc pattern=ball`로 생성한 영상. MP4 28,161bytes·SHA-256 `3d2135fbf45804087aa7c2d451c92bbd29755e1cac1e487604ee43f7fbd5989d`; PNG는 해당 영상에서 실제 추출. 각 package의 원본 hash/bytes는 archive `byte-index.json`에 결속 | 운영/고객/장비 영상·credential 없는 합성 자료만 제한 보존. detector 정확도·영상 사실 검증 또는 공개 릴리즈 자산으로 사용하지 않음 |
+| 68 원본 archive의 `mixed/selected/input/a-seed.mp4` 및 `mixed/selected/evidence-packages/*.evp` 내부 PNG | 68 혼합 실행 최초 실패와 완료 A6건의 제한 원자료 보존 | `ConfirmedSeed` → `recording_media_test_fixture.h`의 `Encode(30,false,false,160,90,30,30)`가 `videotestsrc pattern=ball`로 생성한 영상. MP4 28,161bytes·SHA-256 `3d2135fbf45804087aa7c2d451c92bbd29755e1cac1e487604ee43f7fbd5989d`; PNG는 해당 영상에서 실제 추출. 각 package의 원본 hash/bytes는 archive `byte-index.json`에 결속 | 운영/고객/장비 영상·credential 없는 합성 자료만 제한 보존. detector 정확도·영상 사실 검증 또는 공개 릴리즈 자산으로 사용하지 않음 |
 
-## 아카이브에서 확인한 미디어
+## 공개 소스와 비공개 재현 입력
 
-[경로별 SHA-256](source-archive-inputs.json)은 Git 아카이브에서 읽은 영상 8개와 v3.9.0 역사 화면 45개를 식별합니다. 영상별 목적은 위 표에 있습니다. v3.9.0 화면은 당시 acceptance·UI 자동화 실행의 캡처이며 디렉터리가 해당 실행을 식별합니다. 원래 실패와 부분 관측을 유지합니다. 생성 기록과 공개 허용 목록은 별도 저작권자의 이용허락을 대신하지 않습니다.
+공개 소스에는 위 생성 영상 7개와 제품 설명용 UI·VA 이미지 20개가 들어갑니다. 영상은 [경로별 SHA-256](source-archive-inputs.json), 화면은 [촬영·용도 및 해시 목록](../config/docs_ui_assets.json)에 결속됩니다. 문서 화면은 프로젝트의 검증 장면과 제품 인터페이스를 보여 줍니다. 외부 장면에 대한 권리 주장이 생기면 배포 담당자가 해당 파일을 재검토합니다.
 
-대표 UI·VA 이미지 20개의 용도·촬영/유지 구분·해시는 [문서 자산 목록](../config/docs_ui_assets.json)에 있습니다. v4.1.0 역사 JPEG 20개의 출처·해시·검수 범위는 [S09 기록](release-artifacts/v4.1.0/s11-final-20260926/b14-historical-ui-review.json)에 있습니다. 두 목록 모두 실제 아카이브 바이트와 대조했습니다. 과거 캡처는 현행 UI 검증 횟수에서 제외합니다.
+동일 track 재진입 검사의 고정 입력 `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4`는 원저작자·이용허락 확인 대기입니다. 재현 담당자는 허용된 비공개 작업 사본의 해당 위치에 보존 원본을 배치합니다. seed 준비 명령이 7,284,400바이트와 SHA-256 `24147fb07bb3a1e1f86bb41d2cce6274a6f39eb75671a299a61ca9852f37a122`를 검증합니다. 입력이 없으면 이 검사는 중단됩니다.
+
+비공개 인수 checkout에서 저장소 루트를 작업 디렉터리로 사용합니다. `REENTRY_FILE`은 재현 담당자가 읽기 권한을 가진 원본의 로컬 파일 경로입니다.
+
+```sh
+python3 scripts/internal/provision_manual_ui_fixture.py "$REENTRY_FILE"
+./server.sh prepare-manual-ui-fulltest-seed --dry-run --published-seed-baseline
+```
+
+원본이 접근 제한된 Git 보존본에만 있다면 첫 명령을 아래 명령으로 대체합니다. `PRIVATE_REPO`는 담당자가 보유한 로컬 저장소입니다.
+
+```sh
+git -C "$PRIVATE_REPO" show b23a184354c1f1da2d63ef75d8154782a9758d3e:video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4 |
+  python3 scripts/internal/provision_manual_ui_fixture.py -
+```
+
+준비 도구는 크기와 SHA-256을 확인한 바이트를 Git에서 제외된 정해진 위치에 게시하고, 이미 있는 파일의 내용도 대조합니다. 다른 입력이 있으면 오류로 끝나며 기존 파일은 보존됩니다. 긴 영상의 외부 전송이나 공개 배포는 별도 권리 확인 대상입니다.
+
+v3.9.0 화면 45개와 v4.1.0 S09 화면 20개는 [종료 기록 조회](history/README.md)에 따라 원래 경로의 사본을 비공개로 보존합니다. 과거 native adapter 검사에 필요한 PNG도 같은 방식으로 제공합니다. 당시의 부분 실행과 실패 판정은 각 실행에 귀속됩니다.
 
 ## 공개 제외 대상
-
-검증 화면의 역사적 증거는 생성 fixture 자체와 구분합니다. v4.1.0 S09 JPEG20개에는
-숫자/색상 막대 검증 영상과 위 allowlist의 생성 tracking 영상에서 나온 player 화면이
-포함됩니다. 메인 직접 시각 확인·JPEG metadata 확인을 마친 정확한20개만 공개 정책의
-`reviewedHistoricalAssets` hash 결속으로 보존하며, 고객/현장 영상 허용으로 확장하지
-않습니다. 기존 부분 실행·실패·시각 정정 이력은 유지하고 새 UI 실행 결과로 사용하지 않습니다.
 
 - `video/imports/`의 allowlist 밖 영상
 - 운영/고객 영상, evidence snapshot, evidence clip bundle

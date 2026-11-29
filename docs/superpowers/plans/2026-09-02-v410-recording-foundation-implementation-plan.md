@@ -2241,7 +2241,7 @@ S10 코드 고정 → S11 증거 유효성 대조와 승인된 최종 검증이�
 
 ##### 현재 승인 범위 — 2026-09-15 P0 1·2 분리 개발
 
-최종 결과: 1·2 완료. 실제 크기 전이5.67→3.25초, 원본 검증 유지·정확 동일 후보 재복원 제거, 최종 build/CP9/catalog246 및 영향157 통과. 실제 한정 HTTP는190건 전부4초 이내(최대3,786ms), 서버/포트/root 정리 완료. 부분 출력1개는 그대로이며 3번 구간 충족·4번 완전2출력/재기동/통합은 미완료다. 전수 결과는 [P0 최종 기록](../../release-artifacts/v4.1.0/s11-preparation-mapping/p0-transition-reproduction.md)을 따른다.
+최종 결과: 1·2 완료. 실제 크기 전이5.67→3.25초, 원본 검증 유지·정확 동일 후보 재복원 제거, 최종 build/CP9/catalog246 및 영향157 통과. 실제 한정 HTTP는190건 전부4초 이내(최대3,786ms), 서버/포트/root 정리 완료. 부분 출력1개는 그대로이며 3번 구간 충족·4번 완전2출력/재기동/통합은 미완료다. 전수 결과는 P0 최종 기록을 따른다.
 
 사용자는 독립 실패 재현·원인 확정(1)과 전체 전이 중복 제거·잠금 지연 개선(2), 분할 커밋·최종 푸시를 승인했다. 녹화 대기 정책 변경(3), 복수 출력·재기동·5stage 통합 완료(4), 브라우저·장시간·릴리즈는 이번 범위 밖이다.
 
@@ -2283,7 +2283,7 @@ S11-EV01~06을 inventory와 중앙 기록에 사전등록했다. 실행 순서�
 
 ##### 후속 2번 착수 — 2026-09-14
 
-최신 결정: [2번 선행 재사용 범위](../../release-artifacts/v4.1.0/s11-preparation-mapping/reuse-decision.md).
+최신 결정: 2번 선행 재사용 범위.
 기존 managed HTTP/default/실제 이벤트 focused를 우선 재사용하고, 내부 adapter는 부족한 관측이
 확정될 때만 조건부로 추가한다. 아래 착수 검토의 C++ adapter 우선안은 이 결정으로 보완됐다.
 1번 매핑 보완과 2번 선행은 문서 범위이며 이번 제품 테스트·단기 자체검사도 실행하지 않았다.
@@ -2390,13 +2390,13 @@ VM 검사를 직접 구현·검토했다. A의 media 허용 여부를 B의 목�
 대신하지 않는다. D는 유효한 기존 증거를 유지하고 직접 변경 범위만 재검증하며 전수 장시간을 자동 재시작하지 않는다.
 
 A는 main diff 검토와 신규46·service43·retention24의113개 PASS 및 build/cleanup을 확인했다.
-[A 보고서](../../release-artifacts/v4.1.0/s10-public-consumption/A-report.md)에 최초 RED·준비 오류·전수 결과를
+A 보고서에 최초 RED·준비 오류·전수 결과를
 보존했다. MIME도 hold 획득 snapshot에서 취득하도록 보완했다. 실제 HTTP/UI 및 B~D 전체 완료는 아니다.
 
-C는 [C 보고서](../../release-artifacts/v4.1.0/s10-public-consumption/C-report.md)에 기존7개 포함29개
+C는 C 보고서에 기존7개 포함29개
 VM/DOM 소비 PASS와 최초 RED·중첩 안내 추가 RED·최종 결과를 보존했다. 실제 브라우저는 사용자 제외다.
 
-D는 [D 보고서](../../release-artifacts/v4.1.0/s10-public-consumption/D-report.md)에 실제 writer→파생2출력의
+D는 D 보고서에 실제 writer→파생2출력의
 HTTP 제공, 메모리 임시 인증, 유효 MP4 전송 fixture의 hash/Range/hold/종료와 정리 결과를 보존한다.
 64MiB 파일은 실제 원본에 유효 free atom을 붙인 전송용이며 writer 생산량·브라우저 재생 증거가 아니다.
 내구 시작복구는 seed 종료 후 실제 제품 첫 기동의 재개방이다. 실제 서버 두 번째 기동은 미실행이다.
@@ -2412,7 +2412,7 @@ application-only→동일 Event 묶음→건너뛴 Identity/Jobs 순으로 진�
 이 정적 구성 검사는 실제 종료/HTTP 전송 검증을 대신하지 않는다.
 이어 구형 oracle의 등록부 제목 결박과 중첩 Node 런타임 검증기의 derived worker/job 링크 누락도 확인했다.
 ID/정확한 결과 집합/기존 runtime oracle는 유지하고 검증 준비만 보완했다. 최종 Event·Identity·Jobs 및
-B focused38개를 통과했으며 [B 보고서](../../release-artifacts/v4.1.0/s10-public-consumption/B-report.md)에
+B focused38개를 통과했으며 B 보고서에
 최초 실패와 준비 실패·최종 개별 결과·정리를 구분해 보존한다. 제품 종료 경로 수정은 없다.
 
 ##### 3D-3 B/C 메인 적용 판단
@@ -3280,7 +3280,7 @@ v4.1.0 개발 완료는 다음이 모두 참일 때만 성립한다.
   전체 샘플의 값·source hash·최초 실패·정리를 보존하고 메인이 직접 검토한 후 `test` 커밋한다.
   결과: TP01~04 및 TP04-W 특성화 성공, 최종 exit0/6초, 29개 시각 증거 보존·소유 root 삭제 확인.
   parser duration 재작성, B-frame DTS/presentation 차이, tail 원본 시작 결박 불일치를 분리했다.
-  [직접 증거](../../release-artifacts/v4.1.0/s11-preparation-mapping/timing-probe-report.md).
+  직접 증거.
 - [x] 2. 1번 결과에 따라 정확 시간단위에서 계산한 presentation interval의 끝점·원본축 변환과
   증거 부족/실제 누락 거부 규칙을 확정한다. 검증 전용 산술 모델에서 EP01~08을 확인하고
   계약/대안/미지원/후속 적용 범위를 기록한 후 별도 `docs/test` 커밋한다.
@@ -3318,11 +3318,11 @@ v4.1.0 개발 완료는 다음이 모두 참일 때만 성립한다.
   초기 결과: optional file evidence/writer/Ready/복구를 구현하고 focused176개가 출력상 통과했다.
   새 증거를 기존 job에 복제하여8원본 상한을 넘던 회귀는 비소비 projection으로 해소했다.
   다만8×4096 AU 저장 합계9.983초(기존0.986초), checkpoint1.487초(기존0.343초)로 비용이 늘었다.
-  당시 비용·회귀 미해소로3-B 완료·커밋을 보류했다. [초기 전수 실행 기록](../../release-artifacts/v4.1.0/s11-preparation-mapping/file-evidence-report.md).
+  당시 비용·회귀 미해소로3-B 완료·커밋을 보류했다. 초기 전수 실행 기록.
   후속 FC01~05 최소 보완은 완료했다. 동일 payload 반복 해석을 제거하여8원본 잠금 점유 합계34.7% 감소,
   최종FE193개·관련 회귀·전체build 통과다. 과거FE06 oracle 무효 정정과MP4 data reference 거부도 반영했다.
   단, 최대1.227초 잠금 점유와 실제HTTP 지연의 허용 여부는 남아 있어3-B 전체 운영성능 합격으로 표시하지 않는다.
-  저장 구현·검증된 최소 보완 단위는 커밋 가능하며 [최종 비용 보완 기록](../../release-artifacts/v4.1.0/s11-preparation-mapping/catalog-cost-report.md)을 따른다.
+  저장 구현·검증된 최소 보완 단위는 커밋 가능하며 최종 비용 보완 기록을 따른다.
 - [ ] 4: 단일 worker의 요청별 재평가, 절대 steady deadline, 임시 provider busy와 identity 오류 구분,
   pending 원본 보호 및 Intent 전환/취소/재시작 정리를 구현한다. 기존 용량 상한·pipeline 정책 유지.
   긴 GOP·복수 요청·보존 경쟁·취소/상한을 사전등록 후 TDD/영향 회귀한다. timeout만 늘리지 않는다.

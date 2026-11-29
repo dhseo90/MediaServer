@@ -932,7 +932,7 @@ A package/draft/execute/list/get 모두에 영향을 준다. 전역 off는 A와 
 문서의 역사 표기가 실행기 gate 면제를 구현한 것은 아니다. 새 mode/fixture와 최종 acceptance 소비자 연결은
 후속 구현에서 정확한 분기와 필수 ID를 대조한다. 과거 expected hash·승인 필드·실패 전파는 변경하지 않는다.
 
-과거 [coverage FAIL](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/08-feature-coverage.log)은 당시 미해소였던 역사 근거다.
+과거 coverage FAIL은 당시 미해소였던 역사 근거다.
 현재 결속·검증 상태는 [현행 릴리즈 노트](../../release-notes-v4.5.0.md#검증과-배포-경계)를 따른다.
 2026-11-10 적용 정합화: 아래 Q01/N03 활성 수명 요구는 삭제하지 않고 모델 재편입 시 필수로 둔다.
 현재 거부·권한·A/과거 조회 검사는 유지하며 활성 경로는 `NOT_RUN / DEFERRED_UNTIL_MODEL_ADOPTION`이다.
@@ -960,7 +960,7 @@ V2 대상은 정답 색을 누출하지 않는 '상자'로 표현하며 두 회�
 현재 입력은 넓은 전경 판자와 표식 창을 사용한다. 기대값/사례/합격선 변경이나 호출 후 수정은 아니다.
 실제6요청은 [고정 입력](../../release-artifacts/v4.5.0/49-request-freeze.json)과
 [평가 source](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/49-evaluation-freeze.json)에 결속했다.
-[원응답](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/49-local.log.gz)과
+원응답과
 [축별 결과](https://github.com/dhseo90/MediaServer/blob/d6cb44fca4fb057a2e931f008ee71d7bbf015b99/docs/release-artifacts/v4.5.0/49-evaluation.json)를 보존하며 **품질 미충족으로 후보를 종료**한다.
 정상 종료·JSON·슬롯 coverage는6/6이지만 엄격한 typed 수용과 필수 관측 의미는 V1만1/6이다.
 V2 대상 모호성, V3/V4 가려진 색 단정·anchor 누락, V5 가림/부재 혼동,

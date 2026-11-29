@@ -175,7 +175,7 @@ native 구간은 파일의 표시 시간 증거이지 카메라가 그 시간 �
 기존 분석 구간의 Confirmed/Unknown/Ambiguous, 파일 가용성, payload·decode 검증을 대체하지 않는다.
 전체 요청의 완전 판정은 기존 선택 증거와 실제 출력 구간이 모두 충족돼야 한다.
 
-근거는 [실제 시간 경계 계측](../../release-artifacts/v4.1.0/s11-preparation-mapping/timing-probe-report.md)이다.
+근거는 실제 시간 경계 계측이다.
 
 | 대안 | 판정 | 이유 |
 | --- | --- | --- |

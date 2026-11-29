@@ -67,10 +67,10 @@ R4L01 baseline 자체가 불완전하면 fixture 준비 오류를 먼저 바로�
 전체를 예상 RED로 간주하지 않고 fixture 수정 후 동일 R4L02에서 위치 오류만 재현했다.
 첫 GREEN의 R4L06은 body-only 변조가 인접 context도 바꾼 fixture 오류였다. 독립행 변조로
 분리한 뒤12PASS, 동일 프로세스 body/decoy/corpus와 정리 증거 보완 뒤 최종13PASS다.
-실패 이력: [첫 RED](public-evidence-56b7c4a65bae8fa8.txt), [분리 RED](public-evidence-7638ab7aa1574bbc.txt),
-[첫 GREEN 시도](public-evidence-af97564cd4064d66.txt), [중간 GREEN](public-evidence-942a32331903bce7.txt).
-최종 [focused 원출력](public-evidence-a145453972871e50.txt), [migration](public-evidence-d5bb2eeed5c019db.txt),
-[approval 자체검사](public-evidence-04c896df3cbaee54.txt). RED exit1, GREEN/영향 회귀 exit0.
+실패 이력: 첫 RED, 분리 RED,
+첫 GREEN 시도, 중간 GREEN.
+최종 focused 원출력, migration,
+approval 자체검사. RED exit1, GREEN/영향 회귀 exit0.
 
 | 제목 | 수행내용 | 결과(pass/fail) |
 | --- | --- | --- |
@@ -216,14 +216,14 @@ RED: `node --test --test-name-pattern='R4L15|R4L16' scripts/internal/verify_revi
 | R4L-M 보완 회귀 | 기존30계약·0FAIL, exit0·0.179초 | PASS |
 | R4L-A 보완 회귀 | 기존11반례·0FAIL, exit0·0.051초·gate not-run | PASS |
 
-[RED](public-evidence-fb0d35eb3118af7f.txt) 2FAIL·52.494ms,
-[GREEN](public-evidence-1e795e4f5c094e46.txt)17PASS·90.318ms,
-[migration](public-evidence-7c87830e9bb8c8de.txt), [approval](public-evidence-17d3d6e8c23a3e5e.txt).
+RED 2FAIL·52.494ms,
+GREEN17PASS·90.318ms,
+migration, approval.
 RED 로그의 Node 빈 줄 끝 공백만 보존 형식에 맞춰 제거하며 오류/수치/판정을 변경하지 않는다.
 운영 데이터·제품 실행·port 없음. 새 source 후보/원장 자동 갱신 없음.
 
-현재 소스 진단은 보완 전 [705오류](lp28-current-diagnostic.json), 보완 후
-[604오류](lp28-current-diagnostic-02.json)를 따로 보존한다. 후자는39,177.203ms,
+현재 소스 진단은 보완 전 705오류, 보완 후
+604오류를 따로 보존한다. 후자는39,177.203ms,
 inventory1/trust575/locator28/semantic0이다. 진단 수집 exit0은 완료 PASS가 아니다.
 나머지 위치 오류는 변경된 실제 context 또는 같은 큰 함수 안 중복이며2번에서 검토할 대상이다.
 추적된 기존 승인 원장은 그대로 두었다. source 후보의33개 미해석도 아직 닫지 않았다.
@@ -300,7 +300,7 @@ S11 최종 단기와 별도 실제UI·장시간 필요성은 그대로다. 모�
 제품 실패가 아니며 뒤 단계는 실행하지 않았다. 메인이 명확한 `if ...; then` 구문만 shell
 분기 읽기에 보내도록 보완했다. Python/JS의 기존 처리 경계를 바꾸지 않았다.
 이후 승인 없는 후보986개 전수에서 unresolved0, exact anchor/위치 모호성/trust/typed proof/
-shared flow 오류0을 확인했다([전수 결과](lp28-candidate-check.json),12,355.053ms, exit0).
+shared flow 오류0을 확인했다(전수 결과,12,355.053ms, exit0).
 후보 digest `5cb513e6298bb0469a24144b71312e1c42d147a7afd1323b19c1e75c2cef7f9e`.
 정식 migration 비교는679개 strict 동등·307개 독립 검토 필요, exit0이었다.
 이는4번 독립 검토/승인이나 현재 전체 inventory PASS가 아니다. 승인 원장은 아직 원본이다.
@@ -342,10 +342,10 @@ shared flow 오류0을 확인했다([전수 결과](lp28-candidate-check.json),1
 | P02 strict |986행 및 전체 shared flow 오류0·exit0 | PASS |
 | P02 delta |679 strict동등/307 독립검토 필요·986순서/총계·exit0 | PASS |
 
-원출력: [shell RED](public-evidence-ffff983267158719.txt), [최초 GREEN 실패](public-evidence-7f0cf5ec144f674e.txt),
-[중간 GREEN](public-evidence-a290a560ae5985f5.txt), [상한 보완](public-evidence-4cf8466fc3110d24.txt),
-[Python RED](public-evidence-6d30bf4dad413d39.txt), [최종22PASS](public-evidence-218fe24a7827de8f.txt),
-[최종 migration](public-evidence-2720ef8782c5ec00.txt), [최종 approval](public-evidence-2750cefa6a31e244.txt).
+원출력: shell RED, 최초 GREEN 실패,
+중간 GREEN, 상한 보완,
+Python RED, 최종22PASS,
+최종 migration, 최종 approval.
 최종 focused165.848ms. 새 증거는 소형 비민감 로그/고정 오류/ID만 보존한다.
 Node assertion 출력의 끝 공백만 정리하며 최초 FAIL은 그대로다.
 각 focused fixture는 finally에서 삭제·부재를 확인했다. 후보/이관 입력은 소유 임시 root에
@@ -397,7 +397,7 @@ public-domain 표기만 출처와 함께 기록한다. 특허 무위험·전역 
 notice는 기존 생성기로 재생성 후 --check 통과했다. 특허 자료/새 library/외부코드를 추가하지 않았다.
 아래 모든 명령exit0. 문서 links289개/9573링크(첫 원출력 기준), 자산10·entry33·metadata18이다.
 links/자산은 시각검수·published/Release 검증을 대체하지 않는다.
-제품 src/include/CMake diff0, [고정 입력](lp28-source-freeze.json)에 실제 제품 내용digest와
+제품 src/include/CMake diff0, 고정 입력에 실제 제품 내용digest와
 기존 PREP4소스 hash를 보존한다.4번은 이 소스에 대한 독립 검토·승인 원장 연결이며 제품 변경은 하지 않는다.
 구형 소비자 조사 대상에서 삭제0. 운영/개발 저장 데이터의 소유 불명확 경로에는 접근/삭제하지 않았다.
 S10 제품 코드 고정은 S11 PASS나 PREP 전체 완료가 아니다. 독립 결속은 다음 단계다.
@@ -468,8 +468,8 @@ S10 제품 코드 고정은 S11 PASS나 PREP 전체 완료가 아니다. 독립 
 | CLOSE metadata UI guide pins current release wording | 해당 원출력·명령exit0 | PASS |
 | CLOSE metadata UI asset policy pins current source and published baseline wording | 해당 원출력·명령exit0 | PASS |
 
-원출력: [notice](public-evidence-8719c0a09f93be1e.txt), [링크](public-evidence-d4932b95aa6a12c6.txt),
-[자산](public-evidence-0ffe196fae90c85e.txt), [entry](public-evidence-80fb8b4b9bcd5820.txt), [metadata](public-evidence-4289c5616093c9c7.txt).
+원출력: notice, 링크,
+자산, entry, metadata.
 이 단계 제품 실행/port/임시 runtime 산출물 없음. 실제 테스트 토큰 집계는 도구 부재로 미집계다.
 
 ## 4·5번 실행 정의
@@ -498,8 +498,8 @@ S10 제품 코드 고정은 S11 PASS나 PREP 전체 완료가 아니다. 독립 
 
 ### 독립 검토 1차: 기각과 보완 정의
 
-[전수 검토](lp28-independent-review-01.md), [판정](lp28-independent-decisions-01.json),
-[고정 입력 결속](lp28-review-package-01.json):307행 중270행은 소스 연결 범위 한정 인정,
+전수 검토, 판정,
+고정 입력 결속:307행 중270행은 소스 연결 범위 한정 인정,
 37행 기각이다. 승인 producer는 실행하지 않았다. 이전2번의 추가 검사 공백 없음은 정정한다.
 25행은 성공 검사를 오류 serializer에 연결했고, SRC-009/RULE10행은 UI 관측 대신 별도 API 객체를
 연결했다. 기존 실제 UI helper로 재연결하며 실제 UI 실행 PASS를 뜻하지 않는다.
@@ -601,10 +601,10 @@ local04(12/12,exit0,3371ms/runner3324ms)를 재확인했다. 조건·HTTP4초·n
 | WLR11 | 서버exit0/signal없음/forcedfalse·TCP2/UDP닫힘 local04 exit0 | PASS |
 | WLR12 | 입력/binary불변·root부재 local04 exit0 | PASS |
 
-원출력: [self01](public-evidence-6a3a95520daa0410.txt), [02](public-evidence-eef9ab707679a6b6.txt), [03](public-evidence-ce3a029c250a676b.txt),
-[04](public-evidence-19fde5af12044724.txt), [최종05](public-evidence-e89b061fe7e3d4d6.txt),
-[local01](public-evidence-05f37948eabfd1aa.txt), [02](public-evidence-ffb8523fa7a6ad14.txt), [03](public-evidence-820ec1c0fb2eda9d.txt),
-[최종04](public-evidence-773b33b2adfb9f07.txt), [구문/검토](public-evidence-97938841c456f7ee.txt).
+원출력: self01, 02, 03,
+04, 최종05,
+local01, 02, 03,
+최종04, 구문/검토.
 SDP/session/capability 원문은 로그/저장소에 보존하지 않았다. source/binary SHA와 소형 결과만 보존했다.
 
 | 경로 | 종류 | 삭제 전 크기 | 조치 | 삭제/보존 결과 | 근거 |
@@ -627,10 +627,10 @@ token start/end/consumed=null(전용집계없음), elapsed/source는 각 실행 
 검토 담당자는 locator/WHEP 검사 구현에 참여했으나 후보/proof는 메인이 작성했고 메인이 실제 diff와
 실행 증거를 별도 대조했다. 완전히 분리된 제3자 검토라고 주장하지 않는다.
 
-- [재검토 전수](lp28-independent-review-02.md), [기계 판정307개](lp28-independent-decisions-02.json),
-  [고정 패키지](lp28-review-package-02.json), [679개 엄격 동등 승계](lp28-migration-evidence-02.json).
-- [최종 후보986개 검사](lp28-final-candidate-check.json), [승인 producer 원출력](public-evidence-d83ddb4037fb8dbb.txt),
-  [원장 독립 재검증](public-evidence-bd0348d106ee97b6.txt).
+- 재검토 전수, 기계 판정307개,
+  고정 패키지, 679개 엄격 동등 승계.
+- 최종 후보986개 검사, 승인 producer 원출력,
+  원장 독립 재검증.
 - producer는 현재 tree/diff·후보·검토 SHA를 직접 대조한 뒤 audit/approval/implementation/native 네 파일을
   원자적으로 반영했다(exit0,80.567초). 승인 검사986개도 exit0/18.732초, 오류0이다.
 - 이전 audit/approval 원본은 `5e5f45d7`의 동일 fixture에서 복원 가능하며 해시는 새 승인 원장에 있다.
@@ -647,14 +647,14 @@ PASS가 아니다. 소스 승인 원장과 실행 결과는 별개이며 기능 
 정합 검사 첫 실행은 exit1/633.266초였다. 오류는 `MEDIA-003 verifierEvidence file is not tracked` 1개,
 global 오류0, 오류 반례15/15 PASS다. 신규 검증 소스를 Git 추적 등록하기 전에 검사한 메인 준비 누락이다.
 제품/검증 assertion 변경 없이 승인 범위 신규 검증 파일7개만 stage하여 추적 선수조건을 보완한다.
-커밋은 아직 하지 않으며 같은 정합 검사를 재실행한다. 첫 결과를 [원출력](public-evidence-9f5a1379ba719009.txt)과
-[정합 보고](lp28-prep-feature-01.json)에 보존했다. 이전 즉석 parser 인자 오류는
-[별도 진단](lp28-candidate-invocation-error.json)이며 실제 제품/정합 검사 실패와 구분한다.
+커밋은 아직 하지 않으며 같은 정합 검사를 재실행한다. 첫 결과를 원출력과
+정합 보고에 보존했다. 이전 즉석 parser 인자 오류는
+별도 진단이며 실제 제품/정합 검사 실패와 구분한다.
 
 동일4번 수정 범위에서 신규파일 등록 뒤 project inventory 전수 검사는 exit0/42.678초로 통과했다
-([잘리지 않은 전체 원출력](public-evidence-629a0da14fae3ac2.txt)). native exact 계약 검사는 import 경계에서
+(잘리지 않은 전체 원출력). native exact 계약 검사는 import 경계에서
 `core canonical/source semantic binding drift`로 exit1/138ms, 개별 계약검사 미진입이었다
-([원출력](public-evidence-f1003b0ab40b8bf2.txt)). runtime UI 실패나 PASS가 아니다.
+(원출력). runtime UI 실패나 PASS가 아니다.
 producer가 변경한 승인 증적과 독립 runtime oracle의 보호 projection을 직접 대조한 뒤에만
 재결속 여부를 판단한다. hash를 자동 갱신하거나 보호 assertion을 제거하지 않는다.
 스크립트 인벤토리 후속 명령은 fail-stop으로 미실행이며 S11 단기도 아직 시작하지 않았다.
@@ -677,14 +677,14 @@ native manifest에 실행 결과 기준(method/route/status/selector/expectedBeh
 메인이 projection12필드의 이전/현재 hash와 변경14ID, 현재986개 proof의 core 모듈 직접 참조0을
 재대조했다. 읽기 보조 명령의 최초 Git JSON 출력은 기본 버퍼 부족(ENOBUFS)으로 미진입했고,
 파일 크기를 수용하는 읽기 버퍼로 재호출하여 동일14ID·digest를 확인했다. 검증 timeout 변경은 아니다.
-[독립 읽기 검토](lp28-core-binding-review.md)와 [14행/소비자15파일 전수](lp28-core-binding-review.json)를 보존했다.
+독립 읽기 검토와 14행/소비자15파일 전수를 보존했다.
 수정은 core library·core 자체검사의 고정 기대값2개뿐이며 guard/assertion을 유지했다.
 
-- [구현 증적 재검증](public-evidence-d427d9d96b0bb9a2.txt): exit0/627.113초,986행·오류0·반례15/15.
-  [구조화 결과](lp28-prep-feature-02.json). 최초 미추적 실패는 위에 보존한다.
-- [core 계약](public-evidence-04b4ab2d034d490d.txt): exit0/2.061초,288case의 계약17개 PASS.
-- [통합 oracle 계약](public-evidence-46c04320419eb835.txt): exit0/356ms,424case의 계약3개 PASS.
-- [native 실행 목록 계약](public-evidence-343be72f8f044fcc.txt): exit0/16.294초,424case(positive423/negative1)의 계약60개 PASS.
+- 구현 증적 재검증: exit0/627.113초,986행·오류0·반례15/15.
+  구조화 결과. 최초 미추적 실패는 위에 보존한다.
+- core 계약: exit0/2.061초,288case의 계약17개 PASS.
+- 통합 oracle 계약: exit0/356ms,424case의 계약3개 PASS.
+- native 실행 목록 계약: exit0/16.294초,424case(positive423/negative1)의 계약60개 PASS.
   실제 브라우저 실행은 아니다. producer 이후 추가 fixture 자동 재생성은 없었다.
 - 제품 소스/시간·ID·저장·보존·API/권한 계약은 이번 보완으로 변경하지 않았다.
   core 소비자 상수2개는986개 source proof의 직접 역할/dispatch에 포함되지 않으므로 해당 정합 결과를 유지하고,
@@ -692,7 +692,7 @@ native manifest에 실행 결과 기준(method/route/status/selector/expectedBeh
 
 ## PREP 개별 실행 결과
 
-[개별 판정 전수표](lp28-prep-item-results.md)는 원출력 5204행을 보존한다.
+개별 판정 전수표는 원출력 5204행을 보존한다.
 inventory 상위check18개와 내부assert5081행을 구분한다. 최초 미추적 실패와 최종 재검증을 함께 남겼다.
 스크립트 인벤토리12개도 exit0/33.836초로 통과하여 PREP 검토·결속·실행 연결을 마감했다.
 전체UI/30분/120분은 미실행이며 S11 단기 검증은 다음 단계다.
@@ -704,8 +704,8 @@ stage는 신규 소스 추적 준비일 뿐 실패 단계 커밋이 아니었으
 
 | 제목 | 수행내용 | 결과(pass/fail) |
 | --- | --- | --- |
-| docs links | [원출력](public-evidence-67d81cae1d8dcb56.txt),293문서·9620링크·오류0·exit0 | PASS |
-| 대표 제품 이미지 | [자산 원출력](public-evidence-39afd6dfce6c9d11.txt),README 대표 UI | PASS |
+| docs links | 원출력,293문서·9620링크·오류0·exit0 | PASS |
+| 대표 제품 이미지 | 자산 원출력,README 대표 UI | PASS |
 | 영문 이미지 | 같은 명령·영문 README UI | PASS |
 | 공유 이미지 집합 | 같은 명령·UI guide | PASS |
 | 캡처 정책 | 같은 명령·capture rules | PASS |
@@ -715,7 +715,7 @@ stage는 신규 소스 추적 준비일 뿐 실패 단계 커밋이 아니었으
 | 오래된 baseline 참조 거부 | 같은 명령·대표 이미지 링크 | PASS |
 | PNG 존재 | 같은 명령·관리 asset directory | PASS |
 | VA frame bounds | 같은 명령·full video frame bounds | PASS |
-| 공백 검사 | [원출력](public-evidence-97778dcc5336f85b.txt),exit0 | PASS |
+| 공백 검사 | 원출력,exit0 | PASS |
 
 자산 정책/존재 검사이며 실제 시각·모바일 품질 검토 PASS를 의미하지 않는다.
 
@@ -726,7 +726,7 @@ stage 후 신규파일까지 포함한 공백 검사에서 이관한 검토 md3�
 
 후속 LP29 정정: 아래 개별 실행 PASS는 유효하지만 공통 `verify-code-comments`가 이 실행 묶음에서
 누락됐고 LP29 실제 predev에서 FAIL했다. 따라서 S11 최종 단기 전체 완료 표현은 부분 완료다.
-[실제 실패·판정 경계](lp29-final-validation.md#명시-승인-후-실제-실행-결과)를 따르며 과거 결과는 보존한다.
+실제 실패·판정 경계를 따르며 과거 결과는 보존한다.
 
 PREP 커밋 `fa5afd8d` 이후 FINAL manifest의 빌드·격리 인증·녹화 통합·환경·entry·metadata가
 통과했다. 첫 close-out dry-run은 `release policy missing snippet: v4.1.0 Release Close-out Runbook`으로
@@ -743,7 +743,7 @@ v4.0.0 절을 과거 공개 이력으로 정정한다. 기존 검증기의 문�
 제품 소스는 `13d82e46`의287파일/digest 고정을 유지하며 실제 실행 HEAD는 `fa5afd8d`다.
 새 인증값5개는 검증 프로세스에만 전달했고 `MEDIA_SERVER_VERIFY_AUTH_VISUAL=0`을 사용했다.
 운영 계정·외부 서비스·실기기를 사용하지 않았다. [실행 명령·UTC·exit·전체 로그 SHA](../../../history/README.md#공개-트리에서-제외한-실행-자료) (`lp28-final-short-summary.json`),
-[개별 판정 및 정리 전수](lp28-final-item-results.md)를 보존한다. 원출력은 끝 공백도 유지한 무손실 gzip이다.
+개별 판정 및 정리 전수를 보존한다. 원출력은 끝 공백도 유지한 무손실 gzip이다.
 
 | 실행 | 직접 결과 | 범위/한계 |
 | --- | --- | --- |
@@ -755,7 +755,7 @@ v4.0.0 절을 과거 공개 이력으로 정정한다. 기존 검증기의 문�
 | GStreamer 환경 fixture | exit0/4.386초,20검사 PASS·20root 정리 | 기존 actual94의 대체가 아님 |
 | entry/metadata | 각각33/18 PASS; 문서 보완 후 동일 검사도 통과 | local consistency, 원격 published 조회 아님 |
 | close-out dry-run | 최초5PASS/1FAIL→문서 보완 후6PASS/exit0/86ms | 실제 push/PR/merge/tag/Release 없음 |
-| 기존 증거 유지 | 현재 codec67·ICE8, 실제 ENV12 94 및 native 복합8 | [소스·바이너리·환경 대조](lp28-final-evidence-reuse.json)의 한정 범위, 새 실행으로 집계 안 함 |
+| 기존 증거 유지 | 현재 codec67·ICE8, 실제 ENV12 94 및 native 복합8 | 소스·바이너리·환경 대조의 한정 범위, 새 실행으로 집계 안 함 |
 
 `eventOutputs()`는 전체 페이지에서 같은 참조/job·`jobState=complete`·`completeness=complete`·두 파일을
 검사한 뒤 파일 응답/hash를 대조한다. 중간 `terminalObservations.fullOutputPass=false`는 관측만으로
@@ -785,7 +785,7 @@ fixture의 예상 file evidence 거부 로그는 해당 반례와 함께 보존�
 
 ### 최종 임시 자료 정리
 
-[파일·링크 소유/크기/SHA 전수](lp28-cleanup-manifest.json)를 먼저 보존하고 삭제했다.
+파일·링크 소유/크기/SHA 전수를 먼저 보존하고 삭제했다.
 첫 목록 수집은 symlink 안전 guard에서 exit1로 중단했으며 삭제는 수행하지 않았다. 읽기 확인으로
 빌드 cache의 GStreamer 링크277개임을 확정한 뒤 링크 대상을 추적하지 않는 목록/삭제를 사용했다.
 시스템 패키지나 원본 미디어를 삭제하지 않았다. `lsof +D`는 exit1/출력 없음으로 열린 핸들이 없었다.

@@ -1589,8 +1589,7 @@ cleanup/final integrity로 계속합니다. `test_server_120min.sh` 직접 호�
 시작 worktree는 clean이어야 하며 Slice 32 뒤 이동한 986 feature
 source-flow와 독립 approval이 current source에 다시 결속되어야 합니다.
 
-Clean checkout은 re-entry seed `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4`를 repository fixture로
-포함합니다. Seed matrix는 7,284,400 bytes와 SHA-256
+비공개 인수 작업 사본에는 재현 담당자가 [고정 입력의 출처와 지문](sample-fixture-provenance.md)을 확인한 뒤 re-entry seed `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4`를 원래 경로에 배치합니다. Seed matrix는 7,284,400 bytes와 SHA-256
 `24147fb07bb3a1e1f86bb41d2cce6274a6f39eb75671a299a61ca9852f37a122`를 고정하며, seed helper와 acceptance bundle
 contract가 fixture 누락·크기 drift·SHA-256 drift를 모두 거부합니다. 이는 실행 입력 무결성 계약이며 actual 30분/UI/120분
 evidence가 아닙니다.

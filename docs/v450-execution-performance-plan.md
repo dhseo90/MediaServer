@@ -18,8 +18,8 @@
 
 ## 현재 상태와 승인
 
-현재 Currentness/Preparation 결정은 **CURRENT_POLICY_HOLD / IMPLEMENTATION_NO_GO**다.
-공식 제품 HEAD는 `d9e535d97efb2252ff0fffd60f8d77e6e3e0260b`, 계약은 `v2-recorder-search-1`이다.
+아래 후보를 평가할 당시 Currentness/Preparation 결정은 **CURRENT_POLICY_HOLD / IMPLEMENTATION_NO_GO**다.
+당시 공식 제품 HEAD는 `d9e535d97efb2252ff0fffd60f8d77e6e3e0260b`, 계약은 `v2-recorder-search-1`이다.
 사용자 원본 HEAD `5a3b7b9a0890e2a7950c644ed398092e378a5da5`의 미커밋 변경과 공식 제품 기준을 구분한다.
 아래 날짜별 승인·후보 검토는 당시 이력이며 신규 구현·실행 권한이 아니다.
 

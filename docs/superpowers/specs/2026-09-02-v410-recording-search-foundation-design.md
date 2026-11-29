@@ -270,12 +270,12 @@ payload/최종 파일 크기를 검사한다. 64MiB는 현재 예약 하한이�
   기존 active/storageBlocked gate나 보호 의무를 완화하지 않는다. 448MiB 가변 작업공간에는
   두 채널 live 파일·보존 결과·파생 scratch·로그를 별도로 대조하고 recovery copy 한도도 유지한다.
 
-97의 원래 quota와 직접 반례·과거 원인 미확정은 [97 검증](../../release-artifacts/v4.5.0/97-validation.json)에 유지한다.
+97의 원래 quota와 직접 반례·과거 원인 미확정은 97 검증에 유지한다.
 98의 `protection-r97`/`continuous-r98`는 시험 helper의 명시적 profile이다. 후자는 고정 입력의
 정상 packet/Stop 경계 및 제한된 소유 수명에만 적용하며 입력 결박·출력 상한 초과를 실패시킨다.
 생성/수정 시각 외 MP4 바이트를 고정하고 제품의 보편 출력 상한으로 해석하지 않는다.
 실제 quota 산식·직접 근거와 아직 충족하지 못한 prepare/전체 작업공간은
-[98 검증](../../release-artifacts/v4.5.0/98-validation.json)에 둔다. 기존 삭제 gate·예약·제품 보호는 유지한다.
+98 검증에 둔다. 기존 삭제 gate·예약·제품 보호는 유지한다.
 
 114의 `continuous-r114`는 같은 입력의 **누락된 packet·분할 keyframe·source 세대 전환**까지
 포함한다. 2초는 keyframe에서 적용하는 최소 분할 간격이므로 60 AU의 보편 상한이 아니다.
@@ -297,7 +297,7 @@ chunk/시간 run은 sample 수보다 많아지지 않는다. GStreamer1.28.1의 
 E=67,108,864B, H=45,805,391B, P=71,237B, Q=108MiB, 반올림 M=260,716B다.
 제품 기본 예약64MiB와 작업공간448MiB·RAM640MiB는 유지한다. Q 증가는 보유 미디어·색인·삭제
 빈도를 바꿀 수 있으므로 r98과 같은 성능 조건으로 주장하지 않는다. 실제 짧은 generation/copy
-검증과 한계는 [114 기록](../../release-artifacts/v4.5.0/114-validation.json)에 둔다.
+검증과 한계는 114 기록에 둔다.
 정확한 보존 sample의 SoftwareOnly 추출/독립 FD 수명은 기존
 `scripts/internal/recording_preserved_frame_smoke.cpp`가 검사한다. 이는112의 한정 근거이며
 114의 누락된 압축 참조 프레임 전체가 복구된다는 주장은 아니다.

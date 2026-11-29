@@ -1,7 +1,7 @@
 # 3D-3 C 개별 결과
 
 독자는 실행 검토 담당자이며 이 파일은 역사적 실행 증적이다. 정책은 AGENTS, 중앙 기록은
-release-test-records다. [C-report](C-report.md)의 네 실행 원출력116행을 아래 최종29행과 대조했다.
+release-test-records다. C-report의 네 실행 원출력116행을 아래 최종29행과 대조했다.
 실제 명령은 모든 행 `node scripts/internal/recording_playback_status.test.mjs`, 최종exit0이다.
 VM/DOM double 검사이며 실제 브라우저는 사용자 제외·미실행이다.
 

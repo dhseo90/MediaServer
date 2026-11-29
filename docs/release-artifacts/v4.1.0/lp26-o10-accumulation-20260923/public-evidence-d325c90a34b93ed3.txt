@@ -1,3 +1,0 @@
-[command] {"cmd":"git","args":["diff","--check"]}
-
-[command-result] {"cmd":"git","args":["diff","--check"],"status":0,"signal":null,"elapsedMs":43}
