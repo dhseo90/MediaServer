@@ -4,13 +4,14 @@ export function hasHelpFlag(argv) {
   return argv.includes("-h") || argv.includes("--help");
 }
 
-export function assertKnownOptions(argv, allowedOptions, { allowPositionals = false } = {}) {
+export function assertKnownOptions(argv, allowedOptions, { allowPositionals = false, redactInvalidArguments = false } = {}) {
   const allowed = new Set(allowedOptions);
+  const reject = message => failOption(redactInvalidArguments ? "invalid argument" : message);
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === "--") {
       if (!allowPositionals && index < argv.length - 1) {
-        failOption(`unexpected positional argument: ${argv[index + 1]}`);
+        reject(`unexpected positional argument: ${argv[index + 1]}`);
       }
       break;
     }
@@ -19,16 +20,16 @@ export function assertKnownOptions(argv, allowedOptions, { allowPositionals = fa
     }
     if (token === "-h") {
       if (!allowed.has("h") && !allowed.has("help")) {
-        failOption("unknown option: -h");
+        reject("unknown option: -h");
       }
       continue;
     }
     if (!token.startsWith("--")) {
-      failOption(`unknown option: ${token}`);
+      reject(`unknown option: ${token}`);
     }
     const name = token.slice(2).split("=", 1)[0];
     if (!allowed.has(name)) {
-      failOption(`unknown option: --${name}`);
+      reject(`unknown option: --${name}`);
     }
   }
 }

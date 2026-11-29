@@ -7,7 +7,7 @@ import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
+import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import {
   isDeniedArtifactPath,
   loadReviewedHistoricalAssets,
@@ -39,6 +39,8 @@ Options:
 `);
 }
 
+assertKnownOptions(rawArgs, ["policy", "report", "max-history", "no-history", "h", "help"],
+  { redactInvalidArguments: true });
 
 const args = parseArgs(rawArgs);
 const policyPath = path.resolve(rootDir, args.policy || "config/public_repo_policy.json");

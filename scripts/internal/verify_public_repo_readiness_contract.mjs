@@ -158,7 +158,7 @@ function verifyOutputBoundary(temp) {
   git("rm", "-q", "--", sample);
   git("-c", "commit.gpgsign=false", "commit", "-qm", "fixture removal");
   verify(1, [], "history match detected");
-  verify(1, ["--" + marker], "input or output unavailable", false);
+  verify(2, ["--" + marker], "invalid argument", false);
   fs.writeFileSync(control, marker);
   verify(1, [], "input or output unavailable", false);
 }
