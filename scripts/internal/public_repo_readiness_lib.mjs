@@ -56,8 +56,7 @@ export function findDeniedContent(text, policy) {
   ];
   const hits = [];
   for (const item of sources) {
-    const match = new RegExp(item.pattern, "m").exec(text);
-    if (match) hits.push({ id: item.id, match: match[0].slice(0, 80) });
+    if (new RegExp(item.pattern, "m").test(text)) hits.push({ id: item.id });
   }
   return hits;
 }
@@ -74,8 +73,7 @@ export function isDeniedArtifactPath(relativePath, policy) {
 
 export function scanTrackedTextFile(filePath, relativePath, policy) {
   if (!shouldScanTrackedText(filePath, relativePath, policy)) return [];
-  return findDeniedContent(fs.readFileSync(filePath, "utf8"), policy)
-    .map((hit) => ({ ...hit, file: relativePath }));
+  return findDeniedContent(fs.readFileSync(filePath, "utf8"), policy);
 }
 
 export function shouldScanTrackedText(filePath, relativePath, policy) {

@@ -89,7 +89,7 @@
     "contractSha256": "4a771a8e66c2a8234985c44dcdd5448173b3be82034b7237009fc948d5b7e3ea",
     "approvalRecord": {
       "path": "config/code-comment-approval/approval-record.json",
-      "sha256": "285ad92f3b8cddadcbb28654b2e80c87b408b2e0fc4c5c414610c4574b3218b5"
+      "sha256": "683e9856de3c3cffaa4e21a99c5c65fbd9c1cf24b0ec3f52f7807c6ed9f08fa2"
     },
     "findings": [
       {

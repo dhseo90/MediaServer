@@ -94,7 +94,7 @@
   "secretPatterns": [
     {
       "id": "github-token",
-      "pattern": "gh[pousr]_[A-Za-z0-9_]{20,}"
+      "pattern": "(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{50,})"
     },
     {
       "id": "aws-access-key",
@@ -110,7 +110,7 @@
     },
     {
       "id": "private-key",
-      "pattern": "-----BEGIN (RSA|DSA|EC|OPENSSH|PRIVATE) PRIVATE KEY-----"
+      "pattern": "-----BEGIN ((RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----"
     }
   ],
   "assetPolicySummary": [

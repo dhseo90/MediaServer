@@ -17,18 +17,28 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Dependency notice
+        id: notice
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
           ./server.sh write-dependency-notice --check
 
       - name: Public repo readiness
+        id: readiness
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
+          ./server.sh verify-public-repo-readiness-contract
           ./server.sh verify-public-repo-readiness --report /tmp/media_server_public_repo_readiness.md
 
       - name: Dependency snapshot smoke
+        id: snapshot
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
           ./server.sh dependency-snapshot \
             --stable \
             --output /tmp/media_server_dependency_snapshot.md \
@@ -36,8 +46,11 @@ jobs:
             --no-linked-libs
 
       - name: Bundle policy
+        id: bundle
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
           bundle=$(mktemp -d)
           trap 'rm -r -- "$bundle"' EXIT
           git archive HEAD | tar -x -C "$bundle"
@@ -46,24 +59,41 @@ jobs:
             --json-output /tmp/media_server_bundle_policy.json
 
       - name: Source offer checklist
+        id: offer
         if: always()
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
           ./server.sh source-offer-checklist \
             --stable \
             --bundle-policy-report /tmp/media_server_bundle_policy.json \
             --output /tmp/media_server_source_offer_checklist.md
 
-      - name: Upload guardrail reports
+      - name: Summarize guardrail outcomes
+        id: summary
         if: always()
+        shell: bash
+        env:
+          NOTICE: ${{ steps.notice.outcome }}
+          READINESS: ${{ steps.readiness.outcome }}
+          SNAPSHOT: ${{ steps.snapshot.outcome }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+          OFFER: ${{ steps.offer.outcome }}
+        run: |
+          umask 077
+          for check in NOTICE READINESS SNAPSHOT BUNDLE OFFER; do
+            case "${!check}" in
+              success|failure|skipped|cancelled) ;;
+              *) exit 1 ;;
+            esac
+            printf '%s %s\n' "$check" "${!check}"
+          done > "$RUNNER_TEMP/guardrail-outcomes.txt"
+
+      - name: Upload guardrail outcomes
+        if: always() && steps.summary.outcome == 'success'
         uses: actions/upload-artifact@v6
         with:
           name: media-server-licensing-artifact-guardrails
-          path: |
-            /tmp/media_server_dependency_snapshot.md
-            /tmp/media_server_dependency_snapshot.json
-            /tmp/media_server_bundle_policy.md
-            /tmp/media_server_bundle_policy.json
-            /tmp/media_server_source_offer_checklist.md
-            /tmp/media_server_public_repo_readiness.md
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/guardrail-outcomes.txt
+          if-no-files-found: error

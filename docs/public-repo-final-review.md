@@ -67,6 +67,10 @@ public/release readiness를 로컬 또는 CI에서 확인할 때 실행합니다
 ./server.sh source-offer-checklist --stable --bundle-policy-report /tmp/media_server_bundle_policy.json --output /tmp/media_server_source_offer_checklist.md
 ```
 
+공개 guardrails artifact에는 다섯 검사의 종료 상태만 담는다. 검사 원문과 경로는 러너 내부에서만 처리한다. 기본 shallow checkout의 이력 검사 범위는 러너가 실제로 받은 커밋으로 한정된다. 병합 대상의 중간 객체와 압축 자료는 전체 이력이 있는 비공개 저장소에서 별도로 확인한다.
+
+주석 정책의 정확한 다섯 건에 대한 공개 승인 기록에는 기존 결정·범위·철회 조건과 원본의 SHA-256을 보존한다. 공개 요청 파일은 지문만 담는다. 이전 커밋에서 공개한 요청 본문은 해당 커밋에 남아 있다.
+
 CI/local gate parity는 `media-server.ci-local-gate-parity.v1` 기준입니다.
 `./server.sh verify-ci-local-gate-parity`는 Preflight/static-gates/guardrails workflow와
 로컬 release gate 명령이 서로 빠지지 않았는지 확인합니다.

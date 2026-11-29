@@ -34,8 +34,8 @@ assertKnownOptions(rawArgs, ["h", "help", "files"]);
 const EXACT_APPROVAL = Object.freeze({
   "version": "media-server.exact-preserved-findings.v1",
   "contractSha256": "4a771a8e66c2a8234985c44dcdd5448173b3be82034b7237009fc948d5b7e3ea",
-  "publicRecordSha256": "285ad92f3b8cddadcbb28654b2e80c87b408b2e0fc4c5c414610c4574b3218b5",
-  "publicRequestSha256": "1fe503ba61cb9ef2528c8cabebe2db5bbd0d8d9f4d73065094554ea7d76c4969",
+  "publicRecordSha256": "683e9856de3c3cffaa4e21a99c5c65fbd9c1cf24b0ec3f52f7807c6ed9f08fa2",
+  "publicRequestSha256": "60ba987e137623da938e55d353444dd3429a29c2232178a707c85a5b3fe17474",
   "recordSha256": "84eb37232adfcd967dcacfc48ad2c83eac6aa141a1816add6345e8fb07e41b52",
   "requestSha256": "5c9fe856732c03578262e26b0252aca3e3839bfe8e8bc5ab3a36e5300ce346e4",
   "scopeSha256": "ba4d2c70157c785dd0f28d50e290adca02204a9b22cf613de7af17aed7d07cb1"

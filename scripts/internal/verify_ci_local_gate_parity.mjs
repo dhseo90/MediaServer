@@ -174,6 +174,28 @@ check("guardrail workflow publishes source-only release evidence", () => {
   ]) {
     assert(guardrails.includes(snippet), `guardrails missing snippet: ${snippet}`);
   }
+  const upload = guardrails.split("uses: actions/upload-artifact@v6");
+  assert(upload.length === 2 && /^          path: \$\{\{ runner\.temp \}\}\/guardrail-outcomes\.txt$/m.test(upload[1]) &&
+    !upload[1].includes("/tmp/media_server_"), "guardrails may publish only the outcome file");
+  const summary = guardrails.split("      - name: Summarize guardrail outcomes")[1]
+    .split("        run: |\n")[1].split("\n      - name:")[0];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "guardrail-outcomes-"));
+  try {
+    const env = { ...process.env, RUNNER_TEMP: tmp, NOTICE: "success", READINESS: "failure",
+      SNAPSHOT: "skipped", BUNDLE: "cancelled", OFFER: "success" };
+    const project = () => spawnSync("bash", ["-e", "-o", "pipefail", "-c", summary], { env, encoding: "utf8" });
+    const output = path.join(tmp, "guardrail-outcomes.txt");
+    const valid = project();
+    assert(valid.status === 0 && fs.readFileSync(output, "utf8") ===
+      "NOTICE success\nREADINESS failure\nSNAPSHOT skipped\nBUNDLE cancelled\nOFFER success\n", "outcomes lost");
+    const marker = "untrusted-output-marker";
+    env.BUNDLE = marker;
+    const invalid = project();
+    assert(invalid.status !== 0 && !(invalid.stdout + invalid.stderr + fs.readFileSync(output, "utf8")).includes(marker),
+      "invalid outcome escaped the public projection");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 check("rc workflow keeps longrun gates explicit and artifact-backed", () => {

@@ -16,7 +16,7 @@ const EXACT_ORACLE = Object.freeze({
   "ledgerPath": path.join(repo, "test/fixtures/code-comment-policy/findings.json.gz"),
   "ledgerSha256": "87d84e48fe0214c00555a0d58b9499fabae408aedcf756a5ada4cf51b6ffc15d",
   "approvalPath": path.join(repo, "config/code-comment-approval/approval-record.json"),
-  "approvalSha256": "285ad92f3b8cddadcbb28654b2e80c87b408b2e0fc4c5c414610c4574b3218b5",
+  "approvalSha256": "683e9856de3c3cffaa4e21a99c5c65fbd9c1cf24b0ec3f52f7807c6ed9f08fa2",
   "priorCheckerPath": path.join(repo, "test/fixtures/code-comment-policy/prior-checker.mjs.txt"),
   "priorCheckerSha256": "7f00a6deb738c5d8fdc77095ceacca1d192c9c6427bdf3682b9d005230c0ac2b",
   "priorPolicyPath": path.join(repo, "test/fixtures/code-comment-policy/prior-policy.json")
