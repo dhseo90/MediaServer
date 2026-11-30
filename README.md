@@ -10,10 +10,9 @@ macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분
 
 [English](README.en.md) · [문서](docs/README.md) ·
 [최신 릴리즈](https://github.com/dhseo90/MediaServer/releases/latest) ·
-[v4.5.0 출시 후보](docs/release-notes-v4.5.0.md)
+[v4.5.0 릴리즈 노트](docs/release-notes-v4.5.0.md)
 
-이 문서는 v4.5.0 소스를 설명합니다. 소스만 공개하며, [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 범위와 검증의 한계는 릴리즈 노트에서,
-현재 공개 버전은 위 최신 릴리즈 링크에서 확인하세요. 후보별 검증 범위와 출시 조건은 [출시 backlog](docs/development-backlog.md)에서 확인할 수 있습니다.
+v4.5.0은 소스와 문서로 정식 출시했습니다. [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 환경과 검증 범위는 릴리즈 노트에 정리했습니다.
 
 ## 주요 기능
 

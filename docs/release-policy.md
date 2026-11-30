@@ -24,15 +24,15 @@
   "distribution": "source-only",
   "tagType": "signed-annotated",
   "published": {
-    "tag": "v4.4.0",
-    "url": "https://github.com/dhseo90/MediaServer/releases/tag/v4.4.0",
-    "observedAt": "2026-11-29T22:51:45.000Z"
+    "tag": "v4.5.0",
+    "url": "https://github.com/dhseo90/MediaServer/releases/tag/v4.5.0",
+    "observedAt": "2026-11-30T15:13:26Z"
   }
 }
 ```
 
-현재 소스·공개 목표는 v4.5.0 출시 후보이며 [릴리즈 노트](release-notes-v4.5.0.md)에 지원 범위와 검증 상태를 구분한다.
-GitHub Latest는 v4.4.0이다. Release ID는 403301881이며 최초 발행 시각은 2026-10-05T01:47:56Z다. 2026-10-06 관측 이후 공개 이력 시정으로 태그가 교체됐다. 현재 v4.4.0 태그 객체는 `3aa05f04f57d2a9b040dfd27d645571abccc72b8`, 대상 커밋은 `ee2471939883a32c52d67c9caf9491d45aae6b35`이며 GitHub에서 새 서명이 Verified로 표시된다. 기존 Release의 발행 시각은 유지된다.
+v4.5.0은 서명된 태그로 발행한 Source-only Release다. [릴리즈 노트](release-notes-v4.5.0.md)에 지원 범위와 검증 결과를 정리했다.
+직전 릴리즈 v4.4.0의 Release ID는 403301881이며 최초 발행 시각은 2026-10-05T01:47:56Z다. 2026-10-06 관측 이후 공개 이력 시정으로 태그가 교체됐다. 현재 v4.4.0 태그 객체는 `3aa05f04f57d2a9b040dfd27d645571abccc72b8`, 대상 커밋은 `ee2471939883a32c52d67c9caf9491d45aae6b35`이며 GitHub에서 새 서명이 Verified로 표시된다. 기존 Release의 발행 시각은 유지된다.
 
 ## 배포 범위
 

@@ -10,10 +10,9 @@ rules in a browser, watch live streams, and review recorded video.
 
 [한국어](README.md) · [Documentation](docs/en/README.md) ·
 [Latest release](https://github.com/dhseo90/MediaServer/releases/latest) ·
-[v4.5.0 release candidate notes](docs/release-notes-v4.5.0.md)
+[v4.5.0 release notes](docs/release-notes-v4.5.0.md)
 
-This guide covers the v4.5.0 source. Distribution is source-only. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported scope and
-validation limits, and the Latest release link above for the published version. The [release backlog](docs/development-backlog.md) identifies the candidate covered by each qualification and the remaining release conditions.
+MediaServer v4.5.0 is available as a source-only release. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported environments and validation limits.
 
 ## Features
 
