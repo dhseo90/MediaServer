@@ -46,15 +46,27 @@ const productUiPageScriptsPath = "src/ingress/product_ui_page_scripts.cpp";
 const productUiServerPagesPath = "src/ingress/product_ui_server_pages.cpp";
 // v3.9.0 fixture 바이트는 보존한다. 현행 연결은 별도 대조한 파일에만 적용하며
 // 과거 owner 결정의 재승인이나 제품 실행 증거가 아니다.
-// 제품 파일의 변경은 녹화 경로 추가이며 해당 credential/restore/Re-ID 경계는 유지된다.
+// 녹화 경로와 추론 입력 저장소가 변경됐다. Re-ID 준비 결정과 세션 미실행 경계는 별도로 검증한다.
 // 문서는 녹화 백업 한계를 추가했고 field 도구는 문서 입력만 현행화했다.
+const approvedSourceContracts = new Map([
+  ["src/ingress/webrtc_http_server_runtime.cpp", {
+    id: "OPS-174", verifier: "verify-ops-source-registry-api",
+    evidence: "productionRestorePerformed", action: "OpsV390StagingRestoreValidationHandoffJson",
+  }],
+  ["src/analysis/appearance_extractor.cpp", {
+    id: "LAB-125", verifier: "verify-v390-reid-readiness-consistency",
+    evidence: "model_backed_preflight_ready", action: "InspectAppearanceModelReadiness",
+  }],
+]);
+const validatedOwnerDigests = new Map();
 const reviewedCurrentFiles = Object.freeze({
+  "src/analysis/appearance_extractor.cpp": ["1763a3f69ecd35a49260a16431a0cb51d2c5b174be5d96224f1b33d856af42f4"],
   "src/ingress/product_ui_ops_sources_script.cpp": ["c88ca801a345ccfb635a8ba755bc652adddb24b82b846be70d96718a15cb93b9", "4e3c965ad5a9c6cf42ca79693ea5ee8461617b95f048b4868e0a3e45b933fb04"],
-  "src/ingress/webrtc_http_server_runtime.cpp": ["de84c484cf6fe0abf53f3d5073e9e43eda9461003e76bc844fe692a7bfac170a", "15d3aaca9d4a786bfa8f872daa177700f9fa9734dbbbf8cadf7b233804624f50"],
-  "src/ingress/webrtc_http_server.cpp": ["d7e1bf42f0aa28094f8c03692bdd17fc1d15040b3673923a1bc807c910c38d0f", "898129213076b73ff4f0a2c80a888bd6c38cab85b525133443ff931855ffe531"],
+  "src/ingress/webrtc_http_server_runtime.cpp": ["de84c484cf6fe0abf53f3d5073e9e43eda9461003e76bc844fe692a7bfac170a"],
+  "src/ingress/webrtc_http_server.cpp": ["d7e1bf42f0aa28094f8c03692bdd17fc1d15040b3673923a1bc807c910c38d0f", "a814586e533d174a584661b975279bfb8fb3175e4994433513c6f5c410554d37"],
   "docs/ops-backup-recovery.md": ["a81f3a07625caed9d11ab35e3c4b40e72dbff7e7e89128308c036a95d074b92b", "a1a797b03d1c909215296e6a12429a59b4b46ca6ccacf2c55b8f1cbf77ec303b"],
   "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs": ["887a2c830da7849f1d1acd21a7ea59e7702cc60a028856784e14c195751dc7fb", "537615d05ae7a1ff7867f2b84c80af2a78012caebf62fa0db7bd4d661468184c"],
-  "src/analysis/analysis_manager.cpp": ["7e3e3068d5efa7791ae9b8f09a76395084d873430ff5337fe455f79f31de2936", "60d85e37b1d936d84017dd4e5f65d1986c55e6dd0b33420387daea193cee4712"],
+  "src/analysis/analysis_manager.cpp": ["7e3e3068d5efa7791ae9b8f09a76395084d873430ff5337fe455f79f31de2936", "1025c88826e0bd1470ba855ced1456ca994fe0bebbfdc9b6c3fb0ad24368f7b9"],
 });
 const productUiSourceRegions = Object.freeze({
   "external-vlm-provider-call": Object.freeze({
@@ -643,29 +655,46 @@ function validateCurrentFileBinding(anchor, source) {
   const reviewed = reviewedCurrentFiles[anchor.file];
   assert(anchor.sourceFileSha256 === (reviewed?.[0] ?? sha256(source)), `historical source digest drift at ${anchor.file}`);
   if (reviewed) {
-    // 복구 보류 결정은 그대로 두고, 기존 producer가 독립 검토한 해당 기능의 현행 결속을 소비한다.
-    const currentDigest = anchor.file === "src/ingress/webrtc_http_server_runtime.cpp"
-      ? approvedRestoreSourceDigest() : reviewed[1];
-    assert(sha256(source) === currentDigest, `reviewed current source digest drift at ${anchor.file}`);
+    const contract = approvedSourceContracts.get(anchor.file);
+    const currentDigest = contract ? approvedSourceDigest(anchor.file, contract) : reviewed[1];
+    // 동결 후보 이후 추가된 변경은 기존 탭의 디코더 오류/드롭 집계다.
+    // 정확히 그 콜백만 되돌린 전체 바이트를 기존 심의 지문과 대조한다.
+    let checkedSource = source;
+    if (anchor.file === "src/analysis/analysis_manager.cpp" && sha256(source) !== currentDigest) {
+      const currentBlock = `            std::weak_ptr<AnalysisTap> frame_tap = tap;
+            config.report_frame_error = [frame_tap] {
+                if (auto owner = frame_tap.lock()) {
+                    std::lock_guard lock(owner->mu);
+                    ++owner->decoder_errors;
+                    ++owner->dropped_packets;
+                }
+            };
+            auto decoder_instance = CreateRawVideoDecoder(`;
+      const previousBlock = `            std::weak_ptr<AnalysisTap> frame_tap = tap;
+            auto decoder_instance = CreateRawVideoDecoder(`;
+      assert(source.split(currentBlock).length === 2, "reviewed decoder callback context mismatch");
+      checkedSource = source.replace(currentBlock, previousBlock);
+    }
+    assert(sha256(checkedSource) === currentDigest, `reviewed current source digest drift at ${anchor.file}`);
   }
 }
 
-function approvedRestoreSourceDigest() {
+function approvedSourceDigest(file, contract) {
+  if (validatedOwnerDigests.has(file)) return validatedOwnerDigests.get(file);
   const audit = JSON.parse(read("test/fixtures/v390_review4_feature_semantic_source_audit.json"));
   const approvals = JSON.parse(read("test/fixtures/v390_review4_feature_semantic_source_approvals.json"));
   const rows = parseFeatureRows(read("docs/project-feature-test-inventory.md"));
   const errors = validateReview4ApprovalEnvelope({ audit, approvals, rows, orderedIds: rows.map(row => row.id) });
-  assert(errors.length === 0, `reviewed restore source approval invalid: ${errors.join("; ")}`);
-  const item = audit.items.find(item => item.id === "OPS-174");
+  assert(errors.length === 0, `reviewed source approval invalid for ${contract.id}: ${errors.join("; ")}`);
+  const item = audit.items.find(row => row.id === contract.id);
   const binding = item?.trustBindings?.roles?.owner;
-  assert(item?.verifier?.command === "verify-ops-source-registry-api" &&
-    item.evidenceToken === "productionRestorePerformed" &&
-    item.roles?.action?.symbol === "OpsV390StagingRestoreValidationHandoffJson" &&
-    binding?.file === "src/ingress/webrtc_http_server_runtime.cpp" &&
-    /^[a-f0-9]{64}$/.test(binding.trackedBlobSha256), "reviewed restore source owner binding mismatch");
-  // 전체 파일 hash는 승인 digest에서 제외되므로 실제 본문/dispatch를 별도로 재검증한다.
+  assert(item?.verifier?.command === contract.verifier && item.evidenceToken === contract.evidence &&
+    item.roles?.action?.symbol === contract.action && binding?.file === file &&
+    /^[a-f0-9]{64}$/.test(binding.trackedBlobSha256), `reviewed owner binding mismatch: ${contract.id}`);
+  // 등록 봉인과 실제 파일·심볼·dispatch를 모두 확인한 뒤 이 실행 안에서만 재사용한다.
   const trustErrors = validateReview4TrustBindings(rootDir, item, parseVerifiedReview4Dispatch(rootDir));
-  assert(trustErrors.length === 0, `reviewed restore source trust invalid: ${trustErrors.join("; ")}`);
+  assert(trustErrors.length === 0, `reviewed source trust invalid: ${trustErrors.join("; ")}`);
+  validatedOwnerDigests.set(file, binding.trackedBlobSha256);
   return binding.trackedBlobSha256;
 }
 

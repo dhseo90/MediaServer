@@ -2,6 +2,8 @@
 // 파일 용도: GitHub Actions static/guardrail gate와 로컬 release 명령의 parity를 검증한다.
 
 import fs from "node:fs";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -42,6 +44,8 @@ const expected = {
     "verify-feature-inventory-coverage",
     "verify-actions-security",
     "verify-ci-local-gate-parity",
+    "verify-v390-user-test-launchers-contract",
+    "verify-v390-test-acceptance-bundle-contract",
     "verify-code-comments",
     "verify-docs-links",
     "verify-docs-ui-assets",
@@ -76,16 +80,90 @@ check("workflow command parity matrix is complete", () => {
 });
 
 check("preflight keeps shell/node syntax gates local and CI-visible", () => {
+  const shellSyntax = 'for file in server.sh scripts/internal/*.sh; do bash -n "$file" || exit 1; done';
+  assert(readText('scripts/internal/test_all.sh').includes("'" + shellSyntax + "'"), 'local shell gate must propagate each file failure');
   const preflight = readText(workflowPaths.preflight);
   for (const snippet of [
-    "bash -n server.sh scripts/internal/*.sh",
+    shellSyntax,
     "for file in scripts/internal/*.mjs; do",
     "node --check \"$file\"",
+    "./server.sh verify-v390-test-acceptance-bundle-contract --public-ui-preflight",
     "actions/checkout@v5",
     "actions/upload-artifact@v6",
   ]) {
     assert(preflight.includes(snippet), `preflight missing snippet: ${snippet}`);
   }
+});
+
+check("release entry points distinguish failures, templates, hits and completed zero-hit scans", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mediaserver-gate-"));
+  try {
+    const bundle = path.join(tmp, "bundle");
+    const json = path.join(tmp, "inspection.json");
+    const offer = path.join(tmp, "offer.md");
+    const run = (command, argv, cwd, expected) => {
+      const child = spawnSync(command, argv, { cwd, encoding: "utf8", env: { ...process.env, TMPDIR: tmp } });
+      assert(!child.error && child.status === expected, [command, argv[0], child.status, child.stderr, child.stdout].join(" "));
+    };
+    const cli = (argv, code) => run(path.join(rootDir, "server.sh"), argv, rootDir, code);
+    const scan = (expected, ...options) => cli(["verify-bundle-policy", "--bundle-dir", bundle, "--json-output", json, ...options], expected);
+    const checklist = (expected, status, ...options) => {
+      cli(["source-offer-checklist", "--output", offer, ...options], expected);
+      assert(fs.readFileSync(offer, "utf8").includes("- status: " + status + "\n"), status);
+    };
+    const withReport = ["--bundle-policy-report", json];
+    fs.mkdirSync(path.join(tmp, "scripts/internal"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "server.sh"), ":\n");
+    fs.writeFileSync(path.join(tmp, "scripts/internal/a.sh"), "if then\n");
+    fs.writeFileSync(path.join(tmp, "scripts/internal/z.sh"), ":\n");
+    const shellStep = readText(workflowPaths.preflight).split("\n").find(line => line.includes("for file in server.sh")).trim();
+    run("bash", ["-c", shellStep], tmp, 1);
+    fs.mkdirSync(bundle);
+    fs.writeFileSync(path.join(bundle, "README"), "fixture\n");
+    checklist(0, "template-only");
+    checklist(1, "invalid-report", ...withReport);
+    for (const invalid of ["{", "{}", '{"schema":"media-server.bundle-policy-report.v1","status":"pass","hits":[]}']) {
+      fs.writeFileSync(json, invalid);
+      checklist(1, "invalid-report", ...withReport);
+    }
+    scan(1, "--no-scan-linked-libs");
+    checklist(1, "incomplete", ...withReport);
+    const binary = path.join(bundle, "reader");
+    fs.writeFileSync(binary, Buffer.from("7f454c46", "hex"));
+    scan(1);
+    checklist(1, "incomplete", ...withReport);
+    fs.writeFileSync(binary, Buffer.from("4d5a", "hex"));
+    scan(1);
+    checklist(1, "incomplete", ...withReport);
+    fs.unlinkSync(binary);
+    scan(0);
+    checklist(0, "default-bundle-no-runtime-hit", ...withReport);
+    const clean = fs.readFileSync(json, "utf8");
+    const otherPolicy = JSON.parse(clean);
+    otherPolicy.policySha256 = "0".repeat(64);
+    fs.writeFileSync(json, JSON.stringify(otherPolicy));
+    checklist(1, "invalid-report", ...withReport);
+    const inconsistent = JSON.parse(clean);
+    inconsistent.binaryCount = 1;
+    fs.writeFileSync(json, JSON.stringify(inconsistent));
+    checklist(1, "invalid-report", ...withReport);
+    fs.writeFileSync(path.join(bundle, "ffmpeg"), "path hit\n");
+    scan(1);
+    checklist(1, "requires-license-review", ...withReport);
+    scan(0, "--allow-risky-runtime");
+    checklist(1, "requires-license-review", ...withReport);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+check("preflight checks existing comment policy on every development branch push", () => {
+  const text = readText(workflowPaths.preflight);
+  const allBranches = value => /^  push:\n    branches:\n      - ["']\*\*["']\s*$/m.test(value);
+  assert(allBranches(text), "preflight must include every branch push");
+  for (const option of ["", " --exact-findings", " --python-comments", " --selected-files"]) {
+    assert(text.includes(`          node scripts/internal/recording_preserved_header.test.mjs${option}\n`), `comment regression missing from CI: ${option || "PH"}`);
+  }
+  const mainOnly = text.replace(/- ["']\*\*["']/, "- main");
+  assert(!allBranches(mainOnly), "main-only negative fixture must be rejected");
 });
 
 check("guardrail workflow publishes source-only release evidence", () => {
@@ -98,6 +176,28 @@ check("guardrail workflow publishes source-only release evidence", () => {
     "/tmp/media_server_public_repo_readiness.md",
   ]) {
     assert(guardrails.includes(snippet), `guardrails missing snippet: ${snippet}`);
+  }
+  const upload = guardrails.split("uses: actions/upload-artifact@v6");
+  assert(upload.length === 2 && /^          path: \$\{\{ runner\.temp \}\}\/guardrail-outcomes\.txt$/m.test(upload[1]) &&
+    !upload[1].includes("/tmp/media_server_"), "guardrails may publish only the outcome file");
+  const summary = guardrails.split("      - name: Summarize guardrail outcomes")[1]
+    .split("        run: |\n")[1].split("\n      - name:")[0];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "guardrail-outcomes-"));
+  try {
+    const env = { ...process.env, RUNNER_TEMP: tmp, NOTICE: "success", READINESS: "failure",
+      SNAPSHOT: "skipped", BUNDLE: "cancelled", OFFER: "success" };
+    const project = () => spawnSync("bash", ["-e", "-o", "pipefail", "-c", summary], { env, encoding: "utf8" });
+    const output = path.join(tmp, "guardrail-outcomes.txt");
+    const valid = project();
+    assert(valid.status === 0 && fs.readFileSync(output, "utf8") ===
+      "NOTICE success\nREADINESS failure\nSNAPSHOT skipped\nBUNDLE cancelled\nOFFER success\n", "outcomes lost");
+    const marker = "untrusted-output-marker";
+    env.BUNDLE = marker;
+    const invalid = project();
+    assert(invalid.status !== 0 && !(invalid.stdout + invalid.stderr + fs.readFileSync(output, "utf8")).includes(marker),
+      "invalid outcome escaped the public projection");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 

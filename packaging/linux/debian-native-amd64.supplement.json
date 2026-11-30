@@ -1,0 +1,752 @@
+{
+  "pool/main/b/bison/bison_3.8.2+dfsg-1+b3_amd64.deb": [
+    "2:3.8.2+dfsg-1+b3",
+    "amd64",
+    1170116,
+    "40a8b7a56d4a5a3f0d3d3371ad33700ab59c1323bbe0a4dd2899d39e0a88c5e2"
+  ],
+  "pool/main/b/build-essential/build-essential_12.12_amd64.deb": [
+    "12.12",
+    "amd64",
+    4624,
+    "a45159aebea0d98d6652ac5a56b7fff164a7733a7dc736b9f8715ca504519d3a"
+  ],
+  "pool/main/b/bzip2/bzip2_1.0.8-6+b1_amd64.deb": [
+    "1.0.8-6+b1",
+    "amd64",
+    40988,
+    "9e6c95cc79487eff513585ebec226264a7898de9d4e4a79d4931c2abede92995"
+  ],
+  "pool/main/r/rust-cargo-c/cargo-c_0.10.16-1_amd64.deb": [
+    "0.10.16-1",
+    "amd64",
+    24572544,
+    "ced4fbeaf1bb900147e492e2aeeb2507c1b40876931e42c054d00e2815cbd345"
+  ],
+  "pool/main/e/e2fsprogs/comerr-dev_2.1-1.47.4-1_amd64.deb": [
+    "2.1-1.47.4-1",
+    "amd64",
+    50856,
+    "eec51b73037ad74b861f90dd7633c2bc031222cb8a66f56e6a56d73fde741325"
+  ],
+  "pool/main/d/dpkg/dpkg_1.23.7_amd64.deb": [
+    "1.23.7",
+    "amd64",
+    1530608,
+    "bd38e459c02f0d64c8094fb6c73811323f006e5af36034ab3e1d670726345fef"
+  ],
+  "pool/main/d/dpkg/dpkg-dev_1.23.7_all.deb": [
+    "1.23.7",
+    "all",
+    1318356,
+    "603ff013c15aba32c03e2afc2db17d0312da5ccd0f667ee4130c5916b46089d9"
+  ],
+  "pool/main/f/flex/flex_2.6.4-8.2+b5_amd64.deb": [
+    "2.6.4-8.2+b5",
+    "amd64",
+    424900,
+    "ff2fb0e279975589a477d6e7c9cbe76981a79a7649da167e77d7d9a63c8d264d"
+  ],
+  "pool/main/g/gettext/gettext_0.23.2-1_amd64.deb": [
+    "0.23.2-1",
+    "amd64",
+    1686612,
+    "1f27a0624e399a5343b187a15361a88bde7a50ddb0b1f06bd4975a706d7309ec"
+  ],
+  "pool/main/g/gettext/gettext-base_0.23.2-1_amd64.deb": [
+    "0.23.2-1",
+    "amd64",
+    244576,
+    "a66d072f0d18aa97bf2c6a762d76d288388e0e540a1bb107c878d0ab640cb431"
+  ],
+  "pool/main/g/glib2.0/gir1.2-girepository-3.0_2.87.2-3_amd64.deb": [
+    "2.87.2-3",
+    "amd64",
+    64356,
+    "17cbb2397543bb48439f9bf4311a2bce9ce5ee5bd45041d2b4b2a38595873778"
+  ],
+  "pool/main/g/gssdp/gir1.2-gssdp-1.6_1.6.4-5_amd64.deb": [
+    "1.6.4-5",
+    "amd64",
+    6860,
+    "fc27a83ccd3acd4d0274b5c9c9b1369ffefacf96c26df610ccdb89624ae6c00c"
+  ],
+  "pool/main/g/gupnp/gir1.2-gupnp-1.6_1.6.9-4_amd64.deb": [
+    "1.6.9-4",
+    "amd64",
+    12116,
+    "03b46455157b975b04cb86a833f0597f9b601c039075bde18b77757cfb608277"
+  ],
+  "pool/main/g/gupnp-igd/gir1.2-gupnpigd-1.6_1.6.0-5_amd64.deb": [
+    "1.6.0-5",
+    "amd64",
+    5012,
+    "1cd433024751118b677cb50573a2c048795ebcb90cdfd9c71f1226aa19e1e426"
+  ],
+  "pool/main/i/ibus/gir1.2-ibus-1.0_1.5.34~beta1-1_amd64.deb": [
+    "1.5.34~beta1-1",
+    "amd64",
+    387736,
+    "f13ee3fcc120dff0100a1c887343d5ef5d53be14cd297ab8ae7b87e060d8fbc4"
+  ],
+  "pool/main/libs/libsoup3/gir1.2-soup-3.0_3.6.6-1_amd64.deb": [
+    "3.6.6-1",
+    "amd64",
+    30860,
+    "11e52eda7dcfb9f7e65ae06848e0d627e32c1eebfe572fe96042d7fbe979ac9d"
+  ],
+  "pool/main/g/git/git_2.53.0-1_amd64.deb": [
+    "1:2.53.0-1",
+    "amd64",
+    9409868,
+    "54828afcd38dd8403b910259d8f47ff7c86908e40a2be8ec3339993dd02926dc"
+  ],
+  "pool/main/g/git/git-man_2.53.0-1_all.deb": [
+    "1:2.53.0-1",
+    "all",
+    2326272,
+    "d43f53335ac640c07e4d79c5fd7d1a0e615987f807e3ff64a346b24aa38100b2"
+  ],
+  "pool/main/g/gobject-introspection/gobject-introspection_1.86.0-6_amd64.deb": [
+    "1.86.0-6",
+    "amd64",
+    126012,
+    "20a51983ebfb0eef0640e0a5de6d2faa61900d2fbe0dd3d87dad31ad3a0c3e84"
+  ],
+  "pool/main/g/gobject-introspection/gobject-introspection-bin_1.86.0-6_amd64.deb": [
+    "1.86.0-6",
+    "amd64",
+    283140,
+    "6c47b6a03dbd1752ae321e9e3600673d572f277099018bc5b850222fd8c4725f"
+  ],
+  "pool/main/g/gperf/gperf_3.3-1_amd64.deb": [
+    "3.3-1",
+    "amd64",
+    158456,
+    "a71a918ffe2e55eca6cfecd949049ece5d43cedd3d5aa67a209405adbbd26c58"
+  ],
+  "pool/main/k/krb5/krb5-multidev_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    127120,
+    "a77a5de045fb4364c3061df25fbebc8a65776951cecb1224bc336a30783cab54"
+  ],
+  "pool/main/a/alsa-lib/libasound2-dev_1.2.15.3-1_amd64.deb": [
+    "1.2.15.3-1",
+    "amd64",
+    121064,
+    "3df60143047afb40939d9f6ba3791ccf04093baabf88ca96f303dd22d034249a"
+  ],
+  "pool/main/d/dav1d/libdav1d-dev_1.5.3-1+b1_amd64.deb": [
+    "1.5.3-1+b1",
+    "amd64",
+    27024,
+    "1b56eda38875a7e661faa52c56fcd43a0aabe0d3cce3cc0434901a0397195119"
+  ],
+  "pool/main/d/dbus/libdbus-1-dev_1.16.2-4_amd64.deb": [
+    "1.16.2-4",
+    "amd64",
+    217276,
+    "5303b26a7fa562897b20b4644d201799400a67dbbd0b1b9f151c92abe49d120d"
+  ],
+  "pool/main/libd/libdecor-0/libdecor-0-dev_0.2.5-1_amd64.deb": [
+    "0.2.5-1",
+    "amd64",
+    8024,
+    "f5d1b1ff9b5876cb87dcd38efbc7142eaaa17564af34a6e21cf34524072dab22"
+  ],
+  "pool/main/d/dpkg/libdpkg-perl_1.23.7_all.deb": [
+    "1.23.7",
+    "all",
+    669308,
+    "16932212e0b62481e1c225dacb2668841236b893ffc2081879fbddd96405c9a4"
+  ],
+  "pool/main/e/elfutils/libdw-dev_0.194-1_amd64.deb": [
+    "0.194-1",
+    "amd64",
+    350896,
+    "0d0da2125bbd5995e97cf4335b1de5db5880a66504c4ae6c74f80eb3ea6c441e"
+  ],
+  "pool/main/e/elfutils/libdw1t64_0.194-1_amd64.deb": [
+    "0.194-1",
+    "amd64",
+    265588,
+    "b3e659c70501cbcd02dfc3585f591be405b97ac931d56f3cae960b7c0bb60ba2"
+  ],
+  "pool/main/e/elfutils/libelf-dev_0.194-1_amd64.deb": [
+    "0.194-1",
+    "amd64",
+    123072,
+    "edc2d07e108b52d3ab50254e432a276f339d25a486f3449ecb6a488d693bbdd2"
+  ],
+  "pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb": [
+    "0.17030-1",
+    "all",
+    26872,
+    "06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f"
+  ],
+  "pool/main/libe/libevent/libevent-2.1-7t64_2.1.12-stable-10+b2_amd64.deb": [
+    "2.1.12-stable-10+b2",
+    "amd64",
+    183796,
+    "0b0185b7f1ba386b624b47a290148596a72c6e34718caccbdee6e8162260ee02"
+  ],
+  "pool/main/g/gdbm/libgdbm-compat4t64_1.26-1+b1_amd64.deb": [
+    "1.26-1+b1",
+    "amd64",
+    53056,
+    "3d7ebaa0b50bc3baa8b374b0db714e6638ff1825a1ed1908826fc79275a014bb"
+  ],
+  "pool/main/g/gdbm/libgdbm6t64_1.26-1+b1_amd64.deb": [
+    "1.26-1+b1",
+    "amd64",
+    78884,
+    "16084720f8bfb07659a72db448818f112dd220fb23607772adc2654add4aed3b"
+  ],
+  "pool/main/g/gobject-introspection/libgirepository-1.0-1_1.86.0-6_amd64.deb": [
+    "1.86.0-6",
+    "amd64",
+    117328,
+    "9483809e03293c5c5696a7911ad83ff747ec64154dd9b46e19c811a453fd3f40"
+  ],
+  "pool/main/g/glib2.0/libgirepository-2.0-dev_2.87.2-3_amd64.deb": [
+    "2.87.2-3",
+    "amd64",
+    220756,
+    "ba8f76eb32f5fb8fbef85083ef26c25d14c01b0f258907f4b531080e8ddec58f"
+  ],
+  "pool/main/g/gmp/libgmp-dev_6.3.0+dfsg-5+b1_amd64.deb": [
+    "2:6.3.0+dfsg-5+b1",
+    "amd64",
+    642500,
+    "79ac5a9b032c5e2f6a5478d6b68d6f1e5f68748f897be2bed54aeece073289b4"
+  ],
+  "pool/main/g/gmp/libgmpxx4ldbl_6.3.0+dfsg-5+b1_amd64.deb": [
+    "2:6.3.0+dfsg-5+b1",
+    "amd64",
+    329500,
+    "5c439d36467f5fba9fabd238631920ce2eb7f46b97ef4b3bcaa36d7fd5223ec9"
+  ],
+  "pool/main/g/gnutls28/libgnutls-dane0t64_3.8.12-3_amd64.deb": [
+    "3.8.12-3",
+    "amd64",
+    474796,
+    "4baf995d0b20352c505eb1074647e05851aa08d382e1ae41986d0faa772666a3"
+  ],
+  "pool/main/g/gnutls28/libgnutls28-dev_3.8.12-3_amd64.deb": [
+    "3.8.12-3",
+    "amd64",
+    1449728,
+    "6fd7d7352f3fbe1f09af7d26337ac2c7d1cd554cd5803d6052f1b5a1e983223b"
+  ],
+  "pool/main/g/gssdp/libgssdp-1.6-dev_1.6.4-5_amd64.deb": [
+    "1.6.4-5",
+    "amd64",
+    16512,
+    "18abecd24f4d0979870e229ef903ff3400aa6565207b109968a1604431c79c1f"
+  ],
+  "pool/main/k/krb5/libgssrpc4t64_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    60284,
+    "40f94381cf2106dd8b7e8f27cf6e15054c6ccf2ec3ee05e07d9ec7bd090bf272"
+  ],
+  "pool/main/g/gupnp/libgupnp-1.6-dev_1.6.9-4_amd64.deb": [
+    "1.6.9-4",
+    "amd64",
+    64868,
+    "373ea0322396ba2e37af4907550abf6435de92cab694bd2ffd21f1e7d88c7e90"
+  ],
+  "pool/main/g/gupnp-igd/libgupnp-igd-1.6-dev_1.6.0-5_amd64.deb": [
+    "1.6.0-5",
+    "amd64",
+    8668,
+    "5b5a13f115dc3ee4f11f20b2efa08dc358f684d447cef5c33585fb31d8123352"
+  ],
+  "pool/main/i/ibus/libibus-1.0-5_1.5.34~beta1-1_amd64.deb": [
+    "1.5.34~beta1-1",
+    "amd64",
+    492288,
+    "3fb3819cb39e50f52acb35296584dd9c91dc420cfcd8c6411be8454a2cc17bb0"
+  ],
+  "pool/main/i/ibus/libibus-1.0-dev_1.5.34~beta1-1_amd64.deb": [
+    "1.5.34~beta1-1",
+    "amd64",
+    512872,
+    "dc0042a6ddd11584cf5c40f9ff6d1cfc64671130fe4faf3a6318556c6abe39a5"
+  ],
+  "pool/main/libi/libidn2/libidn2-dev_2.3.8-4+b1_amd64.deb": [
+    "2.3.8-4+b1",
+    "amd64",
+    103436,
+    "7c87c8d72356ed5e91e72975ed0d3bb943a8b509e1f67bad5578685f258dc7d0"
+  ],
+  "pool/main/s/sphinx/libjs-sphinxdoc_8.2.3-12_all.deb": [
+    "8.2.3-12",
+    "all",
+    27884,
+    "17685efbb42b0d1f5e189fbd00ad2160ec1160d5371679ec432769d1d95faf02"
+  ],
+  "pool/main/k/krb5/libkadm5clnt-mit12_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    42464,
+    "92ffbc151a8d16701825da853e69463f8af33fb5848801af07375a36ea5530df"
+  ],
+  "pool/main/k/krb5/libkadm5srv-mit12_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    56236,
+    "ae5b0a8f86380b6b3fe8ac5f1ab93a6a62df815ecb1304bce15fb69cb45d4b08"
+  ],
+  "pool/main/k/krb5/libkdb5-10t64_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    43364,
+    "4df12f5d8c3e28df53d9dc5b573f1a95eae6083f80f43709162371602c9fe721"
+  ],
+  "pool/main/k/krb5/libkrb5-dev_1.22.1-2_amd64.deb": [
+    "1.22.1-2",
+    "amd64",
+    16144,
+    "815e0d31cc78aa169407651312c789a187d113b47e3ea5ba8ca7f90e101eec39"
+  ],
+  "pool/main/l/lame/libmp3lame-dev_3.101~svn6525+dfsg-2_amd64.deb": [
+    "3.101~svn6525+dfsg-2",
+    "amd64",
+    305180,
+    "eebd6d9b462199eb88167e2a6e700e602ec2955c1db990072c116bd6714d36f3"
+  ],
+  "pool/main/n/nghttp2/libnghttp2-dev_1.68.0-2_amd64.deb": [
+    "1.68.0-2",
+    "amd64",
+    118240,
+    "e9dd7b60ef958887fa766381c291db61e14588abdf0c7039644391b8a0d24934"
+  ],
+  "pool/main/n/nspr/libnspr4-dev_4.38.2-1_amd64.deb": [
+    "2:4.38.2-1",
+    "amd64",
+    206800,
+    "464a4caa5883d782781a79e28faf29a53ec1d1e85cf6d2f43babd155cfac79bf"
+  ],
+  "pool/main/n/nss/libnss3-dev_3.121-1_amd64.deb": [
+    "2:3.121-1",
+    "amd64",
+    253004,
+    "818f87d24982f2e0c12c15489067267d7e81454e9925b5d12cb105e52c380e88"
+  ],
+  "pool/main/o/opus/libopus-dev_1.6.1-1_amd64.deb": [
+    "1.6.1-1",
+    "amd64",
+    3555308,
+    "191ded87657da01c7d97da12f2fb2a0fb41aade04d339a451e4f326cdf038775"
+  ],
+  "pool/main/p/p11-kit/libp11-kit-dev_0.26.2-2_amd64.deb": [
+    "0.26.2-2",
+    "amd64",
+    223008,
+    "0459ac9a64d64441f03e58ddf05a8a0c1e26ea062d5d923a8dbdd8ffc4ac8740"
+  ],
+  "pool/main/p/perl/libperl5.40_5.40.1-7_amd64.deb": [
+    "5.40.1-7",
+    "amd64",
+    4317336,
+    "0c7f248eb728d126a76846151be883832bba1b1f274a0ea28e8383a85ac73528"
+  ],
+  "pool/main/libp/libpsl/libpsl-dev_0.21.2-1.1+b2_amd64.deb": [
+    "0.21.2-1.1+b2",
+    "amd64",
+    80312,
+    "d0c25d652d450a0ddff40be3221f79990022797b85f73352dfc4ba73ab3ce07f"
+  ],
+  "pool/main/p/pulseaudio/libpulse-dev_17.0+dfsg1-2.1_amd64.deb": [
+    "17.0+dfsg1-2.1",
+    "amd64",
+    90724,
+    "b89bd3ed15abfc85af992347f18e39836d93b59044d18b969a161c7e4d8817d9"
+  ],
+  "pool/main/p/pulseaudio/libpulse-mainloop-glib0_17.0+dfsg1-2.1_amd64.deb": [
+    "17.0+dfsg1-2.1",
+    "amd64",
+    28576,
+    "7ba23a9a8cbc13c709cbf5b3a11e1180a3ec6aeacc1a447938971f0f2bf3d2ca"
+  ],
+  "pool/main/p/python3-defaults/libpython3-dev_3.13.9-3_amd64.deb": [
+    "3.13.9-3",
+    "amd64",
+    10824,
+    "1ec54a5265d32ff767a1c99f70502f3256302c4eb9d82066004010f888faae7f"
+  ],
+  "pool/main/p/python3.13/libpython3.13_3.13.12-1_amd64.deb": [
+    "3.13.12-1",
+    "amd64",
+    2186928,
+    "575b66ad7ef2ec99ac2c6c6ab2b2cac1e5fd701e893d7aa3241509559d1894d5"
+  ],
+  "pool/main/p/python3.13/libpython3.13-dev_3.13.12-1_amd64.deb": [
+    "3.13.12-1",
+    "amd64",
+    5298400,
+    "312cc5c7613588c7f40b62a3b24b88e4ceb691da2aa03d083a9430a5ebb7a5e3"
+  ],
+  "pool/main/libs/libsamplerate/libsamplerate0-dev_0.2.2-4+b3_amd64.deb": [
+    "0.2.2-4+b3",
+    "amd64",
+    62940,
+    "354bd84c4ba159a33f817d6b5dec059e05d4d451504e8e666f611cadc066123e"
+  ],
+  "pool/main/libs/libsdl2/libsdl2-2.0-0_2.32.10+dfsg-6_amd64.deb": [
+    "2.32.10+dfsg-6",
+    "amd64",
+    51620,
+    "e2b5870a875ee035d2bba5a3326dbc42f9c766a09552edb6d941e983a1d6908e"
+  ],
+  "pool/main/libs/libsdl2/libsdl2-classic_2.32.10+dfsg-6_amd64.deb": [
+    "2.32.10+dfsg-6",
+    "amd64",
+    681544,
+    "a8cffa96029d0f0ebb93b015e9b54e359260407dd403e3b4dfdf489807b14b5a"
+  ],
+  "pool/main/libs/libsdl2/libsdl2-dev_2.32.10+dfsg-6_amd64.deb": [
+    "2.32.10+dfsg-6",
+    "amd64",
+    1115672,
+    "ee91cdfb43185d3f824dbeb95ccce847af7c39dcae7ed0b8ff7b111b3bd323b0"
+  ],
+  "pool/main/s/sndio/libsndio-dev_1.10.0-0.2+b1_amd64.deb": [
+    "1.10.0-0.2+b1",
+    "amd64",
+    25448,
+    "7785178d24460503d9a37581d39d828e9e1779fff62b9dfad4a69e1e7661c991"
+  ],
+  "pool/main/s/sndio/libsndio7.0_1.10.0-0.2+b1_amd64.deb": [
+    "1.10.0-0.2+b1",
+    "amd64",
+    28232,
+    "1cea1ee23a759bcf5c478c4f76af120e3fbf8df7ac80836dfc3804d934fc9e72"
+  ],
+  "pool/main/libs/libsoup3/libsoup-3.0-dev_3.6.6-1_amd64.deb": [
+    "3.6.6-1",
+    "amd64",
+    116204,
+    "6a4e13dfb245aa755455388399b2cc42aa5de1c528d2693f18a82ab6429342ec"
+  ],
+  "pool/main/libs/libsrtp2/libsrtp2-dev_2.7.0-3+b1_amd64.deb": [
+    "2.7.0-3+b1",
+    "amd64",
+    59976,
+    "abab0bec80c5de8b1db378779fb1ebb8db1ed39a0428ed1a858dc65e4e8b7684"
+  ],
+  "pool/main/s/svt-av1/libsvtav1enc-dev_2.3.0+dfsg-1_amd64.deb": [
+    "2.3.0+dfsg-1",
+    "amd64",
+    33040,
+    "13a94fcea44146a19e7f579b72346cb01afc149cdbd94113b70318f34eb61c6f"
+  ],
+  "pool/main/s/systemd/libsystemd-dev_260~rc2-1_amd64.deb": [
+    "260~rc2-1",
+    "amd64",
+    1308500,
+    "afc929436aed643237074eda0a3d3977daf9e8cd4efde3070a21bced6f5936a2"
+  ],
+  "pool/main/libt/libtasn1-6/libtasn1-6-dev_4.21.0-2_amd64.deb": [
+    "4.21.0-2",
+    "amd64",
+    99712,
+    "f9bd4e6631b10dadc5c82ec51e6ec42b3c937455bed656bef5cb4c6641cc114f"
+  ],
+  "pool/main/u/unbound/libunbound8_1.24.2-1_amd64.deb": [
+    "1.24.2-1",
+    "amd64",
+    614696,
+    "b6bd64922101dcd0bd7ef3cdf29b6eea19310a37388826f5d6dc1d2948dc7237"
+  ],
+  "pool/main/libu/libunwind/libunwind-dev_1.8.1-0.2_amd64.deb": [
+    "1.8.1-0.2",
+    "amd64",
+    497040,
+    "50ad9de61f8bda551563228ac89cab13dec5bd7f2e42f2d8d79c1c0c5cfe0bf0"
+  ],
+  "pool/main/libu/libunwind/libunwind8_1.8.1-0.2_amd64.deb": [
+    "1.8.1-0.2",
+    "amd64",
+    56340,
+    "5a80bf2899cb41ababdc456af9cec6578fd688e61961b2d53bcc86c8258c27f5"
+  ],
+  "pool/main/libu/libusrsctp/libusrsctp-dev_0.9.5.0-2+b3_amd64.deb": [
+    "0.9.5.0-2+b3",
+    "amd64",
+    254300,
+    "0a115f7a4c1a3ab4c49b06e0e22f797363ed807fde5f7b24dd2a29271a1e496c"
+  ],
+  "pool/main/libu/libusrsctp/libusrsctp2_0.9.5.0-2+b3_amd64.deb": [
+    "0.9.5.0-2+b3",
+    "amd64",
+    224804,
+    "2ee2e546bda6eb2a28e89dd4bbfa329eb7b18d31f554f69278952df73b8eff56"
+  ],
+  "pool/main/libv/libvpx/libvpx-dev_1.16.0-3_amd64.deb": [
+    "1.16.0-3",
+    "amd64",
+    1338792,
+    "e8be8da7c28abd044721e0141c6ca4848d241ec48861e9ef516eaf46ffbdc096"
+  ],
+  "pool/main/x/x264/libx264-dev_0.165.3222+gitb35605ac-3+b2_amd64.deb": [
+    "2:0.165.3222+gitb35605ac-3+b2",
+    "amd64",
+    19948,
+    "f5e4ead4ff7a5189f8f967e3ff71f0b188ca939b6061c88070ca30e64dfe08f5"
+  ],
+  "pool/main/x/x265/libx265-dev_4.1-4+b1_amd64.deb": [
+    "4.1-4+b1",
+    "amd64",
+    1243596,
+    "d055b9b61a54025c6aafa048122e0743e093b85caa227277f9a26c90b4328ef8"
+  ],
+  "pool/main/libx/libxcursor/libxcursor-dev_1.2.3-1+b1_amd64.deb": [
+    "1:1.2.3-1+b1",
+    "amd64",
+    51756,
+    "0ac6bc8406bb356e681c54b85412ecdb069e40331ad2a190618a12fe7a765ace"
+  ],
+  "pool/main/libx/libxfixes/libxfixes-dev_6.0.0-2+b5_amd64.deb": [
+    "1:6.0.0-2+b5",
+    "amd64",
+    22448,
+    "43d5b24fe046851765cf7a96e63bd98c7c92a8fdbdc6288e47dc24a64d46337f"
+  ],
+  "pool/main/libx/libxi/libxi-dev_1.8.2-2_amd64.deb": [
+    "2:1.8.2-2",
+    "amd64",
+    242528,
+    "e45c2d153fb5bec4568ab4a6315923c14dd139ca8ff9f8d9802c09e8010f5895"
+  ],
+  "pool/main/libx/libxinerama/libxinerama-dev_1.1.4-3+b5_amd64.deb": [
+    "2:1.1.4-3+b5",
+    "amd64",
+    18364,
+    "6d5d4fb3cdb7a28982c6e1cfd38465c5ef198b445e0c519ad14d478b42643616"
+  ],
+  "pool/main/libx/libxkbcommon/libxkbcommon-dev_1.13.1-1_amd64.deb": [
+    "1.13.1-1",
+    "amd64",
+    60148,
+    "9a0c9a9d4cc5dc9c26c7c61b337a1a8f855287f075ad5a6ddf58a7a4cac7a2bc"
+  ],
+  "pool/main/libx/libxml2/libxml2-dev_2.15.1+dfsg-2+b1_amd64.deb": [
+    "2.15.1+dfsg-2+b1",
+    "amd64",
+    744584,
+    "d2a084658d2ee78c23c100f5b4a8118c6c9a9f17d4779f3c8dbff954100db19c"
+  ],
+  "pool/main/libx/libxrandr/libxrandr-dev_1.5.4-1+b4_amd64.deb": [
+    "2:1.5.4-1+b4",
+    "amd64",
+    44500,
+    "8cd39fc50c9c6a7c604f7745391e889015c024ace12b466feefdf658d474b2ad"
+  ],
+  "pool/main/libx/libxss/libxss-dev_1.2.3-1+b4_amd64.deb": [
+    "1:1.2.3-1+b4",
+    "amd64",
+    22776,
+    "2321601159c9552a927e1c91668b1144afefbdab60a1e97f407b7b48f4304668"
+  ],
+  "pool/main/libx/libxt/libxt-dev_1.2.1-1.3+b1_amd64.deb": [
+    "1:1.2.1-1.3+b1",
+    "amd64",
+    409816,
+    "5855b7fa5b17142699ccd24ea2253508325c0b3adde5fba756c1887abe195bff"
+  ],
+  "pool/main/libx/libxt/libxt6t64_1.2.1-1.3+b1_amd64.deb": [
+    "1:1.2.1-1.3+b1",
+    "amd64",
+    191020,
+    "c4435b8fc037e0a022d292d9486e75e5b7ae8ebbad35779f148c5ab022f4a849"
+  ],
+  "pool/main/libx/libxv/libxv-dev_1.0.13-1_amd64.deb": [
+    "2:1.0.13-1",
+    "amd64",
+    48688,
+    "359c4ffc1e01081fec895eefc54b4ab08af1b5ac6f4d178ed5fa5cfa59a4d1ce"
+  ],
+  "pool/main/libx/libxv/libxv1_1.0.13-1_amd64.deb": [
+    "2:1.0.13-1",
+    "amd64",
+    24920,
+    "ecef67a01f5038df10f30969ebb81037cc4a563362fce70117b69ce811020557"
+  ],
+  "pool/main/libx/libxxf86vm/libxxf86vm-dev_1.1.4-2_amd64.deb": [
+    "1:1.1.4-2",
+    "amd64",
+    24784,
+    "ae8a4eefc8443e346605ab7efae366672194fa44a4488a6a6e048d7f66ebe77c"
+  ],
+  "pool/main/m/m4/m4_1.4.21-1_amd64.deb": [
+    "1.4.21-1",
+    "amd64",
+    332272,
+    "c89bcb330ad58997ec4ca34993ed8591bdb9077fe56a7b1d46fa13d65240d436"
+  ],
+  "pool/main/m/make-dfsg/make_4.4.1-3_amd64.deb": [
+    "4.4.1-3",
+    "amd64",
+    463236,
+    "5bebcf4afc4af6812605f35cd49de042cf8c6185918200bfbf99c3f2c1b0fbb2"
+  ],
+  "pool/main/m/meson/meson_1.10.1-1_all.deb": [
+    "1.10.1-1",
+    "all",
+    682464,
+    "e206cda70490b5f69f206d21c47dcfee93fd1aec09e44d181d43f5c80003f315"
+  ],
+  "pool/main/n/nasm/nasm_3.01-1_amd64.deb": [
+    "3.01-1",
+    "amd64",
+    480764,
+    "d1108e7cb160ed9dbaf11642aee6eda9e9a589bbad1cabbf33e4d72d1f7173ae"
+  ],
+  "pool/main/n/nettle/nettle-dev_3.10.2-1_amd64.deb": [
+    "3.10.2-1",
+    "amd64",
+    1322092,
+    "2612b31435a615713aedd6459d6589ff9b34798a50c5c63cf1a28a4cb46a4823"
+  ],
+  "pool/main/p/patch/patch_2.8-2_amd64.deb": [
+    "2.8-2",
+    "amd64",
+    134328,
+    "80c46a0085b33acc74bf451fddb6a70cb43d4ebcc4a873aec04d8d0a63ffc630"
+  ],
+  "pool/main/p/perl/perl_5.40.1-7_amd64.deb": [
+    "5.40.1-7",
+    "amd64",
+    267340,
+    "fca6303f8d5a10a022e6bdf2f8fe01f49e18a4dd0945ab79cfb5966f1d22bccf"
+  ],
+  "pool/main/p/perl/perl-modules-5.40_5.40.1-7_all.deb": [
+    "5.40.1-7",
+    "all",
+    3011584,
+    "59837a308767e92220f9d713fc08f0e18e186d94f1fa098b12805c348017634f"
+  ],
+  "pool/main/p/python-autocommand/python3-autocommand_2.2.2-4_all.deb": [
+    "2.2.2-4",
+    "all",
+    13688,
+    "d4d5e2a7d2f0e8beb29316d479a6cc5b6617026eab27aa7c919f0a6d42632daa"
+  ],
+  "pool/main/p/python3-defaults/python3-dev_3.13.9-3_amd64.deb": [
+    "3.13.9-3",
+    "amd64",
+    25992,
+    "bc47fafb931b1a371bb1280315267acc6b6a65e939696b7049ae34c908370a38"
+  ],
+  "pool/main/p/pygobject/python3-gi_3.54.5-7+b1_amd64.deb": [
+    "3.54.5-7+b1",
+    "amd64",
+    284836,
+    "d14859e38a28140b742c9481fbd4cfdb160992420cf68d634b3ff90077fc21dc"
+  ],
+  "pool/main/p/python-inflect/python3-inflect_7.5.0-1_all.deb": [
+    "7.5.0-1",
+    "all",
+    32992,
+    "736fe91124b9532b862583681a4d79cf85b17c28526c76f376786d290f653b6e"
+  ],
+  "pool/main/j/jaraco.context/python3-jaraco.context_6.0.1-2_all.deb": [
+    "6.0.1-2",
+    "all",
+    8184,
+    "7e1e2f6bd375f21fee515311b7dcc65b684df403f67d5adab8af3bfcc26391c3"
+  ],
+  "pool/main/p/python-jaraco.functools/python3-jaraco.functools_4.1.0-1_all.deb": [
+    "4.1.0-1",
+    "all",
+    11984,
+    "f5ac3e5f79b6394191d76ea7cde9255d8bae98f639886cb981444128f6545796"
+  ],
+  "pool/main/j/jaraco.text/python3-jaraco.text_4.0.0-1_all.deb": [
+    "4.0.0-1",
+    "all",
+    11432,
+    "d5e060c9ba9d5206b53670cf2473681b45030cc6a55d18a8c6d87419a924e502"
+  ],
+  "pool/main/m/mako/python3-mako_1.3.10-3_all.deb": [
+    "1.3.10-3",
+    "all",
+    83920,
+    "6b5eef564b269ac4c56cf627ee0bb8245b1ea62d2c082d673c7c1bd8d344370a"
+  ],
+  "pool/main/p/python-markdown/python3-markdown_3.10.2-1_all.deb": [
+    "3.10.2-1",
+    "all",
+    88340,
+    "20681cc12c8dd932ac5d0f42be34ab479d0e69e1c93d0323035341e1032beb63"
+  ],
+  "pool/main/m/markupsafe/python3-markupsafe_3.0.3-1+b1_amd64.deb": [
+    "3.0.3-1+b1",
+    "amd64",
+    14320,
+    "dc155f95952947c815a5bcac2bff850ca898d990501c162cee651ba9b043edbd"
+  ],
+  "pool/main/m/more-itertools/python3-more-itertools_10.8.0-1_all.deb": [
+    "10.8.0-1",
+    "all",
+    71676,
+    "1563415a0515f8e1d758fcd41fd7cc6f950d513918482185e730f806ef703d4a"
+  ],
+  "pool/main/s/setuptools/python3-pkg-resources_78.1.1-0.1_all.deb": [
+    "78.1.1-0.1",
+    "all",
+    224360,
+    "cf8749251172abc945216cf878367f614cf91d3d9a1043ba3bacc5a74e8cc1a8"
+  ],
+  "pool/main/s/setuptools/python3-setuptools_78.1.1-0.1_all.deb": [
+    "78.1.1-0.1",
+    "all",
+    738228,
+    "90c4bc8e311873e5b571b407ce6b1fd38195dff77f9de056301a0f950e6df5a5"
+  ],
+  "pool/main/p/python-typeguard/python3-typeguard_4.4.4-2_all.deb": [
+    "4.4.4-2",
+    "all",
+    37188,
+    "313270be9267327b2b175838ad73bdfcb3d4439b159d852946b16abf6a189e25"
+  ],
+  "pool/main/p/python-typing-extensions/python3-typing-extensions_4.15.0-2_all.deb": [
+    "4.15.0-2",
+    "all",
+    92520,
+    "c0dbae539c0ed2d230bee550e5411b6def1643e680c4d83b33a8804ce8ed25d9"
+  ],
+  "pool/main/p/python-zipp/python3-zipp_3.23.0-1_all.deb": [
+    "3.23.0-1",
+    "all",
+    10952,
+    "220b7a0d1c10031f46e100d41ccc90f57fc3f10f8d08590d39bf94abc35e355c"
+  ],
+  "pool/main/p/python3.13/python3.13-dev_3.13.12-1_amd64.deb": [
+    "3.13.12-1",
+    "amd64",
+    504492,
+    "ae5d464aca35739e3d02ee87f3985e18c55fa97b0ba4c7dd5ae3aeb95a5b76c4"
+  ],
+  "pool/main/s/sgml-base/sgml-base_1.31+nmu1_all.deb": [
+    "1.31+nmu1",
+    "all",
+    10868,
+    "a355b832d9f0f4dc9eca1a661080db5dc118e6c435f107a5c4dd201d7af59ba8"
+  ],
+  "pool/main/x/xml-core/xml-core_0.19_all.deb": [
+    "0.19",
+    "all",
+    20088,
+    "079ec5e10b1c49aa23a6c53ae8e55e33aec121d1c87a131d2172bdabc3f4030e"
+  ],
+  "pool/main/x/xz-utils/xz-utils_5.8.2-2_amd64.deb": [
+    "5.8.2-2",
+    "amd64",
+    705636,
+    "47f08a5cd6e7f89743d498e82dc2480960eee2f1a62577ef524b0bb2550dad8e"
+  ]
+}

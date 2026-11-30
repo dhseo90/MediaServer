@@ -1,6 +1,12 @@
 # Dependency Snapshot
 
-<!-- 이 파일은 ./server.sh dependency-snapshot 명령으로 생성합니다. -->
+## v4.5.0 동결 산출물
+
+제품 소스 `bdb97442`와 교정 제품 `edfb0911`의 macOS 및 Linux 산출물은 [개발 가이드의 동결 산출물](docs/development-guide.md#v450-동결-산출물)에 각각 기록했다. 두 제품은 같은 사설 SDK를 사용한다. 해당 표에서 제품별 Binary, Archive와 Linux 이미지 식별자를 확인할 수 있다.
+
+## 과거 Darwin 개발 환경에서 수집한 표본
+
+아래는 Homebrew 개발 환경에서 수집한 당시 출력이다. 다섯 GStreamer 요소의 `ETIMEDOUT`과 연결 경로는 당시 값으로 유지한다. 이 표를 동결 제품의 의존성이나 라이선스 판정에 대입하지 않는다. 다른 환경을 수집할 때는 `./server.sh dependency-snapshot --output <새-파일>`을 사용한다.
 
 - schema: media-server.dependency-snapshot.v1
 - generatedAt: stable
@@ -8,8 +14,6 @@
 - platform: Darwin 25.5.0 arm64
 - binary: build-gst-onnx/media_server
 
-이 snapshot은 현재 개발/배포 환경에서 감지한 dependency 버전과 asset hash입니다.
-패키지 매니저로 설치되는 항목은 환경마다 달라질 수 있으므로, release 전에는 이 파일을 다시 생성합니다.
 
 | 구성요소 | 기준 버전/정책 | 감지 결과 | Asset/hash | 주의 |
 | --- | --- | --- | --- | --- |

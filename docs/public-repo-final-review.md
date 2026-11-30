@@ -8,17 +8,17 @@
 ## 현재 공개 상태
 
 소스 버전·공개 목표·기록된 공개 관측은 [릴리즈 metadata](release-policy.md#소스와-기록된-공개-상태)를 따른다.
-현재 목표 v4.2.0의 기능·검증·운영 제한은 [릴리즈 노트](release-notes-v4.2.0.md)에 둔다.
+현재 목표 v4.5.0의 기능·검증·운영 제한은 [릴리즈 노트](release-notes-v4.5.0.md)에 둔다.
 GitHub의 실제 현재 공개 상태는 [Latest](https://github.com/dhseo90/MediaServer/releases/latest)에서 확인한다.
 public repository의 공개 범위는 source-only이며 signed tag·Release·외부 공개 확인을 검증 완료와 구분한다.
 아래 자동 검사·GitHub 설정 확인의 성공은 실제 해당 cut의 결과로 판정한다.
 
 ## 공개 대상
 
-- Apache-2.0 source code
+- 자체 Apache-2.0 소스, MPL-2.0 Rust 소스 및 upstream 조건을 유지한 패치
 - 문서, 설정 예시, 검증 스크립트
 - allowlist된 생성 sample fixture
-- cleanup과 민감정보 스캔을 마친 release UI full-test in-app screenshot evidence
+- 문서 자산 목록에 등록한 제품 설명용 UI·VA 화면
 
 ## 공개 제외 대상
 
@@ -28,22 +28,9 @@ public repository의 공개 범위는 source-only이며 signed tag·Release·외
 - 로컬 auth store, credential, token, 운영 로그
 - 고객/현장 영상, 운영 evidence media, snapshot, clip bundle
 
-현재 추적되는 `video/*.mp4`와 allowlist된 아래 두 VA 입력은 재현용 생성 fixture로만
-취급합니다.
+제품 설명용 문서 화면 20개와 생성 영상 7개의 범위는 [자산 출처](sample-fixture-provenance.md)와 공개 허용 규칙에 결속된다. 긴 재진입 영상과 과거 실행 화면은 비공개 재현 작업에서 원본의 경로와 지문을 확인한다.
 
-- `video/imports/va_tracking_event_1280x720_30fps_h264.mp4`
-- `video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4`
-
-두 번째 입력은 re-entry 시나리오의 clean-checkout 재현에 필요한 고정 fixture입니다.
-릴리즈 UI full-test 스크린샷은 `docs/release-artifacts/v<version>/ui-fulltest-<date>/in-app-screenshots/`
-또는 `docs/release-artifacts/v<version>/ui-fulltest-<date>/in-app-final-screenshots/`
-아래의 최종 evidence 경로만 허용합니다. v3.9.0에서 이미 보존 계약에 결속된 audit-only
-historical root 7개와 bounded failure root 1개의 PNG는 해당 정확한 경로만 추가 허용합니다.
-v4.1.0 S09의 JPEG20개는 직접 시각·metadata 검토를 마친 과거 부분 증거로 유지합니다.
-`reviewedHistoricalAssets`가 지정한 검토 manifest의 SHA와 개별 path/bytes/SHA가 모두
-일치할 때만 허용하며, 동일 폴더의 새 이미지나 변경된 바이트는 허용하지 않습니다.
-기존 실패·잘못 촬영한 화면·`wholeSuitePass=false`는 그대로이며 현재 UI PASS나 공개
-대표 이미지로 승격하지 않습니다. 정제 transcript는 원본/정제본 해시·치환 영수증과
+정제 transcript는 원본/정제본 해시·치환 영수증과
 함께 평문으로 보존해 내용 검사가 가능해야 합니다. 원본 로그의 단순 압축은 정제가 아닙니다.
 그 밖의 raw auth/registry/log/ports/seed 산출물과 운영 snapshot/clip bundle은 공개 대상이
 아닙니다.
@@ -66,6 +53,10 @@ public/release readiness를 로컬 또는 CI에서 확인할 때 실행합니다
 ./server.sh verify-bundle-policy --output /tmp/media_server_bundle_policy.md --json-output /tmp/media_server_bundle_policy.json
 ./server.sh source-offer-checklist --stable --bundle-policy-report /tmp/media_server_bundle_policy.json --output /tmp/media_server_source_offer_checklist.md
 ```
+
+공개 guardrails artifact에는 다섯 검사의 종료 상태만 담는다. 검사 원문과 경로는 러너 내부에서만 처리한다. 기본 shallow checkout의 이력 검사 범위는 러너가 실제로 받은 커밋으로 한정된다. 병합 대상의 중간 객체와 압축 자료는 전체 이력이 있는 비공개 저장소에서 별도로 확인한다.
+
+주석 정책의 정확한 다섯 건에 대한 공개 승인 기록에는 기존 결정·범위·철회 조건과 원본의 SHA-256을 보존한다. 공개 요청 파일은 지문만 담는다. 이전 커밋에서 공개한 요청 본문은 해당 커밋에 남아 있다.
 
 CI/local gate parity는 `media-server.ci-local-gate-parity.v1` 기준입니다.
 `./server.sh verify-ci-local-gate-parity`는 Preflight/static-gates/guardrails workflow와

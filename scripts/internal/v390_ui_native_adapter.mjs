@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
 import fs from "node:fs";
@@ -1447,6 +1448,8 @@ async function openNativePlaywrightPage(playwright, {
   };
   const browser = await playwright.chromium.launch({
     headless: true,
+    chromiumSandbox: true,
+    args: isolatedChromeArgs(),
     env: secretStrippedBrowserEnv(),
     ...(executablePath ? { executablePath } : {}),
   });

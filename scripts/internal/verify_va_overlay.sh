@@ -26,6 +26,7 @@ PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
 TAP_ID=""
+OVERLAY_FILE=""
 
 log_info() {
   echo "[info] $*"
@@ -181,7 +182,10 @@ if bad:
 }
 
 cleanup() {
+  local result=$?
   stop_analysis_tap
+  if [[ -n "${OVERLAY_FILE}" ]] && ! rm -f -- "${OVERLAY_FILE}"; then result=1; fi
+  exit "${result}"
 }
 trap cleanup EXIT
 
@@ -353,10 +357,9 @@ print(
     echo "${status}" | sed 's/^/  /'
   fi
 
-  local overlay_file
-  overlay_file="$(mktemp "${TMPDIR:-/tmp}/media-server-overlay.XXXXXX")"
-  if curl -fsS "${HTTP_BASE}/lab/analysis/taps/${TAP_ID}/overlay.jpg?quality=80&thickness=3&drawLabels=1$(append_extra_query "${EXTRA_QUERY}")" -o "${overlay_file}" &&
-     python3 - "${overlay_file}" <<'PY'
+  OVERLAY_FILE="$(mktemp "${TMPDIR:-/tmp}/media-server-overlay.XXXXXX")"
+  if curl -fsS "${HTTP_BASE}/lab/analysis/taps/${TAP_ID}/overlay.jpg?quality=80&thickness=3&drawLabels=1$(append_extra_query "${EXTRA_QUERY}")" -o "${OVERLAY_FILE}" &&
+     python3 - "${OVERLAY_FILE}" <<'PY'
 import pathlib
 import sys
 
@@ -368,7 +371,7 @@ print(f"overlay_jpeg_bytes={len(data)}")
 PY
   then
     log_pass "lab overlay snapshot ok"
-    log_info "lab overlay snapshot saved: ${overlay_file}"
+    log_info "lab overlay snapshot verified: ${OVERLAY_FILE}"
   else
     log_fail "lab overlay snapshot failed"
   fi

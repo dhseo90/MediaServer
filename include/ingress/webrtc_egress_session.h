@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -27,6 +28,10 @@ using GstWebRTCDataChannel = _GstWebRTCDataChannel;
 #endif
 
 namespace ingress {
+
+#if MEDIA_SERVER_USE_GSTREAMER
+struct QuarantinedWebRtcCleanup;
+#endif
 
 struct WebRtcIceCandidate {
     std::uint32_t sdp_mline_index{0};
@@ -65,7 +70,7 @@ struct WebRtcMetadataChannelStats {
 class WebRtcEgressSession final : public core::EgressSession,
                                   public std::enable_shared_from_this<WebRtcEgressSession> {
 public:
-    WebRtcEgressSession();
+    explicit WebRtcEgressSession(media::PacketAllocation allocation = {});
     ~WebRtcEgressSession() override;
 
     bool Start(const std::string& session_id,
@@ -74,6 +79,9 @@ public:
     void Stop() override;
 
     void HandleSample(const media::Packet& packet);
+    void ReportOutputFailure(core::PacketAdmissionStatus reason);
+    // HTTP가 subscriber를 등록하기 전에 실제 ingress 식별자를 결속한다.
+    void BindAdmissionSubscriber(const std::string& id) { subscriber_id_ = id; }
     void SetPipelineAttachment(core::MediaPipelineAttachment attachment);
     void SetMetadataChannelConfig(WebRtcMetadataChannelConfig config);
     bool MetadataChannelReady() const;
@@ -103,11 +111,13 @@ public:
     void TraceTransceivers(const char* label) const;
     void TraceTransceiver(const char* label, GstWebRTCRTPTransceiver* transceiver) const;
     void RecalculateLatency();
-    bool TryBeginGStreamerCallback();
+    std::uint64_t CallbackGeneration() const noexcept { return callback_generation_.load(); }
+    bool TryBeginGStreamerCallback(std::uint64_t generation);
     void EndGStreamerCallback();
 #endif
 
 private:
+    friend struct WebRtcShutdownProbe;  // 실제 Stop에 격리 fixture의 SDK owner를 연결한다.
     struct TimestampMapping {
         std::int64_t normalized_pts{0};
         std::int64_t source_pts{0};
@@ -131,6 +141,7 @@ private:
 #endif
 
     std::string session_id_;
+    std::string subscriber_id_;
     std::string video_track_id_;
     std::string audio_track_id_;
     int remote_video_mline_index_{-1};
@@ -146,7 +157,10 @@ private:
     std::optional<std::int64_t> last_audio_pts_;
     std::int64_t last_audio_frame_duration_ns_{0};
     mutable std::mutex pending_mu_;
-    std::deque<media::Packet> pending_packets_;
+    media::PacketAllocation allocation_;
+    media::PacketQueue pending_packets_;
+    std::function<void(core::PacketAdmissionStatus)> report_consumer_failure_;
+    std::atomic_bool admission_terminal_{false};
     std::optional<media::Packet> last_video_keyframe_;
 
     mutable std::mutex signal_mu_;
@@ -158,7 +172,8 @@ private:
     std::mutex callback_lifecycle_mu_;
     std::condition_variable callback_lifecycle_cv_;
     std::size_t active_gstreamer_callbacks_{0};
-    bool stopping_gstreamer_callbacks_{false};
+    std::atomic<std::uint64_t> callback_generation_{0};
+    bool stopping_gstreamer_callbacks_{true};
     std::mutex media_resource_mu_;
     std::atomic_bool started_{false};
     std::atomic_bool negotiation_ready_{false};
@@ -182,6 +197,7 @@ private:
     bool metadata_channel_open_{false};
 
 #if MEDIA_SERVER_USE_GSTREAMER
+    std::unique_ptr<QuarantinedWebRtcCleanup> cleanup_reserve_;
     GstElement* pipeline_{nullptr};
     GstElement* video_appsrc_{nullptr};
     GstElement* audio_appsrc_{nullptr};

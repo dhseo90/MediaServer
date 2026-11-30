@@ -1,0 +1,1515 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -21,0 +22,4 @@
++mod native_body;
++mod remote;
++#[cfg(test)]
++mod native_tests;
+--- a/src/utils.rs
++++ b/src/utils.rs
+@@ -7 +6,0 @@
+-use std::sync::Mutex;
+@@ -26,21 +25,3 @@
+-#[derive(Default)]
+-pub enum Canceller {
+-    #[default]
+-    None,
+-    Handle(future::AbortHandle),
+-    Cancelled,
+-}
+-
+-impl Canceller {
+-    pub fn abort(&mut self) {
+-        if let Canceller::Handle(ref canceller) = *self {
+-            canceller.abort();
+-        }
+-
+-        *self = Canceller::Cancelled;
+-    }
+-}
+-
+-pub async fn wait_async<F, T>(
+-    canceller_mutex: &Mutex<Canceller>,
+-    future: F,
++pub async fn wait_async<F>(
++    registration: future::AbortRegistration,
++    operation: F,
+@@ -48 +29 @@
+-) -> Result<T, WaitError>
++) -> Result<(), WaitError>
+@@ -50,2 +31 @@
+-    F: Send + Future<Output = T>,
+-    T: Send + 'static,
++    F: Send + Future<Output = ()>,
+@@ -53,16 +33 @@
+-    let (abort_handle, abort_registration) = future::AbortHandle::new_pair();
+-    {
+-        let mut canceller = canceller_mutex.lock().unwrap();
+-        if matches!(*canceller, Canceller::Cancelled) {
+-            return Err(WaitError::FutureAborted);
+-        } else if matches!(*canceller, Canceller::Handle(..)) {
+-            return Err(WaitError::FutureError(gst::error_msg!(
+-                gst::ResourceError::Failed,
+-                ["Old Canceller should not exist"]
+-            )));
+-        }
+-        *canceller = Canceller::Handle(abort_handle);
+-        drop(canceller);
+-    }
+-
+-    let future = async {
++    let bounded = async {
+@@ -70 +35,2 @@
+-            Ok(future.await)
++            operation.await;
++            Ok(())
+@@ -72,9 +38,8 @@
+-            let res = tokio::time::timeout(Duration::from_secs(timeout.into()), future).await;
+-
+-            match res {
+-                Ok(r) => Ok(r),
+-                Err(e) => Err(WaitError::FutureError(gst::error_msg!(
+-                    gst::ResourceError::Read,
+-                    ["Request timeout, elapsed: {}", e]
+-                ))),
+-            }
++            tokio::time::timeout(Duration::from_secs(u64::from(timeout)), operation)
++                .await
++                .map_err(|e| {
++                    WaitError::FutureError(gst::error_msg!(
++                        gst::ResourceError::Read,
++                        ["Request timed out: {}", e]
++                    ))
++                })
+@@ -83,87 +48,3 @@
+-
+-    let future = async {
+-        match future::Abortable::new(future, abort_registration).await {
+-            Ok(Ok(r)) => Ok(r),
+-
+-            Ok(Err(err)) => Err(WaitError::FutureError(gst::error_msg!(
+-                gst::ResourceError::Failed,
+-                ["Future resolved with an error {:?}", err]
+-            ))),
+-
+-            Err(future::Aborted) => Err(WaitError::FutureAborted),
+-        }
+-    };
+-
+-    let res = future.await;
+-
+-    {
+-        let mut canceller = canceller_mutex.lock().unwrap();
+-        if matches!(*canceller, Canceller::Cancelled) {
+-            return Err(WaitError::FutureAborted);
+-        }
+-        *canceller = Canceller::None;
+-    }
+-
+-    res
+-}
+-
+-pub fn wait<F, T>(
+-    canceller_mutex: &Mutex<Canceller>,
+-    future: F,
+-    timeout: u32,
+-) -> Result<T, WaitError>
+-where
+-    F: Send + Future<Output = Result<T, ErrorMessage>>,
+-    T: Send + 'static,
+-{
+-    let mut canceller = canceller_mutex.lock().unwrap();
+-    if matches!(*canceller, Canceller::Cancelled) {
+-        return Err(WaitError::FutureAborted);
+-    } else if matches!(*canceller, Canceller::Handle(..)) {
+-        return Err(WaitError::FutureError(gst::error_msg!(
+-            gst::ResourceError::Failed,
+-            ["Old Canceller should not exist"]
+-        )));
+-    }
+-    let (abort_handle, abort_registration) = future::AbortHandle::new_pair();
+-    *canceller = Canceller::Handle(abort_handle);
+-    drop(canceller);
+-
+-    let future = async {
+-        if timeout == 0 {
+-            future.await
+-        } else {
+-            let res = tokio::time::timeout(Duration::from_secs(timeout.into()), future).await;
+-
+-            match res {
+-                Ok(r) => r,
+-                Err(e) => Err(gst::error_msg!(
+-                    gst::ResourceError::Read,
+-                    ["Request timeout, elapsed: {}", e.to_string()]
+-                )),
+-            }
+-        }
+-    };
+-
+-    let future = async {
+-        match future::Abortable::new(future, abort_registration).await {
+-            Ok(Ok(res)) => Ok(res),
+-
+-            Ok(Err(err)) => Err(WaitError::FutureError(gst::error_msg!(
+-                gst::ResourceError::Failed,
+-                ["Future resolved with an error {:?}", err]
+-            ))),
+-
+-            Err(future::Aborted) => Err(WaitError::FutureAborted),
+-        }
+-    };
+-
+-    let res = RUNTIME.block_on(future);
+-
+-    let mut canceller = canceller_mutex.lock().unwrap();
+-    if matches!(*canceller, Canceller::Cancelled) {
+-        return Err(WaitError::FutureAborted);
+-    }
+-    *canceller = Canceller::None;
+-
+-    res
++    future::Abortable::new(bounded, registration)
++        .await
++        .map_err(|_| WaitError::FutureAborted)?
+--- a/src/whepsrc/imp.rs
++++ b/src/whepsrc/imp.rs
+@@ -9,0 +10,5 @@
++use crate::native_body::{status_error, NativeBody};
++use crate::remote::{OfferOptions, Post, Remote};
++use crate::utils::{
++    build_reqwest_client, parse_redirect_location, set_ice_servers, wait_async, WaitError, RUNTIME,
++};
+@@ -11,4 +15,0 @@
+-use crate::utils::{
+-    self, RUNTIME, WaitError, build_reqwest_client, parse_redirect_location, set_ice_servers, wait,
+-    wait_async,
+-};
+@@ -16 +16,0 @@
+-use bytes::Bytes;
+@@ -19,0 +20 @@
++use reqwest::header::{HeaderMap, HeaderValue};
+@@ -21 +21,0 @@
+-use reqwest::header::{HeaderMap, HeaderValue};
+@@ -101,12 +100,0 @@
+-#[derive(Debug, Default)]
+-enum State {
+-    #[default]
+-    Stopped,
+-    Post {
+-        redirects: u8,
+-    },
+-    Running {
+-        whep_resource: String,
+-    },
+-}
+-
+@@ -115 +103,2 @@
+-    state: Mutex<State>,
++    remote: Remote,
++    handlers: Mutex<Vec<glib::SignalHandlerId>>,
+@@ -117 +105,0 @@
+-    canceller: Mutex<utils::Canceller>,
+@@ -134 +122,2 @@
+-            state: Mutex::new(State::default()),
++            remote: Remote::default(),
++            handlers: Mutex::default(),
+@@ -136 +124,0 @@
+-            canceller: Mutex::new(utils::Canceller::default()),
+@@ -209,5 +197,17 @@
+-            }
+-
+-            gst::StateChange::PausedToReady => {
+-                let mut canceller = self.canceller.lock().unwrap();
+-                canceller.abort();
++                if !self.install_handlers() {
++                    return Err(gst::StateChangeError);
++                }
++            }
++
++            gst::StateChange::ReadyToPaused => {
++                if !self.install_handlers() {
++                    gst::element_imp_error!(
++                        self,
++                        gst::ResourceError::Busy,
++                        ["Previous remote session retirement is unconfirmed"]
++                    );
++                    return Err(gst::StateChangeError);
++                }
++            }
++            gst::StateChange::PausedToReady | gst::StateChange::ReadyToNull => {
++                self.disconnect_handlers()
+@@ -218 +218,3 @@
+-        let res = self.parent_change_state(transition)?;
++        let res = self
++            .parent_change_state(transition)
++            .inspect_err(|_| self.disconnect_handlers())?;
+@@ -222,11 +223,0 @@
+-                {
+-                    let mut canceller = self.canceller.lock().unwrap();
+-                    *canceller = utils::Canceller::None;
+-                }
+-
+-                let state = self.state.lock().unwrap();
+-                if let State::Running { .. } = *state {
+-                    drop(state);
+-                    self.terminate_session();
+-                }
+-
+@@ -425 +416,2 @@
+-        self.setup_webrtcbin();
++        self.webrtcbin
++            .set_property("bundle-policy", WebRTCBundlePolicy::MaxBundle);
+@@ -468,5 +460,8 @@
+-    fn setup_webrtcbin(&self) {
+-        // The specification requires all m= lines to be bundled (section 4.5)
+-        self.webrtcbin
+-            .set_property("bundle-policy", WebRTCBundlePolicy::MaxBundle);
+-
++    fn install_handlers(&self) -> bool {
++        if self.remote.epoch().open() {
++            return true;
++        }
++        if !self.remote.activate() {
++            return false;
++        }
++        let mut handlers = self.handlers.lock().unwrap();
+@@ -474,2 +469,4 @@
+-        self.webrtcbin
+-            .connect_notify(Some("ice-gathering-state"), move |webrtcbin, _pspec| {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect_notify(
++            Some("ice-gathering-state"),
++            move |webrtcbin, _pspec| {
+@@ -479,0 +477,3 @@
++                let Some(_callback) = epoch.callback() else {
++                    return;
++                };
+@@ -488,0 +489,16 @@
++                        let Some(description) =
++                            webrtcbin.property::<Option<gst_webrtc::WebRTCSessionDescription>>(
++                                "local-description",
++                            )
++                        else {
++                            gst::element_imp_error!(
++                                self_,
++                                gst::ResourceError::Failed,
++                                ["Local description is not set"]
++                            );
++                            return;
++                        };
++                        let Some((post, registration)) = epoch.begin(description.sdp().origin())
++                        else {
++                            return;
++                        };
+@@ -497 +513 @@
+-                            self_ref.whep_offer().await
++                            self_ref.whep_offer(post, registration, description).await
+@@ -502 +518,2 @@
+-            });
++            },
++        ));
+@@ -505,2 +522,4 @@
+-        self.webrtcbin
+-            .connect_notify(Some("ice-connection-state"), move |webrtcbin, _pspec| {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect_notify(
++            Some("ice-connection-state"),
++            move |webrtcbin, _pspec| {
+@@ -510,0 +530,3 @@
++                let Some(_callback) = epoch.callback() else {
++                    return;
++                };
+@@ -525 +547 @@
+-                        self_.terminate_session();
++                        epoch.retire();
+@@ -532 +554,2 @@
+-            });
++            },
++        ));
+@@ -535,2 +558,4 @@
+-        self.webrtcbin
+-            .connect_notify(Some("connection-state"), move |webrtcbin, _pspec| {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect_notify(
++            Some("connection-state"),
++            move |webrtcbin, _pspec| {
+@@ -540,0 +566,3 @@
++                let Some(_callback) = epoch.callback() else {
++                    return;
++                };
+@@ -553 +581 @@
+-                        self_.terminate_session();
++                        epoch.retire();
+@@ -563 +591,2 @@
+-            });
++            },
++        ));
+@@ -566 +595,2 @@
+-        self.webrtcbin.connect_pad_added(move |_, pad| {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect_pad_added(move |_, pad| {
+@@ -578,0 +609,3 @@
++            let Some(_callback) = epoch.callback() else {
++                return;
++            };
+@@ -588 +621 @@
+-        });
++        }));
+@@ -591 +624,2 @@
+-        self.webrtcbin.connect("on-negotiation-needed", false, {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect("on-negotiation-needed", false, {
+@@ -609,5 +643,7 @@
+-                let mut state = self_.state.lock().unwrap();
+-                *state = State::Post { redirects: 0 };
+-                drop(state);
+-
+-                self_.initial_post_request(endpoint.unwrap());
++                let epoch = epoch.clone();
++                if epoch.negotiate() {
++                    let Some(_callback) = epoch.callback() else {
++                        return None;
++                    };
++                    self_.generate_offer(epoch);
++                }
+@@ -617,5 +653,14 @@
+-        });
+-    }
+-
+-    fn sdp_message_parse(&self, sdp_bytes: Bytes) {
+-        let sdp = match sdp_message::SDPMessage::parse_buffer(&sdp_bytes) {
++        }));
++        true
++    }
++
++    fn disconnect_handlers(&self) {
++        self.remote.retire();
++        let handlers = std::mem::take(&mut *self.handlers.lock().unwrap());
++        for id in handlers {
++            self.webrtcbin.disconnect(id);
++        }
++    }
++
++    fn sdp_message_parse(&self, sdp_bytes: &[u8], post: &Post) {
++        let sdp = match sdp_message::SDPMessage::parse_buffer(sdp_bytes) {
+@@ -623,0 +669 @@
++                post.fail();
+@@ -665,0 +712,3 @@
++        post: &Post,
++        client: &reqwest::Client,
++        options: &OfferOptions,
+@@ -667,11 +716 @@
+-        let endpoint;
+-        let use_link_headers;
+-
+-        {
+-            let settings = self.settings.lock().unwrap();
+-            endpoint =
+-                reqwest::Url::parse(settings.whep_endpoint.as_ref().unwrap().as_str()).unwrap();
+-            use_link_headers = settings.use_link_headers;
+-            drop(settings);
+-        }
+-
++        let endpoint = resp.url().clone();
+@@ -684,5 +723,8 @@
+-                gst::debug!(CAT, imp = self, "Response headers: {:?}", resp.headers());
+-
+-                if use_link_headers && let Err(e) = set_ice_servers(&self.webrtcbin, resp.headers())
+-                {
+-                    self.raise_error(gst::ResourceError::Failed, e.to_string());
++                if let Err(error) = post.created(
++                    &resp,
++                    client,
++                    options.authorization.clone(),
++                    options.timeout,
++                ) {
++                    post.fail();
++                    self.raise_error(gst::ResourceError::Failed, error.to_string());
+@@ -690,11 +732,6 @@
+-                };
+-
+-                /* See section 4.2 of the WHEP specification */
+-                let location = match resp.headers().get(reqwest::header::LOCATION) {
+-                    Some(location) => location,
+-                    None => {
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            "Location header field should be present for WHEP resource URL"
+-                                .to_string(),
+-                        );
++                }
++                if !post.open() {
++                    return;
++                }
++                if options.use_link_headers {
++                    let Some(_callback) = post.callback() else {
+@@ -702,10 +739,4 @@
+-                    }
+-                };
+-
+-                let location = match location.to_str() {
+-                    Ok(loc) => loc,
+-                    Err(e) => {
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("Failed to convert location to string: {e}"),
+-                        );
++                    };
++                    if let Err(error) = set_ice_servers(&self.webrtcbin, resp.headers()) {
++                        post.fail();
++                        self.raise_error(gst::ResourceError::Failed, error.to_string());
+@@ -714,8 +745,7 @@
+-                };
+-
+-                let url = reqwest::Url::parse(endpoint.as_str()).unwrap();
+-
+-                gst::debug!(CAT, imp = self, "WHEP resource: {:?}", location);
+-
+-                let url = match url.join(location) {
+-                    Ok(joined_url) => joined_url,
++                }
++                match NativeBody::response(resp).await {
++                    Ok(ans_bytes) => {
++                        if let Some(_callback) = post.callback() {
++                            self.sdp_message_parse(ans_bytes.as_ref(), post);
++                        }
++                    }
+@@ -723,28 +753,3 @@
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("URL join operation failed: {err:?}"),
+-                        );
+-                        return;
+-                    }
+-                };
+-
+-                match resp.bytes().await {
+-                    Ok(ans_bytes) => {
+-                        let mut state = self.state.lock().unwrap();
+-                        *state = match *state {
+-                            State::Post { redirects: _r } => State::Running {
+-                                whep_resource: url.to_string(),
+-                            },
+-                            _ => {
+-                                self.raise_error(
+-                                    gst::ResourceError::Failed,
+-                                    "Expected to be in POST state".to_string(),
+-                                );
+-                                return;
+-                            }
+-                        };
+-                        drop(state);
+-
+-                        self.sdp_message_parse(ans_bytes)
+-                    }
+-                    Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
++                        post.fail();
++                        self.raise_error(gst::ResourceError::Failed, err.to_string());
++                    }
+@@ -758,22 +763,2 @@
+-                            {
+-                                let mut state = self.state.lock().unwrap();
+-                                *state = match *state {
+-                                    State::Post { redirects: _r } => State::Post {
+-                                        redirects: redirects + 1,
+-                                    },
+-                                    /*
+-                                     * As per section 4.6 of the specification, redirection is
+-                                     * not required to be supported for the PATCH and DELETE
+-                                     * requests to the final WHEP resource URL. Only the initial
+-                                     * POST request may support redirection.
+-                                     */
+-                                    State::Running { .. } => {
+-                                        self.raise_error(
+-                                            gst::ResourceError::Failed,
+-                                            "Unexpected redirection in RUNNING state".to_string(),
+-                                        );
+-                                        return;
+-                                    }
+-                                    State::Stopped => unreachable!(),
+-                                };
+-                                drop(state);
++                            if !post.open() {
++                                return;
+@@ -781 +765,0 @@
+-
+@@ -789 +773,2 @@
+-                            self.do_post(sess_desc, redirect_url).await
++                            self.do_post(sess_desc, redirect_url, redirects + 1, post, options)
++                                .await
+@@ -801,18 +786,8 @@
+-            s => {
+-                match resp.bytes().await {
+-                    Ok(r) => {
+-                        let res = r.escape_ascii().to_string();
+-
+-                        // FIXME: Check and handle 'Retry-After' header in case of server error
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("Unexpected response: {} - {}", s.as_str(), res),
+-                        );
+-                    }
+-                    Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
+-                }
+-            }
+-        }
+-    }
+-
+-    fn generate_offer(&self) {
++            _ => {
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, status_error(resp).await);
++            }
++        }
++    }
++
++    fn generate_offer(&self, epoch: std::sync::Arc<crate::remote::Epoch>) {
+@@ -820 +795 @@
+-        let promise = gst::Promise::with_change_func(move |reply| {
++        let Some(promise) = epoch.offer_promise(move |epoch, reply| {
+@@ -856,0 +832,3 @@
++                    if !epoch.remember_offer(offer_sdp.sdp().origin()) {
++                        return;
++                    }
+@@ -876 +854,3 @@
+-        });
++        }) else {
++            return;
++        };
+@@ -920,40 +900,11 @@
+-    fn initial_post_request(&self, endpoint: reqwest::Url) {
+-        let state = self.state.lock().unwrap();
+-
+-        gst::info!(CAT, imp = self, "WHEP endpoint url: {}", endpoint.as_str());
+-
+-        match *state {
+-            State::Post { .. } => (),
+-            _ => {
+-                self.raise_error(
+-                    gst::ResourceError::Failed,
+-                    "Trying to do POST in unexpected state".to_string(),
+-                );
+-                return;
+-            }
+-        };
+-        drop(state);
+-
+-        self.generate_offer()
+-    }
+-
+-    async fn whep_offer(&self) {
+-        let local_desc = self
+-            .webrtcbin
+-            .property::<Option<WebRTCSessionDescription>>("local-description");
+-
+-        let sess_desc = match local_desc {
+-            None => {
+-                gst::element_imp_error!(
+-                    self,
+-                    gst::ResourceError::Failed,
+-                    ["Local description is not set"]
+-                );
+-                return;
+-            }
+-            Some(mut local_desc) => {
+-                local_desc.set_type(WebRTCSDPType::Offer);
+-                local_desc
+-            }
+-        };
+-
++    async fn whep_offer(
++        &self,
++        post: Post,
++        registration: futures::future::AbortRegistration,
++        description: gst_webrtc::WebRTCSessionDescription,
++    ) {
++        if !post.open() {
++            return;
++        }
++        let mut sess_desc = description;
++        sess_desc.set_type(WebRTCSDPType::Offer);
+@@ -967,3 +918,24 @@
+-        let timeout;
+-        let endpoint;
+-
++        let snapshot = {
++            let settings = self.settings.lock().unwrap();
++            OfferOptions::snapshot(
++                settings.whep_endpoint.as_deref(),
++                settings.auth_token.as_deref(),
++                settings.timeout,
++                settings.use_link_headers,
++            )
++        };
++        let (endpoint, options) = match snapshot {
++            Ok(value) => value,
++            Err(error) => {
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, error.to_string());
++                return;
++            }
++        };
++
++        if let Err(e) = wait_async(
++            registration,
++            self.do_post(sess_desc, endpoint, 0, &post, &options),
++            options.timeout,
++        )
++        .await
+@@ -971,9 +943,22 @@
+-            let settings = self.settings.lock().unwrap();
+-            timeout = settings.timeout;
+-            endpoint =
+-                reqwest::Url::parse(settings.whep_endpoint.as_ref().unwrap().as_str()).unwrap();
+-            drop(settings);
+-        }
+-
+-        if let Err(e) =
+-            wait_async(&self.canceller, self.do_post(sess_desc, endpoint), timeout).await
++            post.fail();
++            self.handle_future_error(e);
++        }
++    }
++
++    #[async_recursion]
++    async fn do_post(
++        &self,
++        offer: WebRTCSessionDescription,
++        endpoint: reqwest::Url,
++        redirects: u8,
++        post: &Post,
++        options: &OfferOptions,
++    ) {
++        let sdp = offer.sdp();
++        let Some(upload) = post.upload() else {
++            return;
++        };
++        let body = match sdp
++            .as_text()
++            .ok()
++            .and_then(|text| NativeBody::request(text.as_bytes(), upload).ok())
+@@ -981,16 +966,10 @@
+-            self.handle_future_error(e);
+-        }
+-    }
+-
+-    #[async_recursion]
+-    async fn do_post(&self, offer: WebRTCSessionDescription, endpoint: reqwest::Url) {
+-        let auth_token;
+-
+-        {
+-            let settings = self.settings.lock().unwrap();
+-            auth_token = settings.auth_token.clone();
+-            drop(settings);
+-        }
+-
+-        let sdp = offer.sdp();
+-        let body = sdp.as_text().unwrap();
++            Some(body) => body,
++            None => {
++                post.fail();
++                self.raise_error(
++                    gst::ResourceError::Failed,
++                    "SDP request allocation or serialization failed".to_string(),
++                );
++                return;
++            }
++        };
+@@ -1006,7 +985,2 @@
+-        if let Some(token) = auth_token.as_ref() {
+-            let bearer_token = "Bearer ".to_owned() + token.as_str();
+-            headermap.insert(
+-                reqwest::header::AUTHORIZATION,
+-                HeaderValue::from_str(bearer_token.as_str())
+-                    .expect("Failed to set auth token to header"),
+-            );
++        if let Some(value) = &options.authorization {
++            headermap.insert(reqwest::header::AUTHORIZATION, value.clone());
+@@ -1021,0 +996,3 @@
++        if !post.sending() {
++            return;
++        }
+@@ -1031,22 +1008,16 @@
+-            Ok(r) => {
+-                #[allow(unused_mut)]
+-                let mut redirects;
+-
+-                {
+-                    let state = self.state.lock().unwrap();
+-                    redirects = match *state {
+-                        State::Post { redirects } => redirects,
+-                        _ => {
+-                            self.raise_error(
+-                                gst::ResourceError::Failed,
+-                                "Trying to do POST in unexpected state".to_string(),
+-                            );
+-                            return;
+-                        }
+-                    };
+-                    drop(state);
+-                }
+-
+-                self.parse_endpoint_response(offer, r, redirects).await
+-            }
+-            Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
++            Ok(response) => {
++                post.headers();
++                self.parse_endpoint_response(
++                    offer,
++                    response,
++                    redirects,
++                    post,
++                    &self.client,
++                    options,
++                )
++                .await;
++            }
++            Err(err) => {
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, err.without_url().to_string());
++            }
+@@ -1057,64 +1028 @@
+-        let settings = self.settings.lock().unwrap();
+-        let state = self.state.lock().unwrap();
+-        let timeout = settings.timeout;
+-
+-        let resource_url = match *state {
+-            State::Running {
+-                whep_resource: ref whep_resource_url,
+-            } => whep_resource_url.clone(),
+-            _ => {
+-                gst::element_imp_error!(
+-                    self,
+-                    gst::ResourceError::Failed,
+-                    ["Terminated in unexpected state"]
+-                );
+-                return;
+-            }
+-        };
+-
+-        drop(state);
+-
+-        let mut headermap = HeaderMap::new();
+-        if let Some(token) = &settings.auth_token {
+-            let bearer_token = "Bearer ".to_owned() + token.as_str();
+-            headermap.insert(
+-                reqwest::header::AUTHORIZATION,
+-                HeaderValue::from_str(bearer_token.as_str())
+-                    .expect("Failed to set auth token to header"),
+-            );
+-        }
+-
+-        drop(settings);
+-
+-        gst::debug!(CAT, imp = self, "DELETE request on {}", resource_url);
+-
+-        /* DELETE request goes to the WHEP resource URL. See section 3 of the specification. */
+-        let client = build_reqwest_client(reqwest::redirect::Policy::default());
+-        let future = async {
+-            client
+-                .delete(resource_url.clone())
+-                .headers(headermap)
+-                .send()
+-                .await
+-                .map_err(|err| {
+-                    gst::error_msg!(
+-                        gst::ResourceError::Failed,
+-                        ["DELETE request failed {}: {:?}", resource_url, err]
+-                    )
+-                })
+-        };
+-
+-        let res = wait(&self.canceller, future, timeout);
+-        match res {
+-            Ok(r) => {
+-                gst::debug!(CAT, imp = self, "Response to DELETE : {}", r.status());
+-            }
+-            Err(e) => match e {
+-                WaitError::FutureAborted => {
+-                    gst::warning!(CAT, imp = self, "DELETE request aborted")
+-                }
+-                WaitError::FutureError(e) => {
+-                    gst::error!(CAT, imp = self, "Error on DELETE request : {}", e)
+-                }
+-            },
+-        };
++        self.remote.retire();
+--- a/src/whipsink/imp.rs
++++ b/src/whipsink/imp.rs
+@@ -9,0 +10,5 @@
++use crate::native_body::{status_error, NativeBody};
++use crate::remote::{OfferOptions, Post, Remote};
++use crate::utils::{
++    build_reqwest_client, parse_redirect_location, set_ice_servers, wait_async, WaitError, RUNTIME,
++};
+@@ -11,4 +15,0 @@
+-use crate::utils::{
+-    self, RUNTIME, WaitError, build_reqwest_client, parse_redirect_location, set_ice_servers, wait,
+-    wait_async,
+-};
+@@ -21 +21,0 @@
+-use reqwest::StatusCode;
+@@ -23,0 +24 @@
++use reqwest::StatusCode;
+@@ -61,12 +61,0 @@
+-#[derive(Debug, Default)]
+-enum State {
+-    #[default]
+-    Stopped,
+-    Post {
+-        redirects: u8,
+-    },
+-    Running {
+-        whip_resource_url: String,
+-    },
+-}
+-
+@@ -75 +64,2 @@
+-    state: Mutex<State>,
++    remote: Remote,
++    handlers: Mutex<Vec<glib::SignalHandlerId>>,
+@@ -77 +66,0 @@
+-    canceller: Mutex<utils::Canceller>,
+@@ -88 +77,2 @@
+-            state: Mutex::new(State::default()),
++            remote: Remote::default(),
++            handlers: Mutex::default(),
+@@ -90 +79,0 @@
+-            canceller: Mutex::new(utils::Canceller::default()),
+@@ -183,8 +172,17 @@
+-            }
+-
+-            gst::StateChange::PausedToReady => {
+-                // Interrupt requests in progress, if any
+-                {
+-                    let mut canceller = self.canceller.lock().unwrap();
+-                    canceller.abort();
+-                }
++                if !self.install_handlers() {
++                    return Err(gst::StateChangeError);
++                }
++            }
++
++            gst::StateChange::ReadyToPaused => {
++                if !self.install_handlers() {
++                    gst::element_imp_error!(
++                        self,
++                        gst::ResourceError::Busy,
++                        ["Previous remote session retirement is unconfirmed"]
++                    );
++                    return Err(gst::StateChangeError);
++                }
++            }
++            gst::StateChange::PausedToReady | gst::StateChange::ReadyToNull => {
++                self.disconnect_handlers()
+@@ -195,18 +193,3 @@
+-        let res = self.parent_change_state(transition)?;
+-
+-        match transition {
+-            gst::StateChange::PausedToReady => {
+-                {
+-                    let mut canceller = self.canceller.lock().unwrap();
+-                    *canceller = utils::Canceller::None;
+-                }
+-
+-                let state = self.state.lock().unwrap();
+-                if let State::Running { .. } = *state {
+-                    // Release server-side resources
+-                    drop(state);
+-                    self.terminate_session();
+-                }
+-            }
+-            _ => (),
+-        }
++        let res = self
++            .parent_change_state(transition)
++            .inspect_err(|_| self.disconnect_handlers())?;
+@@ -372,0 +356,29 @@
++        self.webrtcbin.connect("on-new-transceiver", false, {
++            move |args| {
++                let trans = args[1].get::<gst_webrtc::WebRTCRTPTransceiver>().unwrap();
++                // We only ever send data
++                trans.set_direction(gst_webrtc::WebRTCRTPTransceiverDirection::Sendonly);
++                None
++            }
++        });
++
++        obj.add(&self.webrtcbin).unwrap();
++    }
++}
++
++#[glib::object_subclass]
++impl ObjectSubclass for WhipSink {
++    const NAME: &'static str = "GstWhipSink";
++    type Type = super::WhipSink;
++    type ParentType = gst::Bin;
++}
++
++impl WhipSink {
++    fn install_handlers(&self) -> bool {
++        if self.remote.epoch().open() {
++            return true;
++        }
++        if !self.remote.activate() {
++            return false;
++        }
++        let mut handlers = self.handlers.lock().unwrap();
+@@ -374,2 +386,4 @@
+-        self.webrtcbin
+-            .connect_notify(Some("ice-gathering-state"), move |webrtcbin, _pspec| {
++        let epoch = self.remote.epoch();
++        handlers.push(self.webrtcbin.connect_notify(
++            Some("ice-gathering-state"),
++            move |webrtcbin, _pspec| {
+@@ -379,0 +394,3 @@
++                let Some(_callback) = epoch.callback() else {
++                    return;
++                };
+@@ -388,0 +406,16 @@
++                        let Some(description) =
++                            webrtcbin.property::<Option<gst_webrtc::WebRTCSessionDescription>>(
++                                "local-description",
++                            )
++                        else {
++                            gst::element_imp_error!(
++                                self_,
++                                gst::ResourceError::Failed,
++                                ["Local description is not set"]
++                            );
++                            return;
++                        };
++                        let Some((post, registration)) = epoch.begin(description.sdp().origin())
++                        else {
++                            return;
++                        };
+@@ -399 +432 @@
+-                            self_ref.send_offer().await
++                            self_ref.send_offer(post, registration, description).await
+@@ -404,11 +437,13 @@
+-            });
+-
+-        self.webrtcbin.connect("on-negotiation-needed", false, {
+-            move |args| {
+-                let webrtcbin = args[0].get::<gst::Element>().unwrap();
+-                let ele = match webrtcbin
+-                    .parent()
+-                    .map(|p| p.downcast::<Self::Type>().unwrap())
+-                {
+-                    Some(e) => e,
+-                    None => return None,
++            },
++        ));
++
++        let epoch = self.remote.epoch();
++        let owner = self.obj().downgrade();
++        handlers.push(self.webrtcbin.connect("on-negotiation-needed", false, {
++            move |_| {
++                let _callback = epoch.callback()?;
++                let owner = owner.clone();
++                let current_sink = move || {
++                    let sink = owner.upgrade()?;
++                    let parent = sink.imp().webrtcbin.parent()?;
++                    (sink.upcast_ref::<gst::Object>() == &parent).then_some(sink)
+@@ -415,0 +451 @@
++                let ele = current_sink()?;
+@@ -418,2 +454,2 @@
+-                let settings = whipsink.settings.lock().unwrap();
+-                if settings.whip_endpoint.is_none() {
++                let endpoint = whipsink.settings.lock().unwrap().whip_endpoint.clone();
++                let Some(endpoint) = endpoint else {
+@@ -426,5 +462,2 @@
+-                }
+-
+-                let endpoint =
+-                    reqwest::Url::parse(settings.whip_endpoint.as_ref().unwrap().as_str());
+-                if let Err(e) = endpoint {
++                };
++                if let Err(e) = reqwest::Url::parse(&endpoint) {
+@@ -439,11 +472,6 @@
+-                drop(settings);
+-
+-                // Promise for 'create-offer' signal emitted to webrtcbin
+-                // Closure is called when the promise is fulfilled
+-                let promise = gst::Promise::with_change_func(move |reply| {
+-                    let ele = match webrtcbin
+-                        .parent()
+-                        .map(|p| p.downcast::<Self::Type>().unwrap())
+-                    {
+-                        Some(ele) => ele,
+-                        None => return,
++                if !epoch.negotiate() {
++                    return None;
++                }
++                let promise = epoch.offer_promise(move |epoch, reply| {
++                    let Some(ele) = current_sink() else {
++                        return;
+@@ -451 +478,0 @@
+-
+@@ -493,0 +521,3 @@
++                    if !epoch.remember_offer(offer_sdp.sdp().origin()) {
++                        return;
++                    }
+@@ -498 +528 @@
+-                });
++                })?;
+@@ -506,23 +536,13 @@
+-        });
+-
+-        self.webrtcbin.connect("on-new-transceiver", false, {
+-            move |args| {
+-                let trans = args[1].get::<gst_webrtc::WebRTCRTPTransceiver>().unwrap();
+-                // We only ever send data
+-                trans.set_direction(gst_webrtc::WebRTCRTPTransceiverDirection::Sendonly);
+-                None
+-            }
+-        });
+-
+-        obj.add(&self.webrtcbin).unwrap();
+-    }
+-}
+-
+-#[glib::object_subclass]
+-impl ObjectSubclass for WhipSink {
+-    const NAME: &'static str = "GstWhipSink";
+-    type Type = super::WhipSink;
+-    type ParentType = gst::Bin;
+-}
+-
+-impl WhipSink {
++        }));
++
++        true
++    }
++
++    fn disconnect_handlers(&self) {
++        self.remote.retire();
++        let handlers = std::mem::take(&mut *self.handlers.lock().unwrap());
++        for id in handlers {
++            self.webrtcbin.disconnect(id);
++        }
++    }
++
+@@ -545,23 +565,10 @@
+-    async fn send_offer(&self) {
+-        {
+-            let mut state = self.state.lock().unwrap();
+-            *state = State::Post { redirects: 0 };
+-            drop(state);
+-        }
+-
+-        let local_desc = self
+-            .webrtcbin
+-            .property::<Option<WebRTCSessionDescription>>("local-description");
+-
+-        let offer_sdp = match local_desc {
+-            None => {
+-                gst::element_imp_error!(
+-                    self,
+-                    gst::ResourceError::Failed,
+-                    ["Local description is not set"]
+-                );
+-                return;
+-            }
+-            Some(offer) => offer,
+-        };
+-
++    async fn send_offer(
++        &self,
++        post: Post,
++        registration: futures::future::AbortRegistration,
++        description: gst_webrtc::WebRTCSessionDescription,
++    ) {
++        if !post.open() {
++            return;
++        }
++        let offer_sdp = description;
+@@ -575,3 +582,24 @@
+-        let timeout;
+-        let endpoint;
+-
++        let snapshot = {
++            let settings = self.settings.lock().unwrap();
++            OfferOptions::snapshot(
++                settings.whip_endpoint.as_deref(),
++                settings.auth_token.as_deref(),
++                settings.timeout,
++                settings.use_link_headers,
++            )
++        };
++        let (endpoint, options) = match snapshot {
++            Ok(value) => value,
++            Err(error) => {
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, error.to_string());
++                return;
++            }
++        };
++
++        if let Err(e) = wait_async(
++            registration,
++            self.do_post(offer_sdp, endpoint, 0, &post, &options),
++            options.timeout,
++        )
++        .await
+@@ -579,10 +607 @@
+-            let settings = self.settings.lock().unwrap();
+-            timeout = settings.timeout;
+-            endpoint =
+-                reqwest::Url::parse(settings.whip_endpoint.as_ref().unwrap().as_str()).unwrap();
+-            drop(settings);
+-        }
+-
+-        if let Err(e) =
+-            wait_async(&self.canceller, self.do_post(offer_sdp, endpoint), timeout).await
+-        {
++            post.fail();
+@@ -594,27 +613,8 @@
+-    async fn do_post(&self, offer: gst_webrtc::WebRTCSessionDescription, endpoint: reqwest::Url) {
+-        let auth_token;
+-
+-        {
+-            let settings = self.settings.lock().unwrap();
+-            auth_token = settings.auth_token.clone();
+-            drop(settings);
+-        }
+-
+-        #[allow(unused_mut)]
+-        let mut redirects;
+-
+-        {
+-            let state = self.state.lock().unwrap();
+-            redirects = match *state {
+-                State::Post { redirects } => redirects,
+-                _ => {
+-                    self.raise_error(
+-                        gst::ResourceError::Failed,
+-                        "Trying to do POST in unexpected state".to_string(),
+-                    );
+-                    return;
+-                }
+-            };
+-            drop(state);
+-        }
+-
++    async fn do_post(
++        &self,
++        offer: gst_webrtc::WebRTCSessionDescription,
++        endpoint: reqwest::Url,
++        redirects: u8,
++        post: &Post,
++        options: &OfferOptions,
++    ) {
+@@ -627 +627,18 @@
+-        let body = sdp.as_text().unwrap();
++        let Some(upload) = post.upload() else {
++            return;
++        };
++        let body = match sdp
++            .as_text()
++            .ok()
++            .and_then(|text| NativeBody::request(text.as_bytes(), upload).ok())
++        {
++            Some(body) => body,
++            None => {
++                post.fail();
++                self.raise_error(
++                    gst::ResourceError::Failed,
++                    "SDP request allocation or serialization failed".to_string(),
++                );
++                return;
++            }
++        };
+@@ -636,9 +653,7 @@
+-        if let Some(token) = auth_token.as_ref() {
+-            let bearer_token = "Bearer ".to_owned() + token;
+-            headermap.insert(
+-                reqwest::header::AUTHORIZATION,
+-                HeaderValue::from_str(bearer_token.as_str())
+-                    .expect("Failed to set auth token to header"),
+-            );
+-        }
+-
++        if let Some(value) = &options.authorization {
++            headermap.insert(reqwest::header::AUTHORIZATION, value.clone());
++        }
++
++        if !post.sending() {
++            return;
++        }
+@@ -653,2 +668,9 @@
+-            Ok(resp) => self.parse_endpoint_response(offer, resp, redirects).await,
+-            Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
++            Ok(response) => {
++                post.headers();
++                self.parse_endpoint_response(offer, response, redirects, post, &client, options)
++                    .await;
++            }
++            Err(err) => {
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, err.without_url().to_string());
++            }
+@@ -662,0 +685,3 @@
++        post: &Post,
++        client: &reqwest::Client,
++        options: &OfferOptions,
+@@ -664,11 +689 @@
+-        let endpoint;
+-        let use_link_headers;
+-
+-        {
+-            let settings = self.settings.lock().unwrap();
+-            endpoint =
+-                reqwest::Url::parse(settings.whip_endpoint.as_ref().unwrap().as_str()).unwrap();
+-            use_link_headers = settings.use_link_headers;
+-            drop(settings);
+-        }
+-
++        let endpoint = resp.url().clone();
+@@ -677,3 +692,8 @@
+-                if use_link_headers && let Err(e) = set_ice_servers(&self.webrtcbin, resp.headers())
+-                {
+-                    self.raise_error(gst::ResourceError::Failed, e.to_string());
++                if let Err(error) = post.created(
++                    &resp,
++                    client,
++                    options.authorization.clone(),
++                    options.timeout,
++                ) {
++                    post.fail();
++                    self.raise_error(gst::ResourceError::Failed, error.to_string());
+@@ -681,16 +701,11 @@
+-                };
+-
+-                // Get the url of the resource from 'location' header.
+-                // The resource created is expected be a relative path
+-                // and not an absolute path
+-                // So we want to construct the full url of the resource
+-                // using the endpoint url i.e., replace the end point path with
+-                // resource path
+-                let location = match resp.headers().get(reqwest::header::LOCATION) {
+-                    Some(location) => location,
+-                    None => {
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            "Location header field should be present for WHIP resource URL"
+-                                .to_string(),
+-                        );
++                }
++                if !post.open() {
++                    return;
++                }
++                if options.use_link_headers {
++                    let Some(_callback) = post.callback() else {
++                        return;
++                    };
++                    if let Err(error) = set_ice_servers(&self.webrtcbin, resp.headers()) {
++                        post.fail();
++                        self.raise_error(gst::ResourceError::Failed, error.to_string());
+@@ -699,10 +714,25 @@
+-                };
+-
+-                let location = match location.to_str() {
+-                    Ok(loc) => loc,
+-                    Err(e) => {
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("Failed to convert location to string: {e}"),
+-                        );
+-                        return;
++                }
++                match NativeBody::response(resp).await {
++                    Ok(ans_bytes) => {
++                        let Some(_callback) = post.callback() else {
++                            return;
++                        };
++                        match sdp_message::SDPMessage::parse_buffer(ans_bytes.as_ref()) {
++                            Ok(ans_sdp) => {
++                                let answer = gst_webrtc::WebRTCSessionDescription::new(
++                                    gst_webrtc::WebRTCSDPType::Answer,
++                                    ans_sdp,
++                                );
++                                self.webrtcbin.emit_by_name::<()>(
++                                    "set-remote-description",
++                                    &[&answer, &None::<gst::Promise>],
++                                );
++                            }
++                            Err(err) => {
++                                post.fail();
++                                self.raise_error(
++                                    gst::ResourceError::Failed,
++                                    format!("Could not parse answer SDP: {err}"),
++                                );
++                            }
++                        }
+@@ -710,8 +739,0 @@
+-                };
+-
+-                let url = reqwest::Url::parse(endpoint.as_str()).unwrap();
+-
+-                gst::debug!(CAT, imp = self, "WHIP resource: {:?}", location);
+-
+-                let url = match url.join(location) {
+-                    Ok(joined_url) => joined_url,
+@@ -719,5 +741,2 @@
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("URL join operation failed: {err:?}"),
+-                        );
+-                        return;
++                        post.fail();
++                        self.raise_error(gst::ResourceError::Failed, err.to_string());
+@@ -725,39 +743,0 @@
+-                };
+-
+-                {
+-                    let mut state = self.state.lock().unwrap();
+-                    *state = match *state {
+-                        State::Post { redirects: _r } => State::Running {
+-                            whip_resource_url: url.to_string(),
+-                        },
+-                        _ => {
+-                            self.raise_error(
+-                                gst::ResourceError::Failed,
+-                                "Expected to be in POST state".to_string(),
+-                            );
+-                            return;
+-                        }
+-                    };
+-                    drop(state);
+-                }
+-
+-                match resp.bytes().await {
+-                    Ok(ans_bytes) => match sdp_message::SDPMessage::parse_buffer(&ans_bytes) {
+-                        Ok(ans_sdp) => {
+-                            let answer = gst_webrtc::WebRTCSessionDescription::new(
+-                                gst_webrtc::WebRTCSDPType::Answer,
+-                                ans_sdp,
+-                            );
+-                            self.webrtcbin.emit_by_name::<()>(
+-                                "set-remote-description",
+-                                &[&answer, &None::<gst::Promise>],
+-                            );
+-                        }
+-                        Err(err) => {
+-                            self.raise_error(
+-                                gst::ResourceError::Failed,
+-                                format!("Could not parse answer SDP: {err}"),
+-                            );
+-                        }
+-                    },
+-                    Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
+@@ -771,22 +751,2 @@
+-                            {
+-                                let mut state = self.state.lock().unwrap();
+-                                *state = match *state {
+-                                    State::Post { redirects: _r } => State::Post {
+-                                        redirects: redirects + 1,
+-                                    },
+-                                    /*
+-                                     * As per section 4.6 of the specification, redirection is
+-                                     * not required to be supported for the PATCH and DELETE
+-                                     * requests to the final WHEP resource URL. Only the initial
+-                                     * POST request may support redirection.
+-                                     */
+-                                    State::Running { .. } => {
+-                                        self.raise_error(
+-                                            gst::ResourceError::Failed,
+-                                            "Unexpected redirection in RUNNING state".to_string(),
+-                                        );
+-                                        return;
+-                                    }
+-                                    State::Stopped => unreachable!(),
+-                                };
+-                                drop(state);
++                            if !post.open() {
++                                return;
+@@ -794 +753,0 @@
+-
+@@ -802 +761,2 @@
+-                            self.do_post(offer, redirect_url).await
++                            self.do_post(offer, redirect_url, redirects + 1, post, options)
++                                .await
+@@ -814,26 +773,0 @@
+-            s => {
+-                match resp.bytes().await {
+-                    Ok(r) => {
+-                        let res = r.escape_ascii().to_string();
+-
+-                        // FIXME: Check and handle 'Retry-After' header in case of server error
+-                        self.raise_error(
+-                            gst::ResourceError::Failed,
+-                            format!("Unexpected response: {} - {}", s.as_str(), res),
+-                        );
+-                    }
+-                    Err(err) => self.raise_error(gst::ResourceError::Failed, err.to_string()),
+-                }
+-            }
+-        }
+-    }
+-
+-    fn terminate_session(&self) {
+-        let settings = self.settings.lock().unwrap();
+-        let state = self.state.lock().unwrap();
+-        let timeout = settings.timeout;
+-
+-        let resource_url = match *state {
+-            State::Running {
+-                whip_resource_url: ref resource_url,
+-            } => resource_url.clone(),
+@@ -841,51 +775,4 @@
+-                gst::element_imp_error!(
+-                    self,
+-                    gst::ResourceError::Failed,
+-                    ["Terminated in unexpected state"]
+-                );
+-                return;
+-            }
+-        };
+-
+-        drop(state);
+-
+-        let mut headermap = HeaderMap::new();
+-        if let Some(token) = &settings.auth_token {
+-            let bearer_token = "Bearer ".to_owned() + token.as_str();
+-            headermap.insert(
+-                reqwest::header::AUTHORIZATION,
+-                HeaderValue::from_str(bearer_token.as_str())
+-                    .expect("Failed to set auth token to header"),
+-            );
+-        }
+-
+-        gst::debug!(CAT, imp = self, "DELETE request on {}", resource_url);
+-        let client = build_reqwest_client(reqwest::redirect::Policy::default());
+-        let future = async {
+-            client
+-                .delete(resource_url.clone())
+-                .headers(headermap)
+-                .send()
+-                .await
+-                .map_err(|err| {
+-                    gst::error_msg!(
+-                        gst::ResourceError::Failed,
+-                        ["DELETE request failed {}: {:?}", resource_url, err]
+-                    )
+-                })
+-        };
+-
+-        let res = wait(&self.canceller, future, timeout);
+-        match res {
+-            Ok(r) => {
+-                gst::debug!(CAT, imp = self, "Response to DELETE : {}", r.status());
+-            }
+-            Err(e) => match e {
+-                WaitError::FutureAborted => {
+-                    gst::warning!(CAT, imp = self, "DELETE request aborted")
+-                }
+-                WaitError::FutureError(e) => {
+-                    gst::error!(CAT, imp = self, "Error on DELETE request : {}", e)
+-                }
+-            },
+-        };
++                post.fail();
++                self.raise_error(gst::ResourceError::Failed, status_error(resp).await);
++            }
++        }

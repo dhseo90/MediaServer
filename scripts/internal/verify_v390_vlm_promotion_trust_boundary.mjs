@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import { extractCppFunctionBlock } from "./source_block_assertion_utils.mjs";
 
+import { stopServer as stopOwnedServer, assertPortClosed } from "./verify_v410_recording_ui_contract.mjs";
+import { createProcessCleanup } from "./recording_process_cleanup.mjs";
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, "../..");
 const rawArgs = process.argv.slice(2);
@@ -43,6 +46,8 @@ const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `media-server-v390-vlm-pro
 const registryPath = path.join(workDir, "analysis-registry.json");
 const serverLog = [];
 let serverProcess = null;
+let verificationFailure = null;
+const serverShutdownResults = [];
 
 try {
   validateFixture();
@@ -68,11 +73,12 @@ try {
   console.log(`- reload quarantine cases: ${fixture.reloadCases}`);
   console.log("- client declared passed accepted: false");
   console.log("- server canonical provenance stored: true");
-  console.log("- failures: 0");
+} catch (error) {
+  verificationFailure = error;
 } finally {
-  await stopServer();
-  fs.rmSync(workDir, { recursive: true, force: true });
+  await finishVerification(verificationFailure);
 }
+console.log("- failures: 0");
 
 function validateFixture() {
   assert(fixture.schema === "media-server.v390-vlm-promotion-trust-boundary-fixtures.v2", "fixture schema mismatch");
@@ -166,8 +172,14 @@ async function verifyStructuralProfileRejection(baseUrl) {
   ];
   for (const [label, raw] of cases) {
     const id = label === "nested-shadow-schema" ? "trust-structural-shadow" : "trust-structural-base";
-    const response = await request(baseUrl, "PUT", `/ops/api/vlm/profiles/${id}`, raw);
-    assert(response.status === 400 && response.text.includes("VLM profile JSON"),
+    assert(raw !== canonical, `${label}: fixture body did not change`);
+    const response = await requestJsonText(baseUrl, "PUT", `/ops/api/vlm/profiles/${id}`, raw);
+    const errorText = label === "nested-shadow-schema"
+      ? "VLM profile schema must be media-server.vlm-profile.v1"
+      : label === "trailing-bytes" ? "trailing bytes"
+      : label === "malformed-object" ? "VLM profile JSON is invalid"
+      : "duplicate JSON key";
+    assert(response.status === 400 && response.text.includes(errorText),
       `${label}: structurally invalid profile was not rejected: ${response.status} ${response.text}`);
     assert((await request(baseUrl, "GET", `/ops/api/vlm/profiles/${id}`)).status === 404,
       `${label}: structurally invalid profile persisted`);
@@ -176,7 +188,6 @@ async function verifyStructuralProfileRejection(baseUrl) {
 
 async function verifyReloadQuarantine(baseUrl, ports) {
   await stopServer();
-  serverProcess = null;
   const registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
   const canonical = registry.vlmProfiles?.find(profile => profile?.evaluation?.status === "passed");
   assert(canonical, "reload quarantine setup missing canonical passed profile");
@@ -422,6 +433,10 @@ function startServer(ports) {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  child.verificationPorts = ports;
+  console.log('[lifecycle] ' + JSON.stringify({phase: 'start', pid: child.pid, ports}));
+  child.once('exit', (code, signal) => console.log('[lifecycle] ' + JSON.stringify({phase: 'exit', pid: child.pid, code, signal})));
+  child.once('error', error => { child.verificationStartError = error.code || 'unknown'; });
   child.stdout.on("data", rememberLog);
   child.stderr.on("data", rememberLog);
   return child;
@@ -436,12 +451,18 @@ function rememberLog(chunk) {
 }
 
 async function waitForHealth(baseUrl) {
+  const child = serverProcess;
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
-    if (serverProcess.exitCode !== null) throw new Error(`server exited early: ${serverLog.slice(-30).join(" | ")}`);
+    if (child.verificationStartError || child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`server exited before health: pid=${child.pid}, exit=${child.exitCode}, signal=${child.signalCode}, spawn=${child.verificationStartError || 'none'}`);
+    }
     try {
-      const response = await fetch(`${baseUrl}/health`);
-      if (response.ok) return;
+      const response = await fetch(`${baseUrl}/health`, {signal: AbortSignal.timeout(Math.min(1000, Math.max(1, deadline - Date.now())))});
+      if (response.ok) {
+        console.log('[lifecycle] ' + JSON.stringify({phase: 'health', pid: child.pid, status: response.status}));
+        return;
+      }
     } catch {}
     await delay(200);
   }
@@ -449,19 +470,57 @@ async function waitForHealth(baseUrl) {
 }
 
 async function stopServer() {
-  if (!serverProcess || serverProcess.exitCode !== null) return;
-  serverProcess.kill("SIGTERM");
-  await Promise.race([
-    new Promise(resolve => serverProcess.once("exit", resolve)),
-    delay(5000).then(() => { if (serverProcess.exitCode === null) serverProcess.kill("SIGKILL"); }),
-  ]);
+  const child = serverProcess;
+  if (!child) return;
+  // 종료 타이머는 이 자식만 소유하며 exit 때 해제한다. 다음 기동을 참조하지 않는다.
+  child.verificationCleanup ??= createProcessCleanup({
+    child, ports: Object.entries(child.verificationPorts).map(([kind, port]) => ({kind, port})),
+    stopServer: owned => stopOwnedServer(owned, {graceMs: 5000, forceWaitMs: 5000}), assertPortClosed,
+  });
+  const result = await child.verificationCleanup();
+  if (!serverShutdownResults.includes(result)) {
+    serverShutdownResults.push(result);
+    console.log('[lifecycle] ' + JSON.stringify({phase: 'cleanup', ...result}));
+  }
+  if (!result.normalShutdownPass) {
+    child.verificationCleanupError ??= new Error(`VLM 종료/포트 확인 실패: ${result.stopCode}`);
+    throw child.verificationCleanupError;
+  }
+  if (serverProcess === child) serverProcess = null;
 }
 
-async function request(baseUrl, method, route, body) {
+async function finishVerification(primaryFailure) {
+  const errors = primaryFailure ? [primaryFailure] : [];
+  try { await stopServer(); }
+  catch (error) { if (!errors.includes(error)) errors.push(error); }
+  // 실패한 종료를 재시도하거나 정상으로 승격하지 않는다. 관측된 종료와 포트 확인은
+  // 정상 종료 판정과 별개이며, 미관측 프로세스가 있으면 자료에 접근해 삭제하지 않는다.
+  const safe = serverShutdownResults.every(result => result.archiveSafe) &&
+    (!serverProcess || serverShutdownResults.some(result => result.pid === serverProcess.pid && result.archiveSafe));
+  let artifactStatus = safe ? 'retained-for-failure' : 'retained-unsafe';
+  if (safe && errors.length === 0) {
+    try {
+      fs.rmSync(workDir, {recursive: true, force: true});
+      if (fs.existsSync(workDir)) throw new Error('VLM 임시 자료 삭제 후 부재 확인 실패');
+      artifactStatus = 'removed';
+    } catch (error) { artifactStatus = 'remove-failed'; errors.push(error); }
+  }
+  if (!safe && errors.length === 0) errors.push(new Error('VLM 자료 정리 안전성 미확인'));
+  console.log('[lifecycle] ' + JSON.stringify({phase: 'artifacts', status: artifactStatus,
+    shutdownConfirmed: safe, ...(artifactStatus === 'removed' ? {} : {retainedPath: workDir})}));
+  // 실패 자료는 지정 임시 경로에 유지한다. 호출자가 원출력을 보존한 뒤 정리할 수 있다.
+  if (errors.length) throw new AggregateError(errors, 'VLM 검사/정리 실패', {cause: primaryFailure || errors[0]});
+}
+
+function request(baseUrl, method, route, body) {
+  return requestJsonText(baseUrl, method, route, body === undefined ? undefined : JSON.stringify(body));
+}
+
+async function requestJsonText(baseUrl, method, route, body) {
   const response = await fetch(`${baseUrl}${route}`, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body,
   });
   const text = await response.text();
   let json = {};

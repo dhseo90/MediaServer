@@ -41,9 +41,20 @@ check("GStreamer API namespace and minimum supported version are distinct", () =
   assert(dependencySnapshot.includes("minimum supported version: 1.28"), "dependency snapshot missing GStreamer minimum 1.28");
   assert(gst?.minimumVersion === "minimum supported version: 1.28",
     "third-party attribution source missing GStreamer minimum 1.28");
+  // 실제 CMake의 공통 모듈 목록, 프로필별 버전 조합과 두 소비 호출을 함께 확인한다.
+  const buildRules = cmake.replace(/#[^\n]*/g, "").replace(/\s+/g, " ");
+  const modules = buildRules.match(/set\(media_server_gst_packages ([^)]*)\)/)?.[1].trim().split(/\s+/) ?? [];
   for (const moduleName of ["gstreamer-1.0", "gstreamer-rtsp-server-1.0", "gstreamer-pbutils-1.0",
     "gstreamer-app-1.0", "gstreamer-webrtc-1.0", "gstreamer-sdp-1.0"]) {
-    assert(cmake.includes(`${moduleName}>=1.28`), `CMake missing ${moduleName}>=1.28`);
+    assert(modules.includes(moduleName), `CMake missing GStreamer module: ${moduleName}`);
+  }
+  assert(buildRules.includes('set(gst_version ">=1.28") if(native_root) set(gst_version "=1.28.1") endif()'),
+    "CMake gstreamer minimum or native profile pin mismatch");
+  assert(buildRules.includes('set(gst_requirements) foreach(package IN LISTS media_server_gst_packages) list(APPEND gst_requirements "${package}${gst_version}") endforeach()'),
+    "CMake does not apply the version requirement to each GStreamer module");
+  for (const options of ["", "NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH "]) {
+    assert(buildRules.includes(`pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET ${options}\${gst_requirements})`),
+      "CMake GStreamer profile does not consume the required modules");
   }
 });
 

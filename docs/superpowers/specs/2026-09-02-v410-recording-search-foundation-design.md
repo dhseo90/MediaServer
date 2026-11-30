@@ -238,6 +238,70 @@ partial 실제 쓰기량은 물리 free와 예약에서 이중 차감하지 않�
 writer admission은 독립 판정한다. SQLite 실시간 projection 실패는 JSONL fallback으로
 내리고 다음 시작에서 journal로 재구축한다.
 
+#### 보호 충돌 뒤 대체 후보와 시험 전제
+
+계획 직후 hold가 생겨 삭제를 거부하면, 실제 잔여 자료와 예약·물리 여유를 먼저
+다시 읽는다. 부족할 때 그 첫 재조회 범위의 같은 채널 continuous eligible 후보만
+oldest 순으로 한 번 방문한다. 원래 계획 항목은 다시 시도하지 않으며, 각 대체 삭제도
+현재 원본·atomic deletion admission·unlink·tombstone 검사를 거친다. 실제 충분량이
+확보되면 멈추고 하드 오류는 그대로 반환한다. 새 mutation 때문에 무한 재계획하지 않는다.
+이 예외 경로의 Catalog snapshot은 기존 잠금 안에서 cold 조회를 하며, 후보별 재조회
+비용이 있다. 과거 전체 이력을 상주시키거나 전역 제외 목록을 추가하지 않는다.
+
+continuous 다음 예약 `E=max(호출자 최소량, 기본64MiB, 이전 확정 파일 관측 최대량)`이다.
+writer는 첫 payload+container overhead(1MiB)를 최소량으로 요청하고 실제 반환 예약 안에서
+payload/최종 파일 크기를 검사한다. 64MiB는 현재 예약 하한이며 모든 호출의 보편적 최대값은
+아니다. 작은 시험 파일 크기를 근거로 이 보호량을 낮추지 않는다.
+
+채널 quota의 필요 조건은 `Q >= E + H + P`다. H는 hold/pin/작업 보호 때문에 삭제할 수
+없는 finalized bytes, P는 현재 회수하지 못하는 pending/corrupt bytes이며 서로 중복하지 않는다.
+안전한 비보호 자료는 실제 삭제 후에만 빠진다. 별도로 물리 free에서 다른 continuous/event
+미작성 예약과 durable 작업 예약을 뺀 값이 `disk reserve + E` 이상이어야 한다.
+다른 채널 예약을 해당 채널 quota에 더하는 식이 아니다.
+
+97까지의 혼합 fixture는 Q=67,371,008B, E의 기본값=67,108,864B로 H+P 여유가262,144B다.
+정당한 동시 보호량의 상한이 그 안이라는 계약은 아직 없다. 96 인접 기록의 전체 잔여
+293,172B와 초과31,028B는 해당 기록의 산술이며 보호 파일 한 개의 크기나 보편적 상한은 아니다.
+
+보호 검사와 연속 운용 fixture는 다음 두 목적을 분리한다.
+- 보호 검사: 현행 quota에서 실제 부족·거부·원본 보존·정상 해제 뒤 재개를 검증한다.
+- 연속 진행 검사: 현재 동시 reader/증거/작업 수명에서 H/P의 유효 상한과 E 상한을 먼저
+  정의하고 `Q >= Emax + Hmax + Pmax`인 조건을 선택한다. 변경 대상은 시험 quota/입력 조건이며
+  기존 active/storageBlocked gate나 보호 의무를 완화하지 않는다. 448MiB 가변 작업공간에는
+  두 채널 live 파일·보존 결과·파생 scratch·로그를 별도로 대조하고 recovery copy 한도도 유지한다.
+
+97의 원래 quota와 직접 반례·과거 원인 미확정은 97 검증에 유지한다.
+98의 `protection-r97`/`continuous-r98`는 시험 helper의 명시적 profile이다. 후자는 고정 입력의
+정상 packet/Stop 경계 및 제한된 소유 수명에만 적용하며 입력 결박·출력 상한 초과를 실패시킨다.
+생성/수정 시각 외 MP4 바이트를 고정하고 제품의 보편 출력 상한으로 해석하지 않는다.
+실제 quota 산식·직접 근거와 아직 충족하지 못한 prepare/전체 작업공간은
+98 검증에 둔다. 기존 삭제 gate·예약·제품 보호는 유지한다.
+
+114의 `continuous-r114`는 같은 입력의 **누락된 packet·분할 keyframe·source 세대 전환**까지
+포함한다. 2초는 keyframe에서 적용하는 최소 분할 간격이므로 60 AU의 보편 상한이 아니다.
+한 source 세대는 고정 120 AU이며 replay ordinal은 재수용하지 않고 loop의 새 세대는 파일을
+닫는다. 고정 AVC 입력은 PTS=DTS, 단일 track, appsrc→h264parse→기본 mp4mux이며 외부 tag를
+전달하지 않는다. 이 범위의 S는 AU 합계66,504B + 고정 box/header877B +
+120×(stts8 + stsz4 + stsc12 + co64 8) + key4×stss4 = **71,237B**다.
+877B에는 ftyp/free/mdat header, version0 movie/track/media, 단일 edit와 고정 AVC sample description,
+빈 sample-table header 및 고정 metadata가 포함된다. ctts는 PTS=DTS여서 출력하지 않으며
+chunk/시간 run은 sample 수보다 많아지지 않는다. GStreamer1.28.1의 `atoms.c` 직렬화와
+`gst_qt_mux_update_edit_lists`의 단일-track 처리 및 고정 원본/실제 출력 box를 대조한다.
+임의 사용자 입력·codec·새 mux/runtime에 대한 보편 상한이 아니며 입력 hash와 실행 source/runtime
+결박을 유지한다. 113 원본37606B를 포함하는 전이는 종전210 contiguous prefix에 없었다.
+
+보호 수는 현재 index RequestMedia200+transient1, 장면2요청 각각 cache200+선택응답20,
+구조화2요청의 즉시 reader 각각1의 보수적 합643이다. LRU 퇴거 후 응답 소유도 포함하며
+동일 파일의 실제 사용량은 한 번만 센다. Collect의 binding handle은 media hold가 아니고
+증거는 검색 묶음 뒤 직렬 admission, A는 별도 seed 채널이므로 이 두 연속 채널의 H에 추가하지 않는다.
+E=67,108,864B, H=45,805,391B, P=71,237B, Q=108MiB, 반올림 M=260,716B다.
+제품 기본 예약64MiB와 작업공간448MiB·RAM640MiB는 유지한다. Q 증가는 보유 미디어·색인·삭제
+빈도를 바꿀 수 있으므로 r98과 같은 성능 조건으로 주장하지 않는다. 실제 짧은 generation/copy
+검증과 한계는 114 기록에 둔다.
+정확한 보존 sample의 SoftwareOnly 추출/독립 FD 수명은 기존
+`scripts/internal/recording_preserved_frame_smoke.cpp`가 검사한다. 이는112의 한정 근거이며
+114의 누락된 압축 참조 프레임 전체가 복구된다는 주장은 아니다.
+
 ### Event recording linker
 
 event가 dispatch되면 설정된 pre/event/post 범위와 겹치는 모든 finalized 상시녹화
@@ -809,3 +873,12 @@ validation을 우회하지 못한다.
 사용자는 2026-09-02에 이 설계 방향을 승인했다. 이 승인은 상세 구현계획 작성까지의
 설계 gate를 통과한 것이며 구현, 테스트 실행, 커밋, 푸시, PR, 머지, 태그, 릴리즈 또는
 후속 버전 브랜치 생성을 승인한 것은 아니다.
+
+
+### Recorder 전달 손실과 연속 구간 (v4.5.0 R116)
+
+SharedStream의 기존 유한·비차단 구독 큐와 Client/Analysis 정책을 유지한다. Recorder 큐에서 video가 제거되면, 같은 구독자 잠금 아래 pending 상태를 설정하고 다음 video의 **전달 사본**에 discontinuity를 통지한다. 중간 audio를 꺼내도 통지는 남으며 audio-only 손실은 video 통지를 만들지 않는다. source observation·generation·ordinal·timestamp·AU bytes는 수정하지 않는다.
+
+관리 writer는 같은 generation의 forward ordinal 공백, 원본 discont 또는 Recorder 전달 통지에서 기존 수용 prefix를 내구 확정하고 다음 실제 keyframe까지 delta AU를 수용하지 않는다. 원본 순서·시각의 공백은 source binding과 분리된 구간에 그대로 남고 제한된 discontinuity 진단에 기록한다. DTS 역행·identity 충돌은 기존 오류이며 이 회복으로 허용하지 않는다. finalize 실패의 recovery 차단·예약·원본 보존을 유지한다. 이는 강제 과부하의 손실 인지·안전 회복이지 정상 부하의 무손실 보장이나 기존 혼합의 필수 증거201 대체가 아니다.
+
+이미 보존된 불연속 MP4는 다시 쓰지 않는다. 압축 sample의 존재와 정상 decoded frame의 존재를 구분하며 정확한 target 추출 실패는 계속 실패·미게시다. sample 부재에 대한 extractor 거부와 기존 package builder의 명시 unsupported 메타데이터-only partial은 별도 계약이다. 가까운 frame·가짜 ordinal·자동 재시도는 사용하지 않는다.

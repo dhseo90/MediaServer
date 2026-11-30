@@ -163,8 +163,10 @@ const char* PasswordHashingScheme();
 std::optional<std::string> GeneratePasswordHash(const std::string& password,
                                                 std::string* error_message);
 BootstrapState InspectBootstrapState(const WebRtcHttpRuntimeConfig& config);
+bool PrepareBootstrapCode(const WebRtcHttpRuntimeConfig& config);
+bool BootstrapCodeMatches(const WebRtcHttpRuntimeConfig& config, const std::string& supplied);
 bool SaveBootstrapAdmin(const WebRtcHttpRuntimeConfig& config,
-                        const std::string& password,
+                        const std::string& code, const std::string& password,
                         std::string* error_message);
 std::optional<std::string> GenerateSessionId(std::string* error_message);
 std::optional<std::string> ExtractSessionCookie(const HeaderMap& headers,

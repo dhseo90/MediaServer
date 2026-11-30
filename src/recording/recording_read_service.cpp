@@ -1,6 +1,7 @@
 // 파일 용도: 운영 timeline의 조회 전용 투영.
 #include "recording/recording_read_service.h"
 #include "recording/recording_latency_trace.h"
+#include "recording/recording_operation_trace.h"
 #include "recording/recording_completion_trace.h"
 #include "recording/recording_timeline_calculations.h"
 #include <stdexcept>
@@ -368,10 +369,33 @@ std::filesystem::path RelativeLocator(const std::filesystem::path& root,
 }  // namespace
 
 ResolvedRecordingMedia::~ResolvedRecordingMedia() {
-    if (fd_ >= 0) ::close(fd_);
+    if (fd_ >= 0) {::close(fd_);memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,-1);}
     if (catalog_) catalog_->AdjustHoldCount(segment_id_, -1, nullptr);
 }
 
+RecordingCatalog::SourceBindingHandle RecordingReadService::RevalidatePreparedMedia(const ResolvedRecordingMedia& media,
+    const RecordingSegmentV2& segment,const std::pair<std::filesystem::path,std::filesystem::path>& location,
+    RecordingCatalog::SourceBindingReadContext* context,std::string* error) const {
+    if(media.catalog_!=&catalog_||media.segment_id_!=segment.segment_id||!catalog_.ValidateMediaV2(segment,location))return {};
+    const int current=OpenMedia(location.first,location.second);if(current<0)return {};
+    struct stat held{},named{};
+    const bool same=::fstat(media.fd_,&held)==0&&::fstat(current,&named)==0&&
+        S_ISREG(named.st_mode)&&held.st_dev==named.st_dev&&held.st_ino==named.st_ino&&held.st_size==named.st_size;
+    ::close(current);
+    // 파일 접근 전/후 media 검증을 유지하고 후검증과 원본 binding을 한 cut에서 회수한다.
+    return same?catalog_.ReadSourceBindingForMedia(segment,location,context,error):RecordingCatalog::SourceBindingHandle{};
+}
+bool RecordingReadService::RevalidateCompactPreparedMedia(const ResolvedRecordingMedia& media,
+    const RecordingSegmentV2& segment,const std::pair<std::filesystem::path,std::filesystem::path>& location,
+    RecordingCatalog::SourceBindingReadContext* context,std::string* error) const {
+    if(media.catalog_!=&catalog_||media.segment_id_!=segment.segment_id||!catalog_.ValidateMediaV2(segment,location))return false;
+    const int current=OpenMedia(location.first,location.second);if(current<0)return false;
+    struct stat held{},named{};
+    const bool same=::fstat(media.fd_,&held)==0&&::fstat(current,&named)==0&&S_ISREG(named.st_mode)&&
+        held.st_dev==named.st_dev&&held.st_ino==named.st_ino&&held.st_size==named.st_size;
+    ::close(current);
+    return same&&catalog_.ValidateSourceBindingForMedia(segment,location,context,error);
+}
 bool RecordingReadService::RevalidateHeldMediaV2(const ResolvedRecordingMedia& media,
     const RecordingSegmentV2& segment,const std::pair<std::filesystem::path,std::filesystem::path>& location) const {
     if(media.catalog_!=&catalog_||media.segment_id_!=segment.segment_id||!catalog_.ValidateMediaV2(segment,location))return false;
@@ -381,12 +405,39 @@ bool RecordingReadService::RevalidateHeldMediaV2(const ResolvedRecordingMedia& m
         S_ISREG(named.st_mode)&&held.st_dev==named.st_dev&&held.st_ino==named.st_ino&&held.st_size==named.st_size;
     ::close(current);return same&&catalog_.ValidateMediaV2(segment,location);
 }
+std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveOriginalMediaV2(
+    const std::string& channel,const std::string& id,RecordingSegmentV2* output,
+    std::pair<std::filesystem::path,std::filesystem::path>* output_location,std::string* acquisition_error,MediaInspectionOptions options,bool* retirement_candidate) const try {
+    if(retirement_candidate)*retirement_candidate=false;
+    if(acquisition_error)acquisition_error->clear();
+    const auto expired=[&]{return std::chrono::steady_clock::now()>=options.deadline||(options.cancelled&&options.cancelled());};
+    if(!output||!output_location||expired()||!ValidateOpaqueId(id,nullptr))return {};
+    auto media=std::unique_ptr<ResolvedRecordingMedia>(new ResolvedRecordingMedia);
+    // 획득 전에 할당·복사를 마쳐 획득 후 소유권 설정에서 예외가 발생하지 않게 한다.
+    media->segment_id_=id;
+    RecordingSegmentV2 current;std::pair<std::filesystem::path,std::filesystem::path> location;
+    if(!catalog_.AcquireMediaV2(channel,id,&current,&location,acquisition_error,retirement_candidate))return {};
+    media->catalog_=&catalog_;
+    media->fd_=OpenMedia(location.first,location.second);
+    if(media->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);
+    const auto inspected=InspectRecordingPhysicalMediaFd(media->fd_,{
+        current.container,current.video_codecs,current.size_bytes,current.checksum_sha256,current.retention_class},options);
+    if(inspected.state!=MediaInspectionState::Healthy||expired()||!catalog_.ValidateMediaV2(current,location))return {};
+    media->size_bytes_=current.size_bytes;
+    if(current.container=="mp4")media->content_type_="video/mp4";
+    else if(current.container=="webm")media->content_type_="video/webm";
+    else if(current.container=="mpegts"||current.container=="ts")media->content_type_="video/mp2t";
+    else return {};
+    *output=std::move(current);*output_location=std::move(location);
+    return media;
+} catch(const recording::RecordingRetainedReadError&){return {};}
+  catch(const recording::RecordingResourceUnavailable&){return {};}
 std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMedia(
     const std::string& channel_id, const std::string& segment_id, MediaInspectionOptions options) const {
     return ResolveMediaWithContext(channel_id,segment_id,nullptr,std::move(options));
 }
 std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithContext(
-    const std::string& channel_id,const std::string& segment_id,RecordingCatalog::JobReadContext* context, MediaInspectionOptions options) const {
+    const std::string& channel_id,const std::string& segment_id,RecordingCatalog::JobReadContext* context, MediaInspectionOptions options) const try {
     if(std::chrono::steady_clock::now()>=options.deadline||(options.cancelled&&options.cancelled()))return {};
     if (!ValidateOpaqueId(segment_id, nullptr)) return {};
     // 삭제 ID는 어떤 fallback/파생 경로로도 재생 가능해질 수 없다. 누적 삭제 이력에서
@@ -417,6 +468,7 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithCo
         if(!catalog_.AcquireMediaWithContext(channel_id,segment_id,&current,&location,&error,context))return {};
         media->catalog_=&catalog_;media->segment_id_=segment_id;
         media->fd_=OpenMedia(location.first,location.second);
+    if(media->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);
         const auto inspected=InspectRecordingPhysicalMediaFd(media->fd_,{
             current.container,current.video_codecs,current.size_bytes,
             current.checksum_sha256,current.retention_class},options);
@@ -433,6 +485,7 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithCo
         if (derived || fallback->channel_id != channel_id || !fallback->fallback_media_locator) return {};
         auto manifest = std::unique_ptr<ResolvedRecordingMedia>(new ResolvedRecordingMedia);
         manifest->fd_ = OpenMedia(event_root_, RelativeLocator(event_root_, *fallback->fallback_media_locator));
+    if(manifest->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);
         struct stat info {};
         if (manifest->fd_ < 0 || ::fstat(manifest->fd_, &info) != 0 || !S_ISREG(info.st_mode) ||
             info.st_size <= 0 || info.st_size > 65536) return {};
@@ -476,6 +529,7 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithCo
         if (parsed.ec != std::errc{} || parsed.ptr != size->raw.data() + size->raw.size() || bytes == 0) return {};
         auto media = std::unique_ptr<ResolvedRecordingMedia>(new ResolvedRecordingMedia);
         media->fd_ = OpenMedia(event_root_, RelativeLocator(event_root_, *path));
+    if(media->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);
         if (media->fd_ < 0 || ::fstat(media->fd_, &info) != 0 || !S_ISREG(info.st_mode) ||
             info.st_size <= 0 || static_cast<std::uint64_t>(info.st_size) != bytes) return {};
         media->size_bytes_ = bytes;
@@ -497,6 +551,7 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithCo
     const auto location = catalog_.FindSegmentMediaLocation(segment_id);
     if (!location) return {};
     media->fd_ = OpenMedia(location->first, location->second);
+    if(media->fd_>=0)memory_diagnostic::Add(memory_diagnostic::ResolvedMediaFDs,1);
     struct stat info {};
     if (media->fd_ < 0 || ::fstat(media->fd_, &info) != 0 || !S_ISREG(info.st_mode) ||
         info.st_size <= 0 || static_cast<std::uint64_t>(info.st_size) != segment->size_bytes) return {};
@@ -506,7 +561,8 @@ std::unique_ptr<ResolvedRecordingMedia> RecordingReadService::ResolveMediaWithCo
     else return {};
     media->size_bytes_ = segment->size_bytes;
     return media;
-}
+} catch(const recording::RecordingRetainedReadError&){return {};}
+  catch(const recording::RecordingResourceUnavailable&){return {};}
 
 std::uint64_t RecordingReadService::TracePreparationStarted() noexcept {return completion::Now();}
 void RecordingReadService::TracePreparationCompleted(const char* reference,std::uint64_t started,
@@ -524,7 +580,8 @@ bool RecordingReadService::QuerySearchTimeline(const std::string& channel,std::i
     RecordingTimelineResult result;
     if(!QueryTimelineImpl({channel,start,end,0,100000,false},&result,error,100000))return false;
     if(result.items.size()!=result.total||result.unplaced_items.size()!=result.unplaced_total) {
-        if(error)*error="search-playback-projection-incomplete";return false;
+        if(error)*error="search-playback-projection-incomplete";
+        return false;
     }
     *output=std::move(result);return true;
 }
@@ -534,12 +591,14 @@ bool RecordingReadService::QuerySearchEventTimeline(const std::string& channel,s
     RecordingTimelineResult result;
     if(!QueryTimelineImpl({channel,start,end,0,100000,false},&result,error,100000,true))return false;
     if(result.items.size()!=result.total||result.unplaced_items.size()!=result.unplaced_total) {
-        if(error)*error="search-playback-projection-incomplete";return false;
+        if(error)*error="search-playback-projection-incomplete";
+        return false;
     }
     *output=std::move(result);return true;
 }
 bool RecordingReadService::QueryTimelineImpl(const RecordingTimelineQuery& query,
     RecordingTimelineResult* result,std::string* error,std::size_t max_limit,bool event_candidates_only) const {
+    recording::latency::WorkScope holder_work_scope(recording::latency::Work::Structured);
     recording::latency::Scope latency_scope(recording::latency::Operation::Query,recording::latency::Source::Read,__LINE__,true);
     if (!result) {
         if (error) *error = "timeline result is required";
@@ -723,7 +782,8 @@ bool RecordingReadService::FinishTimelineWithContext(const RecordingTimelineQuer
         for(std::size_t i=0;i<count;++i)page.push_back(std::move(result->items[begin+i]));
         result->items=std::move(page);
         completion::Emit(completion::Event::Page,phase_started,completion::Now(),{},{},result->items.size(),query.offset,query.limit);
-        if(error)error->clear();return true;
+        if(error)error->clear();
+        return true;
     }catch(const std::exception&){*result={};if(error)*error="timeline-projection-unavailable";return false;}
 }
 }  // namespace recording

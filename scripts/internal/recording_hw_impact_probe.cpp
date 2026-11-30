@@ -779,7 +779,7 @@ Encoded EncodeOther(media::CodecId codec) {
         packet.pts=static_cast<std::int64_t>(GST_BUFFER_PTS(buffer)-origin);
         packet.dts=GST_BUFFER_DTS_IS_VALID(buffer)?static_cast<std::int64_t>(GST_BUFFER_DTS(buffer)-origin):-1;
         packet.is_key_frame=!GST_BUFFER_FLAG_IS_SET(buffer,GST_BUFFER_FLAG_DELTA_UNIT);
-        packet.payload.resize(gst_buffer_get_size(buffer));gst_buffer_extract(buffer,0,packet.payload.data(),packet.payload.size());
+        packet.payload.resize(gst_buffer_get_size(buffer));gst_buffer_extract(buffer,0,packet.payload.mutable_data(),packet.payload.size());
         media::SampleObservation observation;observation.pts_ns=packet.pts;
         if(packet.dts>=0)observation.dts_ns=packet.dts;
         observation.duration_ns=GST_BUFFER_DURATION(buffer);packet.observation=observation;

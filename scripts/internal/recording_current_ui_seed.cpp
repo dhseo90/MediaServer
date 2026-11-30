@@ -6,6 +6,7 @@
 #include "recording/recording_derived_job_service.h"
 #include "recording/recording_derived_selection.h"
 #include "recording/recording_search_reader.h"
+#include "recording/recording_search_diagnostic.h"
 #include "ingress/recording_application_service.h"
 #include <openssl/evp.h>
 #include <fcntl.h>
@@ -73,7 +74,7 @@ Encoded ReadSeek(const std::filesystem::path& file){
         packet.is_key_frame=!GST_BUFFER_FLAG_IS_SET(buffer,GST_BUFFER_FLAG_DELTA_UNIT);
         packet.pts=GST_BUFFER_PTS(buffer)-origin;packet.dts=GST_BUFFER_DTS(buffer)-origin;
         bytes+=gst_buffer_get_size(buffer);Require(bytes<=16*1024*1024,"seek-size");packet.payload.resize(gst_buffer_get_size(buffer));
-        gst_buffer_extract(buffer,0,packet.payload.data(),packet.payload.size());
+        gst_buffer_extract(buffer,0,packet.payload.mutable_data(),packet.payload.size());
         media::SampleObservation observation;observation.source_generation="ui-seek-generation";observation.generation_order=4;
         observation.ordinal=i+1;observation.pts_ns=packet.pts;observation.dts_ns=packet.dts;observation.duration_ns=GST_BUFFER_DURATION(buffer);
         packet.observation=observation;
@@ -191,6 +192,77 @@ std::string Snapshot(Store& store,std::int64_t begin,std::int64_t end){
     pages<<']';return pages.str();
 }
 }
+// M03 진단은 기존 managed Catalog와 제품 Archive를 소비한다. 제품 실행이나 UI PASS가 아니다.
+recording::AnalysisObservationV2 CapacityObservation(){
+    recording::AnalysisObservationV2 o;o.source_id="1";o.channel_id="1";o.analysis_namespace="ui-capacity";
+    o.track_id="capacity";o.class_label="capacity";o.confidence=.8;o.bbox={0,0,.5,.5};o.selection_reasons={"event"};
+    for(int i=0;i<64;++i){o.zone_ids.push_back(std::string(240,'z')+std::to_string(i));o.rule_ids.push_back(std::string(240,'r')+std::to_string(i));}
+    return o;
+}
+// 각 참조의 최소 241자와 NUL만으로 64MiB를 넘긴다. DTO/index 비용과 allocator 여유는 할인하지 않는다.
+std::size_t CapacityRows(){
+    const recording::SearchModelLimits limits;
+    const auto rows=limits.max_bytes/(2*64*(240+2))+1;
+    Require(limits.max_bytes==64*1024*1024&&limits.max_documents==100000&&rows<2200&&rows<limits.max_documents,"capacity-default-limits");
+    return rows;
+}
+void PutCapacityRows(Store& store,std::size_t begin,std::size_t end){
+    auto o=CapacityObservation();std::string error;
+    for(auto i=begin;i<end;++i){o.observation_id="ui-capacity-"+std::to_string(i);
+        Require(store.catalog.PutObservationV2(o,&error),"search-mutation-capacity");}
+}
+void CapacityReport(const char* phase,bool ok,const std::string& error,
+    const std::shared_ptr<const recording::RecordingSearchModel>& model,
+    const std::shared_ptr<recording::SearchModelResidency>& owner){
+    const recording::SearchModelLimits limits;const auto& d=recording::search_capacity_diagnostic;
+    std::cout<<"[m03-capacity] {\"phase\":"<<std::quoted(phase)<<",\"refresh\":"<<(ok?"true":"false")
+      <<",\"error\":"<<std::quoted(error)<<",\"outputNull\":"<<(!model?"true":"false")
+      <<",\"documents\":"<<(model?model->documents().size():0)<<",\"accountedBytes\":"<<(model?model->accounted_bytes():0)
+      <<",\"maxDocuments\":"<<limits.max_documents<<",\"maxBytes\":"<<limits.max_bytes
+      <<",\"residencyUsed\":"<<owner->used()<<",\"residencyPeak\":"<<owner->peak()<<",\"residencyLimit\":"<<owner->limit()<<",\"residencyRejected\":"<<owner->rejected()
+      <<",\"stage\":"<<std::quoted(d.stage)<<",\"condition\":"<<std::quoted(d.condition)
+      <<",\"before\":"<<d.before<<",\"addition\":"<<d.addition<<",\"index\":"<<d.index<<"}\n"<<std::flush;
+}
+int DiagnoseCapacity(const std::filesystem::path& root){
+    const auto parent=std::filesystem::canonical(root.parent_path());
+    Require(root.filename()=="recordings"&&root.parent_path()==parent&&
+      parent.filename().string().rfind("media-server-current-ui-seed.",0)==0&&
+      !std::filesystem::exists(root)&&!std::filesystem::is_symlink(root),"capacity-diagnostic-owner");
+    std::shared_ptr<recording::SearchModelResidency> owner;
+    {
+        Store store(root);owner=store.catalog.SearchResidency();PutCapacityRows(store,0,600);
+        recording::RecordingReadService read(store.catalog);recording::RecordingSearchReader search(store.catalog,read);
+        std::shared_ptr<const recording::RecordingSearchModel> model;std::string error;
+        const bool ok=search.Refresh({"1"},nullptr,&model,&error);CapacityReport("historical-600",ok,error,model,owner);
+        Require(ok&&error.empty()&&model&&model->documents().size()==600&&model->accounted_bytes()<64*1024*1024,"historical-600-attribution");
+        std::size_t owned=0,legacy=0;
+        for(const auto& d:model->documents()){
+            Require(d.zone_ids.size()==64&&d.rule_ids.size()==64,"capacity-shape");
+            Require(recording::AccountOwnedSearchDocument(d,&owned,SIZE_MAX)&&recording::AccountSearchDocument(d,&legacy,SIZE_MAX),"capacity-account-valid");
+        }
+        Require(owned<64*1024*1024&&legacy>64*1024*1024,"capacity-ownership-cost-change");
+        const auto revision=model->revision();const auto bytes=model->accounted_bytes();const auto first=model->documents().front().id;
+        recording::RecordingSearchQuery query;query.channels={"1"};query.objects={"capacity"};query.include_unplaced=true;query.end_time_ms=1;
+        {recording::RecordingSearchMatches matches;Require(model->Query(query,&matches,&error)&&matches.positions.size()==600,"capacity-held-query-before");}
+        const auto rows=CapacityRows();PutCapacityRows(store,600,rows);
+        const auto used=owner->used(),rejected=owner->rejected();
+        std::shared_ptr<const recording::RecordingSearchModel> output;
+        const bool overflow=search.Refresh({"1"},nullptr,&output,&error);CapacityReport("bounded-byte-overflow",overflow,error,output,owner);
+        Require(!overflow&&error=="search-capacity-exceeded"&&!output,"search-capacity-oracle");
+        Require(owner->used()==used&&owner->rejected()==rejected,"capacity-reservations-returned");
+        Require(model->revision()==revision&&model->accounted_bytes()==bytes&&model->documents().front().id==first&&model->documents().size()==600,"capacity-held-model-unchanged");
+        {recording::RecordingSearchMatches matches;Require(model->Query(query,&matches,&error)&&matches.positions.size()==600,"capacity-held-query-after");}
+        // 실패 시 기존 모델을 보유한 caller output도 부분 게시 없이 유지돼야 한다.
+        output=model;const bool retained=search.Refresh({"1"},nullptr,&output,&error);
+        Require(!retained&&error=="search-capacity-exceeded"&&output==model&&owner->used()==used,"capacity-no-partial-publication");
+        std::cout<<"[m03-boundary] {\"historicalRows\":600,\"ownedDocumentBytes\":"<<owned<<",\"legacyDocumentBytes\":"<<legacy
+          <<",\"overflowRows\":"<<rows<<",\"overflowStringLowerBound\":"<<rows*2*64*(240+2)
+          <<",\"reservationReturned\":true,\"heldModelUnchanged\":true,\"partialPublication\":false}\n";
+    }
+    Require(owner&&owner->used()==0,"capacity-owner-release");
+    std::cout<<"[m03-owner] {\"usedAfterStoreClose\":0,\"rejected\":"<<owner->rejected()<<"}\n";return 0;
+}
+
 // 서버 종료를 확인한 wrapper만 생성하는 소유 marker가 있어야 catalog를 재개방한다.
 int MutateSearchFixture(const std::filesystem::path& root,const std::string& action){
     const auto parent=std::filesystem::canonical(root.parent_path());
@@ -206,21 +278,18 @@ int MutateSearchFixture(const std::filesystem::path& root,const std::string& act
         o.observation_id="ui-release-added";o.class_label="added";ref.owner_id=o.observation_id;ref.reference_id="ui-release-added-ref";
         Require(store.catalog.PutReferencedObservation(o,ref,&error),"search-mutation-add");
     }else if(action=="capacity"){
-        recording::AnalysisObservationV2 o;o.source_id="1";o.channel_id="1";o.analysis_namespace="ui-capacity";
-        o.track_id="capacity";o.class_label="capacity";o.confidence=.8;o.bbox={0,0,.5,.5};o.selection_reasons={"event"};
-        // 600행의 유효한 참조 문자열로 기존 64MiB 논리 admission을 넘긴다.
-        // 100,001행 또는 실제 파일 100,001개 검사로 보고하지 않는다.
-        for(int i=0;i<64;++i){o.zone_ids.push_back(std::string(240,'z')+std::to_string(i));o.rule_ids.push_back(std::string(240,'r')+std::to_string(i));}
-        for(int i=0;i<600;++i){o.observation_id="ui-capacity-"+std::to_string(i);
-            Require(store.catalog.PutObservationV2(o,&error),"search-mutation-capacity");}
+        PutCapacityRows(store,0,CapacityRows());
         recording::RecordingReadService read(store.catalog);recording::RecordingSearchReader search(store.catalog,read);
         std::shared_ptr<const recording::RecordingSearchModel> model;
-        Require(!search.Refresh({"1"},nullptr,&model,&error)&&error=="search-capacity-exceeded"&&!model,"search-capacity-oracle");
+        const bool refreshed=search.Refresh({"1"},nullptr,&model,&error);
+        CapacityReport("ui-capacity",refreshed,error,model,store.catalog.SearchResidency());
+        Require(!refreshed&&error=="search-capacity-exceeded"&&!model,"search-capacity-oracle");
     }
     std::cout<<"[search-fixture-mutation] "<<action<<" complete\n";return 0;
 }
 
 int main(int argc,char** argv){
+    if(argc==3&&std::string(argv[1])=="--capacity-diagnose"){try{return DiagnoseCapacity(argv[2]);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
     if(argc==4&&std::string(argv[1])=="--search-mutate"){try{return MutateSearchFixture(argv[2],argv[3]);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
     if(argc!=5&&argc!=6)return 2;gst_init(nullptr,nullptr);
     try{

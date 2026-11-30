@@ -2,7 +2,7 @@
 
 [![Preflight](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml)
 [![Licensing and Artifact Guardrails](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml)
-![Source Version](https://img.shields.io/badge/source-4.4.0-informational)
+![Source Version](https://img.shields.io/badge/source-4.5.0-informational)
 
 RTSP/WebRTC 영상 중계, YOLO/ONNX 영상 분석, 상시·이벤트 녹화를 제공하는
 macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분석 룰을 관리하고,
@@ -10,10 +10,10 @@ macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분
 
 [English](README.en.md) · [문서](docs/README.md) ·
 [최신 릴리즈](https://github.com/dhseo90/MediaServer/releases/latest) ·
-[v4.4.0 변경 사항](docs/release-notes-v4.4.0.md)
+[v4.5.0 출시 후보](docs/release-notes-v4.5.0.md)
 
-현재 소스와 공개 목표는 v4.4.0입니다. 지원 범위와 검증의 한계는 릴리즈 노트에서,
-현재 공개 버전은 위 최신 릴리즈 링크에서 확인하세요.
+이 문서는 v4.5.0 소스를 설명합니다. 소스만 공개하며, [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 범위와 검증의 한계는 릴리즈 노트에서,
+현재 공개 버전은 위 최신 릴리즈 링크에서 확인하세요. 후보별 검증 범위와 출시 조건은 [출시 backlog](docs/development-backlog.md)에서 확인할 수 있습니다.
 
 ## 주요 기능
 
@@ -31,7 +31,7 @@ macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분
 원본 연결이 확인된 대표 프레임과 이벤트 스냅샷을 검색하며, 점수는 사건 발생의 증거가 아닙니다.
 지원 범위와 설정은 [설정 참조](docs/config-reference.md)에 있습니다.
 현재 버전은 완성형 VMS/NVR이나 무기한 영상 보관을 보장하지 않습니다.
-기본 배포는 소스만 제공하며 AI 모델·미디어 런타임 바이너리는 포함하지 않습니다.
+기본 배포는 소스만 제공합니다. 생성 영상과 공개 문서 화면, 별도로 준비할 재현 입력의 범위는 [자산 출처](docs/sample-fixture-provenance.md)에서 확인할 수 있습니다. AI 모델과 미디어 런타임은 별도 준비 대상입니다.
 
 ## 빠른 시작
 
@@ -49,7 +49,7 @@ macOS 또는 Linux에서 C++17 컴파일러, CMake 3.16+, GStreamer 1.28+를 사
 
 브라우저에서 `http://127.0.0.1:8080/`에 접속합니다.
 포트를 변경했다면 `./server.sh urls`에 표시된 주소를 사용하세요.
-기본 인증 모드는 `auto`이며, 첫 실행 시 `/setup`에서 관리자 비밀번호를 설정합니다.
+처음에는 HTTP가 루프백에서 열립니다. 인증 저장소가 없는 상태로 로컬 `/setup`에 접속하고, 저장소 옆의 소유자 전용 `.setup-code` 파일(기본 `.media_server.users.json.setup-code`)에서 코드를 읽어 관리자 비밀번호와 함께 입력하세요. 기존 계정 복구는 서버 소유자의 `./server.sh auth-user`를 사용합니다.
 기본 관리자 비밀번호는 없습니다.
 
 종료는 `./server.sh stop`, 개발 중 포그라운드 실행은 `./server.sh foreground`를 사용합니다.

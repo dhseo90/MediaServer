@@ -7937,6 +7937,10 @@ bool AttachWebRtcAnalysisOverlay(
         return false;
     }
 
+    // 호출자는 설정·provider 생성이 실패해도 이미 취득한 tap을 반환할 수 있다.
+    std::string local_id;
+    std::string& tap_owner = analysis_tap_id ? *analysis_tap_id : local_id;
+    tap_owner = std::move(attach_result.tap_id);
     std::weak_ptr<WebRtcMediaApplicationEgressSession> weak_bridge = bridge;
     const bool render_video_overlay =
         ParseBoolQuery(query, "renderVideoOverlay", ParseBoolQuery(query, "videoOverlay", true));
@@ -7950,10 +7954,10 @@ bool AttachWebRtcAnalysisOverlay(
         overlay_settings.render_video_overlay ||
         ParseBoolQuery(query, "clientOverlayFallback", ParseBoolQuery(query, "vaMetadataDrawFallback", false));
     bridge->SetMetadataChannelConfig(metadata_channel_config);
-    auto event_runtime = AcquireEventRuleApplicationRuntime("webrtc-overlay:" + attach_result.tap_id);
+    auto event_runtime = AcquireEventRuleApplicationRuntime("webrtc-overlay:" + tap_owner);
     auto result_provider =
         [&analysis_session_reads,
-         tap_id = attach_result.tap_id,
+         tap_id = tap_owner,
          weak_bridge,
          event_runtime,
          metadata_channel_enabled,
@@ -8042,24 +8046,26 @@ bool AttachWebRtcAnalysisOverlay(
             return true;
         };
     bridge->ConfigureAnalysisOverlay(query, render_video_overlay, std::move(result_provider));
-    if (analysis_tap_id != nullptr) {
-        *analysis_tap_id = attach_result.tap_id;
-    }
-    if (error_message != nullptr) {
-        error_message->clear();
-    }
     return true;
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 35657 function
 bool SendAll(int fd, const std::string& data) {
+    return SendAllObserved(fd,data,nullptr);
+}
+
+bool SendAllObserved(int fd, const std::string& data, RecordingSendObservation* observation) {
     std::size_t sent = 0;
     while (sent < data.size()) {
         int flags = 0;
 #ifdef MSG_NOSIGNAL
         flags |= MSG_NOSIGNAL;
 #endif
-        const ssize_t bytes = send(fd, data.data() + sent, data.size() - sent, flags);
+        const auto requested=data.size()-sent;
+        if(observation)observation->Record(requested,0,0,true);
+        const ssize_t bytes = send(fd, data.data() + sent, requested, flags);
+        const int send_error=bytes<0?errno:0;
+        if(observation)observation->Record(requested,bytes,send_error,false);
         if (bytes <= 0) {
             return false;
         }

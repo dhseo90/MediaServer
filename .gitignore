@@ -23,6 +23,7 @@
 /.media_server.sources.json
 /.media_server.views.json
 /.media_server.users.json
+*.setup-code
 /.media_server.va_events.jsonl
 /.media_server.ops_audit.jsonl
 /.media_server.event_reviews.jsonl
@@ -47,3 +48,15 @@ __pycache__/
 # Temporary files
 *.swp
 *.tmp
+
+# 비공개 재현 작업에서 복원하는 원본 입력
+/docs/release-artifacts/v3.9.0/test-acceptance-failure-20260813-efb44bd1/runs/v390-test-acceptance-20260813154309-10950/ui-exact-424/cases/369-MEDIA-017/screenshots/*.png
+/docs/release-artifacts/v3.9.0/test-acceptance-final/runs/v390-test-acceptance-20260710160754-54907/ui-automation/screenshots/*.png
+/docs/release-artifacts/v3.9.0/test-acceptance-post-ui-final/runs/v390-test-acceptance-20260710100233-58896/ui-automation/screenshots/*.png
+/docs/release-artifacts/v3.9.0/ui-automation-case-completeness-final/screenshots/*.png
+/docs/release-artifacts/v3.9.0/ui-automation-native-final/screenshots/*.png
+/docs/release-artifacts/v3.9.0/ui-automation-playwright-final/screenshots/*.png
+/docs/release-artifacts/v3.9.0/ui-automation-visible-dom-final/screenshots/*.png
+/docs/release-artifacts/v3.9.0/ui-native-adapter-final/*.png
+/docs/release-artifacts/v4.1.0/s09-recording-ui-21777/*.jpg
+/video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4

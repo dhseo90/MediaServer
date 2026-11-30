@@ -1,3 +1,4 @@
+#include "recording/recording_shutdown_phase.h"
 // 파일 요약: EventStorage 이벤트를 상시녹화 segment와 안전하게 연결한다.
 // 동작 요약: 추정 없는 시간축 변환, keyed 비동기 job, source/output hold와 quota를 조정한다.
 #include "recording/event_recording_bridge.h"
@@ -255,7 +256,7 @@ EventSourceLease HeldSourceLeaseForLink(const RetentionSnapshot& snapshot,
     return lease;
 }
 
-bool IsTerminalReleaseStage(const std::string& reason) {
+bool IsTerminalReleaseStage(const RecordingLazyText& reason) {
     return reason == "event-terminal-release-recovery-pending" ||
            reason == "event-terminal-output-release-pending" ||
            reason == "event-terminal-source-release-pending" ||
@@ -263,7 +264,7 @@ bool IsTerminalReleaseStage(const std::string& reason) {
            reason == "event-terminal-complete-commit-pending";
 }
 
-bool IsResourceRecoveryStage(const std::string& reason) {
+bool IsResourceRecoveryStage(const RecordingLazyText& reason) {
     return IsTerminalReleaseStage(reason) ||
            reason == "event-catalog-finalize-recovery-pending" ||
            reason == "event-marker-cleanup-recovery-pending" ||
@@ -349,9 +350,11 @@ analysis::EventRecordingBridgeResult CatalogEventRecordingBridge::TryResolve(
         if(identity.empty()||token.empty())return {true,false,{},{},{},"reference-invalid"};
         reference.reference_id="event-reference-"+token;
         reference.created_at_ms=options_.now_ms();
-        for(const auto& previous:catalog_.QueryConsumerReferences(reference.channel_id,"event",reference.owner_id))
-            if(previous.reference_id==reference.reference_id){reference.created_at_ms=previous.created_at_ms;break;}
-        std::string error;
+        std::string error;std::optional<RecordingConsumerReferenceV1> previous;
+        if(!catalog_.LookupConsumerReference(reference.reference_id,&previous,&error))
+            return {true,false,{},reference.reference_id,"unknown","reference-ownership-query-failed",true};
+        if(previous&&previous->channel_id==reference.channel_id&&previous->kind=="event"&&previous->owner_id==reference.owner_id)
+            reference.created_at_ms=previous->created_at_ms;
         RecordingDerivedReferenceResult existing;
         if(!catalog_.QueryDerivedReferenceResult(reference.reference_id,&existing,&error))
             return {true,false,{},reference.reference_id,"unknown","reference-ownership-query-failed",true};
@@ -1167,7 +1170,7 @@ void CatalogEventRecordingBridge::StopAndDrain() {
         cv_.notify_all();
     }
     if(derived_worker_)derived_worker_->StopAndDrain();
-    if (worker_.joinable()) worker_.join();
+    if (worker_.joinable()) {recording::ShutdownPhase phase(recording::ShutdownStage::EventBridgeJoin);worker_.join();}
 }
 
 RecordingDerivedReferenceResult CatalogEventRecordingBridge::QueryReferenceResult(const std::string& id) {

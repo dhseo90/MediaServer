@@ -21,31 +21,37 @@ public:
         canonical_request.path = request.path;
         canonical_request.query = request.query;
         canonical_request.client_id = request.client_id;
-        const auto result = service_.AttachAnalysisTap(
+        auto result = service_.AttachAnalysisTap(
             canonical_request,
             BuildAnalysisProfileFromQuery(canonical_request.query));
         AnalysisSessionLifecycleApplicationAttachResult output;
         output.ok = result.ok;
-        output.message = result.message;
-        output.tap_id = result.tap_id;
-        output.stream_key = result.stream_key;
+        output.message = std::move(result.message);
+        output.tap_id = std::move(result.tap_id);
+        output.stream_key = std::move(result.stream_key);
         output.stream_created = result.stream_created;
         output.reused = result.reused;
-        output.reuse_key = result.reuse_key;
+        output.reuse_key = std::move(result.reuse_key);
         output.ref_count = result.ref_count;
         return output;
     }
 
     AnalysisSessionLifecycleApplicationDetachResult Detach(
         const std::string& tap_id) override {
-        const auto result = service_.DetachAnalysisTapRef(tap_id);
+        auto result = service_.DetachAnalysisTapRef(tap_id);
         AnalysisSessionLifecycleApplicationDetachResult output;
         output.ok = result.ok;
         output.removed = result.removed;
-        output.tap_id = result.tap_id;
-        output.reuse_key = result.reuse_key;
+        output.tap_id = std::move(result.tap_id);
+        output.reuse_key = std::move(result.reuse_key);
         output.ref_count = result.ref_count;
         return output;
+    }
+
+    bool ReleaseTap(const std::string& id, bool& removed, bool discard_idle) override {
+        const auto result = service_.DetachAnalysisTapRef(id, false, discard_idle);
+        removed = result.removed;
+        return result.ok;
     }
 
 private:

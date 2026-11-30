@@ -1,0 +1,85 @@
+{
+  "schema": "v450.macOS.memory-sampled-series.v1",
+  "accepted": [
+    "B/R option B",
+    "macOS native operational P0"
+  ],
+  "product": {
+    "head": "6865affbd30dea739df8963f43ccd79ee2d99874",
+    "source": "bdb974423b6709c8900b251655b27c62251e217719b58a7d7c16863632339826",
+    "sdk": "54d3036eca3f3806f698f647a80fd792fef39560f01d1e0cd58dcbd3ff820a5e",
+    "artifacts": {
+      "media_server": "327da64da84095b975e64e56a2bf213fa22aa7de1e30ca910cb22943fd5b60f4",
+      "libmedia_server_runtime.a": "18afbb4e1bf985df8e8d87ff4f63ffe390ab1431d0ff44fc273049c1e44b3776"
+    }
+  },
+  "historical": {
+    "previousDecision": "de4639bea8110a19d713bf62d5bfff7444bfbddc3dd35fca07510c05f06f551a",
+    "previousBRReview": "017c7e9f13992707636afa9abb4221fa43ab6e9440f506e08cd4e7951a0b3276",
+    "priorDiagnostic": "22/23, original seq4 failed, original decisions retained"
+  },
+  "measurement": "Bytes of OS-reported current per-process RSS and physical footprint, each at its own actual field acquisition event. No inference about exact underlying hardware residency or continuous maxima.",
+  "meters": {
+    "internal": "unrounded V4 return from frozen product during rolesCapturedNs..processCapturedNs",
+    "external": "predeclared last successful TASKINFO RSS and RUSAGE_V2 footprint before product V4; each individual begin/end; all raw including later witness retained. Independent process, calls and serialization. No copied values."
+  },
+  "accuracy": "Same-event returned ABI bytes vs log/raw decoder, separate verifiers plus independent cross-process response at four known allocation states. Exact lossless integer transport on verified nonnegative signed-64-bit domain; classify with conservative ±524288 bytes only with PASS calibration, success codes and per-sample checks. The magnitude of observed live differences cannot set or enlarge the allowance. Clock endpoint representation is expanded by one ns.",
+  "rules": "Compute B and slopes separately for each stream and metric. Same predeclared window membership, one-to-one fixed population and all structural checks; no filter by values or disagreement. Compare threshold classification in both implementations. Report differences of estimates; conflicts or unsupported errors are INCONCLUSIVE. Conservative extrema include call-time interval and amplitude uncertainty. If upper strictly below threshold PASS, if lower strictly above threshold FAIL, otherwise INCONCLUSIVE. A confirmed metric violation fails the gate. No reinterpretation of old runs.",
+  "B": {
+    "windowsSeconds": [
+      [
+        300,
+        420
+      ],
+      [
+        480,
+        600
+      ]
+    ],
+    "maxDeltaMiB": 8,
+    "lateRateMiBmin": 1.5,
+    "minCrossWindowPairs": 20,
+    "maxGapSeconds": 10,
+    "relativeSkewSeconds": 2.5
+  },
+  "R": {
+    "warmupSeconds": 300,
+    "windowSeconds": 700,
+    "minPairs": 133,
+    "maxGapSeconds": 10,
+    "maxRateMiBmin": 1.5
+  },
+  "scheduleSeconds": 5,
+  "load": "Existing original B and R mixed load, corpus, writers, clocks, exit and ownership gates unchanged.",
+  "calibration": {
+    "oneBatch": 1,
+    "observationMaxSeconds": 120,
+    "preparationCleanupMaxTotalSeconds": 300,
+    "actualExecutionTimeoutSeconds": 45,
+    "loadMiB": [
+      0,
+      8,
+      32,
+      0
+    ],
+    "response": "For both instruments RSS and footprint rise by >1 MiB at each increasing state and drop by >1 MiB on release; challenge direction only. For each valid field integer result must equal independently parsed raw ABI exactly. Success, distinct >2^32 and >2^53 integers, near signed upper bound, failed V4/V2 and short TASKINFO. No false valid reading; first error, all raw; reap/absence mandatory. No target product runtime.",
+    "useReason": "Available product smoke exercises formatting of one pair only; archived external 72-byte rows are extracted fields and do not retain internal raw V4. No prior independent same-event typed-struct-to-transport calibration or response challenge."
+  },
+  "P0": {
+    "managedReservationHardCapGiB": 4,
+    "externalDesignGiB": 4,
+    "normalObservedTargetGiB": 6,
+    "wholeDesignGiB": 8,
+    "provisionalDedicatedHostRamMinGiB": 16,
+    "osAndBaseServicesHeadroomMinGiB": 4,
+    "continuousPhysicalHardLimit": false,
+    "operatingPolicy": "retain admission, recording and pin/hold, recovery, retirement and independent facility controls; verified under original loads only; signing/deployment not approved."
+  },
+  "officialBudgets": {
+    "B": 1,
+    "R": 1,
+    "retry": 0,
+    "productBuild": 0,
+    "sdkBuild": 0
+  }
+}

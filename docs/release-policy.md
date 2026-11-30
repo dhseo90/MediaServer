@@ -17,30 +17,26 @@
 {
   "schema": "media-server.release-context.v1",
   "repository": "dhseo90/MediaServer",
-  "releaseTarget": "v4.4.0",
-  "priorPublishedTag": "v4.3.0",
-  "releaseNotes": "docs/release-notes-v4.4.0.md",
+  "releaseTarget": "v4.5.0",
+  "priorPublishedTag": "v4.4.0",
+  "releaseNotes": "docs/release-notes-v4.5.0.md",
   "roadmap": "docs/v410-v49-recording-search-roadmap.md",
   "distribution": "source-only",
   "tagType": "signed-annotated",
   "published": {
-    "tag": "v4.3.0",
-    "url": "https://github.com/dhseo90/MediaServer/releases/tag/v4.3.0",
-    "observedAt": "2026-10-04T09:36:44.509Z"
+    "tag": "v4.4.0",
+    "url": "https://github.com/dhseo90/MediaServer/releases/tag/v4.4.0",
+    "observedAt": "2026-11-29T22:51:45.000Z"
   }
 }
 ```
 
-현재 소스·공개 목표는 v4.4.0이며 [릴리즈 노트](release-notes-v4.4.0.md)에 개발 범위와 검증 상태를 설명한다.
-기록된 공개 버전은 v4.3.0이다. 위 `published`의 시각·URL은 당시 관측이며 이번 개발에서
-공개 상태를 다시 검증한 기록이 아니다. 기존 v4.3.0 공개 태그는
-`2e49046c7a305d92efe3ecf8e9287bcadd7f5479`에 유지한다.
-v4.4.0의 기능별 검증 범위와 원본 위치는 릴리즈 노트를 따른다. required CI·PR/병합·
-서명 태그·공개 여부는 해당 원격 SHA와 GitHub 상태를 직접 확인하며 위 과거 관측으로 대신하지 않는다.
+현재 소스·공개 목표는 v4.5.0 출시 후보이며 [릴리즈 노트](release-notes-v4.5.0.md)에 지원 범위와 검증 상태를 구분한다.
+GitHub Latest는 v4.4.0이다. Release ID는 403301881이며 최초 발행 시각은 2026-10-05T01:47:56Z다. 2026-10-06 관측 이후 공개 이력 시정으로 태그가 교체됐다. 현재 v4.4.0 태그 객체는 `3aa05f04f57d2a9b040dfd27d645571abccc72b8`, 대상 커밋은 `ee2471939883a32c52d67c9caf9491d45aae6b35`이며 GitHub에서 새 서명이 Verified로 표시된다. 기존 Release의 발행 시각은 유지된다.
 
 ## 배포 범위
 
-- 기본 공개는 Apache-2.0 소스와 문서 중심의 `source-only`다. 녹화 기능 미구현이나
+- 기본 공개는 자체 소스와 문서, 제3자 고지를 유지한 Rust·패치·선별 자산을 포함하는 `source-only`다. 녹화 기능 미구현이나
   live-only라는 뜻이 아니다. 제품 지원 범위는 [설정 참조](config-reference.md)와 릴리즈 노트를 따른다.
 - 별도 승인 전 binary/app bundle, container image, offline package를 릴리즈 asset으로 올리지 않는다.
   FFmpeg/FFprobe/libav*, x264/x265, GStreamer GPL-risk plugin, ONNX Runtime package,
@@ -135,6 +131,7 @@ inventory/fixture는 현재 테스트 정의이며 실행 결과 원장이 아�
 4. 검증과 보존 확인 뒤, 실제 릴리즈 전에 명시된 실행 기록을 현재 트리에서 삭제하는 별도 정리
    커밋을 만든다. 최종 릴리즈 대상에는 정리 커밋을 포함한다. 보존·삭제 커밋을 squash하여
    원본 보존을 없애지 않는다. 작은 이력 색인에 버전·보존 commit·원래 경로만 연결한다.
+   v4.5.0에 한해 원본·최초 실패·전체 검증 근거의 비공개 보존을 조건으로 단일 Squash 병합 예외를 승인했다. 이 예외는 실제 병합과 서명·발행 승인을 부여하지 않는다.
 5. 로컬 Git 보존과 원격 보존/동기화를 구분한다. 삭제 전 원본이 있어야 하며, 없는 원출력이나
    과거 시각·모델·source·PASS/FAIL을 추정 복원하지 않는다. 실패·미실행 기록의 보존은
    제품 합격이나 릴리즈 승인과 다르다.
@@ -174,7 +171,8 @@ git diff --check
 
 close-out 보고서는 `media-server.release-closeout-helper-dry-run.v1`이며
 `dryRun=true`, `createdTag=false`, `pushed=false`를 유지한다. 열거된 `localCommands`는
-`planned-local`, `manualActions`는 `manual-not-run`이다. 동반 명령을 실행하거나
+`planned-local`, `manualActions`는 `manual-not-run`이다. v4.5.0은 `--bind-pr`로 PR #80의 head·base·검사 tree를 조회하고 승인 결속을 병합 직전에 다시 확인한다. 승인된 `--approved-head`, `--approved-base`, `--approved-tree`와 일치하고 Draft가 해제된 경우에만 명시적 공개 제목과 본문을 사용하는 단일 Squash 명령을 제시한다. 발행 후에는 승인된 main SHA·로컬 태그 서명·원격 annotated object와 peeled commit·GitHub Verified/valid·Latest 및 첨부 자산 0개를 확인한다.
+동반 명령을 실행하거나
 PR·병합·서명·공개·브랜치 정리를 수행한 결과가 아니다.
 `--one-shot-dry-run`의 `media-server.release-closeout-one-shot-gate.v1`은 순서와
 첫 실패 뒤 중단하는 fail-stop 계획을 검사한다. `media-server.release-visual-baseline-automation.v1`
@@ -185,6 +183,8 @@ PR·병합·서명·공개·브랜치 정리를 수행한 결과가 아니다.
 여기에 과거 버전별 gate 목록과 완료 문장을 다시 복사하지 않는다.
 
 ## CI와 배포 후보
+
+로컬 임시 사전검증 후 승인된 버전 브랜치에 일반 Commit·Push한다. 원격 SHA와 PR 검사 Tree를 확인하고 공식 검증을 해당 입력에 결속한다. 기존 실행은 제품·SDK·Runner·Fixture·Oracle 및 이미지 입력의 변경 영향에 따라 승계한다.
 
 Preflight/static-gates/guardrails와 로컬 gate 대응은
 `./server.sh verify-ci-local-gate-parity`의 `media-server.ci-local-gate-parity.v1`로 확인한다.
@@ -201,7 +201,7 @@ warning/failure annotation은 차단하며 미조회 상태를 PASS로 쓰지 �
 owner가 범위·만료일을 별도 정책으로 승인해야 하고, 도구를 임의 우회해 합격시키지 않는다.
 
 별도 배포 후보에는 `verify-release-bundle-dry-run`, `verify-runtime-model-bundle-rc-rehearsal`,
-`verify-bundle-policy --bundle-dir <release_bundle_dir>`, `dependency-snapshot`,
+`verify-bundle-policy --bundle-dir <release_bundle_dir>`, `dependency-snapshot --output <별도-관측-파일>`,
 `source-offer-checklist --bundle-policy-report <bundle_policy.json>`,
 `verify-public-repo-readiness`를 적용한다. 상세 입력과 라이선스 판단은
 [배포 정책](distribution-policy.md)·[runtime/model RC](runtime-model-bundle-rc-rehearsal.md)에 둔다.
@@ -224,7 +224,7 @@ owner가 범위·만료일을 별도 정책으로 승인해야 하고, 도구를
    생성된 commit/URL과 정지 지점을 보고한다. 외부 상태를 임의 rollback하지 않는다.
 
 ```bash
-./server.sh verify-release-metadata --published --report <report.md> --json-report <report.json>
+./server.sh verify-release-metadata --published --release-branch main --expected-main-sha <approved-main-sha> --report <report.md> --json-report <report.json>
 ```
 
 이 명령은 공개 후 GitHub Releases list/view/latest, API `/releases/latest`, 저장소의

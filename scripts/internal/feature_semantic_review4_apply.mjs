@@ -28,7 +28,22 @@ import {
   validateReview4TrustBindings,
 } from "./feature_semantic_review4_trust_lib.mjs";
 
-export function applyApprovedReview4SemanticClosure({ rootDir, inventoryText, rows, manifest, audit, approvals }) {
+export function applyApprovedReview4SemanticClosure(inputs) {
+  const manifest = projectApprovedReview4SemanticClosure(inputs);
+  validateAppliedRows(inputs.rootDir, inputs.rows, manifest);
+  return manifest;
+}
+
+// 신규 원장 등록 시에는 최종 지문을 설치한 격리 사본에서 같은 행 검증을 수행한다.
+export function validateAppliedRows(rootDir, rows, manifest) {
+  for (const [index, item] of manifest.items.entries()) {
+    const errors = validateSemanticItem({ rootDir, row: rows[index], item });
+    if (errors.length) throw new Error("applied REVIEW4 manifest validation failed: " + errors.join("; "));
+  }
+  assertReview4AppliedManifestValid({ rows, manifest });
+}
+
+export function projectApprovedReview4SemanticClosure({ rootDir, inventoryText, rows, manifest, audit, approvals }) {
   const orderedIds = rows.map(row => row.id);
   const rowById = new Map(rows.map(row => [row.id, row]));
   const envelopeErrors = validateReview4ApprovalEnvelope({ audit, approvals, orderedIds, rows });
@@ -201,11 +216,6 @@ export function applyApprovedReview4SemanticClosure({ rootDir, inventoryText, ro
   next.semanticClosureSummary.review4ApprovedSourceFlows = next.items.filter(item =>
     item.review?.approvalSource === REVIEW4_APPROVAL_SOURCE).length;
   next.review4ApprovalEnvelope = review4ApprovalEnvelope(approvals, orderedIds, audit);
-  for (let index = 0; index < next.items.length; index += 1) {
-    const errors = validateSemanticItem({ rootDir, row: rows[index], item: next.items[index] });
-    if (errors.length > 0) throw new Error(`applied REVIEW4 manifest validation failed: ${errors.join("; ")}`);
-  }
-  assertReview4AppliedManifestValid({ rows, manifest: next });
   return next;
 }
 

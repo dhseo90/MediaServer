@@ -317,7 +317,7 @@ check("server launchers use OS temp while UI and release use distinct repository
     'canonicalUiOutputDir = path.join(rootDir, `.media_server.test/${currentTag}/ui-acceptance-current`)',
     "canonical standalone UI output boundary");
   assertIncludes(bundleSource,
-    'executionMode === "actual" && outputDir !== canonicalReleaseOutputDir',
+    'if (executionMode === "actual" && options.suite === "release" && outputDir !== canonicalReleaseOutputDir) {',
     "canonical acceptance output rejection");
   assertIncludes(bundleSource,
     'executionMode === "actual-ui-only" && outputDir !== canonicalUiOutputDir',

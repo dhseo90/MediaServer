@@ -4,8 +4,11 @@
 #pragma once
 
 #include <condition_variable>
+#include <chrono>
 #include <deque>
 #include <functional>
+#include <exception>
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <shared_mutex>
@@ -32,10 +35,13 @@ public:
         std::optional<media::StreamDescriptor> descriptor;
     };
 
-    explicit PublishedWebRtcSource(std::string source_id);
+    explicit PublishedWebRtcSource(std::string source_id, media::PacketAllocation allocation = {});
+    const media::PacketAllocation& packet_allocation() const noexcept { return allocation_; }
 
     const std::string& source_id() const;
     bool AddSubscriber(const std::string& subscriber_id, SubscriberCallback callback);
+    bool AddSubscriber(const std::string& subscriber_id, SubscriberCallback callback,
+                       std::chrono::steady_clock::time_point deadline, std::string* error_message);
     void RemoveSubscriber(const std::string& subscriber_id);
     void Publish(const media::Packet& packet);
 
@@ -54,13 +60,26 @@ public:
 
 private:
     std::string source_id_;
-    mutable std::shared_mutex subscribers_mu_;
-    std::unordered_map<std::string, SubscriberCallback> subscribers_;
+    const media::PacketAllocation allocation_;
+    struct Registration {
+        Registration(SubscriberCallback fn, const media::PacketAllocation& allocation,
+                     std::chrono::steady_clock::time_point ready_by)
+            : callback(std::move(fn)), pending(allocation.containers), deadline(ready_by) {}
+        const SubscriberCallback callback;
+        media::PacketHistory pending;
+        const std::chrono::steady_clock::time_point deadline;
+        std::exception_ptr failure;
+        const char* rejection{};
+        bool priming{true};
+        std::atomic<bool> accepting{true};
+    };
+    // descriptor_mu_는 캐시를 나누는 시점과 실시간 전달 진입을 함께 보호한다.
+    std::unordered_map<std::string, std::shared_ptr<Registration>> subscribers_;
 
     mutable std::mutex descriptor_mu_;
     std::condition_variable descriptor_cv_;
     std::optional<media::StreamDescriptor> descriptor_;
-    std::deque<media::Packet> video_gop_cache_;
+    media::PacketHistory video_gop_cache_;
     bool active_{true};
 };
 

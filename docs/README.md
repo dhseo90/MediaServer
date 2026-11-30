@@ -12,6 +12,8 @@
 | 개발자 | [구조·API·연동 계약](#개발자-구조와-연동) |
 | 유지보수자 | [검증·배포·향후 개발](#유지보수자-검증과-배포) |
 
+v4.5.0의 공개 범위는 소스와 문서로 승인됐습니다. macOS 검증과 Linux 이미지 검증을 마쳤으며, Linux 출시 범위는 Docker 에뮬레이션에서 확인한 범위까지입니다. Native x86-64 실기는 미검증이며 최종 발행은 대기 중입니다. [후보 릴리즈 노트](release-notes-v4.5.0.md)
+
 ## 설치자: 설치와 실행
 
 | 할 일 | 문서 |
@@ -33,7 +35,7 @@
 | ONVIF 입력의 지원 범위 확인 | [라이브 입력 지원](onvif-live-source-support.md), [프로토콜 지원 표](onvif-protocol-support-matrix.md) |
 
 녹화는 용량 제한에 따른 순환 보존과 역할·채널 권한을 적용합니다.
-자연어 영상 검색은 [후속 로드맵](v410-v49-recording-search-roadmap.md)이며,
+선택 활성화한 [영상 유사도 검색과 A 기록 검토](ui-guide.md)는 한영 장면 설명·명시 조건과 저장된 분석 기록을 사용합니다. 질의에서 시간·관계를 자동 추출하는 기능은 [후속 로드맵](v410-v49-recording-search-roadmap.md)에 있으며,
 현재 기능은 완성형 VMS/NVR이나 무기한 영상 보관을 보장하지 않습니다.
 
 ## 개발자: 구조와 연동
@@ -106,6 +108,7 @@ VLM은 기본 비활성입니다. 모델 선택, runtime opt-in, 검토와 후�
 | 공개 저장소와 선택 bundle 점검 | [공개 저장소 점검](public-repo-final-review.md), [runtime/model bundle 준비](runtime-model-bundle-rc-rehearsal.md) |
 | 샘플 출처와 대표 이미지 관리 | [샘플 출처](sample-fixture-provenance.md), [이미지 정책](assets/ui/README.md) |
 | 미해결 항목과 후속 개발 확인 | [backlog](development-backlog.md), [녹화·검색 로드맵](v410-v49-recording-search-roadmap.md) |
+| v4.5.0 실행 경계·자원 배분·성능 안정화와 승인 상태 확인 | [실행·성능 계획](v450-execution-performance-plan.md) |
 | 현재 트리에서 정리된 종료 기록 조회 | [Git 이력 안내](history/README.md) |
 | 녹화 저장의 설계 근거와 라이선스 판단 확인 | [저장 표준·오픈소스 검토](research/v410-recording-storage-open-source-review.md), [IP 위험 차단 게이트](research/v410-recording-ip-risk-gate.md) |
 
@@ -113,7 +116,7 @@ VLM은 기본 비활성입니다. 모델 선택, runtime opt-in, 검토와 후�
 검증 도구의 준비 검사, 실제 제품·UI 실행, 30분·120분 검증은 각각 구분합니다.
 대표 이미지는 제품 화면 안내이며 UI 풀테스트나 릴리즈 실행 증거가 아닙니다.
 
-버전별 변경 사항: [v4.4.0 증거 패키지](release-notes-v4.4.0.md), [v4.3.0 영상 유사도 검색 개발](release-notes-v4.3.0.md), [v4.2.0 구조화 검색 후보](release-notes-v4.2.0.md), [v4.1.1 릴리즈 후보](release-notes-v4.1.1.md),
+버전별 변경 사항: [v4.5.0 출시 후보](release-notes-v4.5.0.md), [v4.4.0 증거 패키지](release-notes-v4.4.0.md), [v4.3.0 영상 유사도 검색 개발](release-notes-v4.3.0.md), [v4.2.0 구조화 검색 후보](release-notes-v4.2.0.md), [v4.1.1 릴리즈 후보](release-notes-v4.1.1.md),
 [v4.1.0](release-notes-v4.1.0.md),
 [v4.0.0](release-artifacts/v4.0.0/release-notes.md),
 [v3.9.1](release-artifacts/v3.9.1/release-notes.md),

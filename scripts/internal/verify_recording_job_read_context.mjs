@@ -1,4 +1,5 @@
 // 파일 용도: 실제 앱 없이 현재 소스의 소유 복제본만 빌드하는 LP22 focused runner.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -52,10 +53,11 @@ const files=['include/recording/recording_catalog.h','include/recording/recordin
   ...['recording_job_read_context_smoke.cpp','recording_job_read_context_counter.h','recording_job_read_context.test.mjs','recording_public_media_smoke.cpp','recording_media_test_fixture.h','recording_catalog_comparison_guard.mjs','verify_recording_job_read_context.mjs','env_common.sh'].map(x=>'scripts/internal/'+x)];
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const manifest=()=>files.map(file=>({file,sha256:sha(fs.readFileSync(path.join(repo,file)))}));
+const selectedSdk = sdkChildEnvironment();
 const before=manifest(),parent=fs.realpathSync(os.tmpdir()),root=fs.realpathSync(fs.mkdtempSync(path.join(parent,'media-server-catalog-cost.')));
 fs.chmodSync(root,0o700);
 fs.mkdirSync(path.join(root,'tmp'),{mode:0o700});
-const env={PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};
+const env={...selectedSdk,PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0'};
 const artifact=path.join(repo,'docs/release-artifacts/v4.1.0/s11-preparation-mapping',`lp22-read-context-${mode}-${id}.txt`);
 if(fs.existsSync(artifact)){cleanupOwned(root,parent);throw Error('read-context-artifact-exists');}
 let raw='',groupSafe=true,failed=false;
@@ -99,10 +101,10 @@ try{
     const target=path.join(root,file);fs.writeFileSync(target,text);sources.push(target);
     record(JSON.stringify({kind:'copy',file,originalSha256:original,instrumentedSha256:sha(text),insertions}));
   }
-  const flags=execFileSync('pkg-config',['--cflags','gstreamer-app-1.0','openssl','sqlite3'],{encoding:'utf8',timeout:5000,env}).trim().split(/\s+/);
+  const flags=[];
   if(contextual)flags.push('-DLP22_JOB_READ_CONTEXT=1');
   const binary=path.join(root,'check');
-  const phases=[{name:'compile',command:process.env.CXX||'c++',args:['-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-I'+path.join(root,'include'),'-I'+path.join(repo,'include'),'-I'+path.join(repo,'src/recording'),'-I'+path.join(repo,'scripts/internal'),'-include',path.join(repo,'scripts/internal/recording_job_read_context_counter.h'),...flags,...sources,path.join(repo,'scripts/internal/recording_job_read_context_smoke.cpp'),archive,...link.slice(index+1),'-o',binary]},
+  const phases=[{name:'compile',command:'python3',args:['-B',path.join(repo,'scripts/internal/recording_archive_fixture.py'),'-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-I'+path.join(root,'include'),'-I'+path.join(repo,'include'),'-I'+path.join(repo,'src/recording'),'-I'+path.join(repo,'scripts/internal'),'-include',path.join(repo,'scripts/internal/recording_job_read_context_counter.h'),...flags,...sources,path.join(repo,'scripts/internal/recording_job_read_context_smoke.cpp'),archive,'-o',binary]},
     {name:'focused',command:'/bin/bash',args:['-c','set -euo pipefail; source "$1"; export MEDIA_SERVER_GST_CACHE_DIR="$2/gst-cache" MEDIA_SERVER_GST_PLUGIN_PROFILE=headless GST_REGISTRY="$2/registry.bin" GST_REGISTRY_1_0="$2/registry.bin"; unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0 GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_SYSTEM_PATH_1_0 MEDIA_SERVER_GST_MANAGED_REGISTRY MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH MEDIA_SERVER_GST_INPUT_PLUGIN_PATH; media_server_apply_homebrew_gst_env; exec "$3" "$2"','read-context',path.join(repo,'scripts/internal/env_common.sh'),root,binary]}];
   for(const phase of phases){
     record(JSON.stringify({kind:'command',phase:phase.name,command:phase.command,args:phase.args}));

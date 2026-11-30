@@ -1,17 +1,41 @@
 #!/usr/bin/env node
 // 파일 용도: 녹화 UI driver callback의 메모리 전달, 취소, 오류 전파 경계를 단위 검증한다.
 import assert from 'node:assert/strict';
+import {spawn,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runRecordingUiDriverBoundary,runVerifier} from './verify_v410_recording_ui_contract.mjs';
+import {runRecordingUiDriverBoundary,runVerifier,waitReady,stopServer,reservePort,assertPortClosed,cleanupHarnessResources} from './verify_v410_recording_ui_contract.mjs';
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'media-server-ui-driver-boundary-'));
 const secret='A!aa-b7-driver-secret';
 let pass=0,fail=0;
 async function check(title,run){try{await run();pass++;console.log(`PASS: ${title}`);}catch(error){fail++;console.log(`FAIL: ${title}: ${error.message}`);}}
+
+// 제품 대신 실제 Node HTTP 자식을 사용해 같은 준비/종료 함수의 상태 전이를 검사한다.
+const readinessRows=[];
+async function mockProduct(mode='ok'){
+  const code=`const http=require('node:http');const mode=process.argv[1];
+    const server=http.createServer((req,res)=>{if(mode==='timeout')return;res.writeHead(mode==='non200'?503:200);res.end('fixture');});
+    server.listen(0,'127.0.0.1',()=>console.log(server.address().port));
+    if(mode!=='signal')process.on('SIGTERM',()=>{server.closeAllConnections();server.close(()=>process.exit(0));});`;
+  const child=spawn(process.execPath,['-e',code,mode],{cwd:root,stdio:['ignore','pipe','pipe']});
+  const port=await new Promise((resolve,reject)=>{child.once('error',reject);child.stdout.once('data',b=>resolve(Number(b.toString().trim())));});
+  assert(Number.isInteger(port)&&port>0);child.uiObserve=row=>readinessRows.push({...row,testMode:mode});
+  return {child,port};
+}
+async function normalReturn(child,port){const stopped=await stopServer(child);assert.equal(stopped.exitCode,0);assert.equal(stopped.signalCode,null);assert.equal(stopped.forced,false);await assertPortClosed(port);assert.notEqual(child.exitCode,null);}
+async function readinessCase(mode,expected){
+  const {child,port}=await mockProduct(mode);const state={lineCount:0,processErrorCode:'',epoch:2};
+  try {await assert.rejects(()=>waitReady('http://127.0.0.1:'+port,child,state),/서버 준비 시간 초과/);
+    assert.equal(state.lastReadiness.polls,80);assert.equal(state.lastReadiness.lastOutcome,expected);
+    assert.equal(state.lastReadiness[mode==='timeout'?'requestTimeout':'httpResponses'],80);
+    assert.equal(state.lastReadiness.otherErrors,0);assert.equal(child.exitCode,null);
+  } finally {await normalReturn(child,port);}
+}
 
 try {
   await check('DB01 성공 driver는 비밀을 파일 없이 메모리 context로만 받는다',async()=>{
@@ -59,6 +83,41 @@ try {
     assert(cleaned);
     await assert.rejects(()=>runRecordingUiDriverBoundary(async()=>{}, {},100,()=>false),/UI driver failed/);
   });
+  await check('RD01 실제 자식 첫 시작과 재시작 Health200 및 정상 반환',async()=>{
+    for(const epoch of [1,2]){const {child,port}=await mockProduct();const state={lineCount:0,processErrorCode:'',epoch};
+      try{await waitReady('http://127.0.0.1:'+port,child,state);assert.equal(state.lastReadiness.lastStatus,200);assert.equal(state.lastReadiness.lastOutcome,'ready');assert.equal(state.lastReadiness.pid,child.pid);assert.equal(state.lastReadiness.epoch,epoch);assert.equal(state.lastReadiness.httpResponses,1);}
+      finally{await normalReturn(child,port);}}
+  });
+  await check('RD02 준비 전 실제 자식 Exit7은 Health 성공으로 바꾸지 않는다',async()=>{
+    const child=spawn(process.execPath,['-e','process.exit(7)'],{cwd:root,stdio:'ignore'});await once(child,'exit');
+    child.uiObserve=row=>readinessRows.push({...row,testMode:'pre-exit'});const state={lineCount:0,processErrorCode:'',epoch:2};
+    await assert.rejects(()=>waitReady('http://127.0.0.1:1',child,state),/서버가 준비 전에 종료됨/);
+    assert.equal(state.lastReadiness.polls,0);assert.equal(state.lastReadiness.exitCode,7);assert.equal(state.lastReadiness.lastOutcome,'process-exited');
+    await assert.rejects(()=>stopServer(child),/서버 비정상 종료/);
+  });
+  await check('RD03 실제 Health503 80회와 기존 대기 소진',()=>readinessCase('non200','http-non200'));
+  await check('RD04 실제 미응답 Health500ms 80회와 기존 대기 소진',()=>readinessCase('timeout','request-timeout'));
+  await check('RD05 실제 Ready 포트와 다른 포트는 connection refused로 거부',async()=>{
+    const {child,port}=await mockProduct();const wrong=await reservePort();const state={lineCount:0,processErrorCode:'',epoch:2};
+    try{await assert.rejects(()=>waitReady('http://127.0.0.1:'+wrong,child,state),/서버 준비 시간 초과/);assert.equal(state.lastReadiness.port,wrong);assert.equal(state.lastReadiness.connectionRefused,80);assert.equal(state.lastReadiness.httpResponses,0);assert.equal(state.lastReadiness.requestTimeout,0);}
+    finally{await normalReturn(child,port);await assertPortClosed(wrong);}
+  });
+  await check('RD06 SIGTERM 기본 종료를 정상 Exit0으로 승격하지 않는다',async()=>{
+    const {child,port}=await mockProduct('signal');await assert.rejects(()=>stopServer(child),/서버 비정상 종료/);assert.equal(child.exitCode,null);assert.equal(child.signalCode,'SIGTERM');await assertPortClosed(port);
+  });
+  await check('RD07 준비 실패 뒤 공통 cleanup은 실제 자식·두 포트·소유 root를 반환',async()=>{
+    const {child,port}=await mockProduct();const second=await reservePort();const owned=fs.mkdtempSync(path.join(root,'owned-'));fs.mkdirSync(path.join(owned,'recordings'));fs.writeFileSync(path.join(owned,'search-server-stopped'),'owned fixture');
+    const report=await cleanupHarnessResources({child,rtspPort:second,httpPort:port,root:owned});assert.equal(report.failureCount,0);assert.equal(report.process.exitCode,0);assert.equal(report.process.graceful,true);assert.equal(report.rootAbsent,true);assert(report.ports.every(p=>p.closed));
+  });
+  await check('RD08 기존 Native mutation은 잘못된 소유 root·누락 marker를 Store Open 전에 거부',async()=>{
+    const tool=process.env.M03_EXISTING_FIXTURE_TOOL;assert(tool&&fs.statSync(tool).isFile());
+    const invalid=path.join(root,'unowned');fs.mkdirSync(invalid);
+    const missing=fs.mkdtempSync(path.join(root,'media-server-v410-s06-'));fs.mkdirSync(path.join(missing,'recordings'));
+    for(const parent of [invalid,missing]){const result=spawnSync(tool,['--search-mutate',path.join(parent,'recordings'),'capacity'],{encoding:'utf8',timeout:10000});assert.equal(result.status,1);assert.equal(result.signal,null);assert.equal(result.stderr.trim(),'search-mutation-owner');assert.equal(fs.existsSync(path.join(parent,'recordings/recording-generation.json')),false);}
+  });
+  const reportPath=process.env.M03_READINESS_RESULTS;
+  if(reportPath)fs.writeFileSync(reportPath,JSON.stringify({pass,fail,actualProduct:false,actualUi:false,readinessRows},null,2)+'\n',{flag:'wx',mode:0o600});
+
 } finally {
   fs.rmSync(root,{recursive:true,force:true});
 }

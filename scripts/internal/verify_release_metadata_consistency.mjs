@@ -25,6 +25,7 @@ Options:
   --report <path>       Markdown 리포트를 저장합니다.
   --json-report <path>  JSON 리포트를 저장합니다.
   --published           publish 이후 GitHub latest/release/tag까지 확인합니다.
+  --expected-main-sha <sha>  v4.5.0 발행 승인 시 지정된 main 커밋입니다.
   --require-published   --published alias입니다.
   --allow-unpublished   이전 호환 옵션입니다. 기본 local metadata 모드와 동일하게 처리합니다.
   --release-branch <name>  published mode에서 원격 branch HEAD를 비교할 branch입니다. 기본은 현재 branch입니다.
@@ -41,7 +42,7 @@ Checks:
 `);
 }
 
-assertKnownOptions(rawArgs, ["root", "report", "json-report", "published", "require-published", "allow-unpublished", "release-branch", "self-test-fallback-policy", "h", "help"]);
+assertKnownOptions(rawArgs, ["expected-main-sha", "root", "report", "json-report", "published", "require-published", "allow-unpublished", "release-branch", "self-test-fallback-policy", "h", "help"]);
 
 const args = parseArgs(rawArgs);
 if (args.root) {
@@ -197,6 +198,9 @@ if (!publishedMode) {
   assert(latestApi?.html_url === expectedReleaseUrl, `GitHub API latest release URL ${latestApi?.html_url || "-"} does not match ${expectedReleaseUrl}`);
   assert(latestApi?.draft === false, "GitHub API latest release is draft");
   assert(latestApi?.prerelease === false, "GitHub API latest release is prerelease");
+  if (releaseTargetTag === "v4.5.0") {
+    validateSourceOnlyLatest(latestApi);
+  }
   report.github.latestRelease = latestApi;
   report.publishedEvidence.evidence.latestReleaseApi = {
     ...summarizeLatestReleaseApi(latestApi),
@@ -244,7 +248,31 @@ if (!publishedMode) {
   assert(exactTagLine, `remote origin does not expose refs/tags/${releaseTargetTag}`);
   const [sha] = exactTagLine.split(/\s+/);
   assert(/^[0-9a-f]{40}$/.test(sha), `remote tag ${releaseTargetTag} did not return a tag object SHA`);
+  let signedTag;
+  if (releaseTargetTag === "v4.5.0") {
+    const expected = args.expectedMainSha;
+    assert(/^[0-9a-f]{40}$/.test(expected || "") && releaseBranch === "main",
+      "v4.5.0 requires main and --expected-main-sha");
+    const ref = "refs/tags/" + releaseTargetTag;
+    const peeled = readRemoteRefWithHttpsFallback("tags", ref + "^{}").output.trim().split(/\s+/);
+    assert(peeled.length === 2 && peeled[0] === expected && peeled[1] === ref + "^{}", "remote peeled tag mismatch");
+    assert(runTextCommand("git", ["cat-file", "-t", ref]).trim() === "tag" &&
+      runTextCommand("git", ["rev-parse", ref]).trim() === sha &&
+      runTextCommand("git", ["rev-parse", ref + "^{}"]).trim() === expected,
+      "local annotated tag identity differs");
+    runTextCommand("git", ["verify-tag", ref]);
+    const endpoint = `repos/${githubRepository}/git/tags/${sha}`;
+    let apiTag;
+    try { apiTag = runJsonCommand("gh", ["api", endpoint]); }
+    catch (primary) {
+      try { apiTag = runCurlJson(githubApiUrl(endpoint)); }
+      catch (fallback) { throw new Error(formatExternalFailure("GitHub signed tag", errorMessage(primary), errorMessage(fallback))); }
+    }
+    validateSignedTag(apiTag, sha, releaseTargetTag, expected);
+    signedTag = {object: sha, commit: expected, localSignature: true, githubReason: "valid"};
+  }
   report.github.remoteTag = {
+    signedTag,
     tag: releaseTargetTag,
     sha,
     source: remoteTagEvidence.source,
@@ -273,6 +301,7 @@ if (!publishedMode) {
   const [remoteSha] = exactBranchLine.split(/\s+/);
   assert(/^[0-9a-f]{40}$/.test(remoteSha), `remote branch ${releaseBranch} did not return a commit SHA`);
   assert(remoteSha === localHead, `remote branch ${releaseBranch} (${remoteSha}) does not match local HEAD (${localHead})`);
+  if (releaseTargetTag === "v4.5.0") assert(remoteSha === args.expectedMainSha, "approved main differs");
   report.github.remoteBranch = {
     branch: releaseBranch,
     remoteSha,
@@ -426,6 +455,17 @@ function toCamel(value) {
   return value.replace(/-([a-z])/g, (_match, chr) => chr.toUpperCase());
 }
 
+function validateSourceOnlyLatest(release) {
+  assert(Boolean(release.published_at) && release.draft === false && release.prerelease === false &&
+    Array.isArray(release.assets) && release.assets.length === 0, "ineligible source-only release");
+}
+
+function validateSignedTag(tag, oid, name, expected) {
+  assert(tag.sha === oid && tag.tag === name && tag.object?.type === "commit" &&
+    tag.object.sha === expected && tag.verification?.verified === true &&
+    tag.verification.reason === "valid", "GitHub signed tag verification or target mismatch");
+}
+
 function runFallbackPolicySelfTest() {
   const samples = [
     ["gh auth login required before accessing releases", "external-auth-or-permission"],
@@ -454,6 +494,22 @@ function runFallbackPolicySelfTest() {
   console.log("[pass] GitHub metadata fallback failure classes");
   console.log("[pass] GitHub REST API release normalization");
   console.log("");
+  const validTag = {sha:"1".repeat(40), tag:"v4.5.0", object:{type:"commit", sha:"2".repeat(40)},
+    verification:{verified:true, reason:"valid"}};
+  const validRelease = {assets:[], draft:false, prerelease:false, published_at:"2026-01-01T00:00:00Z"};
+  const verify = tag => validateSignedTag(tag, validTag.sha, validTag.tag, validTag.object.sha);
+  verify(validTag);
+  validateSourceOnlyLatest(validRelease);
+  function mustReject(operation) {
+    try { operation(); } catch { return; }
+    throw new Error("invalid publication fixture was accepted");
+  }
+  for (const change of [{sha:validTag.object.sha}, {tag:"v4.4.0"}, {object:{type:"commit", sha:validTag.sha}},
+    {object:{type:"tag", sha:validTag.object.sha}}, {verification:{verified:false, reason:"unsigned"}},
+    {verification:{verified:true, reason:"unknown_key"}}]) mustReject(() => verify({...validTag, ...change}));
+  for (const change of [{assets:[{}]}, {assets:undefined}, {draft:true}, {prerelease:true}, {published_at:null}]) {
+    mustReject(() => validateSourceOnlyLatest({...validRelease, ...change}));
+  }
   console.log("== Release metadata fallback policy self-test summary ==");
   console.log("- pass: 2");
   console.log("- fail: 0");

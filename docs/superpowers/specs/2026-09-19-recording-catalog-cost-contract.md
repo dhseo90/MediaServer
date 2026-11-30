@@ -17,7 +17,7 @@
 2026-09-24 판정이다. 독자·수명은 이 문서 머리말을 따른다. O28 후속 순차 개발 승인을 받아 아래 경계를 직접 확인했다.
 이 절은 2026-09-24 당시의 제품 분기 조사이며 제품 구현 완료가 아니다. 이후 사용자는 B안을
 구현 범위로 선택했다. 현재 적용할 영속 계약과 검출 경계는 아래 「B안 구현 계약」을 따른다.
-O28 측정은 [원인 판정](../../release-artifacts/v4.1.0/lp26-o10-accumulation-20260923/o28-results.md#5번-근본-원인-판정과-최소-후속-방향),
+O28 측정은 원인 판정,
 이번 실행 여부는 [중앙 O29 기록](../../history/README.md#중앙-기록과-backlog-종료-본문)을 따른다.
 
 #### 바꾸지 않을 의미와 수명
@@ -874,3 +874,228 @@ B10의 120분 실패·원본 metadata는 보존하며, 새 120분/UI 실행·푸
 
 실행 순서/비교 축은 [구현계획의 LP17](../plans/2026-09-02-v410-recording-foundation-implementation-plan.md#lp17-판정-기준-비교-설계-저장-계약)에서만 관리한다.
 이번 계약 문서 검토는 위 반례를 실행한 증거가 아니다.
+
+## 77 · 비상주 이력 조회/streaming 구현 경계 (개발 중)
+
+원본 권위는 기존 managed manifest·identity shard·archive·active 원문이다. 파생 조회는
+재개방 시 원본 검증으로 재구축하며, 재구축 파일만으로 권위를 복원하지 않는다. SQLite 선택
+빌드 계약을 유지하기 위해 OpenSSL이 있는 generation B 내부의 소유 scratch 파일을 사용한다.
+원본을 재작성하거나 파생 파일을 공개 형식으로 승격하지 않는다. 전체 검증 완료 전에는
+조회 인덱스를 게시하지 않는다. namespace별 key는 최초 identity/ordinal, 주문 충돌/maximum,
+accepted-state, retired/source 조회를 구분하며 active append coverage와 manifest 세대를 함께
+결박해야 한다. 정상 checkpoint에서도 기존 mutation link 수명은 유지한다.
+
+미채택 시험 구현은 `scripts/internal/recording_history_index_experiment.h`의 디스크 AVL 조회다.
+Journal 연결 실험은 보존 후 채택하지 않았으며 현재 제품 src/include는 76과 같다.
+호출 시 root hash에서 검증한다. 노드의 key, 위치/길이,
+child offset/hash와 null을 함께 인증해 손상된 인덱스의 miss를 정상 absent로 바꾸지 않는다.
+원본 전수 소비·순서/중복 검증은 별도로 필요하며 root hash가 이를 대신하지 않는다.
+캐시는 0바이트로 시작한다. 노드는512바이트, key256바이트(namespace+기존128바이트ID),
+최대96단계 stack, 값은 시험에서16MiB+1로 제한한다. 기존 snapshot admission 전체와의 동등성은 미검증이다. 순회 값은 callback
+호출 동안만 소유한다. 전체 index 파일을 기존 workspace 잔여에 계상해야 한다. 이 연결은 **미구현**이다.
+시험의 명시 disk 예산은 제품 snapshot admission과 별개이며 운영 경계로 채택하지 않았다. heap/RSS·커널 file cache와 disk bytes는 별도로 계측한다.
+96단계는 AVL의 uint64 개수 범위에서 도달 가능한 높이를 충분히 포함해야 하며, 이를
+입증하기 전 일반 저장량 지원 상한으로 사용하지 않는다.
+
+완료 기준은 정상 조회뿐 아니라 Open의 전체 chain/projection/scratch, checkpoint의 전체
+chain·rows·정렬/문자열 사본을 같은 유한 경계로 연결하는 것이다. 중간 구현의 직접 PASS는
+이 통합이나 메모리 P0 완료가 아니다. 구현 전후128/512/2048 실제 확정·삭제 fixture,
+동일 활성량과 실제 idle 관측, 요청 수명/보존 결과 분리를 통과해야 장시간으로 진행한다.
+
+77 당시 통합 차단: snapshot_bytes를 scratch 디스크 한도로 재사용하면 기존 수용 범위를
+줄일 수 있다. 원본 root의 쓰기·UID 조건과 destructor의 정리 실패 전파도 기존 계약을
+보장하지 않는다. 따라서 해당 통합 패치는 실행 증거에만 보존한다. 정상 Journal/Catalog,
+Open/projection/scratch 및 checkpoint rows/정렬/직렬화의 O(전체 이력)은 아직 남는다.
+
+### Journal 이력 조회의 첫 제품 연결 (78)
+
+원본 권위는 기존 manifest/shard/archive와 검증된 active suffix다. 비영속 scratch의
+프로세스 내 hash root는 재개방 권위가 아니며 Open마다 기존 원본 검증으로 재구축한다.
+원본 수용 한도(snapshot/active/shard/cold row)는 변경하지 않는다. 역사 identity와
+최초 ordinal의 두 namespace만 파생 조회로 옮긴다. order·Catalog·archive descriptor와
+Open/checkpoint의 전체 DTO는 아직 O(전체 이력)이며 메모리 P0는 미해결이다.
+
+scratch는 원본 root와 별도로 검증한 임시 디렉터리에서 배타 생성한 뒤 즉시 unlink한다.
+원본 nlink=1 계약과 scratch nlink=0 계약을 구분한다. FD 크기 및 st_blocks를 계상하며
+디렉터리에서 보이지 않는다고 비용을 0으로 보지 않는다. tmpfs 실행은 디스크 비상주
+증거로 사용할 수 없다. 가용 공간 사전 확인은 예약이 아니며 ENOSPC는 조회 오류다.
+
+수정 전 고정 경계: key 256바이트, node 512바이트, value 슬롯 2048바이트, stack 최대96,
+cache 0바이트. mutation ID 최대128과 최초 수용 DTO의 제한된 필드만 저장하고 16MiB 원문은
+저장하지 않는다. identity당 두 행의 최대 scratch는 `512 + 5120 * N`이다. overwrite는
+기존 슬롯을 사용한다. checkpoint는 기존 N과 새 N+active 후보가 동시에 생존하므로
+두 파일 합계를 포함한다. 원본 snapshot_bytes를 scratch 한도로 사용하지 않는다.
+각 조회 반환값과 진행 중 호출자의 소유는 cache와 별도로 계상한다.
+
+검증 기준은 기존 128/512/2048 실제 확정·삭제 fixture(활성0, warmup32)를 새 before/after로
+수행한다. 4GiB RSS·448MiB root+scratch·4MiB 로그·180초를 유지한다. 조회/동일 재시도/
+충돌/삭제 후 재등장 금지·checkpoint·재Open을 함께 검증한다. 정상 historical identity
+map/vector가 비고 scratch가 위 식 안에 있어야 한다. 전체 RSS의 P0 완료를 주장하지 않는다.
+Open/checkpoint peak와 Catalog/order 잔여는 별도 측정한다. 유휴는 모든 동기 작업 종료 후
+같은 PID에서 1초 간격 3회 관측한다. 원본 bytes/hash 및 실패/정리 계약은 그대로 유지한다.
+
+78의 슬롯 상한은 최대 ID 128바이트(escape 없는 기존 grammar), 고정 reservation 필드,
+64자리 digest, uint64 숫자/세대 파일명으로 산정한다. 최대 폭 DTO 반례는 1531바이트이며
+타입 이름을 64바이트로 과대 계산해도 1572바이트다. 16MiB cold 원문은 슬롯에 넣지 않는다.
+key는 identity prefix를 합쳐 최대130바이트, ordinal은22바이트다. signed 파일 offset 내
+최대 행수의 AVL 높이는96 미만이다. 표현 overflow/실제 디스크 부족은 명시적 자원 실패이며
+원본 admission이나 정상 부재로 재분류하지 않는다.
+
+checkpoint의 인덱스 복제는 동일 Journal 잠금에서 별도 FD로64KiB씩 수행한다. 프로세스의
+검증 root만 승계하고 파일 header에서 신뢰를 복원하지 않는다. 게시 전 기존 전체 Visit가
+node/value 및 ordinal/identity 대응을 검증한다. 이 복제 버퍼와96단계 탐색, 최대2048바이트
+반환 문자열은 유한하지만, 상위 snapshot exporter의 전체 DTO는 아직 비상주화하지 않았다.
+진행 중 link는 원본 검증을 다시 수행하는 identity/ordinal 값이며 scratch FD를 외부 reader에
+노출하지 않는다. 이전 세대 scratch는 원자 전환 뒤 plan의 명시적 Finish로 회수한다.
+
+### 완료 이력과 Open/checkpoint의 소비 경계 (79)
+
+78의 원본 권위·익명 FD·명시적 Finish·원본 admission을 유지한다. 목표는 Journal
+order/archive와 Catalog 완료 이력의 상주 사본, Open의 전체 검증 사본, checkpoint의
+identity/order DTO·rows·전체 문자열을 같은 검증 완료 세대 조회로 연결해 제거하는 것이다.
+활성 자료와 실제 reader의 소유는 별도이며 디스크의 논리 행 수를 RAM 행 수로 계상하지 않는다.
+
+구현 전 비교 기준은 78 제품을 before로 한 warmup32 및128/512/2048 순환 fixture다.
+4GiB RSS·448MiB root+scratch·4MiB 로그·180초 직접 비교 예산을 유지한다. 원본 형식과
+작은 fixture의 직렬화 bytes/hash, retry/충돌·삭제·권한·원자 게시·복구는 불변이다.
+상한을 결과에 맞춰 높이지 않는다. 정상/Open/checkpoint의 전체 이력 RAM 사본이 남으면
+해당 경계는 미완료다. endpoint와 누적 high-water는 단계별 순간 peak 증명이 아니다.
+새 스트리밍 소비자는 단일 행의 기존 admission을 유지하고 전체 파일을 문자열로 모으지 않는다.
+검증 중 후보는 비공개이며 실패/Close 오류는 원래 오류와 함께 회수한다. 현재 API의 값 반환
+oracle과 실제 제품 경로를 분리하고, 후자가 oracle을 호출해 전체 적재하지 않게 한다.
+
+79의 현재 연결은 정상 generation 경로에 한정한다. Journal order의 request/time·segment·
+ordinary/legacy namespace와 archive descriptor는 익명 인덱스에 보존하고 최대 order만 상주한다.
+Catalog accepted-state는 검증된 최초 ordinal과 연속 적용 watermark로 판정한다. retired/source
+summary는 2048바이트 청크와 길이/할당 metadata로 나누어 기존 단일 행 admission을 유지한다.
+한 행 반환과 실제 활성 reader의 소유는 디스크 이력 수와 별도다. 인덱스의 `size()`는 논리 행 수다.
+
+Open은 원본 SHA와 최종 FD/path binding을 검증하며 64KiB 입력과 한 canonical 행으로 읽는다.
+shard/archive 순회·coverage는 디스크 namespace에 두고 검증 완료 전 후보를 공개하지 않는다.
+checkpoint는 한 identity 행씩 준비/쓰기하며 snapshot은 디스크 key 순서의 청크로 출력한다.
+생산한 바이트와 실제 쓰기/hash를 결박하고 원문 재검증·PUBLISH_INTENT·fsync·Finish를 유지한다.
+소비자 거절/결과 admission 예외는 index 손상과 구분하며 실제 I/O/coverage 실패는 fail-closed다.
+
+scratch 값의 개별 최대2048바이트·node512바이트·key256바이트·탐색96단계는 78과 같다.
+order DTO는 기존 ID grammar128바이트와 고정 schema/숫자에 맞고 archive descriptor는 기존
+파일명/크기/hash만 저장한다. Catalog 큰 행은 자르지 않고 청크 수에 비례한 디스크 공간을 쓴다.
+새 namespace도 `512 + 2560 * rows` 파일 표현 비용을 사용하며 count가 다른 인덱스들을
+합산한다. 기존 원본 admission을 이 비용으로 대체하지 않는다. 현재/후보 identity, order,
+archive, 완료 행, 출력 정렬 scratch의 동시 논리/할당량을 관측한다. 전 단계 순간 disk/RAM
+peak 강제 보호가 입증된 것은 아니며 endpoint·누적 high-water와 구분한다.
+
+### 중복 준비와 완료 자료 수명 (80)
+
+snapshot은 같은 Catalog 잠금/고정 cut 안에서 한 번 검증하며 정렬 scratch와 row/chunk/byte
+개수를 함께 만든다. 후보 first의 물리 coverage와 현재 적용 prefix의 ordinal/type/entity/time/
+identity/reservation을 대조하고 양방향 개수·accepted 잔량을 검사한다. 이 증명은 호출 밖에
+저장하지 않는다. 다른 generation/cut에 재사용하는 checked flag나 원본 검증 생략은 없다.
+출력의 기존 canonical bytes·transaction hash·원자 게시·Finish는 유지한다.
+
+구형 full snapshot의 V2 segment/state/tombstone/path/reason은 익명 scratch에서 join한 뒤
+최초 삭제 identity·기존 CrossMaps 관계를 만족하는 완료 행만 receipt화한다. 활성 행과 기존에
+수용한 path/reason/삭제 권위 부족 예외는 원래 의미로 남긴다. join과 completed history가
+동시에 존재하는 논리/할당 bytes를 닫기 전에 계상한다. source snapshot admission으로부터
+최소32바이트 canonical row의 metadata/2048바이트 chunk 수 상한을 계산하며, 원본 byte 한도를
+그대로 scratch 한도로 쓰지 않는다. 최초 실패와 Close 오류는 별도로 보존한다.
+
+완료/실패 derived job의 summary·source/output 목록·link는 cold 조회한다. 현재 작업은 상주하며
+reader는 immutable 원문을 필요한 동안 소유한다. timeline의 전체 output/reference 복제 set은
+정확한 membership 조회로 대체한다. 기존 명시적 전체 결과 API는 그대로이며 그 반환 DTO는
+호출자 비용이다. cold 상세 해제·재획득·terminal retry·checkpoint/reOpen을 직접 검사한다.
+
+남은 경계: 관측/reference/accepted-reference/event link의 보존 자료는 O(보존량) RAM에 남는다.
+명시적 전체 결과 및 receipt로 전환할 근거가 없는 기존 허용 legacy 자료도 별도다.
+모든 동시 reader/세대의 총 byte admission과 모든 단계의 순간 RAM/scratch peak는 입증되지 않았다.
+80 당시 checkpoint 준비와 Journal clone/검증은 잠금 안이며 정상 전체 snapshot 출력은 O(이력)의
+디스크 I/O다. 완료 job 조회 소비자 일부도 전체 cold history를 순회한다. 이것을 유한 cache만으로
+상수 시간/전체 자원 상한이 확보된 것으로 표시하지 않는다. 녹화·검색 병행 deadline 실패와
+B/C 전체 수명·최종 혼합 검증은 출시 전 잔여이며 상세 결과는 버전별 실행 자료에 둔다.
+
+### 고정 cut과 후속 내구 append (82 구현 계약)
+
+K는 기존 manifest cut에 그때 검증된 active 물리 행 수를 더한 exclusive ordinal이다.
+최초 수용 ordinal·재시도와 파일 offset을 K와 혼동하지 않는다. Catalog 잠금 아래서 Journal의
+K prefix를 기존 evidence 파일 형식의 불변 사본에 결박하고, 완료 history는 별도 익명 FD로
+복제하며 활성 snapshot 행은 유한 row/청크로 디스크에 포착한다. 전체 Catalog RAM 복사는 없다.
+검증·정렬 spool은 이 고정 자료만 사용해 Catalog/Journal 쓰기 잠금 밖에서 진행한다.
+
+준비 중 새 쓰기는 원래 active에 기존 append/fsync 후 응답한다. 최종 잠금에서 F를 확정하고
+K 이전 prefix 원문과 [K,F) 행/hash/ordinal을 검증하며 suffix를 새 active로 내구 복사한다.
+snapshot은 K, 현재 Catalog는 F를 유지한다. 기존 receipt의 field로 prefix evidence와 nonempty
+active를 기록한다. 빈 active만 허용하던 내부 검증/소비자도 함께 바꾸며 과거 형식은 계속 읽는다.
+PUBLISH_INTENT 전에는 이전 manifest+기존 active가 권위이고, 이후 불확실성은 기존 poison/복구
+절차를 따른다. 옛 active를 자르거나 교체하지 않는다. 기존 프로그램의 새 nonempty receipt
+복구 제한을 새 바이트 형식의 backward-read 보장으로 확대하지 않는다.
+
+후보는 Catalog당 하나만 허용한다. 준비 중 자동 rotation 재진입은 새 후보를 만들지 않고 기존
+active admission 안에서 정상 append한다. final 전환은 유한 active 범위를 한 번 처리하며
+revision 변경마다 무한 재시도하지 않는다. 읽기 자료·prefix/suffix·출력 spool·이전/현재/후보
+identity 및 reader의 동시 비용은 모두 기존 예산/회계에 포함한다. 원본 admission은 변경하지 않는다.
+첫 latch 반례는250ms 내 검색과 내구 예약 완료, 안전한 해제/join과 독립 자식 재Open이다.
+실제 병행은 기존90초/p95 2000ms/최대5000ms 및 부하를 그대로 사용하며 소스별1회로 고정한다.
+
+82의 고정 활성 행 capture는 기존 익명 scratch에서 순차 key/고정 slot으로 한 번 기록한다.
+일반 history lookup/정렬 인덱스의 AVL·hash·입력 admission은 유지한다. capture는 정상 lookup에
+사용하지 않으며 봉인 뒤에도 모든 행·이전 node 연결·마지막 process root·count/bytes 대조를
+마쳐야 출력 후보를 채택한다. 마지막 실패까지의 부분 consumer 출력은 비공개 spool에서 폐기한다.
+표현 비용은 `512 + 2560 * chunkCount`이며 row parser/반환 문자열과 canonical spool의
+기존160KiB buffer, 복제 history와 prefix/suffix를 별도로 계상한다. 개별 cache가0이라는 이유로
+전체 RAM이나 익명 FD의 디스크 비용이0인 것은 아니다. 고정 capture와 최종 전환 잠금은 남으며,
+관측된 endpoint/high-water와 모든 동시 reader/순간 peak의 보장은 구분한다.
+
+### 83 보존 자료와 reader 수명 연결 (한정 구현·총예산 미완료)
+
+원본 권위는 검증된 generation snapshot/identity/active 원장이다. observation v1/v2,
+consumer/reference observation, event link는 기존 비영속 authenticated history의 별도 namespace로
+표현하고 RAM 전체 key 목록 없이 한 행 cursor로 읽는다. Open의 비공개 projection부터
+Catalog 쓰기/병합·검색 source capture·증거 guard·export까지 같은 조회 경계를 사용한다.
+checkpoint K에는 기존 독립 cold clone을 전달하고 live F와 공유 가변 인덱스로 대신하지 않는다.
+파생 손상은 부재가 아니며 원본 admission과 행 canonical/연결 검증을 유지한다.
+
+이 단계는 합산 예산 완료 선언이 아니다. 64MiB 검색 model·128MiB snapshot·기존 요청/증거
+예산은 각각의 계약이며 512MiB 개발 fixture 목표를 새 전역 운영 admission으로 바꾸지 않는다.
+반환 후 외부 reader가 살아 있는 비용, 한 행 최대 원본 admission과 parser/반환 DTO 비용,
+현재/고정/후보 scratch 동시량을 포함한 예약은 실제 소유 handle에서 해제되어야 한다.
+B 고정 보존량 요청과 C 새 영속 결과는 MEM83-R03의 사전 조건으로 별도 측정한다.
+
+검색 모델은 Catalog별 공유 reservation owner를 사용한다. 모델의 마지막 shared owner가
+사라질 때만 예약을 반환하며 cache 제거나 함수 return을 해제로 간주하지 않는다. 기존
+model 64MiB·snapshot pool 128MiB를 유지한다. 640MiB 논리 예산은 pool128 + current64 +
+기존 4개 caller의 이전 model256 + 직렬 준비192를 포함한 한정 산식이다. 준비 중 예산 대기는
+없으며 초과를 명시적으로 거부한다. 4는 이 검증의 동시 부하이고 전체 공개 요청 수 상한이 아니다.
+추가 SearchState/reader까지 정상 요청 admission이 충분하다는 보장은 이 산식에 포함되지 않는다.
+
+`RecordingRetainedRows`는 generation에서 전체 key map을 만들지 않고 하나의 canonical 행을
+반환한다. 반환 iterator/행은 container 변경·종료 전에 사용해야 하며 독립 값이 필요한 소비자는
+값을 소유한다. SQLite projection과 legacy 관측 resolve의 임시 iterator 포인터는 owned 값으로
+바꾼다. 명시적 전체 결과 API는 결과를 잘라내지 않으며 그 vector/JSON 및 evidence/A capture의
+합산 byte 예약은 아직 없다. 행 parser·현재/K/후보 scratch·suffix·반환 결과를 모두 연결하기 전에는
+전체 동시 메모리 admission 완료로 판정하지 않는다. 개별 scratch/원본 한도와 Finish는 유지한다.
+
+Queued A 작업은 큐에서 제거한 뒤 confirmed 입력과 question을 해제한다. 실행 중 작업의
+입력은 worker 종료까지 유지하며 summary/idempotency는 기존 remembered_jobs 정책에 남는다.
+B32의 입력 소유 해제와 C8의 실제 파일 보존은 이 수명만 검증하며 모든 반복의 heap 수렴이나
+전체 결과 byte 상한을 보장하지 않는다. 실행 수치와 최초 실패는 83 실행 기록 한 곳에 둔다.
+
+요청/보존 수명 직접 fixture는 `scripts/internal/recording_retained_lifetime_smoke.cpp`이며
+기존 runtime archive에 연결하는 native 검사다. 실행 source·compile/link 인자·소유 root는
+83 실행 기록의 binding에 둔다. 제품 서버나 전체 UI의 대체 gate는 아니다.
+
+### 합산 소유 예약의 부분 연결과 최대 입력 차단
+
+84의 RAM domain은 기존640MiB를 공유한다. cold 원문 읽기 전 workspace를 확보하고 parser와
+canonical 비교 뒤 반환 DTO에 분할하며, 깊은 복사는 별도 예약, move는 같은 예약을 이전한다.
+검색 응답과 evidence/A 응답은 HTTP 응답 객체로 예약을 옮겨 송신 수명까지 유지한다.
+연결된 anonymous Index와 transaction writer는 동일 owner에서 RAM·디스크·FD를 별도로
+예약하며 일부 실패를 rollback한다. FD가 불확실하게 닫히거나 cleanup이 실패하면 비용을
+회수했다고 주장하지 않는다. filesystem 여유 기반 scratch 보호는 전체 프로세스의 공간 상한이나
+모든 순간의 물리 할당 보장이 아니며 다른 참여자의 비용 누락을 해결했다는 선언이 아니다.
+
+현재 cold workspace의 `65536+32×raw`와 반환 DTO의 `sizeof+512+8×raw`는 보수적 논리
+예약식이며 실제 heap 바이트와 동일하지 않다. 특히 최대 원본과 모든 parser 타입에 대한
+충분성·정상 입력 적격성은 미완료다. owner640MiB에서 raw>20,969,472이면 단독 행도 거부되므로
+기존 유효한 큰 legacy 행의 읽기를 보장하지 못한다. 이 경계는 구현 blocker로 유지한다.
+큰 행을 위한 유한 parser/반환 경계와 타입별 비용 검증 없이 전 범위 채택하지 않는다.
+기존 원본을 삭제하거나 admission을 낮추거나 RAM 예산을 늘리는 것으로 해소하지 않는다.
+실제 D와 B/C·병행·플랫폼 결과는84 실행 기록 한 곳에서 한정 범위를 판정한다.

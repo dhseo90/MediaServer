@@ -14683,8 +14683,8 @@
           "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
           "symbol": "runActualBundle",
           "anchor": "else await runRealStage(stageId);",
-          "line": 219,
-          "contextSha256": "a86f30fedef63c31623bb3afbb82c7720b626297f48a5e779946a6c8ca371480"
+          "line": 224,
+          "contextSha256": "d4d5396fdb977ada91fe8406f3f8f41aba55d8d71f5db43410c45f1a28ba0b53"
         },
         "action": {
           "file": "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
@@ -14722,14 +14722,14 @@
           "kind": "function-containment",
           "witness": "OPS-179 owner-dispatch",
           "source": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:197",
-          "target": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:219"
+          "target": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:224"
         },
         {
           "from": "dispatch",
           "to": "action",
           "kind": "direct-callsite",
           "witness": "OPS-179 dispatch-action",
-          "source": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:219",
+          "source": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:224",
           "target": "scripts/internal/verify_v390_test_acceptance_bundle.mjs:248"
         },
         {
@@ -17166,7 +17166,7 @@
           "file": "src/ingress/webrtc_http_server_runtime.cpp",
           "symbol": "require_ops_principal",
           "anchor": "403,",
-          "line": 749,
+          "line": 753,
           "contextSha256": "99272dbf7a796d7e9d218b82ba9cfed04498284c5cf25190b4b30fdb4ba09a9e"
         },
         "readback": {
@@ -17207,14 +17207,14 @@
           "kind": "function-containment",
           "witness": "SAFE-020 action-state",
           "source": "src/ingress/webrtc_http_server_runtime.cpp:738",
-          "target": "src/ingress/webrtc_http_server_runtime.cpp:749"
+          "target": "src/ingress/webrtc_http_server_runtime.cpp:753"
         },
         {
           "from": "state",
           "to": "readback",
           "kind": "runtime-readback",
           "witness": "SAFE-020 state-readback",
-          "source": "src/ingress/webrtc_http_server_runtime.cpp:749",
+          "source": "src/ingress/webrtc_http_server_runtime.cpp:753",
           "target": "scripts/internal/verify_auth_workflow.sh:1919"
         },
         {
@@ -18636,8 +18636,8 @@
           "file": "src/ingress/webrtc_http_server_detail.h",
           "symbol": "ValidateVlmPrivacyGuardContract",
           "anchor": "{\"credentialMaterialStored\",",
-          "line": 1411,
-          "contextSha256": "438a299de7d86f1ee9fa9f0474595a12aa22a7caf7d476b440877b1455c329e2"
+          "line": 1413,
+          "contextSha256": "069164adf1b725b4d91061fe31d0d2ed56fb871d82f668a2fcd86ea5586c7fc1"
         },
         "readback": {
           "file": "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
@@ -18677,14 +18677,14 @@
           "kind": "function-containment",
           "witness": "SAFE-035 action-state",
           "source": "src/ingress/webrtc_http_server_detail.h:1365",
-          "target": "src/ingress/webrtc_http_server_detail.h:1411"
+          "target": "src/ingress/webrtc_http_server_detail.h:1413"
         },
         {
           "from": "state",
           "to": "readback",
           "kind": "runtime-readback",
           "witness": "SAFE-035 state-readback",
-          "source": "src/ingress/webrtc_http_server_detail.h:1411",
+          "source": "src/ingress/webrtc_http_server_detail.h:1413",
           "target": "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs:122"
         },
         {
@@ -21976,7 +21976,7 @@
           "file": "src/ingress/webrtc_http_server.cpp",
           "symbol": "AppendClientSafeFollowUpDigestJson",
           "anchor": "<< \"\\\"rawEvidenceIncluded\\\":false,\"",
-          "line": 3198,
+          "line": 3201,
           "contextSha256": "1bdb845581afedced1b4f2251598a2379c3622f23efd8731a2150250902fbe01"
         },
         "readback": {
@@ -22017,14 +22017,14 @@
           "kind": "function-containment",
           "witness": "SAFE-069 action-state",
           "source": "src/ingress/webrtc_http_server.cpp:3191",
-          "target": "src/ingress/webrtc_http_server.cpp:3198"
+          "target": "src/ingress/webrtc_http_server.cpp:3201"
         },
         {
           "from": "state",
           "to": "readback",
           "kind": "runtime-readback",
           "witness": "SAFE-069 state-readback",
-          "source": "src/ingress/webrtc_http_server.cpp:3198",
+          "source": "src/ingress/webrtc_http_server.cpp:3201",
           "target": "scripts/internal/verify_auth_workflow.sh:1130"
         },
         {

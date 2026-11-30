@@ -2235,6 +2235,13 @@ export function createV390UiCaseRuntime({
 
   function resolveSecretRef(secretRef, { item, field, caseContext } = {}) {
     assert(typeof secretRef === "string" && secretRef, "runtime secretRef missing");
+    if (secretRef === `${item?.caseId}:local-setup-code`) {
+      assert(field === "setupCode" && caseContext?.localSetupCodeFile === descriptor.auth.usersFile + ".setup-code" &&
+        activeCases.get(item.caseId) === caseContext, "setup credential outside the prepared case");
+      const value = fs.readFileSync(caseContext.localSetupCodeFile, "utf8");
+      registerObservedSecret(item, caseContext, "local-setup-code", value);
+      return value;
+    }
     if (runtimeSecrets.has(secretRef)) return runtimeSecrets.get(secretRef);
     let value = roleSecrets.refs?.[secretRef] || "";
     if (!value && secretRef.endsWith(":fixture-current-password")) {
@@ -4947,9 +4954,15 @@ export function createV390UiCaseRuntime({
       } else {
         fs.rmSync(usersFile, { force: true });
         fs.rmSync(`${usersFile}.tmp`, { force: true });
+        context.snapshots.push(...snapshotStateFiles([usersFile + ".setup-code"]));
+        const setupPage = await fetch(httpBase + "/setup", {redirect: "manual"});
+        assert(setupPage.status === 200, "fresh local setup form unavailable");
+        await setupPage.arrayBuffer();
+        context.localSetupCodeFile = usersFile + ".setup-code";
         if (item.caseId === "UI-002") {
           const before = sha256FileOrMissing(usersFile);
           const weak = await postForm(`${httpBase}/setup`, {
+            setupCode: fs.readFileSync(context.localSetupCodeFile, "utf8"),
             username: "admin",
             password: "weak",
             confirm: "weak",

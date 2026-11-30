@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 실제 native Chrome으로 녹화 UI addendum의 31개 action evidence를 수집한다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -218,7 +219,7 @@ export async function runRecordingUiAcceptance(context,options){
   const harness={get page(){return page;},context,action,timelineAction,selectSeedRow,snapshot,getTimeline:()=>timeline,network,write,screenshot,capturePlayer,switchAccount,openRecordings,getPrincipal:()=>principal,expectedErrors};
   try{
     assert(!context.signal.aborted,'cancelled before launch');
-    browser=await resolved.playwright.chromium.launch({headless:true,executablePath,env:secretStrippedBrowserEnv(),args:['--no-first-run']});browserVersion=browser.version();
+    browser=await resolved.playwright.chromium.launch({headless:true,chromiumSandbox:true,executablePath,env:secretStrippedBrowserEnv(),args:[...isolatedChromeArgs(),'--no-first-run']});browserVersion=browser.version();
     context.signal.addEventListener('abort',abort,{once:true});
     await switchAccount(0);await openRecordings();
     if(options.mode==='--all')await runRecordingBeforePlayback(harness);

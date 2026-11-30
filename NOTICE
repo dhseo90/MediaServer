@@ -4,6 +4,10 @@ Copyright 2026 dhseo90
 이 프로젝트의 원본 소스 코드와 문서는 Apache License, Version 2.0을 따릅니다.
 전체 라이선스 전문은 LICENSE 파일을 확인하세요.
 
+packaging/native-memory의 webrtchttp Rust 소스는 MPL-2.0을 따릅니다.
+전문은 docs/licenses/MPL-2.0.txt에 있습니다. upstream 패치별 출처와 적용 조건은
+THIRD_PARTY_NOTICES.md, 포함 자산은 docs/sample-fixture-provenance.md에서 확인합니다.
+
 Third-party attribution 요약
 ===========================
 

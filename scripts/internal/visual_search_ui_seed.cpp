@@ -37,7 +37,7 @@ std::string HashFile(const std::filesystem::path& path){
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)),{});
     Need(bytes.size()<=16*1024*1024,"file-cap");return Hash(bytes.data(),bytes.size());
 }
-std::string SourceVcl(const std::vector<unsigned char>& bytes){
+std::string SourceVcl(const media::PacketPayload& bytes){
     std::vector<std::pair<std::size_t,std::size_t>> starts;
     for(std::size_t i=0;i+3<=bytes.size();){std::size_t width=0;
         if(i+4<=bytes.size()&&!bytes[i]&&!bytes[i+1]&&!bytes[i+2]&&bytes[i+3]==1)width=4;
@@ -65,8 +65,48 @@ std::map<std::string,std::string> Durable(const std::filesystem::path& root){
     Need(result.count("recording-generation.json")&&result.count(".recording-store-format")&&result.count("recording-mutations.jsonl"),
         "current-v2-generation");return result;
 }
+
+// 진단 전용: 벡터 원문 없이 실제 Store의 두 정책을 독립적으로 읽는다.
+std::string CacheDescription(const std::filesystem::path& directory,recording::VisualDecodePolicy policy){
+    recording::VisualIndexStore store(directory,policy);
+    std::shared_ptr<const recording::VisualSearchIndex> index;std::string error;
+    const bool loaded=store.Load(recording::VisualEmbeddingContract::Siglip2(),&index,&error);
+    const bool safe=error.size()<=80&&std::all_of(error.begin(),error.end(),[](unsigned char c){return (c>='a'&&c<='z')||c=='-';});
+    std::ostringstream out;out<<std::setprecision(17)<<"{\"policy\":\""
+      <<(policy==recording::VisualDecodePolicy::SoftwareOnly?"software-only":"automatic")
+      <<"\",\"loaded\":"<<(loaded?"true":"false")<<",\"error\":"<<std::quoted(safe?error:"redacted")<<",\"documents\":[";
+    if(loaded){bool first=true;for(const auto& doc:index->documents()){
+        if(!first)out<<',';first=false;double norm=0;bool finite=true;
+        for(float value:doc.embedding){finite=finite&&std::isfinite(value);norm+=double(value)*value;}
+        // Cache는 격리 Seed 전용이다. 식별자/해시만 출력하고 자유 문자열은 거부한다.
+        for(const auto* field:{&doc.channel_id,&doc.segment_id,&doc.media_sha256,&doc.event_id})
+            Need(field->size()<=128&&std::all_of(field->begin(),field->end(),[](unsigned char c){
+                return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-';}),"diagnostic-identifier");
+        out<<"{\"channelId\":"<<std::quoted(doc.channel_id)<<",\"segmentId\":"<<std::quoted(doc.segment_id)
+           <<",\"mediaSha256\":"<<std::quoted(doc.media_sha256)<<",\"eventId\":"<<std::quoted(doc.event_id)
+           <<",\"mediaPts\":"<<doc.media_pts<<",\"timeBaseNum\":"<<doc.time_base_num<<",\"timeBaseDen\":"<<doc.time_base_den
+           <<",\"dimensions\":"<<doc.embedding.size()<<",\"finite\":"<<(finite?"true":"false")
+           <<",\"norm\":"<<(finite&&std::isfinite(norm)?std::sqrt(norm):0)<<'}';
+    }}out<<"]}";return out.str();
+}
+int CacheDiagnostic(const std::filesystem::path& directory){
+    std::cout<<"{\"automatic\":"<<CacheDescription(directory,recording::VisualDecodePolicy::Automatic)
+      <<",\"product\":"<<CacheDescription(directory,recording::StoredVisualIndexDecodePolicy())<<"}";return 0;
+}
+int CacheProbeTest(const std::filesystem::path& directory){
+    Need(std::filesystem::is_directory(directory)&&std::filesystem::is_empty(directory)&&!std::filesystem::is_symlink(directory),"test-owned-empty-cache");
+    std::vector<recording::VisualSearchDocument> docs;
+    for(int i=0;i<8;++i){recording::VisualSearchDocument d;d.id="frame-"+std::to_string(i);d.channel_id="1";
+      d.segment_id="test-segment";d.media_sha256=std::string(64,'a');d.frame_sha256=std::string(64,'b');
+      d.media_pts=std::int64_t(i)*1000000000;d.time_base_num=1;d.time_base_den=1000000000;
+      d.embedding.resize(768);d.embedding[0]=1;docs.push_back(std::move(d));}
+    std::shared_ptr<const recording::VisualSearchIndex> index;std::string error;
+    Need(recording::VisualSearchIndex::Build(recording::VisualEmbeddingContract::Siglip2(),std::move(docs),&index,&error),"test-index-build");
+    Need(recording::VisualIndexStore(directory,recording::StoredVisualIndexDecodePolicy()).Save(*index,&error),"test-index-save");
+    return CacheDiagnostic(directory);
+}
 int Cache(const std::filesystem::path& directory){
-    recording::VisualIndexStore store(directory);std::shared_ptr<const recording::VisualSearchIndex> index;std::string error;
+    recording::VisualIndexStore store(directory,recording::StoredVisualIndexDecodePolicy());std::shared_ptr<const recording::VisualSearchIndex> index;std::string error;
     if(!store.Load(recording::VisualEmbeddingContract::Siglip2(),&index,&error))return 3;
     Need(index->documents().size()==8,"cache-documents");
     for(const auto& doc:index->documents()){Need(doc.channel_id=="1"&&doc.event_id.empty()&&doc.embedding.size()==768,"cache-document");
@@ -77,6 +117,8 @@ int Cache(const std::filesystem::path& directory){
 }
 int main(int argc,char** argv){try{
     if(argc==3&&std::string(argv[1])=="--cache-check")return Cache(argv[2]);
+    if(argc==3&&std::string(argv[1])=="--cache-diagnostic")return CacheDiagnostic(argv[2]);
+    if(argc==3&&std::string(argv[1])=="--cache-probe-test")return CacheProbeTest(argv[2]);
     if(argc!=6)return 2;gst_init(nullptr,nullptr);
     const std::filesystem::path root(argv[1]),video(argv[2]),manifest(argv[3]);
     const auto parent=std::filesystem::canonical(root.parent_path());
@@ -109,7 +151,7 @@ int main(int argc,char** argv){try{
         packet.pts=GST_BUFFER_PTS(buffer)-origin;packet.dts=GST_BUFFER_DTS(buffer)-origin;
         packet.is_key_frame=!GST_BUFFER_FLAG_IS_SET(buffer,GST_BUFFER_FLAG_DELTA_UNIT);
         const auto count=gst_buffer_get_size(buffer);payload_bytes+=count;Need(payload_bytes<=16*1024*1024,"source-payload-cap");
-        packet.payload.resize(count);Need(gst_buffer_extract(buffer,0,packet.payload.data(),count)==count,"source-payload-read");
+        packet.payload.resize(count);Need(gst_buffer_extract(buffer,0,packet.payload.mutable_data(),count)==count,"source-payload-read");
         media::SampleObservation observation;observation.source_generation="ui-4scene-generation";observation.generation_order=1;
         observation.ordinal=input.packets.size()+1;observation.pts_ns=packet.pts;observation.dts_ns=packet.dts;
         observation.duration_ns=GST_BUFFER_DURATION(buffer);observation.clock_process_id="ui-fixture-clock";

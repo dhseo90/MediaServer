@@ -1,0 +1,1107 @@
+--- a/ext/webrtc/gstwebrtcbin.c
++++ b/ext/webrtc/gstwebrtcbin.c
+@@ -8988,7 +8988,10 @@
+ 
+   if (!webrtc->priv->ice) {
+     name = g_strdup_printf ("%s:ice", GST_OBJECT_NAME (webrtc));
+-    webrtc->priv->ice = GST_WEBRTC_ICE (gst_webrtc_nice_new (name));
++    /* The bin owns the default ICE agent until dispose, including while
++     * callers briefly hold the object returned by the ice-agent property. */
++    webrtc->priv->ice =
++        GST_WEBRTC_ICE (gst_object_ref_sink (gst_webrtc_nice_new (name)));
+     g_free (name);
+   }
+   gst_webrtc_ice_set_on_ice_candidate (webrtc->priv->ice,
+--- a/ext/webrtc/gstwebrtc.c
++++ b/ext/webrtc/gstwebrtc.c
+@@ -22,6 +22,19 @@
+ #endif
+ 
+ #include "gstwebrtcbin.h"
++#include <ms_native_memory.h>
++
++extern const void *gst_ms_memory_domain_v1 (void);
++GST_PLUGIN_EXPORT const void *gst_webrtc_ms_memory_domain_v1 (void);
++
++const void *
++gst_webrtc_ms_memory_domain_v1 (void)
++{
++  if (!ms_native_same_module_v1 ((const void *) gst_allocator_alloc,
++          (const void *) gst_ms_memory_domain_v1))
++    return NULL;
++  return gst_ms_memory_domain_v1 ();
++}
+ 
+ static gboolean
+ plugin_init (GstPlugin * plugin)
+--- a/ext/webrtc/meson.build
++++ b/ext/webrtc/meson.build
+@@ -46,6 +46,7 @@
+   c_args : gst_plugins_bad_args + ['-DGST_USE_UNSTABLE_API'],
+   include_directories : [configinc],
+   dependencies : [gstbase_dep, gstsdp_dep,
++                  dependency('ms-native-memory', version: '=1.0.0'),
+                   gstapp_dep, gstwebrtc_dep, gstsctp_dep, gstrtp_dep, gio_dep, libgstwebrtcnice_dep],
+   install : true,
+   install_dir : plugins_install_dir,
+--- a/sys/applemedia/meson.build
++++ b/sys/applemedia/meson.build
+@@ -166,6 +166,7 @@
+     include_directories : [configinc, libsinc],
+     dependencies : [gstvideo_dep, gstpbutils_dep, gst_dep, gstbase_dep, gstgl_dep, gstglproto_dep, gstcodecparsers_dep] + applemedia_frameworks,
+     override_options : ['cpp_std=c++11'],
++    install_rpath: host_machine.system() == 'darwin' ? '@loader_path/..' : '',
+     install : true,
+     install_dir : plugins_install_dir,
+   )
+--- a/ext/vulkan/meson.build
++++ b/ext/vulkan/meson.build
+@@ -104,6 +104,7 @@
+   link_args : noseh_link_args,
+   include_directories : [configinc],
+   dependencies : [gstvideo_dep, gstbase_dep, gstvulkan_dep, vulkan_dep, gio_dep] + extra_deps,
++  install_rpath: host_machine.system() == 'darwin' ? '@loader_path/..' : '',
+   install : true,
+   install_dir : plugins_install_dir,
+ )
+--- a/ext/onnx/meson.build
++++ b/ext/onnx/meson.build
+@@ -68,6 +68,7 @@
+   include_directories : [configinc, libsinc, cuda_stubinc] + extra_incs,
+   dependencies : [gstbase_dep, gstvideo_dep, gstanalytics_dep, onnxrt_dep,
+       libm] + extra_deps,
++  install_rpath: host_machine.system() == 'darwin' ? '@loader_path/..' : '',
+   install : true,
+   install_dir : plugins_install_dir,
+ )
+--- a/gst-libs/gst/vulkan/meson.build
++++ b/gst-libs/gst/vulkan/meson.build
+@@ -391,6 +391,7 @@
+   version : libversion,
+   soversion : soversion,
+   darwin_versions : osxversion,
++  install_rpath: host_machine.system() == 'darwin' ? '@loader_path' : '',
+   install : true,
+   dependencies : [gstbase_dep, gstvideo_dep, vulkan_dep] + optional_deps,
+   # don't confuse gst/vulkan/xcb/xcb.h with xcb/xcb.h
+--- a/gst/videoparsers/gsth264parse.c
++++ b/gst/videoparsers/gsth264parse.c
+@@ -304,6 +304,7 @@
+ static void
+ gst_h264_parse_reset (GstH264Parse * h264parse)
+ {
++  h264parse->storage_flow = GST_FLOW_OK;
+   h264parse->last_report = GST_CLOCK_TIME_NONE;
+ 
+   h264parse->dts = GST_CLOCK_TIME_NONE;
+@@ -484,6 +485,18 @@
+     gst_caps_unref (caps);
+ }
+ 
++static GstFlowReturn
++gst_h264_parse_storage_failure (GstH264Parse *self)
++{
++  if (self->storage_flow != GST_FLOW_ERROR) {
++    self->storage_flow = GST_FLOW_ERROR;
++    GST_ELEMENT_ERROR_WITH_DETAILS (self, RESOURCE, FAILED, (NULL),
++        ("Compressed input could not be read or written"),
++        ("media-server-ingress-storage", G_TYPE_BOOLEAN, TRUE, NULL));
++  }
++  return GST_FLOW_ERROR;
++}
++
+ static GstBuffer *
+ gst_h264_parse_wrap_nal (GstH264Parse * h264parse, guint format, guint8 * data,
+     guint size)
+@@ -494,7 +507,7 @@
+ 
+   GST_DEBUG_OBJECT (h264parse, "nal length %d", size);
+ 
+-  buf = gst_buffer_new_allocate (NULL, 4 + size, NULL);
++  buf = gst_buffer_new_allocate (NULL, (gsize) size + 4, NULL);
+   if (format == GST_H264_PARSE_FORMAT_AVC
+       || format == GST_H264_PARSE_FORMAT_AVC3) {
+     tmp = GUINT32_TO_BE (size << (32 - 8 * nl));
+@@ -506,9 +519,13 @@
+     tmp = GUINT32_TO_BE (1);
+   }
+ 
+-  gst_buffer_fill (buf, 0, &tmp, sizeof (guint32));
+-  gst_buffer_fill (buf, nl, data, size);
+-  gst_buffer_set_size (buf, size + nl);
++  if (!buf || gst_buffer_fill (buf, 0, &tmp, sizeof (tmp)) != sizeof (tmp) ||
++      gst_buffer_fill (buf, nl, data, size) != size) {
++    gst_clear_buffer (&buf);
++    gst_h264_parse_storage_failure (h264parse);
++    return NULL;
++  }
++  gst_buffer_set_size (buf, (gsize) size + nl);
+ 
+   return buf;
+ }
+@@ -537,7 +554,11 @@
+   }
+ 
+   buf = gst_buffer_new_allocate (NULL, size, NULL);
+-  gst_buffer_fill (buf, 0, nalu->data + nalu->offset, size);
++  if (!buf || gst_buffer_fill (buf, 0, nalu->data + nalu->offset, size) != size) {
++    gst_clear_buffer (&buf);
++    gst_h264_parse_storage_failure (h264parse);
++    return;
++  }
+ 
+   /* Indicate that buffer contain a header needed for decoding */
+   if (naltype == GST_H264_NAL_SPS || naltype == GST_H264_NAL_PPS)
+@@ -1033,6 +1054,7 @@
+ 
+       gst_h264_parser_store_nal (h264parse, sps.id, nal_type, nalu);
+       gst_h264_sps_clear (&sps);
++      if (h264parse->storage_flow != GST_FLOW_OK) return FALSE;
+       h264parse->state |= GST_H264_PARSE_STATE_GOT_SPS;
+       h264parse->header = TRUE;
+       break;
+@@ -1068,6 +1090,7 @@
+ 
+       gst_h264_parser_store_nal (h264parse, pps.id, nal_type, nalu);
+       gst_h264_pps_clear (&pps);
++      if (h264parse->storage_flow != GST_FLOW_OK) return FALSE;
+       h264parse->state |= GST_H264_PARSE_STATE_GOT_PPS;
+       h264parse->header = TRUE;
+       break;
+@@ -1199,6 +1222,7 @@
+     GST_LOG_OBJECT (h264parse, "collecting NAL in AVC frame");
+     buf = gst_h264_parse_wrap_nal (h264parse, h264parse->format,
+         nalu->data + nalu->offset, nalu->size);
++    if (!buf) return FALSE;
+     gst_adapter_push (h264parse->frame_out, buf);
+   }
+   return TRUE;
+@@ -1266,7 +1290,7 @@
+     return GST_FLOW_NOT_NEGOTIATED;
+   }
+ 
+-  gst_buffer_map (buffer, &map, GST_MAP_READ);
++  if (!gst_buffer_map (buffer, &map, GST_MAP_READ)) return gst_h264_parse_storage_failure (h264parse);
+ 
+   left = map.size;
+ 
+@@ -1286,6 +1310,10 @@
+ 
+     /* either way, have a look at it */
+     gst_h264_parse_process_nal (h264parse, &nalu);
++    if (h264parse->storage_flow != GST_FLOW_OK) {
++      gst_buffer_unmap (buffer, &map);
++      return h264parse->storage_flow;
++    }
+ 
+     /* dispatch per NALU if needed */
+     if (h264parse->split_packetized) {
+@@ -1297,6 +1325,10 @@
+       tmp_frame.overhead = frame->overhead;
+       tmp_frame.buffer = gst_buffer_copy_region (buffer, GST_BUFFER_COPY_ALL,
+           nalu.offset, nalu.size);
++      if (!tmp_frame.buffer) {
++        gst_buffer_unmap (buffer, &map);
++        return GST_FLOW_ERROR;
++      }
+       /* Don't lose timestamp when offset is not 0. */
+       GST_BUFFER_PTS (tmp_frame.buffer) = GST_BUFFER_PTS (buffer);
+       GST_BUFFER_DTS (tmp_frame.buffer) = GST_BUFFER_DTS (buffer);
+@@ -1312,8 +1344,9 @@
+        * subsequent code only considers input buffer's metadata.
+        * Real data is either taken from input by baseclass or
+        * a replacement output buffer is provided anyway. */
+-      gst_h264_parse_parse_frame (parse, &tmp_frame);
+-      ret = gst_base_parse_finish_frame (parse, &tmp_frame, nl + nalu.size);
++      ret = gst_h264_parse_parse_frame (parse, &tmp_frame);
++      if (ret == GST_FLOW_OK)
++        ret = gst_base_parse_finish_frame (parse, &tmp_frame, nl + nalu.size);
+       gst_base_parse_frame_free (&tmp_frame);
+ 
+       /* Bail out if we get a flow error. */
+@@ -1348,10 +1381,12 @@
+         tmp_frame.overhead = frame->overhead;
+         tmp_frame.buffer = gst_buffer_copy_region (buffer, GST_BUFFER_COPY_ALL,
+             0, parsed);
++        if (!tmp_frame.buffer) return GST_FLOW_ERROR;
+ 
+         h264parse->marker = TRUE;
+-        gst_h264_parse_parse_frame (parse, &tmp_frame);
+-        ret = gst_base_parse_finish_frame (parse, &tmp_frame, parsed);
++        ret = gst_h264_parse_parse_frame (parse, &tmp_frame);
++        if (ret == GST_FLOW_OK)
++          ret = gst_base_parse_finish_frame (parse, &tmp_frame, parsed);
+         gst_base_parse_frame_free (&tmp_frame);
+ 
+         /* Bail out if we get a flow error. */
+@@ -1360,8 +1395,9 @@
+       } else {
+         /* The whole AU succesfully parsed. */
+         h264parse->marker = TRUE;
+-        gst_h264_parse_parse_frame (parse, frame);
+-        ret = gst_base_parse_finish_frame (parse, frame, parsed);
++        ret = gst_h264_parse_parse_frame (parse, frame);
++        if (ret == GST_FLOW_OK)
++          ret = gst_base_parse_finish_frame (parse, frame, parsed);
+       }
+     }
+   }
+@@ -1412,11 +1448,13 @@
+     h264parse->discont = TRUE;
+   }
+ 
++  if (h264parse->storage_flow != GST_FLOW_OK) return h264parse->storage_flow;
++
+   /* delegate in packetized case, no skipping should be needed */
+   if (h264parse->packetized)
+     return gst_h264_parse_handle_frame_packetized (parse, frame);
+ 
+-  gst_buffer_map (buffer, &map, GST_MAP_READ);
++  if (!gst_buffer_map (buffer, &map, GST_MAP_READ)) return gst_h264_parse_storage_failure (h264parse);
+   data = map.data;
+   size = map.size;
+ 
+@@ -1580,6 +1618,10 @@
+     }
+ 
+     if (!gst_h264_parse_process_nal (h264parse, &nalu)) {
++      if (h264parse->storage_flow != GST_FLOW_OK) {
++        gst_buffer_unmap (buffer, &map);
++        return h264parse->storage_flow;
++      }
+       GST_WARNING_OBJECT (h264parse,
+           "broken/invalid nal Type: %d %s, Size: %u will be dropped",
+           nalu.type, _nal_name (nalu.type), nalu.size);
+@@ -1641,8 +1683,8 @@
+ 
+   gst_buffer_unmap (buffer, &map);
+ 
+-  gst_h264_parse_parse_frame (parse, frame);
+-
++  GstFlowReturn flow = gst_h264_parse_parse_frame (parse, frame);
++  if (flow != GST_FLOW_OK) return flow;
+   return gst_base_parse_finish_frame (parse, frame, framesize);
+ 
+ more:
+@@ -1677,8 +1719,9 @@
+ static GstBuffer *
+ gst_h264_parse_make_codec_data (GstH264Parse * h264parse)
+ {
+-  GstBuffer *buf, *nal;
+-  gint i, sps_size = 0, pps_size = 0, num_sps = 0, num_pps = 0;
++  GstBuffer *buf = NULL, *nal;
++  gint i, num_sps = 0, num_pps = 0;
++  gsize sps_size = 0, pps_size = 0;
+   guint8 profile_idc = 0, profile_comp = 0, level_idc = 0;
+   gboolean found = FALSE;
+   GstMapInfo map;
+@@ -1696,7 +1739,8 @@
+       if (size >= 4) {
+         guint8 tmp[3];
+         found = TRUE;
+-        gst_buffer_extract (nal, 1, tmp, 3);
++        if (gst_buffer_extract (nal, 1, tmp, 3) != 3)
++          goto storage_error;
+         profile_idc = tmp[0];
+         profile_comp = tmp[1];
+         level_idc = tmp[2];
+@@ -1731,7 +1775,8 @@
+   } else {
+     buf = gst_buffer_new_allocate (NULL, 5 + 1 + sps_size + 1 + pps_size, NULL);
+   }
+-  gst_buffer_map (buf, &map, GST_MAP_WRITE);
++  if (!buf || !gst_buffer_map (buf, &map, GST_MAP_WRITE))
++    goto storage_error;
+   data = map.data;
+   nl = h264parse->nal_length_size;
+ 
+@@ -1747,8 +1792,12 @@
+     for (i = 0; i < GST_H264_MAX_SPS_COUNT; i++) {
+       if ((nal = h264parse->sps_nals[i])) {
+         gsize nal_size = gst_buffer_get_size (nal);
++        if (nal_size > G_MAXUINT16 ||
++            gst_buffer_extract (nal, 0, data + 2, nal_size) != nal_size) {
++          gst_buffer_unmap (buf, &map);
++          goto storage_error;
++        }
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (nal, 0, data + 2, nal_size);
+         data += 2 + nal_size;
+       }
+     }
+@@ -1760,8 +1809,12 @@
+     for (i = 0; i < GST_H264_MAX_PPS_COUNT; i++) {
+       if ((nal = h264parse->pps_nals[i])) {
+         gsize nal_size = gst_buffer_get_size (nal);
++        if (nal_size > G_MAXUINT16 ||
++            gst_buffer_extract (nal, 0, data + 2, nal_size) != nal_size) {
++          gst_buffer_unmap (buf, &map);
++          goto storage_error;
++        }
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (nal, 0, data + 2, nal_size);
+         data += 2 + nal_size;
+       }
+     }
+@@ -1782,6 +1835,11 @@
+   gst_buffer_unmap (buf, &map);
+ 
+   return buf;
++
++storage_error:
++  gst_clear_buffer (&buf);
++  gst_h264_parse_storage_failure (h264parse);
++  return NULL;
+ }
+ 
+ static void
+@@ -2170,6 +2228,23 @@
+   return level_limits_map[n_levels - 1].max_sample_per_sec;
+ }
+ 
++static gboolean
++codec_buffers_differ (GstBuffer *a, GstBuffer *b, gboolean *different)
++{
++  GstMapInfo first, second;
++  if (!gst_buffer_map (a, &first, GST_MAP_READ))
++    return FALSE;
++  if (!gst_buffer_map (b, &second, GST_MAP_READ)) {
++    gst_buffer_unmap (a, &first);
++    return FALSE;
++  }
++  *different = first.size != second.size ||
++      (first.size && memcmp (first.data, second.data, first.size));
++  gst_buffer_unmap (b, &second);
++  gst_buffer_unmap (a, &first);
++  return TRUE;
++}
++
+ static void
+ gst_h264_parse_update_src_caps (GstH264Parse * h264parse, GstCaps * caps)
+ {
+@@ -2206,15 +2281,19 @@
+           || h264parse->format == GST_H264_PARSE_FORMAT_AVC3)
+       && h264parse->align == GST_H264_PARSE_ALIGN_AU) {
+     buf = gst_h264_parse_make_codec_data (h264parse);
++    if (h264parse->storage_flow != GST_FLOW_OK) {
++      gst_caps_unref (sink_caps);
++      return;
++    }
+     if (buf && h264parse->codec_data) {
+-      GstMapInfo map;
+-
+-      gst_buffer_map (buf, &map, GST_MAP_READ);
+-      if (map.size != gst_buffer_get_size (h264parse->codec_data) ||
+-          gst_buffer_memcmp (h264parse->codec_data, 0, map.data, map.size))
+-        modified = TRUE;
+-
+-      gst_buffer_unmap (buf, &map);
++      gboolean different;
++      if (!codec_buffers_differ (buf, h264parse->codec_data, &different)) {
++        gst_h264_parse_storage_failure (h264parse);
++        gst_buffer_unref (buf);
++        gst_caps_unref (sink_caps);
++        return;
++      }
++      modified |= different;
+     } else {
+       if (!buf && h264parse->codec_data_in)
+         buf = gst_buffer_ref (h264parse->codec_data_in);
+@@ -2573,15 +2652,14 @@
+           if ((!h264parse->have_sps_in_frame || !h264parse->have_pps_in_frame)
+               && buf) {
+             GstBuffer *codec_data_buf = gst_value_get_buffer (codec_data_value);
+-            GstMapInfo map;
+-
+-            gst_buffer_map (buf, &map, GST_MAP_READ);
+-            if (map.size != gst_buffer_get_size (codec_data_buf) ||
+-                gst_buffer_memcmp (codec_data_buf, 0, map.data, map.size)) {
+-              codec_data_modified = TRUE;
++            if (!codec_buffers_differ (buf, codec_data_buf, &codec_data_modified)) {
++              gst_h264_parse_storage_failure (h264parse);
++              gst_buffer_unref (buf);
++              gst_clear_caps (&src_caps);
++              gst_caps_unref (caps);
++              gst_caps_unref (sink_caps);
++              return;
+             }
+-
+-            gst_buffer_unmap (buf, &map);
+           }
+         }
+       } else if (!buf) {
+@@ -2856,12 +2934,13 @@
+ {
+   GstH264Parse *h264parse;
+   GstBuffer *buffer;
+-  guint av;
++  gsize av;
+ 
+   h264parse = GST_H264_PARSE (parse);
+   buffer = frame->buffer;
+ 
+   gst_h264_parse_update_src_caps (h264parse, NULL);
++  if (h264parse->storage_flow != GST_FLOW_OK) return h264parse->storage_flow;
+ 
+   /* don't mess with timestamps if provided by upstream,
+    * particularly since our ts not that good they handle seeking etc */
+@@ -2910,7 +2989,10 @@
+     GstBuffer *buf;
+ 
+     buf = gst_adapter_take_buffer (h264parse->frame_out, av);
+-    gst_buffer_copy_into (buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1);
++    if (!buf || !gst_buffer_copy_into (buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1)) {
++      gst_clear_buffer (&buf);
++      return GST_FLOW_ERROR;
++    }
+     gst_buffer_replace (&frame->out_buffer, buf);
+     gst_buffer_unref (buf);
+   }
+@@ -2934,10 +3016,11 @@
+   GstMapInfo map;
+   GstBuffer *wrapped_nal;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
++  if (!gst_buffer_map (nal, &map, GST_MAP_READ)) return gst_h264_parse_storage_failure (h264parse);
+   wrapped_nal = gst_h264_parse_wrap_nal (h264parse, h264parse->format,
+       map.data, map.size);
+   gst_buffer_unmap (nal, &map);
++  if (!wrapped_nal) return GST_FLOW_ERROR;
+ 
+   GST_BUFFER_PTS (wrapped_nal) = GST_BUFFER_PTS (buffer);
+   GST_BUFFER_DTS (wrapped_nal) = GST_BUFFER_DTS (buffer);
+@@ -3060,14 +3143,16 @@
+     for (i = 0; i < GST_H264_MAX_SPS_COUNT; i++) {
+       if ((codec_nal = h264parse->sps_nals[i])) {
+         GST_DEBUG_OBJECT (h264parse, "sending SPS nal");
+-        gst_h264_parse_push_codec_buffer (h264parse, codec_nal, buffer);
++        h264parse->storage_flow = gst_h264_parse_push_codec_buffer (h264parse, codec_nal, buffer);
++        if (h264parse->storage_flow != GST_FLOW_OK) return FALSE;
+         send_done = TRUE;
+       }
+     }
+     for (i = 0; i < GST_H264_MAX_PPS_COUNT; i++) {
+       if ((codec_nal = h264parse->pps_nals[i])) {
+         GST_DEBUG_OBJECT (h264parse, "sending PPS nal");
+-        gst_h264_parse_push_codec_buffer (h264parse, codec_nal, buffer);
++        h264parse->storage_flow = gst_h264_parse_push_codec_buffer (h264parse, codec_nal, buffer);
++        if (h264parse->storage_flow != GST_FLOW_OK) return FALSE;
+         send_done = TRUE;
+       }
+     }
+@@ -3116,16 +3201,17 @@
+     ok &= gst_byte_writer_put_buffer (&bw, buffer, h264parse->idr_pos, -1);
+     /* collect result and push */
+     new_buf = gst_byte_writer_reset_and_get_buffer (&bw);
+-    gst_buffer_copy_into (new_buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1);
++    if (!ok || !new_buf || !gst_buffer_copy_into (new_buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1)) {
++      gst_clear_buffer (&new_buf);
++      gst_h264_parse_storage_failure (h264parse);
++      return FALSE;
++    }
+     /* should already be keyframe/IDR, but it may not have been,
+      * so mark it as such to avoid being discarded by picky decoder */
+     GST_BUFFER_FLAG_UNSET (new_buf, GST_BUFFER_FLAG_DELTA_UNIT);
+     gst_buffer_replace (&frame->out_buffer, new_buf);
+     gst_buffer_unref (new_buf);
+-    /* some result checking seems to make some compilers happy */
+-    if (G_UNLIKELY (!ok)) {
+-      GST_ERROR_OBJECT (h264parse, "failed to insert SPS/PPS");
+-    }
++
+   }
+ 
+   return send_done;
+@@ -3406,11 +3492,15 @@
+       buffer = frame->out_buffer;
+     } else {
+       GstBuffer *aud_buffer = gst_buffer_new_allocate (NULL, 2, NULL);
+-      gst_buffer_fill (aud_buffer, 0, (guint8 *) (au_delim + 4), 2);
++      if (!aud_buffer || gst_buffer_fill (aud_buffer, 0, (guint8 *) (au_delim + 4), 2) != 2) {
++        gst_clear_buffer (&aud_buffer);
++        return GST_FLOW_ERROR;
++      }
+ 
+       buffer = frame->buffer;
+-      gst_h264_parse_push_codec_buffer (h264parse, aud_buffer, buffer);
++      GstFlowReturn flow = gst_h264_parse_push_codec_buffer (h264parse, aud_buffer, buffer);
+       gst_buffer_unref (aud_buffer);
++      if (flow != GST_FLOW_OK) return flow;
+     }
+   } else {
+     buffer = frame->buffer;
+@@ -3472,6 +3562,11 @@
+           h264parse->last_report = new_ts;
+         }
+       }
++      if (h264parse->storage_flow != GST_FLOW_OK) {
++        GstFlowReturn flow = h264parse->storage_flow;
++        if (flow != GST_FLOW_ERROR) h264parse->storage_flow = GST_FLOW_OK;
++        return flow;
++      }
+       /* we pushed whatever we had */
+       h264parse->push_codec = FALSE;
+       h264parse->have_sps = FALSE;
+@@ -3484,6 +3579,11 @@
+ 
+       gst_h264_parse_handle_sps_pps_nals (h264parse, buffer, frame);
+ 
++      if (h264parse->storage_flow != GST_FLOW_OK) {
++        GstFlowReturn flow = h264parse->storage_flow;
++        if (flow != GST_FLOW_ERROR) h264parse->storage_flow = GST_FLOW_OK;
++        return flow;
++      }
+       /* we pushed whatever we had */
+       h264parse->push_codec = FALSE;
+       h264parse->have_sps = FALSE;
+@@ -3774,7 +3874,10 @@
+     codec_data = gst_value_get_buffer (codec_data_value);
+     if (!codec_data)
+       goto avc_caps_codec_data_missing;
+-    gst_buffer_map (codec_data, &map, GST_MAP_READ);
++    if (!gst_buffer_map (codec_data, &map, GST_MAP_READ)) {
++      gst_h264_parse_storage_failure (h264parse);
++      return FALSE;
++    }
+ 
+     parseres =
+         gst_h264_parser_parse_decoder_config_record (h264parse->nalparser,
+@@ -3806,6 +3909,7 @@
+ 
+     gst_h264_decoder_config_record_free (config);
+     gst_buffer_unmap (codec_data, &map);
++    if (h264parse->storage_flow != GST_FLOW_OK) return FALSE;
+ 
+     gst_buffer_replace (&h264parse->codec_data_in, codec_data);
+ 
+--- a/gst/videoparsers/gsth264parse.h
++++ b/gst/videoparsers/gsth264parse.h
+@@ -54,6 +54,7 @@
+ struct _GstH264Parse
+ {
+   GstBaseParse baseparse;
++  GstFlowReturn storage_flow;
+ 
+   /* stream */
+   gint width, height;
+--- a/gst/videoparsers/gsth265parse.c
++++ b/gst/videoparsers/gsth265parse.c
+@@ -275,6 +275,7 @@
+ static void
+ gst_h265_parse_reset (GstH265Parse * h265parse)
+ {
++  h265parse->storage_flow = GST_FLOW_OK;
+   h265parse->last_report = GST_CLOCK_TIME_NONE;
+ 
+   h265parse->pending_key_unit_ts = GST_CLOCK_TIME_NONE;
+@@ -444,6 +445,18 @@
+     gst_caps_unref (caps);
+ }
+ 
++static GstFlowReturn
++gst_h265_parse_storage_failure (GstH265Parse *self)
++{
++  if (self->storage_flow != GST_FLOW_ERROR) {
++    self->storage_flow = GST_FLOW_ERROR;
++    GST_ELEMENT_ERROR_WITH_DETAILS (self, RESOURCE, FAILED, (NULL),
++        ("Compressed input could not be read or written"),
++        ("media-server-ingress-storage", G_TYPE_BOOLEAN, TRUE, NULL));
++  }
++  return GST_FLOW_ERROR;
++}
++
+ static GstBuffer *
+ gst_h265_parse_wrap_nal (GstH265Parse * h265parse, guint format, guint8 * data,
+     guint size)
+@@ -454,7 +467,7 @@
+ 
+   GST_DEBUG_OBJECT (h265parse, "nal length %d", size);
+ 
+-  buf = gst_buffer_new_allocate (NULL, 4 + size, NULL);
++  buf = gst_buffer_new_allocate (NULL, (gsize) size + 4, NULL);
+   if (format == GST_H265_PARSE_FORMAT_HVC1
+       || format == GST_H265_PARSE_FORMAT_HEV1) {
+     tmp = GUINT32_TO_BE (size << (32 - 8 * nl));
+@@ -466,9 +479,13 @@
+     tmp = GUINT32_TO_BE (1);
+   }
+ 
+-  gst_buffer_fill (buf, 0, &tmp, sizeof (guint32));
+-  gst_buffer_fill (buf, nl, data, size);
+-  gst_buffer_set_size (buf, size + nl);
++  if (!buf || gst_buffer_fill (buf, 0, &tmp, sizeof (tmp)) != sizeof (tmp) ||
++      gst_buffer_fill (buf, nl, data, size) != size) {
++    gst_clear_buffer (&buf);
++    gst_h265_parse_storage_failure (h265parse);
++    return NULL;
++  }
++  gst_buffer_set_size (buf, (gsize) size + nl);
+ 
+   return buf;
+ }
+@@ -501,7 +518,11 @@
+   }
+ 
+   buf = gst_buffer_new_allocate (NULL, size, NULL);
+-  gst_buffer_fill (buf, 0, nalu->data + nalu->offset, size);
++  if (!buf || gst_buffer_fill (buf, 0, nalu->data + nalu->offset, size) != size) {
++    gst_clear_buffer (&buf);
++    gst_h265_parse_storage_failure (h265parse);
++    return;
++  }
+ 
+   /* Indicate that buffer contain a header needed for decoding */
+   if (naltype >= GST_H265_NAL_VPS && naltype <= GST_H265_NAL_PPS)
+@@ -798,6 +819,7 @@
+       }
+ 
+       gst_h265_parser_store_nal (h265parse, vps.id, nal_type, nalu);
++      if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+       h265parse->header = TRUE;
+       break;
+     case GST_H265_NAL_SPS:
+@@ -835,6 +857,7 @@
+       }
+ 
+       gst_h265_parser_store_nal (h265parse, sps.id, nal_type, nalu);
++      if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+       h265parse->header = TRUE;
+       h265parse->state |= GST_H265_PARSE_STATE_GOT_SPS;
+       break;
+@@ -865,6 +888,7 @@
+       }
+ 
+       gst_h265_parser_store_nal (h265parse, pps.id, nal_type, nalu);
++      if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+       h265parse->header = TRUE;
+       h265parse->state |= GST_H265_PARSE_STATE_GOT_PPS;
+       break;
+@@ -1033,6 +1057,7 @@
+     GST_LOG_OBJECT (h265parse, "collecting NAL in HEVC frame");
+     buf = gst_h265_parse_wrap_nal (h265parse, h265parse->format,
+         nalu->data + nalu->offset, nalu->size);
++    if (!buf) return FALSE;
+     gst_adapter_push (h265parse->frame_out, buf);
+   }
+ 
+@@ -1094,7 +1119,7 @@
+     return GST_FLOW_NOT_NEGOTIATED;
+   }
+ 
+-  gst_buffer_map (buffer, &map, GST_MAP_READ);
++  if (!gst_buffer_map (buffer, &map, GST_MAP_READ)) return gst_h265_parse_storage_failure (h265parse);
+ 
+   left = map.size;
+ 
+@@ -1114,6 +1139,10 @@
+ 
+     /* either way, have a look at it */
+     gst_h265_parse_process_nal (h265parse, &nalu);
++    if (h265parse->storage_flow != GST_FLOW_OK) {
++      gst_buffer_unmap (buffer, &map);
++      return h265parse->storage_flow;
++    }
+ 
+     /* dispatch per NALU if needed */
+     if (h265parse->split_packetized) {
+@@ -1125,6 +1154,10 @@
+       tmp_frame.overhead = frame->overhead;
+       tmp_frame.buffer = gst_buffer_copy_region (buffer, GST_BUFFER_COPY_ALL,
+           nalu.offset, nalu.size);
++      if (!tmp_frame.buffer) {
++        gst_buffer_unmap (buffer, &map);
++        return GST_FLOW_ERROR;
++      }
+       /* Don't lose timestamp when offset is not 0. */
+       GST_BUFFER_PTS (tmp_frame.buffer) = GST_BUFFER_PTS (buffer);
+       GST_BUFFER_DTS (tmp_frame.buffer) = GST_BUFFER_DTS (buffer);
+@@ -1140,8 +1173,9 @@
+        * subsequent code only considers input buffer's metadata.
+        * Real data is either taken from input by baseclass or
+        * a replacement output buffer is provided anyway. */
+-      gst_h265_parse_parse_frame (parse, &tmp_frame);
+-      ret = gst_base_parse_finish_frame (parse, &tmp_frame, nl + nalu.size);
++      ret = gst_h265_parse_parse_frame (parse, &tmp_frame);
++      if (ret == GST_FLOW_OK)
++        ret = gst_base_parse_finish_frame (parse, &tmp_frame, nl + nalu.size);
+       gst_base_parse_frame_free (&tmp_frame);
+ 
+       /* Bail out if we get a flow error. */
+@@ -1176,10 +1210,12 @@
+         tmp_frame.overhead = frame->overhead;
+         tmp_frame.buffer = gst_buffer_copy_region (buffer, GST_BUFFER_COPY_ALL,
+             0, parsed);
++        if (!tmp_frame.buffer) return GST_FLOW_ERROR;
+ 
+         h265parse->marker = TRUE;
+-        gst_h265_parse_parse_frame (parse, &tmp_frame);
+-        ret = gst_base_parse_finish_frame (parse, &tmp_frame, parsed);
++        ret = gst_h265_parse_parse_frame (parse, &tmp_frame);
++        if (ret == GST_FLOW_OK)
++          ret = gst_base_parse_finish_frame (parse, &tmp_frame, parsed);
+         gst_base_parse_frame_free (&tmp_frame);
+ 
+         /* Bail out if we get a flow error. */
+@@ -1188,8 +1224,9 @@
+       } else {
+         /* The whole AU succesfully parsed. */
+         h265parse->marker = TRUE;
+-        gst_h265_parse_parse_frame (parse, frame);
+-        ret = gst_base_parse_finish_frame (parse, frame, parsed);
++        ret = gst_h265_parse_parse_frame (parse, frame);
++        if (ret == GST_FLOW_OK)
++          ret = gst_base_parse_finish_frame (parse, frame, parsed);
+       }
+     }
+   }
+@@ -1240,11 +1277,13 @@
+     h265parse->discont = TRUE;
+   }
+ 
++  if (h265parse->storage_flow != GST_FLOW_OK) return h265parse->storage_flow;
++
+   /* delegate in packetized case, no skipping should be needed */
+   if (h265parse->packetized)
+     return gst_h265_parse_handle_frame_packetized (parse, frame);
+ 
+-  gst_buffer_map (buffer, &map, GST_MAP_READ);
++  if (!gst_buffer_map (buffer, &map, GST_MAP_READ)) return gst_h265_parse_storage_failure (h265parse);
+   data = map.data;
+   size = map.size;
+ 
+@@ -1404,6 +1443,10 @@
+     }
+ 
+     if (!gst_h265_parse_process_nal (h265parse, &nalu)) {
++      if (h265parse->storage_flow != GST_FLOW_OK) {
++        gst_buffer_unmap (buffer, &map);
++        return h265parse->storage_flow;
++      }
+       GST_WARNING_OBJECT (h265parse,
+           "broken/invalid nal Type: %d %s, Size: %u will be dropped",
+           nalu.type, _nal_name (nalu.type), nalu.size);
+@@ -1464,8 +1507,8 @@
+ 
+   gst_buffer_unmap (buffer, &map);
+ 
+-  gst_h265_parse_parse_frame (parse, frame);
+-
++  GstFlowReturn flow = gst_h265_parse_parse_frame (parse, frame);
++  if (flow != GST_FLOW_OK) return flow;
+   return gst_base_parse_finish_frame (parse, frame, framesize);
+ 
+ more:
+@@ -1500,9 +1543,9 @@
+ static GstBuffer *
+ gst_h265_parse_make_codec_data (GstH265Parse * h265parse)
+ {
+-  GstBuffer *buf, *nal;
++  GstBuffer *buf = NULL, *nal;
+   gint i, j, k = 0;
+-  guint vps_size = 0, sps_size = 0, pps_size = 0;
++  gsize vps_size = 0, sps_size = 0, pps_size = 0;
+   guint num_vps = 0, num_sps = 0, num_pps = 0;
+   gboolean found = FALSE;
+   GstMapInfo map;
+@@ -1560,7 +1603,8 @@
+   buf =
+       gst_buffer_new_allocate (NULL,
+       23 + (3 * num_arrays) + vps_size + sps_size + pps_size, NULL);
+-  gst_buffer_map (buf, &map, GST_MAP_WRITE);
++  if (!buf || !gst_buffer_map (buf, &map, GST_MAP_WRITE))
++    goto storage_error;
+   data = map.data;
+   memset (data, 0, map.size);
+   nl = h265parse->nal_length_size;
+@@ -1634,8 +1678,12 @@
+     for (i = 0; i < GST_H265_MAX_VPS_COUNT; i++) {
+       if ((nal = h265parse->vps_nals[i])) {
+         gsize nal_size = gst_buffer_get_size (nal);
++        if (nal_size > G_MAXUINT16 ||
++            gst_buffer_extract (nal, 0, data + 2, nal_size) != nal_size) {
++          gst_buffer_unmap (buf, &map);
++          goto storage_error;
++        }
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (nal, 0, data + 2, nal_size);
+         data += 2 + nal_size;
+       }
+     }
+@@ -1653,8 +1701,12 @@
+     for (i = 0; i < GST_H265_MAX_SPS_COUNT; i++) {
+       if ((nal = h265parse->sps_nals[i])) {
+         gsize nal_size = gst_buffer_get_size (nal);
++        if (nal_size > G_MAXUINT16 ||
++            gst_buffer_extract (nal, 0, data + 2, nal_size) != nal_size) {
++          gst_buffer_unmap (buf, &map);
++          goto storage_error;
++        }
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (nal, 0, data + 2, nal_size);
+         data += 2 + nal_size;
+       }
+     }
+@@ -1672,8 +1724,12 @@
+     for (i = 0; i < GST_H265_MAX_PPS_COUNT; i++) {
+       if ((nal = h265parse->pps_nals[i])) {
+         gsize nal_size = gst_buffer_get_size (nal);
++        if (nal_size > G_MAXUINT16 ||
++            gst_buffer_extract (nal, 0, data + 2, nal_size) != nal_size) {
++          gst_buffer_unmap (buf, &map);
++          goto storage_error;
++        }
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (nal, 0, data + 2, nal_size);
+         data += 2 + nal_size;
+       }
+     }
+@@ -1681,6 +1737,11 @@
+   gst_buffer_unmap (buf, &map);
+ 
+   return buf;
++
++storage_error:
++  gst_clear_buffer (&buf);
++  gst_h265_parse_storage_failure (h265parse);
++  return NULL;
+ }
+ 
+ static void
+@@ -2176,6 +2237,23 @@
+   return FALSE;
+ }
+ 
++static gboolean
++codec_buffers_differ (GstBuffer *a, GstBuffer *b, gboolean *different)
++{
++  GstMapInfo first, second;
++  if (!gst_buffer_map (a, &first, GST_MAP_READ))
++    return FALSE;
++  if (!gst_buffer_map (b, &second, GST_MAP_READ)) {
++    gst_buffer_unmap (a, &first);
++    return FALSE;
++  }
++  *different = first.size != second.size ||
++      (first.size && memcmp (first.data, second.data, first.size));
++  gst_buffer_unmap (b, &second);
++  gst_buffer_unmap (a, &first);
++  return TRUE;
++}
++
+ static void
+ gst_h265_parse_update_src_caps (GstH265Parse * h265parse, GstCaps * caps)
+ {
+@@ -2213,15 +2291,19 @@
+           || h265parse->format == GST_H265_PARSE_FORMAT_HEV1)
+       && h265parse->align == GST_H265_PARSE_ALIGN_AU) {
+     buf = gst_h265_parse_make_codec_data (h265parse);
++    if (h265parse->storage_flow != GST_FLOW_OK) {
++      gst_caps_unref (sink_caps);
++      return;
++    }
+     if (buf && h265parse->codec_data) {
+-      GstMapInfo map;
+-
+-      gst_buffer_map (buf, &map, GST_MAP_READ);
+-      if (map.size != gst_buffer_get_size (h265parse->codec_data) ||
+-          gst_buffer_memcmp (h265parse->codec_data, 0, map.data, map.size))
+-        modified = TRUE;
+-
+-      gst_buffer_unmap (buf, &map);
++      gboolean different;
++      if (!codec_buffers_differ (buf, h265parse->codec_data, &different)) {
++        gst_h265_parse_storage_failure (h265parse);
++        gst_buffer_unref (buf);
++        gst_caps_unref (sink_caps);
++        return;
++      }
++      modified |= different;
+     } else {
+       if (!buf && h265parse->codec_data_in)
+         buf = gst_buffer_ref (h265parse->codec_data_in);
+@@ -2642,15 +2724,14 @@
+           if ((!h265parse->have_sps_in_frame || !h265parse->have_pps_in_frame)
+               && buf) {
+             GstBuffer *codec_data_buf = gst_value_get_buffer (codec_data_value);
+-            GstMapInfo map;
+-
+-            gst_buffer_map (buf, &map, GST_MAP_READ);
+-            if (map.size != gst_buffer_get_size (codec_data_buf) ||
+-                gst_buffer_memcmp (codec_data_buf, 0, map.data, map.size)) {
+-              codec_data_modified = TRUE;
++            if (!codec_buffers_differ (buf, codec_data_buf, &codec_data_modified)) {
++              gst_h265_parse_storage_failure (h265parse);
++              gst_buffer_unref (buf);
++              gst_clear_caps (&src_caps);
++              gst_caps_unref (caps);
++              gst_caps_unref (sink_caps);
++              return;
+             }
+-
+-            gst_buffer_unmap (buf, &map);
+           }
+         }
+       } else if (!buf) {
+@@ -2701,12 +2782,13 @@
+ {
+   GstH265Parse *h265parse;
+   GstBuffer *buffer;
+-  guint av;
++  gsize av;
+ 
+   h265parse = GST_H265_PARSE (parse);
+   buffer = frame->buffer;
+ 
+   gst_h265_parse_update_src_caps (h265parse, NULL);
++  if (h265parse->storage_flow != GST_FLOW_OK) return h265parse->storage_flow;
+ 
+   if (h265parse->fps_num > 0 && h265parse->fps_den > 0) {
+     GstClockTime val =
+@@ -2749,7 +2831,10 @@
+     GstBuffer *buf;
+ 
+     buf = gst_adapter_take_buffer (h265parse->frame_out, av);
+-    gst_buffer_copy_into (buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1);
++    if (!buf || !gst_buffer_copy_into (buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1)) {
++      gst_clear_buffer (&buf);
++      return GST_FLOW_ERROR;
++    }
+     gst_buffer_replace (&frame->out_buffer, buf);
+     gst_buffer_unref (buf);
+   }
+@@ -2773,21 +2858,22 @@
+ {
+   GstMapInfo map;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
+-  nal = gst_h265_parse_wrap_nal (h265parse, h265parse->format,
++  if (!gst_buffer_map (nal, &map, GST_MAP_READ)) return gst_h265_parse_storage_failure (h265parse);
++  GstBuffer *wrapped_nal = gst_h265_parse_wrap_nal (h265parse, h265parse->format,
+       map.data, map.size);
+   gst_buffer_unmap (nal, &map);
++  if (!wrapped_nal) return GST_FLOW_ERROR;
+ 
+   if (h265parse->discont) {
+-    GST_BUFFER_FLAG_SET (nal, GST_BUFFER_FLAG_DISCONT);
++    GST_BUFFER_FLAG_SET (wrapped_nal, GST_BUFFER_FLAG_DISCONT);
+     h265parse->discont = FALSE;
+   }
+ 
+-  GST_BUFFER_PTS (nal) = GST_BUFFER_PTS (buffer);
+-  GST_BUFFER_DTS (nal) = GST_BUFFER_DTS (buffer);
+-  GST_BUFFER_DURATION (nal) = 0;
+-
+-  return gst_pad_push (GST_BASE_PARSE_SRC_PAD (h265parse), nal);
++  GST_BUFFER_PTS (wrapped_nal) = GST_BUFFER_PTS (buffer);
++  GST_BUFFER_DTS (wrapped_nal) = GST_BUFFER_DTS (buffer);
++  GST_BUFFER_DURATION (wrapped_nal) = 0;
++
++  return gst_pad_push (GST_BASE_PARSE_SRC_PAD (h265parse), wrapped_nal);
+ }
+ 
+ static GstEvent *
+@@ -2911,21 +2997,24 @@
+     for (i = 0; i < GST_H265_MAX_VPS_COUNT; i++) {
+       if ((codec_nal = h265parse->vps_nals[i])) {
+         GST_DEBUG_OBJECT (h265parse, "sending VPS nal");
+-        gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        h265parse->storage_flow = gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+         send_done = TRUE;
+       }
+     }
+     for (i = 0; i < GST_H265_MAX_SPS_COUNT; i++) {
+       if ((codec_nal = h265parse->sps_nals[i])) {
+         GST_DEBUG_OBJECT (h265parse, "sending SPS nal");
+-        gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        h265parse->storage_flow = gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+         send_done = TRUE;
+       }
+     }
+     for (i = 0; i < GST_H265_MAX_PPS_COUNT; i++) {
+       if ((codec_nal = h265parse->pps_nals[i])) {
+         GST_DEBUG_OBJECT (h265parse, "sending PPS nal");
+-        gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        h265parse->storage_flow = gst_h265_parse_push_codec_buffer (h265parse, codec_nal, buffer);
++        if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+         send_done = TRUE;
+       }
+     }
+@@ -2990,16 +3079,17 @@
+     ok &= gst_byte_writer_put_buffer (&bw, buffer, h265parse->idr_pos, -1);
+     /* collect result and push */
+     new_buf = gst_byte_writer_reset_and_get_buffer (&bw);
+-    gst_buffer_copy_into (new_buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1);
++    if (!ok || !new_buf || !gst_buffer_copy_into (new_buf, buffer, GST_BUFFER_COPY_METADATA, 0, -1)) {
++      gst_clear_buffer (&new_buf);
++      gst_h265_parse_storage_failure (h265parse);
++      return FALSE;
++    }
+     /* should already be keyframe/IDR, but it may not have been,
+      * so mark it as such to avoid being discarded by picky decoder */
+     GST_BUFFER_FLAG_UNSET (new_buf, GST_BUFFER_FLAG_DELTA_UNIT);
+     gst_buffer_replace (&frame->out_buffer, new_buf);
+     gst_buffer_unref (new_buf);
+-    /* some result checking seems to make some compilers happy */
+-    if (G_UNLIKELY (!ok)) {
+-      GST_ERROR_OBJECT (h265parse, "failed to insert SPS/PPS");
+-    }
++
+   }
+ 
+   return send_done;
+@@ -3136,6 +3226,11 @@
+         }
+       }
+ 
++      if (h265parse->storage_flow != GST_FLOW_OK) {
++        GstFlowReturn flow = h265parse->storage_flow;
++        if (flow != GST_FLOW_ERROR) h265parse->storage_flow = GST_FLOW_OK;
++        return flow;
++      }
+       /* we pushed whatever we had */
+       h265parse->push_codec = FALSE;
+       h265parse->have_vps = FALSE;
+@@ -3149,6 +3244,11 @@
+ 
+       gst_h265_parse_handle_vps_sps_pps_nals (h265parse, buffer, frame);
+ 
++      if (h265parse->storage_flow != GST_FLOW_OK) {
++        GstFlowReturn flow = h265parse->storage_flow;
++        if (flow != GST_FLOW_ERROR) h265parse->storage_flow = GST_FLOW_OK;
++        return flow;
++      }
+       /* we pushed whatever we had */
+       h265parse->push_codec = FALSE;
+       h265parse->have_vps = FALSE;
+@@ -3401,7 +3501,10 @@
+     codec_data = gst_value_get_buffer (value);
+     if (!codec_data)
+       goto wrong_type;
+-    gst_buffer_map (codec_data, &map, GST_MAP_READ);
++    if (!gst_buffer_map (codec_data, &map, GST_MAP_READ)) {
++      gst_h265_parse_storage_failure (h265parse);
++      return FALSE;
++    }
+ 
+     parseres =
+         gst_h265_parser_parse_decoder_config_record (h265parse->nalparser,
+@@ -3429,6 +3532,7 @@
+ 
+     gst_h265_decoder_config_record_free (config);
+     gst_buffer_unmap (codec_data, &map);
++    if (h265parse->storage_flow != GST_FLOW_OK) return FALSE;
+ 
+     /* don't confuse codec_data with inband vps/sps/pps */
+     h265parse->have_vps_in_frame = FALSE;
+--- a/gst/videoparsers/gsth265parse.h
++++ b/gst/videoparsers/gsth265parse.h
+@@ -48,6 +48,7 @@
+ struct _GstH265Parse
+ {
+   GstBaseParse baseparse;
++  GstFlowReturn storage_flow;
+ 
+   /* stream */
+   gint width, height;

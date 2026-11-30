@@ -1,0 +1,25 @@
+{
+  "schema": "media-server.private-execution-reference.v1",
+  "description": "동결된 기능 Inventory가 참조하는 R120 과거 실행 요약. 전체 실행 기록·최초 실패와 개별 시도는 비공개 원본 보존본에서 조회한다.",
+  "original": {
+    "commit": "b23a184354c1f1da2d63ef75d8154782a9758d3e",
+    "path": "docs/release-artifacts/v4.5.0/120-validation.json",
+    "bytes": 68833,
+    "gitBlob": "c65b59c0c9c4a0c6dbbf47e9fdd58643e8609aec",
+    "sha256": "742eeeaf3e8d922aff69df2dbee8c9a7e32dee3ff6f5823ef248b1ef9a61a76a"
+  },
+  "baseHead": "5c33f2934d24adde24e69813216ee7112d2574d9",
+  "status": "LIMIT200_SINGLE_DIRECT_PASS_ORIGINAL12_LATENCY_FAIL",
+  "memoryP0": "OPEN",
+  "release": "HOLD",
+  "finalJudgment": {
+    "original12": "FAIL:12 actual200, p95/max2317.92ms",
+    "auxiliary": "PASS_SINGLE:200,78455B,4962.583709ms;37.416291ms margin; server4574.085875ms is distinct",
+    "membership": "PASS current immutable generation4/docs1624/new52; public top200 includes9 new docs",
+    "recorder": "PASS bounded normal source2445/2445,42files/fullAcceptance1; no long-run drop0 claim",
+    "stopFinish": "PASS explicit server/visualStop and Finish, current source owns no residual reservations after destruction",
+    "overallDirect": "FAIL",
+    "mixed900": "NOT_RUN_INELIGIBLE",
+    "minutes45_120": "NOT_RUN_EXCLUDED"
+  }
+}

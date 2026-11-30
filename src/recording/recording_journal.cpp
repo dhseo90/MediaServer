@@ -1,8 +1,10 @@
+#include "recording/recording_latency_trace.h"
 // 파일 요약: append-only 녹화 mutation JSONL 원장을 구현한다.
 // 동작 요약: 한 줄 append 후 fsync하고 마지막 truncate와 중간 손상을 분리해 replay한다.
 #include "recording/recording_journal.h"
 
 #include <cerrno>
+#include <charconv>
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -18,6 +20,7 @@
 
 #include "domain/strict_json.h"
 #include "recording/recording_contracts.h"
+#include "recording/recording_order_history_snapshot.h"
 #include "recording_checkpoint_validation.h"
 #ifndef MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND
 #define MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND 0
@@ -27,6 +30,8 @@
 #include "recording/recording_generation_cold_mutation.h"
 #include "recording/recording_generation_recovery_session.h"
 #include "recording/recording_catalog_generation_projection.h"
+#include "recording_history_index.h"
+#include "recording_catalog_history.h"
 #include "recording/recording_generation_files.h"
 #include "recording/recording_cutover_input.h"
 #include "recording/recording_generation_transaction.h"
@@ -94,6 +99,7 @@ bool WriteAll(int fd, const std::string& bytes) {
     return true;
 }
 bool ReadAt(int fd, off_t start, std::string* bytes) {
+    latency::HolderCount(3,bytes->size());
     std::size_t offset = 0;
     while (offset < bytes->size()) {
         const auto count = ::pread(fd, bytes->data() + offset, bytes->size() - offset,
@@ -171,7 +177,8 @@ bool ExactFile(int parent,const char* name,const std::string& bytes,struct stat*
     if(fd.value<0||!Regular(fd.value,&s)||s.st_size!=static_cast<off_t>(bytes.size()))return false;
     std::string read(bytes.size(),'\0');
     if(!ReadAt(fd.value,0,&read)||read!=bytes||!Same(parent,name,fd.value,s))return false;
-    if(bound)*bound=s;return true;
+    if(bound)*bound=s;
+    return true;
 }
 bool ReadManagedStoreId(int parent,const char* name,std::string* id,bool generation=false) {
     OwnedFd fd(::openat(parent,name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
@@ -203,13 +210,17 @@ bool InitNamesOnly(int root) {
         if(name!="."&&name!=".."&&name!=kManagedLease&&name!=kManagedInit&&name!=kManagedJournal&&name!=kLegacyBarrier){ok=false;break;}
         errno=0;
     }
-    if(errno!=0)ok=false;::closedir(dir);return ok;
+    if(errno!=0)ok=false;
+    ::closedir(dir);
+    return ok;
 }
 bool EmptyDirectory(int root) {
     const int copy=::openat(root,".",O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(copy<0)return false;DIR* dir=::fdopendir(copy);
     if(!dir){::close(copy);return false;}bool empty=true;errno=0;
     while(const auto* entry=::readdir(dir)){const std::string n=entry->d_name;if(n!="."&&n!=".."){empty=false;break;}errno=0;}
-    if(errno!=0)empty=false;::closedir(dir);return empty;
+    if(errno!=0)empty=false;
+    ::closedir(dir);
+    return empty;
 }
 bool PreserveTail(int parent, const std::string& name, off_t prefix, const std::string& tail) {
     // slot 충돌은 원본 byte 비교로 재사용하며 crash 중 partial격리본은 덮어쓰지 않는다.
@@ -374,8 +385,12 @@ bool Base64Decode(std::string_view source,std::string* result) {
     if(!result||source.empty()||source.size()%4)return false;
     std::string decoded;decoded.reserve(source.size()/4*3);
     const auto value=[](char c)->int {
-        if(c>='A'&&c<='Z')return c-'A';if(c>='a'&&c<='z')return c-'a'+26;
-        if(c>='0'&&c<='9')return c-'0'+52;if(c=='+')return 62;if(c=='/')return 63;return -1;
+        if(c>='A'&&c<='Z')return c-'A';
+        if(c>='a'&&c<='z')return c-'a'+26;
+        if(c>='0'&&c<='9')return c-'0'+52;
+        if(c=='+')return 62;
+        if(c=='/')return 63;
+        return -1;
     };
     for(std::size_t i=0;i<source.size();i+=4){
         const int a=value(source[i]),b=value(source[i+1]);
@@ -405,6 +420,7 @@ std::string ArchiveWrapper(std::size_t size,uLong checksum,std::string_view base
     auto wrapper=ArchiveWrapper(logical.size(),checksum,Base64Encode(compressed));
     return wrapper.size()<logical.size()?wrapper:std::string{};
 }
+bool ParseMutationEnvelope(const std::string&,RecordingMutationV1*,std::string*,bool);
 bool ExpandArchive(const std::string& json,const ingress::StrictJsonObjectDocument& document,
                    RecordingMutationV1* value,std::string* error) {
     const auto codec=ingress::StrictJsonStringField(document,"codec");
@@ -424,17 +440,16 @@ bool ExpandArchive(const std::string& json,const ingress::StrictJsonObjectDocume
         return Fail(error,"압축 원장 복원 오류");
     const auto actual=crc32(crc32(0,Z_NULL,0),reinterpret_cast<const Bytef*>(logical.data()),static_cast<uInt>(logical.size()));
     if(actual!=static_cast<uLong>(*checksum))return Fail(error,"압축 원장 무결성 오류");
-    ingress::StrictJsonObjectDocument inner;
-    if(!ingress::ParseStrictJsonObjectDocument(logical,&inner,error)||
-       ingress::StrictJsonStringField(inner,"schema")!="media-server.recording-mutation.v1")
-        return Fail(error,"압축 원장 중첩/스키마 오류");
+    // 불변 logical 바이트를 한 번 decode한다. 동일한 strict envelope parser가 확장 전에
+    // 중첩 archive schema를 거부한 뒤 모든 payload를 검증한다.
     RecordingMutationV1 expanded;
-    if(!ParseRecordingMutationV1(logical,&expanded,error)||!expanded.physical_json.empty()||
+    if(!ParseMutationEnvelope(logical,&expanded,error,false)||!expanded.physical_json.empty()||
        (expanded.mutation_type!=RecordingMutationType::SegmentV2BoundFinalized&&
         expanded.mutation_type!=RecordingMutationType::SegmentV2Deleted)||
        SerializeRecordingMutationV1(expanded)!=logical)return Fail(error,"압축 원장 논리 행 오류");
     expanded.physical_json=std::move(physical);*value=std::move(expanded);
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 }
 std::string PhysicalRecordingMutation(const RecordingMutationV1& value) {
     return value.physical_json.empty()?SerializeRecordingMutationV1(value):value.physical_json;
@@ -444,7 +459,8 @@ std::string PhysicalRecordingMutation(const RecordingMutationV1& value) {
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
 static thread_local std::uint64_t mutation_parse_count=0,mutation_serialize_count=0;
 void RecordingMutationCodecCountsForTest(std::uint64_t* parses,std::uint64_t* serializes,bool reset) {
-    if(parses)*parses=mutation_parse_count;if(serializes)*serializes=mutation_serialize_count;
+    if(parses)*parses=mutation_parse_count;
+    if(serializes)*serializes=mutation_serialize_count;
     if(reset){mutation_parse_count=0;mutation_serialize_count=0;}
 }
 #endif
@@ -462,16 +478,17 @@ std::string SerializeRecordingMutationV1(const RecordingMutationV1& value) {
     return out.str();
 }
 
-bool ParseRecordingMutationV1(const std::string& json,
-                              RecordingMutationV1* value,
-                              std::string* error) {
+namespace {
+bool ParseMutationEnvelope(const std::string& json, RecordingMutationV1* value,
+                           std::string* error, bool allow_archive) {
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
     ++mutation_parse_count;
 #endif
     if (value == nullptr) return Fail(error, "mutation output이 없음");
     ingress::StrictJsonObjectDocument document;
-    if (!ingress::ParseStrictJsonObjectDocument(json, &document, error)) return false;
+    if (!ingress::ParseStrictJsonObjectDocumentWithoutKeyIndex(json, &document, error)) return false;
     const auto schema = ingress::StrictJsonStringField(document, "schema");
+    if(!allow_archive&&schema!="media-server.recording-mutation.v1")return Fail(error,"압축 원장 중첩/스키마 오류");
     if(schema==kArchiveSchema)return ExpandArchive(json,document,value,error);
     const auto mutation_id = ingress::StrictJsonStringField(document, "mutationId");
     const auto mutation_type = ingress::StrictJsonStringField(document, "mutationType");
@@ -516,6 +533,11 @@ bool ParseRecordingMutationV1(const std::string& json,
     return true;
 }
 
+} // namespace
+bool ParseRecordingMutationV1(const std::string& json,RecordingMutationV1* value,std::string* error) {
+    return ParseMutationEnvelope(json,value,error,true);
+}
+
 namespace {
 // 예약 발급과 catalog 검증의 순서/ID 규칙을 함께 유지한다.
 bool DerivedCommittedSegments(const std::string& json,std::vector<RecordingSegmentV2>* segments,std::string* error) {
@@ -541,29 +563,167 @@ bool DerivedCommittedSegments(const std::string& json,std::vector<RecordingSegme
     }
     return append(raw.substr(start,raw.size()-start-1))&&!segments->empty();
 }
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+class GenerationArchiveIndex {
+    RecordingHistoryIndex index_;
+    static std::string Value(const RecordingGenerationFile& f){return std::to_string(f.size)+"\n"+f.sha256;}
+public:
+    bool Build(const std::vector<RecordingGenerationFile>& files,std::string* error){
+        if(!index_.Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),RecordingHistoryIndex::BytesForRows(files.size()),error))return false;
+        for(const auto& file:files)if(!index_.Put(file.name,Value(file),false,error))return false;
+        for(const auto& file:files){std::string value;if(index_.Get(file.name,&value,error)!=RecordingHistoryIndex::Lookup::Found||value!=Value(file))return Fail(error,"archive source coverage mismatch");}
+        return index_.usage().rows==files.size()||Fail(error,"archive source count mismatch");
+    }
+    bool Clone(GenerationArchiveIndex& source,std::size_t additional,std::string* error){
+        if(!index_.Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),RecordingHistoryIndex::BytesForRows(source.Size()+additional),error,source.index_.resources()))return false;
+        return index_.CopyFrom(source.index_,error);
+    }
+    bool Add(const RecordingGenerationFile& file,std::size_t limit,std::string* error){
+        std::string value;const auto found=index_.Get(file.name,&value,error);
+        if(found==RecordingHistoryIndex::Lookup::Error)return false;
+        if(found!=RecordingHistoryIndex::Lookup::Absent||Size()>=limit)return Fail(error,"B checkpoint archive admission/collision rejected");
+        const auto prior=Size();
+        if(!index_.ReserveRows(prior+1,error)||!index_.Put(file.name,Value(file),false,error))return false;
+        return index_.Get(file.name,&value,error)==RecordingHistoryIndex::Lookup::Found&&value==Value(file)&&Size()==prior+1;
+
+    }
+    std::uint64_t Size()const{return index_.usage().rows;}
+    std::uint64_t Bytes(bool physical=false)const {const auto u=index_.usage();return physical?u.allocated_bytes:u.file_bytes;}
+    bool Healthy(std::string* error){return index_.Healthy(error);}
+    bool Finish(std::string* error){return index_.Close(error);}
+};
+#endif
 struct OrderHistoryIndex {
     std::unordered_map<std::string, RecordingOrderReservationV1> requests;
     std::unordered_map<std::string, std::int64_t> request_times;
     std::unordered_set<std::string> segments, ordinary_ids, legacy_segments;
     std::string bound_store;
     std::int64_t maximum = 0;
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    std::unique_ptr<RecordingHistoryIndex> disk;
+#endif
+    bool Lookup(const std::string& id,std::optional<RecordingOrderHistoryReservation>* value,std::string* error) const {
+        (void)error;
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk){
+            std::string bytes;const auto found=disk->Get("r/"+id,&bytes,error);
+            if(found==RecordingHistoryIndex::Lookup::Error)return false;
+            value->reset();if(found==RecordingHistoryIndex::Lookup::Absent)return true;
+            const auto end=bytes.find('\n');if(end==std::string::npos)return Fail(error,"order scratch time missing");
+            std::int64_t time=0;const auto parsed=std::from_chars(bytes.data(),bytes.data()+end,time);
+            RecordingOrderReservationV1 order;
+            if(parsed.ec!=std::errc{}||parsed.ptr!=bytes.data()+end||!ParseRecordingOrderReservationV1(bytes.substr(end+1),&order,error)||order.request_id!=id)
+                return Fail(error,"order scratch value invalid");
+            *value=RecordingOrderHistoryReservation{std::move(order),time};return true;
+        }
+#endif
+        const auto found=requests.find(id);value->reset();
+        if(found!=requests.end())*value=RecordingOrderHistoryReservation{found->second,request_times.at(id)};
+        return true;
+    }
+    bool Contains(const std::string& prefix,const std::string& id,const std::unordered_set<std::string>& memory,bool* found,std::string* error) const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk){std::string value;const auto result=disk->Get(prefix+id,&value,error);
+            if(result==RecordingHistoryIndex::Lookup::Error)return false;
+            *found=result==RecordingHistoryIndex::Lookup::Found;
+            return !*found||value=="1"||Fail(error,"order scratch set value invalid");}
+#else
+        (void)prefix;(void)error;
+#endif
+        *found=memory.count(id);return true;
+    }
+    bool InsertSet(const std::string& prefix,const std::string& id,std::unordered_set<std::string>& memory,std::string* error){
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk){bool found=false;if(!Contains(prefix,id,memory,&found,error))return false;
+            if(found)return true;
+            if(!disk->ReserveRows(disk->usage().rows+1,error)||!disk->Put(prefix+id,"1",false,error))return false;
+            return Contains(prefix,id,memory,&found,error)&&found;
+}
+#else
+        (void)prefix;(void)error;
+#endif
+        memory.insert(id);return true;
+    }
+    bool InsertOrder(const RecordingOrderReservationV1& value,std::int64_t time,std::string* error){
+        (void)error;
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk){
+            // ID 다섯 개 모두 기존 128바이트 이하 escape 불필요 문법을 사용하며 이 DTO는 1KiB 미만이다.
+            const auto bytes=std::to_string(time)+"\n{\"schema\":\"media-server.recording-order.v1\",\"storeId\":\""+value.store_id+
+                "\",\"requestId\":\""+value.request_id+"\",\"segmentId\":\""+value.segment_id+"\",\"channelId\":\""+value.channel_id+
+                "\",\"sequence\":"+std::to_string(value.sequence)+"}";
+            return disk->ReserveRows(disk->usage().rows+1,error)&&disk->Put("r/"+value.request_id,bytes,false,error);
+        }
+#endif
+        requests.emplace(value.request_id,value);request_times.emplace(value.request_id,time);return true;
+    }
+    bool EnableDisk(std::string* error){
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk)return Fail(error,"order scratch already initialized");
+        disk=std::make_unique<RecordingHistoryIndex>();
+        const auto rows=requests.size()+segments.size()+ordinary_ids.size()+legacy_segments.size();
+        if(!disk->Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),RecordingHistoryIndex::BytesForRows(rows),error))return false;
+        for(const auto& entry:requests)if(!InsertOrder(entry.second,request_times.at(entry.first),error))return false;
+        for(const auto& id:segments)if(!disk->Put("s/"+id,"1",false,error))return false;
+        for(const auto& id:ordinary_ids)if(!disk->Put("o/"+id,"1",false,error))return false;
+        for(const auto& id:legacy_segments)if(!disk->Put("l/"+id,"1",false,error))return false;
+        for(const auto& entry:requests){std::optional<RecordingOrderHistoryReservation> value;
+            if(!Lookup(entry.first,&value,error)||!value||std::tie(value->order.schema,value->order.store_id,value->order.request_id,value->order.segment_id,value->order.channel_id,value->order.sequence)!=std::tie(entry.second.schema,entry.second.store_id,entry.second.request_id,entry.second.segment_id,entry.second.channel_id,entry.second.sequence)||value->occurred_at_ms!=request_times.at(entry.first))return Fail(error,"order scratch rebuild coverage mismatch");}
+        const auto verify=[&](const char* prefix,const auto& source){
+            for(const auto& key:source){bool found=false;if(!Contains(prefix,key,source,&found,error)||!found)return false;}return true;
+        };
+        if(!verify("s/",segments)||!verify("o/",ordinary_ids)||!verify("l/",legacy_segments)||disk->usage().rows!=rows)
+            return Fail(error,"order scratch row/namespace coverage mismatch");
+        decltype(requests){}.swap(requests);decltype(request_times){}.swap(request_times);
+        decltype(segments){}.swap(segments);decltype(ordinary_ids){}.swap(ordinary_ids);decltype(legacy_segments){}.swap(legacy_segments);
+        return true;
+#else
+        return Fail(error,"order scratch unsupported");
+#endif
+    }
+    std::uint64_t Bytes(bool allocated=false) const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        if(disk){const auto value=disk->usage();return allocated?value.allocated_bytes:value.file_bytes;}
+#else
+        (void)allocated;
+#endif
+        return 0;
+    }
+    bool Finish(std::string* error){
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        return !disk||disk->Close(error);
+#else
+        (void)error;return true;
+#endif
+    }
+    bool Healthy(std::string* error)const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+        return !disk||disk->Healthy(error);
+#else
+        (void)error;return true;
+#endif
+    }
     // 검증과 작은 변경분 적용은 동일 분기를 공유한다. 검증 실패까지 인덱스는 불변이다.
     // apply=false는 읽기만 수행하며 성공 증명을 외부에 보관하지 않는다.
     bool Consume(const RecordingMutationV1& mutation, std::string* error, bool apply=true) {
         if (mutation.mutation_type != RecordingMutationType::RecordingOrderReserved) {
-            if (requests.count(mutation.mutation_id)) return Fail(error, "recording order mutation ID 충돌");
+            std::optional<RecordingOrderHistoryReservation> original;
+            if(!Lookup(mutation.mutation_id,&original,error))return false;
+            if (original) return Fail(error, "recording order mutation ID 충돌");
             if(mutation.mutation_type==RecordingMutationType::DerivedJobCommitted) {
                 std::vector<RecordingSegmentV2> outputs;
                 if(!DerivedCommittedSegments(mutation.payload_json,&outputs,error))return false;
                 std::unordered_set<std::string> output_ids;
                 for(const auto& s:outputs) {
-                    const auto order=requests.find(s.order_request_id);
-                    if(!output_ids.insert(s.segment_id).second||order==requests.end()||order->second.segment_id!=s.segment_id||
-                       order->second.store_id!=s.store_id||order->second.channel_id!=s.channel_id||order->second.sequence!=s.order_sequence)
+                    std::optional<RecordingOrderHistoryReservation> order;
+                    if(!Lookup(s.order_request_id,&order,error))return false;
+                    if(!output_ids.insert(s.segment_id).second||!order||order->order.segment_id!=s.segment_id||
+                       order->order.store_id!=s.store_id||order->order.channel_id!=s.channel_id||order->order.sequence!=s.order_sequence)
                         return Fail(error,"derived 중첩 output 예약 결박 거부");
                 }
             }
-            if (apply) ordinary_ids.insert(mutation.mutation_id);
+            if (apply&&!InsertSet("o/",mutation.mutation_id,ordinary_ids,error))return false;
+            bool reserved=false;if(!Contains("s/",mutation.entity_id,segments,&reserved,error))return false;
             if (apply && (mutation.mutation_type == RecordingMutationType::SegmentFinalized ||
                  mutation.mutation_type == RecordingMutationType::SegmentV2Finalized ||
                  mutation.mutation_type == RecordingMutationType::SegmentV2BoundFinalized ||
@@ -572,33 +732,34 @@ struct OrderHistoryIndex {
                  mutation.mutation_type == RecordingMutationType::CorruptionDetected ||
                  mutation.mutation_type == RecordingMutationType::DeletionRequested ||
                  mutation.mutation_type == RecordingMutationType::DeletionCompleted) &&
-                !segments.count(mutation.entity_id)) legacy_segments.insert(mutation.entity_id);
+                !reserved&&!InsertSet("l/",mutation.entity_id,legacy_segments,error))return false;
             return true;
         }
         RecordingOrderReservationV1 order;
         if (!ParseRecordingOrderReservationV1(mutation.payload_json, &order, error)) return false;
-        if (ordinary_ids.count(order.request_id) || legacy_segments.count(order.segment_id))
+        bool ordinary=false,legacy=false,reserved=false;
+        if(!Contains("o/",order.request_id,ordinary_ids,&ordinary,error)||!Contains("l/",order.segment_id,legacy_segments,&legacy,error)||
+           !Contains("s/",order.segment_id,segments,&reserved,error))return false;
+        if (ordinary || legacy)
             return Fail(error, "recording order 기존 ID 소급/재사용 거부");
         if (!bound_store.empty() && bound_store != order.store_id)
             return Fail(error, "recording order store 충돌");
-        const auto previous = requests.find(order.request_id);
-        if (previous != requests.end()) {
-            const auto& old = previous->second;
+        std::optional<RecordingOrderHistoryReservation> previous;
+        if(!Lookup(order.request_id,&previous,error))return false;
+        if (previous.has_value()) {
+            const auto& old = previous->order;
             if (old.store_id != order.store_id || old.segment_id != order.segment_id ||
                 old.channel_id != order.channel_id || old.sequence != order.sequence ||
-                request_times.at(order.request_id) != mutation.occurred_at_ms)
+                previous->occurred_at_ms != mutation.occurred_at_ms)
                 return Fail(error, "recording order 동일 요청 기록 충돌");
             return true;
         }
-        if (segments.count(order.segment_id) || order.sequence <= maximum)
+        if (reserved || order.sequence <= maximum)
             return Fail(error, "recording order segment/발급 순서 충돌");
         if(!apply)return true;
         bound_store = order.store_id;
         maximum = order.sequence;
-        segments.insert(order.segment_id);
-        request_times.emplace(order.request_id, mutation.occurred_at_ms);
-        const auto order_request_id = order.request_id;
-        requests.emplace(order_request_id, std::move(order));
+        if(!InsertSet("s/",order.segment_id,segments,error)||!InsertOrder(order,mutation.occurred_at_ms,error))return false;
         return true;
     }
 };
@@ -620,41 +781,98 @@ struct RecordingJournalRecordLocation {
 // dense_slot만 메모리 vector의 인덱스다. global_ordinal은 영속 논리 좌표이며
 // gap/uint64 경계를 가질 수 있어 인덱스로 사용하지 않는다. v1 생성 시 둘은 동일하다.
 struct RecordingGenerationMutationRef {
+    SearchModelResidency::Reservation memory;
     std::shared_ptr<const char> epoch;
     std::string mutation_id,identity;
     std::uint64_t ordinal{0};
 };
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
+// active만 RAM에 보관한다. historical miss는 검증된 디스크 root의 부정 조회다.
+class GenerationIdentityIndex {
+public:
+    struct Identity {std::string digest;bool historical;std::size_t slot;std::optional<RecordingIdentityFirstAcceptance> first{};};
+    struct Iterator {
+        std::optional<std::pair<std::string,Identity>> value;
+        const auto* operator->()const{return &*value;}
+        bool operator==(const Iterator& b)const{return !value&&!b.value;}
+        bool operator!=(const Iterator& b)const{return !(*this==b);}
+    };
+    Iterator end()const{return {};}
+    Iterator find(const std::string& id)const {
+        const auto active=active_.find(id);if(active!=active_.end())return {std::make_pair(id,active->second)};
+        if(!history_)return {};
+        std::optional<RecordingIdentityFirstAcceptance> first;std::string error;
+        if(!FindRecordingIdentityHistory(history_,id,&first,&error))throw std::runtime_error(error);
+        if(!first)return {};
+        return {std::make_pair(id,Identity{{},true,0,std::move(first)})};
+    }
+    Identity at(const std::string& id)const {auto found=find(id);if(found==end())throw std::out_of_range("generation identity missing");return found->second;}
+    void emplace(const std::string& id,Identity value){if(find(id)==end())active_.emplace(id,std::move(value));}
+    std::size_t size()const{return RecordingIdentityHistorySize(history_)+active_.size();}
+    void SetHistory(RecordingIdentityHistoryHandle history){history_=std::move(history);decltype(active_){}.swap(active_);}
+    void swap(GenerationIdentityIndex& b){history_.swap(b.history_);active_.swap(b.active_);}
+    const auto& resident()const{return active_;}
+private:
+    RecordingIdentityHistoryHandle history_;
+    std::unordered_map<std::string,Identity> active_;
+};
+#endif
 struct RecordingJournalGenerationState {
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
     const void* write_owner{nullptr};
     std::filesystem::path active_path;
     RecordingGenerationActiveReadResult active;
     RecordingIdentityChainResult chain;
+    std::uint64_t scratch_peak_bytes{0},scratch_peak_allocated{0};
     RecordingCatalogGenerationProjection projection;
+    std::shared_ptr<RecordingCatalogHistoryRows> completed_history;
     // snapshot 이후 active를 소비한 Journal 전용 인덱스. Catalog 상태 전이 증명이 아니다.
     OrderHistoryIndex order;
     // active만 합성 identity를 캐시한다. historical은 검증된 chain의 최초 행에서 복원한다.
     // 필수 ID/최초 ordinal/entity/time/digest와 cold 위치는 그대로 보존한다.
-    struct Identity { std::string digest; bool historical; std::size_t slot; };
-    std::unordered_map<std::string,Identity> identities;
-    std::unordered_set<std::string> archive_names;
+    using Identity=GenerationIdentityIndex::Identity;
+    GenerationIdentityIndex identities;
+#if MEDIA_SERVER_USE_OPENSSL
+    std::shared_ptr<GenerationArchiveIndex> archives;
+#endif
     std::shared_ptr<const char> link_epoch;
     bool recovery_started{false};
     std::shared_ptr<const char> recovery_epoch;
-    std::vector<std::pair<std::string,struct stat>> bindings;
     std::string manifest_bytes;
     struct stat manifest_binding{},active_binding{};
 #endif
 };
+void RecordingJournal::AccountGenerationScratchLocked(const std::shared_ptr<RecordingIdentityHistory>& candidate,
+    std::uint64_t bytes,std::uint64_t allocated) {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
+    if(!generation_state_)return;
+    auto& state=*generation_state_;
+    const auto total=[&](bool physical){
+        auto value=RecordingIdentityHistoryBytes(state.chain.history,physical)+state.order.Bytes(physical);
+#if MEDIA_SERVER_USE_OPENSSL
+        if(state.archives)value+=state.archives->Bytes(physical);
+        if(state.completed_history)value+=state.completed_history->Bytes(physical);
+#endif
+        if(candidate!=state.chain.history)value+=RecordingIdentityHistoryBytes(candidate,physical);
+        return value+(physical?allocated:bytes);
+    };
+    state.scratch_peak_bytes=std::max(state.scratch_peak_bytes,total(false));
+    state.scratch_peak_allocated=std::max(state.scratch_peak_allocated,total(true));
+#else
+    (void)candidate;(void)bytes;(void)allocated;
+#endif
+}
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
 void RecordingJournal::ProbeGenerationIdentityStorage(std::size_t* count,
-    std::size_t* historical_bytes,std::size_t* active_bytes) const {
+    std::size_t* historical_bytes,std::size_t* active_bytes,std::size_t* order_copy_count) const {
     std::lock_guard lock(mu_);
     *count=0;*historical_bytes=0;*active_bytes=0;
+    if(order_copy_count)*order_copy_count=0;
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
     if(!generation_state_)return;
     *count=generation_state_->identities.size();
-    for(const auto& entry:generation_state_->identities)
+    if(order_copy_count)*order_copy_count=generation_state_->chain.order_history.reservations.size();
+    for(const auto& entry:generation_state_->identities.resident())
         (entry.second.historical?*historical_bytes:*active_bytes)+=entry.second.digest.size();
 #endif
 }
@@ -671,20 +889,44 @@ struct RecordingJournal::ColdReadProof {
     struct stat binding{},manifest_binding{},active_binding{};
     OwnedFd fd{-1};
     RecordingMutationHandle envelope;
+    std::string envelope_identity;
 #endif
 };
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND
 struct RecordingGenerationCheckpointPlan::State {
 #if !defined(_WIN32)
     std::shared_ptr<const char> epoch;
-    std::string predecessor,identity_bytes;
+    std::string predecessor;
+    RecordingGenerationByteProducer identity_producer;
+    std::unique_ptr<RecordingGenerationTransaction> transaction;
+    RecordingGenerationOwnedFile staged_prefix,staged_identity,staged_snapshot;
+    std::size_t prefix_rows=0;
+    bool transaction_prepared=false,transaction_completed=false;
+
     struct stat active_binding{};
-    std::unordered_map<std::string,RecordingJournalGenerationState::Identity> identities;
-    std::unordered_set<std::string> archives;
+    GenerationIdentityIndex identities;
+#if MEDIA_SERVER_USE_OPENSSL
+    std::shared_ptr<GenerationArchiveIndex> archives;
+#endif
 #endif
 };
 RecordingGenerationCheckpointPlan::RecordingGenerationCheckpointPlan()=default;
-RecordingGenerationCheckpointPlan::~RecordingGenerationCheckpointPlan()=default;
+RecordingGenerationCheckpointPlan::~RecordingGenerationCheckpointPlan(){try{Finish(nullptr);}catch(...){}}
+bool RecordingGenerationCheckpointPlan::Finish(std::string* error){
+    bool ok=CloseRecordingIdentityHistory(chain.history,error);
+#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    std::string detail;if(state&&state->archives&&!state->archives->Finish(&detail)){if(error)*error+="; archive cleanup: "+detail;ok=false;}
+#endif
+#if !defined(_WIN32)
+    if(state){state->identity_producer={};
+        if(state->transaction&&!state->transaction_completed&&!state->transaction_prepared){std::string detail;
+            if(!state->transaction->CleanupUnprepared(&detail)){if(error)*error+="; checkpoint stage cleanup: "+detail;ok=false;}
+            else state->transaction_completed=true;
+        }
+    }
+#endif
+    return ok;
+}
 #endif
 class RecordingJournalRecordRef {
     friend class RecordingJournal;
@@ -751,6 +993,32 @@ std::string RawHash(std::string_view text) {
     (void)text;return {};
 #endif
 }
+// archive receipt identity와 달리 source-read cache 비교는 실제 schema·enum 값을 포함한
+// SameOwnedEnvelope의 모든 필드를 결속한다.
+[[maybe_unused]] std::string SourceReadEnvelopeIdentity(const RecordingMutationV1& mutation) {
+#if MEDIA_SERVER_USE_OPENSSL
+    // 영속 identity가 아닌 비공개 임시 증명이다. 정확한 각 envelope 필드에 길이 prefix를
+    // 붙여 hash를 계산하며 이미 인증된 payload를 또 다른 전체 JSON 표현으로
+    // escape하거나 복사하지 않는다.
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+    if(!hash||EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return {};
+    const auto type=std::to_string(static_cast<int>(mutation.mutation_type));
+    const auto occurred=std::to_string(mutation.occurred_at_ms);
+    for(const std::string_view field:{std::string_view(mutation.schema),std::string_view(mutation.mutation_id),
+        std::string_view(type),std::string_view(mutation.entity_id),std::string_view(occurred),std::string_view(mutation.payload_json)}){
+        const auto length=std::to_string(field.size())+":";
+        if(EVP_DigestUpdate(hash.get(),length.data(),length.size())!=1||
+           EVP_DigestUpdate(hash.get(),field.data(),field.size())!=1)return {};
+    }
+    unsigned char bytes[EVP_MAX_MD_SIZE];unsigned int size=0;
+    if(EVP_DigestFinal_ex(hash.get(),bytes,&size)!=1||size!=32)return {};
+    constexpr char hex[]="0123456789abcdef";std::string result;result.reserve(64);
+    for(unsigned int i=0;i<size;++i){result.push_back(hex[bytes[i]>>4]);result.push_back(hex[bytes[i]&15]);}
+    return result;
+#else
+    (void)mutation;return {};
+#endif
+}
 std::string EnvelopeIdentity(const RecordingMutationV1& mutation) {
     if(mutation.mutation_type==RecordingMutationType::EventLinkReceipt) {
         ingress::StrictJsonObjectDocument d;std::string error;
@@ -771,9 +1039,27 @@ std::string MutationIdentityKey(const std::string& entity,std::int64_t occurred,
 std::string GenerationIdentityKey(const RecordingJournalGenerationState& state,
     const RecordingJournalGenerationState::Identity& identity) {
     if(!identity.historical)return identity.digest;
-    const auto& row=state.chain.first_acceptances.at(identity.slot).first_row;
+    (void)state;
+    const auto& row=identity.first.value().first_row;
     return MutationIdentityKey(row.entity_id,row.occurred_at_ms,row.identity);
 }
+#if MEDIA_SERVER_USE_OPENSSL
+std::shared_ptr<RecordingGenerationMutationRef> MakeOwnedGenerationRef(
+    const RecordingJournalGenerationState& state,const RecordingJournalGenerationState::Identity& identity,
+    const std::string& id,const std::shared_ptr<SearchModelResidency>& owner) {
+    // identity 결합은 uint64 십진수 필드 둘·구분자 셋·검증된 source entity·digest로 구성된다.
+    // 문자열·결합 block을 만들기 전에 예약한다.
+    const auto key_bytes=identity.historical?identity.first.value().first_row.entity_id.size()+identity.first.value().first_row.identity.size()+43:identity.digest.size();
+    if(id.size()>SIZE_MAX-key_bytes||id.size()+key_bytes>(SIZE_MAX-sizeof(RecordingGenerationMutationRef)-256)/2)
+        throw RecordingResourceUnavailable();
+    auto ticket=owner->ReserveOwned(sizeof(RecordingGenerationMutationRef)+256+2*(id.size()+key_bytes));
+    if(!ticket)throw RecordingResourceUnavailable();
+    auto ref=std::make_shared<RecordingGenerationMutationRef>();ref->memory=std::move(*ticket);
+    ref->epoch=state.link_epoch;ref->mutation_id=id;ref->identity=GenerationIdentityKey(state,identity);
+    ref->ordinal=identity.historical?identity.first.value().first_global_ordinal:state.active.rows.at(identity.slot).global_ordinal;
+    return ref;
+}
+#endif
 #endif
 RecordingJournalRecordLocationHandle MakeLocation(const std::shared_ptr<const char>& generation,
     std::size_t ordinal,std::uint64_t offset,std::string_view raw,const RecordingMutationHandle& record,
@@ -882,13 +1168,45 @@ struct RecordingJournal::ManagedCutoverRecoveryState {
 };
 RecordingJournal::RecordingJournal(std::filesystem::path path) : path_(std::move(path)) {}
 RecordingJournal::RecordingJournal(ManagedOptions options)
-    : generation_limits_(options.generation_limits),managed_(true),managed_root_(std::move(options.root)),managed_store_id_(std::move(options.store_id)),
+    : memory_(options.memory?std::move(options.memory):std::make_shared<SearchModelResidency>()),scratch_(std::move(options.scratch)),generation_limits_(options.generation_limits),managed_(true),managed_root_(std::move(options.root)),managed_store_id_(std::move(options.store_id)),
       path_(managed_root_/"recording-v2-mutations.jsonl") {}
-RecordingJournal::~RecordingJournal() {
-#if !defined(_WIN32)
-    if(managed_fd_>=0)::close(managed_fd_);
-    if(lease_fd_>=0)::close(lease_fd_);
+const std::shared_ptr<RecordingScratchResidency>& RecordingJournal::ScratchOwner()const {
+#if (MEDIA_SERVER_USE_OPENSSL || defined(MEDIA_SERVER_NATIVE_MEMORY)) && !defined(_WIN32)
+    std::call_once(scratch_once_,[&](){if(!scratch_)scratch_=RecordingScratchResidency::Discover(
+        std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),memory_);});
 #endif
+    return scratch_;
+}
+RecordingJournal::~RecordingJournal() {try{Finish(nullptr);}catch(...){}}
+bool RecordingJournal::Finish(std::string* error) {
+    std::lock_guard lock(mu_);
+    bool ok=true;std::string detail;
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
+    if(generation_state_){
+        if(!CloseRecordingIdentityHistory(generation_state_->chain.history,&detail))ok=false;
+#if MEDIA_SERVER_USE_OPENSSL
+        std::string catalog_error;if(generation_state_->completed_history&&!generation_state_->completed_history->Finish(&catalog_error)){detail+="; catalog cleanup: "+catalog_error;ok=false;}
+        std::string archive_error;if(generation_state_->archives&&!generation_state_->archives->Finish(&archive_error)){detail+="; archive cleanup: "+archive_error;ok=false;}
+#endif
+        std::string order_error;if(!generation_state_->order.Finish(&order_error)){ok=false;detail+="; order cleanup: "+order_error;}
+    }
+#endif
+#if !defined(_WIN32)
+    if(managed_fd_>=0){const int fd=managed_fd_;managed_fd_=-1;if(::close(fd)){ok=false;detail+="; journal close failure";}}
+    if(lease_fd_>=0){const int fd=lease_fd_;lease_fd_=-1;if(::close(fd)){ok=false;detail+="; lease close failure";}}
+#endif
+#if defined(MEDIA_SERVER_NATIVE_MEMORY)
+    if (scratch_) {
+        const auto mux = scratch_->MuxOutcome();
+        if (!mux.reads_ok) {ok=false;detail+="; recording mux metadata read failed";}
+        if (!mux.cleanup_complete) {ok=false;detail+="; recording scratch cleanup unconfirmed";}
+    }
+#else
+    if(scratch_&&!scratch_->ReaderCleanupHealthy()){ok=false;detail+="; event reader cleanup failed";}
+#endif
+    opened_=false;poisoned_=true;
+    if(!ok&&error)*error=detail;
+    return ok;
 }
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
 namespace {
@@ -910,20 +1228,32 @@ bool GenerationStatSame(const struct stat& a,const struct stat& b) {
 bool ValidateGenerationActiveIndex(RecordingJournalGenerationState* state,std::string* error) {
     // chain과 X projection이 이미 검증한 전체 tuple·최초 시각·namespace를 복원한다.
     // 과거 mutation 원문을 합성하거나 replay하지 않는다.
-    const auto& history=state->chain.order_history;
     auto& order=state->order;
-    order.bound_store=history.bound_store;order.maximum=history.maximum;
-    order.ordinary_ids.insert(history.ordinary_ids.begin(),history.ordinary_ids.end());
-    order.legacy_segments.insert(history.legacy_segments.begin(),history.legacy_segments.end());
-    for(const auto& entry:history.reservations) {
-        order.requests.emplace(entry.order.request_id,entry.order);
-        order.request_times.emplace(entry.order.request_id,entry.occurred_at_ms);
-        order.segments.insert(entry.order.segment_id);
-    }
-    for(std::size_t i=0;i<state->chain.first_acceptances.size();++i) {
-        const auto& first=state->chain.first_acceptances[i];
-        state->identities.emplace(first.mutation_id,RecordingJournalGenerationState::Identity{{},true,i});
-    }
+    if(!order.EnableDisk(error))return false;
+    if(!VisitRecordingIdentityFirst(state->chain,[&](const RecordingIdentityFirstAcceptance& first,std::string* detail){
+        const auto& row=first.first_row;
+        if(row.reservation){
+            order.bound_store=row.reservation->store_id;order.maximum=row.reservation->sequence;
+            if(!order.InsertSet("s/",row.entity_id,order.segments,detail)||!order.InsertOrder(*row.reservation,row.occurred_at_ms,detail))return false;
+            std::optional<RecordingOrderHistoryReservation> found;
+            return order.Lookup(row.mutation_id,&found,detail)&&found&&found->occurred_at_ms==row.occurred_at_ms&&
+                std::tie(found->order.store_id,found->order.request_id,found->order.segment_id,found->order.channel_id,found->order.sequence)==
+                std::tie(row.reservation->store_id,row.reservation->request_id,row.reservation->segment_id,row.reservation->channel_id,row.reservation->sequence);
+        }
+        if(!order.InsertSet("o/",row.mutation_id,order.ordinary_ids,detail))return false;
+        bool reserved=false;if(!order.Contains("s/",row.entity_id,order.segments,&reserved,detail))return false;
+        switch(row.type){
+            case RecordingMutationType::SegmentFinalized:case RecordingMutationType::SegmentV2Finalized:
+            case RecordingMutationType::SegmentV2BoundFinalized:case RecordingMutationType::SegmentV2State:
+            case RecordingMutationType::SegmentV2Deleted:case RecordingMutationType::CorruptionDetected:
+            case RecordingMutationType::DeletionRequested:case RecordingMutationType::DeletionCompleted:
+                if(!reserved&&!order.InsertSet("l/",row.entity_id,order.legacy_segments,detail))return false;
+                break;
+            default:break;
+        }
+        return true;
+    },error))return false;
+    state->identities.SetHistory(state->chain.history);
     const auto cut=state->active.manifest.cut_ordinal;
     for(std::size_t i=0;i<state->active.rows.size();++i) {
         const auto& row=state->active.rows[i];const auto& mutation=row.mutation;
@@ -962,12 +1292,16 @@ bool RecordingJournal::GenerationBindingLocked() const {
     return false;
 #endif
 }
-bool RecordingJournal::OpenGenerationReadOnlyLocked(const std::string& store,std::string* error) {
+bool RecordingJournal::OpenGenerationReadOnlyLocked(const std::string& store,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     const auto& limits=generation_limits_;
     if(!limits.snapshot_bytes||!limits.active_bytes||!limits.identity_shard_bytes||!limits.identity_unique_ids||
        !limits.identity_archives||!limits.cold_row_bytes)return Fail(error,"B read-only admission 미설정");
     if(!managed_store_id_.empty()&&managed_store_id_!=store)return Fail(error,"B store ID 충돌");
+    std::unique_ptr<RecordingJournalGenerationState> state;
+    RecordingHistoryIndex bindings;
+    const bool success=[&](){
     try {
         OwnedFd parent(OpenParent(io_path_,false));struct stat p{},l{},m{};
         if(parent.value<0||::fstat(parent.value,&p)!=0||Present(parent.value,kManagedInit))return Fail(error,"B root/init 충돌");
@@ -975,29 +1309,33 @@ bool RecordingJournal::OpenGenerationReadOnlyLocked(const std::string& store,std
         if(lease.value<0||!Regular(lease.value,&l)||l.st_size||!Lock(lease.value,LOCK_EX|LOCK_NB)||
            !Same(parent.value,kManagedLease,lease.value,l)||!ExactFile(parent.value,kManagedFormat,GenerationFormat(store),&m))
             return Fail(error,"B 독점 lease/marker 거부");
-        auto state=std::make_unique<RecordingJournalGenerationState>();
-        const auto bind=[&](const std::string& name){struct stat s{};
-            if(!GenerationStat(parent.value,name,&s))return false;
-            state->bindings.emplace_back(name,s);return true;};
+        state=std::make_unique<RecordingJournalGenerationState>();
+        if(!bindings.Create(std::filesystem::canonical(std::filesystem::temp_directory_path()).string(),RecordingHistoryIndex::BytesForRows(0),error))return false;
+        const auto bind=[&](const std::string& name){struct stat status{};std::string observed;
+            if(!GenerationStat(parent.value,name,&status))return false;
+            const std::string bytes(reinterpret_cast<const char*>(&status),sizeof(status));
+            if(!bindings.ReserveRows(bindings.usage().rows+1,error)||!bindings.Put(name,bytes,false,error)||
+               bindings.Get(name,&observed,error)!=RecordingHistoryIndex::Lookup::Found||observed!=bytes)return false;
+            if(name==kGenerationManifest)state->manifest_binding=status;
+            return true;
+        };
         if(!bind(kGenerationManifest)||!bind(kManagedFormat))return Fail(error,"B header binding 거부");
         RecordingGenerationReadResult manifest;
         if(!ReadRecordingGenerationManifestForOpen(managed_root_,&manifest,error)||manifest.manifest.store_id!=store)return Fail(error,"B manifest/store 거부");
         if(!SerializeRecordingGenerationManifest(manifest.manifest,&state->manifest_bytes,error)||
            !bind(manifest.manifest.snapshot.name)||!bind(manifest.manifest.active.name))return Fail(error,"B component binding 거부");
-        std::string bytes;RecordingCatalogSnapshot snapshot;
-        if(!ReadVerifiedRecordingGenerationImmutable(managed_root_,manifest.manifest.snapshot,limits.snapshot_bytes,&bytes,error)||
-           !ParseRecordingCatalogSnapshot(bytes,limits.snapshot_bytes,&snapshot,error))return false;
-        const RecordingIdentityShardLoader loader=[&](const RecordingGenerationFile& descriptor,std::uint64_t admission,std::string* output,std::string* detail){
-            if(!bind(descriptor.name))return Fail(detail,"B identity binding 거부");
-            if(!ReadVerifiedRecordingGenerationImmutable(managed_root_,descriptor,admission,output,detail))return false;
-            RecordingIdentityShard shard;if(!ParseRecordingIdentityShard(*output,&shard,detail))return false;
-            for(const auto& file:shard.archives)state->archive_names.insert(file.name);
-            return true;
-        };
-        if(!ValidateRecordingIdentityShardChain(snapshot.identity_head,loader,
-              {limits.identity_shard_bytes,limits.identity_unique_ids,limits.identity_archives},&state->chain,error)||
-           !BuildRecordingCatalogGenerationProjection(managed_root_,manifest.manifest,state->chain,snapshot,
-              limits.cold_row_bytes,&state->projection,error,true)||
+        RecordingCatalogSnapshot snapshot;
+        if(!VisitRecordingCatalogSnapshot(managed_root_,manifest.manifest.snapshot,limits.snapshot_bytes,&snapshot,{},error))return false;
+        state->archives=std::make_shared<GenerationArchiveIndex>();
+        if(!state->archives->Build({},error))return false;
+        if(!ValidateRecordingIdentityShardChainStream(managed_root_,snapshot.identity_head,
+              {limits.identity_shard_bytes,limits.identity_unique_ids,limits.identity_archives},&state->chain,error,
+              [&](const RecordingGenerationFile& descriptor,std::string* detail){return bind(descriptor.name)||Fail(detail,"B identity binding 거부");},
+              [&](const RecordingGenerationFile& archive,std::string* detail){return state->archives->Add(archive,limits.identity_archives,detail);}))return false;
+        const bool projected=BuildRecordingCatalogGenerationProjectionStream(managed_root_,manifest.manifest,state->chain,snapshot,
+              limits.snapshot_bytes,limits.cold_row_bytes,&state->projection,error,true);
+        state->completed_history=state->projection.completed_history;
+        if(!projected||!ValidateRecordingIdentityHistoryCoverage(state->chain.history,state->chain.physical_rows,error)||
            !ReadRecordingGenerationActive(managed_root_,limits.active_bytes,&state->active,error)||
            !ValidateGenerationActiveIndex(state.get(),error))return false;
         std::string observed;
@@ -1005,29 +1343,48 @@ bool RecordingJournal::OpenGenerationReadOnlyLocked(const std::string& store,std
             return Fail(error,"B manifest 검증 도중 변경");
         OwnedFd active(::openat(parent.value,manifest.manifest.active.name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));struct stat a{};
         if(active.value<0||!Regular(active.value,&a)||!Same(parent.value,manifest.manifest.active.name,active.value,a))return Fail(error,"B active FD 거부");
-        for(const auto& binding:state->bindings){struct stat current{};
-            if(!GenerationStat(parent.value,binding.first,&current)||!GenerationStatSame(binding.second,current))return Fail(error,"B 읽기 중 구성 교체");}
-        state->manifest_binding=state->bindings.front().second;state->active_binding=a;
+        if(!bindings.Visit([&](const std::string& name,const std::string& bytes,std::string* detail){struct stat current{},saved{};
+            if(bytes.size()!=sizeof(saved))return Fail(detail,"B binding scratch value");
+            std::memcpy(&saved,bytes.data(),sizeof(saved));
+            return (GenerationStat(parent.value,name,&current)&&GenerationStatSame(saved,current))||Fail(detail,"B 읽기 중 구성 교체");
+        },error))return false;
+        state->active_binding=a;
         state->active_path=managed_root_/manifest.manifest.active.name;
-        state->bindings.clear();
+        // 검증 사본의 수명은 여기까지다. 주문 인덱스와 복구 projection은
+        // 각자의 값을 소유하며 다음 checkpoint는 주문 인덱스에서 다시 구성한다.
+        state->scratch_peak_bytes=std::max(RecordingIdentityHistoryBytes(state->chain.history)+state->order.Bytes()+std::max(state->projection.scratch_peak_bytes,(state->completed_history?state->completed_history->Bytes():0)),state->chain.stream_scratch_peak_bytes)+state->archives->Bytes()+bindings.usage().file_bytes;
+        state->scratch_peak_allocated=std::max(RecordingIdentityHistoryBytes(state->chain.history,true)+state->order.Bytes(true)+std::max(state->projection.scratch_peak_allocated,(state->completed_history?state->completed_history->Bytes(true):0)),state->chain.stream_scratch_peak_allocated)+state->archives->Bytes(true)+bindings.usage().allocated_bytes;
+        if(!bindings.Close(error))return false;
+        state->chain.order_history={};
+        std::vector<RecordingIdentityFirstAcceptance>{}.swap(state->chain.first_acceptances);
         // active envelope와 ID/예약 인덱스만 검증됐다. Catalog 의미 적용/조회/쓰기는 금지한다.
         managed_store_id_=store;managed_fd_=active.value;active.value=-1;lease_fd_=lease.value;lease.value=-1;
         owner_pid_=::getpid();device_=a.st_dev;inode_=a.st_ino;parent_device_=p.st_dev;parent_inode_=p.st_ino;
         lease_inode_=l.st_ino;marker_inode_=m.st_ino;generation_state_=std::move(state);opened_=true;poisoned_=false;
         if(!GenerationBindingLocked()){
-            ::close(managed_fd_);::close(lease_fd_);managed_fd_=lease_fd_=-1;opened_=false;generation_state_.reset();
+            ::close(managed_fd_);::close(lease_fd_);managed_fd_=lease_fd_=-1;opened_=false;if(generation_state_)state=std::move(generation_state_);
             return Fail(error,"B 최종 root/FD 결박 실패");
         }
-        if(error)error->clear();return true;
+        if(error)error->clear();
+        return true;
     }catch(...){
-        if(managed_fd_>=0)::close(managed_fd_);if(lease_fd_>=0)::close(lease_fd_);
-        managed_fd_=lease_fd_=-1;opened_=false;generation_state_.reset();
+        if(managed_fd_>=0)::close(managed_fd_);
+        if(lease_fd_>=0)::close(lease_fd_);
+        managed_fd_=lease_fd_=-1;opened_=false;if(generation_state_)state=std::move(generation_state_);
         return Fail(error,"B read-only 준비/자원 실패");
     }
+    }();
+    if(!success){std::string cleanup;if(!bindings.Close(&cleanup)&&error)*error+="; binding cleanup: "+cleanup;}
+    if(!success&&state){std::string order_cleanup;if(!state->order.Finish(&order_cleanup)&&error)*error+="; order cleanup: "+order_cleanup;
+        std::string cleanup;
+        if(!CloseRecordingIdentityHistory(state->chain.history,&cleanup)&&error)*error+="; cleanup: "+cleanup;
+        if(state->archives&&!state->archives->Finish(&cleanup)&&error)*error+="; archive cleanup: "+cleanup;
+        if(state->completed_history&&!state->completed_history->Finish(&cleanup)&&error)*error+="; catalog cleanup: "+cleanup;}
+    return success;
 #else
     (void)store;return Fail(error,"B read-only backend/crypto unsupported");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 bool RecordingJournal::LoadManagedStateLocked(std::string* error) {
 #if !defined(_WIN32)
     auto state=std::make_unique<ManagedJournalState>();struct stat status{};
@@ -1036,7 +1393,9 @@ bool RecordingJournal::LoadManagedStateLocked(std::string* error) {
     while(offset<status.st_size){
         const auto wanted=static_cast<std::size_t>(std::min<off_t>(sizeof(block),status.st_size-offset));
         ssize_t count;do{count=::pread(managed_fd_,block,wanted,offset);}while(count<0&&errno==EINTR);
-        if(count<=0)return Fail(error,"managed index read 실패");const auto block_start=offset;offset+=count;
+        if(count<=0)return Fail(error,"managed index read 실패");
+        const auto block_start=offset;
+        offset+=count;
         for(ssize_t i=0;i<count;++i){
             if(block[i]=='\n'){
                 if(!line.empty()){RecordingMutationV1 m;if(!ParseRecordingMutationV1(line,&m,error))return false;
@@ -1059,6 +1418,10 @@ bool RecordingJournal::LoadManagedStateLocked(std::string* error) {
 bool RecordingJournal::CheckManagedStateLocked(std::string* error) const {
     if(!managed_)return true;
 #if !defined(_WIN32)
+    // generation의 FD 검증은 GenerationBindingLocked와 모든 파생 index 검증을
+    // 함께 수행한다. 같은 mutex 호출에서 동일 원본/manifest를 앞서 한 번 더
+    // 읽지 않는다. 호출 간 proof/cache가 아니며 매 진입의 현재 검증은 유지한다.
+    if(generation_state_)return CheckManagedFdStateLocked(error);
     if(!ManagedBindingLocked()){poisoned_=true;return Fail(error,"managed 원장 변경/불확실 상태: 재open 필요");}
     return CheckManagedFdStateLocked(error);
 #else
@@ -1066,10 +1429,15 @@ bool RecordingJournal::CheckManagedStateLocked(std::string* error) const {
 #endif
 }
 bool RecordingJournal::CheckManagedFdStateLocked(std::string* error) const {
+    latency::JournalSubcost authority_cost(1);
+    latency::HolderCount(0);
     if(!managed_)return true;
 #if !defined(_WIN32)
     if(generation_state_){
-        if(!poisoned_&&GenerationBindingLocked())return true;
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL
+        if(!poisoned_&&GenerationBindingLocked()&&RecordingIdentityHistoryHealthy(generation_state_->chain.history,error)&&generation_state_->order.Healthy(error)&&generation_state_->archives&&generation_state_->archives->Healthy(error)&&
+           (!generation_state_->completed_history||generation_state_->completed_history->Healthy(error)))return true;
+#endif
         poisoned_=true;return Fail(error,"B read-only binding 변경: 재open 필요");
     }
     struct stat status{};
@@ -1091,9 +1459,10 @@ bool RecordingJournal::ManagedOrderMatches(const RecordingOrderReservationV1& or
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
     if(generation_state_) {
         if(!CheckManagedStateLocked(error))return false;
-        const auto found=generation_state_->order.requests.find(order.request_id);
-        if(found==generation_state_->order.requests.end())return Fail(error,"B 예약 없음");
-        const auto& old=found->second;
+        std::optional<RecordingOrderHistoryReservation> found;
+        if(!generation_state_->order.Lookup(order.request_id,&found,error)){poisoned_=true;return false;}
+        if(!found)return Fail(error,"B 예약 없음");
+        const auto& old=found->order;
         return (old.store_id==order.store_id&&old.segment_id==order.segment_id&&old.channel_id==order.channel_id&&old.sequence==order.sequence)||Fail(error,"B 예약 tuple 불일치");
     }
 #endif
@@ -1228,7 +1597,8 @@ bool RecordingJournal::OpenManagedLocked(std::string* error) {
     if(!LoadManagedStateLocked(error)){
         ::close(managed_fd_);::close(lease_fd_);managed_fd_=lease_fd_=-1;opened_=false;return false;
     }
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 #else
     return Fail(error,"managed lease 지원하지 않는 OS");
 #endif
@@ -1255,7 +1625,8 @@ bool ParseRecordingOrderReservationV1(const std::string& json, RecordingOrderRes
 }
 bool RecordingJournal::ReserveRecordingOrder(const std::string& store_id, const std::string& request_id,
     const std::string& segment_id, const std::string& channel_id,
-    RecordingOrderReservationV1* result, std::string* error) {
+    RecordingOrderReservationV1* result, std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork/미open 사용 거부");
 #endif
@@ -1343,7 +1714,8 @@ bool RecordingJournal::ReserveRecordingOrder(const std::string& store_id, const 
             "\",\"channelId\":\"" + Escape(channel_id) + "\",\"sequence\":" + std::to_string(order.sequence) + "}";
         const auto durable=SerializeRecordingMutationV1(mutation)+"\n";
         if (!WriteAll(fd.value,durable) || !Sync(fd.value)) {
-            if(managed_)poisoned_=true;return Fail(error, "recording order write/fsync 실패");
+            if(managed_)poisoned_=true;
+            return Fail(error, "recording order write/fsync 실패");
         }
         if(managed_){
             if(!IndexRecord(managed_state_.get(),mutation,error,{},durable,managed_state_->bytes)){poisoned_=true;return false;}
@@ -1356,9 +1728,10 @@ bool RecordingJournal::ReserveRecordingOrder(const std::string& store_id, const 
 #else
     return Fail(error, "recording order 배타 잠금 미지원");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 
-bool RecordingJournal::Open(std::string* error) {
+bool RecordingJournal::Open(std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=0&&owner_pid_!=::getpid())return Fail(error,"managed fork 사용 거부");
 #endif
@@ -1393,7 +1766,7 @@ bool RecordingJournal::Open(std::string* error) {
     opened_ = true;
     if (error != nullptr) error->clear();
     return true;
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 
 bool RecordingJournal::Append(const RecordingMutationV1& mutation, std::string* error) {
     return AppendOwned(mutation, nullptr, error);
@@ -1401,7 +1774,9 @@ bool RecordingJournal::Append(const RecordingMutationV1& mutation, std::string* 
 
 bool RecordingJournal::ReadCheckpointRecords(const void* owner,RecordingMutationHandles* records,std::string* error,
     RecordingCheckpointReadSnapshotHandle* snapshot,RecordingJournalOwnedViews* views) const {
-    if(records)records->clear();if(snapshot)snapshot->reset();if(views)views->clear();
+    if(records)records->clear();
+    if(snapshot)snapshot->reset();
+    if(views)views->clear();
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork 거부");
 #endif
@@ -1482,17 +1857,15 @@ bool RecordingJournal::MakeGenerationMutationLink(const std::string& id,Recordin
     std::lock_guard lock(mu_);
     if(!generation_state_||!CheckManagedStateLocked(error))return Fail(error,"B link 세대 권한 거부");
     auto& state=*generation_state_;
-    const auto found=state.identities.find(id);
-    if(found==state.identities.end())return Fail(error,"B link ID 없음");
     try {
+        const auto found=state.identities.find(id);
+        if(found==state.identities.end())return Fail(error,"B link ID 없음");
         if(!state.link_epoch)state.link_epoch=std::make_shared<const char>(0);
-        auto ref=std::make_shared<RecordingGenerationMutationRef>();
-        ref->epoch=state.link_epoch;ref->mutation_id=id;ref->identity=GenerationIdentityKey(state,found->second);
-        ref->ordinal=found->second.historical?state.chain.first_acceptances.at(found->second.slot).first_global_ordinal:
-            state.active.rows.at(found->second.slot).global_ordinal;
+        auto ref=MakeOwnedGenerationRef(state,found->second,id,memory_);
         RecordingMutationLink result;result.generation_ref_=std::move(ref);
         *output=std::move(result);if(error)error->clear();return true;
-    }catch(...){return Fail(error,"B link 자원 실패");}
+    }catch(const RecordingResourceUnavailable& e){return Fail(error,e.what());}
+    catch(...){poisoned_=true;return Fail(error,"B link 자원/이력 실패");}
 #else
     (void)id;(void)output;return Fail(error,"B link unsupported");
 #endif
@@ -1531,12 +1904,11 @@ bool RecordingJournal::ReadGenerationRecovery(const std::shared_ptr<RecordingGen
         auto result=std::shared_ptr<RecordingGenerationRecoveryRow>(new RecordingGenerationRecoveryRow);
         result->mutation=row.mutation;result->retry=seen;result->global_ordinal=row.global_ordinal;
         if(!state.link_epoch)state.link_epoch=std::make_shared<const char>(0);
-        auto ref=std::make_shared<RecordingGenerationMutationRef>();ref->epoch=state.link_epoch;
-        ref->mutation_id=row.mutation.mutation_id;ref->identity=GenerationIdentityKey(state,first);
-        ref->ordinal=first.historical?state.chain.first_acceptances.at(first.slot).first_global_ordinal:state.active.rows.at(first.slot).global_ordinal;
+        auto ref=MakeOwnedGenerationRef(state,first,row.mutation.mutation_id,memory_);
         result->link.generation_ref_=std::move(ref);
         *out=std::move(result);++session->next;return true;
-    }catch(...){poisoned_=true;return Fail(error,"B 복원 active 자원/색인 실패");}
+    }catch(const RecordingResourceUnavailable& e){return Fail(error,e.what());}
+    catch(...){poisoned_=true;return Fail(error,"B 복원 active 자원/색인 실패");}
 #else
     (void)session;(void)out;return Fail(error,"B 복원 unsupported");
 #endif
@@ -1551,7 +1923,8 @@ bool RecordingJournal::FinishGenerationRecovery(const std::shared_ptr<RecordingG
     if(!success||session->next!=session->count||!CheckManagedStateLocked(error)) {
         poisoned_=true;generation_state_->link_epoch.reset();return Fail(error,"B 복원 실패: 새 Journal strict Open 필요");
     }
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 #else
     (void)session;(void)success;return Fail(error,"B 복원 unsupported");
 #endif
@@ -1603,6 +1976,76 @@ bool RecordingJournal::AttachGenerationCatalog(const void* owner,const std::file
     (void)owner;(void)media;(void)sqlite;(void)enable_v2;return Fail(error,"B 읽기 attachment unsupported");
 #endif
 }
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+namespace {
+bool GenerationFirstMetadata(const RecordingJournalGenerationState& state,const std::string& id,
+    const GenerationIdentityIndex::Identity& indexed,RecordingIdentityFirstAcceptance* output,std::string* error) {
+    if(indexed.historical){if(!indexed.first)return Fail(error,"B first historical value missing");*output=*indexed.first;return true;}
+    const auto& active=state.active.rows.at(indexed.slot);const auto& mutation=active.mutation;
+    if(mutation.mutation_id!=id)return Fail(error,"B first active identity mismatch");
+    RecordingIdentityFirstAcceptance result;result.mutation_id=id;result.first_global_ordinal=active.global_ordinal;result.occurrences=1;
+    auto& row=result.first_row;row.mutation_id=id;row.type=mutation.mutation_type;row.entity_id=mutation.entity_id;
+    row.occurred_at_ms=mutation.occurred_at_ms;row.global_ordinal=active.global_ordinal;
+    // append·Open에서 검증한 digest를 재사용하며 metadata 조회에서 envelope를 다시 직렬화하지 않는다.
+    const auto prefix=MutationIdentityKey(mutation.entity_id,mutation.occurred_at_ms,{});
+    if(indexed.digest.size()!=prefix.size()+64||indexed.digest.compare(0,prefix.size(),prefix)!=0)
+        return Fail(error,"B first active digest binding mismatch");
+    row.identity=indexed.digest.substr(prefix.size());
+    row.offset=active.offset;row.length=active.length;row.raw_sha256=active.raw_sha256;
+    if(mutation.mutation_type==RecordingMutationType::RecordingOrderReserved){RecordingOrderReservationV1 order;
+        if(!ParseRecordingOrderReservationV1(mutation.payload_json,&order,error))return false;
+        row.reservation=std::move(order);
+    }
+    // active_file은 Open의 prefix를 기록하며 append 이후 봉인된 archive capability로
+    // 제공하지 않는다. metadata와 원래 link API만 외부로 전달한다.
+    *output=std::move(result);return true;
+}
+}
+#endif
+bool RecordingJournal::FindGenerationFirst(const std::string& id,
+    std::optional<RecordingIdentityFirstAcceptance>* output,std::string* error) const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    if(owner_pid_!=::getpid()||!output)return Fail(error,"B first output/PID rejected");
+    std::lock_guard lock(mu_);
+    if(!generation_state_||!CheckManagedStateLocked(error))return false;
+    // 잘못된 공개 key는 허용된 원본 namespace에 존재할 수 없다. 사용자 입력을 인증 index로
+    // 전달하여 정상 저장소를 오염 상태로 만들지 않는다.
+    if(!ValidateOpaqueId(id,nullptr)){output->reset();if(error)error->clear();return true;}
+    try {
+        const auto& state=*generation_state_;const auto found=state.identities.find(id);
+        if(found==state.identities.end()){output->reset();if(error)error->clear();return true;}
+        RecordingIdentityFirstAcceptance value;
+        if(!GenerationFirstMetadata(state,id,found->second,&value,error)){poisoned_=true;return false;}
+        *output=std::move(value);if(error)error->clear();return true;
+    }catch(...){poisoned_=true;return Fail(error,"B first lookup resource/history failure");}
+#else
+    (void)id;(void)output;return Fail(error,"B first unsupported");
+#endif
+}
+bool RecordingJournal::VisitGenerationFirst(
+    const std::function<bool(const RecordingIdentityFirstAcceptance&,std::string*)>& visit,std::string* error) const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    if(owner_pid_!=::getpid()||!visit)return Fail(error,"B first visitor/PID rejected");
+    std::lock_guard lock(mu_);
+    if(!generation_state_||!CheckManagedStateLocked(error))return false;
+    try {
+        const auto& state=*generation_state_;
+        if(!VisitRecordingIdentityHistory(state.chain.history,visit,error))return false;
+        for(std::size_t slot=0;slot<state.active.rows.size();++slot){
+            const auto& id=state.active.rows[slot].mutation.mutation_id;const auto found=state.identities.find(id);
+            if(found==state.identities.end()){poisoned_=true;return Fail(error,"B first active coverage missing");}
+            if(found->second.historical||found->second.slot!=slot)continue;
+            RecordingIdentityFirstAcceptance value;
+            if(!GenerationFirstMetadata(state,id,found->second,&value,error)){poisoned_=true;return false;}
+            if(!visit(value,error))return false;
+        }
+        if(error)error->clear();
+        return true;
+    }catch(...){poisoned_=true;return Fail(error,"B first cursor resource/history failure");}
+#else
+    (void)visit;return Fail(error,"B first unsupported");
+#endif
+}
 bool RecordingJournal::VisitGenerationIdentities(const std::shared_ptr<RecordingGenerationRecoverySession>& session,
     const std::function<bool(const std::string&,RecordingMutationType,const std::string&,std::int64_t,std::uint64_t,const std::string&)>& visit,std::string* error) {
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
@@ -1611,15 +2054,14 @@ bool RecordingJournal::VisitGenerationIdentities(const std::shared_ptr<Recording
     if(!session||session->ended||!generation_state_||session->epoch!=generation_state_->recovery_epoch||!CheckManagedStateLocked(error))
         return Fail(error,"B identity 세션 거부");
     const auto& state=*generation_state_;
-    for(const auto& pair:state.identities) {
-        const auto& first=pair.second;
-        if(first.historical) {
-            const auto& row=state.chain.first_acceptances.at(first.slot).first_row;
-            if(!visit(pair.first,row.type,row.entity_id,row.occurred_at_ms,row.global_ordinal,GenerationIdentityKey(state,first)))return false;
-        }else {
-            const auto& row=state.active.rows.at(first.slot);const auto& m=row.mutation;
-            if(!visit(pair.first,m.mutation_type,m.entity_id,m.occurred_at_ms,row.global_ordinal,first.digest))return false;
-        }
+    if(!VisitRecordingIdentityHistory(state.chain.history,[&](const auto& accepted,std::string*){
+        const auto& row=accepted.first_row;
+        return visit(accepted.mutation_id,row.type,row.entity_id,row.occurred_at_ms,row.global_ordinal,
+            MutationIdentityKey(row.entity_id,row.occurred_at_ms,row.identity));
+    },error))return false;
+    for(const auto& pair:state.identities.resident()) {
+        const auto& first=pair.second;const auto& row=state.active.rows.at(first.slot);const auto& m=row.mutation;
+        if(!visit(pair.first,m.mutation_type,m.entity_id,m.occurred_at_ms,row.global_ordinal,first.digest))return false;
     }
     return true;
 #else
@@ -1651,39 +2093,60 @@ bool RecordingJournal::AcquireMutationLinkForRead(const void* owner,const Record
     std::shared_ptr<ColdReadProof>* proof,RecordingMutationHandle* record,std::string* error) const {
     return AcquireMutationLinkWithProof(link,record,error,owner,proof);
 }
+bool RecordingJournal::AcquireSourceMutationForRead(const void* owner,const RecordingMutationLink& link,
+    std::shared_ptr<ColdReadProof>* proof,RecordingMutationHandle* record,std::string* identity,std::string* error) const {
+    if(!identity||!record)return Fail(error,"source proof output missing");
+    identity->clear();record->reset();
+    return AcquireMutationLinkWithProof(link,record,error,owner,proof,identity);
+}
 bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink& link,RecordingMutationHandle* record,
-    std::string* error,const void* owner,std::shared_ptr<ColdReadProof>* proof) const {
+    std::string* error,const void* owner,std::shared_ptr<ColdReadProof>* proof,std::string* compact_identity) const {
+    latency::HolderCount(1);
 #if !MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND || !MEDIA_SERVER_USE_OPENSSL || defined(_WIN32)
-    (void)owner;(void)proof;
+    (void)owner;(void)proof;(void)compact_identity;
 #endif
     if(link.generation_ref_) {
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
         if(!record||owner_pid_!=::getpid())return Fail(error,"B link output/PID 거부");
-        std::lock_guard lock(mu_);
+        latency::JournalSubcost wait_cost(0);std::unique_lock lock(mu_);wait_cost.End();
         if(!generation_state_||!CheckManagedStateLocked(error))return Fail(error,"B link 세대 권한 거부");
         if(proof&&(!owner||owner!=catalog_owner_||!catalog_attachment_))return Fail(error,"B read proof catalog owner rejected");
         const auto& state=*generation_state_;const auto& ref=*link.generation_ref_;
         if(!state.link_epoch||ref.epoch!=state.link_epoch)return Fail(error,"B link 세션/인스턴스 거부");
         try {
+            latency::JournalSubcost identity_cost(2);
             const auto found=state.identities.find(ref.mutation_id);
             if(found==state.identities.end()||GenerationIdentityKey(state,found->second)!=ref.identity)return Fail(error,"B link identity 권위 거부");
+            identity_cost.End();
             const auto& location=found->second;
+            latency::JournalSubcost cold_cost(3);
             RecordingMutationV1 value;
+            // compact proof는 전체 typed payload를 해제하므로 현재 raw 읽기와 identity 직렬화는
+            // 임시 작업 허용량을 별도로 소유한다.
+            const auto source_identity=[&](const RecordingMutationV1& mutation,std::string* digest){
+                std::size_t bytes=0;
+                for(const auto* field:{&mutation.schema,&mutation.mutation_id,&mutation.entity_id,&mutation.payload_json}){
+                    if(field->size()>(SIZE_MAX-4096)/24-bytes)return Fail(error,"recording-resource-unavailable");
+                    bytes+=field->size();
+                }
+                auto work=memory_->ReserveOwned(24*bytes+4096,SearchModelResidency::Category::Unattributed,SearchModelResidency::Site::JournalIdentity);
+                if(!work)return Fail(error,"recording-resource-unavailable");
+                *digest=SourceReadEnvelopeIdentity(mutation);
+                return !digest->empty()||Fail(error,"source proof identity unavailable");
+            };
             std::shared_ptr<ColdReadProof> prepared;
             if(proof&&*proof){
                 const auto& saved=**proof;
-                if(saved.owner!=this||saved.pid!=::getpid()||saved.epoch!=state.link_epoch||!saved.envelope)
+                if(saved.owner!=this||saved.pid!=::getpid()||saved.epoch!=state.link_epoch||(!saved.envelope&&(!compact_identity||saved.envelope_identity.empty())))
                     return Fail(error,"B read proof owner/identity rejected");
                 // 정상 checkpoint는 epoch를 유지하면서 active 행을 archive로 이동한다.
                 // 이전 active FD의 결속을 archive 증명으로 검사하기 전에 strict 경로로 돌아간다.
                 if(saved.active&&location.historical)proof->reset();
             }
             if(location.historical) {
-                if(location.slot>=state.chain.first_acceptances.size()||
-                   state.chain.first_acceptances[location.slot].first_global_ordinal!=ref.ordinal)
+                if(!location.first||location.first->first_global_ordinal!=ref.ordinal)
                     return Fail(error,"B link 과거 좌표 거부");
-                const auto& accepted=state.chain.first_acceptances[location.slot];
-                const auto& row=accepted.first_row;const auto& archive=accepted.first_archive;
+                const auto& row=location.first->first_row;const auto& archive=location.first->first_archive;
                 OwnedFd parent(OpenParent(io_path_,false));
                 const auto bound=[&](const ColdReadProof& p){
                     struct stat fd{},named{};
@@ -1692,7 +2155,7 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
                 };
                 if(proof&&*proof){
                     const auto saved=*proof;
-                    if(saved->owner!=this||saved->pid!=::getpid()||saved->epoch!=state.link_epoch||!saved->envelope)
+                    if(saved->owner!=this||saved->pid!=::getpid()||saved->epoch!=state.link_epoch||(!saved->envelope&&(!compact_identity||saved->envelope_identity.empty())))
                         return Fail(error,"B read proof owner/identity rejected");
                     if(!bound(*saved)){poisoned_=true;return Fail(error,"B read proof file changed");}
                     // 자기 append/회전 뒤는 새 strict 검증이다. 외부 active 변경은 위 authority 검사에서 거부된다.
@@ -1702,6 +2165,9 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
                        !GenerationStatSame(saved->manifest_binding,state.manifest_binding)||
                        !GenerationStatSame(saved->active_binding,state.active_binding))proof->reset();
                     else {
+                        if(row.length>(SIZE_MAX-131072)/2)return Fail(error,"recording-resource-unavailable");
+                        auto work=memory_->ReserveOwned(2*static_cast<std::size_t>(row.length)+131072,SearchModelResidency::Category::Unattributed,SearchModelResidency::Site::JournalProof);
+                        if(!work)return Fail(error,"recording-resource-unavailable");
                         std::string raw;
                         try {raw.resize(static_cast<std::size_t>(row.length));}catch(...){proof->reset();}
                         if(*proof){
@@ -1716,7 +2182,10 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
                                 }
                                 // 처음 strict cold reader가 검증한 canonical/identity/예약 의미는
                                 // 불변 envelope에 그대로 남고, 현재 물리 bytes는 같은 raw SHA로 결박된다.
-                                *record=saved->envelope;if(error)error->clear();return true;
+                                *record=saved->envelope;
+                                if(compact_identity)*compact_identity=saved->envelope_identity;
+                                if(error)error->clear();
+                                return true;
                             }
                         }
                     }
@@ -1732,16 +2201,73 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
                         if(prepared->fd.value<0||::fstat(prepared->fd.value,&prepared->binding)!=0||!bound(*prepared))prepared.reset();
                     }catch(...){prepared.reset();} // 선택적 증명 할당/FD 실패는 기존 strict 경로로 처리한다.
                 }
-                if(!ReadVerifiedRecordingIdentityMutation(managed_root_,state.active.manifest,
-                    state.chain.first_acceptances[location.slot],generation_limits_.cold_row_bytes,&value,error)) {
+                {
+                // strict 재구성은 자체 임시 읽기 허용량을 가진다.
+                // row 크기의 buffer 둘과 기존 manifest 허용량 64KiB·순차 hash buffer 64KiB는
+                // 공유 owner domain 안에 유지한다.
+                const auto length=row.length;
+                if(length>(SIZE_MAX-131072)/2)return Fail(error,"recording-resource-unavailable");
+                auto work=memory_->ReserveOwned(2*static_cast<std::size_t>(length)+131072,SearchModelResidency::Category::Unattributed,SearchModelResidency::Site::JournalProof);
+                if(!work)return Fail(error,"recording-resource-unavailable");
+                const auto accepted=*location.first;
+                const auto manifest=state.active.manifest;
+                const auto attachment=catalog_attachment_;
+                const auto root=managed_root_;const auto row_limit=generation_limits_.cold_row_bytes;
+                // unlock을 가로지르는 모든 사용에서는 live-generation 참조를 아래 지역 참조로 가린다.
+                const auto& row=accepted.first_row;const auto& archive=accepted.first_archive;
+                struct stat archive_binding{};
+                if(parent.value<0||!GenerationStat(parent.value,archive.name,&archive_binding)){
+                    poisoned_=true;return Fail(error,"B read initial archive binding failed");
+                }
+                std::string raw;bool read=false;
+                // append·checkpoint는 불변 archive를 수정하지 않는다. 기존 전체 파일 hash와 root·file
+                // 검사를 계속 수행하며 이 I/O 때문에 무관한 영속 쓰기를 mu_ 뒤에서
+                // 직렬화하지 않게 한다.
+                {
+                    struct Unlocked {std::unique_lock<std::mutex>& lock;
+                        explicit Unlocked(std::unique_lock<std::mutex>& l):lock(l){lock.unlock();}
+                        ~Unlocked(){latency::JournalSubcost wait(0);lock.lock();}
+                    } unlocked(lock);
+                    const bool sealed=archive.name.rfind("active-",0)==0;
+                    read=sealed?ReadVerifiedRecordingGenerationSealedActiveRange(root,archive,manifest.generation,
+                        row.offset,row.length,row_limit,&raw,error):
+                        ReadVerifiedRecordingGenerationImmutableRange(root,archive,row.offset,row.length,
+                            row_limit,&raw,error);
+#if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+                    if(generation_cold_after_io_)generation_cold_after_io_();
+#endif
+                }
+                // Finish·detach는 이 읽기 권위를 정상적으로 잃는 경우이며 다른 session을 오염 상태로
+                // 만들거나 오래된 data를 공개하라는 지시가 아니다.
+                if(!generation_state_||generation_state_->link_epoch!=ref.epoch||
+                   catalog_attachment_!=attachment||(proof&&catalog_owner_!=owner)||
+                   !CheckManagedStateLocked(error))return Fail(error,"B read current authority changed");
+                if(!read){poisoned_=true;return false;}
+                const auto current=generation_state_->identities.find(ref.mutation_id);
+                if(current==generation_state_->identities.end()||!current->second.historical||!current->second.first||
+                   GenerationIdentityKey(*generation_state_,current->second)!=ref.identity)
+                    return Fail(error,"B read first identity changed");
+                const auto& now=*current->second.first;const auto& nr=now.first_row;
+                if(now.first_global_ordinal!=accepted.first_global_ordinal||nr.offset!=row.offset||nr.length!=row.length||
+                   nr.raw_sha256!=row.raw_sha256||now.first_archive.name!=archive.name||now.first_archive.size!=archive.size||
+                   now.first_archive.sha256!=archive.sha256)return Fail(error,"B read first coordinates changed");
+                struct stat final_binding{};
+                if(!GenerationStat(parent.value,archive.name,&final_binding)||!GenerationStatSame(archive_binding,final_binding)||
+                   (prepared&&!bound(*prepared))){poisoned_=true;return Fail(error,"B read proof initial file changed");}
+                if(!ParseVerifiedRecordingIdentityMutation(manifest,accepted,std::move(raw),&value,error)){
                     poisoned_=true;return false;
                 }
-                if(prepared&&!bound(*prepared)){poisoned_=true;return Fail(error,"B read proof initial file changed");}
+                }
             } else {
                 if(location.slot>=state.active.rows.size()||state.active.rows[location.slot].global_ordinal!=ref.ordinal)
                     return Fail(error,"B link active 좌표 거부");
                 const auto& row=state.active.rows[location.slot];
                 // active도 매번 현재 관리 FD에서 원문을 읽고 SHA를 검증한다.
+                if(row.length>(SIZE_MAX-131072)/2)return Fail(error,"recording-resource-unavailable");
+                auto work=memory_->ReserveOwned(2*static_cast<std::size_t>(row.length)+131072,SearchModelResidency::Category::Unattributed,SearchModelResidency::Site::JournalProof);
+                if(!work)return Fail(error,"recording-resource-unavailable");
+                std::string current_identity;
+                if(compact_identity&&proof&&*proof&&!source_identity(row.mutation,&current_identity))return false;
                 std::string raw(static_cast<std::size_t>(row.length),'\0');
                 if(raw.empty()||!ReadAt(managed_fd_,static_cast<off_t>(row.offset),&raw)||raw.back()!='\n'||
                    RawHash(raw)!=row.raw_sha256) {
@@ -1754,10 +2280,14 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
                        saved->raw_sha256!=row.raw_sha256||
                        !GenerationStatSame(saved->manifest_binding,state.manifest_binding)||
                        !GenerationStatSame(saved->active_binding,state.active_binding)||
-                       !SameOwnedEnvelope(*saved->envelope,row.mutation))proof->reset();
+                       (compact_identity?current_identity!=saved->envelope_identity:
+                        (!saved->envelope||!SameOwnedEnvelope(*saved->envelope,row.mutation))))proof->reset();
                     else {
                         if(!CheckManagedStateLocked(error))return false;
-                        *record=saved->envelope;if(error)error->clear();return true;
+                        *record=saved->envelope;
+                                if(compact_identity)*compact_identity=saved->envelope_identity;
+                                if(error)error->clear();
+                                return true;
                     }
                 }
                 if(!ParseRecordingMutationV1(raw.substr(0,raw.size()-1),&value,error)||
@@ -1777,19 +2307,27 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
             }
             if(!CheckManagedStateLocked(error))return false;
             auto result=std::make_shared<const RecordingMutationV1>(std::move(value));
-            if(prepared){prepared->envelope=result;*proof=std::move(prepared);}
+            if(compact_identity){
+                if(!source_identity(*result,compact_identity))return false;
+            }
+            if(prepared){
+                if(compact_identity)prepared->envelope_identity=*compact_identity;
+                else prepared->envelope=result;
+                *proof=std::move(prepared);
+            }
             *record=std::move(result);if(error)error->clear();return true;
         }catch(...){return Fail(error,"B link 획득 자원 실패");}
 #else
         return Fail(error,"B link unsupported");
 #endif
     }
-    if(record)record->reset();if(!record)return Fail(error,"mutation link output 없음");
+    if(record)record->reset();
+    if(!record)return Fail(error,"mutation link output 없음");
     if(!link.ref_){if(!link.resident_)return Fail(error,"mutation link 값 없음");*record=link.resident_;if(error)error->clear();return true;}
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork 거부");
 #endif
-    std::lock_guard lock(mu_);
+    latency::JournalSubcost wait_cost(0);std::lock_guard lock(mu_);wait_cost.End();
     if(!CheckManagedStateLocked(error))return false;
     const auto& ref=link.ref_;
     if(!catalog_attachment_||link.authority_!=catalog_attachment_||ref->lineage!=managed_state_->lineage||
@@ -1799,7 +2337,8 @@ bool RecordingJournal::AcquireMutationLinkWithProof(const RecordingMutationLink&
 }
 bool RecordingJournal::MatchMutationLinkView(const RecordingMutationLink& link,const RecordingJournalOwnedViewHandle& view,
     bool* matches,std::string* error) const {
-    if(matches)*matches=false;if(!matches)return Fail(error,"mutation link 비교 output 없음");
+    if(matches)*matches=false;
+    if(!matches)return Fail(error,"mutation link 비교 output 없음");
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork 거부");
 #endif
@@ -1843,7 +2382,8 @@ bool RecordingJournal::ReadRecordLocations(const void* owner,RecordingJournalRec
     if(!CheckManagedStateLocked(error))return false;
     if(managed_state_->records.size()!=managed_state_->locations.size()){poisoned_=true;return Fail(error,"located index 불일치");}
     try{*records=managed_state_->locations;}catch(...){records->clear();return Fail(error,"located 목록 자원 부족");}
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 }
 bool RecordingJournal::ReadRecordRefs(const void* owner,RecordingJournalRecordRefs* refs,std::string* error) const {
     if(refs)refs->clear();
@@ -1857,7 +2397,8 @@ bool RecordingJournal::ReadRecordRefs(const void* owner,RecordingJournalRecordRe
         poisoned_=true;return Fail(error,"logical ref index 불일치");
     }
     try{*refs=managed_state_->refs;}catch(...){refs->clear();return Fail(error,"logical ref 목록 자원 실패");}
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 }
 bool RecordingJournal::AcquireRecordRef(const void* owner,const RecordingJournalRecordRefHandle& ref,
     RecordingMutationHandle* record,std::string* error) const {
@@ -1942,7 +2483,8 @@ bool RecordingJournal::ReleaseRecordResidents(const void* owner,std::string* err
     for(std::size_t i=managed_state_->resident_checked;i<managed_state_->records.size();++i)
         if(!managed_state_->locations[i]->resident_fallback)managed_state_->records[i].reset();
     managed_state_->resident_checked=managed_state_->records.size();
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 }
 bool RecordingJournal::AcquireCheckpointRecordsLocked(RecordingMutationHandles* records,std::string* error,
     bool checkpoint_binding_checked) const {
@@ -1968,7 +2510,8 @@ bool RecordingJournal::CheckpointSnapshotMatchesLocked(const void* owner,const R
         snapshot->revision==managed_state_->revision&&snapshot->records.size()==managed_state_->records.size();
 }
 bool RecordingJournal::PrepareCheckpoint(const void* owner,RecordingMutationHandles* candidate,std::string* error,
-    const RecordingCheckpointReadSnapshotHandle& snapshot) const {
+    const RecordingCheckpointReadSnapshotHandle& snapshot) const try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork 거부");
 #endif
@@ -1978,7 +2521,7 @@ bool RecordingJournal::PrepareCheckpoint(const void* owner,RecordingMutationHand
     RecordingMutationHandles original;
     if(!AcquireCheckpointRecordsLocked(&original,error,true))return false;
     return CompactRecords(original,candidate,error);
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 void RecordingJournal::InvalidateAutomaticCheckpointNoop(const void* owner) {
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return;
@@ -2068,7 +2611,8 @@ bool RecordingJournal::CheckpointPending() const {
 #endif
 }
 bool RecordingJournal::CommitCheckpoint(const void* owner,const RecordingMutationHandles& candidate,bool recover_only,std::string* error,
-    const RecordingCheckpointReadSnapshotHandle& snapshot) {
+    const RecordingCheckpointReadSnapshotHandle& snapshot) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork 거부");
 #endif
@@ -2142,7 +2686,7 @@ bool RecordingJournal::CommitCheckpoint(const void* owner,const RecordingMutatio
 #else
     (void)candidate;(void)recover_only;return Fail(error,"checkpoint unsupported");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 
 bool RecordingJournal::AttachCatalog(const void* owner, const std::filesystem::path& media,
                                      const std::filesystem::path& sqlite, bool enable_v2, std::string* error) {
@@ -2196,7 +2740,8 @@ bool RecordingJournal::ManagedCutoverRoot(std::filesystem::path* output,std::str
 #endif
 }
 bool RecordingJournal::BeginManagedCutoverRecovery(const void* owner,RecordingGenerationTransaction& transaction,
-    const std::filesystem::path& media,const std::filesystem::path& sqlite,std::string* error) {
+    const std::filesystem::path& media,const std::filesystem::path& sqlite,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     std::lock_guard lock(mu_);
     if(!owner||!managed_||opened_||cutover_owner_retired_||catalog_owner_||!SafePath(path_,&io_path_))return Fail(error,"cutover recovery owner state rejected");
@@ -2226,21 +2771,24 @@ bool RecordingJournal::BeginManagedCutoverRecovery(const void* owner,RecordingGe
         ::close(managed_fd_);::close(lease_fd_);managed_fd_=lease_fd_=-1;opened_=false;poisoned_=true;cutover_owner_retired_=true;
         catalog_owner_=nullptr;catalog_attachment_.reset();cutover_recovery_.reset();managed_state_.reset();return false;
     }
-    if(error)error->clear();return true;
+    if(error)error->clear();
+    return true;
 #else
     (void)owner;(void)transaction;(void)media;(void)sqlite;return Fail(error,"cutover recovery unsupported");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 void RecordingJournal::EndManagedCutoverRecovery(){
 #if !defined(_WIN32)
     std::lock_guard lock(mu_);if(!cutover_recovery_)return;
-    if(managed_fd_>=0)::close(managed_fd_);if(lease_fd_>=0)::close(lease_fd_);
+    if(managed_fd_>=0)::close(managed_fd_);
+    if(lease_fd_>=0)::close(lease_fd_);
     managed_fd_=lease_fd_=-1;opened_=false;poisoned_=true;cutover_owner_retired_=true;
     catalog_owner_=nullptr;catalog_attachment_.reset();cutover_recovery_.reset();managed_state_.reset();
 #endif
 }
 bool RecordingJournal::PublishManagedCutover(const void* owner,const RecordingCutoverInputSummary& source,
-    RecordingGenerationTransaction& transaction,const RecordingGenerationReceipt& receipt,std::string* error) {
+    RecordingGenerationTransaction& transaction,const RecordingGenerationReceipt& receipt,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     if(owner_pid_!=::getpid())return Fail(error,"cutover publication PID rejected");
     std::lock_guard lock(mu_);
@@ -2272,10 +2820,11 @@ bool RecordingJournal::PublishManagedCutover(const void* owner,const RecordingCu
 #else
     (void)owner;(void)source;(void)transaction;(void)receipt;return Fail(error,"cutover publication unsupported");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 bool RecordingJournal::VisitManagedCutoverInput(const void* owner,
     const std::function<bool(const RecordingCutoverInputRow&,const RecordingJournalOwnedViewHandle&,std::string*)>& visitor,
-    RecordingCutoverInputSummary* summary,std::string* error) {
+    RecordingCutoverInputSummary* summary,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     if(owner_pid_!=::getpid())return Fail(error,"cutover visit fork 거부");
     OwnedFd source(-1);
@@ -2361,7 +2910,8 @@ bool RecordingJournal::VisitManagedCutoverInput(const void* owner,
             if(candidate.rows!=managed_state_->refs.size()){poisoned_=true;return Fail(error,"cutover 전체 행 개수 불일치");}
             *summary=std::move(candidate);
         }
-        if(error)error->clear();return true;
+        if(error)error->clear();
+        return true;
     }catch(...){
         std::lock_guard lock(mu_);if(guard.active)authority();
         return Fail(error,"cutover visit 자원/callback 예외");
@@ -2370,8 +2920,9 @@ bool RecordingJournal::VisitManagedCutoverInput(const void* owner,
     (void)owner;(void)visitor;(void)summary;
     return Fail(error,"cutover visit backend/crypto/POSIX 미지원");
 #endif
-}
-bool RecordingJournal::ValidatePreappend(const void* owner,const RecordingMutationV1& mutation,std::string* error) {
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
+bool RecordingJournal::ValidatePreappend(const void* owner,const RecordingMutationV1& mutation,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
     std::lock_guard lock(mu_);
     if(!opened_||!CheckManagedStateLocked(error))return Fail(error,"preappend journal 권위 거부");
     if(!managed_)return true; // 기존 비관리 ID/domain 의미는 Catalog Apply에서 판단한다.
@@ -2386,19 +2937,22 @@ bool RecordingJournal::ValidatePreappend(const void* owner,const RecordingMutati
     const auto identity=MutationIdentityKey(mutation.entity_id,mutation.occurred_at_ms,digest);
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
     if(generation_state_) {
+      try {
         const auto old=generation_state_->identities.find(mutation.mutation_id);
         if(old!=generation_state_->identities.end()&&GenerationIdentityKey(*generation_state_,old->second)!=identity)
             return Fail(error,"preappend B mutation ID 충돌");
         return generation_state_->order.Consume(mutation,error,false);
+      }catch(...){poisoned_=true;return Fail(error,"preappend history index failure");}
     }
 #endif
     if(!managed_state_||managed_state_->checkpoint_pending)return Fail(error,"preappend checkpoint 복구 필요");
     const auto old=managed_state_->identities.find(mutation.mutation_id);
     if(old!=managed_state_->identities.end()&&old->second!=identity)return Fail(error,"preappend mutation ID 충돌");
     return managed_state_->order.Consume(mutation,error,false);
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
+std::string RecordingJournal::ProbeSourceReadIdentity(const RecordingMutationV1& m) { return SourceReadEnvelopeIdentity(m); }
 bool RecordingJournal::ProbeOrderValidation(const std::vector<RecordingMutationV1>& history,
     const RecordingMutationV1& candidate,bool* unchanged,std::string* error) {
     OrderHistoryIndex index;
@@ -2429,80 +2983,202 @@ bool RecordingJournal::ProbeOrderValidation(const std::vector<RecordingMutationV
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
 thread_local int RecordingJournal::generation_write_fault_=0;
 thread_local void (*RecordingJournal::generation_cleanup_before_unlink_)()=nullptr;
+thread_local void (*RecordingJournal::generation_cold_after_io_)()=nullptr;
 #endif
 bool RecordingJournal::PrepareGenerationCheckpoint(const void* owner,
-    std::shared_ptr<RecordingGenerationCheckpointPlan>* output,std::string* error) {
+    std::shared_ptr<RecordingGenerationCheckpointPlan>* output,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     if(owner_pid_!=::getpid()||!output)return Fail(error,"B checkpoint PID/output 거부");
     std::lock_guard lock(mu_);
     if(!owner||owner!=catalog_owner_||!generation_state_||generation_state_->write_owner!=owner||ManagedTransactionPendingLocked()||!CheckManagedStateLocked(error))return false;
     auto& current=*generation_state_;
+    std::shared_ptr<RecordingGenerationCheckpointPlan> plan;
+    const bool success=[&](){
     try {
         if(current.active.rows.empty()){output->reset();if(error)error->clear();return true;}
         const auto& manifest=current.active.manifest;
         if(manifest.generation==UINT64_MAX||current.active.rows.size()>UINT64_MAX-manifest.cut_ordinal||
            static_cast<std::uint64_t>(current.active_binding.st_size)>1024ULL*1024*1024||!Sync(managed_fd_))return Fail(error,"B checkpoint generation/cut/size/fsync 거부");
-        auto plan=std::shared_ptr<RecordingGenerationCheckpointPlan>(new RecordingGenerationCheckpointPlan);
+        plan=std::shared_ptr<RecordingGenerationCheckpointPlan>(new RecordingGenerationCheckpointPlan);
         plan->state=std::make_unique<RecordingGenerationCheckpointPlan::State>();
         auto& pending=*plan->state;pending.epoch=current.recovery_epoch;pending.predecessor=current.manifest_bytes;
-        pending.active_binding=current.active_binding;pending.archives=current.archive_names;
-        plan->generation=manifest.generation+1;plan->cut=manifest.cut_ordinal+current.active.rows.size();plan->chain=current.chain;
-        RecordingIdentityShard shard;shard.store_id=managed_store_id_;shard.generation=plan->generation;shard.previous=current.chain.head;
+        pending.active_binding=current.active_binding;
+        pending.archives=std::make_shared<GenerationArchiveIndex>();
+        if(!current.archives||!pending.archives->Clone(*current.archives,1,error))return false;
+        plan->generation=manifest.generation+1;plan->cut=manifest.cut_ordinal+current.active.rows.size();plan->chain=current.chain;plan->chain.history.reset();
         std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
         if(!hash||EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return Fail(error,"B checkpoint digest 초기화 실패");
         std::uint64_t offset=0;
         for(const auto& active:current.active.rows) {
-            if(active.offset!=offset||active.length>generation_limits_.cold_row_bytes)return Fail(error,"B checkpoint physical range/admission 거부");
+            if(active.offset!=offset||!active.length||active.length>generation_limits_.cold_row_bytes||
+               active.offset>static_cast<std::uint64_t>(current.active_binding.st_size)||
+               active.length>static_cast<std::uint64_t>(current.active_binding.st_size)-active.offset)
+                return Fail(error,"B checkpoint physical range/admission 거부");
             std::string raw(static_cast<std::size_t>(active.length),'\0');
-            if(raw.empty()||!ReadAt(managed_fd_,active.offset,&raw)||RawHash(raw)!=active.raw_sha256||raw.back()!='\n'||
+            if(!ReadAt(managed_fd_,active.offset,&raw)||RawHash(raw)!=active.raw_sha256||raw.back()!='\n'||
                EVP_DigestUpdate(hash.get(),raw.data(),raw.size())!=1){poisoned_=true;return Fail(error,"B checkpoint active 원문 손상");}
-            offset+=active.length;const auto& m=active.mutation;
-            RecordingIdentityRow row;row.mutation_id=m.mutation_id;row.type=m.mutation_type;row.entity_id=m.entity_id;
-            row.occurred_at_ms=m.occurred_at_ms;row.global_ordinal=active.global_ordinal;row.identity=EnvelopeIdentity(m);
-            row.offset=active.offset;row.length=active.length;row.raw_sha256=active.raw_sha256;
-            if(m.mutation_type==RecordingMutationType::RecordingOrderReserved){RecordingOrderReservationV1 order;
-                if(!ParseRecordingOrderReservationV1(m.payload_json,&order,error))return false;row.reservation=std::move(order);}
-            shard.rows.push_back(std::move(row));
+            offset+=active.length;
         }
         if(offset!=static_cast<std::uint64_t>(current.active_binding.st_size)||!CheckManagedStateLocked(error))return Fail(error,"B checkpoint active 최종 결박 실패");
         unsigned char digest[32];unsigned length=0;std::string sha;
         if(EVP_DigestFinal_ex(hash.get(),digest,&length)!=1||length!=32)return Fail(error,"B checkpoint digest 실패");
         constexpr char hex[]="0123456789abcdef";for(auto byte:digest){sha+=hex[byte>>4];sha+=hex[byte&15];}
-        const RecordingGenerationFile archive{manifest.active.name,offset,sha};
-        if(!shard.rows.empty()){
-            if(!pending.archives.insert(archive.name).second||pending.archives.size()>generation_limits_.identity_archives)return Fail(error,"B checkpoint archive admission 거부");
-            shard.archives.push_back(archive);
-        }
-        if(!SerializeRecordingIdentityShard(shard,&pending.identity_bytes,error)||pending.identity_bytes.size()>generation_limits_.identity_shard_bytes)return Fail(error,"B checkpoint shard admission 거부");
-        plan->chain.head={"identity-"+std::to_string(plan->generation)+".jsonl",pending.identity_bytes.size(),RawHash(pending.identity_bytes)};
-        if(plan->chain.shards==UINT64_MAX||shard.rows.size()>UINT64_MAX-plan->chain.physical_rows)return Fail(error,"B checkpoint count overflow");
-        ++plan->chain.shards;plan->chain.physical_rows+=shard.rows.size();
-        for(const auto& file:shard.archives)plan->chain.archive_files.push_back(file);
-        std::sort(plan->chain.archive_files.begin(),plan->chain.archive_files.end(),[](const auto& a,const auto& b){return a.name<b.name;});
-        std::unordered_map<std::string,std::size_t> first;
-        for(std::size_t i=0;i<plan->chain.first_acceptances.size();++i)first.emplace(plan->chain.first_acceptances[i].mutation_id,i);
-        for(const auto& row:shard.rows){const auto found=first.find(row.mutation_id);
-            if(found!=first.end()){auto& accepted=plan->chain.first_acceptances[found->second];if(accepted.occurrences==UINT64_MAX)return Fail(error,"B checkpoint multiplicity overflow");++accepted.occurrences;}
-            else {first.emplace(row.mutation_id,plan->chain.first_acceptances.size());RecordingIdentityFirstAcceptance accepted;
-                accepted.mutation_id=row.mutation_id;accepted.first_global_ordinal=row.global_ordinal;accepted.occurrences=1;accepted.first_row=row;accepted.first_archive=archive;
-                plan->chain.first_acceptances.push_back(std::move(accepted));}
-            plan->chain.maximum_global_ordinal=row.global_ordinal;
-        }
-        auto& orders=plan->chain.order_history;orders={};orders.bound_store=current.order.bound_store;orders.maximum=current.order.maximum;
-        for(const auto& item:current.order.requests)orders.reservations.push_back({item.second,current.order.request_times.at(item.first)});
-        orders.ordinary_ids.assign(current.order.ordinary_ids.begin(),current.order.ordinary_ids.end());
-        orders.legacy_segments.assign(current.order.legacy_segments.begin(),current.order.legacy_segments.end());
-        for(std::size_t i=0;i<plan->chain.first_acceptances.size();++i){const auto& accepted=plan->chain.first_acceptances[i];
-            (void)current.identities.at(accepted.mutation_id);
-            pending.identities.emplace(accepted.mutation_id,RecordingJournalGenerationState::Identity{{},true,i});}
+        const RecordingGenerationFile archive{"evidence-"+std::to_string(plan->generation)+"-0.jsonl",offset,sha};
+        pending.prefix_rows=current.active.rows.size();pending.transaction=std::unique_ptr<RecordingGenerationTransaction>(new RecordingGenerationTransaction);
+        if(!pending.transaction->Create(current.active_path.parent_path(),error)||
+           !pending.transaction->WriteComponentStream(archive.name,generation_limits_.active_bytes,
+            [this,offset](const RecordingGenerationByteSink& sink,std::string* detail){
+                std::string block(65536,'\0');for(std::uint64_t at=0;at<offset;){
+                    block.resize(static_cast<std::size_t>(std::min<std::uint64_t>(65536,offset-at)));
+                    if(!ReadAt(managed_fd_,at,&block)||!sink(block,detail))return false;
+                    at+=block.size();
+                }return CheckManagedStateLocked(detail);
+            },&pending.staged_prefix,error)||pending.staged_prefix.file.size!=archive.size||pending.staged_prefix.file.sha256!=archive.sha256)
+            return Fail(error,"B fixed prefix copy binding failed");
+        if(!pending.archives->Add(archive,generation_limits_.identity_archives,error))return false;
+        const auto count=current.active.rows.size();
+        if(plan->chain.shards==UINT64_MAX||count>UINT64_MAX-plan->chain.physical_rows)return Fail(error,"B checkpoint count overflow");
+        ++plan->chain.shards;plan->chain.physical_rows+=count;
+        if(!CloneRecordingIdentityHistory(current.chain.history,managed_root_,count,&plan->chain.history,error))return false;
+        // 이 cursor는 Prepare와 Publish의 Journal 잠금 안에서만 호출한다. 상시 active
+        // 값과 원본 FD를 다시 결박하며 단일 raw/row/canonical token 이상을 복제하지 않는다.
+        const auto emit=[this,archive,count,generation=plan->generation,previous=current.chain.head,
+            epoch=current.recovery_epoch,predecessor=current.manifest_bytes,binding=current.active_binding]
+            (const RecordingGenerationByteSink& sink,const RecordingIdentityHistoryHandle& history,std::string* detail) {
+            if(!sink||!generation_state_||!CheckManagedStateLocked(detail))return false;
+            auto& state=*generation_state_;
+            if(state.recovery_epoch!=epoch||state.manifest_bytes!=predecessor||
+               !GenerationStatSame(state.active_binding,binding)||state.active.rows.size()!=count)
+                return Fail(detail,"B identity cursor/current 결박 실패");
+            RecordingIdentityShard metadata;metadata.store_id=managed_store_id_;metadata.generation=generation;
+            metadata.previous=previous;metadata.archives.push_back(archive);
+            std::string prefix;
+            if(!SerializeRecordingIdentityShard(metadata,&prefix,detail)||prefix.size()<3||prefix.compare(prefix.size()-3,3,"]}\n")!=0)
+                return Fail(detail,"B identity cursor header 실패");
+            prefix.resize(prefix.size()-3);
+            std::uint64_t bytes=0,physical_end=0;std::size_t slot=0;
+            const auto write=[&](std::string_view value) {
+                if(bytes>generation_limits_.identity_shard_bytes||value.size()>generation_limits_.identity_shard_bytes-bytes)
+                    return Fail(detail,"B checkpoint shard admission 거부");
+                if(!sink(value,detail))return false;
+                bytes+=value.size();return true;
+            };
+            if(!write(prefix))return false;
+            for(const auto& active:state.active.rows) {
+                if(active.offset!=physical_end||!active.length||active.length>generation_limits_.cold_row_bytes||
+                   active.offset>archive.size||active.length>archive.size-active.offset||
+                   slot>UINT64_MAX-state.active.manifest.cut_ordinal||
+                   active.global_ordinal!=state.active.manifest.cut_ordinal+slot||
+                   (state.chain.maximum_global_ordinal&&active.global_ordinal<=*state.chain.maximum_global_ordinal))
+                    return Fail(detail,"B identity cursor physical/ordinal 범위 거부");
+                std::string raw(static_cast<std::size_t>(active.length),'\0');
+                if(!ReadAt(managed_fd_,active.offset,&raw)||raw.back()!='\n'||RawHash(raw)!=active.raw_sha256){
+                    poisoned_=true;return Fail(detail,"B identity cursor active 원문 손상");}
+                const auto& m=active.mutation;
+                if(!state.order.Consume(m,detail,false))return false;
+                RecordingIdentityRow row;row.mutation_id=m.mutation_id;row.type=m.mutation_type;row.entity_id=m.entity_id;
+                row.occurred_at_ms=m.occurred_at_ms;row.global_ordinal=active.global_ordinal;
+                if(history)row.identity=EnvelopeIdentity(m); // Prepare verifies the exact envelope once.
+                else {
+                    const auto key=GenerationIdentityKey(state,state.identities.at(m.mutation_id));
+                    const auto prefix=MutationIdentityKey(m.entity_id,m.occurred_at_ms,{});
+                    if(key.size()!=prefix.size()+64||key.compare(0,prefix.size(),prefix)!=0)
+                        return Fail(detail,"B identity cursor digest binding mismatch");
+                    row.identity=key.substr(prefix.size());
+                }
+                row.offset=active.offset;row.length=active.length;row.raw_sha256=active.raw_sha256;
+                if(m.mutation_type==RecordingMutationType::RecordingOrderReserved){RecordingOrderReservationV1 order;
+                    if(!ParseRecordingOrderReservationV1(m.payload_json,&order,detail))return false;
+                    row.reservation=std::move(order);}
+                std::string token;
+                if(!SerializeRecordingIdentityCheckpointRow(metadata,row,&token,detail)||
+                   (history&&!AppendRecordingIdentityHistory(history,row,archive,detail))||
+                   (slot&&!write(","))||!write(token))return false;
+                physical_end+=active.length;++slot;
+            }
+            if(physical_end!=archive.size||slot!=count)return Fail(detail,"B identity cursor coverage 불일치");
+            return write("]}\n")&&CheckManagedStateLocked(detail);
+        };
+        if(EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return Fail(error,"B identity digest 초기화 실패");
+        std::uint64_t identity_size=0;
+        const RecordingGenerationByteSink digest_sink=[&](std::string_view bytes,std::string* detail){
+            if(bytes.size()>UINT64_MAX-identity_size||EVP_DigestUpdate(hash.get(),bytes.data(),bytes.size())!=1)
+                return Fail(detail,"B identity digest 갱신 실패");
+            identity_size+=bytes.size();return true;
+        };
+        if(!emit(digest_sink,plan->chain.history,error)||
+           !ValidateRecordingIdentityHistoryCoverage(plan->chain.history,plan->chain.physical_rows,error))return false;
+        sha.clear();length=0;
+        if(EVP_DigestFinal_ex(hash.get(),digest,&length)!=1||length!=32)return Fail(error,"B identity digest 마감 실패");
+        for(auto byte:digest){sha+=hex[byte>>4];sha+=hex[byte&15];}
+        plan->chain.head={"identity-"+std::to_string(plan->generation)+".jsonl",identity_size,sha};
+        plan->chain.maximum_global_ordinal=current.active.rows.back().global_ordinal;
+        pending.identity_producer=[emit](const RecordingGenerationByteSink& sink,std::string* detail){return emit(sink,{},detail);};
+        if(!pending.transaction->WriteComponentStream(plan->chain.head.name,generation_limits_.identity_shard_bytes,
+            pending.identity_producer,&pending.staged_identity,error)||pending.staged_identity.file.size!=plan->chain.head.size||
+            pending.staged_identity.file.sha256!=plan->chain.head.sha256)return Fail(error,"B fixed identity copy binding failed");
+        pending.identity_producer={};
+        plan->chain.checkpoint_archive_bytes=pending.archives->Bytes();
+        plan->chain.checkpoint_archive_allocated=pending.archives->Bytes(true);
+        AccountGenerationScratchLocked(plan->chain.history,plan->chain.checkpoint_archive_bytes,plan->chain.checkpoint_archive_allocated);
+        // 제품 소비자는 봉인된 history를 직접 순회하며 전체 first·order DTO를 다시 구체화하지 않는다.
+        pending.identities.SetHistory(plan->chain.history);
         *output=std::move(plan);if(error)error->clear();return true;
     }catch(...){return Fail(error,"B checkpoint prepare 자원 실패");}
+    }();
+    if(!success&&plan){std::string cleanup;if(!plan->Finish(&cleanup)){poisoned_=true;if(error)*error+="; cleanup: "+cleanup;}}
+    return success;
 #else
     (void)owner;(void)output;return Fail(error,"B checkpoint unsupported");
 #endif
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
+bool RecordingJournal::ValidateCheckpointRecoverySuffix(const RecordingGenerationManifest& target,std::string* error) const {
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    std::lock_guard lock(mu_);
+    if(!generation_state_||!CheckManagedStateLocked(error))return false;
+    const auto& state=*generation_state_;const auto old_cut=state.active.manifest.cut_ordinal;
+    if(target.cut_ordinal<old_cut||target.cut_ordinal-old_cut>state.active.rows.size())return Fail(error,"checkpoint recovery suffix cut invalid");
+    // 과거의 active가 빈 checkpoint는 기존 복구 경로를 유지한다.
+    if(target.evidence.empty())return target.active.size==0&&target.cut_ordinal-old_cut==state.active.rows.size();
+    if(target.evidence.size()!=1||target.evidence.front().name!="evidence-"+std::to_string(target.generation)+"-0.jsonl")
+        return Fail(error,"checkpoint recovery prefix descriptor invalid");
+    const auto count=static_cast<std::size_t>(target.cut_ordinal-old_cut);
+    const auto split=count<state.active.rows.size()?state.active.rows[count].offset:static_cast<std::uint64_t>(state.active_binding.st_size);
+    if(target.evidence.front().size!=split||target.active.size!=static_cast<std::uint64_t>(state.active_binding.st_size)-split)
+        return Fail(error,"checkpoint recovery prefix/suffix coverage mismatch");
+    const auto verify=[&](std::uint64_t offset,const RecordingGenerationFile& expected){
+        std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+        if(!hash||EVP_DigestInit_ex(hash.get(),EVP_sha256(),nullptr)!=1)return false;
+        std::string block(65536,'\0');std::uint64_t done=0;
+        while(done<expected.size){block.resize(static_cast<std::size_t>(std::min<std::uint64_t>(65536,expected.size-done)));
+            if(!ReadAt(managed_fd_,offset+done,&block)||EVP_DigestUpdate(hash.get(),block.data(),block.size())!=1)return false;
+            done+=block.size();}
+        unsigned char bytes[32];unsigned n=0;std::string sha;constexpr char hex[]="0123456789abcdef";
+        if(EVP_DigestFinal_ex(hash.get(),bytes,&n)!=1||n!=32)return false;
+        for(auto byte:bytes){sha+=hex[byte>>4];sha+=hex[byte&15];}return sha==expected.sha256;
+    };
+    return (verify(0,target.evidence.front())&&verify(split,target.active)&&CheckManagedStateLocked(error))||
+        Fail(error,"checkpoint recovery source split hash mismatch");
+#else
+    (void)target;return Fail(error,"checkpoint recovery suffix unsupported");
+#endif
 }
+bool RecordingJournal::StageGenerationCheckpoint(const std::shared_ptr<RecordingGenerationCheckpointPlan>& plan,
+    const RecordingGenerationByteProducer& snapshot,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
+#if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    // 비공개 plan 소유자는 정확히 하나이며 mu_ 밖에서는 live Journal data를 읽지 않는다.
+    if(!plan||!plan->state||plan->consumed||!plan->state->transaction||!snapshot)return Fail(error,"B private snapshot stage unavailable");
+    return plan->state->transaction->WriteComponentStream("snapshot-"+std::to_string(plan->generation)+".jsonl",
+        generation_limits_.snapshot_bytes,snapshot,&plan->state->staged_snapshot,error);
+#else
+    (void)plan;(void)snapshot;return Fail(error,"B private snapshot unsupported");
+#endif
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::shared_ptr<RecordingGenerationCheckpointPlan>& plan,
-    const std::string& snapshot,const std::function<bool(std::uint64_t,std::uint64_t)>& sql,std::string* error) {
+    const RecordingGenerationByteProducer& snapshot,const std::function<bool(std::uint64_t,std::uint64_t)>& sql,std::string* error) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
     if(owner_pid_!=::getpid())return Fail(error,"B checkpoint PID 거부");
     std::lock_guard lock(mu_);bool publishing=false;
@@ -2512,8 +3188,8 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
     RecordingGenerationPreparation files;
     RecordingGenerationPublication authority;
     std::string bytes;
-    RecordingGenerationTransaction transaction;
-    bool transaction_prepared=false;
+    auto& transaction=*pending.transaction;
+    bool& transaction_prepared=pending.transaction_prepared;
     // 재기동의 무영수증 stage는 보존한다. 현재 owner만 메모리 생성 목록을
     // 재검증해 회수하며, PUBLISH_INTENT 뒤에는 자동 rollback하지 않는다.
     const auto cleanup=[&]() noexcept {
@@ -2524,7 +3200,8 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
     try {
       success=[&]() {
         if(!CheckManagedStateLocked(error)||pending.epoch!=current.recovery_epoch||pending.predecessor!=current.manifest_bytes||
-           !GenerationStatSame(pending.active_binding,current.active_binding)||snapshot.size()>generation_limits_.snapshot_bytes||
+           pending.active_binding.st_dev!=current.active_binding.st_dev||pending.active_binding.st_ino!=current.active_binding.st_ino||
+           pending.active_binding.st_size>current.active_binding.st_size||pending.prefix_rows>current.active.rows.size()||!snapshot||
            !SafeGenerationCacheFiles(managed_root_,error))return Fail(error,"B checkpoint plan/current 결박 실패");
         const auto canonical_root=current.active_path.parent_path();
         OwnedFd preflight_root(OpenParent(current.active_path,false));
@@ -2532,15 +3209,47 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
         for(const auto& name:{"active-"+std::to_string(plan->generation)+".jsonl",std::string(".recording-generation.stage")}){
             if(preflight_root.value<0||::fstatat(preflight_root.value,name.c_str(),&collision,AT_SYMLINK_NOFOLLOW)==0||errno!=ENOENT)return Fail(error,"B checkpoint preparation collision preserved");
         }
-        if(!transaction.Create(canonical_root,error))return false;
-        RecordingGenerationOwnedFile staged_identity,staged_snapshot,staged_active;
-        if(!transaction.WriteComponent("identity-"+std::to_string(plan->generation)+".jsonl",pending.identity_bytes,&staged_identity,error)||
-           !transaction.WriteComponent("snapshot-"+std::to_string(plan->generation)+".jsonl",snapshot,&staged_snapshot,error)||
-           !transaction.WriteComponent("active-"+std::to_string(plan->generation)+".jsonl","",&staged_active,error))return false;
+        // 불변 prefix descriptor와 K 바이트를 다시 대조하며 F는 양쪽 owner 잠금으로 유지한다.
+        std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> prefix_hash(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+        if(!prefix_hash||EVP_DigestInit_ex(prefix_hash.get(),EVP_sha256(),nullptr)!=1)return false;
+        std::uint64_t prefix_end=0;
+        for(std::size_t i=0;i<pending.prefix_rows;++i){const auto& row=current.active.rows[i];
+            std::string raw(static_cast<std::size_t>(row.length),'\0');
+            if(row.offset!=prefix_end||row.global_ordinal!=current.active.manifest.cut_ordinal+i||
+               !ReadAt(managed_fd_,row.offset,&raw)||RawHash(raw)!=row.raw_sha256||EVP_DigestUpdate(prefix_hash.get(),raw.data(),raw.size())!=1)
+                return Fail(error,"B checkpoint prefix changed during prepare");
+            prefix_end+=row.length;
+        }
+        unsigned char digest[32];unsigned length=0;std::string prefix_sha;constexpr char hex[]="0123456789abcdef";
+        if(EVP_DigestFinal_ex(prefix_hash.get(),digest,&length)!=1||length!=32)return false;
+        for(auto byte:digest){prefix_sha+=hex[byte>>4];prefix_sha+=hex[byte&15];}
+        if(prefix_end!=pending.staged_prefix.file.size||prefix_sha!=pending.staged_prefix.file.sha256)
+            return Fail(error,"B checkpoint K prefix hash mismatch");
+        RecordingGenerationActiveReadResult active;
+        RecordingGenerationOwnedFile staged_active;
+        const auto suffix=[&](const RecordingGenerationByteSink& sink,std::string* detail){
+            std::uint64_t offset=prefix_end;
+            for(std::size_t i=pending.prefix_rows;i<current.active.rows.size();++i){const auto& row=current.active.rows[i];
+                if(row.offset!=offset||row.global_ordinal!=plan->cut+(i-pending.prefix_rows)||!row.length||row.length>generation_limits_.cold_row_bytes)
+                    return Fail(detail,"B checkpoint suffix range/ordinal mismatch");
+                std::string raw(static_cast<std::size_t>(row.length),'\0');
+                if(!ReadAt(managed_fd_,offset,&raw)||RawHash(raw)!=row.raw_sha256||!sink(raw,detail))return false;
+                auto moved=row;moved.offset-=prefix_end;
+                const auto prior=current.identities.find(row.mutation.mutation_id);
+                if(prior==current.identities.end()||prior->second.historical||prior->second.slot!=i)
+                    return Fail(detail,"B checkpoint suffix first identity mismatch");
+                pending.identities.emplace(row.mutation.mutation_id,{GenerationIdentityKey(current,prior->second),false,active.rows.size()});
+                active.rows.push_back(std::move(moved));offset+=row.length;
+            }
+            return offset==static_cast<std::uint64_t>(current.active_binding.st_size)||Fail(detail,"B checkpoint suffix F coverage mismatch");
+        };
+        if(!transaction.WriteComponentStream("active-"+std::to_string(plan->generation)+".jsonl",generation_limits_.active_bytes,suffix,&staged_active,error))return false;
+        const auto& staged_identity=pending.staged_identity;const auto& staged_snapshot=pending.staged_snapshot;
         identity={staged_identity.file.name,true,true,staged_identity.device,staged_identity.inode,staged_identity.file.size};
         files.manifest.store_id=managed_store_id_;files.manifest.generation=plan->generation;files.manifest.cut_ordinal=plan->cut;
         files.manifest.snapshot=staged_snapshot.file;files.manifest.active=staged_active.file;
-        for(const auto* file:{&staged_snapshot,&staged_active})files.files.push_back({file->file.name,true,true,file->device,file->inode,file->file.size});
+        files.manifest.evidence.push_back(pending.staged_prefix.file);
+        for(const RecordingGenerationOwnedFile* file:std::initializer_list<const RecordingGenerationOwnedFile*>{&staged_snapshot,&staged_active,&pending.staged_prefix})files.files.push_back({file->file.name,true,true,file->device,file->inode,file->file.size});
         RecordingGenerationReceipt receipt;receipt.operation=RecordingGenerationOperation::Checkpoint;
         receipt.predecessor=current.active.manifest;receipt.target=files.manifest;
         struct stat r{},stage{};
@@ -2564,7 +3273,8 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
         receipt.created.push_back(created);
         for(const auto& file:files.files){
             if(!transaction.Describe(true,file.name,&created,error)||created.device!=file.device||created.inode!=file.inode||created.file.size!=file.size)return Fail(error,"B transaction file ownership changed");
-            const auto& expected=file.name==files.manifest.snapshot.name?files.manifest.snapshot:files.manifest.active;
+            const auto& expected=file.name==files.manifest.snapshot.name?files.manifest.snapshot:
+                file.name==files.manifest.active.name?files.manifest.active:pending.staged_prefix.file;
             if(created.file.sha256!=expected.sha256)return Fail(error,"B transaction file digest changed");
             receipt.created.push_back(created);
         }
@@ -2572,12 +3282,12 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
         if(!CheckManagedStateLocked(error)||!transaction.Prepare(receipt,error))return false;
         transaction_prepared=true;
         if(!transaction.Promote(error))return false;
-        RecordingGenerationActiveReadResult active;active.manifest=files.manifest;active.active_file=files.manifest.active;
+        active.manifest=files.manifest;active.active_file=files.manifest.active;
         auto path=canonical_root/files.manifest.active.name;
         if(!SerializeRecordingGenerationManifest(files.manifest,&bytes,error))return false;
         OwnedFd root(OpenParent(current.active_path,false));struct stat root_stat{},next_stat{};
         OwnedFd fd(root.value<0?-1: ::openat(root.value,files.manifest.active.name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
-        if(root.value<0||::fstat(root.value,&root_stat)!=0||fd.value<0||!Regular(fd.value,&next_stat)||next_stat.st_size||
+        if(root.value<0||::fstat(root.value,&root_stat)!=0||fd.value<0||!Regular(fd.value,&next_stat)||static_cast<std::uint64_t>(next_stat.st_size)!=files.manifest.active.size||
            !Same(root.value,files.manifest.active.name,fd.value,next_stat)||!CheckManagedStateLocked(error))return Fail(error,"B checkpoint 새 FD 결박 실패");
         authority.predecessor=pending.predecessor;authority.identity=plan->chain.head;
         authority.root_device=root_stat.st_dev;authority.root_inode=root_stat.st_ino;
@@ -2591,25 +3301,32 @@ bool RecordingJournal::PublishGenerationCheckpoint(const void* owner,const std::
         struct stat manifest_stat{};
         if(!GenerationStat(root.value,kGenerationManifest,&manifest_stat)){poisoned_=true;return Fail(error,"B checkpoint 게시 후 stat 실패");}
         // 모든 가변 크기 값과 FD는 게시 전에 준비됐다. 원래 owner epoch와 주문 인덱스는 유지한다.
-        std::swap(current.chain,plan->chain);current.identities.swap(pending.identities);current.archive_names.swap(pending.archives);
+        std::swap(current.chain,plan->chain);current.identities.swap(pending.identities);current.archives.swap(pending.archives);
         std::swap(current.active,active);current.active_path.swap(path);current.manifest_bytes.swap(bytes);
         current.active_binding=next_stat;current.manifest_binding=manifest_stat;
         ::close(managed_fd_);managed_fd_=fd.value;fd.value=-1;device_=next_stat.st_dev;inode_=next_stat.st_ino;
         if(!CheckManagedStateLocked(error)||!SafeGenerationCacheFiles(managed_root_,error)||!sql(plan->generation,plan->cut)){
             poisoned_=true;current.link_epoch.reset();return Fail(error,"B checkpoint 게시 후 SQL/권위 실패: 새 owner 필요");}
         if(!transaction.Cleanup(true,error)){poisoned_=true;current.link_epoch.reset();return false;}
-        if(error)error->clear();return true;
+        pending.transaction_completed=true;
+        // snapshot 검증/게시가 끝난 후보의 예약 사본을 상시 보유하지 않는다.
+        // 정확한 재시도/충돌 검사는 그대로 current.order가 담당한다.
+        current.chain.order_history={};
+        std::vector<RecordingIdentityFirstAcceptance>{}.swap(current.chain.first_acceptances);
+        if(error)error->clear();
+        return true;
       }();
     }catch(...){if(publishing){poisoned_=true;current.link_epoch.reset();}Fail(error,"B checkpoint 자원/게시 실패");}
     if(!success&&!publishing&&!cleanup()) {
         poisoned_=true;current.link_epoch.reset();return Fail(error,"B checkpoint 소유 준비물 회수 실패: 보존 후 새 owner 필요");
     }
+    if(!success&&!publishing&&!ManagedTransactionPendingLocked())pending.transaction_completed=true;
     if(!success&&(publishing||ManagedTransactionPendingLocked())){poisoned_=true;current.link_epoch.reset();}
     return success;
 #else
     (void)owner;(void)plan;(void)snapshot;(void)sql;return Fail(error,"B checkpoint unsupported");
 #endif
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 bool RecordingJournal::ValidateGenerationCheckpointCommitLocked(std::string* error) const {
 #if MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND && !defined(_WIN32)
     return CheckManagedStateLocked(error)&&SafeGenerationCacheFiles(managed_root_,error);
@@ -2763,7 +3480,7 @@ bool RecordingJournal::AppendGenerationLocked(const void* owner,const RecordingM
         const auto cut=state.active.manifest.cut_ordinal;
         if(!retry&&(state.identities.size()>=generation_limits_.identity_unique_ids||slot>=std::numeric_limits<std::uint64_t>::max()-cut))
             return Fail(error,"B ID admission/ordinal 고갈");
-        const auto ordinal=retry?(historical?state.chain.first_acceptances.at(slot).first_global_ordinal:state.active.rows.at(slot).global_ordinal):cut+slot;
+        const auto ordinal=retry?(historical?prior->second.first.value().first_global_ordinal:state.active.rows.at(slot).global_ordinal):cut+slot;
         // append-only 세대 원장은 뒤의 삭제 전이에서 앞 bound 행을 다시 쓸 수 없다.
         // 지원하는 큰 영상 상세는 처음부터 기존 가역 wrapper로만 물리 압축하되,
         // identity·projection·반환값은 검증된 논리 envelope를 계속 사용한다.
@@ -2836,12 +3553,13 @@ bool RecordingJournal::ReserveGeneration(const void* owner,const std::string& st
        ManagedTransactionPendingLocked()||!CheckManagedStateLocked(error)||store!=managed_store_id_||!ValidateOpaqueId(request,error)||
        !ValidateOpaqueId(segment,error)||!ValidateRecordingReferenceId(channel,error))return Fail(error,"B 예약 owner/store/ID 거부");
     auto& index=generation_state_->order;
-    const auto found=index.requests.find(request);
-    if(found!=index.requests.end()&&(found->second.segment_id!=segment||found->second.channel_id!=channel))return Fail(error,"B 예약 retry tuple 충돌");
-    if(found==index.requests.end()&&index.maximum==std::numeric_limits<std::int64_t>::max())return Fail(error,"B 예약 sequence 고갈");
-    RecordingOrderReservationV1 order=found==index.requests.end()?RecordingOrderReservationV1{"media-server.recording-order.v1",store,request,segment,channel,index.maximum+1}:found->second;
+    std::optional<RecordingOrderHistoryReservation> found;
+    if(!index.Lookup(request,&found,error)){poisoned_=true;return false;}
+    if(found&&(found->order.segment_id!=segment||found->order.channel_id!=channel))return Fail(error,"B 예약 retry tuple 충돌");
+    if(!found&&index.maximum==std::numeric_limits<std::int64_t>::max())return Fail(error,"B 예약 sequence 고갈");
+    RecordingOrderReservationV1 order=!found?RecordingOrderReservationV1{"media-server.recording-order.v1",store,request,segment,channel,index.maximum+1}:found->order;
     RecordingMutationV1 m;m.mutation_id=request;m.entity_id=segment;m.mutation_type=RecordingMutationType::RecordingOrderReserved;
-    m.occurred_at_ms=found==index.requests.end()?std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count():index.request_times.at(request);
+    m.occurred_at_ms=!found?std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count():found->occurred_at_ms;
     m.payload_json="{\"schema\":\"media-server.recording-order.v1\",\"storeId\":\""+Escape(store)+"\",\"requestId\":\""+Escape(request)+
         "\",\"segmentId\":\""+Escape(segment)+"\",\"channelId\":\""+Escape(channel)+"\",\"sequence\":"+std::to_string(order.sequence)+"}";
     if(rotation){if(!GenerationRotationNeededLocked(m,rotation,error))return false;if(*rotation)return true;}
@@ -2853,10 +3571,12 @@ bool RecordingJournal::ReserveGeneration(const void* owner,const std::string& st
 }
 
 bool RecordingJournal::AppendOwned(const RecordingMutationV1& mutation, const void* owner, std::string* error,
-                                   RecordingMutationHandle* appended,RecordingJournalOwnedViewHandle* view) {
+                                   RecordingMutationHandle* appended,RecordingJournalOwnedViewHandle* view) try {
+    RecordingScratchResidency::Scope scratch_scope(ScratchOwner());
     // 입력이 *appended를 빌린 경우에도 결과 초기화가 입력의 마지막 소유자를 제거하지 않는다.
     const RecordingMutationHandle input_lifetime=appended?*appended:RecordingMutationHandle{};
-    if(appended)appended->reset();if(view)view->reset();
+    if(appended)appended->reset();
+    if(view)view->reset();
 #if !defined(_WIN32)
     if(managed_&&owner_pid_!=::getpid())return Fail(error,"managed fork/미open 사용 거부");
 #endif
@@ -2924,7 +3644,7 @@ bool RecordingJournal::AppendOwned(const RecordingMutationV1& mutation, const vo
     if(appended)*appended=owned;
     if(prepared_view){prepared_view->ref=managed_state_->refs.back();*view=std::move(prepared_view);}
     return true;
-}
+} catch(const RecordingResourceUnavailable& e) { return Fail(error,e.what()); }
 
 RecordingJournalReplayResult RecordingJournal::Replay() const {
 #if !defined(_WIN32)

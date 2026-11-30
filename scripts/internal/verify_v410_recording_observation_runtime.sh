@@ -17,7 +17,6 @@ for token in "${ORIGINAL_LINK[@]}"; do
   if (( found )); then LINK_LIBS+=("${token}"); fi
 done
 test "${found}" = 1
-read -r -a GST_CFLAGS <<< "$(pkg-config --cflags gstreamer-app-1.0)"
-"${CXX:-c++}" -std=c++17 -pthread -I"${ROOT_DIR}/include" "${GST_CFLAGS[@]}" \
-  "${SCRIPT_DIR}/recording_observation_runtime_smoke.cpp" "${LINK_LIBS[@]}" -o "${RUN_DIR}/runtime"
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -pthread -I"${ROOT_DIR}/include"  \
+  "${SCRIPT_DIR}/recording_observation_runtime_smoke.cpp" "${LINK_LIBS[0]}" -o "${RUN_DIR}/runtime"
 (cd "${RUN_DIR}" && ./runtime)

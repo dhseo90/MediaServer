@@ -2,6 +2,8 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 stop-on-first-fail bundle로 실행한다.
 
 import fs from "node:fs";
+import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
+import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIdentity, verifyReviewTestArtifacts, sealReviewImages} from "./va_review_test_artifacts.mjs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -87,7 +89,7 @@ Options:
   --ui-playwright-module-path <path>  Optional native Playwright package directory.
   --ui-chrome-path <path>      Optional native Chrome/Chromium executable.
   --ui-build-path <path>       Built media_server fingerprint/server binary. Default build-gst-onnx/media_server.
-  --suite <release|ui>         Internal suite selection. User launchers own this option.
+  --suite <release|ui|stabilization>         Internal suite selection. User launchers own this option.
   --run-120                    Execute the conditional 120-minute phase after 30-minute and UI success.
   --auto-run-120               Execute 120 minutes only when AGENTS 7.6.2 reports a trigger.
   --user-directed-120          Record an explicit AGENTS 7.6.2 user-directive trigger; combine with --run-120 to execute.
@@ -149,7 +151,7 @@ const fixtureMode = options.fixturePass || options.fixtureFailStage !== "" ||
 const executionMode = options.dryRun
   ? "dry-run"
   : (fixtureMode ? "actual-fixture" : (options.suite === "ui" ? "actual-ui-only" : "actual"));
-const featureCommands = buildFeatureCommands();
+const featureCommands = buildFeatureCommands().map(spec=>withV450ArtifactOutput(spec,{artifactRoot:outputDir,runDir}));
 const finalAcceptanceCommandSet = buildFinalAcceptanceCommandSet();
 const stages = [];
 let failedStage = "";
@@ -174,7 +176,11 @@ let finalizedSourceProvenanceEnd = null;
 
 const inheritedSecretDisposition = discardInheritedAcceptanceSecrets(process.env);
 const sourceProvenance = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir);
-const priorFirstFailure = options.dryRun ? null : readPriorFirstFailure();
+if (options.suite === "stabilization") {
+  assert(outputDir === stabilizationArtifactRoot(rootDir, currentTag) &&
+    !fs.existsSync(outputDir), "stabilization requires a fresh owned output");
+}
+const priorFirstFailure = options.dryRun || options.suite === "stabilization" ? null : readPriorFirstFailure();
 const outputPreparation = options.dryRun ? {
   replacedExisting: false,
   removedFiles: 0,
@@ -187,10 +193,38 @@ const outputPreparation = options.dryRun ? {
   preservedFirstFailurePaths: [],
 } : prepareOutputRoot();
 if (priorFirstFailure) writePriorFirstFailure(priorFirstFailure);
-fs.mkdirSync(runDir, { recursive: true });
+fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+const sharedReviewRun = options.suite === "stabilization" ||
+  (options.suite === "release" && !fixtureMode && !options.dryRun && outputDir === canonicalReleaseOutputDir);
+const reviewRunBinding = sharedReviewRun ? stabilizationRunIdentity(outputDir, runDir) : undefined;
+if (sharedReviewRun) {
+  const binding = reviewRunBinding;
+  for (const spec of featureCommands) {
+    if (spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR) spec.env.MEDIA_SERVER_STABILIZATION_RUN = binding;
+  }
+}
 
 if (options.dryRun) {
   writeDryRun();
+} else if (options.suite === "stabilization") {
+  for (const id of ["preflight", "build", "feature-gates", "cleanup"]) {
+    if (failedStage && id !== "cleanup") {
+      stages.push(notRunStage(id, `not run after ${failedStage} failure`));
+      continue;
+    }
+    try {
+      await runRealStage(id);
+      if (id === "feature-gates" && !failedStage) verifyFeatureSourceBinding();
+    } catch (error) {
+      recordFailure(id, id, error instanceof Error ? error.message : String(error), id === "cleanup");
+    }
+  }
+  const feature = stages.find(stage => stage.id === "feature-gates");
+  const passed = !failedStage && stageStatus("cleanup") === "PASS" && feature?.sourceBinding?.pass === true &&
+    feature.checks.length === featureCommands.length && feature.checks.every(check => check.status === "PASS");
+  writeJson(summaryPath, {suite: "stabilization", result: passed ? "PASS" : "FAIL", releaseVerified: false,
+    sourceProvenance, uiBuildBinding, runDir, stages, firstFailure: buildFirstFailure()});
+  if (!passed) process.exitCode = 1;
 } else {
   const summary = await runActualBundle();
   assertFirstFailureClosure(stages, failedStage);
@@ -220,6 +254,7 @@ async function runActualBundle() {
     try {
       if (fixtureMode) await runFixtureStage(stageId);
       else await runRealStage(stageId);
+      if (stageId === "feature-gates" && !failedStage) verifyFeatureSourceBinding();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (error?.uiEnvironment) uiEnvironmentSummary = error.uiEnvironment;
@@ -263,7 +298,7 @@ async function runRealStage(stageId) {
       recordFailure(stageId, "preflight", `missing required files: ${missing.join(", ")}`);
       return;
     }
-    if (executionMode === "actual" && outputDir !== canonicalReleaseOutputDir) {
+    if (executionMode === "actual" && options.suite === "release" && outputDir !== canonicalReleaseOutputDir) {
       recordFailure(stageId, "preflight", `release acceptance output must be canonical: ${canonicalReleaseOutputDir}`);
       return;
     }
@@ -511,6 +546,10 @@ async function runRealStage(stageId) {
   if (stageId === "cleanup") {
     const errors = validateChildCleanup();
     const measuredCleanup = cleanupEvidence();
+    if (sharedReviewRun && !failedStage) {
+      const feature = stages.find(stage => stage.id === "feature-gates");
+      measuredCleanup.reviewScreenshots = sealReviewImages(rootDir, outputDir, runDir, feature.checks, reviewRunBinding);
+    }
     if (measuredCleanup.status !== "PASS") {
       errors.push(...measuredCleanup.checks.filter(item => item.status === "FAIL").map(item => `${item.check} failed`));
     }
@@ -638,8 +677,11 @@ async function runFixtureStage(stageId) {
   }
   if (stageId === "feature-gates") {
     const startedAt = new Date().toISOString();
+    let priorFeatureFailure=false;
     const checks = featureCommands.map((spec, index) => {
+      if(priorFeatureFailure)return {id:spec.id,status:"not-run",command:commandText(spec),exitCode:null,logPath:""};
       const failed = options.fixtureFailFeatureCommand === spec.id;
+      if(failed)priorFeatureFailure=true;
       const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
       fs.writeFileSync(logPath, failed
         ? `fixture failure at feature check ${spec.id}\n`
@@ -786,6 +828,10 @@ async function runCommandListStage(stageId, commands) {
     }
     const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
     const result = await runCommand(spec, logPath);
+    if(result.exitCode===0&&spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR){
+      try{result.artifacts=verifyReviewTestArtifacts(spec.env.MEDIA_SERVER_TEST_OUTPUT_DIR, spec.env.MEDIA_SERVER_STABILIZATION_RUN, rootDir, spec.id);}
+      catch(error){result.exitCode=1;result.tail.push(`child artifact binding: ${error.message}`);}
+    }
     checks.push({
       id: spec.id,
       status: result.exitCode === 0 ? "PASS" : "FAIL",
@@ -794,6 +840,7 @@ async function runCommandListStage(stageId, commands) {
       durationMs: result.durationMs,
       logPath,
       tail: result.tail,
+      artifacts: result.artifacts,
     });
     if (result.exitCode !== 0) {
       failedStage = stageId;
@@ -813,6 +860,18 @@ async function runCommandListStage(stageId, commands) {
     tail: [],
     checks,
   }));
+}
+
+// 최초 결속은 유지한다. feature 출력 이탈을 장시간/UI 시작 전에 잡되 최종 gate를 대체하지 않는다.
+function verifyFeatureSourceBinding() {
+  const current=collectSourceProvenanceWithAllowedArtifacts(rootDir,outputDir);
+  const evidence={initial:sourceProvenance,current,pass:
+    current.commitSha===sourceProvenance.commitSha&&current.branch===sourceProvenance.branch&&
+    current.sourcePatchSha256===sourceProvenance.sourcePatchSha256};
+  const file=path.join(runDir,"feature-source-binding.json");writeJson(file,evidence);
+  const stage=stages.find(item=>item.id==="feature-gates");stage.sourceBinding={pass:evidence.pass,evidencePath:file};
+  if(!evidence.pass)replaceStageWithValidationFailure("feature-gates",
+    `source binding changed before longrun: ${sourceProvenance.sourcePatchSha256} -> ${current.sourcePatchSha256}; paths=${current.unapprovedDirtyPaths.join(",")}`);
 }
 
 function runCommand(spec, logPath) {
@@ -1239,7 +1298,9 @@ function prepareOutputRoot() {
   const allowedTempRoots = [os.tmpdir(), "/tmp", "/private/tmp"].map(value => path.resolve(value));
   assert(isInside(allowedReleaseRoot, outputDir) || isInside(allowedUiRoot, outputDir) ||
     allowedTempRoots.some(tempRoot => isInside(tempRoot, outputDir)), `unsafe acceptance output directory: ${outputDir}`);
-  const existed = fs.existsSync(outputDir);
+  const stabilization = options.suite === "stabilization";
+  if (stabilization) createStabilizationRoot(rootDir, currentTag, outputDir);
+  const existed = !stabilization && fs.existsSync(outputDir);
   const before = existed ? scanArtifactTree(outputDir) : {
     fileCount: 0,
     totalBytes: 0,
@@ -1421,6 +1482,7 @@ function reproductionCommandForSuite(suite) {
     "server-30": "./test_server_30min.sh",
     "server-120": "./test_server_120min.sh",
     release: "./test_release.sh",
+    stabilization: `./server.sh verify-v390-test-acceptance-bundle --suite stabilization --output-dir .media_server.test/${currentTag}/stabilization-current`,
   };
   const command = commands[String(suite || "")];
   assert(command, `unsupported acceptance suite reproduction command: ${suite || "missing"}`);
@@ -1547,6 +1609,7 @@ function buildFeatureCommands() {
   ];
   return [
     ...serverCommands.map(name => ({ ...command("./server.sh", [name]), id: name.replace(/^verify-/, "") })),
+    ...v450ReleaseCommands(),
     { ...command("git", ["diff", "--check"]), id: "git-diff-check" },
   ];
 }
@@ -1606,7 +1669,8 @@ function parseArgs(args) {
     }
   }
   assert(parsed.dryRun || parsed.outputDir !== "", "--output-dir is required for actual mode");
-  assert(["release", "ui"].includes(parsed.suite), "--suite must be release or ui");
+  assert(["release", "ui", "stabilization"].includes(parsed.suite), "unknown acceptance suite");
+  if (parsed.suite === "stabilization") assert(!fixtureModeFromParsed(parsed) && !parsed.dryRun && !parsed.run120 && !parsed.autoRun120 && !parsed.userDirected120, "stabilization requires its own actual run");
   assert(!(parsed.run120 && parsed.autoRun120), "--run-120 and --auto-run-120 are mutually exclusive");
   assert(!(parsed.userDirected120 && parsed.autoRun120), "--user-directed-120 and --auto-run-120 are mutually exclusive");
   assert(!(parsed.dryRun && (parsed.fixturePass || parsed.fixtureFailStage || parsed.fixtureFailFeatureCommand || parsed.fixtureCleanupFail || parsed.fixture120Trigger || parsed.run120 || parsed.autoRun120 || parsed.userDirected120 || parsed.suite !== "release")), "--dry-run cannot be combined with actual fixture/run options");

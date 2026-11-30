@@ -1,13 +1,17 @@
 // 파일 용도: 녹화 검색의 재구축 가능한 불변 read model. 저장·미디어 실행에 의존하지 않는다.
 #pragma once
 
+#include "recording/recording_memory_reservation.h"
 #include <cstddef>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <iterator>
+#include <stdexcept>
 
 namespace recording {
 
@@ -49,11 +53,16 @@ struct SearchDocument {
 };
 
 struct SearchModelLimits {
-    std::size_t max_documents{100000};
-    std::size_t max_bytes{64 * 1024 * 1024};
+    std::size_t max_documents, max_bytes;
+    std::shared_ptr<SearchModelResidency> residency;
+    SearchModelLimits(std::size_t documents=100000,std::size_t bytes=64*1024*1024,
+        std::shared_ptr<SearchModelResidency> owner={}):max_documents(documents),max_bytes(bytes),residency(std::move(owner)){}
 };
 // snapshot adapter가 복사 전에 같은 논리 admission을 적용한다. 미디어 건강도 검사는 아니다.
 bool AccountSearchDocument(const SearchDocument&, std::size_t* bytes, std::size_t limit);
+// 단일 소유 vector: DTO 본체·모든 문자열 capacity·하위 vector. 여유 capacity는 caller가 합산한다.
+bool AccountOwnedSearchDocument(const SearchDocument&, std::size_t* bytes, std::size_t limit);
+bool AppendOwnedSearchDocument(std::vector<SearchDocument>*,SearchDocument&&,std::size_t* bytes,SearchModelLimits);
 
 // 성공한 source snapshot 사이의 변화분. 이력 유실/새 source instance는 Build로 재구축한다.
 struct SearchModelDelta {
@@ -72,15 +81,41 @@ struct RecordingSearchQuery {
 };
 bool NormalizeSearchQuery(const RecordingSearchQuery&, RecordingSearchQuery*, std::string* error);
 struct RecordingSearchMatches {
+    SearchModelResidency::Reservation memory;
     // 불변 모델 documents()의 위치다. 정렬 순서를 유지하고 관측을 합치지 않는다.
     std::vector<std::size_t> positions;
     std::size_t known_count{0}, unplaced_count{0};
+    RecordingSearchMatches()=default;
+    RecordingSearchMatches(const RecordingSearchMatches&)=default;
+    RecordingSearchMatches(RecordingSearchMatches&&) noexcept=default;
+    RecordingSearchMatches& operator=(RecordingSearchMatches other) noexcept {
+        memory.swap(other.memory);std::swap(positions,other.positions);std::swap(known_count,other.known_count);std::swap(unplaced_count,other.unplaced_count);return *this;
+    }
 };
 
 // 원본 snapshot의 일관성과 event 연결 검증은 adapter 책임이다. 이 모델은 파일 재생 증명이 아니다.
 class RecordingSearchModel {
+    friend class RecordingSearchReader;
+    friend class RecordingCatalog;
 public:
+    RecordingSearchModel()=default;
+    std::uint64_t diagnostic_identity() const noexcept{return memory_diagnostic::ModelIdentity(this);}
+    RecordingSearchModel(const RecordingSearchModel&)=delete;
+    RecordingSearchModel& operator=(const RecordingSearchModel&)=delete;
     static bool Build(const std::vector<SearchDocument>& documents,
+                      const std::string& source_instance, std::uint64_t revision,
+                      std::shared_ptr<const RecordingSearchModel>* output,
+                      std::string* error, SearchModelLimits limits = {});
+    // 인증된 준비 vector를 게시 모델로 이전한다. 실패 output 불변, 입력은 소비 가능하다.
+    // caller의 준비 예약은 함수 반환까지 살아 있어야 한다. 게시 예약은 별도로 먼저 확보한다.
+    static bool BuildOwned(std::vector<SearchDocument>&& documents,
+                      const std::string& source_instance, std::uint64_t revision,
+                      std::shared_ptr<const RecordingSearchModel>* output,
+                      std::string* error, SearchModelLimits limits = {});
+    // 전체 인증 capture는 계속 필수이며 이전 불변 model은 선택적인 정렬 힌트만 제공한다.
+    // 증명이 하나라도 불완전하면 전체 정렬을 수행한다.
+    static bool BuildOwnedAppend(std::vector<SearchDocument>&& documents,
+                      const RecordingSearchModel& base,
                       const std::string& source_instance, std::uint64_t revision,
                       std::shared_ptr<const RecordingSearchModel>* output,
                       std::string* error, SearchModelLimits limits = {});
@@ -94,19 +129,70 @@ public:
     // 행동 근거 읽기의 대상만 좁힌다. 최종 Query/페이지 판정을 대체하지 않는다.
     bool BehaviourCandidates(const RecordingSearchQuery&, RecordingSearchMatches*, std::string* error) const;
 
-    const std::vector<SearchDocument>& documents() const { return documents_; }
+    // 위치는 model 내부 기준이며 payload가 연속된 저장소에 있을 필요는 없다.
+    // 공개된 model 밖으로 수정 가능한 참조가 나가지 않는다.
+    class Documents {
+        const RecordingSearchModel* model_;
+    public:
+        struct iterator {
+            using iterator_category=std::forward_iterator_tag;
+            using value_type=SearchDocument;using difference_type=std::ptrdiff_t;
+            using pointer=const SearchDocument*;using reference=const SearchDocument&;
+            const RecordingSearchModel* model=nullptr;std::size_t position=0;
+            reference operator*()const{return model->Document(position);}
+            pointer operator->()const{return &**this;}
+            iterator& operator++(){++position;return *this;}
+            iterator operator++(int){auto old=*this;++*this;return old;}
+            bool operator==(const iterator& b)const{return model==b.model&&position==b.position;}
+            bool operator!=(const iterator& b)const{return !(*this==b);}
+        };
+        explicit Documents(const RecordingSearchModel* model):model_(model){}
+        std::size_t size()const{return model_->shared_documents_.empty()?model_->documents_.size():model_->shared_documents_.size();}
+        bool empty()const{return size()==0;}
+        const SearchDocument& operator[](std::size_t i)const{return model_->Document(i);}
+        const SearchDocument& at(std::size_t i)const{if(i>=size())throw std::out_of_range("search position");return (*this)[i];}
+        const SearchDocument& front()const{return (*this)[0];}
+        const SearchDocument& back()const{return (*this)[size()-1];}
+        iterator begin()const{return {model_,0};}iterator end()const{return {model_,size()};}
+    };
+    Documents documents() const { return Documents(this); }
     const std::vector<std::size_t>& Channel(const std::string& channel_id) const;
     const SearchDocument* Find(const std::string& id) const;
+    std::optional<std::size_t> FindPosition(const std::string& id) const;
     const std::string& source_instance() const { return source_instance_; }
     std::uint64_t revision() const { return revision_; }
+    bool authenticated_membership() const { return membership_instance_ != 0; }
+    std::uint64_t membership_instance() const { return membership_instance_; }
     std::size_t accounted_bytes() const { return accounted_bytes_; }
+    const std::shared_ptr<SearchModelResidency>& residency()const{return residency_;}
 
 private:
+    struct DocumentBlock {
+        SearchModelResidency::Reservation memory,overhead;
+        std::vector<SearchDocument> documents;
+    };
+    const SearchDocument& Document(std::size_t i)const{return shared_documents_.empty()?documents_[i]:*shared_documents_[i];}
+    std::shared_ptr<const SearchDocument> SharedDocument(const std::string& id)const {
+        const auto it=ids_.find(id);return it==ids_.end()||shared_documents_.empty()?nullptr:shared_documents_[it->second];
+    }
+    void PromoteSourceStorage(SearchModelLimits) noexcept;
+    static bool BuildShared(std::vector<SearchDocument>&,std::vector<std::shared_ptr<const SearchDocument>>&,
+        const RecordingSearchModel*,const std::string&,std::uint64_t,
+        std::shared_ptr<const RecordingSearchModel>*,std::string*,SearchModelLimits);
+    static bool BuildOwnedImpl(std::vector<SearchDocument>&&, const std::string&, std::uint64_t,
+        std::shared_ptr<const RecordingSearchModel>*, std::string*, SearchModelLimits,
+        const RecordingSearchModel*);
+    std::shared_ptr<SearchModelResidency> residency_;
+    std::shared_ptr<void> residency_lease_;
     bool QueryImpl(const RecordingSearchQuery&, RecordingSearchMatches*, std::string*, bool skip_behaviour) const;
     std::string source_instance_;
     std::uint64_t revision_{0};
+    // Catalog만 완전한 미공개 source model에 발급한다.
+    std::uint64_t membership_instance_{0}, membership_epoch_{0};
     std::size_t accounted_bytes_{0};
     std::vector<SearchDocument> documents_;
+    SearchModelResidency::Reservation shared_index_memory_;
+    std::vector<std::shared_ptr<const SearchDocument>> shared_documents_;
     std::unordered_map<std::string, std::vector<std::size_t>> channels_;
     std::unordered_map<std::string, std::size_t> ids_;
 };

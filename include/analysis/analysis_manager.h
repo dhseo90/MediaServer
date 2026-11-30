@@ -50,6 +50,7 @@ public:
         int selected_rule_priority{0};
         int selected_rule_specificity{0};
         std::string detector_type;
+        bool admission_failed{false};
         std::size_t received_video_packets{0};
         std::size_t decoded_frames{0};
         std::size_t sampled_frames{0};
@@ -130,7 +131,8 @@ public:
                               AnalysisProfile profile = {},
                               AnalysisContext context = {},
                               std::string reuse_key = {});
-    DetachResult Detach(const std::string& tap_id);
+    DetachResult Detach(const std::string& tap_id, bool details = true);
+    void MarkAdmissionFailure(const std::string& tap_id);
     void DetachAll();
 
     std::optional<AnalysisResult> LatestResult(const std::string& tap_id) const;
@@ -187,6 +189,7 @@ private:
         std::deque<AnalysisResult> result_history;
         std::optional<AnalysisResult> latest_result;
         std::optional<RawVideoFrame> latest_frame;
+        bool admission_failed{false};
         std::size_t received_video_packets{0};
         std::size_t decoded_frames{0};
         std::size_t sampled_frames{0};
@@ -225,6 +228,7 @@ private:
         std::size_t adaptive_upshift_count{0};
         bool adaptive_input_size_disabled{false};
         std::string adaptive_state{"steady"};
+        std::atomic<bool> closing{false};
         bool frame_worker_stop{false};
         std::thread frame_worker;
     };

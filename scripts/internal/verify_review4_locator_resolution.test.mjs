@@ -1,4 +1,6 @@
 // 파일 용도: REVIEW4 승인 원본은 메모리 fixture에만 두고 현재 source 위치 읽기를 검사한다.
+import { fileURLToPath } from 'node:url';
+import { loadImplementationManifest, parseFeatureRows, validateImplementationManifestEntries } from './feature_implementation_manifest_lib.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import * as trustLibrary from './feature_semantic_review4_trust_lib.mjs';
-import { validateSemanticItem, semanticDigest, SEMANTIC_CLOSURE_SCHEMA, REVIEW3_CALL_CHAIN_SCHEMA } from './feature_semantic_evidence_lib.mjs';
+import { validateReview4CurrentSourceSuccessor, validateReview4InventorySuccessor, validateSemanticItem, semanticDigest, SEMANTIC_CLOSURE_SCHEMA, REVIEW3_CALL_CHAIN_SCHEMA } from './feature_semantic_evidence_lib.mjs';
 import { buildReview4SemanticObligation, buildReview4TrustBindings, parseVerifiedReview4Dispatch, review4SourceFlowDigest, sha256, REVIEW4_APPROVAL_SOURCE, REVIEW4_APPROVAL_REVIEWER_SOURCE } from './feature_semantic_review4_trust_lib.mjs';
 
 function fixture(run, options = {}) {
@@ -179,3 +181,261 @@ test('R4L23 Python heredoc condition retains non-shell branch reader', () => fix
   assert.ok(branch.includes('raise SystemExit("invalid image size")'));
   assert.ok(branch.includes(role.anchor));
 }));
+
+// 독립 검토 기록의 현행 결속만 검사하며 실제 제품·HTTP·UI를 실행하지 않는다.
+const currentRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const successorFile = "test/fixtures/ops174_current_source_review_v1.json";
+const successorBytes = fs.readFileSync(path.join(currentRoot, successorFile));
+const successorDecision = JSON.parse(successorBytes.toString("utf8"));
+const successorManifest = loadImplementationManifest(currentRoot);
+// 과거 두 전이의 원본 입력은 해당 심의 시점의 보존본에서 읽는다. 결정과 현행 등록은 이 checkout을 검사한다.
+const historicalRoot = process.env.MEDIA_SERVER_REVIEW4_HISTORICAL_ROOT || currentRoot;
+const historicalManifest = loadImplementationManifest(historicalRoot);
+function verifyHistoricalInputs(inputs) {
+  const root = fs.realpathSync(historicalRoot);
+  for (const { file, sha256: expected } of inputs) {
+    const full = path.join(root, file);
+    assert.equal(fs.realpathSync(full), full);
+    assert.equal(sha256(fs.readFileSync(full)), expected, 'historical fixture drift: ' + file);
+  }
+}
+const successorEntry = successorManifest.items.find(item => item.id === "OPS-174");
+const successorOldProof = historicalManifest.items.find(item => item.id === 'OPS-174').semanticEvidence.review4Proof;
+function successorFixture(run, { sourceRoot = historicalRoot, temporaryParent = os.tmpdir() } = {}) {
+  if (sourceRoot === historicalRoot) {
+    verifyHistoricalInputs([...successorDecision.historical.immutableFixtures, ...successorDecision.currentSourceBindingFiles]);
+  }
+  const rootDir = fs.mkdtempSync(path.join(temporaryParent, "ops174-successor-"));
+  try {
+    fs.chmodSync(rootDir, 0o700);
+    const copy = file => {
+      const destination = path.join(rootDir, file);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(path.join(file === successorFile && sourceRoot === historicalRoot ? currentRoot : sourceRoot, file), destination);
+    };
+    copy(successorFile);
+    for (const input of successorDecision.currentSourceBindingFiles) copy(input.file);
+    const args = { rootDir, id: "OPS-174", historicalProof: structuredClone(successorOldProof), currentItem: structuredClone(successorDecision.currentProof) };
+    run({ rootDir, args, check: () => validateReview4CurrentSourceSuccessor(args) });
+  } finally { fs.rmSync(rootDir, { recursive: true }); assert.equal(fs.existsSync(rootDir), false); }
+}
+
+test('R4S01 actual OPS-174 entry selects independently reviewed current source', () => {
+  const rows = parseFeatureRows(fs.readFileSync(path.join(currentRoot, 'docs/project-feature-test-inventory.md'), 'utf8'));
+  const before = structuredClone(successorEntry);
+  assert.deepEqual(validateImplementationManifestEntries({ rootDir: currentRoot, rows, items: [successorEntry] }), []);
+  assert.deepEqual(successorEntry, before);
+});
+test('R4S02 historical fixtures and applied proof remain exact', () => {
+  for (const input of successorDecision.historical.immutableFixtures) assert.equal(sha256(fs.readFileSync(path.join(historicalRoot, input.file))), input.sha256);
+  assert.equal(sha256(trustLibrary.stableStringify(successorOldProof)), successorDecision.historical.appliedProofSha256);
+});
+test('R4S03 missing or modified independent approval cannot select the successor', () => successorFixture(f => {
+  assert.deepEqual(f.check(), { selected: true, errors: [] });
+  const file = path.join(f.rootDir, successorFile);
+  fs.appendFileSync(file, ' ');
+  assert.match(f.check().errors.join('\n'), /artifact drift/);
+  fs.unlinkSync(file);
+  assert.deepEqual(f.check(), { selected: false, errors: [] });
+  const proof = { ...structuredClone(f.args.currentItem), trustBindings: successorOldProof.trustBindings };
+  assert.ok(trustLibrary.validateReview4TrustBindings(f.rootDir, proof, parseVerifiedReview4Dispatch(f.rootDir)).length > 0);
+}));
+test('R4S04 changed product bytes and symlink inputs are rejected', () => successorFixture(f => {
+  const file = path.join(f.rootDir, successorDecision.currentSourceBindingFiles[0].file);
+  fs.appendFileSync(file, '\n');
+  assert.match(f.check().errors.join('\n'), /source drift/);
+  fs.unlinkSync(file);
+  fs.symlinkSync(path.join(currentRoot, successorDecision.currentSourceBindingFiles[0].file), file);
+  assert.match(f.check().errors.join('\n'), /symlink rejected/);
+}));
+test('R4S05 approval is confined to OPS-174 and cannot admit another feature', () => successorFixture(f => {
+  f.args.id = 'OPS-175'; f.args.currentItem.id = 'OPS-175';
+  assert.deepEqual(f.check(), { selected: false, errors: [] });
+  const proof = { ...f.args.currentItem, trustBindings: successorOldProof.trustBindings };
+  assert.ok(trustLibrary.validateReview4TrustBindings(f.rootDir, proof, parseVerifiedReview4Dispatch(f.rootDir)).length > 0);
+}));
+test('R4S06 modified historical proof cannot inherit current approval', () => successorFixture(f => {
+  f.args.historicalProof.approval.reason += ' changed';
+  assert.match(f.check().errors.join('\n'), /predecessor proof drift/);
+}));
+test('R4S07 stale locations, old bindings and changed edges are rejected', () => successorFixture(f => {
+  const original = structuredClone(f.args.currentItem);
+  f.args.currentItem.roles.owner.line = successorOldProof.roles.owner.line;
+  assert.ok(f.check().errors.length > 0);
+  f.args.currentItem = { ...structuredClone(original), trustBindings: successorOldProof.trustBindings };
+  assert.ok(f.check().errors.length > 0);
+  f.args.currentItem = structuredClone(original); f.args.currentItem.edges[0].witness += ' changed';
+  assert.ok(f.check().errors.length > 0);
+}));
+test('R4S08 substitution with predecessor source identities is rejected', () => successorFixture(f => {
+  f.args.currentItem.trustBindings.roles.owner.trackedBlobSha256 = successorDecision.historical.originalRuntime.blobSha256;
+  assert.match(f.check().errors.join('\n'), /trustBindings drift/);
+}));
+
+test('R4S09 missing source during fixture preparation still removes its owned directory', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'ops174-prepare-failure-'));
+  try {
+    const sourceRoot = path.join(parent, 'source');
+    fs.mkdirSync(path.dirname(path.join(sourceRoot, successorFile)), { recursive: true });
+    fs.copyFileSync(path.join(currentRoot, successorFile), path.join(sourceRoot, successorFile));
+    assert.throws(() => successorFixture(() => assert.fail('missing source reached validation'), { sourceRoot, temporaryParent: parent }), { code: 'ENOENT' });
+    assert.deepEqual(fs.readdirSync(parent), ['source']);
+  } finally { fs.rmSync(parent, { recursive: true }); assert.equal(fs.existsSync(parent), false); }
+});
+
+// 새 승인은 실제 독립 기록의 정확한 범위·바이트에만 적용하며 제품 실행 결과가 아니다.
+const ci296File = 'test/fixtures/ci296_current_source_review_v1.json';
+const ci296Bytes = fs.readFileSync(path.join(currentRoot, ci296File));
+const ci296Decision = JSON.parse(ci296Bytes.toString('utf8'));
+const ci296Id = 'AUTH-004';
+const ci296Entry = historicalManifest.items.find(item => item.id === ci296Id);
+const ci296OldProof = ci296Entry.semanticEvidence.review4Proof;
+const ci296CurrentItem = (() => {
+  const item = { id: ci296Id, status: 'source-resolved-candidate' };
+  for (const key of ['featureContractSha256', 'flowKind', 'requirement', 'evidenceMode', 'evidenceToken',
+    'sharedContract', 'semanticObligation', 'verifier', 'roles', 'edges', 'trustBindings']) {
+    item[key] = structuredClone(ci296OldProof[key]);
+  }
+  // 독립 검토가 확인한 실제 여섯 위치다. 최종 기대값은 별도 승인 proof hash로 대조한다.
+  const lines = { owner: 477, dispatch: 1304, action: 1749, state: 1804, readback: 615, verifier: 3391 };
+  for (const [role, line] of Object.entries(lines)) item.roles[role].line = line;
+  item.edges = item.edges.map(edge => ({ ...edge,
+    ...(edge.source ? { source: `${item.roles[edge.from].file}:${item.roles[edge.from].line}` } : {}),
+    ...(edge.target ? { target: `${item.roles[edge.to].file}:${item.roles[edge.to].line}` } : {}),
+  }));
+  item.trustBindings = buildReview4TrustBindings(historicalRoot, item, parseVerifiedReview4Dispatch(historicalRoot));
+  return item;
+})();
+function ci296Fixture(run) {
+  verifyHistoricalInputs([...ci296Decision.immutableHistoricalFiles, ...ci296Decision.currentSourceBindingFiles,
+    { file: ci296Decision.inventoryTransition.file, sha256: ci296Decision.inventoryTransition.currentSha256 }]);
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci296-successor-'));
+  try {
+    fs.chmodSync(rootDir, 0o700);
+    for (const file of [ci296File, 'test/fixtures/project_feature_implementation_evidence.json',
+      ...ci296Decision.currentSourceBindingFiles.map(input => input.file)]) {
+      const destination = path.join(rootDir, file);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(path.join(file === ci296File ? currentRoot : historicalRoot, file), destination);
+    }
+    const args = { rootDir, id: ci296Id, historicalProof: structuredClone(ci296OldProof), currentItem: structuredClone(ci296CurrentItem) };
+    const inventoryText = fs.readFileSync(path.join(historicalRoot, 'docs/project-feature-test-inventory.md'), 'utf8');
+    const inventory = { rootDir, inventoryText, rows: parseFeatureRows(inventoryText), manifest: historicalManifest };
+    run({ rootDir, args, inventory, check: () => validateReview4CurrentSourceSuccessor(args),
+      inventoryCheck: () => validateReview4InventorySuccessor(inventory) });
+  } finally { fs.rmSync(rootDir, { recursive: true }); assert.equal(fs.existsSync(rootDir), false); }
+}
+test('R4C01 exact independent 296-ID set and current proof are selected', () => ci296Fixture(f => {
+  assert.equal(ci296Decision.features.length, 296);
+  assert.equal(new Set(ci296Decision.features.map(item => item.id)).size, 296);
+  assert.equal(ci296Decision.features.some(item => item.id === 'OPS-174'), false);
+  assert.equal(sha256(trustLibrary.stableStringify(ci296CurrentItem)), ci296Decision.features.find(item => item.id === ci296Id).current.proofStableSha256);
+  assert.deepEqual(f.check(), { selected: true, errors: [] });
+  f.args.id = 'OPS-999';
+  assert.deepEqual(f.check(), { selected: false, errors: [] });
+  f.args.id = ci296Decision.features.find(item => item.id !== ci296Id).id;
+  assert.match(f.check().errors.join('\n'), /predecessor proof drift/);
+}));
+test('R4C02 missing, modified or linked approval cannot grant current source trust', () => ci296Fixture(f => {
+  const file = path.join(f.rootDir, ci296File);
+  fs.appendFileSync(file, ' ');
+  assert.match(f.check().errors.join('\n'), /artifact drift/);
+  fs.unlinkSync(file);
+  assert.deepEqual(f.check(), { selected: false, errors: [] });
+  fs.symlinkSync(path.join(currentRoot, ci296File), file);
+  assert.match(f.check().errors.join('\n'), /symlink rejected/);
+}));
+test('R4C03 altered historical approval and current proof fail closed', () => ci296Fixture(f => {
+  f.args.historicalProof.approval.reason += ' changed';
+  assert.match(f.check().errors.join('\n'), /predecessor proof drift/);
+  f.args.historicalProof = structuredClone(ci296OldProof);
+  for (const mutate of [
+    item => { item.roles.owner.line += 1; },
+    item => { item.edges[0].witness += ' changed'; },
+    item => { item.trustBindings = structuredClone(ci296OldProof.trustBindings); },
+    item => { item.verifier.command = 'verify-unapproved'; },
+  ]) {
+    f.args.currentItem = structuredClone(ci296CurrentItem); mutate(f.args.currentItem);
+    assert.match(f.check().errors.join('\n'), /current successor proof drift/);
+  }
+}));
+test('R4C04 every common dependency remains bound including symlink rejection', () => ci296Fixture(f => {
+  for (const input of ci296Decision.currentSourceBindingFiles) {
+    const file = path.join(f.rootDir, input.file), bytes = fs.readFileSync(file);
+    fs.appendFileSync(file, '\n');
+    assert.match(f.check().errors.join('\n'), /source drift/);
+    fs.writeFileSync(file, bytes);
+  }
+  const file = path.join(f.rootDir, ci296Decision.currentSourceBindingFiles[0].file);
+  fs.unlinkSync(file); fs.symlinkSync(path.join(currentRoot, ci296Decision.currentSourceBindingFiles[0].file), file);
+  assert.match(f.check().errors.join('\n'), /symlink rejected/);
+}));
+test('R4C05 exact inventory successor requires explicit root, document and row identity', () => ci296Fixture(f => {
+  assert.equal(f.inventoryCheck(), true);
+  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, rootDir: undefined }), false);
+  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, inventoryText: f.inventory.inventoryText + '\n' }), false);
+  const rows = structuredClone(f.inventory.rows); rows[0].pass += ' changed';
+  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, rows }), false);
+  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, manifest: { ...historicalManifest, inventorySha256: '0'.repeat(64) } }), false);
+}));
+test('R4C06 historical manifest and approval remain required for inventory transition', () => ci296Fixture(f => {
+  for (const input of ci296Decision.immutableHistoricalFiles) {
+    assert.equal(sha256(fs.readFileSync(path.join(historicalRoot, input.file))), input.sha256);
+  }
+  const file = path.join(f.rootDir, 'test/fixtures/project_feature_implementation_evidence.json');
+  fs.appendFileSync(file, ' '); assert.equal(f.inventoryCheck(), false);
+  fs.copyFileSync(path.join(historicalRoot, 'test/fixtures/project_feature_implementation_evidence.json'), file);
+  fs.unlinkSync(path.join(f.rootDir, ci296File)); assert.equal(f.inventoryCheck(), false);
+}));
+
+// 현행 원장과 실제 검사기에서 값을 읽고 메모리에서만 위조 입력을 대조한다.
+test('R4V01 enrolled OPS-179 verifier successor rejects changed bytes, decision and foreign proofs', t => {
+  const id = 'OPS-179';
+  const historicalProof = successorManifest.items.find(entry => entry.id === id).semanticEvidence.review4Proof;
+  const currentItem = { ...structuredClone(historicalProof), id };
+  currentItem.trustBindings = buildReview4TrustBindings(currentRoot, currentItem, parseVerifiedReview4Dispatch(currentRoot));
+  const verify = (override = {}) => validateReview4CurrentSourceSuccessor({
+    rootDir: currentRoot, id, historicalProof, currentItem, ...override,
+  });
+  assert.deepEqual(verify(), { selected: true, errors: [] });
+  assert.match(verify({ historicalProof: { ...historicalProof, approvalDigest: 'unapproved' } }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ id: 'OPS-178' }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current verifier successor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current verifier successor proof drift/);
+
+  const read = fs.readFileSync;
+  for (const [file, expected] of [
+    ['test/fixtures/ops179_current_verifier_review_v1.json', /successor artifact drift/],
+    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /successor source drift/],
+  ]) {
+    const altered = path.join(currentRoot, file);
+    const replacement = t.mock.method(fs, 'readFileSync', (input, ...args) => {
+      const bytes = read(input, ...args);
+      return input === altered ? Buffer.concat([bytes, Buffer.from(' ')]) : bytes;
+    });
+    try { assert.match(verify().errors.join(), expected); }
+    finally { replacement.mock.restore(); }
+  }
+});
+
+test('검색 UI 후속 심의는 원승인에서 해당 파일 지문만 전이한다', t => {
+  const id = 'UI-014';
+  const historicalProof = successorManifest.items.find(row => row.id === id).semanticEvidence.review4Proof;
+  const currentItem = { ...structuredClone(historicalProof), id };
+  currentItem.trustBindings = buildReview4TrustBindings(currentRoot, currentItem, parseVerifiedReview4Dispatch(currentRoot));
+  const verify = (args = {}) => validateReview4CurrentSourceSuccessor({ rootDir: currentRoot, id, historicalProof, currentItem, ...args });
+  assert.deepEqual(verify(), { selected: true, errors: [] });
+  assert.match(verify({ id: 'OPS-179' }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current proof drift/);
+  const read = fs.readFileSync;
+  for (const file of ['test/fixtures/v450_events_access_review.json', 'test/fixtures/v450_search_scope_display_review.json', 'src/ingress/product_ui_page_scripts.cpp', 'scripts/internal/recording_search_ui_state.test.mjs']) {
+    const changed = path.join(currentRoot, file);
+    const mock = t.mock.method(fs, 'readFileSync', (input, ...args) => {
+      const original = read(input, ...args);
+      return input === changed ? Buffer.concat([original, Buffer.from(' ')]) : original;
+    });
+    try { assert.match(verify().errors.join(), /search scope (review artifact|successor input) drift/); }
+    finally { mock.mock.restore(); }
+  }
+});

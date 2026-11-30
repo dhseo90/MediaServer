@@ -127,7 +127,90 @@ media_server_prepend_env_path() {
   export "${name}"
 }
 
+# 사설 SDK에서는 배포 prefix 안의 scanner·플러그인만 사용한다.
+media_server_private_build_env() {
+  local root path_query selected
+  [[ "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" == /* ]] || return 1
+  root="$(cd "$MEDIA_SERVER_NATIVE_MEMORY_PREFIX" && pwd -P)" || return 1
+  if [[ -n "${MEDIA_SERVER_ONNXRUNTIME_ROOT:-}" ]] &&
+     [[ "$(cd "$MEDIA_SERVER_ONNXRUNTIME_ROOT" && pwd -P)" != "$root" ]]; then
+    echo "[SDK] ONNX Runtime prefix differs from the native memory SDK" >&2
+    return 1
+  fi
+  path_query="$(dirname "${BASH_SOURCE[0]}")/../../packaging/native-memory/pkgconfig_path.py"
+  selected="$(python3 -I -B "$path_query" --search-path "$root" "${PKG_CONFIG_PATH:-}")" || return 1
+  export MEDIA_SERVER_NATIVE_MEMORY_PREFIX="$root" MEDIA_SERVER_ONNXRUNTIME_ROOT="$root" PKG_CONFIG_PATH="$selected"
+}
+
+media_server_apply_private_gst_env() {
+  local root profile pc plugins scanner extra entry path_query
+  media_server_private_build_env || return 1
+  root="$MEDIA_SERVER_NATIVE_MEMORY_PREFIX"
+  profile="${MEDIA_SERVER_GST_PLUGIN_PROFILE:-headless}"
+  case "${profile}" in headless|system) ;; *) return 1 ;; esac
+  export MEDIA_SERVER_GST_PLUGIN_PROFILE="$profile"
+  path_query="$(dirname "${BASH_SOURCE[0]}")/../../packaging/native-memory/pkgconfig_path.py"
+  pc="$(python3 -B "$path_query" "$root" pkg-config pcfiledir gstreamer-1.0)" || return 1
+  case "$(cd "${pc}" && pwd -P)/" in "${root}/"*) ;; *) echo "[SDK] missing private GStreamer metadata" >&2; return 1 ;; esac
+  plugins="$(python3 -B "$path_query" "$root" pkg-config pluginsdir gstreamer-1.0)" || return 1
+  scanner="$(python3 -B "$path_query" "$root" pkg-config pluginscannerdir gstreamer-1.0)" || return 1
+  scanner="$scanner/gst-plugin-scanner"
+  [[ -d "${plugins}" && -x "${scanner}" ]] || { echo "[SDK] missing private plugins or scanner" >&2; return 1; }
+  local gst_tool
+  for gst_tool in gst-inspect-1.0 gst-launch-1.0; do
+    [[ -x "${root}/bin/${gst_tool}" ]] || { echo "[SDK] missing private ${gst_tool}" >&2; return 1; }
+  done
+  if [[ ! -f "$root/lib/mediaserver-girepository/Gst-1.0.typelib" ]]; then
+    echo "[SDK] missing SDK-bound GStreamer type information" >&2
+    return 1
+  fi
+  export GI_TYPELIB_PATH="$root/lib/mediaserver-girepository"
+  case "${PATH}:" in "${root}/bin:"*) ;; *) export PATH="${root}/bin:${PATH}" ;; esac
+  extra="${GST_PLUGIN_PATH_1_0-${GST_PLUGIN_PATH:-}}"
+  if [[ -n "${MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH:-}" ]]; then
+    local pattern=":${MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH}:" replacement=":${MEDIA_SERVER_GST_INPUT_PLUGIN_PATH:-}:"
+    extra=":${extra}:"
+    extra="${extra//"${pattern}"/${replacement}}"
+    extra="${extra#:}"
+    extra="${extra%:}"
+  fi
+  local -a roots=() supplied=()
+  IFS=: read -r -a supplied <<< "${extra}"
+  for entry in "${supplied[@]-}"; do [[ -z "${entry}" ]] || roots+=("${entry}"); done
+  roots+=("${plugins}")
+  media_server_publish_gst_paths "${scanner}" "${extra}" "${roots[@]}"
+}
+
+media_server_configure_build() {
+  local source="$1" dir="$2" cache="$2/CMakeCache.txt"
+  shift 2
+  if cmake -S "${source}" -B "${dir}" "-DMEDIA_SERVER_NATIVE_MEMORY_PREFIX=${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" "$@"; then
+    return 0
+  fi
+  # 기존 일반 빌드의 이동된 캐시만 복구한다. SDK 혼용 판정은 최초 실패로 유지한다.
+  [[ -z "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" && -f "${cache}" ]] || return 1
+  if grep -Eq '^MEDIA_SERVER_CONFIGURED_SDK:INTERNAL=.+' "${cache}" ||
+     grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=${source}" "${cache}"; then
+    return 1
+  fi
+  [[ -n "${dir}" && "${dir}" != "/" ]] || return 1
+  echo "[configure] resetting moved project cache in ${dir}"
+  rm -f "${cache}"
+  rm -rf "${dir}/CMakeFiles"
+  cmake -S "${source}" -B "${dir}" "$@"
+}
+
+media_server_check_native_binary() {
+  [[ -n "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" ]] || return 0
+  cmake "-DBINARY=$2" "-DSDK_PREFIX=${MEDIA_SERVER_NATIVE_MEMORY_PREFIX}" -DMODE=check \
+    -P "$1/packaging/native-memory/binary-binding.cmake"
+}
+
 media_server_apply_homebrew_gst_env() {
+  if [[ -n "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" ]]; then
+    media_server_apply_private_gst_env
+    return $?
+  fi
   # Linux의 distro GStreamer·LD_LIBRARY_PATH는 변경하지 않는다.
   [[ "$(uname -s)" == "Darwin" ]] || return 0
   local profile="${MEDIA_SERVER_GST_PLUGIN_PROFILE:-headless}"
@@ -189,12 +272,18 @@ media_server_apply_homebrew_gst_env() {
               "${brew_prefix}/opt/libnice-gstreamer/libexec/gstreamer-1.0"; do
     [[ -d "${item}" ]] && plugin_paths+=("${item}")
   done
+  media_server_publish_gst_paths "${scanner}" "${input}" "${plugin_paths[@]}"
+}
+
+media_server_publish_gst_paths() {
+  local scanner="$1" input="$2" item
+  shift 2
   local common_dir project_root bundle registry
   common_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   project_root="$(cd "${common_dir}/../.." && pwd)"
   bundle="$(python3 "${common_dir}/gst_plugin_cache.py" \
     "${MEDIA_SERVER_GST_CACHE_DIR:-${project_root}/.media_server.gstreamer}" \
-    "${scanner}" "${plugin_paths[@]}")" || return 1
+    "${scanner}" "$@")" || return 1
   registry="${GST_REGISTRY_1_0-${GST_REGISTRY:-}}"
   if [[ -z "${registry}" || "${registry}" == "${MEDIA_SERVER_GST_MANAGED_REGISTRY:-}" ]]; then
     registry="${bundle}/registry.bin"

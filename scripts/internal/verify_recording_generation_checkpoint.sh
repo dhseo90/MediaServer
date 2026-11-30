@@ -3,7 +3,7 @@
 # B 명시 opt-in 세대 회전 focused. 실서버/운영 자료에 접근하지 않는다.
 set -euo pipefail
 task_case="${1:-all}"
-[[ "$task_case" == all || "$task_case" == residency || "$task_case" == scale || "$task_case" == scale-baseline || "$task_case" == scale-load || "$task_case" == scale-visual ]] || exit 2
+[[ "$task_case" == lazy-reason || "$task_case" == history-large || "$task_case" == all || "$task_case" == concurrency || "$task_case" == residency || "$task_case" == history-product || "$task_case" == history-index || "$task_case" == scale || "$task_case" == scale-baseline || "$task_case" == scale-load || "$task_case" == scale-visual ]] || exit 2
 task_script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 task_repo="$(cd "$task_script/../.." && pwd)"
 task_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
@@ -43,7 +43,7 @@ date -u '+[start] %Y-%m-%dT%H:%M:%SZ'
 uname -srm
 "${CXX:-c++}" --version | head -1
 shasum -a 256 "${task_sources[@]}" include/recording/recording_catalog.h include/recording/recording_journal.h include/recording/recording_generation_recovery_session.h \
- scripts/internal/recording_generation_checkpoint_sql_cases.inc include/recording/recording_generation_manifest.h include/recording/recording_generation_files.h \
+ src/recording/recording_history_index.h src/recording/recording_catalog_history.h scripts/internal/recording_history_index_experiment.h scripts/internal/recording_generation_checkpoint_sql_cases.inc include/recording/recording_generation_manifest.h include/recording/recording_generation_files.h \
  scripts/internal/recording_catalog_generation_scratch_smoke.cpp scripts/internal/recording_catalog_generation_projection_smoke.cpp scripts/internal/recording_journal_generation_readonly_smoke.cpp "$task_script/verify_recording_generation_checkpoint.sh"
 task_configs=('1 1 1' '1 0 1' '0 1 1' '1 1 0')
 if [[ "$task_case" == scale* ]]; then task_configs=('1 1 1'); fi
@@ -72,24 +72,16 @@ for task_config in "${task_configs[@]}"; do
  if [[ "$task_case" == scale-load || "$task_case" == scale-visual ]]; then
   "$task_root/checkpoint-$task_crypto-$task_sqlite-$task_backend" "$task_root/load" scale-100000
   task_build="$task_repo/build-gst-onnx"
-  read -r -a task_product_link < "$task_build/CMakeFiles/media_server.dir/link.txt"
-  task_product_libs=();task_found=0
-  for task_token in "${task_product_link[@]}"; do
-   if [[ "$task_token" == libmedia_server_runtime.a ]]; then task_found=1;task_product_libs+=("$task_build/$task_token");continue;fi
-   if ((task_found));then task_product_libs+=("$task_token");fi
-  done
-  test "$task_found" = 1
-  read -r -a task_gst_flags <<< "$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-  task_load_source="$task_script/recording_search_runtime_load_smoke.cpp"
+    task_load_source="$task_script/recording_search_runtime_load_smoke.cpp"
   task_model_args=()
   if [[ "$task_case" == scale-visual ]]; then
    task_load_source="$task_script/visual_search_runtime_load_smoke.cpp"
    task_model_args+=("$task_repo/models/v430-siglip2")
   fi
   shasum -a 256 "$task_load_source" "$task_build/libmedia_server_runtime.a"
-  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude "${task_gst_flags[@]}" \
+  python3 -B "$task_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude  \
    -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 \
-   "$task_load_source" "${task_product_libs[@]}" -o "$task_root/runtime-load"
+   "$task_load_source" "$task_build/libmedia_server_runtime.a" -o "$task_root/runtime-load"
   export GST_REGISTRY="$task_root/gst-registry.bin" GST_REGISTRY_1_0="$task_root/gst-registry.bin" MEDIA_SERVER_SKIP_LOCAL_ENV=1
   python3 - "$task_root/runtime-load" "$task_root/load/scale" "${task_model_args[@]}" <<'PYLOAD'
 import subprocess,sys,time,pathlib,hashlib
@@ -111,7 +103,7 @@ PYLOAD
   continue
  fi
  task_args=("$task_root/fixtures-$task_crypto-$task_sqlite-$task_backend")
- if [[ "$task_case" == residency ]]; then task_args+=(residency); fi
+ if [[ "$task_case" == lazy-reason || "$task_case" == history-large || "$task_case" == concurrency || "$task_case" == residency || "$task_case" == history-index || "$task_case" == history-product ]]; then task_args+=("$task_case"); fi
  "$task_root/checkpoint-$task_crypto-$task_sqlite-$task_backend" "${task_args[@]}"
 done
 date -u '+[end] %Y-%m-%dT%H:%M:%SZ'

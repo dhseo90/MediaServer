@@ -1,8 +1,12 @@
 // 파일 요약: v4.1.0 녹화 v1 JSON 계약의 검증, 파싱, 정규 직렬화를 구현한다.
 // 동작 요약: strict JSON을 사용해 unknown optional field는 무시하고 known field를 보존한다.
 #include "recording/recording_contracts.h"
+#include "recording/recording_dts_evidence_v2.h"
 
 #include "domain/strict_json.h"
+#ifdef RECORDING_SEARCH_TESTING
+#include "recording/recording_latency_trace.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -11,6 +15,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <string_view>
 #include <unordered_set>
@@ -71,7 +76,7 @@ std::string Quote(const std::string& value) {
 
 bool ParseDocument(const std::string& json, Document* document, std::string* error) {
     std::string detail;
-    if (!ingress::ParseStrictJsonObjectDocument(json, document, &detail)) {
+    if (!ingress::ParseStrictJsonObjectDocumentWithoutKeyIndex(json, document, &detail)) {
         return Fail(error, "JSON object 오류: " + detail);
     }
     return true;
@@ -114,7 +119,7 @@ bool RequiredBool(const Document& document,
 }
 
 template <typename Integer>
-bool ParseIntegerRaw(const std::string& raw, Integer* output) {
+bool ParseIntegerRaw(std::string_view raw, Integer* output) {
     if (output == nullptr || raw.empty()) return false;
     Integer parsed{};
     const char* begin = raw.data();
@@ -217,6 +222,26 @@ bool SplitArray(const std::string& raw, std::vector<std::string>* items, std::st
     const std::string tail = raw.substr(start, raw.size() - start - 1);
     if (tail.find_first_not_of(" \t\r\n") != std::string::npos) items->push_back(tail);
     return true;
+}
+
+// strict parser가 이미 검증한 배열이다. 먼저 개수를 센 뒤 원소를 하나씩 빌려
+// 사용하므로 typed vector의 용량 확장 중 중복 저장 공간이 생기지 않는다.
+template<class Visitor>
+bool VisitArrayViews(std::string_view raw, Visitor&& visit) {
+    std::size_t start=1; int depth=0; bool quoted=false, escaped=false;
+    for(std::size_t pos=1;pos+1<raw.size();++pos) {
+        const char c=raw[pos];
+        if(quoted){if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='"')quoted=false;continue;}
+        if(c=='"')quoted=true;
+        else if(c=='{'||c=='[')++depth;
+        else if(c=='}'||c==']')--depth;
+        else if(c==','&&depth==0){if(!visit(raw.substr(start,pos-start)))return false;start=pos+1;}
+    }
+    const auto tail=raw.substr(start,raw.size()-start-1);
+    return tail.find_first_not_of(" \t\r\n")==std::string_view::npos||visit(tail);
+}
+std::size_t ArrayViewCount(std::string_view raw) {
+    std::size_t count=0;VisitArrayViews(raw,[&](std::string_view){++count;return true;});return count;
 }
 
 bool ParseStringArray(const Document& document,
@@ -378,7 +403,8 @@ bool ValidateReferencedObservationV1(const ReferencedObservationV1& value, std::
     const auto& o = value.observation;
     const auto& r = value.reference;
     AnalysisObservationV2 checked;
-    if(value.schema!="media-server.referenced-observation.v1"||
+    if(!((value.schema=="media-server.referenced-observation.v1" && o.schema=="media-server.analysis-observation.v2") ||
+         (value.schema=="media-server.referenced-observation.v2" && o.schema=="media-server.analysis-observation.v3"))||
        !ParseAnalysisObservationV2(SerializeAnalysisObservationV2(o),&checked,error)||
        !ValidateRecordingConsumerReferenceV1(r,error)||r.kind!="observation"||r.owner_id!=o.observation_id||
        r.source_id!=o.source_id||r.channel_id!=o.channel_id||r.analysis_namespace!=o.analysis_namespace||
@@ -490,7 +516,7 @@ bool ValidateRecordingFileEvidence(const RecordingSourceBindingV1& b,std::string
     if(!b.file_evidence)return true;
     const auto& e=*b.file_evidence;
     const auto hex=[](const std::string& s){return s.size()==64&&std::all_of(s.begin(),s.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});};
-    if(e.version!=1||e.profile!="gst-qtmux-1.28.1-default-v1"||!b.index_complete||e.writer_origin_ns<0||
+    if(e.version!=1||(e.profile!="gst-qtmux-1.28.1-default-v1"&&e.profile!="gst-qtmux-1.28.7-default-v1")||!b.index_complete||e.writer_origin_ns<0||
        e.file_size_bytes==0||e.file_size_bytes>32U*1024*1024||!hex(e.file_sha256)||!e.timescale||
        e.movie_timescale!=e.timescale||e.samples.empty()||e.samples.size()>4096||e.samples.size()!=b.samples.size()||
        e.edit_duration<=0||e.edit_media_time<0)return Fail(error,"file evidence profile/bound 오류");
@@ -518,6 +544,93 @@ bool ValidateRecordingFileEvidence(const RecordingSourceBindingV1& b,std::string
         return Fail(error,"file evidence origin/edit 오류");
     ClearError(error);return true;
 }
+bool ValidateRecordingFileEvidenceV2(const RecordingSourceBindingV1& b,std::string* error) {
+    if(!b.file_evidence_v2)return true;
+    const auto& e=*b.file_evidence_v2;
+    const bool sdk=e.profile==dts_v2::kSdkProfile;
+    const auto hex=[](const std::string& x){return x.size()==64&&std::all_of(x.begin(),x.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});};
+    const auto round=[](__int128 x,std::uint32_t n,std::uint32_t d)->__int128{return (x*n+d/2)/d;};
+    if(b.file_evidence||e.version!=2||(e.profile!="gst-qtmux-1.28.1-hrd-v2"&&!sdk)||!b.index_complete||
+       e.writer_origin_ns<0||!e.timescale||!e.movie_timescale||e.file_size_bytes==0||e.file_size_bytes>32U*1024*1024||!hex(e.file_sha256)||
+       e.source_generation!=b.source_generation||e.generation_order!=b.generation_order||e.source_timebase_num!=1||e.source_timebase_den!=1000000000||
+       e.conversion_rule!="ns-to-track-nearest-half-up;edit-track-to-movie-nearest-half-up;hrd-zero-delay-exact"||
+       e.samples.empty()||e.samples.size()>4096||e.samples.size()!=b.samples.size()||e.edit_media_time!=0||
+       e.edit_duration<=0||e.media_duration<=0||e.movie_duration<=0||e.track_duration<=0)return Fail(error,"v2-file-evidence-profile");
+    std::unordered_set<std::string> raw,vcl;std::int64_t end=0;bool prior_derived=false,prior_buffering_period=false;std::uint32_t prior_cpb=0;
+    for(std::size_t i=0;i<e.samples.size();++i){const auto& s=e.samples[i];
+        if(s.ordinal!=b.samples[i].ordinal||s.original_pts_ns<e.writer_origin_ns||static_cast<std::uint64_t>(s.original_pts_ns)!=b.samples[i].pts_ns||
+           s.original_duration_ns< -1||s.mux_pts_ns<0||s.mux_dts_ns<0||s.mux_duration_ns<=0||s.native_dts!=end||s.native_pts!=s.native_dts||s.native_duration<=0||
+           !hex(s.vcl_sha256)||!hex(s.sample_sha256)||!vcl.insert(s.vcl_sha256).second||!raw.insert(s.sample_sha256).second)return Fail(error,"v2-file-evidence-sample");
+        std::int64_t input_dts=0;
+        if(s.original_dts_ns){
+            if(s.derived_dts_ns||!s.derivation_method.empty()||!s.timing_sei_hex.empty()||!s.buffering_period_sei_hex.empty()||s.cpb_removal_delay)return Fail(error,"v2-dts-origin-mixed");
+            input_dts=*s.original_dts_ns;prior_derived=false;
+        }else{
+            if(!s.derived_dts_ns||s.derivation_method!=(sdk?dts_v2::kSdkMethod:"h264-hrd-picture-timing-zero-output-delay-v1"))return Fail(error,"v2-dts-unknown");
+            try {const auto sp=dts_v2::ParseSps(dts_v2::Unhex(e.sps_hex));const auto t=dts_v2::ParseTiming(sp,s.timing_sei_hex);
+                if(sdk){dts_v2::ValidatePps(sp,dts_v2::Unhex(e.pps_hex));if(sp.width!=1280||sp.height!=720||uint64_t(sp.units)*30!=sp.scale)return Fail(error,"v2-sdk-envelope");}
+                if(t.cpb!=s.cpb_removal_delay||*s.derived_dts_ns!=s.original_pts_ns)return Fail(error,"v2-dts-derivation");
+                if(!s.buffering_period_sei_hex.empty())dts_v2::BufferingPeriod(sp,s.buffering_period_sei_hex);
+                if(prior_derived){const std::uint64_t mask=(std::uint64_t{1}<<sp.cpb_bits)-1;if((prior_buffering_period?t.cpb!=2:((std::uint64_t(t.cpb)-prior_cpb)&mask)!=2)||s.ordinal!=e.samples[i-1].ordinal+1)return Fail(error,"v2-dts-decode-order");}
+                prior_cpb=t.cpb;prior_derived=true;prior_buffering_period=!s.buffering_period_sei_hex.empty();
+            } catch(...) {return Fail(error,"v2-dts-evidence-unknown");}
+            input_dts=*s.derived_dts_ns;
+        }
+        if(input_dts<e.writer_origin_ns||input_dts!=s.original_pts_ns||input_dts-e.writer_origin_ns!=s.mux_dts_ns||
+           s.original_pts_ns-e.writer_origin_ns!=s.mux_pts_ns)return Fail(error,"v2-dts-timeline");
+        const __int128 next=i+1<e.samples.size()?e.samples[i+1].mux_dts_ns:static_cast<__int128>(s.mux_dts_ns)+s.mux_duration_ns;
+        const __int128 native_end=static_cast<__int128>(s.native_dts)+s.native_duration;
+        if(next<=s.mux_dts_ns||next>INT64_MAX||native_end>INT64_MAX||round(s.mux_pts_ns,e.timescale,1000000000)!=s.native_pts||
+           round(s.mux_dts_ns,e.timescale,1000000000)!=s.native_dts||round(next,e.timescale,1000000000)-round(s.mux_dts_ns,e.timescale,1000000000)!=s.native_duration)
+            return Fail(error,"v2-file-evidence-forward-overflow");
+        end=static_cast<std::int64_t>(native_end);
+    }
+    const auto movie=round(end,e.movie_timescale,e.timescale);
+    if(e.samples.front().mux_dts_ns!=0||end!=e.media_duration||movie>INT64_MAX||movie!=e.movie_duration||movie!=e.track_duration||movie!=e.edit_duration)
+        return Fail(error,"v2-file-evidence-duration");
+    ClearError(error);return true;
+}
+namespace {
+std::string SerializeFileEvidenceV2(const RecordingFileEvidenceV2& e){
+    std::ostringstream o;o<<"{\"version\":"<<e.version<<",\"profile\":"<<Quote(e.profile)<<",\"origin\":"<<e.writer_origin_ns<<",\"bytes\":"<<e.file_size_bytes<<",\"sha256\":"<<Quote(e.file_sha256)
+      <<",\"timescale\":"<<e.timescale<<",\"movie_timescale\":"<<e.movie_timescale<<",\"edit\":["<<e.edit_duration<<','<<e.edit_media_time<<",65536]"
+      <<",\"headers\":["<<e.movie_duration<<','<<e.track_duration<<','<<e.media_duration<<"],\"source_generation\":"<<Quote(e.source_generation)<<",\"generation_order\":"<<e.generation_order
+      <<",\"source_timebase\":["<<e.source_timebase_num<<','<<e.source_timebase_den<<"],\"rule\":"<<Quote(e.conversion_rule)<<",\"sps\":"<<Quote(e.sps_hex);if(e.profile==dts_v2::kSdkProfile)o<<",\"pps\":"<<Quote(e.pps_hex);o<<",\"samples\":[";
+    for(std::size_t i=0;i<e.samples.size();++i){const auto& s=e.samples[i];if(i)o<<',';o<<'['<<s.ordinal<<','<<s.original_pts_ns<<',';
+        if(s.original_dts_ns)o<<*s.original_dts_ns;else o<<"null";
+        o<<','<<s.original_duration_ns<<',';if(s.derived_dts_ns)o<<*s.derived_dts_ns;else o<<"null";
+        o<<','<<Quote(s.derivation_method)<<','<<Quote(s.timing_sei_hex)<<','<<s.cpb_removal_delay<<','<<s.mux_pts_ns<<','<<s.mux_dts_ns<<','<<s.mux_duration_ns<<','
+         <<s.native_pts<<','<<s.native_dts<<','<<s.native_duration<<','<<Quote(s.vcl_sha256)<<','<<Quote(s.sample_sha256)<<','<<Quote(s.buffering_period_sei_hex)<<']';}
+    o<<"]}";return o.str();
+}
+bool ParseFileEvidenceV2(const Member& field,RecordingFileEvidenceV2* out,std::string* error){
+    Document d;RecordingFileEvidenceV2 e;
+    if(field.type!=Type::Object||!ingress::ParseStrictJsonObjectDocumentArrayViews(field.raw,&d,error)||(d.members.size()!=15&&d.members.size()!=16)||
+       !RequiredInteger(d,"version",&e.version,error)||!RequiredString(d,"profile",&e.profile,error)||!RequiredInteger(d,"origin",&e.writer_origin_ns,error)||
+       !RequiredInteger(d,"bytes",&e.file_size_bytes,error)||!RequiredString(d,"sha256",&e.file_sha256,error)||!RequiredInteger(d,"timescale",&e.timescale,error)||
+       !RequiredInteger(d,"movie_timescale",&e.movie_timescale,error)||!RequiredString(d,"source_generation",&e.source_generation,error)||
+       !RequiredInteger(d,"generation_order",&e.generation_order,error)||!RequiredString(d,"rule",&e.conversion_rule,error)||!RequiredString(d,"sps",&e.sps_hex,error))return false;
+    if(e.profile==dts_v2::kSdkProfile){if(d.members.size()!=16||!RequiredString(d,"pps",&e.pps_hex,error))return false;}
+    else if(d.members.size()!=15)return false;
+    auto values=[](std::string_view raw,auto& result){std::size_t n=0;return VisitArrayViews(raw,[&](std::string_view v){if(n==result.size())return false;result[n++]=v;return true;})&&n==result.size();};
+    auto str=[&](std::string_view v,std::string* s){Document item;return ParseDocument("{\"s\":"+std::string(v)+"}",&item,error)&&RequiredString(item,"s",s,error);};
+    auto opt=[](std::string_view v,std::optional<std::int64_t>* p){if(v=="null"){p->reset();return true;}std::int64_t x;if(!ParseIntegerRaw(v,&x))return false;*p=x;return true;};
+    std::array<std::string_view,3> a;std::array<std::string_view,2> tb;std::int64_t rate;
+    auto* edit=RequiredMember(d,"edit",Type::Array,error);auto* headers=RequiredMember(d,"headers",Type::Array,error);auto* timebase=RequiredMember(d,"source_timebase",Type::Array,error);
+    if(!edit||!headers||!timebase||!values(edit->array_view,a)||!ParseIntegerRaw(a[0],&e.edit_duration)||!ParseIntegerRaw(a[1],&e.edit_media_time)||!ParseIntegerRaw(a[2],&rate)||rate!=65536||
+       !values(headers->array_view,a)||!ParseIntegerRaw(a[0],&e.movie_duration)||!ParseIntegerRaw(a[1],&e.track_duration)||!ParseIntegerRaw(a[2],&e.media_duration)||
+       !values(timebase->array_view,tb)||!ParseIntegerRaw(tb[0],&e.source_timebase_num)||!ParseIntegerRaw(tb[1],&e.source_timebase_den))return false;
+    auto* rows=RequiredMember(d,"samples",Type::Array,error);if(!rows||ArrayViewCount(rows->array_view)==0||ArrayViewCount(rows->array_view)>4096)return false;
+    if(!VisitArrayViews(rows->array_view,[&](std::string_view row){RecordingFileSampleEvidenceV2 s;std::array<std::string_view,17> v;
+       if(!values(row,v)||!ParseIntegerRaw(v[0],&s.ordinal)||!ParseIntegerRaw(v[1],&s.original_pts_ns)||!opt(v[2],&s.original_dts_ns)||
+          !ParseIntegerRaw(v[3],&s.original_duration_ns)||!opt(v[4],&s.derived_dts_ns)||!str(v[5],&s.derivation_method)||!str(v[6],&s.timing_sei_hex)||
+          !ParseIntegerRaw(v[7],&s.cpb_removal_delay)||!ParseIntegerRaw(v[8],&s.mux_pts_ns)||!ParseIntegerRaw(v[9],&s.mux_dts_ns)||!ParseIntegerRaw(v[10],&s.mux_duration_ns)||
+          !ParseIntegerRaw(v[11],&s.native_pts)||!ParseIntegerRaw(v[12],&s.native_dts)||!ParseIntegerRaw(v[13],&s.native_duration)||!str(v[14],&s.vcl_sha256)||!str(v[15],&s.sample_sha256)||!str(v[16],&s.buffering_period_sei_hex))return false;
+       e.samples.push_back(std::move(s));return true;}))return false;
+    *out=std::move(e);return true;
+}
+}
+
 bool ValidateRecordingSourceBindingV1(const RecordingSourceBindingV1& b, std::string* error) {
     if(b.schema!="media-server.recording-source-binding.v1" || b.samples.empty() || b.samples.size()>4096 ||
        b.generation_order==0 || b.track_id.empty() || b.track_id.size()>1024 ||
@@ -535,15 +648,19 @@ bool ValidateRecordingSourceBindingV1(const RecordingSourceBindingV1& b, std::st
     if(b.index_complete ? (b.last_accepted_ordinal!=prior||!b.incomplete_reason.empty()) :
        (b.samples.size()!=4096||b.last_accepted_ordinal<=prior||b.incomplete_reason!="sample-index-cap"))
         return Fail(error,"source binding completeness 오류");
-    if(!ValidateRecordingFileEvidence(b,error))return false;
+    if(!ValidateRecordingFileEvidence(b,error)||!ValidateRecordingFileEvidenceV2(b,error))return false;
     ClearError(error);return true;
 }
-bool ValidateRecordingSourceBindingForSegment(const RecordingSourceBindingV1& b,const RecordingSegmentV2& s,std::string* error) {
-    if(!ValidateRecordingSourceBindingV1(b,error)||!ValidateRecordingSegmentV2(s,error))return false;
+namespace {
+// 비공개 관계 검사이며 호출자가 방금 변경되지 않은 binding을 검증했다.
+// segment 검증과 모든 객체 간·파일·sample 조건은 여기서 유지한다.
+bool ValidateSourceBindingSegmentRelation(const RecordingSourceBindingV1& b,const RecordingSegmentV2& s,std::string* error) {
+    if(!ValidateRecordingSegmentV2(s,error))return false;
     if(b.segment_id!=s.segment_id||b.source_id!=s.source_id||b.channel_id!=s.channel_id||
        b.store_id!=s.store_id||b.media_epoch_id!=s.media_epoch_id)return Fail(error,"source binding segment identity 불일치");
     if(b.file_evidence&&(s.container!="mp4"||b.file_evidence->file_size_bytes!=s.size_bytes||
        b.file_evidence->file_sha256!=s.checksum_sha256))return Fail(error,"file evidence segment file binding 불일치");
+    if(b.file_evidence_v2&&(s.container!="mp4"||b.file_evidence_v2->file_size_bytes!=s.size_bytes||b.file_evidence_v2->file_sha256!=s.checksum_sha256))return Fail(error,"v2 file evidence segment binding");
     const __int128 denominator=static_cast<__int128>(1000000000)*s.time_base_num;
     for(const auto& sample:b.samples) {
         const __int128 numerator=static_cast<__int128>(sample.pts_ns)*s.time_base_den;
@@ -553,6 +670,10 @@ bool ValidateRecordingSourceBindingForSegment(const RecordingSourceBindingV1& b,
            (s.media_end_pts&&pts>=*s.media_end_pts))return Fail(error,"source binding media 범위 오류");
     }
     ClearError(error);return true;
+}
+} // namespace
+bool ValidateRecordingSourceBindingForSegment(const RecordingSourceBindingV1& b,const RecordingSegmentV2& s,std::string* error) {
+    return ValidateRecordingSourceBindingV1(b,error)&&ValidateSourceBindingSegmentRelation(b,s,error);
 }
 std::string SerializeRecordingSourceBindingV1(const RecordingSourceBindingV1& b) {
     if(!ValidateRecordingSourceBindingV1(b,nullptr))return {};
@@ -578,55 +699,81 @@ std::string SerializeRecordingSourceBindingV1(const RecordingSourceBindingV1& b)
         }
         out<<"]}";
     }
-    out<<'}';auto text=out.str();return text.size()<=(b.file_evidence?2U*1024*1024:512U*1024)?text:std::string{};
+    if(b.file_evidence_v2)out<<",\"file_evidence_v2\":"<<SerializeFileEvidenceV2(*b.file_evidence_v2);
+    out<<'}';auto text=out.str();return text.size()<=((b.file_evidence||b.file_evidence_v2)?2U*1024*1024:512U*1024)?text:std::string{};
 }
-bool ParseRecordingSourceBindingV1(const std::string& json,RecordingSourceBindingV1* output,std::string* error) {
+namespace {
+bool ParseSourceBinding(const std::string& json,RecordingSourceBindingV1* output,std::string* error,const RecordingSegmentV2* segment) {
     if(!output||json.size()>2U*1024*1024)return Fail(error,"source binding JSON 상한/output 오류");
     Document d;RecordingSourceBindingV1 b;
-    if(!ParseDocument(json,&d,error)||d.members.size()!=(d.Find("file_evidence")?14U:13U)||
-       (!d.Find("file_evidence")&&json.size()>512U*1024))return Fail(error,"source binding field 집합 오류");
+    if(!ingress::ParseStrictJsonObjectDocumentArrayViews(json,&d,error)||d.members.size()!=((d.Find("file_evidence")||d.Find("file_evidence_v2"))?14U:13U)||
+       (!d.Find("file_evidence")&&!d.Find("file_evidence_v2")&&json.size()>512U*1024))return Fail(error,"source binding field 집합 오류");
     if(!RequiredString(d,"schema",&b.schema,error)||!RequiredString(d,"segment_id",&b.segment_id,error)||
        !RequiredString(d,"source_id",&b.source_id,error)||!RequiredString(d,"channel_id",&b.channel_id,error)||
        !RequiredString(d,"store_id",&b.store_id,error)||!RequiredString(d,"media_epoch_id",&b.media_epoch_id,error)||
        !RequiredString(d,"source_generation",&b.source_generation,error)||!RequiredInteger(d,"generation_order",&b.generation_order,error)||
        !RequiredString(d,"track_id",&b.track_id,error)||!RequiredBool(d,"index_complete",&b.index_complete,error)||
        !RequiredInteger(d,"last_accepted_ordinal",&b.last_accepted_ordinal,error)||!RequiredString(d,"incomplete_reason",&b.incomplete_reason,error))return false;
-    const auto* array=RequiredMember(d,"samples",Type::Array,error);std::vector<std::string> items;
-    if(!array||!SplitArray(array->raw,&items,error)||items.empty()||items.size()>4096)return Fail(error,"source binding samples 오류");
-    for(const auto& text:items){Document item;RecordingSourceSampleV1 sample;
-        if(!ParseDocument(text,&item,error)||item.members.size()!=2||!RequiredInteger(item,"ordinal",&sample.ordinal,error)||
+    const auto* array=RequiredMember(d,"samples",Type::Array,error);
+    if(!array)return Fail(error,"source binding samples 오류");
+    const auto count=ArrayViewCount(array->array_view);
+    if(!count||count>4096)return Fail(error,"source binding samples 오류");
+    b.samples.reserve(count);
+    if(!VisitArrayViews(array->array_view,[&](std::string_view text){Document item;RecordingSourceSampleV1 sample;
+        if(!ParseDocument(std::string(text),&item,error)||item.members.size()!=2||!RequiredInteger(item,"ordinal",&sample.ordinal,error)||
            !RequiredInteger(item,"pts_ns",&sample.pts_ns,error))return false;
-        b.samples.push_back(sample);
-    }
+        b.samples.push_back(sample);return true;
+    }))return false;
     if(const auto* field=d.Find("file_evidence")) {
         Document ed;RecordingFileEvidenceV1 e;
-        if(field->type!=Type::Object||!ParseDocument(field->raw,&ed,error)||ed.members.size()!=9||
+        if(field->type!=Type::Object||!ingress::ParseStrictJsonObjectDocumentArrayViews(field->raw,&ed,error)||ed.members.size()!=9||
            !RequiredInteger(ed,"version",&e.version,error)||!RequiredString(ed,"profile",&e.profile,error)||
            !RequiredInteger(ed,"origin",&e.writer_origin_ns,error)||!RequiredInteger(ed,"bytes",&e.file_size_bytes,error)||
            !RequiredString(ed,"sha256",&e.file_sha256,error)||!RequiredInteger(ed,"timescale",&e.timescale,error)||
            !RequiredInteger(ed,"movie_timescale",&e.movie_timescale,error))return Fail(error,"file evidence fields 오류");
-        std::vector<std::string> values,tuples;const auto* edit=RequiredMember(ed,"edit",Type::Array,error);
-        std::int64_t rate=0;
-        if(!edit||!SplitArray(edit->raw,&values,error)||values.size()!=3||!ParseIntegerRaw(values[0],&e.edit_duration)||
-           !ParseIntegerRaw(values[1],&e.edit_media_time)||!ParseIntegerRaw(values[2],&rate)||rate!=65536)return Fail(error,"file evidence edit tuple 오류");
+        // 바깥 strict 순회가 문자열 문법·깊이를 포함한 모든 tuple을 검증했다.
+        // samples 배열 전체·각 tuple·12개 scalar 문자열을 복사하지 않고 해당 바이트를
+        // 빌려 사용한다. 이 scope 밖으로 view를 내보내지 않는다.
+        const auto tupleValues=[](std::string_view raw,auto& values){
+            std::size_t n=0;
+            return VisitArrayViews(raw,[&](std::string_view value){if(n==values.size())return false;values[n++]=value;return true;})&&n==values.size();
+        };
+        std::array<std::string_view,3> edit_values;
+        const auto* edit=RequiredMember(ed,"edit",Type::Array,error);std::int64_t rate=0;
+        if(!edit||!tupleValues(edit->array_view,edit_values)||!ParseIntegerRaw(edit_values[0],&e.edit_duration)||
+           !ParseIntegerRaw(edit_values[1],&e.edit_media_time)||!ParseIntegerRaw(edit_values[2],&rate)||rate!=65536)return Fail(error,"file evidence edit tuple 오류");
         const auto* samples=RequiredMember(ed,"samples",Type::Array,error);
-        if(!samples||!SplitArray(samples->raw,&tuples,error)||tuples.empty()||tuples.size()>4096)return Fail(error,"file evidence sample count 오류");
-        for(const auto& tuple:tuples) {
-            RecordingFileSampleEvidenceV1 s;
-            if(!SplitArray(tuple,&values,error)||values.size()!=12||!ParseIntegerRaw(values[0],&s.ordinal)||
+        if(!samples)return Fail(error,"file evidence sample count 오류");
+        const auto sample_count=ArrayViewCount(samples->array_view);
+        if(!sample_count||sample_count>4096)return Fail(error,"file evidence sample count 오류");
+        e.samples.reserve(sample_count);
+        if(!VisitArrayViews(samples->array_view,[&](std::string_view tuple){
+            RecordingFileSampleEvidenceV1 s;std::array<std::string_view,12> values;
+            // 기존 SplitArray는 주위 공백 없이 literal 배열 구분자가 있어야 한다.
+            // 이 입력 수용·오류 경계를 유지한다.
+            if(tuple.size()<2||tuple.front()!='['||tuple.back()!=']'||!tupleValues(tuple,values)||!ParseIntegerRaw(values[0],&s.ordinal)||
                !ParseIntegerRaw(values[1],&s.original_pts_ns)||!ParseIntegerRaw(values[2],&s.original_dts_ns)||
                !ParseIntegerRaw(values[3],&s.original_duration_ns)||!ParseIntegerRaw(values[4],&s.mux_pts_ns)||
                !ParseIntegerRaw(values[5],&s.mux_dts_ns)||!ParseIntegerRaw(values[6],&s.mux_duration_ns)||
                !ParseIntegerRaw(values[7],&s.native_pts)||!ParseIntegerRaw(values[8],&s.native_dts)||
                !ParseIntegerRaw(values[9],&s.native_duration))return Fail(error,"file evidence sample tuple 오류");
-            // Hash 문자열에는 escaping을 허용하지 않는다. canonical lowercase hex만 검사한다.
             for(std::size_t i=10;i<12;++i)if(values[i].size()!=66||values[i].front()!='"'||values[i].back()!='"')return Fail(error,"file evidence hash tuple 오류");
-            s.vcl_sha256=values[10].substr(1,64);s.sample_sha256=values[11].substr(1,64);e.samples.push_back(std::move(s));
-        }
+            s.vcl_sha256=values[10].substr(1,64);s.sample_sha256=values[11].substr(1,64);e.samples.push_back(std::move(s));return true;
+        }))return false;
         b.file_evidence=std::move(e);
     }
-    if(!ValidateRecordingSourceBindingV1(b,error))return false;
+    if(const auto* field=d.Find("file_evidence_v2")){RecordingFileEvidenceV2 e;if(!ParseFileEvidenceV2(*field,&e,error))return Fail(error,"v2 file evidence fields");b.file_evidence_v2=std::move(e);}
+    if(!ValidateRecordingSourceBindingV1(b,error)||
+       (segment&&!ValidateSourceBindingSegmentRelation(b,*segment,error)))return false;
     *output=std::move(b);ClearError(error);return true;
+}
+} // namespace
+bool ParseRecordingSourceBindingV1(const std::string& json,RecordingSourceBindingV1* output,std::string* error) {
+    return ParseSourceBinding(json,output,error,nullptr);
+}
+bool ParseRecordingSourceBindingForSegment(const std::string& json,const RecordingSegmentV2& segment,
+    RecordingSourceBindingV1* output,std::string* error) {
+    return ParseSourceBinding(json,output,error,&segment);
 }
 
 bool ValidateRecordingReferenceId(const std::string& value, std::string* error) {
@@ -740,28 +887,77 @@ bool RequiredNullableInteger(const Document& d, const std::string& key,
 }
 }
 
+bool SameRecordingSegmentV2Content(const RecordingSegmentV2& a,const RecordingSegmentV2& b) {
+    if(a.schema!=b.schema||a.segment_id!=b.segment_id||a.source_id!=b.source_id||a.channel_id!=b.channel_id||
+       a.store_id!=b.store_id||a.order_request_id!=b.order_request_id||a.media_epoch_id!=b.media_epoch_id||
+       a.order_sequence!=b.order_sequence||a.media_start_pts!=b.media_start_pts||a.media_end_pts!=b.media_end_pts||
+       a.time_base_num!=b.time_base_num||a.time_base_den!=b.time_base_den||a.container!=b.container||
+       a.video_codecs!=b.video_codecs||a.audio_codecs!=b.audio_codecs||a.audio_omitted_reason!=b.audio_omitted_reason||
+       a.size_bytes!=b.size_bytes||a.checksum_sha256!=b.checksum_sha256||a.retention_class!=b.retention_class||
+       a.lifecycle!=b.lifecycle||a.pinned!=b.pinned||a.created_at_ms!=b.created_at_ms||a.finalized_at_ms!=b.finalized_at_ms||
+       a.mappings.size()!=b.mappings.size())return false;
+    for(std::size_t i=0;i<a.mappings.size();++i){const auto& x=a.mappings[i];const auto& y=b.mappings[i];
+        if(x.schema!=y.schema||x.mapping_id!=y.mapping_id||x.start_pts!=y.start_pts||x.end_pts!=y.end_pts||
+           x.provenance!=y.provenance||x.utc_start_ns!=y.utc_start_ns||x.utc_end_ns!=y.utc_end_ns||
+           x.uncertainty_ns!=y.uncertainty_ns||x.reason!=y.reason)return false;
+    }
+    return true;
+}
+
 std::string SerializeRecordingSegmentV2(const RecordingSegmentV2& v) {
     std::ostringstream out;
-    out << "{\"schema\":" << Quote(v.schema) << ",\"segment_id\":" << Quote(v.segment_id)
-        << ",\"source_id\":" << Quote(v.source_id) << ",\"channel_id\":" << Quote(v.channel_id)
-        << ",\"store_id\":" << Quote(v.store_id) << ",\"order_request_id\":" << Quote(v.order_request_id)
-        << ",\"media_epoch_id\":" << Quote(v.media_epoch_id) << ",\"order_sequence\":" << v.order_sequence
+    const auto quote=[&out](const std::string& value)->std::ostream& {
+        // Escape의 기존 16진수 형식은 전역 숫자 locale을 사용한다. 해당 경로에는
+        // classic locale을 적용하지 않으며 바깥 stream flag도 바꾸지 않는다.
+        if(std::locale()!=std::locale::classic())return out<<Quote(value);
+        static constexpr char hex[]="0123456789abcdef";
+        out.put('"');
+        for(const unsigned char ch:value) {
+            switch(ch) {
+                case '"': out<<"\\\"";break;
+                case '\\': out<<"\\\\";break;
+                case '\b': out<<"\\b";break;
+                case '\f': out<<"\\f";break;
+                case '\n': out<<"\\n";break;
+                case '\r': out<<"\\r";break;
+                case '\t': out<<"\\t";break;
+                default:
+                    if(ch<0x20){const char escaped[]{'\\','u','0','0',hex[ch>>4],hex[ch&15]};out.write(escaped,6);}
+                    else out.put(static_cast<char>(ch));
+            }
+        }
+        return out.put('"');
+    };
+    out << "{\"schema\":";
+    quote(v.schema) << ",\"segment_id\":";
+    quote(v.segment_id) << ",\"source_id\":";
+    quote(v.source_id) << ",\"channel_id\":";
+    quote(v.channel_id) << ",\"store_id\":";
+    quote(v.store_id) << ",\"order_request_id\":";
+    quote(v.order_request_id) << ",\"media_epoch_id\":";
+    quote(v.media_epoch_id) << ",\"order_sequence\":" << v.order_sequence
         << ",\"media_start_pts\":" << v.media_start_pts << ",\"media_end_pts\":" << NullableInteger(v.media_end_pts)
         << ",\"time_base_num\":" << v.time_base_num << ",\"time_base_den\":" << v.time_base_den
-        << ",\"container\":" << Quote(v.container) << ",\"video_codecs\":" << SerializeStringArray(v.video_codecs)
+        << ",\"container\":";
+    quote(v.container) << ",\"video_codecs\":" << SerializeStringArray(v.video_codecs)
         << ",\"audio_codecs\":" << SerializeStringArray(v.audio_codecs)
-        << ",\"audio_omitted_reason\":" << Quote(v.audio_omitted_reason) << ",\"size_bytes\":" << v.size_bytes
-        << ",\"checksum_sha256\":" << Quote(v.checksum_sha256) << ",\"retention_class\":" << Quote(RetentionString(v.retention_class))
-        << ",\"lifecycle\":" << Quote(LifecycleString(v.lifecycle)) << ",\"pinned\":" << (v.pinned ? "true" : "false")
+        << ",\"audio_omitted_reason\":";
+    quote(v.audio_omitted_reason) << ",\"size_bytes\":" << v.size_bytes << ",\"checksum_sha256\":";
+    quote(v.checksum_sha256) << ",\"retention_class\":";
+    quote(RetentionString(v.retention_class)) << ",\"lifecycle\":";
+    quote(LifecycleString(v.lifecycle)) << ",\"pinned\":" << (v.pinned ? "true" : "false")
         << ",\"created_at_ms\":" << v.created_at_ms << ",\"finalized_at_ms\":" << v.finalized_at_ms << ",\"mappings\":[";
     for (std::size_t i=0; i<v.mappings.size(); ++i) {
         if (i) out << ',';
         const auto& m=v.mappings[i];
-        out << "{\"schema\":" << Quote(m.schema) << ",\"mapping_id\":" << Quote(m.mapping_id)
-            << ",\"start_pts\":" << m.start_pts << ",\"end_pts\":" << NullableInteger(m.end_pts)
-            << ",\"provenance\":" << Quote(m.provenance) << ",\"utc_start_ns\":" << NullableInteger(m.utc_start_ns)
+        out << "{\"schema\":";
+        quote(m.schema) << ",\"mapping_id\":";
+        quote(m.mapping_id) << ",\"start_pts\":" << m.start_pts << ",\"end_pts\":" << NullableInteger(m.end_pts)
+            << ",\"provenance\":";
+        quote(m.provenance) << ",\"utc_start_ns\":" << NullableInteger(m.utc_start_ns)
             << ",\"utc_end_ns\":" << NullableInteger(m.utc_end_ns) << ",\"uncertainty_ns\":" << NullableInteger(m.uncertainty_ns)
-            << ",\"reason\":" << Quote(m.reason) << '}';
+            << ",\"reason\":";
+        quote(m.reason) << '}';
         if (out.tellp() > static_cast<std::streamoff>(kSegmentV2JsonLimit)) return {};
     }
     out << "]}";
@@ -826,7 +1022,7 @@ bool ParseRecordingSegmentStateV2(const std::string& json,RecordingSegmentStateV
     *out=std::move(v); ClearError(error); return true;
 }
 
-bool ValidateRecordingSegmentV2(const RecordingSegmentV2& v, std::string* error) {
+static bool ValidateSegmentV2Canonical(const RecordingSegmentV2& v, std::string* canonical, std::string* error) {
     if (v.schema != "media-server.recording-segment.v2") return Fail(error, "V2 segment schema 오류");
     if (v.retention_class!=RecordingRetentionClass::Continuous && v.retention_class!=RecordingRetentionClass::Event)
         return Fail(error,"V2 retention 분류 오류");
@@ -862,14 +1058,56 @@ bool ValidateRecordingSegmentV2(const RecordingSegmentV2& v, std::string* error)
         } else next=*m.end_pts;
     }
     if (v.mappings.back().end_pts!=v.media_end_pts) return Fail(error,"V2 mapping 전체 cover 오류");
-    if (SerializeRecordingSegmentV2(v).empty()) return Fail(error,"V2 JSON 상한 초과");
+#ifdef RECORDING_SEARCH_TESTING
+    const auto serialization_begin=latency::DecodeCostEnabled()?latency::Now():0;
+#endif
+    auto bytes=SerializeRecordingSegmentV2(v);
+#ifdef RECORDING_SEARCH_TESTING
+    if(serialization_begin)latency::segment_parse_detail[3]+=latency::Now()-serialization_begin;
+#endif
+    if (bytes.empty()) return Fail(error,"V2 JSON 상한 초과");
+    if(canonical)*canonical=std::move(bytes);
     ClearError(error);return true;
 }
 
-bool ParseRecordingSegmentV2(const std::string& json, RecordingSegmentV2* value, std::string* error) {
+bool ValidateRecordingSegmentV2(const RecordingSegmentV2& v, std::string* error) {
+    return ValidateSegmentV2Canonical(v,nullptr,error);
+}
+
+bool ParseRecordingSegmentV2Canonical(const std::string& json, RecordingSegmentV2* value,
+                                      std::string* canonical, std::string* error) {
     if (!value || json.size()>kSegmentV2JsonLimit) return Fail(error,"V2 output/JSON 상한 오류");
     Document d; RecordingSegmentV2 v; std::string retention,lifecycle;
-    if (!ParseDocument(json,&d,error)) return false;
+    std::string detail;
+    const auto mapping=[&](const Document& md) {
+#ifdef RECORDING_SEARCH_TESTING
+        const auto mapping_begin=latency::DecodeCostEnabled()?latency::Now():0;
+#endif
+        if(v.mappings.size()>=256)return Fail(error,"V2 mapping 개수 오류");
+        RecordingUtcMappingV1 m;
+        if (md.members.size()!=9) return Fail(error,"V2 mapping 정확한 field 집합 오류");
+        if (!RequiredString(md,"schema",&m.schema,error) || !RequiredString(md,"mapping_id",&m.mapping_id,error) ||
+            !RequiredInteger(md,"start_pts",&m.start_pts,error) || !RequiredNullableInteger(md,"end_pts",&m.end_pts,error) ||
+            !RequiredString(md,"provenance",&m.provenance,error) || !RequiredNullableInteger(md,"utc_start_ns",&m.utc_start_ns,error) ||
+            !RequiredNullableInteger(md,"utc_end_ns",&m.utc_end_ns,error) || !RequiredNullableInteger(md,"uncertainty_ns",&m.uncertainty_ns,error) ||
+            !RequiredString(md,"reason",&m.reason,error)) return false;
+        v.mappings.push_back(std::move(m));
+#ifdef RECORDING_SEARCH_TESTING
+        if(mapping_begin){latency::segment_parse_detail[1]+=latency::Now()-mapping_begin;++latency::segment_parse_detail[4];}
+#endif
+        return true;
+    };
+#ifdef RECORDING_SEARCH_TESTING
+    const auto json_begin=latency::DecodeCostEnabled()?latency::Now():0;
+    const auto string_before=latency::native_json_string_ns;
+#endif
+    const bool json_ok=ingress::ParseStrictJsonObjectDocumentObjectArray(json,"mappings",&d,mapping,&detail);
+#ifdef RECORDING_SEARCH_TESTING
+    if(json_begin){latency::segment_parse_detail[0]+=latency::Now()-json_begin;latency::segment_parse_detail[5]+=json.size();}
+    if(json_begin)latency::segment_parse_detail[6]+=latency::native_json_string_ns-string_before;
+#endif
+    if(!json_ok)
+        return Fail(error,"JSON object 오류: "+detail);
     if (d.members.size()!=24) return Fail(error,"V2 정확한 field 집합 오류");
     if (!RequiredString(d,"schema",&v.schema,error) || !RequiredString(d,"segment_id",&v.segment_id,error) ||
         !RequiredString(d,"source_id",&v.source_id,error) || !RequiredString(d,"channel_id",&v.channel_id,error) ||
@@ -885,23 +1123,20 @@ bool ParseRecordingSegmentV2(const std::string& json, RecordingSegmentV2* value,
         !RequiredInteger(d,"finalized_at_ms",&v.finalized_at_ms,error)) return false;
     v.retention_class=ParseRetention(retention);v.lifecycle=ParseLifecycle(lifecycle);
     if (RetentionString(v.retention_class)!=retention || lifecycle!="finalized") return Fail(error,"V2 enum 오류");
-    const auto* mappings=RequiredMember(d,"mappings",Type::Array,error);
-    std::vector<std::string> entries;
-    if (!mappings || !SplitArray(mappings->raw,&entries,error)) return false;
-    if (entries.empty() || entries.size()>256) return Fail(error,"V2 mapping 개수 오류");
-    for (const auto& entry:entries) {
-        Document md;RecordingUtcMappingV1 m;
-        if (!ParseDocument(entry,&md,error)) return false;
-        if (md.members.size()!=9) return Fail(error,"V2 mapping 정확한 field 집합 오류");
-        if (!RequiredString(md,"schema",&m.schema,error) || !RequiredString(md,"mapping_id",&m.mapping_id,error) ||
-            !RequiredInteger(md,"start_pts",&m.start_pts,error) || !RequiredNullableInteger(md,"end_pts",&m.end_pts,error) ||
-            !RequiredString(md,"provenance",&m.provenance,error) || !RequiredNullableInteger(md,"utc_start_ns",&m.utc_start_ns,error) ||
-            !RequiredNullableInteger(md,"utc_end_ns",&m.utc_end_ns,error) || !RequiredNullableInteger(md,"uncertainty_ns",&m.uncertainty_ns,error) ||
-            !RequiredString(md,"reason",&m.reason,error)) return false;
-        v.mappings.push_back(std::move(m));
-    }
-    if (!ValidateRecordingSegmentV2(v,error)) return false;
+    if(!RequiredMember(d,"mappings",Type::Array,error))return false;
+#ifdef RECORDING_SEARCH_TESTING
+    const auto validation_begin=latency::DecodeCostEnabled()?latency::Now():0;
+#endif
+    const bool valid=ValidateSegmentV2Canonical(v,canonical,error);
+#ifdef RECORDING_SEARCH_TESTING
+    if(validation_begin)latency::segment_parse_detail[2]+=latency::Now()-validation_begin;
+#endif
+    if (!valid) return false;
     *value=std::move(v);ClearError(error);return true;
+}
+
+bool ParseRecordingSegmentV2(const std::string& json, RecordingSegmentV2* value, std::string* error) {
+    return ParseRecordingSegmentV2Canonical(json,value,nullptr,error);
 }
 
 bool IsPlayable(RecordingLifecycle lifecycle) {
@@ -1191,7 +1426,7 @@ std::string SerializeEventRecordingLinkV1(const EventRecordingLinkV1& value) {
         output << ",\"stream_epoch_id\":" << Quote(value.stream_epoch_id);
     }
     if (!value.completeness_reason.empty()) {
-        output << ",\"completeness_reason\":" << Quote(value.completeness_reason);
+        output << ",\"completeness_reason\":" << Quote(value.completeness_reason.small());
     }
     output << ",\"status\":" << Quote(LinkStatusString(value.status))
            << ",\"created_at_ms\":" << value.created_at_ms
@@ -1199,13 +1434,135 @@ std::string SerializeEventRecordingLinkV1(const EventRecordingLinkV1& value) {
     return output.str();
 }
 
+bool VisitEventRecordingLinkV1(const EventRecordingLinkV1& value,const RecordingTextSink& sink,std::string* error) {
+    if(!value.completeness_reason.lazy())return sink(SerializeEventRecordingLinkV1(value),error);
+    const auto source=value.completeness_reason.source();
+    auto compact=value;compact.completeness_reason=std::string("x");
+    const auto bytes=SerializeEventRecordingLinkV1(compact);
+    const std::string marker="\"completeness_reason\":\"x\"";
+    const auto at=bytes.find(marker);
+    if(at==std::string::npos)return Fail(error,"lazy event reason marker absent");
+    const auto begin=at+marker.size()-2;
+    return sink(std::string_view(bytes).substr(0,begin),error)&&
+        source->Visit(sink,true,error)&&sink(std::string_view(bytes).substr(begin+1),error);
+}
+
+// 기존의 제한된 eager 소비자는 직렬화 바이트의 reservation을 유지한다.
+// 대규모 Open/checkpoint reader는 Visit을 직접 사용하며 이 adapter에 진입하지 않는다.
+bool SerializeEventRecordingLinkOwned(const EventRecordingLinkV1& value,
+    const std::shared_ptr<SearchModelResidency>& owner,std::size_t limit,
+    RecordingOwnedText* output,std::string* error) {
+    if(!owner||!output)return Fail(error,"event serialization owner missing");
+    RecordingOwnedText result;
+    if(!VisitEventRecordingLinkV1(value,[&](std::string_view part,std::string* detail){
+        if(part.size()>limit-result.text.size())return Fail(detail,"event serialization result limit");
+        const auto required=result.text.size()+part.size();
+        if(required>result.text.capacity()){
+            const auto wanted=std::max(required,std::min(limit,result.text.capacity()*2+4096));
+            if(wanted>std::numeric_limits<std::size_t>::max()-65)throw RecordingResourceUnavailable();
+            auto reservation=owner->ReserveOwned(wanted+65);if(!reservation)throw RecordingResourceUnavailable();
+            result.text.reserve(wanted);result.memory.swap(*reservation);
+        }
+        result.text.append(part);return true;
+    },error))return false;
+    *output=std::move(result);return true;
+}
+
+namespace {
+// capacity에는 지원하는 표준 라이브러리의 allocator 반올림을 포함한다.
+// 객체 내부 SSO 저장 공간에도 할당별 고정 관리 비용을 계산한다.
+std::size_t Storage(const std::string& v){return v.capacity()+1+32;}
+std::size_t Storage(const FrameLocatorV1&);
+std::size_t Storage(const RecordingUtcMappingV1&);
+std::size_t Storage(const RecordingConsumerOriginalV1&);
+std::size_t Storage(const RecordingConsumerRequestV1&);
+std::size_t Storage(const analysis::ObservationCoordinatesV1&);
+template<class T> std::size_t Storage(const std::optional<T>& v){return v?Storage(*v):0;}
+template<class T> std::size_t Storage(const std::vector<T>& v) {
+    std::size_t n=v.capacity()*sizeof(T)+32;for(const auto& item:v)n+=Storage(item);return n;
+}
+template<class... T> std::size_t Storages(const T&... v){return (std::size_t{0}+...+Storage(v));}
+std::size_t Storage(const FrameLocatorV1& v){return Storages(v.schema,v.segment_id);}
+std::size_t Storage(const RecordingUtcMappingV1& v){return Storages(v.schema,v.mapping_id,v.provenance,v.reason);}
+std::size_t Storage(const RecordingConsumerOriginalV1& v){return Storages(v.source_generation,v.track_id);}
+std::size_t Storage(const RecordingConsumerRequestV1& v){return Storage(v.time_basis);}
+std::size_t Storage(const analysis::ObservationCoordinatesV1& v){return Storages(v.schema,v.producer,v.value_kind,v.units,v.frame_mapping,v.policy,v.resize);}
+}
+std::size_t RecordingRetainedBytes(const RecordingSegmentV1& v) {
+    return sizeof(v)+64+Storages(v.schema,v.segment_id,v.source_id,v.channel_id,v.stream_epoch_id,v.container,v.video_codecs,v.audio_codecs,v.audio_omitted_reason,v.checksum_sha256);
+}
+std::size_t RecordingRetainedBytes(const RecordingSegmentV2& v) {
+    return sizeof(v)+64+Storages(v.schema,v.segment_id,v.source_id,v.channel_id,v.store_id,v.order_request_id,v.media_epoch_id,v.container,v.video_codecs,v.audio_codecs,v.audio_omitted_reason,v.checksum_sha256,v.mappings);
+}
+std::size_t RecordingRetainedBytes(const RecordingSegmentStateV2& v) {
+    return sizeof(v)+64+Storages(v.schema,v.segment_id,v.reason);
+}
+std::size_t RecordingRetainedBytes(const RecordingTombstoneV1& v) {
+    return sizeof(v)+64+Storages(v.schema,v.tombstone_id,v.segment_id,v.source_id,v.channel_id,v.checksum_sha256,v.deletion_reason);
+}
+std::size_t RecordingRetainedBytes(const AnalysisObservationV1& v) {
+    return sizeof(v)+64+Storages(v.schema,v.observation_id,v.source_id,v.channel_id,v.frame_locator,v.track_id,v.class_label,v.zone_ids,v.line_ids,v.rule_ids,v.scenario_ids,v.event_ids,v.selection_reason);
+}
+std::size_t RecordingRetainedBytes(const AnalysisObservationV2& v) {
+    return sizeof(v)+64+Storages(v.coordinates,v.schema,v.observation_id,v.source_id,v.channel_id,v.analysis_namespace,v.stream_epoch_id,v.frame_locator,v.locator_reason,v.track_id,v.class_label,v.selection_reasons,v.event_ids,v.zone_ids,v.line_ids,v.rule_ids,v.scenario_ids,v.ended_reason);
+}
+std::size_t RecordingRetainedBytes(const RecordingConsumerReferenceV1& v) {
+    return sizeof(v)+64+Storages(v.schema,v.reference_id,v.kind,v.owner_id,v.source_id,v.channel_id,v.analysis_namespace,v.analysis_track_id,v.association_quality,v.original,v.request);
+}
+std::size_t RecordingRetainedBytes(const ReferencedObservationV1& v) {
+    return sizeof(v)+64+Storages(v.schema);
+}
+std::size_t RecordingRetainedBytes(const RecordingTombstoneV2& v) {
+    return sizeof(v)+64+Storages(v.schema,v.tombstone_id,v.deletion_reason);
+}
+
+std::size_t RecordingEventLinkWorkspaceBytes(const std::string& json) {
+    const auto s=ingress::InspectStrictJsonStorageShape(json);
+    auto add=[](std::size_t& total,std::size_t count,std::size_t size) {
+        if(size&&count>(std::numeric_limits<std::size_t>::max()-total)/size)throw RecordingResourceUnavailable();
+        total+=count*size;
+    };
+    // overlap/range 배열 용량을 정확히 예약한다. 배열 원소 하나는 최대 하나의
+    // SegmentOverlap에 해당하며 값 문자열만 DTO에 저장한다. 반복된 key는 저장하지 않는다.
+    std::size_t typed=sizeof(EventRecordingLinkV1)+64*1024;
+    add(typed,s.array_elements,sizeof(SegmentOverlapV1));
+    add(typed,s.value_string_bytes,2);add(typed,s.value_strings,32);
+    std::size_t parser=0;
+    add(parser,s.top_members,2*sizeof(Member));
+    add(parser,s.max_live_keys,128+2*sizeof(Member));
+    add(parser,s.max_live_key_bytes,2*s.max_depth+4);
+    add(parser,s.top_string_bytes,3);add(parser,s.top_object_bytes,2);
+    // 빌린 배열 원소 하나씩만 복사·재파싱한다. 주 strict 순회도 저장하지 않는
+    // 문자열을 한 번에 최대 하나씩 decode한다.
+    add(parser,s.max_array_element_bytes,6);add(parser,s.largest_string_bytes,2);
+    add(parser,s.array_elements,sizeof(UtcRangeV1)); // Complete/Partial coverage
+    std::size_t canonical=0;
+    add(canonical,json.size()+1024,3); // stream old/new capacity and final string
+    add(canonical,s.largest_string_bytes,4); // Quote/Escape temporaries
+    add(typed,std::max(parser,canonical),1); // phases do not coexist
+    return typed;
+}
+std::size_t RecordingEventLinkRetainedBytes(const EventRecordingLinkV1& value) {
+    std::size_t bytes=sizeof(value)+64;
+    auto string=[&](const std::string& s){bytes+=s.capacity()+1+32;};
+    string(value.schema);string(value.link_id);string(value.event_id);string(value.source_id);string(value.channel_id);
+    string(value.stream_epoch_id);string(value.derivation_mode);string(value.time_basis);bytes+=value.completeness_reason.capacity()+1+32;
+    if(value.derived_segment_id)string(*value.derived_segment_id);
+    if(value.fallback_evidence_id)string(*value.fallback_evidence_id);
+    if(value.fallback_media_locator)string(*value.fallback_media_locator);
+    bytes+=value.ordered_overlaps.capacity()*sizeof(SegmentOverlapV1)+value.missing_ranges.capacity()*sizeof(UtcRangeV1)+64;
+    for(const auto& overlap:value.ordered_overlaps)string(overlap.segment_id);
+    return bytes;
+}
+
 bool ParseEventRecordingLinkV1(const std::string& json,
-                               EventRecordingLinkV1* value,
+                               EventRecordingLinkV1* output,
                                std::string* error) {
-    if (value == nullptr) return Fail(error, "event link output이 null");
+    if (output == nullptr) return Fail(error, "event link output이 null");
+    EventRecordingLinkV1 parsed;auto* value=&parsed;
     Document document;
     std::string status;
-    if (!ParseDocument(json, &document, error) ||
+    if (!ingress::ParseStrictJsonObjectDocumentArrayViews(json, &document, error) ||
         !RequiredString(document, "schema", &value->schema, error) ||
         !RequiredString(document, "link_id", &value->link_id, error) ||
         !RequiredString(document, "event_id", &value->event_id, error) ||
@@ -1307,35 +1664,33 @@ bool ParseEventRecordingLinkV1(const std::string& json,
     const Member* overlaps = RequiredMember(document, "ordered_overlaps", Type::Array, error);
     const Member* missing = RequiredMember(document, "missing_ranges", Type::Array, error);
     if (overlaps == nullptr || missing == nullptr) return false;
-    std::vector<std::string> items;
-    if (!SplitArray(overlaps->raw, &items, error)) return false;
-    value->ordered_overlaps.clear();
+    value->ordered_overlaps.reserve(ArrayViewCount(overlaps->array_view));
     std::int64_t previous_start = std::numeric_limits<std::int64_t>::min();
-    for (const auto& item : items) {
+    if (!VisitArrayViews(overlaps->array_view,[&](std::string_view item) {
         Document overlap_document;
         SegmentOverlapV1 overlap;
         std::string overlap_range;
-        if (!ParseDocument(item, &overlap_document, error) ||
+        if (!ParseDocument(std::string(item), &overlap_document, error) ||
             !RequiredString(overlap_document, "segment_id", &overlap.segment_id, error) ||
             !RequiredObject(overlap_document, "range", &overlap_range, error) ||
             !ValidateOpaqueId(overlap.segment_id, error) ||
             !ParseRange(overlap_range, &overlap.range, error)) return false;
         if (overlap.range.start_ms < previous_start) return Fail(error, "ordered overlap 순서 오류");
         previous_start = overlap.range.start_ms;
-        value->ordered_overlaps.push_back(std::move(overlap));
-    }
-    if (!SplitArray(missing->raw, &items, error)) return false;
-    value->missing_ranges.clear();
-    for (const auto& item : items) {
+        value->ordered_overlaps.push_back(std::move(overlap));return true;
+    })) return false;
+    value->missing_ranges.reserve(ArrayViewCount(missing->array_view));
+    if (!VisitArrayViews(missing->array_view,[&](std::string_view item) {
         UtcRangeV1 range;
-        if (!ParseRange(item, &range, error)) return false;
-        value->missing_ranges.push_back(range);
-    }
+        if (!ParseRange(std::string(item), &range, error)) return false;
+        value->missing_ranges.push_back(range);return true;
+    })) return false;
     value->status = ParseLinkStatus(status);
     if (value->schema != "media-server.event-recording-link.v1") {
         return Fail(error, "event recording link schema 불일치");
     }
-    return ValidateEventRecordingLinkV1(*value, error);
+    if (!ValidateEventRecordingLinkV1(*value, error)) return false;
+    *output=std::move(parsed);return true;
 }
 
 std::string SerializeAnalysisObservationV1(const AnalysisObservationV1& value) {
@@ -1424,6 +1779,9 @@ std::string SerializeRecordingTombstoneV1(const RecordingTombstoneV1& value) {
 }
 
 std::string SerializeAnalysisObservationV2(const AnalysisObservationV2& v) {
+    if ((v.schema == "media-server.analysis-observation.v3") != v.coordinates.has_value() ||
+        (v.schema == "media-server.analysis-observation.v3") != v.engine_first_seen_pts.has_value() ||
+        (v.coordinates && !analysis::ValidateObservationCoordinates(*v.coordinates))) return {};
     std::ostringstream out;
     out << "{\"schema\":" << Quote(v.schema)
         << ",\"observation_id\":" << Quote(v.observation_id)
@@ -1451,7 +1809,10 @@ std::string SerializeAnalysisObservationV2(const AnalysisObservationV2& v) {
         << ",\"last_seen_pts\":" << v.last_seen_pts
         << ",\"duration_ns\":" << (v.duration_ns ? std::to_string(*v.duration_ns) : "null")
         << ",\"ended_reason\":" << Quote(v.ended_reason)
-        << ",\"created_at_ms\":" << v.created_at_ms << '}';
+        << ",\"created_at_ms\":" << v.created_at_ms;
+    if (v.coordinates) out << ",\"coordinates\":" << analysis::SerializeObservationCoordinates(*v.coordinates)
+        << ",\"engine_first_seen_pts\":" << *v.engine_first_seen_pts;
+    out << '}';
     return out.str();
 }
 
@@ -1503,7 +1864,18 @@ bool ParseAnalysisObservationV2(const std::string& json, AnalysisObservationV2* 
             return Fail(error, "observation-v2-duration");
         v.duration_ns = parsed;
     }
-    if (v.schema != "media-server.analysis-observation.v2" ||
+    const auto* coordinates = doc.Find("coordinates");
+    if (v.schema == "media-server.analysis-observation.v3") {
+        analysis::ObservationCoordinatesV1 c;
+        if (doc.members.size()!=26 || box.members.size()!=4 || !coordinates || coordinates->type!=Type::Object ||
+            !analysis::ParseObservationCoordinates(coordinates->raw,&c) || c.value_kind!="processed-track")
+            return Fail(error,"observation-v3-coordinates");
+        std::int64_t first=0;
+        if(!RequiredInteger(doc,"engine_first_seen_pts",&first,error)||first<0||first>v.pts)
+            return Fail(error,"observation-v3-track-episode");
+        v.engine_first_seen_pts=first;v.coordinates=std::move(c);
+    } else if (coordinates||doc.Find("engine_first_seen_pts")) return Fail(error,"observation-v2-unversioned-coordinates");
+    if ((v.schema != "media-server.analysis-observation.v2" && v.schema != "media-server.analysis-observation.v3") ||
         !ValidateOpaqueId(v.observation_id, error) ||
         !ValidateReferenceId(v.source_id, "source_id", error) ||
         !ValidateReferenceId(v.channel_id, "channel_id", error) ||
@@ -1580,3 +1952,62 @@ bool ParseRecordingTombstoneV1(const std::string& json,
 }
 
 }  // namespace recording
+
+// 좌표 출처 codec도 기존 contracts TU에 둬 독립 codec/복구 검사의 링크 계약을 유지한다.
+namespace analysis {
+namespace {
+using Doc=ingress::StrictJsonObjectDocument;
+using Type=ingress::StrictJsonType;
+bool Text(const Doc& d,const char* key,std::string* out) {
+    const auto value=ingress::StrictJsonStringField(d,key);if(!value)return false;*out=*value;return true;
+}
+template<class T> bool Number(const Doc& d,const char* key,T* out) {
+    const auto* v=d.Find(key);if(!v||v->type!=Type::Number)return false;
+    T n{};const auto r=std::from_chars(v->raw.data(),v->raw.data()+v->raw.size(),n);
+    if(r.ec!=std::errc{}||r.ptr!=v->raw.data()+v->raw.size())return false;
+    *out=n;return true;
+}
+} // namespace
+
+bool ValidateObservationCoordinates(const ObservationCoordinatesV1& c) {
+    if(c.schema!="media-server.observation-coordinates.v1" || c.producer!="gstreamer-yolo-onnx-v1" ||
+       (c.value_kind!="detector" && c.value_kind!="processed-track") || c.units!="normalized-top-left-xywh" ||
+       c.frame_mapping!="decoded-full-frame-no-crop" || c.policy!="yolo-inverse-scale-pad-clamp-v1" ||
+       (c.resize!="stretch" && c.resize!="letterbox")) return false;
+    for(int n:{c.frame_width,c.frame_height,c.input_width,c.input_height,c.resized_width,c.resized_height})
+        if(n<=0 || n>32768) return false;
+    for(double n:{c.scale_x,c.scale_y,c.pad_x,c.pad_y}) if(!std::isfinite(n)) return false;
+    const float sx=float(c.input_width)/float(c.frame_width), sy=float(c.input_height)/float(c.frame_height);
+    if(c.resize=="stretch") return c.scale_x==sx && c.scale_y==sy && c.pad_x==0 && c.pad_y==0 &&
+        c.resized_width==c.input_width && c.resized_height==c.input_height;
+    const float scale=std::min(sx,sy);
+    const int w=std::max(1,int(std::round(float(c.frame_width)*scale)));
+    const int h=std::max(1,int(std::round(float(c.frame_height)*scale)));
+    return c.scale_x==scale && c.scale_y==scale && c.resized_width==w && c.resized_height==h &&
+        c.pad_x==std::max(0,(c.input_width-w)/2) && c.pad_y==std::max(0,(c.input_height-h)/2);
+}
+std::string SerializeObservationCoordinates(const ObservationCoordinatesV1& c) {
+    if(!ValidateObservationCoordinates(c)) return {};
+    std::ostringstream s; s<<std::setprecision(std::numeric_limits<double>::max_digits10);
+    // 문자열은 위 검증에서 고정 토큰으로 제한됐다.
+    s<<"{\"schema\":\""<<c.schema<<"\",\"producer\":\""<<c.producer<<"\",\"valueKind\":\""<<c.value_kind
+     <<"\",\"units\":\""<<c.units<<"\",\"frameMapping\":\""<<c.frame_mapping<<"\",\"policy\":\""<<c.policy
+     <<"\",\"resize\":\""<<c.resize<<"\",\"frameWidth\":"<<c.frame_width<<",\"frameHeight\":"<<c.frame_height
+     <<",\"inputWidth\":"<<c.input_width<<",\"inputHeight\":"<<c.input_height
+     <<",\"resizedWidth\":"<<c.resized_width<<",\"resizedHeight\":"<<c.resized_height
+     <<",\"scaleX\":"<<c.scale_x<<",\"scaleY\":"<<c.scale_y<<",\"padX\":"<<c.pad_x<<",\"padY\":"<<c.pad_y<<'}';
+    return s.str();
+}
+bool ParseObservationCoordinates(const std::string& text,ObservationCoordinatesV1* out) {
+    Doc d; ObservationCoordinatesV1 c;
+    if(!out || text.size()>2048 || !ingress::ParseStrictJsonObjectDocument(text,&d,nullptr) || d.members.size()!=17 ||
+       !Text(d,"schema",&c.schema) || !Text(d,"producer",&c.producer) || !Text(d,"valueKind",&c.value_kind) ||
+       !Text(d,"units",&c.units) || !Text(d,"frameMapping",&c.frame_mapping) || !Text(d,"policy",&c.policy) ||
+       !Text(d,"resize",&c.resize) || !Number(d,"frameWidth",&c.frame_width) || !Number(d,"frameHeight",&c.frame_height) ||
+       !Number(d,"inputWidth",&c.input_width) || !Number(d,"inputHeight",&c.input_height) ||
+       !Number(d,"resizedWidth",&c.resized_width) || !Number(d,"resizedHeight",&c.resized_height) ||
+       !Number(d,"scaleX",&c.scale_x) || !Number(d,"scaleY",&c.scale_y) || !Number(d,"padX",&c.pad_x) ||
+       !Number(d,"padY",&c.pad_y) || !ValidateObservationCoordinates(c)) return false;
+    *out=std::move(c); return true;
+}
+} // namespace analysis

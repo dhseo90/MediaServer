@@ -5,6 +5,9 @@
 #include "recording/recording_catalog.h"
 #include "recording/recording_media_inspector.h"
 #include "recording/recording_finalize_ticket_io.h"
+#if MEDIA_SERVER_USE_OPENSSL
+#include "recording_ready_snapshot.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -93,12 +96,14 @@ bool Quarantine(RecordingCatalog& catalog,const std::filesystem::path& root,cons
 }
 
 static bool PublishValidatedReady(const std::filesystem::path& root,const FinalizeReadyTicket& t,std::string* error){
-    if(!Validate(t,error))return false;Parent p;if(!p.Open(root,t.final_relative))return Fail(error,"publish parent 불가");
+    if(!Validate(t,error))return false;
+    Parent p;
+    if(!p.Open(root,t.final_relative))return Fail(error,"publish parent 불가");
     const auto partial=t.partial_relative.filename().string(),final=t.final_relative.filename().string();struct stat a{},b{};
     const bool has_a=::fstatat(p.fd.fd,partial.c_str(),&a,AT_SYMLINK_NOFOLLOW)==0;const int a_error=errno;
     const bool has_b=::fstatat(p.fd.fd,final.c_str(),&b,AT_SYMLINK_NOFOLLOW)==0;const int b_error=errno;
     if((!has_a&&a_error!=ENOENT)||(!has_b&&b_error!=ENOENT)||(!has_a&&!has_b))return Fail(error,"publish media 불가");
-    if(t.source_binding&&t.source_binding->file_evidence) {
+    if(t.source_binding&&(t.source_binding->file_evidence||t.source_binding->file_evidence_v2)) {
         Fd media(::openat(p.fd.fd,(has_b?final:partial).c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
         if(media.fd<0||!VerifyRecordingFileEvidenceFd(media.fd,*t.source_binding,error)||!p.Stable())return Fail(error,"publish file evidence 실제 파일 불일치");
     }
@@ -159,6 +164,11 @@ bool ClearFinalizeReady(const std::filesystem::path& root,const FinalizeReadyTic
 }
 bool CommitFinalizeReadyV2(RecordingCatalog& catalog,const std::filesystem::path& root,
                            const FinalizeReadyTicket& ticket,std::string* error){
+    return CommitFinalizeReadyV2(catalog,root,ticket,error,nullptr);
+}
+bool CommitFinalizeReadyV2(RecordingCatalog& catalog,const std::filesystem::path& root,
+                           const FinalizeReadyTicket& ticket,std::string* error, FinalizeCommitObservation* observation){
+    if(observation)*observation={};
     if(!ticket.segment_v2 || !Validate(ticket,error))
         return Fail(error,"active ready에는 정확한 V2 ticket 필요");
     FinalizeReadyTicket persisted;
@@ -173,8 +183,9 @@ bool CommitFinalizeReadyV2(RecordingCatalog& catalog,const std::filesystem::path
         catalog.ValidateBoundFinalizeRecoveryV2(*ticket.segment_v2,*ticket.source_binding,final_path,error):
         catalog.ValidateFinalizeRecoveryV2(*ticket.segment_v2,final_path,error);},
         [&]{return PublishValidatedReady(root,ticket,error);},
-        [&]{return ticket.source_binding?catalog.RecoverBoundSegmentV2(*ticket.segment_v2,*ticket.source_binding,final_path,&inserted,error):
-         catalog.RecoverFinalizedSegmentV2(*ticket.segment_v2,final_path,&inserted,error);},
+        [&]{const bool applied=ticket.source_binding?catalog.CommitActiveBoundSegmentV2(*ticket.segment_v2,*ticket.source_binding,final_path,&inserted,error):
+         catalog.RecoverFinalizedSegmentV2(*ticket.segment_v2,final_path,&inserted,error);
+         if(observation)observation->catalog_applied=applied;return applied;},
         [&]{return ClearValidatedReady(root,ticket,error);});
 }
 bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem::path& root,FinalizeRecoveryReport* report,std::string* error){
@@ -186,19 +197,12 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
     }
     std::error_code ec;
     if(!std::filesystem::exists(root,ec))return !ec||Fail(error,"ready root 불가");
-    if(Directory(normalized_root).fd<0) {
-        if(report)++report->errors;
-        return Fail(error,"ready 안전 root 열기 실패");
-    }
-    std::vector<std::filesystem::path> tickets;
-    for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
-        if(it->path().extension()==".finalize-ready")tickets.push_back(it->path().lexically_relative(root));
-    }
-    if(ec)return Fail(error,"ready scan 실패");std::sort(tickets.begin(),tickets.end());
-    for(const auto& path:tickets){
+    const auto recover_one = [&](const std::filesystem::path& path) {
         FinalizeReadyTicket t;bool missing=false;bool inserted=false;struct stat ticket_binding{};
         if(!Read(root,path,&t,&missing,error,&ticket_binding)||missing||catalog.IsDeletedSegmentId(t.segment.segment_id)){
-            if(report)++report->errors;return Fail(error,"ready invalid 또는 삭제 ID: 원본 보존");}
+            if(report)++report->errors;
+            return Fail(error,"ready invalid 또는 삭제 ID: 원본 보존");
+            }
         if(t.segment_v2) {
             const auto& v=*t.segment_v2;
             // catalog 설정 root와 같은 입력 표기로 전달한다. 물리 접근은 각 helper가 안전 정규화한다.
@@ -211,10 +215,11 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
                     catalog.RecoverFinalizedSegmentV2(v,final_path,&inserted,error);},
                 [&]{return ClearValidatedReady(root,t,error);});
             if(!completed) {
-                if(report)++report->errors;return false;
+                if(report)++report->errors;
+                return false;
             }
             if(report){if(inserted)++report->recovered;else ++report->already_committed;}
-            continue;
+            return true;
         }
         const auto known=catalog.FindSegmentById(t.segment.segment_id);
         auto identity=known.value_or(t.segment);
@@ -229,14 +234,16 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
         }
         if(known&&((known->lifecycle!=RecordingLifecycle::Finalized&&!already_corrupt)||
            SerializeRecordingSegmentV1(identity)!=SerializeRecordingSegmentV1(t.segment))){
-            if(report)++report->errors;return Fail(error,"ready 기존 ID 충돌: 원본 보존");
+            if(report)++report->errors;
+            return Fail(error,"ready 기존 ID 충돌: 원본 보존");
         }
         Parent diagnostic_parent;struct stat diagnostic_status{};
         if(!diagnostic_parent.Open(root,t.final_relative)){if(report)++report->errors;return Fail(error,"ready 진단 parent 불가");}
         const bool has_diagnostic=::fstatat(diagnostic_parent.fd.fd,(TicketPath(t).filename().string()+".corrupt-info").c_str(),&diagnostic_status,AT_SYMLINK_NOFOLLOW)==0;
         if(!has_diagnostic&&errno!=ENOENT){if(report)++report->errors;return Fail(error,"ready 진단 조회 불가");}
         if(!already_corrupt&&!catalog.ValidateFinalizeRecovery(t.segment,(Root(root)/t.final_relative).string(),t.event_link,error)){
-            if(report)++report->errors;return false;
+            if(report)++report->errors;
+            return false;
         }
         const bool logical_quarantine=already_corrupt||has_diagnostic;
         if(logical_quarantine||!PublishFinalizeReady(root,t,error)){
@@ -247,15 +254,44 @@ bool RecoverFinalizeReadyTickets(RecordingCatalog& catalog,const std::filesystem
             if(!inspection_parent.Open(root,inspected_relative)||::fstatat(inspection_parent.fd.fd,inspected_relative.filename().c_str(),&inspected_binding,AT_SYMLINK_NOFOLLOW)!=0){if(report)++report->errors;return Fail(error,"격리 전 media binding 실패");}
             const auto inspected=InspectRecordingMedia(root,inspected_relative,t.segment);
             if(!exists_error&&inspected.state==MediaInspectionState::Corrupt&&inspected.detail!="missing-media"&&Quarantine(catalog,root,t,inspected,inspected_relative,inspected_binding,ticket_binding,error)){
-                if(report)++report->quarantined;continue;
+                if(report)++report->quarantined;
+                return true;
             }
-            if(report)++report->errors;return Fail(error,"ready 논리 격리 검사/진단 불일치: 원본 보존");
+            if(report)++report->errors;
+            return Fail(error,"ready 논리 격리 검사/진단 불일치: 원본 보존");
         }
         if(!catalog.RecoverFinalizedSegment(t.segment,(Root(root)/t.final_relative).string(),t.event_link,&inserted,error)||!ClearFinalizeReady(root,t,error)){
-            if(report)++report->errors;return false;
+            if(report)++report->errors;
+            return false;
         }
         if(report){if(inserted)++report->recovered;else ++report->already_committed;}
+        return true;
+    };
+#if MEDIA_SERVER_USE_OPENSSL
+    bool root_open_failure = false;
+    try {
+        if (!detail::ready_snapshot::Visit(normalized_root, catalog.ScratchResidency(), recover_one, error,
+                                           &root_open_failure)) {
+            if (root_open_failure && report) ++report->errors;
+            return false;
+        }
+    } catch (const std::exception& failure) {
+        return Fail(error, failure.what());
     }
-    if(error)error->clear();return true;
+#else
+    if(Directory(normalized_root).fd<0) {
+        if(report)++report->errors;
+        return Fail(error,"ready 안전 root 열기 실패");
+    }
+    std::vector<std::filesystem::path> tickets;
+    for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+        if(it->path().extension()==".finalize-ready")tickets.push_back(it->path().lexically_relative(root));
+    }
+    if(ec)return Fail(error,"ready scan 실패");
+    std::sort(tickets.begin(),tickets.end());
+    for (const auto& path : tickets) if (!recover_one(path)) return false;
+#endif
+    if(error)error->clear();
+    return true;
 }
 }

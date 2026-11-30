@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 실제 앱 API 검증. 공개 UI·auth·장시간 검증을 대체하지 않는다.
+import {sdkChildEnvironment, sdkChildCommand} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -150,10 +151,10 @@ async function portClosed(value) {
   });
 }
 function environment(rp = 0, hp = 0) {
-  const env = {PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: path.join(root, 'tmp')};
+  const env = {...sdkChildEnvironment(), PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: path.join(root, 'tmp')};
   for (const k of ['USER', 'LOGNAME', 'LANG', 'LC_ALL', 'GST_PLUGIN_PATH', 'GST_PLUGIN_SYSTEM_PATH', 'GST_PLUGIN_SCANNER',
     'GST_PLUGIN_PATH_1_0', 'GST_PLUGIN_SYSTEM_PATH_1_0', 'GST_PLUGIN_SCANNER_1_0', 'DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH', 'GI_TYPELIB_PATH'])
-    if (process.env[k] !== undefined) env[k] = process.env[k];
+    if ((!env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX || ['USER', 'LOGNAME', 'LANG', 'LC_ALL'].includes(k)) && process.env[k] !== undefined) env[k] = process.env[k];
   const values = {
     AUTH_MODE: authMode ? 'auto' : 'off', ENABLE_AI: '1', ENABLE_OPS: '1', ENABLE_CLIENT: '1', ENABLE_LAB: '1',
     LISTEN_ADDRESS: '127.0.0.1', HTTP_LISTEN_ADDRESS: '127.0.0.1',
@@ -178,7 +179,8 @@ function environment(rp = 0, hp = 0) {
   return env;
 }
 function own(exe, args, env, label) {
-  const child = spawn(exe, args, {cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe']});
+  const [command, childArgs] = sdkChildCommand(exe, args, env, exe === path.join(repo, 'build-gst-onnx/media_server'));
+  const child = spawn(command, childArgs, {cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe']});
   const item = {child, label, closed: false, logs: '', error: null};
   item.done = new Promise(resolve => child.once('close', () => { item.closed = true; resolve(); }));
   child.on('error', e => { item.error = e; });
@@ -264,7 +266,10 @@ async function setupAuth(app) {
   const usersFile = path.join(root, 'data/users.json');
   const bootstrap = !fs.existsSync(usersFile);
   if (bootstrap) {
-    const response = await form('/setup', {username:'admin', password:authPasswords[0], confirm:authPasswords[0]});
+    const setupPage = await appFetch(app, '/setup', {redirect:'manual', signal:AbortSignal.timeout(5000)}, null);
+    must(setupPage.status === 200, 'fresh setup unavailable', 'GET /setup');
+    await setupPage.arrayBuffer();
+    const response = await form('/setup', {setupCode:fs.readFileSync(usersFile+'.setup-code','utf8'),username:'admin', password:authPasswords[0], confirm:authPasswords[0]});
     await response.arrayBuffer();
     must(response.status === 302, 'AP10-B production setup', `status=${response.status}`);
   }

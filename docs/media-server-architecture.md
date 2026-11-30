@@ -755,7 +755,7 @@ GET /ops/api/recordings/status
 - 관리 녹화
   - 상태: 채널 opt-in 상시녹화, 이벤트 연결, 순환 보존, Ops 타임라인·재생
   - 시간·원본 참조·복구 근거를 유지하며 세부 계약은 설정·저장 문서에서 관리
-  - 자연어 영상 검색과 질의 응답은 [후속 로드맵](./v410-v49-recording-search-roadmap.md)의 범위
+  - 로컬 한영 장면 유사도 검색은 선택 활성화한다. 시간·관계 자동 해석과 질의 응답은 [후속 로드맵](./v410-v49-recording-search-roadmap.md)의 범위
 - Ops audit/backup
   - 상태: 운영 변경 이력과 복구 리허설
   - 목적: `/ops/api/audit` 서버 저장/검색/export, `ops-bundle`,

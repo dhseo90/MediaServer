@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 증거 패키지 HTTP의 역할·scope·비활성·입력 경계를 소유 fixture에서 검사한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import {assertLocalIceConfig} from './verify_local_ice_guard.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const fixtureBinary=process.env.MEDIA_SERVER_EVIDENCE_FIXTURE_BIN;
 const uiMode=process.env.MEDIA_SERVER_EVIDENCE_UI==='1';
+const integratedMode=uiMode&&process.env.MEDIA_SERVER_EVIDENCE_INTEGRATED_UI==='1';
 const visualMode=process.env.MEDIA_SERVER_EVIDENCE_VISUAL==='1';
 function assert(value,message){if(!value)throw Error(message);}
 function digest(file){return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
@@ -134,10 +136,10 @@ async function runHarness(){
       stage='actual recording fixture';
       const prepared=spawnSync(fixtureBinary,[root,'--seed'],{encoding:'utf8',timeout:15000,maxBuffer:1024*1024});
       assert(prepared.status===0,'native seed failed');seed=JSON.parse(fs.readFileSync(path.join(root,'seed.json'),'utf8'));
-      report.fixtureSha256=digest(fixtureBinary);
+      report.fixtureSha256=digest(fixtureBinary);if(integratedMode)report.integratedSeed=JSON.parse(fs.readFileSync(path.join(root,'integrated-seed.json')));
     }
     // HOME은 기존 사용자 값을 보존하고 cache/temp·제품 상태만 소유 경로로 격리한다.
-    const environment={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
+    const environment={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
       XDG_CACHE_HOME:path.join(root,'cache'),LANG:'C',LC_ALL:'C',
       MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',
       MEDIA_SERVER_BUILD_DIR:path.dirname(binary),MEDIA_SERVER_BIN_PATH:binary,MEDIA_SERVER_AUTH_MODE:'auto',
@@ -179,7 +181,7 @@ async function runHarness(){
       if(!ready)await new Promise(resolve=>setTimeout(resolve,100));}
     assert(ready,'server readiness timeout');
     stage='isolated auth bootstrap';
-    const passwords=createUiAuthPasswords();secrets.push(...passwords);const {cookies,call,accounts}=await bootstrapRecordingUiAuth(base,passwords,localFetch);
+    const passwords=createUiAuthPasswords();secrets.push(...passwords);const {cookies,call,accounts}=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'),localFetch);
     const ice=await call('/webrtc/config',{headers:{Cookie:cookies[0]}});assert(ice.ok,'isolated ICE HTTP');
     assertLocalIceConfig(await ice.json(),udpPort);
     const {cookie:integratorCookie,password:integratorPassword}=await integratorSession(cookies,call);
@@ -187,11 +189,30 @@ async function runHarness(){
     stage='actual HTTP role/scope checks';
     if(uiMode){
       writeUiLoginHandoff(root,accounts);
-      console.log(JSON.stringify({ready:true,baseUrl:base,root,seed,actualUiPass:false}));
+      console.log(JSON.stringify({ready:true,baseUrl:base,root,seed,integratedSeed:report.integratedSeed,actualUiPass:false}));
+      if(integratedMode){
+       report.productLifetimes=[{pid:child.pid,mode:'enabled'}];let transitioned=false;
+       while(!fs.existsSync(path.join(root,'ui-stop'))){
+        assert(!expired&&child.exitCode===null&&child.signalCode===null,'UI preparation ended');
+        const command=path.join(root,'ui-command.json');
+        if(fs.existsSync(command)){
+         const value=JSON.parse(fs.readFileSync(command));assert(!transitioned&&value.operation==='restart-disabled','owned fixture command');transitioned=true;fs.unlinkSync(command);
+         const stopped=await stopServer(child);report.productLifetimes[0].stop=stopped;assert(stopped.exited&&stopped.exitCode===0,'enabled product graceful exit');
+         await assertPortClosed(httpPort);await assertPortClosed(rtspPort);
+         child=spawn('./server.sh',['foreground'],{cwd:repo,env:{...environment,MEDIA_SERVER_EVIDENCE_ENABLED:'0'},stdio:['ignore','pipe','pipe']});
+         report.productLifetimes.push({pid:child.pid,mode:'disabled'});report.pid=child.pid;let restartError=false;child.on('error',()=>{restartError=true;});
+         for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{diagnostics=(diagnostics+bytes.toString()).slice(-32768);});
+         let restarted=false;for(let i=0;i<80&&!restarted;i++){assert(!expired&&!restartError&&child.exitCode===null&&child.signalCode===null,'disabled startup');try{const h=await localFetch(base+'/health');restarted=h.status===200;await h.arrayBuffer();}catch{}if(!restarted)await new Promise(r=>setTimeout(r,100));}
+         assert(restarted,'disabled restart readiness');fs.writeFileSync(path.join(root,'ui-command-result.json'),JSON.stringify({operation:value.operation,status:'PASS',enabledExit:stopped,disabledPid:child.pid}),{mode:0o600,flag:'wx'});
+        }
+        await new Promise(r=>setTimeout(r,200));
+       }
+      }else{
       await new Promise((resolve,reject)=>{const poll=setInterval(()=>{
         if(expired||child.exitCode!==null||child.signalCode!==null){clearInterval(poll);reject(Error('UI preparation ended'));}
         else if(fs.existsSync(path.join(root,'ui-stop'))){clearInterval(poll);resolve();}
       },200);});
+      }
     }else if(visualMode){
       let state;const until=Date.now()+15000;
       do{const response=await call('/ops/api/recordings/visual-search/status',{headers:{Cookie:cookies[0]}});state=await response.json();
@@ -222,13 +243,14 @@ async function runHarness(){
     clearTimeout(timer);const cleanup=report.cleanup;cleanup.root=root;cleanup.rootIdentity=identity;
     if(child){try{cleanup.process=await stopServer(child);}catch{cleanup.process={exited:child.exitCode!==null||child.signalCode!==null,
       exitCode:child.exitCode,signalCode:child.signalCode,graceful:false};primary??=Error('owned process cleanup');}}
+    if(report.productLifetimes)report.productLifetimes.at(-1).stop=cleanup.process;
     for(const [name,port] of [['http',httpPort],['rtsp',rtspPort]])if(port){try{cleanup[name]=await assertPortClosed(port);}catch{cleanup[name]={closed:false};primary??=Error('owned port cleanup');}}
     if(udp){await new Promise(resolve=>udp.close(resolve));cleanup.udpClosed=true;}
     const exited=!child||child.exitCode!==null||child.signalCode!==null;
     if(exited){try{const stat=fs.lstatSync(root,{bigint:true});assert(!stat.isSymbolicLink()&&stat.isDirectory()&&`${stat.dev}:${stat.ino}`===identity&&path.dirname(fs.realpathSync(root))===temporaryParent,'owned root cleanup');
       fs.rmSync(root,{recursive:true});cleanup.rootAbsent=!fs.existsSync(root);assert(cleanup.rootAbsent,'owned root absence');}catch{cleanup.rootAbsent=false;primary??=Error('owned root cleanup');}}
     else cleanup.rootAbsent=false;
-    report.finishedAtMs=Date.now();report.elapsedMs=report.finishedAtMs-started;
+    report.serverDiagnostics=secrets.reduce((text,secret)=>secret?text.split(secret).join('[secret]'):text,diagnostics).replace(/\/(?:Users|private)\/[^\s"<>]+/g,'[local-path]').replace(/(?:rtsp|rtsps|file):\/\/[^\s"<>]+/g,'[source-url]');report.finishedAtMs=Date.now();report.elapsedMs=report.finishedAtMs-started;
     report.exit=primary?1:0;if(primary)report.status='FAIL';
     fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
   }

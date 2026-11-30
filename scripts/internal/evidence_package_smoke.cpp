@@ -10,6 +10,8 @@
 #include "ingress/evidence_application_service.h"
 #include <fcntl.h>
 #include <fstream>
+#include <future>
+#include <condition_variable>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,7 +27,9 @@ auto Deadline(){return Clock::now()+std::chrono::seconds(30);}
 std::vector<unsigned char> Read(int fd,std::uint64_t offset,std::size_t n){
     std::vector<unsigned char> data(n);std::size_t done=0;
     while(done<n){const auto got=::pread(fd,data.data()+done,n-done,static_cast<off_t>(offset+done));
-        if(got<0&&errno==EINTR)continue;if(got<=0)throw std::runtime_error("asset-read");done+=std::size_t(got);}
+        if(got<0&&errno==EINTR)continue;
+        if(got<=0)throw std::runtime_error("asset-read");
+        done+=std::size_t(got);}
     return data;
 }
 std::uint32_t Be(const unsigned char* p){return std::uint32_t(p[0])<<24|std::uint32_t(p[1])<<16|std::uint32_t(p[2])<<8|p[3];}
@@ -42,7 +46,8 @@ std::vector<unsigned char> PngRgb(const std::vector<unsigned char>& png,int widt
             png[p+12]==8&&png[p+13]==2&&png[p+14]==0&&png[p+15]==0&&png[p+16]==0,"PNG RGB8 geometry");header=true;}
         else if(type=="IDAT")compressed.insert(compressed.end(),png.begin()+p+4,png.begin()+p+4+n);
         else if(type=="IEND"){Check(n==0&&p+8==png.size(),"PNG exact end");end=true;}
-        else throw std::runtime_error("unexpected PNG chunk");p+=n+8;
+        else throw std::runtime_error("unexpected PNG chunk");
+        p+=n+8;
     }
     Check(header&&end,"PNG required chunks");uLongf size=(std::size_t(width)*3+1)*height;std::vector<unsigned char> raw(size),rgb;
     Check(uncompress(raw.data(),&size,compressed.data(),compressed.size())==Z_OK&&size==raw.size(),"PNG lossless inflate");
@@ -56,9 +61,95 @@ void Save(const std::filesystem::path& path,const std::string& bytes){
     const auto n=::write(fd,bytes.data(),bytes.size());const bool ok=n==static_cast<ssize_t>(bytes.size())&&!::fsync(fd);::close(fd);
     if(!ok)throw std::runtime_error("fixture-write");
 }
+
+int DamagedPreserved(const std::filesystem::path& root){
+ std::string error;recording::RecordingRuntimeStorage runtime(root/"package-source");Check(runtime.Open(&error),"R116 closed preserved store Open");
+ {
+  recording::RecordingReadService reader(runtime.catalog());recording::RecordingSearchReader search(runtime.catalog(),reader);
+  std::shared_ptr<const recording::RecordingSearchModel> model;Check(search.Refresh({"9101"},{},&model,&error),"R116 actual closed-store query");
+  auto it=std::find_if(model->documents().begin(),model->documents().end(),[](const auto& d){return d.segment_id=="2fd1bbf2-7664-4fe4-964b-cb41fca2e66e";});Check(it!=model->documents().end(),"R116 preserved target");
+  auto hit=*it;hit.media_pts=2800000000LL;hit.media_end_pts.reset();hit.time_base_num=1;hit.time_base_den=1000000000;
+  const std::string hash="d22cfc316bc4bfff15650ee7e55bf05a9621c636e2fd5abf36e518af4eecdc6b";
+  auto binding=runtime.catalog().FindSourceBinding(hit.segment_id);std::vector<std::int64_t> selected;
+  Check(binding&&recording::EvidencePackageBuilder::SelectSamples(hit,*binding,&selected,&error)&&selected==std::vector<std::int64_t>{2800000000LL},"R116 compressed exact sample selection");
+  recording::EvidencePackageStore packages(root/"damaged-packages",{});Check(packages.Recover(&error),"R116 package store");
+  recording::EvidencePackageBuilder builder(runtime.catalog(),reader,packages);std::string id="unchanged";recording::EvidencePackageV1 manifest;
+  Check(!builder.Create(hit,"structured",hash,&id,&manifest,&error,Clock::now()+std::chrono::seconds(5))&&id=="unchanged","R116 undecodable exact sample refuses publication: "+error);
+  std::vector<std::string> ids;Check(packages.ListIds(&ids,&error)&&ids.empty(),"R116 no substituted frame or package");
+ }
+ Check(runtime.Finish(&error),"R116 damaged original Finish");return 0;
+}
+int Preserved(const std::filesystem::path& root,bool readback){
+    std::string error;const auto id_file=root/"preserved-package-id.txt";
+    recording::EvidencePackageStore store(root/"preserved-packages",{});
+    Check(store.Recover(&error),"R112 owned evidence store");
+    if(readback){
+        std::ifstream input(id_file);std::string id;input>>id;
+        auto file=store.Open(id,&error);Check(bool(file),"R112 separate-process verified package readback: "+error);
+        const auto& manifest=file->manifest();
+        Check(manifest.frames.size()==1&&manifest.frames.front().pts_ns==2966666666LL&&
+            manifest.frames.front().presentation_ns==1966666666LL,"R112 independent expected source/presentation time");
+        const auto png=Read(file->fd(),file->AssetOffset(0),manifest.assets.front().size_bytes);
+        const auto rgb=PngRgb(png,160,90);
+        Check(recording::EvidenceSha256(rgb.data(),rgb.size())==manifest.frames.front().rgb_sha256,"R112 readback PNG/RGB binding");
+        return 0;
+    }
+    auto runtime_owner=std::make_unique<recording::RecordingRuntimeStorage>(root/"package-source");
+    auto& runtime=*runtime_owner;
+    Check(runtime.Open(&error),"R112 closed original store Open: "+error);
+    const auto memory=runtime.catalog().SearchResidency();const auto scratch=runtime.catalog().ScratchResidency();
+    {
+        recording::RecordingReadService reader(runtime.catalog());recording::RecordingSearchReader search(runtime.catalog(),reader);
+        std::shared_ptr<const recording::RecordingSearchModel> model;
+        Check(search.Refresh({"9101"},{},&model,&error),"R112 actual search projection: "+error);
+        const auto selected=std::find_if(model->documents().begin(),model->documents().end(),[](const auto& d){return d.segment_id=="59dfb25c-a7eb-4333-bb29-3d7ae4b42fa6";});
+        Check(selected!=model->documents().end(),"R112 preserved segment in actual projection");
+        // 새 closed-store 직접 요청이다. 보존되지 않은 R111 snapshot/hit ID를 복원하지 않는다.
+        auto hit=*selected;hit.media_pts=2966666666LL;hit.media_end_pts.reset();hit.time_base_num=1;hit.time_base_den=1000000000;
+        const std::string hash="268368de002ea717e51c017f374d9285dc4f6941c18047e524d0f6d7b3ed0379";
+        recording::EvidencePackageBuilder builder(runtime.catalog(),reader,store);std::string id;recording::EvidencePackageV1 manifest;
+        Check(builder.Create(hit,"structured",hash,&id,&manifest,&error,Deadline()),"R112 exact point package publication: "+error);
+        Check(manifest.frames.size()==1&&manifest.frames.front().pts_ns==2966666666LL&&manifest.frames.front().sample_ordinal==90&&manifest.frames.front().media_sha256==hash,"R112 sample ordinal and source hash");
+        recording::EvidenceFrameExtractor extractor(runtime.catalog(),reader);recording::EvidenceFrameV1 frame;
+        Check(extractor.ExtractMedia("9101",hit.segment_id,2966666666LL,hash,&frame,&error,Deadline()),"R112 exact original PNG extraction");
+        Check(PngRgb(frame.png,160,90).size()==43200&&frame.png_sha256==manifest.frames.front().png_sha256,"R112 package and PNG equal");
+        const auto prior=recording::SerializeEvidencePackage(manifest);const auto prior_id=id;
+        Check(!extractor.ExtractMedia("9101",hit.segment_id,2950000000LL,hash,&frame,&error,Deadline()),"R112 absent source sample refused");
+        auto absent=hit;absent.media_pts=2633333333LL;
+        Check(!builder.Create(absent,"structured",hash,&id,&manifest,&error,Deadline())&&id==prior_id&&recording::SerializeEvidencePackage(manifest)==prior,"R112 undecodable exact sample fails without publication/output change");
+        Check(!builder.Create(hit,"structured",std::string(64,'0'),&id,&manifest,&error,Deadline()),"R112 wrong original hash rejected");
+        Check(!builder.Create(hit,"structured",hash,&id,&manifest,&error,Deadline(),[]{return true;}),"R112 cancellation rejects");
+        std::vector<std::string> ids;Check(store.ListIds(&ids,&error)&&ids==std::vector<std::string>{prior_id},"R112 failed requests publish no package");
+        Save(id_file,prior_id+"\n");
+        ingress::EvidenceApplicationService service(runtime.catalog(),reader,true,root/"concurrent-packages",0);
+        std::mutex gate;std::condition_variable cv;bool entered=false,released=false;unsigned calls=0;
+        const auto permit=[&](const std::string& channel){
+            if(channel!="9101")return false;
+            if(++calls==2){std::unique_lock lock(gate);entered=true;cv.notify_all();if(!cv.wait_for(lock,std::chrono::seconds(5),[&]{return released;}))return false;}
+            return true;
+        };
+        auto first=std::async(std::launch::async,[&]{return service.Create(hit,"structured",hash,permit);});
+        bool waiting=false;{std::unique_lock lock(gate);waiting=cv.wait_for(lock,std::chrono::seconds(5),[&]{return entered;});}
+        const auto busy=service.Create(hit,"structured",hash,[](const auto& c){return c=="9101";});
+        {std::lock_guard lock(gate);released=true;}cv.notify_all();const auto admitted=first.get();
+        Check(waiting&&admitted.status==201&&busy.status==503&&busy.body.find("evidence-busy")!=std::string::npos,"R112 concurrent admission 201 and busy 503");
+        Check(service.Create(hit,"structured",hash,[](const auto&){return false;}).status==403,"R112 current authorization refusal");
+        service.Stop();Check(service.Create(hit,"structured",hash,[](const auto&){return true;}).status==503,"R112 Stop refusal");
+
+    }
+    Check(runtime.Finish(&error),"R112 explicit Finish: "+error);
+    std::cout<<"R112 after Finish before owner destruction="<<memory->used()<<"\n";runtime_owner.reset();
+    const auto usage=scratch->usage(),peak=scratch->peak();
+    std::cout<<"R112 owner used="<<memory->used()<<" peak="<<memory->peak()<<" scratch="<<usage.disk_bytes<<" fds="<<usage.file_descriptors<<" scratchPeak="<<peak.disk_bytes<<" fdPeak="<<peak.file_descriptors<<"\n";
+    Check(memory->used()==0&&usage.disk_bytes==0&&usage.file_descriptors==0&&usage.ram_bytes==0,"R112 last reader releases owner reservations");return 0;
+}
 }
 int main(int argc,char** argv){try{
-    if(argc!=2&&argc!=3)return 2;gst_init(nullptr,nullptr);
+    if(argc!=2&&argc!=3)return 2;
+    gst_init(nullptr,nullptr);
+    if(argc==3&&(std::string(argv[2])=="--preserved"||std::string(argv[2])=="--preserved-readback"))
+        return Preserved(std::filesystem::canonical(argv[1]),std::string(argv[2])=="--preserved-readback");
+    if(argc==3&&std::string(argv[2])=="--damaged-preserved")return DamagedPreserved(std::filesystem::canonical(argv[1]));
     const bool seed=argc==3&&std::string(argv[2])=="--seed";
     const auto root=std::filesystem::canonical(argv[1]);std::string error;
     recording::RecordingRuntimeStorage runtime(root/"recordings");Check(runtime.Open(&error),"V440 source storage open: "+error);
@@ -68,7 +159,8 @@ int main(int argc,char** argv){try{
     for(auto& packet:input.packets)packet.track_id=source_track;
     recording::GStreamerSegmentWriter writer(runtime.WriterOptions(1000));
     Check(writer.Start("1","unused",input.descriptor,[](auto,auto,auto*){return false;},&error),"writer start");
-    for(const auto& packet:input.packets)writer.Push(packet,0);writer.Stop();
+    for(const auto& packet:input.packets)writer.Push(packet,0);
+    writer.Stop();
     const auto ids=runtime.catalog().FinalizedSegmentIdsForStartup();Check(ids.size()==1,"exact one original recording");
     const auto segment=*runtime.catalog().FindSegmentV2ById(ids.front());const auto binding=*runtime.catalog().FindSourceBinding(ids.front());
     recording::RecordingReadService reader(runtime.catalog());recording::RecordingSearchReader search(runtime.catalog(),reader);
@@ -309,6 +401,9 @@ int main(int argc,char** argv){try{
     const char byte='!';Check(::pwrite(corrupt,&byte,1,20)==1,"corruption injected");::close(corrupt);
     Check(!store.Open(partial_id,&error),"corrupt manifest never treated as missing-success");
     Check(service.Get(partial_id,permit).status==503&&!service.Asset(partial_id,0,permit,&status)&&status==503,"corruption is service failure, not ordinary missing 404");
+    Check(runtime.Finish(&error),"MEM83 original owner Finish before retained public consumer");
+    Check(service.Get(package_id,deny).status==403,"MEM83 authorization still precedes cold source access");
+    Check(service.Get(package_id,permit).status==503,"MEM83 closed cold source is public unavailable, not exception/deleted/missing success");
     service.Stop();Check(service.Get(package_id,permit).status==503,"service shutdown rejects requests");
     struct rusage usage{};Check(::getrusage(RUSAGE_SELF,&usage)==0,"resource measured");std::uint64_t rss=usage.ru_maxrss;
 #ifndef __APPLE__

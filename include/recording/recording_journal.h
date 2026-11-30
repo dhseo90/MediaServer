@@ -1,18 +1,24 @@
 // 파일 요약: 녹화 상태 변경의 append-only JSONL 원장 계약을 선언한다.
 // 동작 요약: mutation envelope 직렬화, fsync append, 손상 허용 replay 결과를 제공한다.
 #pragma once
+#include "recording/recording_memory_reservation.h"
+#include "recording/recording_scratch_reservation.h"
 
 #include <cstdint>
+#include "recording/recording_generation_manifest.h"
 #include <filesystem>
 #include <functional>
 #include <mutex>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <unordered_set>
 
 namespace recording {
 class RecordingGenerationCheckpointPlan;
+class RecordingIdentityHistory;
+struct RecordingIdentityFirstAcceptance;
 struct ManagedJournalState;
 struct RecordingJournalGenerationState;
 struct RecordingGenerationMutationRef;
@@ -121,10 +127,14 @@ public:
         std::uint64_t snapshot_bytes{0},active_bytes{0},identity_shard_bytes{0},cold_row_bytes{0};
         std::size_t identity_unique_ids{0},identity_archives{0};
     };
-    struct ManagedOptions { std::filesystem::path root; std::string store_id; GenerationReadLimits generation_limits{}; };
+    struct ManagedOptions { std::filesystem::path root; std::string store_id; GenerationReadLimits generation_limits{}; std::shared_ptr<SearchModelResidency> memory{}; std::shared_ptr<RecordingScratchResidency> scratch{}; };
     explicit RecordingJournal(std::filesystem::path path);
     explicit RecordingJournal(ManagedOptions options);
     ~RecordingJournal();
+    // 생산자가 중지된 뒤 호출한다. 오류는 소유자가 회수하고 destructor는 최후 정리만 한다.
+    bool Finish(std::string* error);
+    const std::shared_ptr<SearchModelResidency>& MemoryOwner()const{return memory_;}
+    const std::shared_ptr<RecordingScratchResidency>& ScratchOwner()const;
     bool HasManagedLease() const;
     std::string ManagedStoreId() const;
     bool Open(std::string* error);
@@ -136,6 +146,9 @@ public:
     const std::filesystem::path& path() const;
 
 private:
+    std::shared_ptr<SearchModelResidency> memory_{std::make_shared<SearchModelResidency>()};
+    mutable std::shared_ptr<RecordingScratchResidency> scratch_;
+    mutable std::once_flag scratch_once_;
     friend class RecordingCatalog;
     friend class RecordingRuntimeStorage;
 #if defined(MEDIA_SERVER_RECORDING_GENERATION_TESTING)
@@ -146,12 +159,20 @@ private:
     friend struct RecordingCutoverSessionProbe;
     friend struct RecordingGenerationResidencyProbe;
     void ProbeGenerationIdentityStorage(std::size_t* count, std::size_t* historical_bytes,
-                                       std::size_t* active_bytes) const;
+                                       std::size_t* active_bytes, std::size_t* order_copy_count = nullptr) const;
     static thread_local int generation_write_fault_;
     static thread_local void (*generation_cleanup_before_unlink_)();
+    static thread_local void (*generation_cold_after_io_)();
+    friend struct RecordingGenerationRequestProofProbe;
+    static std::string ProbeSourceReadIdentity(const RecordingMutationV1&);
     static bool ProbeOrderValidation(const std::vector<RecordingMutationV1>& history,
         const RecordingMutationV1& candidate, bool* unchanged, std::string* error);
 #endif
+    // Catalog 내부 metadata 조회. active first_archive는 비어 있으며 occurrences는
+    // 원본 전체 물리 coverage 증명이 아니다. cold 내용은 기존 mutation link로만 읽는다.
+    // visitor는 Journal 잠금 안에서 호출하며 재진입/변경을 금지한다.
+    bool FindGenerationFirst(const std::string&,std::optional<RecordingIdentityFirstAcceptance>*,std::string*) const;
+    bool VisitGenerationFirst(const std::function<bool(const RecordingIdentityFirstAcceptance&,std::string*)>&,std::string*) const;
     bool AttachCatalog(const void* owner, const std::filesystem::path& media,
                        const std::filesystem::path& sqlite, bool enable_v2, std::string* error);
     void DetachCatalog(const void* owner);
@@ -173,8 +194,12 @@ private:
     bool ValidatePreappend(const void* owner, const RecordingMutationV1& mutation, std::string* error);
     bool EnableGenerationWrites(const void* owner,std::string* error);
     bool PrepareGenerationCheckpoint(const void* owner,std::shared_ptr<RecordingGenerationCheckpointPlan>*,std::string* error);
+    // 호출자가 Journal lock을 보유하며 동시 사용량에 후보와 익명 snapshot spool을 포함한다.
+    void AccountGenerationScratchLocked(const std::shared_ptr<RecordingIdentityHistory>&,std::uint64_t,std::uint64_t);
+    bool ValidateCheckpointRecoverySuffix(const RecordingGenerationManifest&,std::string*) const;
+    bool StageGenerationCheckpoint(const std::shared_ptr<RecordingGenerationCheckpointPlan>&,const RecordingGenerationByteProducer&,std::string*);
     bool PublishGenerationCheckpoint(const void* owner,const std::shared_ptr<RecordingGenerationCheckpointPlan>&,
-        const std::string& snapshot,const std::function<bool(std::uint64_t,std::uint64_t)>& sql,std::string* error);
+        const RecordingGenerationByteProducer& snapshot,const std::function<bool(std::uint64_t,std::uint64_t)>& sql,std::string* error);
     bool GenerationRotationNeeded(const void* owner,const RecordingMutationV1&,bool*,std::string* error);
     bool GenerationRotationNeededLocked(const RecordingMutationV1&,bool*,std::string* error);
     bool ValidateGenerationCheckpointCommitLocked(std::string* error) const;
@@ -205,8 +230,12 @@ private:
     struct ColdReadProof;
     bool AcquireMutationLinkForRead(const void* owner,const RecordingMutationLink&,
         std::shared_ptr<ColdReadProof>*,RecordingMutationHandle*,std::string*) const;
+    // Source reader는 mutation payload 전체를 중복 보관하지 않고 typed 결속 데이터만 유지한다.
+    // proof 적중 시 envelope 없이 반환할 수 있으며 현재 raw 인증 후에만 identity를 설정한다.
+    bool AcquireSourceMutationForRead(const void* owner,const RecordingMutationLink&,
+        std::shared_ptr<ColdReadProof>*,RecordingMutationHandle*,std::string* identity,std::string*) const;
     bool AcquireMutationLinkWithProof(const RecordingMutationLink&,RecordingMutationHandle*,std::string*,
-        const void* owner,std::shared_ptr<ColdReadProof>*) const;
+        const void* owner,std::shared_ptr<ColdReadProof>*,std::string* compact_identity=nullptr) const;
     // B 복원 전용 세션. Catalog attachment/쓰기 권한을 부여하지 않는다.
     bool MakeGenerationMutationLink(const std::string& id, RecordingMutationLink* link, std::string* error) const;
     void EndGenerationMutationLinks() const;

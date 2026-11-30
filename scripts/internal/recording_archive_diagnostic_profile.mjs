@@ -1,4 +1,5 @@
 // 파일 용도: 보존 원본은 파일로만 읽고, 별도 소유 복제본에서만 기존 archive 진단을 실행한다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -233,11 +234,11 @@ async function main(){
     record({kind:'build',archiveSha256:hash(fs.readFileSync(archive)),serverSha256:hash(fs.readFileSync(server)),linkSha256:hash(fs.readFileSync(linkPath)),flagsSha256:hash(fs.readFileSync(path.join(build,'CMakeFiles/media_server_runtime.dir/flags.make'))),platform:process.platform,arch:process.arch,node:process.version});
     const copies=[];for(const [file,transform] of [['src/recording/recording_catalog.cpp',instrumentCatalog],['scripts/internal/recording_current_archive_probe.cpp',t=>instrumentProbe(t,{jsonl:flags.includes('--jsonl')})]]){
       const text=fs.readFileSync(path.join(repo,file),'utf8'),instrumented=transform(text),dest=path.join(root,path.basename(file));fs.writeFileSync(dest,instrumented,{mode:0o600});copies.push(dest);record({kind:'instrument',file,before:hash(text),after:hash(instrumented)});}
-    fs.mkdirSync(path.join(root,'tmp'),{mode:0o700});const env={PATH:process.env.PATH,TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0',MEDIA_SERVER_ARCHIVE_PHASE_TRACE:'1'};
-    const cflags=execFileSync('pkg-config',['--cflags','gstreamer-app-1.0','openssl','sqlite3'],{env,encoding:'utf8',timeout:5000}).trim().split(/\s+/),binary=path.join(root,'archive-profile');
-    const compileArgs=['-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-I'+path.join(repo,'include'),'-I'+path.join(repo,'src/recording'),'-include',path.join(repo,'scripts/internal/recording_archive_phase_trace.h'),...cflags,...copies,archive,...link.slice(at+1),'-o',binary];
-    record({kind:'command',phase:'compile',command:'c++',args:compileArgs});
-    const compile=await runBounded({root,command:'c++',args:compileArgs,env,seconds:Math.min(60,(120000-(Date.now()-started))/1000),outputCap:Math.max(1,2097152-Buffer.byteLength(raw)-16384)});
+    fs.mkdirSync(path.join(root,'tmp'),{mode:0o700});const env={...sdkChildEnvironment(),PATH:process.env.PATH,TMPDIR:path.join(root,'tmp'),LANG:'C',LC_ALL:'C',MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE:'0',MEDIA_SERVER_ARCHIVE_PHASE_TRACE:'1'};
+    const binary=path.join(root,'archive-profile');
+    const compileArgs=['-B',path.join(repo,'scripts/internal/recording_archive_fixture.py'),'-std=c++17','-Wall','-Wextra','-Werror','-pthread','-DMEDIA_SERVER_USE_GSTREAMER=1','-DMEDIA_SERVER_USE_OPENSSL=1','-DMEDIA_SERVER_USE_SQLITE3=1','-I'+path.join(repo,'include'),'-I'+path.join(repo,'src/recording'),'-include',path.join(repo,'scripts/internal/recording_archive_phase_trace.h'),...copies,archive,'-o',binary];
+    record({kind:'command',phase:'compile',command:'python3',args:compileArgs});
+    const compile=await runBounded({root,command:'python3',args:compileArgs,env,seconds:Math.min(60,(120000-(Date.now()-started))/1000),outputCap:Math.max(1,2097152-Buffer.byteLength(raw)-16384)});
     groupClean=compile.groupClean;record({kind:'compile',...compile,stdout:undefined,stderr:undefined,stdoutSha256:hash(compile.stdout),stderrSha256:hash(compile.stderr)});requireSafe(compile.code===0&&!compile.signal&&!compile.stopReason&&groupClean,'compile-failed');
     record({kind:'binary',sha256:hash(fs.readFileSync(binary)),bytes:fs.statSync(binary).size});requireSafe(Date.now()-started<105000,'total-budget');
     const runArgs=[root,'1','hash-selected',flags.includes('--state')?'--diagnose-state':'--diagnose-completeness'];record({kind:'command',phase:'run',command:binary,args:runArgs,referenceSha256:targetHash});

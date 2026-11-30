@@ -10,6 +10,9 @@
 
 namespace recording {
 
+// Protected는 변경 전 거부를 뜻하며 I/O 오류나 권한 실패와 구분한다.
+enum class RecordingDeletionAdmission { Accepted, Protected, Failed };
+
 class RecordingStorePort {
 public:
     virtual ~RecordingStorePort() = default;
@@ -21,9 +24,15 @@ public:
     virtual bool RequestDeletion(const std::string& segment_id,
                                  const std::string& reason,
                                  std::string* error) = 0;
+    virtual RecordingDeletionAdmission RequestDeletionForAdmission(
+        const std::string& id, const std::string& reason, std::string* error) {
+        return RequestDeletion(id,reason,error) ? RecordingDeletionAdmission::Accepted
+                                               : RecordingDeletionAdmission::Failed;
+    }
     virtual bool CompleteDeletion(const RecordingTombstoneV1& tombstone, std::string* error) = 0;
     virtual bool CompleteDeletionV2(const RecordingTombstoneV2&, std::string* error) {
-        if(error)*error="V2 deletion unsupported";return false;
+        if(error)*error="V2 deletion unsupported";
+        return false;
     }
     virtual std::vector<RecordingSegmentV1> QuerySegments(
         const std::string& channel_id,

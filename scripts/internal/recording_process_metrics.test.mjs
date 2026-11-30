@@ -15,7 +15,7 @@ const check = (condition, name) => {
   passed++;
 };
 function compile(source, output) {
-  const result = spawnSync(process.env.CXX || 'c++', ['-std=c++17', '-pthread', path.join(directory, source), '-o', output], {encoding:'utf8', timeout:30000});
+  const result = spawnSync(process.env.CXX || 'c++', ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', path.join(directory, source), '-o', output], {encoding:'utf8', timeout:30000});
   if (result.status !== 0) throw Error(`compile failed exit=${result.status}: ${result.stderr}`);
 }
 function sample(pid) {
@@ -62,6 +62,16 @@ try {
     check(released.exit === 0 && released.value.startIdentity === baseline.value.startIdentity, 'PM02 released identity preserved');
     check(released.value.fdCount === baseline.value.fdCount, 'PM02 released FDs return baseline');
     check(released.value.threadCount === baseline.value.threadCount, 'PM02 released threads return baseline');
+    if(process.platform==='darwin'||process.platform==='linux'){
+      child.stdin.write('anonymous\n');if(await line()!=='anonymous')throw Error('anonymous fixture failed');
+      const anon=sample([String(child.pid),'--anonymous-detail']);console.log(`[sample] anonymous ${JSON.stringify(anon.value)}`);
+      check(anon.exit===0&&anon.value.anonymousFiles===1&&anon.value.anonymousFileBytes===8192&&anon.value.anonymousAllocatedBytes>=8192,'PM06 unlinked inode actual bytes');
+      check(anon.value.fdCount===baseline.value.fdCount+3,'PM06 three duplicate FDs counted once as inode');
+      check(anon.value.anonymousDetail.complete&&anon.value.anonymousDetail.files.length===3&&!anon.value.anonymousDetail.saturated,'AFD01 actual CLI duplicate FD detail');
+      child.stdin.write('release\n');if(await line()!=='released')throw Error('anonymous release failed');
+      const closedAnon=sample(child.pid);
+      check(closedAnon.exit===0&&closedAnon.value.anonymousFiles===0&&closedAnon.value.anonymousFileBytes===0&&closedAnon.value.anonymousAllocatedBytes===0&&closedAnon.value.fdCount===baseline.value.fdCount,'PM06 anonymous last FD released');
+    }
     for (const [label,args] of [['missing',[]],['zero',['0']],['negative',['-1']],['text',['abc']],['partial',['12x']],['range',['2147483648']],['extra',['1','2']]]) {
       const result=sample(args);
       check(result.exit !== 0 && result.value.valid === false && result.value.error === 'invalid-pid' &&
@@ -71,6 +81,16 @@ try {
     process.stdout.write(parser.stdout);
     passed += (parser.stdout.match(/^\[pass\]/gm) || []).length;
     if (parser.status !== 0) throw Error('PM04 parser failed');
+    const transitions=spawnSync(path.join(root,'fixture'),['--transitions'],{cwd:root,encoding:'utf8',timeout:5000});
+    process.stdout.write(transitions.stdout);passed+=(transitions.stdout.match(/^\[pass\]/gm)||[]).length;
+    if(transitions.status!==0)throw Error('PM07 transition failed: '+transitions.stderr);
+    const forensic=spawnSync(path.join(root,'fixture'),['--forensic'],{cwd:root,encoding:'utf8',timeout:5000});process.stdout.write(forensic.stdout);passed+=(forensic.stdout.match(/^\[pass\]/gm)||[]).length;if(forensic.status!==0)throw Error('AFD01 forensic failed: '+forensic.stderr);
+    if(process.platform==='darwin'){
+      compile('recording_process_metrics_timing_fixture.cpp',path.join(root,'timing'));
+      const timing=spawnSync(path.join(root,'timing'),['candidate'],{cwd:root,encoding:'utf8',timeout:5000});
+      process.stdout.write(timing.stdout);passed+=(timing.stdout.match(/^\[pass\]/gm)||[]).length;
+      if(timing.status!==0)throw Error('R149-Prep timing contract failed: '+timing.stderr);
+    }
     child.stdin.end('quit\n');
     const until=Date.now()+5000;
     while (!closed && Date.now()<until) await new Promise(r=>setTimeout(r,20));

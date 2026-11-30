@@ -1,10 +1,46 @@
 // 파일 용도: 기존 generation 값 fixture로 실제 원장/카탈로그를 열고 검색 원본 참조를 검증한다.
-// fixture의 기존 main은 호출하지 않으며 private probe를 사용하지 않는다.
+// fixture의 기존 main은 호출하지 않는다. 손상 반례는 기존 generation probe를 재사용한다.
+#define MEDIA_SERVER_RECORDING_GENERATION_TESTING 1
 #define main SearchProjectionFixtureMain
 #include "recording_catalog_generation_projection_smoke.cpp"
 #undef main
 #include "recording/recording_search_reader.h"
+#include "recording/recording_search_diagnostic.h"
 #include "recording/recording_identity_shard.h"
+#include <unistd.h>
+#ifdef RECORDING_SEARCH_ATTRIBUTION_TESTING
+#include "recording_http_cost_probe.h"
+#include <thread>
+// 기존 managed fixture와 실제 Capture를 사용하며 합성 HTTP envelope는 probe 단위임을 명시한다.
+static void AttributionCapture(recording::RecordingCatalog& catalog) {
+    recording::RecordingReadService reader(catalog);recording::RecordingSearchReader search(catalog,reader);
+    std::string error;
+    for(unsigned i=1;i<=13;++i){
+        r171::Server envelope(200+i);envelope.handler=r154::Tick();
+        {
+            recording::SearchDiagnostic d(catalog.SearchResidency().get());r171::Search trace(d);
+            if(i==13)recording::search_outside_raw_cut_test=[] {std::this_thread::sleep_for(std::chrono::milliseconds(510));};
+            std::shared_ptr<const recording::RecordingSearchModel> model;
+            const bool ok=search.Refresh({"channel"},{},&model,&error,{},false);
+            recording::search_outside_raw_cut_test={};d.status=ok?200:503;
+            if(!ok||d.capture_count!=1||d.capture_loss||!d.captures[0].complete||!d.captures[0].cut_rows||!d.captures[0].decode_calls)throw std::runtime_error("R171 actual Capture counters");
+            const auto& c=d.captures[0];
+            if(i==13&&(c.end-c.begin<500000000||c.outside_ns<500000000||c.decode_hits>c.decode_calls||!c.read_ns||!c.raw_read_ns))throw std::runtime_error("R171 late slow Capture boundary");
+        }
+        envelope.status=200;envelope.prepared=r154::Tick();envelope.send_begin=r154::Tick();envelope.send_end=r154::Tick();envelope.sent=true;
+    }
+    if(recording::latency::Enabled()||recording::latency::HolderEnabled()||r154::loss)throw std::runtime_error("R171 forbidden trace/loss");
+    std::cout<<"[pass] R171 actual cold Capture13 slow, actual decode counters, global/holder off\n";
+}
+#endif
+namespace recording {
+struct RecordingGenerationRequestProofProbe {
+    static bool DamageCurrentRaw(RecordingCatalog& catalog) {
+        std::lock_guard lock(catalog.mu_);
+        return ::ftruncate(catalog.completed_history_->ProbeIndexFd(),0)==0;
+    }
+};
+}
 namespace {
 int search_passed=0,search_failed=0;
 void SearchCheck(bool ok,const char* name){std::cout<<(ok?"[pass] ":"[fail] ")<<name<<'\n';if(ok)++search_passed;else{++search_failed;std::cerr<<error<<'\n';}}
@@ -40,6 +76,9 @@ int main(int argc,char** argv) {
             options.enable_v2_storage=true;options.enable_generation_writes=true;
             RecordingCatalog catalog(journal,options);Need(catalog.Open(&error));
             RecordingReadService read(catalog);RecordingSearchReader search(catalog,read);
+#ifdef RECORDING_SEARCH_ATTRIBUTION_TESTING
+            if(phase==0&&r171::Enabled())AttributionCapture(catalog);
+#endif
             if(phase==0) {
                 auto r=input.job.intent.reference;r.kind="observation";r.reference_id="obs-reference";r.owner_id="obs";r.request.reset();
                 Need(catalog.PutReferencedObservation(SearchObservation(r),r,&error));
@@ -60,12 +99,46 @@ int main(int argc,char** argv) {
             if(held)SearchCheck(model->source_instance()!=held->source_instance()&&held->documents().size()==3,
                 "generation-reopen-rebuild-preserves-held-model");
             SearchSourceBatch captured;Need(catalog.CaptureSearchSource({"channel"},model.get(),&captured,&error));
+            // R121: cold 전체 capture는 독립적으로 정의된 segment document를 유지하며
+            // 출력 허용 검사 실패는 원자성을 유지한다.
+            SearchSourceBatch full;
+            Need(catalog.CaptureSearchSource({"channel"},nullptr,&full,&error,{},false));
+            SearchCheck(full.rebuild&&full.delta.upserts.size()==1&&full.pending.empty()&&
+                full.delta.upserts[0].id=="s2:7:segment3:map"&&
+                full.delta.upserts[0].segment_id=="segment"&&
+                full.delta.upserts[0].channel_id=="channel",
+                "R121 authenticated full capture independent segment identity");
+            SearchModelLimits tiny;tiny.max_documents=0;
+            SearchSourceBatch untouched;untouched.catalog_instance=987;
+            SearchCheck(!catalog.CaptureSearchSource({"channel"},nullptr,&untouched,&error,tiny,false)&&
+                error=="search-capacity-exceeded"&&untouched.catalog_instance==987,
+                "R121 capacity refusal preserves output and is not corruption");
+            SearchCheck(catalog.ValidateSearchSource(full,&error),"R121 refusal retains source authority");
             const auto prior=model;RecordingOrderReservationV1 reserved;
             Need(catalog.ReserveRecordingOrder("store","search-unused-"+std::to_string(phase),"future-"+std::to_string(phase),"channel",&reserved,&error));
             SearchSourceBatch after;
             SearchCheck(catalog.ValidateSearchSource(captured,&error)&&catalog.CaptureSearchSource({"channel"},model.get(),&after,&error)&&
                 !after.rebuild&&after.delta.upserts.empty()&&after.delta.removed_ids.empty(),"V430-R04 reservation preserves source resolution and empty delta");
             SearchCheck(search.Refresh({"channel"},model,&model,&error)&&model==prior,"V430-R04 no search change reuses identical immutable model");
+            if(phase==2) {
+#ifdef RECORDING_SEARCH_TESTING
+                bool damaged=false;
+                search_after_capture_test=[&]{damaged=RecordingGenerationRequestProofProbe::DamageCurrentRaw(catalog);};
+                auto unchanged=prior;
+                SearchCheck(!search.Refresh({"channel"},{},&unchanged,&error,{},false)&&damaged&&unchanged==prior,
+                    "retention delta cannot bypass authority loss after full capture");
+                search_after_capture_test={};
+#endif
+                // Capture는 현재 소유한 row store를 인증한다. 봉인된 archive는 Open에서 projection한
+                // 원본이며 해당 store 자체가 아니다.
+                Need(RecordingGenerationRequestProofProbe::DamageCurrentRaw(catalog));
+                SearchSourceBatch rejected;rejected.catalog_instance=987;
+                SearchCheck(!catalog.CaptureSearchSource({"channel"},nullptr,&rejected,&error,{},false)&&
+                    !error.empty()&&rejected.catalog_instance==987,
+                    "R167 full current raw authentication rejects damaged owned row store atomically");
+                SearchCheck(!search.Refresh({"channel"},prior,&model,&error,{},false)&&model==prior,
+                    "R167 lost authority rejects prior model reuse with output unchanged");
+            }
         }
     }catch(const std::exception& ex){std::cerr<<ex.what()<<'\n';return 1;}
     std::cout<<"[search-generation] pass="<<search_passed<<" fail="<<search_failed<<'\n';return search_failed?1:0;

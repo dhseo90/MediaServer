@@ -23,13 +23,6 @@ trap runtime_cleanup EXIT
 date -u '+[start] %Y-%m-%dT%H:%M:%SZ'
 uname -srm
 "${CXX:-c++}" --version | head -1
-read -r -a runtime_link < "$runtime_build/CMakeFiles/media_server.dir/link.txt"
-runtime_libs=();runtime_found=0
-for token in "${runtime_link[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then runtime_found=1;runtime_libs+=("$runtime_build/$token");continue;fi
- if ((runtime_found));then runtime_libs+=("$token");fi
-done
-test "$runtime_found" = 1
 cd "$runtime_repo"
 node -e 'const f=require("fs"),p=require("path"),root=process.argv[1],build=process.argv[2],archive=f.statSync(p.join(build,"libmedia_server_runtime.a")).mtimeMs,exe=f.statSync(p.join(build,"media_server")).mtimeMs,link=f.readFileSync(p.join(build,"CMakeFiles/media_server.dir/link.txt"),"utf8"),app=new Set([...link.matchAll(/CMakeFiles\/media_server\.dir\/(src\/[^ ]+)\.o/g)].map(m=>m[1]));function check(dir){for(const name of f.readdirSync(dir)){const full=p.join(dir,name),s=f.statSync(full);if(s.isDirectory())check(full);else if(/\.(h|hpp|cpp)$/.test(name)&&s.mtimeMs>(app.has(p.relative(root,full))?exe:archive))throw Error("matching product build required: "+p.relative(root,full));}}check(p.join(root,"src"));check(p.join(root,"include"));' "$runtime_repo" "$runtime_build"
 shasum -a 256 src/recording/recording_runtime_composition.cpp include/recording/recording_runtime_composition.h \
@@ -37,11 +30,10 @@ shasum -a 256 src/recording/recording_runtime_composition.cpp include/recording/
  src/recording/recording_catalog_cutover_candidate.cpp src/recording/recording_generation_transaction.cpp \
  src/ingress/recording_application_service.cpp scripts/internal/recording_runtime_generation_smoke.cpp \
  scripts/internal/verify_recording_runtime_generation.sh "$runtime_build/libmedia_server_runtime.a"
-read -r -a runtime_flags <<< "$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude "${runtime_flags[@]}" \
+python3 -B "$runtime_script/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
  -DMEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND=1 -DMEDIA_SERVER_RECORDING_GENERATION_TESTING=1 \
- scripts/internal/recording_runtime_generation_smoke.cpp "${runtime_libs[@]}" -o "$runtime_root/check"
+ scripts/internal/recording_runtime_generation_smoke.cpp "$runtime_build/libmedia_server_runtime.a" -o "$runtime_root/check"
 if [[ "$runtime_mode" == --red ]];then "$runtime_root/check" "$runtime_root/fixtures" --red;
 else "$runtime_root/check" "$runtime_root/fixtures";fi
 date -u '+[end] %Y-%m-%dT%H:%M:%SZ'

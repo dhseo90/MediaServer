@@ -122,6 +122,9 @@ std::string SetupPageHtml(const std::string& message, bool failed) {
     out << "      " << ProductUiFormRowHtml("계정명",
                                              R"(<input name="username" value="admin" readonly />)")
         << "\n";
+    out << "      " << ProductUiFormRowHtml("로컬 설정 코드 (인증 저장소 옆 .setup-code 파일)",
+                                             R"(<input name="setupCode" type="password" autocomplete="off" required />)")
+        << "\n";
     out << "      " << ProductUiFormRowHtml("비밀번호",
                                              R"(<input name="password" type="password" autocomplete="new-password" required />)")
         << "\n";

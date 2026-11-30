@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - main
+      - "**"
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
       - name: Shell syntax
         shell: bash
         run: |
-          bash -n server.sh scripts/internal/*.sh
+          for file in server.sh scripts/internal/*.sh; do bash -n "$file" || exit 1; done
 
       - name: Node syntax
         shell: bash
@@ -48,9 +48,19 @@ jobs:
         run: |
           ./server.sh verify-ci-local-gate-parity
 
+      - name: UI launcher and offline release contracts
+        shell: bash
+        run: |
+          ./server.sh verify-v390-user-test-launchers-contract
+          ./server.sh verify-v390-test-acceptance-bundle-contract --public-ui-preflight
+
       - name: Code comments
         shell: bash
         run: |
+          node scripts/internal/recording_preserved_header.test.mjs
+          node scripts/internal/recording_preserved_header.test.mjs --exact-findings
+          node scripts/internal/recording_preserved_header.test.mjs --python-comments
+          node scripts/internal/recording_preserved_header.test.mjs --selected-files
           ./server.sh verify-code-comments
 
       - name: Docs links

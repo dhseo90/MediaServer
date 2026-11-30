@@ -60,6 +60,14 @@ test('DOC-TRUTH 현행 문서와 과거 기록의 판정 분리', async t => {
     await t.test('04 역할 안내가 코드 예제뿐인 경우', () => rejected(run({truthRole: 'code'}), 'admin'));
     await t.test('05 dependency 최소 버전 불일치', () => rejected(run({gstMinimum: true}), 'GStreamer'));
     await t.test('06 실제 CMake 최소 버전 불일치', () => rejected(run({gstCmake: true}), 'gstreamer'));
+    for (const [label, from, to] of [
+      ['공통 모듈 누락', 'gstreamer-sdp-1.0)', ')'],
+      ['사설 SDK 버전 변경', 'set(gst_version "=1.28.1")', 'set(gst_version ">=1.28")'],
+      ['모듈별 버전 미결속', 'list(APPEND gst_requirements "${package}${gst_version}")', 'list(APPEND gst_requirements "${package}")'],
+      ['사설 경로 격리 누락', 'NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH ${gst_requirements}', '${gst_requirements}'],
+    ]) {
+      await t.test(label, () => rejected(run({gstRule: [from, to]}), 'CMake'));
+    }
     await t.test('07 source metadata 불일치', () => rejected(run({publicSource: true}), 'source'));
     await t.test('08 UI 정책 완화', () => rejected(run({uiPolicy: true}), 'suite zero count'));
     await t.test('09 공개 색인에 종료 실행 원장 연결', () => rejected(run({truthIndex: 'history'}), 'release-test-records'));
@@ -607,6 +615,7 @@ function invoke(name, mutation = {}) {
         if (mutation.truthRole === 'code') value = '~~~md\n' + value + '\n~~~\n';
       }
       if (mutation.gstMinimum && relative === 'config/third_party_attribution.json') value = value.replaceAll('minimum supported version: 1.28', 'minimum supported version: 1.20');
+      if (mutation.gstRule && relative === 'CMakeLists.txt') value = value.replace(mutation.gstRule[0], mutation.gstRule[1]);
       if (mutation.gstCmake && relative === 'CMakeLists.txt') value = value.replaceAll('>=1.28', '>=1.20');
       if (mutation.truthIndex && relative === 'docs/README.md') value += '\n[검사](' + ({history:'release-test-records.md', definition:'project-feature-test-inventory.md', note:'release-artifacts/v4.0.0/release-notes.md', artifact:'release-artifacts/v4.0.0/run/result.json'}[mutation.truthIndex]) + ')\n';
       if (mutation.longrunMode && relative === 'scripts/internal/test_all.sh') value = value.replace(new RegExp('(if \\[\\[ [^\\n]+== "' + mutation.longrunMode + '" \\]\\]; then)'), '$1\n  INCLUDE_URI_LONGRUN=1');

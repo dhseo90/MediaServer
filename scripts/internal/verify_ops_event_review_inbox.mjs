@@ -221,34 +221,13 @@ console.log("");
 console.log("== Event Review Inbox 통과 ==");
 
 function compileAndRunReviewLoaderHarness(foundationSource, label) {
-  const buildDir = path.join(rootDir, process.env.MEDIA_SERVER_BUILD_DIR || "build-gst-onnx");
-  const flagsPath = path.join(
-    buildDir, "CMakeFiles/media_server_runtime.dir/flags.make");
-  const linkPath = path.join(buildDir, "CMakeFiles/media_server.dir/link.txt");
+  const buildDir = path.resolve(rootDir, process.env.MEDIA_SERVER_BUILD_DIR || "build-gst-onnx");
   const runtimeLibrary = path.join(buildDir, "libmedia_server_runtime.a");
-  assert(fs.existsSync(flagsPath), `CMake flags missing: ${flagsPath}`);
-  assert(fs.existsSync(linkPath), `CMake link command missing: ${linkPath}`);
-  assert(fs.existsSync(runtimeLibrary), `runtime library missing: ${runtimeLibrary}`);
-
-  const flags = fs.readFileSync(flagsPath, "utf8");
-  const compileArgs = [
-    ...cmakeAssignmentArgs(flags, "CXX_DEFINES"),
-    ...cmakeAssignmentArgs(flags, "CXX_INCLUDES"),
-    ...cmakeAssignmentArgs(flags, "CXX_FLAGS"),
-    "-I", path.join(rootDir, "src/ingress"),
-  ];
-  const linkTokens = splitCommandArgs(fs.readFileSync(linkPath, "utf8"));
-  const libraryIndex = linkTokens.findIndex((token) =>
-    token.endsWith("libmedia_server_runtime.a"));
-  assert(libraryIndex >= 0, "runtime library missing from CMake link command");
-  const runtimeLinkArgs = linkTokens.slice(libraryIndex);
-  runtimeLinkArgs[0] = runtimeLibrary;
+  const compiler = path.join(rootDir, "scripts/internal/recording_archive_fixture.py");
 
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `event-review-loader-${label}-`));
   const sourcePath = path.join(tempRoot, "webrtc_http_server_ops_foundation.cpp");
   const harnessPath = path.join(tempRoot, "main.cpp");
-  const sourceObject = path.join(tempRoot, "foundation.o");
-  const harnessObject = path.join(tempRoot, "main.o");
   const binaryPath = path.join(tempRoot, "verify");
   const harness = `#include "webrtc_http_server_detail.h"
 
@@ -399,38 +378,10 @@ int main() {
     fs.writeFileSync(sourcePath, foundationSource);
     fs.writeFileSync(harnessPath, harness);
 
-    const sourceCompile = spawnSync(process.env.CXX || "/usr/bin/c++", [
-      ...compileArgs,
-      "-c", sourcePath,
-      "-o", sourceObject,
+    const link = spawnSync("python3", [
+      "-B", compiler, "-I", path.join(rootDir, "src/ingress"),
+      harnessPath, sourcePath, runtimeLibrary, "-o", binaryPath,
     ], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    if (sourceCompile.status !== 0) {
-      return {
-        compiled: false,
-        status: sourceCompile.status,
-        stdout: sourceCompile.stdout,
-        stderr: sourceCompile.stderr,
-      };
-    }
-    const harnessCompile = spawnSync(process.env.CXX || "/usr/bin/c++", [
-      ...compileArgs,
-      "-c", harnessPath,
-      "-o", harnessObject,
-    ], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    if (harnessCompile.status !== 0) {
-      return {
-        compiled: false,
-        status: harnessCompile.status,
-        stdout: harnessCompile.stdout,
-        stderr: harnessCompile.stderr,
-      };
-    }
-    const link = spawnSync(process.env.CXX || "/usr/bin/c++", [
-      harnessObject,
-      sourceObject,
-      "-o", binaryPath,
-      ...runtimeLinkArgs,
-    ], { cwd: buildDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     if (link.status !== 0) {
       return {
         compiled: false,
@@ -453,16 +404,6 @@ int main() {
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
-}
-
-function cmakeAssignmentArgs(text, name) {
-  const match = text.match(new RegExp(`^${name} = (.*)$`, "m"));
-  assert(match, `CMake assignment missing: ${name}`);
-  return splitCommandArgs(match[1]);
-}
-
-function splitCommandArgs(text) {
-  return String(text || "").trim().split(/\s+/).filter(Boolean);
 }
 
 function replaceExactlyOnce(source, find, replacement, label) {
@@ -599,6 +540,8 @@ async function runRoundtripSmoke() {
     assert(review?.vlmAction?.target === "operatorReviewQuestions", "listed VLM action target mismatch");
     assert(review?.vlmAction?.note === "[redacted-review-note]", "listed VLM action note mismatch");
     assert(!text.includes("rtsp://internal.example"), "inbox response leaked rtsp URL");
+    const matches = json.records.filter(record => record.review?.eventId === eventId);
+    const observed = matches.length === 1 ? matches[0].review : undefined;
     const status = await requestJson(`/ops/api/events/status?eventId=${encodeURIComponent(eventId)}&limit=1`);
     assert(observed?.vlmAction?.schema === "media-server.ops.vlm-review-action-state.v1" && status.text.includes("vlmAction") === false, "listed VLM action schema or EventRecord no-action boundary mismatch");
     assert(!status.text.includes("reviewStatus"), "EventRecord no-write boundary: status response contains reviewStatus");

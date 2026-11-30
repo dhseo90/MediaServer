@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import {
   buildReview4TrustBindings,
   parseVerifiedReview4Dispatch,
+  REVIEW4_AUDIT_SCHEMA,
+  review4CandidateDigest,
   review4HardCandidateItems,
   review4SourceFlowDigest,
   stableStringify,
@@ -28,21 +30,25 @@ if (hasHelpFlag(args)) {
 
 Usage:
   ./server.sh verify-v390-review4-semantic-migration-contract
-  node scripts/internal/verify_v390_review4_semantic_migration_contract.mjs --baseline PATH --fresh PATH [--trust-rebind-id ID] [--report PATH] [--write-evidence PATH]
+  node scripts/internal/verify_v390_review4_semantic_migration_contract.mjs --baseline PATH --fresh PATH [--trust-rebind-id ID] [--report PATH] [--write-evidence PATH] [--current-binding-only]
 
 The no-argument form runs only positive/negative binding self-tests. The delta form compares
 all semantic fields deterministically; it reports carry-forward-eligible and independent-review
 required IDs. --trust-rebind-id declares a current trust-binding drift that remains independently
 reviewable even when feature/pass/status/sourceFlow are unchanged. --write-evidence writes only a versioned carry-forward evidence file; it never
-writes an audit, approval ledger, decision artifact, or manifest.`);
+writes an audit, approval ledger, decision artifact, or manifest. --current-binding-only requires all 986 ordered records, including their raw evidence, to match before independent registration.`);
 }
-assertKnownOptions(args, ["baseline", "fresh", "trust-rebind-id", "report", "write-evidence", "h", "help"]);
+assertKnownOptions(args, ["baseline", "fresh", "trust-rebind-id", "report", "write-evidence", "current-binding-only", "h", "help"]);
 
 const baselinePath = optionValue("baseline");
 const freshPath = optionValue("fresh");
 const reportPath = optionValue("report");
 const evidencePath = optionValue("write-evidence");
 const trustRebindIds = optionValues("trust-rebind-id");
+const bindingOnly = args.includes("--current-binding-only");
+if (bindingOnly && (!baselinePath || !freshPath || !evidencePath || trustRebindIds.length)) {
+  throw new Error("--current-binding-only requires baseline, fresh and evidence paths without trust-rebind IDs");
+}
 if (Boolean(baselinePath) !== Boolean(freshPath)) throw new Error("--baseline and --fresh must be supplied together");
 if (reportPath && !baselinePath) throw new Error("--report requires --baseline and --fresh");
 if (evidencePath && !baselinePath) throw new Error("--write-evidence requires --baseline and --fresh");
@@ -57,13 +63,16 @@ runProducerReviewedOnContract();
 runProducerSnapshotBindingContract();
 let delta = null;
 if (baselinePath) {
-  delta = buildDelta(readAudit(baselinePath), readAudit(freshPath), { trustRebindIds });
+  const baseline = readAudit(baselinePath);
+  const fresh = readAudit(freshPath);
+  delta = buildDelta(baseline, fresh, { trustRebindIds });
+  if (bindingOnly) validateIdenticalSubjects(baseline, fresh, delta);
   if (reportPath) {
     const absolute = path.resolve(reportPath);
     fs.mkdirSync(path.dirname(absolute), { recursive: true });
     fs.writeFileSync(absolute, `${JSON.stringify(delta, null, 2)}\n`);
   }
-  if (evidencePath) writeMigrationEvidence(path.resolve(evidencePath), delta);
+  if (evidencePath) writeMigrationEvidence(path.resolve(evidencePath), delta, bindingOnly);
 }
 
 console.log("== V390 REVIEW4 semantic migration contract ==");
@@ -455,9 +464,23 @@ function buildDelta(baseline, fresh, { trustRebindIds = [] } = {}) {
   };
 }
 
-function writeMigrationEvidence(absolute, delta) {
+// 이 경로는 기존 근거의 원문까지 일치할 때에만 독립적인 파일 지문 심의를 준비한다.
+function validateIdenticalSubjects(prior, fresh, delta) {
+  for (const audit of [prior, fresh]) {
+    assert(audit.schema === REVIEW4_AUDIT_SCHEMA && audit.sourceRelease === "v3.9.0" &&
+      audit.summary?.resolvedCandidates === 986 && audit.summary?.unresolvedCandidates === 0 &&
+      audit.items.length === 986 && new Set(audit.items.map(row => row.id)).size === 986 &&
+      audit.items.every(row => row.status === "source-resolved-candidate") &&
+      audit.candidateDigest === review4CandidateDigest(audit.items), "binding-only audit identity invalid");
+  }
+  assert(stableStringify(prior) === stableStringify(fresh) &&
+    delta.independentReviewRequired.length === 0 && delta.carryForwardEligible.length === 986,
+  "binding-only requires identical complete ordered audits");
+}
+
+function writeMigrationEvidence(absolute, delta, bindingOnly) {
   const unapprovedIds = delta.independentReviewRequired;
-  assert(unapprovedIds.length > 0 &&
+  assert((bindingOnly ? unapprovedIds.length === 0 : unapprovedIds.length > 0) &&
     delta.carryForwardEligible.length + unapprovedIds.length === delta.rows,
   "migration evidence coverage must partition all candidate rows");
   const carryForward = delta.rowDelta.filter(row =>
@@ -481,6 +504,7 @@ function writeMigrationEvidence(absolute, delta) {
   const evidence = {
     schema: "media-server.v390-review4-semantic-migration-evidence.v2",
     migrationVersion: "review4-acceptance-prerequisite-v2",
+    ...(bindingOnly ? { registrationScope: "current-binding-only" } : {}),
     generatedBy: "verify_v390_review4_semantic_migration_contract.mjs",
     candidateGeneratorMayApprove: false,
     baselineCandidateDigest: delta.baselineCandidateDigest,

@@ -1,0 +1,807 @@
+--- a/ext/libav/gstavviddec.c
++++ b/ext/libav/gstavviddec.c
+@@ -32,6 +32,22 @@
+ #include "gstavcodecmap.h"
+ #include "gstavutils.h"
+ #include "gstavviddec.h"
++#include "ms_native_memory.h"
++
++GST_PLUGIN_EXPORT const void *gst_libav_ms_memory_domain_v1 (void);
++extern const void *avcodec_ms_memory_domain_v1 (void);
++const void *gst_libav_ms_memory_domain_v1 (void)
++{
++  if (!ms_native_same_module_v1 ((const void *) av_ms_buffer_owner_v1,
++          (const void *) av_buffer_get_opaque) ||
++      !ms_native_same_module_v1 ((const void *) avcodec_send_packet,
++          (const void *) avcodec_ms_memory_domain_v1) ||
++      !ms_native_same_module_v1 ((const void *) avcodec_receive_frame,
++          (const void *) avcodec_ms_memory_domain_v1) ||
++      avcodec_ms_memory_domain_v1 () != ms_native_domain_v1 ())
++    return NULL;
++  return ms_native_domain_v1 ();
++}
+ 
+ GST_DEBUG_CATEGORY_STATIC (GST_CAT_PERFORMANCE);
+ 
+@@ -785,6 +801,15 @@
+   }
+ }
+ 
++/* This decoder owns the codec-frame user-data slot. Several get_buffer2
++ * requests may refer to one pending codec frame. Each output backing has
++ * its own map and AVBuffer callback. Only the last owner can retire it. */
++typedef struct
++{
++  guint users;
++  gboolean retire;
++} GstFFMpegFrameOwners;
++
+ typedef struct
+ {
+   GstFFMpegVidDec *ffmpegdec;
+@@ -795,47 +820,75 @@
+   AVBufferRef *avbuffer;
+ } GstFFMpegVidDecVideoFrame;
+ 
++static gpointer
++gst_ffmpegviddec_alloc_zero (gsize size)
++{
++  gpointer ptr = ms_native_alloc_v1 (size, G_ALIGNOF (max_align_t));
++  if (ptr)
++    memset (ptr, 0, size);
++  return ptr;
++}
++
++/* Called with the stream lock, immediately after get_frame. On failure the
++ * caller still owns its lookup ref and the pending queue is unchanged. */
+ static GstFFMpegVidDecVideoFrame *
+ gst_ffmpegviddec_video_frame_new (GstFFMpegVidDec * ffmpegdec,
+     GstVideoCodecFrame * frame)
+ {
+-  GstFFMpegVidDecVideoFrame *dframe;
+-
+-  dframe = g_new0 (GstFFMpegVidDecVideoFrame, 1);
++  GstFFMpegFrameOwners *owners = gst_video_codec_frame_get_user_data (frame);
++  GstFFMpegVidDecVideoFrame *dframe =
++      gst_ffmpegviddec_alloc_zero (sizeof (*dframe));
++
++  if (!dframe)
++    return NULL;
++  if (!owners) {
++    owners = gst_ffmpegviddec_alloc_zero (sizeof (*owners));
++    if (!owners) {
++      ms_native_free_v1 (dframe);
++      return NULL;
++    }
++    gst_video_codec_frame_set_user_data (frame, owners, ms_native_free_v1);
++  }
++  owners->users++;
+   dframe->ffmpegdec = ffmpegdec;
+   dframe->frame = frame;
+-
+-  GST_DEBUG_OBJECT (ffmpegdec, "new video frame %p for sfn # %d", dframe,
+-      frame->system_frame_number);
+-
+   return dframe;
+ }
+ 
+ static void
+-gst_ffmpegviddec_video_frame_free (GstFFMpegVidDec * ffmpegdec,
+-    GstFFMpegVidDecVideoFrame * frame)
+-{
+-  GST_DEBUG_OBJECT (ffmpegdec, "free video frame %p for sfn # %d", frame,
+-      frame->frame->system_frame_number);
+-
+-  if (frame->mapped)
+-    gst_video_frame_unmap (&frame->vframe);
+-  GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame->frame,
+-      GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
+-  gst_video_decoder_release_frame (GST_VIDEO_DECODER (ffmpegdec), frame->frame);
+-  gst_buffer_replace (&frame->buffer, NULL);
+-  if (frame->avbuffer) {
+-    av_buffer_unref (&frame->avbuffer);
+-  }
+-  g_free (frame);
++gst_ffmpegviddec_video_frame_free (GstFFMpegVidDecVideoFrame * dframe,
++    gboolean published)
++{
++  GstFFMpegVidDec *ffmpegdec = dframe->ffmpegdec;
++  GstVideoCodecFrame *frame = dframe->frame;
++  GstFFMpegFrameOwners *owners;
++  gboolean retire;
++
++  if (dframe->mapped)
++    gst_video_frame_unmap (&dframe->vframe);
++  gst_buffer_replace (&dframe->buffer, NULL);
++  av_buffer_unref (&dframe->avbuffer);
++  GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
++  owners = gst_video_codec_frame_get_user_data (frame);
++  owners->retire |= published;
++  retire = --owners->users == 0 && owners->retire;
++  if (owners->users == 0)
++    gst_video_codec_frame_set_user_data (frame, NULL, NULL);
++  if (retire) {
++    GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame,
++        GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
++    gst_video_decoder_release_frame (GST_VIDEO_DECODER (ffmpegdec), frame);
++  } else {
++    gst_video_codec_frame_unref (frame);
++  }
++  GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
++  ms_native_free_v1 (dframe);
+ }
+ 
+ static void
+ dummy_free_buffer (void *opaque, uint8_t * data)
+ {
+-  GstFFMpegVidDecVideoFrame *frame = opaque;
+-
+-  gst_ffmpegviddec_video_frame_free (frame->ffmpegdec, frame);
++  gst_ffmpegviddec_video_frame_free (opaque, TRUE);
+ }
+ 
+ /* This function prepares the pool configuration for direct rendering. To use
+@@ -888,7 +941,7 @@
+   gst_video_info_align (info, align);
+ }
+ 
+-static void
++static gboolean
+ gst_ffmpegviddec_ensure_internal_pool (GstFFMpegVidDec * ffmpegdec,
+     AVFrame * picture, GstVideoInterlaceMode interlace_mode)
+ {
+@@ -897,6 +950,7 @@
+   GstVideoInfo info;
+   GstVideoFormat format;
+   GstCaps *caps;
++  GstBufferPool *pool;
+   GstStructure *config;
+   guint i;
+ 
+@@ -907,7 +961,7 @@
+       ffmpegdec->pool_width == picture->width &&
+       ffmpegdec->pool_height == picture->height &&
+       ffmpegdec->pool_format == picture->format)
+-    return;
++    return TRUE;
+ 
+   GST_DEBUG_OBJECT (ffmpegdec, "Updating internal pool (%i, %i) -> (%i, %i)",
+       ffmpegdec->pool_width, ffmpegdec->pool_height, picture->width,
+@@ -933,20 +987,16 @@
+    */
+   ffmpegdec->context->pix_fmt = picture->format;
+ 
+-  for (i = 0; i < G_N_ELEMENTS (ffmpegdec->stride); i++)
+-    ffmpegdec->stride[i] = -1;
+-
+-  if (ffmpegdec->internal_pool)
+-    gst_object_unref (ffmpegdec->internal_pool);
+-
+-  ffmpegdec->internal_pool = gst_video_buffer_pool_new ();
++  pool = gst_video_buffer_pool_new ();
++  if (!pool)
++    return FALSE;
+   {
+     gchar *name =
+         g_strdup_printf ("%s-internal-pool", GST_OBJECT_NAME (ffmpegdec));
+-    g_object_set (ffmpegdec->internal_pool, "name", name, NULL);
++    g_object_set (pool, "name", name, NULL);
+     g_free (name);
+   }
+-  config = gst_buffer_pool_get_config (ffmpegdec->internal_pool);
++  config = gst_buffer_pool_get_config (pool);
+ 
+   caps = gst_video_info_to_caps (&info);
+ 
+@@ -959,11 +1009,16 @@
+   gst_buffer_pool_config_add_option (config,
+       GST_BUFFER_POOL_OPTION_VIDEO_ALIGNMENT);
+ 
+-  /* generic video pool never fails */
+-  gst_buffer_pool_set_config (ffmpegdec->internal_pool, config);
+   gst_caps_unref (caps);
+-
+-  gst_buffer_pool_set_active (ffmpegdec->internal_pool, TRUE);
++  if (!gst_buffer_pool_set_config (pool, config) ||
++      !gst_buffer_pool_set_active (pool, TRUE)) {
++    gst_object_unref (pool);
++    return FALSE;
++  }
++  gst_clear_object (&ffmpegdec->internal_pool);
++  ffmpegdec->internal_pool = pool;
++  for (i = 0; i < G_N_ELEMENTS (ffmpegdec->stride); i++)
++    ffmpegdec->stride[i] = -1;
+ 
+   /* Remember pool size so we can detect changes */
+   ffmpegdec->pool_width = picture->width;
+@@ -971,6 +1026,7 @@
+       MAX (picture->height, ffmpegdec->context->coded_height);
+   ffmpegdec->pool_format = picture->format;
+   ffmpegdec->pool_info = info;
++  return TRUE;
+ }
+ 
+ static gboolean
+@@ -1029,6 +1085,8 @@
+   GstFFMpegVidDec *ffmpegdec;
+   guint c;
+   GstFlowReturn ret;
++  AVBufferRef *backing = NULL, *wrapper;
++  int error = AVERROR (ENOMEM);
+   int create_buffer_flags = 0;
+   gint system_frame_number = 0;
+ 
+@@ -1043,8 +1101,9 @@
+ #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT (60, 31, 100)
+   {
+     GstVideoCodecFrame *input_frame =
+-        av_buffer_get_opaque (picture->opaque_ref);
+-    g_assert (input_frame != NULL);
++        picture->opaque_ref ? av_buffer_get_opaque (picture->opaque_ref) : NULL;
++    if (!input_frame)
++      return AVERROR_INVALIDDATA;
+ 
+     GST_DEBUG_OBJECT (ffmpegdec, "input_frame %p", input_frame);
+     /* ******************************* */
+@@ -1056,53 +1115,40 @@
+ #endif
+   GST_DEBUG_OBJECT (ffmpegdec, "opaque value SN %d", system_frame_number);
+ 
+-  frame =
+-      gst_video_decoder_get_frame (GST_VIDEO_DECODER (ffmpegdec),
++  GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
++  frame = gst_video_decoder_get_frame (GST_VIDEO_DECODER (ffmpegdec),
+       system_frame_number);
+-
+-  if (G_UNLIKELY (frame == NULL))
+-    goto no_frame;
+-
+-  /* now it has a buffer allocated, so it is real and will also
+-   * be _released */
+-  GST_VIDEO_CODEC_FRAME_FLAG_SET (frame,
+-      GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
+-  GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame,
+-      GST_VIDEO_CODEC_FRAME_FLAG_DECODE_ONLY);
+-
+-  if (G_UNLIKELY (frame->output_buffer != NULL))
+-    goto duplicate_frame;
+-
+-  /* GstFFMpegVidDecVideoFrame receives the frame ref */
+-  if (picture->opaque) {
+-    GST_DEBUG_OBJECT (ffmpegdec, "Re-using opaque %p", picture->opaque);
+-    dframe = picture->opaque;
+-    dframe->frame = frame;
+-  } else {
+-    picture->opaque = dframe =
+-        gst_ffmpegviddec_video_frame_new (ffmpegdec, frame);
+-    GST_DEBUG_OBJECT (ffmpegdec, "storing opaque %p", dframe);
+-  }
++  if (!frame || frame->output_buffer) {
++    if (frame)
++      gst_video_codec_frame_unref (frame);
++    GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
++    return AVERROR_INVALIDDATA;
++  }
++  dframe = gst_ffmpegviddec_video_frame_new (ffmpegdec, frame);
++  if (!dframe)
++    gst_video_codec_frame_unref (frame);
++  GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
++  if (!dframe)
++    return AVERROR (ENOMEM);
+ 
+   if (!gst_ffmpegviddec_can_direct_render (ffmpegdec))
+     goto no_dr;
+ 
+-  gst_ffmpegviddec_ensure_internal_pool (ffmpegdec, picture,
++  if (!gst_ffmpegviddec_ensure_internal_pool (ffmpegdec, picture,
+       GST_BUFFER_FLAG_IS_SET (frame->input_buffer,
+           GST_VIDEO_BUFFER_FLAG_ONEFIELD) ? GST_VIDEO_INTERLACE_MODE_ALTERNATE :
+-      GST_VIDEO_INTERLACE_MODE_PROGRESSIVE);
++      GST_VIDEO_INTERLACE_MODE_PROGRESSIVE))
++    goto pool_failed;
+ 
+   ret = gst_buffer_pool_acquire_buffer (ffmpegdec->internal_pool,
+-      &frame->output_buffer, NULL);
+-  if (ret != GST_FLOW_OK)
+-    goto alloc_failed;
+-
+-  /* piggy-backed alloc'ed on the frame,
+-   * and there was much rejoicing and we are grateful.
+-   * Now take away buffer from frame, we will give it back later when decoded.
+-   * This allows multiple request for a buffer per frame; unusual but possible. */
+-  gst_buffer_replace (&dframe->buffer, frame->output_buffer);
+-  gst_buffer_replace (&frame->output_buffer, NULL);
++      &dframe->buffer, NULL);
++  if (ret != GST_FLOW_OK) {
++    if (ret == GST_FLOW_FLUSHING) {
++      error = AVERROR_EXIT;
++      goto rollback;
++    }
++    goto pool_failed;
++  }
+ 
+   /* Fill avpicture */
+   if (!gst_video_frame_map (&dframe->vframe, &ffmpegdec->pool_info,
+@@ -1110,6 +1156,18 @@
+     goto map_failed;
+   dframe->mapped = TRUE;
+ 
++  if ((flags & AV_GET_BUFFER_FLAG_REF) == AV_GET_BUFFER_FLAG_REF) {
++    /* decoder might reuse this AVFrame and it would result to no more
++     * get_buffer() call if the AVFrame's AVBuffer is writable
++     * (meaning that the refcount of AVBuffer == 1).
++     * To enforce get_buffer() for the every output frame, set read-only flag here
++     */
++    create_buffer_flags = AV_BUFFER_FLAG_READONLY;
++  }
++  wrapper = av_buffer_create (NULL, 0, dummy_free_buffer, dframe,
++      create_buffer_flags);
++  if (!wrapper)
++    goto rollback;
+   for (c = 0; c < AV_NUM_DATA_POINTERS; c++) {
+     if (c < GST_VIDEO_INFO_N_PLANES (&ffmpegdec->pool_info)) {
+       picture->data[c] = GST_VIDEO_FRAME_PLANE_DATA (&dframe->vframe, c);
+@@ -1135,73 +1193,48 @@
+         picture->data[c]);
+   }
+ 
+-  if ((flags & AV_GET_BUFFER_FLAG_REF) == AV_GET_BUFFER_FLAG_REF) {
+-    /* decoder might reuse this AVFrame and it would result to no more
+-     * get_buffer() call if the AVFrame's AVBuffer is writable
+-     * (meaning that the refcount of AVBuffer == 1).
+-     * To enforce get_buffer() for the every output frame, set read-only flag here
+-     */
+-    create_buffer_flags = AV_BUFFER_FLAG_READONLY;
+-  }
+-  picture->buf[0] = av_buffer_create (NULL,
+-      0, dummy_free_buffer, dframe, create_buffer_flags);
+-
+-  GST_LOG_OBJECT (ffmpegdec, "returned frame %p", dframe->buffer);
+-
++  goto publish;
++
++no_dr:
++  error = avcodec_default_get_buffer2 (context, picture, flags);
++  if (error < 0)
++    goto rollback;
++  backing = picture->buf[0];
++  wrapper = av_buffer_create (backing ? backing->data : NULL,
++      backing ? backing->size : 0, dummy_free_buffer, dframe, 0);
++  if (!wrapper) {
++    error = AVERROR (ENOMEM);
++    goto rollback;
++  }
++  /* The wrapper now has a callback. Transfer the default buffer only here. */
++  dframe->avbuffer = backing;
++  for (c = 0; c < AV_NUM_DATA_POINTERS; c++)
++    ffmpegdec->stride[c] = picture->linesize[c];
++
++publish:
++  picture->buf[0] = wrapper;
++  picture->opaque = dframe;
++  GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
++  GST_VIDEO_CODEC_FRAME_FLAG_SET (frame,
++      GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
++  GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame,
++      GST_VIDEO_CODEC_FRAME_FLAG_DECODE_ONLY);
++  GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
+   return 0;
+ 
+-no_dr:
+-  {
+-    int c;
+-    int ret = avcodec_default_get_buffer2 (context, picture, flags);
+-
+-    GST_LOG_OBJECT (ffmpegdec, "direct rendering disabled, fallback alloc");
+-
+-    for (c = 0; c < AV_NUM_DATA_POINTERS; c++) {
+-      ffmpegdec->stride[c] = picture->linesize[c];
+-    }
+-    /* Wrap our buffer around the default one to be able to have a callback
+-     * when our data can be freed. Just putting our data into the first free
+-     * buffer might not work if there are too many allocated already
+-     */
+-    if (picture->buf[0]) {
+-      dframe->avbuffer = picture->buf[0];
+-      picture->buf[0] =
+-          av_buffer_create (picture->buf[0]->data, picture->buf[0]->size,
+-          dummy_free_buffer, dframe, 0);
+-    } else {
+-      picture->buf[0] =
+-          av_buffer_create (NULL, 0, dummy_free_buffer, dframe, 0);
+-    }
+-
+-    return ret;
+-  }
+-alloc_failed:
+-  {
+-    GST_ELEMENT_ERROR (ffmpegdec, RESOURCE, FAILED,
+-        ("Unable to allocate memory"),
+-        ("The downstream pool failed to allocated buffer."));
+-    return -1;
+-  }
++pool_failed:
++  GST_ELEMENT_ERROR (ffmpegdec, RESOURCE, FAILED,
++      ("Decoder output pool unavailable"), (NULL));
++  error = AVERROR_EXTERNAL;
++  goto rollback;
+ map_failed:
+-  {
+-    GST_ELEMENT_ERROR (ffmpegdec, RESOURCE, OPEN_READ_WRITE,
+-        ("Cannot access memory for read and write operation."),
+-        ("The video memory allocated from downstream pool could not mapped for"
+-            " read and write."));
+-    return -1;
+-  }
+-duplicate_frame:
+-  {
+-    GST_WARNING_OBJECT (ffmpegdec, "already alloc'ed output buffer for frame");
+-    gst_video_codec_frame_unref (frame);
+-    return -1;
+-  }
+-no_frame:
+-  {
+-    GST_WARNING_OBJECT (ffmpegdec, "Couldn't get codec frame !");
+-    return -1;
+-  }
++  GST_ELEMENT_ERROR (ffmpegdec, RESOURCE, OPEN_READ_WRITE,
++      ("Cannot map decoder output buffer"), (NULL));
++  error = AVERROR_EXTERNAL;
++rollback:
++  /* FFmpeg retains and unrefs any default buffers left in picture. */
++  gst_ffmpegviddec_video_frame_free (dframe, FALSE);
++  return error;
+ }
+ 
+ static gboolean
+@@ -1360,7 +1393,6 @@
+   gint demuxer_num = 1, demuxer_denom = 1;
+   gint decoder_num = 1, decoder_denom = 1;
+   GstVideoCodecFrame *out_frame;
+-  GstFFMpegVidDecVideoFrame *out_dframe;
+ 
+   if (in_info->par_n && in_info->par_d) {
+     demuxer_num = in_info->par_n;
+@@ -1391,10 +1423,16 @@
+    * for HEVC interlaced content, possibly to work around decoders that don't
+    * support field-based interlacing. Add some defensive checks to check for
+    * a "common" aspect ratio. */
+-  out_dframe = ffmpegdec->picture->opaque;
+-  out_frame = out_dframe->frame;
+-
+-  if (demuxer_num == 1 && demuxer_denom == 1 &&
++#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT (60, 31, 100)
++  out_frame = ffmpegdec->picture->opaque_ref ?
++      av_buffer_get_opaque (ffmpegdec->picture->opaque_ref) : NULL;
++#else
++  GstFFMpegVidDecVideoFrame *out_dframe =
++      av_ms_buffer_owner_v1 (ffmpegdec->picture->buf[0], dummy_free_buffer);
++  out_frame = out_dframe ? out_dframe->frame : NULL;
++#endif
++
++  if (out_frame && demuxer_num == 1 && demuxer_denom == 1 &&
+       decoder_num == 1 && decoder_denom == 2 &&
+       GST_BUFFER_FLAG_IS_SET (out_frame->input_buffer,
+           GST_VIDEO_BUFFER_FLAG_ONEFIELD) &&
+@@ -1977,6 +2015,11 @@
+     *ret = GST_FLOW_EOS;
+     GST_DEBUG_OBJECT (ffmpegdec, "Context was entirely flushed");
+     goto beach;
++  } else if (res == AVERROR (ENOMEM)) {
++    GST_ELEMENT_ERROR (ffmpegdec, RESOURCE, NO_SPACE_LEFT,
++        ("Decoder output storage unavailable"), (NULL));
++    *ret = GST_FLOW_ERROR;
++    goto beach;
+   } else if (res < 0) {
+     GST_VIDEO_DECODER_ERROR (ffmpegdec, 1, STREAM, DECODE, (NULL),
+         ("Video decoding error"), *ret);
+@@ -1986,13 +2029,29 @@
+   got_frame = TRUE;
+ 
+   /* get the output picture timing info again */
+-  out_dframe = ffmpegdec->picture->opaque;
++  /* Film-grain output may copy timing/opaque from the reference picture.
++   * Get the rendered backing only from the live output buffer. */
++  out_dframe = av_ms_buffer_owner_v1 (ffmpegdec->picture->buf[0],
++      dummy_free_buffer);
+ #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT (60, 31, 100)
+-  output_frame =
+-      gst_video_codec_frame_ref (av_buffer_get_opaque (ffmpegdec->
+-          picture->opaque_ref));
++  output_frame = ffmpegdec->picture->opaque_ref ?
++      av_buffer_get_opaque (ffmpegdec->picture->opaque_ref) : NULL;
++  if (!output_frame) {
++    GST_ELEMENT_ERROR (ffmpegdec, STREAM, DECODE,
++        ("Decoder output has no input frame identity"), (NULL));
++    av_frame_unref (ffmpegdec->picture);
++    *ret = GST_FLOW_ERROR;
++    goto beach;
++  }
++  gst_video_codec_frame_ref (output_frame);
+ #else
+-  g_assert (out_dframe);
++  if (!out_dframe) {
++    GST_ELEMENT_ERROR (ffmpegdec, STREAM, DECODE,
++        ("Decoder output has no frame owner"), (NULL));
++    av_frame_unref (ffmpegdec->picture);
++    *ret = GST_FLOW_ERROR;
++    goto beach;
++  }
+   output_frame = gst_video_codec_frame_ref (out_dframe->frame);
+ #endif
+ 
+@@ -2154,7 +2213,8 @@
+       if (tmp == output_frame)
+         old = FALSE;
+ 
+-      if (old && GST_VIDEO_CODEC_FRAME_IS_DECODE_ONLY (tmp)) {
++      if (old && GST_VIDEO_CODEC_FRAME_IS_DECODE_ONLY (tmp) &&
++          gst_video_codec_frame_get_user_data (tmp) == NULL) {
+         GST_LOG_OBJECT (dec,
+             "discarding ghost frame %p (#%d) PTS:%" GST_TIME_FORMAT " DTS:%"
+             GST_TIME_FORMAT, tmp, tmp->system_frame_number,
+@@ -2215,8 +2275,9 @@
+ no_output:
+   {
+     GST_DEBUG_OBJECT (ffmpegdec, "no output buffer");
+-    GST_VIDEO_CODEC_FRAME_FLAG_UNSET (input_frame,
+-        GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
++    if (input_frame)
++      GST_VIDEO_CODEC_FRAME_FLAG_UNSET (input_frame,
++          GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
+     gst_video_decoder_drop_frame (GST_VIDEO_DECODER (ffmpegdec), output_frame);
+     goto beach;
+   }
+@@ -2272,8 +2333,14 @@
+     return GST_FLOW_OK;
+ 
+   GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
+-  if (avcodec_send_packet (ffmpegdec->context, NULL)) {
++  int send_result = avcodec_send_packet (ffmpegdec->context, NULL);
++  if (send_result) {
+     GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
++    if (send_result == AVERROR (ENOMEM)) {
++      GST_ELEMENT_ERROR (decoder, RESOURCE, NO_SPACE_LEFT,
++          ("Decoder drain storage unavailable"), (NULL));
++      return GST_FLOW_ERROR;
++    }
+     goto send_packet_failed;
+   }
+   GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
+@@ -2302,17 +2369,31 @@
+   goto done;
+ }
+ 
++typedef struct {
++  GstMemory *memory;
++  GstMapInfo map;
++} GstFFmpegPacketView;
++
++static void
++gst_ffmpeg_packet_view_free (void *opaque, uint8_t *bytes)
++{
++  GstFFmpegPacketView *view = opaque;
++  (void) bytes;
++  gst_memory_unmap (view->memory, &view->map);
++  gst_memory_unref (view->memory);
++  ms_native_free_v1 (view);
++}
++
+ static GstFlowReturn
+ gst_ffmpegviddec_handle_frame (GstVideoDecoder * decoder,
+     GstVideoCodecFrame * frame)
+ {
+   GstFFMpegVidDec *ffmpegdec = GST_FFMPEGVIDDEC (decoder);
+-  guint8 *data;
+-  gint size;
++  gsize size = gst_buffer_get_size (frame->input_buffer);
++  gint send_result;
+   gboolean got_frame;
+-  GstMapInfo minfo;
+   GstFlowReturn ret = GST_FLOW_OK;
+-  AVPacket *packet;
++  AVPacket *packet = NULL;
+ 
+   if (G_UNLIKELY (!ffmpegdec->context)) {
+     gst_video_codec_frame_unref (frame);
+@@ -2326,15 +2407,7 @@
+       gst_buffer_get_size (frame->input_buffer), GST_TIME_ARGS (frame->dts),
+       GST_TIME_ARGS (frame->pts), GST_TIME_ARGS (frame->duration));
+ 
+-  if (!gst_buffer_map (frame->input_buffer, &minfo, GST_MAP_READ)) {
+-    GST_ELEMENT_ERROR (ffmpegdec, STREAM, DECODE, ("Decoding problem"),
+-        ("Failed to map buffer for reading"));
+-    gst_video_codec_frame_unref (frame);
+-    return GST_FLOW_ERROR;
+-  }
+-
+-  if (minfo.size == 0)
+-    goto done;
++  if (!size) goto done;
+ 
+   /* treat frame as void until a buffer is requested for it */
+   if (!GST_VIDEO_CODEC_FRAME_FLAG_IS_SET (frame,
+@@ -2342,32 +2415,62 @@
+     GST_VIDEO_CODEC_FRAME_FLAG_SET (frame,
+         GST_VIDEO_CODEC_FRAME_FLAG_DECODE_ONLY);
+ 
+-  data = minfo.data;
+-  size = minfo.size;
+-
+-  if (size > 0 && (!GST_MEMORY_IS_ZERO_PADDED (minfo.memory)
+-          || (minfo.maxsize - minfo.size) < AV_INPUT_BUFFER_PADDING_SIZE)) {
+-    /* add padding */
+-    if (ffmpegdec->padded_size < size + AV_INPUT_BUFFER_PADDING_SIZE) {
+-      ffmpegdec->padded_size = size + AV_INPUT_BUFFER_PADDING_SIZE;
+-      ffmpegdec->padded = g_realloc (ffmpegdec->padded, ffmpegdec->padded_size);
+-      GST_LOG_OBJECT (ffmpegdec, "resized padding buffer to %d",
+-          ffmpegdec->padded_size);
+-    }
+-    GST_CAT_TRACE_OBJECT (GST_CAT_PERFORMANCE, ffmpegdec,
+-        "Copy input to add padding");
+-    memcpy (ffmpegdec->padded, data, size);
+-    memset (ffmpegdec->padded + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+-
+-    data = ffmpegdec->padded;
+-  }
+-
+-  /* Note: We use `av_packet_alloc()` so that it is properly initialized by
+-   * FFmpeg and it can be properly cleaned-up (via `av_packet_unref()`) by
+-   * FFmpeg also. */
+   packet = av_packet_alloc ();
+-  packet->data = data;
+-  packet->size = size;
++  if (!packet || size >= G_MAXINT - AV_INPUT_BUFFER_PADDING_SIZE)
++    goto resource_failed;
++  /* Keep the GstMemory and its read lock through FFmpeg's last reference.
++   * Fragments, partial views and ordinary unpadded input retain the copy path. */
++  if (gst_buffer_n_memory (frame->input_buffer) == 1) {
++    GstMemory *mem = gst_buffer_peek_memory (frame->input_buffer, 0);
++    if (mem && GST_MEMORY_IS_READONLY (mem) && GST_MEMORY_IS_ZERO_PADDED (mem)) {
++      GstFFmpegPacketView *view = ms_native_alloc_v1 (sizeof (*view), G_ALIGNOF (GstFFmpegPacketView));
++      if (!view) goto resource_failed;
++      memset (view, 0, sizeof (*view));
++      view->memory = gst_memory_ref (mem);
++      if (!gst_memory_map (mem, &view->map, GST_MAP_READ)) {
++        gst_memory_unref (view->memory);
++        ms_native_free_v1 (view);
++        goto input_failed;
++      }
++      if (!view->map.data || view->map.size != size) {
++        gst_ffmpeg_packet_view_free (view, NULL);
++        goto input_failed;
++      }
++      if (view->map.maxsize >= size &&
++          view->map.maxsize - size >= AV_INPUT_BUFFER_PADDING_SIZE) {
++        static const uint8_t zeros[AV_INPUT_BUFFER_PADDING_SIZE] = { 0 };
++        if (!memcmp (view->map.data + size, zeros, sizeof (zeros))) {
++          packet->buf = av_buffer_create (view->map.data, size + sizeof (zeros),
++              gst_ffmpeg_packet_view_free, view, AV_BUFFER_FLAG_READONLY);
++          if (!packet->buf) {
++            gst_ffmpeg_packet_view_free (view, NULL);
++            goto resource_failed;
++          }
++          packet->data = packet->buf->data;
++          packet->size = (int) size;
++        }
++      }
++      if (!packet->buf) gst_ffmpeg_packet_view_free (view, NULL);
++    }
++  }
++  if (!packet->buf) {
++    if (av_new_packet (packet, (int) size) < 0)
++      goto resource_failed;
++    gsize copied = 0;
++    for (guint i = 0; i < gst_buffer_n_memory (frame->input_buffer); ++i) {
++      GstMemory *memory = gst_buffer_peek_memory (frame->input_buffer, i);
++      gsize expected = gst_memory_get_sizes (memory, NULL, NULL);
++      GstMapInfo input = GST_MAP_INFO_INIT;
++      if (expected > size - copied || !gst_memory_map (memory, &input, GST_MAP_READ))
++        goto input_failed;
++      gboolean valid = input.size == expected && (!expected || input.data);
++      if (valid && expected) memcpy (packet->data + copied, input.data, expected);
++      gst_memory_unmap (memory, &input);
++      if (!valid) goto input_failed;
++      copied += expected;
++    }
++    if (copied != size) goto input_failed;
++  }
+ 
+   /* Store a reference to the input frame. This will be carried along by FFmpeg
+    * to the resulting AVPicture */
+@@ -2376,6 +2479,11 @@
+     packet->opaque_ref =
+         av_buffer_create (NULL, 0, gst_ffmpeg_opaque_free,
+         gst_video_codec_frame_ref (frame), 0);
++    if (!packet->opaque_ref) {
++      gst_video_codec_frame_unref (frame);
++      av_packet_free (&packet);
++      goto resource_failed;
++    }
+     GST_DEBUG_OBJECT (ffmpegdec,
+         "Store incoming frame # %u (%p) on AVPacket opaque",
+         frame->system_frame_number, frame);
+@@ -2391,7 +2499,12 @@
+     guint8 *pal;
+ 
+     pal = av_packet_new_side_data (packet, AV_PKT_DATA_PALETTE, AVPALETTE_SIZE);
+-    gst_buffer_extract (ffmpegdec->palette, 0, pal, AVPALETTE_SIZE);
++    if (!pal) {
++      av_packet_free (&packet);
++      goto resource_failed;
++    }
++    if (gst_buffer_extract (ffmpegdec->palette, 0, pal, AVPALETTE_SIZE) != AVPALETTE_SIZE)
++      goto input_failed;
+     GST_DEBUG_OBJECT (ffmpegdec, "copy pal %p %p", &packet, pal);
+   }
+ 
+@@ -2401,9 +2514,11 @@
+    * See https://bugzilla.gnome.org/show_bug.cgi?id=726020
+    */
+   GST_VIDEO_DECODER_STREAM_UNLOCK (ffmpegdec);
+-  if (avcodec_send_packet (ffmpegdec->context, packet) < 0) {
++  send_result = avcodec_send_packet (ffmpegdec->context, packet);
++  if (send_result < 0) {
+     GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
+     av_packet_free (&packet);
++    if (send_result == AVERROR (ENOMEM)) goto resource_failed;
+     goto send_packet_failed;
+   }
+   av_packet_free (&packet);
+@@ -2421,10 +2536,21 @@
+   } while (got_frame);
+ 
+ done:
+-  gst_buffer_unmap (frame->input_buffer, &minfo);
++  av_packet_free (&packet);
+   gst_video_codec_frame_unref (frame);
+ 
+   return ret;
++
++input_failed:
++  GST_ELEMENT_ERROR (decoder, RESOURCE, READ, ("Incomplete decoder input"), (NULL));
++  ret = GST_FLOW_ERROR;
++  goto done;
++
++resource_failed:
++  GST_ELEMENT_ERROR (decoder, RESOURCE, NO_SPACE_LEFT,
++      ("Decoder input storage unavailable"), (NULL));
++  ret = GST_FLOW_ERROR;
++  goto done;
+ 
+ send_packet_failed:
+   {
+@@ -2446,7 +2572,11 @@
+   avcodec_free_context (&ffmpegdec->context);
+   ffmpegdec->picture = av_frame_alloc ();
+   GST_OBJECT_UNLOCK (ffmpegdec);
+-
++  if (!ffmpegdec->picture) {
++    GST_ELEMENT_ERROR (decoder, RESOURCE, NO_SPACE_LEFT,
++        ("Cannot create decoder output frame"), (NULL));
++    return FALSE;
++  }
+   return TRUE;
+ }
+ 
+@@ -2459,9 +2589,6 @@
+   av_frame_free (&ffmpegdec->picture);
+   gst_ffmpegviddec_close (ffmpegdec);
+   GST_OBJECT_UNLOCK (ffmpegdec);
+-  g_free (ffmpegdec->padded);
+-  ffmpegdec->padded = NULL;
+-  ffmpegdec->padded_size = 0;
+   if (ffmpegdec->input_state)
+     gst_video_codec_state_unref (ffmpegdec->input_state);
+   ffmpegdec->input_state = NULL;
+--- a/ext/libav/meson.build
++++ b/ext/libav/meson.build
+@@ -30,7 +30,7 @@
+     libav_sources,
+     c_args : gst_libav_args,
+     include_directories : [configinc],
+-    dependencies : libav_deps + [gst_dep, gstbase_dep, gstvideo_dep,
++    dependencies : libav_deps + [dependency('ms-native-memory', version: '=1.0.0'), gst_dep, gstbase_dep, gstvideo_dep,
+         gstaudio_dep, gstpbutils_dep],
+     install : true,
+     install_dir : plugins_install_dir,

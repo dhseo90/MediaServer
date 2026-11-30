@@ -2,6 +2,10 @@
 // 동작 요약: Detection, Track, AnalysisProfile, overlay/adaptive 옵션과 profile key 생성을 포함한다.
 // 동작 요약: detector, tracker, overlay, manager 사이의 데이터 계약이다.
 #pragma once
+#ifdef MEDIA_SERVER_NATIVE_MEMORY
+#include <ms_native_storage.hpp>
+#endif
+#include "domain/observation_coordinates.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -45,9 +49,14 @@ struct RawVideoFrame {
     int height{0};
     PixelFormat format{PixelFormat::Unknown};
     std::int64_t pts{0};
+#ifdef MEDIA_SERVER_NATIVE_MEMORY
+    ms_native::FrameBytes data;
+#else
     std::vector<unsigned char> data;
+#endif
     SourceAssociation source_association;
     std::optional<std::uint64_t> source_duration_ns;
+    bool decoded_full_source_frame{false}; // raw decoder의 무 crop/scale 경로만 설정한다.
 };
 
 struct RectF {
@@ -423,6 +432,7 @@ struct AnalysisObservationContext {
 };
 
 struct AnalysisResult {
+    std::optional<ObservationCoordinatesV1> coordinates;
     std::string source_key;
     std::string profile_key;
     AnalysisContext context;
@@ -454,6 +464,9 @@ public:
     virtual AnalysisObservationContext CaptureContext(const std::string& stream_key, std::int64_t pts) = 0;
     virtual void OnResult(const AnalysisResult& result) = 0;
     virtual void OnStopped(const std::string& observation_namespace, const std::string& reason) = 0;
+    // 수락 취소 뒤 join 직전의 관측 지점이다. Tap과 SDK 잠금을 모두 해제한 상태에서 호출한다.
+    virtual void OnAdmissionQueueStopped(std::size_t, std::size_t, std::size_t) {}
+
 };
 
 }  // namespace analysis

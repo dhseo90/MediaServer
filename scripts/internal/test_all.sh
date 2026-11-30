@@ -518,7 +518,7 @@ run_step \
   "static-scripts" \
   "스크립트 문법 검사" \
   "쉘 스크립트 문법 오류입니다. 최근 수정한 server.sh 또는 scripts/internal/*.sh를 확인하세요." \
-  "bash -n server.sh scripts/internal/*.sh" || true
+  'for file in server.sh scripts/internal/*.sh; do bash -n "$file" || exit 1; done' || true
 
 run_step \
   "script-inventory" \

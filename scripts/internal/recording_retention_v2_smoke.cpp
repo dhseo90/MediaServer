@@ -1,6 +1,8 @@
 // 파일 용도: 격리 실제 원장과 작은 자체 생성 미디어로 V2 보존·재생 보호 경계를 검증한다.
 #include "recording/recording_read_service.h"
+#include "recording_writer_test_isolation.h"
 #include "recording/recording_media_inspector.h"
+#include "recording/recording_latency_trace.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -41,8 +43,8 @@ struct Store {
     std::filesystem::path root;RecordingJournal journal;RecordingCatalog catalog;std::string error;
     static RecordingCatalog::Options Options(const std::filesystem::path& p,bool sql=true){RecordingCatalog::Options o(p/"recording-catalog.sqlite3",p,sql);o.enable_v2_storage=true;return o;}
     Store(const std::filesystem::path& p,bool sql=true):root(p),journal(RecordingJournal::ManagedOptions{p,"store"}),catalog(journal,Options(p,sql)) {Require(journal.Open(&error)&&catalog.Open(&error),error);}
-    RecordingSegmentV2 Add(const std::string& id,bool unknown=false,bool pinned=false,RecordingRetentionClass klass=RecordingRetentionClass::Continuous,const std::string& relative="") {
-        RecordingSegmentV2 s;s.segment_id=id;s.source_id="source";s.channel_id="channel";s.store_id="store";s.order_request_id="order-"+id;s.media_epoch_id="epoch-"+id;
+    RecordingSegmentV2 Add(const std::string& id,bool unknown=false,bool pinned=false,RecordingRetentionClass klass=RecordingRetentionClass::Continuous,const std::string& relative="",const std::string& channel="channel") {
+        RecordingSegmentV2 s;s.segment_id=id;s.source_id="source";s.channel_id=channel;s.store_id="store";s.order_request_id="order-"+id;s.media_epoch_id="epoch-"+id;
         s.media_start_pts=0;s.media_end_pts=1000000000;s.container="mp4";s.video_codecs={"h264"};s.audio_omitted_reason="source-no-audio";
         s.size_bytes=std::filesystem::file_size(media_fixture);s.checksum_sha256=Sha(media_fixture);s.created_at_ms=1;s.finalized_at_ms=2;s.pinned=pinned;s.retention_class=klass;
         s.mappings={{"media-server.recording-utc-mapping.v1","map-"+id,0,1000000000,"server-observation",1000000000,2000000000,1,"observed"}};
@@ -54,12 +56,13 @@ struct Store {
     std::uint64_t Hold(const std::string& id){for(const auto& c:catalog.RetentionSnapshot().candidates)if(c.segment_v2&&c.segment_v2->segment_id==id)return c.hold_count;return 0;}
     RetentionCoordinator Coordinator(RetentionCoordinator::MediaUnlinker unlinker={}) {
         if(!unlinker)unlinker=[this](const auto& p,auto* e){return RemoveContainedMediaFile(root,p,e,{},true);};
-        return RetentionCoordinator(catalog,[this]{return catalog.RetentionSnapshot();},[](auto* b,auto*){*b=100000000;return true;},unlinker,{0,1,root});
+        return RetentionCoordinator(catalog,[](auto* b,auto*){*b=100000000;return true;},unlinker,{0,1,root});
     }
 };
 RecordingTombstoneV2 Tomb(const RecordingSegmentV2& s){RecordingTombstoneV2 t;t.tombstone_id="tomb-"+s.segment_id;t.segment=s;t.deletion_reason="continuous-capacity";t.deleted_at_ms=10;return t;}
 RetentionCandidate Candidate(RecordingSegmentV2 s,RecordingLifecycle state=RecordingLifecycle::Finalized){RetentionCandidate c;c.segment_v2=std::move(s);c.effective_lifecycle=state;c.media_path="/fixture.mp4";return c;}
 RetentionPlanRequest Request(std::uint64_t quota){RetentionPlanRequest r;r.channel_id="channel";r.policy.continuous_max_bytes=quota;r.policy.event_max_bytes=100000000;r.free_bytes=100000000;r.now_ms=10000;return r;}
+RetentionSnapshot SnapshotOf(std::initializer_list<RetentionCandidate> values){RetentionSnapshot result;result.candidates=values;return result;}
 RecordingMediaDescriptor Descriptor(const RecordingSegmentV2& s){return {s.container,s.video_codecs,s.size_bytes,s.checksum_sha256,s.retention_class};}
 std::string SqlText(const std::filesystem::path& path,const char* sql){
     sqlite3* db=nullptr;sqlite3_stmt* statement=nullptr;std::string result;
@@ -67,17 +70,56 @@ std::string SqlText(const std::filesystem::path& path,const char* sql){
        sqlite3_prepare_v2(db,sql,-1,&statement,nullptr)==SQLITE_OK&&sqlite3_step(statement)==SQLITE_ROW){
         const auto* value=sqlite3_column_text(statement,0);if(value)result=reinterpret_cast<const char*>(value);
     }
-    if(statement)sqlite3_finalize(statement);if(db)sqlite3_close(db);return result;
+    if(statement)sqlite3_finalize(statement);
+    if(db)sqlite3_close(db);
+    return result;
 }
 #endif
 }
 int main(int argc,char** argv) {
     (void)argv;
+    if(std::getenv("R97_LATENCY_TRACE"))::setenv("MEDIA_SERVER_VERIFY_RECORDING_LATENCY_TRACE","1",1);
     if(argc!=2)return 2;
+    if(!RecordingWriterTestIsolation(std::filesystem::path(argv[1])))return 2;
     try {
 #if MEDIA_SERVER_USE_GSTREAMER
         gst_init(nullptr,nullptr);const std::filesystem::path root=argv[1];media_fixture=root/"fixture.mp4";Generate(media_fixture);
         Store s(root/"store");const auto original=s.Add("original");
+        const auto selected=s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Candidate,"original");
+        const auto authority=s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Authority);
+        const auto missing=s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Candidate,"absent");
+        const auto no_pending=s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Pending);
+        Check(selected.authoritative&&selected.candidates.size()==1&&selected.candidates[0].segment_v2&&
+            SerializeRecordingSegmentV2(*selected.candidates[0].segment_v2)==SerializeRecordingSegmentV2(original)&&
+            authority.authoritative&&authority.candidates.empty()&&missing.authoritative&&missing.candidates.empty()&&
+            no_pending.authoritative&&no_pending.candidates.empty(),"R101-P01 native exact/authority/pending do not return unrelated candidates");
+        {
+            Store periodic(root/"r118-periodic");
+            const auto a=periodic.Add("a-pinned",false,true);
+            periodic.Add("a-delete");
+            periodic.Add("b-old",false,false,RecordingRetentionClass::Continuous,"","other");
+            periodic.Add("b-new",false,false,RecordingRetentionClass::Continuous,"","other");
+            std::string periodic_error;
+            {auto coordinator=periodic.Coordinator();
+             RetentionPolicy policy;policy.continuous_max_bytes=a.size_bytes;policy.event_max_bytes=100000000;
+             Require(coordinator.UpdateChannelPolicy("channel",policy,&periodic_error)&&coordinator.UpdateChannelPolicy("other",policy,&periodic_error),periodic_error);
+             coordinator.RunPeriodic(10000);}
+            Check(periodic.catalog.SegmentLifecycleV2("a-pinned")==RecordingLifecycle::Finalized&&
+                  periodic.catalog.IsDeletedSegmentId("a-delete")&&periodic.catalog.IsDeletedSegmentId("b-old")&&
+                  periodic.catalog.SegmentLifecycleV2("b-new")==RecordingLifecycle::Finalized&&
+                  std::filesystem::exists(periodic.root/"a-pinned.mp4")&&!std::filesystem::exists(periodic.root/"a-delete.mp4")&&
+                  !std::filesystem::exists(periodic.root/"b-old.mp4")&&std::filesystem::exists(periodic.root/"b-new.mp4"),
+                  "R118-S04 actual two-channel periodic quota preserves pin and exact per-channel deletion");
+        }
+        {
+            Store channels(root/"r101-channels");channels.Add("a");channels.Add("b",false,false,RecordingRetentionClass::Continuous,"","other");
+            const auto one=channels.catalog.RetentionSnapshot(RetentionSnapshotSelection::Channel,"channel");
+            const auto absent=channels.catalog.RetentionSnapshot(RetentionSnapshotSelection::Channel,"absent");
+            const auto all=channels.catalog.RetentionSnapshot();
+            Check(one.authoritative&&one.candidates.size()==1&&one.candidates[0].Id()=="a"&&
+                absent.authoritative&&absent.candidates.empty()&&all.candidates.size()==2,
+                "R101-P03 channel selection excludes unrelated rows without changing All");
+        }
         Require(InspectRecordingPhysicalMedia(root,"fixture.mp4",Descriptor(original)).state==MediaInspectionState::Healthy,"independent healthy fixture inspection");
         RecordingTombstoneV2 parsed;const auto tomb=Tomb(original);const auto json=SerializeRecordingTombstoneV2(tomb);
         Check(ParseRecordingTombstoneV2(json,&parsed,&s.error)&&SerializeRecordingSegmentV2(parsed.segment)==SerializeRecordingSegmentV2(original)&&json.find("recorded_range")==std::string::npos,"B01 V2 tombstone preserves immutable segment without legacy UTC range");
@@ -100,11 +142,17 @@ int main(int argc,char** argv) {
         const bool conflict_rejected=!conflict_catalog.Open(&s.error)&&s.error=="segment state mutation ID envelope 불일치"&&Bytes(conflict_journal.path())==conflict_before;
         Check(valid_state&&wrong_entity&&conflict_rejected&&!ParseRecordingSegmentStateV2("{}",&state,&s.error)&&!ParseRecordingTombstoneV2("{}",&parsed,&s.error),"B02 V2 state records reject malformed payload entity and duplicate conflicts");
         const bool pending=s.catalog.RequestDeletion("original","continuous-capacity",&s.error);const auto before=s.catalog.FindSegmentV2ById("original");
+        const auto selected_pending=s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Pending);
+        Check(selected_pending.authoritative&&selected_pending.candidates.size()==1&&selected_pending.candidates[0].Id()=="original"&&
+            selected_pending.candidates[0].Lifecycle()==RecordingLifecycle::DeletionPending&&
+            selected_pending.candidates[0].deletion_reason=="continuous-capacity","R101-P02 pending current row path/reason join");
         Check(pending&&s.catalog.SegmentLifecycleV2("original")==RecordingLifecycle::DeletionPending&&before&&SerializeRecordingSegmentV2(*before)==SerializeRecordingSegmentV2(original),"B03 V2 pending corrupt and deleted overlays never mutate finalized payload");
         Check(pending&&!s.catalog.FinalizeSegmentV2(original,(s.root/"original.mp4").string(),&s.error)&&!s.catalog.MarkSegmentCorrupt("original","checksum-mismatch",&s.error),"B04 V2 invalid transitions and finalize retries cannot resurrect state");
         const bool existing_rejected=!s.catalog.CompleteDeletionV2(tomb,&s.error)&&std::filesystem::exists(s.root/"original.mp4");
         Require(std::filesystem::remove(s.root/"original.mp4"),"B05 fixture unlink");
         const bool completed=s.catalog.CompleteDeletionV2(tomb,&s.error);
+        Check(completed&&s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Pending).candidates.empty()&&
+            s.catalog.RetentionSnapshot(RetentionSnapshotSelection::Candidate,"original").candidates.empty(),"R101-P03 deleted row never reappears in selective reads");
         if(!completed)std::cout<<"[diagnostic] B05 complete: "<<s.error<<'\n';
         const bool checkpoint=completed&&s.catalog.Checkpoint(&s.error);
         if(completed&&!checkpoint)std::cout<<"[diagnostic] B05 checkpoint: "<<s.error<<'\n';
@@ -143,27 +191,27 @@ int main(int argc,char** argv) {
         const auto terminal_before=Bytes(terminal_journal.path());const bool terminal_rejected=!terminal_catalog.Open(&s.error)&&Bytes(terminal_journal.path())==terminal_before;
         Check(pending&&existing_rejected&&completed&&checkpoint&&restart_ok&&retry_clean&&terminal_rejected&&s.catalog.SegmentLifecycleV2("original")==RecordingLifecycle::Deleted&&!s.catalog.FindSegmentV2ById("original"),"B05 V2 checkpoint and restart preserve overlay tombstone and SQLite parity");
         auto first=original,second=original;first.segment_id="first";first.order_sequence=1;second.segment_id="second";second.order_sequence=2;first.size_bytes=second.size_bytes=10;first.mappings[0].utc_end_ns=9000000000;second.mappings[0].utc_end_ns=3000000000;
-        auto plan=RetentionCoordinator::Plan({{Candidate(second),Candidate(first)}},Request(10));
+        auto plan=RetentionCoordinator::Plan(SnapshotOf({Candidate(second),Candidate(first)}),Request(10));
         Check(plan.deletions.size()==1&&plan.deletions[0].candidate.segment_v2&&plan.deletions[0].candidate.segment_v2->segment_id=="first","B06 V2 capacity deletion follows durable order despite reversed UTC");
-        auto foreign=second;foreign.store_id="a-store";auto mixed=RetentionCoordinator::Plan({{Candidate(first),Candidate(foreign)}},Request(10));
+        auto foreign=second;foreign.store_id="a-store";auto mixed=RetentionCoordinator::Plan(SnapshotOf({Candidate(first),Candidate(foreign)}),Request(10));
         RetentionCandidate legacy_candidate;legacy_candidate.segment.segment_id="legacy";legacy_candidate.segment.channel_id="channel";legacy_candidate.segment.lifecycle=RecordingLifecycle::Finalized;legacy_candidate.segment.size_bytes=10;legacy_candidate.media_path="/legacy.mp4";
-        const auto legacy_mixed=RetentionCoordinator::Plan({{Candidate(first),legacy_candidate}},Request(10));
+        const auto legacy_mixed=RetentionCoordinator::Plan(SnapshotOf({Candidate(first),legacy_candidate}),Request(10));
         Check(mixed.deletions.size()==1&&mixed.deletions[0].candidate.segment_v2->store_id=="a-store"&&legacy_mixed.deletions.size()==1&&legacy_mixed.deletions[0].candidate.Id()=="legacy","B07 mixed legacy and multiple stores use deterministic nonchronological ordering");
         auto age=first;age.mappings[0].utc_end_ns=2000000001;age.mappings[0].uncertainty_ns=999999;auto rq=Request(100);rq.now_ms=3001;rq.policy.continuous_max_age_ms=1000;
-        auto aged=RetentionCoordinator::Plan({{Candidate(age)}},rq);rq.now_ms=3000;auto young=RetentionCoordinator::Plan({{Candidate(age)}},rq);
+        auto aged=RetentionCoordinator::Plan(SnapshotOf({Candidate(age)}),rq);rq.now_ms=3000;auto young=RetentionCoordinator::Plan(SnapshotOf({Candidate(age)}),rq);
         auto multi=age;multi.mappings[0].end_pts=500000000;auto later=multi.mappings[0];later.mapping_id="later";later.start_pts=500000000;later.end_pts=1000000000;later.utc_end_ns=4000000001;multi.mappings.push_back(later);
-        rq.now_ms=5000;const auto multi_young=RetentionCoordinator::Plan({{Candidate(multi)}},rq);rq.now_ms=5001;const auto multi_aged=RetentionCoordinator::Plan({{Candidate(multi)}},rq);
+        rq.now_ms=5000;const auto multi_young=RetentionCoordinator::Plan(SnapshotOf({Candidate(multi)}),rq);rq.now_ms=5001;const auto multi_aged=RetentionCoordinator::Plan(SnapshotOf({Candidate(multi)}),rq);
         Check(aged.deletions.size()==1&&young.deletions.empty()&&multi_young.deletions.empty()&&multi_aged.deletions.size()==1,"B08 V2 age expiry uses all known mapping ends plus uncertainty rounded upward");
         auto unknown=s.Add("unknown",true);auto uc=Candidate(unknown);auto aq=Request(unknown.size_bytes+1);aq.policy.continuous_max_age_ms=1;
         auto overflow=first;overflow.mappings[0].utc_end_ns=std::numeric_limits<std::int64_t>::max();overflow.mappings[0].uncertainty_ns=1;
         auto overflow_request=Request(100);overflow_request.now_ms=std::numeric_limits<std::int64_t>::max();overflow_request.policy.continuous_max_age_ms=1;
-        Check(RetentionCoordinator::Plan({{uc}},aq).deletions.empty()&&RetentionCoordinator::Plan({{uc}},Request(0)).deletions.size()==1&&RetentionCoordinator::Plan({{Candidate(overflow)}},overflow_request).deletions.empty()&&RetentionCoordinator::Plan({{Candidate(overflow)}},Request(0)).deletions.size()==1,"B09 V2 unknown or overflowing age remains capacity eligible");
+        Check(RetentionCoordinator::Plan(SnapshotOf({uc}),aq).deletions.empty()&&RetentionCoordinator::Plan(SnapshotOf({uc}),Request(0)).deletions.size()==1&&RetentionCoordinator::Plan(SnapshotOf({Candidate(overflow)}),overflow_request).deletions.empty()&&RetentionCoordinator::Plan(SnapshotOf({Candidate(overflow)}),Request(0)).deletions.size()==1,"B09 V2 unknown or overflowing age remains capacity eligible");
         auto event=second;event.retention_class=RecordingRetentionClass::Event;auto er=Request(0);er.policy.event_max_bytes=100;er.free_bytes=0;er.reserved_free_bytes=1;
-        auto separated=RetentionCoordinator::Plan({{Candidate(event),Candidate(first)}},er);
+        auto separated=RetentionCoordinator::Plan(SnapshotOf({Candidate(event),Candidate(first)}),er);
         Check(separated.deletions.size()==1&&separated.deletions[0].candidate.segment_v2->retention_class==RecordingRetentionClass::Continuous&&separated.event_quota_satisfied,"B10 V2 class quotas and disk reserve remain separated");
         auto pinned=s.Add("pinned",false,true);auto held=s.Add("held");bool hold=s.catalog.AdjustHoldCount("held",1,&s.error);
         Check(hold&&s.Hold("held")==1&&!s.catalog.RequestDeletion("held","continuous-capacity",&s.error)&&!s.catalog.MarkSegmentCorrupt("held","checksum-mismatch",&s.error)&&!s.catalog.RequestDeletion("pinned","continuous-capacity",&s.error)&&!s.catalog.MarkSegmentCorrupt("pinned","checksum-mismatch",&s.error),"B11 V2 pin and hold protect deletion and corruption");
-        auto charged=RetentionCoordinator::Plan({{Candidate(first,RecordingLifecycle::Corrupt),Candidate(second,RecordingLifecycle::DeletionPending)}},Request(0));
+        auto charged=RetentionCoordinator::Plan(SnapshotOf({Candidate(first,RecordingLifecycle::Corrupt),Candidate(second,RecordingLifecycle::DeletionPending)}),Request(0));
         Check(charged.deletions.empty()&&!charged.continuous_quota_satisfied,"B12 V2 pending and corrupt bytes remain charged but are not automatic victims");
         const auto untouched=Bytes(s.root/"unknown.mp4");
         {
@@ -223,6 +271,177 @@ int main(int argc,char** argv) {
         {std::fstream file(s.root/"unknown.mp4",std::ios::binary|std::ios::in|std::ios::out);file.put('X');}
         const auto changed=InspectRecordingPhysicalMediaFd(fd,Descriptor(unknown));const bool change_rejected=changed.state!=MediaInspectionState::Healthy&&::lseek(fd,0,SEEK_CUR)==7&&::fcntl(fd,F_GETFD)>=0;::close(fd);
         Check(inspected.state==MediaInspectionState::Healthy&&preserved&&change_rejected,"B21 borrowed fd inspection preserves caller ownership and detects file changes");
+        {
+            Store race(root/"admission-protection-race");
+            const auto protected_media=race.Add("planned-first");race.Add("planned-second");
+            std::size_t snapshots=0,unlinks=0;bool acquired=false;
+            RetentionCoordinator coordinator(race.catalog,[&]{
+                auto snapshot=race.catalog.RetentionSnapshot();
+                // RecoverPending·admission Plan·Apply 순서이며 고정된 Plan 이후 hold를 획득한다.
+                if(++snapshots==3){Require(race.catalog.AdjustHoldCount("planned-first",1,&race.error),race.error);acquired=true;}
+                return snapshot;
+            },[](auto* bytes,auto*){*bytes=100000000;return true;},[&](const auto& path,auto* error){
+                ++unlinks;return RemoveContainedMediaFile(race.root,path,error,{},true);
+            },{0,1,race.root});
+            RetentionPolicy policy;policy.continuous_max_bytes=protected_media.size_bytes*2;
+            policy.continuous_max_age_ms=1;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            const auto admitted=coordinator.AdmitContinuousWrite("channel",protected_media.size_bytes,10000);
+            Check(acquired&&admitted.allowed&&unlinks==1&&race.Hold("planned-first")==1&&
+                  race.catalog.SegmentLifecycleV2("planned-first")==RecordingLifecycle::Finalized&&
+                  std::filesystem::exists(race.root/"planned-first.mp4")&&race.catalog.IsDeletedSegmentId("planned-second"),
+                  "R94-B01 admission retains newly held victim and uses actual remaining capacity after other deletion");
+            if(!admitted.allowed)std::cout<<"[diagnostic] R94-B01 admission: "<<admitted.message<<'\n';
+            coordinator.CompleteContinuousWrite("channel",0);
+            Require(race.catalog.AdjustHoldCount("planned-first",-1,&race.error),race.error);
+        }
+        for(int failure_case:{0,1,2,3}) {
+            Store race(root/("admission-guard-"+std::to_string(failure_case)));
+            const auto first=race.Add("first");race.Add("second");
+            std::size_t snapshots=0,free_calls=0,unlinks=0;bool held=false;
+            RetentionCoordinator coordinator(race.catalog,[&]{
+                auto snapshot=race.catalog.RetentionSnapshot();++snapshots;
+                if(snapshots==3) {
+                    Require(race.catalog.AdjustHoldCount("first",1,&race.error),race.error);held=true;
+                    if(failure_case==0)Require(race.catalog.AdjustHoldCount("second",1,&race.error),race.error);
+                }
+                if(failure_case==3&&snapshots>=6){snapshot.authoritative=false;snapshot.error="injected-post-cleanup-authority";}
+                return snapshot;
+            },[&](auto* bytes,auto* error){
+                ++free_calls;*bytes=100000000;
+                if(failure_case==1&&free_calls>=2){*error="injected-refresh-free";return false;}return true;
+            },[&](const auto& path,auto* error){
+                ++unlinks;if(failure_case==2){*error="injected-unlink";return false;}
+                return RemoveContainedMediaFile(race.root,path,error,{},true);
+            },{0,1,race.root});
+            RetentionPolicy policy;policy.continuous_max_bytes=first.size_bytes*2;policy.continuous_max_age_ms=1;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            const auto denied=coordinator.AdmitContinuousWrite("channel",first.size_bytes,10000);
+            const bool failure_expected=failure_case==0?unlinks==0:
+                failure_case==1?denied.message=="injected-refresh-free":
+                failure_case==2?denied.message=="injected-unlink":denied.message=="injected-post-cleanup-authority";
+            Check(held&&!denied.allowed&&denied.reserved_bytes==0&&failure_expected&&
+                  race.Hold("first")==1&&std::filesystem::exists(race.root/"first.mp4")&&
+                  race.catalog.SegmentLifecycleV2("first")==RecordingLifecycle::Finalized,
+                  "R94-B02 protected quota shortage and free/unlink/authority failures remain hard admission failures");
+            if(!failure_expected)std::cout<<"[diagnostic] R94-B02 case="<<failure_case<<" message="<<denied.message<<'\n';
+            Require(race.catalog.AdjustHoldCount("first",-1,&race.error),race.error);
+            if(failure_case==0)Require(race.catalog.AdjustHoldCount("second",-1,&race.error),race.error);
+        }
+        // R97: 최초 capacity-only plan은 A만 선택하고 B·C는 선택하지 않는다. 동기 snapshot-provider
+        // latch가 Plan 이후 삭제 전에 실제 Catalog hold를 획득한다.
+        for (bool successive : {false,true}) {
+            Store race(root/(successive?"replacement-successive":"replacement-single"));
+            const auto a=race.Add("a");race.Add("b");race.Add("c");race.Add("event",false,false,RecordingRetentionClass::Event);
+            std::size_t reads=0,unlinks=0;bool held_a=false,held_b=false;
+            RetentionCoordinator coordinator(race.catalog,[&]{
+                auto snapshot=race.catalog.RetentionSnapshot();++reads;
+                if(reads==3){Require(race.catalog.AdjustHoldCount("a",1,&race.error),race.error);held_a=true;}
+                if(successive&&reads==6){Require(race.catalog.AdjustHoldCount("b",1,&race.error),race.error);held_b=true;}
+                return snapshot;
+            },[](auto* bytes,auto*){*bytes=100000000;return true;},[&](const auto& path,auto* error){
+                ++unlinks;return RemoveContainedMediaFile(race.root,path,error,{},true);
+            },{0,1,race.root});
+            RetentionPolicy policy;policy.continuous_max_bytes=3*a.size_bytes;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            auto request=Request(policy.continuous_max_bytes);request.required_write_bytes=a.size_bytes;
+            const auto initial=RetentionCoordinator::Plan(race.catalog.RetentionSnapshot(),request);
+            Require(initial.deletions.size()==1&&initial.deletions[0].candidate.Id()=="a","R97 initial plan selects A only");
+            const auto began=std::chrono::steady_clock::now();
+            RetentionAdmissionResult admitted;
+            {
+                latency::Scope measured(latency::Operation::Query,latency::Source::Test,__LINE__,true,true);
+                admitted=coordinator.AdmitContinuousWrite("channel",a.size_bytes,10000);
+            }
+            const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-began).count();
+            Check(held_a&&admitted.allowed&&admitted.reserved_bytes==a.size_bytes&&unlinks==1&&
+                  std::filesystem::exists(race.root/"a.mp4")&&std::filesystem::exists(race.root/"event.mp4")&&
+                  race.catalog.IsDeletedSegmentId(successive?"c":"b")&&
+                  (successive?(held_b&&race.Hold("b")==1):std::filesystem::exists(race.root/"c.mp4")),
+                  "R97-A01 unselected replacement after protection; one pass stops when enough; event preserved");
+            std::cout<<"[R97-cost] successive="<<successive<<" snapshots="<<reads<<" unlinks="<<unlinks<<" allowed="<<admitted.allowed<<" elapsedUs="<<elapsed<<'\n';
+            coordinator.CompleteContinuousWrite("channel",0);
+            Require(race.catalog.AdjustHoldCount("a",-1,&race.error),race.error);
+            if(held_b)Require(race.catalog.AdjustHoldCount("b",-1,&race.error),race.error);
+            Require(race.journal.Finish(&race.error),race.error);
+        }
+        for(bool unlink_failure:{false,true}) {
+            Store race(root/(unlink_failure?"replacement-unlink":"replacement-authority"));
+            const auto a=race.Add("a");race.Add("b");std::size_t reads=0,unlinks=0;
+            RetentionCoordinator coordinator(race.catalog,[&]{
+                auto snap=race.catalog.RetentionSnapshot();++reads;
+                if(reads==3)Require(race.catalog.AdjustHoldCount("a",1,&race.error),race.error);
+                if(!unlink_failure&&reads>=6){snap.authoritative=false;snap.error="replacement-authority";}
+                return snap;
+            },[](auto* b,auto*){*b=100000000;return true;},[&](const auto&,auto* e){++unlinks;*e="replacement-unlink";return false;},{0,1,race.root});
+            RetentionPolicy policy;policy.continuous_max_bytes=2*a.size_bytes;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            const auto denied=coordinator.AdmitContinuousWrite("channel",a.size_bytes,10000);
+            Check(!denied.allowed&&denied.reserved_bytes==0&&reads>=6&&unlinks==(unlink_failure?1u:0u)&&
+                  denied.message==(unlink_failure?"replacement-unlink":"replacement-authority")&&
+                  std::filesystem::exists(race.root/"a.mp4")&&std::filesystem::exists(race.root/"b.mp4"),
+                  "R97-A02 replacement hard failure remains failure and preserves held original");
+            Require(race.catalog.AdjustHoldCount("a",-1,&race.error),race.error);
+            Require(race.journal.Finish(&race.error),race.error);
+        }
+        {
+            Store race(root/"mixed-quota-protection");const auto size=std::filesystem::file_size(media_fixture);
+            constexpr std::uint64_t reserve=64ULL*1024*1024,headroom=256*1024;
+            const auto count=headroom/size+1;Require(count<=32,"bounded mixed quota fixture count");
+            for(std::uint64_t i=0;i<count;++i){const auto id="held-"+std::to_string(i);race.Add(id);Require(race.catalog.AdjustHoldCount(id,1,&race.error),race.error);}
+            auto coordinator=race.Coordinator();RetentionPolicy policy;policy.continuous_max_bytes=reserve+headroom;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            const auto before=Bytes(race.journal.path());const auto denied=coordinator.AdmitContinuousWrite("channel",reserve,10000);
+            Check(!denied.allowed&&denied.reserved_bytes==0&&coordinator.ChannelStatus("channel").storage_blocked&&
+                  before==Bytes(race.journal.path()),"R97-B02 actual mixed quota cannot admit legitimate held bytes above 256KiB");
+            std::cout<<"[R97-quota] reserve="<<reserve<<" quota="<<policy.continuous_max_bytes<<" heldCount="<<count<<" heldBytes="<<count*size<<" excess="<<count*size-headroom<<'\n';
+            for(std::uint64_t i=0;i<count;++i)Require(race.catalog.AdjustHoldCount("held-"+std::to_string(i),-1,&race.error),race.error);
+            Require(race.journal.Finish(&race.error),race.error);
+        }
+        const auto recovery_root=root/"protected-recovery";
+        {
+            Store race(recovery_root);const auto held=race.Add("held");race.Add("pinned",false,true);
+            Require(race.catalog.AdjustHoldCount("held",1,&race.error),race.error);
+            auto coordinator=race.Coordinator();RetentionPolicy policy;policy.continuous_max_bytes=2*held.size_bytes;policy.event_max_bytes=100000000;
+            Require(coordinator.UpdateChannelPolicy("channel",policy,&race.error),race.error);
+            const auto before_bytes=Bytes(race.journal.path());
+            const auto denied=coordinator.AdmitContinuousWrite("channel",held.size_bytes,10000);
+            const auto again=coordinator.AdmitContinuousWrite("channel",held.size_bytes,10001);
+            Check(!denied.allowed&&!again.allowed&&denied.reserved_bytes==0&&again.reserved_bytes==0&&
+                  coordinator.ChannelStatus("channel").storage_blocked&&before_bytes==Bytes(race.journal.path())&&
+                  std::filesystem::exists(race.root/"held.mp4")&&std::filesystem::exists(race.root/"pinned.mp4")&&race.Hold("held")==1,
+                  "R97-B01 genuine protected shortage preserves originals journal and no new reservation");
+            Require(race.catalog.AdjustHoldCount("held",-1,&race.error),race.error);
+            const auto resumed=coordinator.AdmitContinuousWrite("channel",held.size_bytes,10002);
+            Require(resumed.allowed,"R97 recovery admission");const auto fresh=race.Add("fresh");
+            coordinator.CompleteContinuousWrite("channel",fresh.size_bytes);
+            Check(resumed.start_new_epoch&&!coordinator.ChannelStatus("channel").storage_blocked&&
+                  race.catalog.IsDeletedSegmentId("held")&&std::filesystem::exists(race.root/"pinned.mp4")&&
+                  InspectRecordingPhysicalMedia(race.root,"fresh.mp4",Descriptor(fresh)).state==MediaInspectionState::Healthy,
+                  "R97-C01 same session release deletes reserves and finalizes real healthy media");
+            Require(race.journal.Finish(&race.error),race.error);
+        }
+        {
+            Store reopened(recovery_root);
+            Check(reopened.catalog.IsDeletedSegmentId("held")&&reopened.catalog.FindSegmentV2ById("fresh").has_value()&&
+                  reopened.catalog.FindSegmentV2ById("pinned").has_value(),"R97-C02 reOpen preserves released deletion and new/pinned media");
+            Require(reopened.journal.Finish(&reopened.error),reopened.error);
+        }
+        {
+            Store typed(root/"admission-typed");typed.Add("pinned",false,true);typed.Add("held");
+            Require(typed.catalog.AdjustHoldCount("held",1,&typed.error),typed.error);
+            const auto pin=typed.catalog.RequestDeletionForAdmission("pinned","continuous-capacity",&typed.error);
+            const auto hold_result=typed.catalog.RequestDeletionForAdmission("held","continuous-capacity",&typed.error);
+            const auto bad_reason=typed.catalog.RequestDeletionForAdmission("held","invalid-reason",&typed.error);
+            const auto absent=typed.catalog.RequestDeletionForAdmission("absent","continuous-capacity",&typed.error);
+            Require(typed.catalog.AdjustHoldCount("held",-1,&typed.error),typed.error);
+            const auto released=typed.catalog.RequestDeletionForAdmission("held","continuous-capacity",&typed.error);
+            LegacyPort legacy;const auto legacy_failure=legacy.RequestDeletionForAdmission("x","continuous-capacity",&typed.error);
+            Check(pin==RecordingDeletionAdmission::Protected&&hold_result==RecordingDeletionAdmission::Protected&&
+                  bad_reason==RecordingDeletionAdmission::Failed&&absent==RecordingDeletionAdmission::Failed&&
+                  released==RecordingDeletionAdmission::Accepted&&legacy_failure==RecordingDeletionAdmission::Failed,
+                  "R94-B03 only actual pre-mutation protection is typed; bad reason absent and legacy failure stay failures");
+        }
         {std::ofstream metadata(root/"gst-off-segment.json");metadata<<SerializeRecordingSegmentV2(unknown);}
 #else
         {

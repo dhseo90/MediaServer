@@ -1,17 +1,19 @@
 // 파일 용도: 증거 manifest의 strict JSON codec과 참조·payload 경계 검증.
 #include "recording/evidence_package.h"
+#include "recording/evidence_observation.h"
 #include "domain/strict_json.h"
 #include <algorithm>
 #include <charconv>
 #include <set>
 #include <sstream>
+#include <limits>
 
 namespace recording {
 namespace {
 using Doc = ingress::StrictJsonObjectDocument;
 using Type = ingress::StrictJsonType;
 bool Fail(std::string* error) { if (error) *error = "evidence-invalid-manifest"; return false; }
-bool Parse(const std::string& text, Doc* d) { return ingress::ParseStrictJsonObjectDocument(text, d, nullptr); }
+bool Parse(const std::string& text, Doc* d) { return ingress::ParseStrictJsonObjectDocumentWithoutKeyIndex(text, d, nullptr); }
 bool Text(const Doc& d, const char* key, std::string* out) {
     const auto* v = d.Find(key); if (!v || v->type != Type::String) return false; *out = v->string_value; return true;
 }
@@ -63,8 +65,50 @@ std::string EvidenceJsonQuote(const std::string& value) {
     }
     return out + '"';
 }
+std::size_t EvidencePackageWorkspaceBytes(std::string_view json) {
+    // manifest에서 snapshot, 참조 observation, observation·locator·time으로 이어지는 구조다.
+    // raw·captured·array 소유 계층 8개와 canonical replay buffer 3개를 계산한다.
+    // 지원하는 array 객체 중 가장 큰 것은 중첩된 참조 observation이다.
+    const auto element=std::max({sizeof(EvidenceReferenceV1),sizeof(EvidenceAssetV1),
+        sizeof(EvidenceFrameV1),sizeof(EvidenceObservationSnapshotV2),sizeof(ReferencedObservationV1)});
+    return ingress::StrictJsonWorkspaceBytes(json,11,element,false);
+}
+void BindEvidencePackageMemory(EvidencePackageV1& value,SearchModelResidency::Reservation& work,std::size_t) {
+    struct Cost {
+        std::size_t bytes;
+        void Add(std::size_t n){if(n>std::numeric_limits<std::size_t>::max()-bytes)throw RecordingResourceUnavailable();bytes+=n;}
+        void Text(const std::string& s){Add(s.capacity()+1+32);}
+        void Slots(std::size_t n,std::size_t size){if(n>std::numeric_limits<std::size_t>::max()/size)throw RecordingResourceUnavailable();Add(n*size+32);}
+    };
+    Cost own{sizeof(value)+64};
+    for(const auto* text:{&value.schema,&value.channel_id,&value.hit_id,&value.query_kind,&value.observation_id,
+        &value.track_id,&value.analysis_namespace,&value.store_id,&value.media_epoch_id,&value.time_provenance,
+        &value.status,&value.retention,&value.selection_policy,&value.observation_source_id})own.Text(*text);
+    own.Slots(value.event_ids.capacity(),sizeof(std::string));for(const auto& text:value.event_ids)own.Text(text);
+    own.Slots(value.references.capacity(),sizeof(EvidenceReferenceV1));
+    for(const auto& r:value.references)for(const auto* text:{&r.kind,&r.id,&r.state,&r.reason,&r.sha256,&r.derivation_id})own.Text(*text);
+    own.Slots(value.assets.capacity(),sizeof(EvidenceAssetV1));
+    for(const auto& a:value.assets)for(const auto* text:{&a.name,&a.content_type,&a.sha256})own.Text(*text);
+    own.Slots(value.frames.capacity(),sizeof(EvidenceFrameV1));
+    own.Slots(value.observation_snapshots.capacity(),sizeof(EvidenceObservationSnapshotV2));
+    value.memory=work.Split(own.bytes);
+    for(auto& frame:value.frames) {
+        Cost frame_cost{sizeof(frame)+64};
+        for(const auto* text:{&frame.segment_id,&frame.media_sha256,&frame.sample_sha256,&frame.rgb_sha256,&frame.png_sha256,
+            &frame.source_generation,&frame.media_epoch_id,&frame.track_id,&frame.time_provenance})frame_cost.Text(*text);
+        if(frame.locator){frame_cost.Text(frame.locator->schema);frame_cost.Text(frame.locator->segment_id);}
+        frame_cost.Slots(frame.png.capacity(),sizeof(std::uint8_t));frame.memory=work.Split(frame_cost.bytes);
+    }
+    for(auto& snapshot:value.observation_snapshots) {
+        Cost snapshot_cost{sizeof(snapshot)+64};
+        for(const auto* text:{&snapshot.png_sha256,&snapshot.state,&snapshot.reason})snapshot_cost.Text(*text);
+        snapshot_cost.Slots(snapshot.candidates.capacity(),sizeof(ReferencedObservationV1));
+        snapshot.memory=work.Split(snapshot_cost.bytes);
+        for(auto& row:snapshot.candidates)BindRecordingRowMemory(row,work,0);
+    }
+}
 bool ValidateEvidencePackage(const EvidencePackageV1& v, std::string* error) {
-    if (v.schema != "media-server.evidence-package.v1" || !Id(v.channel_id) || !Small(v.hit_id, false) ||
+    if ((v.schema != "media-server.evidence-package.v1" && v.schema != "media-server.evidence-package.v2") || !Id(v.channel_id) || !Small(v.hit_id, false) ||
         (v.query_kind != "structured" && v.query_kind != "visual") || v.created_at_ms <= 0 ||
         v.retention != "evidence-hold" || v.selection_policy != "uniform-source-samples-v1" ||
         (v.status != "complete" && v.status != "partial") || !Small(v.time_provenance, false) ||
@@ -130,6 +174,7 @@ bool ValidateEvidencePackage(const EvidencePackageV1& v, std::string* error) {
         if (found == v.references.end()) return Fail(error);
         previous = f.pts_ns;
     }
+    if (!ValidateEvidenceObservations(v,error)) return false;
     if (error) error->clear(); return true;
 }
 std::string SerializeEvidencePackage(const EvidencePackageV1& v) {
@@ -165,7 +210,18 @@ std::string SerializeEvidencePackage(const EvidencePackageV1& v) {
         s += "{\"name\":" + q(a.name) + ",\"contentType\":" + q(a.content_type) + ",\"sha256\":" + q(a.sha256) +
             ",\"sizeBytes\":" + std::to_string(a.size_bytes) + '}';
     }
-    return s + "]}";
+    s += ']';
+    if (v.schema=="media-server.evidence-package.v2") {
+        s += ",\"observationSourceId\":"+q(v.observation_source_id)+",\"observationSnapshots\":["; comma=false;
+        for(const auto& snapshot:v.observation_snapshots) {
+            if(comma)s+=',';comma=true;
+            s+="{\"frameIndex\":"+std::to_string(snapshot.frame_index)+",\"pngSha256\":"+q(snapshot.png_sha256)+
+                ",\"state\":"+q(snapshot.state)+",\"reason\":"+q(snapshot.reason)+",\"candidates\":[";
+            bool inner=false;for(const auto& row:snapshot.candidates){if(inner)s+=',';inner=true;s+=SerializeReferencedObservationV1(row);}s+="]}";
+        }
+        s+=']';
+    }
+    return s + "}";
 }
 bool ParseEvidencePackage(const std::string& json, EvidencePackageV1* output, std::string* error) {
     if (!output || json.size() > 1024 * 1024) return Fail(error);
@@ -209,6 +265,20 @@ bool ParseEvidencePackage(const std::string& json, EvidencePackageV1* output, st
             !Text(e,"sha256",&a.sha256) || !Number(e,"sizeBytes",&a.size_bytes)) return Fail(error);
         v.assets.push_back(std::move(a));
     }
+    if(v.schema=="media-server.evidence-package.v2") {
+        if(d.members.size()!=23 || !Text(d,"observationSourceId",&v.observation_source_id) ||
+           !Array(d,"observationSnapshots",&items) || items.size()>8) return Fail(error);
+        const auto* snapshots=d.Find("observationSnapshots");
+        if(snapshots->raw.size()>72*1024)return Fail(error);
+        for(const auto& item:items) {
+            Doc e; EvidenceObservationSnapshotV2 snapshot;std::vector<std::string> rows;
+            if(!Parse(item,&e)||e.members.size()!=5||!Number(e,"frameIndex",&snapshot.frame_index)||
+               !Text(e,"pngSha256",&snapshot.png_sha256)||!Text(e,"state",&snapshot.state)||!Text(e,"reason",&snapshot.reason)||
+               !Array(e,"candidates",&rows)||rows.size()>4)return Fail(error);
+            for(const auto& row:rows){ReferencedObservationV1 parsed;if(!ParseReferencedObservationV1(row,&parsed,error))return false;snapshot.candidates.push_back(std::move(parsed));}
+            v.observation_snapshots.push_back(std::move(snapshot));
+        }
+    } else if(d.Find("observationSourceId")||d.Find("observationSnapshots")) return Fail(error);
     if (!ValidateEvidencePackage(v,error)) return false;
     *output = std::move(v); if (error) error->clear(); return true;
 }

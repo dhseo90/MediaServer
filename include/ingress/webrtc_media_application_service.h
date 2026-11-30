@@ -127,6 +127,7 @@ public:
         const std::string& session_id,
         const WebRtcMediaApplicationRequest& request) = 0;
     virtual void Stop() = 0;
+    virtual void AbortStart() { Stop(); }
     virtual void ConfigureAnalysisOverlay(
         const std::unordered_map<std::string, std::string>& query,
         bool render_video_overlay,

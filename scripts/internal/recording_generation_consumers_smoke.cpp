@@ -7,17 +7,32 @@
 #include <sqlite3.h>
 #endif
 #include "recording/recording_read_service.h"
+#include "../../src/recording/recording_catalog_history.h"
 #include <sys/wait.h>
 #include <unistd.h>
 namespace recording {
 struct RecordingGenerationConsumersProbe {
+    static bool EventTimeline(RecordingCatalog& c,RecordingTimelineResult* result){
+        RecordingCatalog::JobReadContext context;return c.SnapshotTimelineWithContext({"channel",0,1000,0,20,false},result,&error,&context,true);
+    }
+    using JobHandle=std::shared_ptr<const DerivedJobRecordV1>;
+    static std::size_t ResidentJobs(const RecordingCatalog& c){return c.derived_jobs_.size();}
+    static std::uint64_t ColdJobs(const RecordingCatalog& c){return c.completed_history_?c.completed_history_->Count("derived-job"):0;}
+    static JobHandle Job(const RecordingCatalog& c,const std::string& id){JobHandle value;return c.AcquireDerivedJobOwnedLocked(id,&value,&error)?value:JobHandle{};}
+    static bool AppendJob(RecordingCatalog& c,const DerivedJobRecordV1& job,const std::string& mutation_id){
+        RecordingMutationV1 mutation;mutation.mutation_id=mutation_id;mutation.entity_id=job.intent.job_id;
+        mutation.mutation_type=job.state==DerivedJobState::Complete?RecordingMutationType::DerivedJobComplete:RecordingMutationType::DerivedJobFailed;
+        mutation.occurred_at_ms=40;mutation.payload_json=SerializeDerivedJobRecord(job);
+        return c.AppendAndApplyLocked(std::move(mutation),&error);
+    }
     static auto Holds(const RecordingCatalog& c){return c.hold_counts_;}
     static void Hold(RecordingCatalog& c,std::uint64_t count){c.hold_counts_["legacy"]=count;}
     static sqlite3* Db(RecordingCatalog& c){return c.generation_sqlite_db_;}
     static bool Guard(RecordingJournal& j,const void* owner){return j.CommitGenerationProtection(owner,[]{return true;},&error);}
     static bool Probe(const RecordingJournal& j,bool* pending){return j.ProbeManagedRuntime(pending,&error);}
     static bool ValidateDerivedSources(const RecordingCatalog& c,const DerivedJobIntentV1& job){return c.ValidateDerivedJobSourcesLocked(job,&error);}
-    static bool RetiredOnly(const RecordingCatalog& c,const std::string& id){return c.retired_v2_.count(id)==1&&c.retired_v2_links_.count(id)==1&&
+    static bool RetiredOnly(const RecordingCatalog& c,const std::string& id){return c.RetiredLocked(id).has_value()&&
+        (c.completed_history_?(c.retired_v2_.empty()&&c.retired_v2_links_.empty()):(c.retired_v2_.count(id)==1&&c.retired_v2_links_.count(id)==1))&&
         !c.segments_v2_.count(id)&&!c.tombstones_v2_.count(id)&&!c.states_v2_.count(id)&&!c.media_relpaths_.count(id)&&!c.deletion_reasons_.count(id);}
 };
 }
@@ -159,6 +174,14 @@ void RetiredReference(const std::filesystem::path& root,bool sql,bool complete=f
                 row.mapping_id=="map"&&row.utc_start_ns==100000000&&row.utc_end_ns==120000000&&!row.playable;}),
             "deleted timeline preserves historical mapping and unavailable state");
         if(failures)return;
+        RecordingTimelineResult event_only;
+        Check("R110-P03",ConsumerProbe::EventTimeline(c,&event_only)&&
+            event_only.items.size()==static_cast<std::size_t>(std::count_if(timeline.items.begin(),timeline.items.end(),[](const auto& row){return row.kind=="event";}))&&
+            event_only.total==event_only.items.size()&&event_only.unplaced_total==timeline.unplaced_total&&
+            std::none_of(event_only.items.begin(),event_only.items.end(),[](const auto& row){return row.kind=="continuous";})&&
+            std::all_of(event_only.items.begin(),event_only.items.end(),[&](const auto& row){return std::any_of(timeline.items.begin(),timeline.items.end(),[&](const auto& full){
+                return row.item_id==full.item_id&&row.segment_id==full.segment_id&&row.job_state==full.job_state&&row.catalog_state==full.catalog_state&&row.utc_start_ns==full.utc_start_ns&&row.utc_end_ns==full.utc_end_ns&&row.unavailable_reason==full.unavailable_reason;});}),
+            "actual event projection retains deleted job/output identity, state, bounds and reason across live/checkpoint/reopen");
         auto changed=tomb;++changed.deleted_at_ms;
         Check("B11-P01",c.CompleteDeletionV2(tomb,&error)&&!c.CompleteDeletionV2(changed,&error)&&
             !c.FinalizeSegmentV2(tomb.segment,(root/"channel/source.mp4").string(),&error),"cold exact deletion retry accepts only original and refuses ID reuse");
@@ -190,11 +213,128 @@ void RetiredReference(const std::filesystem::path& root,bool sql,bool complete=f
 #endif
         if(phase==1)Need(c.Checkpoint(&error));
         if(phase==2){
-            const auto file=root/(complete?"active-2.jsonl":"evidence-1-0.jsonl");
-            auto raw=Read(file);raw[raw.size()/2]^=1;Write(file,raw);
+            // checkpoint의 검증된 prefix에 삭제를 고정하며 이전 active는 더 이상 그 권위 근거가 아니다.
+            RecordingGenerationManifest current;Need(ParseRecordingGenerationManifest(Read(root/"recording-generation.json"),&current,&error));
+            Need(!complete||current.evidence.size()==1);
+            const auto file=root/(complete?current.evidence.front().name:"evidence-1-0.jsonl");
+            auto raw=Read(file);Need(!raw.empty());
+            if(complete){
+                bool deletion=false;std::istringstream rows(raw);std::string row;
+                while(std::getline(rows,row)){RecordingMutationV1 value;Need(ParseRecordingMutationV1(row,&value,&error));
+                    if(value.mutation_type==RecordingMutationType::SegmentV2Deleted&&value.entity_id=="segment"){
+                        RecordingTombstoneV2 decoded;Need(ParseRecordingTombstoneV2(value.payload_json,&decoded,&error));
+                        deletion=SerializeRecordingTombstoneV2(decoded)==SerializeRecordingTombstoneV2(tomb);
+                    }}
+                Need(deletion);
+            }
+            raw[raw.size()/2]^=1;Write(file,raw);
             selected.clear();Check("B11-P02",!c.SnapshotDerivedSources(input.job.intent.reference,&selected,&error)&&selected.empty()&&!journal.HasManagedLease(),"retired binding archive corruption refused after prior successful selection");
         }
     }
+}
+// job service와 같은 영속 Catalog append·apply 경로로 terminal 상태에 도달한다.
+// 이전 reader는 상주 항목 퇴출 뒤에도 의도적으로 살아 있게 한다.
+void TerminalJobHistory(const std::filesystem::path& root,bool complete,bool sql){
+    auto input=complete?ReadyInput():InputValue();
+    if(complete)input.job.state=DerivedJobState::Committed;
+    auto f=Active(input);
+    if(complete){
+        const auto& output=input.job.ready->outputs.front().segment;
+        f.Row("segment-v2",output.segment_id,SerializeRecordingSegmentV2(output));
+        f.Row("media-path",output.segment_id,"\""+input.job.intent.outputs.front().final_relpath+"\"");
+    }
+    Install(f,root);
+    auto terminal=input.job;terminal.state=complete?DerivedJobState::Complete:DerivedJobState::Failed;
+    terminal.cleaned_at_ms=30;if(!complete)terminal.failure_reason="owned-test-cleanup";
+    const auto expected=SerializeDerivedJobRecord(terminal);Need(!expected.empty());
+    std::string snapshot_after_checkpoint;
+    for(unsigned phase=0;phase<3;++phase){
+        RecordingJournal journal(Options(root));Need(journal.Open(&error));RecordingCatalog c(journal,ConsumerOptions(root,true,sql));Need(c.Open(&error));
+        if(phase==0){
+            auto prior=ConsumerProbe::Job(c,input.job.intent.job_id);
+            Check("MEM80-G01",prior&&ConsumerProbe::ResidentJobs(c)==1&&ConsumerProbe::ColdJobs(c)==0,
+                "active job owns one resident summary before terminal transition");if(failures)return;
+            const auto prior_bytes=SerializeDerivedJobRecord(*prior);
+            Check("MEM80-G01",ConsumerProbe::AppendJob(c,terminal,"terminal-first")&&ConsumerProbe::ResidentJobs(c)==0&&ConsumerProbe::ColdJobs(c)==1&&
+                SerializeDerivedJobRecord(*prior)==prior_bytes&&prior->state==input.job.state,
+                "terminal append evicts summary and vectors while the active reader keeps immutable prior data");if(failures)return;
+        }
+        Check("MEM80-G01",ConsumerProbe::ResidentJobs(c)==0&&ConsumerProbe::ColdJobs(c)==1,
+            "live, active-log reopen and checkpoint reopen keep terminal summary nonresident");if(failures)return;
+        auto held=ConsumerProbe::Job(c,terminal.intent.job_id);
+        Check("MEM80-G01",held&&SerializeDerivedJobRecord(*held)==expected&&ConsumerProbe::ResidentJobs(c)==0,
+            "terminal cold lookup returns exact record without repopulating summary map");if(failures)return;
+        if(phase==0){
+            const auto before=Read(root/"active-2.jsonl");
+            Check("MEM80-G01",ConsumerProbe::AppendJob(c,terminal,"terminal-same-payload-new-id")&&Read(root/"active-2.jsonl")!=before&&
+                ConsumerProbe::ResidentJobs(c)==0&&ConsumerProbe::ColdJobs(c)==1&&SerializeDerivedJobRecord(*held)==expected&&journal.HasManagedLease(),
+                "same terminal payload with a new mutation ID preserves one cold job and reader authority");if(failures)return;
+            const auto retried=Read(root/"active-2.jsonl");
+            Check("MEM80-G01",ConsumerProbe::AppendJob(c,terminal,"terminal-same-payload-new-id")&&Read(root/"active-2.jsonl")==retried,
+                "exact mutation retry appends no second physical record");if(failures)return;
+        }
+        std::weak_ptr<const DerivedJobRecordV1> released=held;held.reset();
+        Check("MEM80-G01",released.expired(),"caller release frees cold payload; history retains no strong payload cache");
+        held=ConsumerProbe::Job(c,terminal.intent.job_id);
+        std::optional<DerivedJobRecordV1> value;std::vector<DerivedJobRecordV1> all,active;bool more=true;RecordingDerivedReferenceResult reference;
+        Check("MEM80-G01",held&&SerializeDerivedJobRecord(*held)==expected&&c.FindDerivedJob(terminal.intent.job_id,&value,&error)&&value&&
+            SerializeDerivedJobRecord(*value)==expected&&c.SnapshotDerivedJobs(&all,&error)&&all.size()==1&&SerializeDerivedJobRecord(all.front())==expected&&
+            c.SnapshotActiveDerivedJobs(8,&active,&more,&error)&&active.empty()&&!more&&
+            c.QueryDerivedReferenceResult("reference",&reference,&error)&&reference.jobs.size()==1&&SerializeDerivedJobRecord(reference.jobs.front().job)==expected&&
+            ConsumerProbe::ResidentJobs(c)==0&&ConsumerProbe::ColdJobs(c)==1,
+            "reacquisition, explicit full result, active-only result and reference consumers preserve terminal semantics");if(failures)return;
+        if(phase==1){
+            const auto manifest_before=Read(root/"recording-generation.json");
+            Check("MEM80-G01",c.Checkpoint(&error)&&Read(root/"recording-generation.json")!=manifest_before&&
+                SerializeDerivedJobRecord(*held)==expected&&ConsumerProbe::ResidentJobs(c)==0&&ConsumerProbe::ColdJobs(c)==1,
+                "actual checkpoint publishes terminal summary while the cold reader remains valid");if(failures)return;
+            RecordingGenerationManifest manifest;Need(ParseRecordingGenerationManifest(Read(root/"recording-generation.json"),&manifest,&error));
+            snapshot_after_checkpoint=Read(root/manifest.snapshot.name);
+            Check("MEM80-G01",snapshot_after_checkpoint.find("\"kind\":\"derived-job\"")!=std::string::npos,
+                "checkpoint full output includes nonresident terminal job row");
+        }else if(phase==2){
+            RecordingGenerationManifest manifest;Need(ParseRecordingGenerationManifest(Read(root/"recording-generation.json"),&manifest,&error));
+            Check("MEM80-G01",Read(root/manifest.snapshot.name)==snapshot_after_checkpoint,
+                "independent checkpoint reopen leaves original snapshot bytes unchanged");
+        }
+    }
+}
+// 이 fixture는 의도적으로 이전 전체 형식 row를 쓴다. 제품 Journal·Catalog Open이
+// 소비자이며 작은 all-DTO projection helper는 여기서 사용하지 않는다.
+void LegacyFullProjection(const std::filesystem::path& root,const std::string& variant){
+    const auto input=InputValue();auto f=Active(input);
+    f.snapshot.rows.erase(std::remove_if(f.snapshot.rows.begin(),f.snapshot.rows.end(),[](const auto& row){return row.kind=="derived-job"||(row.kind=="accepted-state"&&row.key=="job-mutation");}),f.snapshot.rows.end());
+    f.chain.first_acceptances.pop_back();f.chain.maximum_global_ordinal=1;f.chain.physical_rows=2;
+    f.archive.resize(f.chain.first_acceptances.back().first_row.offset+f.chain.first_acceptances.back().first_row.length);
+    RecordingSegmentStateV2 state;state.segment_id="segment";state.lifecycle=RecordingLifecycle::DeletionPending;state.reason="continuous-age";
+    RecordingTombstoneV2 tomb;tomb.tombstone_id="legacy-full-tomb";tomb.segment=input.source.segment;tomb.deletion_reason=state.reason;tomb.deleted_at_ms=30;
+    f.Add(RecordingMutationType::SegmentV2State,"legacy-state","segment",SerializeRecordingSegmentStateV2(state));
+    f.Add(RecordingMutationType::SegmentV2Deleted,"legacy-delete","segment",SerializeRecordingTombstoneV2(tomb));
+    f.Row("state-v2","segment",SerializeRecordingSegmentStateV2(state));f.Row("deletion-reason","segment","\"continuous-age\"");
+    f.Row("tombstone-v2","segment",SerializeRecordingTombstoneV2(tomb));
+    for(auto& row:f.snapshot.rows){
+        if(variant=="state"&&row.kind=="state-v2"){auto wrong=state;wrong.reason="continuous-capacity";row.value_json=SerializeRecordingSegmentStateV2(wrong);}
+        if(variant=="reason"&&row.kind=="deletion-reason")row.value_json="\"continuous-capacity\"";
+        if(variant=="path"&&row.kind=="media-path")row.value_json="\"../outside.mp4\"";
+        if(variant=="source"&&row.kind=="source-binding"){
+            RecordingCatalogSourceSummary wrong;Need(ParseRecordingCatalogSourceSummary(row.value_json,&wrong,&error));wrong.source="other-source";
+            Need(SerializeRecordingCatalogSourceSummary(wrong,&row.value_json,&error));
+        }
+        if(variant=="order"&&row.kind=="segment-v2"){auto wrong=input.source.segment;wrong.order_sequence=2;row.value_json=SerializeRecordingSegmentV2(wrong);}
+    }
+    Install(f,root);const auto snapshot=Read(root/"snapshot-2.jsonl"),archive=Read(root/"evidence-1-0.jsonl");
+    Need(snapshot.find("\"kind\":\"retired-v2\"")==std::string::npos&&snapshot.find("\"kind\":\"tombstone-v2\"")!=std::string::npos);
+    RecordingJournal journal(Options(root));RecordingCatalog c(journal,ConsumerOptions(root));
+    const bool opened=journal.Open(&error)&&c.Open(&error);
+    if(variant=="valid"){
+        std::vector<RecordingDerivedSourceSnapshotEntry> selected;
+        Check("MEM80-G01",opened&&ConsumerProbe::RetiredOnly(c,"segment")&&!c.FindSourceBinding("segment")&&
+            c.SnapshotDerivedSources(input.job.intent.reference,&selected,&error)&&selected.size()==1&&selected[0].deleted&&selected[0].binding&&
+            SerializeRecordingSegmentV2(selected[0].segment)==SerializeRecordingSegmentV2(input.source.segment),
+            "old full snapshot cold retirement preserves deleted-source selection and refuses finalized-only binding API");
+    }else Check("MEM80-G01",!opened,("old full snapshot rejects cross-map counterexample: "+variant).c_str());
+    Check("MEM80-G01",Read(root/"snapshot-2.jsonl")==snapshot&&Read(root/"evidence-1-0.jsonl")==archive,
+        "old-format positive/negative Open preserves snapshot and archive source bytes");
 }
 #if MEDIA_SERVER_USE_SQLITE3
 void CommitAuthority(const std::filesystem::path& root){Setup(root);RecordingJournal j(Options(root));Need(j.Open(&error));RecordingCatalog c(j,ConsumerOptions(root));Need(c.Open(&error));Need(c.FinalizeSegment(ProjectionV1(),(root/"channel/legacy.mp4").string(),&error));
@@ -226,6 +366,10 @@ int main(int argc,char** argv){
     try {
         const std::filesystem::path base=argv[1];std::filesystem::create_directories(base);ProbeCases(base);
 #if MEDIA_SERVER_USE_OPENSSL && MEDIA_SERVER_ENABLE_RECORDING_GENERATION_BACKEND
+        for(bool complete:{false,true})for(bool sql:{false,true}){
+            TerminalJobHistory(base/(std::string(complete?"terminal-complete-":"terminal-failed-")+(sql?"sql":"fallback")),complete,sql);if(failures)return 1;
+        }
+        for(const auto* variant:{"valid","state","reason","path","source","order"}){LegacyFullProjection(base/(std::string("legacy-full-")+variant),variant);if(failures)return 1;}
         RetiredReference(base/"retired-sql",true);if(failures)return 1;
         RetiredReference(base/"retired-fallback",false);if(failures)return 1;
         RetiredReference(base/"retired-complete",true,true);if(failures)return 1;

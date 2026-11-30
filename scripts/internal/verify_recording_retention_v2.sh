@@ -22,11 +22,12 @@ compile(){
  "$SCRIPT_DIR/recording_retention_v2_smoke.cpp" "$ROOT_DIR/src/recording/recording_read_service.cpp" \
  "$ROOT_DIR/src/recording/recording_catalog.cpp" "$ROOT_DIR/src/recording/recording_journal.cpp" \
  "$ROOT_DIR/src/recording/recording_catalog_snapshot.cpp" \
+ "$ROOT_DIR/src/recording/recording_identity_shard.cpp" "$ROOT_DIR/src/recording/recording_generation_files.cpp" "$ROOT_DIR/src/recording/recording_generation_manifest.cpp" \
  "$ROOT_DIR/src/recording/recording_derived_job.cpp" "$ROOT_DIR/src/recording/recording_derived_job_ready.cpp" "$ROOT_DIR/src/recording/recording_contracts.cpp" "$ROOT_DIR/src/recording/recording_finalize_recovery.cpp" "$ROOT_DIR/src/recording/recording_finalize_ticket.cpp" "$ROOT_DIR/src/recording/recording_file_evidence.cpp" \
  "$ROOT_DIR/src/recording/recording_media_inspector.cpp" "$ROOT_DIR/src/recording/retention_coordinator.cpp" \
  "$ROOT_DIR/src/domain/strict_json.cpp" "${BASE[@]}" "$@" -lz -o "$RUN_DIR/test-$mode"
 }
 compile 1 "${GST[@]}"
-"$RUN_DIR/test-1" "$RUN_DIR"
+python3 "$SCRIPT_DIR/recording_native_isolation.py" "$RUN_DIR" -- "$RUN_DIR/test-1" "$RUN_DIR"
 compile 0
-"$RUN_DIR/test-0" "$RUN_DIR"
+python3 "$SCRIPT_DIR/recording_native_isolation.py" "$RUN_DIR" -- "$RUN_DIR/test-0" "$RUN_DIR"

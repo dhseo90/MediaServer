@@ -1,0 +1,11 @@
+--- a/meson.build
++++ b/meson.build
+@@ -37,3 +37,8 @@
+ meson.override_find_program('glslc', files(sdk_dir / 'bin/glslc'))
+ meson.override_find_program('glslang', files(sdk_dir / 'bin/glslang'))
+ meson.override_dependency('MoltenVK', vulkan_dep, native: false, static: true)
++
++# Keep the runtime provider used by this macOS SDK in its installation prefix.
++if subsystem == 'macos'
++  install_data(sdk_dir / 'lib/libMoltenVK.dylib', install_dir: get_option('libdir'))
++endif

@@ -37,6 +37,9 @@ bool ResolveUtcRangeFromSnapshot(const RecordingLocationCatalogSnapshot&,std::in
 
 class RecordingReadService {
 public:
+    RecordingCatalog::SourceBindingHandle RevalidatePreparedMedia(const ResolvedRecordingMedia&,
+        const RecordingSegmentV2&,const std::pair<std::filesystem::path,std::filesystem::path>&,
+        RecordingCatalog::SourceBindingReadContext*,std::string*) const;
     explicit RecordingReadService(RecordingCatalog& catalog,
                                   std::filesystem::path event_root = {})
         : catalog_(catalog), event_root_(std::move(event_root)) {}
@@ -63,6 +66,12 @@ public:
         const std::string& channel_id, const std::string& segment_id, MediaInspectionOptions options = {}) const;
 private:
     friend class RecordingSearchReader;
+    // V2 전용 준비이며 획득한 hold 하나가 검사와 응답이 끝날 때까지 파일을 소유한다.
+    // legacy·fallback 탐색 없이 AcquireMediaWithContext가 namespace와 현재 상태를 강제한다.
+    std::unique_ptr<ResolvedRecordingMedia> ResolveOriginalMediaV2(const std::string&,const std::string&,
+        RecordingSegmentV2*,std::pair<std::filesystem::path,std::filesystem::path>*,std::string*,MediaInspectionOptions,bool* retirement_candidate=nullptr) const;
+    bool RevalidateCompactPreparedMedia(const ResolvedRecordingMedia&,const RecordingSegmentV2&,
+        const std::pair<std::filesystem::path,std::filesystem::path>&,RecordingCatalog::SourceBindingReadContext*,std::string*) const;
     bool RevalidateHeldMediaV2(const ResolvedRecordingMedia&,const RecordingSegmentV2&,
         const std::pair<std::filesystem::path,std::filesystem::path>&) const;
     // 검색 재생 후보만 소비한다. 공개 전체 timeline과 별도로 연속 녹화 행 생성을 생략한다.

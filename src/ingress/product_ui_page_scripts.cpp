@@ -4460,6 +4460,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               const payload = JSON.parse(button.dataset.evidenceBundle || '{}');
               const params = new URLSearchParams(payload);
               const tokenPayload = await requestJson(`/lab/analysis/events/evidence/bundle-token?${params.toString()}`);
+              if (!button.isConnected) return;
               if (!tokenPayload.bundleUrl) throw new Error('bundle token URL missing');
               window.location.href = tokenPayload.bundleUrl;
             } catch (error) {
@@ -6151,6 +6152,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const reviewParams = v300EventEvidenceSearchQueryParams(incidentMemoryQueryParams(eventReviewQueryParams(eventParams)));
         const reviewPayload = await requestJson(`/ops/api/events/reviews?${reviewParams.toString()}`)
           .catch(error => ({ error: error.message, records: [] }));
+        if (!document.getElementById('eventRecordSummary')) return;
         const storage = payload.storage || {};
         const post = payload.post || {};
         const records = payload.records || { records: [] };
@@ -10224,6 +10226,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (window.location.pathname === '/ops/events' && document.getElementById('opsRecordingFilterForm')) {
           const field = id => document.getElementById(id);
           const player = field('opsRecordingPlayer');
+          let closed = false;
           let items = [], unplacedItems = [], selected = '', offset = 0, total = 0, unplacedTotal = 0, generation = 0;
           const localTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
           const decimal = value => typeof value === 'string' && /^-?(0|[1-9][0-9]*)$/.test(value);
@@ -10313,6 +10316,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             field('opsRecordingNext').disabled = offset + 100 >= Math.max(total, unplacedTotal);
           };
           const load = async () => {
+            if (closed) return;
             const token = ++generation;
             field('opsRecordingLoad').disabled = false;
             clearPlayer();
@@ -10341,6 +10345,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           const status = async () => {
             try {
               const data = await requestJson('/ops/api/recordings/status');
+              if (closed) return;
               const channels = Array.isArray(data.channels) ? data.channels : [];
               const chosen = field('opsRecordingChannelFilter').value;
               const options = channels.map(channel => {
@@ -10364,16 +10369,18 @@ void AppendOpsShellScript(std::ostringstream& out,
           field('opsEventsRefresh')?.addEventListener('click', () => status().then(load));
           player.addEventListener('error', () => { if (selected) setText('opsRecordingPlaybackStatus', '재생 실패: 브라우저 형식 지원 또는 녹화 파일 상태를 확인하세요.'); });
           player.addEventListener('loadedmetadata', () => { if (selected && player.getAttribute('src')) setText('opsRecordingPlaybackSupport', '영상 메타데이터 로드 완료. 재생 버튼으로 확인하세요.'); });
+          window.addEventListener('events-access-ended', () => { closed = true; ++generation; items = []; unplacedItems = []; clearPlayer(); });
           status().then(load);
         }
         const evidenceUi = (() => {
           if (window.location.pathname !== '/ops/events' || !document.getElementById('opsEvidenceDetail')) return null;
           const el = name => document.getElementById('opsEvidence' + name);
-          const say = (name, text) => { el(name).textContent = text; };
+          const say = (name, text) => { const node = el(name); if (node) node.textContent = text; };
           const prefix = '/ops/api/recordings/evidence';
-          let listVersion = 0, detailVersion = 0, after = '', creating = false;
+          let listVersion = 0, detailVersion = 0, after = '', creating = false, detailController = null, reviewCleanup = () => {};
           const clearDetail = () => {
             ++detailVersion;
+            detailController?.abort(); detailController = null; reviewCleanup(); reviewCleanup = () => {};
             el('Detail').querySelectorAll('video').forEach(video => { video.pause(); video.removeAttribute('src'); video.load(); });
             el('Detail').replaceChildren();
           };
@@ -10392,13 +10399,259 @@ void AppendOpsShellScript(std::ostringstream& out,
             }
             return data;
           };
+          const reviewPanel = (id, manifest, version, mediaByAsset) => {
+            const section = document.createElement('section'); section.setAttribute('aria-label', '영상 근거 검토');
+            const make = (tag, text, name) => { const node = document.createElement(tag); if (text) node.textContent = text; if (name) node.id = 'opsVaReview' + name; return node; };
+            const title = make('h4', '모델 영상 검토 · 과거 결과');
+            const label = make('label', '확인할 주장 또는 질문 (최대 512바이트)');
+            const question = make('textarea', '', 'Question'); question.rows = 3; question.style.width = '100%'; label.append(question);
+            const providerLabel = make('p', '검토 엔진: Ollama. 자유질문 해석·영상 의미 검토·한국어 질문 품질은 미완료입니다. A 기록 검토와 별개입니다.');
+            const actions = make('div'); actions.style.display = 'flex'; actions.style.flexWrap = 'wrap'; actions.style.gap = '8px';
+            const execute = make('button', '검토 실행', 'Execute'), cancel = make('button', '검토 취소', 'Cancel'), refresh = make('button', '기존 결과 조회', 'Refresh');
+            for (const button of [execute, cancel, refresh]) { button.type = 'button'; button.className = 'button button-secondary button-compact'; }
+            actions.append(execute, cancel, refresh);
+            const status = make('p', '검토 설정과 기존 결과를 확인하는 중…', 'Status'); status.setAttribute('role', 'status');
+            const rows = make('div', '', 'Rows'), result = make('div', '', 'Result');
+            section.append(title, label, providerLabel, actions, status, rows, result); el('Detail').append(section);
+            const base = '/ops/api/recordings/va-reviews', jobs = '/ops/api/recordings/va-review-jobs/';
+            let enabled = false, canExecute = false, sending = false, cancelling = false, job = null, timer = null, listSerial = 0, resultSerial = 0, jobSerial = 0, pollController = null;
+            const requests = new Set();
+            const current = () => version === detailVersion;
+            const validQuestion = () => { const text = question.value; return text.trim().length > 0 && new TextEncoder().encode(text).length <= 512 && !/[\u0000-\u001f\u007f]/.test(text) && !['://', '/Users/', '/home/', 'Bearer ', 'api_key=', 'apiKey=', 'password='].some(marker => text.includes(marker)); };
+            const active = () => !!job && ['queued', 'running'].includes(job.state);
+            const controls = () => {
+              execute.disabled = !enabled || !canExecute || !manifest.frames.length || !validQuestion() || sending || active();
+              cancel.disabled = !active() || job.canCancel !== true || cancelling; question.disabled = sending || active();
+              refresh.textContent = active() ? '진행 상태·기존 결과 조회' : '기존 결과 조회';
+            };
+            const messages = {
+              'review-disabled': '영상 검토 기능이 비활성입니다.',
+              'review-model-not-adopted': '모델 품질 미충족으로 이번 출시에서는 신규 실행을 지원하지 않습니다. 과거 결과 조회와 A 기록 검토는 유지됩니다.',
+              'review-queue-full': '검토 대기열이 가득 찼습니다. 잠시 후 다시 실행하세요.', 'review-timeout': '검토 제한 시간을 초과했습니다.',
+              'review-cancelled': '검토가 취소됐습니다.', 'review-forbidden': '검토 권한이 없습니다.', 'review-invalid-output': '모델 결과를 검증하지 못했습니다.',
+              'review-missing-model': '검토 모델을 사용할 수 없습니다.', 'review-provider-unavailable': '검토 모델에 연결하지 못했습니다.',
+              'review-connect-failed': '검토 모델에 연결하지 못했습니다.', 'review-tls-failed': '검토 서버의 보안 연결을 확인하지 못했습니다.',
+              'review-provider-auth': '검토 서버 인증에 실패했습니다.', 'review-provider-rate-limit': '검토 서버의 요청 한도를 초과했습니다.',
+              'review-queue-timeout': '대기 시간이 초과됐습니다.', 'review-invalid-input': '질문과 보존 프레임을 확인하세요.'
+            };
+            const request = async (url, options = {}, observeController = () => {}) => {
+              const controller = new AbortController(); requests.add(controller);
+              observeController(controller);
+              try {
+                const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options, signal: controller.signal });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                  if (data.error === 'review-disabled') enabled = false;
+                  if (response.status === 401 || response.status === 403) canExecute = false;
+                  throw new Error(messages[data.error] || (response.status === 401 || response.status === 403 ? '검토 권한이 없습니다.' : response.status === 404 || response.status === 410 ? '검토 자료를 찾을 수 없습니다. 기존 결과를 다시 조회하세요.' : '검토 요청을 완료하지 못했습니다.'));
+                }
+                return data;
+              } finally { requests.delete(controller); }
+            };
+            const showResult = async reviewId => {
+              if (!/^vr-[0-9a-f]{64}$/.test(reviewId || '')) return;
+              const serial = ++resultSerial; result.replaceChildren();
+              try {
+                const data = await request(base + '/' + reviewId); if (!current() || serial !== resultSerial) return;
+                if (data.id !== reviewId || data.packageId !== id || !data.output) throw new Error('검토 결과를 읽지 못했습니다.');
+                result.append(make('h5', '검토 결과'), make('p', data.question));
+                const labels = { supports: '뒷받침하는 근거', contradictions: '반대 근거', unclear: '불확실한 근거', questions: '추가 확인 질문' };
+                for (const [key, heading] of Object.entries(labels)) {
+                  const items = data.output[key]; if (!Array.isArray(items)) throw new Error('검토 결과를 읽지 못했습니다.');
+                  result.append(make('h5', heading)); if (!items.length) result.append(make('p', '없음'));
+                  for (const item of items) {
+                    const row = make('div'); row.append(make('p', typeof item.text === 'string' ? item.text : '내용 확인 불가'));
+                    for (const index of Array.isArray(item.frameIndices) ? item.frameIndices : []) {
+                      if (!Number.isInteger(index) || index < 0 || index >= manifest.frames.length) continue;
+                      const frame = manifest.frames[index];
+                      const ref = manifest.references.find(r => r.kind === 'frame' && r.state === 'preserved' && r.id === frame.segmentId + ':' + frame.ptsNs);
+                      const media = ref && Number.isInteger(ref.assetIndex) && mediaByAsset.get(ref.assetIndex); if (!media || manifest.assets[ref.assetIndex]?.contentType !== 'image/png') continue;
+                      const button = make('button', `근거 프레임 ${index + 1}`); button.type = 'button'; button.className = 'button button-secondary button-compact';
+                      button.addEventListener('click', () => { if (current()) { media.scrollIntoView({ block: 'center', behavior: 'smooth' }); media.setAttribute('tabindex', '-1'); media.focus({ preventScroll: true }); } }); row.append(button);
+                    }
+                    result.append(row);
+                  }
+                }
+                result.append(make('p', data.output.confidence === null ? '확신도: 판단 불가' : `모델 자체 확신도: ${data.output.confidence}`));
+              } catch (error) { if (current() && serial === resultSerial) { result.replaceChildren(); status.textContent = error.message; } }
+            };
+            const loadReviews = async () => {
+              const serial = ++listSerial; refresh.disabled = true;
+              try {
+                const data = await request(base + '?' + new URLSearchParams({ packageId: id })); if (!current() || serial !== listSerial) return;
+                if (!Array.isArray(data.items)) throw new Error('검토 목록을 읽지 못했습니다.');
+                enabled = data.enabled === true; canExecute = data.canExecute === true;
+                rows.replaceChildren();
+                for (const item of data.items) {
+                  if (!/^vr-[0-9a-f]{64}$/.test(item.id || '')) continue;
+                  const button = make('button', `${new Date(item.createdAtMs).toLocaleString()} · ${'Ollama 검토'} · ${item.question}`);
+                  button.type = 'button'; button.className = 'button button-secondary button-compact'; button.addEventListener('click', () => showResult(item.id)); rows.append(button);
+                }
+                if (!job && !sending) status.textContent = !enabled ? messages['review-disabled'] : data.executionRestriction === 'review-model-not-adopted' ? messages[data.executionRestriction] : !canExecute ? '기존 결과를 조회할 수 있습니다. 검토 실행 권한은 없습니다.' : !manifest.frames.length ? '검토할 보존 프레임이 없습니다.' : '질문을 입력하고 검토 실행을 누르세요.';
+              } catch (error) { if (current() && serial === listSerial) { enabled = false; canExecute = false; status.textContent = error.message; } }
+              finally { if (current() && serial === listSerial) { refresh.disabled = false; controls(); } }
+            };
+            const updateJob = data => {
+              if (!/^vj-[0-9a-f]{32}-[1-9][0-9]*$/.test(data.id || '') || data.packageId !== id || !['queued', 'running', 'completed', 'failed', 'cancelled'].includes(data.state)) throw new Error('검토 진행 상태를 읽지 못했습니다.');
+              job = data; controls();
+              status.textContent = data.state === 'queued' ? '검토 대기 중…' : data.state === 'running' ? '보존 프레임을 검토하는 중…' : data.state === 'completed' ? '검토를 완료했습니다. 근거와 함께 결과를 확인하세요.' : messages[data.error] || (data.state === 'cancelled' ? messages['review-cancelled'] : '검토를 완료하지 못했습니다.');
+            };
+            const poll = async () => {
+              timer = null; if (!current() || !active()) return;
+              const serial = jobSerial;
+              try {
+                const data = await request(jobs + job.id, {}, controller => { pollController = controller; }); if (!current() || serial !== jobSerial) return; updateJob(data);
+                if (active()) timer = setTimeout(poll, 1000);
+                else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); }
+              } catch (error) { if (current() && serial === jobSerial) { status.textContent = error.message + ' 진행 상태·기존 결과 조회로 다시 확인하세요.'; controls(); } }
+              finally { if (serial === jobSerial) pollController = null; }
+            };
+            execute.addEventListener('click', async () => {
+              controls(); if (execute.disabled || !current()) return;
+              sending = true; ++jobSerial; controls(); result.replaceChildren(); ++resultSerial; status.textContent = '검토를 요청하는 중…';
+              try {
+                const data = await request(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ packageId: id, question: question.value, provider: 'ollama' }) });
+                if (!current()) return; updateJob(data); if (active()) timer = setTimeout(poll, 1000); else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); }
+              } catch (error) { if (current()) status.textContent = error.message; }
+              finally { if (current()) { sending = false; controls(); } }
+            });
+            cancel.addEventListener('click', async () => {
+              if (cancel.disabled || !current()) return; cancelling = true; ++jobSerial; pollController?.abort(); pollController = null; controls();
+              if (timer !== null) { clearTimeout(timer); timer = null; }
+              try { const data = await request(jobs + job.id, { method: 'DELETE' }); if (!current()) return; updateJob(data); if (active()) timer = setTimeout(poll, 1000); else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); } }
+              catch (error) { if (current()) { status.textContent = error.message; if (active()) timer = setTimeout(poll, 1000); } }
+              finally { if (current()) { cancelling = false; controls(); } }
+            });
+            question.addEventListener('input', controls);
+            refresh.addEventListener('click', () => { if (refresh.disabled) return; const work = loadReviews(); if (active() && timer === null && !pollController && !cancelling) poll(); return work; });
+            reviewCleanup = () => { if (timer !== null) clearTimeout(timer); for (const controller of requests) controller.abort(); requests.clear(); };
+            controls(); loadReviews();
+          };
+          const openAnalysis = async id => {
+            clearDetail(); const version = detailVersion, base = '/ops/api/recordings/a-record-reviews';
+            const alive = () => version === detailVersion;
+            const requests = new Set(); let timer = null, intent = 0, draft = null, confirmed = false, busy = false, job = null, jobSerial = 0, resultSerial = 0, listSerial = 0, jobResultSerial = 0, pollController = null, submitting = false;
+            const node = (tag, text, name) => { const n = document.createElement(tag); if (text) n.textContent = text; if (name) n.id = 'opsAReview' + name; return n; };
+            const messages = { 'review-confirmation-required': '명세 확인이 필요합니다.', 'review-confirmation-expired': '확인이 만료됐습니다. 명세를 다시 확인하세요.',
+              'review-confirmation-changed': '확인 대상이 변경됐습니다.', 'review-forbidden': '이 검토를 실행하거나 조회할 권한이 없습니다.',
+              'review-capacity': '검토 저장 용량이 부족합니다.', 'review-write-failed': '결과 저장에 실패했습니다.',
+              'review-store-unavailable': '검토 저장소를 읽을 수 없습니다.', 'review-evidence-invalid': '근거의 무결성 또는 저장 상태 오류입니다.',
+              'review-package-unavailable': '근거 패키지를 현재 열람할 수 없습니다.', 'review-disabled': 'A 기록 검토 기능이 비활성입니다.',
+              'review-cancelled': '검토가 취소됐습니다.', 'review-invalid-input': '관계·프레임 순서·질문을 확인하세요.' };
+            const request = async (url, method = 'GET', body, controller = new AbortController()) => { requests.add(controller);
+              try { const r = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+                ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+                const data = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(messages[data.error] || `검토 처리 오류 (${r.status})`); e.code = data.error; e.status = r.status; throw e; } return data;
+              } finally { requests.delete(controller); }
+            };
+            reviewCleanup = () => { ++jobSerial; ++resultSerial; ++listSerial; for (const r of requests) r.abort(); if (timer !== null) clearTimeout(timer); timer = null; };
+            say('Status', 'A 분석 기록 패키지를 확인하는 중…');
+            let pack;
+            try { pack = await request('/ops/api/recordings/a-record-packages/' + id); }
+            catch (e) { if (!alive()) return; if (e.code !== 'review-package-unavailable') { say('Status', e.message); return; }
+              pack = { id, frames: [], targetLabel: '현재 근거 열람 불가', canExecute: false }; }
+            if (!alive()) return;
+            const section = node('section', '', 'Panel'); section.setAttribute('aria-label', '사용자 확인 기반 A 기록 검토');
+            section.append(node('h4', 'A 기록 검토'), node('p', '분석 기록상의 관계를 계산합니다. 실제 영상 사실·물리적 동일성 인증이 아닙니다. 자유질문 자동 해석과 모델 질문 생성은 수행하지 않습니다.'));
+            const target = node('select', '', 'Target'); const choice = node('option', `${pack.targetLabel} · ${pack.analysisNamespace || ''}`); choice.value = pack.targetKey || ''; target.append(choice);
+            const targetLabel = node('label', '패키지의 분석 대상'); targetLabel.append(target); section.append(targetLabel);
+            const question = node('textarea', '', 'Question'); question.rows = 2; question.style.width = '100%';
+            const qlabel = node('label', '원래 질문 (자동 해석하지 않음 · 최대 512바이트)'); qlabel.append(question); section.append(qlabel);
+            const relation = node('select', '', 'Relation');
+            const relations = [['endpoint-right','두 시점의 끝 위치가 오른쪽'],['endpoint-left','두 시점의 끝 위치가 왼쪽'],['endpoint-same','두 시점의 끝 위치가 같음'],
+              ['endpoint-different','두 시점의 끝 위치가 다름'],['all-same-position','지정 샘플 전체의 위치가 같음'],['visibility-at','지정 프레임의 가시성'],
+              ['all-visible','지정 샘플 전체의 가시성'],['color-at','지정 프레임의 색상 (A 색상 자료 없음)'],['all-color','지정 샘플 전체의 색상 (A 색상 자료 없음)'],['continuous-motion','연속 이동 (미지원)']];
+            for (const [value,text] of relations) { const o = node('option', text); o.value = value; relation.append(o); }
+            const relationLabel = node('label', '검토 관계'); relationLabel.append(relation); section.append(relationLabel);
+            const color = node('select', '', 'Color'); for (const [value,text] of [['red','빨강'],['blue','파랑'],['green','초록'],['yellow','노랑'],['black','검정'],['white','흰색'],['gray','회색']]) { const o=node('option',text);o.value=value;color.append(o); }
+            const colorLabel=node('label','요구 색상'); colorLabel.append(color); section.append(colorLabel);
+            const visible=node('select','', 'Visible'); for (const [value,text] of [['true','보임'],['false','보이지 않음']]) {const o=node('option',text);o.value=value;visible.append(o);}
+            const visibleLabel=node('label','요구 가시성'); visibleLabel.append(visible);section.append(visibleLabel);
+            const frameBox=node('fieldset');frameBox.append(node('legend','적용 프레임 · 시간 순서대로 선택 (관측 없음은 대상 부재가 아닙니다)'));
+            const boxes=[],images=new Map();
+            for(const f of pack.frames){const label=node('label');label.style.display='inline-block';label.style.margin='8px';const check=node('input');check.type='checkbox';check.value=f.index;check.checked=f.index===0||f.index===pack.frames.length-1;boxes.push(check);
+              label.append(check,document.createTextNode(` 프레임 ${f.index+1} · PTS ${f.ptsNs} ns · ${f.observationState}`));frameBox.append(label);}
+            section.append(frameBox);
+            const actions=node('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0';
+            const prepare=node('button','명세 검토','Prepare'),confirm=node('button','이 명세와 제한을 확인','Confirm'),execute=node('button','확인한 A 기록 검토 실행','Execute'),cancel=node('button','실행 취소','Cancel'),refresh=node('button','저장 결과 조회','Refresh');
+            for(const b of [prepare,confirm,execute,cancel,refresh]){b.type='button';b.className='button-secondary';actions.append(b);}section.append(actions);
+            const status=node('p','관계와 시점을 지정한 뒤 명세를 검토하세요.','Status');status.setAttribute('role','status');
+            const preview=node('div','', 'Confirmation'),rows=node('div','', 'Rows'),result=node('div','', 'Result');section.append(status,preview,rows,result);el('Detail').append(section);
+            const active=()=>job&&['queued','running'].includes(job.state);
+            const controls=()=>{prepare.disabled=!pack.canExecute||!pack.frames.length||busy||active()||!question.value.trim()||new TextEncoder().encode(question.value).length>512;
+              confirm.disabled=!draft||confirmed||busy||active();execute.disabled=!confirmed||busy||active();cancel.disabled=!active()||!job.canCancel||busy;
+              for(const input of [question,target,relation,color,visible,...boxes])input.disabled=!!active()||submitting;colorLabel.hidden=!relation.value.includes('color');visibleLabel.hidden=!relation.value.includes('visib');};
+            const stopPolling=()=>{++jobSerial;if(timer!==null)clearTimeout(timer);timer=null;pollController?.abort();pollController=null;};
+            const denied=e=>{if(e.status!==401&&e.status!==403)return false;++intent;stopPolling();pack.canExecute=false;job=null;draft=null;confirmed=false;status.textContent=e.message;controls();return true;};
+            const invalidate=()=>{++intent;draft=null;confirmed=false;preview.replaceChildren();status.textContent='명세가 변경됐습니다. 다시 확인해야 실행할 수 있습니다.';controls();};
+            for(const input of [question,target,relation,color,visible,...boxes])input.addEventListener(input===question?'input':'change',invalidate);
+            relation.addEventListener('change',()=>{if(['color-at','visibility-at'].includes(relation.value))boxes.forEach((b,i)=>b.checked=i===0);controls();});
+            const show = async reviewId => {
+              const serial=++resultSerial;
+              try {const r=await request(base+'/'+reviewId);if(!alive()||serial!==resultSerial)return;
+                result.replaceChildren(node('h5','저장된 A 기록 검토 결과'),node('p',r.question),node('p',`분석 대상: ${r.targetLabel} · ${r.analysisNamespace} · 엔진 episode ${r.engineEpisodes.join(', ') || '미확인'}`),node('p',`확인: ${r.confirmedBy} · ${new Date(r.confirmedAtMs).toLocaleString()}`),
+                  node('p',`현재 근거 열람: ${r.evidenceAvailability==='available'?'가능':r.evidenceAvailability==='unavailable'?'unavailable — 자료 없음':'오류 — 무결성/저장 확인 필요'}`),
+                  node('p',`구형 표시: ${r.projectionStatus}. 구조화 결과는 전체 표시합니다.`),node('p','모델 질문: 미생성 · 모델 품질: 미평가'));
+                const verdicts={supported:'지지',contradicted:'반증',insufficient:'근거 부족',unsupported:'미지원'};
+                const gaps={identity:'대상 연결',position:'위치',color:'색상',visibility:'가시성','ordered-time':'시간 순서'};
+                for(let i=0;i<r.claims.length;i++){const c=r.claims[i],d=r.decisions[i];const card=node('section');card.append(node('h5',`${c.label} — ${verdicts[d.verdict]}`),node('p','판정 범위: 분석 기록상의 관계'),node('p',`프레임 ${c.frames.map(n=>n+1).join(', ')} · PTS ${c.ptsNs.join(' → ')} ns`));
+                  if(c.relation.includes('color'))card.append(node('p',`확인한 색상: ${c.requiredColor}`));if(c.relation.includes('visib'))card.append(node('p',`확인한 가시성: ${c.requiredVisible?'보임':'보이지 않음'}`));
+                  if(d.gaps.length){card.append(node('h5','구조화 부족 근거'));for(const g of d.gaps)card.append(node('p',`${gaps[g.kind]}: 프레임 ${g.frames.map(n=>n+1).join(', ')}`));}
+                  for(const index of d.evidenceFrames){const b=node('button',`근거 프레임 ${index+1}`);b.type='button';b.className='button-secondary';b.disabled=r.evidenceAvailability!=='available';b.addEventListener('click',()=>{const image=images.get(index);if(alive()&&image){evidence.open=true;image.scrollIntoView({block:'center'});image.focus();}});card.append(b);}result.append(card);}
+                const materials=r.materialRequests,guide=node('section','','Materials');guide.style.overflowWrap='anywhere';
+                guide.append(node('h5','추가로 필요한 자료 — 서버 규칙'));
+                const materialStates={'available':'자료 요청 안내 가능','not-needed':'현재 판정에는 요청할 자료가 없습니다.','unavailable-limit':'자료 요청의 표현 한도를 넘었습니다. 위의 전체 판정과 부족 근거를 확인하세요.','unavailable-unsupported':'지원하지 않는 관계입니다. 추가 자료만으로 지원이 보장되지 않습니다.'};
+                guide.append(node('p',materialStates[materials.status]||'자료 요청 안내를 읽을 수 없습니다.'));
+                for(const item of materials.items){guide.append(node('p',item.text),node('small',`대응: ${item.gapRefs.map(g=>`${g.claimId} / gap ${g.gapIndex+1}`).join(', ')} · 출처: A 분석 기록 · 대상 ${item.targetId}`));}
+                if(materials.unsupportedClaims.length&&materials.status!=='unavailable-unsupported')guide.append(node('p',`미지원 명세: ${materials.unsupportedClaims.join(', ')}. 자료 요청으로 해결을 보장하지 않습니다.`));
+                guide.append(node('p',`현재 조회 시 서버 규칙으로 구성한 안내 · ${materials.rendererVersion}`),node('p','PTS는 미디어 시점이며 촬영 UTC가 아닙니다. 이 화면은 자료 요청 안내만 제공합니다. 자료 업로드·재분석을 실행하거나 과거 저장 결과를 자동 갱신하지 않습니다.'));result.append(guide);
+                if(!job&&!busy)status.textContent='저장된 구조화 판정을 조회했습니다. 영상 사실이나 모델 품질의 합격을 뜻하지 않습니다.';
+              }catch(e){if(alive()&&serial===resultSerial){denied(e);result.replaceChildren(node('p',e.message));}}
+            };
+            const loadResults=async()=>{const serial=++listSerial;try{const list=await request(base+'?'+new URLSearchParams({packageId:id}));if(!alive()||serial!==listSerial)return;rows.replaceChildren();
+                for(const item of list.items){const b=node('button',`확인된 A 결과 · ${item.question}`);b.type='button';b.className='button-secondary';b.addEventListener('click',()=>show(item.id));rows.append(b);}
+              }catch(e){if(alive()&&serial===listSerial){denied(e);status.textContent=e.message;}}};
+            const schedule=delay=>{if(alive()&&active()&&timer===null&&!pollController)timer=setTimeout(()=>{timer=null;return poll();},delay);};
+            const finish=async serial=>{controls();if(active()){status.textContent=job.state==='queued'?'A 기록 검토 대기 중…':'A 기록을 계산·저장하는 중…';return;}
+              if(job.state==='completed'){status.textContent='A 기록 검토가 완료됐습니다. 저장 결과 목록에서 새 결과를 열 수 있습니다.';const completedId=job.reviewId;await loadResults();
+                if(alive()&&serial===jobSerial&&jobResultSerial===resultSerial)await show(completedId);
+              }else status.textContent=messages[job.error]||`실행 오류: ${job.error}`;};
+            const poll=async()=>{if(!alive()||!active()||pollController)return;const serial=jobSerial,jobId=job.id,controller=new AbortController();pollController=controller;let received=false;
+              try{const next=await request(base+'/jobs/'+jobId,'GET',undefined,controller);if(!alive()||serial!==jobSerial||job?.id!==jobId)return;job=next;received=true;await finish(serial);}
+              catch(e){if(alive()&&serial===jobSerial&&!denied(e))status.textContent=e.message+' 저장 결과 조회로 진행 상태를 다시 확인하세요.';}
+              finally{if(serial===jobSerial){pollController=null;if(received&&alive()&&active()&&job?.id===jobId&&!controller.signal.aborted)schedule(250);}}};
+            prepare.addEventListener('click',async()=>{if(prepare.disabled)return;busy=true;const serial=++intent;draft=null;confirmed=false;controls();
+              try{const d=await request(base+'/drafts','POST',{packageId:id,targetKey:target.value,question:question.value,claims:[{relation:relation.value,requiredColor:color.value,requiredVisible:visible.value==='true',frames:boxes.filter(b=>b.checked).map(b=>Number(b.value))}]});
+                if(!alive()||serial!==intent)return;draft=d;preview.replaceChildren(node('h5','확인할 명세'),node('p',d.question),node('p',`${d.targetLabel} · ${d.analysisNamespace} · 엔진 episode ${d.engineEpisodes.join(', ') || '미확인'}`));
+                for(const c of d.claims)preview.append(node('p',`${c.label} · 프레임 ${c.frames.map(n=>n+1).join(', ')} · PTS ${c.ptsNs.join(' → ')} ns · 요구값 ${c.relation.includes('color')?c.requiredColor:c.relation.includes('visib')?String(c.requiredVisible):'관계 자체'}`));
+                preview.append(node('p',d.limitation));status.textContent='위 명세와 제한을 읽고 확인하세요. 아직 실행되지 않았습니다.';
+              }catch(e){if(alive()&&serial===intent){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;controls();}}});
+            confirm.addEventListener('click',async()=>{if(confirm.disabled)return;busy=true;const serial=intent;controls();
+              try{await request(base+'/drafts/'+draft.id+'/confirm','POST',{revision:draft.revision});if(alive()&&serial===intent){confirmed=true;status.textContent='명세를 확인했습니다. 명시 실행 버튼을 눌러 A 기록을 검토하세요.';}}
+              catch(e){if(alive()&&serial===intent){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;controls();}}});
+            execute.addEventListener('click',async()=>{if(execute.disabled)return;busy=true;submitting=true;stopPolling();const serial=jobSerial;jobResultSerial=resultSerial;controls();
+              try{const next=await request(base+'/drafts/'+draft.id+'/execute','POST',{revision:draft.revision});if(!alive()||serial!==jobSerial)return;job=next;await finish(serial);}
+              catch(e){if(alive()&&serial===jobSerial){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;submitting=false;controls();if(serial===jobSerial)schedule(100);}}});
+            cancel.addEventListener('click',async()=>{if(cancel.disabled)return;busy=true;stopPolling();const serial=jobSerial,jobId=job.id;controls();
+              try{const next=await request(base+'/jobs/'+jobId,'DELETE');if(!alive()||serial!==jobSerial)return;job=next;await finish(serial);}
+              catch(e){if(alive()&&serial===jobSerial&&!denied(e))status.textContent=e.message;}finally{if(alive()){busy=false;controls();if(serial===jobSerial)schedule(100);}}});
+            refresh.addEventListener('click',()=>{const work=loadResults();if(active()&&timer===null&&!pollController&&!busy)poll();return work;});
+            const evidence=node('details');evidence.append(node('summary','보존 근거 프레임 열람'));section.append(evidence);
+            const imageQueue=[];let imagesStarted=false;const loadNextImage=()=>{if(alive()&&imageQueue.length){const next=imageQueue.shift();next.image.src=next.url;}};
+            evidence.addEventListener('toggle',()=>{if(evidence.open&&!imagesStarted){imagesStarted=true;loadNextImage();}});
+            for(const f of pack.frames){const image=node('img');image.alt=`A 근거 프레임 ${f.index+1}`;image.style.cssText='max-width:100%;height:auto;display:block';image.tabIndex=-1;
+              images.set(f.index,image);evidence.append(image);imageQueue.push({image,url:f.imageUrl});image.addEventListener('load',loadNextImage,{once:true});image.addEventListener('error',()=>{if(alive())status.textContent='근거 이미지 열람 오류입니다. 저장된 판정과 구분해서 확인하세요.';loadNextImage();},{once:true});}
+            // 근거 링크는 닫힌 details도 열어 실제 프레임을 볼 수 있게 한다.
+            result.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')evidence.open=true;});
+            controls();loadResults();say('Status','A 분석 기록 검토를 선택했습니다. 모델 영상 검토와 별개입니다.');
+          };
           const open = async id => {
             if (!/^ep-[0-9a-f]{64}$/.test(id || '')) return;
-            clearDetail(); const version = detailVersion; say('Status', '보존 자료의 무결성을 확인하는 중…');
+            clearDetail(); const version = detailVersion; detailController = new AbortController(); say('Status', '보존 자료의 무결성을 확인하는 중…');
             try {
-              const data = await read(prefix + '/' + id); if (version !== detailVersion) return;
+              const data = await read(prefix + '/' + id, { signal: detailController.signal }); if (version !== detailVersion) return;
               const manifest = data.manifest;
-              if (!manifest || !Array.isArray(manifest.assets) || !Array.isArray(manifest.references) || !Array.isArray(data.currentSources)) throw new Error('증거 응답을 읽지 못했습니다.');
+              if (!manifest || !Array.isArray(manifest.assets) || !Array.isArray(manifest.frames) || !Array.isArray(manifest.references) || !Array.isArray(data.currentSources)) throw new Error('증거 응답을 읽지 못했습니다.');
               const title = document.createElement('h4'); title.textContent = `${manifest.channelId} · ${manifest.status === 'complete' ? '보존 완료' : '부분 보존'} · ${new Date(manifest.createdAtMs).toLocaleString()}`;
               const summary = document.createElement('p');
               const absent = manifest.references.filter(r => ['missing', 'deleted', 'unsupported'].includes(r.state));
@@ -10409,7 +10662,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               for (const ref of absent) {
                 const p = document.createElement('p'); p.textContent = `${labels[ref.kind] || '자료'}: ${ref.state === 'deleted' ? '삭제됨' : ref.state === 'unsupported' ? '추출 미지원' : '자료 없음'}`; el('Detail').append(p);
               }
-              const mediaQueue = [];
+              const mediaQueue = [], mediaByAsset = new Map();
               const loadNext = () => {
                 if (version !== detailVersion || !mediaQueue.length) return;
                 const next = mediaQueue.shift(); next.media.src = next.url;
@@ -10422,9 +10675,10 @@ void AppendOpsShellScript(std::ostringstream& out,
                 else { media.controls = true; media.preload = 'metadata'; media.setAttribute('playsinline', ''); media.setAttribute('aria-label', '보존 이벤트 영상'); }
                 media.addEventListener(asset.contentType === 'image/png' ? 'load' : 'loadedmetadata', loadNext, { once: true });
                 media.addEventListener('error', () => { if (version === detailVersion) say('Status', '일부 보존 자료를 표시하지 못했습니다. 권한·무결성·브라우저 지원을 확인하세요.'); loadNext(); }, { once: true });
-                mediaQueue.push({ media, url: prefix + '/' + id + '/assets/' + index }); el('Detail').append(media);
+                mediaByAsset.set(index, media); mediaQueue.push({ media, url: prefix + '/' + id + '/assets/' + index }); el('Detail').append(media);
               });
               loadNext();
+              reviewPanel(id, manifest, version, mediaByAsset);
               say('Status', '패키지와 보존 파일의 해시를 확인했습니다. 보존 시점 이후의 원본 상태와 구분해 확인하세요.');
             } catch (error) { if (version === detailVersion) say('Status', error.message); }
           };
@@ -10432,42 +10686,46 @@ void AppendOpsShellScript(std::ostringstream& out,
             const version = ++listVersion; clearDetail(); el('Rows').replaceChildren(); el('Next').disabled = true;
             if (!next) after = '';
             if (!el('Channel').value) { say('Status', '카메라를 선택하세요.'); return; }
+            const analysis = el('Kind').value === 'A';
             const params = new URLSearchParams({ channelId: el('Channel').value }); if (next && after) params.set('after', after);
             say('Status', '보존 목록을 확인하는 중…'); el('Refresh').disabled = true;
             try {
-              const data = await read(prefix + '?' + params); if (version !== listVersion) return;
+              const data = await read((analysis ? '/ops/api/recordings/a-record-packages' : prefix) + '?' + params); if (version !== listVersion) return;
               if (!Array.isArray(data.items)) throw new Error('보존 목록을 읽지 못했습니다.');
               for (const item of data.items) {
                 const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary';
-                button.textContent = `${new Date(item.createdAtMs).toLocaleString()} · ${item.status === 'complete' ? '보존 완료' : '부분 보존'} · 프레임 ${item.frames}개`;
-                button.addEventListener('click', () => open(item.id)); el('Rows').append(button);
+                button.textContent = analysis ? `A 기록 · ${item.targetLabel} · 프레임 ${item.frames.length}개` : `${new Date(item.createdAtMs).toLocaleString()} · ${item.status === 'complete' ? '보존 완료' : '부분 보존'} · 프레임 ${item.frames}개`;
+                button.dataset.packageId = item.id; button.addEventListener('click', () => analysis ? openAnalysis(item.id) : open(item.id)); el('Rows').append(button);
               }
               after = /^ep-[0-9a-f]{64}$/.test(data.nextAfter || '') ? data.nextAfter : ''; el('Next').disabled = !after;
               say('Status', data.items.length ? `${data.items.length}개 패키지입니다. 선택해 보존 자료를 확인하세요.` : '보존한 증거가 없습니다.');
             } catch (error) { if (version === listVersion) say('Status', error.message); }
             finally { if (version === listVersion) el('Refresh').disabled = false; }
           };
+          el('Kind').addEventListener('change', () => list(false));
           el('Refresh').addEventListener('click', () => list(false));
           el('Next').addEventListener('click', () => { if (after) list(true); });
           el('Channel').addEventListener('change', () => { ++listVersion; after = ''; clearDetail(); el('Rows').replaceChildren(); el('Next').disabled = true; el('Refresh').disabled = false; say('Status', '보존 목록 조회를 누르세요.'); });
+          window.addEventListener('events-access-ended', () => { ++listVersion; after = ''; clearDetail(); });
+          window.addEventListener('pagehide', () => { if (el('Detail')) clearDetail(); });
           read('/ops/api/recordings/status').then(data => {
-            if (!Array.isArray(data.channels)) return;
+            if (!el('Channel') || !Array.isArray(data.channels)) return;
             el('Channel').replaceChildren(...data.channels.map(channel => {
               const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
             }));
           }).catch(error => say('Status', error.message));
           return {
-            button(kind, params) {
-              const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary'; button.textContent = '증거 보존';
+            button(kind, params, analysis = false) {
+              const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary'; button.textContent = analysis ? 'A 기록 검토용 보존' : '증거 보존';
               const saved = new URLSearchParams(params).toString();
               button.addEventListener('click', async () => {
                 if (creating) { say('CreateStatus', '다른 자료를 보존하고 있습니다. 완료될 때까지 기다리세요.'); return; }
                 creating = true; button.disabled = true; const version = detailVersion;
                 say('CreateStatus', '선택한 결과의 프레임과 출처를 보존하는 중…');
                 try {
-                  const data = await read('/ops/api/recordings/' + kind + '/evidence?' + saved, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                  const data = await read('/ops/api/recordings/' + kind + (analysis ? '/a-record-evidence?' : '/evidence?') + saved, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
                   say('CreateStatus', data.status === 'complete' ? '증거를 보존했습니다.' : '일부 자료가 누락되거나 미지원 상태로 보존됐습니다. 상세를 확인하세요.');
-                  if (version === detailVersion) await open(data.id);
+                  if (version === detailVersion) { el('Kind').value = analysis ? 'A' : 'v1'; if (analysis) await openAnalysis(data.id); else await open(data.id); }
                 } catch (error) { say('CreateStatus', error.message); }
                 finally { creating = false; button.disabled = false; }
               });
@@ -10499,6 +10757,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                 '행동 근거가 부족해 검색 결과를 판정하지 못했습니다. 잠시 후 다시 검색하세요.' : response.status === 410 ? '검색이 만료됐습니다. 다시 검색하세요.' :
                 response.status === 403 || response.status === 401 ? '검색 권한이 없습니다. 카메라와 로그인 상태를 확인하세요.' :
                 response.status === 400 ? '검색 조건이 올바르지 않습니다.' : '검색을 준비하지 못했습니다. 잠시 후 다시 검색하세요.');
+              error.status = response.status;
               throw error;
             }
             return response.json();
@@ -10564,7 +10823,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               if (data.seekAvailable && (!Number.isFinite(data.targetSeconds) || data.targetSeconds < 0 || !Number.isFinite(data.frameDurationSeconds) || data.frameDurationSeconds <= 0)) throw new Error('재생 위치 응답이 올바르지 않습니다.');
               pendingTarget = { version, url: data.playbackUrl, seconds: data.seekAvailable ? data.targetSeconds : null, tolerance: data.frameDurationSeconds, phase: 'metadata' };
               player.src = data.playbackUrl; player.load(); applyTarget();
-            } catch (error) { if (version === selectionVersion) say('Playback', error.message); }
+            } catch (error) { if (version === selectionVersion) showSearchError('Playback', error); }
           };
           const render = () => {
             el('Rows').replaceChildren();
@@ -10575,11 +10834,11 @@ void AppendOpsShellScript(std::ostringstream& out,
               const choice = item.selectionReason === 'event-priority' ? '이벤트 우선' : item.selectionReason === 'original-fallback' ? '원본 대체' : '원본';
               button.textContent = `${item.channelId} · ${item.kind === 'observation' ? '분석 관측' : '녹화 구간'} · ${time(item.startTimeNs)}${item.startTimeNs === null ? ' (조회 시간 포함 여부 미확인)' : ' · ' + basis} · ${choice} · ${item.object || '객체 조건 없음'}${item.track ? ' · Track ' + item.track : ''} · ${item.playable ? '재생 가능' : '재생 불가'}`;
               button.addEventListener('click', () => select(item)); el('Rows').append(button);
-              if (evidenceUi) { const params = new URLSearchParams(query); params.set('snapshotId', snapshot); params.set('hitId', item.id); el('Rows').append(evidenceUi.button('search', params)); }
+              if (evidenceUi) { const params = new URLSearchParams(query); params.set('snapshotId', snapshot); params.set('hitId', item.id); el('Rows').append(evidenceUi.button('search', params)); if (item.kind === 'observation' && item.track) el('Rows').append(evidenceUi.button('search', params, true)); }
             }
           };
           const load = async next => {
-            const version = ++requestVersion; clearSelection(); rows = []; render(); el('Next').disabled = true;
+            const version = ++requestVersion; clearSelection(); rows = []; render(); say('Applied', ''); el('Next').disabled = true;
             if (!next) {
               const channels = [...el('Channels').selectedOptions].map(option => option.value);
               const start = Date.parse(el('Start').value), end = Date.parse(el('End').value);
@@ -10598,34 +10857,91 @@ void AppendOpsShellScript(std::ostringstream& out,
               const data = await read('/ops/api/recordings/search?' + params);
               if (version !== requestVersion) return;
               if (!Array.isArray(data.items) || typeof data.snapshotId !== 'string' || !Number.isSafeInteger(data.knownCount) || !Number.isSafeInteger(data.unplacedCount)) throw new Error('검색 응답이 올바르지 않습니다.');
+              const q = data.appliedQuery;
+              if (!q || !Array.isArray(q.channelIds) || !Number.isSafeInteger(q.startTimeMs) || !Number.isSafeInteger(q.endTimeMs) || data.searchBasis?.snapshotId !== data.snapshotId) throw new Error('적용된 검색 조건을 읽지 못했습니다.');
+              const filters = ['object', 'track', 'event', 'zone', 'rule', 'behaviour'].map(key => key + ': ' + (q[key]?.join(', ') || '없음')).join(' · ');
+              say('Applied', `구조화 검색 · 카메라: ${q.channelIds.join(', ')}\nUTC: ${new Date(q.startTimeMs).toISOString()} 이상 ~ ${new Date(q.endTimeMs).toISOString()} 미만\n${filters} · 시간 미확인 포함: ${q.includeUnplaced ? '예' : '아니오'} · 페이지 한도: ${q.limit}\n사용한 조회 snapshot: ${data.snapshotId} · 집계는 이 조건의 전체 일치 자료, 화면은 현재 페이지입니다. 장면 유사도 조건은 적용하지 않습니다.`);
               rows = data.items; snapshot = data.snapshotId; cursor = data.nextCursor || ''; render(); el('Next').disabled = !cursor;
               say('Status', `시간 확인 ${data.knownCount}개 · 시간 미확인 ${data.unplacedCount}개 · 현재 페이지 ${rows.length}개${rows.length ? '' : ' · 일치하는 결과가 없습니다.'}`);
-            } catch (error) { if (version === requestVersion) say('Status', error.message); }
+            } catch (error) { if (version === requestVersion) showSearchError('Status', error); }
             finally { if (version === requestVersion) el('Submit').disabled = false; }
           };
+          el('ToVisual').addEventListener('click', () => {
+            const target = name => document.getElementById('opsVisual' + name);
+            const ids = [...el('Channels').selectedOptions].map(option => option.value);
+            const a = Date.parse(el('Start').value), b = Date.parse(el('End').value);
+            if (!ids.length || !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || a >= b || b - a > 31 * 86400000 ||
+                ids.some(id => ![...target('Channels').options].some(option => option.value === id))) {
+              say('Status', '복사할 카메라와 31일 이내의 시작·종료 시간을 확인하세요. 받는 검색에서 같은 카메라를 사용할 수 있어야 합니다.'); return;
+            }
+            for (const option of target('Channels').options) option.selected = ids.includes(option.value);
+            target('Start').value = el('Start').value; target('End').value = el('End').value;
+            target('Form').dispatchEvent(new Event('input', { bubbles: true }));
+            target('Status').textContent = '카메라·시간만 복사했습니다. 이 검색의 고유 조건은 유지했습니다. 확인 후 검색하세요.';
+            say('Status', '카메라·시간을 복사했습니다. 고유 조건은 다른 검색에 적용하지 않습니다.');
+          });
           el('Form').addEventListener('submit', event => { event.preventDefault(); load(false); });
           const invalidateSearch = () => {
-            ++requestVersion; clearSelection(); cursor = ''; rows = []; render(); el('Next').disabled = true; el('Submit').disabled = false;
+            ++requestVersion; clearSelection(); cursor = ''; snapshot = ''; query = null; say('Applied', ''); rows = []; render(); el('Next').disabled = true; el('Submit').disabled = false;
             say('Status', '조건이 변경됐습니다. 검색 버튼을 눌러 다시 조회하세요.');
           };
           el('Form').addEventListener('input', invalidateSearch);
           el('Form').addEventListener('change', invalidateSearch);
           el('Next').addEventListener('click', () => { if (cursor) load(true); });
-          read('/ops/api/recordings/status').then(data => {
-            el('Channels').replaceChildren(...data.channels.map(channel => {
-              const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
-            }));
-            if (el('Channels').options.length) el('Channels').options[0].selected = true;
-          }).catch(error => say('Status', error.message));
+          let channelVersion = 0;
+          window.addEventListener('events-access-ended', () => { ++channelVersion; invalidateSearch(); });
+          const refreshChannels = async () => {
+            const version = ++channelVersion;
+            try {
+              const data = await read('/ops/api/recordings/status');
+              if (version !== channelVersion) return;
+              el('Channels').replaceChildren(...data.channels.map(channel => {
+                const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
+              }));
+              if (el('Channels').options.length) el('Channels').options[0].selected = true;
+            } catch (error) {
+              if (version === channelVersion) say('Status', error.message);
+            }
+          };
+          const showSearchError = (name, error) => {
+            if (error.status === 401 || error.status === 403) {
+              // 이전 권한으로 채운 결과와 선택기를 먼저 비우고 현재 허용 목록만 다시 받는다.
+              invalidateSearch();
+              el('Channels').replaceChildren();
+              say('Status', error.message);
+              refreshChannels();
+            }
+            say(name, error.message);
+          };
+          refreshChannels();
         }
         if (window.location.pathname === '/ops/events' && document.getElementById('opsVisualForm')) {
           const el = name => document.getElementById('opsVisual' + name);
           const say = (name, text) => { el(name).textContent = text; };
-          let revision = 0, selection = 0, player = el('Player'), enabled = false;
+          let revision = 0, statusRevision = 0, selection = 0, player = el('Player'), enabled = false, channelsLoaded = false, searching = false;
           const read = async (path, params) => {
             const response = await fetch('/ops/api/recordings/visual-search' + path + (params ? '?' + params : ''), { credentials: 'same-origin', cache: 'no-store' });
-            if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? '이 카메라를 검색할 권한이 없습니다.' : response.status === 400 ? '검색 조건을 확인하세요.' : response.status === 410 ? '현재 결과를 사용할 수 없습니다. 다시 검색하세요.' : '모델 또는 색인이 준비되지 않았거나 사용 중입니다. 상태를 새로고침하고 다시 시도하세요.');
+            if (!response.ok) {
+              const messages = {
+                'visual-text-token-limit': '장면 설명이 모델의 본문 63토큰 한도를 넘었습니다. 일부만 검색하지 않으므로 문장을 줄여 다시 입력하세요.',
+                'visual-text-empty': '장면 설명이 비어 있습니다. 공백 외의 문장을 입력하세요.',
+                'visual-text-invalid-utf8': '장면 설명의 문자 인코딩이 올바르지 않습니다. 다시 입력하세요.',
+                'visual-text-byte-limit': '장면 설명의 입력 크기 한도를 넘었습니다. 문장을 줄여 입력하세요.'
+              };
+              let detail; try { detail = await response.json(); } catch (_) {}
+              if (response.status === 400 && Object.prototype.hasOwnProperty.call(messages, detail?.error)) throw new Error(messages[detail.error]);
+              throw new Error(response.status === 401 || response.status === 403 ? '이 카메라를 검색할 권한이 없습니다.' : response.status === 400 ? '검색 조건을 확인하세요.' : response.status === 410 ? '현재 결과를 사용할 수 없습니다. 다시 검색하세요.' : '모델 또는 색인이 준비되지 않았거나 사용 중입니다. 상태를 새로고침하고 다시 시도하세요.');
+            }
             return response.json();
+          };
+          const applied = q => {
+            if (!q || typeof q.text !== 'string' || typeof q.encoderText !== 'string' ||
+                !Number.isInteger(q.bodyTokens) || q.bodyTokens < 0 || q.bodyTokens > 63 || q.maxBodyTokens !== 63 ||
+                !Array.isArray(q.channelIds) || !q.channelIds.length || q.channelIds.length > 32 || q.channelIds.some(c => typeof c !== 'string') ||
+                !Number.isFinite(q.threshold) || q.threshold < -1 || q.threshold > 1 || !Number.isInteger(q.limit) || q.limit < 1 || q.limit > 200 ||
+                !((q.startTimeMs === null && q.endTimeMs === null) || (Number.isSafeInteger(q.startTimeMs) && Number.isSafeInteger(q.endTimeMs) && q.startTimeMs >= 0 && q.startTimeMs < q.endTimeMs))) throw new Error('적용된 검색 조건을 읽지 못했습니다.');
+            const time = q.startTimeMs === null ? 'UTC 범위: 지정 안 함' : `UTC 범위: ${new Date(q.startTimeMs).toISOString()} 이상 ~ ${new Date(q.endTimeMs).toISOString()} 미만`;
+            say('Applied', `적용 장면 설명: ${q.text}${q.text === q.encoderText ? '' : '\n인코더 입력 (Unicode 소문자 처리): ' + q.encoderText}\n본문 토큰: ${q.bodyTokens}/${q.maxBodyTokens} · 카메라: ${q.channelIds.join(', ')}\n${time} · 최소 유사도: ${q.threshold} · 최대 결과 수: ${q.limit}`);
           };
           const clearPlayer = () => {
             ++selection; player.pause(); player.removeAttribute('src'); player.load();
@@ -10633,29 +10949,45 @@ void AppendOpsShellScript(std::ostringstream& out,
             say('Playback', '결과를 선택하면 현재 원본의 해당 시점으로 이동합니다.');
           };
           const invalidate = () => {
-            ++revision; clearPlayer(); el('Rows').replaceChildren(); el('Submit').disabled = !enabled;
+            ++revision; searching = false; clearPlayer(); el('Rows').replaceChildren(); say('Applied', ''); say('UsedIndex', ''); el('Submit').disabled = !enabled;
             say('Status', '조건이 변경됐습니다. 장면 검색을 눌러 조회하세요.');
           };
+          window.addEventListener('events-access-ended', () => { ++statusRevision; invalidate(); });
+          const stamp = ms => Number.isSafeInteger(ms) ? new Date(ms).toISOString() : '미확인';
+          const sampleTime = ns => typeof ns === 'string' && /^[0-9]+$/.test(ns) ? stamp(Number(BigInt(ns) / 1000000n)) : '미확인';
+          const indexText = index => {
+            if (!index) return '게시 색인 없음';
+            if (!Array.isArray(index.channels) || typeof index.instanceId !== 'string') throw new Error('색인 설명을 읽지 못했습니다.');
+            const counts = index.channels.map(c => `${c.channelId}: 색인 표본 ${c.indexedFrames ?? '미확인'}개 · 시각 미확인 ${c.unknownTimeFrames ?? '미확인'}개 · 표본 UTC ${sampleTime(c.firstSampleTimeNs)} ~ ${sampleTime(c.lastSampleTimeNs)} · 수집 ${c.examinedSegments ?? '미확인'}파일/${c.examinedSnapshots ?? '미확인'}스냅샷 · 미지원 ${c.unsupportedSegments ?? '미확인'}파일/${c.unsupportedSnapshots ?? '미확인'}스냅샷`).join('\n');
+            return `실행 ${index.instanceId} 내 세대 ${index.generation ?? '미확인'} · 게시 ${stamp(index.publishedAtMs)}${index.origin === 'cache' ? ' (cache 복구: 과거 세대·게시 시각·수집 통계 미보존)' : ''}\n${counts}\n집계는 허가된 표시 채널의 게시 표본 전체이며 시간·유사도·top-k 적용 전입니다. 표본 사이의 연속 포함·누락 구간·전체 사건 수는 미확인입니다. 현재 원본은 검색·재생 때 다시 확인합니다.`;
+          };
+          const refreshText = r => {
+            if (!r) return '갱신 정보 미확인';
+            const state = { running: '갱신 중', succeeded: '갱신 성공', failed: '최근 색인 갱신에 실패', cancelled: '갱신 취소', 'not-attempted': '시도 미확인' }[r.attemptState] || '미확인';
+            return `${state}${r.usingPreviousPublication ? ' · 이전 완성 색인 사용' : ''} · 최근 시도 ${stamp(r.attemptStartedAtMs)} · 종료 ${stamp(r.attemptFinishedAtMs)} · 최근 성공 ${stamp(r.lastSuccessAtMs)} (worker 전체 시도 상태, 채널별 완전성 아님)`;
+          };
           const status = async () => {
-            const version = ++revision; clearPlayer(); el('Rows').replaceChildren(); el('Submit').disabled = true;
-            say('Status', '색인 상태를 확인하는 중입니다. 이전 결과를 지웠습니다.');
+            const token = ++statusRevision, version = revision;
+            say('Coverage', '현재 색인 상태를 확인하는 중입니다. 검색 결과의 사용 색인은 별도로 유지합니다.');
             try {
-              const data = await read('/status'); if (version !== revision) return;
-              const selected = new Set([...el('Channels').selectedOptions].map(option => option.value));
+              const data = await read('/status'); if (token !== statusRevision || version !== revision) return;
               if (!Array.isArray(data.channels)) throw new Error('색인 상태를 읽지 못했습니다.');
-              el('Channels').replaceChildren(...data.channels.map(channel => {
-                const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.channelId;
-                option.selected = selected.has(channel.channelId); return option;
-              }));
-              if (!el('Channels').selectedOptions.length && el('Channels').options.length) el('Channels').options[0].selected = true;
+              const allowed = data.channels.map(c => c.channelId);
+              const old = [...el('Channels').options].map(o => o.value);
+              if (!channelsLoaded || old.join(',') !== allowed.join(',')) {
+                const selected = new Set([...el('Channels').selectedOptions].map(option => option.value));
+                if (channelsLoaded) invalidate();
+                el('Channels').replaceChildren(...allowed.map(id => {
+                  const option = document.createElement('option'); option.value = id; option.textContent = id; option.selected = selected.has(id); return option;
+                }));
+                if (!channelsLoaded && !el('Channels').selectedOptions.length && el('Channels').options.length) el('Channels').options[0].selected = true;
+                channelsLoaded = true;
+              }
               enabled = data.enabled && data.searchAvailable === true;
-              const state = { disabled: '비활성', starting: '준비 중', indexing: '색인 중', ready: '검색 가능', unavailable: '색인 준비 실패', stopped: '중지' }[data.state] || '미확인';
-              const counts = data.channels.map(c => `${c.channelId}: 색인 ${c.indexedFrames}프레임 · 최근 스캔 ${c.examinedSegments}파일 · 미지원 ${c.unsupportedSegments}파일 / ${c.unsupportedSnapshots || 0}스냅샷`).join(' / ');
-              const snapshots = data.eventSnapshots === 'verified-original-pixels' ? '원본 픽셀을 대조한 이벤트 스냅샷 포함' : '이벤트 스냅샷 색인 비활성';
-              say('Coverage', `${state}${data.enabled ? ' · 추출 간격 ' + data.sampleSeconds + '초 / 재확인 ' + data.scanSeconds + '초' : ''}${counts ? ' · ' + counts : ''} · ${snapshots}. 증거가 없는 기존 스냅샷은 제외됩니다.`);
-              say('Status', enabled && data.error ? '최근 색인 갱신에 실패했습니다. 이전 완성 색인으로 검색할 수 있으며, 다음 갱신에서 다시 시도합니다.' : enabled ? '색인 상태를 갱신했습니다. 장면을 다시 검색하세요.' : '현재 검색을 사용할 수 없습니다. 색인 상태를 확인하세요.');
-            } catch (error) { if (version === revision) { enabled = false; say('Coverage', error.message); say('Status', '색인 상태를 확인하지 못했습니다. 다시 새로고침하세요.'); } }
-            finally { if (version === revision) el('Submit').disabled = !enabled; }
+              const state = { disabled: '비활성', restricted: '검색 가능 카메라 없음', starting: '준비 중', indexing: '갱신 중', ready: '게시 색인 검색 가능', degraded: '갱신 실패 · 이전 게시본 검색 가능', unavailable: '게시 색인 미준비', stopped: '중지' }[data.state] || '미확인';
+              say('Coverage', `현재 상태: ${state} · 표본 간격 ${data.sampleSeconds ?? '미확인'}초 / 갱신 주기 ${data.scanSeconds ?? '미확인'}초\n${refreshText(data.refresh)}\n${indexText(data.index)}`);
+            } catch (error) { if (token === statusRevision && version === revision) { enabled = false; say('Coverage', '현재 상태 조회 실패: ' + error.message); } }
+            finally { if (token === statusRevision) el('Submit').disabled = !enabled || searching; }
           };
           const select = async item => {
             clearPlayer(); const version = selection; say('Playback', '현재 원본과 재생 위치를 확인하는 중…');
@@ -10683,7 +11015,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             } catch (error) { if (version === selection) say('Playback', error.message); }
           };
           el('Form').addEventListener('submit', async event => {
-            event.preventDefault(); const version = ++revision; clearPlayer(); el('Rows').replaceChildren();
+            event.preventDefault(); const version = ++revision; clearPlayer(); el('Rows').replaceChildren(); say('Applied', ''); say('UsedIndex', '');
             const ids = [...el('Channels').selectedOptions].map(option => option.value);
             const params = new URLSearchParams({ channelIds: ids.join(','), text: el('Text').value, limit: el('Limit').value, threshold: el('Threshold').value });
             if (el('Start').value || el('End').value) {
@@ -10691,10 +11023,13 @@ void AppendOpsShellScript(std::ostringstream& out,
               if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || a >= b) { say('Status', '시작과 종료 시간을 모두 올바르게 입력하세요.'); return; }
               params.set('startTimeMs', String(a)); params.set('endTimeMs', String(b));
             }
-            el('Submit').disabled = true; say('Status', '장면을 검색하는 중…');
+            searching = true; el('Submit').disabled = true; say('Status', '장면을 검색하는 중…');
             try {
               const data = await read('', params); if (version !== revision) return;
               if (!Array.isArray(data.items)) throw new Error('검색 응답을 읽지 못했습니다.');
+              const used = indexText(data.index);
+              applied(data.appliedQuery);
+              say('UsedIndex', '이 검색이 사용한 색인: ' + used + '\n검색 시점: ' + refreshText(data.refreshAtSearch) + ` · 표본 간격 ${data.sampleSeconds}초 / 갱신 주기 ${data.scanSeconds}초 · 최종 top-k 반환 ${data.items.length}개`);
               for (const item of data.items) {
                 const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary';
                 const stamp = typeof item.timeNs === 'string' && /^[0-9]+$/.test(item.timeNs) ? new Date(Number(BigInt(item.timeNs) / 1000000n)).toLocaleString() : '시간 미확인';
@@ -10702,11 +11037,25 @@ void AppendOpsShellScript(std::ostringstream& out,
                 button.addEventListener('click', () => select(item)); el('Rows').append(button);
                 if (evidenceUi) el('Rows').append(evidenceUi.button('visual-search', { channelId: item.channelId, hitId: item.id }));
               }
-              say('Status', data.items.length ? `${data.items.length}개 유사 결과입니다. 실제 영상을 확인하세요.` : '조건에 맞는 색인 프레임이 없습니다.');
+              say('Status', data.items.length ? `${data.items.length}개 유사 결과입니다. 실제 영상을 확인하세요.` : '현재 색인에 조건에 맞는 프레임이 없습니다. 사건이 없었다는 판정은 아닙니다.');
             } catch (error) { if (version === revision) say('Status', error.message); }
-            finally { if (version === revision) el('Submit').disabled = !enabled; }
+            finally { if (version === revision) { searching = false; el('Submit').disabled = !enabled; } }
           });
           el('Form').addEventListener('input', invalidate); el('Form').addEventListener('change', invalidate);
+          el('ToSearch').addEventListener('click', () => {
+            const target = name => document.getElementById('opsSearch' + name);
+            const ids = [...el('Channels').selectedOptions].map(option => option.value);
+            const a = Date.parse(el('Start').value), b = Date.parse(el('End').value);
+            if (!ids.length || !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || a >= b || b - a > 31 * 86400000 ||
+                ids.some(id => ![...target('Channels').options].some(option => option.value === id))) {
+              say('Status', '복사할 카메라와 31일 이내의 시작·종료 시간을 확인하세요. 받는 검색에서 같은 카메라를 사용할 수 있어야 합니다.'); return;
+            }
+            for (const option of target('Channels').options) option.selected = ids.includes(option.value);
+            target('Start').value = el('Start').value; target('End').value = el('End').value;
+            target('Form').dispatchEvent(new Event('input', { bubbles: true }));
+            target('Status').textContent = '카메라·시간만 복사했습니다. 이 검색의 고유 조건은 유지했습니다. 확인 후 검색하세요.';
+            say('Status', '카메라·시간을 복사했습니다. 고유 조건은 다른 검색에 적용하지 않습니다.');
+          });
           el('Refresh').addEventListener('click', status); status();
         }
         document.getElementById('eventRecordsEvidenceSelect')?.addEventListener('change', () => {
@@ -10795,6 +11144,107 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsRulesAuditRefresh')?.addEventListener('click', () => renderOpsAuditTrail('ops-rules-audit-list', 'rules'));
         document.getElementById('opsDashboardPretty')?.addEventListener('change', () => refreshDashboard().catch(() => {}));
         document.getElementById('opsEventsPretty')?.addEventListener('change', () => refreshEvents().catch(() => {}));
+      }
+      // 녹화·검색·증거 및 이벤트 표가 같은 계정으로 열린 문서의 수명을 공유한다.
+      function bindEventsAccess() {
+        const send = window.fetch.bind(window);
+        const lifetime = new AbortController();
+        let principal, channels;
+        let retired = false;
+        const unavailable = () => new DOMException('접근 권한을 다시 확인하세요.', 'AbortError');
+        const retire = (reopen = false) => {
+          if (retired) return;
+          retired = true;
+          lifetime.abort();
+          const media = [...document.querySelectorAll('video, audio, img, source')];
+          window.dispatchEvent(new Event('events-access-ended'));
+          const notice = document.createElement('p');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = '접근 권한이 변경되었거나 확인할 수 없습니다. ';
+          const link = document.createElement('a');
+          link.href = '/ops/events';
+          link.textContent = '현재 권한으로 다시 열기';
+          notice.append(link);
+          document.body.replaceChildren(notice);
+          for (const node of media) {
+            node.removeAttribute('srcset');
+            node.removeAttribute('src');
+          }
+          for (const node of media) {
+            if (node instanceof HTMLMediaElement) {
+              node.pause();
+              node.srcObject = null;
+              node.removeAttribute('poster');
+              node.load();
+            }
+          }
+          if (reopen) window.location.replace('/ops/events?access=changed');
+        };
+        const observePrincipal = who => {
+          if (!who || !who.authenticated || who.setupRequired || who.passwordChangeRequired ||
+              !Array.isArray(who.scopes)) { retire(); return; }
+          const key = JSON.stringify([who.authMode, who.username, who.role, [...who.scopes].sort()]);
+          if (principal !== undefined && principal !== key) retire(true);
+          else principal = key;
+        };
+        const verifyPrincipal = async () => {
+          try {
+            const response = await send('/auth/whoami', {
+              credentials: 'same-origin', cache: 'no-store', signal: lifetime.signal
+            });
+            observePrincipal(response.ok && await response.json());
+          } catch { retire(); }
+        };
+        let checking;
+        const currentPrincipal = () => checking ??= verifyPrincipal().finally(() => { checking = null; });
+        const initial = currentPrincipal();
+        // 미디어 요소의 네트워크 오류에는 HTTP 상태가 없다. ordinary 404와 쓰기 거부는 현재 계정으로 구분한다.
+        const recheck = () => { if (!retired) return currentPrincipal(); };
+        document.addEventListener('error', event => {
+          if (!retired && (event.target instanceof HTMLMediaElement || event.target instanceof HTMLImageElement)) verifyPrincipal();
+        }, true);
+        document.addEventListener('play', () => { if (!retired) verifyPrincipal(); }, true);
+        window.addEventListener('focus', recheck);
+        window.addEventListener('pagehide', () => retire());
+        window.addEventListener('pageshow', event => {
+          if (event.persisted) window.location.replace('/ops/events?access=changed');
+        });
+        // 이 문서에서만 공통 JSON helper와 패널별 fetch를 같은 종료 신호에 묶는다.
+        window.fetch = async (input, options = {}) => {
+          const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+          if (url.origin !== window.location.origin ||
+              (!url.pathname.startsWith('/ops/api/') && !url.pathname.startsWith('/lab/analysis/events/') && url.pathname !== '/auth/whoami')) return send(input, options);
+          await initial;
+          if (retired) throw unavailable();
+          const signal = options.signal ?? (input instanceof Request ? input.signal : null);
+          const response = await send(input, {...options, signal: signal ?
+            AbortSignal.any([lifetime.signal, signal]) : lifetime.signal});
+          if (response.status === 401 || response.redirected) retire();
+          else if (response.status === 403) {
+            const denied = await response.clone().json().catch(() => null);
+            if (['recording-channel-forbidden', 'recording channel forbidden', 'operator role and ops:read scope required'].includes(denied?.error)) retire(true);
+            else await verifyPrincipal();
+          } else if (response.status === 404) await verifyPrincipal();
+          else if (response.ok && url.pathname === '/auth/whoami') observePrincipal(await response.clone().json());
+          else if (response.ok && url.pathname === '/ops/api/recordings/visual-search/status') await verifyPrincipal();
+          else if (response.ok && url.pathname === '/ops/api/recordings/status') {
+            const data = await response.clone().json();
+            if (Array.isArray(data.channels)) {
+              const next = JSON.stringify(data.channels.map(channel => channel.channelId).sort());
+              if (channels !== undefined && next !== channels) retire(true);
+              else channels = next;
+            }
+          }
+          if (retired) throw unavailable();
+          return response;
+        };
+      }
+      if (activeOpsPage === 'events') bindEventsAccess();
+      if (activeOpsPage === 'events' && new URLSearchParams(window.location.search).get('access') === 'changed') {
+        const message = document.createElement('p');
+        message.setAttribute('role', 'status');
+        message.textContent = '이전 화면의 접근 권한을 다시 확인했습니다. 현재 권한으로 이용할 수 있는 자료를 표시합니다.';
+        document.body.prepend(message);
       }
       applyPrincipalVisibility().catch(() => {});
       wireOpsRefresh();

@@ -2,7 +2,7 @@
 
 [![Preflight](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml)
 [![Licensing and Artifact Guardrails](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml)
-![Source Version](https://img.shields.io/badge/source-4.4.0-informational)
+![Source Version](https://img.shields.io/badge/source-4.5.0-informational)
 
 A C++17 media server for macOS and Linux with RTSP/WebRTC relaying, YOLO/ONNX
 video analytics, and continuous/event recording. Manage channels and analysis
@@ -10,10 +10,10 @@ rules in a browser, watch live streams, and review recorded video.
 
 [한국어](README.md) · [Documentation](docs/en/README.md) ·
 [Latest release](https://github.com/dhseo90/MediaServer/releases/latest) ·
-[v4.4.0 release notes](docs/release-notes-v4.4.0.md)
+[v4.5.0 release candidate notes](docs/release-notes-v4.5.0.md)
 
-The current source and release target are v4.4.0. See the release notes for supported scope and
-validation limits, and the Latest release link above for the published version.
+This guide covers the v4.5.0 source. Distribution is source-only. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported scope and
+validation limits, and the Latest release link above for the published version. The [release backlog](docs/development-backlog.md) identifies the candidate covered by each qualification and the remaining release conditions.
 
 ## Features
 
@@ -30,7 +30,7 @@ validation limits, and the Latest release link above for the published version.
 Optional Korean/English visual similarity search uses a separately prepared local SigLIP2 model.
 It searches representative frames and event snapshots with verified source links; similarity is not evidence of an event.
 This is not a complete VMS/NVR or a guarantee of indefinite video retention.
-The default distribution is source-only; AI models and media-runtime binaries are not included.
+The default distribution is source-only. The [fixture inventory](docs/sample-fixture-provenance.md) identifies the generated samples, documentation images, and inputs required separately for private replay. Supply AI models and media runtimes separately.
 
 ## Quick Start
 
@@ -48,7 +48,7 @@ See the [development guide](docs/development-guide.md) for platform dependencies
 
 Open `http://127.0.0.1:8080/` in your browser.
 If you changed the port, use the address shown by `./server.sh urls`.
-Authentication defaults to `auto`; on first run, set the administrator password at `/setup`.
+HTTP initially listens on loopback. With no existing account store, open the local `/setup` page. Read the owner-only code beside the store (default `.media_server.users.json.setup-code`) and enter it with the new administrator password. The host owner can recover existing accounts through `./server.sh auth-user`.
 There is no default administrator password.
 
 Use `./server.sh stop` to stop the server or `./server.sh foreground` for foreground development.

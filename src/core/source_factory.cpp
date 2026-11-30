@@ -1,3 +1,4 @@
+#include "recording/shutdown_diagnostic.h"
 // 파일 요약: File, RTSP pull, WebRTC, HTTP/HLS URI, YouTube source worker를 생성한다.
 // 동작 요약: GStreamer 기반 source pipeline, descriptor discovery, packet 변환, URI pad 선택을 구현한다.
 // 동작 요약: 다양한 원본 source를 SharedStream으로 공급하는 핵심 factory다.
@@ -33,6 +34,7 @@
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsink.h>
 #include "media/gstreamer_sample_observation.h"
+#include "media/gstreamer_packet_payload.h"
 #include <gst/gst.h>
 #include <gst/pbutils/pbutils.h>
 #include <gst/rtsp/gstrtsptransport.h>
@@ -131,24 +133,16 @@ bool IsVideoRandomAccessNal(CodecId codec, const unsigned char nal_header) {
     return false;
 }
 
-bool HasRandomAccessNalLengthPrefixed(CodecId codec, const unsigned char* data, std::size_t size) {
-    std::size_t offset = 0;
-    while (offset + 5 <= size) {
-        const std::uint32_t nal_size =
-            (static_cast<std::uint32_t>(data[offset]) << 24) |
-            (static_cast<std::uint32_t>(data[offset + 1]) << 16) |
-            (static_cast<std::uint32_t>(data[offset + 2]) << 8) |
-            static_cast<std::uint32_t>(data[offset + 3]);
-        offset += 4;
-        if (nal_size == 0 || offset + nal_size > size) {
-            break;
-        }
-        if (IsVideoRandomAccessNal(codec, data[offset])) {
-            return true;
-        }
-        offset += nal_size;
+bool HasRandomAccessNalLengthPrefixed(CodecId codec, const unsigned char* data, std::size_t size,unsigned width=4) {
+    if(width<1||width>4)return false;
+    std::size_t offset=0;bool found=false;
+    while(offset<size){
+        if(width>size-offset)return false;
+        std::uint32_t length=0;for(unsigned i=0;i<width;++i)length=(length<<8)|data[offset++];
+        if(length==0||length>size-offset)return false;
+        found=found||IsVideoRandomAccessNal(codec,data[offset]);offset+=length;
     }
-    return false;
+    return found;
 }
 
 bool HasRandomAccessNalAnnexB(CodecId codec, const unsigned char* data, std::size_t size) {
@@ -167,11 +161,20 @@ bool HasRandomAccessNalAnnexB(CodecId codec, const unsigned char* data, std::siz
     return false;
 }
 
-bool HasVideoRandomAccessNal(CodecId codec, const unsigned char* data, std::size_t size) {
-    if (codec != CodecId::H264 && codec != CodecId::H265) {
-        return false;
+bool HasVideoRandomAccessNal(CodecId codec, const unsigned char* data, std::size_t size,const GstCaps* caps=nullptr) {
+    if (codec != CodecId::H264 && codec != CodecId::H265) return false;
+    if(caps&&gst_caps_get_size(caps)==1){
+        const auto* structure=gst_caps_get_structure(caps,0);const auto* format=gst_structure_get_string(structure,"stream-format");
+        if(format&&std::strcmp(format,"byte-stream")==0)return HasRandomAccessNalAnnexB(codec,data,size);
+        if(format&&(std::strcmp(format,"avc")==0||std::strcmp(format,"avc3")==0||std::strcmp(format,"hvc1")==0||std::strcmp(format,"hev1")==0)){
+            // 00 00 01 85와 같은 길이 접두사를 Annex-B IDR 헤더로 판정하지 않는다.
+            const auto* value=gst_structure_get_value(structure,"codec_data");auto* config=value&&GST_VALUE_HOLDS_BUFFER(value)?gst_value_get_buffer(value):nullptr;
+            unsigned char version=0,length=0;const auto offset=codec==CodecId::H264?4:21;
+            if(!config||gst_buffer_extract(config,0,&version,1)!=1||version!=1||gst_buffer_extract(config,offset,&length,1)!=1)return false;
+            return HasRandomAccessNalLengthPrefixed(codec,data,size,(length&3)+1);
+        }
     }
-    return HasRandomAccessNalLengthPrefixed(codec, data, size) || HasRandomAccessNalAnnexB(codec, data, size);
+    return HasRandomAccessNalLengthPrefixed(codec,data,size)||HasRandomAccessNalAnnexB(codec,data,size);
 }
 
 void SetIntPropertyIfPresent(GstElement* element, const char* property, const int value) {
@@ -434,8 +437,29 @@ const TrackInfo* FindTrack(const StreamDescriptor& descriptor, MediaKind kind) {
     return nullptr;
 }
 
-MediaSample BuildSampleFromGst(const GstSample* sample, const TrackInfo& track) {
-    MediaSample out;
+// Bin 편입 전 실패한 floating 참조만 회수한다. 편입 후에는 Pipeline이 소유한다.
+void ReleaseUnparentedElements(std::initializer_list<GstElement*> elements) {
+    for (auto* element : elements) {
+        if (element != nullptr && GST_OBJECT_PARENT(element) == nullptr) gst_object_unref(element);
+    }
+}
+
+void ReportSourceStorageError(const std::weak_ptr<core::SharedStream>& owner, GstMessage* message, const GError* error) {
+    const GstStructure* details = nullptr;
+    gboolean storage = FALSE;
+    gst_message_parse_error_details(message, &details);
+    if (error && error->domain == GST_RESOURCE_ERROR && error->code == GST_RESOURCE_ERROR_FAILED &&
+        details && gst_structure_get_boolean(details, "media-server-ingress-storage", &storage) && storage) {
+        if (auto stream = owner.lock()) {
+            stream->FailSourceAdmission(core::PacketAdmissionStatus::StorageUnavailable,
+                                        core::SharedStream::AdmissionBoundary::SourceInput, 0);
+        }
+    }
+}
+
+MediaSample BuildSampleFromGst(const GstSample* sample, const TrackInfo& track,
+                              const media::PacketAllocation& allocation) {
+    MediaSample out = media::MakePacket(allocation);
     out.kind = track.kind;
     out.codec = track.codec;
     out.track_id = track.track_id;
@@ -448,21 +472,21 @@ MediaSample BuildSampleFromGst(const GstSample* sample, const TrackInfo& track) 
     out.pts = GST_BUFFER_PTS_IS_VALID(buffer) ? static_cast<std::int64_t>(GST_BUFFER_PTS(buffer)) : 0;
     out.dts = GST_BUFFER_DTS_IS_VALID(buffer) ? static_cast<std::int64_t>(GST_BUFFER_DTS(buffer)) : out.pts;
     out.observation = media::ReadGstreamerSampleObservation(sample);
+    out.analysis_video_discontinuity = GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DISCONT);
+    out.analysis_video_corrupted = GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_CORRUPTED);
     out.is_key_frame = track.kind != MediaKind::Video || !GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT);
 
-    GstMapInfo map;
-    if (gst_buffer_map(buffer, &map, GST_MAP_READ) == TRUE) {
-        out.payload.assign(map.data, map.data + map.size);
-        if (track.kind == MediaKind::Video) {
-            if (track.codec == CodecId::H264 || track.codec == CodecId::H265) {
-                // SPS/PPS/VPS 같은 parameter set은 독립 복호화 시작점이 아니므로 IDR/IRAP만 keyframe으로 본다.
-                out.is_key_frame = HasVideoRandomAccessNal(track.codec, map.data, map.size);
-            } else if (track.codec == CodecId::VP8 && map.size > 0) {
-                // VP8 payload descriptor의 하위 bit로 keyframe 여부를 빠르게 판별한다.
-                out.is_key_frame = (map.data[0] & 0x01) == 0;
-            }
+    if (!media::CopyGstreamerPacketPayload(buffer, out.payload)) {
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::StorageUnavailable);
+    }
+    if (track.kind == MediaKind::Video) {
+        if (track.codec == CodecId::H264 || track.codec == CodecId::H265) {
+            // SPS/PPS/VPS 같은 parameter set은 독립 복호화 시작점이 아니므로 IDR/IRAP만 keyframe으로 본다.
+            out.is_key_frame = HasVideoRandomAccessNal(track.codec, out.payload.data(), out.payload.size(),gst_sample_get_caps(const_cast<GstSample*>(sample)));
+        } else if (track.codec == CodecId::VP8 && out.payload.size() > 0) {
+            // VP8 payload descriptor의 하위 bit로 keyframe 여부를 빠르게 판별한다.
+            out.is_key_frame = (out.payload.data()[0] & 0x01) == 0;
         }
-        gst_buffer_unmap(buffer, &map);
     }
     return out;
 }
@@ -782,6 +806,7 @@ public:
             return false;
         }
 
+        g_clear_error(&pipeline_error);
         video_sink_ = gst_bin_get_by_name(GST_BIN(pipeline_), "video_sink");
         audio_sink_ = gst_bin_get_by_name(GST_BIN(pipeline_), "audio_sink");
         media::InstallGstreamerSampleObservation(video_sink_);
@@ -854,11 +879,11 @@ private:
 #if MEDIA_SERVER_USE_GSTREAMER
     void JoinThread(std::thread& thread) {
         if (thread.joinable()) {
-            thread.join();
+            {recording::shutdown_probe::Scope phase("source-branch-join");thread.join();}
         }
     }
 
-    void SampleLoop(GstElement* sink, MediaKind kind) {
+    void SampleLoop(GstElement* sink, MediaKind kind) try {
         if (sink == nullptr) {
             return;
         }
@@ -871,16 +896,27 @@ private:
         auto* appsink = GST_APP_SINK(sink);
         while (running_.load()) {
             GstSample* sample = gst_app_sink_try_pull_sample(appsink, 200 * GST_MSECOND);
+            std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample_owner(sample, gst_sample_unref);
             if (sample == nullptr) {
                 continue;
             }
 
             auto stream = weak_stream_.lock();
             if (stream != nullptr) {
-                stream->FanOut(BuildSampleFromGst(sample, *track));
+                try { stream->FanOut(BuildSampleFromGst(sample, *track, stream->packet_allocation())); }
+                catch (const core::PacketAdmissionError& error) {
+                    if (!stream->ValidationProfile01() && error.status() != core::PacketAdmissionStatus::StorageUnavailable) throw;
+                    stream->FailSourceAdmission(error.status(),core::SharedStream::AdmissionBoundary::SourceInput, gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                } catch (const std::bad_alloc&) {
+                    if (!stream->ValidationProfile01()) throw;
+                    stream->FailSourceAdmission(core::PacketAdmissionStatus::InvalidState,core::SharedStream::AdmissionBoundary::SourceInput,gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                }
+                if ((core::NativeStorageAdmission() || stream->ValidationProfile01()) && stream->SourceAdmissionFailure()) running_.store(false);
             }
-            gst_sample_unref(sample);
         }
+    } catch (...) {
+        running_.store(false);
+        std::fprintf(stderr, "[source] sample processing failed; worker stopped\n");
     }
 
     void BusLoop() {
@@ -915,6 +951,7 @@ private:
                     GError* err = nullptr;
                     gchar* dbg = nullptr;
                     gst_message_parse_error(message, &err, &dbg);
+                    ReportSourceStorageError(weak_stream_, message, err);
                     if (err != nullptr) {
                         g_error_free(err);
                     }
@@ -1085,13 +1122,15 @@ public:
 
         for (auto& branch : branches_) {
             if (branch->sample_thread.joinable()) {
-                branch->sample_thread.join();
+                {recording::shutdown_probe::Scope phase("source-sample-join");branch->sample_thread.join();}
             }
         }
         if (bus_thread_.joinable()) {
-            bus_thread_.join();
+            {recording::shutdown_probe::Scope phase("source-bus-join");bus_thread_.join();}
         }
 
+        ReleaseUnparentedElements({source_});
+        source_ = nullptr;
         branches_.clear();
         if (pipeline_ != nullptr) {
             gst_object_unref(pipeline_);
@@ -1112,6 +1151,7 @@ private:
     }
 
     struct SinkBranch {
+        ~SinkBranch() { ReleaseUnparentedElements({sink, parser, depay, capsfilter, queue}); }
         TrackInfo track;
         GstElement* queue{nullptr};
         GstElement* capsfilter{nullptr};
@@ -1283,18 +1323,23 @@ private:
             }
             if (branch->sink != nullptr) {
                 gst_bin_remove(GST_BIN(pipeline_), branch->sink);
+                branch->sink = nullptr;
             }
             if (branch->parser != nullptr) {
                 gst_bin_remove(GST_BIN(pipeline_), branch->parser);
+                branch->parser = nullptr;
             }
             if (branch->depay != nullptr) {
                 gst_bin_remove(GST_BIN(pipeline_), branch->depay);
+                branch->depay = nullptr;
             }
             if (branch->capsfilter != nullptr) {
                 gst_bin_remove(GST_BIN(pipeline_), branch->capsfilter);
+                branch->capsfilter = nullptr;
             }
             if (branch->queue != nullptr) {
                 gst_bin_remove(GST_BIN(pipeline_), branch->queue);
+                branch->queue = nullptr;
             }
             std::cerr << LogPrefix() << " failed to link track kind=" << media::ToString(track.kind)
                       << " codec=" << media::ToString(track.codec) << "\n";
@@ -1346,18 +1391,23 @@ private:
         }
         if (branch->sink != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->sink);
+            branch->sink = nullptr;
         }
         if (branch->parser != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->parser);
+            branch->parser = nullptr;
         }
         if (branch->depay != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->depay);
+            branch->depay = nullptr;
         }
         if (branch->capsfilter != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->capsfilter);
+            branch->capsfilter = nullptr;
         }
         if (branch->queue != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->queue);
+            branch->queue = nullptr;
         }
     }
 
@@ -1411,7 +1461,7 @@ private:
         return branch;
     }
 
-    void SampleLoop(SinkBranch* branch) {
+    void SampleLoop(SinkBranch* branch) try {
         if (branch == nullptr || branch->sink == nullptr) {
             return;
         }
@@ -1419,6 +1469,7 @@ private:
         auto* appsink = GST_APP_SINK(branch->sink);
         while (running_.load()) {
             GstSample* sample = gst_app_sink_try_pull_sample(appsink, 200 * GST_MSECOND);
+            std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample_owner(sample, gst_sample_unref);
             if (sample == nullptr) {
                 continue;
             }
@@ -1429,8 +1480,8 @@ private:
                 if (sample_caps != nullptr) {
                     gchar* caps_text = gst_caps_to_string(sample_caps);
                     if (caps_text != nullptr) {
-                        branch->track.caps_string = caps_text;
-                        g_free(caps_text);
+                        std::unique_ptr<gchar, decltype(&g_free)> text(caps_text, g_free);
+                        branch->track.caps_string = text.get();
                     }
                 }
 
@@ -1462,10 +1513,21 @@ private:
 
             auto stream = weak_stream_.lock();
             if (stream != nullptr) {
-                stream->FanOut(BuildSampleFromGst(sample, branch->track));
+                try { stream->FanOut(BuildSampleFromGst(sample, branch->track, stream->packet_allocation())); }
+                catch (const core::PacketAdmissionError& error) {
+                    if (!stream->ValidationProfile01() && error.status() != core::PacketAdmissionStatus::StorageUnavailable) throw;
+                    stream->FailSourceAdmission(error.status(),core::SharedStream::AdmissionBoundary::SourceInput, gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                } catch (const std::bad_alloc&) {
+                    if (!stream->ValidationProfile01()) throw;
+                    stream->FailSourceAdmission(core::PacketAdmissionStatus::InvalidState,core::SharedStream::AdmissionBoundary::SourceInput,gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                }
+                if ((core::NativeStorageAdmission() || stream->ValidationProfile01()) && stream->SourceAdmissionFailure()) running_.store(false);
             }
-            gst_sample_unref(sample);
         }
+    } catch (...) {
+        running_.store(false);
+        std::fprintf(stderr, "[source] sample processing failed; worker stopped\n");
+        cv_.notify_all();
     }
 
     void BusLoop() {
@@ -1487,6 +1549,7 @@ private:
                 GError* err = nullptr;
                 gchar* dbg = nullptr;
                 gst_message_parse_error(message, &err, &dbg);
+                ReportSourceStorageError(weak_stream_, message, err);
                 {
                     std::lock_guard lock(mu_);
                     source_error_ = err != nullptr ? err->message : "RTSP source pipeline error";
@@ -1676,13 +1739,15 @@ public:
 
         for (auto& branch : branches_) {
             if (branch->sample_thread.joinable()) {
-                branch->sample_thread.join();
+                {recording::shutdown_probe::Scope phase("source-sample-join");branch->sample_thread.join();}
             }
         }
         if (bus_thread_.joinable()) {
-            bus_thread_.join();
+            {recording::shutdown_probe::Scope phase("source-bus-join");bus_thread_.join();}
         }
 
+        ReleaseUnparentedElements({source_});
+        source_ = nullptr;
         branches_.clear();
         ignored_branches_.clear();
         if (pipeline_ != nullptr) {
@@ -1696,6 +1761,7 @@ public:
 private:
 #if MEDIA_SERVER_USE_GSTREAMER
     struct EncodeBranch {
+        ~EncodeBranch() { ReleaseUnparentedElements({sink, parser, encoder, capsfilter, rate_or_resample, scale, convert, queue}); }
         TrackInfo track;
         GstElement* queue{nullptr};
         GstElement* convert{nullptr};
@@ -1710,6 +1776,7 @@ private:
     };
 
     struct IgnoredBranch {
+        ~IgnoredBranch() { ReleaseUnparentedElements({sink, queue}); }
         GstElement* queue{nullptr};
         GstElement* sink{nullptr};
     };
@@ -1752,7 +1819,9 @@ private:
                 gst_object_unref(queue_sink_pad);
             }
             gst_bin_remove(GST_BIN(pipeline_), branch->sink);
+            branch->sink = nullptr;
             gst_bin_remove(GST_BIN(pipeline_), branch->queue);
+            branch->queue = nullptr;
             return false;
         }
         gst_object_unref(queue_sink_pad);
@@ -2022,31 +2091,39 @@ private:
         }
         if (branch->sink != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->sink);
+            branch->sink = nullptr;
         }
         if (branch->parser != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->parser);
+            branch->parser = nullptr;
         }
         if (branch->encoder != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->encoder);
+            branch->encoder = nullptr;
         }
         if (branch->capsfilter != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->capsfilter);
+            branch->capsfilter = nullptr;
         }
         if (branch->rate_or_resample != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->rate_or_resample);
+            branch->rate_or_resample = nullptr;
         }
         if (branch->scale != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->scale);
+            branch->scale = nullptr;
         }
         if (branch->convert != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->convert);
+            branch->convert = nullptr;
         }
         if (branch->queue != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->queue);
+            branch->queue = nullptr;
         }
     }
 
-    void SampleLoop(EncodeBranch* branch) {
+    void SampleLoop(EncodeBranch* branch) try {
         if (branch == nullptr || branch->sink == nullptr) {
             return;
         }
@@ -2054,6 +2131,7 @@ private:
         auto* appsink = GST_APP_SINK(branch->sink);
         while (running_.load()) {
             GstSample* sample = gst_app_sink_try_pull_sample(appsink, 200 * GST_MSECOND);
+            std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample_owner(sample, gst_sample_unref);
             if (sample == nullptr) {
                 continue;
             }
@@ -2063,8 +2141,8 @@ private:
                 if (sample_caps != nullptr) {
                     gchar* caps_text = gst_caps_to_string(sample_caps);
                     if (caps_text != nullptr) {
-                        branch->track.caps_string = caps_text;
-                        g_free(caps_text);
+                        std::unique_ptr<gchar, decltype(&g_free)> text(caps_text, g_free);
+                        branch->track.caps_string = text.get();
                     }
                 }
 
@@ -2096,10 +2174,21 @@ private:
 
             auto stream = weak_stream_.lock();
             if (stream != nullptr) {
-                stream->FanOut(BuildSampleFromGst(sample, branch->track));
+                try { stream->FanOut(BuildSampleFromGst(sample, branch->track, stream->packet_allocation())); }
+                catch (const core::PacketAdmissionError& error) {
+                    if (!stream->ValidationProfile01() && error.status() != core::PacketAdmissionStatus::StorageUnavailable) throw;
+                    stream->FailSourceAdmission(error.status(),core::SharedStream::AdmissionBoundary::SourceInput, gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                } catch (const std::bad_alloc&) {
+                    if (!stream->ValidationProfile01()) throw;
+                    stream->FailSourceAdmission(core::PacketAdmissionStatus::InvalidState,core::SharedStream::AdmissionBoundary::SourceInput,gst_buffer_get_size(gst_sample_get_buffer(sample)));
+                }
+                if ((core::NativeStorageAdmission() || stream->ValidationProfile01()) && stream->SourceAdmissionFailure()) running_.store(false);
             }
-            gst_sample_unref(sample);
         }
+    } catch (...) {
+        running_.store(false);
+        std::fprintf(stderr, "[source] sample processing failed; worker stopped\n");
+        cv_.notify_all();
     }
 
     void BusLoop() {
@@ -2121,6 +2210,7 @@ private:
                 GError* err = nullptr;
                 gchar* dbg = nullptr;
                 gst_message_parse_error(message, &err, &dbg);
+                ReportSourceStorageError(weak_stream_, message, err);
                 {
                     std::lock_guard lock(mu_);
                     source_error_ = err != nullptr ? err->message : "URI source pipeline error";
@@ -2220,7 +2310,7 @@ public:
         }
 
         if (monitor_thread_.joinable() && monitor_thread_.get_id() != std::this_thread::get_id()) {
-            monitor_thread_.join();
+            {recording::shutdown_probe::Scope phase("source-monitor-join");monitor_thread_.join();}
         }
     }
 
@@ -2352,21 +2442,27 @@ public:
 
         subscriber_id_ =
             "webrtc-source-worker-" + source_spec_.uri + "-" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
+        const auto ready_deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(app::GetAppConfig().webrtc_source_ready_timeout_ms);
+        std::string registration_error;
         if (!published_source_->AddSubscriber(
                 subscriber_id_, [weak_stream = std::weak_ptr<core::SharedStream>(stream)](const media::Packet& packet) {
                     if (auto strong_stream = weak_stream.lock(); strong_stream != nullptr) {
                         strong_stream->FanOut(packet);
                     }
-                })) {
+                }, ready_deadline, &registration_error)) {
             if (error_message != nullptr) {
-                *error_message = "duplicate WebRTC source subscription: " + source_spec_.uri;
+                *error_message = registration_error.empty()
+                    ? "duplicate WebRTC source subscription: " + source_spec_.uri : registration_error;
             }
             published_source_.reset();
             return false;
         }
 
         StreamDescriptor descriptor;
-        const auto ready_timeout = std::chrono::milliseconds(app::GetAppConfig().webrtc_source_ready_timeout_ms);
+        const auto ready_timeout = std::max(std::chrono::milliseconds::zero(),
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                ready_deadline - std::chrono::steady_clock::now()));
         // consumer egress가 caps를 만들 수 있도록 publisher의 audio/video track 준비를 기다린다.
         if (!published_source_->WaitForTracks(ready_timeout, true, true, &descriptor)) {
             published_source_->RemoveSubscriber(subscriber_id_);

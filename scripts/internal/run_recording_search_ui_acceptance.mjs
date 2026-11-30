@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 기존 격리 UI fixture에서 V420 검색 control과 실제 응답·미디어 완료를 연결한다. 시각 검토 전 전체 PASS는 아니다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,15 +28,16 @@ export function validateC03Unplaced({first,held,fresh,before,after,oldQuery,newQ
   return {newSegmentIds:[...segments],newResultIds:added.map(x=>x.id),oldKnown:first.knownCount,newKnown:fresh[0].knownCount,oldUnplaced:first.unplacedCount,newUnplaced:fresh[0].unplacedCount};
 }
 export async function runSearchUiAcceptance(){
-const c03Observe=process.argv[3]==='--c03-observe';
-if(process.argv.length>4||(process.argv[3]&&!c03Observe))throw Error('expected output directory [--c03-observe]');
+const c03Observe=process.argv[3]==='--c03-observe',m03Diagnostic=process.argv[3]==='--m03-prelisten-diagnostic',m03Only=process.argv[3]==='--m03-only'||m03Diagnostic;
+if(process.argv.length>4||(process.argv[3]&&!c03Observe&&!m03Only))throw Error('expected output directory [--c03-observe|--m03-only|--m03-prelisten-diagnostic]');
 const output=prepareOutputDirectory(process.argv[2]);
 const plannedActions=['F03-object','F04-track','F05-event','V420-F06','V420-F07','V420-F08-I','V420-F08-L','V420-F08-D','V420-F08-O','F09-combined','F09-same-event','M02-missing','M02-unrelated','F10-invalid','F10-unknown','F01-channels','F02-time','C01-pages','C03-live-membership','P01-original','P02-derived','E02-current-fallback','P03-missing-current-file','P03-corrupt-current-file','U02-390-light','U02-390-dark','U02-1440-light','U02-1440-dark','U01-late-search','U01-late-seek','C02-restart','C02-expiry','L01-add-restart','A01-operator','A01-denied-2','A01-denied-5','A01-denied-null','M03-capacity'];
-const results=plannedActions.map(id=>({id,status:'notRun'})),network=[],consoleRows=[],screenshots=[],trace=[],artifacts=[];let failure=null;
+const selectedActions=m03Only?plannedActions.filter(id=>id==='M03-capacity'):plannedActions;
+const results=selectedActions.map(id=>({id,status:'notRun'})),network=[],consoleRows=[],screenshots=[],trace=[],artifacts=[];let failure=null;
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const local=ms=>{const d=new Date(Number(ms));return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-await runVerifier('--ui-auth-direct',{uiArgs:['--ui-anchor-utc-ms',String(Math.floor(Date.now()/60000)*60000),'--ui-search-fixture'],uiDriver:async context=>{
+await runVerifier('--ui-auth-direct',{m03PrelistenDiagnostic:m03Diagnostic,diagnosticOutput:output,uiArgs:['--ui-anchor-utc-ms',String(Math.floor(Date.now()/60000)*60000),'--ui-search-fixture'],uiDriver:async context=>{
   const accounts=[...context.accounts],secrets=accounts.map(a=>a.password),resolved=resolvePlaywrightModule();let browser,page,principal,active='setup',browserClosed=false;
   const artifact=file=>{assert(path.dirname(file)===output&&fs.realpathSync(file)===file&&fs.lstatSync(file).isFile(),'artifact containment');artifacts.push({path:path.basename(file),sha256:hash(file),bytes:fs.statSync(file).size,type:file.endsWith('.png')?'image/png':file.endsWith('.json')?'application/json':'text/plain'});};
   const save=(name,value)=>{const file=path.join(output,name);fs.writeFileSync(file,redactAcceptanceText(JSON.stringify(value,null,2)+'\n',secrets),{flag:'wx',mode:0o600});artifact(file);};
@@ -55,8 +57,8 @@ await runVerifier('--ui-auth-direct',{uiArgs:['--ui-anchor-utc-ms',String(Math.f
     }
     await capture(name+'-pagination','#opsSearchNext');
   };
-  const action=async(id,features,fn)=>{if(c03Observe&&id!=='C03-live-membership')return;assert(!context.signal.aborted,'UI run aborted');active=id;console.log('[search-ui-action] '+id+' begin');trace.push({id,phase:'begin',at:new Date().toISOString()});const row=results.find(r=>r.id===id);assert(row&&row.status==='notRun'&&!row.startedAt,'declared unique action');Object.assign(row,{features,role:principal,startedAt:new Date().toISOString()});
-    try{row.observation=await fn();row.role=principal;row.viewport=page.viewportSize();row.theme=(await page.locator('html').getAttribute('data-theme'))||'light';await capture(id,await page.locator('#opsSearchForm').count()?'#opsSearchForm':null);row.status='pass';}catch(e){row.status='fail';row.reason=e.message;throw e;}finally{row.endedAt=new Date().toISOString();trace.push({id,phase:'end',at:row.endedAt,status:row.status,role:principal});console.log('[search-ui-action] '+id+' '+row.status);}};
+  const action=async(id,features,fn)=>{if((c03Observe&&id!=='C03-live-membership')||(m03Only&&id!=='M03-capacity'))return;assert(!context.signal.aborted,'UI run aborted');active=id;console.log('[search-ui-action] '+id+' begin');trace.push({id,phase:'begin',at:new Date().toISOString()});const row=results.find(r=>r.id===id);assert(row&&row.status==='notRun'&&!row.startedAt,'declared unique action');Object.assign(row,{features,role:principal,startedAt:new Date().toISOString()});
+    try{row.observation=await fn();row.role=principal;row.viewport=page.viewportSize();row.theme=(await page.locator('html').getAttribute('data-theme'))||'light';await capture(id,await page.locator('#opsSearchForm').count()?'#opsSearchForm':null);if(m03Diagnostic){row.diagnosticAssertionsPass=true;throw Error(row.observation?.lifecycle?.readinessContractPassed===false?'M03 original readiness failed; late observations are diagnostic only':'M03 diagnostic-only run; no official acceptance verdict');}row.status='pass';}catch(e){row.status='fail';row.reason=e.message;throw e;}finally{row.endedAt=new Date().toISOString();trace.push({id,phase:'end',at:row.endedAt,status:row.status,role:principal});console.log('[search-ui-action] '+id+' '+row.status);}};
   const login=async index=>{
     if(page)await page.context().close();
     const c=await browser.newContext({viewport:{width:1440,height:1000},locale:'ko-KR'});page=await c.newPage();page.setDefaultTimeout(10000);
@@ -113,7 +115,7 @@ await runVerifier('--ui-auth-direct',{uiArgs:['--ui-anchor-utc-ms',String(Math.f
     await capture(active+'-player-'+index,'#opsSearchPlayer');return {response:data,state,message,events};
   };
   try{
-    browser=await resolved.playwright.chromium.launch({headless:true,executablePath:resolveNativeBrowserExecutable(),env:secretStrippedBrowserEnv(),args:['--no-first-run']});
+    browser=await resolved.playwright.chromium.launch({headless:true,chromiumSandbox:true,executablePath:resolveNativeBrowserExecutable(),env:secretStrippedBrowserEnv(),args:[...isolatedChromeArgs(),'--no-first-run']});
     await login(0);await open();
     await action('F03-object',['V420-F03'],async()=>{await filters({Object:'person'});const yes=await count(6);await filters({Object:'vehicle'});const no=await count(0);return {yes,no};});
     await action('F04-track',['V420-F04'],async()=>{await filters({Object:'person',Track:'track-7'});const yes=await count(4);await page.locator('#opsSearchTrack').fill('absent');const no=await count(0);await filters({Object:'track-collision',Track:'track-7'});const distinct=await count(2);assert(new Set(distinct.ids).size===2,'namespace epoch identity');await filters({Object:'epoch-collision',Track:'track-7'});await page.locator('#opsSearchUnplaced').check();const epoch=await search();assert(epoch.knownCount===0&&epoch.unplacedCount===2&&new Set(epoch.items.map(x=>x.id)).size===2,'unknown epoch identity');await capture('F04-epoch','#opsSearchStatus');await captureRows('F04-epoch');await page.locator('#opsSearchUnplaced').uncheck();return {yes,no,distinct,epoch};});
@@ -221,7 +223,20 @@ await runVerifier('--ui-auth-direct',{uiArgs:['--ui-anchor-utc-ms',String(Math.f
       const r=await page.goto(context.baseUrl+'/ops/events',{waitUntil:'networkidle'});const route=new URL(page.url()).pathname;
       assert(index===null?route==='/login':r.status()===403,'actual route authorization');assert(await page.locator('#opsSearchForm').count()===0,'forbidden search control absent');
       const text=await page.locator('body').innerText();assert(!/mediaRelpath|passwordHash|tokenHash|rtsp:\/\//.test(text),'denied visible redaction');return {principal,status:r.status(),route};});
-    await action('M03-capacity',['V420-M03'],async()=>{await login(0);await open();const lifecycle=await context.mutateSearchFixture('capacity');await relogin();await open();await filters({Object:'capacity'});const data=await search(503);assert(data.error==='search-capacity-exceeded','actual model admission');return {lifecycle,data,text:await page.locator('#opsSearchStatus').textContent()};});
+    await action('M03-capacity',['V420-M03'],async()=>{
+      await login(0);await open();await filters({Object:'person',Track:'track-7'});
+      const before=await search();assert(before.knownCount===4&&before.items.length===4&&before.snapshotId,'M03 baseline search');
+      const selected=await select(0);assert(selected.state.src&&selected.response.playable,'M03 prior playback exists');
+      const lifecycle=await context.mutateSearchFixture('capacity',m03Diagnostic?{}:{caseId:'M03-capacity',profile:'capacity-restart',signal:context.signal});await relogin();
+      // 같은 페이지의 이전 결과/재생을 조건 변경 및 실패 응답이 실제로 비워야 한다.
+      await filters({Object:'capacity'});const data=await search(503);
+      const text=await page.locator('#opsSearchStatus').textContent();
+      const playback=await page.locator('#opsSearchPlayer').evaluate(v=>({src:v.getAttribute('src'),paused:v.paused,readyState:v.readyState}));
+      assert(data.error==='search-capacity-exceeded'&&!data.snapshotId&&!data.items,'actual model admission');
+      assert(text==='검색을 준비하지 못했습니다. 잠시 후 다시 검색하세요.','capacity failure guidance');
+      assert(await page.locator('#opsSearchRows button[data-hit]').count()===0&&!playback.src&&playback.paused&&await page.locator('#opsSearchNext').isDisabled(),'M03 stale result and playback cleared');
+      return {lifecycle,before:{snapshotId:before.snapshotId,knownCount:before.knownCount},priorPlaybackObserved:true,data,text,playback,oldResultsCleared:true};
+    });
     const expected={ 'M02-missing':[503], 'F10-invalid':[400], 'C02-restart':[400], 'C02-expiry':[410], 'M03-capacity':[503], 'A01-operator':[403], 'A01-denied-2':[403], 'A01-denied-5':[403] };
     const assessment=consoleRows.map(row=>{const match=/^Failed to load resource: the server responded with a status of (\d+) \([^)]+\)$/.exec(row.text),status=Number(match?.[1]);
       const routes=row.action==='A01-operator'?['/ops/api/users']:row.action==='A01-denied-5'?['/ops/home','/ops/events']:row.action==='A01-denied-2'?['/ops/events']:['/ops/api/recordings/search'];
@@ -233,8 +248,8 @@ await runVerifier('--ui-auth-direct',{uiArgs:['--ui-anchor-utc-ms',String(Math.f
   }catch(e){failure=redactAcceptanceText(e.message,secrets);}
   finally{
     context.signal.removeEventListener('abort',abort);if(browser){await browser.close();browserClosed=true;}
-    save('results.json',{results,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,notRun:results.filter(r=>r.status==='notRun').length,failure,browserClosed,c03Observe,uiFulltestPass:false,visualReviewRequired:true});save('seed-oracle.json',context.seed);save('trace.json',trace);save('network.json',network);save('console.json',consoleRows);save('screenshots.json',screenshots);
-    save('provenance.json',{head:spawnSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8'}).stdout.trim(),patchSha256:crypto.createHash('sha256').update(spawnSync('git',['diff','HEAD','--binary'],{cwd:repo,maxBuffer:16*1024*1024}).stdout).digest('hex'),productSha256:hash(path.join(repo,'build-gst-onnx/media_server')),runnerSha256:hash(fileURLToPath(import.meta.url)),fingerprints:Object.fromEntries(['scripts/internal/recording_current_ui_seed.cpp','scripts/internal/verify_recording_current_ui_seed.sh','scripts/internal/verify_v410_recording_ui_contract.mjs','test/fixtures/ui_fulltest_evidence_policy_v4.json'].map(f=>[f,hash(path.join(repo,f))])),evidenceMode:'qualified-native-automation',fallback:'native Chrome with visual review; no in-app renderer',reproductionCommand:'node scripts/internal/run_recording_search_ui_acceptance.mjs <new-owned-output-directory>',actionManifestSha256:crypto.createHash('sha256').update(JSON.stringify(plannedActions)).digest('hex'),manualIntervention:false,browserVersion:browser?.version(),moduleVersion:resolved.moduleVersion,policySha256:hash(path.join(repo,'docs/manual-ui-fulltest.md'))});
+    save('results.json',{results,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,notRun:results.filter(r=>r.status==='notRun').length,failure,browserClosed,c03Observe,m03Only,m03Diagnostic,selectedActions,excludedActions:plannedActions.filter(id=>!selectedActions.includes(id)),uiFulltestPass:false,visualReviewRequired:true});save('seed-oracle.json',context.seed);save('trace.json',trace);save('network.json',network);save('console.json',consoleRows);save('screenshots.json',screenshots);
+    save('provenance.json',{head:spawnSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8'}).stdout.trim(),patchSha256:crypto.createHash('sha256').update(spawnSync('git',['diff','HEAD','--binary'],{cwd:repo,maxBuffer:16*1024*1024}).stdout).digest('hex'),productSha256:hash(path.join(repo,'build-gst-onnx/media_server')),runnerSha256:hash(fileURLToPath(import.meta.url)),fingerprints:Object.fromEntries(['scripts/internal/recording_current_ui_seed.cpp','scripts/internal/verify_recording_current_ui_seed.sh','scripts/internal/verify_v410_recording_ui_contract.mjs','test/fixtures/ui_fulltest_evidence_policy_v4.json'].map(f=>[f,hash(path.join(repo,f))])),evidenceMode:'qualified-native-automation',fallback:'native Chrome with visual review; no in-app renderer',reproductionCommand:'node scripts/internal/run_recording_search_ui_acceptance.mjs <new-owned-output-directory>'+(m03Diagnostic?' --m03-prelisten-diagnostic':m03Only?' --m03-only':''),selectionMode:m03Diagnostic?'m03-prelisten-diagnostic':m03Only?'m03-only':'existing-default',actionManifestSha256:crypto.createHash('sha256').update(JSON.stringify(plannedActions)).digest('hex'),manualIntervention:false,browserVersion:browser?.version(),moduleVersion:resolved.moduleVersion,policySha256:hash(path.join(repo,'docs/manual-ui-fulltest.md'))});
     fs.writeFileSync(path.join(output,'server-log.txt'),redactAcceptanceText(fs.readFileSync(context.serverLogPath,'utf8'),secrets),{flag:'wx',mode:0o600});artifact(path.join(output,'server-log.txt'));save('artifacts.json',[...artifacts]);
   }
   if(failure)throw Error(failure);

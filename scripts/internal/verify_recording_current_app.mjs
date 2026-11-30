@@ -1,4 +1,5 @@
 // 파일 용도: 실제 제품 두 기동의 이벤트/출력 상관. 공개 이벤트 JSONL 외 원장 JSON을 읽지 않는다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,7 +55,7 @@ function budget(){measureCurrentAppBudget(root,rootStat,{guard:budgetGuard,repor
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(label,fn,timeout=30000){return boundedUntil(label,fn,{deadline,timeout,pause,budget});}
 function environment(http,rtsp,stun){
-  const env={PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),GST_REGISTRY:path.join(root,'gst-cache/registry.bin'),GST_REGISTRY_1_0:path.join(root,'gst-cache/registry.bin')};
+  const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),GST_REGISTRY:path.join(root,'gst-cache/registry.bin'),GST_REGISTRY_1_0:path.join(root,'gst-cache/registry.bin')};
   const values={SKIP_LOCAL_ENV:1,SKIP_BUILD:1,AUTH_MODE:'off',ENABLE_AI:1,ENABLE_LAB:1,ENABLE_OPS:1,ENABLE_CLIENT:1,ENABLE_YOUTUBE_SOURCE:0,
     LISTEN_ADDRESS:'127.0.0.1',HTTP_LISTEN_ADDRESS:'127.0.0.1',LISTEN_PORT:rtsp,HTTP_LISTEN_PORT:http,FORCE_RTSP_TCP:1,
     FILE_ROOT:path.join(root,'input'),DEFAULT_FILE:path.join(root,'input/identity.mp4'),STATE_DIR:path.join(root,'state'),AUTH_USERS_FILE:path.join(root,'state/users.json'),
@@ -301,7 +302,7 @@ try{
   const fixtureBoundary=fixtureFirstKeyframeBoundary(keyframeProbe);
   console.log('[fixture-keyframe-proof] '+JSON.stringify({boundaryPts:String(fixtureBoundary),timeBase:keyframeProbe.streams[0].time_base,
     duration:keyframeProbe.streams[0].duration,keyframeCount:keyframeProbe.frames.length}));
-  execFileSync('/bin/bash',[path.join(repo,'scripts/internal/build_recording_current_archive_probe.sh'),root],{env:{PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp')},timeout:30000,stdio:['ignore','pipe','pipe']});
+  execFileSync('/bin/bash',[path.join(repo,'scripts/internal/build_recording_current_archive_probe.sh'),root],{env:{...sdkChildEnvironment(),PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp')},timeout:30000,stdio:['ignore','pipe','pipe']});
   udp=dgram.createSocket('udp4');await new Promise((resolve,reject)=>{udp.once('error',reject);udp.bind(0,'127.0.0.1',resolve);});const stun=udp.address().port;
   const first=await launch(stun);
   await request(first,'POST','/ops/api/sources',{sourceId:'9101',displayName:'current isolated source',kind:'file',file:'identity.mp4',enabled:true,recording:{enabled:true,continuousMaxBytes:256*MiB,eventMaxBytes:256*MiB,continuousMaxAgeMs:3600000,eventMaxAgeMs:3600000,revision:1}});
@@ -365,7 +366,7 @@ if(needsDiagnostic&&processes.every(app=>app.archiveSafe))try{
       fs.mkdirSync(path.dirname(copy),{mode:0o700});fs.cpSync(original,copy,{recursive:true,dereference:false,errorOnExist:true});
       check(JSON.stringify(before)===JSON.stringify(scan(copy,{hash:true,strict:true})),'LP03-B diagnostic copy bytes/hash exact');scan(root);
     }else if(mode==='--diagnose-state'&&JSON.stringify(before)!==JSON.stringify(scan(copy,{hash:true,strict:true})))throw Error('diagnostic-copy-stale');
-    return runDiagnosticProbe({binary:path.join(root,'archive-probe'),root,index,reference:diagnosticReference,mode,environmentScript:path.join(repo,'scripts/internal/env_common.sh'),env:{PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),MEDIA_SERVER_GST_CACHE_DIR:path.join(root,'gst-cache-replay'),MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless'},deadline});
+    return runDiagnosticProbe({binary:path.join(root,'archive-probe'),root,index,reference:diagnosticReference,mode,environmentScript:path.join(repo,'scripts/internal/env_common.sh'),env:{...sdkChildEnvironment(),PATH:process.env.PATH,HOME:root,TMPDIR:path.join(root,'tmp'),MEDIA_SERVER_GST_CACHE_DIR:path.join(root,'gst-cache-replay'),MEDIA_SERVER_GST_PLUGIN_PROFILE:'headless'},deadline});
   }
   // 원본/복구 쓰기 가능한 복제본은 분리한다. 안전 요약만 저장소에 보존하며 raw media는 보존하지 않는다.
   const evidencePath=path.join(repo,'docs/release-artifacts/v4.1.0/s11-preparation-mapping',`state-${crypto.randomUUID()}.json`);

@@ -1,5 +1,7 @@
 // 파일 용도: 독립 녹화 세대 저장 형식의 manifest와 파일 메타데이터를 선언한다.
 #pragma once
+#include <functional>
+#include <string_view>
 // B 저장 형식의 독립 준비 도구. 기존 recording journal과 자동 연결하지 않는다.
 #include <cstdint>
 #include <filesystem>
@@ -7,6 +9,10 @@
 #include <vector>
 
 namespace recording {
+// 내부 component 생산자는 caller가 보호한 동일 snapshot을 유한 청크로 전달한다.
+using RecordingGenerationByteSink=std::function<bool(std::string_view,std::string*)>;
+using RecordingGenerationByteProducer=std::function<bool(const RecordingGenerationByteSink&,std::string*)>;
+
 struct RecordingGenerationFile {
     std::string name;
     std::uint64_t size{0};
@@ -63,6 +69,9 @@ bool ReadRecordingGenerationManifestForOpen(const std::filesystem::path& root,
 // snapshot/identity/evidence 불변 파일의 bytes를 독립 검증해 읽는다. active는 허용하지 않는다.
 // 호출자는 immutable 조건과 managed lease를 유지해야 한다. 파일 쓰기/삭제/제품 Open 연결 없음.
 // descriptor 1GiB 상한과 caller admission을 읽기 전에 적용하며 실패 output은 불변이다.
+// Callback은 미공개 후보에 제한된 chunk를 받으며 함수의 true 반환만 전체 hash·결속 검증 완료를 뜻한다.
+bool VisitVerifiedRecordingGenerationImmutable(const std::filesystem::path&,const RecordingGenerationFile&,
+    std::uint64_t,const RecordingGenerationByteSink&,std::string*);
 bool ReadVerifiedRecordingGenerationImmutable(const std::filesystem::path& root,
     const RecordingGenerationFile&, std::uint64_t byte_admission, std::string* output, std::string* error);
 // 전체 파일 SHA를 64KiB 블록으로 검증하되 요청 구간만 보관한다. 비용은 파일 전체 읽기이며
@@ -84,7 +93,7 @@ void RecordingGenerationFailNextDirectorySyncForTest();
 // 실제 파일 읽기 후 최종 결박 검사 직전의 일회성 fixture hook이다.
 void RecordingGenerationImmutableBeforeBindingForTest(void (*hook)());
 void RecordingGenerationCheckpointBeforeBindingForTest(void (*hook)());
-std::uint64_t RecordingGenerationArchiveReadsForTest(bool reset=false);
+std::uint64_t RecordingGenerationArchiveReadsForTest(bool reset=false,const std::string& only_name={});
 #endif
 // DurabilityUncertain은 rename 후 directory fsync 또는 재결박 실패다.
 // 호출자는 쓰기를 차단하고 재open해야 하며 이전 manifest 보존을 가정하지 않는다.

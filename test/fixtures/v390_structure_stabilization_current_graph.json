@@ -11,8 +11,8 @@
     ".cpp",
     ".h"
   ],
-  "expectedProductionFiles": 359,
-  "expectedCppFiles": 164,
+  "expectedProductionFiles": 432,
+  "expectedCppFiles": 180,
   "moduleClassifiers": [
     {
       "id": "composition-root",
@@ -21,10 +21,11 @@
         "src/application/media_server_application.cpp",
         "src/main.cpp",
         "include/recording/recording_runtime_composition.h",
-        "src/recording/recording_runtime_composition.cpp"
+        "src/recording/recording_runtime_composition.cpp",
+        "src/application/native_sdk_binding.h"
       ],
       "prefixes": [],
-      "expectedFileCount": 5,
+      "expectedFileCount": 6,
       "expectedCppCount": 3
     },
     {
@@ -105,6 +106,9 @@
         "src/recording/recording_read_service.cpp",
         "include/recording/recording_finalize_recovery.h",
         "src/recording/recording_finalize_recovery.cpp",
+        "src/recording/recording_gst_packet.h",
+        "src/recording/recording_mux_scratch.h",
+        "src/recording/recording_ready_snapshot.h",
         "include/recording/analysis_observation_projector.h",
         "include/recording/event_clip_deriver.h",
         "include/recording/event_recording_bridge.h",
@@ -156,11 +160,43 @@
         "src/recording/evidence_package_builder.cpp",
         "src/recording/evidence_package_store.cpp",
         "include/ingress/evidence_application_service.h",
-        "src/ingress/evidence_application_service.cpp"
+        "src/ingress/evidence_application_service.cpp",
+        "include/recording/va_review_input.h",
+        "include/recording/va_review_provider.h",
+        "include/recording/va_review_record.h",
+        "include/recording/va_review_service.h",
+        "include/recording/va_review_store.h",
+        "src/recording/va_review_input.cpp",
+        "src/recording/va_review_json.h",
+        "src/recording/va_review_provider.cpp",
+        "src/recording/va_review_record.cpp",
+        "src/recording/va_review_service.cpp",
+        "src/recording/va_review_store.cpp",
+        "src/recording/va_review_transport.cpp",
+        "include/ingress/va_review_application_service.h",
+        "src/ingress/va_review_application_service.cpp",
+        "include/recording/va_review_core.h",
+        "src/recording/va_review_core.cpp",
+        "include/recording/va_review_observer.h",
+        "src/recording/va_review_observer.cpp",
+        "include/recording/evidence_observation.h",
+        "src/recording/evidence_observation.cpp",
+        "include/recording/va_review_bound_record.h",
+        "src/recording/va_review_bound_record.cpp",
+        "include/recording/va_review_confirmed_record.h",
+        "src/recording/va_review_confirmed_record.cpp",
+        "src/ingress/a_record_review_application_service.cpp",
+        "include/recording/va_review_questions.h",
+        "src/recording/va_review_questions.cpp",
+        "include/recording/va_review_material_requests.h",
+        "src/recording/va_review_material_requests.cpp",
+        "include/ingress/recording_http_observation.h",
+        "include/recording/recording_memory_diagnostic_output.h",
+        "include/recording/recording_resource_trace.h"
       ],
       "prefixes": [],
-      "expectedFileCount": 110,
-      "expectedCppCount": 50
+      "expectedFileCount": 145,
+      "expectedCppCount": 65
     },
     {
       "id": "domain-and-registry-owners",
@@ -233,10 +269,31 @@
         "include/recording/recording_search_snapshots.h",
         "src/recording/recording_search_snapshots.cpp",
         "include/recording/recording_search_precedence.h",
-        "src/recording/recording_search_precedence.cpp"
+        "src/recording/recording_search_precedence.cpp",
+        "include/domain/observation_coordinates.h",
+        "include/recording/recording_allocator_diagnostic.h",
+        "include/recording/recording_blocker_observation.h",
+        "include/recording/recording_dts_evidence_v2.h",
+        "include/recording/recording_frame_proof.h",
+        "include/recording/recording_lazy_text.h",
+        "include/recording/recording_memory_diagnostic.h",
+        "include/recording/recording_memory_reservation.h",
+        "include/recording/recording_operation_trace.h",
+        "include/recording/recording_retained_rows.h",
+        "include/recording/recording_scratch_reservation.h",
+        "src/recording/recording_metadata_scratch.h",
+        "src/recording/recording_ready_directory.h",
+        "include/recording/recording_search_capture_test_hooks.h",
+        "include/recording/recording_search_diagnostic.h",
+        "include/recording/recording_shutdown_phase.h",
+        "include/recording/recording_state_trace.h",
+        "include/recording/recording_stop.h",
+        "src/recording/recording_catalog_history.h",
+        "src/recording/recording_event_reason_stream.h",
+        "src/recording/recording_history_index.h"
       ],
       "prefixes": [],
-      "expectedFileCount": 69,
+      "expectedFileCount": 90,
       "expectedCppCount": 29
     },
     {
@@ -291,7 +348,7 @@
         "include/ingress/analysis_overlay_probe.h",
         "src/ingress/analysis_overlay_probe.cpp"
       ],
-      "expectedFileCount": 79,
+      "expectedFileCount": 82,
       "expectedCppCount": 39
     },
     {
@@ -317,18 +374,29 @@
         "include/recording/recording_completion_trace.h",
         "include/recording/recording_latency_trace.h",
         "include/recording/recording_presentation_interval.h",
-        "include/recording/recording_time_snapshot.h"
+        "include/recording/recording_time_snapshot.h",
+        "include/core/packet_admission_options.h",
+        "include/core/packet_allocation_metrics.h",
+        "include/core/packet_byte_budget.h",
+        "include/core/stop_context.h",
+        "include/recording/recording_recorder_probe.h",
+        "include/recording/recording_status_mutex.h",
+        "include/recording/shutdown_diagnostic.h",
+        "src/core/packet_byte_budget.cpp"
       ],
       "prefixes": [],
-      "expectedFileCount": 21,
-      "expectedCppCount": 5
+      "expectedFileCount": 29,
+      "expectedCppCount": 6
     },
     {
       "id": "core-media-interfaces",
       "exactFiles": [
         "include/ingress/rtsp_request_context.h",
         "include/media/gstreamer_sample_observation.h",
-        "src/ingress/rtsp_request_context.cpp"
+        "include/media/gstreamer_packet_payload.h",
+        "src/ingress/rtsp_request_context.cpp",
+        "include/ingress/webrtc_transport_shutdown.h",
+        "include/ingress/webrtc_validation_lifetime.h"
       ],
       "prefixes": [
         "include/core/",
@@ -348,11 +416,11 @@
         "include/ingress/webrtc_source_session.h",
         "src/ingress/webrtc_source_session.cpp"
       ],
-      "expectedFileCount": 37,
+      "expectedFileCount": 42,
       "expectedCppCount": 16
     }
   ],
-  "expectedFileOwnershipSha256": "28e0f9beb93f9ddeacd1c0ff5d24c5bf963df27fb949f3bb9f405ce5fe5a9634",
+  "expectedFileOwnershipSha256": "1340757f2928ba8395addc7529ffd079d229d316c2d2631e212399b8285d43ff",
   "cmake": {
     "file": "CMakeLists.txt",
     "targets": [
@@ -401,6 +469,7 @@
           "src/core/analysis_runtime_port.cpp",
           "src/core/command_runner.cpp",
           "src/core/gst_decode_compatibility.cpp",
+          "src/core/packet_byte_budget.cpp",
           "src/core/shared_stream.cpp",
           "src/core/source_factory.cpp",
           "src/core/stream_registry.cpp",
@@ -444,7 +513,20 @@
           "src/recording/recording_search_source.cpp",
           "src/recording/visual_search_index.cpp",
           "src/recording/evidence_frame_extractor.cpp",
+          "src/recording/evidence_observation.cpp",
           "src/recording/evidence_package.cpp",
+          "src/recording/va_review_input.cpp",
+          "src/recording/va_review_confirmed_record.cpp",
+          "src/recording/va_review_bound_record.cpp",
+          "src/recording/va_review_record.cpp",
+          "src/recording/va_review_store.cpp",
+          "src/recording/va_review_service.cpp",
+          "src/recording/va_review_transport.cpp",
+          "src/recording/va_review_provider.cpp",
+          "src/recording/va_review_core.cpp",
+          "src/recording/va_review_observer.cpp",
+          "src/recording/va_review_questions.cpp",
+          "src/recording/va_review_material_requests.cpp",
           "src/recording/evidence_package_store.cpp",
           "src/recording/evidence_package_builder.cpp",
           "src/recording/visual_index_store.cpp",
@@ -491,6 +573,8 @@
           "src/ingress/recording_search_application_service.cpp",
           "src/ingress/visual_search_application_service.cpp",
           "src/ingress/evidence_application_service.cpp",
+          "src/ingress/a_record_review_application_service.cpp",
+          "src/ingress/va_review_application_service.cpp",
           "src/ingress/recording_application_service.cpp",
           "src/recording/retention_coordinator.cpp",
           "src/recording/recording_session_service.cpp",
@@ -523,9 +607,9 @@
           "src/ingress/gstreamer_rtsp_server.cpp",
           "src/core/youtube_resolver.cpp"
         ],
-        "productionSourceSha256": "b14ac96d8601927e20def6bffb60cd5b6ae0ebd07e5d446d6e34773e4540a763",
-        "declaredSourceCount": 162,
-        "defaultActiveSourceCount": 161,
+        "productionSourceSha256": "16ef27bbb98b1a6973bb42411cea476412b13a797b4b54335c884ce2d7f50641",
+        "declaredSourceCount": 178,
+        "defaultActiveSourceCount": 177,
         "conditionalSources": [
           {
             "path": "src/core/youtube_resolver.cpp",
@@ -579,14 +663,14 @@
   "observedModuleEdges": [
     {
       "direction": "analysis-services -> core-media-interfaces",
-      "witnessCount": 24,
-      "witnessSha256": "f785e3c3a81ccfaf9ffd3a98fa7c16ddc4c68ef4346c55c408b4c91be3516f90",
+      "witnessCount": 28,
+      "witnessSha256": "2c1c640e83322a4040aa29a1e0f3e13fcbe7bfbf66edd9e08b0aa967a43b7c68",
       "allowedByTarget": true
     },
     {
       "direction": "analysis-services -> domain-and-registry-owners",
-      "witnessCount": 3,
-      "witnessSha256": "a948c519f20a4bcc7b7e9d48abe827589c74349e044e02622bba5038643e2ad2",
+      "witnessCount": 6,
+      "witnessSha256": "917eae418035080ad8d39ff1ac3189503dec834b8e2c40a50a5067c91d8a1369",
       "allowedByTarget": true
     },
     {
@@ -597,32 +681,32 @@
     },
     {
       "direction": "application-service-interfaces -> core-media-interfaces",
-      "witnessCount": 6,
-      "witnessSha256": "a4c43c4fc10e063ff0bf6c93b57a1a7b943abdcdf229d105b786ff07eef4eecc",
+      "witnessCount": 9,
+      "witnessSha256": "60f29a243ee01721ce20484c5210092cdba378c821c50c8c2370a132fe705226",
       "allowedByTarget": true
     },
     {
       "direction": "application-service-interfaces -> core-utilities",
-      "witnessCount": 6,
-      "witnessSha256": "3ba3572cab77c72e4416d913df9f2766289ef1985315263ef7b74a76dde59e98",
+      "witnessCount": 7,
+      "witnessSha256": "42f52a3afe0048127854e18144f58aa961c3a5904efa9d1d667fa11507615f77",
       "allowedByTarget": true
     },
     {
       "direction": "application-service-interfaces -> domain-and-registry-owners",
-      "witnessCount": 42,
-      "witnessSha256": "7a06a059473617a4ef9ecf57b81c00b6bb606094e5e4192c85cddf7e2c3e557f",
+      "witnessCount": 88,
+      "witnessSha256": "8fcc118f12db62cea24a941967f6462f34378c2ae4d96fe837ab0da751a5c6f9",
       "allowedByTarget": true
     },
     {
       "direction": "composition-root -> analysis-services",
-      "witnessCount": 2,
-      "witnessSha256": "9134889f0975bc88f4e7706d087fa9a074abc8cc3f506f5b7681568626f0c440",
+      "witnessCount": 3,
+      "witnessSha256": "cb957feed18ecf6667531dd52091552370b7c447cb37952a94fb2538c6c44133",
       "allowedByTarget": true
     },
     {
       "direction": "composition-root -> application-service-interfaces",
-      "witnessCount": 17,
-      "witnessSha256": "a8a76d3d08b1d6a2af7b16aad9eccb835a31e9774bb890e69b3f4cf35bf29ae5",
+      "witnessCount": 18,
+      "witnessSha256": "fd107a71891c307e75b75a8abd5bbd19a503aa510b3d7b0121feb40980fc0294",
       "allowedByTarget": true
     },
     {
@@ -633,8 +717,8 @@
     },
     {
       "direction": "composition-root -> core-utilities",
-      "witnessCount": 4,
-      "witnessSha256": "d3b2354c773e46a8c1d152ccbf984f9ad32d4a6e6133b746cc850ed28e2bc89a",
+      "witnessCount": 7,
+      "witnessSha256": "94716f937009c5c71b6e9416940a78df16917e80effd12c01d3e838b529cd108",
       "allowedByTarget": true
     },
     {
@@ -651,14 +735,14 @@
     },
     {
       "direction": "core-media-interfaces -> core-utilities",
-      "witnessCount": 43,
-      "witnessSha256": "8d5e53a2135afdbd84f58441e7dc0a4f068d026075026cb5312bbf11622e4960",
+      "witnessCount": 51,
+      "witnessSha256": "adde8fcd0ce253608ce8cd9f2a5260e40d19f6c3471b046d1e05096eba01a7b3",
       "allowedByTarget": true
     },
     {
       "direction": "domain-and-registry-owners -> core-utilities",
-      "witnessCount": 9,
-      "witnessSha256": "8a0d3d4b48c85a4db8464e3b53d58fccf0e8039a021e497403fecca99204d530",
+      "witnessCount": 26,
+      "witnessSha256": "b46478f8568b33b9cd484bfdc772f7aa18627efa7f4dc8e30b1838c12a361fd4",
       "allowedByTarget": true
     },
     {
@@ -675,8 +759,8 @@
     },
     {
       "direction": "transport-and-auth-adapter -> application-service-interfaces",
-      "witnessCount": 27,
-      "witnessSha256": "9b3ce7c6ee7328d7e008874007b02eb211826f7c6652b28008870421a17fb860",
+      "witnessCount": 28,
+      "witnessSha256": "2bc0a1c38d75514e5a233f50627a30baf196dbfbaac68d22dc5dddfed077219b",
       "allowedByTarget": true
     },
     {
@@ -695,7 +779,7 @@
   "mixedOwnershipDebt": [
     {
       "file": "src/ingress/webrtc_http_server.cpp",
-      "lineCount": 7785,
+      "lineCount": 7834,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -731,7 +815,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_ops_incidents.cpp",
-      "lineCount": 8083,
+      "lineCount": 8089,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -743,7 +827,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_runtime.cpp",
-      "lineCount": 5376,
+      "lineCount": 5517,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -755,7 +839,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_detail.h",
-      "lineCount": 8020,
+      "lineCount": 8040,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -767,7 +851,7 @@
     },
     {
       "file": "src/ingress/product_ui_page_scripts.cpp",
-      "lineCount": 10834,
+      "lineCount": 11154,
       "primaryOwner": "product-ui-workspaces",
       "embeddedResponsibilities": [
         "ops-workspaces",

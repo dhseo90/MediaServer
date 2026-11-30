@@ -2,6 +2,7 @@
 #include "recording/recording_catalog_snapshot.h"
 #include "recording/recording_contracts.h"
 #include "domain/strict_json.h"
+#include "recording_event_reason_stream.h"
 #include <algorithm>
 #include <charconv>
 #include <filesystem>
@@ -401,11 +402,68 @@ bool ParseRecordingRetiredV2Receipt(const std::string& bytes,RecordingRetiredV2R
     *output=std::move(value);if(error)error->clear();return true;
 }
 
+bool VisitRecordingCatalogSnapshot(const std::filesystem::path& root,const RecordingGenerationFile& file,
+    std::uint64_t admission,RecordingCatalogSnapshot* output,const RecordingCatalogSnapshotRowVisitor& visitor,std::string* error){
+    if(!output||!admission||file.size>admission||file.size>kRecordingCatalogSnapshotMaxBytes||!file.size)
+        return Fail(error,"snapshot stream admission invalid");
+#if MEDIA_SERVER_USE_OPENSSL && !defined(_WIN32)
+    RecordingCatalogSnapshot header;std::string previous_kind,previous_key;bool first=true,has_previous=false;
+    auto split=std::make_unique<RecordingEventReasonSplitter>(2);
+    const auto chunks=[&](std::string_view bytes,std::string* detail){
+        while(!bytes.empty()){
+            const auto newline=bytes.find('\n');const auto n=newline==std::string_view::npos?bytes.size():newline+1;
+            if(!split->Append(bytes.substr(0,n),detail))return false;
+            bytes.remove_prefix(n);
+            if(newline==std::string_view::npos)continue;
+            if(!split->Finish(detail))return false;
+            if(first){if(split->reason()||!ParseHeader(split->compact,&header,detail))return false;first=false;}
+            else {
+                auto workspace=split->memory()->ReserveOwned(ingress::StrictJsonWorkspaceBytes(split->compact,8,0,true));
+                if(!workspace)throw RecordingResourceUnavailable();
+                RecordingCatalogSnapshotRow row;
+                if(!ParseRow(split->compact,&row,detail)||(has_previous&&std::tie(previous_kind,previous_key)>=std::tie(row.kind,row.key)))
+                    return Fail(detail,"snapshot stream row noncanonical/duplicate/unsorted");
+                row.event_reason=split->reason();
+                if(row.event_reason&&row.kind!="event-link")return Fail(detail,"lazy reason outside event link");
+                previous_kind=row.kind;previous_key=row.key;has_previous=true;
+                if(visitor&&!visitor(row,detail))return false;
+            }
+            split=std::make_unique<RecordingEventReasonSplitter>(2);
+        }
+        return true;
+    };
+    if(!VisitVerifiedRecordingGenerationImmutable(root,file,admission,chunks,error))return false;
+    if(first||!split->compact.empty())return Fail(error,"snapshot stream incomplete header/row");
+    *output=std::move(header);return true;
+#else
+    (void)root;(void)visitor;return Fail(error,"snapshot stream unsupported");
+#endif
+}
+
+bool SerializeRecordingCatalogSnapshotHeader(const RecordingCatalogSnapshot& value,std::string* output,std::string* error){
+    if(!output||!HeaderValid(value,error))return Fail(error,"snapshot output/header invalid");
+    *output=HeaderJson(value);return true;
+}
+bool ParseRecordingCatalogSnapshotRow(const std::string& bytes,RecordingCatalogSnapshotRow* row,std::string* error){return row&&ParseRow(bytes,row,error);}
+bool SerializeRecordingCatalogSnapshotRow(const RecordingCatalogSnapshotRow& row,std::string* output,std::string* error){
+    if(!output||row.event_reason||!RowValid(row,error))return false;
+    *output=RowJson(row);return true;
+}
+bool VisitRecordingCatalogSnapshotRow(const RecordingCatalogSnapshotRow& row,const RecordingTextSink& sink,std::string* error){
+    if(!row.event_reason){std::string bytes;return SerializeRecordingCatalogSnapshotRow(row,&bytes,error)&&sink(bytes,error);}
+    if(row.kind!="event-link"||!RowValid(row,error))return Fail(error,"lazy snapshot row invalid");
+    EventRecordingLinkV1 value;
+    if(!ParseEventRecordingLinkV1(row.value_json,&value,error)||SerializeEventRecordingLinkV1(value)!=row.value_json||value.link_id!=row.key)return false;
+    value.completeness_reason.Bind(row.event_reason);
+    return sink("{\"kind\":\"event-link\",\"key\":"+Quote(row.key)+",\"value\":",error)&&
+        VisitEventRecordingLinkV1(value,sink,error)&&sink("}\n",error);
+}
+bool RecordingSnapshotRequiresAcceptedState(RecordingMutationType type){return RequiresAcceptedState(type);}
 bool SerializeRecordingCatalogSnapshot(const RecordingCatalogSnapshot& value, std::string* output, std::string* error) {
     if (!output || !HeaderValid(value, error)) return Fail(error, "snapshot output/header invalid");
     std::string bytes = HeaderJson(value);
     for (std::size_t i = 0; i < value.rows.size(); ++i) {
-        if ((i && !Less(value.rows[i - 1], value.rows[i])) || !RowValid(value.rows[i], error))
+        if (value.rows[i].event_reason || (i && !Less(value.rows[i - 1], value.rows[i])) || !RowValid(value.rows[i], error))
             return Fail(error, "snapshot row invalid/duplicate/unsorted");
         const auto row = RowJson(value.rows[i]);
         if (row.size() > kRecordingCatalogSnapshotMaxBytes - bytes.size())
@@ -458,12 +516,14 @@ bool ValidateRecordingCatalogSnapshotAcceptedStates(const RecordingCatalogSnapsh
     if ((chain.physical_rows == 0) != !chain.maximum_global_ordinal.has_value() ||
         (chain.maximum_global_ordinal && *chain.maximum_global_ordinal >= value.cut_ordinal))
         return Fail(error, "snapshot identity physical ordinal/cut mismatch");
-    std::map<std::string, const RecordingIdentityFirstAcceptance*> first;
-    std::size_t required = 0;
-    for (const auto& entry : chain.first_acceptances) {
-        if (!first.emplace(entry.mutation_id, &entry).second) return Fail(error, "chain first ID duplicate");
-        if (RequiresAcceptedState(entry.first_row.type)) ++required;
-    }
+    std::map<std::string,const RecordingIdentityFirstAcceptance*> dto_first;
+    if(!chain.history)for(const auto& entry:chain.first_acceptances)
+        if(!dto_first.emplace(entry.mutation_id,&entry).second)return Fail(error,"chain first ID duplicate");
+    std::size_t required=0;
+    if(!VisitRecordingIdentityFirst(chain,[&](const auto& entry,std::string*){
+        if(RequiresAcceptedState(entry.first_row.type))++required;
+        return true;
+    },error))return false;
     for (const auto& row : value.rows) {
         if (row.kind != "accepted-state") continue;
         Document document;
@@ -472,10 +532,12 @@ bool ValidateRecordingCatalogSnapshotAcceptedStates(const RecordingCatalogSnapsh
             !Number(document, "globalOrdinal", &ordinal)) return Fail(error, "accepted-state fields invalid");
         const auto id = ingress::StrictJsonStringField(document, "mutationId");
         const auto type = ingress::StrictJsonStringField(document, "type");
-        const auto found = first.find(row.key);
-        if (!id || !type || *id != row.key || found == first.end() || ordinal >= value.cut_ordinal)
+        std::optional<RecordingIdentityFirstAcceptance> found;
+        if(chain.history){if(!FindRecordingIdentityFirst(chain,row.key,&found,error))return false;}
+        else {const auto entry=dto_first.find(row.key);if(entry!=dto_first.end())found=*entry->second;}
+        if (!id || !type || *id != row.key || !found || ordinal >= value.cut_ordinal)
             return Fail(error, "accepted-state ID/cut mismatch");
-        const auto& entry = *found->second;
+        const auto& entry = *found;
         if (!RequiresAcceptedState(entry.first_row.type) ||
             entry.mutation_id != entry.first_row.mutation_id || !entry.occurrences ||
             ordinal != entry.first_global_ordinal || ordinal != entry.first_row.global_ordinal ||

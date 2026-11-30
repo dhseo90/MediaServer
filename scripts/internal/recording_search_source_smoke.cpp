@@ -1,5 +1,8 @@
 // 파일 용도: V420-L01/L02 원장과 검색 스냅샷 연결의 단기 통합 검사.
 #include "recording/recording_search_reader.h"
+#include "recording/recording_search_snapshots.h"
+#include "recording/recording_search_diagnostic.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -66,10 +69,28 @@ static void V2(const std::filesystem::path& root) {
                 second->start_ns==105&&second->end_ns==115&&second->media_pts==10&&second->uncertainty_ns==9,
                 "v2-mappings-separate-clock-overlap-preserved");
             Check(u&&!u->start_ns&&!u->end_ns&&u->time_provenance=="unknown"&&u->media_pts==0,"v2-unknown-retains-media-axis");
+            SearchSourceBatch first_batch,empty_retry;
+            Check(catalog.CaptureSearchSource({"v2"},nullptr,&first_batch,&error,{},false),"R131 compact boundary source");
+            std::size_t accounted=sizeof(SearchSourceBatch),peak=accounted,capacity=0,count=0;
+            for(const auto& document:first_batch.delta.upserts){
+                Check(AccountOwnedSearchDocument(document,&accounted,SIZE_MAX),"R131 independent document accounting");
+                const auto required=++count;
+                const auto next_capacity=capacity<required?required+std::min(capacity?capacity-1:std::size_t{0},std::size_t{1023}):capacity;
+                peak=std::max(peak,accounted+(next_capacity-required+(capacity<required?capacity:0))*sizeof(SearchDocument));capacity=next_capacity;
+            }
+            SearchSourceBatch bounded;
+            Check(catalog.CaptureSearchSource({"v2"},nullptr,&bounded,&error,{100000,peak},false,&empty_retry)&&
+                bounded.delta.upserts.size()==first_batch.delta.upserts.size(),
+                "R131 optional span metadata yields to exact existing document/vector envelope");
             const auto held=model;
             Check(catalog.RequestDeletion("multi","continuous-capacity",&error)&&
                 search.Refresh({"v2"},model,&model,&error)&&model->Find("s2:5:multi5:first")->unavailable_reason=="deletion-pending",
                 "v2-deletion-pending-refresh");
+            RecordingSearchQuery playback_query;playback_query.channels={"v2"};playback_query.start_time_ms=0;
+            playback_query.end_time_ms=1;playback_query.include_unplaced=true;
+            auto unchanged=held;
+            Check(!search.WithPlayback(held,playback_query,&unchanged,&error)&&error=="search-source-changed"&&unchanged==held,
+                "R127 deletion invalidates reusable source and preserves prior output");
             RecordingTombstoneV2 tomb;tomb.tombstone_id="gone";tomb.segment=*catalog.FindSegmentV2ById("multi");
             tomb.deletion_reason="continuous-capacity";tomb.deleted_at_ms=9;
             const bool deleted=catalog.CompleteDeletionV2(tomb,&error);
@@ -82,8 +103,100 @@ static void V2(const std::filesystem::path& root) {
         Check(search.Refresh({"v2"},model,&model,&error)&&Bytes(journal.path())==before,"v2-read-journal-unchanged");
     }
 }
+static void ReaderBudget() {
+    SearchDocument d;d.id="budget-document";d.channel_id="channel";d.segment_id="segment";d.start_ns=1000000;d.end_ns=2000000;
+    std::vector<SearchDocument> docs{d};std::string error;std::shared_ptr<const RecordingSearchModel> probe;
+    Check(RecordingSearchModel::Build(docs,"budget",1,&probe,&error),"MEM83 budget fixture admission");
+    const auto charge=probe->accounted_bytes();probe.reset();
+    // 테스트 전용 model 세 개의 한도이며 제품 지원 한도가 아니다.
+    auto owner=std::make_shared<SearchModelResidency>(3*charge);
+    SearchModelLimits limits{100000,64*1024*1024,owner};
+    std::shared_ptr<const RecordingSearchModel> a,b,c;
+    Check(RecordingSearchModel::Build(docs,"budget",1,&a,&error,limits)&&
+        RecordingSearchModel::Build(docs,"budget",2,&b,&error,limits)&&
+        RecordingSearchModel::Build(docs,"budget",3,&c,&error,limits)&&owner->used()==3*charge,"MEM83 three simultaneous model owners charged");
+    auto held=a;Check(owner->used()==3*charge,"MEM83 shared readers do not double charge");
+    auto rejected=c;Check(!RecordingSearchModel::Build(docs,"budget",4,&rejected,&error,limits)&&error=="search-capacity-exceeded"&&rejected==c,"MEM83 full owner budget rejects before allocation and preserves output");
+    rejected.reset();a.reset();Check(owner->used()==3*charge&&held->documents().size()==1,"MEM83 caller holds old model after source replacement");
+    held.reset();Check(owner->used()==2*charge&&RecordingSearchModel::Build(docs,"budget",4,&a,&error,limits),"MEM83 final reader release permits fresh work");
+    {RecordingSearchSnapshots pool;RecordingSearchQuery q;q.channels={"channel"};q.start_time_ms=0;q.end_time_ms=3;RecordingSearchPage page;
+     const auto now=RecordingSearchSnapshots::Clock::now();
+     Check(!pool.Begin(a,q,"owner","scope",&page,&error,now)&&!page.model&&owner->used()==3*charge,
+         "MEM84 full shared owner rejects snapshot work before positions allocation");
+     b.reset();c.reset();Check(owner->used()==charge,"MEM84 release actual models before snapshot resume");
+     Check(pool.Begin(a,q,"owner","scope",&page,&error,now),"MEM84 released budget admits snapshot and page");
+     const auto page_bytes=page.memory.bytes();Check(page_bytes>0&&owner->used()>charge+page_bytes,"MEM84 snapshot matches and page separately charged");
+     a.reset();std::shared_ptr<const RecordingSearchModel> expired;std::size_t pos=0;
+     Check(!pool.ResolveHit(page.snapshot_id,d.id,q,"owner","scope",&expired,&pos,&error,now+std::chrono::minutes(6))&&error=="search-snapshot-expired"&&owner->used()==charge+page_bytes,"MEM84 expiry releases matches but retains caller model and page");
+    }
+    Check(owner->used()==0&&owner->peak()==3*charge,"MEM84 final page/model release; finite high water");
+}
+#ifdef RECORDING_SEARCH_TESTING
+static void AppendOrder() {
+    std::vector<SearchDocument> documents;
+    for(int i=0;i<1024;++i) {
+        SearchDocument d;d.id="s-"+std::to_string(i);d.segment_id=d.id;d.channel_id="channel";
+        d.start_ns=2*i;d.end_ns=2*i+1;documents.push_back(d);
+    }
+    std::shared_ptr<const RecordingSearchModel> base,oracle,candidate;std::string error;
+    auto initial=documents;
+    Check(RecordingSearchModel::BuildOwned(std::move(initial),"recordings:scope",1,&base,&error),"R167 base immutable ordering");
+    auto extra=documents.front();extra.id="new-a";extra.segment_id=extra.id;extra.start_ns=1;extra.end_ns=2;documents.push_back(extra);
+    extra.id="new-b";extra.segment_id=extra.id;extra.start_ns.reset();extra.end_ns.reset();documents.push_back(extra);
+    std::reverse(documents.begin(),documents.end());
+    const auto compare=[&](const std::vector<SearchDocument>& input,const std::string& source,std::uint64_t revision,bool append,const char* label) {
+        auto strict=input,fast=input;
+        const auto strict_ok=RecordingSearchModel::BuildOwned(std::move(strict),source,revision,&oracle,&error);
+        const auto strict_error=error;
+        const auto fast_ok=RecordingSearchModel::BuildOwnedAppend(std::move(fast),*base,source,revision,&candidate,&error);
+        bool same=strict_ok==fast_ok&&strict_error==error;
+        if(same&&fast_ok) {
+            same=oracle->documents().size()==candidate->documents().size()&&oracle->accounted_bytes()==candidate->accounted_bytes();
+            for(std::size_t i=0;same&&i<oracle->documents().size();++i) {
+                const auto& a=oracle->documents()[i];const auto& b=candidate->documents()[i];
+                same=a.id==b.id&&a.start_ns==b.start_ns&&a.source_id==b.source_id&&a.unavailable_reason==b.unavailable_reason&&a.event_ids==b.event_ids;
+            }
+        }
+        Check(same,label);
+        if(fast_ok)Check(append?search_order_work_test==std::array<std::size_t,3>{0,2,1026}:
+            search_order_work_test==std::array<std::size_t,3>{input.size(),0,0},"R167 actual full-sort versus added-sort work");
+    };
+    compare(documents,"recordings:scope",2,true,"R167 append equals independent full build");
+    auto changed=documents;changed.back().source_id="changed";
+    compare(changed,"recordings:scope",2,false,"R167 changed non-order field strict fallback");
+    changed=documents;changed.back().unavailable_reason="deleted";
+    compare(changed,"recordings:scope",2,false,"R167 lifecycle projection strict fallback");
+    changed=documents;changed.pop_back();
+    compare(changed,"recordings:scope",2,false,"R167 missing prior document strict fallback");
+    changed=documents;changed.push_back(changed.back());
+    compare(changed,"recordings:scope",2,false,"R167 duplicate ID same full-build failure");
+    compare(documents,"recordings:other",2,false,"R167 different source strict fallback");
+    compare(documents,"recordings:scope",1,false,"R167 non-advancing revision strict fallback");
+    auto strict=documents;
+    Check(RecordingSearchModel::BuildOwned(std::move(strict),"recordings:scope",2,&oracle,&error),"R167 exact model admission oracle");
+    auto owner=std::make_shared<SearchModelResidency>(oracle->accounted_bytes());
+    auto constrained=documents;
+    Check(RecordingSearchModel::BuildOwnedAppend(std::move(constrained),*base,"recordings:scope",2,&candidate,&error,
+          {100000,64*1024*1024,owner})&&search_order_work_test[0]==documents.size()&&owner->rejected()==0,
+          "R167 no scratch headroom falls back without changing model admission");
+    const auto held_candidate=candidate;constrained=documents;
+    Check(!RecordingSearchModel::BuildOwnedAppend(std::move(constrained),*base,"recordings:scope",2,&candidate,&error,
+          {100000,64*1024*1024,owner})&&error=="search-capacity-exceeded"&&candidate==held_candidate,
+          "R167 model reservation rejection preserves prior owner");
+    RecordingSearchSnapshots pool;RecordingSearchQuery q;q.channels={"channel"};q.start_time_ms=0;q.end_time_ms=100;
+    q.limit=2;RecordingSearchPage page,resumed;
+    Check(pool.Begin(base,q,"owner","scope",&page,&error)&&!page.next_cursor.empty()&&
+          pool.Resume(page.next_cursor,q,"owner","scope",&resumed,&error)&&resumed.model==base,
+          "R167 prior model snapshot cursor remains bound after append build");
+    Check(base->documents().size()==1024&&base->revision()==1,"R167 prior snapshot model unchanged");
+}
+#endif
 int main(int argc,char**argv) {
     if(argc!=2)return 2;
+    ReaderBudget();
+#ifdef RECORDING_SEARCH_TESTING
+    AppendOrder();
+#endif
     // macOS 임시 디렉터리 별칭(/var)을 실제 경로로 정규화한다. 원본 삭제의 no-follow 검사는 유지한다.
     const auto root=std::filesystem::weakly_canonical(argv[1]);
     std::filesystem::create_directories(root/"media");
@@ -97,14 +210,78 @@ int main(int argc,char**argv) {
         RecordingReadService reader(catalog);RecordingSearchReader search(catalog,reader);
         Check(!search.Refresh({"channel-one"},{},&model,&error)&&!model,"closed-source-rejected");
         Check(catalog.Open(&error),"catalog-open");
+        {
+            auto domain=std::make_shared<SearchModelResidency>();
+            SearchSourceBatch batch;
+            std::vector<std::string> channels{"channel-one",std::string(128,'z')};
+            Check(catalog.CaptureSearchSource(channels,nullptr,&batch,&error,{100000,1<<20,domain})&&batch.channels==channels&&
+                  batch.channels[1].data()!=channels[1].data()&&domain->used()>=batch.memory.bytes()&&batch.memory.bytes()==(1U<<20)+2*sizeof(std::string)+2*(channels[0].size()+channels[1].size()+2),
+                  "owned channel independent storage admitted");
+            channels[1][0]='x';
+            auto pressure=domain->ReserveOwned(domain->limit()-domain->used());
+            Check(pressure&&!catalog.CaptureSearchSource(channels,nullptr,&batch,&error,{100000,1<<20,domain})&&
+                error=="search-capacity-exceeded"&&batch.channels[1][0]=='z',"capture denial preserves prior batch");
+            pressure.reset();batch={};Check(domain->used()==0,"last capture returns channel residency");
+        }
         Check(search.Refresh({"channel-one"},{},&model,&error)&&model->documents().empty(),"empty-source-success");
         held=model;
         Check(!search.Refresh({},model,&model,&error)&&model==held,"invalid-channel-output-unchanged");
         Check(catalog.FinalizeSegment(Segment("segment-one"),file.string(),&error),"finalize");
+        SearchSourceBatch unrelated;
+        Check(catalog.CaptureSearchSource({"channel-one"},nullptr,&unrelated,&error),"R90 capture before unrelated finalization");
+        auto other=Segment("segment-other");other.channel_id="unrelated-channel";other.source_id="unrelated-channel";
+        const auto other_file=root/"media"/"other.mp4";std::filesystem::copy_file(file,other_file);
+        Check(catalog.FinalizeSegment(other,other_file.string(),&error),"R90 actual unrelated finalization");
+        Check(catalog.ValidateSearchSource(unrelated,&error),"R90 unrelated channel must preserve captured search");
+        AnalysisObservationV1 moving;moving.observation_id="moving-v1";moving.source_id="channel-one";
+        moving.channel_id="channel-one";moving.track_id="track";
+        moving.class_label="person";moving.confidence=.8;moving.bbox={.1,.2,.3,.4};
+        moving.frame_locator.segment_id="segment-one";moving.frame_locator.frame={1500,1500000000,1,1000000000};
+        moving.created_at_ms=1500;moving.selection_reason="track-start";
+        Check(catalog.PutObservation(moving,&error),"R90 V1 original channel fixture");
+        std::shared_ptr<const RecordingSearchModel> moving_model;
+        Check(search.Refresh({"channel-one"},{},&moving_model,&error)&&moving_model->Find("o1:9:moving-v1"),"R90 V1 original membership");
+        SearchSourceBatch moving_guard;Check(catalog.CaptureSearchSource({"channel-one"},moving_model.get(),&moving_guard,&error),"R90 V1 movement guard");
+        moving.channel_id="unrelated-channel";moving.source_id="unrelated-channel";moving.frame_locator.segment_id="segment-other";
+        Check(catalog.PutObservation(moving,&error)&&!catalog.ValidateSearchSource(moving_guard,&error),"R90 old channel rejects moved V1 candidate");
+        Check(search.Refresh({"channel-one"},moving_model,&moving_model,&error)&&!moving_model->Find("o1:9:moving-v1"),"R90 moved V1 removed by structural rebuild");
         auto observation=Observation();
         Check(catalog.PutObservationV2(observation,&error),"unknown-observation-put");
         Check(search.Refresh({"channel-one"},model,&model,&error)&&model->documents().size()==2&&
             !model->Find("o2:7:obs-one")->start_ns,"unknown-is-not-inferred");
+        {std::shared_ptr<const RecordingSearchModel> only_recordings,all_again;
+         Check(search.Refresh({"channel-one"},model,&only_recordings,&error,{},false)&&only_recordings->documents().size()==1&&
+             only_recordings->Find("s1:11:segment-one")&&!only_recordings->Find("o2:7:obs-one"),"MEM83 recording-only source does not load unused observation rows");
+         RecordingSearchQuery query;query.channels={"channel-one"};query.start_time_ms=0;query.end_time_ms=10000;query.include_unplaced=true;
+         std::shared_ptr<const RecordingSearchModel> playback;
+         Check(search.WithPlayback(*only_recordings,query,&playback,&error)&&playback->documents().size()==1,
+             "MEM83 recording-only playback guard preserves source mode");
+         const auto rebuilt_playback=playback;
+         Check(search.WithPlayback(only_recordings,query,&playback,&error)&&playback==only_recordings,
+             "R127 no-candidate ns recording source shares immutable model");
+         const auto& original=playback->documents().front();const auto& rebuilt=rebuilt_playback->documents().front();
+         Check(original.id==rebuilt.id&&original.segment_id==rebuilt.segment_id&&original.start_ns==rebuilt.start_ns&&
+             original.end_ns==rebuilt.end_ns&&original.media_pts==rebuilt.media_pts&&original.media_end_pts==rebuilt.media_end_pts&&
+             original.time_base_num==rebuilt.time_base_num&&original.time_base_den==rebuilt.time_base_den&&
+             original.playback_segment_id.empty()&&rebuilt.playback_segment_id==original.segment_id&&
+             original.playback_event_id==rebuilt.playback_event_id&&original.playback_job_id==rebuilt.playback_job_id,
+             "R127 shared model preserves identity time and effective original playback");
+         Check(!search.WithPlayback(only_recordings,query,&playback,&error,{0,64*1024*1024})&&
+             error=="search-capacity-exceeded"&&playback==only_recordings&&
+             !search.WithPlayback(only_recordings,query,&playback,&error,{100000,only_recordings->accounted_bytes()-1})&&
+             error=="search-capacity-exceeded"&&playback==only_recordings,
+             "R127 shared model respects caller document and byte limits without replacing output");
+         std::vector<SearchDocument> non_ns(only_recordings->documents().begin(),only_recordings->documents().end());non_ns.front().media_pts=1000;non_ns.front().media_end_pts=2000;
+         non_ns.front().time_base_den=1000;std::shared_ptr<const RecordingSearchModel> converted;
+         Check(RecordingSearchModel::Build(non_ns,only_recordings->source_instance(),only_recordings->revision(),&converted,&error,
+                 {100000,64*1024*1024,only_recordings->residency()})&&
+             search.WithPlayback(converted,query,&playback,&error)&&playback!=converted&&
+             playback->documents().front().media_pts==1000000000&&playback->documents().front().time_base_den==1000000000,
+             "R127 non-ns input retains conversion path");
+         Check(search.WithPlayback(model,query,&playback,&error)&&playback!=model&&playback->documents().size()==1,
+             "R127 mixed source retains recording-only projection");
+         Check(search.Refresh({"channel-one"},only_recordings,&all_again,&error)&&all_again->documents().size()==2&&
+             all_again->Find("o2:7:obs-one")&&model->documents().size()==2,"MEM83 query-kind switch rebuilds complete observation source and preserves old reader");}
         observation=catalog.ResolveObservationV2(observation);
         Check(observation.frame_locator&&catalog.PutObservationV2(observation,&error),"stored-locator-put");
         SearchSourceBatch batch;
@@ -119,7 +296,7 @@ int main(int argc,char**argv) {
         Check(Bytes(root/"journal.jsonl")==before,"search-does-not-write-journal");
         Check(catalog.CaptureSearchSource({"channel-one"},model.get(),&batch,&error),"capture-before-observation");
         observation.observation_id="obs-two";
-        Check(catalog.PutObservationV2(observation,&error)&&catalog.ValidateSearchSource(batch,&error),"observation-keeps-resolution-valid");
+        Check(catalog.PutObservationV2(observation,&error)&&!catalog.ValidateSearchSource(batch,&error),"R90 new relevant observation invalidates captured membership");
         Check(search.Refresh({"channel-one"},model,&model,&error)&&model->documents().size()==3&&held->documents().size()==2,"new-model-held-snapshot-independent");
         auto limited=model;
         Check(!search.Refresh({"channel-one"},{},&limited,&error,{1,64*1024*1024})&&limited==model,"capacity-failure-output-unchanged");
@@ -128,7 +305,7 @@ int main(int argc,char**argv) {
         held=model;
         bool inserted=true;
         for(int i=0;i<1025&&inserted;++i){observation.observation_id="history-"+std::to_string(i);inserted=catalog.PutObservationV2(observation,&error);}
-        Check(inserted&&catalog.CaptureSearchSource({"channel-one"},held.get(),&batch,&error)&&batch.rebuild&&
+        Check(inserted&&catalog.CaptureSearchSource({"channel-one"},held.get(),&batch,&error)&&batch.rebuild&&!batch.append_order_hint&&
             batch.delta.upserts.size()==1028,"history-gap-rebuild");
         Check(catalog.MarkSegmentCorrupt("segment-one","container-invalid",&error)&&
             !catalog.ValidateSearchSource(batch,&error),"structural-change-invalidates-captured-batch");

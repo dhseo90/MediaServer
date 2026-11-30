@@ -91,7 +91,7 @@ try {
     const label = `${authUiFlow ? "auth-ui" : "ops-click"}-${width}`;
     const browser = await openBrowserPage({
       httpBase,
-      pagePath: authUiFlow ? "/" : "/ops/sources",
+      pagePath: authUiFlow ? "about:blank" : "/ops/sources",
       timeoutMs,
       chromePath,
       debugPort: debugPortBase + index,
@@ -2093,6 +2093,7 @@ function rtspListenPort() {
 async function runAuthUiFlow(browser, context) {
   const steps = [];
   const snapshot = snapshotAuthStore();
+  const setupCode = snapshotAuthStore(snapshot.filePath + ".setup-code", true);
   let scopeFixture = null;
   const suffix = `${process.pid}-${String(context?.width || "w")}-${Date.now()}`;
   const lifecycleUsername = `auth-ui-life-${suffix}`.slice(0, 64);
@@ -2100,11 +2101,14 @@ async function runAuthUiFlow(browser, context) {
   const rejectUsername = `auth-ui-reject-${suffix}`.slice(0, 64);
   const passwords = context.passwords;
   try {
+    if (setupCode.existed) fs.unlinkSync(setupCode.filePath);
     clearAuthStoreForFreshSetup(snapshot);
     await installErrorCollector(browser);
 
     await navigatePathExpect(browser, "/", "/setup");
     await assertVisible(browser, 'form[action="/setup"]', "초기 setup form");
+    await setTextValue(browser, 'form[action="/setup"] [name="setupCode"]',
+      fs.readFileSync(resolveAuthStorePath() + ".setup-code", "utf8"), "로컬 초기 설정 권한");
     await setTextValue(browser, 'form[action="/setup"] [name="password"]', passwords.admin, "초기 admin 비밀번호");
     await setTextValue(browser, 'form[action="/setup"] [name="confirm"]', passwords.admin, "초기 admin 비밀번호 확인");
     await clickSelector(browser, 'form[action="/setup"] button[type="submit"]', "초기 admin setup 제출");
@@ -2176,7 +2180,11 @@ async function runAuthUiFlow(browser, context) {
     await assertBrowserErrors(browser, context.label);
     return { steps };
   } finally {
-    await restoreAuthStoreSnapshot(snapshot);
+    try {
+      await restoreAuthStoreSnapshot(snapshot);
+    } finally {
+      await restoreAuthStoreSnapshot(setupCode);
+    }
   }
 }
 
@@ -2683,7 +2691,7 @@ async function assertClientRuntimeIdle(browser, description) {
         .then(response => response.json().then(payload => ({ ok: response.ok, payload })))
         .then(({ ok, payload }) => {
           const lifecycle = payload?.sourceLifecycle || {};
-          const client_sessions = lifecycle.idle === true &&
+          const client_sessions = lifecycle.clientSessionAliases === 0 && lifecycle.idle === true &&
             Number(lifecycle.activeSessions || 0) === 0 &&
             Number(lifecycle.httpEgressSessions || 0) === 0 &&
             Number(lifecycle.resourceActiveStreams || 0) === 0;
@@ -2699,7 +2707,7 @@ async function assertClientRuntimeIdle(browser, description) {
     item => item?.ok === true,
     description,
   );
-  if (labRuntimeReadback?.client_sessions !== true || Number(labRuntimeReadback?.lifecycle?.activeSessions || 0) !== 0) {
+  if (labRuntimeReadback?.client_sessions !== true || labRuntimeReadback?.lifecycle?.clientSessionAliases !== 0) {
     throw new Error(`${description}: client_sessions cleanup readback mismatch ${JSON.stringify(labRuntimeReadback).slice(0, 320)}`);
   }
 }
@@ -3197,14 +3205,15 @@ function ensureAuthStoreExists(snapshot) {
   fs.chmodSync(filePath, 0o600);
 }
 
-function snapshotAuthStore() {
-  const filePath = resolveAuthStorePath();
-  if (!fs.existsSync(filePath)) {
-    return { filePath, existed: false, content: "", mode: 0o600 };
+function snapshotAuthStore(filePath = resolveAuthStorePath(), ownerOnly = false) {
+  const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (!stat) {
+    return { filePath, ownerOnly, existed: false, content: "", mode: 0o600 };
   }
-  const stat = fs.statSync(filePath);
+  if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 ||
+      (ownerOnly && (stat.mode & 0o777) !== 0o600)) throw new Error("unsafe auth fixture file");
   return {
-    filePath,
+    filePath, ownerOnly,
     existed: true,
     content: fs.readFileSync(filePath),
     mode: stat.mode & 0o777,
@@ -3213,14 +3222,17 @@ function snapshotAuthStore() {
 
 async function restoreAuthStoreSnapshot(snapshot) {
   if (!snapshot?.filePath) return;
+  const current = snapshotAuthStore(snapshot.filePath, snapshot.ownerOnly);
   if (snapshot.existed) {
-    fs.writeFileSync(snapshot.filePath, snapshot.content);
-    fs.chmodSync(snapshot.filePath, snapshot.mode || 0o600);
-    return;
-  }
-  if (fs.existsSync(snapshot.filePath)) {
+    if (current.existed) fs.unlinkSync(snapshot.filePath);
+    fs.writeFileSync(snapshot.filePath, snapshot.content, { flag: "wx", mode: snapshot.mode });
+    fs.chmodSync(snapshot.filePath, snapshot.mode);
+  } else if (current.existed) {
     fs.unlinkSync(snapshot.filePath);
   }
+  const restored = snapshotAuthStore(snapshot.filePath, snapshot.ownerOnly);
+  if (restored.existed !== snapshot.existed || (restored.existed &&
+      (restored.mode !== snapshot.mode || !restored.content.equals(snapshot.content)))) throw new Error("auth fixture restore failed");
 }
 
 function resolveAuthStorePath() {

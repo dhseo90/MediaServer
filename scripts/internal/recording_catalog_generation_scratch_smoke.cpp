@@ -52,7 +52,7 @@ struct RecordingCatalogGenerationScratchProbe {
             t->second.checksum_sha256==checksum&&!c.media_relpaths_.count("legacy");
     }
     static bool PendingDeleted(const RecordingCatalog& c){return c.segments_.at("legacy").lifecycle==RecordingLifecycle::DeletionPending&&
-        c.tombstones_.count("legacy")&&!c.media_relpaths_.count("legacy")&&c.deletion_reasons_.at("legacy")=="continuous-age";}
+        c.tombstones_.count("legacy")&&!c.media_relpaths_.count("legacy")&&c.deletion_reasons_.find("legacy")!=c.deletion_reasons_.end()&&c.deletion_reasons_.find("legacy")->second=="continuous-age";}
     static bool V2LegacyDeleted(const RecordingCatalog& c){return c.segments_v2_.count("segment")&&c.tombstones_.count("segment")&&!c.media_relpaths_.count("segment");}
     static bool ExpectedAcceptance(const RecordingCatalog& c,const std::string& mode,const std::string& output) {
         if(mode=="v1-tomb-on-v2"||mode=="job-source-tomb"||mode=="v2-deleted-tomb")return V2LegacyDeleted(c)&&
@@ -131,7 +131,8 @@ ActualCut CaptureActual(RecordingJournal& journal,RecordingCatalog& catalog) {
     const RecordingGenerationFile head{"identity-2.jsonl",result.identity.size(),Hash(result.identity)};
     RecordingIdentityChainResult chain;
     Need(ValidateRecordingIdentityShardChain(head,[&](const RecordingGenerationFile& d,std::uint64_t limit,std::string* bytes,std::string*){
-        if(d.name!=head.name||result.identity.size()>limit)return false;*bytes=result.identity;return true;
+        if(d.name!=head.name||result.identity.size()>limit)return false;
+        *bytes=result.identity;return true;
     },{1024*1024,100,100},&chain,&error));
     Need(catalog.ExportGenerationSnapshot(chain,2,replay.mutations.size(),&result.snapshot,&error));return result;
 }

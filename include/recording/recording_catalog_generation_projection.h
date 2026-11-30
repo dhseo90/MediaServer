@@ -1,6 +1,7 @@
 // 파일 용도: 세대 카탈로그 snapshot을 이동 가능한 scratch projection으로 표현한다.
 #pragma once
 #include "recording/recording_catalog_snapshot.h"
+#include "recording/recording_retained_rows.h"
 #include <map>
 #include <set>
 
@@ -20,21 +21,28 @@ struct RecordingGenerationRetiredV2Projection {
     RecordingIdentityFirstAcceptance origin;
 };
 // 이동 소비 가능한 scratch 값이다. Catalog attachment/FD/런타임 lease/cache는 포함하지 않는다.
+class RecordingCatalogHistoryRows;
 struct RecordingCatalogGenerationProjection {
+    std::shared_ptr<RecordingCatalogHistoryRows> completed_history;
+    bool nonresident_history{false};
+    // 기존 전체 row 결합을 포함해 동시에 살아 있는 projection scratch의 사용량이다.
+    std::uint64_t scratch_peak_bytes{0},scratch_peak_allocated{0};
+    RecordingIdentityHistoryHandle identity_history;
     RecordingGenerationManifest manifest;
-    std::map<std::string,RecordingSegmentV1> segments;
-    std::map<std::string,RecordingSegmentV2> segments_v2;
-    std::map<std::string,RecordingSegmentStateV2> states_v2;
-    std::map<std::string,RecordingTombstoneV1> tombstones;
-    std::map<std::string,RecordingTombstoneV2> tombstones_v2;
+    RecordingRetainedRows<RecordingSegmentV1,ParseRecordingSegmentV1,SerializeRecordingSegmentV1> segments;
+    RecordingRetainedRows<RecordingSegmentV2,ParseRecordingSegmentV2,SerializeRecordingSegmentV2> segments_v2;
+    RecordingRetainedRows<RecordingSegmentStateV2,ParseRecordingSegmentStateV2,SerializeRecordingSegmentStateV2> states_v2;
+    RecordingRetainedRows<RecordingTombstoneV1,ParseRecordingTombstoneV1,SerializeRecordingTombstoneV1> tombstones;
+    RecordingRetainedRows<RecordingTombstoneV2,ParseRecordingTombstoneV2,SerializeRecordingTombstoneV2> tombstones_v2;
     std::map<std::string,RecordingGenerationRetiredV2Projection> retired_v2;
-    std::map<std::string,std::string> media_paths,deletion_reasons;
-    std::map<std::string,EventRecordingLinkV1> event_links;
-    std::map<std::string,AnalysisObservationV1> observations;
-    std::map<std::string,AnalysisObservationV2> observations_v2;
-    std::map<std::string,RecordingConsumerReferenceV1> consumer_references;
-    std::map<std::string,ReferencedObservationV1> referenced_observations;
-    std::set<std::string> derived_accepted_references,mutation_ids;
+    RecordingRetainedTextRows media_paths,deletion_reasons;
+    RecordingRetainedRows<EventRecordingLinkV1,ParseEventRecordingLinkV1,SerializeEventRecordingLinkV1> event_links;
+    RecordingRetainedRows<AnalysisObservationV1,ParseAnalysisObservationV1,SerializeAnalysisObservationV1> observations;
+    RecordingRetainedRows<AnalysisObservationV2,ParseAnalysisObservationV2,SerializeAnalysisObservationV2> observations_v2;
+    RecordingRetainedRows<RecordingConsumerReferenceV1,ParseRecordingConsumerReferenceV1,SerializeRecordingConsumerReferenceV1> consumer_references;
+    RecordingRetainedRows<ReferencedObservationV1,ParseReferencedObservationV1,SerializeReferencedObservationV1> referenced_observations;
+    RecordingRetainedAcceptedSet derived_accepted_references;
+    std::set<std::string> mutation_ids;
     std::map<std::string,RecordingGenerationSourceProjection> source_bindings;
     std::map<std::string,RecordingGenerationJobProjection> derived_jobs;
     std::map<std::string,RecordingIdentityFirstAcceptance> accepted_states;
@@ -51,6 +59,10 @@ struct RecordingCatalogGenerationProjection {
 // cold admission은 각 물리 행 bytes 상한이며 총 RSS 상한이 아니다. 호출마다 관련 archive
 // 전체 SHA IO가 필요하다. 비활성 원문/과거 전이를 재검증한 결과로 취급하면 안 된다.
 // active 적용·SQLite·게시·cutover·B Open은 하지 않는다. 실패/crypto-off output 불변.
+bool BuildRecordingCatalogGenerationProjectionStream(const std::filesystem::path&,
+    const RecordingGenerationManifest&,const RecordingIdentityChainResult&,const RecordingCatalogSnapshot& header,
+    std::uint64_t snapshot_admission,std::uint64_t cold_byte_admission,
+    RecordingCatalogGenerationProjection*,std::string*,bool enable_retired_v2=false);
 bool BuildRecordingCatalogGenerationProjection(const std::filesystem::path& root,
     const RecordingGenerationManifest&,const RecordingIdentityChainResult&,
     const RecordingCatalogSnapshot&,std::uint64_t cold_byte_admission,

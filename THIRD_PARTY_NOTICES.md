@@ -33,10 +33,20 @@
 
 - policy: config/bundle_distribution_policy.json
 - gate: `./server.sh verify-bundle-policy --bundle-dir <release_bundle_dir>`
-- 기본 공개/배포 단위는 Apache-2.0 원본 소스와 문서이며 FFmpeg, FFprobe, libav*, x264/x265, GStreamer GPL-risk plugin 바이너리를 포함하지 않습니다.
+- 공개 소스에는 Apache-2.0 자체 코드·문서, MPL-2.0 Rust 소스, upstream 패치와 선별한 예시 자산이 있으며 FFmpeg, FFprobe, libav*, x264/x265, GStreamer GPL-risk plugin 바이너리를 포함하지 않습니다.
 - FFmpeg/GStreamer runtime은 사용자 package manager 설치물로 취급하고, binary bundle에 복사하지 않는 것을 기본값으로 둡니다.
 - binary bundle, app bundle, container image, offline package를 만들 때는 verify-bundle-policy gate를 통과해야 합니다.
 - GPL-risk runtime을 의도적으로 포함하는 배포는 별도 법무/라이선스 검토와 upstream license text/source offer/attribution을 준비해야 합니다.
+
+소스 아카이브에는 packaging/native-memory/webrtchttp_body.rs, webrtchttp_remote.rs, webrtchttp_tests.rs가 들어갑니다. 세 파일에는 MPL-2.0 표지가 있습니다. 소스 사본과 고지를 유지하고 실행 파일 배포 시 해당 버전의 수정된 소스를 받을 방법을 수령인에게 안내합니다. 라이선스 전문은 docs/licenses/MPL-2.0.txt에 있습니다.
+
+packaging/native-memory/patches의 12개 패치는 FFmpeg 8.0.1, GStreamer 및 모듈 1.28.1, gst-plugin-webrtchttp 0.14.4/0.15.0, libnice 0.1.23, MoltenVK 1.4.341.0 빌드 입력, ONNX Runtime 1.25.0 및 protobuf 34.1에 적용합니다. 원본 파일과 변경분에 적용되는 upstream 조건·저작권 고지를 보존합니다. WHEP Rust 소스·패치의 MPL-2.0, FFmpeg/GStreamer의 구성별 LGPL/GPL 및 플러그인별 조건, ORT의 MIT와 protobuf의 BSD 조건을 각각 검토합니다. 경로별 SHA-256과 사용 범위는 docs/source-archive-inputs.json에 있습니다.
+
+공개 트리에서 제외한 과거 검증 실행 파일에는 정적으로 링크한 SentencePiece와 protobuf-lite가 있습니다. docs/licenses/sentencepiece-0.2.0.txt는 보완 고지입니다. 과거 배포 시 동봉 여부와 기존 공개 객체는 별도 인수 대상입니다.
+
+동결 Linux SDK d5f137f5의 libavcodec.so.62.11.100 및 libavutil.so.60.8.100에는 --enable-gpl, --enable-version3, --enable-libx264, --enable-libx265가 기록돼 있습니다. SDK에는 libgstlibav, libgstx264, libgstx265와 MPL-2.0 WHEP 구성 및 ORT가 실제 포함됩니다. 이미지의 배포 심사에는 이 SDK와 이미지에 설치된 패키지에 대응하는 소스·빌드 방법·고지 전달, 모델과 자산의 이용 권한을 포함합니다.
+
+사설 SDK 프로필은 Google Protobuf 34.1의 수정된 lite 런타임을 ONNX Runtime에 정적으로 링크하도록 구성합니다. 이 프로필의 설치 프로그램은 원본 저작권과 재배포 조건을 SDK의 `share/licenses/protobuf/LICENSE`에 복사합니다. 배포물 심사에는 이 고지와 실제 링크된 의존성 목록을 포함합니다.
 
 ## Release Checklist
 

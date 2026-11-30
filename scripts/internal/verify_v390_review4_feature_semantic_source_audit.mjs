@@ -1061,6 +1061,35 @@ function loadReviewedProofs() {
       byId.set(item.id, { ...item, proofFile: file });
     }
   }
+  // 이전 승인의 원문은 보존하고 현재 후보의 proof 입력만 교체한다.
+  const successorFile = "test/fixtures/v450_review4_source_proof_migration.json";
+  const successor = readJson(successorFile);
+  assert(successor.schema === "media-server.review4-current-proof-successor.v1" &&
+    successor.sourceRelease === "v4.5.0" && successor.candidateOnly === true &&
+    !Object.hasOwn(successor, "approvals"), "invalid source proof successor");
+  assert(stableStringify(Object.keys(successor.predecessors).sort()) === stableStringify([...reviewedProofPaths].sort()),
+    "source proof predecessor set mismatch");
+  for (const file of reviewedProofPaths) {
+    assert(sha256(fs.readFileSync(path.join(rootDir, file))) === successor.predecessors[file],
+      `historical proof bytes changed: ${file}`);
+  }
+  const migrated = new Set();
+  for (const { predecessor, proof } of successor.items) {
+    const old = byId.get(proof.id);
+    assert(old && old.proofFile === predecessor && !migrated.has(proof.id) &&
+      old.featureContractSha256 === proof.featureContractSha256 &&
+      stableStringify(old.verifier) === stableStringify(proof.verifier) &&
+      !["decision", "approval", "reviewer"].some(key => Object.hasOwn(proof, key)),
+      `invalid source proof successor for ${proof.id}`);
+    for (const hop of proof.closeAndReadback || []) {
+      assert(!path.isAbsolute(hop.file) && !hop.file.split("/").includes(".."), "invalid proof source path");
+      const lines = readText(hop.file).split(/\r?\n/);
+      assert(lines[hop.line - 1]?.trim() === hop.anchor && contextHash(lines, hop.line) === hop.contextSha256,
+        `current cleanup/readback source drift: ${proof.id} ${hop.file}:${hop.line}`);
+    }
+    migrated.add(proof.id);
+    byId.set(proof.id, { ...proof, proofFile: successorFile });
+  }
   const expectedIds = new Set(rows.map(row => row.id));
   assert(byId.size === rows.length, `reviewed proof specs must cover exact ${rows.length} rows; got ${byId.size}`);
   for (const id of byId.keys()) assert(expectedIds.has(id), `reviewed proof specs contain unknown ID ${id}`);

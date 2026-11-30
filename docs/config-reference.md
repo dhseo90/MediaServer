@@ -28,7 +28,7 @@
 - boolean 값은 보통 `1/0`, `true/false`를 허용합니다.
 - 경로는 repo 기준 상대경로를 우선 사용합니다.
 - `file=` token은 기본적으로 `MEDIA_SERVER_FILE_ROOT` 아래에서 해석됩니다.
-- 잘못된 값은 서버가 안전한 기본값으로 보정하고 stderr에 경고를 남깁니다.
+- 일부 잘못된 값은 경고 후 기본값으로 보정합니다. 녹화 구성·레이아웃이 유효하지 않으면 녹화를 끄며, 녹화가 꺼졌거나 필수 모델 경로·색인 주기 조건을 충족하지 못하면 영상 검색도 비활성화합니다.
 - 표의 `code default`, `script default`, `resolver default`는 코드나 script 내부 기본값을 따른다는 뜻입니다.
 
 ## Config Presets
@@ -96,7 +96,7 @@ Auth users file 내용과 plaintext secret은 포함하지 않습니다.
 
 Auth mode 기준:
 
-- `auto`: users file이 없거나 admin user/passwordHash가 없으면 `/setup`으로 보냅니다.
+- `auto`: 사용 가능한 관리자가 없으면 초기 설정 또는 로컬 복구를 안내합니다.
   setup 이후에는 `/login` session 인증을 요구합니다.
 - `off`: 개발/테스트 호환용 명시 모드입니다. 제품 기본값으로 사용하지 않습니다.
 - `token`: `/auth/whoami`가 Bearer token 또는 개발용 `?token=<token>` query를 읽어
@@ -151,7 +151,8 @@ Session은 TTL과 idle timeout 중 먼저 도달한 기준으로 만료됩니다
 
 - 기본 admin username은 `admin`입니다.
 - 기본 admin 비밀번호는 없습니다.
-- users file이 없거나 `admin.passwordHash`가 없거나 admin이 disabled이면 setup required 상태입니다.
+- 저장소가 없을 때만 웹으로 첫 관리자를 만듭니다. `MEDIA_SERVER_HTTP_LISTEN_ADDRESS=127.0.0.1`에서 로컬 브라우저로 `/setup`을 열고, `MEDIA_SERVER_AUTH_USERS_FILE` 경로 뒤에 `.setup-code`를 붙인 소유자 전용 파일에서 코드를 읽어 제출합니다. 성공 시 코드는 삭제됩니다.
+- 기존 저장소의 관리자 누락·비활성·손상은 서버 소유자가 로컬로 복구합니다. 다른 활성 admin 계정이 있으면 해당 계정으로 로그인할 수 있습니다.
 - setup required 상태에서 UI 요청은 `/setup`으로 이동합니다.
 - `/setup`은 setup required 상태에서만 접근할 수 있고, 완료 후에는 `/login`으로 이동합니다.
 - 기본 password policy는 `kr-privacy`입니다.
@@ -774,15 +775,20 @@ file evidence만 사용하며 최대 파일512MiB/RGB4096×2160을 지원한다.
 
 | 입력 | 의미 |
 | --- | --- |
-| `text` | UTF-8 장면 설명, raw 최대16KiB. 빈 문자열·Unicode 공백만 있는 질의는 거부 |
+| `text` | UTF-8 장면 설명, raw 최대16KiB·본문 최대63토큰(기존 SigLIP2 tokenizer). 빈 문자열·Unicode 공백만 있는 질의는 거부 |
 | `channelIds` | 명시 채널1~32개, 쉼표 구분·중복 거부. 현재 서버 색인 지원 채널은 최대8개 |
 | `limit` | 결과1~200개, 기본20 |
 | `threshold` | inclusive cosine 하한[-1,1], 기본-1. 사건 판정 기준이 아님 |
 | `startTimeMs`, `endTimeMs` | 선택 UTC ms 정수 쌍, `[start,end)`. 지정하면 UTC 미확인 frame 제외 |
 
-응답은 `kind=visual-frame`, `scoreMeaning=similarity-not-evidence`, `items`이며
+응답은 `kind=visual-frame`, `scoreMeaning=similarity-not-evidence`, `appliedQuery`, `items`이며
 각 항목은 `id/channelId/score/timeNs`, `kind=representative-frame|event-snapshot`과 현재 재생 URL·위치다. `timeNs`는 정수 문자열 또는
 null이다. score 내림차순/동점ID 오름차순 exact top-k이며 원본 경로·벡터·모델 파일은 노출하지 않는다.
+`appliedQuery`는 원문 `text`, Unicode 소문자 처리 후 실제 tokenizer 입력 `encoderText`,
+절단 전 `bodyTokens`와 `maxBodyTokens=63`, 실제 적용 `channelIds/startTimeMs/endTimeMs/threshold/limit`이다.
+시간 미지정은 양쪽 null이다. 본문 초과는 추론 전에400 `visual-text-token-limit`, 빈 입력은
+`visual-text-empty`, 잘못된 UTF-8/NUL은 `visual-text-invalid-utf8`로 거부한다. 모델 미준비는503이다.
+자동 요약·번역·장면 설명의 시간/카메라 필터 자동 추출은 하지 않는다. 응답은 기존 no-store를 유지한다.
 `GET .../visual-search/seek?channelId=...&hitId=...`는 서버의 현재 게시본에서 찾아 권한과
 원본 hash/sample/삭제·손상·파일 재생 위치를 다시 확인한다. 해당 hit가 없어지면410이다.
 `GET .../visual-search/status`는 활성화/worker 상태와 허용 채널별 색인 frame 수, 최근 스캔의
@@ -873,6 +879,65 @@ clip이 없는 결과의 `not-applicable`은 누락과 다릅니다. 생성 당�
 변경하지 않으며 현재 원본 삭제 여부는 `currentSources`에만 반영합니다.
 상세 형식·출처·지원 경계는 [개발 계약](superpowers/specs/2026-10-04-v440-evidence-package-design.md)을 따릅니다.
 
+### 보존 영상 검토 API (v4.5.0 개발)
+
+`MEDIA_SERVER_VA_REVIEW_ENABLED=1`은 녹화·증거 보존이 활성화된 경우에만 검토 worker를 켭니다.
+현재 출시 정책의 모델 신규 실행 제한을 풀지는 않습니다. 사용자 확인 A 실행과 권한 있는 과거 모델 결과·기존 job 조회/취소는 유지합니다.
+기본은 off입니다. `MEDIA_SERVER_VA_REVIEW_LOCAL_ENDPOINT` 기본값은
+`http://127.0.0.1:11434`이며 관리자 지정 HTTP/HTTPS DNS·IPv4·괄호 IPv6 주소와 포트를 받습니다.
+포트 생략 시 scheme 기본 포트를 사용하고 끝의 단일 `/`는 허용합니다. base path·userinfo·query·fragment는
+허용하지 않습니다. 같은 장비·컨테이너 서비스·별도 GPU 서버의 자체 호스팅 Ollama가 연결 대상입니다.
+이름에 LOCAL이 있는 기존 설정 키는 유지하되 접속 위치를 loopback으로 제한하지 않습니다.
+
+`MEDIA_SERVER_VA_REVIEW_BEARER_TOKEN`은 선택 토큰이며 HTTPS에서만 허용합니다.
+HTTP와 함께 설정하면 호출 전 실패하며 토큰을 빼고 재시도하지 않습니다. 토큰을 명령행·설정 예제·
+Git·로그에 넣지 마세요. 토큰 검증은 운영자가 구성한 Ollama 앞단 인증 프록시가 담당합니다.
+`MEDIA_SERVER_VA_REVIEW_CA_FILE`은 HTTPS 연결 전용 PEM CA 파일입니다. 미지정 시 curl 기본 신뢰
+저장소를 사용하고, 지정 시 그 파일로 검증합니다. OS 신뢰 저장소는 변경하지 않습니다.
+인증서 체인·만료·호스트명 검증은 필수이며 `insecure` 옵션과 HTTP 자동 전환은 없습니다.
+redirect·환경 proxy를 사용하지 않으며 관리자 endpoint를 검토 요청 payload로 받지 않습니다.
+Ollama는 cloud 기능을 끄고 자체 호스팅 모델을 준비해야 합니다. MediaServer는 모델을 자동 다운로드하거나
+다른 서버로 fallback하지 않습니다. Bearer는 `/api/tags`와 `/api/chat` 모두 같은 설정으로 전달합니다.
+
+연결 지원과 검증 범위는 다릅니다. 실제 모델·HTTP/HTTPS fixture 검증은 로컬에서만 수행하며
+컨테이너·원격 GPU 실환경은 사용자 제외/미검증입니다. 취소는 MediaServer의 연결·worker 회수와
+결과 미게시를 처리하지만 원격 GPU의 추론 종료·메모리 회수를 확인한 것으로 보고하지 않습니다.
+`MEDIA_SERVER_VA_REVIEW_LOCAL_MODEL` 기본값은 `qwen3-vl:8b-instruct-q4_K_M`입니다.
+모델 설치는 자동 수행하지 않습니다. 보존된 내부 실행/검증 경로는 누락된 모델과 연결 실패를
+작업 오류로 구분하지만, 현재 제품의 신규 모델 제출은 그 준비 전에 출시 제한409로 거부합니다.
+
+| API | 요청·응답 |
+| --- | --- |
+| `POST /ops/api/recordings/va-reviews` | JSON의 `packageId`, `question`, `provider`만 허용. 현재 출시 정책은 인증·채널 확인 후 409 `review-model-not-adopted`로 신규 모델 접수 거부 |
+| `GET /ops/api/recordings/va-reviews?packageId=<id>` | 현재 기능 상태·`canExecute=false`·`executionRestriction=review-model-not-adopted`와 해당 패키지의 보존 결과 목록 |
+| `GET /ops/api/recordings/va-reviews/<id>` | 질문·모델·실행 시각·지연·구조화 결과·프레임 근거 |
+| `GET /ops/api/recordings/va-review-jobs/<id>` | queued/running/completed/failed/cancelled와 정제 오류·결과 ID |
+| `DELETE /ops/api/recordings/va-review-jobs/<id>` | 생성자 또는 admin의 취소 요청. 이미 원자 게시한 결과는 유지 |
+
+operator/admin·ops:read·해당 source:read를 요구하고 실행/취소에는 ops:write도 필요합니다.
+접수 이후에도 현재 세션/계정/채널 권한을 재확인합니다. 질문은 1~512 UTF-8 바이트이며
+외부 URL·인증 자료·사용자 지정 manifest를 받지 않습니다. 응답은 no-store/nosniff입니다.
+프레임 index는 해당 보존 manifest의 시간순 0-based index입니다. 모델 판단은 기존 이벤트와
+운영자의 accept/dismiss를 변경하지 않으며 확신도는 모델 자체 평가입니다.
+
+worker 1개, 대기 4개/30초, 실행 60초, job 기억 최대 64개입니다. 재시작한 job은 410으로
+만료되고 자동 재호출하지 않습니다. 결과는 recording root의 `va-reviews`에 최대 512개/64MiB로
+보존하며 재실행은 새 revision을 만듭니다. 상한에서 새 저장을 거부하고 기존 결과를 삭제하지 않습니다.
+로컬 실패 후 외부 모델로 자동 전환하지 않습니다. 세부 계약은
+[VA Review 개발 계약](superpowers/specs/2026-10-05-v450-va-review-design.md)을 따릅니다.
+
+
+동일한 활성화 정책 아래 `/ops/events`의 **A 기록 검토**는 별도 경로다. 분석 관측 검색 결과에서
+A 패키지를 보존하거나 허용된 package v2를 선택하고, 원문·관계·시점을 직접 지정한 뒤 확인/실행한다.
+`/ops/api/recordings/a-record-packages` 및 `/a-record-reviews/drafts/{id}/confirm|execute`와
+A 결과/작업 전용 조회 경로를 사용한다. 원문 자동 해석이나 모델 호출은 하지 않는다.
+확인 결과는 명시 record v3로 보존하며 기존 모델 v1·내부 미확인 v2를 소급 변환하지 않는다.
+판정 범위는 분석 기록상의 관계다. 자료 요청은46 서버 규칙 안내로 제공하며 모델 질문 미생성/미평가 상태를 유지한다.
+자유질문 해석·영상 의미 관측과 기존 모델 신규 실행 처리의 후속 계약은
+[설계48](superpowers/specs/2026-10-05-v450-va-review-design.md#48-현행-상태와-후속-두-모델-기능의-확정-계약)을 따른다. 세부 필드·상태·권한·수명은
+[확인 기반 A 계약](superpowers/specs/2026-10-05-v450-va-review-design.md#42-사용자-확인-기반-a-기록-검토-apiui)에 둔다.
+
+
 ### 녹화 조회재생 API (v4.1.0 S06)
 
 기본 인증 모드는 `auto`다. 아래 API는 Ops 접근 권한과 채널별 `source:read:<channelId>`
@@ -953,7 +1018,7 @@ manifest JSON 자체를 영상으로 반환하지 않는다.
 참조에는 같은 분석 결과의 namespace·track·PTS, 원본의 source generation·순서·sample ordinal과
 연결 품질을 보존한다. 확정된 녹화의 원본·파일 대응 근거와 대조하기 전에는 영상 위치를 추정하지 않는다.
 연결이 모호하거나 근거가 없으면 미해결 상태와 사유를 유지하며, 다른 프레임의 최신 정보로 보충하지 않는다.
-따라서 분석 기록이 존재한다고 재생 위치까지 확인된 것은 아니다. 자연어 영상 검색은 후속 로드맵이다.
+따라서 분석 기록이 존재한다고 재생 위치까지 확인된 것은 아니다. 별도의 SigLIP2 장면 검색은 한영 설명과 명시 조건을 사용한다. 자연어에서 시간·관계를 자동으로 추출하는 기능은 후속 범위다.
 
 운영 source의 `recording` 객체는 다음 등급별 정책을 저장합니다.
 
@@ -1266,3 +1331,23 @@ Recorder 동작:
 | `MEDIA_SERVER_YOUTUBE_FORMAT` | resolver default | yt-dlp format |
 | `MEDIA_SERVER_YOUTUBE_RESOLVE_TIMEOUT_MS` | code default | resolve timeout |
 | `MEDIA_SERVER_YOUTUBE_RECONNECT_DELAY_MS` | code default | reconnect delay |
+
+
+### Packet Admission 서비스 구성 경계
+
+`AppConfig::packet_admission`은 기본 cap이 없는 비활성 programmatic 구성이다.
+현재 운영 환경변수·배포 기본 cap·역할별 drop/backpressure 정책을 제공하지 않는다.
+`global_capacity_bytes`를 명시한 구성은 하나의 서비스 Budget으로 payload와 연결된
+Queue/GOP/priming deque block/map 요청 capacity를 합산한다. 0은 비활성이 아니라 양수
+할당 거부다. SourceRegistry의 count 제한 및 Search/Recording 640MiB domain과 별개다.
+StreamRegistry와 같은 SessionManager를 사용하는 WHIP adapter가 같은 구성을 전달한다.
+실제 bootstrap의 비활성 상태를 배포 메모리 상한 검증으로 해석하지 않는다.
+
+Budget은 SDK heap, 미연결 container, allocator metadata/padding, OS page/RSS를 포함하지
+않으며 global cap만으로 source 공정성을 보장하지 않는다. 활성화에는 배포 토폴로지·
+미디어/지연 envelope·cap·역할별 초과/복구 계약과 직접/실제 통합 검증이 필요하다.
+등록 실패는 기존 실패 경로로 반환하고 lease/count/Worker를 회수한다. 기존 FanOut의
+할당 실패 전파를 새로운 Client/Analysis drop 정책 또는 Recorder 손실 허용으로 채택하지 않는다.
+
+
+VP01은 별도 검증 executable이 명시 C++ composition entry로만 활성화한다. 일반 CLI/운영 환경변수는 이를 선택하지 않는다. `PacketAdmissionOptions::ValidationProfile01()`은 cap33554432와 역할별 Failure 정책을 함께 고정한다. Admission 실패는 producer에서 상태만 게시하고 서비스 제어 loop에서 역할별 Stop/Join을 수행한다. Source 입력/cache 실패와 소비자 queue/callback 실패를 구분한다. 같은 Global Budget의 다른 독립 거절 가능성을 공정성 보장으로 바꾸지 않는다. 수동 복구는 기존 Budget State를 유지하며, Recorder의 실패 Owner 실제 반환 전 재개를 허용하지 않는다.

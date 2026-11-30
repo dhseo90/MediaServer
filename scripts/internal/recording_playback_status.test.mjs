@@ -28,14 +28,15 @@ const result = (items,unplacedItems=[],total=items.length,unplacedTotal=unplaced
 const flush = async () => { for(let i=0;i<8;i++) await Promise.resolve(); };
 async function fixture(initial=result([playable]),typeSupport='probably') {
   const elements = new Map();
-  const field = id => { if(!elements.has(id)) elements.set(id,new Element()); return elements.get(id); };
+  const field = id => { if (!id.startsWith('opsRecording') && id !== 'opsEventsRefresh') return null; if(!elements.has(id)) elements.set(id,new Element()); return elements.get(id); };
   let response = initial, failed = false, deferred = null;
+  let retire;
   const routes=[];field('opsRecordingPlayer').canPlayType=()=>typeSupport;
-  vm.runInNewContext(block, {window:{location:{pathname:'/ops/events'}},document:{getElementById:field,createElement:()=>new Element()},Date,Number,Set,URLSearchParams,
+  vm.runInNewContext(block, {window:{location:{pathname:'/ops/events'},addEventListener:(name,handler)=>{if(name==='events-access-ended')retire=handler;}},document:{getElementById:field,createElement:()=>new Element()},Date,Number,Set,URLSearchParams,
     setText:(id,text)=>{field(id).textContent=text;},renderBadges:()=>{},
     requestJson:async route=>{if(route.endsWith('/status'))return {channels:[{channelId:'1'}]};routes.push(route);if(failed)throw Error('controlled failure');if(deferred){const value=deferred;deferred=null;return value;}return response;}});
   await flush();
-  return {field,routes,async reload(items,error=false){response=result(items);failed=error;field('opsRecordingFilterForm').emit('submit');await flush();},async respond(value){response=value;failed=false;field('opsRecordingFilterForm').emit('submit');await flush();},holdNext(){let resolve;deferred=new Promise(done=>{resolve=done;});field('opsRecordingFilterForm').emit('submit');return async value=>{resolve(value);await flush();};}};
+  return {field,routes,retire,async reload(items,error=false){response=result(items);failed=error;field('opsRecordingFilterForm').emit('submit');await flush();},async respond(value){response=value;failed=false;field('opsRecordingFilterForm').emit('submit');await flush();},holdNext(){let resolve;deferred=new Promise(done=>{resolve=done;});field('opsRecordingFilterForm').emit('submit');return async value=>{resolve(value);await flush();};}};
 }
 let pass=0,fail=0;
 const started=Date.now();
@@ -44,6 +45,10 @@ const support=f=>f.field('opsRecordingPlaybackSupport').textContent;
 const loaded=f=>f.field('opsRecordingPlayer').emit('loadedmetadata');
 const resetState=f=>{assert.equal(f.field('opsRecordingPlayer').getAttribute('src'),null);assert.equal(f.field('opsRecordingPlayer').paused,true);assert.equal(f.field('opsRecordingKindBadge').textContent,'선택 없음');assert(!support(f).includes('메타데이터 로드 완료'));};
 await check('normal selected metadata updates visible support',async()=>{const f=await fixture();loaded(f);assert(support(f).includes('메타데이터 로드 완료'));assert.equal(f.field('opsRecordingPlayer').src,playable.playbackUrl);});
+await check('권한 회수 후 지연 타임라인이 이전 영상을 다시 선택하지 않음',async()=>{
+  const f=await fixture();const finish=f.holdNext();f.retire();await finish(result([playable]));
+  resetState(f);assert.equal(f.field('opsRecordingTimelineRows').children.length,0);
+});
 await check('I31-R01 failed timeline clears previous support',async()=>{const f=await fixture();loaded(f);await f.reload([],true);resetState(f);assert(f.field('opsRecordingListStatus').textContent.includes('불러오지 못했습니다'));});
 await check('I31-R01 empty timeline clears previous support',async()=>{const f=await fixture();loaded(f);await f.reload([]);resetState(f);assert(f.field('opsRecordingListStatus').textContent.includes('데이터가 없습니다'));});
 await check('I31-R01 unplayable selection clears previous support',async()=>{const f=await fixture();loaded(f);await f.reload([{...playable,itemId:'missing-item',segmentId:'missing',playable:false,playbackUrl:''}]);f.field('opsRecordingTimelineRows').children[0].emit('click');assert.equal(f.field('opsRecordingPlayer').getAttribute('src'),null);assert(!support(f).includes('메타데이터 로드 완료'));assert(f.field('opsRecordingPlaybackStatus').textContent.includes('재생할 수 없습니다'));});

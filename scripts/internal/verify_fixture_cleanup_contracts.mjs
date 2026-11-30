@@ -144,10 +144,15 @@ check("browser visual smoke removes temporary chrome profile", () => {
   assertIncludes(script, [
     "const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), \"media-server-ui-chrome-\"))",
     "`--user-data-dir=${userDataDir}`",
-    "chrome.kill(\"SIGTERM\")",
-    "chrome.kill(\"SIGKILL\")",
+    "await stopOwnedChrome(chrome)",
     "fs.rmSync(userDataDir, { recursive: true, force: true",
   ], "ui_visual_smoke_lib.mjs");
+  const owner = readText("scripts/internal/official_test_browser.mjs");
+  assertIncludes(owner, ['chrome.kill("SIGTERM")', 'chrome.kill("SIGKILL")',
+    'if (!await waitExit(chrome, timeoutMs)) throw'], "official_test_browser.mjs");
+  if (script.indexOf("await stopOwnedChrome(chrome)") > script.indexOf("fs.rmSync(userDataDir"))
+    throw new Error("temporary Chrome profile removed before confirmed exit");
+
 });
 
 check("stream verification docs expose cleanup-sensitive commands", () => {

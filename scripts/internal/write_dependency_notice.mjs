@@ -96,6 +96,9 @@ function buildMarkdown(inventory, inventoryLabel) {
   for (const item of inventory.bundlePolicySummary || []) {
     lines.push(`- ${item}`);
   }
+  for (const notice of [...(inventory.sourceArchiveNotices || []), ...(inventory.privateSdkNotices || [])]) {
+    lines.push("", notice);
+  }
   lines.push(
     "",
     "## Release Checklist",

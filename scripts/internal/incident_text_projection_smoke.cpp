@@ -118,6 +118,43 @@ int main() {
                analysis::IncidentProjectionDocumentJson(event_doc_again),
            "projection JSON must be deterministic");
 
+    Expect(analysis::IncidentProjectionDocumentJson(audit_doc) ==
+               analysis::IncidentProjectionDocumentJson(analysis::ProjectOpsAuditIncidentText(audit_record)),
+           "audit projection JSON determinism");
+    Expect(analysis::IncidentProjectionDocumentJson(source_doc) ==
+               analysis::IncidentProjectionDocumentJson(analysis::ProjectSourceHealthIncidentText(source_health)),
+           "source health projection JSON determinism");
+    Expect(analysis::IncidentProjectionDocumentJson(alert_doc) ==
+               analysis::IncidentProjectionDocumentJson(analysis::ProjectAlertDryRunIncidentText(alert_dry_run)),
+           "alert projection JSON determinism");
+
+#if MEDIA_SERVER_USE_SQLITE3
+    // 빈 파일 경로는 전용 메모리 DB다. FTS fallback은 이 증거를 충족하지 않는다.
+    analysis::IncidentMemoryIndex index;
+    std::string error;
+    Expect(index.Open({}, &error), "open incident index");
+    const auto backend = index.Report();
+    Expect(backend.sqlite_fts5_available && backend.backend == "sqlite-fts5" &&
+           !backend.fallback_active && !backend.model_provider_dependency, "SQLite FTS5 backend");
+    const std::pair<const analysis::IncidentProjectionDocument*, const char*> examples[] = {
+        {&event_doc, "intrusion"}, {&audit_doc, "acknowledged"},
+        {&source_doc, "stale"}, {&alert_doc, "alert"}};
+    for (const auto& example : examples) {
+        Expect(index.Upsert(*example.first, &error), "index projected document");
+    }
+    Expect(index.Report().document_count == 4, "four distinct indexed documents");
+    for (const auto& example : examples) {
+        std::vector<analysis::IncidentMemorySearchHit> hits;
+        Expect(index.Search({example.second, 10}, &hits, &error), "search projected document");
+        bool found = false;
+        for (const auto& hit : hits) {
+            if (hit.document_id == example.first->document_id && hit.source_kind == example.first->source_kind)
+                found = true;
+        }
+        Expect(found, "expected SQLite FTS hit " + example.first->document_id);
+    }
+    std::cout << "[pass] sqlite-fts5 projections=4 upserts=4 queryReadbacks=4 deterministicJSON=4\n";
+#endif
     std::cout << "[pass] IncidentProjectionDocumentJson incident text projection smoke\n";
     return 0;
 }

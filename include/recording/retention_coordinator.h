@@ -29,6 +29,7 @@ enum class RetentionCleanupReason {
 std::string RetentionCleanupReasonName(RetentionCleanupReason reason);
 
 struct RetentionCandidate {
+    SearchModelResidency::Reservation auxiliary_memory;
     RecordingSegmentV1 segment;
     std::filesystem::path media_path;
     std::uint64_t hold_count{0};
@@ -44,12 +45,17 @@ struct RetentionCandidate {
 };
 
 struct RetentionSnapshot {
+    SearchModelResidency::Reservation container_memory;
     std::vector<RetentionCandidate> candidates;
     struct DurableReservation {std::string job_id,channel_id;std::uint64_t bytes{0};};
     std::vector<DurableReservation> durable_reservations{};
     bool authoritative{true};
     std::string error{};
 };
+
+// 내부 읽기는 동일한 Catalog 권한을 유지하며 필요한 항목만 구체화한다.
+// 소비자가 pending 작업이나 row 하나만 요구할 때 무관한 후보를 구체화하지 않는다.
+enum class RetentionSnapshotSelection { All, Authority, Pending, Candidate, Channel };
 
 struct RetentionPolicy {
     std::uint64_t continuous_max_bytes{0};
@@ -90,6 +96,7 @@ struct RetentionApplyResult {
     std::uint64_t reclaimed_bytes{0};
     std::size_t deleted_count{0};
     std::string last_error;
+    std::size_t protected_count{0};
 };
 
 struct RetentionAdmissionResult {
@@ -97,6 +104,7 @@ struct RetentionAdmissionResult {
     bool start_new_epoch{false};
     std::uint64_t reserved_bytes{0};
     std::string message;
+    bool stop_contended{false};
 };
 struct DerivedJobAdmissionResult {
     bool accepted{false},created{false};
@@ -113,7 +121,7 @@ bool RemoveContainedMediaFile(const std::filesystem::path& media_root,
                               const std::filesystem::path& media_path,
                               std::string* error,
                               BeforeContainedUnlinkHook before_unlink = {},
-                              bool require_single_link = false);
+                              bool require_single_link = false, int expected_fd = -1);
 bool TruncateContainedMediaFile(const std::filesystem::path& media_root,
                                 const std::filesystem::path& media_path,
                                 std::string* error);
@@ -145,6 +153,10 @@ public:
                          FreeSpaceProvider free_space_provider,
                          MediaUnlinker media_unlinker,
                          Options options);
+    RetentionCoordinator(RecordingCatalog& catalog,
+                         FreeSpaceProvider free_space_provider,
+                         MediaUnlinker media_unlinker,
+                         Options options);
     ~RetentionCoordinator();
 
     static RetentionPlan Plan(const RetentionSnapshot& snapshot,
@@ -159,14 +171,17 @@ public:
     void RunPeriodic(std::int64_t now_ms);
     RetentionAdmissionResult AdmitContinuousWrite(const std::string& channel_id,
                                                   std::uint64_t expected_segment_bytes,
-                                                  std::int64_t now_ms);
+                                                  std::int64_t now_ms,
+                                                  bool (*stopping)() = nullptr);
     RetentionAdmissionResult AdmitEventWrite(const std::string& channel_id,
                                              const std::string& reservation_id,
                                              std::uint64_t expected_segment_bytes,
                                              std::int64_t now_ms);
     DerivedJobAdmissionResult AdmitDerivedJob(RecordingCatalog&,const DerivedJobIntentV1&,std::int64_t now_ms);
+    bool AllocateTemporaryBody(int directory, std::uint64_t bytes, const std::function<bool()>& cancelled, const std::function<bool()>& allocate);
     void UpdateContinuousWriteProgress(const std::string& channel_id,
                                        std::uint64_t written_bytes);
+    bool RetainFailedContinuousWrite(const std::string& channel_id);
     void CompleteContinuousWrite(const std::string& channel_id,
                                  std::uint64_t actual_segment_bytes);
     void UpdateEventWriteProgress(const std::string& reservation_id,
@@ -182,19 +197,30 @@ private:
         std::string channel_id;
     };
 
+    RetentionApplyResult ApplyPlan(const RetentionPlan&,std::int64_t,bool defer_protection);
     RetentionApplyResult RecoverPendingForChannel(std::int64_t deleted_at_ms,
                                                    const std::string& channel_id);
+    struct SpaceAndReservations { std::uint64_t free_bytes{0}, outstanding{0}, event_bytes{0}; };
+    bool ReadSpaceAndReservations(const std::string&, SpaceAndReservations*, std::string*);
     std::uint64_t OutstandingReservationsLocked() const;
     std::uint64_t EventReservationsLocked(const std::string& channel_id) const;
-    RetentionSnapshot ReadSnapshot() const;
+    RetentionSnapshot ReadSnapshot(RetentionSnapshotSelection selection=RetentionSnapshotSelection::All,
+                                   const std::string& id={},
+                                   const std::function<bool(std::string*)>& before_current={},bool periodic=false) const;
 
     RecordingStorePort& store_;
     SnapshotProvider snapshot_provider_;
+    RecordingCatalog* native_catalog_{nullptr};
     FreeSpaceProvider free_space_provider_;
     MediaUnlinker media_unlinker_;
     Options options_;
     std::mutex apply_mu_;
-    std::mutex admission_mu_;
+    std::timed_mutex admission_mu_;
+    std::mutex periodic_mu_; // One bounded private periodic preparation.
+    // 신규 허용은 직렬화하지만 진행·완료는 Catalog snapshot·retention 계획을 기다리지 않는다.
+    // 이 짧은 lock은 reservation map에만 사용한다.
+    std::mutex reservation_mu_;
+    std::uint64_t pending_body_bytes_{0};
     mutable std::mutex mu_;
     std::unordered_map<std::string, RetentionPolicy> policies_;
     std::unordered_map<std::string, RetentionChannelStatus> statuses_;

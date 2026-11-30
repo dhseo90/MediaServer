@@ -5,7 +5,7 @@
     "path": "test/fixtures/project_feature_implementation_evidence.json",
     "schema": "media-server.feature-implementation-evidence.v2",
     "bindingSchema": "media-server.ui-fulltest-canonical-implementation-projection.v1",
-    "projectionSha256": "d58db764ba4b7b3b086a73bd7b1a26b4eea393eaa3b59420722087d0cdf2fb85"
+    "projectionSha256": "b04035526a835704456ca26ea3d0ed53ef069ed293f92d18e473123258add799"
   },
   "caseCount": 424,
   "cases": [
@@ -6462,7 +6462,7 @@
       "theme": "light",
       "controlAction": {
         "selector": null,
-        "actionAnchor": "close_webrtc_session"
+        "actionAnchor": "WebRtcHttpServer::Impl::CloseEgress"
       },
       "routeBinding": {
         "screenRoute": "/client/live",

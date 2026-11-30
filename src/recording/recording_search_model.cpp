@@ -1,5 +1,6 @@
 // 파일 용도: 검색 값 검증·용량 admission·안정 정렬과 채널/ID 인덱스 구성.
 #include "recording/recording_search_model.h"
+#include "recording/recording_search_diagnostic.h"
 
 #include <algorithm>
 #include <new>
@@ -7,6 +8,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <unordered_set>
+#include <type_traits>
 
 namespace recording {
 namespace {
@@ -49,7 +51,7 @@ bool Valid(const SearchDocument& d) {
 
 // 잠재적으로 큰 vector capacity도 포함한다. overflow 없이 한도 안에서만 누적한다.
 bool Add(std::size_t value, std::size_t* total, std::size_t limit) {
-    if (*total > limit || value > limit - *total) return false;
+    if (*total > limit || value > limit - *total) {SearchCapacityReject("bytes-add",*total,value);return false;}
     *total += value;
     return true;
 }
@@ -74,6 +76,39 @@ bool Account(const SearchDocument& d, std::size_t* total, std::size_t limit) {
         !Add(2 * d.event_facts.capacity() * sizeof(SearchEventFact), total, limit)) return false;
     for (const auto& fact : d.event_facts)
         if (!text(fact.event_id) || !text(fact.event_type) || !text(fact.scenario_name)) return false;
+    return true;
+}
+
+// 같은 DTO를 두 번 소유하는 Build와 달리 준비 vector 자체를 이전하는 경로다.
+// SSO 문자열도 capacity+1로 보수적으로 포함한다. 공유/외부 비용을 할인하지 않는다.
+bool AccountOwned(const SearchDocument& d,std::size_t* total,std::size_t limit) {
+    if(!Add(sizeof(SearchDocument),total,limit))return false;
+    const auto text=[&](const std::string& v){return v.capacity()!=SIZE_MAX&&Add(v.capacity()+1,total,limit);};
+    for(const auto* v:{&d.id,&d.channel_id,&d.segment_id,&d.source_id,&d.store_id,&d.media_epoch_id,
+        &d.playback_segment_id,&d.playback_event_id,&d.playback_job_id,&d.observation_id,&d.reference_id,
+        &d.analysis_namespace,&d.stream_epoch_id,&d.track_id,&d.object,&d.time_provenance,&d.unavailable_reason})
+        if(!text(*v))return false;
+    for(const auto* list:{&d.event_ids,&d.zone_ids,&d.rule_ids}) {
+        if(list->capacity()>limit/sizeof(std::string)||!Add(list->capacity()*sizeof(std::string),total,limit))return false;
+        for(const auto& v:*list)if(!text(v))return false;
+    }
+    if(d.event_facts.capacity()>limit/sizeof(SearchEventFact)||!Add(d.event_facts.capacity()*sizeof(SearchEventFact),total,limit))return false;
+    for(const auto& f:d.event_facts)if(!text(f.event_id)||!text(f.event_type)||!text(f.scenario_name))return false;
+    return true;
+}
+
+bool SameDocument(const SearchDocument& a,const SearchDocument& b) {
+    const auto fields=[](const SearchDocument& d) {return std::tie(
+        d.id,d.channel_id,d.kind,d.segment_id,d.source_id,d.store_id,d.media_epoch_id,
+        d.playback_segment_id,d.playback_event_id,d.playback_job_id,d.observation_id,d.reference_id,
+        d.analysis_namespace,d.stream_epoch_id,d.track_id,d.object,d.start_ns,d.end_ns,
+        d.time_provenance,d.uncertainty_ns,d.media_pts,d.media_end_pts,d.time_base_num,d.time_base_den,
+        d.event_ids,d.zone_ids,d.rule_ids,d.unavailable_reason);};
+    if(fields(a)!=fields(b)||a.event_facts.size()!=b.event_facts.size())return false;
+    for(std::size_t i=0;i<a.event_facts.size();++i) {
+        const auto& x=a.event_facts[i];const auto& y=b.event_facts[i];
+        if(std::tie(x.event_id,x.event_type,x.scenario_name)!=std::tie(y.event_id,y.event_type,y.scenario_name))return false;
+    }
     return true;
 }
 
@@ -135,9 +170,15 @@ bool RecordingSearchModel::QueryImpl(const RecordingSearchQuery& input, Recordin
     };
     try {
         RecordingSearchMatches result;
+        if(residency_) {
+            if(documents().size()>(SIZE_MAX-sizeof(result))/(2*sizeof(std::size_t)))return Fail(error,"search-capacity-exceeded");
+            auto charge=residency_->ReserveOwned(sizeof(result)+2*sizeof(std::size_t)*documents().size(),SearchModelResidency::Category::Matches);
+            if(!charge)return Fail(error,"search-capacity-exceeded");
+            result.memory=std::move(*charge);
+        }
         const auto start=q.start_time_ms*1000000,end=q.end_time_ms*1000000;
         for (const auto& channel:q.channels) for (const auto position:Channel(channel)) {
-            const auto& d=documents_[position];
+            const auto& d=Document(position);
             if ((d.kind==SearchDocumentKind::Observation)!=metadata)continue;
             if (d.start_ns ? (*d.start_ns>=end || *d.end_ns<=start) : !q.include_unplaced)continue;
             if (!scalar(q.objects,d.object)||!scalar(q.tracks,d.track_id)||!overlap(q.zones,d.zone_ids)||
@@ -172,11 +213,44 @@ bool AccountSearchDocument(const SearchDocument& d, std::size_t* bytes, std::siz
     return bytes && Valid(d) && Account(d, bytes, limit);
 }
 
+bool AccountOwnedSearchDocument(const SearchDocument& d,std::size_t* bytes,std::size_t limit) {
+    return bytes&&Valid(d)&&AccountOwned(d,bytes,limit);
+}
+
+bool AppendOwnedSearchDocument(std::vector<SearchDocument>* documents,SearchDocument&& document,
+    std::size_t* bytes,SearchModelLimits limits) {
+    search_capacity_diagnostic.documents=documents->size();
+    search_capacity_diagnostic.capacity=documents->capacity();
+    search_capacity_diagnostic.index=documents->size();
+    if(documents->size()>=limits.max_documents) {
+        SearchCapacityReject("document-count",documents->size(),1);return false;
+    }
+    auto next=*bytes;
+    if(!AccountOwnedSearchDocument(document,&next,limits.max_bytes))return false;
+    const auto required=documents->size()+1;
+    const auto capacity=documents->capacity()<required?
+        required+std::min({documents->capacity()?documents->capacity()-1:std::size_t{0},
+            std::size_t{1023},limits.max_documents-required}):documents->capacity();
+    const auto extra=capacity-required+(documents->capacity()<required?documents->capacity():0);
+    if(next>limits.max_bytes||extra>(limits.max_bytes-next)/sizeof(SearchDocument)) {
+        SearchCapacityReject("vector-relocation",next,extra>SIZE_MAX/sizeof(SearchDocument)?SIZE_MAX:extra*sizeof(SearchDocument));return false;
+    }
+    if(documents->capacity()<required)documents->reserve(capacity);
+    if(documents->capacity()-required>(limits.max_bytes-next)/sizeof(SearchDocument)) {
+        SearchCapacityReject("vector-capacity",next,(documents->capacity()-required)*sizeof(SearchDocument));return false;
+    }
+    documents->push_back(std::move(document));*bytes=next;return true;
+}
+
 bool RecordingSearchModel::Build(const std::vector<SearchDocument>& documents,
     const std::string& source_instance, std::uint64_t revision,
     std::shared_ptr<const RecordingSearchModel>* output, std::string* error, SearchModelLimits limits) {
     if (!output || !Text(source_instance, true)) return Fail(error, "search-invalid-source");
-    if (documents.size() > limits.max_documents) return Fail(error, "search-capacity-exceeded");
+    SearchCapacityBegin("model-build",limits.max_documents,limits.max_bytes,documents.size(),documents.capacity());
+    if (documents.size() > limits.max_documents) {
+        SearchCapacityReject("document-count",documents.size(),0);
+        return Fail(error, "search-capacity-exceeded");
+    }
     std::size_t bytes = sizeof(RecordingSearchModel);
     if (source_instance.size() > limits.max_bytes ||
         !Add(source_instance.size(), &bytes, limits.max_bytes)) return Fail(error, "search-capacity-exceeded");
@@ -185,11 +259,21 @@ bool RecordingSearchModel::Build(const std::vector<SearchDocument>& documents,
         !Add(unused * sizeof(SearchDocument), &bytes, limits.max_bytes))
         return Fail(error, "search-capacity-exceeded");
     for (const auto& d : documents) {
+        search_capacity_diagnostic.index=static_cast<std::size_t>(&d-documents.data());
         if (!Valid(d)) return Fail(error, "search-invalid-document");
         if (!Account(d, &bytes, limits.max_bytes)) return Fail(error, "search-capacity-exceeded");
     }
     try {
-        auto model = std::make_shared<RecordingSearchModel>();
+        auto lease=limits.residency?limits.residency->Reserve(bytes,SearchModelResidency::Category::Model):std::shared_ptr<void>{};
+        if(limits.residency&&!lease) {
+            SearchCapacityReject("shared-reservation",0,bytes);
+            return Fail(error,"search-capacity-exceeded");
+        }
+        auto model = memory_diagnostic::Enabled()
+            ? std::shared_ptr<RecordingSearchModel>(new RecordingSearchModel,[](auto* value){
+                const auto id=memory_diagnostic::RetireModelKey(value);delete value;memory_diagnostic::DestroyModel(id);
+              }) : std::make_shared<RecordingSearchModel>();
+        model->residency_=limits.residency;model->residency_lease_=std::move(lease);
         model->source_instance_ = source_instance;
         model->revision_ = revision;
         model->accounted_bytes_ = bytes;
@@ -209,12 +293,155 @@ bool RecordingSearchModel::Build(const std::vector<SearchDocument>& documents,
             if (!model->ids_.emplace(d.id, i).second) return Fail(error, "search-duplicate-id");
             model->channels_[d.channel_id].push_back(i);
         }
+        memory_diagnostic::CreateModel(model->accounted_bytes_,model->documents_.size(),model->revision_,model.get());
         *output = std::move(model);
         if (error) error->clear();
         return true;
     } catch (const std::bad_alloc&) {
+        SearchCapacityReject("allocation-exception",0,0);
         return Fail(error, "search-capacity-exceeded");
     } catch (const std::length_error&) {
+        SearchCapacityReject("length-exception",0,0);
+        return Fail(error, "search-capacity-exceeded");
+    }
+}
+
+bool RecordingSearchModel::BuildOwned(std::vector<SearchDocument>&& documents,
+    const std::string& source_instance, std::uint64_t revision,
+    std::shared_ptr<const RecordingSearchModel>* output, std::string* error, SearchModelLimits limits) {
+    return BuildOwnedImpl(std::move(documents),source_instance,revision,output,error,limits,nullptr);
+}
+
+bool RecordingSearchModel::BuildOwnedImpl(std::vector<SearchDocument>&& documents,
+    const std::string& source_instance, std::uint64_t revision,
+    std::shared_ptr<const RecordingSearchModel>* output, std::string* error, SearchModelLimits limits,
+    const RecordingSearchModel* base) {
+#ifdef RECORDING_SEARCH_TESTING
+    search_order_work_test={};
+#endif
+    if (!output || !Text(source_instance, true)) return Fail(error, "search-invalid-source");
+    SearchCapacityBegin("model-build-owned",limits.max_documents,limits.max_bytes,documents.size(),documents.capacity());
+    if (documents.size() > limits.max_documents) {
+        SearchCapacityReject("document-count",documents.size(),0);
+        return Fail(error, "search-capacity-exceeded");
+    }
+    std::size_t bytes = sizeof(RecordingSearchModel);
+    if (source_instance.size() > limits.max_bytes ||
+        !Add(source_instance.size(), &bytes, limits.max_bytes)) return Fail(error, "search-capacity-exceeded");
+    const auto unused = documents.capacity() - documents.size();
+    if (unused > limits.max_bytes / sizeof(SearchDocument) ||
+        !Add(unused * sizeof(SearchDocument), &bytes, limits.max_bytes))
+        return Fail(error, "search-capacity-exceeded");
+    for (const auto& d : documents) {
+        search_capacity_diagnostic.index=static_cast<std::size_t>(&d-documents.data());
+        if (!Valid(d)) return Fail(error, "search-invalid-document");
+        // ID node·key, channel node·key, bucket array와 channel별 위치를 반영한다.
+        // 256에는 document당 node·control 관리 영역 둘과 pointer·index slot 넷이 포함된다.
+        if (d.id.capacity()>SIZE_MAX/2-1 || d.channel_id.capacity()>SIZE_MAX/2-1 ||
+            !Add(256, &bytes, limits.max_bytes) ||
+            !Add(2*(d.id.capacity()+1), &bytes, limits.max_bytes) ||
+            !Add(2*(d.channel_id.capacity()+1), &bytes, limits.max_bytes) ||
+            !AccountOwned(d, &bytes, limits.max_bytes)) return Fail(error, "search-capacity-exceeded");
+    }
+    try {
+        auto lease=limits.residency?limits.residency->Reserve(bytes,SearchModelResidency::Category::Model):std::shared_ptr<void>{};
+        if(limits.residency&&!lease) {
+            SearchCapacityReject("shared-reservation",0,bytes);
+            return Fail(error,"search-capacity-exceeded");
+        }
+        auto model = memory_diagnostic::Enabled()
+            ? std::shared_ptr<RecordingSearchModel>(new RecordingSearchModel,[](auto* value){
+                const auto id=memory_diagnostic::RetireModelKey(value);delete value;memory_diagnostic::DestroyModel(id);
+              }) : std::make_shared<RecordingSearchModel>();
+        model->residency_=limits.residency;model->residency_lease_=std::move(lease);
+        model->source_instance_ = source_instance;
+        model->revision_ = revision;
+        model->accounted_bytes_ = bytes;
+        model->documents_ = std::move(documents);
+        for (auto& d : model->documents_) {
+            for (auto* values : {&d.event_ids, &d.zone_ids, &d.rule_ids}) {
+                std::sort(values->begin(), values->end());
+                values->erase(std::unique(values->begin(), values->end()), values->end());
+            }
+            std::sort(d.event_facts.begin(), d.event_facts.end(), [](const auto& a, const auto& b) {
+                return a.event_id < b.event_id;
+            });
+        }
+        // 권위 확인이나 document 작업을 생략하지 않는다. 새로 인증된 capture에서 완전히
+        // 동일한 이전 document들의 순서만 재사용한다.
+        const auto append_order=[&]() -> bool {
+            if(!base||base->source_instance_!=source_instance||base->revision_>=revision||
+               base->documents().empty()||base->documents().size()>=model->documents_.size())return false;
+            auto& current=model->documents_;
+            const auto n=current.size(),old=base->documents().size();
+            if(n>SIZE_MAX/(2*sizeof(std::size_t)))return false;
+            const auto scratch_bytes=2*n*sizeof(std::size_t);
+            if(scratch_bytes>limits.max_bytes)return false;
+            try {
+                std::shared_ptr<void> scratch;
+                if(limits.residency) {
+                    const auto used=limits.residency->used();
+                    if(used>limits.residency->limit()||scratch_bytes>limits.residency->limit()-used)return false;
+                    scratch=limits.residency->Reserve(scratch_bytes,SearchModelResidency::Category::Preparation);
+                    if(!scratch)return false;
+                }
+                std::vector<std::size_t> positions(old,SIZE_MAX),added,target(n);
+                added.reserve(n-old);
+                if(positions.capacity()>old||added.capacity()>n-old||target.capacity()>n)return false;
+                for(std::size_t i=0;i<n;++i) {
+                    const auto& d=current[i];if(d.kind!=SearchDocumentKind::Recording)return false;
+                    const auto found=base->ids_.find(d.id);
+                    if(found==base->ids_.end()) {
+                        if(added.size()==n-old)return false;
+                        added.push_back(i);
+                    } else {
+                        const auto at=found->second;
+                        if(at>=old||positions[at]!=SIZE_MAX||!SameDocument(d,base->Document(at)))return false;
+                        positions[at]=i;
+                    }
+                }
+                if(added.size()!=n-old||std::find(positions.begin(),positions.end(),SIZE_MAX)!=positions.end())return false;
+                std::sort(added.begin(),added.end(),[&](auto a,auto b){return Earlier(current[a],current[b]);});
+                std::size_t a=0,b=0;
+                for(std::size_t to=0;to<n;++to) {
+                    const auto from=(a<old&&(b==added.size()||!Earlier(current[added[b]],current[positions[a]])))
+                        ?positions[a++]:added[b++];
+                    target[from]=to;
+                }
+                // target은 현재 vector 전체의 순열이다. 모든 할당·증명은 예외를 던지지 않는
+                // 이 확정 단계 전에 끝나며 base와 snapshot은 변경하지 않는다.
+                // 임시 작업 공간은 index를 구성하기 전에 소멸한다.
+                static_assert(std::is_nothrow_swappable_v<SearchDocument>);
+                for(std::size_t i=0;i<n;++i)while(target[i]!=i) {
+                    const auto to=target[i];std::swap(current[i],current[to]);std::swap(target[i],target[to]);
+                }
+#ifdef RECORDING_SEARCH_TESTING
+                search_order_work_test={0,n-old,n};
+#endif
+                return true;
+            } catch(const std::bad_alloc&) {return false;}
+              catch(const std::length_error&) {return false;}
+        };
+        if(!append_order()) {
+#ifdef RECORDING_SEARCH_TESTING
+            search_order_work_test={model->documents_.size(),0,0};
+#endif
+            std::sort(model->documents_.begin(), model->documents_.end(), Earlier);
+        }
+        for (std::size_t i = 0; i < model->documents_.size(); ++i) {
+            const auto& d = model->documents_[i];
+            if (!model->ids_.emplace(d.id, i).second) return Fail(error, "search-duplicate-id");
+            model->channels_[d.channel_id].push_back(i);
+        }
+        memory_diagnostic::CreateModel(model->accounted_bytes_,model->documents_.size(),model->revision_,model.get());
+        *output = std::move(model);
+        if (error) error->clear();
+        return true;
+    } catch (const std::bad_alloc&) {
+        SearchCapacityReject("allocation-exception",0,0);
+        return Fail(error, "search-capacity-exceeded");
+    } catch (const std::length_error&) {
+        SearchCapacityReject("length-exception",0,0);
         return Fail(error, "search-capacity-exceeded");
     }
 }
@@ -225,6 +452,12 @@ const std::vector<std::size_t>& RecordingSearchModel::Channel(const std::string&
     return found == channels_.end() ? empty : found->second;
 }
 
+bool RecordingSearchModel::BuildOwnedAppend(std::vector<SearchDocument>&& documents,
+    const RecordingSearchModel& base, const std::string& source_instance, std::uint64_t revision,
+    std::shared_ptr<const RecordingSearchModel>* output, std::string* error, SearchModelLimits limits) {
+    return BuildOwnedImpl(std::move(documents),source_instance,revision,output,error,limits,&base);
+}
+
 bool RecordingSearchModel::ApplyDelta(const RecordingSearchModel& base, const SearchModelDelta& delta,
     std::shared_ptr<const RecordingSearchModel>* output, std::string* error, SearchModelLimits limits) {
     if (!output || delta.source_instance != base.source_instance_ ||
@@ -232,7 +465,10 @@ bool RecordingSearchModel::ApplyDelta(const RecordingSearchModel& base, const Se
         return Fail(error, "search-delta-rebuild-required");
     if (delta.upserts.size() > limits.max_documents || delta.removed_ids.size() > limits.max_documents)
         return Fail(error, "search-capacity-exceeded");
+    if(!limits.residency)limits.residency=base.residency_;
     try {
+        auto workspace=limits.residency?limits.residency->Reserve(limits.max_bytes,SearchModelResidency::Category::Preparation):std::shared_ptr<void>{};
+        if(limits.residency&&!workspace)return Fail(error,"search-capacity-exceeded");
         std::unordered_set<std::string> changed;
         std::size_t change_bytes = 0;
         for (const auto& id : delta.removed_ids) {
@@ -245,7 +481,7 @@ bool RecordingSearchModel::ApplyDelta(const RecordingSearchModel& base, const Se
             if (!Account(d, &change_bytes, limits.max_bytes)) return Fail(error, "search-capacity-exceeded");
         }
         std::size_t count = delta.upserts.size();
-        for (const auto& d : base.documents_) if (!changed.count(d.id)) ++count;
+        for (const auto& d : base.documents()) if (!changed.count(d.id)) ++count;
         if (count > limits.max_documents) return Fail(error, "search-capacity-exceeded");
         // 원본/새 사본과 delta workspace를 합산해, 삭제/갱신 중에도 같은 admission을 지킨다.
         std::size_t bytes = change_bytes;
@@ -253,19 +489,142 @@ bool RecordingSearchModel::ApplyDelta(const RecordingSearchModel& base, const Se
             return Fail(error, "search-capacity-exceeded");
         std::vector<SearchDocument> merged;
         merged.reserve(count);
-        for (const auto& d : base.documents_) if (!changed.count(d.id)) merged.push_back(d);
+        for (const auto& d : base.documents()) if (!changed.count(d.id)) merged.push_back(d);
         merged.insert(merged.end(), delta.upserts.begin(), delta.upserts.end());
-        return Build(merged, delta.source_instance, delta.revision, output, error,
-                     {limits.max_documents, limits.max_bytes - change_bytes});
+        return BuildOwned(std::move(merged), delta.source_instance, delta.revision, output, error,
+                     {limits.max_documents, limits.max_bytes - change_bytes,limits.residency});
     } catch (const std::bad_alloc&) {
+        SearchCapacityReject("allocation-exception",0,0);
         return Fail(error, "search-capacity-exceeded");
     } catch (const std::length_error&) {
+        SearchCapacityReject("length-exception",0,0);
         return Fail(error, "search-capacity-exceeded");
     }
 }
 
 const SearchDocument* RecordingSearchModel::Find(const std::string& id) const {
     const auto found = ids_.find(id);
-    return found == ids_.end() ? nullptr : &documents_[found->second];
+    return found == ids_.end() ? nullptr : &Document(found->second);
+}
+} // namespace recording
+
+namespace recording {
+std::optional<std::size_t> RecordingSearchModel::FindPosition(const std::string& id)const {
+    const auto it=ids_.find(id);return it==ids_.end()?std::nullopt:std::optional<std::size_t>(it->second);
+}
+// 공개되지 않고 독점 소유 중인 source model만 승격한다. 기존 payload 예약은 복사하지
+// 않고 이전하며 index는 각각 자체 lease를 유지한다.
+void RecordingSearchModel::PromoteSourceStorage(SearchModelLimits limits) noexcept {
+    if(!residency_||!residency_lease_||documents_.empty()||!shared_documents_.empty())return;
+    try {
+        const auto n=documents_.size();
+        if(n>SIZE_MAX/sizeof(std::shared_ptr<const SearchDocument>))return;
+        const auto refs=n*sizeof(std::shared_ptr<const SearchDocument>);
+        constexpr std::size_t control=sizeof(DocumentBlock)+128;
+        if(refs>SIZE_MAX-control||accounted_bytes_>limits.max_bytes||refs+control>limits.max_bytes-accounted_bytes_)return;
+        const auto extra=refs+control;
+        if(residency_->used()>residency_->limit()||extra>residency_->limit()-residency_->used())return;
+        auto charge=residency_->ReserveOwned(extra,SearchModelResidency::Category::Model);if(!charge)return;
+        auto block=std::make_shared<DocumentBlock>();
+        std::vector<std::shared_ptr<const SearchDocument>> handles;handles.reserve(n);
+        if(handles.capacity()!=n)return;
+        std::size_t payload=(documents_.capacity()-n)*sizeof(SearchDocument);
+        for(const auto& d:documents_){if(!AccountOwned(d,&payload,SIZE_MAX))return;handles.emplace_back(block,&d);}
+        auto original=std::static_pointer_cast<SearchModelResidency::Reservation>(residency_lease_);
+        if(payload>original->bytes())return;
+        // 서로 다른 할당을 소유하는 예약 두 개를 block으로 이동한다.
+        block->memory=original->Split(payload);
+        block->overhead=charge->Split(control);
+        block->documents=std::move(documents_);
+        shared_documents_=std::move(handles);shared_index_memory_=std::move(*charge);
+        // snapshot pool 허용 검사는 전체 논리 model 과금을 유지하며 선택적인 handle·control
+        // 할당은 물리적으로 추가 과금한다.
+    }catch(...){} // Optional representation; the original model remains valid.
+}
+
+bool RecordingSearchModel::BuildShared(std::vector<SearchDocument>& added,
+    std::vector<std::shared_ptr<const SearchDocument>>& reused,const RecordingSearchModel* base,
+    const std::string& instance,std::uint64_t revision,std::shared_ptr<const RecordingSearchModel>* output,
+    std::string* error,SearchModelLimits limits) {
+#ifdef RECORDING_SEARCH_TESTING
+    struct Measure {std::uint64_t begin=SearchDiagnostic::Tick();~Measure(){search_build_shared_ns_test+=SearchDiagnostic::Tick()-begin;}} measure;
+#endif
+    const auto optional=[&]() -> std::shared_ptr<const RecordingSearchModel> {
+#ifdef RECORDING_SEARCH_TESTING
+        if(search_projection_build_refused_test)return {};
+#endif
+        if(!limits.residency||reused.empty()||!base||base->residency()!=limits.residency||base->source_instance()!=instance)return {};
+        if(added.size()>limits.max_documents||reused.size()>limits.max_documents-added.size())return {};
+        const auto count=added.size()+reused.size();
+        std::size_t logical=sizeof(RecordingSearchModel)+instance.size(),old_payload=0,new_payload=0;
+        const auto account=[&](const SearchDocument& d){return
+            d.id.capacity()<=SIZE_MAX/2-1&&d.channel_id.capacity()<=SIZE_MAX/2-1&&
+            Add(256,&logical,limits.max_bytes)&&Add(2*(d.id.capacity()+1),&logical,limits.max_bytes)&&
+            Add(2*(d.channel_id.capacity()+1),&logical,limits.max_bytes)&&AccountOwned(d,&logical,limits.max_bytes);};
+        for(const auto& d:reused)if(!d||!account(*d)||!AccountOwned(*d,&old_payload,SIZE_MAX))return {};
+        for(const auto& d:added)if(!Valid(d)||!account(d)||!AccountOwned(d,&new_payload,SIZE_MAX))return {};
+        const auto slack=(added.capacity()-added.size())*sizeof(SearchDocument);
+        if(!Add(slack,&logical,limits.max_bytes)||!Add(slack,&new_payload,SIZE_MAX))return {};
+        constexpr std::size_t control=sizeof(DocumentBlock)+128;
+        if(count>SIZE_MAX/sizeof(std::shared_ptr<const SearchDocument>))return {};
+        const auto ref_bytes=count*sizeof(std::shared_ptr<const SearchDocument>);
+        const auto overhead=2*ref_bytes+control;
+        // 엄격한 허용 기준을 유지하며 공유 metadata가 같은 한도에 들어가지 못하면
+        // 입력을 소비하기 전에 fallback한다.
+        if(logical>limits.max_bytes||overhead>limits.max_bytes-logical||old_payload<overhead)return {};
+        const auto physical=logical-old_payload+overhead;
+        if(limits.residency->used()>limits.residency->limit()||physical>limits.residency->limit()-limits.residency->used())return {};
+        auto ticket=limits.residency->ReserveOwned(physical,SearchModelResidency::Category::Model);if(!ticket)return {};
+        auto block=std::make_shared<DocumentBlock>();
+        auto model=memory_diagnostic::Enabled()?std::shared_ptr<RecordingSearchModel>(new RecordingSearchModel,[](auto* v){
+            const auto id=memory_diagnostic::RetireModelKey(v);delete v;memory_diagnostic::DestroyModel(id);
+        }):std::make_shared<RecordingSearchModel>();
+        model->shared_documents_.reserve(count);if(model->shared_documents_.capacity()!=count)return {};
+        auto workspace=ticket->Split(ref_bytes);
+        auto& refs=model->shared_documents_;refs.resize(count);
+        const auto old_count=base->documents().size();std::size_t old_seen=0,next=old_count;
+        bool append=old_count<=count;
+        const auto place=[&](std::shared_ptr<const SearchDocument> d) {
+            const auto position=base->FindPosition(d->id);
+            if(position){if(*position>=count||refs[*position]||!SameDocument(*d,base->Document(*position)))return false;
+                refs[*position]=std::move(d);++old_seen;return true;}
+            if(next>=count)return false;refs[next++]=std::move(d);return true;
+        };
+        if(append)for(const auto& d:reused)if(!place(d)){append=false;break;}
+        if(append)for(const auto& d:added)if(!place(std::shared_ptr<const SearchDocument>(block,&d))){append=false;break;}
+        append=append&&old_seen==old_count&&next==count;
+        const auto earlier=[](const auto& a,const auto& b){return Earlier(*a,*b);};
+        if(append) {
+            std::sort(refs.begin()+old_count,refs.end(),earlier);
+            std::vector<std::shared_ptr<const SearchDocument>> merged;merged.reserve(count);
+            if(merged.capacity()!=count)return {};
+            std::merge(refs.begin(),refs.begin()+old_count,refs.begin()+old_count,refs.end(),std::back_inserter(merged),earlier);
+            refs.swap(merged);
+        } else {
+            refs.clear();for(const auto& d:reused)refs.push_back(d);
+            for(const auto& d:added)refs.emplace_back(block,&d);
+            std::sort(refs.begin(),refs.end(),earlier);
+        }
+#ifdef RECORDING_SEARCH_TESTING
+        search_order_work_test=append?std::array<std::size_t,3>{0,count-old_count,count}:std::array<std::size_t,3>{count,0,0};
+#endif
+        for(std::size_t i=0;i<count;++i){const auto& d=*refs[i];
+            if(!model->ids_.emplace(d.id,i).second)return {};
+            model->channels_[d.channel_id].push_back(i);
+        }
+        model->source_instance_=instance;model->revision_=revision;model->accounted_bytes_=logical;
+        model->residency_=limits.residency;
+        block->memory=ticket->Split(new_payload);block->overhead=ticket->Split(control);
+        model->shared_index_memory_=std::move(*ticket);
+        block->documents=std::move(added); // commit after every throwing preparation
+        memory_diagnostic::CreateModel(logical,count,revision,model.get());
+        return model;
+    };
+    try {if(auto model=optional()){*output=std::move(model);if(error)error->clear();return true;}}
+    catch(const std::bad_alloc&){}catch(const std::length_error&){}
+    // 선택적 경로 실패는 두 입력을 온전히 남긴다. reader는 strict recapture 한 번 전에
+    // 선택적 소유자를 모두 해제한다. 과금 없는 deep-copy fallback은 없으며
+    // 선택적 예약이 strict builder를 밀어내지 못하게 한다.
+    return false;
 }
 } // namespace recording

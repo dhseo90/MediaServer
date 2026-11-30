@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // 파일 용도: public readiness scanner가 개인 경로, raw evidence, 대형 text secret을 실제로 차단하는지 검증한다.
 
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -93,8 +95,14 @@ try {
     assert(!scanner.isDeniedArtifactPath(allowed, policy), `bounded release artifact was denied: ${allowed}`);
   }
 
+  const actualPolicy = JSON.parse(fs.readFileSync(new URL("../../config/public_repo_policy.json", import.meta.url)));
+  for (const header of ["", "ENCRYPTED ", "OPENSSH "]) {
+    const fixture = ["-----BEGIN ", header, "PRIVATE KEY", "-----"].join("");
+    assert(scanner.findDeniedContent(fixture, actualPolicy).length === 1, "private key envelope not recognized");
+  }
   const repositoryRelative = scanner.findDeniedContent("docs/release-artifacts/v3.9.1/final/summary.json", policy);
   assert(repositoryRelative.length === 0, "repository-relative path was treated as denied content");
+  verifyOutputBoundary(tempRoot);
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
@@ -105,6 +113,55 @@ console.log("- ephemeral temp path: PASS");
 console.log("- large tracked text secret: PASS");
 console.log("- raw release artifact path: PASS");
 console.log("- bounded summary path: PASS");
+
+// 임시 저장소에서 실제 진입점의 stdout·stderr·보고서와 종료 상태를 함께 대조한다.
+function verifyOutputBoundary(temp) {
+  const root = fs.mkdtempSync(path.join(temp, "fixture-"));
+  const source = path.dirname(fileURLToPath(import.meta.url));
+  const tools = path.join(root, "scripts/internal");
+  fs.mkdirSync(tools, { recursive: true });
+  for (const file of ["verify_public_repo_readiness.mjs", "public_repo_readiness_lib.mjs", "script_arg_utils.mjs"]) {
+    fs.copyFileSync(path.join(source, file), path.join(tools, file));
+  }
+  const run = (cmd, argv) => spawnSync(cmd, argv, {
+    cwd: root, encoding: "utf8",
+    env: { PATH: process.env.PATH, TMPDIR: temp, LC_ALL: "C", GIT_TEMPLATE_DIR: "", GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "fixture", GIT_COMMITTER_NAME: "fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_EMAIL: "fixture@example.invalid" },
+  });
+  const git = (...argv) => assert(run("git", argv).status === 0, "isolated fixture setup failed");
+  const marker = ["display", "canary", "private"].join("-");
+  const secret = ["ghp", "Z".repeat(24)].join("_");
+  const sample = marker + ".txt";
+  const report = path.join(temp, "public.md");
+  const control = path.join(temp, "policy.json");
+  fs.writeFileSync(control, JSON.stringify({ ...policy, requiredDocs: [] }));
+  const verify = (status, args, expected, withReport = true) => {
+    fs.rmSync(report, { force: true });
+    const result = run(process.execPath, [path.join(tools, "verify_public_repo_readiness.mjs"),
+      "--policy", control, "--report", report, ...args]);
+    assert(result.status === status, "unexpected readiness exit");
+    const body = fs.existsSync(report) ? fs.readFileSync(report, "utf8") : "";
+    const visible = result.stdout + result.stderr + body;
+    assert(![marker, secret, root, control].some(value => visible.includes(value)), "unredacted diagnostic");
+    assert((!withReport || body) && visible.includes(expected), "missing public outcome");
+  };
+  git("init", "-q");
+  fs.writeFileSync(path.join(root, sample), "ordinary text");
+  git("add", "--", sample);
+  git("-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+  verify(0, [], "commitsScanned");
+  fs.writeFileSync(path.join(root, sample), secret);
+  git("add", "--", sample);
+  git("-c", "commit.gpgsign=false", "commit", "-qm", "fixture update");
+  verify(1, [], "policy findings");
+  git("rm", "-q", "--", sample);
+  git("-c", "commit.gpgsign=false", "commit", "-qm", "fixture removal");
+  verify(1, [], "history match detected");
+  verify(2, ["--" + marker], "invalid argument", false);
+  fs.writeFileSync(control, marker);
+  verify(1, [], "input or output unavailable", false);
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);

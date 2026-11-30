@@ -37,11 +37,18 @@ function runPolicyConsumer(file, mutation, temporaryRoot, args = []) {
       childProcess.spawnSync=(command,args)=>{
         if(command==='git'){
           if(args[0]==='config')return ok('git@github.com:'+repo+'.git');
-          if(args[0]==='rev-parse')return ok(args.includes('--abbrev-ref')?'fixture-branch':sha);
-          if(args[0]==='ls-remote')return ok(sha+'\\trefs/'+(args[1]==='--tags'?'tags/'+tag:'heads/fixture-branch'));
+          const oid='b'.repeat(40), ref='refs/tags/'+tag;
+          if(args[0]==='rev-parse')return ok(args.includes('--abbrev-ref')?'main':args[1]===ref?oid:sha);
+          if(args[0]==='cat-file')return ok(input.lightweight?'commit':'tag');
+          if(args[0]==='verify-tag')return input.invalidSignature?{status:1,stdout:'',stderr:'invalid signature'}:ok('');
+          if(args[0]==='ls-remote'){
+            if(args[1]!=='--tags')return ok(sha+'\\trefs/heads/main');
+            return args.at(-1).endsWith('^{}')?ok((input.wrongPeeled?oid:sha)+'\\t'+ref+'^{}'):ok(oid+'\\t'+ref);
+          }
         }
         if(command==='gh'){
-          if(args[0]==='api')return ok({tag_name:tag,html_url:release.url,draft:false,prerelease:false});
+          if(args[0]==='api'&&args[1].includes('/git/tags/'))return ok({sha:'b'.repeat(40),tag,object:{type:'commit',sha},verification:{verified:!input.unverified,reason:'valid'}});
+          if(args[0]==='api')return ok({tag_name:tag,html_url:release.url,draft:false,prerelease:false,published_at:release.publishedAt,assets:input.assets||[]});
           if(args[1]==='list')return ok([release]);
           if(args[1]==='view')return ok(release);
         }
@@ -236,7 +243,7 @@ test('REL-DOC-15 published 검사는 정적 HTML과 동적 Releases를 대조하
   ];
   for(const [name,input,pass,requests] of cases)await t.test(name,()=>fixture(({root})=>{
     const report=path.join(root,'published.json');
-    const result=runPolicyConsumer('verify_release_metadata_consistency.mjs',{published:input},root,['--published','--release-branch','fixture-branch','--json-report',report]);
+    const result=runPolicyConsumer('verify_release_metadata_consistency.mjs',{published:input},root,['--published','--expected-main-sha','a'.repeat(40),'--release-branch','main','--json-report',report]);
     assert.equal(result.status,pass?0:1,result.stderr+result.stdout);
     const data=JSON.parse(fs.readFileSync(report,'utf8'));
     const landing=data.checks.find(item=>item.name==='GitHub repository page exposes Releases Latest link');
@@ -328,3 +335,15 @@ test('REL-POL-02 선택 과거 기록의 확인/미확인/미실행 형식만 �
     }
   } finally {fs.rmSync(temporaryRoot,{recursive:true,force:true});}
 });
+
+test('발행 검증 진입점에서 잘못된 서명·대상·첨부 자산 거부',()=>fixture(({root})=>{
+  for(const mutation of [{lightweight:true},{invalidSignature:true},{wrongPeeled:true},{unverified:true},{assets:[{}]}]){
+    const report=path.join(root,'published-negative.json');
+    const result=runPolicyConsumer('verify_release_metadata_consistency.mjs',{published:{...mutation,html:'',sidebar:{}}},root,
+      ['--published','--expected-main-sha','a'.repeat(40),'--release-branch','main','--json-report',report]);
+    assert.equal(result.status,1);
+    const checks=JSON.parse(fs.readFileSync(report,'utf8')).checks;
+    const target=mutation.assets?'GitHub API latest release matches release target':'remote origin exposes release target tag';
+    assert.equal(checks.find(x=>x.name===target).status,'fail');
+  }
+}));

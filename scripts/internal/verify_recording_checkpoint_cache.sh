@@ -74,17 +74,9 @@ for(const name of ['include/recording/recording_catalog.h','src/recording/record
 console.log('[environment] ownedCache=true ownedRegistry=true productFilesUnchanged=true instrumentation=checkpoint-scope-apply-count projectionExceptionExactInsertions=1 automaticNoopExactInsertions=1');
 console.log('[instrument] catalog_original_sha256='+crypto.createHash('sha256').update(original).digest('hex')+' catalog_instrumented_sha256='+crypto.createHash('sha256').update(instrumented).digest('hex'));
 NODE
-read -r -a ORIGINAL_LINK < "$BUILD_DIR/CMakeFiles/media_server.dir/link.txt"
-LINK_LIBS=();found=0
-for token in "${ORIGINAL_LINK[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then found=1;LINK_LIBS+=("$BUILD_DIR/$token");continue;fi
- if ((found));then LINK_LIBS+=("$token");fi
-done
-test "$found" = 1
-read -r -a FLAGS <<<"$(pkg-config --cflags gstreamer-app-1.0 openssl sqlite3)"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$RUN_DIR/include" -I"$ROOT_DIR/include" -I"$RUN_DIR" -I"$SCRIPT_DIR" -I"$ROOT_DIR/src/recording" "${FLAGS[@]}" \
+python3 -B "$SCRIPT_DIR/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$RUN_DIR/include" -I"$ROOT_DIR/include" -I"$RUN_DIR" -I"$SCRIPT_DIR" -I"$ROOT_DIR/src/recording"  \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_OPENSSL=1 -DMEDIA_SERVER_USE_SQLITE3=1 \
- "$SCRIPT_DIR/recording_checkpoint_cache_smoke.cpp" "$RUN_DIR/recording_catalog.cpp" "${LINK_LIBS[@]}" -o "$RUN_DIR/check"
+ "$SCRIPT_DIR/recording_checkpoint_cache_smoke.cpp" "$RUN_DIR/recording_catalog.cpp" "$BUILD_DIR/libmedia_server_runtime.a" -o "$RUN_DIR/check"
 node - "$RUN_DIR" <<'NODE'
 const fs=require('fs'),path=require('path'),{spawn}=require('child_process'),root=process.argv[2];
 const child=spawn(path.join(root,'check'),[root],{stdio:['ignore','pipe','pipe'],detached:true});

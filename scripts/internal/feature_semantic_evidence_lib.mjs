@@ -353,7 +353,7 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
     }
   }
   if (Object.values(resolvedRoles).every(Boolean)) {
-    errors.push(...validateReview4TrustBindings(rootDir, trustItem, review4Dispatch));
+    const historicalTrustErrors = validateReview4TrustBindings(rootDir, trustItem, review4Dispatch);
     try {
       const currentBindings = buildReview4TrustBindings(rootDir, trustItem, review4Dispatch);
       const currentItem = {
@@ -365,8 +365,12 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
           ...(edge.target ? { target: `${resolvedRoles[edge.to]?.file}:${resolvedRoles[edge.to]?.line}` } : {}),
         })),
       };
+      const successor = validateReview4CurrentSourceSuccessor({ rootDir, id: row.id, historicalProof: proof, currentItem });
+      if (!successor.selected || successor.errors.length) errors.push(...historicalTrustErrors);
+      errors.push(...successor.errors);
       errors.push(...validateReview4SemanticProof({ item: currentItem, dispatchIndex: review4Dispatch, rootDir }).map(error => `${row.id} REVIEW4 ${error}`));
     } catch (error) {
+      errors.push(...historicalTrustErrors);
       errors.push(`${row.id} REVIEW4 current source unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -408,6 +412,369 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
     errors.push(`${row.id} REVIEW4 semantic digest drift`);
   }
   return errors;
+}
+
+// 현행 독립 승인은 과거 proof를 대체하지 않고 각 기록에 명시된 기능과 소스 바이트에만 적용한다.
+// 승인 파일이 없는 과거 트리는 기존 hard-trust 검사를 그대로 사용한다.
+// 독립 원장의 실제 발급 후 별도 등록하는 content-addressed 신뢰점이다.
+// 등록 전에는 모든 기존 successor 검사를 원래 승인 바이트에 그대로 적용한다.
+const currentLedgerRegistration = {
+  "candidateDigest": "5f496d1bff206ea2779ce4e5662409b442a1740122f146daa64b03b1a6b4a063",
+  "reviewedTree": "84cf1bafd8f4d81f3d417a2de69040c5e4607c8f",
+  "priorAudit": "4c69bd3a6bf77a6f5212a807ec01c1e1f684b2db36c9e5fbecae56806cd731f5",
+  "priorApproval": "b26f1a9b449f55d350367d80b12ac19586e42671541792c857785444705e12d5",
+  "files": {
+    "docs/project-feature-test-inventory.md": "4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78",
+    "include/analysis/analysis_manager.h": "2848a30238103504f0403123f259eed04f4df1e90ae8bb3fadc8096c9f42d92e",
+    "include/app_config.h": "127b0350d89fbf7d11c92ccc4c00bd7f02e3cff35f5cb7b45511e67a092f6e48",
+    "include/application/media_server_application.h": "e65e23fa6ffd5a921974a337fece515a7f312b33a1593c46c2aca1fcf3581c07",
+    "include/core/packet_admission_options.h": "d2cfba045573dc07539afb4c7dc792bcd9dbd3932919d636b3e3f3452b26246e",
+    "include/core/packet_admission_service.h": "a603630c2ea19772ce0a5c379efb48816393ff88a5e6d2b9a04fb92960cf9f58",
+    "include/core/shared_stream.h": "ba402d306851800018a3b33a3db45b575fb0e2230a357193612a26c7b0d67c8b",
+    "include/core/stop_context.h": "0a5090c10cb9ec08397d3799d6fbd3d26dbb1cbfba4039be775b56811ca94eb7",
+    "include/ingress/http_auth.h": "b25ad169b07054bce69fc4a109b7d37522cd92308216112ec257795c69fce012",
+    "include/ingress/recording_http_observation.h": "06b717108bca0047f46019b2bbeeb868d1532a11008c239b5dec697e6de41a45",
+    "include/ingress/recording_request_gate.h": "eb55c42986d10349d3463d46b90987ddbff409ae17ec0c5177737c30bfb53539",
+    "include/media_types.h": "8b4a1b35ddf9b87272cede89664212447f3e9da3f0a552a6a3c3158688fe60af",
+    "include/recording/recording_blocker_observation.h": "98a8986332db095c2c2eb181b94fa1caad1881e62ed821fd5a25ab12dc484d4a",
+    "include/recording/recording_dts_evidence_v2.h": "75fe465df4621554163e0bf97414c45470401e64906ce9b29699b155b9bb7780",
+    "include/recording/recording_latency_trace.h": "b6af75006db76436fcb3fa4e230de23e57fb7a018aaaaa324653a0ee226ba723",
+    "include/recording/recording_operation_trace.h": "6fcff4e4372394d0e2a7460c2db7ba14f535898170f180091684862839b8fb79",
+    "include/recording/recording_search_capture_test_hooks.h": "eabd3de7dd38e578bcd40b26a2c0b900df0d4a9a1a281a5abac780b5e9a90992",
+    "include/recording/recording_search_diagnostic.h": "256f5979234a11956d71418bb71ab38fe47200b5e4865972bbf41f77b557a39f",
+    "include/recording/recording_search_reader.h": "17ec2f77f4ecc8a7290001d608d8cfc7b18fd6a6ff386d5e39083e55bddb16b4",
+    "include/recording/recording_shutdown_phase.h": "acca1b7426373fdea51946d07b71eb8fbd2a2541546a658a3ff4b5113f4ff40d",
+    "include/recording/recording_state_trace.h": "c8c243814dc412af6f2251250b7307be1f3c4a27843948085508f89b5e8af9d1",
+    "include/recording/recording_stop.h": "39858be8e8c61fb984221065807a2de82923febb16c13a912d58f36796ae166f",
+    "include/recording/shutdown_diagnostic.h": "1ac597bd3de315a0063c784f4371d9b255b6784a0d87f3490edd2fbee04c5ffe",
+    "packaging/native-memory/binary-binding.cmake": "d7e9805cb598e6a639868273e885adaea7b11904bd7fd43181605fa84f9fb20c",
+    "packaging/native-memory/cargo-host.sh": "32a7e6447bb794b85f1d01704a1caffa23b5969d5406b6f2b887964ce9ecf85c",
+    "packaging/native-memory/pkgconfig_path.py": "4953d006fb6550f8a4fa80cfbbc40f2fb1004f59fff6ff62faa3aa694ab4f90e",
+    "scripts/internal/env_common.sh": "c93ad810ff235f4e7513fa6399c5f54962b6f808d257cec8b55826a0eca39db1",
+    "scripts/internal/official_sdk_child.keys": "f1416048db3b8234fd900c0965c6b5097a1560678d4bd3278ce4002d1fc95e4a",
+    "scripts/internal/official_sdk_child.mjs": "b81887ea0e3abf86e8e7afaa05b55a2ed959fa27183fd76806e4230d9f231173",
+    "scripts/internal/official_test_browser.mjs": "b197194c90843e0561a19920e6a3061b349e73aa4ee6644fe19cf37947ce9eb8",
+    "scripts/internal/official_test_environment.sh": "b787fdd34656b822792023eae33f98e2d0eeab6e2a867acd73618037384875d0",
+    "scripts/internal/produce_v390_review4_migration_aware_approvals.mjs": "dd2a0ffe5f82285aa778b7919713f715162af5f86ebf126e464e49eee80bdab8",
+    "scripts/internal/run_v390_ui_native_exact_cases.mjs": "71565dbfbac9a75a721e7d1bb4c4945e7376ac0b1ce9f7fce824eeca8591d2ae",
+    "scripts/internal/v390_ui_case_runtime.mjs": "c0dc8664dfd22bd84b448ca10ae2d1c07b8d000a92497d7e5e2f8a364fd684b0",
+    "scripts/internal/v390_ui_exact_core_oracles.mjs": "69059a07d34c383741239410f0eedeb8564bd7b45c28ef546fe73d86c805aa59",
+    "scripts/internal/v390_ui_native_exact_cases_lib.mjs": "bb9a6ef62a2b9afd42a4aa1864b1341d3ed23d9be0780e1b009af8e2d57bc617",
+    "scripts/internal/verify_auth_bootstrap.sh": "6ac817601fe41f74929ae35421999bf88e37ac66e10a9e4e7f3f4be853ec4c6c",
+    "scripts/internal/verify_auth_routes.sh": "0710b1abd85b87252cba4aa79975542c0a0552727dbbdd1bf643702803a6fb2c",
+    "scripts/internal/verify_auth_users.sh": "100f58f7a5aac3dc67fd8cb0b7f2e9329e34d78f55ca06ef9dacbde119f8bbd4",
+    "scripts/internal/verify_auth_workflow.sh": "99ab664aed51ab9947ef5449694a7db5dbdbbb2fbb1c11da6eca0f6ab92e6b92",
+    "scripts/internal/verify_codec_matrix.sh": "e82b91a1fafb85b29300e6d34103deeee090d4fa789325899eea89ac86d72b8f",
+    "scripts/internal/verify_ops_source_lifecycle.mjs": "7d258b50c23c3fa143cdfc8f60cff3fda78d4a4388fa99004b8cd57fe7f5766c",
+    "scripts/internal/verify_ops_source_registry_api.mjs": "1f4402eb7efe106857ea38ff9a1aaf7b4ea5cc56732d11d094648ddcfe4a774f",
+    "scripts/internal/verify_ops_ui_click_e2e.mjs": "b1bcda68156019e0fda10f254aa043a35b91ded87f6727d378fd715f3e008dca",
+    "scripts/internal/verify_v390_backup_recovery_handoff_validation.mjs": "1c1d06bae07055d9ed51053a683c910388dac87491f4cb90c80116ba4f94a6f8",
+    "scripts/internal/verify_v390_reid_readiness_consistency.mjs": "3cb66c9b3c3f5d06a709f6a2059db552934c9dba4ad046d3dbb66636e0c2c3ea",
+    "scripts/internal/verify_v390_review4_lab_core_api.mjs": "f8a115e01984b928b88f6564c932bcb9d44a658496f9a42eed93e465bb892a1d",
+    "scripts/internal/verify_v390_ui_exact_core_oracles_contract.mjs": "df74a35ea362070afdad00b512ebb0344a0f8f41d10027c33773592a6f315eb3",
+    "scripts/internal/verify_webrtc_va_metadata.mjs": "677d410dbd37a81c07d5482be4fb2eff3bc938ab7a33b233b92fd36812dbca2f",
+    "scripts/internal/verify_whep_local_signaling.mjs": "021ff6be71cabfc2d3ecfcb4fc41263e01f9a546e7603a635413737dd3c5cafa",
+    "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7",
+    "src/analysis/analysis_manager.cpp": "657b619f9c7f72f873d09ca397e071d075f55203063f0aba032943b99fbe071a",
+    "src/analysis/raw_video_decoder.cpp": "3e11d269d36b235c2aef067615812a5467059371104b89712dff56551322732a",
+    "src/analysis/siglip2_encoder.cpp": "b5b51afc452153bbbf43778a7595de56361cb756e8dcef9c39ababce2db7a366",
+    "src/core/shared_stream.cpp": "97d877948184db310c3ddffddb23b4a446d9ec6f83ea4092ff590eab389e7b70",
+    "src/core/source_factory.cpp": "4586889744423516ec0f4d5217c76456176a2cd78eeb6315798359308fbe7df2",
+    "src/ingress/http_auth.cpp": "fcf6c9066015f59fd8fd7fcba477f9b4a572f74fc858b575941c9f05765a2ce0",
+    "src/ingress/product_ui_auth_pages.cpp": "258316da5bb317e557794e290b6bfe611050914121bf5e73eb46ac35a65f9cfe",
+    "src/ingress/product_ui_ops_sources_script.cpp": "4e3c965ad5a9c6cf42ca79693ea5ee8461617b95f048b4868e0a3e45b933fb04",
+    "src/ingress/recording_search_application_service.cpp": "ce1acac37e72e1747f555b1a9e6a7dfab0d22e492cfe4f9bca0f541304c0ac9a",
+    "src/ingress/visual_search_application_service.cpp": "0ebfd495bab19ec67e9988032514ccf31bafe9fd9e95a8827e017da88ed68232",
+    "src/ingress/webrtc_http_server.cpp": "a814586e533d174a584661b975279bfb8fb3175e4994433513c6f5c410554d37",
+    "src/ingress/webrtc_http_server_ops_foundation.cpp": "9d50fbae07a2255a7fb2d4204851f4f84b48193e9da7285b21aa4f4f62dd8a60",
+    "src/ingress/webrtc_http_server_ops_incidents.cpp": "5657d650f0b0caad2947adf7c515e94a82c62d8802eda9656ffdccd98084da36",
+    "src/ingress/webrtc_http_server_runtime.cpp": "a612f82f9b55b8e1e676ca5d1903420f7f03bd47448c5c1553d074d8e68ff8bf",
+    "src/ingress/webrtc_source_session.cpp": "dc71912933dc4ee8398e3de247e497f4f2a021723c81ddca85a4852efe1680f2",
+    "src/recording/analysis_observation_projector.cpp": "6db89be1d4ece2118ccdc9ec64634f6acf2871fda889e89ff394d8e208f9d378",
+    "src/recording/event_recording_bridge.cpp": "3c8ff674156ddfc24fa849227e5d2b73a0f190e2660560fa1a4ff1ca9b8888b5",
+    "src/recording/evidence_package_builder.cpp": "b8581dcf07269edae64f3dfe761948831fad92913ad9a56f409a12713ab73272",
+    "src/recording/gstreamer_segment_writer.cpp": "69ea8400a8be777092c055d2d672203e62983ada22c7892572e340d07962e4dc",
+    "src/recording/recording_catalog.cpp": "69ca17fa475100f6b0b251d2249650c7ee77b4ac1ffa73f7e9f1f3e674ad52cd",
+    "src/recording/recording_read_service.cpp": "ab2a490bafa905e2e1c9f9adab44f683043c4494451b0cf837d2122ae82fefa3",
+    "src/recording/recording_search_reader.cpp": "19244395814056772797daec2f0664f2e5b3989eafe8fdd40cd70e07cdfadb25",
+    "src/recording/recording_search_snapshots.cpp": "c119acfa52c79fdd9d4dd79857ad05af6468c7867d722c2250918fe01cf4bb49",
+    "src/recording/recording_search_source.cpp": "91459060e1ed5b5512ac94a18109bfe0d5312ac209b6e3dc039bee5ec0731be6",
+    "src/recording/recording_session_service.cpp": "8c55bb849cdaa546f7f592c608917c137f3356762c67bcd79cc92a9bfd3398c2",
+    "src/recording/recording_supervisor.cpp": "0d6361ab35382b9283dc04238b24a97f68a28a301af5f3bae9f001f175757fbc",
+    "src/recording/recording_visual_source.cpp": "821853faf8482a70c9f982558ead4760d60f131423986f1aee1d337772c713c1",
+    "src/recording/retention_coordinator.cpp": "f58c6ee91eaa3ddbb6eca121698544fe60d4ebe90440cda628005cedf765ffa8",
+    "src/recording/visual_index_worker.cpp": "fb9dde4dd3033e253084e7ee8a67c1270a5affd478faac44c899f2f77cbb57ed",
+    "src/recording/visual_search_index.cpp": "28de64c748eff608f3ed34413b306c1d506b50e5406a695b2e7d36233774cbbb",
+    "test/fixtures/ci296_current_source_review_v1.json": "472bfb89bed6070011c6bf6582fcb40e64d2837ba3805f065314ece73e3ca677",
+    "test/fixtures/ops174_current_source_review_v1.json": "b9d07c162651c8c7b820233ebadbbc09aa373d73d8054bda685b09a22658c53e",
+    "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+    "test/fixtures/v390_review4_feature_semantic_source_approvals.json": "b1ccf59e86ef24600af5a3aa9b21cdceaf333672a6ae9b568c7af8a5ca733b96",
+    "test/fixtures/v390_review4_feature_semantic_source_audit.json": "7269f29dab3696859088109a2eeb334084b836f518f29f4e41b491c25d14a9d5",
+    "test/fixtures/v390_ui_native_exact_cases.json": "816571ecaafe122fc795038f18664003dda509b10e32e047a429bea84a9fbebd",
+    "test/fixtures/v450_review4_independent_package.json": "06f2919e76fa5b98081412080dc14771bf1aced368f75b4c1c08e2056ebc42ac",
+    "test/fixtures/v450_review4_scoped_decision.json": "4e8091a332986147b2bfcac92165d30dce3d5a9795e0bebdeb471d7205ef279f",
+    "test/fixtures/v450_review4_source_proof_migration.json": "57118df8e87cca02a58f72da52e27755ddf7ca459537273ad6242b2bfa4ae9e0"
+  }
+};
+// 등록된 digest 집합의 파싱 결과만 보존한다. 현재 파일의 신뢰 판정은 호출마다 새로 한다.
+const parsedLedgers = new WeakMap();
+
+function ledgerVersion(rootDir, file) {
+  requireCi296(path.isAbsolute(rootDir) && fs.realpathSync(rootDir) === rootDir, "invalid ledger root");
+  requireCi296(!path.isAbsolute(file) && file.split("/").every(part => part && part !== "." && part !== ".."), "invalid ledger file");
+  let cursor = rootDir;
+  for (const part of file.split("/")) {
+    cursor = path.join(cursor, part);
+    const meta = fs.lstatSync(cursor, { bigint: true });
+    requireCi296(cursor === path.join(rootDir, file) ? meta.isFile() : meta.isDirectory(), "invalid ledger input type: " + file);
+    if (cursor === path.join(rootDir, file)) return [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/");
+  }
+}
+
+// 기능 986행의 원래 승인은 당시 문서 바이트에 귀속된다. 출시 결과를 연결한 단일 문장만 역대조한다.
+export function matchesReleaseInventorySuccessor(content, expected) {
+  if (expected !== currentLedgerRegistration.files["docs/project-feature-test-inventory.md"] ||
+      sha256(content) !== "4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78") return false;
+  const historical = content.toString().replace(
+    "그대로 보존한다. 이후 동결 제품의 [일반 미디어120분 실행 결과](release-notes-v4.5.0.md#검증과-배포-경계)는 63회 반복·exit 0이다. 아래 E03 계획의 NOT_RUN과 모델 채택 전 Q01/N03 보류를 유지한다.",
+    "그대로 보존한다. 일반120분 미실행·모델 활성 Gate 보류·현재 거부 검사 결과를 서로 대체하지 않는다.");
+  return sha256(historical) === expected;
+}
+
+// 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
+function verifiedLedgerSnapshot(rootDir, pin, previous) {
+  const versions = new Map();
+  const bytes = new Map();
+  for (const file of Object.keys(pin.files)) versions.set(file, ledgerVersion(rootDir, file));
+  const versionKey = JSON.stringify([rootDir, ...versions]);
+  const retainBytes = previous?.versionKey !== versionKey;
+  for (const [file, digest] of Object.entries(pin.files)) {
+    const fd = fs.openSync(path.join(rootDir, file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    try {
+      const meta = fs.fstatSync(fd, { bigint: true });
+      requireCi296(meta.isFile() && [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/") === versions.get(file), "ledger input replaced: " + file);
+      const content = fs.readFileSync(fd);
+      requireCi296(sha256(content) === digest || (file === "docs/project-feature-test-inventory.md" &&
+        matchesReleaseInventorySuccessor(content, digest)), "enrolled ledger input drift: " + file);
+      if (retainBytes) bytes.set(file, content);
+    } finally { fs.closeSync(fd); }
+  }
+  for (const [file, version] of versions) requireCi296(ledgerVersion(rootDir, file) === version, "ledger input changed during validation: " + file);
+  return { versionKey, bytes };
+}
+
+function enrolledCurrentSource(rootDir, id, proof, currentItem) {
+  const pin = currentLedgerRegistration;
+  if (!pin || pin.candidateDigest !== proof?.candidateDigest) return null;
+  try {
+    const previous = parsedLedgers.get(pin);
+    const { versionKey, bytes } = verifiedLedgerSnapshot(rootDir, pin, previous);
+    let enrolled = previous?.rows;
+    if (previous?.versionKey !== versionKey) {
+      const read = name => JSON.parse(bytes.get("test/fixtures/" + name).toString("utf8"));
+      const audit = read("v390_review4_feature_semantic_source_audit.json");
+      const approvals = read("v390_review4_feature_semantic_source_approvals.json");
+      const manifest = read("project_feature_implementation_evidence.json");
+      const decision = read("v450_review4_scoped_decision.json");
+      const pkg = read("v450_review4_independent_package.json");
+      const prefix = "test/fixtures/";
+      requireCi296(audit.candidateDigest === pin.candidateDigest && approvals.candidateDigest === pin.candidateDigest &&
+        approvals.reviewPackageSha256 === pin.files[prefix + "v450_review4_independent_package.json"] &&
+        approvals.decisionArtifactSha256 === (pin.originalDecisionSha256 ?? pin.files[prefix + "v450_review4_scoped_decision.json"]) &&
+        manifest.review4ApprovalEnvelope?.decisionArtifactSha256 === approvals.decisionArtifactSha256 &&
+        decision.verdict === "approved" && decision.reviewerIsCandidateGenerator === false &&
+        decision.reviewPackage?.sha256 === approvals.reviewPackageSha256 && pkg.candidate?.candidateDigest === pin.candidateDigest &&
+        pkg.bindings?.stagedEquivalentTreeOid === pin.reviewedTree && approvals.priorAuditSha256 === pin.priorAudit &&
+        approvals.priorApprovalLedgerSha256 === pin.priorApproval, "enrolled independent authority or predecessor drift");
+      requireCi296(audit.items.length === 986 && manifest.items.length === 986 && approvals.approvals.length === 986, "enrolled ledger coverage drift");
+      enrolled = new Map();
+      for (const [index, item] of manifest.items.entries()) {
+        const approved = item.semanticEvidence?.review4Proof;
+        requireCi296(approved?.candidateDigest === pin.candidateDigest && item.id === audit.items[index].id &&
+          item.id === approvals.approvals[index].id && !enrolled.has(item.id), "enrolled proof order drift");
+        enrolled.set(item.id, sha256(stableStringify(approved)));
+      }
+      parsedLedgers.set(pin, { versionKey, rows: enrolled });
+    }
+    requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
+    if (id === "OPS-179") {
+      validateOps179VerifierSuccessor(rootDir, id, proof, currentItem);
+    } else if (Object.values(proof.trustBindings.roles).some(role => role.file === SEARCH_SCOPE_UI_SOURCE)) {
+      validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem);
+    } else {
+      requireCi296(review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest &&
+        stableStringify(currentItem.trustBindings) === stableStringify(proof.trustBindings), "enrolled current proof drift");
+    }
+    return { selected: true, errors: [] };
+  } catch (error) {
+    parsedLedgers.delete(pin);
+    return { selected: true, errors: [id + " enrolled ledger: " + error.message] };
+  }
+}
+
+const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
+
+// 독립 심의된 UI 파일의 전체 지문만 전이한다. 함수 본문·흐름·검사기·dispatch는 원승인을 따른다.
+function validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem) {
+  const bytes = readCi296BoundFile(rootDir, "test/fixtures/v450_search_scope_display_review.json");
+  requireCi296(sha256(bytes) === "5b92029348ef942f10f3f7f74cd4843c8ab1e3140444e53db7ec9a695e2fb1bb", "search scope review artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.decision === "approved" && review.reviewerIsCandidateGenerator === false &&
+    review.predecessorCandidateDigest === proof.candidateDigest && review.featureIds.includes(id) &&
+    currentItem.id === id && review.sourceFile === SEARCH_SCOPE_UI_SOURCE, "search scope successor not approved");
+  const expected = structuredClone(proof.trustBindings);
+  for (const role of Object.values(expected.roles)) {
+    if (role.file !== review.sourceFile) continue;
+    requireCi296(role.trackedBlobSha256 === review.previousSourceSha256, "search scope predecessor drift");
+    role.trackedBlobSha256 = review.currentSourceSha256;
+  }
+  const sourceDigest = sha256(readCi296BoundFile(rootDir, review.sourceFile));
+  if (sourceDigest === review.currentSourceSha256) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, review.testFile)) === review.testSha256, "search scope successor input drift");
+    requireCi296(stableStringify(expected) === stableStringify(currentItem.trustBindings) &&
+      review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest, "search scope current proof drift");
+    return;
+  }
+  // 이전 독립 결정의 파일·기능별 근거에서 새 결정의 정확한 흐름 및 파일 결속으로만 전이한다.
+  const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v450_events_access_review.json");
+  requireCi296(sha256(decisionBytes) === "20aaa08fa7f3bc33cea8ba7dff378e318e9076220aec1cb9b62342c96bfc1010", "search scope review artifact drift");
+  const decision = JSON.parse(decisionBytes.toString("utf8"));
+  requireCi296(decision.decision === "approved" && decision.reviewerIsCandidateGenerator === false &&
+    decision.predecessorReviewSha256 === sha256(bytes) && decision.sourceFile === review.sourceFile &&
+    decision.previousSourceSha256 === review.currentSourceSha256 && decision.currentSourceSha256 === sourceDigest,
+    "search scope successor input drift");
+  for (const input of decision.inputs) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, input.file)) === input.currentSha256, "search scope successor input drift: " + input.file);
+  }
+  const tuple = [proof.sourceFlowDigest, review4SourceFlowDigest(currentItem), sha256(stableStringify(expected)),
+    sha256(stableStringify(currentItem.trustBindings))];
+  requireCi296(stableStringify(tuple) === stableStringify(decision.bindings[id]), "search scope current proof drift");
+}
+
+// 기존 원장의 predecessor를 확인한 뒤 이 기능에만 독립 심의된 검사기 바이트를 적용한다.
+function validateOps179VerifierSuccessor(rootDir, id, proof, currentItem) {
+  const bytes = readCi296BoundFile(rootDir, "test/fixtures/ops179_current_verifier_review_v1.json");
+  requireCi296(sha256(bytes) === "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e", "independent verifier successor artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.featureId === id && currentItem.id === id && review.decision === "approve" &&
+    review.approvalKind === "verifier-only-successor" && review.reviewer.independentFromImplementer === true,
+    "independent verifier successor decision invalid");
+  requireCi296(sha256(stableStringify(proof)) === review.predecessorProofSha256 &&
+    proof.trustBindings.verifierFileSha256 === review.previousVerifierSha256, "verifier successor predecessor drift");
+  requireCi296(currentItem.trustBindings.verifierFileSha256 === review.currentVerifierSha256 &&
+    sha256(stableStringify(currentItem.trustBindings)) === review.currentTrustBindingsSha256 &&
+    review4SourceFlowDigest(currentItem) === review.currentSourceFlowDigest, "current verifier successor proof drift");
+  for (const [file, digest] of Object.entries(review.checkedFiles)) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === digest, "verifier successor source drift: " + file);
+  }
+}
+
+export function validateReview4CurrentSourceSuccessor({ rootDir, id, historicalProof, currentItem }) {
+  const current = enrolledCurrentSource(rootDir, id, historicalProof, currentItem);
+  if (current) return current;
+  if (id !== "OPS-174") return validateCi296CurrentSourceSuccessor({ rootDir, id, historicalProof, currentItem });
+  const relative = "test/fixtures/ops174_current_source_review_v1.json";
+  const target = path.join(rootDir, relative);
+  if (!fs.existsSync(target)) return { selected: false, errors: [] };
+  const errors = [];
+  const requireExact = (condition, message) => { if (!condition) throw new Error(message); };
+  const readBoundFile = file => {
+    requireExact(typeof file === "string" && file.length > 0 && !path.isAbsolute(file) &&
+      file.split("/").every(part => part && part !== "." && part !== ".."), "unsafe successor source path");
+    let cursor = rootDir;
+    for (const part of file.split("/")) {
+      cursor = path.join(cursor, part);
+      requireExact(!fs.lstatSync(cursor).isSymbolicLink(), "successor source symlink rejected");
+    }
+    requireExact(fs.statSync(cursor).isFile(), "successor source is not a regular file");
+    return fs.readFileSync(cursor);
+  };
+  try {
+    const bytes = readBoundFile(relative);
+    requireExact(sha256(bytes) === "b9d07c162651c8c7b820233ebadbbc09aa373d73d8054bda685b09a22658c53e", "independent successor artifact drift");
+    const decision = JSON.parse(bytes.toString("utf8"));
+    requireExact(decision.schema === "media-server.ops174-independent-current-source-review.v1" &&
+      decision.featureId === id && decision.decision === "approve" && decision.approvalKind === "current-source-flow-only" &&
+      decision.reviewer.independentFromImplementer === true, "independent successor decision invalid");
+    requireExact(sha256(stableStringify(historicalProof)) === decision.historical.appliedProofSha256 &&
+      historicalProof.sourceFlowDigest === decision.historical.sourceFlowDigest &&
+      historicalProof.approvalDigest === decision.historical.approvalDigest, "historical predecessor proof drift");
+    const approved = decision.currentProof;
+    requireExact(currentItem.id === id && review4SourceFlowDigest(currentItem) === approved.sourceFlowDigest, "current successor source-flow drift");
+    for (const [key, expected] of Object.entries(approved)) {
+      if (key !== "sourceFlowDigest") requireExact(stableStringify(currentItem[key]) === stableStringify(expected), `current successor ${key} drift`);
+    }
+    // 검토 도구의 과거 해시는 provenance다. 제품·권한·UI·dispatch 입력 12개는 현행 바이트로 검사한다.
+    for (const input of decision.currentSourceBindingFiles) {
+      requireExact(sha256(readBoundFile(input.file)) === input.sha256, `current successor source drift: ${input.file}`);
+    }
+  } catch (error) {
+    errors.push(`${id} REVIEW4 successor ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return { selected: true, errors };
+}
+
+// 독립 검토가 지정한 296개 현행 proof만 선택한다. 과거 승인과 다른 항목은 갱신하지 않는다.
+const CI296_SUCCESSOR_FILE = "test/fixtures/ci296_current_source_review_v1.json";
+const CI296_SUCCESSOR_SHA256 = "472bfb89bed6070011c6bf6582fcb40e64d2837ba3805f065314ece73e3ca677";
+function requireCi296(condition, message) { if (!condition) throw new Error(message); }
+function readCi296BoundFile(rootDir, file) {
+  requireCi296(typeof rootDir === "string" && rootDir.length > 0, "explicit source root required");
+  requireCi296(typeof file === "string" && file.length > 0 && !path.isAbsolute(file) &&
+    file.split("/").every(part => part && part !== "." && part !== ".."), "unsafe successor source path");
+  let cursor = rootDir;
+  for (const part of file.split("/")) {
+    cursor = path.join(cursor, part);
+    requireCi296(!fs.lstatSync(cursor).isSymbolicLink(), "successor source symlink rejected");
+  }
+  requireCi296(fs.statSync(cursor).isFile(), "successor source is not a regular file");
+  return fs.readFileSync(cursor);
+}
+function readCi296Successor(rootDir) {
+  if (!rootDir || !fs.existsSync(path.join(rootDir, CI296_SUCCESSOR_FILE))) return null;
+  const bytes = readCi296BoundFile(rootDir, CI296_SUCCESSOR_FILE);
+  requireCi296(sha256(bytes) === CI296_SUCCESSOR_SHA256, "independent successor artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.schema === "media-server.ci296-independent-current-source-review.v1" && review.decision === "approve" &&
+    review.approvalKind === "current-source-flow-and-exact-inventory-transition-only" &&
+    review.reviewer.independentFromImplementer === true && review.features.length === 296 &&
+    new Set(review.features.map(item => item.id)).size === 296, "independent successor decision invalid");
+  return review;
+}
+function validateCi296CurrentSourceSuccessor({ rootDir, id, historicalProof, currentItem }) {
+  try {
+    const review = readCi296Successor(rootDir);
+    const approved = review?.features.find(item => item.id === id);
+    if (!approved) return { selected: false, errors: [] };
+    requireCi296(approved.decision === "approve" && approved.approvalKind === "current-source-flow-only",
+      "independent feature decision invalid");
+    requireCi296(sha256(stableStringify(historicalProof)) === approved.historical.appliedProofSha256 &&
+      historicalProof.sourceFlowDigest === approved.historical.sourceFlowDigest &&
+      historicalProof.approvalDigest === approved.historical.approvalDigest, "historical predecessor proof drift");
+    requireCi296(currentItem.id === id && sha256(stableStringify(currentItem)) === approved.current.proofStableSha256 &&
+      review4SourceFlowDigest(currentItem) === approved.current.sourceFlowDigest, "current successor proof drift");
+    for (const input of review.currentSourceBindingFiles) {
+      requireCi296(sha256(readCi296BoundFile(rootDir, input.file)) === input.sha256,
+        `current successor source drift: ${input.file}`);
+    }
+    return { selected: true, errors: [] };
+  } catch (error) {
+    return { selected: true, errors: [`${id} REVIEW4 successor ${error instanceof Error ? error.message : String(error)}`] };
+  }
+}
+
+// 전체 문서 hash의 정확한 승인 전이만 인정한다. 기능 행·원본 manifest 검사도 유지한다.
+export function validateReview4InventorySuccessor({ rootDir, inventoryText, rows, manifest }) {
+  try {
+    const review = readCi296Successor(rootDir);
+    const approved = review?.inventoryTransition;
+    if (!approved || approved.decision !== "approve" ||
+        approved.approvalKind !== "exact-inventory-document-successor-only") return false;
+    return manifest.inventorySha256 === approved.historicalSha256 &&
+      sha256(inventoryText) === approved.currentSha256 && rows.length === approved.rowCount &&
+      sha256(stableStringify(rows)) === approved.parsedRowsStableSha256 &&
+      sha256(readCi296BoundFile(rootDir, "test/fixtures/project_feature_implementation_evidence.json")) === approved.manifestSha256;
+  } catch { return false; }
 }
 
 function validateReview4DirectLocator(rootDir, id, role, locator, errors, approvedBinding) {

@@ -995,7 +995,7 @@ rotated archive 조회 대상에는 compacted snapshot을 포함하지 않습니
   `.jpg/.jpeg/.ppm/.pgm/.json` evidence만 허용합니다.
   snapshot은 inline image preview, clip은 manifest JSON과 frame file link를 제공합니다.
 - 이 preview/bundle 경로는 짧은 frame evidence용입니다. 관리 녹화의 타임라인·영상 재생·MP4 생성은
-  별도 녹화 경로를 사용하며, 자연어 영상 검색은 후속 로드맵입니다.
+  별도 녹화 경로를 사용하며, 선택 활성화한 장면 검색은 한영 설명을 사용합니다. 질의에서 시간·관계를 자동 추출하는 기능은 후속 범위입니다.
 
 Evidence retention cleanup job:
 
@@ -1627,7 +1627,7 @@ baseline 비교 기준:
   운영 feature/default-on으로 보려면 모델, 성능, 개인정보 정책 재검토가 별도 review로 필요합니다.
 - EventRecord 저장은 기본 비활성입니다.
 - snapshot/clip hook은 짧은 EventRecord evidence frame 저장용입니다. 별도 관리 녹화는
-  상시 세그먼트·이벤트 파생 영상·보존·타임라인 재생을 제공하지만 자연어 영상 검색이나 완성형 VMS/NVR을 뜻하지 않습니다.
+  상시 세그먼트·이벤트 파생 영상·보존·타임라인 재생을 제공하지만 한영 장면 유사도 검색은 별도 활성화합니다. 일반 질의응답이나 무기한 영상 보관은 지원 범위 밖입니다.
 - Homography는 optional입니다. 설정이 없거나 실패하면 image 좌표 fallback을 사용합니다.
 - ScenarioEngine은 기존 RuleEventEngine과 별도입니다. 기존 Intrusion/LineCrossing event를 끄거나 바꾸지 않습니다.
 - UI 상세 사용법은 [ui-guide.md](./ui-guide.md)에 있습니다. 이 문서는 UI 조작법을 길게 다루지 않습니다.

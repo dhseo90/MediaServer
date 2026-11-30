@@ -259,7 +259,7 @@ const ownership = [...new Map(policy.allowedFileDependencies.flatMap(item =>
   [[item.source, item.from], [item.target, item.to]])).entries()].map(([file, owner]) => ({file, owner}));
 
 test('POLICY-C1 ten approved include pairs only; unrelated and reverse denied', () => {
-  assert.equal(policy.allowedFileDependencies.length, 10);
+  assert.equal(policy.allowedFileDependencies.length, 11);
   const pairs = [
     ['src/application/media_server_application.cpp', 'include/recording/recording_catalog.h'],
     ['src/application/media_server_application.cpp', 'include/recording/recording_journal.h'],
@@ -271,6 +271,7 @@ test('POLICY-C1 ten approved include pairs only; unrelated and reverse denied', 
     ['src/ingress/recording_application_service.cpp', 'include/recording/recording_latency_trace.h'],
     ['src/recording/recording_read_service.cpp', 'include/recording/recording_completion_trace.h'],
     ['src/recording/recording_runtime_composition.cpp', 'include/recording/recording_cutover_candidate.h'],
+    ['src/recording/evidence_package_store.cpp', 'include/recording/recording_completion_trace.h'],
   ];
   assert.deepEqual(policy.allowedFileDependencies.map(item => [item.source, item.target]), pairs);
   assert.equal(validateExact(policy, ownership).length, 0);
@@ -357,7 +358,8 @@ test('C1 strict JSON and execution agree on exact allowances and mixed forbidden
 
 test('C1 moved completion diagnostics retain opt-in, bounds, redaction and failure isolation', () => {
   const trace = read('include/recording/recording_completion_trace.h');
-  assert(trace.includes('if(!latency::Enabled())return;'));
+  assert(trace.includes('if(!Enabled())return;'));
+  assert(trace.includes('return latency::Enabled()||explicit_enabled;'));
   assert(trace.includes('rows>=4095') && trace.includes('2*1024*1024-512'));
   assert(trace.includes('Hash(reference,ref)&&Hash(job,id)'));
   assert(trace.includes('catch(...)') && trace.includes('noexcept'));

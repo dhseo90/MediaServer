@@ -16,6 +16,8 @@ public:
     struct Config {
         std::string source_key;
         media::TrackInfo track;
+        // 디코딩 표본을 전달할 수 없으면 출력 스레드에서 호출한다.
+        std::function<void()> report_frame_error{};
     };
 
     using FrameCallback = std::function<void(RawVideoFrame)>;
@@ -27,6 +29,9 @@ public:
     virtual bool PushPacket(const media::Packet& packet, std::string* error_message) = 0;
     virtual bool IsRunning() const = 0;
 };
+
+// 퇴역 대기 pipeline이 실제 NULL에 도달한 경우만 마지막 소유 참조를 반납한다.
+bool AnalysisDecoderRetirementsComplete();
 
 std::unique_ptr<RawVideoDecoder> CreateRawVideoDecoder(RawVideoDecoder::Config config,
                                                        RawVideoDecoder::FrameCallback callback);

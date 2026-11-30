@@ -19,7 +19,7 @@ struct RecordingCatalogJobSummary {
 };
 // 삭제 완료 V2의 hot projection 영수증이다. 원본 segment/tombstone 전문은 identity가 결박한
 // cold mutation에서 호출 단위로 재획득하며, 이 값만으로 재생 또는 상세 의미를 복원하지 않는다.
-struct RecordingRetiredV2Receipt {
+struct RecordingRetiredV2ReceiptFields {
     std::string segment_id, store_id, source_id, channel_id, order_request_id, media_epoch_id, tombstone_id;
     std::int64_t order_sequence{0};
     std::int64_t media_start_pts{0};
@@ -34,6 +34,15 @@ struct RecordingRetiredV2Receipt {
     bool utc_exclusion_safe{false};
     std::optional<std::int64_t> utc_min_ns, utc_max_ns;
 };
+using RecordingRetiredV2Receipt=RecordingMemoryValue<RecordingRetiredV2ReceiptFields>;
+inline void BindRecordingRowMemory(RecordingRetiredV2Receipt& value,SearchModelResidency::Reservation& work,std::size_t) {
+    std::size_t bytes=sizeof(value)+64;
+    for(const auto* s:{&value.segment_id,&value.store_id,&value.source_id,&value.channel_id,&value.order_request_id,
+        &value.media_epoch_id,&value.tombstone_id,&value.deletion_reason,&value.prior_relative_path,
+        &value.deletion_mutation_id,&value.segment_sha256,&value.tombstone_sha256})bytes+=s->capacity()+1+32;
+    value.memory=work.Split(bytes);
+}
+
 // 고정 필드 순서의 canonical JSON object(LF 없음). 배열의 의미 있는 순서는 보존한다.
 // 기존 domain 값 상한만 검사하며 원문 locator/참조/상태 전이 또는 제품 import를 검증하지 않는다.
 // crypto-off도 동일하게 동작하고 실패 시 caller output은 불변이다.
@@ -51,6 +60,7 @@ struct RecordingCatalogSnapshotRow {
     // strict JSON 값의 raw bytes다. 내부 공백/escape/필드 순서를 정규화하지 않는다.
     // domain canonical 동등성·내부 ID·cross-map 검증은 import 책임이다.
     std::string value_json;
+    std::shared_ptr<const RecordingTextSource> event_reason{};
 };
 struct RecordingCatalogSnapshot {
     std::string store_id;
@@ -59,6 +69,14 @@ struct RecordingCatalogSnapshot {
     RecordingGenerationFile identity_head;
     std::vector<RecordingCatalogSnapshotRow> rows;
 };
+using RecordingCatalogSnapshotRowVisitor=std::function<bool(const RecordingCatalogSnapshotRow&,std::string*)>;
+bool VisitRecordingCatalogSnapshot(const std::filesystem::path&,const RecordingGenerationFile&,std::uint64_t,
+    RecordingCatalogSnapshot*,const RecordingCatalogSnapshotRowVisitor&,std::string*);
+bool SerializeRecordingCatalogSnapshotHeader(const RecordingCatalogSnapshot&,std::string*,std::string*);
+bool ParseRecordingCatalogSnapshotRow(const std::string&,RecordingCatalogSnapshotRow*,std::string*);
+bool SerializeRecordingCatalogSnapshotRow(const RecordingCatalogSnapshotRow&,std::string*,std::string*);
+bool VisitRecordingCatalogSnapshotRow(const RecordingCatalogSnapshotRow&,const RecordingTextSink&,std::string*);
+bool RecordingSnapshotRequiresAcceptedState(RecordingMutationType);
 inline constexpr std::uint64_t kRecordingCatalogSnapshotMaxBytes = 1024ULL * 1024 * 1024;
 // 행은 (kind,key) 사전순이다. 정렬을 자동 보정하지 않으며 마지막 LF가 필수다.
 // 실패하면 caller output을 변경하지 않는다. 파일 IO·제품 Open/Append/Checkpoint 연결 없음.

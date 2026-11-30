@@ -1495,6 +1495,12 @@ if [[ -z "${cmd}" || "${cmd}" == "help" || "${cmd}" == "-h" || "${cmd}" == "--he
   exit 0
 fi
 shift || true
+case "$cmd" in
+  verify-*|test-*)
+    source "${INTERNAL_DIR}/official_test_environment.sh"
+    media_server_test_environment
+    ;;
+esac
 
 # 현재 녹화 focused 검증에만 적용한다. 문서/help/알 수 없는 명령은 GST에 의존하지 않는다.
 case "${cmd}" in

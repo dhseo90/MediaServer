@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isolatedChromeArgs, browserEnvironment } from "./official_test_browser.mjs";
 // 파일 용도: v3.9.0 UI automation runner summary/report와 case 단위 failure evidence를 생성한다.
 
 import fs from "node:fs";
@@ -848,6 +849,9 @@ async function openPlaywrightPage(playwright, {
   const consoleEntries = [];
   const browser = await playwright.chromium.launch({
     headless: true,
+    chromiumSandbox: true,
+    args: isolatedChromeArgs(),
+    env: browserEnvironment(),
     ...(chromePath ? { executablePath: chromePath } : {}),
   });
   const context = await browser.newContext({ viewport: { width, height } });

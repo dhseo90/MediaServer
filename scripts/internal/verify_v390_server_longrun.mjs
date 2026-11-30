@@ -777,8 +777,16 @@ async function measureAndApplyCleanup() {
   const workDirContained = isAllowedPredevWorkDir(workDir);
   const existedBefore = workDirContained && fs.existsSync(workDir);
   const before = existedBefore ? scanArtifactTree(workDir) : null;
-  if (predevSummary && workDirContained) preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir);
-  if (workDirContained && workDir) fs.rmSync(workDir, { recursive: true, force: true });
+  const artifactErrors = [];
+  if (predevSummary && workDirContained) {
+    try {
+      preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir);
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch (error) {
+      // 보존 실패 시 남은 원자료를 유지하고 프로세스·포트 확인 및 최종 실패 보고를 계속한다.
+      artifactErrors.push(String(error.message || error));
+    }
+  }
   const workDirRemoved = !workDir || !fs.existsSync(workDir);
   const after = workDir && fs.existsSync(workDir) ? scanArtifactTree(workDir) : { totalBytes: 0, fileCount: 0 };
   const processes = Array.isArray(predevSummary?.serverProcessLedger?.processes)
@@ -809,7 +817,7 @@ async function measureAndApplyCleanup() {
       removedBytes: Number(before?.totalBytes || 0) - Number(after?.totalBytes || 0),
     }],
   };
-  const measurementErrors = validateCleanupMeasurement(measurement);
+  const measurementErrors = [...artifactErrors, ...validateCleanupMeasurement(measurement)];
   const checks = [
     ...processes.map(item => ({
       check: `server-pid-${item.pid}-stopped`,
@@ -850,7 +858,7 @@ async function measureAndApplyCleanup() {
     serverStopped: processes.length > 0 && processes.every(item => item.aliveBefore === true && item.aliveAfter === false),
     portsClean: ports.every(item => item.listenerPidsAfter.length === 0 && item.bindableAfter) && portsStep?.result === "pass",
     temporaryArtifactsRemoved: workDirRemoved,
-    removedTemporaryArtifacts: workDir ? [workDir] : [],
+    removedTemporaryArtifacts: workDir && workDirRemoved && existedBefore ? [workDir] : [],
     preservedArtifacts: delegatedFailure ? [delegatedFailure.logFile, delegatedFailure.stdoutFile, delegatedFailure.stderrFile].filter(Boolean) : [],
     measurement,
     measurementErrors,
@@ -863,13 +871,23 @@ function preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir) {
   for (const step of predevSummary.steps || []) {
     for (const field of ["logFile", "stdoutFile", "stderrFile"]) {
       const sourcePath = String(step[field] || "");
-      if (!sourcePath) continue;
-      if (step.result === "fail" && fs.existsSync(sourcePath)) {
+      const idleLog = field === "logFile" && /^(?:soak-[1-9][0-9]*|main|queue)-runtime-idle$/.test(step.name);
+      if (!sourcePath && !idleLog) continue;
+      if (idleLog && ["pass", "fail"].includes(step.result)) {
+        const expected = path.join(workDir, step.name.replace(/[^A-Za-z0-9_]/g, "_") + ".ndjson");
+        if (sourcePath !== expected || !fs.lstatSync(sourcePath).isFile()) throw Error("idle sample log missing or unsafe");
+        const directory = path.join(outputDir, "idle-samples");
+        fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+        const target = path.join(directory, path.basename(expected));
+        fs.copyFileSync(sourcePath, target, fs.constants.COPYFILE_EXCL);
+        step[field] = target;
+        if (delegatedFailure?.name === step.name) delegatedFailure[field] = target;
+      } else if (step.result === "fail" && fs.existsSync(sourcePath)) {
         fs.mkdirSync(failureDir, { recursive: true });
         const targetPath = path.join(failureDir, `${String(step.name || "failure").replace(/[^a-zA-Z0-9_-]/g, "-")}-${field}-${path.basename(sourcePath)}`);
         fs.copyFileSync(sourcePath, targetPath);
         step[field] = targetPath;
-        if (delegatedFailure) delegatedFailure[field] = targetPath;
+        if (delegatedFailure?.name === step.name) delegatedFailure[field] = targetPath;
       } else if (workDir && path.resolve(sourcePath).startsWith(`${path.resolve(workDir)}${path.sep}`)) {
         step[field] = "";
         step.temporaryArtifactCleanup = "removed-after-summary-capture";

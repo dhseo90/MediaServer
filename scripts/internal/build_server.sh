@@ -63,17 +63,20 @@ done
 
 detect_onnxruntime_root() {
   local candidates=(
-    "${MEDIA_SERVER_ONNXRUNTIME_ROOT:-}"
     "${ROOT_DIR}/third_party/onnxruntime"
     "/opt/homebrew/opt/onnxruntime"
     "/usr/local/opt/onnxruntime"
     "/usr/local"
     "/usr"
   )
+  if [[ -n "${MEDIA_SERVER_ONNXRUNTIME_ROOT:-}" ]]; then
+    candidates=("$MEDIA_SERVER_ONNXRUNTIME_ROOT")
+  fi
   local candidate=""
   for candidate in "${candidates[@]}"; do
-    [[ -n "${candidate}" ]] || continue
-    if [[ -d "${candidate}/include" ]] && { [[ -d "${candidate}/lib" ]] || [[ -d "${candidate}/lib64" ]]; }; then
+    if [[ -f "$candidate/include/onnxruntime_cxx_api.h" ||
+          -f "$candidate/include/onnxruntime/onnxruntime_cxx_api.h" ||
+          -f "$candidate/include/onnxruntime/core/session/onnxruntime_cxx_api.h" ]]; then
       printf '%s' "${candidate}"
       return 0
     fi
@@ -107,16 +110,7 @@ else
 fi
 
 echo "[1/2] configure: ${BUILD_DIR} (ai=${MEDIA_SERVER_ENABLE_AI}, youtube=${MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE})"
-if ! cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" "${CMAKE_ARGS[@]}"; then
-  if [[ -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
-    echo "[configure] stale CMake cache detected. resetting ${BUILD_DIR}"
-    rm -f "${BUILD_DIR}/CMakeCache.txt"
-    rm -rf "${BUILD_DIR}/CMakeFiles"
-    cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" "${CMAKE_ARGS[@]}"
-  else
-    exit 1
-  fi
-fi
+media_server_configure_build "${ROOT_DIR}" "${BUILD_DIR}" "${CMAKE_ARGS[@]}" || exit 1
 
 echo "[2/2] build"
 cmake --build "${BUILD_DIR}"

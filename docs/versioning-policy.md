@@ -20,7 +20,7 @@
 
 현재 소스는 상시·이벤트 녹화, 보존, 조회/재생과 구조화 녹화 검색을 포함한다.
 정확한 범위·제약은 [녹화 설정과 API](config-reference.md#recording-env),
-[사용자 흐름](ui-guide.md), 해당 [릴리즈 노트](release-notes-v4.4.0.md)를 따른다.
+[사용자 흐름](ui-guide.md), [v4.5.0 후보 릴리즈 노트](release-notes-v4.5.0.md)를 따른다.
 `source-only`는 배포 형태이며 녹화 미구현이나 live-only라는 뜻이 아니다.
 
 ## 버전 번호의 의미
@@ -42,7 +42,7 @@ Rule/Profile payload와 Auth/Role/Scope 등 [제품 불변 계약](../AGENTS.md#
 
 ## 기능·배포·계획의 경계
 
-- 기본 공개는 Apache-2.0 소스·문서다. binary/app/container/offline 및 runtime/model 포함
+- v4.5.0의 기본 공개 대상은 자체 소스·문서와 명시적으로 포함한 제3자 소스·패치·예시 자료다. 각 구성의 원래 고지를 유지한다. binary/app/container/offline 및 runtime/model 포함
   배포는 [배포 정책](distribution-policy.md)의 별도 승인·RC·라이선스/출처 검토 대상이다.
   고객/현장 영상·운영 evidence·auth store·로그를 배포물에 넣지 않는다.
 - 현재 제한된 녹화·재생 지원을 완성된 VMS/NVR, 무제한 장기 보관, ONVIF Profile G

@@ -3,13 +3,80 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {CURRENT_ROOT_CAP_BYTES,measureCurrentRoot,measureCurrentRootStable,measureCurrentSqlitePages,statCurrentRunEntry,isTransientSqliteJournalMiss,freezeCurrentWorkspace,measureCurrentWorkspace,workspaceBounds,measureCurrentCopy,runCurrentRecovery} from './recording_current_observer.mjs';
+import {spawnSync} from 'node:child_process';
+import {CURRENT_ROOT_CAP_BYTES,measureCurrentRoot,measureCurrentRootStable,measureCurrentSqlitePages,statCurrentRunEntry,isTransientSqliteJournalMiss,freezeCurrentWorkspace,measureCurrentWorkspace,workspaceBounds,createWorkspaceFailureCapture,admitWorkspaceSnapshot,measureCurrentCopy,runCurrentRecovery} from './recording_current_observer.mjs';
 const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'media-server-root-storage-test-')));
 fs.chmodSync(root,0o700);
+const fdObservation={scope:'complete-round-sequential-v1',complete:true,startIdentity:'linux:1',startedAt:1,completedAt:2,roundStartedAt:1,roundCompletedAt:2,rounds:1,capacityRetries:0,closedRetries:0,detailCalls:1,failures:[]};
 const start=performance.now();let passed=0,failed=0;
 const check=(title,run)=>{try{run();passed++;console.log('[pass] '+title);}catch(error){failed++;console.log('[fail] '+title);throw error;}};
 function write(name,bytes){const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,Buffer.alloc(bytes));return file;}
 try{
+  check('LP26-O06 R96 exact operands survive first rejection and later smaller sample',()=>{
+    const directory=path.join(root,'failure-slot');fs.mkdirSync(directory,{mode:0o700});
+    const sink=createWorkspaceFailureCapture(directory),storage={totalBytes:80,copyBytes:0,parentOutputBytes:5,measurementStartedAt:1,measurementCompletedAt:2};
+    const metrics={fdObservation,valid:true,pid:12,startIdentity:'linux:1',anonymousFileBytes:25,anonymousAllocatedBytes:30,measurementStartedAt:0,measurementCompletedAt:1};
+    assert.equal(fs.statSync(path.join(directory,'workspace-first-failure.json')).size,32768);
+    let failure;try{admitWorkspaceSnapshot({storage,baseline:{fixedBytes:10,capBytes:100},metrics,expectedPid:12,expectedStart:'linux:1',context:{sampleIndex:495}},sink);}catch(e){failure=e;}
+    assert.equal(failure.message,'workspace-variable-cap');assert.equal(failure.workspaceDecision.input.totalBytes,110);
+    assert.equal(failure.workspaceDecision.excessBytes,0);assert.equal(failure.workspaceDecision.context.anonymousUsedBytes,30);
+    assert.equal(failure.workspaceDecision.context.storage.measurementCompletedAt,2);
+    assert.equal(sink.summary().decision.input.totalBytes,110);
+    sink.capture(Error('later'));assert.equal(sink.summary().primary,'workspace-variable-cap');sink.close();sink.close();
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directory,'workspace-first-failure.json'))).decision.input.totalBytes,110);
+  });
+  check('LP26-O06 R96 strict named/copy bounds and arithmetic overflow',()=>{
+    assert.equal(workspaceBounds(109,10,99,100).variableBytes,99);
+    for(const [values,code] of [[[110,10,0,100],'workspace-variable-cap'],[[109,10,100,100],'workspace-copy-cap'],[[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,0,100],'workspace-size-bound'],[[101,0,0,100],'workspace-variable-cap']]){
+      assert.throws(()=>workspaceBounds(...values),e=>e.message===code&&e.workspaceDecision.input.totalBytes===values[0]);
+    }
+    // 두 구성 요소가 각각 엄격한 부등식을 만족하면 합산 상한만 별도로 초과할 수 없다.
+    for(let live=0;live<100;live++)for(let copy=0;copy<100;copy++)assert(workspaceBounds(live+10,10,copy,100).combinedBytes<210);
+  });
+  check('LP26-O06 R96 missing/process replacement and copy anonymous rejected',()=>{
+    for(const [name,metrics,copy,code] of [
+      ['incomplete',{fdObservation:{...fdObservation,complete:false},valid:true,pid:12,startIdentity:'linux:1',anonymousFileBytes:0,anonymousAllocatedBytes:0},false,'workspace-process-measurement-invalid'],
+      ['scope-missing',{valid:true,pid:12,startIdentity:'linux:1',anonymousFileBytes:0,anonymousAllocatedBytes:0},false,'workspace-process-measurement-invalid'],
+      ['missing',{fdObservation,valid:true,pid:12,startIdentity:'linux:1'},false,'workspace-process-measurement-invalid'],
+      ['changed',{fdObservation,valid:true,pid:13,startIdentity:'other',anonymousFileBytes:0,anonymousAllocatedBytes:0},false,'workspace-process-measurement-invalid'],
+      ['copy',{fdObservation,valid:true,pid:12,startIdentity:'linux:1',anonymousFileBytes:30,anonymousAllocatedBytes:40},true,'workspace-copy-cap']]){
+      const d=path.join(root,name);fs.mkdirSync(d);const sink=createWorkspaceFailureCapture(d);
+      assert.throws(()=>admitWorkspaceSnapshot({storage:{totalBytes:20,copyBytes:60},baseline:{fixedBytes:10,capBytes:100},metrics,expectedPid:12,expectedStart:'linux:1',anonymousInCopy:copy},sink),e=>e.message===code);
+      assert.equal(sink.summary().primary,code);sink.close();
+    }
+  });
+  check('LP26-O06 R96 first cap plus short-write/fsync collection failure remain separate',()=>{
+    for(const mode of ['short','sync']){const d=path.join(root,'failed-'+mode);fs.mkdirSync(d);let calls=0;
+      const sink=createWorkspaceFailureCapture(d,mode==='short'?{write:(...args)=>++calls===1?fs.writeSync(...args):1}:{sync:fd=>{if(++calls>1)throw Error('injected-fsync');fs.fsyncSync(fd);}});
+      assert.throws(()=>admitWorkspaceSnapshot({storage:{totalBytes:100,copyBytes:0},baseline:{fixedBytes:0,capBytes:100}},sink),e=>e.message==='workspace-variable-cap'&&e.workspaceEvidence.preserved===false);
+      assert.equal(sink.summary().primary,'workspace-variable-cap');assert(sink.summary().collectionError);assert.throws(()=>sink.close());
+    }
+  });
+  check('LP26-O06 R96 replaced reserved path is collection failure, replacement untouched',()=>{
+    const d=path.join(root,'replaced');fs.mkdirSync(d);const sink=createWorkspaceFailureCapture(d),file=path.join(d,'workspace-first-failure.json');
+    fs.renameSync(file,file+'.old');fs.writeFileSync(file,'replacement');
+    assert.throws(()=>admitWorkspaceSnapshot({storage:{totalBytes:100},baseline:{fixedBytes:0,capBytes:100}},sink),/workspace-variable-cap/);
+    assert.equal(sink.summary().collectionError,'workspace-evidence-identity');assert.equal(fs.readFileSync(file,'utf8'),'replacement');assert.throws(()=>sink.close());
+    fs.unlinkSync(file);fs.unlinkSync(file+'.old');fs.rmdirSync(d);
+  });
+  check('LP26-O06 R96 actual child guard -> reserved file -> parent final record',()=>{
+    const d=path.join(root,'child-capture');fs.mkdirSync(d);const module=new URL('./recording_current_observer.mjs',import.meta.url).href;
+    const code=`import {createWorkspaceFailureCapture,admitWorkspaceSnapshot} from ${JSON.stringify(module)};
+      const sink=createWorkspaceFailureCapture(process.argv[1]);let failed=false;
+      try{admitWorkspaceSnapshot({storage:{totalBytes:101,copyBytes:0},baseline:{fixedBytes:0,capBytes:100},context:{decisionId:'child-first'}},sink);}catch{failed=true;}
+      sink.close();console.log(JSON.stringify({failed,workspaceFailure:sink.summary()}));process.exitCode=failed?1:0;`;
+    const child=spawnSync(process.execPath,['--input-type=module','-e',code,d],{encoding:'utf8',timeout:3000,maxBuffer:32768});
+    assert.equal(child.status,1);assert.equal(child.signal,null);const final=JSON.parse(child.stdout),disk=JSON.parse(fs.readFileSync(path.join(d,'workspace-first-failure.json')));
+    assert.deepEqual(final.workspaceFailure.decision,disk.decision);assert.equal(disk.decision.excessBytes,1);
+  });
+  check('LP26-O06 R96 named -> anonymous is distinct timed evidence, never silent subtraction',()=>{
+    const file=write('transition-owned',77),fd=fs.openSync(file,'r');const before=fs.fstatSync(fd);fs.unlinkSync(file);const after=fs.fstatSync(fd);
+    assert.equal(before.ino,after.ino);assert.equal(before.dev,after.dev);assert.equal(after.nlink,0);
+    const d=path.join(root,'transition');fs.mkdirSync(d);const sink=createWorkspaceFailureCapture(d);
+    assert.throws(()=>admitWorkspaceSnapshot({storage:{totalBytes:77,copyBytes:0},baseline:{fixedBytes:0,capBytes:150},metrics:{fdObservation,valid:true,pid:12,startIdentity:'linux:1',anonymousFileBytes:77,anonymousAllocatedBytes:77},expectedPid:12,context:{namedAt:1,anonymousAt:2,sameInode:true}},sink),/workspace-variable-cap/);
+    assert.equal(sink.summary().decision.actual,154);assert.match(sink.summary().decision.context.simultaneity,/not an atomic peak/);sink.close();fs.closeSync(fd);
+  });
+  for(const name of ['failure-slot','incomplete','scope-missing','missing','changed','copy','failed-short','failed-sync','child-capture','transition']){fs.unlinkSync(path.join(root,name,'workspace-first-failure.json'));fs.rmdirSync(path.join(root,name));}
   check('B08-I02 SQLite 임시 journal의 목록화 뒤 ENOENT만 구분',()=>{
     const journal=write('recordings/recording-generation-catalog.sqlite3-journal',7);
     const miss=()=>{throw Object.assign(new Error('entry vanished'),{code:'ENOENT'});};
@@ -70,6 +137,56 @@ try{
     assert.throws(()=>measureCurrentRootStable(root),/root-media-publication-retry-exhausted/);
     assert.equal(fs.lstatSync(final).nlink,2);
     fs.unlinkSync(partial);fs.unlinkSync(final);fs.rmdirSync(directory);
+  });
+  check('R135 diagnostic-only expected RED: recording publication rejected by default managed root',()=>{
+    const dir=path.join(root,'recording','channel');fs.mkdirSync(dir,{recursive:true});
+    const final=path.join(dir,'segment.mp4'),partial=final+'.partial.12345678-1234-1234-1234-123456789abc';
+    fs.writeFileSync(partial,Buffer.alloc(23));fs.linkSync(partial,final);
+    try{assert.throws(()=>measureCurrentRootStable(root),e=>{const d=e.collectorDiagnostic;
+      assert.equal(e.message,'root-unsafe-file');assert.equal(d.top,'recording');assert.equal(d.category,'other');assert.equal(d.type,'regular');assert.equal(d.nlink,2);
+      assert(d.counterpart.sameDev&&d.counterpart.sameIno);assert.equal(d.scan.attempt,1);
+      const text=JSON.stringify(d);assert(!text.includes('segment')&&!text.includes(root));console.log('[R135-expected-red] '+text);return true;});}
+    finally{fs.unlinkSync(partial);fs.unlinkSync(final);fs.rmdirSync(dir);fs.rmdirSync(path.dirname(dir));}
+  });
+  check('R135 explicit managed root: media restart, helpers, defaults and unsafe negatives',()=>{
+    for(const top of ['recordings','recording']){
+      const base=fs.mkdtempSync(path.join(root,'managed-')),dir=path.join(base,top,'channel');fs.mkdirSync(dir,{recursive:true});
+      const opts={recordingTop:top},final=path.join(dir,'segment.mp4'),partial=final+'.partial.12345678-1234-1234-1234-123456789abc';
+      fs.writeFileSync(final,Buffer.alloc(23));
+      if(top==='recordings')assert.deepEqual(measureCurrentRootStable(base),measureCurrentRootStable(base,opts));
+      assert.equal(measureCurrentRoot(base,opts).categories.media.bytes,23);
+      fs.linkSync(final,partial);let reads=0;
+      const m=measureCurrentRootStable(base,{...opts,lstat:file=>{if((file===final||file===partial)&&++reads===4)fs.unlinkSync(partial);return fs.lstatSync(file);}});
+      assert(m.transientTreeRetries>=1);assert.equal(m.categories.media.bytes,23);assert.equal(m.categories.mediaPartial.bytes,0);assert.equal(m.ownership.productRecording.bytes,23);
+      fs.linkSync(final,partial);assert.throws(()=>measureCurrentRootStable(base,opts),/root-media-publication-retry-exhausted/);fs.unlinkSync(partial);
+      // 무관한 두 번째 링크는 측정 대상 밖에 두어 의도한 media 항목만 거부 원인이 되게 한다.
+      const alias=path.join(root,'outside-alias-'+top);fs.linkSync(final,alias);
+      const rejectMedia=(counterpart,nlink=2)=>assert.throws(()=>measureCurrentRootStable(base,opts),e=>{
+        const d=e.collectorDiagnostic;assert.equal(e.message,'root-unsafe-file');assert.equal(d.category,'media');assert.equal(d.top,top);assert.equal(d.type,'regular');assert.equal(d.nlink,nlink);assert.equal(d.ino,fs.lstatSync(final).ino);counterpart(d.counterpart);return true;
+      });
+      rejectMedia(c=>assert.equal(c.exists,false)); // unrelated external pair
+      fs.writeFileSync(partial,'different');rejectMedia(c=>{assert.equal(c.type,'regular');assert.equal(c.sameIno,false);});fs.unlinkSync(partial);
+      fs.mkdirSync(partial);rejectMedia(c=>assert.equal(c.type,'directory'));fs.rmdirSync(partial);
+      fs.symlinkSync(final,partial);rejectMedia(c=>assert.equal(c.type,'symlink'));fs.unlinkSync(partial);
+      fs.linkSync(final,partial);rejectMedia(c=>assert(c.sameIno),3);fs.unlinkSync(partial);fs.unlinkSync(alias);
+      fs.linkSync(final,final+'.partial.invalid');rejectMedia(c=>assert.equal(c.exists,false));fs.unlinkSync(final+'.partial.invalid');
+      for(const other of ['tmp','other']){fs.mkdirSync(path.join(base,other));const link=path.join(base,other,'hardlink');fs.linkSync(final,link);assert.throws(()=>measureCurrentRootStable(base,opts),/root-unsafe-file/);fs.unlinkSync(link);}
+      const outside=path.join(root,'outside.mp4.partial.12345678-1234-1234-1234-123456789abc');fs.linkSync(final,outside);assert.throws(()=>measureCurrentRootStable(base,opts),/root-unsafe-file/);fs.unlinkSync(outside);
+      // 장치·소켓 stat도 같은 비정규 파일 거부 분기에 도달해야 하며, 실제 장치를 만들 필요는 없다.
+      for(const type of ['socket','device']){fs.writeFileSync(final,'nonregular-stat');assert.throws(()=>measureCurrentRootStable(base,{...opts,lstat:file=>{const st=fs.lstatSync(file);return file===final?Object.assign(Object.create(st),{isFile:()=>false,isDirectory:()=>false,isSymbolicLink:()=>false,isSocket:()=>type==='socket',isCharacterDevice:()=>type==='device'}):st;}}),e=>e.message==='root-unsafe-file'&&e.collectorDiagnostic.type==='other');fs.unlinkSync(final);}
+      const fifo=path.join(dir,'fifo');assert.equal(spawnSync('mkfifo',[fifo]).status,0);assert.throws(()=>measureCurrentRootStable(base,opts),e=>e.message==='root-unsafe-file'&&e.collectorDiagnostic.type==='other');fs.unlinkSync(fifo);
+      const symlink=path.join(dir,'escape');fs.symlinkSync(root,symlink);assert.throws(()=>measureCurrentRootStable(base,opts),/root-unsafe-symlink/);fs.unlinkSync(symlink);
+      const journal=path.join(base,top,'recording-generation-catalog.sqlite3-journal');
+      assert(isTransientSqliteJournalMiss(base,journal,{code:'ENOENT'},opts));assert(!isTransientSqliteJournalMiss(base,path.join(base,top==='recording'?'recordings':'recording','recording-generation-catalog.sqlite3-journal'),{code:'ENOENT'},opts));
+      assert.equal(statCurrentRunEntry(base,journal,()=>{throw Object.assign(Error(),{code:'ENOENT'});},opts),null);
+      fs.writeFileSync(path.join(base,top,'recording-generation.json'),'marker');fs.writeFileSync(path.join(base,top,'recording-generation-catalog.sqlite3'),'db');
+      assert.equal(measureCurrentSqlitePages(base,(_b,args)=>{assert.equal(args[1],path.join(base,top,'recording-generation-catalog.sqlite3'));return {status:0,stdout:'4096 1 0'};},opts).liveBytes,4096);
+      const stage=path.join(base,top,'.recording-generation-prepare-'+ 'a'.repeat(32));fs.mkdirSync(stage);const staged=path.join(stage,'snapshot-9.jsonl'),promoted=path.join(base,top,'snapshot-9.jsonl');fs.writeFileSync(staged,'snapshot');fs.linkSync(staged,promoted);
+      const receipt=path.join(base,top,'.recording-generation-transaction.json');fs.writeFileSync(receipt,'receipt');let observed=false;
+      const g=measureCurrentRootStable(base,{...opts,lstat:file=>{const st=fs.lstatSync(file);if(file===receipt&&!observed){observed=true;fs.unlinkSync(staged);}return st;}});assert(observed&&g.transientTreeRetries>=1);assert.equal(g.categories.generationSnapshot.bytes,8);
+      fs.rmSync(base,{recursive:true});
+    }
+    for(const recordingTop of ['../recording','/recording','tmp','',null])assert.throws(()=>measureCurrentRoot(root,{recordingTop}),/root-recording-top-invalid/);
   });
   check('LP26-O06-A disjoint categories preserve exact aggregate and redact names',()=>{
     const files=[['input/private-source.mp4','input'],['recordings/channel/segment.mp4','media'],['recordings/recording-v2-mutations.jsonl','journal'],

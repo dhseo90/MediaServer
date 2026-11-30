@@ -1,3 +1,4 @@
+#include "ingress/recording_http_observation.h"
 // 파일 요약: WebRTC HTTP 서버의 공개 runtime lifecycle과 registry 검증 구현이다.
 #include "webrtc_http_server_detail.h"
 #include "site_operations_request_diagnostic.h"
@@ -333,6 +334,46 @@ bool ApplyWebRtcHttpVideoAnalysisRuleToQueryBackend(
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 35990 function
+bool WebRtcHttpServer::Impl::CloseEgress(const std::string& id,
+        const WebRtcMediaApplicationEgressSession* expected, bool abort) {
+    SessionEntry entry;
+    {
+        std::lock_guard lock(mu);
+        auto it = sessions.find(id);
+        if (it == sessions.end() || (expected && it->second.bridge.get() != expected)) return false;
+        entry = std::move(it->second);
+        sessions.erase(it);
+        for (auto alias = client_sessions.begin(); alias != client_sessions.end();) {
+            if (alias->second.session_id == id) alias = client_sessions.erase(alias);
+            else ++alias;
+        }
+    }
+    if (abort) entry.bridge->AbortStart();
+    else entry.bridge->Stop();
+    if (!entry.analysis_tap_id.empty())
+        DetachAnalysisTapAndReleaseRuntimes(analysis_session_lifecycle, entry.analysis_tap_id, abort);
+    return true;
+}
+
+// 응답을 모두 보낼 때까지 alias와 core 등록을 같은 요청이 소유한다.
+struct WebRtcHttpServer::Impl::PendingEgress {
+    Impl& impl;
+    std::string id;
+    std::string tap;
+    std::shared_ptr<WebRtcMediaApplicationEgressSession> bridge;
+    bool published{false};
+
+    ~PendingEgress() {
+        if (!bridge) return;
+        if (published) {
+            impl.CloseEgress(id, bridge.get(), true);
+        } else {
+            bridge->AbortStart();
+            if (!tap.empty()) DetachAnalysisTapAndReleaseRuntimes(impl.analysis_session_lifecycle, tap, true);
+        }
+    }
+};
+
 bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t port, std::string* error_message) {
     if (running_.load()) {
         return true;
@@ -406,33 +447,57 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 impl_->active_http_connections.fetch_sub(1);
                 SetHttpSocketTimeouts(client_fd);
                 SuppressSocketSigPipe(client_fd);
-                (void)SendAll(client_fd,
-                              BuildHttpResponse(PlainTextResponse(503,
-                                                                  "Service Unavailable",
-                                                                  "too many active connections")));
+                static constexpr char full[] =
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                    "Content-Length: 27\r\nConnection: close\r\n\r\ntoo many active connections";
+                (void)send(client_fd, full, sizeof(full) - 1, 0);
                 close(client_fd);
                 continue;
             }
 
             const auto recording_gate = impl_->recording_gate;
             auto* const recording_service = impl_->recording_service;
-            std::thread([this, client_fd, recording_gate, recording_service,
+            std::size_t slot;
+            {
+                std::lock_guard lock(impl_->http_drain_mu);
+                auto free = std::find(impl_->active_fds.begin(), impl_->active_fds.end(), 0);
+                slot = static_cast<std::size_t>(free - impl_->active_fds.begin());
+                *free = client_fd + 1;
+            }
+            try {
+            const bool local_peer = (ntohl(client_addr.sin_addr.s_addr) >> 24) == 127;
+            std::thread([this, local_peer, client_fd, slot, recording_gate, recording_service,
                          site_request_diagnostic_enabled, accepted_at] {
                 struct ActiveConnectionGuard {
-                    std::atomic<int>& active_connections;
+                    Impl& impl;
+                    std::size_t slot;
                     ~ActiveConnectionGuard() {
-                        active_connections.fetch_sub(1);
+                        std::lock_guard lock(impl.http_drain_mu);
+                        close(impl.active_fds[slot] - 1);
+                        impl.active_fds[slot] = 0;
+                        impl.active_http_connections.fetch_sub(1);
+                        impl.http_drain_cv.notify_all();
                     }
-                } active_connection_guard{impl_->active_http_connections};
-
+                } active_connection_guard{*impl_, slot};
+                bool wire_started = false;
+                try {
+                Impl::PendingEgress pending{*impl_};
                 SetHttpSocketTimeouts(client_fd);
                 HttpResponse response;
                 auto request_opt = ReadHttpRequest(client_fd, &response);
+                RecordingHttpObservation search_http(
+                    RecordingHttpObservation::SearchEnabled() && request_opt && request_opt->method=="GET" && request_opt->path=="/ops/api/recordings/search"
+                        ? HeaderValue(*request_opt,"X-Media-Search-Request-Id") : std::string{},
+                    request_opt && request_opt->method=="GET" && request_opt->path=="/ops/api/recordings/visual-search");
                 SiteOperationsRequestDiagnostic site_diagnostic(
                     site_request_diagnostic_enabled,
                     request_opt ? std::string_view(request_opt->method) : std::string_view{},
                     request_opt ? std::string_view(request_opt->path) : std::string_view{}, accepted_at);
                 site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::Parsed);
+                // 검증용 사본에서만 선택적으로 제한된 요청·권한 상관관계를 관측한다.
+                // 인증 자료·사용자명·URL·query 원문을 포함하지 않으며 공개 응답을 바꾸지 않는다.
+                search_http.BeginAccess(RecordingHttpObservation::AccessEnabled() && request_opt
+                    ? HeaderValue(*request_opt,"X-Media-Search-Request-Id") : std::string{});
                 const bool recording_request = request_opt &&
                     request_opt->path.compare(0, 20, "/ops/api/recordings/") == 0;
                 std::unique_ptr<RecordingRequestGate::Flight> recording_flight;
@@ -445,6 +510,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 } else {
                     const HttpRequest& request = *request_opt;
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::HandlerBegin);
+                    auto visual_handler = search_http.Handler();
                     response = [&]() -> HttpResponse {
                         if (recording_request && !recording_flight)
                             return JsonResponse(503, "Service Unavailable", "{\"error\":\"recording shutdown\"}");
@@ -528,6 +594,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             return result;
                         };
                         const auth::AuthResult principal_result = build_request_principal();
+                        search_http.Authenticated(principal_result.ok);
                         const std::string route_path = "/" + config.stream_route;
                         auto create_auth_session = [&](const auth::Principal& principal,
                                                        std::string* error_message) -> std::optional<std::string> {
@@ -571,7 +638,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         };
                         auto stream_metadata_sse_response = [&](const std::string& tap_id,
                                                                 bool detach_on_close) -> HttpResponse {
-                            response_sent = true;
+                            wire_started = response_sent = true;
                             impl_->active_sse_metadata_clients.fetch_add(1);
                             (void)StreamVaMetadataSse(client_fd,
                                                        running_,
@@ -599,7 +666,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                     "Too Many Requests",
                                                     "{\"error\":\"too many VA metadata WebSocket clients\"}");
                             }
-                            response_sent = true;
+                            wire_started = response_sent = true;
                             (void)StreamVaMetadataWebSocket(
                                 client_fd, running_, impl_->analysis_session_reads, tap_id, query, websocket_key, request);
                             impl_->active_ws_metadata_clients.fetch_sub(1);
@@ -613,34 +680,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             std::string session_capability;
                             std::string offer;
                         };
-                        auto close_webrtc_session = [&](const std::string& session_id) -> bool {
-                            Impl::SessionEntry entry;
-                            {
-                                std::lock_guard lock(impl_->mu);
-                                const auto it = impl_->sessions.find(session_id);
-                                if (it == impl_->sessions.end()) {
-                                    return false;
-                                }
-                                entry = it->second;
-                                impl_->sessions.erase(it);
-                                for (auto client_it = impl_->client_sessions.begin();
-                                     client_it != impl_->client_sessions.end();) {
-                                    if (client_it->second.session_id == session_id) {
-                                        client_it = impl_->client_sessions.erase(client_it);
-                                    } else {
-                                        ++client_it;
-                                    }
-                                }
-                            }
-                            // bridge 정리 전에 stream subscriber를 먼저 제거해 packet callback이
-                            // 중지 중인 pipeline에 쓰지 못하게 한다.
-                            impl_->media_sessions.CloseSession(entry.ingress_client_id);
-                            if (!entry.analysis_tap_id.empty()) {
-                                DetachAnalysisTapAndReleaseRuntimes(
-                                    impl_->analysis_session_lifecycle, entry.analysis_tap_id);
-                            }
-                            entry.bridge->Stop();
-                            return true;
+                        auto close_webrtc_session = [&](const std::string& id) {
+                            return impl_->CloseEgress(id, nullptr, false);
                         };
                         auto create_webrtc_session_response =
                             [&](std::unordered_map<std::string, std::string> session_query,
@@ -667,8 +708,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                     "Bad Request",
                                                     "{\"error\":\"" + JsonEscape(va_rule_error) + "\"}");
                             }
-                            auto bridge = impl_->media_sessions.CreateEgressSession();
-                            std::string analysis_tap_id;
+                            pending.id = session_id;
+                            pending.bridge = impl_->media_sessions.CreateEgressSession();
+                            const auto& bridge = pending.bridge;
+                            auto& analysis_tap_id = pending.tap;
                             std::string error_message;
                             if (!AttachWebRtcAnalysisOverlay(
                                     impl_->analysis_session_lifecycle,
@@ -685,12 +728,6 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             const auto start_result = bridge->Start(
                                 session_id, ProjectWebRtcMediaApplicationRequest(ingress_request));
                             if (!start_result.ok) {
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                if (start_result.session_created) {
-                                    impl_->media_sessions.CloseSession(ingress_client_id);
-                                }
                                 return JsonResponse(
                                     start_result.session_created ? 500 : 400,
                                     start_result.session_created ? "Internal Server Error" : "Bad Request",
@@ -699,11 +736,6 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             std::string offer;
                             if (!bridge->CreateOffer(&offer, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return JsonResponse(500,
                                                     "Internal Server Error",
                                                     "{\"error\":\"" + JsonEscape(error_message) + "\"}");
@@ -711,7 +743,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             {
                                 std::lock_guard lock(impl_->mu);
-                                impl_->sessions.emplace(session_id,
+                                pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
                                                             .ingress_client_id = ingress_client_id,
@@ -720,7 +752,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .owner_principal = principal_result.principal,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
-                                                        });
+                                                        }).second;
+                                if (!pending.published)
+                                    return JsonResponse(503, "Service Unavailable", "{\"error\":\"failed to allocate session\"}");
                             }
                             if (created_session != nullptr) {
                                 *created_session = CreatedWebRtcSession{
@@ -755,19 +789,105 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         if (recording_request) {
                             if (auto denied = require_ops_principal()) {
                                 denied->headers["Cache-Control"] = "no-store";
+                                denied->headers["X-Content-Type-Options"] = "nosniff";
                                 return *denied;
                             }
                             if (!recording_service)
                                 return JsonResponse(503, "Service Unavailable", "{\"error\":\"recording unavailable\"}");
                             const auto authorize_channel = [&](const std::string& channel) {
-                                return auth::RequireScope(principal_result.principal, "source:read:" + channel);
+                                const bool ok=auth::RequireScope(principal_result.principal, "source:read:" + channel);
+                                search_http.Access(ok);
+                                return ok;
                             };
-                            const auto api_response = [](const ApplicationServiceResult& result) {
-                                auto response = JsonResponse(result.status, result.status_text, result.body);
-                                response.headers["Cache-Control"] = "no-store";
-                                response.headers["X-Content-Type-Options"] = "nosniff";
-                                return response;
-                            };
+                            const auto api_response = &ApplicationHttpResponse;
+                            const std::string review_base="/ops/api/recordings/va-reviews";
+                            const std::string job_prefix="/ops/api/recordings/va-review-jobs/";
+                            const std::string analysis_base="/ops/api/recordings/a-record-reviews";
+                            const std::string analysis_packages="/ops/api/recordings/a-record-packages";
+                            const bool analysis_create=request.path=="/ops/api/recordings/search/a-record-evidence";
+                            const bool analysis_asset=request.path.rfind(analysis_packages+"/",0)==0&&request.path.find("/assets/")!=std::string::npos;
+                            if(analysis_create||request.path==review_base||request.path.rfind(review_base+"/",0)==0||request.path.rfind(job_prefix,0)==0||
+                                request.path==analysis_base||request.path.rfind(analysis_base+"/",0)==0||
+                                (!analysis_asset&&(request.path==analysis_packages||request.path.rfind(analysis_packages+"/",0)==0))){
+                                if(principal_result.principal.password_change_required)
+                                    return api_response({403,"Forbidden","{\"error\":\"review-forbidden\"}"});
+                                auto* reviews=recording_service->VaReviews();
+                                if(!reviews)return api_response({503,"Service Unavailable","{\"error\":\"review-disabled\"}"});
+                                const auto& principal=principal_result.principal;
+                                const auto owner=principal.auth_mode+":"+(principal.username.empty()?principal.role:principal.username);
+                                const bool writable=auth::RequireScope(principal,"ops:write");
+                                const bool mutation=request.method=="POST"||request.method=="DELETE";
+                                if(mutation&&!writable)return api_response({403,"Forbidden","{\"error\":\"review-forbidden\"}"});
+                                // HTTP stack의 request/config 참조를 worker에 넘기지 않는다. 인증 자료는 작업 메모리에만 둔다.
+                                auth::HeaderMap token_headers;
+                                const auto authorization=HeaderValue(request,"Authorization");
+                                if(!authorization.empty())token_headers.emplace("Authorization",authorization);
+                                const auto direct=auth::BuildPrincipalFromRequest(config,token_headers,{});
+                                const auto session=direct.ok?std::optional<std::string>{}:auth::ExtractSessionCookie(request.headers,config.auth_cookie_name);
+                                const auto make_authorize=[state=impl_.get(),configuration=config,session,token_headers](bool write){
+                                    return [state,configuration,session,token_headers,write](const std::string& channel){
+                                        auth::AuthResult current;
+                                        if(session){
+                                            auth::Principal saved;
+                                            {
+                                                std::lock_guard lock(state->auth_mu);
+                                                const auto found=state->auth_sessions.find(*session);
+                                                if(found==state->auth_sessions.end())return false;
+                                                const auto now=std::chrono::system_clock::now();
+                                                if(found->second.expires_at<=now||(configuration.auth_session_idle_timeout_seconds>0&&
+                                                    found->second.last_seen_at+std::chrono::seconds(configuration.auth_session_idle_timeout_seconds)<=now))return false;
+                                                saved=found->second.principal;
+                                            }
+                                            current=auth::RefreshPrincipalFromUser(configuration,saved);
+                                        }else current=auth::BuildPrincipalFromRequest(configuration,token_headers,{});
+                                        return current.ok&&!current.principal.password_change_required&&
+                                            auth::RequireRole(current.principal,{"operator"})&&auth::RequireScope(current.principal,"ops:read")&&
+                                            (!write||auth::RequireScope(current.principal,"ops:write"))&&
+                                            auth::RequireScope(current.principal,"source:read:"+channel);
+                                    };
+                                };
+                                if(analysis_create){
+                                    if(request.method!="POST"||HeaderValue(request,"Content-Type")!="application/json"||request.body!="{}")
+                                        return api_response({400,"Bad Request","{\"error\":\"review-invalid-input\"}"});
+                                    if(!reviews->enabled())return api_response({503,"Service Unavailable","{\"error\":\"review-disabled\"}"});
+                                    const auto field=[](const std::string& v){return std::to_string(v.size())+":"+v;};
+                                    const auto identity=field(principal.auth_mode)+field(principal.username);
+                                    auto scopes=principal.scopes;std::sort(scopes.begin(),scopes.end());scopes.erase(std::unique(scopes.begin(),scopes.end()),scopes.end());
+                                    std::string scope=field(principal.role);for(const auto& v:scopes)scope+=field(v);
+                                    return api_response(recording_service->SearchEvidence(query,identity,scope,make_authorize(true),true));
+                                }
+                                if(request.path==analysis_packages&&request.method=="GET"&&query.count("channelId")&&(query.size()==1||(query.size()==2&&query.count("after"))))
+                                    return api_response(reviews->AnalysisPackages(query.at("channelId"),make_authorize(false),writable,query.count("after")?query.at("after"):""));
+                                if(request.path.rfind(analysis_packages+"/",0)==0&&request.method=="GET"&&query.empty())
+                                    return api_response(reviews->AnalysisPackage(request.path.substr(analysis_packages.size()+1),make_authorize(false),writable));
+                                if(request.path.rfind(analysis_base,0)==0){
+                                    const auto tail=request.path.substr(analysis_base.size());
+                                    if(request.method=="GET"&&tail.empty()&&query.size()==1&&query.count("packageId"))
+                                        return api_response(reviews->AnalysisList(query.at("packageId"),make_authorize(false)));
+                                    if(query.empty()&&tail.rfind("/jobs/",0)==0&&(request.method=="GET"||request.method=="DELETE"))
+                                        return api_response(reviews->AnalysisJob(tail.substr(6),owner,auth::IsAdmin(principal),writable,make_authorize(mutation),mutation));
+                                    if(query.empty()&&request.method=="POST"&&HeaderValue(request,"Content-Type")=="application/json"){
+                                        if(tail=="/drafts")return api_response(reviews->AnalysisDraft(request.body,owner,make_authorize(true)));
+                                        if(tail.rfind("/drafts/",0)==0){const auto slash=tail.find('/',8);
+                                            if(slash!=std::string::npos)return api_response(reviews->AnalysisAction(tail.substr(8,slash-8),tail.substr(slash+1),request.body,owner,make_authorize(true)));}
+                                    }
+                                    if(query.empty()&&request.method=="GET"&&tail.rfind("/vr-",0)==0)
+                                        return api_response(reviews->AnalysisGet(tail.substr(1),make_authorize(false)));
+                                    return api_response({400,"Bad Request","{\"error\":\"review-invalid-input\"}"});
+                                }
+                                if(request.path==review_base){
+                                    if(request.method=="POST"&&query.empty()&&HeaderValue(request,"Content-Type")=="application/json")
+                                        return api_response(reviews->Submit(request.body,owner,make_authorize(true)));
+                                    if(request.method=="GET"&&query.size()==1&&query.count("packageId"))
+                                        return api_response(reviews->List(query.at("packageId"),make_authorize(false),writable));
+                                }else if(query.empty()&&request.path.rfind(job_prefix,0)==0&&(request.method=="GET"||request.method=="DELETE")){
+                                    return api_response(reviews->Job(request.path.substr(job_prefix.size()),owner,auth::IsAdmin(principal),
+                                        writable,make_authorize(mutation),mutation));
+                                }else if(query.empty()&&request.method=="GET"&&request.path.rfind(review_base+"/",0)==0){
+                                    return api_response(reviews->Get(request.path.substr(review_base.size()+1),make_authorize(false)));
+                                }
+                                return api_response({400,"Bad Request","{\"error\":\"review-invalid-input\"}"});
+                            }
                             if (request.method == "POST" &&
                                 (request.path == "/ops/api/recordings/search/evidence" || request.path == "/ops/api/recordings/visual-search/evidence")) {
                                 if (!auth::RequireScope(principal_result.principal,"ops:write"))
@@ -788,8 +908,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (request.method == "GET" && request.path == "/ops/api/recordings/evidence")
                                 return api_response(recording_service->EvidenceList(query,authorize_channel));
                             const std::string evidence_prefix = "/ops/api/recordings/evidence/";
-                            if ((request.method == "GET" || request.method == "HEAD") && request.path.rfind(evidence_prefix,0) == 0) {
-                                const auto tail = request.path.substr(evidence_prefix.size());
+                            if ((request.method == "GET" || request.method == "HEAD") && (request.path.rfind(evidence_prefix,0) == 0||analysis_asset)) {
+                                if(analysis_asset&&(!recording_service->VaReviews()||!recording_service->VaReviews()->enabled()||principal_result.principal.password_change_required))
+                                    return api_response({403,"Forbidden","{\"error\":\"review-forbidden\"}"});
+                                const auto tail = request.path.substr(analysis_asset?analysis_packages.size()+1:evidence_prefix.size());
                                 const auto slash = tail.find('/'); const auto id = tail.substr(0,slash);
                                 if (!query.empty() || !recording::EvidencePackageStore::ValidId(id))
                                     return api_response({400,"Bad Request","{\"error\":\"evidence-invalid-query\"}"});
@@ -800,7 +922,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 const auto parsed = std::from_chars(text.data(),text.data()+text.size(),index);
                                 if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != text.data()+text.size() || index > 8)
                                     return api_response({400,"Bad Request","{\"error\":\"evidence-invalid-asset\"}"});
-                                int status = 503; const auto file = recording_service->EvidenceAsset(id,index,authorize_channel,&status);
+                                int status = 503; const auto file = recording_service->EvidenceAsset(id,index,authorize_channel,&status,analysis_asset);
                                 if (!file) return api_response({status,status==403?"Forbidden":status==404?"Not Found":"Service Unavailable","{\"error\":\"evidence-unavailable\"}"});
                                 const auto& asset = file->manifest().assets[index];
                                 const auto range = ParseRecordingByteRange(HeaderValue(request,"Range"),asset.size_bytes);
@@ -887,7 +1009,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                         << wire.content_type << "\r\nContent-Length: " << range->length << "\r\nConnection: close\r\n";
                                 for (const auto& header : wire.headers) headers << header.first << ": " << header.second << "\r\n";
                                 headers << "\r\n";
-                                response_sent = true;
+                                wire_started = response_sent = true;
                                 SuppressSocketSigPipe(client_fd);
                                 if (!recording_gate->Cancelled() && SendAll(client_fd, headers.str()) && request.method != "HEAD") {
                                     std::array<char, 256 * 1024> buffer{};
@@ -999,12 +1121,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            return std::nullopt;
 	                        };
 	                        auto runtime_status_body = [&]() {
-	                            std::size_t http_egress_sessions = 0;
+	                            std::size_t client_session_aliases = 0;
+                                std::size_t http_egress_sessions = 0;
 	                            std::size_t whip_publish_sessions = 0;
 	                            std::vector<WebRtcMediaApplicationMetadataChannelStats> metadata_channel_stats;
 	                            {
 	                                std::lock_guard lock(impl_->mu);
 	                                http_egress_sessions = impl_->sessions.size();
+                                    client_session_aliases = impl_->client_sessions.size();
 	                                whip_publish_sessions = impl_->source_sessions.size();
 	                                metadata_channel_stats.reserve(impl_->sessions.size());
 	                                for (const auto& [_, entry] : impl_->sessions) {
@@ -1015,6 +1139,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            }
 	                            return RuntimeStatusJson(impl_->media_sessions.RuntimeStateSnapshot(),
 	                                                     http_egress_sessions,
+                                                     client_session_aliases,
 	                                                     whip_publish_sessions,
 	                                                     metadata_channel_stats,
 	                                                     impl_->active_sse_metadata_clients.load(),
@@ -1039,7 +1164,26 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (!bootstrap_state.setup_required) {
                                 return RedirectResponse("/login");
                             }
+                            // 최초 관리자는 루프백과 소유자 코드로 설정하고 기존 계정은 로컬 운영자가 복구한다.
+                            const std::string host = HeaderValue(request, "Host");
+                            const std::string port_suffix = ":" + std::to_string(impl_->port);
+                            const bool local_host = host == "localhost" + port_suffix ||
+                                host == "127.0.0.1" + port_suffix ||
+                                (impl_->port == 80 && (host == "localhost" || host == "127.0.0.1"));
+                            const std::string origin = HeaderValue(request, "Origin");
+                            if (!local_peer || impl_->listen_address != "127.0.0.1" || !local_host ||
+                                (!origin.empty() && origin != "http://" + host) ||
+                                !HeaderValue(request, "Forwarded").empty() ||
+                                !HeaderValue(request, "X-Forwarded-For").empty()) {
+                                return PlainTextResponse(403, "Forbidden", "Use the local HTTP listener for initial setup.");
+                            }
+                            if (bootstrap_state.users_file_exists) {
+                                return PlainTextResponse(403, "Forbidden", "Existing auth store requires local operator recovery.");
+                            }
                             if (request.method == "GET") {
+                                if (!auth::PrepareBootstrapCode(config)) {
+                                    return PlainTextResponse(503, "Service Unavailable", "Local setup credential unavailable.");
+                                }
                                 return HtmlPageResponse(SetupPageHtml(bootstrap_state.reason, false));
                             }
                             if (request.method == "POST") {
@@ -1050,6 +1194,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                         "{\"error\":\"safe password hashing is unavailable; build with libsodium\"}");
                                 }
                                 const auto form = ParseQueryString(request.body);
+                                const auto code = form.find("setupCode");
+                                if (code == form.end() || !auth::BootstrapCodeMatches(config, code->second)) {
+                                    return PlainTextResponse(403, "Forbidden", "Local setup authorization required.");
+                                }
                                 const std::string username =
                                     form.count("username") != 0 ? form.at("username") : std::string();
                                 const std::string password =
@@ -1070,7 +1218,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             "Bad Request");
                                 }
                                 std::string setup_error;
-                                if (!auth::SaveBootstrapAdmin(config, password, &setup_error)) {
+                                if (!auth::SaveBootstrapAdmin(config, code->second, password, &setup_error)) {
                                     return JsonResponse(500,
                                                         "Internal Server Error",
                                                         "{\"error\":\"" + JsonEscape(setup_error) + "\"}");
@@ -3606,7 +3754,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 const auto client_session_id =
                                     GeneratePrefixedRandomId("client-live", &client_session_error);
                                 if (!client_session_id.has_value()) {
-                                    (void)close_webrtc_session(created_session.session_id);
+
                                     return JsonResponse(
                                         503,
                                         "Service Unavailable",
@@ -3632,14 +3780,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                    }
 	                                }
 	                                if (client_session_limit_reached) {
-	                                    (void)close_webrtc_session(created_session.session_id);
+
 	                                    return JsonResponse(
 	                                        409,
 	                                        "Conflict",
 	                                        "{\"error\":\"PublishedView maxTiles limit reached\"}");
 	                                }
 	                                if (!client_session_inserted) {
-	                                    (void)close_webrtc_session(created_session.session_id);
+
 	                                    return JsonResponse(
                                         503,
                                         "Service Unavailable",
@@ -4850,8 +4998,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (!ApplyApplicationVideoAnalysisRuleToQuery(&ingress_request.query, &va_rule_error)) {
                                 return HttpResponse{400, "Bad Request", "text/plain; charset=utf-8", {}, va_rule_error};
                             }
-                            auto bridge = impl_->media_sessions.CreateEgressSession();
-                            std::string analysis_tap_id;
+                            pending.id = session_id;
+                            pending.bridge = impl_->media_sessions.CreateEgressSession();
+                            const auto& bridge = pending.bridge;
+                            auto& analysis_tap_id = pending.tap;
                             std::string error_message;
                             if (!AttachWebRtcAnalysisOverlay(
                                     impl_->analysis_session_lifecycle,
@@ -4866,39 +5016,23 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             const auto start_result = bridge->Start(
                                 session_id, ProjectWebRtcMediaApplicationRequest(ingress_request));
                             if (!start_result.ok) {
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                if (start_result.session_created) {
-                                    impl_->media_sessions.CloseSession(ingress_client_id);
-                                }
                                 return HttpResponse{
                                     start_result.session_created ? 500 : 400,
                                     start_result.session_created ? "Internal Server Error" : "Bad Request",
                                     "text/plain; charset=utf-8", {}, start_result.message};
                             }
                             if (!bridge->SetRemoteOffer(request.body, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return HttpResponse{400, "Bad Request", "text/plain; charset=utf-8", {}, error_message};
                             }
 
                             std::string answer;
                             if (!bridge->CreateAnswer(&answer, &error_message)) {
-                                bridge->Stop();
-                                if (!analysis_tap_id.empty()) {
-                                    DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, analysis_tap_id);
-                                }
-                                impl_->media_sessions.CloseSession(ingress_client_id);
                                 return HttpResponse{500, "Internal Server Error", "text/plain; charset=utf-8", {}, error_message};
                             }
 
                             {
                                 std::lock_guard lock(impl_->mu);
-                                impl_->sessions.emplace(session_id,
+                                pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
                                                             .ingress_client_id = ingress_client_id,
@@ -4907,7 +5041,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .owner_principal = principal_result.principal,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
-                                                        });
+                                                        }).second;
+                                if (!pending.published)
+                                    return JsonResponse(503, "Service Unavailable", "{\"error\":\"failed to allocate session\"}");
                             }
 
                             HttpResponse created;
@@ -5143,20 +5279,51 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                         return HttpResponse{404, "Not Found", "text/plain; charset=utf-8", {}, "not found"};
                     }();
+                    visual_handler.End();
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::HandlerEnd);
                 }
 
+                search_http.AccessPrepared(response.status);
+                recording::SearchModelResidency::Reservation wire_memory;
+                if(!response_sent)AdmitVisualWire(response,request_opt ? &*request_opt : nullptr,wire_memory);
+                search_http.Prepared(response.status);
                 if (!response_sent) {
                     SuppressSocketSigPipe(client_fd);
                     const HttpRequest* request_for_headers =
                         request_opt.has_value() ? &request_opt.value() : nullptr;
                     const std::string encoded = BuildHttpResponse(response, request_for_headers);
-                    const bool sent = SendAll(client_fd, encoded);
+                    const auto observation=recording_gate->SendObservation();
+                    auto visual_send = search_http.Sending();
+                    search_http.SendBegin();
+                    wire_started = true;
+                    const bool sent = SendAllObserved(client_fd, encoded, observation.get());
+                    if (sent && response.status >= 200 && response.status < 300) pending.bridge.reset();
+                    search_http.SendEnd(sent);
                     site_diagnostic.Emit(SiteOperationsRequestDiagnostic::Phase::SendEnd, sent);
                 }
+                // Drain은 녹화 transport의 수명 경계다. 인코딩된 송신 buffer가 사라진 뒤
+                // Drain에 알리기 전에 body를 해제한다.
+                // Flight 제거는 여전히 close보다 먼저이므로 shutdown이 재사용된 descriptor를
+                // 대상으로 삼을 수 없다. 남아 있는 다른 reader는 독립적인 ticket을 소유한다.
+                wire_memory={};
+                search_http.End();
+                response = HttpResponse{};
                 recording_flight.reset();
-                close(client_fd);
+                } catch (const std::exception&) {
+                    if (!wire_started) {
+                        SuppressSocketSigPipe(client_fd);
+                        static constexpr char failure[] =
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        (void)send(client_fd, failure, sizeof(failure) - 1, 0);
+                    }
+                }
             }).detach();
+            } catch (const std::exception&) {
+                std::lock_guard lock(impl_->http_drain_mu);
+                impl_->active_fds[slot] = 0;
+                impl_->active_http_connections.fetch_sub(1);
+                close(client_fd);
+            }
         }
     });
 
@@ -5169,7 +5336,9 @@ void WebRtcHttpServer::Stop() {
         return;
     }
 
+    RecordingHttpDrainObservation::BeforeClose(impl_->recording_gate->DiagnosticFlights());
     impl_->recording_gate->Close();
+    RecordingHttpDrainObservation::Closed();
 
     if (impl_->listen_fd >= 0) {
         shutdown(impl_->listen_fd, SHUT_RDWR);
@@ -5177,34 +5346,30 @@ void WebRtcHttpServer::Stop() {
         impl_->listen_fd = -1;
     }
     if (impl_->accept_thread.joinable()) {
-        impl_->accept_thread.join();
+        auto phase = RecordingHttpDrainObservation::AcceptJoin();impl_->accept_thread.join();
     }
-    impl_->recording_gate->Drain();
+    {auto phase = RecordingHttpDrainObservation::Drain();impl_->recording_gate->Drain();}
+    RecordingHttpDrainObservation::Drained(impl_->recording_gate->DiagnosticFlights());
 
-    std::vector<Impl::SessionEntry> sessions;
-    std::vector<Impl::SourceSessionEntry> source_sessions;
+    {
+        std::unique_lock lock(impl_->http_drain_mu);
+        for (int fd : impl_->active_fds) if (fd != 0) shutdown(fd - 1, SHUT_RDWR);
+        impl_->http_drain_cv.wait(lock, [this] { return impl_->active_http_connections.load() == 0; });
+    }
+    decltype(impl_->sessions) sessions;
+    decltype(impl_->source_sessions) source_sessions;
     {
         std::lock_guard lock(impl_->mu);
-        for (auto& [_, entry] : impl_->sessions) {
-            sessions.push_back(entry);
-        }
-        impl_->sessions.clear();
+        sessions.swap(impl_->sessions);
+        source_sessions.swap(impl_->source_sessions);
         impl_->client_sessions.clear();
-        for (auto& [_, entry] : impl_->source_sessions) {
-            source_sessions.push_back(entry);
-        }
-        impl_->source_sessions.clear();
     }
-    for (auto& entry : sessions) {
+    for (auto& [id, entry] : sessions) {
         entry.bridge->Stop();
-        if (!entry.analysis_tap_id.empty()) {
+        if (!entry.analysis_tap_id.empty())
             DetachAnalysisTapAndReleaseRuntimes(impl_->analysis_session_lifecycle, entry.analysis_tap_id);
-        }
-        impl_->media_sessions.CloseSession(entry.ingress_client_id);
     }
-    for (auto& entry : source_sessions) {
-        entry.bridge->Stop();
-    }
+    for (auto& [id, entry] : source_sessions) entry.bridge->Stop();
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 40675 function

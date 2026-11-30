@@ -1,3 +1,9 @@
+#include "analysis/raw_video_decoder.h"
+#ifdef MEDIA_SERVER_NATIVE_MEMORY
+#include "native_sdk_binding.h"
+#endif
+#include "recording/shutdown_diagnostic.h"
+#include "recording/recording_resource_trace.h"
 // 파일 요약: MediaServer 프로세스의 composition root 구현이다.
 // 동작 요약: 설정, registry/session, RTSP/HTTP 서버를 조립하고 기존 시작·정리 순서를 보존한다.
 
@@ -53,8 +59,21 @@ namespace media_server::application {
 namespace {
 
 std::atomic<bool> g_running{true};
+std::atomic<std::int64_t> first_stop_signal_ns{0};
+static_assert(std::atomic<std::int64_t>::is_always_lock_free);
+std::int64_t MonotonicNs() {
+    timespec time{};
+    if(::clock_gettime(CLOCK_MONOTONIC,&time)!=0)return 0;
+    return static_cast<std::int64_t>(time.tv_sec)*1000000000LL+time.tv_nsec;
+}
 
-void HandleSignal(int /*signal*/) {
+
+volatile std::sig_atomic_t shutdown_probe_enabled=0;
+static_assert(std::atomic<bool>::is_always_lock_free);
+void HandleSignal(int signal) {
+    std::int64_t empty=0;
+    first_stop_signal_ns.compare_exchange_strong(empty,MonotonicNs());
+    if(shutdown_probe_enabled)recording::shutdown_probe::Signal(signal);
     g_running.store(false);
 }
 
@@ -299,7 +318,8 @@ ingress::WebRtcHttpRuntimeConfig BuildWebRtcHttpRuntimeConfig(const app::AppConf
 
 }  // namespace
 
-int RunMediaServerApplication(int argc, char** argv) {
+static int RunApplicationOwned(int argc, char** argv, ValidationController* validation,
+                               recording::StopContext::Clock::time_point& shutdown_deadline) {
     if (argc > 1 && std::string(argv[1]) == "auth-user") {
         std::vector<std::string> args;
         for (int i = 2; i < argc; ++i) {
@@ -308,7 +328,14 @@ int RunMediaServerApplication(int argc, char** argv) {
         return RunAuthUserCli(args);
     }
 
-    const auto& config = app::GetAppConfig();
+#ifdef MEDIA_SERVER_NATIVE_MEMORY
+    if (!NativeSdkBound()) {
+        std::cerr << "Native memory SDK binding failed\n";
+        return 1;
+    }
+#endif
+    auto config = app::GetAppConfig();
+    if(validation) config.packet_admission = core::PacketAdmissionOptions::ValidationProfile01();
     const std::uint16_t rtsp_port = config.rtsp_listen_port;
     const std::string& rtsp_address = config.rtsp_listen_address;
     const std::uint16_t http_port = config.http_listen_port;
@@ -321,17 +348,31 @@ int RunMediaServerApplication(int argc, char** argv) {
     std::cout << "media-server skeleton (C++)\n";
     std::cout << "default route: /" << config.stream_route << "\n";
 
-    core::StreamRegistry registry;
+    // registry/WHIP가 같은 서비스 예산을 보유한다. 역순 소멸 시 실제 Owner가 먼저 반환된다.
+    auto packet_admission = std::make_shared<core::PacketAdmissionService>(config.packet_admission);
+    core::StreamRegistry registry(packet_admission);
     core::ResourceGuard resource_guard(config.max_sessions, config.max_streams);
     core::SessionManager session_manager(registry, resource_guard);
 
     const std::filesystem::path recording_root(config.recording_storage_root);
+    recording::RecordingResourceTrace recording_resource_trace; // destroyed after storage and all its consumers
     recording::RecordingRuntimeStorage recording_storage(recording_root);
     std::string recording_error;
     if (!recording_storage.Open(&recording_error)) {
         std::cerr << "recording catalog open failed: " << recording_error << "\n";
         return 1;
     }
+    if(!recording_resource_trace.Bind(recording_storage.catalog().SearchResidency(),recording_storage.catalog().ScratchResidency())) {
+        std::cerr << "recording resource trace setup failed\n";return 1;
+    }
+    const auto finish_recording_storage=[&](){
+        std::string detail;
+        const bool before=recording_resource_trace.Emit("before-Finish");
+        const bool finished=recording_storage.Finish(&detail);
+        const bool after=recording_resource_trace.Emit("after-Finish");
+        if(finished)return before&&after;
+        std::cerr << "recording shutdown: " << detail << '\n';return false;
+    };
     auto& recording_journal=recording_storage.journal();
     auto& recording_catalog=recording_storage.catalog();
     recording::RetentionCoordinator::Options retention_options;
@@ -339,7 +380,6 @@ int RunMediaServerApplication(int argc, char** argv) {
     retention_options.media_root = recording_root;
     recording::RetentionCoordinator recording_retention(
         recording_catalog,
-        [&recording_catalog] { return recording_catalog.RetentionSnapshot(); },
         [&recording_root](std::uint64_t* free_bytes, std::string* error) {
             std::error_code fs_error;
             const auto space = std::filesystem::space(recording_root, fs_error);
@@ -363,7 +403,7 @@ int RunMediaServerApplication(int argc, char** argv) {
             recording_root, recovery_now_ms, &startup_recovery, &recording_error)) {
         // 외부 URL이나 파일 경로를 노출하지 않는 고정 단계 진단.
         std::cerr << "recording startup recovery failed: stage=" << startup_recovery.failed_stage << "\n";
-        return 1;
+        (void)finish_recording_storage();return 1;
     }
     std::cout << "recording startup recovery complete: deleted=" << startup_recovery.deletions_completed
               << " recovered=" << startup_recovery.ready.recovered
@@ -375,6 +415,7 @@ int RunMediaServerApplication(int argc, char** argv) {
         [&config, &recording_retention,&recording_storage] {
             auto options=recording_storage.WriterOptions(
                 static_cast<std::int64_t>(config.recording_segment_duration_seconds) * 1000);
+            options.validation_file_evidence_v2=config.packet_admission.validation_vp01;
             options.admit_segment = [&recording_retention](
                                         const std::string& channel_id,
                                         std::uint64_t minimum_segment_bytes) {
@@ -382,12 +423,16 @@ int RunMediaServerApplication(int argc, char** argv) {
                                         std::chrono::system_clock::now().time_since_epoch())
                                         .count();
                 const auto admission = recording_retention.AdmitContinuousWrite(
-                    channel_id, minimum_segment_bytes, now_ms);
+                    channel_id, minimum_segment_bytes, now_ms, []{return !g_running.load();});
                 return recording::SegmentAdmissionDecision{
                     admission.allowed,
                     admission.start_new_epoch,
                     admission.reserved_bytes,
+                    admission.stop_contended,
                 };
+            };
+            options.allocate_body_disk = [&recording_retention](int directory, std::uint64_t bytes, const std::function<bool()>& cancelled, const std::function<bool()>& allocate) {
+                return recording_retention.AllocateTemporaryBody(directory, bytes, cancelled, allocate);
             };
             options.report_segment_progress = [&recording_retention](
                                                   const std::string& channel_id,
@@ -395,11 +440,12 @@ int RunMediaServerApplication(int argc, char** argv) {
                 recording_retention.UpdateContinuousWriteProgress(
                     channel_id, written_bytes);
             };
-            options.complete_segment = [&recording_retention](
-                                           const std::string& channel_id,
-                                           std::uint64_t actual_segment_bytes) {
-                recording_retention.CompleteContinuousWrite(
-                    channel_id, actual_segment_bytes);
+            options.complete_reservation = [&recording_retention](const std::string& channel_id,
+                                                                  recording::ReservationCompletion completion) {
+                if(completion.disposition==recording::ReservationDisposition::Release) {
+                    recording_retention.CompleteContinuousWrite(channel_id,completion.bytes);return true;
+                }
+                return recording_retention.RetainFailedContinuousWrite(channel_id);
             };
             return std::make_unique<recording::GStreamerSegmentWriter>(std::move(options));
         });
@@ -454,6 +500,16 @@ int RunMediaServerApplication(int argc, char** argv) {
     recording::RecordingReadService recording_reads(recording_catalog, config.analysis_event_clip_dir);
     ingress::EvidenceApplicationService evidence_packages(recording_catalog, recording_reads,
         config.evidence_enabled && config.recording_enabled, recording_root / "evidence-packages", config.recording_reserved_free_bytes);
+    recording::VaReviewProviderOptions review_provider;
+    review_provider.enabled=config.va_review_enabled && config.evidence_enabled && config.recording_enabled;
+    review_provider.local_endpoint=config.va_review_local_endpoint;
+    review_provider.local_model=config.va_review_local_model;
+    review_provider.ca_file=config.va_review_ca_file;
+    if(review_provider.enabled){
+        if(const char* token=std::getenv("MEDIA_SERVER_VA_REVIEW_BEARER_TOKEN"))review_provider.bearer_token=token;
+    }
+    ingress::VaReviewApplicationService va_reviews(recording_root,review_provider.enabled,review_provider,
+        config.recording_reserved_free_bytes,{},std::chrono::minutes(5),recording_catalog.SearchResidency(),recording_catalog.ScratchResidency());
     ingress::VisualSearchApplicationService::Options visual_options;
     visual_options.enabled = config.visual_search_enabled;
     visual_options.model_directory = config.visual_search_model_directory;
@@ -496,20 +552,22 @@ int RunMediaServerApplication(int argc, char** argv) {
             return true;
         }, [observation_projector] {
             return observation_projector ? observation_projector->GetStatus() : recording::AnalysisObservationProjector::Status{};
-        }, &visual_search, &evidence_packages);
+        }, &visual_search, &evidence_packages, &va_reviews);
     ingress::WebRtcHttpServer webrtc_http_server(
         *webrtc_media_sessions,
         *analysis_session_lifecycle,
         *analysis_session_reads,
         webrtc_http_runtime_config,
         &recording_api);
+    // worker의 현재 세션 조회 closure가 HTTP impl을 참조하므로 모든 반환/예외에서 먼저 join한다.
+    struct ReviewLifetime { ingress::VaReviewApplicationService& service; ~ReviewLifetime(){service.Stop();} } review_lifetime{va_reviews};
 
     // 외부 ingress를 열기 전에 recording bridge를 등록해야 시작 직후 이벤트도
     // bounded EventStorage queue보다 먼저 durable link를 얻는다.
     std::shared_ptr<recording::GStreamerEventClipDeriver> event_clip_deriver;
     std::shared_ptr<recording::CatalogEventRecordingBridge> event_recording_bridge;
     if (config.recording_enabled) {
-        event_clip_deriver = std::make_shared<recording::GStreamerEventClipDeriver>();
+        event_clip_deriver = std::make_shared<recording::GStreamerEventClipDeriver>(recording_catalog.ScratchResidency());
         recording::CatalogEventRecordingBridge::Options bridge_options;
         bridge_options.output_root = recording_root;
         bridge_options.use_consumer_references=true;
@@ -547,7 +605,7 @@ int RunMediaServerApplication(int argc, char** argv) {
         if(event_recording_bridge)event_recording_bridge->StopAndDrain();
         analysis::SetEventRecordingBridge(nullptr);
         stop_observations();
-        return 1;
+        (void)finish_recording_storage();return 1;
     }
 
     std::string server_error;
@@ -561,7 +619,7 @@ int RunMediaServerApplication(int argc, char** argv) {
         analysis::StopEventStorage();
         analysis::SetEventRecordingBridge(nullptr);
         stop_observations();
-        return 1;
+        (void)finish_recording_storage();return 1;
     }
 
     std::string http_error;
@@ -576,7 +634,7 @@ int RunMediaServerApplication(int argc, char** argv) {
         analysis::StopEventStorage();
         analysis::SetEventRecordingBridge(nullptr);
         stop_observations();
-        return 1;
+        (void)finish_recording_storage();return 1;
     }
 
     std::cout << "gstreamer rtsp server started: yes\n";
@@ -590,26 +648,94 @@ int RunMediaServerApplication(int argc, char** argv) {
               << "?file=" << default_file_token << "\n";
     std::cout << "running... (SIGINT/SIGTERM to stop)\n";
 
+    shutdown_probe_enabled=recording::shutdown_probe::Enabled()?1:0;
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
 
     // signal handler에서는 플래그만 바꾸고 실제 Stop은 main thread에서 순서대로 수행한다.
-    while (g_running.load()) {
-        std::this_thread::sleep_for(std::chrono::seconds(1));
+    bool recording_resource_trace_ok=true, validation_failed=false;
+    ValidationContext validation_context{registry,session_manager,analysis_sessions,recording_sessions,recording_catalog,packet_admission};
+    try {
+        if(validation)validation->Ready(validation_context);
+        using Clock = std::chrono::steady_clock;
+        auto next_maintenance = Clock::now();
+        while (g_running.load()) {
+            if (Clock::now() >= next_maintenance) {
+                session_manager.ProcessAdmissionFailures();
+                analysis_sessions.ProcessAdmissionFailures();
+                recording_sessions.ProcessAdmissionFailures();
+                if(validation && !validation->Tick(validation_context))break;
+                next_maintenance = Clock::now() + std::chrono::seconds(1);
+            }
+            if(recording::memory_diagnostic::Enabled()&&recording_resource_trace.Due())visual_search.ObserveMemory();
+            if(!recording_resource_trace.Poll()){recording_resource_trace_ok=false;break;}
+            // 계측 시각에만 추가로 깨어나고 입장 실패 처리와 검증 요청 주기는 유지한다.
+            std::this_thread::sleep_until(std::min(next_maintenance, recording_resource_trace.NextSample()));
+        }
+    } catch(const std::exception& error) {
+        validation_failed=true;std::fprintf(stderr,"[validation-first-failure] %s\n",error.what());
+    } catch(...) { validation_failed=true;std::fprintf(stderr,"[validation-first-failure] unknown\n"); }
+    if(validation) {
+        try {validation->Stopping(validation_context);}
+        catch(...) {validation_failed=true;std::fprintf(stderr,"[validation-cleanup-failure] controller\n");}
     }
 
-    evidence_packages.Stop();
-    webrtc_http_server.Stop();
-    visual_search.Stop();
-    gst_rtsp_server.Stop();
-    if(event_recording_bridge)event_recording_bridge->StopAndDrain();
-    recording_supervisor.Stop();
-    analysis_sessions.Shutdown();
-    analysis::StopEventStorage();
+    const auto signal_time=first_stop_signal_ns.load();
+    const auto elapsed=signal_time ? std::max<std::int64_t>(0,MonotonicNs()-signal_time) : 0;
+    const auto stop_context=std::make_shared<const recording::StopContext>(
+        recording::StopContext::Clock::now()+std::chrono::seconds(5)-std::chrono::nanoseconds(elapsed));
+    shutdown_deadline = stop_context->deadline;
+    recording_supervisor.BeginStop(stop_context);
+    recording::shutdown_probe::Scope stop_scope("main-stop");
+    {recording::shutdown_probe::Scope phase("evidence-stop");evidence_packages.Stop();}
+    {recording::shutdown_probe::Scope phase("review-stop");va_reviews.Stop();}
+    {recording::shutdown_probe::Scope phase("http-stop");webrtc_http_server.Stop();}
+    {recording::shutdown_probe::Scope phase("visual-stop");visual_search.Stop();}
+    if(recording::memory_diagnostic::Enabled())visual_search.ObserveMemory();
+    {recording::shutdown_probe::Scope phase("rtsp-stop");gst_rtsp_server.Stop();}
+    {recording::shutdown_probe::Scope phase("event-bridge-stop");if(event_recording_bridge)event_recording_bridge->StopAndDrain();}
+    recording::RecorderStopResult recorder_stop;
+    {recording::shutdown_probe::Scope phase("recording-supervisor-stop");recorder_stop=recording_supervisor.Stop(stop_context);}
+    // 실패를 먼저 게시한다. 실제 종료 전에는 Writer/Storage의 수명을 끝내지 않는다.
+    if(!recorder_stop.Succeeded()) {
+        std::fprintf(stderr,"[shutdown-failed] recorder=%s unfinished=%zu\n",recording::StopOutcomeName(recorder_stop.outcome),recorder_stop.unfinished);
+        recording_supervisor.JoinOwned();
+    }
+    {recording::shutdown_probe::Scope phase("analysis-stop");analysis_sessions.Shutdown();}
+    {recording::shutdown_probe::Scope phase("event-storage-stop");analysis::StopEventStorage();}
     analysis::SetEventRecordingBridge(nullptr);
-    stop_observations();
+    {recording::shutdown_probe::Scope phase("observations-stop");stop_observations();}
     session_manager.SetAuxiliaryStreamRuntimeProvider({});
+    {recording::shutdown_probe::Scope phase("storage-finish");if(!finish_recording_storage()||!recording_resource_trace_ok)return 1;}
+    if(!recorder_stop.Succeeded() || stop_context->Expired() || validation_failed)return 1;
     return 0;
 }
 
+static int RunApplication(int argc, char** argv, ValidationController* validation) {
+    recording::StopContext::Clock::time_point deadline{};
+    const int result = RunApplicationOwned(argc, argv, validation, deadline);
+    const bool decoders_returned = analysis::AnalysisDecoderRetirementsComplete();
+    if (!decoders_returned)
+        std::fputs("[shutdown-failed] analysis decoder retirement unconfirmed\n", stderr);
+#ifdef MEDIA_SERVER_NATIVE_MEMORY
+    // Registry와 각 source가 내려간 뒤 남은 원래 종료 기한만 외부 세대 회수에 쓴다.
+    const auto now = recording::StopContext::Clock::now();
+    const uint32_t remaining = deadline > now
+        ? static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count())
+        : 0;
+    const bool remote_returned = ms_native_remote_wait_v1(remaining);
+    const bool backing_returned = ms_native_backing_release_ok_v1();
+    if (!remote_returned)
+        std::fputs("[shutdown-failed] WebRTC HTTP remote retirement unconfirmed\n", stderr);
+    if (!backing_returned)
+        std::fputs("[shutdown-failed] native memory mapping release unconfirmed\n", stderr);
+    if ((!remote_returned || !backing_returned) && result == 0) return 1;
+#endif
+    return result == 0 && !decoders_returned ? 1 : result;
+}
+
+int RunMediaServerApplication(int argc,char** argv) { return RunApplication(argc,argv,nullptr); }
+int RunMediaServerValidationApplication(int argc,char** argv,ValidationController& controller) {
+    return RunApplication(argc,argv,&controller);
+}
 }  // namespace media_server::application

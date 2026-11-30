@@ -24,6 +24,30 @@ int main() {
         const auto contract = VisualEmbeddingContract::Siglip2();
         std::shared_ptr<const VisualSearchIndex> index;
         std::string error;
+        {
+            auto scratch=std::make_shared<SearchModelResidency>(8192);
+            std::shared_ptr<SearchModelResidency> generation;
+            std::shared_ptr<const VisualSearchIndex> held;
+            const float* encoded_address=nullptr;
+            {
+                VisualBuildReservation work({20,65536},scratch);
+                generation=work.domain();
+                std::vector<VisualSearchDocument> candidate;
+                auto encoded=Doc("moved");encoded_address=encoded.embedding.data();
+                VisualRowAdmission rows(work);
+                Check(rows.Append(candidate,std::move(encoded))&&candidate.front().embedding.data()==encoded_address,"row transfers embedding storage");
+                Check(VisualSearchIndex::BuildReserved(contract,std::move(candidate),&held,&error,work)&&
+                      held->documents()[0].embedding.data()==encoded_address,"published embedding has same storage");
+                work.PrepareCoverage(290);work.PrepareCoverage(410);
+                auto pub=work.TakeCoverage();Check(scratch->used()==410&&pub.bytes()==410,"coverage grows by difference");
+            }
+            Check(held&&generation->used()==held->logical_bytes()&&scratch->used()==0,"last index independent of preparation/publication");
+            auto reader=held;held.reset();Check(generation->used()>0,"reader retains generation");
+            reader.reset();Check(generation->used()==0,"last generation release");
+            VisualBuildReservation tiny({2,1024},scratch);VisualRowAdmission rows(tiny);
+            std::vector<VisualSearchDocument> none;
+            Check(!rows.Append(none,Doc("over-budget"))&&none.capacity()==0,"insufficient row budget before vector growth");
+        }
         Check(VisualSearchIndex::Build(contract, {Doc("b"), Doc("a"), Doc("c",Unit(1)),Doc("d",Unit(0,-1))}, &index,&error), "build");
         VisualSearchQuery q{contract,Unit(),{"camera"},{},{},2,0};
         std::vector<VisualSearchHit> hits;
@@ -56,8 +80,10 @@ int main() {
         Check(!VisualSearchIndex::Build(contract,{Doc("x"),Doc("y")},&index,&error,{1,100000})&&index==original,"count admission");
         for (int field=0;field<4;++field) {
             auto changed=contract;
-            if(field==0)changed.image_id+="new";if(field==1)changed.text_id+="new";
-            if(field==2)changed.space_id+="new";if(field==3)changed.dimensions=767;
+            if(field==0)changed.image_id+="new";
+            if(field==1)changed.text_id+="new";
+            if(field==2)changed.space_id+="new";
+            if(field==3)changed.dimensions=767;
             Check(!VisualSearchIndex::Build(changed,{Doc("x")},&index,&error)&&index==original,"foreign build contract");
             auto bad=q;bad.contract=changed;hits={{123,0.5}};
             Check(!index->Search(bad,Allow,&hits,&error)&&hits.size()==1&&hits[0].document_index==123,"foreign query contract preserves output");
@@ -75,14 +101,25 @@ int main() {
         Check(VisualSearchIndex::Build(contract,{},&index,&error)&&index->documents().empty()&&original->documents().size()==4,"empty rebuild and old owner");
         Check(index->Search(q,Allow,&hits,&error)&&hits.empty(),"empty result");
 
+        {std::shared_ptr<const VisualSearchIndex> ordered;
+         Check(VisualSearchIndex::Build(contract,{Doc("a-low",Unit(1)),Doc("b-middle",Unit(0,-1)),Doc("z-high")},&ordered,&error),"R120 ordered candidate fixture");
+         VisualSearchQuery ordered_query{contract,Unit(),{"camera"},{},{},2,-1};
+         for(const std::string broken:{"a-low","b-middle"}){
+            hits={{123,.5}};std::vector<std::string> visited;
+            Check(!ordered->Search(ordered_query,[&](const auto& row){visited.push_back(row.id);if(row.id==broken)throw std::runtime_error("corrupt source");return true;},&hits,&error)&&error=="visual-source-unavailable"&&hits.size()==1&&hits[0].document_index==123,"R120 intermediate and early low score errors remain atomic");
+            Check(std::find(visited.begin(),visited.end(),broken)!=visited.end(),"R120 existing ID order checks intermediate candidate");}
+         Check(ordered->Search(ordered_query,[](const auto& row){return row.id!="b-middle";},&hits,&error)&&hits.size()==2&&ordered->documents()[hits[0].document_index].id=="z-high"&&ordered->documents()[hits[1].document_index].id=="a-low","R120 deleted candidate differs from corrupt candidate");}
+
         std::mt19937 generator(430);
         std::normal_distribution<float> distribution(0,1);
         const auto Random=[&](){std::vector<float> v(768);long double squared=0;
             for(auto& x:v){x=distribution(generator);squared+=static_cast<long double>(x)*x;}
-            for(auto& x:v)x=static_cast<float>(x/std::sqrt(squared));return v;};
+            for(auto& x:v)x=static_cast<float>(x/std::sqrt(squared));
+            return v;};
         std::vector<VisualSearchDocument> docs;
         for(int i=0;i<1000;++i){auto row=Doc("row-"+std::to_string(i),Random());
-            if(i%3==0)row.channel_id="other"; if(i%5==0)row.utc_ns.reset();else row.utc_ns=i; docs.push_back(std::move(row));}
+            if(i%3==0)row.channel_id="other";
+            if(i%5==0)row.utc_ns.reset();else row.utc_ns=i; docs.push_back(std::move(row));}
         Check(VisualSearchIndex::Build(contract,std::move(docs),&index,&error),"random build");
         for(int trial=0;trial<20;++trial){q={contract,Random(),{"camera"},100,900,std::size_t(1+trial*9),trial%2 ? -.02 : .02};
             std::vector<std::pair<long double,std::string>> oracle;

@@ -1,3 +1,4 @@
+#include "recording/recording_shutdown_phase.h"
 // 파일 용도: 분석 관측의 표본 선택과 비동기 원장 투영.
 #include "recording/analysis_observation_projector.h"
 #include <algorithm>
@@ -46,7 +47,10 @@ bool SameReferencedIdentity(const AnalysisObservationV2& previous,
                SerializeRecordingConsumerReferenceV1(normalized) &&
            previous.class_label == next.class_label && previous.confidence == next.confidence &&
            previous.bbox.x == next.bbox.x && previous.bbox.y == next.bbox.y &&
-           previous.bbox.width == next.bbox.width && previous.bbox.height == next.bbox.height;
+           previous.bbox.width == next.bbox.width && previous.bbox.height == next.bbox.height &&
+           previous.schema == next.schema && previous.engine_first_seen_pts == next.engine_first_seen_pts &&
+           (previous.coordinates ? analysis::SerializeObservationCoordinates(*previous.coordinates) : "") ==
+           (next.coordinates ? analysis::SerializeObservationCoordinates(*next.coordinates) : "");
 }
 AnalysisObservationV2 FromTrack(const analysis::AnalysisResult& result,const analysis::Track& track,bool ended) {
     AnalysisObservationV2 o;
@@ -91,6 +95,12 @@ void AnalysisObservationProjector::SubmitResult(const analysis::AnalysisResult& 
         Submit(std::move(o));
         return;
     }
+    if (!ended && result.coordinates) {
+        o.coordinates = result.coordinates;
+        o.engine_first_seen_pts = o.first_seen_pts;
+        o.coordinates->value_kind = "processed-track";
+        o.schema = "media-server.analysis-observation.v3";
+    }
     o.stream_epoch_id.clear();
     o.frame_locator.reset();
     o.locator_reason = "unresolved";
@@ -102,8 +112,12 @@ void AnalysisObservationProjector::SubmitResult(const analysis::AnalysisResult& 
     if(ended) {
         std::lock_guard lock(mu_);
         const auto previous = tracks_.find(Key(o));
-        if (previous != tracks_.end() && previous->second.last.pts == o.pts && previous->second.reference)
+        if (previous != tracks_.end() && previous->second.last.pts == o.pts && previous->second.reference) {
             r = *previous->second.reference;
+            o.coordinates = previous->second.last.coordinates;
+            o.engine_first_seen_pts = previous->second.last.engine_first_seen_pts;
+            o.schema = previous->second.last.schema;
+        }
     } else {
         const auto& a=result.source_association;
         switch(a.quality) {
@@ -276,7 +290,7 @@ void AnalysisObservationProjector::StopAndDrain() {
           EnqueueLocked(std::move(last),item.second.reference);
       }
       tracks_.clear(); cv_.notify_one(); }
-    if(worker_.joinable()) worker_.join();
+    if(worker_.joinable()) {recording::ShutdownPhase phase(recording::ShutdownStage::ObservationJoin);worker_.join();}
 }
 AnalysisObservationProjector::Status AnalysisObservationProjector::GetStatus() const {
     std::lock_guard lock(mu_);

@@ -4,6 +4,7 @@
 #include "ingress/application_service_result.h"
 #include "ingress/visual_search_application_service.h"
 #include "ingress/evidence_application_service.h"
+#include "ingress/va_review_application_service.h"
 #include "recording/recording_read_service.h"
 #include "recording/analysis_observation_projector.h"
 #include <functional>
@@ -43,11 +44,13 @@ public:
                                 bool enabled, StatusProvider status_provider,
                                 ObservationStatusProvider observation_status_provider = {},
                                 VisualSearchApplicationService* visual = nullptr,
-                                EvidenceApplicationService* evidence = nullptr)
+                                EvidenceApplicationService* evidence = nullptr,
+                                VaReviewApplicationService* reviews = nullptr)
         : reader_(reader), catalog_(catalog), enabled_(enabled), status_provider_(std::move(status_provider)),
-          observation_status_provider_(std::move(observation_status_provider)), visual_(visual), evidence_(evidence) {}
+          observation_status_provider_(std::move(observation_status_provider)), visual_(visual), evidence_(evidence), reviews_(reviews) {}
+    VaReviewApplicationService* VaReviews() const { return reviews_; }
     ApplicationServiceResult SearchEvidence(const std::unordered_map<std::string,std::string>& query,
-        const std::string& principal, const std::string& scope, const ChannelAuthorizer& authorize) const;
+        const std::string& principal, const std::string& scope, const ChannelAuthorizer& authorize,bool observations=false) const;
     ApplicationServiceResult VisualEvidence(const VisualSearchApplicationService::Query& query,const ChannelAuthorizer& authorize) const {
         return visual_ && evidence_ ? visual_->Evidence(query,authorize,*evidence_) : EvidenceUnavailable();
     }
@@ -57,9 +60,9 @@ public:
     ApplicationServiceResult EvidenceGet(const std::string& id,const ChannelAuthorizer& authorize) const {
         return evidence_ ? evidence_->Get(id,authorize) : EvidenceUnavailable();
     }
-    std::shared_ptr<recording::EvidencePackageFile> EvidenceAsset(const std::string& id,std::size_t index,const ChannelAuthorizer& authorize,int* status) const {
+    std::shared_ptr<recording::EvidencePackageFile> EvidenceAsset(const std::string& id,std::size_t index,const ChannelAuthorizer& authorize,int* status,bool observations=false) const {
         if(status)*status=503;
-        return evidence_ ? evidence_->Asset(id,index,authorize,status) : nullptr;
+        return evidence_ ? evidence_->Asset(id,index,authorize,status,observations) : nullptr;
     }
     ApplicationServiceResult VisualStatus(const ChannelAuthorizer& authorize) const {
         return visual_ ? visual_->Status(authorize) : ApplicationServiceResult{200,"OK","{\"enabled\":false,\"state\":\"disabled\",\"channels\":[]}"};
@@ -91,5 +94,6 @@ private:
     ObservationStatusProvider observation_status_provider_;
     VisualSearchApplicationService* visual_{nullptr};
     EvidenceApplicationService* evidence_{nullptr};
+    VaReviewApplicationService* reviews_{nullptr};
 };
 }  // namespace ingress

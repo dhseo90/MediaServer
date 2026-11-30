@@ -6,6 +6,7 @@
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsink.h>
 #include "media/gstreamer_sample_observation.h"
+#include "media/gstreamer_packet_payload.h"
 #include <gst/gst.h>
 #include <gst/sdp/sdp.h>
 #include <gst/webrtc/webrtc.h>
@@ -122,8 +123,9 @@ bool HasVideoRandomAccessNal(media::CodecId codec, const unsigned char* data, st
     return HasRandomAccessNalLengthPrefixed(codec, data, size) || HasRandomAccessNalAnnexB(codec, data, size);
 }
 
-media::MediaSample BuildSampleFromGst(const GstSample* sample, const media::TrackInfo& track) {
-    media::MediaSample out;
+media::MediaSample BuildSampleFromGst(const GstSample* sample, const media::TrackInfo& track,
+                                     const media::PacketAllocation& allocation) {
+    media::MediaSample out = media::MakePacket(allocation);
     out.kind = track.kind;
     out.codec = track.codec;
     out.track_id = track.track_id;
@@ -136,20 +138,20 @@ media::MediaSample BuildSampleFromGst(const GstSample* sample, const media::Trac
     out.pts = GST_BUFFER_PTS_IS_VALID(buffer) ? static_cast<std::int64_t>(GST_BUFFER_PTS(buffer)) : 0;
     out.dts = GST_BUFFER_DTS_IS_VALID(buffer) ? static_cast<std::int64_t>(GST_BUFFER_DTS(buffer)) : out.pts;
     out.observation = media::ReadGstreamerSampleObservation(sample);
+    out.analysis_video_discontinuity = GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DISCONT);
+    out.analysis_video_corrupted = GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_CORRUPTED);
     out.is_key_frame = track.kind != media::MediaKind::Video || !GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT);
 
-    GstMapInfo map;
-    if (gst_buffer_map(buffer, &map, GST_MAP_READ) == TRUE) {
-        out.payload.assign(map.data, map.data + map.size);
-        if (track.kind == media::MediaKind::Video) {
-            if (track.codec == media::CodecId::H264 || track.codec == media::CodecId::H265) {
-                // parameter set만 있는 buffer는 늦게 붙은 subscriber의 시작점으로 사용할 수 없다.
-                out.is_key_frame = HasVideoRandomAccessNal(track.codec, map.data, map.size);
-            } else if (track.codec == media::CodecId::VP8 && map.size > 0) {
-                out.is_key_frame = (map.data[0] & 0x01) == 0;
-            }
+    if (!media::CopyGstreamerPacketPayload(buffer, out.payload)) {
+        throw core::PacketAdmissionError(core::PacketAdmissionStatus::StorageUnavailable);
+    }
+    if (track.kind == media::MediaKind::Video) {
+        if (track.codec == media::CodecId::H264 || track.codec == media::CodecId::H265) {
+            // parameter set만 있는 buffer는 늦게 붙은 subscriber의 시작점으로 사용할 수 없다.
+            out.is_key_frame = HasVideoRandomAccessNal(track.codec, out.payload.data(), out.payload.size());
+        } else if (track.codec == media::CodecId::VP8 && out.payload.size() > 0) {
+            out.is_key_frame = (out.payload.data()[0] & 0x01) == 0;
         }
-        gst_buffer_unmap(buffer, &map);
     }
     return out;
 }
@@ -225,13 +227,22 @@ struct WebRtcSourceSession::SinkBranch {
 };
 #endif
 
-WebRtcSourceSession::WebRtcSourceSession() = default;
+WebRtcSourceSession::WebRtcSourceSession(media::PacketAllocation allocation)
+    : allocation_(std::move(allocation)) {}
+
+WebRtcSourceSession::WebRtcSourceSession(std::shared_ptr<core::PacketAdmissionService> admission)
+    : admission_(std::move(admission)),
+      allocation_(admission_ ? admission_->Allocation() : media::PacketAllocation{}) {}
 
 WebRtcSourceSession::~WebRtcSourceSession() {
     Stop();
 }
 
 bool WebRtcSourceSession::Start(const std::string& session_id, const std::string& source_id, std::string* error_message) {
+    if (published_source_) {
+        if (error_message) *error_message = "WebRTC source session already started";
+        return false;
+    }
     session_id_ = session_id;
     source_id_ = source_id;
 
@@ -242,7 +253,13 @@ bool WebRtcSourceSession::Start(const std::string& session_id, const std::string
         return false;
     }
 
-    published_source_ = std::make_shared<PublishedWebRtcSource>(source_id_);
+    try {
+        if (admission_) admission_->CheckOpen(); // Close 뒤 새 Publisher 금지.
+        published_source_ = std::make_shared<PublishedWebRtcSource>(source_id_, allocation_);
+    } catch (const core::PacketAdmissionError& error) {
+        if (error_message) *error_message = error.what();
+        return false;
+    }
     // WHIP publisher는 sourceId로 registry에 먼저 등록되어야 consumer가 source=webrtc로 찾아올 수 있다.
     if (!WebRtcSourceRegistry::Instance().Register(published_source_)) {
         if (error_message != nullptr) {
@@ -649,7 +666,7 @@ std::unique_ptr<WebRtcSourceSession::SinkBranch> WebRtcSourceSession::CreateBran
     return branch;
 }
 
-void WebRtcSourceSession::SampleLoop(SinkBranch* branch) {
+void WebRtcSourceSession::SampleLoop(SinkBranch* branch) try {
     if (branch == nullptr || branch->sink == nullptr) {
         return;
     }
@@ -658,6 +675,7 @@ void WebRtcSourceSession::SampleLoop(SinkBranch* branch) {
     std::size_t traced_samples = 0;
     while (started_) {
         GstSample* sample = gst_app_sink_try_pull_sample(appsink, 200 * GST_MSECOND);
+        std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample_owner(sample, gst_sample_unref);
         if (sample == nullptr) {
             continue;
         }
@@ -704,7 +722,7 @@ void WebRtcSourceSession::SampleLoop(SinkBranch* branch) {
         }
 
         if (published_source_ != nullptr) {
-            auto packet = BuildSampleFromGst(sample, branch->track);
+            auto packet = BuildSampleFromGst(sample, branch->track, published_source_->packet_allocation());
             // PublishedWebRtcSource는 SharedStream SourceWorker처럼 패킷 fan-out의 upstream 역할을 한다.
             published_source_->Publish(packet);
             const auto& config = app::GetAppConfig();
@@ -720,8 +738,12 @@ void WebRtcSourceSession::SampleLoop(SinkBranch* branch) {
                           << "\n";
             }
         }
-        gst_sample_unref(sample);
     }
+} catch (...) {
+    started_.store(false);
+    // 외부 Stop이 join/SDK owner 반환을 맡는다. failed publisher는 즉시 비활성으로 관측한다.
+    if (published_source_ != nullptr) published_source_->Close();
+    std::fprintf(stderr, "[webrtc-source] sample processing failed; publisher stopped\n");
 }
 
 void WebRtcSourceSession::BusLoop() {
@@ -739,6 +761,10 @@ void WebRtcSourceSession::BusLoop() {
             continue;
         }
 
+        if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
+            started_.store(false);
+            if (published_source_) published_source_->Close();
+        }
         gst_message_unref(message);
     }
 

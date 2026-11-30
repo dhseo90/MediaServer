@@ -145,7 +145,10 @@ start_server() {
   mkdir -p "$TMP_DIR/state" "$TMP_DIR/recordings" "$TMP_DIR/events" "$TMP_DIR/cache" "$TMP_DIR/tmp" "$TMP_DIR/media"
   cp "${ROOT_DIR}/video/sample_h264.mp4" "$TMP_DIR/media/sample_h264.mp4"
   auth_start_ice || fail '소유 UDP 준비 실패'
-  env -i PATH="$PATH" HOME="$TMP_DIR" TMPDIR="$TMP_DIR/tmp" \
+  local -a media_sdk_args
+  source "${ROOT_DIR}/scripts/internal/official_test_environment.sh"
+  media_server_test_sdk_arguments
+  env -i PATH="$PATH" ${media_sdk_args[@]+"${media_sdk_args[@]}"} HOME="$TMP_DIR" TMPDIR="$TMP_DIR/tmp" \
   MEDIA_SERVER_SKIP_LOCAL_ENV=1 \
   MEDIA_SERVER_SKIP_BUILD=1 \
   MEDIA_SERVER_AUTH_MODE="${auth_mode}" \
@@ -1411,13 +1414,17 @@ login_landing() {
 
 setup_admin() {
   local weak_code strong_code after_setup
+  curl -fsS "${BASE}/setup" -o /dev/null
+  expect_eq "$(http_code -X POST "${BASE}/setup")" "403" "setup requires local authorization"
   weak_code="$(http_code -X POST \
+    --data-urlencode "setupCode@${USERS_FILE}.setup-code" \
     --data-urlencode "username=admin" \
     --data-urlencode "password=weak" \
     --data-urlencode "confirm=weak" \
     "${BASE}/setup")"
   expect_eq "${weak_code}" "400" "weak admin password rejected"
   strong_code="$(http_code -X POST \
+    --data-urlencode "setupCode@${USERS_FILE}.setup-code" \
     --data-urlencode "username=admin" \
     --data-urlencode "password=${TEST_PASSWORD}" \
     --data-urlencode "confirm=${TEST_PASSWORD}" \
@@ -1518,6 +1525,10 @@ NODE
   start_server auto lab
   hashless_setup="$(header_status_location "${BASE}/")"
   expect_eq "${hashless_setup}" "302:/setup" "existing users file with hashless admin redirects to setup"
+  local before_recovery
+  before_recovery="$(shasum -a 256 "${USERS_FILE}")"
+  expect_eq "$(http_code -X POST "${BASE}/setup")" "403" "existing store requires offline recovery"
+  expect_eq "$(shasum -a 256 "${USERS_FILE}")" "${before_recovery}" "existing store preserved"
   hashless_login_code="$(http_code -X POST --data-urlencode "username=admin" --data-urlencode "password=${TEST_PASSWORD}" "${BASE}/login")"
   expect_eq "${hashless_login_code}" "403" "hashless admin login blocked by setup gate"
   stop_server

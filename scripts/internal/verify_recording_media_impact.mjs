@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: HW-03: 기존 codec/ICE 검사만 소유 loopback 환경에서 재사용한다. 실제 브라우저 검사가 아니다.
+import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -134,7 +135,7 @@ try{
     }
   }
   const configFile=path.join(root,'codec-sources.json');fs.writeFileSync(configFile,JSON.stringify(config),{mode:0o600});
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
+  const env={...sdkChildEnvironment(),PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:path.join(root,'tmp'),
     MEDIA_SERVER_SKIP_LOCAL_ENV:'1',MEDIA_SERVER_SKIP_BUILD:'1',MEDIA_SERVER_SKIP_ENV_CHECK:'1',MEDIA_SERVER_ENABLE_AI:'1',
     MEDIA_SERVER_BIN_PATH:path.join(repo,'build-gst-onnx/media_server'),MEDIA_SERVER_AUTH_MODE:'off',
     MEDIA_SERVER_ENABLE_OPS:'1',MEDIA_SERVER_ENABLE_CLIENT:'1',MEDIA_SERVER_ENABLE_LAB:'1',

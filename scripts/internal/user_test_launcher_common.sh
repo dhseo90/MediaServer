@@ -267,6 +267,11 @@ media_server_run_user_test() {
   unset MEDIA_SERVER_TEST_YOLO_MODEL_URL
   unset MEDIA_SERVER_TEST_YOLO_MODEL_SHA256
   export MEDIA_SERVER_SKIP_LOCAL_ENV=1
+  # 시험 데이터 root는 격리 fixture가 교체할 수 있다. 실행 환경은 이 스크립트와 같이 배포한다.
+  local launcher_lib_dir
+  launcher_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  source "${launcher_lib_dir}/official_test_environment.sh" || return 1
+  media_server_test_environment || return 1
 
   local root_dir="${ROOT_DIR}"
   local source_version

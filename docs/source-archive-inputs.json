@@ -1,0 +1,37 @@
+{
+  "algorithm": "SHA-256",
+  "scope": "공개 소스 아카이브에 포함된 SDK 수정 입력, 생성 영상과 문서 이미지의 SHA-256.",
+  "webrtchttpRust": {
+    "packaging/native-memory/webrtchttp_body.rs": "0ac38937b4df0e073a80750a669815123b67293015a4709b474f7e20fb32929c",
+    "packaging/native-memory/webrtchttp_remote.rs": "e76b5296870071cd84d5cd07cd7e6fce1c38a2454476a19a74f8daa8938c8749",
+    "packaging/native-memory/webrtchttp_tests.rs": "9d34168f3afdd2e286f31c2ad539f5dce7ad61759961e621117872d2163fa024"
+  },
+  "upstreamPatches": {
+    "packaging/native-memory/patches/ffmpeg-8.0.1.patch": "cd3db6f20d0d5d1762b48619596eb871aa9f03e09d3de9cb9a18fef9f1c40a0a",
+    "packaging/native-memory/patches/gst-libav-1.28.1.patch": "51a2123ad59b228c0fb3b63ddd3360199c5c52c964e5170c30f8793458e426df",
+    "packaging/native-memory/patches/gst-plugin-webrtchttp-0.14.4.patch": "6128ed36a4b0befab46150830dca28ac87bf123fa9e22d78e05f8fe6e772e92b",
+    "packaging/native-memory/patches/gst-plugin-webrtchttp-0.15.0.patch": "d180f78afb6910046cc065d756a95928d8e5672364813a5ea9e89f5c1c0905c9",
+    "packaging/native-memory/patches/gst-plugins-bad-1.28.1.patch": "b83f6ff962dd1ecc0aa19b7f21d544cf67b9f6a2b33da23e296e9a026c01c275",
+    "packaging/native-memory/patches/gst-plugins-good-1.28.1.patch": "8fb3a6c63c2e38dbab646b0da737c834f6c5d4c5232f52c9c31288a72db00a0d",
+    "packaging/native-memory/patches/gst-rs-1.28.1-cargo-host.patch": "6105afff50bb6198df6137c77634855c62250a14dbf24a8ff8588675734bd527",
+    "packaging/native-memory/patches/gstreamer-1.28.1.patch": "c1ac495ae9ab12bb7f42789336f9a70ae93fc96a532396e1f5f58438ddbb51d4",
+    "packaging/native-memory/patches/libnice-gstreamer-0.1.23.patch": "204cdfbc1411111cd43b136476232d4d9dca602026178ceb1b478e754e5c1669",
+    "packaging/native-memory/patches/moltenvk-1.4.341.0-install.patch": "90877713a6dace8c0bd3cbcc6d70a19308975da69c25f7ce49c66a568b5e7870",
+    "packaging/native-memory/patches/onnxruntime-1.25.0.patch": "9b1442f3c4ed94e908ffbc0cfcf8c66797bb4dc0da50d0f002b99c9b34fb4233",
+    "packaging/native-memory/patches/protobuf-34.1.patch": "0be15a4b2c30a7f14a0bd32443a9e3f384839facd4563007837ef1c17de33b1f"
+  },
+  "fixtureVideos": {
+    "video/imports/va_tracking_event_1280x720_30fps_h264.mp4": "02d046c3df9acd44b2dd5d2fd50db46b6b1f8c3b3b5b44c3dd710bdc50cff2fa",
+    "video/sample.mp4": "31face92a7528dc935943b00a1301566ab23e278cbf379ee603475d9c6d86059",
+    "video/sample_h264.mp4": "4e7dd9a8c0a699df3e301ea07b0e251f54abe757df3de02b4cf35aa6333a3111",
+    "video/sample_h264_video_only.mp4": "b1d90231de3c6b816e58715c9b12ba54bd31583301d08e943e678e46b02ad18b",
+    "video/sample_h265.mp4": "b9efe631139bd96e331b67fa14f26a591a6a1785cfe15ffc8c442ae4b5908d03",
+    "video/va_four_scene_sample.mp4": "bba0c676f6cfc5fcad72ecaaf1c8db104d3a96b89329f96ca3108621ec3abb0b",
+    "video/va_sports_sample.mp4": "5286cafe6678a6434b58c3a8c94c663bcc6cb4dfa7b9b65932de0a1ad00458cb"
+  },
+  "documentationImages": {
+    "count": 20,
+    "manifest": "config/docs_ui_assets.json",
+    "collection": "directReview.assets"
+  }
+}

@@ -62,9 +62,7 @@ debug counter·BBox 진단·rule/profile editor·내부 session/token/hash를 �
 
 ## 2. 로그인과 계정 접근
 
-기본 인증 모드는 `MEDIA_SERVER_AUTH_MODE=auto`입니다. users 파일이 없거나
-`admin.passwordHash`가 없으면 `/setup`에서 기본 username `admin`의 비밀번호를
-설정합니다. 기본 비밀번호나 passwordless admin login은 없습니다.
+기본 인증 모드는 `MEDIA_SERVER_AUTH_MODE=auto`입니다. users 파일이 없는 첫 실행에서 로컬 `/setup` 페이지를 열고 소유자 전용 설정 코드와 admin 비밀번호를 입력합니다. 기존 관리자 복구 절차는 [인증 설정](config-reference.md)에 있습니다. 기본 비밀번호나 passwordless admin login은 없습니다.
 설정 후에는 `/login`에서 로그인하며 HttpOnly session cookie를 사용합니다.
 
 ![로그인 화면](assets/ui/auth-login.png)
@@ -322,6 +320,18 @@ Ops 접근 권한과 해당 채널의 `source:read:<channelId>` scope로 조회�
 미디어 이벤트는 무효화됩니다. 실제 영상 데이터와 탐색 완료를 확인한 뒤 이동 성공을 표시합니다.
 기존 구조화 검색과 별도로 사용하며 검색 점수를 기존 이벤트/행동 판정으로 바꾸지 않습니다.
 
+Visual Search에서 현재 원본 재생 불가로 HTTP410이 발생한 경우의 재검색 안내는
+사용자의 정상 스크롤로 Viewport 안에서 확인할 수 있으면 허용합니다(계약 A).
+완료 검증은 실제 HTTP410과 올바른 안내 DOM을 확인하고, 스크롤 전 상태와 Screenshot을
+보존한 뒤 필요한 경우 실제 사용자 wheel 조작으로 안내에 접근합니다. 스크롤 완료 후
+Viewport 교차·상위 요소의 잘림·가림을 확인하고 Screenshot에서 안내가 읽히는지 직접 검토합니다.
+이 증거는 동일한 Action/Request/Page/Context/Trace에 결속해야 합니다.
+`V430-U01-missing-current-original` 내부의 확인 단계이며 기존 18개 Action 수는 유지합니다.
+DOM 존재나 Screenshot 파일 생성만으로 완료 처리하지 않습니다. CSS 변경·메시지 이동으로
+가시성을 만들지 않으며, 이 기준은 다른 HTTP 오류나 일반 UI 오류에 확대하지 않습니다.
+이번 범위 한정 계약 결정은 과거 실행의 판정을 소급 변경하지 않습니다.
+
+
 ### 증거 패키지 (v4.4.0)
 
 기능을 활성화한 서버의 `/ops/events`에서 구조화 검색 또는 영상 유사도 검색을 수행한 뒤
@@ -336,6 +346,12 @@ Ops 접근 권한과 해당 채널의 `source:read:<channelId>` scope로 조회�
 부분 보존·미지원·만료·권한·용량 오류를 완료로 해석하지 마세요. 최대 8개 대표 프레임은
 전체 영상의 모든 장면을 포함하지 않습니다. 저장 상한에서 새 생성을 거부하며 기존
 패키지는 자동 삭제하지 않습니다. 상세 설정은 [증거 API](config-reference.md#증거-패키지-api-v440)를 따릅니다.
+
+### 보존 영상 검토 (v4.5.0)
+
+분석 관측 검색 결과에서 **A 기록 검토용 보존**을 선택하거나, 보존 목록에서 **검토 경로 → A 기록 검토**로 A 패키지를 찾는다. 해당 패키지 상세에서 **A 기록 검토**를 연다. 기능 활성화와 해당 채널에 대한 Ops 쓰기 권한이 필요하다. 대상·관계·시점을 직접 지정하고 서버가 표시한 명세와 근거 범위를 읽는다. 명세를 확인한 뒤 명시 실행을 눌러 결과를 조회한다. A는 저장된 분석 기록의 관계를 계산한다. 관측 누락으로 영상에 대상이 없었다고 결론짓거나 다른 카메라의 대상을 동일 인물로 확정할 수 없다.
+
+모델 기반 신규 영상 검토는 미채택 상태다. 신규 제출은 권한 확인 뒤 HTTP 409 `review-model-not-adopted`를 반환한다. 권한이 있는 기존 결과 조회와 접수된 작업의 진행 조회·취소는 유지한다. 화면을 닫아도 접수된 서버 작업은 자동 취소되지 않는다.
 
 ### 녹화 구조화 검색 (v4.2.0)
 
@@ -363,8 +379,7 @@ Ops 접근 권한과 해당 채널의 `source:read:<channelId>` scope로 조회�
 
 상시녹화는 H.264/MP4와 VP8/WebM 영상, 현재 이벤트 파생 영상은 H.264 원본의
 video-only fMP4 경로입니다. 이벤트 연결은 별도 설정과 같은 입력의 시간·원본 증거가
-필요합니다. 자연어·벡터로 녹화 영상을 찾아 재생하는 기능이나 완성형 VMS/NVR을
-뜻하지 않습니다. 기존 Snapshot/Clip frame bundle과도 구분합니다.
+필요합니다. 저장된 분석 조건은 구조화 검색에 사용합니다. 별도 활성화한 영상 유사도 검색에서는 한영 장면 설명과 명시적 시간·카메라 조건을 사용합니다. 기존 Snapshot/Clip frame bundle과도 구분합니다.
 
 정확한 입력·권한·Range와 파일 보호는
 [녹화 API](./config-reference.md#녹화-조회재생-api-v410-s06),

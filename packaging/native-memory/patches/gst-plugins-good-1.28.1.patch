@@ -1,0 +1,2789 @@
+diff --git a/gst/matroska/matroska-mux.c b/gst/matroska/matroska-mux.c
+--- a/gst/matroska/matroska-mux.c
++++ b/gst/matroska/matroska-mux.c
+@@ -59,6 +59,7 @@
+ 
+ #include "gstmatroskaelements.h"
+ #include "matroska-mux.h"
++#include <ms_native_memory.h>
+ #include "matroska-ids.h"
+ 
+ #define GST_MATROSKA_MUX_CHAPLANG "und"
+@@ -341,6 +342,8 @@
+   GST_DEBUG_CATEGORY_INIT (matroskamux_debug, "matroskamux", 0,
+       "Matroska muxer");
+ 
++  g_type_set_qdata (G_TYPE_FROM_CLASS (gobject_class),
++      g_quark_from_static_string (MS_MUX_SCRATCH_CAPABILITY_V2), GINT_TO_POINTER (1));
+   gobject_class->finalize = gst_matroska_mux_finalize;
+ 
+   gobject_class->get_property = gst_matroska_mux_get_property;
+@@ -518,6 +521,79 @@
+  * End of pad option handler code
+  **/
+ 
++/* The product installs the metadata provider before the first state change.
++ * One anonymous file belongs to a recording generation. The mux stores only
++ * the last inserted track in RAM; uncommon multi-track lookups scan backwards. */
++typedef struct {
++  void *file;
++  int (*close_file) (void *);
++  guint64 last[3]; /* cluster position, timestamp, track */
++} GstRecordingCues;
++
++#define RECORDING_CUES_KEY "mediaserver-mux-cues-generation-v1"
++
++static void
++recording_cues_free (gpointer value)
++{
++  GstRecordingCues *cues = value;
++  if (cues->file)
++    cues->close_file (cues->file);
++  ms_native_free_v1 (cues);
++}
++
++static gboolean
++recording_cues_close (GstMatroskaMux *mux)
++{
++  GstRecordingCues *cues = g_object_steal_data (G_OBJECT (mux), RECORDING_CUES_KEY);
++  if (!cues)
++    return TRUE;
++  gboolean ok = cues->close_file (cues->file);
++  cues->file = NULL;
++  recording_cues_free (cues);
++  if (!ok)
++    GST_ELEMENT_ERROR (mux, RESOURCE, CLOSE, (NULL), ("Recording cue storage close unconfirmed"));
++  return ok;
++}
++
++static gboolean
++recording_cues_append (GstMatroskaMux *mux, const ms_mux_scratch_v2 *storage,
++    guint64 pos, guint64 time, guint64 track)
++{
++  GstRecordingCues *cues = g_object_get_data (G_OBJECT (mux), RECORDING_CUES_KEY);
++  guint64 row[3] = { pos, time, track };
++
++  if (!cues) {
++    cues = ms_native_alloc_v1 (sizeof (*cues), G_ALIGNOF (GstRecordingCues));
++    if (!cues) return FALSE;
++    cues->close_file = storage->close_file;
++    cues->file = storage->open_file (storage->owner);
++    if (!cues->file) {
++      ms_native_free_v1 (cues);
++      return FALSE;
++    }
++    g_object_set_data_full (G_OBJECT (mux), RECORDING_CUES_KEY, cues, recording_cues_free);
++  }
++  if (mux->min_index_interval != 0 && mux->num_indexes) {
++    guint64 previous[3];
++    memcpy (previous, cues->last, sizeof (previous));
++    guint i = mux->num_indexes - 1;
++    while (previous[2] != track && i > 0) {
++      if (!storage->read_at (cues->file, (guint64) --i * sizeof (previous),
++              previous, sizeof (previous)))
++        return FALSE;
++    }
++    if (previous[2] == track &&
++        GST_CLOCK_DIFF (previous[1], time) < mux->min_index_interval)
++      return TRUE;
++  }
++  if (mux->num_indexes == G_MAXUINT ||
++      !storage->append (cues->file, row, sizeof (row)))
++    return FALSE;
++  memcpy (cues->last, row, sizeof (row));
++  mux->num_indexes++;
++  return TRUE;
++}
++
+ static void
+ gst_matroska_mux_init (GstMatroskaMux * mux, gpointer g_class)
+ {
+@@ -662,6 +738,8 @@
+   GstMatroskaMux *mux = GST_MATROSKA_MUX (agg);
+   GList *walk;
+ 
++  gboolean closed = recording_cues_close (mux);
++
+   /* reset EBML write */
+   gst_ebml_write_reset (mux->ebml_write);
+ 
+@@ -708,7 +786,7 @@
+ 
+   mux->chapters_pos = 0;
+ 
+-  return TRUE;
++  return closed;
+ }
+ 
+ static gboolean
+@@ -3673,16 +3751,39 @@
+   }
+ 
+   /* cues */
+-  if (mux->index != NULL) {
++  if (mux->num_indexes != 0) {
+     guint n;
++    GstRecordingCues *saved = g_object_get_data (G_OBJECT (mux), RECORDING_CUES_KEY);
++    const ms_mux_scratch_v2 *storage =
++        g_object_get_data (G_OBJECT (mux), MS_MUX_SCRATCH_PROVIDER_V2);
+     guint64 master, pointentry_master, trackpos_master;
+ 
+     mux->cues_pos = ebml->pos;
+-    gst_ebml_write_set_cache (ebml, 12 + 41 * mux->num_indexes);
++    /* Each full CuePoint fits in 48 bytes. Finish nested masters before
++     * flushing; the seekable sink backpatches the outer Cues size. */
++    const guint page_points = 1024;
++    gst_ebml_write_set_cache (ebml,
++        12 + 48 * MIN (mux->num_indexes, page_points));
+     master = gst_ebml_write_master_start (ebml, GST_MATROSKA_ID_CUES);
+ 
+     for (n = 0; n < mux->num_indexes; n++) {
+-      GstMatroskaIndex *idx = &mux->index[n];
++      guint64 row[3];
++      GstMatroskaIndex item = { 0 };
++      const GstMatroskaIndex *idx;
++      if (saved) {
++        if (!storage || !storage->read_at (saved->file, (guint64) n * sizeof (row),
++                row, sizeof (row))) {
++          GST_ELEMENT_ERROR (mux, RESOURCE, READ, (NULL), ("Reading recording cue failed"));
++          ebml->last_write_result = GST_FLOW_ERROR;
++          return;
++        }
++        item.pos = row[0];
++        item.time = row[1];
++        item.track = row[2];
++        idx = &item;
++      } else {
++        idx = &mux->index[n];
++      }
+ 
+       pointentry_master = gst_ebml_write_master_start (ebml,
+           GST_MATROSKA_ID_POINTENTRY);
+@@ -3695,6 +3796,13 @@
+           idx->pos - mux->segment_master);
+       gst_ebml_write_master_finish (ebml, trackpos_master);
+       gst_ebml_write_master_finish (ebml, pointentry_master);
++      if (n % page_points == page_points - 1 && n < mux->num_indexes - 1) {
++        gst_ebml_write_flush_cache (ebml, FALSE, GST_CLOCK_TIME_NONE);
++        if (ebml->last_write_result != GST_FLOW_OK)
++          return;
++        gst_ebml_write_set_cache (ebml,
++            48 * MIN (mux->num_indexes - n - 1, page_points));
++      }
+     }
+ 
+     gst_ebml_write_master_finish (ebml, master);
+@@ -3772,7 +3880,7 @@
+     gst_ebml_write_buffer_header (ebml, GST_EBML_ID_VOID, 26);
+     gst_ebml_write_seek (ebml, my_pos);
+   }
+-  if (mux->index != NULL) {
++  if (mux->num_indexes != 0) {
+     gst_ebml_replace_uint (ebml, mux->seekhead_pos + 116,
+         mux->cues_pos - mux->segment_master);
+   } else {
+@@ -3970,6 +4078,12 @@
+   GstEbmlWrite *ebml = mux->ebml_write;
+ 
+   streamheader_buffer = gst_ebml_stop_streamheader (ebml);
++  if (!streamheader_buffer || ebml->last_write_result != GST_FLOW_OK) {
++    gst_clear_buffer (&streamheader_buffer);
++    if (ebml->last_write_result == GST_FLOW_OK)
++      ebml->last_write_result = GST_FLOW_ERROR;
++    return;
++  }
+   caps = gst_caps_copy (mux->ebml_write->caps);
+   s = gst_caps_get_structure (caps, 0);
+   g_value_init (&streamheader, GST_TYPE_ARRAY);
+@@ -4172,29 +4286,40 @@
+    * for files with multiple audio tracks.
+    */
+   if (!mux->ebml_write->streamable && (is_video_keyframe || is_audio_only)) {
+-    gint last_idx = -1;
+-
+-    if (mux->min_index_interval != 0) {
+-      for (last_idx = mux->num_indexes - 1; last_idx >= 0; last_idx--) {
+-        if (mux->index[last_idx].track == mux_pad->track->num)
+-          break;
++    const ms_mux_scratch_v2 *storage =
++        g_object_get_data (G_OBJECT (mux), MS_MUX_SCRATCH_PROVIDER_V2);
++    if (storage) {
++      if (!recording_cues_append (mux, storage, mux->cluster_pos,
++              buffer_timestamp, mux_pad->track->num)) {
++        GST_ELEMENT_ERROR (mux, RESOURCE, WRITE, (NULL), ("Recording cue storage failed"));
++        gst_buffer_unref (buf);
++        return GST_FLOW_ERROR;
+       }
+-    }
+-
+-    if (last_idx < 0 || mux->min_index_interval == 0 ||
+-        (GST_CLOCK_DIFF (mux->index[last_idx].time, buffer_timestamp)
+-            >= mux->min_index_interval)) {
+-      GstMatroskaIndex *idx;
+-
+-      if (mux->num_indexes % 32 == 0) {
+-        mux->index = g_renew (GstMatroskaIndex, mux->index,
+-            mux->num_indexes + 32);
++    } else {
++      gint last_idx = -1;
++
++      if (mux->min_index_interval != 0) {
++        for (last_idx = mux->num_indexes - 1; last_idx >= 0; last_idx--) {
++          if (mux->index[last_idx].track == mux_pad->track->num)
++            break;
++        }
+       }
+-      idx = &mux->index[mux->num_indexes++];
+-
+-      idx->pos = mux->cluster_pos;
+-      idx->time = buffer_timestamp;
+-      idx->track = mux_pad->track->num;
++
++      if (last_idx < 0 || mux->min_index_interval == 0 ||
++          (GST_CLOCK_DIFF (mux->index[last_idx].time, buffer_timestamp)
++              >= mux->min_index_interval)) {
++        GstMatroskaIndex *idx;
++
++        if (mux->num_indexes % 32 == 0) {
++          mux->index = g_renew (GstMatroskaIndex, mux->index,
++              mux->num_indexes + 32);
++        }
++        idx = &mux->index[mux->num_indexes++];
++
++        idx->pos = mux->cluster_pos;
++        idx->time = buffer_timestamp;
++        idx->track = mux_pad->track->num;
++      }
+     }
+   }
+ 
+@@ -4266,7 +4391,9 @@
+ 
+     return gst_ebml_last_write_result (ebml);
+   } else {
+-    gst_ebml_write_set_cache (ebml, gst_buffer_get_size (buf) * 2);
++    /* Only BlockGroup metadata and the four-byte block header enter the
++     * cache. The frame is pushed separately after the header is flushed. */
++    gst_ebml_write_set_cache (ebml, 0x40);
+     /* write and call order slightly unnatural,
+      * but avoids seek and minizes pushing */
+     blockgroup = gst_ebml_write_master_start (ebml, GST_MATROSKA_ID_BLOCKGROUP);
+@@ -4456,7 +4583,7 @@
+   }
+   gst_matroska_mux_stop_streamheader (mux);
+ 
+-  return TRUE;
++  return mux->ebml_write->last_write_result == GST_FLOW_OK;
+ }
+ 
+ static GstFlowReturn
+@@ -4488,6 +4615,17 @@
+       }
+       if (!mux->ebml_write->streamable) {
+         gst_matroska_mux_finish (mux);
++        if (!recording_cues_close (mux) && mux->ebml_write->last_write_result == GST_FLOW_OK)
++          mux->ebml_write->last_write_result = GST_FLOW_ERROR;
++        ret = gst_ebml_last_write_result (mux->ebml_write);
++        if (ret != GST_FLOW_OK) {
++          if (ret == GST_FLOW_EOS) {
++            GST_ELEMENT_ERROR (mux, RESOURCE, WRITE, (NULL),
++                ("Downstream ended before final metadata was written"));
++            ret = GST_FLOW_ERROR;
++          }
++          goto exit;
++        }
+       } else {
+         GST_DEBUG_OBJECT (mux, "... but streamable, nothing to finish");
+       }
+diff --git a/gst/matroska/ebml-write.c b/gst/matroska/ebml-write.c
+--- a/gst/matroska/ebml-write.c
++++ b/gst/matroska/ebml-write.c
+@@ -157,6 +157,16 @@
+ }
+ 
+ 
++/* A failed metadata copy must reach the aggregator before a successful EOS. */
++static void
++gst_ebml_write_failed (GstEbmlWrite * ebml, const char *operation)
++{
++  if (ebml->last_write_result == GST_FLOW_OK) {
++    ebml->last_write_result = GST_FLOW_ERROR;
++    GST_ELEMENT_ERROR (ebml->agg, RESOURCE, WRITE, (NULL), ("%s", operation));
++  }
++}
++
+ void
+ gst_ebml_start_streamheader (GstEbmlWrite * ebml)
+ {
+@@ -241,6 +251,11 @@
+ 
+   buffer = gst_byte_writer_free_and_get_buffer (ebml->cache);
+   ebml->cache = NULL;
++  if (!buffer || ebml->last_write_result != GST_FLOW_OK) {
++    gst_clear_buffer (&buffer);
++    gst_ebml_write_failed (ebml, "Could not flush EBML metadata");
++    return;
++  }
+   GST_DEBUG ("Flushing cache of size %" G_GSIZE_FORMAT,
+       gst_buffer_get_size (buffer));
+   GST_BUFFER_TIMESTAMP (buffer) = timestamp;
+@@ -280,20 +295,24 @@
+  * Returns: A new #GstBuffer.
+  */
+ static GstBuffer *
+-gst_ebml_write_element_new (GstEbmlWrite * ebml, GstMapInfo * map, guint size)
++gst_ebml_write_element_new (GstEbmlWrite * ebml, GstMapInfo * map, guint64 size)
+ {
+   /* Create new buffer of size + ID + length */
+   GstBuffer *buf;
+ 
+-  /* length, ID */
+-  size += 12;
+-
+-  buf = gst_buffer_new_and_alloc (size);
++  if (ebml->last_write_result != GST_FLOW_OK)
++    return NULL;
++  if (size > G_MAXSSIZE - 12) {
++    gst_ebml_write_failed (ebml, "EBML element exceeds addressable size");
++    return NULL;
++  }
++  buf = gst_buffer_new_and_alloc ((gsize) size + 12);
++  if (!buf || !gst_buffer_map (buf, map, GST_MAP_WRITE)) {
++    gst_clear_buffer (&buf);
++    gst_ebml_write_failed (ebml, "Could not allocate or map EBML element");
++    return NULL;
++  }
+   GST_BUFFER_TIMESTAMP (buf) = ebml->timestamp;
+-
+-  /* FIXME unmap not possible */
+-  gst_buffer_map (buf, map, GST_MAP_WRITE);
+-
+   return buf;
+ }
+ 
+@@ -398,60 +417,48 @@
+  * gst_ebml_write_element_push:
+  * @ebml: #GstEbmlWrite
+  * @buf: #GstBuffer to be written.
+- * @buf_data: Start of data to push from @buf (or NULL for whole buffer).
+- * @buf_data_end: Data pointer positioned after the last byte in @buf_data (or
+- * NULL for whole buffer).
+- *
+- * Write out buffer by moving it to the next element.
++ * @written: Active write mapping for an encoded element, or NULL.
++ * @data_size: Number of valid bytes.
+  */
+ static void
+ gst_ebml_write_element_push (GstEbmlWrite * ebml, GstBuffer * buf,
+-    guint8 * buf_data, guint8 * buf_data_end)
+-{
+-  GstMapInfo map;
+-  guint data_size;
+-
+-  map.data = NULL;
+-
+-  if (buf_data_end)
+-    data_size = buf_data_end - buf_data;
+-  else
+-    data_size = gst_buffer_get_size (buf);
+-
+-  ebml->pos += data_size;
+-
+-  /* if there's no cache, then don't push it! */
+-  if (ebml->writing_streamheader) {
+-    if (!buf_data) {
+-      gst_buffer_map (buf, &map, GST_MAP_READ);
+-      buf_data = map.data;
+-    }
+-    if (!buf_data)
+-      GST_WARNING ("Failed to map buffer");
+-    else if (!gst_byte_writer_put_data (ebml->streamheader, buf_data,
+-            data_size))
+-      GST_WARNING ("Error writing data to streamheader");
+-  }
+-  if (ebml->cache) {
+-    if (!buf_data) {
+-      gst_buffer_map (buf, &map, GST_MAP_READ);
+-      buf_data = map.data;
+-    }
+-    if (!buf_data)
+-      GST_WARNING ("Failed to map buffer");
+-    else if (!gst_byte_writer_put_data (ebml->cache, buf_data, data_size))
+-      GST_WARNING ("Error writing data to cache");
+-    if (map.data)
+-      gst_buffer_unmap (buf, &map);
++    GstMapInfo * written, gsize data_size)
++{
++  GstMapInfo read = GST_MAP_INFO_INIT;
++  const guint8 *data = written ? written->data : NULL;
++
++  if (ebml->last_write_result == GST_FLOW_OK &&
++      G_UNLIKELY (data_size > G_MAXUINT64 - ebml->pos))
++    gst_ebml_write_failed (ebml, "EBML output position overflow");
++  if (ebml->last_write_result == GST_FLOW_OK && data_size &&
++      (ebml->writing_streamheader || ebml->cache)) {
++    if (!data && gst_buffer_map (buf, &read, GST_MAP_READ))
++      data = read.data;
++    if (!data || data_size > G_MAXUINT ||
++        (ebml->writing_streamheader &&
++            !gst_byte_writer_put_data (ebml->streamheader, data, data_size)) ||
++        (ebml->cache && !gst_byte_writer_put_data (ebml->cache, data, data_size)))
++      gst_ebml_write_failed (ebml, "Could not retain EBML metadata");
++  }
++  if (read.memory)
++    gst_buffer_unmap (buf, &read);
++  if (written) {
++    gst_buffer_unmap (buf, written);
++    gst_buffer_set_size (buf, data_size);
++  }
++  if (ebml->last_write_result == GST_FLOW_OK)
++    ebml->pos += data_size;
++  if (ebml->cache || ebml->last_write_result != GST_FLOW_OK) {
+     gst_buffer_unref (buf);
+     return;
+   }
+ 
+-  if (buf_data && map.data)
+-    gst_buffer_unmap (buf, &map);
+-
+-  if (ebml->last_write_result == GST_FLOW_OK) {
++  {
+     buf = gst_buffer_make_writable (buf);
++    if (!buf) {
++      gst_ebml_write_failed (ebml, "Could not publish EBML buffer");
++      return;
++    }
+     GST_BUFFER_OFFSET (buf) = ebml->pos - data_size;
+     GST_BUFFER_OFFSET_END (buf) = ebml->pos;
+     if (ebml->writing_streamheader) {
+@@ -469,8 +476,6 @@
+     }
+     ebml->last_pos = ebml->pos;
+     ebml->last_write_result = gst_aggregator_finish_buffer (ebml->agg, buf);
+-  } else {
+-    gst_buffer_unref (buf);
+   }
+ }
+ 
+@@ -580,16 +585,15 @@
+   GstMapInfo map;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, sizeof (num));
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   /* write */
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, size);
+   gst_ebml_write_set_uint (&data_end, num, size);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -616,6 +620,8 @@
+   guint size = gst_ebml_write_get_uint_size (unum);
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, sizeof (num));
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   /* make unsigned */
+@@ -631,10 +637,7 @@
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, size);
+   gst_ebml_write_set_uint (&data_end, unum, size);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -654,16 +657,15 @@
+   guint8 *data_start, *data_end;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, sizeof (num));
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, 8);
+   num = GDOUBLE_TO_BE (num);
+   gst_ebml_write_element_data (&data_end, (guint8 *) & num, 8);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -678,21 +680,20 @@
+ void
+ gst_ebml_write_ascii (GstEbmlWrite * ebml, guint32 id, const gchar * str)
+ {
+-  gint len = strlen (str) + 1;  /* add trailing '\0' */
++  gsize len = strlen (str) + 1;  /* add trailing '\0' */
+   GstBuffer *buf;
+   GstMapInfo map;
+   guint8 *data_start, *data_end;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, len);
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, len);
+   gst_ebml_write_element_data (&data_end, (guint8 *) str, len);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -747,15 +748,14 @@
+   guint8 *data_start, *data_end;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, 0);
++  if (!buf)
++    return pos;
+   data_end = data_start = map.data;
+ 
+   gst_ebml_write_element_id (&data_end, id);
+   pos += data_end - data_start;
+   gst_ebml_write_element_size (&data_end, GST_EBML_SIZE_UNKNOWN);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ 
+   return pos;
+ }
+@@ -782,7 +782,7 @@
+   GST_WRITE_UINT64_BE (data,
+       (G_GINT64_CONSTANT (1) << 56) | (pos - startpos - 8 + extra_size));
+ 
+-  gst_ebml_write_element_push (ebml, buf, NULL, NULL);
++  gst_ebml_write_element_push (ebml, buf, NULL, gst_buffer_get_size (buf));
+   gst_ebml_write_seek (ebml, pos);
+ }
+ 
+@@ -810,15 +810,14 @@
+   guint8 *data_start, *data_end;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, length);
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, length);
+   gst_ebml_write_element_data (&data_end, binary, length);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -843,14 +842,13 @@
+   guint8 *data_start, *data_end;
+ 
+   buf = gst_ebml_write_element_new (ebml, &map, 0);
++  if (!buf)
++    return;
+   data_end = data_start = map.data;
+ 
+   gst_ebml_write_element_id (&data_end, id);
+   gst_ebml_write_element_size (&data_end, length);
+-  gst_buffer_unmap (buf, &map);
+-  gst_buffer_set_size (buf, (data_end - data_start));
+-
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, &map, data_end - data_start);
+ }
+ 
+ 
+@@ -864,7 +862,7 @@
+ void
+ gst_ebml_write_buffer (GstEbmlWrite * ebml, GstBuffer * buf)
+ {
+-  gst_ebml_write_element_push (ebml, buf, NULL, NULL);
++  gst_ebml_write_element_push (ebml, buf, NULL, gst_buffer_get_size (buf));
+ }
+ 
+ 
+@@ -897,7 +895,7 @@
+   gst_ebml_write_seek (ebml, pos);
+   gst_ebml_write_set_uint (&data_end, num, 8);
+ 
+-  gst_ebml_write_element_push (ebml, buf, data_start, data_end);
++  gst_ebml_write_element_push (ebml, buf, NULL, 8);
+   gst_ebml_write_seek (ebml, oldpos);
+ }
+ 
+diff --git a/gst/matroska/meson.build b/gst/matroska/meson.build
+--- a/gst/matroska/meson.build
++++ b/gst/matroska/meson.build
+@@ -47,7 +47,7 @@
+   c_args : gst_plugins_good_args,
+   link_args : noseh_link_args,
+   include_directories : [configinc],
+-  dependencies : [gstpbutils_dep, gstaudio_dep, gstriff_dep,
++  dependencies : [dependency('ms-native-memory', version: '=1.0.0'), gstpbutils_dep, gstaudio_dep, gstriff_dep,
+                   gstvideo_dep, gsttag_dep, gstbase_dep,
+                   gst_dep, zlib_dep, bz2_dep, libm],
+   install : true,
+diff --git a/gst/isomp4/meson.build b/gst/isomp4/meson.build
+--- a/gst/isomp4/meson.build
++++ b/gst/isomp4/meson.build
+@@ -36,6 +36,8 @@
+   'gstqtmux-doc.h',
+   'qtdemux-webvtt.h',
+   'atoms.h',
++  'recording-table.h',
++  'recording-header.h',
+   'descriptors.h',
+   'gstqtmuxmap.h',
+   'fourcc.h',
+@@ -62,7 +64,7 @@
+   c_args : gst_plugins_good_args,
+   link_args : noseh_link_args,
+   include_directories : [configinc, libsinc],
+-  dependencies : [gst_dep, gstriff_dep, gstaudio_dep, gstvideo_dep,
++  dependencies : [dependency('ms-native-memory', version: '=1.0.0'), gst_dep, gstriff_dep, gstaudio_dep, gstvideo_dep,
+                   gstrtp_dep, gsttag_dep, gstpbutils_dep, zlib_dep],
+   install : true,
+   install_dir : plugins_install_dir,
+diff --git a/gst/isomp4/atoms.c b/gst/isomp4/atoms.c
+--- a/gst/isomp4/atoms.c
++++ b/gst/isomp4/atoms.c
+@@ -882,8 +882,39 @@
+ }
+ 
+ void
++atom_stbl_recording_enable (AtomSTBL *stbl, const ms_mux_scratch_v2 *owner)
++{
++  guint i;
++  for (i = 0; i < G_N_ELEMENTS (stbl->disk); i++) stbl->disk[i].owner = owner;
++  stbl->stts.entries.prefix = &stbl->disk[0];
++  stbl->stss.entries.prefix = &stbl->disk[1];
++  stbl->stsc.entries.prefix = &stbl->disk[2];
++  stbl->stsz.entries.prefix = &stbl->disk[3];
++  stbl->stco64.entries.prefix = &stbl->disk[4];
++  if (stbl->ctts) stbl->ctts->entries.prefix = &stbl->disk[5];
++}
++
++gboolean
++atom_stbl_recording_ok (AtomSTBL *stbl)
++{
++  for (guint i = 0; i < G_N_ELEMENTS (stbl->disk); i++)
++    if (stbl->disk[i].failed) return FALSE;
++  return TRUE;
++}
++
++gboolean
++atom_stbl_recording_close (AtomSTBL *stbl)
++{
++  gboolean ok = TRUE;
++  for (guint i = 0; i < G_N_ELEMENTS (stbl->disk); i++)
++    if (!qt_recording_table_close (&stbl->disk[i])) ok = FALSE;
++  return ok;
++}
++
++void
+ atom_stbl_init (AtomSTBL * stbl)
+ {
++  memset (stbl->disk, 0, sizeof (stbl->disk));
+   atom_header_set (&stbl->header, FOURCC_stbl, 0, 0);
+ 
+   atom_stts_init (&stbl->stts);
+@@ -900,6 +931,7 @@
+ void
+ atom_stbl_clear (AtomSTBL * stbl)
+ {
++  atom_stbl_recording_close (stbl);
+   atom_clear (&stbl->header);
+   atom_stsd_clear (&stbl->stsd);
+   atom_stts_clear (&stbl->stts);
+@@ -2038,6 +2070,7 @@
+ atom_stts_copy_data (AtomSTTS * stts, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i;
+ 
+@@ -2045,15 +2078,16 @@
+     return 0;
+   }
+ 
+-  prop_copy_uint32 (atom_array_get_len (&stts->entries), buffer, size, offset);
++  prop_copy_uint32 (atom_array_total (&stts->entries), buffer, size, offset);
+   /* minimize realloc */
+   prop_copy_ensure_buffer (buffer, size, offset,
+-      8 * atom_array_get_len (&stts->entries));
+-  for (i = 0; i < atom_array_get_len (&stts->entries); i++) {
+-    STTSEntry *entry = &atom_array_index (&stts->entries, i);
+-
+-    prop_copy_uint32 (entry->sample_count, buffer, size, offset);
+-    prop_copy_int32 (entry->sample_delta, buffer, size, offset);
++      8 * atom_array_total (&stts->entries));
++  for (i = 0; i < atom_array_total (&stts->entries); i++) {
++    STTSEntry entry;
++    if (!atom_array_read (&stts->entries, i, &entry, &reader)) return 0;
++
++    prop_copy_uint32 (entry.sample_count, buffer, size, offset);
++    prop_copy_int32 (entry.sample_delta, buffer, size, offset);
+   }
+ 
+   atom_write_size (buffer, size, offset, original_offset);
+@@ -2301,6 +2335,7 @@
+ atom_stsz_copy_data (AtomSTSZ * stsz, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i;
+ 
+@@ -2314,9 +2349,11 @@
+     /* minimize realloc */
+     prop_copy_ensure_buffer (buffer, size, offset, 4 * stsz->table_size);
+     /* entry count must match sample count */
+-    g_assert (atom_array_get_len (&stsz->entries) == stsz->table_size);
+-    for (i = 0; i < atom_array_get_len (&stsz->entries); i++) {
+-      prop_copy_uint32 (atom_array_index (&stsz->entries, i), buffer, size,
++    g_assert (atom_array_total (&stsz->entries) == stsz->table_size);
++    for (i = 0; i < atom_array_total (&stsz->entries); i++) {
++    guint32 entry;
++    if (!atom_array_read (&stsz->entries, i, &entry, &reader)) return 0;
++      prop_copy_uint32 (entry, buffer, size,
+           offset);
+     }
+   }
+@@ -2329,6 +2366,7 @@
+ atom_stsc_copy_data (AtomSTSC * stsc, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i, len;
+   gboolean last_entries_merged = FALSE;
+@@ -2350,17 +2388,21 @@
+     }
+   }
+ 
+-  prop_copy_uint32 (atom_array_get_len (&stsc->entries), buffer, size, offset);
++  prop_copy_uint32 (atom_array_total (&stsc->entries), buffer, size, offset);
+   /* minimize realloc */
+   prop_copy_ensure_buffer (buffer, size, offset,
+-      12 * atom_array_get_len (&stsc->entries));
+-
+-  for (i = 0; i < atom_array_get_len (&stsc->entries); i++) {
+-    STSCEntry *entry = &atom_array_index (&stsc->entries, i);
+-
+-    prop_copy_uint32 (entry->first_chunk, buffer, size, offset);
+-    prop_copy_uint32 (entry->samples_per_chunk, buffer, size, offset);
+-    prop_copy_uint32 (entry->sample_description_index, buffer, size, offset);
++      12 * atom_array_total (&stsc->entries));
++
++  for (i = 0; i < atom_array_total (&stsc->entries); i++) {
++    STSCEntry entry;
++    if (!atom_array_read (&stsc->entries, i, &entry, &reader)) {
++      if (last_entries_merged) stsc->entries.len++;
++      return 0;
++    }
++
++    prop_copy_uint32 (entry.first_chunk, buffer, size, offset);
++    prop_copy_uint32 (entry.samples_per_chunk, buffer, size, offset);
++    prop_copy_uint32 (entry.sample_description_index, buffer, size, offset);
+   }
+ 
+   atom_write_size (buffer, size, offset, original_offset);
+@@ -2380,6 +2422,7 @@
+ atom_ctts_copy_data (AtomCTTS * ctts, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i;
+ 
+@@ -2387,15 +2430,16 @@
+     return 0;
+   }
+ 
+-  prop_copy_uint32 (atom_array_get_len (&ctts->entries), buffer, size, offset);
++  prop_copy_uint32 (atom_array_total (&ctts->entries), buffer, size, offset);
+   /* minimize realloc */
+   prop_copy_ensure_buffer (buffer, size, offset,
+-      8 * atom_array_get_len (&ctts->entries));
+-  for (i = 0; i < atom_array_get_len (&ctts->entries); i++) {
+-    CTTSEntry *entry = &atom_array_index (&ctts->entries, i);
+-
+-    prop_copy_uint32 (entry->samplecount, buffer, size, offset);
+-    prop_copy_uint32 (entry->sampleoffset, buffer, size, offset);
++      8 * atom_array_total (&ctts->entries));
++  for (i = 0; i < atom_array_total (&ctts->entries); i++) {
++    CTTSEntry entry;
++    if (!atom_array_read (&ctts->entries, i, &entry, &reader)) return 0;
++
++    prop_copy_uint32 (entry.samplecount, buffer, size, offset);
++    prop_copy_uint32 (entry.sampleoffset, buffer, size, offset);
+   }
+ 
+   atom_write_size (buffer, size, offset, original_offset);
+@@ -2425,6 +2469,7 @@
+ atom_stco64_copy_data (AtomSTCO64 * stco64, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i;
+ 
+@@ -2443,15 +2488,17 @@
+     return 0;
+   }
+ 
+-  prop_copy_uint32 (atom_array_get_len (&stco64->entries), buffer, size,
++  prop_copy_uint32 (atom_array_total (&stco64->entries), buffer, size,
+       offset);
+ 
+   /* minimize realloc */
+   prop_copy_ensure_buffer (buffer, size, offset,
+-      8 * atom_array_get_len (&stco64->entries));
+-  for (i = 0; i < atom_array_get_len (&stco64->entries); i++) {
++      8 * atom_array_total (&stco64->entries));
++  for (i = 0; i < atom_array_total (&stco64->entries); i++) {
++    guint64 entry;
++    if (!atom_array_read (&stco64->entries, i, &entry, &reader)) return 0;
+     guint64 value =
+-        atom_array_index (&stco64->entries, i) + stco64->chunk_offset;
++        entry + stco64->chunk_offset;
+ 
+     if (write_stco64) {
+       prop_copy_uint64 (value, buffer, size, offset);
+@@ -2468,10 +2515,11 @@
+ atom_stss_copy_data (AtomSTSS * stss, guint8 ** buffer, guint64 * size,
+     guint64 * offset)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint64 original_offset = *offset;
+   guint i;
+ 
+-  if (atom_array_get_len (&stss->entries) == 0) {
++  if (atom_array_total (&stss->entries) == 0) {
+     /* FIXME not needing this atom might be confused with error while copying */
+     return 0;
+   }
+@@ -2480,12 +2528,14 @@
+     return 0;
+   }
+ 
+-  prop_copy_uint32 (atom_array_get_len (&stss->entries), buffer, size, offset);
++  prop_copy_uint32 (atom_array_total (&stss->entries), buffer, size, offset);
+   /* minimize realloc */
+   prop_copy_ensure_buffer (buffer, size, offset,
+-      4 * atom_array_get_len (&stss->entries));
+-  for (i = 0; i < atom_array_get_len (&stss->entries); i++) {
+-    prop_copy_uint32 (atom_array_index (&stss->entries, i), buffer, size,
++      4 * atom_array_total (&stss->entries));
++  for (i = 0; i < atom_array_total (&stss->entries); i++) {
++    guint32 entry;
++    if (!atom_array_read (&stss->entries, i, &entry, &reader)) return 0;
++    prop_copy_uint32 (entry, buffer, size,
+         offset);
+   }
+ 
+@@ -3169,7 +3219,7 @@
+ static guint32
+ atom_stco64_get_entry_count (AtomSTCO64 * stco64)
+ {
+-  return atom_array_get_len (&stco64->entries);
++  return atom_array_total (&stco64->entries);
+ }
+ 
+ /* returns TRUE if a new entry was added */
+@@ -3237,6 +3287,7 @@
+ {
+   if (stbl->ctts == NULL) {
+     stbl->ctts = atom_ctts_new ();
++    if (stbl->disk[5].owner) stbl->ctts->entries.prefix = &stbl->disk[5];
+   }
+   atom_ctts_add_entry (stbl->ctts, nsamples, offset);
+ }
+@@ -3338,13 +3389,15 @@
+ static guint64
+ atom_stts_get_total_duration (AtomSTTS * stts)
+ {
++  QtRecordingTableReader reader = { 0 };
+   guint i;
+   guint64 sum = 0;
+ 
+-  for (i = 0; i < atom_array_get_len (&stts->entries); i++) {
+-    STTSEntry *entry = &atom_array_index (&stts->entries, i);
+-
+-    sum += (guint64) (entry->sample_count) * entry->sample_delta;
++  for (i = 0; i < atom_array_total (&stts->entries); i++) {
++    STTSEntry entry;
++    if (!atom_array_read (&stts->entries, i, &entry, &reader)) return 0;
++
++    sum += (guint64) (entry.sample_count) * entry.sample_delta;
+   }
+   return sum;
+ }
+@@ -3523,7 +3576,7 @@
+        * However, the value of the total offset must be increased to account
+        * for the larger size of a stco64 atom, as each one of its chunk offset
+        * entries will be increased from 4 bytes to 8 bytes. */
+-      offset += atom_array_get_len (&stco64->entries) * 4;
++      offset += (guint64) atom_array_total (&stco64->entries) * 4;
+       /* This atom must be treated as it were already converted to stco64. All
+        * stco32 atoms must be re-evaluated considering the updated offset. */
+       stco32_atoms = g_list_remove (stco32_atoms, stco64);
+diff --git a/gst/isomp4/atoms.h b/gst/isomp4/atoms.h
+--- a/gst/isomp4/atoms.h
++++ b/gst/isomp4/atoms.h
+@@ -50,12 +50,14 @@
+ #include "descriptors.h"
+ #include "properties.h"
+ #include "fourcc.h"
++#include "recording-table.h"
+ 
+ /* helper storage struct */
+ #define ATOM_ARRAY(struct_type) \
+ struct { \
+   guint size; \
+   guint len; \
++  QtRecordingTable *prefix; \
+   struct_type *data; \
+ }
+ 
+@@ -63,6 +65,7 @@
+ 
+ #define atom_array_init(array, reserve)                                       \
+ G_STMT_START {                                                                \
++  (array)->prefix = NULL; \
+   (array)->len = 0;                                                           \
+   (array)->size = reserve;                                                    \
+   (array)->data = g_malloc (sizeof (*(array)->data) * reserve);               \
+@@ -72,16 +75,28 @@
+ G_STMT_START {                                                                \
+   g_assert ((array)->data);                                                   \
+   g_assert (inc > 0);                                                         \
+-  if (G_UNLIKELY ((array)->len == (array)->size)) {                           \
+-    (array)->size += inc;                                                     \
+-    (array)->data =                                                           \
+-        g_realloc ((array)->data, sizeof (*((array)->data)) * (array)->size); \
+-  }                                                                           \
++  if ((array)->prefix && ((array)->prefix->failed || \
++      (array)->len >= G_MAXUINT - (array)->prefix->count)) { \
++    (array)->prefix->failed = TRUE; \
++    break; \
++  } \
++  if (G_UNLIKELY ((array)->len == (array)->size)) { \
++    if ((array)->prefix) { \
++      if (!qt_recording_table_flush ((array)->prefix, (array)->data, \
++              &(array)->len, sizeof (*(array)->data))) break; \
++    } else { \
++      (array)->size += inc; \
++      (array)->data = g_realloc ((array)->data, sizeof (*(array)->data) * (array)->size); \
++    } \
++  } \
+   (array)->data[(array)->len] = elmt;                                         \
+   (array)->len++;                                                             \
+ } G_STMT_END
+ 
+ #define atom_array_get_len(array)                  ((array)->len)
++#define atom_array_total(array) ((array)->len + ((array)->prefix ? (array)->prefix->count : 0))
++#define atom_array_read(array, index, out, reader) \
++    qt_recording_table_read ((array)->prefix, (array)->data, (index), sizeof (*(array)->data), (out), (reader))
+ #define atom_array_index(array, index)             ((array)->data[index])
+ 
+ #define atom_array_clear(array)                                               \
+@@ -599,6 +614,7 @@
+   /* NULL if not present */
+   AtomSVMI *svmi;
+ 
++  QtRecordingTable disk[6];
+   AtomSTCO64 stco64;
+ } AtomSTBL;
+ 
+@@ -993,6 +1009,9 @@
+ void       atom_stco64_chunks_set_offset (AtomSTCO64 * stco64, guint32 offset);
+ guint64    atom_trak_copy_data         (AtomTRAK * atom, guint8 ** buffer,
+                                         guint64 * size, guint64 * offset);
++void       atom_stbl_recording_enable (AtomSTBL *stbl, const ms_mux_scratch_v2 *owner);
++gboolean   atom_stbl_recording_ok (AtomSTBL *stbl);
++gboolean   atom_stbl_recording_close (AtomSTBL *stbl);
+ void       atom_stbl_clear             (AtomSTBL * stbl);
+ void       atom_stbl_init              (AtomSTBL * stbl);
+ guint64    atom_stss_copy_data         (AtomSTSS *atom, guint8 **buffer,
+diff --git a/gst/isomp4/gstqtmux.c b/gst/isomp4/gstqtmux.c
+--- a/gst/isomp4/gstqtmux.c
++++ b/gst/isomp4/gstqtmux.c
+@@ -88,6 +88,7 @@
+ 
+ #include "gstisomp4elements.h"
+ #include "gstqtmux.h"
++#include "recording-header.h"
+ 
+ GST_DEBUG_CATEGORY_STATIC (gst_qt_mux_debug);
+ #define GST_CAT_DEFAULT gst_qt_mux_debug
+@@ -499,6 +500,8 @@
+ 
+   parent_class = g_type_class_peek_parent (klass);
+ 
++  g_type_set_qdata (G_TYPE_FROM_CLASS (gobject_class),
++      g_quark_from_static_string (MS_MUX_SCRATCH_CAPABILITY_V2), GINT_TO_POINTER (1));
+   gobject_class->finalize = gst_qt_mux_finalize;
+   gobject_class->get_property = gst_qt_mux_get_property;
+   gobject_class->set_property = gst_qt_mux_set_property;
+@@ -2804,6 +2807,63 @@
+   gst_qt_mux_configure_moov_full (qtmux, fragmented, timescale);
+ }
+ 
++/* Plain seekable recorder only. The final caps and individual fdsink buffers
++ * hold independent views of exactly the same immutable header. */
++static GstFlowReturn
++gst_qt_mux_send_recording_header (GstQTMux *mux, const ms_mux_scratch_v2 *storage,
++    guint64 *offset, gboolean mind_fast, gboolean sync_after)
++{
++  QtRecordingHeader *header = qt_recording_header_new (storage);
++  GstAllocator *allocator = NULL;
++  GstFlowReturn ret = GST_FLOW_ERROR;
++  guint8 *target = NULL;
++  guint64 unused = 0, length = 0, at = 0;
++  gboolean complete = FALSE;
++  if (!header) goto done;
++  QtRecordingOutput out = { 0 };
++  prop_recording_begin (&out, storage, header->file, &target);
++  complete = atom_moov_copy_data (mux->moov, &target, &unused, &length) != 0;
++  if (!prop_recording_end (&out)) complete = FALSE;
++
++  /* All sample tables have been consumed. Close failures are delivered before
++   * the last header can be published. Cancellation also closes in stbl_clear. */
++  for (GList *l = mux->moov->traks; l; l = l->next) {
++    AtomTRAK *trak = l->data;
++    if (!atom_stbl_recording_close (&trak->mdia.minf.stbl)) complete = FALSE;
++  }
++  if (!complete || !length || length > G_MAXUINT32 || length > G_MAXSSIZE)
++    goto done;
++  if (!storage->seal_for_readers (header->file)) goto done;
++  mux->last_moov_size = length;
++  allocator = g_object_new (qt_recording_allocator_get_type (), NULL);
++  if (!allocator) goto done;
++  gst_object_ref_sink (allocator);
++  GstBuffer *whole = qt_recording_buffer (header, allocator, 0, length);
++  if (!whole) goto done;
++  gst_qt_mux_set_header_on_caps (mux, whole);
++  gboolean marked = GST_BUFFER_FLAG_IS_SET (whole, GST_BUFFER_FLAG_HEADER);
++  gst_buffer_unref (whole);
++
++  while (at < length) {
++    gsize bytes = MIN (length - at, 32768);
++    GstBuffer *view = qt_recording_buffer (header, allocator, at, bytes);
++    if (!view) { ret = GST_FLOW_ERROR; break; }
++    if (marked) GST_BUFFER_FLAG_SET (view, GST_BUFFER_FLAG_HEADER);
++    if (sync_after && at + bytes == length)
++      GST_BUFFER_FLAG_SET (view, GST_BUFFER_FLAG_SYNC_AFTER);
++    ret = gst_qt_mux_send_buffer (mux, view, offset, mind_fast);
++    if (ret != GST_FLOW_OK) break;
++    at += bytes;
++  }
++done:
++  if (allocator) gst_object_unref (allocator);
++  if (header && !qt_recording_header_unref (header)) ret = GST_FLOW_ERROR;
++  if (ret == GST_FLOW_EOS) ret = GST_FLOW_ERROR;
++  if (ret == GST_FLOW_ERROR)
++    GST_ELEMENT_ERROR (mux, RESOURCE, WRITE, (NULL), ("Recording movie metadata not completed"));
++  return ret;
++}
++
+ static GstFlowReturn
+ gst_qt_mux_send_moov (GstQTMux * qtmux, guint64 * _offset,
+     guint64 padded_moov_size, gboolean mind_fast, gboolean fsync_after)
+@@ -2830,6 +2890,18 @@
+   /* serialize moov */
+   offset = size = 0;
+   data = NULL;
++  const ms_mux_scratch_v2 *storage =
++      g_object_get_data (G_OBJECT (qtmux), MS_MUX_SCRATCH_PROVIDER_V2);
++  if (storage) {
++    if (padded_moov_size || qtmux->state != GST_QT_MUX_STATE_EOS ||
++        qtmux->mux_mode != GST_QT_MUX_MODE_MOOV_AT_END || !qtmux->downstream_seekable)
++      goto serialize_error;
++    for (GList *item = qtmux->moov->traks; item; item = item->next) {
++      AtomTRAK *trak = item->data;
++      if (!atom_stbl_recording_ok (&trak->mdia.minf.stbl)) goto serialize_error;
++    }
++    return gst_qt_mux_send_recording_header (qtmux, storage, _offset, mind_fast, fsync_after);
++  }
+   GST_LOG_OBJECT (qtmux, "Copying movie header into buffer");
+   if (!atom_moov_copy_data (qtmux->moov, &data, &size, &offset))
+     goto serialize_error;
+@@ -3558,6 +3630,11 @@
+   }
+ 
+   qtmux->downstream_seekable = gst_qt_mux_downstream_is_seekable (qtmux);
++  if (g_object_get_data (G_OBJECT (qtmux), MS_MUX_SCRATCH_PROVIDER_V2) &&
++      (!qtmux->downstream_seekable || qtmux->mux_mode != GST_QT_MUX_MODE_MOOV_AT_END)) {
++    GST_ELEMENT_ERROR (qtmux, STREAM, MUX, (NULL), ("Private recorder requires seekable final movie metadata"));
++    return GST_FLOW_ERROR;
++  }
+   switch (qtmux->mux_mode) {
+     case GST_QT_MUX_MODE_MOOV_AT_END:
+       break;
+@@ -5345,8 +5422,18 @@
+     case GST_QT_MUX_MODE_MOOV_AT_END:
+     case GST_QT_MUX_MODE_FAST_START:
+     case GST_QT_MUX_MODE_ROBUST_RECORDING:
++      if (!pad->trak->mdia.minf.stbl.disk[0].owner) {
++        const ms_mux_scratch_v2 *storage =
++            g_object_get_data (G_OBJECT (qtmux), MS_MUX_SCRATCH_PROVIDER_V2);
++        if (storage) atom_stbl_recording_enable (&pad->trak->mdia.minf.stbl, storage);
++      }
+       atom_trak_add_samples (pad->trak, nsamples, (gint32) scaled_duration,
+           sample_size, chunk_offset, sync, pts_offset);
++      if (!atom_stbl_recording_ok (&pad->trak->mdia.minf.stbl)) {
++        GST_ELEMENT_ERROR (qtmux, RESOURCE, WRITE, (NULL), ("Recording sample metadata storage refused"));
++        gst_buffer_unref (buffer);
++        return GST_FLOW_ERROR;
++      }
+       if (qtmux->mux_mode == GST_QT_MUX_MODE_MOOV_AT_END
+           && !qtmux->downstream_seekable) {
+         qtmux->output_buffers = g_list_append (qtmux->output_buffers, buffer);
+diff --git a/gst/isomp4/properties.c b/gst/isomp4/properties.c
+--- a/gst/isomp4/properties.c
++++ b/gst/isomp4/properties.c
+@@ -42,12 +42,68 @@
+ 
+ #include "properties.h"
+ 
++static GPrivate recording_output = G_PRIVATE_INIT (NULL);
++
++void
++prop_recording_begin (QtRecordingOutput *out, const ms_mux_scratch_v2 *storage,
++    void *file, guint8 **target)
++{
++  out->storage = storage;
++  out->file = file;
++  out->target = target;
++  out->previous = g_private_get (&recording_output);
++  g_private_set (&recording_output, out);
++}
++
++static void
++prop_recording_flush (QtRecordingOutput *out)
++{
++  if (out->used && !out->failed &&
++      !out->storage->write_at (out->file, out->base, out->page, out->used))
++    out->failed = TRUE;
++  out->used = 0;
++}
++
++gboolean
++prop_recording_end (QtRecordingOutput *out)
++{
++  prop_recording_flush (out);
++  g_private_set (&recording_output, out->previous);
++  return !out->failed;
++}
++
++static void
++prop_recording_copy (QtRecordingOutput *out, guint64 offset,
++    const guint8 *input, gsize size)
++{
++  if (offset > G_MAXUINT64 - size) {
++    out->failed = TRUE;
++    return;
++  }
++  while (size && !out->failed) {
++    if (out->used && (offset < out->base || offset > out->base + out->used ||
++            offset - out->base >= sizeof (out->page)))
++      prop_recording_flush (out);
++    if (out->failed) return;
++    if (!out->used) out->base = offset;
++    gsize within = offset - out->base;
++    gsize n = MIN (sizeof (out->page) - within, size);
++    memcpy (out->page + within, input, n);
++    out->used = MAX (out->used, within + n);
++    input += n;
++    offset += n;
++    size -= n;
++  }
++}
++
+ /* if needed, re-allocate buffer to ensure size bytes can be written into it
+  * at offset */
+ void
+ prop_copy_ensure_buffer (guint8 ** buffer, guint64 * bsize, guint64 * offset,
+     guint64 size)
+ {
++  QtRecordingOutput *out = g_private_get (&recording_output);
++  if (out && buffer == out->target) return;
+   if (buffer && *bsize - *offset < size) {
+     *bsize += size + 10 * 1024;
+     *buffer = g_realloc (*buffer, *bsize);
+@@ -58,7 +114,10 @@
+ copy_func (void *prop, guint size, guint8 ** buffer, guint64 * bsize,
+     guint64 * offset)
+ {
+-  if (buffer) {
++  QtRecordingOutput *out = g_private_get (&recording_output);
++  if (out && buffer == out->target) {
++    prop_recording_copy (out, *offset, prop, size);
++  } else if (buffer) {
+     prop_copy_ensure_buffer (buffer, bsize, offset, size);
+     memcpy (*buffer + *offset, prop, size);
+   }
+diff --git a/gst/isomp4/properties.h b/gst/isomp4/properties.h
+--- a/gst/isomp4/properties.h
++++ b/gst/isomp4/properties.h
+@@ -45,6 +45,23 @@
+ 
+ #include <glib.h>
+ #include <string.h>
++#include <ms_native_memory.h>
++
++/* Only the synchronous atom serializer with this exact buffer argument is routed
++ * to scratch. Unrelated or nested serializers retain their own destination. */
++typedef struct {
++  const ms_mux_scratch_v2 *storage;
++  void *file;
++  guint8 **target;
++  gpointer previous;
++  guint64 base;
++  gsize used;
++  gboolean failed;
++  guint8 page[16384];
++} QtRecordingOutput;
++void prop_recording_begin (QtRecordingOutput *out, const ms_mux_scratch_v2 *storage,
++    void *file, guint8 **target);
++gboolean prop_recording_end (QtRecordingOutput *out);
+ 
+ /*
+  * Functions for copying atoms properties.
+diff --git a/gst/isomp4/recording-header.h b/gst/isomp4/recording-header.h
+new file mode 100644
+--- /dev/null
++++ b/gst/isomp4/recording-header.h
+@@ -0,0 +1,164 @@
++/* Private seekable recorder header. Views retain one immutable metadata file;
++ * direct mapping can fail if a consumer cannot reserve the requested extent. */
++#ifndef GST_QT_RECORDING_HEADER_H
++#define GST_QT_RECORDING_HEADER_H
++#include <gst/gst.h>
++#include <ms_native_memory.h>
++
++typedef struct {
++  gatomicrefcount refs;
++  ms_mux_scratch_v2 io;
++  void *file;
++} QtRecordingHeader;
++
++typedef struct {
++  GstMemory memory;
++  QtRecordingHeader *header;
++  guint64 start;
++} QtRecordingView;
++
++typedef GstAllocator QtRecordingAllocator;
++typedef GstAllocatorClass QtRecordingAllocatorClass;
++static void qt_recording_allocator_init (QtRecordingAllocator *);
++static void qt_recording_allocator_class_init (QtRecordingAllocatorClass *);
++static GType qt_recording_allocator_get_type (void);
++G_DEFINE_TYPE (QtRecordingAllocator, qt_recording_allocator, GST_TYPE_ALLOCATOR);
++
++static QtRecordingHeader *
++qt_recording_header_new (const ms_mux_scratch_v2 *storage)
++{
++  QtRecordingHeader *header = ms_native_alloc_v1 (sizeof (*header), G_ALIGNOF (QtRecordingHeader));
++  if (!header) return NULL;
++  header->io = *storage;
++  header->file = storage->open_file (storage->owner);
++  if (!header->file) {
++    ms_native_free_v1 (header);
++    return NULL;
++  }
++  header->io.owner = NULL; /* file callbacks retain their own owner */
++  g_atomic_ref_count_init (&header->refs);
++  return header;
++}
++
++static gboolean
++qt_recording_header_unref (QtRecordingHeader *header)
++{
++  if (!g_atomic_ref_count_dec (&header->refs)) return TRUE;
++  gboolean ok = header->io.close_file (header->file);
++  ms_native_free_v1 (header);
++  return ok;
++}
++
++static GstMemory *
++qt_recording_view_new (QtRecordingHeader *header, GstAllocator *allocator,
++    guint64 offset, gsize size)
++{
++  QtRecordingView *view = ms_native_alloc_v1 (sizeof (*view), G_ALIGNOF (QtRecordingView));
++  if (!view) return NULL;
++  view->header = header;
++  view->start = offset;
++  g_atomic_ref_count_inc (&header->refs);
++  gst_memory_init (&view->memory, GST_MEMORY_FLAG_READONLY, allocator, NULL, size, 0, 0, size);
++  return &view->memory;
++}
++
++static gpointer
++qt_recording_map (GstMemory *mem, GstMapInfo *info, gsize size)
++{
++  QtRecordingView *view = (QtRecordingView *) mem;
++  if (info->flags & GST_MAP_WRITE) return NULL;
++  gpointer data = ms_native_alloc_v1 (MAX (size, 1), gst_memory_alignment + 1);
++  if (!data) return NULL;
++  if (!view->header->io.read_at (view->header->file, view->start, data, size)) {
++    ms_native_free_v1 (data);
++    return NULL;
++  }
++  info->user_data[0] = data;
++  return data;
++}
++
++static void
++qt_recording_unmap (GstMemory *mem, GstMapInfo *info)
++{
++  (void) mem;
++  ms_native_free_v1 (info->user_data[0]);
++}
++
++static gboolean
++qt_recording_extent (GstMemory *mem, gssize offset, gssize *size,
++    guint64 *start)
++{
++  if (offset < 0 || (gsize) offset > mem->size || *size < -1) return FALSE;
++  gsize remain = mem->size - (gsize) offset;
++  if (*size == -1) *size = remain;
++  if (*size < 0 || (gsize) *size > remain) return FALSE;
++  *start = ((QtRecordingView *) mem)->start + mem->offset + offset;
++  return TRUE;
++}
++
++static GstMemory *
++qt_recording_share (GstMemory *mem, gssize offset, gssize size)
++{
++  guint64 start;
++  if (!qt_recording_extent (mem, offset, &size, &start)) return NULL;
++  return qt_recording_view_new (((QtRecordingView *) mem)->header, mem->allocator, start, size);
++}
++
++static GstMemory *
++qt_recording_copy (GstMemory *mem, gssize offset, gssize size)
++{
++  guint64 start;
++  if (!qt_recording_extent (mem, offset, &size, &start)) return NULL;
++  QtRecordingHeader *header = ((QtRecordingView *) mem)->header;
++  GstMemory *copy = gst_allocator_alloc (NULL, size, NULL);
++  GstMapInfo map;
++  if (copy && gst_memory_map (copy, &map, GST_MAP_WRITE)) {
++    gboolean ok = header->io.read_at (header->file, start, map.data, size);
++    gst_memory_unmap (copy, &map);
++    if (ok) return copy;
++  }
++  if (copy) gst_memory_unref (copy);
++  return NULL;
++}
++
++static void
++qt_recording_free (GstAllocator *allocator, GstMemory *mem)
++{
++  QtRecordingView *view = (QtRecordingView *) mem;
++  (void) allocator;
++  qt_recording_header_unref (view->header);
++  ms_native_free_v1 (view);
++}
++
++static void
++qt_recording_allocator_init (QtRecordingAllocator *allocator)
++{
++  allocator->mem_type = "MediaServerRecordingMetadata";
++  allocator->mem_map_full = qt_recording_map;
++  allocator->mem_unmap_full = qt_recording_unmap;
++  allocator->mem_copy = qt_recording_copy;
++  allocator->mem_share = qt_recording_share;
++  GST_OBJECT_FLAG_SET (allocator, GST_ALLOCATOR_FLAG_CUSTOM_ALLOC);
++}
++
++static void
++qt_recording_allocator_class_init (QtRecordingAllocatorClass *klass)
++{
++  klass->free = qt_recording_free;
++}
++
++static GstBuffer *
++qt_recording_buffer (QtRecordingHeader *header, GstAllocator *allocator,
++    guint64 offset, gsize size)
++{
++  GstMemory *mem = qt_recording_view_new (header, allocator, offset, size);
++  if (!mem) return NULL;
++  GstBuffer *buffer = gst_buffer_new ();
++  if (!buffer) {
++    gst_memory_unref (mem);
++    return NULL;
++  }
++  gst_buffer_append_memory (buffer, mem);
++  return buffer;
++}
++#endif
+diff --git a/gst/isomp4/recording-table.h b/gst/isomp4/recording-table.h
+new file mode 100644
+--- /dev/null
++++ b/gst/isomp4/recording-table.h
+@@ -0,0 +1,74 @@
++/* MediaServer private SDK. File-backed immutable prefix and two mutable tail
++ * entries preserve qtmux run merging without changing the on-disk MP4 boxes. */
++#ifndef GST_QT_RECORDING_TABLE_H
++#define GST_QT_RECORDING_TABLE_H
++#include <glib.h>
++#include <ms_native_memory.h>
++#include <string.h>
++
++typedef struct {
++  const ms_mux_scratch_v2 *owner;
++  void *file;
++  guint count;
++  gboolean failed;
++} QtRecordingTable;
++
++typedef struct {
++  guint64 offset;
++  gsize valid;
++  guint8 bytes[4096];
++} QtRecordingTableReader;
++
++static inline gboolean
++qt_recording_table_flush (QtRecordingTable *t, gpointer data, guint *len,
++    gsize stride)
++{
++  if (t->failed || *len < 3 || *len > G_MAXUINT - t->count)
++    goto error;
++  guint rows = *len - 2;
++  if (!t->file)
++    t->file = t->owner->open_file (t->owner->owner);
++  if (!t->file || !t->owner->append (t->file, data, (gsize) rows * stride))
++    goto error;
++  memmove (data, (guint8 *) data + (gsize) rows * stride, 2 * stride);
++  t->count += rows;
++  *len = 2;
++  return TRUE;
++error:
++  t->failed = TRUE;
++  return FALSE;
++}
++
++static inline gboolean
++qt_recording_table_read (QtRecordingTable *t, gconstpointer tail, guint index,
++    gsize stride, gpointer result, QtRecordingTableReader *reader)
++{
++  guint count = t ? t->count : 0;
++  if (index >= count) {
++    memcpy (result, (const guint8 *) tail + (gsize) (index - count) * stride, stride);
++    return TRUE;
++  }
++  guint64 at = (guint64) index * stride;
++  if (at < reader->offset || at + stride > reader->offset + reader->valid) {
++    guint rows = MIN (count - index, sizeof (reader->bytes) / stride);
++    reader->valid = rows * stride;
++    reader->offset = at;
++    if (!rows || !t->owner->read_at (t->file, at, reader->bytes, reader->valid)) {
++      t->failed = TRUE;
++      return FALSE;
++    }
++  }
++  memcpy (result, reader->bytes + (at - reader->offset), stride);
++  return TRUE;
++}
++
++static inline gboolean
++qt_recording_table_close (QtRecordingTable *t)
++{
++  if (t->file) {
++    if (!t->owner->close_file (t->file)) t->failed = TRUE;
++    t->file = NULL;
++  }
++  return !t->failed;
++}
++#endif
+--- a/gst/rtp/gstrtph264depay.c
++++ b/gst/rtp/gstrtph264depay.c
+@@ -103,6 +103,7 @@
+ 
+ static GstBuffer *gst_rtp_h264_depay_process (GstRTPBaseDepayload * depayload,
+     GstRTPBuffer * rtp);
++static void gst_rtp_h264_storage_failure (GstRtpH264Depay *self);
+ static gboolean gst_rtp_h264_depay_setcaps (GstRTPBaseDepayload * filter,
+     GstCaps * caps);
+ static gboolean gst_rtp_h264_depay_handle_event (GstRTPBaseDepayload * depay,
+@@ -232,6 +233,7 @@
+ static void
+ gst_rtp_h264_depay_reset (GstRtpH264Depay * rtph264depay, gboolean hard)
+ {
++  rtph264depay->storage_failed = FALSE;
+   gst_adapter_clear (rtph264depay->adapter);
+   rtph264depay->wait_start = TRUE;
+   rtph264depay->waiting_for_keyframe = rtph264depay->wait_for_keyframe;
+@@ -421,9 +423,13 @@
+ {
+   gboolean res = TRUE;
+   GstCaps *srccaps;
++  GstBuffer *codec_data = NULL;
++  GstMapInfo map;
++  gboolean mapped = FALSE;
+   GstCaps *old_caps;
+   GstPad *srcpad;
+ 
++  if (rtph264depay->storage_failed) return FALSE;
+   if (!rtph264depay->byte_stream &&
+       (!rtph264depay->new_codec_data ||
+           rtph264depay->sps->len == 0 || rtph264depay->pps->len == 0))
+@@ -435,12 +441,10 @@
+       "alignment", G_TYPE_STRING, rtph264depay->merge ? "au" : "nal", NULL);
+ 
+   if (!rtph264depay->byte_stream) {
+-    GstBuffer *codec_data;
+-    GstMapInfo map;
+     GstMapInfo nalmap;
+     guint8 *data;
+-    guint len;
+-    guint new_size;
++    gsize len;
++    gsize new_size;
+     guint i, first_sps, num_sps, first_pps, num_pps;
+     guchar level = 0;
+     guchar profile_compat = G_MAXUINT8;
+@@ -449,12 +453,22 @@
+     len = 7;
+     /* count sps & pps */
+     for (i = 0; i < rtph264depay->sps->len; i++)
+-      len += 2 + gst_buffer_get_size (g_ptr_array_index (rtph264depay->sps, i));
++      {
++        gsize part = gst_buffer_get_size (g_ptr_array_index (rtph264depay->sps, i));
++        if (part > G_MAXUINT16) goto storage_error;
++        len += 2 + part;
++      }
+     for (i = 0; i < rtph264depay->pps->len; i++)
+-      len += 2 + gst_buffer_get_size (g_ptr_array_index (rtph264depay->pps, i));
++      {
++        gsize part = gst_buffer_get_size (g_ptr_array_index (rtph264depay->pps, i));
++        if (part > G_MAXUINT16) goto storage_error;
++        len += 2 + part;
++      }
+ 
+     codec_data = gst_buffer_new_and_alloc (len);
+-    gst_buffer_map (codec_data, &map, GST_MAP_READWRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_READWRITE))
++      goto storage_error;
++    mapped = TRUE;
+     data = map.data;
+ 
+     /* 8 bits version == 1 */
+@@ -465,16 +479,16 @@
+      * A profile compat bit can only be set if all SPSes include that bit
+      */
+     for (i = 0; i < rtph264depay->sps->len; i++) {
+-      gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap,
+-          GST_MAP_READ);
++      if (!gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap, GST_MAP_READ))
++        goto storage_error;
+       profile_compat &= nalmap.data[2];
+       level = MAX (level, nalmap.data[3]);
+       gst_buffer_unmap (g_ptr_array_index (rtph264depay->sps, i), &nalmap);
+     }
+ 
+     /* Assume all SPSes use the same profile, so extract from the first SPS */
+-    gst_buffer_map (g_ptr_array_index (rtph264depay->sps, 0), &nalmap,
+-        GST_MAP_READ);
++    if (!gst_buffer_map (g_ptr_array_index (rtph264depay->sps, 0), &nalmap, GST_MAP_READ))
++      goto storage_error;
+     *data++ = nalmap.data[1];
+     gst_buffer_unmap (g_ptr_array_index (rtph264depay->sps, 0), &nalmap);
+     *data++ = profile_compat;
+@@ -498,8 +512,8 @@
+ 
+     /* copy all SPS */
+     for (i = first_sps; i < rtph264depay->sps->len; i++) {
+-      gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap,
+-          GST_MAP_READ);
++      if (!gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap, GST_MAP_READ))
++        goto storage_error;
+ 
+       GST_DEBUG_OBJECT (rtph264depay, "copy SPS %d of length %u", i,
+           (guint) nalmap.size);
+@@ -525,8 +539,8 @@
+ 
+     /* copy all PPS */
+     for (i = first_pps; i < rtph264depay->pps->len; i++) {
+-      gst_buffer_map (g_ptr_array_index (rtph264depay->pps, i), &nalmap,
+-          GST_MAP_READ);
++      if (!gst_buffer_map (g_ptr_array_index (rtph264depay->pps, i), &nalmap, GST_MAP_READ))
++        goto storage_error;
+ 
+       GST_DEBUG_OBJECT (rtph264depay, "copy PPS %d of length %u", i,
+           (guint) nalmap.size);
+@@ -539,11 +553,12 @@
+ 
+     new_size = data - map.data;
+     gst_buffer_unmap (codec_data, &map);
++    mapped = FALSE;
+     gst_buffer_set_size (codec_data, new_size);
+ 
+     gst_caps_set_simple (srccaps,
+         "codec_data", GST_TYPE_BUFFER, codec_data, NULL);
+-    gst_buffer_unref (codec_data);
++    gst_clear_buffer (&codec_data);
+   }
+ 
+   /* Set profile a level from SPS */
+@@ -556,8 +571,8 @@
+     /* Get the SPS with the highest level. We assume
+      * all SPS have the same profile */
+     for (i = 0; i < rtph264depay->sps->len; i++) {
+-      gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap,
+-          GST_MAP_READ);
++      if (!gst_buffer_map (g_ptr_array_index (rtph264depay->sps, i), &nalmap, GST_MAP_READ))
++        goto storage_error;
+       if (level == 0 || level < nalmap.data[3]) {
+         max_level_sps = g_ptr_array_index (rtph264depay->sps, i);
+         level = nalmap.data[3];
+@@ -566,7 +581,8 @@
+     }
+ 
+     if (max_level_sps) {
+-      gst_buffer_map (max_level_sps, &nalmap, GST_MAP_READ);
++      if (!gst_buffer_map (max_level_sps, &nalmap, GST_MAP_READ))
++        goto storage_error;
+       gst_codec_utils_h264_caps_set_level_and_profile (srccaps, nalmap.data + 1,
+           nalmap.size - 1);
+       gst_buffer_unmap (max_level_sps, &nalmap);
+@@ -582,16 +598,14 @@
+   }
+ 
+   gst_clear_caps (&old_caps);
+-  gst_caps_unref (srccaps);
++  gst_clear_caps (&srccaps);
+ 
+   /* Insert SPS and PPS into the stream on next opportunity (if bytestream) */
+   if (rtph264depay->byte_stream
+       && (rtph264depay->sps->len > 0 || rtph264depay->pps->len > 0)) {
+     gint i;
+-    GstBuffer *codec_data;
+-    GstMapInfo map;
+     guint8 *data;
+-    guint len = 0;
++    gsize len = 0;
+ 
+     for (i = 0; i < rtph264depay->sps->len; i++) {
+       len += 4 + gst_buffer_get_size (g_ptr_array_index (rtph264depay->sps, i));
+@@ -602,34 +616,39 @@
+     }
+ 
+     codec_data = gst_buffer_new_and_alloc (len);
+-    gst_buffer_map (codec_data, &map, GST_MAP_WRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_WRITE))
++      goto storage_error;
++    mapped = TRUE;
+     data = map.data;
+ 
+     for (i = 0; i < rtph264depay->sps->len; i++) {
+       GstBuffer *sps_buf = g_ptr_array_index (rtph264depay->sps, i);
+-      guint sps_size = gst_buffer_get_size (sps_buf);
++      gsize sps_size = gst_buffer_get_size (sps_buf);
+ 
+       if (rtph264depay->byte_stream)
+         memcpy (data, sync_bytes, sizeof (sync_bytes));
+       else
+         GST_WRITE_UINT32_BE (data, sps_size);
+-      gst_buffer_extract (sps_buf, 0, data + 4, -1);
++      if (gst_buffer_extract (sps_buf, 0, data + 4, sps_size) != sps_size)
++        goto storage_error;
+       data += 4 + sps_size;
+     }
+ 
+     for (i = 0; i < rtph264depay->pps->len; i++) {
+       GstBuffer *pps_buf = g_ptr_array_index (rtph264depay->pps, i);
+-      guint pps_size = gst_buffer_get_size (pps_buf);
++      gsize pps_size = gst_buffer_get_size (pps_buf);
+ 
+       if (rtph264depay->byte_stream)
+         memcpy (data, sync_bytes, sizeof (sync_bytes));
+       else
+         GST_WRITE_UINT32_BE (data, pps_size);
+-      gst_buffer_extract (pps_buf, 0, data + 4, -1);
++      if (gst_buffer_extract (pps_buf, 0, data + 4, pps_size) != pps_size)
++        goto storage_error;
+       data += 4 + pps_size;
+     }
+ 
+     gst_buffer_unmap (codec_data, &map);
++    mapped = FALSE;
+     if (rtph264depay->codec_data)
+       gst_buffer_unref (rtph264depay->codec_data);
+     rtph264depay->codec_data = codec_data;
+@@ -639,6 +658,13 @@
+     rtph264depay->new_codec_data = FALSE;
+ 
+   return res;
++
++storage_error:
++  if (mapped) gst_buffer_unmap (codec_data, &map);
++  gst_clear_buffer (&codec_data);
++  gst_clear_caps (&srccaps);
++  gst_rtp_h264_storage_failure (rtph264depay);
++  return FALSE;
+ }
+ 
+ gboolean
+@@ -649,7 +675,8 @@
+   guchar type;
+   guint i;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
++  if (!nal || !gst_buffer_map (nal, &map, GST_MAP_READ))
++    goto unmapped_failure;
+ 
+   if (map.size == 0)
+     goto drop;
+@@ -670,7 +697,10 @@
+       GstMapInfo spsmap;
+       guint32 tmp_sps_id;
+ 
+-      gst_buffer_map (sps, &spsmap, GST_MAP_READ);
++      if (!gst_buffer_map (sps, &spsmap, GST_MAP_READ)) {
++        gst_buffer_unmap (nal, &map);
++        goto unmapped_failure;
++      }
+       parse_sps (&spsmap, &tmp_sps_id);
+ 
+       if (sps_id == tmp_sps_id) {
+@@ -710,7 +740,10 @@
+       guint32 tmp_pps_id;
+ 
+ 
+-      gst_buffer_map (pps, &ppsmap, GST_MAP_READ);
++      if (!gst_buffer_map (pps, &ppsmap, GST_MAP_READ)) {
++        gst_buffer_unmap (nal, &map);
++        goto unmapped_failure;
++      }
+       parse_pps (&ppsmap, &tmp_sps_id, &tmp_pps_id);
+ 
+       if (pps_id == tmp_pps_id) {
+@@ -749,6 +782,14 @@
+   gst_buffer_unref (nal);
+ 
+   return FALSE;
++
++unmapped_failure:
++  if (GST_IS_RTP_H264_DEPAY (rtph264))
++    gst_rtp_h264_storage_failure (GST_RTP_H264_DEPAY (rtph264));
++  else
++    GST_ELEMENT_ERROR (rtph264, RESOURCE, FAILED, (NULL), ("Parameter buffer read failed"));
++  gst_clear_buffer (&nal);
++  return FALSE;
+ }
+ 
+ 
+@@ -787,7 +828,7 @@
+     /* for bytestream we only need the parameter sets but we don't error out
+      * when they are not there, we assume they are in the stream. */
+     gchar **params;
+-    guint len, total;
++    gsize len, total;
+     gint i;
+ 
+     params = g_strsplit (ps, ",", 0);
+@@ -807,7 +848,12 @@
+     /* we seriously overshoot the length, but it's fine. */
+     codec_data = gst_buffer_new_and_alloc (len);
+ 
+-    gst_buffer_map (codec_data, &map, GST_MAP_WRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_WRITE)) {
++        gst_clear_buffer (&codec_data);
++        g_strfreev (params);
++        gst_rtp_h264_storage_failure (rtph264depay);
++        return FALSE;
++      }
+     ptr = map.data;
+     total = 0;
+     for (i = 0; params[i]; i++) {
+@@ -827,7 +873,7 @@
+         ptr -= sizeof (sync_bytes);
+         continue;
+       }
+-      GST_DEBUG_OBJECT (depayload, "decoded %d bytes", len);
++      GST_DEBUG_OBJECT (depayload, "decoded %" G_GSIZE_FORMAT " bytes", len);
+       total += len + sizeof (sync_bytes);
+       ptr += len;
+     }
+@@ -870,7 +916,12 @@
+         continue;
+       }
+       nal = gst_buffer_new_and_alloc (nal_len);
+-      gst_buffer_map (nal, &nalmap, GST_MAP_READWRITE);
++      if (!nal || !gst_buffer_map (nal, &nalmap, GST_MAP_READWRITE)) {
++        gst_clear_buffer (&nal);
++        g_strfreev (params);
++        gst_rtp_h264_storage_failure (rtph264depay);
++        return FALSE;
++      }
+ 
+       nal_len =
+           g_base64_decode_step (params[i], nal_len, nalmap.data, &state, &save);
+@@ -907,6 +958,25 @@
+   }
+ }
+ 
++/* Resource failure retires this producer generation. Until reset neither a
++ * later aggregation member nor the EOS drain may publish the partial AU. */
++static void
++gst_rtp_h264_storage_failure (GstRtpH264Depay *self)
++{
++  if (self->storage_failed) return;
++  self->storage_failed = TRUE;
++  gst_adapter_clear (self->adapter);
++  gst_adapter_clear (self->picture_adapter);
++  self->current_fu_type = 0;
++  self->last_keyframe = FALSE;
++  self->picture_start = FALSE;
++  self->wait_start = TRUE;
++  self->waiting_for_keyframe = TRUE;
++  GST_ELEMENT_ERROR_WITH_DETAILS (self, RESOURCE, FAILED, (NULL),
++      ("Compressed picture storage could not be read or written"),
++      ("media-server-ingress-storage", G_TYPE_BOOLEAN, TRUE, NULL));
++}
++
+ static GstBuffer *
+ gst_rtp_h264_depay_allocate_output_buffer (GstRtpH264Depay * depay, gsize size)
+ {
+@@ -916,12 +986,8 @@
+ 
+   GST_LOG_OBJECT (depay, "want output buffer of %u bytes", (guint) size);
+ 
++  /* A negotiated allocator owns the reservation and its refusal is final. */
+   buffer = gst_buffer_new_allocate (depay->allocator, size, &depay->params);
+-  if (buffer == NULL) {
+-    GST_INFO_OBJECT (depay, "couldn't allocate output buffer");
+-    buffer = gst_buffer_new_allocate (NULL, size, NULL);
+-  }
+-
+   return buffer;
+ }
+ 
+@@ -929,47 +995,36 @@
+ gst_rtp_h264_complete_au (GstRtpH264Depay * rtph264depay,
+     GstClockTime * out_timestamp, gboolean * out_keyframe)
+ {
+-  GstBufferList *list;
+-  GstMapInfo outmap;
++  GstBufferList *list = NULL;
++  GstMapInfo outmap = GST_MAP_INFO_INIT;
+   GstBuffer *outbuf;
+-  guint outsize, offset = 0;
+-  gint b, n_bufs, m, n_mem;
+-
+-  /* we had a picture in the adapter and we completed it */
+-  GST_DEBUG_OBJECT (rtph264depay, "taking completed AU");
+-  outsize = gst_adapter_available (rtph264depay->picture_adapter);
+-
++  gsize outsize = gst_adapter_available (rtph264depay->picture_adapter);
++  gsize offset = 0;
++  gboolean mapped = FALSE;
++  if (rtph264depay->storage_failed || !outsize) return NULL;
+   outbuf = gst_rtp_h264_depay_allocate_output_buffer (rtph264depay, outsize);
+-
+-  if (outbuf == NULL)
+-    return NULL;
+-
+-  if (!gst_buffer_map (outbuf, &outmap, GST_MAP_WRITE))
+-    return NULL;
+-
++  if (!outbuf) goto storage_error;
++  mapped = gst_buffer_map (outbuf, &outmap, GST_MAP_WRITE);
++  if (!mapped || !outmap.data || outmap.size != outsize) goto storage_error;
+   list = gst_adapter_take_buffer_list (rtph264depay->picture_adapter, outsize);
+-
+-  n_bufs = gst_buffer_list_length (list);
+-  for (b = 0; b < n_bufs; ++b) {
++  if (!list) goto storage_error;
++  for (guint b = 0; b < gst_buffer_list_length (list); ++b) {
+     GstBuffer *buf = gst_buffer_list_get (list, b);
+-
+-    n_mem = gst_buffer_n_memory (buf);
+-    for (m = 0; m < n_mem; ++m) {
++    for (guint m = 0; m < gst_buffer_n_memory (buf); ++m) {
+       GstMemory *mem = gst_buffer_peek_memory (buf, m);
+-      gsize mem_size = gst_memory_get_sizes (mem, NULL, NULL);
+-      GstMapInfo mem_map;
+-
+-      if (gst_memory_map (mem, &mem_map, GST_MAP_READ)) {
+-        memcpy (outmap.data + offset, mem_map.data, mem_size);
+-        gst_memory_unmap (mem, &mem_map);
+-      } else {
+-        memset (outmap.data + offset, 0, mem_size);
+-      }
+-      offset += mem_size;
+-    }
+-
++      gsize size = gst_memory_get_sizes (mem, NULL, NULL);
++      GstMapInfo input = GST_MAP_INFO_INIT;
++      if (size > outsize - offset || !gst_memory_map (mem, &input, GST_MAP_READ))
++        goto storage_error;
++      gboolean valid = input.size == size && (!size || input.data);
++      if (valid && size) memcpy (outmap.data + offset, input.data, size);
++      gst_memory_unmap (mem, &input);
++      if (!valid) goto storage_error;
++      offset += size;
++    }
+     gst_rtp_copy_video_meta (rtph264depay, outbuf, buf);
+   }
++  if (offset != outsize) goto storage_error;
+   gst_buffer_list_unref (list);
+   gst_buffer_unmap (outbuf, &outmap);
+ 
+@@ -980,6 +1035,12 @@
+   rtph264depay->picture_start = FALSE;
+ 
+   return outbuf;
++storage_error:
++  if (list) gst_buffer_list_unref (list);
++  if (mapped) gst_buffer_unmap (outbuf, &outmap);
++  gst_clear_buffer (&outbuf);
++  gst_rtp_h264_storage_failure (rtph264depay);
++  return NULL;
+ }
+ 
+ static void
+@@ -1026,7 +1087,11 @@
+   GstClockTime out_timestamp;
+   gboolean keyframe, out_keyframe;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
++  if (rtph264depay->storage_failed || !gst_buffer_map (nal, &map, GST_MAP_READ)) {
++    gst_buffer_unref (nal);
++    gst_rtp_h264_storage_failure (rtph264depay);
++    return;
++  }
+   if (G_UNLIKELY (map.size < 5))
+     goto short_nal;
+ 
+@@ -1062,6 +1127,11 @@
+     if (rtph264depay->new_codec_data &&
+         rtph264depay->sps->len > 0 && rtph264depay->pps->len > 0)
+       gst_rtp_h264_set_src_caps (rtph264depay);
++    if (rtph264depay->storage_failed) {
++      gst_buffer_unmap (nal, &map);
++      gst_buffer_unref (nal);
++      return;
++    }
+   }
+ 
+ 
+@@ -1097,6 +1167,11 @@
+         outbuf = gst_rtp_h264_complete_au (rtph264depay, &out_timestamp,
+             &out_keyframe);
+     }
++    if (rtph264depay->storage_failed) {
++      gst_buffer_unmap (nal, &map);
++      gst_buffer_unref (nal);
++      return;
++    }
+     /* add to adapter */
+     gst_buffer_unmap (nal, &map);
+ 
+@@ -1159,15 +1234,23 @@
+ static void
+ gst_rtp_h264_finish_fragmentation_unit (GstRtpH264Depay * rtph264depay)
+ {
+-  guint outsize;
++  gsize outsize;
+   GstMapInfo map;
+   GstBuffer *outbuf;
+ 
+   outsize = gst_adapter_available (rtph264depay->adapter);
++  if (outsize < 4 || (!rtph264depay->byte_stream && outsize - 4 > G_MAXUINT32)) {
++    gst_rtp_h264_storage_failure (rtph264depay);
++    return;
++  }
+   outbuf = gst_adapter_take_buffer (rtph264depay->adapter, outsize);
+ 
+-  gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
+-  GST_DEBUG_OBJECT (rtph264depay, "output %d bytes", outsize);
++  if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE)) {
++    gst_clear_buffer (&outbuf);
++    gst_rtp_h264_storage_failure (rtph264depay);
++    return;
++  }
++  GST_DEBUG_OBJECT (rtph264depay, "output %" G_GSIZE_FORMAT " bytes", outsize);
+ 
+   if (rtph264depay->byte_stream) {
+     memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+@@ -1195,6 +1278,8 @@
+   guint8 nal_unit_type;
+ 
+   rtph264depay = GST_RTP_H264_DEPAY (depayload);
++
++  if (rtph264depay->storage_failed) return NULL;
+ 
+   if (!rtph264depay->merge) {
+     rtph264depay->waiting_for_keyframe = FALSE;
+@@ -1264,6 +1349,7 @@
+             nal_unit_type != rtph264depay->current_fu_type)) {
+       gst_rtp_base_depayload_delayed (depayload);
+       gst_rtp_h264_finish_fragmentation_unit (rtph264depay);
++      if (rtph264depay->storage_failed) return NULL;
+     }
+ 
+     switch (nal_unit_type) {
+@@ -1307,7 +1393,9 @@
+           outsize = nalu_size + sizeof (sync_bytes);
+           outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-          gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++          if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++            goto storage_error;
+           if (rtph264depay->byte_stream) {
+             memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+           } else {
+@@ -1384,7 +1472,9 @@
+           outsize = nalu_size + sizeof (sync_bytes);
+           outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-          gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++          if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++            goto storage_error;
+           if (rtph264depay->byte_stream) {
+             memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+           } else {
+@@ -1460,6 +1550,7 @@
+           if (G_UNLIKELY (rtph264depay->current_fu_type != 0)) {
+             gst_rtp_base_depayload_delayed (depayload);
+             gst_rtp_h264_finish_fragmentation_unit (rtph264depay);
++            if (rtph264depay->storage_failed) return NULL;
+           }
+ 
+           rtph264depay->current_fu_type = nal_unit_type;
+@@ -1481,7 +1572,8 @@
+ 
+           /* Sync_bytes or nalu_length will be set later once NALU is complete.
+            * Need to reconstruct NALU header from type header and FU header. */
+-          gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++          if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++            goto storage_error;
+           map.data[sizeof (sync_bytes)] = nal_header;
+           memcpy (map.data + sizeof (sync_bytes) + 1, payload, payload_len);
+           gst_buffer_unmap (outbuf, &map);
+@@ -1530,7 +1622,8 @@
+ 
+           outsize = payload_len;
+           outbuf = gst_buffer_new_and_alloc (outsize);
+-          gst_buffer_fill (outbuf, 0, payload, outsize);
++          if (!outbuf || gst_buffer_fill (outbuf, 0, payload, outsize) != (gsize) outsize)
++            goto storage_error;
+ 
+           gst_rtp_copy_video_meta (rtph264depay, outbuf, rtp->buffer);
+ 
+@@ -1558,7 +1651,9 @@
+         outsize = nalu_size + sizeof (sync_bytes);
+         outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-        gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++        if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++          goto storage_error;
+         if (rtph264depay->byte_stream) {
+           memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+         } else {
+@@ -1580,6 +1675,10 @@
+   return NULL;
+ 
+   /* ERRORS */
++storage_error:
++  gst_clear_buffer (&outbuf);
++  gst_rtp_h264_storage_failure (rtph264depay);
++  return NULL;
+ empty_packet:
+   {
+     GST_DEBUG_OBJECT (rtph264depay, "empty packet");
+--- a/gst/rtp/gstrtph264depay.h
++++ b/gst/rtp/gstrtph264depay.h
+@@ -49,6 +49,7 @@
+   GstBuffer  *codec_data;
+   GstAdapter *adapter;
+   gboolean    wait_start;
++  gboolean storage_failed;
+ 
+   /* nal merging */
+   gboolean    merge;
+--- a/gst/rtp/gstrtph265depay.c
++++ b/gst/rtp/gstrtph265depay.c
+@@ -120,6 +120,7 @@
+ 
+ static GstBuffer *gst_rtp_h265_depay_process (GstRTPBaseDepayload * depayload,
+     GstRTPBuffer * rtp);
++static void gst_rtp_h265_storage_failure (GstRtpH265Depay *self);
+ static gboolean gst_rtp_h265_depay_setcaps (GstRTPBaseDepayload * filter,
+     GstCaps * caps);
+ static gboolean gst_rtp_h265_depay_handle_event (GstRTPBaseDepayload * depay,
+@@ -255,6 +256,7 @@
+ static void
+ gst_rtp_h265_depay_reset (GstRtpH265Depay * rtph265depay, gboolean hard)
+ {
++  rtph265depay->storage_failed = FALSE;
+   gst_adapter_clear (rtph265depay->adapter);
+   rtph265depay->wait_start = TRUE;
+   rtph265depay->waiting_for_keyframe = rtph265depay->wait_for_keyframe;
+@@ -478,8 +480,12 @@
+   gboolean res;
+   GstCaps *old_caps;
+   GstCaps *srccaps;
++  GstBuffer *codec_data = NULL;
++  GstMapInfo map;
++  gboolean mapped = FALSE;
+   GstPad *srcpad;
+ 
++  if (rtph265depay->storage_failed) return FALSE;
+   if (!rtph265depay->byte_stream &&
+       (!rtph265depay->new_codec_data ||
+           rtph265depay->vps->len == 0 || rtph265depay->sps->len == 0
+@@ -491,16 +497,15 @@
+       "alignment", G_TYPE_STRING, rtph265depay->merge ? "au" : "nal", NULL);
+ 
+   if (!rtph265depay->byte_stream) {
+-    GstBuffer *codec_data;
+     gint i = 0;
+-    gint len;
++    gsize len;
+     guint num_vps = rtph265depay->vps->len;
+     guint num_sps = rtph265depay->sps->len;
+     guint num_pps = rtph265depay->pps->len;
+-    GstMapInfo map, nalmap;
++    GstMapInfo nalmap;
+     guint8 *data;
+     guint8 num_arrays = 0;
+-    guint new_size;
++    gsize new_size;
+     GstBitReader br;
+     guint32 tmp;
+     guint8 tmp8 = 0;
+@@ -512,8 +517,10 @@
+ 
+     /* Fixme: Current implementation is not embedding SEI in codec_data */
+ 
+-    if (num_sps == 0)
++    if (num_sps == 0) {
++      gst_caps_unref (srccaps);
+       return FALSE;
++    }
+ 
+     /* start with 23 bytes header */
+     len = 23;
+@@ -523,27 +530,49 @@
+ 
+     /* add size of vps, sps & pps */
+     for (i = 0; i < num_vps; i++)
+-      len += 2 + gst_buffer_get_size (g_ptr_array_index (rtph265depay->vps, i));
++      {
++        gsize part = gst_buffer_get_size (g_ptr_array_index (rtph265depay->vps, i));
++        if (part > G_MAXUINT16) goto storage_error;
++        len += 2 + part;
++      }
+     for (i = 0; i < num_sps; i++)
+-      len += 2 + gst_buffer_get_size (g_ptr_array_index (rtph265depay->sps, i));
++      {
++        gsize part = gst_buffer_get_size (g_ptr_array_index (rtph265depay->sps, i));
++        if (part > G_MAXUINT16) goto storage_error;
++        len += 2 + part;
++      }
+     for (i = 0; i < num_pps; i++)
+-      len += 2 + gst_buffer_get_size (g_ptr_array_index (rtph265depay->pps, i));
++      {
++        gsize part = gst_buffer_get_size (g_ptr_array_index (rtph265depay->pps, i));
++        if (part > G_MAXUINT16) goto storage_error;
++        len += 2 + part;
++      }
+ 
+     GST_DEBUG_OBJECT (rtph265depay,
+         "constructing codec_data: num_vps =%d num_sps=%d, num_pps=%d", num_vps,
+         num_sps, num_pps);
+ 
+     codec_data = gst_buffer_new_and_alloc (len);
+-    gst_buffer_map (codec_data, &map, GST_MAP_READWRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_READWRITE))
++      goto storage_error;
++    mapped = TRUE;
+     data = map.data;
+ 
+     memset (data, 0, map.size);
+ 
+     /* Parsing sps to get the info required further on */
+ 
+-    gst_buffer_map (g_ptr_array_index (rtph265depay->sps, 0), &nalmap,
+-        GST_MAP_READ);
+-
++    if (!gst_buffer_map (g_ptr_array_index (rtph265depay->sps, 0), &nalmap, GST_MAP_READ))
++
++      goto storage_error;
++
++    if (nalmap.size < 3) {
++      gst_buffer_unmap (g_ptr_array_index (rtph265depay->sps, 0), &nalmap);
++      gst_buffer_unmap (codec_data, &map);
++      gst_buffer_unref (codec_data);
++      gst_caps_unref (srccaps);
++      return FALSE;
++    }
+     max_sub_layers_minus1 = ((nalmap.data[2]) >> 1) & 0x07;
+     temporal_id_nesting_flag = nalmap.data[2] & 0x01;
+ 
+@@ -561,9 +590,13 @@
+     guint n_zero_bytes = 0;
+     // 16 bit nal header and sps-vps id.
+     for (src_offset = 3, dst_offset = 1; dst_offset < 13; src_offset++) {
+-      if (src_offset >= nalmap.size)
+-        // SPS not long enough
++      if (src_offset >= nalmap.size) {
++        gst_buffer_unmap (g_ptr_array_index (rtph265depay->sps, 0), &nalmap);
++        gst_buffer_unmap (codec_data, &map);
++        gst_buffer_unref (codec_data);
++        gst_caps_unref (srccaps);
+         return FALSE;
++      }
+ 
+       if (n_zero_bytes == 2 && nalmap.data[src_offset] == 0x03) {
+         n_zero_bytes = 0;
+@@ -645,8 +678,8 @@
+         gsize nal_size =
+             gst_buffer_get_size (g_ptr_array_index (rtph265depay->vps, i));
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (g_ptr_array_index (rtph265depay->vps, i), 0,
+-            data + 2, nal_size);
++        if (gst_buffer_extract (g_ptr_array_index (rtph265depay->vps, i), 0, data + 2, nal_size) != nal_size)
++          goto storage_error;
+         data += 2 + nal_size;
+         GST_DEBUG_OBJECT (rtph265depay, "Copied VPS %d of length %u", i,
+             (guint) nal_size);
+@@ -666,8 +699,8 @@
+         gsize nal_size =
+             gst_buffer_get_size (g_ptr_array_index (rtph265depay->sps, i));
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (g_ptr_array_index (rtph265depay->sps, i), 0,
+-            data + 2, nal_size);
++        if (gst_buffer_extract (g_ptr_array_index (rtph265depay->sps, i), 0, data + 2, nal_size) != nal_size)
++          goto storage_error;
+         data += 2 + nal_size;
+         GST_DEBUG_OBJECT (rtph265depay, "Copied SPS %d of length %u", i,
+             (guint) nal_size);
+@@ -687,8 +720,8 @@
+         gsize nal_size =
+             gst_buffer_get_size (g_ptr_array_index (rtph265depay->pps, i));
+         GST_WRITE_UINT16_BE (data, nal_size);
+-        gst_buffer_extract (g_ptr_array_index (rtph265depay->pps, i), 0,
+-            data + 2, nal_size);
++        if (gst_buffer_extract (g_ptr_array_index (rtph265depay->pps, i), 0, data + 2, nal_size) != nal_size)
++          goto storage_error;
+         data += 2 + nal_size;
+         GST_DEBUG_OBJECT (rtph265depay, "Copied PPS %d of length %u", i,
+             (guint) nal_size);
+@@ -703,11 +736,12 @@
+     level = gst_codec_utils_h265_get_level (&map.data[1], new_size - 1);
+ 
+     gst_buffer_unmap (codec_data, &map);
++    mapped = FALSE;
+     gst_buffer_set_size (codec_data, new_size);
+ 
+     gst_caps_set_simple (srccaps,
+         "codec_data", GST_TYPE_BUFFER, codec_data, NULL);
+-    gst_buffer_unref (codec_data);
++    gst_clear_buffer (&codec_data);
+ 
+     if (profile)
+       gst_caps_set_simple (srccaps, "profile", G_TYPE_STRING, profile, NULL);
+@@ -726,16 +760,15 @@
+     res = TRUE;
+   }
+ 
+-  gst_caps_unref (srccaps);
++  gst_clear_caps (&old_caps);
++  gst_clear_caps (&srccaps);
+ 
+   /* Insert SPS and PPS into the stream on next opportunity */
+   if (rtph265depay->output_format != GST_H265_STREAM_FORMAT_HVC1
+       && (rtph265depay->sps->len > 0 || rtph265depay->pps->len > 0)) {
+     gint i;
+-    GstBuffer *codec_data;
+-    GstMapInfo map;
+     guint8 *data;
+-    guint len = 0;
++    gsize len = 0;
+ 
+     for (i = 0; i < rtph265depay->sps->len; i++) {
+       len += 4 + gst_buffer_get_size (g_ptr_array_index (rtph265depay->sps, i));
+@@ -746,34 +779,39 @@
+     }
+ 
+     codec_data = gst_buffer_new_and_alloc (len);
+-    gst_buffer_map (codec_data, &map, GST_MAP_WRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_WRITE))
++      goto storage_error;
++    mapped = TRUE;
+     data = map.data;
+ 
+     for (i = 0; i < rtph265depay->sps->len; i++) {
+       GstBuffer *sps_buf = g_ptr_array_index (rtph265depay->sps, i);
+-      guint sps_size = gst_buffer_get_size (sps_buf);
++      gsize sps_size = gst_buffer_get_size (sps_buf);
+ 
+       if (rtph265depay->byte_stream)
+         memcpy (data, sync_bytes, sizeof (sync_bytes));
+       else
+         GST_WRITE_UINT32_BE (data, sps_size);
+-      gst_buffer_extract (sps_buf, 0, data + 4, -1);
++      if (gst_buffer_extract (sps_buf, 0, data + 4, sps_size) != sps_size)
++        goto storage_error;
+       data += 4 + sps_size;
+     }
+ 
+     for (i = 0; i < rtph265depay->pps->len; i++) {
+       GstBuffer *pps_buf = g_ptr_array_index (rtph265depay->pps, i);
+-      guint pps_size = gst_buffer_get_size (pps_buf);
++      gsize pps_size = gst_buffer_get_size (pps_buf);
+ 
+       if (rtph265depay->byte_stream)
+         memcpy (data, sync_bytes, sizeof (sync_bytes));
+       else
+         GST_WRITE_UINT32_BE (data, pps_size);
+-      gst_buffer_extract (pps_buf, 0, data + 4, -1);
++      if (gst_buffer_extract (pps_buf, 0, data + 4, pps_size) != pps_size)
++        goto storage_error;
+       data += 4 + pps_size;
+     }
+ 
+     gst_buffer_unmap (codec_data, &map);
++    mapped = FALSE;
+     if (rtph265depay->codec_data)
+       gst_buffer_unref (rtph265depay->codec_data);
+     rtph265depay->codec_data = codec_data;
+@@ -783,6 +821,13 @@
+     rtph265depay->new_codec_data = FALSE;
+ 
+   return res;
++
++storage_error:
++  if (mapped) gst_buffer_unmap (codec_data, &map);
++  gst_clear_buffer (&codec_data);
++  gst_clear_caps (&srccaps);
++  gst_rtp_h265_storage_failure (rtph265depay);
++  return FALSE;
+ }
+ 
+ gboolean
+@@ -793,7 +838,8 @@
+   guchar type;
+   guint i;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
++  if (!nal || !gst_buffer_map (nal, &map, GST_MAP_READ))
++    goto unmapped_failure;
+ 
+   if (map.size == 0)
+     goto drop;
+@@ -814,7 +860,10 @@
+       GstMapInfo vpsmap;
+       guint32 tmp_vps_id;
+ 
+-      gst_buffer_map (vps, &vpsmap, GST_MAP_READ);
++      if (!gst_buffer_map (vps, &vpsmap, GST_MAP_READ)) {
++        gst_buffer_unmap (nal, &map);
++        goto unmapped_failure;
++      }
+       tmp_vps_id = (vpsmap.data[2] >> 4) & 0x0f;
+ 
+       if (vps_id == tmp_vps_id) {
+@@ -849,7 +898,10 @@
+       GstMapInfo spsmap;
+       guint32 tmp_sps_id;
+ 
+-      gst_buffer_map (sps, &spsmap, GST_MAP_READ);
++      if (!gst_buffer_map (sps, &spsmap, GST_MAP_READ)) {
++        gst_buffer_unmap (nal, &map);
++        goto unmapped_failure;
++      }
+       parse_sps (&spsmap, &tmp_sps_id);
+ 
+       if (sps_id == tmp_sps_id) {
+@@ -887,7 +939,10 @@
+       guint32 tmp_pps_id;
+ 
+ 
+-      gst_buffer_map (pps, &ppsmap, GST_MAP_READ);
++      if (!gst_buffer_map (pps, &ppsmap, GST_MAP_READ)) {
++        gst_buffer_unmap (nal, &map);
++        goto unmapped_failure;
++      }
+       parse_pps (&ppsmap, &tmp_sps_id, &tmp_pps_id);
+ 
+       if (pps_id == tmp_pps_id) {
+@@ -924,6 +979,14 @@
+   gst_buffer_unref (nal);
+ 
+   return FALSE;
++
++unmapped_failure:
++  if (GST_IS_RTP_H265_DEPAY (rtph265))
++    gst_rtp_h265_storage_failure (GST_RTP_H265_DEPAY (rtph265));
++  else
++    GST_ELEMENT_ERROR (rtph265, RESOURCE, FAILED, (NULL), ("Parameter buffer read failed"));
++  gst_clear_buffer (&nal);
++  return FALSE;
+ }
+ 
+ 
+@@ -973,7 +1036,7 @@
+      * when they are not there, we assume they are in the stream. */
+     gchar **params;
+     GstBuffer *codec_data;
+-    guint len, total;
++    gsize len, total;
+     gint i;
+ 
+     params = g_strsplit (ps, ",", 0);
+@@ -993,7 +1056,13 @@
+     /* we seriously overshoot the length, but it's fine. */
+     codec_data = gst_buffer_new_and_alloc (len);
+ 
+-    gst_buffer_map (codec_data, &map, GST_MAP_WRITE);
++    if (!codec_data || !gst_buffer_map (codec_data, &map, GST_MAP_WRITE)) {
++        gst_clear_buffer (&codec_data);
++        g_strfreev (params);
++        g_free (ps);
++        gst_rtp_h265_storage_failure (rtph265depay);
++        return FALSE;
++      }
+     ptr = map.data;
+     total = 0;
+     for (i = 0; params[i]; i++) {
+@@ -1013,7 +1082,7 @@
+         ptr -= sizeof (sync_bytes);
+         continue;
+       }
+-      GST_DEBUG_OBJECT (depayload, "decoded %d bytes", len);
++      GST_DEBUG_OBJECT (depayload, "decoded %" G_GSIZE_FORMAT " bytes", len);
+       total += len + sizeof (sync_bytes);
+       ptr += len;
+     }
+@@ -1056,7 +1125,13 @@
+         continue;
+       }
+       nal = gst_buffer_new_and_alloc (nal_len);
+-      gst_buffer_map (nal, &nalmap, GST_MAP_READWRITE);
++      if (!nal || !gst_buffer_map (nal, &nalmap, GST_MAP_READWRITE)) {
++        gst_clear_buffer (&nal);
++        g_strfreev (params);
++        g_free (ps);
++        gst_rtp_h265_storage_failure (rtph265depay);
++        return FALSE;
++      }
+ 
+       nal_len =
+           g_base64_decode_step (params[i], nal_len, nalmap.data, &state, &save);
+@@ -1100,6 +1175,25 @@
+   }
+ }
+ 
++/* Resource failure retires this producer generation. Until reset neither a
++ * later aggregation member nor the EOS drain may publish the partial AU. */
++static void
++gst_rtp_h265_storage_failure (GstRtpH265Depay *self)
++{
++  if (self->storage_failed) return;
++  self->storage_failed = TRUE;
++  gst_adapter_clear (self->adapter);
++  gst_adapter_clear (self->picture_adapter);
++  self->current_fu_type = 0;
++  self->last_keyframe = FALSE;
++  self->picture_start = FALSE;
++  self->wait_start = TRUE;
++  self->waiting_for_keyframe = TRUE;
++  GST_ELEMENT_ERROR_WITH_DETAILS (self, RESOURCE, FAILED, (NULL),
++      ("Compressed picture storage could not be read or written"),
++      ("media-server-ingress-storage", G_TYPE_BOOLEAN, TRUE, NULL));
++}
++
+ static GstBuffer *
+ gst_rtp_h265_depay_allocate_output_buffer (GstRtpH265Depay * depay, gsize size)
+ {
+@@ -1109,12 +1203,8 @@
+ 
+   GST_LOG_OBJECT (depay, "want output buffer of %u bytes", (guint) size);
+ 
++  /* A negotiated allocator owns the reservation and its refusal is final. */
+   buffer = gst_buffer_new_allocate (depay->allocator, size, &depay->params);
+-  if (buffer == NULL) {
+-    GST_INFO_OBJECT (depay, "couldn't allocate output buffer");
+-    buffer = gst_buffer_new_allocate (NULL, size, NULL);
+-  }
+-
+   return buffer;
+ }
+ 
+@@ -1122,47 +1212,36 @@
+ gst_rtp_h265_complete_au (GstRtpH265Depay * rtph265depay,
+     GstClockTime * out_timestamp, gboolean * out_keyframe)
+ {
+-  GstBufferList *list;
+-  GstMapInfo outmap;
++  GstBufferList *list = NULL;
++  GstMapInfo outmap = GST_MAP_INFO_INIT;
+   GstBuffer *outbuf;
+-  guint outsize, offset = 0;
+-  gint b, n_bufs, m, n_mem;
+-
+-  /* we had a picture in the adapter and we completed it */
+-  GST_DEBUG_OBJECT (rtph265depay, "taking completed AU");
+-  outsize = gst_adapter_available (rtph265depay->picture_adapter);
+-
++  gsize outsize = gst_adapter_available (rtph265depay->picture_adapter);
++  gsize offset = 0;
++  gboolean mapped = FALSE;
++  if (rtph265depay->storage_failed || !outsize) return NULL;
+   outbuf = gst_rtp_h265_depay_allocate_output_buffer (rtph265depay, outsize);
+-
+-  if (outbuf == NULL)
+-    return NULL;
+-
+-  if (!gst_buffer_map (outbuf, &outmap, GST_MAP_WRITE))
+-    return NULL;
+-
++  if (!outbuf) goto storage_error;
++  mapped = gst_buffer_map (outbuf, &outmap, GST_MAP_WRITE);
++  if (!mapped || !outmap.data || outmap.size != outsize) goto storage_error;
+   list = gst_adapter_take_buffer_list (rtph265depay->picture_adapter, outsize);
+-
+-  n_bufs = gst_buffer_list_length (list);
+-  for (b = 0; b < n_bufs; ++b) {
++  if (!list) goto storage_error;
++  for (guint b = 0; b < gst_buffer_list_length (list); ++b) {
+     GstBuffer *buf = gst_buffer_list_get (list, b);
+-
+-    n_mem = gst_buffer_n_memory (buf);
+-    for (m = 0; m < n_mem; ++m) {
++    for (guint m = 0; m < gst_buffer_n_memory (buf); ++m) {
+       GstMemory *mem = gst_buffer_peek_memory (buf, m);
+-      gsize mem_size = gst_memory_get_sizes (mem, NULL, NULL);
+-      GstMapInfo mem_map;
+-
+-      if (gst_memory_map (mem, &mem_map, GST_MAP_READ)) {
+-        memcpy (outmap.data + offset, mem_map.data, mem_size);
+-        gst_memory_unmap (mem, &mem_map);
+-      } else {
+-        memset (outmap.data + offset, 0, mem_size);
+-      }
+-      offset += mem_size;
+-    }
+-
++      gsize size = gst_memory_get_sizes (mem, NULL, NULL);
++      GstMapInfo input = GST_MAP_INFO_INIT;
++      if (size > outsize - offset || !gst_memory_map (mem, &input, GST_MAP_READ))
++        goto storage_error;
++      gboolean valid = input.size == size && (!size || input.data);
++      if (valid && size) memcpy (outmap.data + offset, input.data, size);
++      gst_memory_unmap (mem, &input);
++      if (!valid) goto storage_error;
++      offset += size;
++    }
+     gst_rtp_copy_video_meta (rtph265depay, outbuf, buf);
+   }
++  if (offset != outsize) goto storage_error;
+   gst_buffer_list_unref (list);
+   gst_buffer_unmap (outbuf, &outmap);
+ 
+@@ -1173,6 +1252,12 @@
+   rtph265depay->picture_start = FALSE;
+ 
+   return outbuf;
++storage_error:
++  if (list) gst_buffer_list_unref (list);
++  if (mapped) gst_buffer_unmap (outbuf, &outmap);
++  gst_clear_buffer (&outbuf);
++  gst_rtp_h265_storage_failure (rtph265depay);
++  return NULL;
+ }
+ 
+ /* VPS/SPS/PPS/RADL/TSA/RASL/IDR/CRA is considered key, all others DELTA;
+@@ -1247,7 +1332,11 @@
+   GstClockTime out_timestamp;
+   gboolean keyframe, out_keyframe;
+ 
+-  gst_buffer_map (nal, &map, GST_MAP_READ);
++  if (rtph265depay->storage_failed || !gst_buffer_map (nal, &map, GST_MAP_READ)) {
++    gst_buffer_unref (nal);
++    gst_rtp_h265_storage_failure (rtph265depay);
++    return;
++  }
+   if (G_UNLIKELY (map.size < 5))
+     goto short_nal;
+ 
+@@ -1284,6 +1373,11 @@
+     if (rtph265depay->new_codec_data &&
+         rtph265depay->sps->len > 0 && rtph265depay->pps->len > 0)
+       gst_rtp_h265_set_src_caps (rtph265depay);
++    if (rtph265depay->storage_failed) {
++      gst_buffer_unmap (nal, &map);
++      gst_buffer_unref (nal);
++      return;
++    }
+   }
+ 
+   if (rtph265depay->merge) {
+@@ -1311,6 +1405,11 @@
+             &out_keyframe);
+     }
+ 
++    if (rtph265depay->storage_failed) {
++      gst_buffer_unmap (nal, &map);
++      gst_buffer_unref (nal);
++      return;
++    }
+     /* add to adapter */
+     gst_buffer_unmap (nal, &map);
+ 
+@@ -1373,17 +1472,25 @@
+ static void
+ gst_rtp_h265_finish_fragmentation_unit (GstRtpH265Depay * rtph265depay)
+ {
+-  guint outsize;
++  gsize outsize;
+   GstMapInfo map;
+   GstBuffer *outbuf;
+ 
+   outsize = gst_adapter_available (rtph265depay->adapter);
+-  g_assert (outsize >= 4);
+-
++
++
++  if (outsize < 4 || (!rtph265depay->byte_stream && outsize - 4 > G_MAXUINT32)) {
++    gst_rtp_h265_storage_failure (rtph265depay);
++    return;
++  }
+   outbuf = gst_adapter_take_buffer (rtph265depay->adapter, outsize);
+ 
+-  gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
+-  GST_DEBUG_OBJECT (rtph265depay, "output %d bytes", outsize);
++  if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE)) {
++    gst_clear_buffer (&outbuf);
++    gst_rtp_h265_storage_failure (rtph265depay);
++    return;
++  }
++  GST_DEBUG_OBJECT (rtph265depay, "output %" G_GSIZE_FORMAT " bytes", outsize);
+ 
+   if (rtph265depay->byte_stream) {
+     memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+@@ -1407,6 +1514,8 @@
+   guint8 nal_unit_type;
+ 
+   rtph265depay = GST_RTP_H265_DEPAY (depayload);
++
++  if (rtph265depay->storage_failed) return NULL;
+ 
+   if (!rtph265depay->merge) {
+     rtph265depay->waiting_for_keyframe = FALSE;
+@@ -1483,6 +1592,7 @@
+             nal_unit_type != rtph265depay->current_fu_type)) {
+       gst_rtp_base_depayload_delayed (depayload);
+       gst_rtp_h265_finish_fragmentation_unit (rtph265depay);
++      if (rtph265depay->storage_failed) return NULL;
+     }
+ 
+     switch (nal_unit_type) {
+@@ -1540,7 +1650,9 @@
+           outsize = nalu_size + sizeof (sync_bytes);
+           outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-          gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++          if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++            goto storage_error;
+           if (rtph265depay->byte_stream) {
+             memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+           } else {
+@@ -1620,6 +1732,7 @@
+           if (G_UNLIKELY (rtph265depay->current_fu_type != 0)) {
+             gst_rtp_base_depayload_delayed (depayload);
+             gst_rtp_h265_finish_fragmentation_unit (rtph265depay);
++            if (rtph265depay->storage_failed) return NULL;
+           }
+ 
+           rtph265depay->current_fu_type = nal_unit_type;
+@@ -1643,7 +1756,9 @@
+           outsize = nalu_size + sizeof (sync_bytes);
+           outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-          gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++          if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++            goto storage_error;
+           if (rtph265depay->byte_stream) {
+             GST_WRITE_UINT32_BE (map.data, 0x00000001);
+           } else {
+@@ -1702,7 +1817,8 @@
+ 
+           outsize = payload_len;
+           outbuf = gst_buffer_new_and_alloc (outsize);
+-          gst_buffer_fill (outbuf, 0, payload, outsize);
++          if (!outbuf || gst_buffer_fill (outbuf, 0, payload, outsize) != (gsize) outsize)
++            goto storage_error;
+ 
+           gst_rtp_copy_video_meta (rtph265depay, outbuf, rtp->buffer);
+ 
+@@ -1740,7 +1856,9 @@
+         outsize = nalu_size + sizeof (sync_bytes);
+         outbuf = gst_buffer_new_and_alloc (outsize);
+ 
+-        gst_buffer_map (outbuf, &map, GST_MAP_WRITE);
++        if (!outbuf || !gst_buffer_map (outbuf, &map, GST_MAP_WRITE))
++
++          goto storage_error;
+         if (rtph265depay->byte_stream) {
+           memcpy (map.data, sync_bytes, sizeof (sync_bytes));
+         } else {
+@@ -1760,6 +1878,10 @@
+   return NULL;
+ 
+   /* ERRORS */
++storage_error:
++  gst_clear_buffer (&outbuf);
++  gst_rtp_h265_storage_failure (rtph265depay);
++  return NULL;
+ empty_packet:
+   {
+     GST_DEBUG_OBJECT (rtph265depay, "empty packet");
+--- a/gst/rtp/gstrtph265depay.h
++++ b/gst/rtp/gstrtph265depay.h
+@@ -63,6 +63,7 @@
+   GstBuffer *codec_data;
+   GstAdapter *adapter;
+   gboolean wait_start;
++  gboolean storage_failed;
+ 
+   /* nal merging */
+   gboolean merge;

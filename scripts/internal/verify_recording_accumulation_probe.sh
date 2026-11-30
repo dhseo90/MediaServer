@@ -55,9 +55,8 @@ runtime_archive="$probe_repo/build-gst-onnx/libmedia_server_runtime.a"
 test -f "$runtime_archive"
 printf '[linked-archive] testId=LP26-O14-C source=cmake-target:media_server_runtime archive=%s sha256=%s\n' \
  "$runtime_archive" "$(shasum -a 256 "$runtime_archive" | awk '{print $1}')"
-read -r -a probe_flags <<< "$(pkg-config --cflags --libs gstreamer-1.0 gstreamer-app-1.0 sqlite3 openssl)"
 ownership_flags=(-DMEDIA_SERVER_ACCUMULATION_COST=1);if [[ "$probe_mode" == ownership ]];then ownership_flags=(-DMEDIA_SERVER_ACCUMULATION_OWNERSHIP=1);fi
-node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread \
+node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 python3 -B "$probe_scripts/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread \
  -I"$probe_root/include" -I"$probe_repo/include" -I"$probe_root" -I"$probe_scripts" -I"$probe_repo/src/recording" \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_USE_OPENSSL=1 \
  "${ownership_flags[@]}" \
@@ -66,17 +65,10 @@ node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 "${CXX:-c++}" -std=c
  "$probe_repo/src/recording/recording_finalize_recovery.cpp" "$probe_repo/src/recording/recording_finalize_ticket.cpp" "$probe_repo/src/recording/recording_file_evidence.cpp" "$probe_repo/src/recording/recording_media_inspector.cpp" \
  "$probe_repo/src/recording/recording_derived_job.cpp" "$probe_repo/src/recording/recording_derived_job_ready.cpp" \
  "$probe_repo/src/recording/retention_coordinator.cpp" "$probe_repo/src/domain/strict_json.cpp" \
- "$probe_repo/build-gst-onnx/libmedia_server_runtime.a" "${probe_flags[@]}" -lz -o "$probe_root/probe"
-read -r -a probe_link < "$probe_repo/build-gst-onnx/CMakeFiles/media_server.dir/link.txt"
-probe_libs=();probe_found=0
-for token in "${probe_link[@]}";do
- if [[ "$token" == libmedia_server_runtime.a ]];then probe_found=1;probe_libs+=("$probe_repo/build-gst-onnx/$token");continue;fi
- if ((probe_found));then probe_libs+=("$token");fi
-done
-test "$probe_found" = 1
-node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -I"$probe_repo/include" -I"$probe_scripts" \
+ "$probe_repo/build-gst-onnx/libmedia_server_runtime.a"  -lz -o "$probe_root/probe"
+node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 python3 -B "$probe_scripts/recording_archive_fixture.py" -std=c++17 -Wall -Wextra -Werror -pthread -I"$probe_repo/include" -I"$probe_scripts" \
  -DMEDIA_SERVER_USE_GSTREAMER=1 -DMEDIA_SERVER_USE_SQLITE3=1 -DMEDIA_SERVER_USE_OPENSSL=1 \
- "$probe_scripts/recording_current_observer_native.cpp" "${probe_flags[@]}" "${probe_libs[@]}" -o "$probe_root/normalize"
+ "$probe_scripts/recording_current_observer_native.cpp"  "$probe_repo/build-gst-onnx/libmedia_server_runtime.a" -o "$probe_root/normalize"
 node "$probe_scripts/recording_catalog_cost_bounded.cjs" 60 "${CXX:-c++}" -std=c++17 "$probe_scripts/recording_process_metrics.cpp" -o "$probe_root/metrics"
 if [[ "$probe_mode" == ownership ]];then node "$probe_scripts/recording_accumulation_run.mjs" "$probe_root" "$probe_selection" ownership
 elif [[ -n "$probe_selection" ]];then node "$probe_scripts/recording_accumulation_run.mjs" "$probe_root" "$probe_selection"
