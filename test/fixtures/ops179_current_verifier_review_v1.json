@@ -1,0 +1,73 @@
+{
+  "schema": "media-server.ops179-independent-current-verifier-review.v1",
+  "featureId": "OPS-179",
+  "decision": "approve",
+  "approvalKind": "verifier-only-successor",
+  "reviewer": {
+    "actor": "ops179_independent",
+    "independentFromImplementer": true,
+    "reviewMethod": "지정 diff, 실제 소비자, 986행 결속 관계와 이전·현재 proof를 독립 읽기 전용 심의"
+  },
+  "reviewedOn": "2026-11-30",
+  "reviewedRange": {
+    "base": "424f2674",
+    "head": "5dd24e03"
+  },
+  "predecessorProofSha256": "a51239930b275a1e2d88d934c563ea5a98e1cf7ed2d7bfb3be3018dcd1a06959",
+  "previousVerifierSha256": "3041f18c62a4c167d3eaf7901d1873e5acfb9f1b4f3483a92d07c2c424bb7401",
+  "currentVerifierSha256": "8d3ea685e28010ea7eba2283611d22da9a3185057643c3d5c6cd2f2d50d21673",
+  "currentSourceFlowDigest": "a6576d5f1ffcae724037a1e879e9f46f7b5e66e18e2d838f9682b346f4a424d8",
+  "currentTrustBindingsSha256": "d33fcab69619210d7de90e08e9f73ee6484fc09881c5a2f905c921c86967b4a7",
+  "checkedFiles": {
+    ".github/workflows/preflight.yml": "e0ae44e4d0e4e463b41fca009eb4461266e7c47eb4ba70b50565cb7c9e3f0231",
+    "scripts/internal/verify_ci_local_gate_parity.mjs": "ba50fca3b1e091255525edd4beda717c1d63c6de43a4f403798c295b1de049f1",
+    "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "8d3ea685e28010ea7eba2283611d22da9a3185057643c3d5c6cd2f2d50d21673",
+    "scripts/internal/verify_v390_user_test_launchers_contract.mjs": "7b64c207801fe3000ad07c6fef139877c9bdcf274ca5ae73537adb3b23135020"
+  },
+  "impact": {
+    "manifestRows": 986,
+    "directlyBoundChangedFeatureIds": ["OPS-179"],
+    "unchangedManifestAndHistoricalProof": true,
+    "unchangedProductOwnerDispatchActionState": true,
+    "unchangedReadbackBody": true,
+    "unchangedServerDispatch": true,
+    "changedTrustFields": [
+      "roles.readback.trackedBlobSha256",
+      "verifierFileSha256"
+    ],
+    "other985Rows": "변경 4파일에 직접 proof 결속이 없다는 정적 대조 결과다. 실행 PASS나 전체 기능 재심의가 아니다."
+  },
+  "assessment": [
+    {
+      "area": "경로와 권한",
+      "result": "approve",
+      "reason": "release actual 모드의 suite 조건을 실제 runner와 일치시키고 standalone UI canonical root 거부를 유지한다. 새 VM 반례는 release와 UI의 잘못된 root가 preflight 본문에서 canonical 입력 검증과 artifact-root 검증보다 먼저 거부됨을 확인한다. 제품 route, Auth/Role/Scope, 외부 호출 권한과 실제 launcher 명령은 변경하지 않는다."
+    },
+    {
+      "area": "명령 등록과 실패 전파",
+      "result": "approve",
+      "reason": "기존 35개 server 명령, 13개 v450 release 명령과 git-diff-check의 49개 고유 ID 및 순서를 비교한다. native manifest gate 누락·중복·뒤로 이동 반례, 실패 ID와 사용자 재현 명령, 후속 ordinary stage not-run, final-integrity FAIL 기대값은 유지한다."
+    },
+    {
+      "area": "기록 정책",
+      "result": "approve",
+      "reason": "삭제된 과거 중앙 원장의 문구를 실행 전 필수 입력으로 요구하던 부분을 현행 documentation_contract_lib의 records/index 검증으로 전환한다. AGENTS·release policy·stream verification·UI 기준 링크, PASS/FAIL·manual-not-run·cleanup·stdout/stderr 식별자, canonical dispatch와 SAFE/OPS 기능 결속을 검사하며 과거 결과를 현재 PASS로 승격하지 않는다."
+    },
+    {
+      "area": "first-failure와 cleanup",
+      "result": "approve",
+      "reason": "runActualBundle/runRealStage와 최초 실패 보존 구현은 변경되지 않았다. 기본 contract의 earliest first failure 재실행 보존, cleanup/report 실행, cleanup 실패 거부, 조건 없는 120분 거부 및 fixture 비실행 증거 경계가 그대로 등록된다. public-ui-preflight는 별도 4개 공개 fixture 검사만 선택하며 실제 acceptance PASS를 출력하지 않는다."
+    },
+    {
+      "area": "CI와 이전 승인",
+      "result": "approve",
+      "reason": "Preflight에는 launcher contract와 명시적인 public-ui-preflight만 추가되며 contents: read 권한은 유지된다. parity 검사는 두 명령과 정확한 선택 옵션을 요구한다. 이전 verifier 전체 SHA는 base commit 바이트와 일치하고, 현행 6개 role의 고유 anchor/context를 해석하여 trustBindings와 source-flow digest를 계산했다. 읽기 본문의 hash와 5-edge 의미는 유지되므로 OPS-179의 한정된 verifier 후속 결속으로 승인한다."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "제품·공식·UI·30분·120분 테스트를 실행하지 않은 정적 독립 심의다.",
+    "PF04의 추출 preflight 본문 검사는 top-level prepareOutputRoot 이전의 무부작용을 입증하지 않는다. 이번 diff는 해당 runner 구현을 변경하지 않는다.",
+    "이 결정은 지정 verifier successor만 승인한다. registrar 구현, 다른 proof 변경, commit/push/릴리즈 권한이나 실행 PASS를 부여하지 않는다."
+  ]
+}

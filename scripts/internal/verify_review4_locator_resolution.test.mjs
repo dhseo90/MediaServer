@@ -371,3 +371,33 @@ test('R4C06 historical manifest and approval remain required for inventory trans
   fs.copyFileSync(path.join(currentRoot, 'test/fixtures/project_feature_implementation_evidence.json'), file);
   fs.unlinkSync(path.join(f.rootDir, ci296File)); assert.equal(f.inventoryCheck(), false);
 }));
+
+// 현행 원장과 실제 검사기에서 값을 읽고 메모리에서만 위조 입력을 대조한다.
+test('R4V01 enrolled OPS-179 verifier successor rejects changed bytes, decision and foreign proofs', t => {
+  const id = 'OPS-179';
+  const historicalProof = successorManifest.items.find(entry => entry.id === id).semanticEvidence.review4Proof;
+  const currentItem = { ...structuredClone(historicalProof), id };
+  currentItem.trustBindings = buildReview4TrustBindings(currentRoot, currentItem, parseVerifiedReview4Dispatch(currentRoot));
+  const verify = (override = {}) => validateReview4CurrentSourceSuccessor({
+    rootDir: currentRoot, id, historicalProof, currentItem, ...override,
+  });
+  assert.deepEqual(verify(), { selected: true, errors: [] });
+  assert.match(verify({ historicalProof: { ...historicalProof, approvalDigest: 'unapproved' } }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ id: 'OPS-178' }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current verifier successor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current verifier successor proof drift/);
+
+  const read = fs.readFileSync;
+  for (const [file, expected] of [
+    ['test/fixtures/ops179_current_verifier_review_v1.json', /successor artifact drift/],
+    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /successor source drift/],
+  ]) {
+    const altered = path.join(currentRoot, file);
+    const replacement = t.mock.method(fs, 'readFileSync', (input, ...args) => {
+      const bytes = read(input, ...args);
+      return input === altered ? Buffer.concat([bytes, Buffer.from(' ')]) : bytes;
+    });
+    try { assert.match(verify().errors.join(), expected); }
+    finally { replacement.mock.restore(); }
+  }
+});

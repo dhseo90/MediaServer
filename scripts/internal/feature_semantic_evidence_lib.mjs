@@ -596,15 +596,38 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       }
       parsedLedgers.set(pin, { versionKey, rows: enrolled });
     }
-    requireCi296(enrolled.get(id) === sha256(stableStringify(proof)) &&
-      review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest &&
-      stableStringify(currentItem.trustBindings) === stableStringify(proof.trustBindings), "enrolled current proof drift");
+    requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
+    if (id === "OPS-179") {
+      validateOps179VerifierSuccessor(rootDir, id, proof, currentItem);
+    } else {
+      requireCi296(review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest &&
+        stableStringify(currentItem.trustBindings) === stableStringify(proof.trustBindings), "enrolled current proof drift");
+    }
     return { selected: true, errors: [] };
   } catch (error) {
     parsedLedgers.delete(pin);
     return { selected: true, errors: [id + " enrolled ledger: " + error.message] };
   }
 }
+
+// 기존 원장의 predecessor를 확인한 뒤 이 기능에만 독립 심의된 검사기 바이트를 적용한다.
+function validateOps179VerifierSuccessor(rootDir, id, proof, currentItem) {
+  const bytes = readCi296BoundFile(rootDir, "test/fixtures/ops179_current_verifier_review_v1.json");
+  requireCi296(sha256(bytes) === "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e", "independent verifier successor artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.featureId === id && currentItem.id === id && review.decision === "approve" &&
+    review.approvalKind === "verifier-only-successor" && review.reviewer.independentFromImplementer === true,
+    "independent verifier successor decision invalid");
+  requireCi296(sha256(stableStringify(proof)) === review.predecessorProofSha256 &&
+    proof.trustBindings.verifierFileSha256 === review.previousVerifierSha256, "verifier successor predecessor drift");
+  requireCi296(currentItem.trustBindings.verifierFileSha256 === review.currentVerifierSha256 &&
+    sha256(stableStringify(currentItem.trustBindings)) === review.currentTrustBindingsSha256 &&
+    review4SourceFlowDigest(currentItem) === review.currentSourceFlowDigest, "current verifier successor proof drift");
+  for (const [file, digest] of Object.entries(review.checkedFiles)) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === digest, "verifier successor source drift: " + file);
+  }
+}
+
 export function validateReview4CurrentSourceSuccessor({ rootDir, id, historicalProof, currentItem }) {
   const current = enrolledCurrentSource(rootDir, id, historicalProof, currentItem);
   if (current) return current;
