@@ -37,8 +37,7 @@ std::string HashFile(const std::filesystem::path& path){
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)),{});
     Need(bytes.size()<=16*1024*1024,"file-cap");return Hash(bytes.data(),bytes.size());
 }
-template<class Allocator>
-std::string SourceVcl(const std::vector<unsigned char, Allocator>& bytes){
+std::string SourceVcl(const media::PacketPayload& bytes){
     std::vector<std::pair<std::size_t,std::size_t>> starts;
     for(std::size_t i=0;i+3<=bytes.size();){std::size_t width=0;
         if(i+4<=bytes.size()&&!bytes[i]&&!bytes[i+1]&&!bytes[i+2]&&bytes[i+3]==1)width=4;
