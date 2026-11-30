@@ -24,6 +24,8 @@ Usage:
 Options:
   --dry-run             명시 dry-run 플래그입니다. 기본 동작도 dry-run입니다.
   --one-shot-dry-run    main merge/tag/release/latest/branch cleanup/next branch 순서를 one-shot gate로 요약합니다.
+  --approved-head <sha> --approved-base <sha> --approved-tree <sha>  병합 승인에 명시된 세 SHA.
+  --bind-pr             v4.5.0 PR #80의 현재 head/base/검사 tree를 읽어 대조합니다.
   --release-branch <name>  release branch 이름입니다. 기본은 현재 branch입니다.
   --target-branch <name>   merge/tag 기준 branch입니다. 기본 main입니다.
   --next-branch <name>     다음 개발 branch 이름입니다. 기본은 현재 release의 다음 minor입니다.
@@ -40,15 +42,20 @@ Checks:
 `);
 }
 
-assertKnownOptions(rawArgs, ["dry-run", "one-shot-dry-run", "release-branch", "target-branch", "next-branch", "report", "json-report", "h", "help"]);
+assertKnownOptions(rawArgs, ["approved-head", "approved-base", "approved-tree", "bind-pr", "dry-run", "one-shot-dry-run", "release-branch", "target-branch", "next-branch", "report", "json-report", "h", "help"]);
 
 const args = parseArgs(rawArgs);
 const reportPath = args.report ? path.resolve(rootDir, args.report) : "";
 const jsonReportPath = args.jsonReport ? path.resolve(rootDir, args.jsonReport) : "";
 const currentBranch = runGitValue(["branch", "--show-current"]) || "<detached>";
-const releaseBranch = args.releaseBranch || process.env.MEDIA_SERVER_RELEASE_BRANCH || currentBranch;
-const targetBranch = args.targetBranch || process.env.MEDIA_SERVER_RELEASE_TARGET_BRANCH || "main";
 const currentVersion = readText("VERSION").trim();
+const squash450 = currentVersion === "4.5.0";
+const releaseBranch = args.releaseBranch || process.env.MEDIA_SERVER_RELEASE_BRANCH || (squash450 ? "v4.5.0" : currentBranch);
+const targetBranch = args.targetBranch || process.env.MEDIA_SERVER_RELEASE_TARGET_BRANCH || "main";
+if (squash450 && (releaseBranch !== "v4.5.0" || targetBranch !== "main")) {
+  throw new Error("v4.5.0 requires PR #80 from v4.5.0 into main");
+}
+const binding = args.bindPr ? readPrBinding() : null;
 const nextBranch = args.nextBranch || process.env.MEDIA_SERVER_RELEASE_NEXT_BRANCH || defaultNextBranch(currentVersion);
 const server = readText("server.sh");
 const releasePolicy = readText("docs/release-policy.md");
@@ -102,8 +109,7 @@ const manualActions = [
   "git push",
   "GitHub Release creation/upload",
   "GitHub Latest Release confirmation after publish",
-  "release branch deletion",
-  "next branch sync from main",
+  ...(squash450 ? [] : ["release branch deletion", "next branch sync from main"]),
 ];
 
 const releaseRunbook = [
@@ -117,6 +123,8 @@ const releaseRunbook = [
   { order: 8, action: "Delete release branch after published verification", status: "manual-not-run" },
   { order: 9, action: "Sync next branch from main", status: "manual-not-run" },
 ];
+
+if (squash450) releaseRunbook.splice(7);
 
 const visualManualReviews = [
   "manual screenshot review at 320/390/760/1180",
@@ -203,7 +211,7 @@ check("dry-run report marks release actions as not executed", () => {
   assert(report.pushed === false, "helper must not push");
   assert(report.releaseRunbook.length === releaseRunbook.length, "release runbook summary mismatch");
   assert(report.releaseRunbook.find(item => item.action === "Verify GitHub Latest Release")?.status === "planned-published", "Latest Release verification must stay publish-only in dry-run");
-  assert(report.releaseRunbook.filter(item => item.status === "manual-not-run").length >= 8, "release runbook manual gates must remain not-run in dry-run");
+  assert(report.releaseRunbook.filter(item => item.status === "manual-not-run").length >= (squash450 ? 6 : 8), "release runbook manual gates must remain not-run in dry-run");
   assert(report.visualBaselineAutomation?.schema === "media-server.release-visual-baseline-automation.v1", "visual baseline automation schema missing");
   assert(report.visualBaselineAutomation.commands.length === visualAutomationCommands.length, "visual baseline command summary mismatch");
   assert(report.visualBaselineAutomation.manualReviews.every(item => item.status === "manual-not-run"), "visual manual reviews must be not-run in dry-run");
@@ -223,12 +231,12 @@ check("one-shot close-out gate is ordered and fail-stop", () => {
   assert(gate.targetBranch === targetBranch, "one-shot gate targetBranch mismatch");
   assert(gate.nextBranch === nextBranch, "one-shot gate nextBranch mismatch");
   assert(gate.failStop === true, "one-shot gate must be fail-stop");
-  assert(gate.steps.length === 9, "one-shot gate step count mismatch");
+  assert(gate.steps.length === (squash450 ? 7 : 9), "one-shot gate step count mismatch");
   for (let index = 0; index < gate.steps.length; index += 1) {
     assert(gate.steps[index].order === index + 1, `one-shot gate order mismatch at ${index + 1}`);
     assert(gate.steps[index].haltOnFailure === true, `one-shot gate step must halt on failure: ${gate.steps[index].id}`);
   }
-  for (const id of ["sync-main", "create-tag", "create-github-release", "verify-published-metadata", "delete-release-branch", "sync-next-branch"]) {
+  for (const id of ["sync-main", "create-tag", "create-github-release", "verify-published-metadata", ...(squash450 ? [] : ["delete-release-branch", "sync-next-branch"])]) {
     assert(gate.steps.some(item => item.id === id), `one-shot gate missing step: ${id}`);
   }
   const skippedAfterFailure = gate.failureRehearsal.steps.filter(item => item.afterFailure === true);
@@ -401,7 +409,18 @@ function buildOneShotGate() {
       requiresApproval: true,
     },
   ];
+  if (squash450) {
+    steps.splice(7);
+    steps[1].command = binding?.matchesApproval && !binding.draft
+      ? `gh pr merge 80 --repo dhseo90/MediaServer --squash --match-head-commit ${binding.head} --subject "MediaServer v4.5.0" --body "Publish the reviewed v4.5.0 source tree." --delete-branch=false`
+      : "NOT_RUN: verify the approved PR head, main base and tested tree with --bind-pr";
+    steps[3].command = "git tag -s v4.5.0 <approved-main-sha> -m 'MediaServer v4.5.0'";
+    steps[4].command = "git push origin refs/tags/v4.5.0";
+    steps[5].command = "gh release create v4.5.0 --verify-tag --latest --title 'MediaServer v4.5.0' --notes-file docs/release-notes-v4.5.0.md";
+    steps[6].command += " --expected-main-sha <approved-main-sha>";
+  }
   return {
+    binding,
     schema: "media-server.release-closeout-one-shot-gate.v1",
     mode: "dry-run",
     releaseBranch,
@@ -412,6 +431,32 @@ function buildOneShotGate() {
     steps,
     failureRehearsal: simulateOneShotFailure(steps, "create-github-release"),
   };
+}
+
+function readPrBinding() {
+  if (!squash450) throw new Error("--bind-pr applies to v4.5.0 only");
+  const repo = "dhseo90/MediaServer";
+  function api(endpoint) {
+    const result = spawnSync("gh", ["api", `repos/${repo}/${endpoint}`], {encoding: "utf8"});
+    if (result.status !== 0) throw new Error("GitHub PR identity read failed");
+    return JSON.parse(result.stdout);
+  }
+  const pr = api("pulls/80");
+  assert(pr.number === 80 && pr.state === "open" && pr.base.repo.full_name === repo &&
+    pr.head.repo.full_name === repo && pr.base.ref === "main" && pr.head.ref === "v4.5.0",
+    "unexpected PR identity");
+  const base = pr.base.sha, head = pr.head.sha, merge = pr.merge_commit_sha;
+  assert([base, head, merge].every(value => /^[0-9a-f]{40}$/.test(value)), "incomplete PR identity");
+  const tested = api(`git/commits/${merge}`);
+  const tree = runGitValue(["rev-parse", "HEAD^{tree}"]);
+  assert(runGitValue(["rev-parse", "HEAD"]) === head && tested.sha === merge &&
+    tested.parents.length === 2 && tested.parents[0].sha === base && tested.parents[1].sha === head &&
+    tested.tree.sha === tree && api("git/ref/heads/main").object.sha === base,
+    "PR head, current main or test merge tree differs from the reviewed candidate");
+  const approval = [args.approvedHead, args.approvedBase, args.approvedTree];
+  const matchesApproval = approval.every((value, i) => value === [head, base, tree][i]);
+  assert(!approval.some(Boolean) || matchesApproval, "approved PR identity differs from GitHub");
+  return {pr: 80, head, base, merge, tree, draft: pr.draft, matchesApproval};
 }
 
 function simulateOneShotFailure(steps, failAt) {

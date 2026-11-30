@@ -12,8 +12,8 @@ rules in a browser, watch live streams, and review recorded video.
 [Latest release](https://github.com/dhseo90/MediaServer/releases/latest) ·
 [v4.5.0 release candidate notes](docs/release-notes-v4.5.0.md)
 
-The current source and release target are the v4.5.0 release candidate. Distribution is source-only. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported scope and
-validation limits, and the Latest release link above for the published version. macOS qualification is complete. The approved public scope is source-only. Native x86-64 acceptance of the frozen Linux image and final publication remain open.
+This guide covers the v4.5.0 source. Distribution is source-only. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported scope and
+validation limits, and the Latest release link above for the published version. The [release backlog](docs/development-backlog.md) identifies the candidate covered by each qualification and the remaining release conditions.
 
 ## Features
 
@@ -48,7 +48,7 @@ See the [development guide](docs/development-guide.md) for platform dependencies
 
 Open `http://127.0.0.1:8080/` in your browser.
 If you changed the port, use the address shown by `./server.sh urls`.
-Authentication defaults to `auto`; on first run, set the administrator password at `/setup`.
+HTTP initially listens on loopback. With no existing account store, open the local `/setup` page. Read the owner-only code beside the store (default `.media_server.users.json.setup-code`) and enter it with the new administrator password. The host owner can recover existing accounts through `./server.sh auth-user`.
 There is no default administrator password.
 
 Use `./server.sh stop` to stop the server or `./server.sh foreground` for foreground development.

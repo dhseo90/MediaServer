@@ -716,14 +716,18 @@ export function uiLiveSource(id, file, blocked = false) {
       continuousMaxAgeMs:3600000,eventMaxAgeMs:3600000,revision:1}};
 }
 
-export async function bootstrapRecordingUiAuth(baseUrl, passwords, fetchImpl = fetch) {
+export async function bootstrapRecordingUiAuth(baseUrl, passwords, usersFile, fetchImpl = fetch) {
   assert(passwords.length === 5 && passwords.every(x => typeof x === 'string' && x.length >= 12) && new Set(passwords).size === 5, 'invalid temporary credentials');
   const call = async (route, options = {}) => {
     try { return await fetchImpl(`${baseUrl}${route}`, { ...options, redirect: 'manual', signal: AbortSignal.timeout(5000) }); }
     catch { const error = new Error('auth request failed'); error.uiStage = route === '/setup' ? 'setup' : route === '/login' ? 'login' : route === '/ops/api/users' ? 'users' : 'request'; throw error; }
   };
   const form = async (route, values) => call(route, { method: 'POST', body: new URLSearchParams(values) });
-  const setup = await form('/setup', { username: 'admin', password: passwords[0], confirm: passwords[0] });
+  const setupPage = await call('/setup', { method: 'GET' });
+  assert(setupPage.status === 200, 'fresh local setup form unavailable');
+  await setupPage.arrayBuffer();
+  const setupCode = fs.readFileSync(usersFile + '.setup-code', 'utf8');
+  const setup = await form('/setup', { setupCode, username: 'admin', password: passwords[0], confirm: passwords[0] });
   assert(setup.status === 302, `인증 fixture setup 실패 status=${setup.status}`);
   await setup.arrayBuffer();
   const login = async (username, password) => {
@@ -758,7 +762,7 @@ export async function bootstrapRecordingUiAuth(baseUrl, passwords, fetchImpl = f
 async function verifyRecordingHttpAuth(baseUrl, root, seed, passwords) {
   let checks = 0;
   const check = (condition, label) => { assert(condition, label); checks += 1; console.log(`[auth-subcheck] PASS ${label}`); };
-  const {cookies,call} = await bootstrapRecordingUiAuth(baseUrl, passwords);
+  const {cookies,call} = await bootstrapRecordingUiAuth(baseUrl, passwords, path.join(root, 'data/users.json'));
   const routes = ['/ops/api/recordings/status', seedTimelinePath(seed), `/ops/api/recordings/media/${seed.outputs[0].id}`];
   for (const [index, cookie] of cookies.entries()) {
     for (const [routeIndex, route] of routes.entries()) {
@@ -1086,7 +1090,7 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
     } else if (mode === '--ui-direct' || uiAuth) {
       if (uiAuth) {
         uiStage = 'bootstrap';
-        const auth = await bootstrapRecordingUiAuth(baseUrl, createUiAuthPasswords());
+        const auth = await bootstrapRecordingUiAuth(baseUrl, createUiAuthPasswords(), path.join(root, 'data/users.json'));
         uiStage = 'ice';
         const iceResponse = await auth.call('/webrtc/config', {headers:{Cookie:auth.cookies[0]}});
         assert(iceResponse.ok, 'UI local ICE response failed');

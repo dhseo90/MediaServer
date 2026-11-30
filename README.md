@@ -12,8 +12,8 @@ macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분
 [최신 릴리즈](https://github.com/dhseo90/MediaServer/releases/latest) ·
 [v4.5.0 출시 후보](docs/release-notes-v4.5.0.md)
 
-현재 소스와 공개 목표는 v4.5.0 출시 후보입니다. 소스만 공개하며, [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 범위와 검증의 한계는 릴리즈 노트에서,
-현재 공개 버전은 위 최신 릴리즈 링크에서 확인하세요. macOS 검증을 마쳤으며 공개 범위는 소스와 문서로 승인됐습니다. 동결 Linux 이미지의 x86-64 실기 인수와 실제 출시가 남아 있습니다.
+이 문서는 v4.5.0 소스를 설명합니다. 소스만 공개하며, [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 범위와 검증의 한계는 릴리즈 노트에서,
+현재 공개 버전은 위 최신 릴리즈 링크에서 확인하세요. 후보별 검증 범위와 출시 조건은 [출시 backlog](docs/development-backlog.md)에서 확인할 수 있습니다.
 
 ## 주요 기능
 
@@ -49,7 +49,7 @@ macOS 또는 Linux에서 C++17 컴파일러, CMake 3.16+, GStreamer 1.28+를 사
 
 브라우저에서 `http://127.0.0.1:8080/`에 접속합니다.
 포트를 변경했다면 `./server.sh urls`에 표시된 주소를 사용하세요.
-기본 인증 모드는 `auto`이며, 첫 실행 시 `/setup`에서 관리자 비밀번호를 설정합니다.
+처음에는 HTTP가 루프백에서 열립니다. 인증 저장소가 없는 상태로 로컬 `/setup`에 접속하고, 저장소 옆의 소유자 전용 `.setup-code` 파일(기본 `.media_server.users.json.setup-code`)에서 코드를 읽어 관리자 비밀번호와 함께 입력하세요. 기존 계정 복구는 서버 소유자의 `./server.sh auth-user`를 사용합니다.
 기본 관리자 비밀번호는 없습니다.
 
 종료는 `./server.sh stop`, 개발 중 포그라운드 실행은 `./server.sh foreground`를 사용합니다.

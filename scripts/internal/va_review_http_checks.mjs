@@ -83,7 +83,7 @@ try{
   timer=setTimeout(()=>{expired=true;child?.kill('SIGTERM');},Math.max(1,65000-(Date.now()-started)));
   await start(true);
   const passwords=createUiAuthPasswords();secrets.push(...passwords);
-  const auth=await bootstrapRecordingUiAuth(base,passwords,async(url,options)=>call(new URL(url).pathname,options));
+  const auth=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'),async(url,options)=>call(new URL(url).pathname,options));
   secrets.push(...auth.cookies);
   const cookies=auth.cookies;admin=cookies[0];const prefix='/ops/api/recordings/va-reviews';const jobs='/ops/api/recordings/va-review-jobs/';
   const req=async(route,cookie=admin,method='GET',body,expected=200)=>{

@@ -26,6 +26,7 @@
 
 #if !defined(_WIN32)
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -39,7 +40,7 @@ bool HardenExistingAuthStorePermissions(const std::filesystem::path& file_path,
                                         std::string* error_message);
 bool WriteOwnerOnlyFileAtomically(const std::filesystem::path& file_path,
                                   const std::string& body,
-                                  std::string* error_message);
+                                  std::string* error_message, bool create_only);
 
 std::string Trim(std::string value) {
     while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front())) != 0) {
@@ -961,7 +962,7 @@ std::string AccessRequestsJson(const std::vector<AccessRequestRecord>& requests)
 
 bool HasAnotherEnabledAdmin(const std::vector<UserRecord>& users, const std::string& username) {
     return std::any_of(users.begin(), users.end(), [&](const UserRecord& user) {
-        return user.username != username && user.enabled && user.role == "admin";
+        return user.username != username && user.enabled && user.role == "admin" && !user.password_hash.empty();
     });
 }
 
@@ -1239,7 +1240,7 @@ std::filesystem::path AuthStoreTempPath(const std::filesystem::path& file_path, 
 
 bool WriteOwnerOnlyFileAtomically(const std::filesystem::path& file_path,
                                   const std::string& body,
-                                  std::string* error_message) {
+                                  std::string* error_message, bool create_only) {
     int flags = O_WRONLY | O_CREAT | O_TRUNC;
 #if defined(O_EXCL)
     flags |= O_EXCL;
@@ -1294,6 +1295,19 @@ bool WriteOwnerOnlyFileAtomically(const std::filesystem::path& file_path,
         return false;
     }
     fd = -1;
+    // 최초 설정은 소유자 전용 파일을 완전히 기록한 뒤 기존 저장소가 없을 때만 게시한다.
+    if (create_only) {
+        const bool installed = ::link(tmp_path.c_str(), file_path.c_str()) == 0;
+        const int link_error = errno;
+        if (::unlink(tmp_path.c_str()) != 0) {
+            return SetError(error_message, "failed to remove temporary auth users file");
+        }
+        if (!installed) {
+            return SetError(error_message, link_error == EEXIST ? "auth store already exists"
+                                                                : "failed to create auth users file");
+        }
+        return FsyncParentDirectory(file_path, error_message);
+    }
     if (::rename(tmp_path.c_str(), file_path.c_str()) != 0) {
         const std::string message = ErrnoMessage("failed to replace auth users file");
         std::error_code remove_ec;
@@ -1322,7 +1336,8 @@ bool HardenExistingAuthStorePermissions(const std::filesystem::path& file_path,
 
 bool WriteOwnerOnlyFileAtomically(const std::filesystem::path& file_path,
                                   const std::string& body,
-                                  std::string* error_message) {
+                                  std::string* error_message, bool create_only) {
+    if (create_only) return SetError(error_message, "atomic first setup is unavailable");
     const std::filesystem::path tmp_path = file_path.string() + ".tmp";
     {
         std::ofstream out(tmp_path, std::ios::trunc);
@@ -1375,7 +1390,8 @@ bool HardenExistingAuthStorePermissions(const std::filesystem::path& file_path,
 
 #endif
 
-bool SaveAuthStore(const std::string& path, const AuthStore& store, std::string* error_message) {
+bool SaveAuthStore(const std::string& path, const AuthStore& store, std::string* error_message,
+                   bool create_only = false) {
     if (path.empty()) {
         if (error_message != nullptr) {
             *error_message = "auth users file path is empty";
@@ -1422,7 +1438,7 @@ bool SaveAuthStore(const std::string& path, const AuthStore& store, std::string*
     }
     body << "  ]\n}\n";
 
-    return WriteOwnerOnlyFileAtomically(file_path, body.str(), error_message);
+    return WriteOwnerOnlyFileAtomically(file_path, body.str(), error_message, create_only);
 }
 
 bool SaveUsersFile(const std::string& path,
@@ -2618,12 +2634,25 @@ std::optional<std::string> GeneratePasswordHash(const std::string& password,
 
 BootstrapState InspectBootstrapState(const WebRtcHttpRuntimeConfig& config) {
     BootstrapState state;
-    state.users_file_exists = std::filesystem::exists(config.auth_users_file);
+    std::error_code ec;
+    const auto status = std::filesystem::symlink_status(config.auth_users_file, ec);
+    state.users_file_exists = status.type() != std::filesystem::file_type::not_found;
+    if (ec && ec != std::errc::no_such_file_or_directory) {
+        state.users_file_exists = true;
+        state.setup_required = true;
+        state.reason = "auth store inspection requires local recovery";
+        return state;
+    }
+    if (state.users_file_exists && !std::filesystem::is_regular_file(status)) {
+        state.setup_required = true;
+        state.reason = "existing auth store requires local recovery";
+        return state;
+    }
     std::string load_error;
     const auto users = LoadUsers(config.auth_users_file, &load_error);
     if (!users.has_value()) {
         state.setup_required = true;
-        state.reason = state.users_file_exists ? load_error : "auth users file is missing";
+        state.reason = state.users_file_exists ? "existing auth store requires local recovery" : "auth users file is missing";
         return state;
     }
     state.users_empty = users->empty();
@@ -2633,84 +2662,106 @@ BootstrapState InspectBootstrapState(const WebRtcHttpRuntimeConfig& config) {
         return state;
     }
     for (const UserRecord& user : *users) {
-        if (user.username != "admin") {
-            continue;
-        }
+        if (user.role != "admin") continue;
         state.admin_exists = true;
-        state.admin_enabled = user.enabled;
-        state.admin_has_password = !user.password_hash.empty();
-        state.password_change_required = user.must_change_password;
-        if (!user.enabled) {
-            state.setup_required = true;
-            state.reason = "admin user is disabled";
-        } else if (user.password_hash.empty()) {
-            state.setup_required = true;
-            state.reason = "admin user has no passwordHash";
-        } else {
-            state.setup_required = false;
+        state.admin_enabled |= user.enabled;
+        if (user.enabled && !user.password_hash.empty()) {
+            state.admin_has_password = true;
+            state.password_change_required = user.must_change_password;
             state.reason = "admin user is ready";
+            state.setup_required = false;
+            return state;
         }
-        return state;
     }
     state.setup_required = true;
-    state.reason = "admin user is missing";
+    state.reason = "existing auth store requires local admin recovery";
     return state;
 }
 
+namespace {
+// 설치 소유자만 읽을 수 있는 별도 파일로 최초 설정 권한을 확인한다.
+// 같은 저장소를 여는 여러 서버에서도 설정 코드 발급과 관리자 확정 순서를 보장한다.
+class BootstrapDirectoryLock {
+public:
+    explicit BootstrapDirectoryLock(const std::filesystem::path& file) {
+#ifndef _WIN32
+        const auto parent = file.has_parent_path() ? file.parent_path() : std::filesystem::path(".");
+        std::error_code ec;
+        std::filesystem::create_directories(parent, ec);
+        if (ec) return;
+        fd_ = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd_ >= 0 && ::flock(fd_, LOCK_EX) != 0) {
+            ::close(fd_);
+            fd_ = -1;
+        }
+#endif
+    }
+    ~BootstrapDirectoryLock() {
+#ifndef _WIN32
+        if (fd_ >= 0) ::close(fd_);
+#endif
+    }
+    BootstrapDirectoryLock(const BootstrapDirectoryLock&) = delete;
+    BootstrapDirectoryLock& operator=(const BootstrapDirectoryLock&) = delete;
+    bool acquired() const { return fd_ >= 0; }
+private:
+    int fd_{-1};
+};
+
+std::string ReadSetupCode(const std::filesystem::path& file) {
+#ifndef _WIN32
+    const int fd = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return {};
+    struct stat st{};
+    std::array<char, 64> code{};
+    const bool valid = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+        st.st_uid == ::geteuid() && (st.st_mode & 0777) == 0600 && st.st_size == 64 &&
+        ::read(fd, code.data(), code.size()) == static_cast<ssize_t>(code.size());
+    ::close(fd);
+    if (valid) return std::string(code.data(), code.size());
+#endif
+    return {};
+}
+}
+
+bool PrepareBootstrapCode(const WebRtcHttpRuntimeConfig& config) {
+    const std::filesystem::path file(config.auth_users_file + ".setup-code");
+    BootstrapDirectoryLock lock(file);
+    if (!lock.acquired()) return false;
+    std::error_code ec;
+    const auto store = std::filesystem::symlink_status(config.auth_users_file, ec);
+    if (store.type() != std::filesystem::file_type::not_found ||
+        (ec && ec != std::errc::no_such_file_or_directory)) return false;
+    if (!ReadSetupCode(file).empty()) return true;
+    const auto code = GenerateSessionId(nullptr);
+    if (!code) return false;
+    if (WriteOwnerOnlyFileAtomically(file, *code, nullptr, true)) return true;
+    return !ReadSetupCode(file).empty();
+}
+
+bool BootstrapCodeMatches(const WebRtcHttpRuntimeConfig& config, const std::string& supplied) {
+#if MEDIA_SERVER_USE_LIBSODIUM
+    const auto code = ReadSetupCode(config.auth_users_file + ".setup-code");
+    return code.size() == 64 && code.size() == supplied.size() &&
+        sodium_memcmp(code.data(), supplied.data(), code.size()) == 0;
+#else
+    (void)config;
+    (void)supplied;
+    return false;
+#endif
+}
+
 bool SaveBootstrapAdmin(const WebRtcHttpRuntimeConfig& config,
-                        const std::string& password,
+                        const std::string& code, const std::string& password,
                         std::string* error_message) {
+    if (!BootstrapCodeMatches(config, code)) return SetError(error_message, "setup authorization required");
     auto password_hash = GeneratePasswordHash(password, error_message);
     if (!password_hash.has_value()) {
         return false;
     }
     AuthStore store;
-    std::error_code exists_ec;
-    const bool exists = std::filesystem::exists(config.auth_users_file, exists_ec);
-    if (exists_ec) {
-        if (error_message != nullptr) {
-            *error_message = "failed to inspect auth users file: " + exists_ec.message();
-        }
-        return false;
-    }
-    if (exists) {
-        std::string load_error;
-        const auto loaded = LoadAuthStore(config.auth_users_file, &load_error);
-        if (!loaded.has_value()) {
-            if (error_message != nullptr) {
-                *error_message = load_error;
-            }
-            return false;
-        }
-        store = *loaded;
-    }
-
     const std::string now = IsoUtcNow();
-    bool updated = false;
-    for (UserRecord& user : store.users) {
-        if (user.username != "admin") {
-            continue;
-        }
-        user.display_name = user.display_name.empty() ? "Admin" : user.display_name;
-        user.role = "admin";
-        user.scopes = {"*"};
-        user.password_hash = *password_hash;
-        user.password_history = {*password_hash};
-        user.enabled = true;
-        user.must_change_password = false;
-        user.failed_login_count = 0;
-        user.locked_until.clear();
-        user.last_failed_login_at.clear();
-        if (user.created_at.empty()) {
-            user.created_at = now;
-        }
-        user.password_updated_at = now;
-        user.disabled_at.clear();
-        updated = true;
-        break;
-    }
-    if (!updated) {
-        store.users.insert(store.users.begin(),
+    store.users.push_back(
                            UserRecord{
                                .username = "admin",
                                .display_name = "Admin",
@@ -2730,8 +2781,15 @@ bool SaveBootstrapAdmin(const WebRtcHttpRuntimeConfig& config,
                                .last_login_ip = "",
                                .disabled_at = "",
                            });
+    BootstrapDirectoryLock lock(config.auth_users_file);
+    if (!lock.acquired() || !BootstrapCodeMatches(config, code)) {
+        return SetError(error_message, "local setup authorization expired");
     }
-    return SaveAuthStore(config.auth_users_file, store, error_message);
+    if (!SaveAuthStore(config.auth_users_file, store, error_message, true)) return false;
+    std::error_code ec;
+    std::filesystem::remove(config.auth_users_file + ".setup-code", ec);
+    if (ec) return SetError(error_message, "local setup credential cleanup required");
+    return true;
 }
 
 std::optional<std::string> GenerateSessionId(std::string* error_message) {

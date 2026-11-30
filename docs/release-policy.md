@@ -171,7 +171,8 @@ git diff --check
 
 close-out 보고서는 `media-server.release-closeout-helper-dry-run.v1`이며
 `dryRun=true`, `createdTag=false`, `pushed=false`를 유지한다. 열거된 `localCommands`는
-`planned-local`, `manualActions`는 `manual-not-run`이다. 동반 명령을 실행하거나
+`planned-local`, `manualActions`는 `manual-not-run`이다. v4.5.0은 `--bind-pr`로 PR #80의 head·base·검사 tree를 조회하고 승인 결속을 병합 직전에 다시 확인한다. 승인된 `--approved-head`, `--approved-base`, `--approved-tree`와 일치하고 Draft가 해제된 경우에만 명시적 공개 제목과 본문을 사용하는 단일 Squash 명령을 제시한다. 발행 후에는 승인된 main SHA·로컬 태그 서명·원격 annotated object와 peeled commit·GitHub Verified/valid·Latest 및 첨부 자산 0개를 확인한다.
+동반 명령을 실행하거나
 PR·병합·서명·공개·브랜치 정리를 수행한 결과가 아니다.
 `--one-shot-dry-run`의 `media-server.release-closeout-one-shot-gate.v1`은 순서와
 첫 실패 뒤 중단하는 fail-stop 계획을 검사한다. `media-server.release-visual-baseline-automation.v1`
@@ -223,7 +224,7 @@ owner가 범위·만료일을 별도 정책으로 승인해야 하고, 도구를
    생성된 commit/URL과 정지 지점을 보고한다. 외부 상태를 임의 rollback하지 않는다.
 
 ```bash
-./server.sh verify-release-metadata --published --report <report.md> --json-report <report.json>
+./server.sh verify-release-metadata --published --release-branch main --expected-main-sha <approved-main-sha> --report <report.md> --json-report <report.json>
 ```
 
 이 명령은 공개 후 GitHub Releases list/view/latest, API `/releases/latest`, 저장소의

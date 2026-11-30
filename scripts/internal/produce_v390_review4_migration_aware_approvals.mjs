@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { validateCanonicalCaseInputs } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 
 import { parseFeatureRows, loadImplementationManifest } from "./feature_implementation_manifest_lib.mjs";
+import { matchesReleaseInventorySuccessor } from "./feature_semantic_evidence_lib.mjs";
 import {
   applyApprovedReview4SemanticClosure,
   projectApprovedReview4SemanticClosure,
@@ -194,8 +195,9 @@ function previousRegistration(staging, packageInput, priorAuditInput, priorAppro
 
   // 기존 등록은 Git 기준 바이트, 독립 심의의 변경 목록, 현재 입력을 각각 확인한다.
   const transition = packageInput.value.bindings?.dispatchEnvironmentMigration;
-  const predecessor = transition?.predecessorCommit ?? "HEAD";
-  if (transition) {
+  const bootstrap = packageInput.value.bindings?.bootstrapContractMigration;
+  const predecessor = bootstrap?.predecessorCommit ?? transition?.predecessorCommit ?? "HEAD";
+  if (transition || bootstrap) {
     if (!/^[0-9a-f]{40}$/.test(predecessor)) throw new Error("invalid registered predecessor");
     execFileSync("git", ["merge-base", "--is-ancestor", predecessor, "HEAD"], { cwd: staging });
   }
@@ -233,20 +235,47 @@ function previousRegistration(staging, packageInput, priorAuditInput, priorAppro
     }
   }
   const changes = [];
+  const reviewedTools = new Map([
+    ["scripts/internal/produce_v390_review4_migration_aware_approvals.mjs", "9a83c1a2dc5cc84924698874142d703c4c58a91c61e3551f644af42ddc93cace"],
+    ["test/fixtures/v450_review4_source_proof_migration.json", "2b3b2a15fb4ad8f624d754575027488012565348442adbe2927d4b5cd1f39056"],
+  ]);
+  if (bootstrap && (transition || predecessor !== "c6a520ad9f454a09827d0b6d126b9f8f3a9d8492" ||
+      !packageInput.value.reviewScope?.changedIds?.includes("AUTH-006") ||
+      ![...reviewedTools].every(([file, hash]) => pin.files[file] === hash))) {
+    throw new Error("bootstrap migration predecessor or independent review scope mismatch");
+  }
   for (const [file, before] of Object.entries(pin.files).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)) {
     const target = path.join(staging, file);
-    if (fs.realpathSync(target) !== target || !fs.statSync(target).isFile() || sha256(committed(file)) !== before)
+    const predecessorBytes = committed(file);
+    if (fs.realpathSync(target) !== target || !fs.statSync(target).isFile())
+      throw new Error("unsafe predecessor input: " + file);
+    if (bootstrap && file === "docs/project-feature-test-inventory.md" &&
+        matchesReleaseInventorySuccessor(predecessorBytes, before) && fs.readFileSync(target).equals(predecessorBytes)) continue;
+    if (sha256(predecessorBytes) !== before)
       throw new Error("predecessor input drift: " + file);
     const after = sha256(fs.readFileSync(target));
     if (after === before) continue;
     if (transition && file === dispatch && before === transition.before && after === transition.after) continue;
-    if (!/^(src|include)\//.test(file)) throw new Error("unregistered change to existing ledger: " + file);
+    if (!/^(src|include)\//.test(file) && !(bootstrap && reviewedTools.get(file) === before))
+      throw new Error("unregistered change to existing ledger: " + file);
     changes.push({file, before, after});
   }
   if (stableStringify(changes) !== stableStringify(approved) ||
       sha256(fs.readFileSync(priorAuditInput.absolute)) !== pin.files[auditRelative] ||
       sha256(fs.readFileSync(priorApprovalsInput.absolute)) !== pin.files[approvalRelative])
     throw new Error("independent predecessor or current source scope mismatch");
+  const bootstrapFiles = bootstrap ? [
+    "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
+    "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+    "scripts/internal/v390_ui_case_runtime.mjs",
+    "scripts/internal/verify_auth_workflow.sh",
+    "scripts/internal/verify_ops_ui_click_e2e.mjs",
+  ] : [];
+  if (bootstrap && stableStringify(bootstrap.inputs) !== stableStringify(bootstrapFiles.map(file => {
+    const target = path.join(staging, file);
+    if (fs.realpathSync(target) !== target || !fs.statSync(target).isFile()) throw new Error("unsafe bootstrap input");
+    return {file, sha256: sha256(fs.readFileSync(target))};
+  }))) throw new Error("independently reviewed bootstrap consumer drift");
   for (const item of dependencies) {
     const target = path.join(staging, item.file);
     if (!/^(include|src)\/[a-zA-Z0-9_./-]+$/.test(item.file) || item.file.split("/").some(p => !p || p === "." || p === "..") ||
@@ -254,7 +283,7 @@ function previousRegistration(staging, packageInput, priorAuditInput, priorAppro
       throw new Error("additional reviewed source mismatch");
   }
   return { consumer, source, marker, pin, dependencies: [
-    ...dependencies.map(item => item.file), ...(transition?.inputs || []).map(item => item.file),
+    ...dependencies.map(item => item.file), ...(transition?.inputs || []).map(item => item.file), ...bootstrapFiles,
   ] };
 }
 

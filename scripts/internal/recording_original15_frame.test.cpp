@@ -264,4 +264,3 @@ int main(int argc,char** argv) { try {
     Check(store.journal.Finish(&error),"clean Journal close");
     std::cout<<"SUMMARY assertions_pass="<<checks<<" cases_failed="<<failures<<std::endl;return failures?1:0;
 } catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;} }
-

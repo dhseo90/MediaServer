@@ -171,7 +171,7 @@ async function main(){
       report.diagnostic.listeners=execFileSync('lsof',['-nP','-a','-p',String(child.pid),'-iTCP','-sTCP:LISTEN','-Fn'],{encoding:'utf8',timeout:1000}).trim().split('\n');
       need(report.diagnostic.listeners.includes('n127.0.0.1:'+httpPort)&&report.diagnostic.listeners.includes('n127.0.0.1:'+rtspPort),'owned loopback listeners');}
     let auth;
-    if(diagnostic){phase('diagnostic isolated auth');auth=await bootstrapRecordingUiAuth(base,createUiAuthPasswords());
+    if(diagnostic){phase('diagnostic isolated auth');auth=await bootstrapRecordingUiAuth(base,createUiAuthPasswords(), path.join(root,'data/users.json'));
       report.diagnostic.authReadyMs=elapsed();report.diagnostic.authNote='Existing isolated auth helper, before status reads; credentials remain in memory/owned deleted store only.';}
     phase('embedding cache readiness');let cached=false,lastObservation=-Infinity;
     const observe=async()=>{
@@ -206,7 +206,7 @@ async function main(){
     let loginHandoff;
     if(browserReady){
       phase('isolated API auth preparation');const passwords=createUiAuthPasswords();
-      const {accounts}=await bootstrapRecordingUiAuth(base,passwords);
+      const {accounts}=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'));
       loginHandoff=writeUiLoginHandoff(root,accounts);
       const users=fs.readFileSync(path.join(root,'data/users.json'),'utf8');
       check(passwords.every(secret=>!users.includes(secret)),'auth store contains no plaintext fixture passwords',true,true);

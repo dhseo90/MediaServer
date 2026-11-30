@@ -443,8 +443,11 @@ async function bootstrapAuthAndStorageStates(state) {
 
   const adminContext = await state.browser.newContext();
   try {
+    await expectResponse(adminContext.request.get(`${state.httpBase}/setup`, {maxRedirects: 0}), 200, "fresh setup");
+    const setupCode = fs.readFileSync(state.usersPath + ".setup-code", "utf8");
+    state.secretValues.push(setupCode);
     await expectResponse(adminContext.request.post(`${state.httpBase}/setup`, {
-      form: { username: usernames.admin, password: secrets.admin, confirm: secrets.admin },
+      form: { setupCode, username: usernames.admin, password: secrets.admin, confirm: secrets.admin },
       maxRedirects: 0,
     }), 302, "admin setup");
     await loginAndVerify(adminContext, state.httpBase, usernames.admin, secrets.admin, "admin", "/ops/home");

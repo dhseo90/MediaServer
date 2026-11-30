@@ -96,7 +96,7 @@ Auth users file 내용과 plaintext secret은 포함하지 않습니다.
 
 Auth mode 기준:
 
-- `auto`: users file이 없거나 admin user/passwordHash가 없으면 `/setup`으로 보냅니다.
+- `auto`: 사용 가능한 관리자가 없으면 초기 설정 또는 로컬 복구를 안내합니다.
   setup 이후에는 `/login` session 인증을 요구합니다.
 - `off`: 개발/테스트 호환용 명시 모드입니다. 제품 기본값으로 사용하지 않습니다.
 - `token`: `/auth/whoami`가 Bearer token 또는 개발용 `?token=<token>` query를 읽어
@@ -151,7 +151,8 @@ Session은 TTL과 idle timeout 중 먼저 도달한 기준으로 만료됩니다
 
 - 기본 admin username은 `admin`입니다.
 - 기본 admin 비밀번호는 없습니다.
-- users file이 없거나 `admin.passwordHash`가 없거나 admin이 disabled이면 setup required 상태입니다.
+- 저장소가 없을 때만 웹으로 첫 관리자를 만듭니다. `MEDIA_SERVER_HTTP_LISTEN_ADDRESS=127.0.0.1`에서 로컬 브라우저로 `/setup`을 열고, `MEDIA_SERVER_AUTH_USERS_FILE` 경로 뒤에 `.setup-code`를 붙인 소유자 전용 파일에서 코드를 읽어 제출합니다. 성공 시 코드는 삭제됩니다.
+- 기존 저장소의 관리자 누락·비활성·손상은 서버 소유자가 로컬로 복구합니다. 다른 활성 admin 계정이 있으면 해당 계정으로 로그인할 수 있습니다.
 - setup required 상태에서 UI 요청은 `/setup`으로 이동합니다.
 - `/setup`은 setup required 상태에서만 접근할 수 있고, 완료 후에는 `/login`으로 이동합니다.
 - 기본 password policy는 `kr-privacy`입니다.

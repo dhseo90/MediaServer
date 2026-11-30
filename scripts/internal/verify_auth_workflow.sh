@@ -1414,13 +1414,17 @@ login_landing() {
 
 setup_admin() {
   local weak_code strong_code after_setup
+  curl -fsS "${BASE}/setup" -o /dev/null
+  expect_eq "$(http_code -X POST "${BASE}/setup")" "403" "setup requires local authorization"
   weak_code="$(http_code -X POST \
+    --data-urlencode "setupCode@${USERS_FILE}.setup-code" \
     --data-urlencode "username=admin" \
     --data-urlencode "password=weak" \
     --data-urlencode "confirm=weak" \
     "${BASE}/setup")"
   expect_eq "${weak_code}" "400" "weak admin password rejected"
   strong_code="$(http_code -X POST \
+    --data-urlencode "setupCode@${USERS_FILE}.setup-code" \
     --data-urlencode "username=admin" \
     --data-urlencode "password=${TEST_PASSWORD}" \
     --data-urlencode "confirm=${TEST_PASSWORD}" \
@@ -1521,6 +1525,10 @@ NODE
   start_server auto lab
   hashless_setup="$(header_status_location "${BASE}/")"
   expect_eq "${hashless_setup}" "302:/setup" "existing users file with hashless admin redirects to setup"
+  local before_recovery
+  before_recovery="$(shasum -a 256 "${USERS_FILE}")"
+  expect_eq "$(http_code -X POST "${BASE}/setup")" "403" "existing store requires offline recovery"
+  expect_eq "$(shasum -a 256 "${USERS_FILE}")" "${before_recovery}" "existing store preserved"
   hashless_login_code="$(http_code -X POST --data-urlencode "username=admin" --data-urlencode "password=${TEST_PASSWORD}" "${BASE}/login")"
   expect_eq "${hashless_login_code}" "403" "hashless admin login blocked by setup gate"
   stop_server

@@ -7,12 +7,13 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import { fixtureViewerScopes } from "./v390_ui_case_runtime.mjs";
+import { listListenerPids } from "./v390_acceptance_ui_environment.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const rawArgs = process.argv.slice(2);
@@ -24,6 +25,7 @@ Usage:
 
 The verifier owns an isolated actual product server, ephemeral HTTP/RTSP ports, throwaway
 registries, success/exception cleanup probes, and redacted status-only failure evidence.
+For a qualified build, set MEDIA_SERVER_BIN_PATH and MEDIA_SERVER_EXPECTED_BINARY_SHA256.
 It does not run the UI full suite.
 `);
 }
@@ -83,12 +85,12 @@ try {
   }
   try {
     await stopServer();
+    fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    assert(!fs.existsSync(stateDir), "throwaway state root cleanup failed");
   } catch (error) {
     cleanupError ||= error;
   }
   try {
-    fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-    assert(!fs.existsSync(stateDir), "throwaway state root cleanup failed");
     if (httpPort) await assertPortReleased(httpPort, "http");
     if (rtspPort) await assertPortReleased(rtspPort, "rtsp");
   } catch (error) {
@@ -390,12 +392,45 @@ function writeSentinelRegistries() {
 }
 
 function startServer() {
-  return spawn("./server.sh", ["foreground"], {
-    cwd: rootDir,
+  const build = process.env.MEDIA_SERVER_BUILD_DIR ||
+    path.join(rootDir, process.env.MEDIA_SERVER_ENABLE_AI === "0" ? "build-gst" : "build-gst-onnx");
+  const binary = fs.realpathSync(path.resolve(rootDir, process.env.MEDIA_SERVER_BIN_PATH || path.join(build, "media_server")));
+  fs.accessSync(binary, fs.constants.X_OK);
+  const digest = crypto.createHash("sha256").update(fs.readFileSync(binary)).digest("hex");
+  if ("MEDIA_SERVER_EXPECTED_BINARY_SHA256" in process.env) {
+    assert(digest === process.env.MEDIA_SERVER_EXPECTED_BINARY_SHA256, "product binary identity mismatch");
+  }
+  console.log(`[product] SHA256 ${digest}`);
+  for (const name of ["home", "tmp", "cache", "config", "data", "media"]) {
+    fs.mkdirSync(path.join(stateDir, name), { mode: 0o700 });
+  }
+  const sample = path.join(stateDir, "media", "sample_h264.mp4");
+  fs.copyFileSync(path.join(rootDir, "video", "sample_h264.mp4"), sample, fs.constants.COPYFILE_EXCL);
+  // 제품의 SDK·로더 검사는 그대로 사용하고 상대 경로 쓰기는 이 실행의 임시 디렉터리에 가둔다.
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    ["PATH", "LANG", "LC_ALL", "HOMEBREW_PREFIX", "MEDIA_SERVER_NATIVE_MEMORY_PREFIX",
+      "MEDIA_SERVER_TEST_SDK_VERSION", "SDKROOT", "DEVELOPER_DIR", "PKG_CONFIG", "PKG_CONFIG_PATH"].includes(key)));
+  const prepared = spawnSync("/bin/bash", ["-ec", [
+    'source "$1/scripts/internal/env_common.sh"',
+    "media_server_apply_homebrew_gst_env >&2",
+    'media_server_check_native_binary "$1" "$2" >&2',
+    "exec /usr/bin/env -0",
+  ].join("\n"), "source-fixture", rootDir, binary], {
+    cwd: stateDir,
     env: {
-      ...process.env,
-      MEDIA_SERVER_SKIP_LOCAL_ENV: "1",
-      MEDIA_SERVER_SKIP_BUILD: "1",
+      ...environment,
+      HOME: path.join(stateDir, "home"),
+      TMPDIR: path.join(stateDir, "tmp"),
+      XDG_CACHE_HOME: path.join(stateDir, "cache"),
+      XDG_CONFIG_HOME: path.join(stateDir, "config"),
+      XDG_DATA_HOME: path.join(stateDir, "data"),
+      PYTHONDONTWRITEBYTECODE: "1",
+      MEDIA_SERVER_GST_CACHE_DIR: path.join(stateDir, "cache", "gstreamer"),
+      GST_REGISTRY_1_0: path.join(stateDir, "cache", "registry.bin"),
+      MEDIA_SERVER_FILE_ROOT: path.dirname(sample),
+      MEDIA_SERVER_DEFAULT_FILE: sample,
+      MEDIA_SERVER_RECORDING_ENABLED: "0",
+      MEDIA_SERVER_RECORDING_STORAGE_ROOT: path.join(stateDir, "recordings"),
       MEDIA_SERVER_AUTH_MODE: "auto",
       MEDIA_SERVER_SOURCE_REGISTRY: sourceFile,
       MEDIA_SERVER_PUBLISHED_VIEWS: viewFile,
@@ -409,12 +444,24 @@ function startServer() {
       MEDIA_SERVER_HTTP_LISTEN_PORT: String(httpPort),
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
     },
-    stdio: ["ignore", "ignore", "ignore"],
+    encoding: "utf8",
   });
+  assert(!prepared.error && prepared.status === 0 && prepared.stdout.endsWith("\0"),
+    "product environment or SDK binding check failed");
+  const entries = prepared.stdout.slice(0, -1).split("\0").map(entry => {
+    const separator = entry.indexOf("=");
+    assert(separator > 0, "invalid SDK environment entry");
+    return [entry.slice(0, separator), entry.slice(separator + 1)];
+  });
+  return spawn(binary, [], { cwd: stateDir, env: Object.fromEntries(entries), stdio: "ignore" });
 }
 
 async function bootstrapAuth() {
+  const setupPage = await fetch(httpBase + "/setup");
+  assert(setupPage.status === 200, "fresh setup unavailable");
+  await setupPage.arrayBuffer();
   const setup = await postForm("/setup", {
+    setupCode: fs.readFileSync(usersFile + ".setup-code", "utf8"),
     username: authUsernames.admin,
     password: authPasswords.admin,
     confirm: authPasswords.admin,
@@ -500,10 +547,16 @@ function generatedPassword() {
 async function waitForServer() {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (server?.exitCode !== null) throw new Error("product server exited before readiness");
+    if (server.exitCode !== null || server.signalCode !== null) {
+      throw new Error(`product server exited before readiness (exit=${server.exitCode}, signal=${server.signalCode})`);
+    }
     try {
       const response = await fetch(`${httpBase}/health`);
-      if (response.ok) return;
+      await response.body?.cancel();
+      if (response.ok && [httpPort, rtspPort].every(port => {
+        const owners = listListenerPids(port);
+        return owners.length === 1 && owners[0] === server.pid;
+      })) return;
     } catch {
       // 제한된 횟수 안에서 readiness polling을 계속한다.
     }
@@ -513,23 +566,33 @@ async function waitForServer() {
 }
 
 async function cleanupManagedRecords() {
-  if (!httpBase || server?.exitCode !== null) return;
-  for (const id of managedIds) {
-    await requestJson("cleanup-view", "DELETE", `/ops/api/views/${encodeURIComponent(id)}`, [200, 404], null)
-      .catch(error => { throw new Error(`view cleanup failed: ${safeError(error)}`); });
-    await requestJson("cleanup-source", "DELETE", `/ops/api/sources/${encodeURIComponent(id)}`, [200, 404], null)
-      .catch(error => { throw new Error(`source cleanup failed: ${safeError(error)}`); });
+  const errors = [];
+  if (operatorCookie && server && server.exitCode === null && server.signalCode === null) {
+    for (const id of managedIds) {
+      for (const collection of ["views", "sources"]) {
+        try {
+          await requestJson("cleanup-" + collection, "DELETE", `/ops/api/${collection}/${encodeURIComponent(id)}`, [200, 404], null);
+        } catch (error) {
+          errors.push(safeError(error));
+        }
+      }
+    }
   }
-  const sources = readJsonIfPresent(sourceFile).sources || [];
-  const views = readJsonIfPresent(viewFile).views || [];
-  assert(!sources.some(value => managedIds.has(String(value?.sourceId || "")) && value?.enabled === true),
-    "managed source cleanup retained enabled residue");
-  assert(!views.some(value => managedIds.has(String(value?.viewId || "")) && value?.enabled === true),
-    "managed view cleanup retained enabled residue");
+  for (const [file, field, key] of [[sourceFile, "sources", "sourceId"], [viewFile, "views", "viewId"]]) {
+    try {
+      const rows = JSON.parse(fs.readFileSync(file, "utf8"))[field];
+      assert(Array.isArray(rows), `unreadable ${field} registry after cleanup`);
+      const enabled = rows.filter(row => managedIds.has(String(row[key])) && row.enabled === true).length;
+      assert(enabled === 0, `managed ${field} cleanup retained ${enabled} enabled records`);
+    } catch (error) {
+      errors.push(error instanceof SyntaxError ? `invalid ${field} registry after cleanup` : safeError(error));
+    }
+  }
+  if (errors.length) throw new Error(errors.join("; "));
 }
 
 async function stopServer() {
-  if (!server || server.exitCode !== null) return;
+  if (!server || server.exitCode !== null || server.signalCode !== null) return;
   const exited = new Promise(resolve => server.once("exit", resolve));
   server.kill("SIGTERM");
   await Promise.race([

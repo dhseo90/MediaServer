@@ -33,7 +33,10 @@ inline std::vector<std::vector<unsigned char>> Nals(const unsigned char* data,st
 inline Timing AuTiming(const Sps& s,const std::vector<std::vector<unsigned char>>& nals){
  Timing found;bool timing=false,vcl=false;std::string bp;for(const auto& nal:nals){Need(!nal.empty());const auto type=nal[0]&31;
   if(type==1||type==5){auto rb=Rbsp(nal);Bits b{rb};b.Ue();const auto slice=b.Ue()%5;Need(slice==0||slice==2);vcl=true;}
-  if(type!=6)continue;auto rb=Rbsp(nal);std::size_t p=0;while(p<rb.size()&&rb[p]!=0x80){std::size_t kind=0,n=0;while(p<rb.size()&&rb[p]==255){kind+=255;++p;}Need(p<rb.size());kind+=rb[p++];while(p<rb.size()&&rb[p]==255){n+=255;++p;}Need(p<rb.size());n+=rb[p++];Need(n<=rb.size()-p);if(kind==0){Need(bp.empty()&&n<=512);bp=Hex(std::vector<unsigned char>(rb.begin()+p,rb.begin()+p+n));BufferingPeriod(s,bp);}if(kind==1){Need(!timing&&n<=128);std::vector<unsigned char> payload(rb.begin()+p,rb.begin()+p+n);found=ParseTiming(s,Hex(payload));timing=true;}p+=n;}
+  if (type != 6) {
+      continue;
+  }
+  auto rb=Rbsp(nal);std::size_t p=0;while(p<rb.size()&&rb[p]!=0x80){std::size_t kind=0,n=0;while(p<rb.size()&&rb[p]==255){kind+=255;++p;}Need(p<rb.size());kind+=rb[p++];while(p<rb.size()&&rb[p]==255){n+=255;++p;}Need(p<rb.size());n+=rb[p++];Need(n<=rb.size()-p);if(kind==0){Need(bp.empty()&&n<=512);bp=Hex(std::vector<unsigned char>(rb.begin()+p,rb.begin()+p+n));BufferingPeriod(s,bp);}if(kind==1){Need(!timing&&n<=128);std::vector<unsigned char> payload(rb.begin()+p,rb.begin()+p+n);found=ParseTiming(s,Hex(payload));timing=true;}p+=n;}
  }Need(timing&&vcl);found.buffering_period_hex=bp;return found;
 }
 inline unsigned ValidatePps(const Sps& s,const std::vector<unsigned char>& pps){
@@ -42,7 +45,12 @@ inline unsigned ValidatePps(const Sps& s,const std::vector<unsigned char>& pps){
 inline void ValidateSdkAu(const std::vector<unsigned char>& sps,const std::vector<unsigned char>& pps,const std::vector<std::vector<unsigned char>>& nals){
  const auto s=ParseSps(sps);Need(s.width==1280&&s.height==720&&uint64_t(s.units)*30==s.scale);const auto id=ValidatePps(s,pps);bool vcl=false;
  for(const auto& nal:nals){Need(!nal.empty());auto type=nal[0]&31;
-  if(type==7)Need(nal==sps);if(type==8)Need(nal==pps);
+  if (type == 7) {
+      Need(nal == sps);
+  }
+  if (type == 8) {
+      Need(nal == pps);
+  }
   if(type==1||type==5){auto rb=Rbsp(nal);Bits b{rb};b.Ue();auto slice=b.Ue()%5;Need((slice==0||slice==2)&&b.Ue()==id);vcl=true;}
  }Need(vcl);
 }

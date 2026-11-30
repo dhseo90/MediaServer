@@ -266,7 +266,10 @@ async function setupAuth(app) {
   const usersFile = path.join(root, 'data/users.json');
   const bootstrap = !fs.existsSync(usersFile);
   if (bootstrap) {
-    const response = await form('/setup', {username:'admin', password:authPasswords[0], confirm:authPasswords[0]});
+    const setupPage = await appFetch(app, '/setup', {redirect:'manual', signal:AbortSignal.timeout(5000)}, null);
+    must(setupPage.status === 200, 'fresh setup unavailable', 'GET /setup');
+    await setupPage.arrayBuffer();
+    const response = await form('/setup', {setupCode:fs.readFileSync(usersFile+'.setup-code','utf8'),username:'admin', password:authPasswords[0], confirm:authPasswords[0]});
     await response.arrayBuffer();
     must(response.status === 302, 'AP10-B production setup', `status=${response.status}`);
   }

@@ -5,7 +5,11 @@ v4.5.0 후보는 한국어·영어 장면 설명과 명시적인 카메라·시�
 사용자가 직접 지정·확인한 명세를 계산하는 A 기록 검토도 제공한다. 공개 완료 버전은
 [GitHub Latest](https://github.com/dhseo90/MediaServer/releases/latest)에서 별도로 확인한다.
 
-공개 예정 범위는 소스와 문서다. v4.5.0은 미발행이며 현재 남은 조건은 [출시 backlog](development-backlog.md)에 있다.
+공개 범위는 소스와 문서다. 병합 전 대상과 승인 조건은 [출시 backlog](development-backlog.md)에 있다.
+
+## 설치와 녹화 호환
+
+공개 기본 설치는 libsodium으로 관리자 비밀번호를 저장한다. 최초 설정은 루프백에서 소유자 전용 코드를 확인하며 기존 계정은 로컬 운영자가 복구한다. Linux 기본 AI 설치는 버전과 SHA-256이 고정된 ONNX Runtime과 모델을 사용한다. [설치 가이드](development-guide.md)의 기본 빌드와 사설 SDK 검증의 환경을 구분한다. 녹화 DTS 판독기의 GCC 경고를 교정했고 저장 형식과 고정 fixture 바이트를 유지했다.
 
 ## 변경 범위
 
@@ -61,4 +65,4 @@ Linux SDK, amd64 이미지와 ELF·사설 로더 결속이 통과했다. 실제 
 
 공개 후보 `5e1f62d6`의 두 브랜치·PR에 결속된 CI는 7/7 PASS였다. 두 브랜치와 과거 태그 8개의 이력을 시정했고 새 서명 8개는 Verified이며 보호 규칙은 복원됐다. 과거 바이너리 보완 고지는 공개했고 소유자가 GitHub 외 별도 배포 없음을 확인했다. 현재 PR 검사와 공개 상태는 [Draft PR #80](https://github.com/dhseo90/MediaServer/pull/80)에서 확인할 수 있다.
 
-HTTP 전송 수명 10/10, 녹화 화면 3/3, 검색 화면 4/4를 직접 확인했다. 과거 Abort 21건의 취소 주체와 동일 요청 전송 완료를 확정한 사례는 0/21이다. 소유자가 이 불확실성을 인수했다. Native 인수와 GitHub 관리 참조·캐시 처리가 남아 `RELEASE_VERIFIED=false / HOLD`다.
+HTTP 전송 수명 10/10, 녹화 화면 3/3, 검색 화면 4/4를 직접 확인했다. 과거 Abort 21건의 취소 주체와 동일 요청 전송 완료를 확정한 사례는 0/21이다. 소유자가 이 불확실성을 인수했다. 이 수치는 당시 제품의 관측이다. 병합 전 교정의 영향 검증, Native 인수와 GitHub 관리 참조 처리는 출시 backlog에서 추적한다.

@@ -1397,7 +1397,7 @@ const productScreenRoutes = new Set([
 ]);
 
 const formContracts = new Map([
-  ['[data-testid="auth-setup-form"]', { method: "post", action: "/setup", fields: ["username", "password", "confirm"] }],
+  ['[data-testid="auth-setup-form"]', { method: "post", action: "/setup", fields: ["username", "setupCode", "password", "confirm"] }],
   ['[data-testid="auth-login-form"]', { method: "post", action: "/login", fields: ["username", "password"] }],
   ['[data-testid="auth-password-change-form"]', { method: "post", action: "/password/change", fields: ["currentPassword", "password", "confirm"] }],
   ['[data-testid="auth-invite-setup-form"]', { method: "post", action: "/invite/setup", fields: ["token", "password", "confirm"] }],
@@ -1477,7 +1477,7 @@ const formSubmitOverrides = new Map([
     route: "/setup",
     method: "POST",
     path: "/setup",
-    fields: ["username", "password", "confirm"],
+    fields: ["username", "setupCode", "password", "confirm"],
     allowedStatuses: [302],
   }],
   ["AUTH-007", {
@@ -2967,6 +2967,10 @@ export function validateNativeExactManifest({ manifest, canonical, implementatio
           usernameControl?.expectedValue === "admin" &&
           usernameControl?.valueSource === "product-fixed-admin",
         `${item.caseId} setup readonly admin contract missing`);
+        const code = formInput.actualValue.setupCode;
+        assert(code?.redacted === true && code.secretRef === `${item.caseId}:local-setup-code` &&
+          submitAction.uiLifecycle.fieldControls.some(field => field.name === "setupCode" && field.control === "fill"),
+        `${item.caseId} setup owner credential binding missing`);
       }
       assert(!item.workflow.controlSequence.some(action => action.kind === "assert-form-contract"),
         `${item.caseId} form contract-only action forbidden`);
@@ -4308,6 +4312,7 @@ function formValues(caseId, form) {
     username: form.selector === '[data-testid="auth-setup-form"]' || caseId === "AUTH-007"
       ? "admin"
       : fixtureId,
+    setupCode: { secretRef: `${caseId}:local-setup-code`, redacted: true },
     password: { secretRef: `${caseId}:fixture-password`, redacted: true },
     confirm: { secretRef: `${caseId}:fixture-password`, redacted: true },
     confirmPassword: { secretRef: `${caseId}:fixture-password`, redacted: true },

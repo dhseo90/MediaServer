@@ -23,6 +23,7 @@
 /.media_server.sources.json
 /.media_server.views.json
 /.media_server.users.json
+*.setup-code
 /.media_server.va_events.jsonl
 /.media_server.ops_audit.jsonl
 /.media_server.event_reviews.jsonl

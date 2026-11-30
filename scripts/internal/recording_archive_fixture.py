@@ -91,6 +91,17 @@ def compile_command(args):
             raise ValueError('incomplete product path option')
         return result
     link_options = [x for x in before if x not in product_objects]
+    if sys.platform == 'darwin':
+        # Apple ld는 같은 runpath의 두 번째 인자를 무시한다. 첫 위치와 나머지 링크 인자의 순서는 보존한다.
+        seen_rpaths = set()
+        unique_options = []
+        for option in link_options:
+            if option.startswith('-Wl,-rpath,') and option.count(',') == 2:
+                if option in seen_rpaths:
+                    continue
+                seen_rpaths.add(option)
+            unique_options.append(option)
+        link_options = unique_options
     libraries = link[link.index(ARCHIVE) + 1:]
     assertion_flags = ['-UNDEBUG'] if '-DNDEBUG' in flags and '-DNDEBUG' not in fixtures else []
     return [link[0], *defines, *fixtures, *absolute_inputs(includes), *absolute_inputs(flags),

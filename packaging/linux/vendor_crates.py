@@ -46,4 +46,3 @@ if __name__ == "__main__":
             if entry["source"] != "registry+https://github.com/rust-lang/crates.io-index":
                 raise ValueError("unexpected source")
             unpack(entry,directory,target)
-

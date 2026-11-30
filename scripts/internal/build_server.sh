@@ -63,17 +63,20 @@ done
 
 detect_onnxruntime_root() {
   local candidates=(
-    "${MEDIA_SERVER_ONNXRUNTIME_ROOT:-}"
     "${ROOT_DIR}/third_party/onnxruntime"
     "/opt/homebrew/opt/onnxruntime"
     "/usr/local/opt/onnxruntime"
     "/usr/local"
     "/usr"
   )
+  if [[ -n "${MEDIA_SERVER_ONNXRUNTIME_ROOT:-}" ]]; then
+    candidates=("$MEDIA_SERVER_ONNXRUNTIME_ROOT")
+  fi
   local candidate=""
   for candidate in "${candidates[@]}"; do
-    [[ -n "${candidate}" ]] || continue
-    if [[ -d "${candidate}/include" ]] && { [[ -d "${candidate}/lib" ]] || [[ -d "${candidate}/lib64" ]]; }; then
+    if [[ -f "$candidate/include/onnxruntime_cxx_api.h" ||
+          -f "$candidate/include/onnxruntime/onnxruntime_cxx_api.h" ||
+          -f "$candidate/include/onnxruntime/core/session/onnxruntime_cxx_api.h" ]]; then
       printf '%s' "${candidate}"
       return 0
     fi

@@ -19,7 +19,8 @@ on:
         description: "Runner label. Use a prepared self-hosted macOS runner for real RC gates."
         required: true
         default: "macos-latest"
-        type: string
+        type: choice
+        options: ["macos-latest", "self-hosted-macos-va"]
       require_va_assets:
         description: "Fail when sample/model/label assets are missing for 120m RC gates"
         required: true
@@ -42,24 +43,49 @@ permissions:
 
 jobs:
   rc-release-gate:
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner_label == 'self-hosted-macos-va' && 'self-hosted-macos-va' || 'macos-latest' }}
     timeout-minutes: 300
     env:
+      RC_RUNNER: ${{ inputs.runner_label }}
+      RC_REQUIRE_ASSETS: ${{ inputs.require_va_assets }}
+      RC_SERVER_LONGRUN: ${{ inputs.run_predev_120 }}
+      RC_VA_LONGRUN: ${{ inputs.run_va_runtime_120 }}
+      RC_ARCHIVE_REQUEST: ${{ inputs.external_artifact_dir }}
+      RC_ARCHIVE_ROOT: ${{ vars.RC_ARCHIVE_ROOT }}
       RC_ARTIFACT_RETENTION_DAYS: ${{ inputs.artifact_retention_days }}
     steps:
+      - name: Validate RC inputs
+        id: inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RC_RUNNER" in macos-latest|self-hosted-macos-va) ;; *) exit 2 ;; esac
+          for flag in "$RC_SERVER_LONGRUN" "$RC_VA_LONGRUN" "$RC_REQUIRE_ASSETS"; do
+            case "$flag" in true|false) ;; *) exit 2 ;; esac
+          done
+          [[ "$RC_ARTIFACT_RETENTION_DAYS" =~ ^([1-9]|[1-8][0-9]|90)$ ]]
+          if [[ -n "$RC_ARCHIVE_REQUEST" ]]; then
+            [[ "$RC_RUNNER" == self-hosted-macos-va && "$RC_ARCHIVE_ROOT" == /* && "$RC_ARCHIVE_ROOT" != / ]]
+            [[ "$RC_ARCHIVE_REQUEST" == "$RC_ARCHIVE_ROOT" && -d "$RC_ARCHIVE_ROOT" ]]
+            [[ "$(cd -- "$RC_ARCHIVE_ROOT" && pwd -P)" == "$RC_ARCHIVE_ROOT" ]]
+          fi
+
       - name: Checkout
         uses: actions/checkout@v5
 
       - name: Prepare artifact paths
+        id: prepare
         shell: bash
         run: |
-          mkdir -p artifacts/rc-gate
+          mkdir -p artifacts
+          [[ ! -L artifacts ]] || exit 2
+          mkdir artifacts/rc-gate
           mkdir -p artifacts/rc-gate/server-longrun-120m
           cat > artifacts/rc-gate/server-longrun-120m/summary.json <<'JSON'
-          {"schema":"media-server.v390-server-longrun.v1","result":"not-run","failCount":0,"passCount":0,"note":"run_predev_120=false"}
+          {"schema":"media-server.v390-server-longrun.v1","result":"not-run","failCount":0,"passCount":0,"note":"no server execution result collected"}
           JSON
           cat > artifacts/rc-gate/runtime-summary.json <<'JSON'
-          {"status":"missing","failCount":0,"passCount":0,"note":"run_va_runtime_120=false"}
+          {"status":"missing","failCount":0,"passCount":0,"note":"no VA execution result collected"}
           JSON
           printf '# server longrun\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/server-longrun-120m/report.md
           printf '# va runtime\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/runtime-report.md
@@ -68,41 +94,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          required="${{ inputs.require_va_assets }}"
-          longrun="${{ inputs.run_predev_120 }}${{ inputs.run_va_runtime_120 }}"
-          model="${MEDIA_SERVER_ANALYSIS_MODEL:-models/yolo11n.onnx}"
-          labels="${MEDIA_SERVER_ANALYSIS_LABELS:-models/coco.names}"
-          samples=(video/sample_h264.mp4 video/va_four_scene_sample.mp4)
-          missing=0
-          {
-            echo '{'
-            echo '  "schema": "media-server.rc-gate-assets.v1",'
-            echo "  \"runnerLabel\": \"${{ inputs.runner_label }}\","
-            echo "  \"requireVaAssets\": \"${required}\","
-            echo "  \"artifactRetentionDays\": \"${{ inputs.artifact_retention_days }}\","
-            echo '  "samples": ['
-            first=1
-            for sample in "${samples[@]}"; do
-              if [[ ! -f "${sample}" ]]; then missing=$((missing + 1)); status=missing; else status=ok; fi
-              [[ "${first}" -eq 1 ]] || echo ','
-              first=0
-              printf '    {"path":"%s","status":"%s"}' "${sample}" "${status}"
-            done
-            echo
-            echo '  ],'
-            model_status=ok
-            labels_status=ok
-            [[ -f "${model}" ]] || { model_status=missing; missing=$((missing + 1)); }
-            [[ -f "${labels}" ]] || { labels_status=missing; missing=$((missing + 1)); }
-            printf '  "model": {"path":"%s","status":"%s"},\n' "${model}" "${model_status}"
-            printf '  "labels": {"path":"%s","status":"%s"}\n' "${labels}" "${labels_status}"
-            echo '}'
-          } > artifacts/rc-gate/asset-manifest.json
-          if [[ "${longrun}" == *"true"* && "${required}" == "true" && "${missing}" -gt 0 ]]; then
-            cat artifacts/rc-gate/asset-manifest.json
-            echo "RC gate assets are missing; prepare sample/model/labels on the runner." >&2
-            exit 1
-          fi
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          env = os.environ
+          def asset(name, location):
+              return {"path": name, "status": "ok" if Path(location).is_file() else "missing"}
+          samples = [asset(p, p) for p in ("video/sample_h264.mp4", "video/va_four_scene_sample.mp4")]
+          model = asset("model", env.get("MEDIA_SERVER_ANALYSIS_MODEL", "models/yolo11n.onnx"))
+          labels = asset("labels", env.get("MEDIA_SERVER_ANALYSIS_LABELS", "models/coco.names"))
+          report = dict(schema="media-server.rc-gate-assets.v1", runnerLabel=env["RC_RUNNER"],
+                        requireVaAssets=env["RC_REQUIRE_ASSETS"], artifactRetentionDays=env["RC_ARTIFACT_RETENTION_DAYS"],
+                        samples=samples, model=model, labels=labels)
+          Path("artifacts/rc-gate/asset-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+          requested = "true" in (env["RC_SERVER_LONGRUN"], env["RC_VA_LONGRUN"])
+          if requested and env["RC_REQUIRE_ASSETS"] == "true" and any(a["status"] != "ok" for a in [*samples, model, labels]):
+              raise SystemExit("RC gate assets missing")
+          PYTHON
 
       - name: Run server 120m release-grade longrun
         if: ${{ inputs.run_predev_120 == 'true' }}
@@ -127,6 +136,7 @@ jobs:
             --report-file artifacts/rc-gate/runtime-report.md
 
       - name: Build RC release checklist
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: bash
         run: |
           ./server.sh rc-release-checklist \
@@ -138,21 +148,22 @@ jobs:
             --html-output artifacts/rc-gate/rc-release-checklist.html \
             --artifact-name media-server-rc-gate \
             --asset-manifest artifacts/rc-gate/asset-manifest.json \
-            --runner-label "${{ inputs.runner_label }}" \
-            --artifact-retention-days "${{ inputs.artifact_retention_days }}" \
+            --runner-label "$RC_RUNNER" \
+            --artifact-retention-days "$RC_ARTIFACT_RETENTION_DAYS" \
             --history-dir artifacts/rc-gate/history
 
       - name: Archive RC artifact to external storage
-        if: ${{ inputs.external_artifact_dir != '' }}
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.external_artifact_dir != '' }}
         shell: bash
         run: |
           ./server.sh rc-artifact-archive \
             --source-dir artifacts/rc-gate \
-            --destination-dir "${{ inputs.external_artifact_dir }}" \
-            --run-id "${GITHUB_RUN_ID:-local}" \
-            --retention-days "${{ inputs.artifact_retention_days }}"
+            --destination-dir "$RC_ARCHIVE_ROOT" \
+            --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --retention-days "$RC_ARTIFACT_RETENTION_DAYS"
 
       - name: Upload RC gate artifact
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
           name: media-server-rc-gate

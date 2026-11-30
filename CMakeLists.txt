@@ -291,6 +291,8 @@ endif()
 if(LIBSODIUM_FOUND)
     target_link_libraries(media_server_runtime PUBLIC PkgConfig::LIBSODIUM)
     target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_USE_LIBSODIUM=1)
+elseif(MEDIA_SERVER_USE_GSTREAMER)
+    message(FATAL_ERROR "libsodium development files are required for the supported server and first administrator setup")
 else()
     target_compile_definitions(media_server_runtime PUBLIC MEDIA_SERVER_USE_LIBSODIUM=0)
 endif()
@@ -322,6 +324,15 @@ if(MEDIA_SERVER_USE_ONNXRUNTIME)
         media_server_private_path("ONNX Runtime headers" "${ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_cxx_api.h")
         media_server_private_path("ONNX Runtime C API" "${ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_c_api.h")
         media_server_private_path("ONNX Runtime library" "${ONNXRUNTIME_LIBRARY}")
+    elseif(MEDIA_SERVER_ONNXRUNTIME_ROOT)
+        unset(ONNXRUNTIME_INCLUDE_DIR CACHE)
+        unset(ONNXRUNTIME_LIBRARY CACHE)
+        find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
+            PATHS "${MEDIA_SERVER_ONNXRUNTIME_ROOT}/include"
+            PATH_SUFFIXES onnxruntime onnxruntime/core/session NO_DEFAULT_PATH)
+        find_library(ONNXRUNTIME_LIBRARY onnxruntime
+            PATHS "${MEDIA_SERVER_ONNXRUNTIME_ROOT}/lib" "${MEDIA_SERVER_ONNXRUNTIME_ROOT}/lib64"
+            PATH_SUFFIXES ${CMAKE_LIBRARY_ARCHITECTURE} NO_DEFAULT_PATH)
     else()
         find_path(ONNXRUNTIME_INCLUDE_DIR
             NAMES onnxruntime_cxx_api.h

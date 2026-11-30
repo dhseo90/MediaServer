@@ -62,9 +62,7 @@ debug counter·BBox 진단·rule/profile editor·내부 session/token/hash를 �
 
 ## 2. 로그인과 계정 접근
 
-기본 인증 모드는 `MEDIA_SERVER_AUTH_MODE=auto`입니다. users 파일이 없거나
-`admin.passwordHash`가 없으면 `/setup`에서 기본 username `admin`의 비밀번호를
-설정합니다. 기본 비밀번호나 passwordless admin login은 없습니다.
+기본 인증 모드는 `MEDIA_SERVER_AUTH_MODE=auto`입니다. users 파일이 없는 첫 실행에서 로컬 `/setup` 페이지를 열고 소유자 전용 설정 코드와 admin 비밀번호를 입력합니다. 기존 관리자 복구 절차는 [인증 설정](config-reference.md)에 있습니다. 기본 비밀번호나 passwordless admin login은 없습니다.
 설정 후에는 `/login`에서 로그인하며 HttpOnly session cookie를 사용합니다.
 
 ![로그인 화면](assets/ui/auth-login.png)

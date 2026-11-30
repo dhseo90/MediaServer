@@ -465,7 +465,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                 *free = client_fd + 1;
             }
             try {
-            std::thread([this, client_fd, slot, recording_gate, recording_service,
+            const bool local_peer = (ntohl(client_addr.sin_addr.s_addr) >> 24) == 127;
+            std::thread([this, local_peer, client_fd, slot, recording_gate, recording_service,
                          site_request_diagnostic_enabled, accepted_at] {
                 struct ActiveConnectionGuard {
                     Impl& impl;
@@ -1163,7 +1164,26 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (!bootstrap_state.setup_required) {
                                 return RedirectResponse("/login");
                             }
+                            // 최초 관리자는 루프백과 소유자 코드로 설정하고 기존 계정은 로컬 운영자가 복구한다.
+                            const std::string host = HeaderValue(request, "Host");
+                            const std::string port_suffix = ":" + std::to_string(impl_->port);
+                            const bool local_host = host == "localhost" + port_suffix ||
+                                host == "127.0.0.1" + port_suffix ||
+                                (impl_->port == 80 && (host == "localhost" || host == "127.0.0.1"));
+                            const std::string origin = HeaderValue(request, "Origin");
+                            if (!local_peer || impl_->listen_address != "127.0.0.1" || !local_host ||
+                                (!origin.empty() && origin != "http://" + host) ||
+                                !HeaderValue(request, "Forwarded").empty() ||
+                                !HeaderValue(request, "X-Forwarded-For").empty()) {
+                                return PlainTextResponse(403, "Forbidden", "Use the local HTTP listener for initial setup.");
+                            }
+                            if (bootstrap_state.users_file_exists) {
+                                return PlainTextResponse(403, "Forbidden", "Existing auth store requires local operator recovery.");
+                            }
                             if (request.method == "GET") {
+                                if (!auth::PrepareBootstrapCode(config)) {
+                                    return PlainTextResponse(503, "Service Unavailable", "Local setup credential unavailable.");
+                                }
                                 return HtmlPageResponse(SetupPageHtml(bootstrap_state.reason, false));
                             }
                             if (request.method == "POST") {
@@ -1174,6 +1194,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                         "{\"error\":\"safe password hashing is unavailable; build with libsodium\"}");
                                 }
                                 const auto form = ParseQueryString(request.body);
+                                const auto code = form.find("setupCode");
+                                if (code == form.end() || !auth::BootstrapCodeMatches(config, code->second)) {
+                                    return PlainTextResponse(403, "Forbidden", "Local setup authorization required.");
+                                }
                                 const std::string username =
                                     form.count("username") != 0 ? form.at("username") : std::string();
                                 const std::string password =
@@ -1194,7 +1218,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             "Bad Request");
                                 }
                                 std::string setup_error;
-                                if (!auth::SaveBootstrapAdmin(config, password, &setup_error)) {
+                                if (!auth::SaveBootstrapAdmin(config, code->second, password, &setup_error)) {
                                     return JsonResponse(500,
                                                         "Internal Server Error",
                                                         "{\"error\":\"" + JsonEscape(setup_error) + "\"}");

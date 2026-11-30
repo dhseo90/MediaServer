@@ -309,7 +309,7 @@ async function launch(stun,requiresFrameTrace=true){const http=await reservePort
     const executable=observed.stdout.split('\n').filter(v=>v.startsWith('n')).map(v=>v.slice(1));
     check(observed.status===0&&executable.includes(smokeBuild.product),'external Smoke actual executable');
     console.log('[smoke-product-identity] '+JSON.stringify({pid:child.pid,path:smokeBuild.product,sha256:crypto.createHash('sha256').update(fs.readFileSync(smokeBuild.product)).digest('hex')}));}
-  if(!auth)auth=await bootstrapRecordingUiAuth(app.base,passwords);
+  if(!auth)auth=await bootstrapRecordingUiAuth(app.base,passwords, path.join(root,'state/users.json'));
   else{const response=await fetch(app.base+'/login',{method:'POST',body:new URLSearchParams({username:'admin',password:passwords[0]}),redirect:'manual',signal:AbortSignal.timeout(5000)});check(response.status===302,'A restart authenticated login');auth.cookies[0]=response.headers.getSetCookie().map(v=>v.split(';',1)[0]).join('; ');await response.arrayBuffer();}
   app.cookie=auth.cookies[0];assertLocalIceConfig(await request(app,'GET','/webrtc/config'),stun);check(true,'LP26-O05 isolated server healthy');return app;
 }

@@ -44,4 +44,3 @@ if grep -F 'not found' "$report/linked-libraries"; then exit 1; fi
 dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' > "$report/debian-packages"
 rm -f "$GST_REGISTRY_1_0" /tmp/mediaserver-element.info
 sha256sum /usr/local/bin/media_server "$ort" "$whep"
-

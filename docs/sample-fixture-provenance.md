@@ -35,12 +35,7 @@ python3 scripts/internal/provision_manual_ui_fixture.py "$REENTRY_FILE"
 ./server.sh prepare-manual-ui-fulltest-seed --dry-run --published-seed-baseline
 ```
 
-원본이 접근 제한된 Git 보존본에만 있다면 첫 명령을 아래 명령으로 대체합니다. `PRIVATE_REPO`는 담당자가 보유한 로컬 저장소입니다.
-
-```sh
-git -C "$PRIVATE_REPO" show b23a184354c1f1da2d63ef75d8154782a9758d3e:video/imports/va_tracking_event_long_1280x720_30fps_h264.mp4 |
-  python3 scripts/internal/provision_manual_ui_fixture.py -
-```
+원본 위치와 복원 매핑은 권한 있는 재현 담당자가 비공개로 관리합니다.
 
 준비 도구는 크기와 SHA-256을 확인한 바이트를 Git에서 제외된 정해진 위치에 게시하고, 이미 있는 파일의 내용도 대조합니다. 다른 입력이 있으면 오류로 끝나며 기존 파일은 보존됩니다. 긴 영상의 외부 전송이나 공개 배포는 별도 권리 확인 대상입니다.
 

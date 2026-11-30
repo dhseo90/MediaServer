@@ -41,7 +41,7 @@ try {
  watchdog=setTimeout(()=>{expired=true;signals.push({signal:'SIGTERM',reason:'300s runtime deadline'});child.kill('SIGTERM');forceTimer=setTimeout(()=>{if(child.exitCode===null&&child.signalCode===null){signals.push({signal:'SIGKILL',reason:'deadline cleanup'});child.kill('SIGKILL');}},5000);},300000);
  await waitReady(`http://127.0.0.1:${result.http}`,child,state);result.readiness=state.lastReadiness;
  const image=spawnSync('/usr/sbin/lsof',['-a','-p',String(child.pid),'-d','txt','-Fn'],{encoding:'utf8',timeout:3000});check(image.status===0&&image.stdout.split('\n').includes('n'+binary),'actual executable binding');result.executableBound=true;
- const auth=await bootstrapRecordingUiAuth(`http://127.0.0.1:${result.http}`,passwords);cookie=auth.cookies[0];secrets.push(...auth.cookies);
+ const auth=await bootstrapRecordingUiAuth(`http://127.0.0.1:${result.http}`,passwords, path.join(tmp,'state/users.json'));cookie=auth.cookies[0];secrets.push(...auth.cookies);
  const source={sourceId:'9101',displayName:'Memory Owner fixture',kind:'file',file:'owner.mp4',enabled:true,recording:{enabled:false,revision:1,continuousMaxBytes:128*1024*1024,eventMaxBytes:128*1024*1024,continuousMaxAgeMs:3600000,eventMaxAgeMs:3600000}};
  await request('POST','/ops/api/sources',source);result.initialStatus=await request('GET','/ops/api/recordings/status');
  for(let i=0;i<6;i++){

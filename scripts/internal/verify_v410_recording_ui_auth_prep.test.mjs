@@ -45,6 +45,14 @@ function seedCase(name,anchor,seek='none'){
     {cwd:repo,encoding:'utf8',timeout:120000,env:uiSeedEnvironment()});
   for(const line of String(run.stdout||'').split(/\r?\n/).filter(Boolean))console.log(`[seed-${name}] ${line}`);
   const warnings=String(run.stderr||'').split(/\r?\n/).filter(Boolean);
+  const privateDiagnostics = process.env.MEDIA_SERVER_UI_SEED_PRIVATE_DIAGNOSTICS;
+  if (privateDiagnostics && run.stderr) {
+    const directory = fs.lstatSync(privateDiagnostics);
+    if (!directory.isDirectory() || directory.uid !== process.getuid() ||
+        (directory.mode & 0o777) !== 0o700 || fs.realpathSync(privateDiagnostics) !== privateDiagnostics ||
+        privateDiagnostics === repo || privateDiagnostics.startsWith(repo + path.sep)) throw Error('invalid private seed diagnostics directory');
+    fs.writeFileSync(path.join(privateDiagnostics, name + '.stderr'), run.stderr, {flag: 'wx', mode: 0o600});
+  }
   for(const line of warnings)if(line==='[recording] file evidence unavailable: file evidence profile/bound 오류')console.log(`[seed-${name}] ${line}`);
   checkSeedCleanup(run,`UA08-${name} current seed compile root cleanup`);
   if(run.status!==0){console.log(JSON.stringify({seedCase:name,seedExit:run.status,signal:run.signal,diagnostics:(run.stderr||'').split('\n').filter(x=>/^FAIL:|error:|warning:/.test(x)).slice(0,8)}));throw Error('current seed preparation failed');}
@@ -80,13 +88,15 @@ try {
   check('UA02 random temporary passwords are distinct with sufficient length',()=>assert(passwords.length===5&&new Set(passwords).size===5&&passwords.every(x=>x.length>=12)));
   check('B08-H01 temporary passwords avoid product policy pattern rejection',()=>assert(passwords.every(x=>/^A!(?:[a-f0-9]{2}-){15}[a-f0-9]{2}-b7$/.test(x))));
   const calls=[];
-  const auth=await bootstrapRecordingUiAuth('http://127.0.0.1:1',passwords,async(url,options)=>{
+  const usersFile=path.join(root, 'users.json');
+  fs.writeFileSync(usersFile+'.setup-code', 'fixture-code', {mode:0o600});
+  const auth=await bootstrapRecordingUiAuth('http://127.0.0.1:1',passwords,usersFile,async(url,options)=>{
     const route=new URL(url).pathname;calls.push({route,method:options.method,redirect:options.redirect,body:options.body,headers:options.headers});
-    return {status:route==='/ops/api/users'?201:302,ok:route==='/ops/api/users',headers:{getSetCookie:()=>['test-session=opaque; HttpOnly']},arrayBuffer:async()=>new ArrayBuffer(0)};
+    return {status:options.method==='GET'?200:route==='/ops/api/users'?201:302,ok:route==='/ops/api/users',headers:{getSetCookie:()=>['test-session=opaque; HttpOnly']},arrayBuffer:async()=>new ArrayBuffer(0)};
   });
   check('UA03 actual bootstrap function orders setup five logins and four users',()=>{
-    assert(calls.map(x=>x.route).join(',')==='/setup,/login,/ops/api/users,/login,/ops/api/users,/login,/ops/api/users,/login,/ops/api/users,/login');
-    assert(calls.every(x=>x.method==='POST'&&x.redirect==='manual'));
+    assert(calls.map(x=>x.route).join(',')==='/setup,/setup,/login,/ops/api/users,/login,/ops/api/users,/login,/ops/api/users,/login,/ops/api/users,/login');
+    assert(calls[0].method==='GET' && calls.slice(1).every(x=>x.method==='POST'&&x.redirect==='manual') && calls[1].body.get('setupCode')==='fixture-code');
     const users=calls.filter(x=>x.route==='/ops/api/users').map(x=>JSON.parse(x.body));
     assert(users.map(x=>x.role).join(',')==='operator,viewer,operator,operator');
     assert(JSON.stringify(users.map(x=>x.scopes))===JSON.stringify([['ops:read','source:read:1'],['view:read:1'],['ops:read'],['source:read:1']]));

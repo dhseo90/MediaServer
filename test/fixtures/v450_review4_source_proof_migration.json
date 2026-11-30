@@ -31,9 +31,9 @@
           "dispatch": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "WebRtcHttpServer::Start",
-            "line": 470,
-            "anchor": "std::thread([this, client_fd, slot, recording_gate, recording_service,",
-            "contextSha256": "ac80bcd7cb0dee12442f26fe5dd32182e54a36c0f19642f4c2334d6e10b8a7b3"
+            "line": 469,
+            "anchor": "std::thread([this, local_peer, client_fd, slot, recording_gate, recording_service,",
+            "contextSha256": "de94f582b9b0eb52df5091a1a6386b802855b443f7e25495af572adf60bb3c05"
           },
           "action": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
@@ -71,14 +71,14 @@
             "kind": "function-containment",
             "witness": "WebRtcHttpServer::Start contains POST /logout session destruction",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:379",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:470"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:469"
           },
           {
             "from": "dispatch",
             "to": "action",
             "kind": "function-containment",
             "witness": "logout destroys server auth session",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:470",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:469",
             "target": "src/ingress/webrtc_http_server_runtime.cpp:513"
           },
           {
@@ -132,9 +132,9 @@
           "dispatch": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "client-request-thread",
-            "line": 470,
-            "anchor": "std::thread([this, client_fd, slot, recording_gate, recording_service,",
-            "contextSha256": "ac80bcd7cb0dee12442f26fe5dd32182e54a36c0f19642f4c2334d6e10b8a7b3"
+            "line": 469,
+            "anchor": "std::thread([this, local_peer, client_fd, slot, recording_gate, recording_service,",
+            "contextSha256": "de94f582b9b0eb52df5091a1a6386b802855b443f7e25495af572adf60bb3c05"
           },
           "action": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
@@ -172,14 +172,14 @@
             "kind": "function-containment",
             "witness": "WebRtcHttpServer::Start owns the accepted-client request thread",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:379",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:470"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:469"
           },
           {
             "from": "dispatch",
             "to": "action",
             "kind": "function-containment",
             "witness": "the accepted-client thread contains the HTTP request dispatch lambda",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:470",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:469",
             "target": "src/ingress/webrtc_http_server_runtime.cpp:513"
           },
           {
@@ -7960,7 +7960,7 @@
           "dispatch": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "WebRtcHttpServer::Start:AddRemoteIceCandidate-callsite",
-            "line": 5184,
+            "line": 5208,
             "anchor": "bridge->AddRemoteIceCandidate(static_cast<std::uint32_t>(*mline), *candidate);",
             "contextSha256": "d1edeef36c31e7dc016b6ba543393f65e9f70e49c18a350a34cefa9b2ea074d4"
           },
@@ -8000,14 +8000,14 @@
             "kind": "function-containment",
             "witness": "Start contains the validated candidate/mline branch.",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:379",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:5184"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:5208"
           },
           {
             "from": "dispatch",
             "to": "action",
             "kind": "direct-callsite",
             "witness": "The route directly calls AddRemoteIceCandidate only after invalid payload guard.",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:5184",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:5208",
             "target": "src/ingress/webrtc_egress_session.cpp:2288"
           },
           {
@@ -8143,21 +8143,21 @@
           {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "DELETE route",
-            "line": 5192,
+            "line": 5216,
             "anchor": "if (request.method == \"DELETE\" && (suffix.empty() || suffix == \"/\")) {",
             "contextSha256": "12f79156b3cbfc6b6b544b75c507caa2243c0d0f29f9a172d38731a26da211f8"
           },
           {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "request close",
-            "line": 5193,
+            "line": 5217,
             "anchor": "if (!close_webrtc_session(session_id)) {",
             "contextSha256": "327eea746e5440fd3669a50872a431a42563ba1e4e6b1ade4a02f507d2f6ac4a"
           },
           {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "delegate",
-            "line": 683,
+            "line": 684,
             "anchor": "return impl_->CloseEgress(id, nullptr, false);",
             "contextSha256": "57a346c8648907d69c876083339866f157a15222eef27e32c9ddf5f817229297"
           },
@@ -8255,7 +8255,7 @@
           {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "serve status",
-            "line": 1139,
+            "line": 1140,
             "anchor": "return RuntimeStatusJson(impl_->media_sessions.RuntimeStateSnapshot(),",
             "contextSha256": "caa4d4cb3d11f27bec54e2926569cd51f50cbe373ff61dbf05a16cd09118b05c"
           },
@@ -8542,7 +8542,7 @@
           "state": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "create_webrtc_session_response",
-            "line": 727,
+            "line": 728,
             "anchor": "const auto start_result = bridge->Start(",
             "contextSha256": "6db5d2de0cda7ddf53428252040402474fd73b0ad42fb1e3534487addeac9cb1"
           },
@@ -8584,14 +8584,14 @@
             "kind": "function-containment",
             "witness": "The session creation lambda contains the exact signaling state bridge->Start.",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:644",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:727"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:728"
           },
           {
             "from": "state",
             "to": "readback",
             "kind": "runtime-readback",
             "witness": "After bridge->Start on sample_h264.mp4, the exact browser condition requires an observed video track and video track kind.",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:727",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:728",
             "target": "scripts/internal/verify_webrtc_va_metadata.mjs:555"
           },
           {
@@ -8734,7 +8734,7 @@
           "dispatch": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "create_webrtc_session_response",
-            "line": 715,
+            "line": 716,
             "anchor": "if (!AttachWebRtcAnalysisOverlay(",
             "contextSha256": "eec0f0f1a1a30f7647e423705eb3d0c5a2c38f30c8e110ab227f6f50a66bdcac"
           },
@@ -8774,14 +8774,14 @@
             "kind": "function-containment",
             "witness": "Start session creation directly attaches the WebRTC analysis/metadata path.",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:379",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:715"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:716"
           },
           {
             "from": "dispatch",
             "to": "action",
             "kind": "direct-callsite",
             "witness": "The dispatch anchor directly calls AttachWebRtcAnalysisOverlay.",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:715",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:716",
             "target": "src/ingress/webrtc_http_server_ops_incidents.cpp:7909"
           },
           {
@@ -11323,7 +11323,7 @@
           "state": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "tap-snapshot-response",
-            "line": 4872,
+            "line": 4896,
             "anchor": "ok.body.assign(reinterpret_cast<const char*>(image.data.data()), image.data.size());",
             "contextSha256": "8273d4ebd317fea6f23f0d046b87756f1c4989173c9d1ed3c17f413ac6e7efdd"
           },
@@ -11365,14 +11365,14 @@
             "kind": "function-containment",
             "witness": "The action owns the authoritative response/state emission.",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:4647",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:4872"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:4896"
           },
           {
             "from": "state",
             "to": "readback",
             "kind": "runtime-readback",
             "witness": "The managed HTTP verifier independently observes image from the product response.",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:4872",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:4896",
             "target": "scripts/internal/verify_v390_review4_lab_core_api.mjs:135"
           },
           {
@@ -11426,7 +11426,7 @@
           "state": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "tap-overlay-response",
-            "line": 4931,
+            "line": 4955,
             "anchor": "ok.body.assign(reinterpret_cast<const char*>(image.data.data()), image.data.size());",
             "contextSha256": "8273d4ebd317fea6f23f0d046b87756f1c4989173c9d1ed3c17f413ac6e7efdd"
           },
@@ -11468,14 +11468,14 @@
             "kind": "function-containment",
             "witness": "The action owns the authoritative response/state emission.",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:4706",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:4931"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:4955"
           },
           {
             "from": "state",
             "to": "readback",
             "kind": "runtime-readback",
             "witness": "The managed HTTP verifier independently observes image from the product response.",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:4931",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:4955",
             "target": "scripts/internal/verify_v390_review4_lab_core_api.mjs:138"
           },
           {
@@ -13575,7 +13575,7 @@
           "state": {
             "file": "src/ingress/webrtc_http_server_runtime.cpp",
             "symbol": "require_ops_principal",
-            "line": 782,
+            "line": 783,
             "anchor": "403,",
             "contextSha256": "99272dbf7a796d7e9d218b82ba9cfed04498284c5cf25190b4b30fdb4ba09a9e"
           },
@@ -13617,14 +13617,14 @@
             "kind": "function-containment",
             "witness": "SAFE-020 action-state",
             "source": "src/ingress/webrtc_http_server_runtime.cpp:738",
-            "target": "src/ingress/webrtc_http_server_runtime.cpp:782"
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:783"
           },
           {
             "from": "state",
             "to": "readback",
             "kind": "runtime-readback",
             "witness": "SAFE-020 state-readback",
-            "source": "src/ingress/webrtc_http_server_runtime.cpp:782",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:783",
             "target": "scripts/internal/verify_auth_workflow.sh:1919"
           },
           {
@@ -14763,6 +14763,617 @@
           }
         ],
         "rationale": "제품/auth/source action→403 state/reject/redaction→독립 assertion을 결속했다.",
+        "failureReason": ""
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "UI-002",
+        "featureContractSha256": "f70aef47b0c2d72bfbeefe59d53e325cc9bc9b988626e1fe4e65e2688075bf9e",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "ui-route-control-action-readback",
+        "evidenceToken": "/setup",
+        "verifier": {
+          "command": "verify-auth-bootstrap",
+          "file": "scripts/internal/verify_auth_bootstrap.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "if (request.path == \"/setup\") {",
+            "line": 856,
+            "contextSha256": "76e10ad3b3b47248511522775008dbb5f26fb867e68c44df11c692f4d3beb177"
+          },
+          "dispatch": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "return HtmlPageResponse(SetupPageHtml(bootstrap_state.reason, false));",
+            "line": 1187,
+            "contextSha256": "da7e32a7ee00acf7bfb02cace43d90e481d2807232d8b09781a670f779e50064"
+          },
+          "action": {
+            "file": "src/ingress/product_ui_auth_pages.cpp",
+            "symbol": "SetupPageHtml",
+            "anchor": "std::string SetupPageHtml(const std::string& message, bool failed) {",
+            "line": 114,
+            "contextSha256": "cbfff3639a617d92fd94a99382aa9d0e417d110c94f8838afa17ccffeec1bb48"
+          },
+          "state": {
+            "file": "src/ingress/product_ui_auth_pages.cpp",
+            "symbol": "SetupPageHtml",
+            "anchor": "out << R\"(    <form class=\"auth-form auth-form-grid\" method=\"post\" action=\"/setup\" data-testid=\"auth-setup-form\">",
+            "line": 117,
+            "contextSha256": "d55498ceab4d78718b980b838b93f3c976cc1808bd3385799c65c3de851c811a"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "runtime-oracle:/setup",
+            "anchor": "expect_page_contains \"setup auth shell selectors\" \"${BASE}/setup\" \\",
+            "line": 1459,
+            "contextSha256": "f8891a2a606db49cfa86c72c5ec803827b0b7316eefdf578782295809579322c"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-bootstrap",
+            "anchor": "verify-auth-bootstrap)",
+            "line": 2917,
+            "contextSha256": "5a854005f90ec30c672ea7c833fc03c00525b77cc7dad14ffe5ccfe5c1dbd6a0"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "branch-containment",
+            "witness": "/setup guard selects setup page",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:856",
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:1187"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "direct-callsite",
+            "witness": "return HtmlPageResponse(SetupPageHtml(bootstrap_state.reason, false));",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:1187",
+            "target": "src/ingress/product_ui_auth_pages.cpp:114"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "function-containment",
+            "witness": "SetupPageHtml emits auth-setup-form",
+            "source": "src/ingress/product_ui_auth_pages.cpp:114",
+            "target": "src/ingress/product_ui_auth_pages.cpp:117"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "/setup auth HTTP response assertion",
+            "source": "src/ingress/product_ui_auth_pages.cpp:117",
+            "target": "scripts/internal/verify_auth_workflow.sh:1459"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-bootstrap",
+            "source": "scripts/internal/verify_auth_workflow.sh:1459",
+            "target": "server.sh:2917"
+          }
+        ],
+        "rationale": "UI-002 actual product state is bound to a direct browser assertion."
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "AUTH-006",
+        "featureContractSha256": "36aae89480161eb2d005c26b618693fa2e585ac9be479befaa7ae01da0d27d5f",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "auth-role-session-state-readback",
+        "evidenceToken": "admin",
+        "verifier": {
+          "command": "verify-auth-bootstrap",
+          "file": "scripts/internal/verify_auth_bootstrap.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "SaveBootstrapAdmin",
+            "anchor": "bool SaveBootstrapAdmin(const WebRtcHttpRuntimeConfig& config,",
+            "line": 2754,
+            "contextSha256": "3719b5d0554f12924feed27fc38625faa5fcf603862fc39004730653fa0249f9"
+          },
+          "dispatch": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "SaveBootstrapAdmin",
+            "anchor": "if (!BootstrapCodeMatches(config, code)) return SetError(error_message, \"setup authorization required\");",
+            "line": 2757,
+            "contextSha256": "7d4e1fc7d4ba4daca2c470d119d5819ab945467f411628d67c9c9e10368376ed"
+          },
+          "action": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "SaveBootstrapAdmin",
+            "anchor": "store.users.push_back(",
+            "line": 2764,
+            "contextSha256": "a90e708ea62f5c917a58de38904dcfb2765d29527d597c36aa302782039e33e7"
+          },
+          "state": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "SaveBootstrapAdmin",
+            "anchor": ".username = \"admin\",",
+            "line": 2715,
+            "contextSha256": "da2c380d7b538d6f14117c725d324cb95a5917075847da90f246d35cc8bdd8f3"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "assert_auth_bootstrap_authoritative_runtime",
+            "anchor": "assert (setup_ui_policy == \"1\" and login_ui_policy == \"1\" and users_ui_policy == \"1\" and any(user.get(\"username\") == \"admin\" for user in public_users.get(\"users\", []))), \"admin setup/login/users UI and public user policy readback failed\"",
+            "line": 575,
+            "contextSha256": "3b4a4b65e986107db609c70896112718a6e9350a964bf1801d84135e64277956"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-bootstrap",
+            "anchor": "verify-auth-bootstrap)",
+            "line": 2917,
+            "contextSha256": "5a854005f90ec30c672ea7c833fc03c00525b77cc7dad14ffe5ccfe5c1dbd6a0"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "function-containment",
+            "witness": "SaveBootstrapAdmin validates the local setup credential",
+            "source": "src/ingress/http_auth.cpp:2754",
+            "target": "src/ingress/http_auth.cpp:2757"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "function-containment",
+            "witness": "the authorized first setup constructs the new administrator record",
+            "source": "src/ingress/http_auth.cpp:2757",
+            "target": "src/ingress/http_auth.cpp:2764"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "function-containment",
+            "witness": "the new record binds the reserved admin username before create-only persistence",
+            "source": "src/ingress/http_auth.cpp:2764",
+            "target": "src/ingress/http_auth.cpp:2715"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "admin authoritative runtime/API/store assertion",
+            "source": "src/ingress/http_auth.cpp:2715",
+            "target": "scripts/internal/verify_auth_workflow.sh:575"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-bootstrap",
+            "source": "scripts/internal/verify_auth_workflow.sh:575",
+            "target": "server.sh:2917"
+          }
+        ],
+        "rationale": "최초 요청의 소유자 코드 확인, admin 레코드 구성과 원자적 신규 저장 후 setup/login/users 화면의 계정 결속을 확인한다.",
+        "failureReason": ""
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "AUTH-007",
+        "featureContractSha256": "8451086c393987eb6527b90d11f5675f6aed4366212e068932fbe7fe2feabba3",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "product-action-api-authoritative-mutation-readback",
+        "evidenceToken": "password_hash",
+        "verifier": {
+          "command": "verify-auth-bootstrap",
+          "file": "scripts/internal/verify_auth_bootstrap.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "auth::AuthenticateUserPassword(config, username, password, PeerAddress(client_fd));",
+            "line": 1015,
+            "contextSha256": "52a8e6c8d1e0ef3f2d6062b5d515e8174274cb00f97219dbc704a0d1376f0568"
+          },
+          "dispatch": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "AuthenticateUserPassword",
+            "anchor": "AuthResult AuthenticateUserPassword(const WebRtcHttpRuntimeConfig& config,",
+            "line": 1749,
+            "contextSha256": "e715aaa08c21fb3aa6fe8288265a99d636df8534717452af315d8f9b8b1d3525"
+          },
+          "action": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "AuthenticateUserPassword",
+            "anchor": "for (UserRecord& user : *users) {",
+            "line": 1778,
+            "contextSha256": "7e51e37cb4c67f9d94f671684e7582c3318907160025624a3566579261a7df6e"
+          },
+          "state": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "AuthenticateUserPassword",
+            "anchor": "if (!user.enabled || user.password_hash.empty()) {",
+            "line": 1766,
+            "contextSha256": "d1f794474dc220c097fec31ac8df6e36003720dbe9d9091ef822e8fa9fb966d3"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "assert_auth_bootstrap_authoritative_runtime",
+            "anchor": "assert (passwordless_login_code == \"401\" and hashless_login_code == \"403\" and bool(admin.get(\"passwordHash\"))), \"password_hash empty-password and hash-absent admin login rejection failed\"",
+            "line": 569,
+            "contextSha256": "2b4698b7e9908ee7db9cdeab39f36b6a5724deb660413df4b112f942ea80f7f2"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-bootstrap",
+            "anchor": "verify-auth-bootstrap)",
+            "line": 2917,
+            "contextSha256": "5a854005f90ec30c672ea7c833fc03c00525b77cc7dad14ffe5ccfe5c1dbd6a0"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "direct-callsite",
+            "witness": "login POST directly calls AuthenticateUserPassword",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:1015",
+            "target": "src/ingress/http_auth.cpp:1749"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "function-containment",
+            "witness": "AuthenticateUserPassword contains persisted-user iteration",
+            "source": "src/ingress/http_auth.cpp:1749",
+            "target": "src/ingress/http_auth.cpp:1778"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "branch-containment",
+            "witness": "user iteration rejects empty password_hash",
+            "source": "src/ingress/http_auth.cpp:1778",
+            "target": "src/ingress/http_auth.cpp:1766"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "password_hash authoritative runtime/API/store assertion",
+            "source": "src/ingress/http_auth.cpp:1766",
+            "target": "scripts/internal/verify_auth_workflow.sh:569"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-bootstrap",
+            "source": "scripts/internal/verify_auth_workflow.sh:569",
+            "target": "server.sh:2917"
+          }
+        ],
+        "rationale": "제품/auth/source action→password_hash state/reject/redaction→독립 assertion을 결속했다.",
+        "failureReason": ""
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "AUTH-011",
+        "featureContractSha256": "a04b0f785ee2a4e8be7163d120756f744940084e672c1a69a825f93d13198933",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "product-action-api-authoritative-mutation-readback",
+        "evidenceToken": "token_hash",
+        "verifier": {
+          "command": "verify-auth-users",
+          "file": "scripts/internal/verify_auth_users.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "auth::CreateInviteFromJson(config, request.body);",
+            "line": 2446,
+            "contextSha256": "9134bb36b643ecbd0bd6caff14d5a590eb319ae19053553112ac2e3aaaf345a0"
+          },
+          "dispatch": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "CreateInviteFromJson",
+            "anchor": "AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,",
+            "line": 2174,
+            "contextSha256": "5072dbaf88559e1d3e48e47cc085c1e04a41d3fdc5b8e17516e11eedcfcc4722"
+          },
+          "action": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "CreateInviteFromJson",
+            "anchor": "const auto token_hash = GeneratePasswordHash(*raw_token, &token_error);",
+            "line": 2239,
+            "contextSha256": "3a34717bccc4d47b253ffdbbef4d8054550a344660eaffe26570fc1bd82f9cbd"
+          },
+          "state": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "CreateInviteFromJson",
+            "anchor": "invite.token_hash = *token_hash;",
+            "line": 2252,
+            "contextSha256": "dcba7fc17b7a17d18cbfc81282f3940385ad3fc8910d47f2fee692c40a1efea3"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "assert_invite_hash_redaction_authoritative_runtime",
+            "anchor": "assert (token_hash and token_hash != raw_token and raw_token not in store_raw), \"token_hash invite authoritative hash/raw-token absence failed\"",
+            "line": 725,
+            "contextSha256": "8bbcac46a99e2374b81da01ee951c16f546a34314cfd8eedc16837cca934bd58"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-users",
+            "anchor": "verify-auth-users)",
+            "line": 2921,
+            "contextSha256": "a02786539ac19d0816c3bd397c89a0c62c1134dbd34abddc692f4c7e85f6bfb2"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "direct-callsite",
+            "witness": "invite POST directly calls CreateInviteFromJson",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:2446",
+            "target": "src/ingress/http_auth.cpp:2174"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "function-containment",
+            "witness": "CreateInviteFromJson generates a hash from the issued raw token",
+            "source": "src/ingress/http_auth.cpp:2174",
+            "target": "src/ingress/http_auth.cpp:2239"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "assignment-def-use",
+            "witness": "generated token_hash is assigned to invite storage state",
+            "source": "src/ingress/http_auth.cpp:2239",
+            "target": "src/ingress/http_auth.cpp:2252"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "token_hash authoritative runtime/API/store assertion",
+            "source": "src/ingress/http_auth.cpp:2252",
+            "target": "scripts/internal/verify_auth_workflow.sh:725"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-users",
+            "source": "scripts/internal/verify_auth_workflow.sh:725",
+            "target": "server.sh:2921"
+          }
+        ],
+        "rationale": "제품/auth/source action→token_hash state/reject/redaction→독립 assertion을 결속했다.",
+        "failureReason": ""
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "AUTH-019",
+        "featureContractSha256": "7a5489973aabc1aec03dddb563caa958a8e541f776ac9effd5a1a9847e4b8634",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "auth-role-session-state-readback",
+        "evidenceToken": "SaveUsersFile",
+        "verifier": {
+          "command": "verify-auth-users",
+          "file": "scripts/internal/verify_auth_users.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "if (request.path.rfind(\"/ops/api/users/\", 0) == 0) {",
+            "line": 2487,
+            "contextSha256": "1a59b33b3097353cd22198c9c02fdd99b50e2a5e747ba9554280489a10670e8c"
+          },
+          "dispatch": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "result = auth::UpdateAuthUserFromJson(config, username, request.body);",
+            "line": 2500,
+            "contextSha256": "c8279ea794b10f217078767edb25f6fb298a3c29c6442f8df86177e0db7b29e8"
+          },
+          "action": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "UpdateAuthUser",
+            "anchor": "AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,",
+            "line": 1995,
+            "contextSha256": "8ea67de681981f522c5862843e3d148e8989596e1cfe9adc3839646aeb3dc93b"
+          },
+          "state": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "UpdateAuthUser",
+            "anchor": "if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {",
+            "line": 2059,
+            "contextSha256": "668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "assert_user_update_authoritative_runtime",
+            "anchor": "assert (updated.get(\"status\") == \"updated\" and stored.get(\"displayName\") == \"Edit Smoke Updated\" and stored.get(\"role\") == \"operator\" and stored.get(\"scopes\") == [\"ops:read\"] and stored.get(\"enabled\") is False and listed_user.get(\"role\") == \"operator\" and listed_user.get(\"scopes\") == [\"ops:read\"] and listed_user.get(\"enabled\") is False and detail.get(\"role\") == \"operator\"), \"SaveUsersFile role/scope/status edit response-detail/store/list readback failed\"",
+            "line": 647,
+            "contextSha256": "d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-users",
+            "anchor": "verify-auth-users)",
+            "line": 2921,
+            "contextSha256": "a02786539ac19d0816c3bd397c89a0c62c1134dbd34abddc692f4c7e85f6bfb2"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "branch-containment",
+            "witness": "user resource PUT selects update mutation",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:2487",
+            "target": "src/ingress/webrtc_http_server_runtime.cpp:2500"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "direct-callsite",
+            "witness": "UpdateAuthUserFromJson calls UpdateAuthUser",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:2500",
+            "target": "src/ingress/http_auth.cpp:1995"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "function-containment",
+            "witness": "updated displayName/role/scopes reach SaveUsersFile",
+            "source": "src/ingress/http_auth.cpp:1995",
+            "target": "src/ingress/http_auth.cpp:2059"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "SaveUsersFile authoritative runtime/API/store assertion",
+            "source": "src/ingress/http_auth.cpp:2059",
+            "target": "scripts/internal/verify_auth_workflow.sh:647"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-users",
+            "source": "scripts/internal/verify_auth_workflow.sh:647",
+            "target": "server.sh:2921"
+          }
+        ],
+        "rationale": "사용자 수정 route를 persisted displayName/scope state와 auth-store 및 UI row의 독립 readback에 결속한다.",
+        "failureReason": ""
+      }
+    },
+    {
+      "predecessor": "test/fixtures/v390_review4_semantic_proofs_ui_auth_src_rule.json",
+      "proof": {
+        "id": "AUTH-037",
+        "featureContractSha256": "857c8792946d8fc77b313b0bf926faf6d6b415a57e060084350bd304960f4151",
+        "status": "source-resolved-reviewed-proof",
+        "evidenceMode": "product-action-api-authoritative-mutation-readback",
+        "evidenceToken": "store->invites",
+        "verifier": {
+          "command": "verify-auth-users",
+          "file": "scripts/internal/verify_auth_users.sh"
+        },
+        "roles": {
+          "owner": {
+            "file": "src/ingress/webrtc_http_server_runtime.cpp",
+            "symbol": "WebRtcHttpServer::Start",
+            "anchor": "auth::ApproveAccessRequestFromJson(config, request_id, request.body);",
+            "line": 2473,
+            "contextSha256": "5370ce66f2688ad8842d6dd6c00bedb5cf9063f6ce0b259153e3a1c2d18ae356"
+          },
+          "dispatch": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "ApproveAccessRequestFromJson",
+            "anchor": "AuthUserResult ApproveAccessRequestFromJson(const WebRtcHttpRuntimeConfig& config,",
+            "line": 2449,
+            "contextSha256": "93b091cf45f82ffd958b879e22299eb90dbf95146323d3d0b420689886652b12"
+          },
+          "action": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "ApproveAccessRequestFromJson",
+            "anchor": "invite.token_hash = *token_hash;",
+            "line": 2536,
+            "contextSha256": "dcba7fc17b7a17d18cbfc81282f3940385ad3fc8910d47f2fee692c40a1efea3"
+          },
+          "state": {
+            "file": "src/ingress/http_auth.cpp",
+            "symbol": "ApproveAccessRequestFromJson",
+            "anchor": "store->invites.push_back(invite);",
+            "line": 2524,
+            "contextSha256": "bc860a4cbc7888f4f7ff6ef09981b0403420172e8e549c0f8ebc14f0e38a87b8"
+          },
+          "readback": {
+            "file": "scripts/internal/verify_auth_workflow.sh",
+            "symbol": "assert_access_request_approved_authoritative_runtime",
+            "anchor": "assert (request.get(\"status\") == \"approved\" and invite.get(\"viewId\") == \"2\" and invite.get(\"tokenHash\") and raw_token not in store_raw and all(item.get(\"username\") != \"request-smoke\" for item in users.get(\"users\", []))), \"store->invites access request approve invite/view scope API/store readback failed\"",
+            "line": 892,
+            "contextSha256": "12d09c11d1bf1173d75f27660c845281331aff4896ca2496770d943b30d109ea"
+          },
+          "verifier": {
+            "file": "server.sh",
+            "symbol": "server-dispatch:verify-auth-users",
+            "anchor": "verify-auth-users)",
+            "line": 2921,
+            "contextSha256": "a02786539ac19d0816c3bd397c89a0c62c1134dbd34abddc692f4c7e85f6bfb2"
+          }
+        },
+        "edges": [
+          {
+            "from": "owner",
+            "to": "dispatch",
+            "kind": "direct-callsite",
+            "witness": "approve route directly calls ApproveAccessRequestFromJson",
+            "source": "src/ingress/webrtc_http_server_runtime.cpp:2473",
+            "target": "src/ingress/http_auth.cpp:2449"
+          },
+          {
+            "from": "dispatch",
+            "to": "action",
+            "kind": "function-containment",
+            "witness": "approval function constructs a hashed invite",
+            "source": "src/ingress/http_auth.cpp:2449",
+            "target": "src/ingress/http_auth.cpp:2536"
+          },
+          {
+            "from": "action",
+            "to": "state",
+            "kind": "function-containment",
+            "witness": "AUTH-037 authoritative auth mutation owns its persisted collection update",
+            "source": "src/ingress/http_auth.cpp:2536",
+            "target": "src/ingress/http_auth.cpp:2524"
+          },
+          {
+            "from": "state",
+            "to": "readback",
+            "kind": "runtime-readback",
+            "witness": "store->invites authoritative runtime/API/store assertion",
+            "source": "src/ingress/http_auth.cpp:2524",
+            "target": "scripts/internal/verify_auth_workflow.sh:892"
+          },
+          {
+            "from": "readback",
+            "to": "verifier",
+            "kind": "verifier-dispatch",
+            "witness": "verify-auth-users",
+            "source": "scripts/internal/verify_auth_workflow.sh:892",
+            "target": "server.sh:2921"
+          }
+        ],
+        "rationale": "승인 UI action을 approve API, hashed invite mutation, approved request inviteId 및 이후 accepted viewer scope readback에 결속한다.",
         "failureReason": ""
       }
     }

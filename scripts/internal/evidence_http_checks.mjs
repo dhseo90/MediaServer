@@ -181,7 +181,7 @@ async function runHarness(){
       if(!ready)await new Promise(resolve=>setTimeout(resolve,100));}
     assert(ready,'server readiness timeout');
     stage='isolated auth bootstrap';
-    const passwords=createUiAuthPasswords();secrets.push(...passwords);const {cookies,call,accounts}=await bootstrapRecordingUiAuth(base,passwords,localFetch);
+    const passwords=createUiAuthPasswords();secrets.push(...passwords);const {cookies,call,accounts}=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'),localFetch);
     const ice=await call('/webrtc/config',{headers:{Cookie:cookies[0]}});assert(ice.ok,'isolated ICE HTTP');
     assertLocalIceConfig(await ice.json(),udpPort);
     const {cookie:integratorCookie,password:integratorPassword}=await integratorSession(cookies,call);

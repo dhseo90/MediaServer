@@ -33,24 +33,31 @@ assertKnownOptions(rawArgs, [
   "help",
 ]);
 const args = parseArgs(rawArgs);
-const sourceDir = path.resolve(args.sourceDir || "artifacts/rc-gate");
-const destinationDir = path.resolve(args.destinationDir || "");
+const sourcePath = path.resolve(args.sourceDir || "artifacts/rc-gate");
+const destinationPath = path.resolve(args.destinationDir || "");
 const runId = String(args.runId || process.env.GITHUB_RUN_ID || `local-${Date.now()}-${process.pid}`);
 const retentionDays = Number(args.retentionDays || 0);
 
-if (!destinationDir || destinationDir === path.resolve("")) {
+if (!args.destinationDir || destinationPath === path.resolve("")) {
   throw new Error("--destination-dir is required");
 }
-if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
-  throw new Error(`source artifact dir not found: ${sourceDir}`);
+if (!fs.existsSync(sourcePath) || !fs.lstatSync(sourcePath).isDirectory()) {
+  throw new Error(`source artifact dir not found: ${sourcePath}`);
 }
-if (!Number.isFinite(retentionDays) || retentionDays < 0) {
-  throw new Error("--retention-days must be a non-negative number");
+if (!Number.isInteger(retentionDays) || retentionDays < 0 || retentionDays > 90) {
+  throw new Error("--retention-days must be an integer from 0 to 90");
 }
 
+if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(runId)) throw new Error("invalid run identifier");
+fs.mkdirSync(destinationPath, { recursive: true });
+if (!fs.lstatSync(destinationPath).isDirectory()) throw new Error("invalid RC archive directory");
+const destinationDir = fs.realpathSync(destinationPath);
+const sourceDir = fs.realpathSync(sourcePath);
 const archiveDir = path.join(destinationDir, runId);
-fs.mkdirSync(destinationDir, { recursive: true });
-resetDir(archiveDir);
+if (
+    destinationDir === sourceDir || destinationDir.startsWith(sourceDir + path.sep) ||
+    sourceDir.startsWith(destinationDir + path.sep)) throw new Error("invalid RC archive boundary");
+fs.mkdirSync(archiveDir);
 copyDir(sourceDir, archiveDir);
 
 const files = walkFiles(archiveDir)
@@ -91,15 +98,17 @@ function pruneOldArchives(root, currentRunId, days) {
   for (const name of fs.readdirSync(root)) {
     if (name === currentRunId) continue;
     const candidate = path.join(root, name);
-    if (!fs.statSync(candidate).isDirectory()) continue;
+    if (!fs.lstatSync(candidate).isDirectory()) continue;
     const manifestPath = path.join(candidate, "external-artifact-manifest.json");
-    let generatedAt = fs.statSync(candidate).mtimeMs;
-    if (fs.existsSync(manifestPath)) {
-      try {
-        generatedAt = Date.parse(JSON.parse(fs.readFileSync(manifestPath, "utf8")).generatedAt) || generatedAt;
-      } catch {
-        // 주요 동작: manifest를 읽지 못하면 filesystem mtime 기준을 유지한다.
-      }
+    if (!fs.existsSync(manifestPath) || !fs.lstatSync(manifestPath).isFile()) continue;
+    let generatedAt;
+    try {
+      const record = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      if (record.schema !== "media-server.rc-external-artifact.v1" || record.runId !== name ||
+          record.archiveDir !== candidate) continue;
+      generatedAt = Date.parse(record.generatedAt);
+    } catch {
+      continue;
     }
     if (generatedAt < cutoff) {
       fs.rmSync(candidate, { recursive: true, force: true });
@@ -112,8 +121,9 @@ function pruneOldArchives(root, currentRunId, days) {
 function writeIndex(root, latest) {
   const records = [];
   for (const name of fs.readdirSync(root).sort()) {
+    if (!fs.lstatSync(path.join(root, name)).isDirectory()) continue;
     const manifestPath = path.join(root, name, "external-artifact-manifest.json");
-    if (!fs.existsSync(manifestPath)) continue;
+    if (!fs.existsSync(manifestPath) || !fs.lstatSync(manifestPath).isFile()) continue;
     try {
       const payload = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       records.push({
@@ -159,7 +169,8 @@ function copyDir(source, destination) {
   for (const name of fs.readdirSync(source)) {
     const sourcePath = path.join(source, name);
     const destinationPath = path.join(destination, name);
-    const stat = fs.statSync(sourcePath);
+    const stat = fs.lstatSync(sourcePath);
+    if (!stat.isDirectory() && !stat.isFile()) throw new Error("unsupported RC artifact file type");
     if (stat.isDirectory()) {
       copyDir(sourcePath, destinationPath);
     } else {
@@ -190,12 +201,9 @@ function sha256(filePath) {
 
 function writeText(filePath, text) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, text, "utf8");
-}
-
-function resetDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
+  const temporary = filePath + "." + crypto.randomUUID() + ".tmp";
+  fs.writeFileSync(temporary, text, { flag: "wx", mode: 0o600 });
+  try { fs.renameSync(temporary, filePath); } finally { fs.rmSync(temporary, {force:true}); }
 }
 
 function escapeMarkdown(value) {

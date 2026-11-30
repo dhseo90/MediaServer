@@ -41,6 +41,8 @@ UI 사용법은 [UI 가이드](ui-guide.md)를 봅니다. 변경별 검증 기�
 - 영상 분석: ONNX Runtime, YOLO ONNX 모델과 라벨. 기본 스크립트 빌드는 AI를 포함합니다.
 - 개발·검증 도구: Node.js, Python 3, curl, 검사에 따라 ffmpeg/ffprobe
 
+공개 서버 빌드는 libsodium의 비밀번호 해싱을 요구합니다. 이미 설치된 패키지를 유지할 때는 `./server.sh install --use-installed`를 사용합니다. Linux 기본 AI 설치는 Microsoft.ML.OnnxRuntime 1.20.1의 대상 ABI, 헤더와 고지를 사용합니다. 설치기는 패키지와 모델을 받을 때와 재사용할 때 SHA-256을 검사합니다. macOS에서는 Homebrew가 설치한 ORT를 연결합니다. 사설 SDK로 측정한 Memory B/R 수치의 적용 범위는 해당 빌드와 검증 부하입니다.
+
 플랫폼별 패키지 목록은 [설치 스크립트](../scripts/internal/install_deps.sh)가 관리합니다.
 macOS는 Homebrew, 지원 Linux 배포판은 apt/dnf/pacman을 사용합니다.
 패키지 이름의 `1.0`은 최소 지원 버전을 뜻하지 않습니다. 배포판 저장소의 패키지가
@@ -51,7 +53,7 @@ GStreamer 1.28+를 제공하는지 확인해야 하며, 설치 명령 성공만�
 
 프로젝트 스크립트로 패키지와 ONNX Runtime, YOLO 모델·라벨을 설치·다운로드하고
 `scripts/.media_server.env`를 준비합니다. 기존 env 파일은 유지합니다.
-기본 생성값은 LAN 바인딩을 포함하므로 실행 전에 [서버 기본 설정](config-reference.md#서버-기본-env)을 확인하세요.
+RTSP는 LAN에 바인딩하고 HTTP 최초 설정은 루프백에서 수행합니다. 실행 전에 [서버 기본 설정](config-reference.md#서버-기본-env)을 확인하세요.
 
 ```bash
 ./server.sh install
@@ -119,7 +121,7 @@ background 실행:
 ./server.sh start
 ```
 
-기본 인증은 `auto`입니다. 첫 실행에서 계정/관리자 hash가 없으면 `/setup`으로 이동하며
+기본 인증은 `auto`입니다. 인증 파일이 없는 첫 실행에서 로컬 `/setup`을 열고 인증 파일 옆 소유자 전용 `.setup-code`의 값을 입력합니다.
 기본 비밀번호는 없습니다. 로그인과 역할별 화면은 [UI 가이드](ui-guide.md)를 따릅니다.
 
 background 실행은 기본적으로 `nohup`을 사용합니다. macOS 사용자 세션에 붙여 오래 유지해야 하는 경우에만 다음처럼 실행합니다.
@@ -414,6 +416,8 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 
 ## v4.5.0 동결 산출물
 
+아래 표는 기존 macOS 공식 검증과 Linux 이미지 검증에 사용한 제품을 식별합니다.
+
 | 대상 | SHA-256 |
 | --- | --- |
 | 제품 Source (432파일) | `bdb974423b6709c8900b251655b27c62251e217719b58a7d7c16863632339826` |
@@ -426,3 +430,11 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 | 이미지 config ID | `d566429534dc9d62d12ec083b5fcfa2c67d8eef37f2e49c4f0c7ba46670d9575` |
 
 macOS ENV12는 사설 SDK의 빈 Registry 검색을 검증했다. Linux는 SDK 설치본, 제품 ELF 및 이미지의 실제 로더와 사설 Scanner 결속을 검증했다. 두 Scanner 병행은 macOS 전용이다. Native x86-64 실행은 미검증이다. [검증 결과](release-notes-v4.5.0.md#검증과-배포-경계)
+
+최초 관리자 설정과 녹화 판독기를 교정한 제품에서는 432개 제품 파일 중 5개가 달라졌습니다. 동일한 macOS 사설 SDK로 컴파일·링크한 산출물의 SHA-256은 다음과 같습니다.
+
+| 교정 제품 | SHA-256 |
+| --- | --- |
+| 제품 Source | `edfb091146734e445f929dc67e41b47ad9a4153d0e4c88842be6030a639e5797` |
+| macOS Binary | `28c286f2fc0ec5ae1076f24c1da570c22609e35430513b142c348c059fe0c180` |
+| macOS 정적 Archive | `1e3de19e3ad6ea9ec7bb9a33d7be75987172ae4a7d6da8e809f892f7e04b16c0` |
