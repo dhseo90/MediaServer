@@ -30,12 +30,12 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
 function fixture(){
   const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element());elements.get(id).replaceHook=copy=>elements.set(id,copy);return elements.get(id);};const el=name=>get('opsVisual'+name);
-  const pending=[];
-  vm.runInNewContext(script,{evidenceUi:null,window:{location:{pathname:'/ops/events'}},document:{getElementById:get,createElement:()=>new Element()},URLSearchParams,Date,Number,BigInt,Error,Set,Event,fetch:url=>new Promise(resolve=>pending.push({url,resolve}))});
+  const pending=[], lifecycle=new EventTarget();
+  vm.runInNewContext(script,{evidenceUi:null,window:{location:{pathname:'/ops/events'},addEventListener:lifecycle.addEventListener.bind(lifecycle)},document:{getElementById:get,createElement:()=>new Element()},URLSearchParams,Date,Number,BigInt,Error,Set,Event,fetch:url=>new Promise(resolve=>pending.push({url,resolve}))});
   const answer=(entry,data,status=200)=>entry.resolve({ok:status===200,status,json:async()=>Array.isArray(data.items)?{appliedQuery:appliedQuery(),index:publication(),refreshAtSearch:refreshState(),sampleSeconds:1,scanSeconds:60,...data}:data});
   answer(pending.shift(),{enabled:true,searchAvailable:true,state:'ready',index:publication(),refresh:refreshState(),sampleSeconds:10,scanSeconds:60,channels:[{channelId:'1',indexedFrames:3,examinedSegments:3,unsupportedSegments:0}]});
   el('Text').value='붉은 장면';el('Limit').value='20';el('Threshold').value='-1';
-  return {el,get,pending,answer};
+  return {el,get,pending,answer,retire:()=>lifecycle.dispatchEvent(new Event("events-access-ended"))};
 }
 const publication=(generation=1)=>({instanceId:'worker-1',generation,publishedAtMs:1000,origin:'rebuild',channels:[{channelId:'1',indexedFrames:3,unknownTimeFrames:3,firstSampleTimeNs:null,lastSampleTimeNs:null}]});
 const refreshState=()=>({attemptState:'succeeded',lastSuccessAtMs:1000,attemptStartedAtMs:900,attemptFinishedAtMs:1000});
@@ -129,4 +129,11 @@ test('token rejection explains no truncation and permits a corrected search',asy
 test('late response cannot restore applied query after an edit',async()=>{
   const f=fixture();await flush();const work=f.el('Form').fire('submit');const pending=f.pending.shift();await f.el('Form').fire('input');
   f.answer(pending,{items:[item('stale')]});await work;assert.equal(f.el('Applied').textContent,'');assert.equal(f.el('Rows').children.length,0);
+});
+
+test('retiring access clears visual selection and rejects the outstanding seek',async()=>{
+  const f=await results(); f.el('Rows').children[0].fire('click');
+  const pending=f.pending.shift(); f.retire();
+  f.answer(pending,{playable:true,seekAvailable:true,playbackUrl:'/ops/api/recordings/media/a',targetSeconds:0,frameDurationSeconds:1/30});
+  await flush(); assert.equal(f.el('Player').src,''); assert.equal(f.el('Rows').children.length,0);
 });

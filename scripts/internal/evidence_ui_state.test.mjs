@@ -36,7 +36,7 @@ function fixture(){
   const answer=(request,data,status=200)=>request.resolve({ok:status>=200&&status<300,status,json:async()=>structuredClone(data)});
   answer(pending.shift(),{channels:[{channelId:'1',displayName:'Camera'}]});
   const find=(node,id)=>node.id===id?node:node.children.map(child=>find(child,id)).find(Boolean);
-  return {el,pending,answer,api:context.evidenceTest,timers,leave:()=>windowEvents.get('pagehide')(),review:name=>find(el('Detail'),'opsVaReview'+name),a:name=>find(el('Detail'),'opsAReview'+name),
+  return {el,pending,answer,api:context.evidenceTest,timers,retire:()=>windowEvents.get('events-access-ended')(),leave:()=>windowEvents.get('pagehide')(),review:name=>find(el('Detail'),'opsVaReview'+name),a:name=>find(el('Detail'),'opsAReview'+name),
     tick:async()=>{const [id,fn]=timers.entries().next().value;timers.delete(id);return fn();}};
 }
 const detail=()=>({id,manifest:{channelId:'1',status:'complete',createdAtMs:1,frames:[{}],references:[],assets:[{contentType:'image/png'}]},currentSources:[{kind:'recording',state:'deleted'}]});
@@ -246,4 +246,12 @@ test('V450-U02 permission revocation invalidates an in-flight confirmation',asyn
   const f=fixture();await openA(f);await prepareA(f);const confirmation=f.a('Confirm').fire('click');await flush();const held=f.pending.shift();
   const history=f.a('Rows').children[0].fire('click');await flush();f.answer(f.pending.shift(),{error:'review-forbidden'},403);await history;
   f.answer(held,{});await confirmation;assert(f.a('Confirm').disabled);assert(f.a('Execute').disabled);assert.equal(f.timers.size,0);
+});
+
+test('retiring access stops outstanding evidence frame loads and review polling',async()=>{
+  const f=fixture(); const data=detail(); data.manifest.assets=[{contentType:'image/png'},{contentType:'image/png'}];
+  await openReview(f,data); const images=f.el('Detail').children.filter(node=>node.tag==='img');
+  assert.equal(images.length,2); assert.ok(images[0].src); assert.ok(!images[1].src);
+  f.retire(); await images[0].fire('load');
+  assert.ok(!images[1].src); assert.equal(f.el('Detail').children.length,0); assert.equal(f.timers.size,0);
 });

@@ -429,7 +429,7 @@ test('검색 UI 후속 심의는 원승인에서 해당 파일 지문만 전이�
   assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current proof drift/);
   assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current proof drift/);
   const read = fs.readFileSync;
-  for (const file of ['test/fixtures/v450_search_scope_display_review.json', 'src/ingress/product_ui_page_scripts.cpp', 'scripts/internal/recording_search_ui_state.test.mjs']) {
+  for (const file of ['test/fixtures/v450_events_access_review.json', 'test/fixtures/v450_search_scope_display_review.json', 'src/ingress/product_ui_page_scripts.cpp', 'scripts/internal/recording_search_ui_state.test.mjs']) {
     const changed = path.join(currentRoot, file);
     const mock = t.mock.method(fs, 'readFileSync', (input, ...args) => {
       const original = read(input, ...args);

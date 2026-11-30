@@ -29,14 +29,14 @@ class Element {
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
   const elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,new Element());elements.get(id).replaceHook=copy=>elements.set(id,copy);return elements.get(id);};
-  const pending=[];
-  const context={window:{location:{pathname:'/ops/events'}},document:{getElementById:el,createElement:()=>new Element()},URLSearchParams,Date,Number,BigInt,Error,Event,fetch:url=>new Promise(resolve=>pending.push({url,resolve}))};
+  const pending=[], lifecycle=new EventTarget();
+  const context={window:{location:{pathname:'/ops/events'},addEventListener:lifecycle.addEventListener.bind(lifecycle)},document:{getElementById:el,createElement:()=>new Element()},URLSearchParams,Date,Number,BigInt,Error,Event,fetch:url=>new Promise(resolve=>pending.push({url,resolve}))};
   context.evidenceUi=null; // 공통 증거 workspace는 별도 상태 검사에서 검증한다.
   vm.runInNewContext(script,context);
   const answer=(entry,data,status=200)=>entry.resolve({ok:status===200,status,json:async()=>data});
   answer(pending.shift(),{channels:[{channelId:'1'}]});
   el('opsSearchStart').value='2026-09-11T00:00';el('opsSearchEnd').value='2026-09-11T01:00';el('opsSearchLimit').value='20';
-  return {el,pending,answer};
+  return {el,pending,answer,retire:()=>lifecycle.dispatchEvent(new Event("events-access-ended"))};
 }
 const hit=id=>({id,channelId:'1',kind:'recording',startTimeNs:'1789084800000000000',endTimeNs:'1789084801000000000',playable:true,selectionReason:'original'});
 const page=(id,items)=>({appliedQuery:{channelIds:['1'],startTimeMs:1000,endTimeMs:2000,limit:20,includeUnplaced:false,object:[],track:[],event:[],zone:[],rule:[],behaviour:[]},searchBasis:{snapshotId:id},snapshotId:id,items,knownCount:items.length,unplacedCount:0,nextCursor:null});
@@ -159,5 +159,66 @@ test('권한 거부 직후 이전 결과를 비우고 현재 허용된 채널만
     await flush();
     assert.deepEqual(el('opsSearchChannels').options.map(channel => channel.value), status === 403 ? ['2'] : []);
     assert.equal(pending.length, 0);
+  }
+});
+
+test('retiring access invalidates the snapshot and a pending recording selection',async()=>{
+  const f=await selectedFixture(); const work=f.el('opsSearchRows').children[0].fire('click');
+  const pending=f.pending.shift(); f.retire();
+  f.answer(pending,{playable:true,seekAvailable:true,playbackUrl:'/ops/api/recordings/media/a',targetSeconds:0,frameDurationSeconds:1/30});
+  await work; assert.equal(f.el('opsSearchPlayer').src,''); assert.equal(f.el('opsSearchRows').children.length,0);
+  assert.equal(f.el('opsSearchNext').disabled,true);
+});
+
+// 실제 문서 진입점에서 권한 회수·일반 쓰기 거부 및 모든 이전 media 수명을 구분한다.
+test('the events document retires every panel and its transport on a confirmed read denial',async()=>{
+  const begin=source.indexOf('function bindEventsAccess()');
+  const end=source.indexOf("if (activeOpsPage === 'events') bindEventsAccess();",begin);
+  assert.ok(begin>=0&&end>begin);
+  for (const reason of ['recording channel forbidden','recording-channel-forbidden']) {
+    class Media extends Element {
+      constructor(){super();this.src='/private-test-frame';this.setAttribute('poster','still');this.srcObject={};this.loads=0;}
+      load(){this.loads++;}
+    }
+    const media=Array.from({length:4},()=>new Media()),doc=new EventTarget(),win=new EventTarget();
+    const body=new Element();body.append(new Element());let retired=0,signal;
+    const loc=new URL('https://example.invalid/ops/events');loc.replace=()=>{};
+    Object.assign(doc,{body,querySelectorAll:()=>media,createElement:()=>new Element()});
+    Object.assign(win,{location:loc,fetch:async(url,options)=>{
+      if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
+      if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
+      if(url.endsWith('/status')){signal=options.signal;return Response.json({channels:[{channelId:'1'}]});}
+      return Response.json({error:reason},{status:403});
+    }});
+    win.addEventListener('events-access-ended',()=>retired++);
+    vm.runInNewContext(source.slice(begin,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Media,HTMLImageElement:Element,Event,AbortController,AbortSignal,Request,URL,DOMException});
+    await win.fetch('/ops/api/recordings/status');assert.equal((await win.fetch('/ops/api/write')).status,403);
+    assert.equal(retired,0);await assert.rejects(win.fetch('/ops/api/recordings/timeline'),{name:'AbortError'});
+    assert.equal(retired,1);assert.equal(signal.aborted,true);assert.equal(body.children[0].attrs.role,'alert');
+    for(const node of media){assert.ok(node.paused);assert.equal(node.src,'');assert.equal(node.srcObject,null);assert.equal(node.getAttribute('poster'),null);assert.equal(node.loads,1);}
+    await assert.rejects(win.fetch('/ops/api/recordings/status'),{name:'AbortError'});
+  }
+});
+
+// 새 거부를 판단하는 whoami는 거부 이전에 시작된 focus 조회를 재사용하지 않는다.
+test('an older focus check cannot authorize a newer ambiguous denial',async()=>{
+  const start=source.indexOf('function bindEventsAccess()');
+  const end=source.indexOf("if (activeOpsPage === 'events') bindEventsAccess();",start);
+  for(const entry of ['fetch','media-error','play']) {
+  const win=new EventTarget(),doc=new EventTarget(),queries=[];
+  const location=new URL('https://example.invalid/ops/events');let reloads=0;location.replace=()=>reloads++;
+  Object.assign(doc,{body:new Element(),querySelectorAll:()=>[],createElement:()=>new Element()});
+  Object.assign(win,{location,fetch:url=>url==='/auth/whoami'?new Promise(resolve=>queries.push(resolve)):Promise.resolve(Response.json({error:'review-forbidden'},{status:403}))});
+  const who=c=>Response.json({authenticated:true,username:'operator',role:'operator',scopes:['ops:read','source:read:'+c]});
+  vm.runInNewContext(source.slice(start,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Element,HTMLImageElement:Element,Event,Request,URL,AbortController,AbortSignal,DOMException});
+  queries.shift()(who('1'));await flush();win.dispatchEvent(new Event('focus'));
+  const old=queries.shift();let pending;
+  if(entry==='fetch')pending=win.fetch('/ops/api/recordings/va-reviews');
+  else {
+    const e=new Event(entry==='play'?'play':'error');if(entry==='media-error')Object.defineProperty(e,'target',{value:new Element()});
+    doc.dispatchEvent(e);
+  }
+  await flush();await flush();assert.equal(queries.length,1);queries.shift()(who('2'));
+  if(pending)await assert.rejects(pending,{name:'AbortError'});old(who('1'));await flush();assert.equal(reloads,1);
   }
 });

@@ -622,17 +622,33 @@ function validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem) {
   requireCi296(review.decision === "approved" && review.reviewerIsCandidateGenerator === false &&
     review.predecessorCandidateDigest === proof.candidateDigest && review.featureIds.includes(id) &&
     currentItem.id === id && review.sourceFile === SEARCH_SCOPE_UI_SOURCE, "search scope successor not approved");
-  for (const [file, digest] of [[review.sourceFile, review.currentSourceSha256], [review.testFile, review.testSha256]]) {
-    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === digest, "search scope successor input drift: " + file);
-  }
   const expected = structuredClone(proof.trustBindings);
   for (const role of Object.values(expected.roles)) {
     if (role.file !== review.sourceFile) continue;
     requireCi296(role.trackedBlobSha256 === review.previousSourceSha256, "search scope predecessor drift");
     role.trackedBlobSha256 = review.currentSourceSha256;
   }
-  requireCi296(stableStringify(expected) === stableStringify(currentItem.trustBindings) &&
-    review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest, "search scope current proof drift");
+  const sourceDigest = sha256(readCi296BoundFile(rootDir, review.sourceFile));
+  if (sourceDigest === review.currentSourceSha256) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, review.testFile)) === review.testSha256, "search scope successor input drift");
+    requireCi296(stableStringify(expected) === stableStringify(currentItem.trustBindings) &&
+      review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest, "search scope current proof drift");
+    return;
+  }
+  // 이전 독립 결정의 파일·기능별 근거에서 새 결정의 정확한 흐름 및 파일 결속으로만 전이한다.
+  const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v450_events_access_review.json");
+  requireCi296(sha256(decisionBytes) === "20aaa08fa7f3bc33cea8ba7dff378e318e9076220aec1cb9b62342c96bfc1010", "search scope review artifact drift");
+  const decision = JSON.parse(decisionBytes.toString("utf8"));
+  requireCi296(decision.decision === "approved" && decision.reviewerIsCandidateGenerator === false &&
+    decision.predecessorReviewSha256 === sha256(bytes) && decision.sourceFile === review.sourceFile &&
+    decision.previousSourceSha256 === review.currentSourceSha256 && decision.currentSourceSha256 === sourceDigest,
+    "search scope successor input drift");
+  for (const input of decision.inputs) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, input.file)) === input.currentSha256, "search scope successor input drift: " + input.file);
+  }
+  const tuple = [proof.sourceFlowDigest, review4SourceFlowDigest(currentItem), sha256(stableStringify(expected)),
+    sha256(stableStringify(currentItem.trustBindings))];
+  requireCi296(stableStringify(tuple) === stableStringify(decision.bindings[id]), "search scope current proof drift");
 }
 
 // 기존 원장의 predecessor를 확인한 뒤 이 기능에만 독립 심의된 검사기 바이트를 적용한다.

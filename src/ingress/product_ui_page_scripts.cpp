@@ -4460,6 +4460,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               const payload = JSON.parse(button.dataset.evidenceBundle || '{}');
               const params = new URLSearchParams(payload);
               const tokenPayload = await requestJson(`/lab/analysis/events/evidence/bundle-token?${params.toString()}`);
+              if (!button.isConnected) return;
               if (!tokenPayload.bundleUrl) throw new Error('bundle token URL missing');
               window.location.href = tokenPayload.bundleUrl;
             } catch (error) {
@@ -6151,6 +6152,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const reviewParams = v300EventEvidenceSearchQueryParams(incidentMemoryQueryParams(eventReviewQueryParams(eventParams)));
         const reviewPayload = await requestJson(`/ops/api/events/reviews?${reviewParams.toString()}`)
           .catch(error => ({ error: error.message, records: [] }));
+        if (!document.getElementById('eventRecordSummary')) return;
         const storage = payload.storage || {};
         const post = payload.post || {};
         const records = payload.records || { records: [] };
@@ -10224,6 +10226,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (window.location.pathname === '/ops/events' && document.getElementById('opsRecordingFilterForm')) {
           const field = id => document.getElementById(id);
           const player = field('opsRecordingPlayer');
+          let closed = false;
           let items = [], unplacedItems = [], selected = '', offset = 0, total = 0, unplacedTotal = 0, generation = 0;
           const localTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
           const decimal = value => typeof value === 'string' && /^-?(0|[1-9][0-9]*)$/.test(value);
@@ -10313,6 +10316,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             field('opsRecordingNext').disabled = offset + 100 >= Math.max(total, unplacedTotal);
           };
           const load = async () => {
+            if (closed) return;
             const token = ++generation;
             field('opsRecordingLoad').disabled = false;
             clearPlayer();
@@ -10341,6 +10345,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           const status = async () => {
             try {
               const data = await requestJson('/ops/api/recordings/status');
+              if (closed) return;
               const channels = Array.isArray(data.channels) ? data.channels : [];
               const chosen = field('opsRecordingChannelFilter').value;
               const options = channels.map(channel => {
@@ -10364,12 +10369,13 @@ void AppendOpsShellScript(std::ostringstream& out,
           field('opsEventsRefresh')?.addEventListener('click', () => status().then(load));
           player.addEventListener('error', () => { if (selected) setText('opsRecordingPlaybackStatus', '재생 실패: 브라우저 형식 지원 또는 녹화 파일 상태를 확인하세요.'); });
           player.addEventListener('loadedmetadata', () => { if (selected && player.getAttribute('src')) setText('opsRecordingPlaybackSupport', '영상 메타데이터 로드 완료. 재생 버튼으로 확인하세요.'); });
+          window.addEventListener('events-access-ended', () => { closed = true; ++generation; items = []; unplacedItems = []; clearPlayer(); });
           status().then(load);
         }
         const evidenceUi = (() => {
           if (window.location.pathname !== '/ops/events' || !document.getElementById('opsEvidenceDetail')) return null;
           const el = name => document.getElementById('opsEvidence' + name);
-          const say = (name, text) => { el(name).textContent = text; };
+          const say = (name, text) => { const node = el(name); if (node) node.textContent = text; };
           const prefix = '/ops/api/recordings/evidence';
           let listVersion = 0, detailVersion = 0, after = '', creating = false, detailController = null, reviewCleanup = () => {};
           const clearDetail = () => {
@@ -10700,9 +10706,10 @@ void AppendOpsShellScript(std::ostringstream& out,
           el('Refresh').addEventListener('click', () => list(false));
           el('Next').addEventListener('click', () => { if (after) list(true); });
           el('Channel').addEventListener('change', () => { ++listVersion; after = ''; clearDetail(); el('Rows').replaceChildren(); el('Next').disabled = true; el('Refresh').disabled = false; say('Status', '보존 목록 조회를 누르세요.'); });
-          window.addEventListener('pagehide', clearDetail);
+          window.addEventListener('events-access-ended', () => { ++listVersion; after = ''; clearDetail(); });
+          window.addEventListener('pagehide', () => { if (el('Detail')) clearDetail(); });
           read('/ops/api/recordings/status').then(data => {
-            if (!Array.isArray(data.channels)) return;
+            if (!el('Channel') || !Array.isArray(data.channels)) return;
             el('Channel').replaceChildren(...data.channels.map(channel => {
               const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
             }));
@@ -10882,6 +10889,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           el('Form').addEventListener('change', invalidateSearch);
           el('Next').addEventListener('click', () => { if (cursor) load(true); });
           let channelVersion = 0;
+          window.addEventListener('events-access-ended', () => { ++channelVersion; invalidateSearch(); });
           const refreshChannels = async () => {
             const version = ++channelVersion;
             try {
@@ -10944,6 +10952,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             ++revision; searching = false; clearPlayer(); el('Rows').replaceChildren(); say('Applied', ''); say('UsedIndex', ''); el('Submit').disabled = !enabled;
             say('Status', '조건이 변경됐습니다. 장면 검색을 눌러 조회하세요.');
           };
+          window.addEventListener('events-access-ended', () => { ++statusRevision; invalidate(); });
           const stamp = ms => Number.isSafeInteger(ms) ? new Date(ms).toISOString() : '미확인';
           const sampleTime = ns => typeof ns === 'string' && /^[0-9]+$/.test(ns) ? stamp(Number(BigInt(ns) / 1000000n)) : '미확인';
           const indexText = index => {
@@ -11135,6 +11144,107 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsRulesAuditRefresh')?.addEventListener('click', () => renderOpsAuditTrail('ops-rules-audit-list', 'rules'));
         document.getElementById('opsDashboardPretty')?.addEventListener('change', () => refreshDashboard().catch(() => {}));
         document.getElementById('opsEventsPretty')?.addEventListener('change', () => refreshEvents().catch(() => {}));
+      }
+      // 녹화·검색·증거 및 이벤트 표가 같은 계정으로 열린 문서의 수명을 공유한다.
+      function bindEventsAccess() {
+        const send = window.fetch.bind(window);
+        const lifetime = new AbortController();
+        let principal, channels;
+        let retired = false;
+        const unavailable = () => new DOMException('접근 권한을 다시 확인하세요.', 'AbortError');
+        const retire = (reopen = false) => {
+          if (retired) return;
+          retired = true;
+          lifetime.abort();
+          const media = [...document.querySelectorAll('video, audio, img, source')];
+          window.dispatchEvent(new Event('events-access-ended'));
+          const notice = document.createElement('p');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = '접근 권한이 변경되었거나 확인할 수 없습니다. ';
+          const link = document.createElement('a');
+          link.href = '/ops/events';
+          link.textContent = '현재 권한으로 다시 열기';
+          notice.append(link);
+          document.body.replaceChildren(notice);
+          for (const node of media) {
+            node.removeAttribute('srcset');
+            node.removeAttribute('src');
+          }
+          for (const node of media) {
+            if (node instanceof HTMLMediaElement) {
+              node.pause();
+              node.srcObject = null;
+              node.removeAttribute('poster');
+              node.load();
+            }
+          }
+          if (reopen) window.location.replace('/ops/events?access=changed');
+        };
+        const observePrincipal = who => {
+          if (!who || !who.authenticated || who.setupRequired || who.passwordChangeRequired ||
+              !Array.isArray(who.scopes)) { retire(); return; }
+          const key = JSON.stringify([who.authMode, who.username, who.role, [...who.scopes].sort()]);
+          if (principal !== undefined && principal !== key) retire(true);
+          else principal = key;
+        };
+        const verifyPrincipal = async () => {
+          try {
+            const response = await send('/auth/whoami', {
+              credentials: 'same-origin', cache: 'no-store', signal: lifetime.signal
+            });
+            observePrincipal(response.ok && await response.json());
+          } catch { retire(); }
+        };
+        let checking;
+        const currentPrincipal = () => checking ??= verifyPrincipal().finally(() => { checking = null; });
+        const initial = currentPrincipal();
+        // 미디어 요소의 네트워크 오류에는 HTTP 상태가 없다. ordinary 404와 쓰기 거부는 현재 계정으로 구분한다.
+        const recheck = () => { if (!retired) return currentPrincipal(); };
+        document.addEventListener('error', event => {
+          if (!retired && (event.target instanceof HTMLMediaElement || event.target instanceof HTMLImageElement)) verifyPrincipal();
+        }, true);
+        document.addEventListener('play', () => { if (!retired) verifyPrincipal(); }, true);
+        window.addEventListener('focus', recheck);
+        window.addEventListener('pagehide', () => retire());
+        window.addEventListener('pageshow', event => {
+          if (event.persisted) window.location.replace('/ops/events?access=changed');
+        });
+        // 이 문서에서만 공통 JSON helper와 패널별 fetch를 같은 종료 신호에 묶는다.
+        window.fetch = async (input, options = {}) => {
+          const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+          if (url.origin !== window.location.origin ||
+              (!url.pathname.startsWith('/ops/api/') && !url.pathname.startsWith('/lab/analysis/events/') && url.pathname !== '/auth/whoami')) return send(input, options);
+          await initial;
+          if (retired) throw unavailable();
+          const signal = options.signal ?? (input instanceof Request ? input.signal : null);
+          const response = await send(input, {...options, signal: signal ?
+            AbortSignal.any([lifetime.signal, signal]) : lifetime.signal});
+          if (response.status === 401 || response.redirected) retire();
+          else if (response.status === 403) {
+            const denied = await response.clone().json().catch(() => null);
+            if (['recording-channel-forbidden', 'recording channel forbidden', 'operator role and ops:read scope required'].includes(denied?.error)) retire(true);
+            else await verifyPrincipal();
+          } else if (response.status === 404) await verifyPrincipal();
+          else if (response.ok && url.pathname === '/auth/whoami') observePrincipal(await response.clone().json());
+          else if (response.ok && url.pathname === '/ops/api/recordings/visual-search/status') await verifyPrincipal();
+          else if (response.ok && url.pathname === '/ops/api/recordings/status') {
+            const data = await response.clone().json();
+            if (Array.isArray(data.channels)) {
+              const next = JSON.stringify(data.channels.map(channel => channel.channelId).sort());
+              if (channels !== undefined && next !== channels) retire(true);
+              else channels = next;
+            }
+          }
+          if (retired) throw unavailable();
+          return response;
+        };
+      }
+      if (activeOpsPage === 'events') bindEventsAccess();
+      if (activeOpsPage === 'events' && new URLSearchParams(window.location.search).get('access') === 'changed') {
+        const message = document.createElement('p');
+        message.setAttribute('role', 'status');
+        message.textContent = '이전 화면의 접근 권한을 다시 확인했습니다. 현재 권한으로 이용할 수 있는 자료를 표시합니다.';
+        document.body.prepend(message);
       }
       applyPrincipalVisibility().catch(() => {});
       wireOpsRefresh();

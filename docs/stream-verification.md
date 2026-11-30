@@ -400,6 +400,10 @@ manifest 검증은 정상 입력의 **전체 986개**를 먼저 검사한다. �
 대조하며 기존 위치·문맥·의미·반례 검사는 계속 수행한다. Inventory 문서는 명시된 두 전체 hash와
 동일한 986개 기능 행·원본 manifest에만 전이를 허용한다. 명시적 source root가 없으면 허용하지 않는다.
 이는 정적 source 결속이며 부가 정의의 구현 또는 안정화·30분·120분·UI 실행 PASS가 아니다.
+검색 권한 회수의 실제 UI 검사는 같은 브라우저에서 녹화 타임라인·구조화 검색·Visual Search의 재생과
+Evidence 프레임을 먼저 확인한다. 세션 종료와 채널 거부 각각에 대해 이전 채널의 화면·버퍼·선택과
+지연된 응답을 확인하고, 계속 허용된 채널과 재부여된 채널의 원본을 격리 fixture에 대조한다.
+기존 권한의 서버 보존 자료와 재생 중 읽기 보호는 원래 수명 계약을 따른다.
 `node --test scripts/internal/verify_review4_locator_resolution.test.mjs`의 R4S·R4C 역사적 전이 검사는 `MEDIA_SERVER_REVIEW4_HISTORICAL_ROOT`로 해당 독립 심의 시점의 읽기 전용 소스·원장을 지정한다. 경로를 생략하면 현재 checkout을 사용하며 원본 지문 불일치는 실패다. 현행 등록과 공개된 승인 결정은 현재 checkout에서 읽는다. R4C 검사는 다음을 확인한다.
 
 | ID | 확인 범위·기대값 |
