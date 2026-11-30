@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 test acceptance bundle dry-run command와 evidence boundary 연결을 검증한다.
 
 import fs from "node:fs";
+import { validateReleaseRecordDocumentation } from "./documentation_contract_lib.mjs";
 import {testV450ReleaseRegistration,v450ReleaseCommands,v450ExplicitModelExperiments} from "./v450_release_checks.mjs";
 import path from "node:path";
 import process from "node:process";
@@ -36,7 +37,8 @@ if (hasHelpFlag(rawArgs)) {
   printUsageAndExit(`v3.9.0 test acceptance bundle contract verification
 
 Usage:
-  ./server.sh verify-v390-test-acceptance-bundle-contract
+  ./server.sh verify-v390-test-acceptance-bundle-contract [--public-ui-preflight]
+  --public-ui-preflight   Check launcher, canonical paths, registration and records using public fixtures.
 
 Checks:
   - acceptance bundle dry-run command exists
@@ -51,7 +53,7 @@ Checks:
 `);
 }
 
-assertKnownOptions(rawArgs, ["h", "help", "recording-root-only", "v450-plan-only"]);
+assertKnownOptions(rawArgs, ["h", "help", "recording-root-only", "v450-plan-only", "public-ui-preflight"]);
 
 // 출시 범위만 고정: 실제 acceptance/장시간/모델은 실행하지 않는다.
 if(rawArgs.includes("--v450-plan-only")){
@@ -308,8 +310,6 @@ const files = {
   scriptInventory: readText("scripts/internal/verify_script_inventory.mjs"),
   streamVerification: readText("docs/stream-verification.md"),
   projectInventory: readText("docs/project-feature-test-inventory.md"),
-  releaseRecords: readText("docs/release-test-records.md"),
-  releaseEvidence: readText("docs/release-evidence-index.md"),
   backlog: readText("docs/development-backlog.md"),
 };
 
@@ -635,7 +635,7 @@ check("no-option launcher owns output and conditional 120 authorization", () => 
   assertIncludes(files.bundle, '{ id: "actual-bundle", command: "./test_release.sh", status: "user-no-option-actual-execution" }',
     "canonical command set launcher binding");
   for (const snippet of [
-    'executionMode === "actual" && outputDir !== canonicalReleaseOutputDir',
+    'if (executionMode === "actual" && options.suite === "release" && outputDir !== canonicalReleaseOutputDir) {',
     'schema: "media-server.v390-canonical-final-evidence.v1"',
     'temporaryPathFinalEvidenceReferences: []',
     'writeAcceptanceArtifacts()',
@@ -648,7 +648,7 @@ check("no-option launcher owns output and conditional 120 authorization", () => 
   assert(rejected.status === 64, "launcher must reject every user option before acceptance starts");
   assert(`${rejected.stdout}\n${rejected.stderr}`.includes("사용법: ./test_release.sh"),
     "launcher option rejection does not show the single supported command");
-});
+}, { publicUiPreflight: true });
 
 check("canonical actual command owns the complete throwaway UI environment", () => {
   assert(fs.existsSync(path.join(rootDir, "scripts/internal", environmentScript)),
@@ -1216,7 +1216,7 @@ check("code-comments is the first and unique feature gate, with a fail-closed us
   fs.rmSync(outputDir, { recursive: true, force: true });
 });
 
-check("native exact manifest contract is a unique 36th-set early feature gate", () => {
+check("native exact manifest contract is a unique early feature gate in the complete release set", () => {
   assertCanonicalNativeManifestFeatureGate(files.bundle);
   const featureBlock = sourceBlock(files.bundle, "function buildFeatureCommands()", "function buildFinalAcceptanceCommandSet()");
   const commandLiteral = '"verify-v390-ui-native-exact-cases-contract"';
@@ -1241,8 +1241,15 @@ check("native exact manifest contract is a unique 36th-set early feature gate", 
   assert(result.status !== 0, "native manifest contract failure fixture must return non-zero");
   const summary = readJson(path.join(outputDir, "summary.json"));
   const featureStage = summary.stages.find(item => item.id === "feature-gates");
-  assert(featureStage?.command === "36 current feature commands" && featureStage?.checks?.length === 36,
-    "current acceptance feature gate count must be 36");
+  const expectedIds = [
+    ...names.map(name => name.replace(/^verify-/, "")),
+    ...v450ReleaseCommands().map(spec => spec.id),
+    "git-diff-check",
+  ];
+  assert(expectedIds.length === 49 && new Set(expectedIds).size === expectedIds.length &&
+    featureStage?.command === `${expectedIds.length} current feature commands` &&
+    JSON.stringify(featureStage.checks.map(check => check.id)) === JSON.stringify(expectedIds),
+  "release gate registration or order differs from the complete v4.5.0 set");
   assert(summary.failedStage === "feature-gates", "native manifest drift must fail in feature-gates");
   assert(summary.firstFailure?.testcaseId === "v390-ui-native-exact-cases-contract",
     "native manifest drift failed check ID mismatch");
@@ -1255,7 +1262,7 @@ check("native exact manifest contract is a unique 36th-set early feature gate", 
   assert(summary.stages.find(item => item.id === "final-integrity")?.status === "FAIL",
     "final-integrity must fail closed after incomplete native manifest evidence");
   fs.rmSync(outputDir, { recursive: true, force: true });
-});
+}, { publicUiPreflight: true });
 
 check("rerun preserves the earliest first failure after canonical output replacement", () => {
   const outputDir = fixtureDir("preserved-first-fail");
@@ -1337,24 +1344,8 @@ check("docs and release evidence record R3 without overclaiming gated tests", ()
   ]) {
     assertIncludes(files.streamVerification + "\n" + files.projectInventory, snippet, "R3 stream/project docs");
   }
-  for (const snippet of [
-    "v390 R3 RED test acceptance bundle contract",
-    "v390 R3 test acceptance bundle dry-run historical",
-    "v390 R3 actual acceptance bundle",
-    "invalid-existing-evidence",
-  ]) {
-    assertIncludes(files.releaseRecords, snippet, "R3 release records");
-  }
-  for (const snippet of [
-    "v3.9.0 R3 / V390-ADD1-06 actual test acceptance bundle",
-    command,
-    contractCommand,
-    "current feature, R1, R2 commands",
-    "UI 풀테스트 직접 조작 PASS",
-  ]) {
-    assertIncludes(files.releaseEvidence, snippet, "R3 release evidence");
-  }
-});
+  checkCurrentRecordDocumentation();
+}, { publicUiPreflight: true });
 
 check("PF04 actual preflight rejects canonical drift before artifact setup or later stages", () => {
   const source = readText("scripts/internal/verify_v390_test_acceptance_bundle.mjs");
@@ -1380,8 +1371,22 @@ check("PF04 actual preflight rejects canonical drift before artifact setup or la
       : failures.length === 0 && stages.length === 1 && artifacts === 1,
     "canonical preflight allowed drift or rejected valid input");
   }
-});
+  // 실제 사전검사 본문이 잘못된 경로를 입력 검증과 artifact 생성 전에 거부해야 한다.
+  for (const [suite, mode, canonical] of [
+    ["release", "actual", "/fixture/release"], ["ui", "actual-ui-only", "/fixture/ui"],
+  ]) {
+    const failures = [];
+    const context = vm.createContext({ stageId: "preflight", rootDir: "/fixture", path,
+      fs: { existsSync: () => true }, executionMode: mode, options: { suite },
+      outputDir: "/fixture/foreign", canonicalReleaseOutputDir: "/fixture/release",
+      canonicalUiOutputDir: "/fixture/ui", recordFailure: (...args) => failures.push(args) });
+    vm.runInContext(`(function(){${source.slice(start, end)}})()`, context);
+    assert(failures.length === 1 && failures[0][0] === "preflight" &&
+      failures[0][2].endsWith(canonical), suite + " failed to reject the wrong output root");
+  }
+}, { publicUiPreflight: true });
 
+if (rawArgs.includes("--public-ui-preflight")) assert(checks.length === 4, "public UI preflight registration drift");
 const results = runChecks();
 console.log("");
 console.log("== v3.9.0 test acceptance bundle contract summary ==");
@@ -1393,7 +1398,8 @@ console.log(`- pass: ${results.pass}`);
 console.log(`- fail: ${results.fail}`);
 if (results.fail > 0) process.exit(1);
 
-function check(name, fn) {
+function check(name, fn, { publicUiPreflight = false } = {}) {
+  if (rawArgs.includes("--public-ui-preflight") && !publicUiPreflight) return;
   checks.push({ name, fn });
 }
 
@@ -1411,6 +1417,13 @@ function runChecks() {
     }
   }
   return { pass, fail };
+}
+
+function checkCurrentRecordDocumentation() {
+  for (const kind of ["records", "index"]) {
+    const errors = validateReleaseRecordDocumentation({ read: readText, kind });
+    assert(errors.length === 0, errors.join("\n"));
+  }
 }
 
 function readText(relativePath) {

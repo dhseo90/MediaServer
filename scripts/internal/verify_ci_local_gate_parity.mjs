@@ -44,6 +44,8 @@ const expected = {
     "verify-feature-inventory-coverage",
     "verify-actions-security",
     "verify-ci-local-gate-parity",
+    "verify-v390-user-test-launchers-contract",
+    "verify-v390-test-acceptance-bundle-contract",
     "verify-code-comments",
     "verify-docs-links",
     "verify-docs-ui-assets",
@@ -85,6 +87,7 @@ check("preflight keeps shell/node syntax gates local and CI-visible", () => {
     shellSyntax,
     "for file in scripts/internal/*.mjs; do",
     "node --check \"$file\"",
+    "./server.sh verify-v390-test-acceptance-bundle-contract --public-ui-preflight",
     "actions/checkout@v5",
     "actions/upload-artifact@v6",
   ]) {
