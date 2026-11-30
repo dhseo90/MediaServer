@@ -599,6 +599,8 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
     requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
     if (id === "OPS-179") {
       validateOps179VerifierSuccessor(rootDir, id, proof, currentItem);
+    } else if (Object.values(proof.trustBindings.roles).some(role => role.file === SEARCH_SCOPE_UI_SOURCE)) {
+      validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem);
     } else {
       requireCi296(review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest &&
         stableStringify(currentItem.trustBindings) === stableStringify(proof.trustBindings), "enrolled current proof drift");
@@ -608,6 +610,29 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
     parsedLedgers.delete(pin);
     return { selected: true, errors: [id + " enrolled ledger: " + error.message] };
   }
+}
+
+const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
+
+// 독립 심의된 UI 파일의 전체 지문만 전이한다. 함수 본문·흐름·검사기·dispatch는 원승인을 따른다.
+function validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem) {
+  const bytes = readCi296BoundFile(rootDir, "test/fixtures/v450_search_scope_display_review.json");
+  requireCi296(sha256(bytes) === "5b92029348ef942f10f3f7f74cd4843c8ab1e3140444e53db7ec9a695e2fb1bb", "search scope review artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.decision === "approved" && review.reviewerIsCandidateGenerator === false &&
+    review.predecessorCandidateDigest === proof.candidateDigest && review.featureIds.includes(id) &&
+    currentItem.id === id && review.sourceFile === SEARCH_SCOPE_UI_SOURCE, "search scope successor not approved");
+  for (const [file, digest] of [[review.sourceFile, review.currentSourceSha256], [review.testFile, review.testSha256]]) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === digest, "search scope successor input drift: " + file);
+  }
+  const expected = structuredClone(proof.trustBindings);
+  for (const role of Object.values(expected.roles)) {
+    if (role.file !== review.sourceFile) continue;
+    requireCi296(role.trackedBlobSha256 === review.previousSourceSha256, "search scope predecessor drift");
+    role.trackedBlobSha256 = review.currentSourceSha256;
+  }
+  requireCi296(stableStringify(expected) === stableStringify(currentItem.trustBindings) &&
+    review4SourceFlowDigest(currentItem) === proof.sourceFlowDigest, "search scope current proof drift");
 }
 
 // 기존 원장의 predecessor를 확인한 뒤 이 기능에만 독립 심의된 검사기 바이트를 적용한다.

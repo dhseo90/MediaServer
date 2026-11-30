@@ -10750,6 +10750,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                 '행동 근거가 부족해 검색 결과를 판정하지 못했습니다. 잠시 후 다시 검색하세요.' : response.status === 410 ? '검색이 만료됐습니다. 다시 검색하세요.' :
                 response.status === 403 || response.status === 401 ? '검색 권한이 없습니다. 카메라와 로그인 상태를 확인하세요.' :
                 response.status === 400 ? '검색 조건이 올바르지 않습니다.' : '검색을 준비하지 못했습니다. 잠시 후 다시 검색하세요.');
+              error.status = response.status;
               throw error;
             }
             return response.json();
@@ -10815,7 +10816,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               if (data.seekAvailable && (!Number.isFinite(data.targetSeconds) || data.targetSeconds < 0 || !Number.isFinite(data.frameDurationSeconds) || data.frameDurationSeconds <= 0)) throw new Error('재생 위치 응답이 올바르지 않습니다.');
               pendingTarget = { version, url: data.playbackUrl, seconds: data.seekAvailable ? data.targetSeconds : null, tolerance: data.frameDurationSeconds, phase: 'metadata' };
               player.src = data.playbackUrl; player.load(); applyTarget();
-            } catch (error) { if (version === selectionVersion) say('Playback', error.message); }
+            } catch (error) { if (version === selectionVersion) showSearchError('Playback', error); }
           };
           const render = () => {
             el('Rows').replaceChildren();
@@ -10855,7 +10856,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               say('Applied', `구조화 검색 · 카메라: ${q.channelIds.join(', ')}\nUTC: ${new Date(q.startTimeMs).toISOString()} 이상 ~ ${new Date(q.endTimeMs).toISOString()} 미만\n${filters} · 시간 미확인 포함: ${q.includeUnplaced ? '예' : '아니오'} · 페이지 한도: ${q.limit}\n사용한 조회 snapshot: ${data.snapshotId} · 집계는 이 조건의 전체 일치 자료, 화면은 현재 페이지입니다. 장면 유사도 조건은 적용하지 않습니다.`);
               rows = data.items; snapshot = data.snapshotId; cursor = data.nextCursor || ''; render(); el('Next').disabled = !cursor;
               say('Status', `시간 확인 ${data.knownCount}개 · 시간 미확인 ${data.unplacedCount}개 · 현재 페이지 ${rows.length}개${rows.length ? '' : ' · 일치하는 결과가 없습니다.'}`);
-            } catch (error) { if (version === requestVersion) say('Status', error.message); }
+            } catch (error) { if (version === requestVersion) showSearchError('Status', error); }
             finally { if (version === requestVersion) el('Submit').disabled = false; }
           };
           el('ToVisual').addEventListener('click', () => {
@@ -10880,12 +10881,31 @@ void AppendOpsShellScript(std::ostringstream& out,
           el('Form').addEventListener('input', invalidateSearch);
           el('Form').addEventListener('change', invalidateSearch);
           el('Next').addEventListener('click', () => { if (cursor) load(true); });
-          read('/ops/api/recordings/status').then(data => {
-            el('Channels').replaceChildren(...data.channels.map(channel => {
-              const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
-            }));
-            if (el('Channels').options.length) el('Channels').options[0].selected = true;
-          }).catch(error => say('Status', error.message));
+          let channelVersion = 0;
+          const refreshChannels = async () => {
+            const version = ++channelVersion;
+            try {
+              const data = await read('/ops/api/recordings/status');
+              if (version !== channelVersion) return;
+              el('Channels').replaceChildren(...data.channels.map(channel => {
+                const option = document.createElement('option'); option.value = channel.channelId; option.textContent = channel.displayName || channel.channelId; return option;
+              }));
+              if (el('Channels').options.length) el('Channels').options[0].selected = true;
+            } catch (error) {
+              if (version === channelVersion) say('Status', error.message);
+            }
+          };
+          const showSearchError = (name, error) => {
+            if (error.status === 401 || error.status === 403) {
+              // 이전 권한으로 채운 결과와 선택기를 먼저 비우고 현재 허용 목록만 다시 받는다.
+              invalidateSearch();
+              el('Channels').replaceChildren();
+              say('Status', error.message);
+              refreshChannels();
+            }
+            say(name, error.message);
+          };
+          refreshChannels();
         }
         if (window.location.pathname === '/ops/events' && document.getElementById('opsVisualForm')) {
           const el = name => document.getElementById('opsVisual' + name);

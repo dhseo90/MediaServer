@@ -188,16 +188,30 @@ const successorFile = "test/fixtures/ops174_current_source_review_v1.json";
 const successorBytes = fs.readFileSync(path.join(currentRoot, successorFile));
 const successorDecision = JSON.parse(successorBytes.toString("utf8"));
 const successorManifest = loadImplementationManifest(currentRoot);
+// 과거 두 전이의 원본 입력은 해당 심의 시점의 보존본에서 읽는다. 결정과 현행 등록은 이 checkout을 검사한다.
+const historicalRoot = process.env.MEDIA_SERVER_REVIEW4_HISTORICAL_ROOT || currentRoot;
+const historicalManifest = loadImplementationManifest(historicalRoot);
+function verifyHistoricalInputs(inputs) {
+  const root = fs.realpathSync(historicalRoot);
+  for (const { file, sha256: expected } of inputs) {
+    const full = path.join(root, file);
+    assert.equal(fs.realpathSync(full), full);
+    assert.equal(sha256(fs.readFileSync(full)), expected, 'historical fixture drift: ' + file);
+  }
+}
 const successorEntry = successorManifest.items.find(item => item.id === "OPS-174");
-const successorOldProof = successorEntry.semanticEvidence.review4Proof;
-function successorFixture(run, { sourceRoot = currentRoot, temporaryParent = os.tmpdir() } = {}) {
+const successorOldProof = historicalManifest.items.find(item => item.id === 'OPS-174').semanticEvidence.review4Proof;
+function successorFixture(run, { sourceRoot = historicalRoot, temporaryParent = os.tmpdir() } = {}) {
+  if (sourceRoot === historicalRoot) {
+    verifyHistoricalInputs([...successorDecision.historical.immutableFixtures, ...successorDecision.currentSourceBindingFiles]);
+  }
   const rootDir = fs.mkdtempSync(path.join(temporaryParent, "ops174-successor-"));
   try {
     fs.chmodSync(rootDir, 0o700);
     const copy = file => {
       const destination = path.join(rootDir, file);
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(path.join(sourceRoot, file), destination);
+      fs.copyFileSync(path.join(file === successorFile && sourceRoot === historicalRoot ? currentRoot : sourceRoot, file), destination);
     };
     copy(successorFile);
     for (const input of successorDecision.currentSourceBindingFiles) copy(input.file);
@@ -213,7 +227,7 @@ test('R4S01 actual OPS-174 entry selects independently reviewed current source',
   assert.deepEqual(successorEntry, before);
 });
 test('R4S02 historical fixtures and applied proof remain exact', () => {
-  for (const input of successorDecision.historical.immutableFixtures) assert.equal(sha256(fs.readFileSync(path.join(currentRoot, input.file))), input.sha256);
+  for (const input of successorDecision.historical.immutableFixtures) assert.equal(sha256(fs.readFileSync(path.join(historicalRoot, input.file))), input.sha256);
   assert.equal(sha256(trustLibrary.stableStringify(successorOldProof)), successorDecision.historical.appliedProofSha256);
 });
 test('R4S03 missing or modified independent approval cannot select the successor', () => successorFixture(f => {
@@ -274,7 +288,7 @@ const ci296File = 'test/fixtures/ci296_current_source_review_v1.json';
 const ci296Bytes = fs.readFileSync(path.join(currentRoot, ci296File));
 const ci296Decision = JSON.parse(ci296Bytes.toString('utf8'));
 const ci296Id = 'AUTH-004';
-const ci296Entry = successorManifest.items.find(item => item.id === ci296Id);
+const ci296Entry = historicalManifest.items.find(item => item.id === ci296Id);
 const ci296OldProof = ci296Entry.semanticEvidence.review4Proof;
 const ci296CurrentItem = (() => {
   const item = { id: ci296Id, status: 'source-resolved-candidate' };
@@ -289,10 +303,12 @@ const ci296CurrentItem = (() => {
     ...(edge.source ? { source: `${item.roles[edge.from].file}:${item.roles[edge.from].line}` } : {}),
     ...(edge.target ? { target: `${item.roles[edge.to].file}:${item.roles[edge.to].line}` } : {}),
   }));
-  item.trustBindings = buildReview4TrustBindings(currentRoot, item, parseVerifiedReview4Dispatch(currentRoot));
+  item.trustBindings = buildReview4TrustBindings(historicalRoot, item, parseVerifiedReview4Dispatch(historicalRoot));
   return item;
 })();
 function ci296Fixture(run) {
+  verifyHistoricalInputs([...ci296Decision.immutableHistoricalFiles, ...ci296Decision.currentSourceBindingFiles,
+    { file: ci296Decision.inventoryTransition.file, sha256: ci296Decision.inventoryTransition.currentSha256 }]);
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci296-successor-'));
   try {
     fs.chmodSync(rootDir, 0o700);
@@ -300,11 +316,11 @@ function ci296Fixture(run) {
       ...ci296Decision.currentSourceBindingFiles.map(input => input.file)]) {
       const destination = path.join(rootDir, file);
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(path.join(currentRoot, file), destination);
+      fs.copyFileSync(path.join(file === ci296File ? currentRoot : historicalRoot, file), destination);
     }
     const args = { rootDir, id: ci296Id, historicalProof: structuredClone(ci296OldProof), currentItem: structuredClone(ci296CurrentItem) };
-    const inventoryText = fs.readFileSync(path.join(currentRoot, 'docs/project-feature-test-inventory.md'), 'utf8');
-    const inventory = { rootDir, inventoryText, rows: parseFeatureRows(inventoryText), manifest: successorManifest };
+    const inventoryText = fs.readFileSync(path.join(historicalRoot, 'docs/project-feature-test-inventory.md'), 'utf8');
+    const inventory = { rootDir, inventoryText, rows: parseFeatureRows(inventoryText), manifest: historicalManifest };
     run({ rootDir, args, inventory, check: () => validateReview4CurrentSourceSuccessor(args),
       inventoryCheck: () => validateReview4InventorySuccessor(inventory) });
   } finally { fs.rmSync(rootDir, { recursive: true }); assert.equal(fs.existsSync(rootDir), false); }
@@ -360,15 +376,15 @@ test('R4C05 exact inventory successor requires explicit root, document and row i
   assert.equal(validateReview4InventorySuccessor({ ...f.inventory, inventoryText: f.inventory.inventoryText + '\n' }), false);
   const rows = structuredClone(f.inventory.rows); rows[0].pass += ' changed';
   assert.equal(validateReview4InventorySuccessor({ ...f.inventory, rows }), false);
-  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, manifest: { ...successorManifest, inventorySha256: '0'.repeat(64) } }), false);
+  assert.equal(validateReview4InventorySuccessor({ ...f.inventory, manifest: { ...historicalManifest, inventorySha256: '0'.repeat(64) } }), false);
 }));
 test('R4C06 historical manifest and approval remain required for inventory transition', () => ci296Fixture(f => {
   for (const input of ci296Decision.immutableHistoricalFiles) {
-    assert.equal(sha256(fs.readFileSync(path.join(currentRoot, input.file))), input.sha256);
+    assert.equal(sha256(fs.readFileSync(path.join(historicalRoot, input.file))), input.sha256);
   }
   const file = path.join(f.rootDir, 'test/fixtures/project_feature_implementation_evidence.json');
   fs.appendFileSync(file, ' '); assert.equal(f.inventoryCheck(), false);
-  fs.copyFileSync(path.join(currentRoot, 'test/fixtures/project_feature_implementation_evidence.json'), file);
+  fs.copyFileSync(path.join(historicalRoot, 'test/fixtures/project_feature_implementation_evidence.json'), file);
   fs.unlinkSync(path.join(f.rootDir, ci296File)); assert.equal(f.inventoryCheck(), false);
 }));
 
@@ -399,5 +415,27 @@ test('R4V01 enrolled OPS-179 verifier successor rejects changed bytes, decision 
     });
     try { assert.match(verify().errors.join(), expected); }
     finally { replacement.mock.restore(); }
+  }
+});
+
+test('검색 UI 후속 심의는 원승인에서 해당 파일 지문만 전이한다', t => {
+  const id = 'UI-014';
+  const historicalProof = successorManifest.items.find(row => row.id === id).semanticEvidence.review4Proof;
+  const currentItem = { ...structuredClone(historicalProof), id };
+  currentItem.trustBindings = buildReview4TrustBindings(currentRoot, currentItem, parseVerifiedReview4Dispatch(currentRoot));
+  const verify = (args = {}) => validateReview4CurrentSourceSuccessor({ rootDir: currentRoot, id, historicalProof, currentItem, ...args });
+  assert.deepEqual(verify(), { selected: true, errors: [] });
+  assert.match(verify({ id: 'OPS-179' }).errors.join(), /predecessor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current proof drift/);
+  const read = fs.readFileSync;
+  for (const file of ['test/fixtures/v450_search_scope_display_review.json', 'src/ingress/product_ui_page_scripts.cpp', 'scripts/internal/recording_search_ui_state.test.mjs']) {
+    const changed = path.join(currentRoot, file);
+    const mock = t.mock.method(fs, 'readFileSync', (input, ...args) => {
+      const original = read(input, ...args);
+      return input === changed ? Buffer.concat([original, Buffer.from(' ')]) : original;
+    });
+    try { assert.match(verify().errors.join(), /search scope (review artifact|successor input) drift/); }
+    finally { mock.mock.restore(); }
   }
 });

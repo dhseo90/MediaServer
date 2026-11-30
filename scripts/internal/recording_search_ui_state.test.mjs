@@ -134,3 +134,30 @@ test('explicit copy preserves visual filters and structured changes invalidate c
   await e('opsSearchForm').fire('submit');f.answer(f.pending.shift(),{...page('owned',[hit('h')]),nextCursor:'old-cursor'});await flush();assert.match(e('opsSearchApplied').textContent,/owned/);
   await e('opsSearchForm').fire('input');assert.equal(e('opsSearchApplied').textContent,'');assert.equal(e('opsSearchNext').disabled,true);await e('opsSearchNext').fire('click');assert.equal(f.pending.length,0);
 });
+
+test('권한 거부 직후 이전 결과를 비우고 현재 허용된 채널만 다시 표시한다', async () => {
+  for (const status of [401, 403]) {
+    const { el, pending, answer } = fixture();
+    await flush();
+    await el('opsSearchForm').fire('submit');
+    answer(pending.shift(), { ...page('previous', [hit('previous-hit')]), nextCursor: 'previous-page' });
+    await flush();
+    const denied = el('opsSearchRows').children[0].fire('click');
+    answer(pending.shift(), {}, status);
+    await denied;
+    assert.equal(el('opsSearchRows').children.length, 0);
+    assert.equal(el('opsSearchApplied').textContent, '');
+    assert.equal(el('opsSearchNext').disabled, true);
+    assert.equal(el('opsSearchChannels').options.length, 0);
+    assert.equal(el('opsSearchPlayer').src, '');
+    assert.match(el('opsSearchStatus').textContent, /권한/);
+    assert.match(el('opsSearchPlayback').textContent, /권한/);
+    const refresh = pending.shift();
+    assert.equal(refresh.url, '/ops/api/recordings/status');
+    if (status === 403) answer(refresh, { channels: [{ channelId: '2' }] });
+    else answer(refresh, {}, 401);
+    await flush();
+    assert.deepEqual(el('opsSearchChannels').options.map(channel => channel.value), status === 403 ? ['2'] : []);
+    assert.equal(pending.length, 0);
+  }
+});
