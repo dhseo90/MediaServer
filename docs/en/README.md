@@ -5,7 +5,7 @@ Start with the [English product overview](../../README.en.md) or the
 the [full topic index](../README.md) provides the complete navigation path.
 Published versions are available on [GitHub Releases](https://github.com/dhseo90/MediaServer/releases/latest).
 
-The v4.5.0 candidate has passed macOS qualification. Its linux/amd64 image was verified under emulation. The public scope is approved for source-only distribution. Native x86-64 acceptance and final publication remain open. [Candidate notes](../release-notes-v4.5.0.md)
+The v4.5.0 candidate has passed macOS qualification. Its linux/amd64 image was verified under emulation. The public scope is approved for source-only distribution. Linux release qualification is limited to the verified Docker scope. Native x86-64 operation is untested. Final publication is pending. [Candidate notes](../release-notes-v4.5.0.md)
 
 ## Installers: Set Up and Run
 

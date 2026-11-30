@@ -26,7 +26,7 @@ v4.5.0 사설 프로필은 승인된 오프라인 Debian 입력 871개(기본 �
 
 교정 제품 커밋 `aea5dbd6`의 이미지 빌드에는 SHA-256 `06216edbf7774c9542a82b8f946836165c214b9ce0fc46a558f7f408578c43d3`의 `probe.py`를 사용했다.
 
-Native 인수 대상은 [교정 제품의 OCI index·amd64 manifest·config 및 전송 아카이브](../../docs/development-guide.md#v450-동결-산출물)로 식별한다. 실제 x86-64 호스트에서 모델 로딩, 승인된 혼합 부하, 세대 중첩, cgroup v2의 격리 OOM, 녹화 보호와 재시작 복구를 같은 이미지에 결속한다. 실행 전 호스트 RAM 16 GiB 이상과 OS·기본 서비스 여유 4 GiB 이상을 확인한다.
+검증한 Docker 이미지는 [제품별 OCI index·amd64 manifest·config 및 전송 아카이브](../../docs/development-guide.md#v450-동결-산출물)로 식별한다. 이 이미지의 Native x86-64 혼합 부하, 세대 중첩, 격리 OOM, 녹화 보호 및 재시작 복구는 미검증이다. v4.5.0의 Linux 출시 조건은 기존 Docker 검증 범위까지다.
 
 ## 모델과 상태 저장
 
