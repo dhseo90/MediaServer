@@ -12,7 +12,7 @@
 | 개발자 | [구조·API·연동 계약](#개발자-구조와-연동) |
 | 유지보수자 | [검증·배포·향후 개발](#유지보수자-검증과-배포) |
 
-v4.5.0의 공개 범위는 소스와 문서로 승인됐습니다. macOS 검증과 Linux 이미지 검증을 마쳤으며, Linux 출시 범위는 Docker 에뮬레이션에서 확인한 범위까지입니다. Native x86-64 실기는 미검증이며 최종 발행은 대기 중입니다. [후보 릴리즈 노트](release-notes-v4.5.0.md)
+v4.5.0은 소스와 문서로 정식 출시했습니다. macOS 검증과 Linux 이미지 검증을 마쳤으며, Linux 출시 범위는 Docker 에뮬레이션에서 확인한 범위까지입니다. Native x86-64 실기는 미검증입니다. [릴리즈 노트](release-notes-v4.5.0.md)
 
 ## 설치자: 설치와 실행
 
@@ -116,7 +116,7 @@ VLM은 기본 비활성입니다. 모델 선택, runtime opt-in, 검토와 후�
 검증 도구의 준비 검사, 실제 제품·UI 실행, 30분·120분 검증은 각각 구분합니다.
 대표 이미지는 제품 화면 안내이며 UI 풀테스트나 릴리즈 실행 증거가 아닙니다.
 
-버전별 변경 사항: [v4.5.0 출시 후보](release-notes-v4.5.0.md), [v4.4.0 증거 패키지](release-notes-v4.4.0.md), [v4.3.0 영상 유사도 검색 개발](release-notes-v4.3.0.md), [v4.2.0 구조화 검색 후보](release-notes-v4.2.0.md), [v4.1.1 릴리즈 후보](release-notes-v4.1.1.md),
+버전별 변경 사항: [v4.5.0 릴리즈 노트](release-notes-v4.5.0.md), [v4.4.0 증거 패키지](release-notes-v4.4.0.md), [v4.3.0 영상 유사도 검색 개발](release-notes-v4.3.0.md), [v4.2.0 구조화 검색 후보](release-notes-v4.2.0.md), [v4.1.1 릴리즈 후보](release-notes-v4.1.1.md),
 [v4.1.0](release-notes-v4.1.0.md),
 [v4.0.0](release-artifacts/v4.0.0/release-notes.md),
 [v3.9.1](release-artifacts/v3.9.1/release-notes.md),
