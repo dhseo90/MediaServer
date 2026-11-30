@@ -1,6 +1,6 @@
 # 종료 기록 조회
 
-현행 기능과 명령은 [문서 색인](../README.md), 현재 출시 차단은 [backlog](../development-backlog.md)에서 확인한다. 과거 판정은 당시 소스·입력·기간에 귀속된다. 원출력, 최초 실패, 예전 서명과 원본 SHA 대응표는 접근 제한된 Git 보존본 및 실행 Evidence에서 조회한다. 공개 저장소의 과거 관리 참조와 캐시는 GitHub Support에 아직 접수하지 않았고 처리 결과도 없다.
+현행 기능과 명령은 [문서 색인](../README.md), 현재 출시 차단은 [backlog](../development-backlog.md)에서 확인한다. 과거 판정은 당시 소스·입력·기간에 귀속된다. 원출력, 최초 실패, 예전 서명과 원본 SHA 대응표는 접근 제한된 Git 보존본 및 실행 Evidence에서 조회한다. 과거 관리 참조·캐시에 관한 GitHub Support 요청 #5079475는 소유자가 철회해 Closed로 종료됐다. GitHub의 참조·캐시 제거는 확인되지 않았다.
 
 ## 중앙 기록과 backlog 종료 본문
 
