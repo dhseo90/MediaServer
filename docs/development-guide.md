@@ -416,7 +416,7 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 
 ## v4.5.0 동결 산출물
 
-아래 표는 기존 macOS 공식 검증과 Linux 이미지 검증에 사용한 제품을 식별합니다.
+아래 표는 제품 소스 `bdb97442`에서 수행한 macOS 공식 검증과 당시 Linux 이미지 검증의 대상입니다.
 
 | 대상 | SHA-256 |
 | --- | --- |
@@ -431,10 +431,17 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 
 macOS ENV12는 사설 SDK의 빈 Registry 검색을 검증했다. Linux는 SDK 설치본, 제품 ELF 및 이미지의 실제 로더와 사설 Scanner 결속을 검증했다. 두 Scanner 병행은 macOS 전용이다. Native x86-64 실행은 미검증이다. [검증 결과](release-notes-v4.5.0.md#검증과-배포-경계)
 
-최초 관리자 설정과 녹화 판독기를 교정한 제품에서는 432개 제품 파일 중 5개가 달라졌습니다. 동일한 macOS 사설 SDK로 컴파일·링크한 산출물의 SHA-256은 다음과 같습니다.
+최초 관리자 설정과 녹화 판독기를 교정한 제품에서는 432개 제품 파일 중 5개가 달라졌습니다. 제품 검증 커밋 `aea5dbd6cac93d35dac34753e29d9f667a8aad5b`에서 확인한 산출물의 SHA-256은 다음과 같습니다. 양 플랫폼은 위 표의 사설 SDK를 각각 재사용했습니다.
 
 | 교정 제품 | SHA-256 |
 | --- | --- |
 | 제품 Source | `edfb091146734e445f929dc67e41b47ad9a4153d0e4c88842be6030a639e5797` |
 | macOS Binary | `28c286f2fc0ec5ae1076f24c1da570c22609e35430513b142c348c059fe0c180` |
 | macOS 정적 Archive | `1e3de19e3ad6ea9ec7bb9a33d7be75987172ae4a7d6da8e809f892f7e04b16c0` |
+| Linux 제품 ELF | `60fc6cd997776f0b7f1842c64f904f1ac8b27aabc085bb7fc75be4ea2b19b683` |
+| Linux OCI index | `d8f9507caada0d68b0da264452fcea08e15df1338b52999c068f4aade680a22a` |
+| linux/amd64 manifest | `f34eb826aa5f175e9ed726756be135ef4c88e4582fff79ffc48c790dd5812661` |
+| 이미지 config | `197a8677dbb5b0f7d4161e54387ed2f832e744ff6127d56d26ebab1757bf7bda` |
+| 비공개 로컬 전송용 아카이브 | `942bcb408006c4b84b8be9884d866471aa360c787703c4fb6cd04d89c3134e8b` |
+
+전송용 아카이브 안에서 amd64 manifest, config와 계층 18개의 지문을 확인했습니다. Native 인수 시에는 허가된 수신 측의 아카이브와 실제 실행 이미지도 대조해야 합니다.

@@ -24,9 +24,9 @@ v4.5.0 사설 프로필은 승인된 오프라인 Debian 입력 871개(기본 �
 
 동결 SDK SHA256은 `d5f137f50fcfa05cbc9feb284cc82ff66b79b71f086aa61627c0fa2120556e87`다. 공식 이미지 설정은 `--platform linux/amd64 --network none --resource memory=6g --resource memory-swap=6g`, `BUILD_JOBS=1`, `MEDIA_SDK_PROFILE=native`, `NATIVE_SDK_SHA256` 및 `PRODUCT_SOURCE_SHA` 빌드 인자를 사용했다. 빌드 컨텍스트는 저장소 루트이며 사설 SDK의 설치 위치는 `/opt/mediaserver-sdk`다.
 
-빌드에 사용한 `probe.py`의 SHA256은 `fa6f60c787a7b9b5800cce5275ef24ae19562a0afde34fa058a081f77648d2d3`다. 채택본은 첫 줄에 저장소 용도 주석을 추가했다. 해당 줄 다음부터의 바이트가 검증된 입력과 일치한다.
+교정 제품 커밋 `aea5dbd6`의 이미지 빌드에는 SHA-256 `06216edbf7774c9542a82b8f946836165c214b9ce0fc46a558f7f408578c43d3`의 `probe.py`를 사용했다.
 
-Native 실기에는 이미 검증된 digest `sha256:43c3a1219c0bb267f90e904757b1fdf9395f81de549410f84f5c46eaec5a8e01`의 이미지를 사용한다. 실제 x86-64 호스트에서 모델 로딩, 승인된 혼합 부하, 세대 중첩, cgroup v2의 격리 OOM, 녹화 보호와 재시작 복구를 같은 이미지에 결속한다. 실행 전 호스트 RAM 16 GiB 이상과 OS·기본 서비스 여유 4 GiB 이상을 확인한다.
+Native 인수 대상은 [교정 제품의 OCI index·amd64 manifest·config 및 전송 아카이브](../../docs/development-guide.md#v450-동결-산출물)로 식별한다. 실제 x86-64 호스트에서 모델 로딩, 승인된 혼합 부하, 세대 중첩, cgroup v2의 격리 OOM, 녹화 보호와 재시작 복구를 같은 이미지에 결속한다. 실행 전 호스트 RAM 16 GiB 이상과 OS·기본 서비스 여유 4 GiB 이상을 확인한다.
 
 ## 모델과 상태 저장
 

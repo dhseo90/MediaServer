@@ -2,7 +2,7 @@
 
 ## v4.5.0 동결 산출물
 
-동결 macOS 사설 SDK `54d3036e`, Binary `327da64d`, 정적 Archive `18afbb4e`와 Linux SDK `d5f137f5`, 제품 ELF `feafaf00`, OCI index `43c3a121`의 전체 SHA-256은 [개발 가이드의 동결 산출물](docs/development-guide.md#v450-동결-산출물)에 보존한다. 아래 당시 개발 환경 탐지 결과와 적용 대상이 다르다.
+제품 소스 `bdb97442`와 교정 제품 `edfb0911`의 macOS 및 Linux 산출물은 [개발 가이드의 동결 산출물](docs/development-guide.md#v450-동결-산출물)에 각각 기록했다. 두 제품은 같은 사설 SDK를 사용한다. 해당 표에서 제품별 Binary, Archive와 Linux 이미지 식별자를 확인할 수 있다.
 
 ## 과거 Darwin 개발 환경에서 수집한 표본
 
