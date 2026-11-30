@@ -431,17 +431,17 @@ stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인
 
 macOS ENV12는 사설 SDK의 빈 Registry 검색을 검증했다. Linux는 SDK 설치본, 제품 ELF 및 이미지의 실제 로더와 사설 Scanner 결속을 검증했다. 두 Scanner 병행은 macOS 전용이다. Native x86-64 실행은 미검증이다. [검증 결과](release-notes-v4.5.0.md#검증과-배포-경계)
 
-최초 관리자 설정과 녹화 판독기를 교정한 제품에서는 432개 제품 파일 중 5개가 달라졌습니다. 제품 검증 커밋 `aea5dbd6cac93d35dac34753e29d9f667a8aad5b`에서 확인한 산출물의 SHA-256은 다음과 같습니다. 양 플랫폼은 위 표의 사설 SDK를 각각 재사용했습니다.
+최초 관리자 설정·녹화 판독기 교정에서는 제품 파일 432개 중 5개가 바뀌었다. 이어진 검색 권한 표시 교정에서는 같은 432개 중 UI 스크립트를 담은 C++ 파일 1개가 바뀌었다. 두 제품은 위 표의 macOS·Linux 사설 SDK를 각각 재사용했다.
 
-| 교정 제품 | SHA-256 |
-| --- | --- |
-| 제품 Source | `edfb091146734e445f929dc67e41b47ad9a4153d0e4c88842be6030a639e5797` |
-| macOS Binary | `28c286f2fc0ec5ae1076f24c1da570c22609e35430513b142c348c059fe0c180` |
-| macOS 정적 Archive | `1e3de19e3ad6ea9ec7bb9a33d7be75987172ae4a7d6da8e809f892f7e04b16c0` |
-| Linux 제품 ELF | `60fc6cd997776f0b7f1842c64f904f1ac8b27aabc085bb7fc75be4ea2b19b683` |
-| Linux OCI index | `d8f9507caada0d68b0da264452fcea08e15df1338b52999c068f4aade680a22a` |
-| linux/amd64 manifest | `f34eb826aa5f175e9ed726756be135ef4c88e4582fff79ffc48c790dd5812661` |
-| 이미지 config | `197a8677dbb5b0f7d4161e54387ed2f832e744ff6127d56d26ebab1757bf7bda` |
-| 비공개 로컬 전송용 아카이브 | `942bcb408006c4b84b8be9884d866471aa360c787703c4fb6cd04d89c3134e8b` |
+| 산출물 SHA-256 | 최초 설정·판독기 교정 `aea5dbd6` | 검색 권한 표시 교정 `3852ff88` |
+| --- | --- | --- |
+| 제품 Source | `edfb091146734e445f929dc67e41b47ad9a4153d0e4c88842be6030a639e5797` | `83ca418c067e4d43307a5e3381d7dd1e9f7fd15cbef9a9c5dbfa4b12188929a5` |
+| macOS Binary | `28c286f2fc0ec5ae1076f24c1da570c22609e35430513b142c348c059fe0c180` | `147270d46992092ecbf58ecc41d7f0fe687cfff3853401b889462d8f57ab4626` |
+| macOS 정적 Archive | `1e3de19e3ad6ea9ec7bb9a33d7be75987172ae4a7d6da8e809f892f7e04b16c0` | `69e17a4313589070e73a64a5cc87122fdf82c06a3be18a848c5f5d1d195fe89b` |
+| Linux 제품 ELF | `60fc6cd997776f0b7f1842c64f904f1ac8b27aabc085bb7fc75be4ea2b19b683` | `645ff4c846bd86dc8d149cc5d529b2e90830e2a60e877cc07e4feb139393b788` |
+| Linux OCI index | `d8f9507caada0d68b0da264452fcea08e15df1338b52999c068f4aade680a22a` | `01cd0bb55726348f872d80804f721d72ed14a2e8837c9b216b515bcd9f07b92e` |
+| linux/amd64 manifest | `f34eb826aa5f175e9ed726756be135ef4c88e4582fff79ffc48c790dd5812661` | `97146953b80e4effbae0f3094ddc400d426027d285138df7ddd484fd24fc3e3d` |
+| 이미지 config | `197a8677dbb5b0f7d4161e54387ed2f832e744ff6127d56d26ebab1757bf7bda` | `e938ee406cb3cd51d29d15bbdb0d32cc28d626a1d63cbacba32b59e68476db26` |
+| 비공개 로컬 전송용 아카이브 | `942bcb408006c4b84b8be9884d866471aa360c787703c4fb6cd04d89c3134e8b` | `d5f7c4235591becae9575fa1533ccbb76dd7871953b18cb7572c5f84e21ebfac` |
 
-전송용 아카이브 안에서 amd64 manifest, config와 계층 18개의 지문을 확인했습니다. Native 인수 시에는 허가된 수신 측의 아카이브와 실제 실행 이미지도 대조해야 합니다.
+검색 권한 표시 교정 제품의 로컬 전송용 아카이브는 868,484,608바이트다. 아카이브에서 amd64 manifest, config와 계층 18개의 지문을 대조했다. Native 인수에는 허가된 수신 측 아카이브 및 실제 실행 이미지 확인이 남아 있다.
