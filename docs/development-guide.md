@@ -451,6 +451,48 @@ Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확�
 
 [종료 정리 정책](release-policy.md#버전-종료-후-개발-환경-정리)과 [파일 정리 계획 도구](../packaging/version_cleanup.py)를 따른다. 변경 시 오프라인 합성 계약은 `python3 -B packaging/test_version_cleanup.py`로 실행한다.
 
+### macOS에서 ENV-2 임시 경로 확인
+
+로컬 bare 저장소도 `git clone --bare`와 `git ls-remote`에서 `git-upload-pack`을 호출한다. Apple의 `/usr/bin/git`과 `/usr/bin/git-upload-pack` 실행기는 도구를 찾으며 `$TMPDIR/xcrun_db`를 쓴다. 실제 Git을 임시 `bin/git`에 링크하면 Git이 그 위치에서 helper 디렉터리를 계산해 시스템 실행기를 다시 선택할 수 있다.
+
+저장소 루트에서 아래 명령을 실행한다. 도구를 찾는 동안에는 이번 실행이 소유한 `tools`를 사용한다. 그 뒤 Node·Python·Git의 모든 자식에게 검사 대상인 `fixtures`를 전달한다. 로컬 중단은 해당 검증의 전경 프로세스 그룹에 전달한다.
+
+```bash
+bash <<'ENV2'
+set -eu
+umask 077
+area=$(mktemp -d "${TMPDIR:-/tmp}/mediaserver-env2.XXXXXXXX")
+trap 'status=$?; rm -rf -- "$area" && test ! -e "$area" || exit 1; exit "$status"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir "$area/tools" "$area/fixtures"
+export TMPDIR="$area/tools"
+unset GIT_EXEC_PATH
+native_git=$(/usr/bin/xcrun --find git)
+upload_pack=$(/usr/bin/xcrun --find git-upload-pack)
+SDKROOT=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
+GIT_EXEC_PATH=$("$native_git" --exec-path)
+test "$GIT_EXEC_PATH/git" -ef "$native_git"
+test "$GIT_EXEC_PATH/git-upload-pack" -ef "$upload_pack"
+export SDKROOT GIT_EXEC_PATH PATH="$GIT_EXEC_PATH:$PATH" TMPDIR="$area/fixtures"
+
+status=0
+node --test --test-name-pattern='^ENV-2 ' scripts/internal/documentation_contract.test.mjs >"$area/result" 2>&1 || status=$?
+cat "$area/result"
+test "$status" -eq 0 || exit "$status"
+grep -Fq 'python3 -B packaging/test_version_cleanup.py — 8 tests passed' "$area/result"
+python3 -B - <<'PY'
+import os
+entries = os.listdir(os.environ["TMPDIR"])
+if entries:
+    raise SystemExit(f"ENV-2 fixture directory is not empty: {entries!r}")
+print("ENV-2 fixture entries: 0")
+PY
+ENV2
+```
+
+공백 판정은 Node가 자식을 회수한 뒤, 상위 실행기의 종료 처리 전에 한다. 비정상 종료도 해당 상태로 전파하고 종료 처리에서는 `mktemp`로 확보한 전용 루트만 반환한다.
+
 ## v4.5.0 동결 산출물
 
 아래 표는 제품 소스 `bdb97442`에서 수행한 macOS 공식 검증과 당시 Linux 이미지 검증의 대상입니다.

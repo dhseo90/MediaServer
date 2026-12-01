@@ -108,15 +108,25 @@ Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_
 
 사용자는 Interview-me의 질문 방식을 [기존 설계 정책](../AGENTS.md#설계-의제와-사용자-결정)에 통합하기로 확정했다. 별도 Skill·Agent·MCP·전용 문서 도입은 범위 밖이다. Phase 0 결과 기록은 작업 기준 커밋에서 종료됐고 실행 소유권과 잔여 예산은 없었다.
 
+정책 문서 계약 3건과 범위 승인 검사 6건이 통과했고 링크·앵커·이미지 검사 오류는 0건이었다. 제품 Runtime·공식 검증·환경 재구성·원격 CI 실행 예산은 각각 0회다.
+
+### Phase 0 macOS ENV-2 공백 검사
+
+INTERVIEW-3은 이 작업의 기준 커밋에서 종료됐다. 이번 변경은 [ENV-2 macOS 실행 환경](development-guide.md#macos에서-env-2-임시-경로-확인)에 한정한다. 기대값은 기존 정리 계약 8/8, 자식 반환 뒤 상위 실행기 종료 전 fixture 잔여 0개, 종료 뒤 소유 루트 0개다. 자식 실패·중단은 종료 상태를 전파하고, 예상 밖 파일 하나만 남아도 공백 검사는 실패해야 한다. 외부 자원은 보존한다.
+
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| INTERVIEW-3 | v4.6.0 | 250e037fcac86fd1d8053d47c6dc8c0d803d6d55 | closed | 0 | 0 | 0 | none |
+| ENV-2-mac | v4.6.0 | 342d6e9826e1278da7879d24308bc835f630a969 | stopped | 0 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | INTERVIEW-3 | unneeded | design-policy-docs | none |
+| CI | ENV-2-mac | unneeded | local-environment | none |
 
-정책 문서 계약 3건과 범위 승인 검사 6건이 통과했고 링크·앵커·이미지 검사 오류는 0건이었다. 제품 Runtime·공식 검증·환경 재구성·원격 CI 실행 예산은 각각 0회다.
+최초 두 실패는 위 Phase 0 기록에 보존한다. 당시 상위 실행기는 Node에 `TMPDIR=fixtures`를 주고 자식 종료 후 디렉터리 전체를 검사했다. macOS 실행기에서 실제 Git을 링크한 두 번째 방식도 Git의 helper 검색 경로가 임시 `bin` 옆의 존재하지 않는 `libexec/git-core`를 가리켰다. 단계별 빈 디렉터리에서 `init/add/commit/tag`는 잔여 0개였고 `clone --bare`와 `ls-remote`에서 각각 `git-upload-pack`의 xcrun 진단과 `$TMPDIR/xcrun_db` 1개를 관측했다.
+
+실제 macOS 통합 1회에서 가이드의 실행 절차는 exit 0, Python 8/8, 종료 처리 전 fixture 0개, 종료 후 소유 루트 0개였다. Git 추적에서 clone 8회·ls-remote 16회·upload-pack 24회를 확인했다. 별도 관측기는 준비용 Git까지 fixture에서 실행된다고 잘못 기대해 exit 1이었다. 집중 1회에서 준비용 `--exec-path`는 `tools`, 실제 init·ls-remote·upload-pack은 `fixtures`로 직접 구별했다. 자식 실패 37, SIGINT 130, SIGTERM 143을 전파했고 예상 밖 파일 1개는 공백 검사 exit 1이었다. 다섯 사례 모두 종료 뒤 소유 루트·프로세스 그룹이 사라졌고 외부 표식·대조 프로세스·관찰한 공유 캐시는 보존됐다. Python 8건은 집중 검사에서 반복하지 않았다.
+
+집중 관측기의 마지막 과거 방식 재현에서 clone 전 파일 부재와 반환 후 파일 존재까지 확인했다. 이 호스트의 Python이 `st_birthtime_ns`를 제공하지 않아 UID·생성시각 출력 전 AttributeError로 관측기 exit 1이었다. 예외 종료 후 소유 검사 루트 잔여는 0개다. 최초 두 실패를 포함한 실제 출력 7개는 비공개 보존본 `v460-env2-mac-342d6e98`에서 대조했다. 목록 SHA-256은 `51f93955371c1ab412962419f074c2d77ac3eea5de40b14d35200b9f3f22e43e`다. 원래 공백 조건은 해결됐고 재현 파일의 UID·생성시각 직접 기록은 추가 단건 관측 승인 대기다. 이번 로컬 예산은 소진했다. 공통 검사기·CI 실행 입력의 명령과 제품 코드는 그대로이며 원격 CI·제품 Runtime·공식 실행·실제 환경 재구성은 0회다.
 
 ## 현재 기준
 
