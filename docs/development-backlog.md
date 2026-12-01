@@ -92,17 +92,21 @@ Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P0-final | v4.6.0 | c83d0df36b1b76d6164e11292174159f4055d645 | active | 0 | 0 | 0 | none |
+| P0-final-record | v4.6.0 | 9c8f5374f5d20edf46faf1808e3e7b75a37ed9a5 | closed | 0 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | P0-final | required | Phase-0-final | lookup |
+| CI | P0-final-record | unneeded | result-record | none |
 
 새 세션에서 Git·Backlog와 두 저장소 Skill로 선행 7개 SHA, 종료 예산, 최초 실패 기록과 다음 실행 범위를 복구했다. ENV-2의 원격 Tree는 `db9d828072489fa76c7862a514b9b188cb4ff769`, 일반 Push run은 0건이다. P1-5 checkpoint는 기존 attempt 1 성공이다. 현재 turn의 선택 모델과 추론 수준은 GPT-6.2 Astra/high이며 프로젝트의 서비스 등급 설정은 default다.
 
 승인은 L0 사전검사, 변경된 호출 경로의 L1 통합 1회, 직접 원인 집중 최대 1회와 후보 checkpoint 1회다. 기대값은 정책 문서 테스트가 가이드의 정리 명령을 실제 실행해 합성 사례 8건 모두 통과하고 CI 로그에 건수가 남는 것이다. 제품 Runtime·OS 감독 실기·공식 안정화·verify-predev·30분·120분·실제 UI·RC Runtime CI·실제 환경 재구성·삭제·Native Linux 실기는 각각 0회다.
 
 로컬 L1의 정책 테스트와 Python 합성 사례는 8/8, 자식 exit 0이었다. 최초 상위 임시 디렉터리 검사에서는 예상 0개, 관측 `xcrun_db` 1개로 exit 1이었다. macOS Git 실행기의 캐시 생성을 분리 관측하고 동일 버전 Git을 직접 선택한 집중 1회에서도 8/8, 같은 상위 검사 exit 1이었다. 두 번 모두 fixture 하위 디렉터리는 반환됐고 종료 후 상위 소유 루트 잔여도 0개였다. macOS 실행 중 상위 디렉터리 공백 조건은 미충족으로 보존한다. 로컬 예산은 소진했다. Linux checkpoint의 합성 계약·실행 건수는 해당 후보의 원격 결과로 판정한다.
+
+**방법론 통합 인수 완료.** 검사 후보 `9c8f5374f5d20edf46faf1808e3e7b75a37ed9a5`, Tree `79f94f17e68eb5ab7b38558bb8e441d2af16607c`의 [Preflight 46753980115, attempt 1](https://github.com/dhseo90/MediaServer/actions/runs/46753980115/job/143024408098)은 SHA·Tree 결속과 static-gates를 통과했다. 일반 버전 Push 자동 CI는 0회였다. 원격 로그에서 ENV-2 정리 명령의 8/8, Inventory 986/986(누락 0), Actions 보안과 CI/local parity 성공을 확인했다. PR·main 전용 close-out 및 시각 산출물 유지·게시 11단계는 skipped였다. 두 `ci-checkpoint/<sha>/<tree>` ref 모두 원래 후보를 가리키며 P1-5는 최종 후보의 조상이다. 두 ref는 향후 도달성 재확인과 별도 삭제 승인 대상으로 남긴다.
+
+이 Backlog만 갱신한 후속 커밋은 결과 기록이다. 새 제품·실제 환경 복원 인수는 미실행이며, 다음 GPT 논의에 앞서 남은 실행 소유권은 없다.
 
 다음 의제는 GPT의 **v4.6.0~v4.9.0 전체 로드맵과 UI 재설계 전략 재검토**다. v4.6.0은 기존 Web UI 전체를 통합 재설계하고 v4.7.0부터 확정 디자인 체계로 신규 기능에 필요한 UI를 추가한다. Correlation, EntityLink, 2단계 영상 분석, Visual Search, 자연어 검색과 대화형 조사의 배치는 재검토한다. Impeccable·Figma·Product Design 채택과 추가 3 Interview-me는 미결정이다. 제품 구현에는 후속 승인이 필요하다.
 
