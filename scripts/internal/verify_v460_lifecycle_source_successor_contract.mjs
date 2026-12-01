@@ -60,7 +60,9 @@ const end = source.indexOf("\n};", begin) + 2;
 const registration = JSON.parse(source.slice(begin, end));
 const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "v460-lifecycle-source-"));
 try {
-  for (const file of new Set([...Object.keys(registration.files), ...Object.keys(review.inputs),
+  const currentFile = "test/fixtures/v460_feature_registry_source_review.json";
+  const extra = fs.existsSync(path.join(root,currentFile)) ? [currentFile,...Object.keys(JSON.parse(fs.readFileSync(path.join(root,currentFile))).files)] : [];
+  for (const file of new Set([...extra,...Object.keys(registration.files), ...Object.keys(review.inputs),
     ...Object.keys(review.reviewedReferences),
     reviewFile, previousFile, verifierFile])) {
     const target = path.join(temporary, file);

@@ -6204,3 +6204,8 @@ R06 직접3 영향 정의: Readiness fixture도 실제 RecordingRuntimeStorage O
 - VP01-BC-FV2-04. V2 Ready의 Catalog 없는 게시 거부와 재시작 시 실제 MP4 검증을 각각 확인한다. 후자는 정확한 order 예약과 Segment 경로로 Ready를 영속화하고 SHA를 다시 계산한 STTS 변조본을 전달한다. 실파일 불일치 오류, 새 Finalize mutation 0건, final 부재, partial 및 Ready 보존이 합격 기준이다. 두 항목은 내부 단기 직접 검사에 해당한다.
 
 SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 직후 거절한다. 지속 할당 거절 중 구독·세션·소스 수를 복원하고 다른 lease와 같은 ID의 후속 등록을 보호해야 한다. 일반 HTTP와 WHEP는 실제 생성·삭제 및 오류 응답을 확인한다. 이전 PLAYING 전이가 실패해도 새 READY 요청을 시도한다. 확인된 READY 이후 ICE 종료 및 최종 NULL 확인이 필요하며, 미확정 시 격리를 유지한다. CLIENT-002 정상 종료에 이어 CLIENT-005·019·020·021 및 MEDIA-016·017을 동일 서버에서 확인한다. SDK 종료 미확정 시에는 위 6046행의 부분 시작·격리 계약과 `quarantine-oom` 사례에 따라 재시작을 요구한다. `final-null`은 최종 상태 요청 실패, 제한 시간 안의 비동기 완료·미완료, 현재 및 대기 상태 불일치에서 참조 반환 또는 격리를 판독한다.
+
+## 현행 기능 등록 승인 범위
+
+| 기능 ID | 대상 버전 | 등록 종류 | 120분 | 승인 범위 | 비범위 |
+| --- | --- | --- | --- | --- | --- |

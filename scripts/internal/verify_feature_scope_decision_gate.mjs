@@ -29,7 +29,9 @@ Checks:
 
 assertKnownOptions(rawArgs, ["h", "help"]);
 
+import {currentRegistry} from './current_feature_registry.mjs';
 const checks = [];
+check("승인 범위와 현행 기능 정의의 일대일 대응", () => currentRegistry(rootDir));
 
 check("현재 범위와 승인 기준 연결", () => {
   const backlog = readText("docs/development-backlog.md");

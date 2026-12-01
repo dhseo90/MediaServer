@@ -1,0 +1,55 @@
+{
+  "schema": "media-server.feature-registry-source-review.v1",
+  "id": "SAFE-200",
+  "kind": "independent-verifier-only",
+  "decision": "approve",
+  "base": "748d783f74b6aa8d3f42ee7aef3d386c9be8c86f",
+  "reviewer": "v460-p14-independent-source-review",
+  "predecessor": "74dbed149843d9c059555690a55ec2627294a7a335ea194d876ab89f8772018b",
+  "current": "0ad94aefcfa516cf933e90e6885152cd2d5f478aa1928cb1971729d1b8c5cb35",
+  "previousInputs": {
+    "scripts/internal/validation_scope_lib.mjs": "73df42a52408ec63b284fd4531fedb042bfdc3a33e8268e9634fec8357b34f59",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "748263ea249df6db2e34a5a5be9c72c4b99b62e3d74e6bbac93a89c8b8ff97fa"
+  },
+  "files": {
+    "scripts/internal/current_feature_registry.mjs": "986ba95a049c2333edf86d2ada8ff3d2abf00b02b7a1936dc40dc5a08cae5c29",
+    "scripts/internal/feature_implementation_manifest_lib.mjs": "dc4ccd7398331fd9e9fb6d98b6f90b68f12977507dff429be989df76a6870b6c",
+    "scripts/internal/feature_semantic_review4_apply.mjs": "4312341dd6f06763d00b18e42442aabf8d50654c63458f54ecacf4a98635264c",
+    "scripts/internal/feature_semantic_review4_trust_lib.mjs": "07830bdb71e2330c69731c9863772703ff31a267d5992515b4c32d717eabcba7",
+    "scripts/internal/official_run.py": "522da02fc7ecf9ea3669498822e4a733836fc5ed682afc2669ff5e9b95610b40",
+    "scripts/internal/v390_full_suite_eligibility_lib.mjs": "ad22dbb0a536cc1d601fceec6150bf387f8fb1f6bcb7b11d744282b48b35f342",
+    "scripts/internal/validation_scope_lib.mjs": "08a3756986f1e7c474b9e5b2420c195dfcda138a085309cd070b1561c5afaa30",
+    "scripts/internal/verify_feature_implementation_evidence.mjs": "15a1350fae166536a0f2ecef670aca29f2074155edff15ce058e769fd2c40301",
+    "scripts/internal/verify_feature_inventory_coverage.mjs": "5ba917f5d42eea650554c8ddba8f4d77e2bbb2eddeb9f5420a9c3065ed6641db",
+    "scripts/internal/verify_feature_scope_decision_gate.mjs": "d93afea0524aa40113d08205448a8c95ededb676c91b8ad5d96a5c9e085fda38",
+    "scripts/internal/verify_manual_ui_evidence.mjs": "4f25077c736cf1d9ea93f9292296d1d018ac593727a090eba53d7364d9c839b8",
+    "scripts/internal/verify_project_feature_test_inventory.mjs": "2a643986c9ba1b076f5be4bd8f374195e8e659c30379e41f37b07ac457c1213c",
+    "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs": "1781749364ecd0beff55025c63df4b6c2b5ccef4561471e8558c0560712a5daf",
+    "scripts/internal/verify_v390_final_evidence_integrity.mjs": "e6cae8831c2a28d9eca848d69dc5b0da01ccee676d42457d79fd85ff2bf637ab",
+    "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "c5cbe845bf35f6dcbc546e34b7bef67aab82c1db7151666403c7b8640e7bb360",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "db1c592e898fae713ee120390cba0c640dbee1ad187dbb1070bfe31bd9cfb3d0",
+    "test/fixtures/feature_registration_base_blobs.json": "f83ff77d575d3b2f8cd8157ef36202de7a2da132338831820f4bc3e768309538"
+  },
+  "reviewedTrustCode": {
+    "file": "scripts/internal/feature_semantic_evidence_lib.mjs",
+    "normalization": "Replace only the registryReviewDigest declaration's string value with REVIEW_PENDING before computing SHA-256.",
+    "sha256": "aacbb89f7f2baf6a40e0a85ab8885a0d9420e4fdcbab465cdb4ec4917c9b8258"
+  },
+  "historicalSources": {
+    "inventoryPrefixSha256": "4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78",
+    "manifestSha256": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+    "lifecycleDecisionSha256": "8e72372aa18d20e494ef48e9d0c03c55448784e31316cd62449fa0ecfac562b2"
+  },
+  "assessment": [
+    "Coverage is an inventory mapping. The SAFE-200 owner, dispatch, action, state, readback and server command resolve against the reviewed verifier. Both the coverage assertion and the emitted report consume its combined historical and current entries. Coverage, implementation and independent review carry separate statuses. A coverage result cannot qualify execution.",
+    "The source ledger preserves the original 986-item approval and checks its ordered envelope. The compact source index identifies the 296 unique predecessor role and dispatch paths by their original Git blobs. For enrolled changes, the definition retains predecessor validation areas, accounts for changed inputs and requires affected shared consumers to have current registrations.",
+    "The P0-2 mapper reads the candidate Git inventory and current definitions and requires affected feature mappings and their consumer paths. Its signed-duration decision remains conditional on the separately supplied 120-minute authority. The previousInputs transition also updates the P0-3 isolated source-copy verifier to include the current decision and its bound files.",
+    "The current review path verifies an independently enrolled Ed25519 key, the signed definition and reviewed input hashes. Actual execution eligibility reads signed receipt references, measured run identity, domain-specific producer data, cleanup and feature-specific normal, error and boundary observations. A separately supervised feature UI runner can supply exact role, route, control, action and oracle observations before aggregate UI qualification.",
+    "Policy v4, the manual evidence verifier, acceptance and final integrity consume current UI status. The historical 424-case qualifier and the existing recording/search controls keep their original scope. The independent decision here covers the changed verifier and its listed dependencies."
+  ],
+  "limitations": [
+    "This was an independent static source review. Product behavior, live UI, long-run results, execution authorization and release acceptance require their own evidence. No execution result or product-feature approval is granted here.",
+    "No production reviewer or product feature is enrolled by this decision. The signer public-key fingerprint must be enrolled through a separately reviewed trust change. Authenticity and independence of the signing authority and its original observations are prerequisites for future receipts.",
+    "The fixed input map covers the listed code and immutable source index. Per-feature scope rows, definitions, runtime receipts and review decisions change independently. Their actual bytes and signatures are checked when consumed."
+  ]
+}

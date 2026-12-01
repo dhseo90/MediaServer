@@ -1,4 +1,5 @@
 // 파일 용도: 승인된 변경 구간·공식 후보·이전 실측의 입력을 대조한다. 제품과 검증 명령은 실행하지 않는다.
+import {definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -137,8 +138,11 @@ export function resolveValidationScope(root, input, {official = false} = {}) {
     typeof input.releaseGate === 'boolean' && typeof input.userDirective === 'boolean', 'feature map or gate missing');
   const covered = new Set();
   const registered = new Map();
-  if (features.length) {
+  {
     const inventory = git(root, 'show', candidate + ':' + inventoryPath);
+    if (splitInventory(inventory).scopes.length) {
+      requireCurrentScopeMappings(inventory, git(root,'show',candidate+':'+definitionsFile), changedFiles, features);
+    }
     let durationColumn = -1;
     for (const line of inventory.split('\n')) {
       if (!line.startsWith('|')) { durationColumn = -1; continue; }

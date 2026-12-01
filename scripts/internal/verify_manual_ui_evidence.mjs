@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: 현행 UI 정의와 결과 구조를 확인한다. 검사 통과는 실제 UI 실행 PASS가 아니다.
+import {currentRegistry,currentReadiness} from './current_feature_registry.mjs';
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -132,6 +133,19 @@ check("inventory longrun mapping counts are derived from the current 986-row man
 });
 
 if (resultPath) {
+  check("현행 추가 UI 기능의 실제 완료 주장과 증거 결속", () => {
+    const targets=currentRegistry(rootDir).filter(f=>f.definition.uiCases.length);
+    for (const feature of targets) {
+      for (const c of feature.definition.uiCases) {
+        const rows=parseGenericTableRows(result).filter(row=>row[0]===c.id);
+        assert(rows.length===1 && ['PASS','FAIL','미실행'].includes(rows[0][1]),'missing or duplicate current UI verdict: '+c.id);
+        if (rows[0][1]==='PASS') {
+          const reasons=currentReadiness(rootDir,[feature],{uiOnly:true});
+          assert(!reasons.length,reasons.join(', '));
+        }
+      }
+    }
+  });
   check("provided manual result follows current evidence structure", () => {
     assertIncludes(result, [
       "## 검수 메타데이터",

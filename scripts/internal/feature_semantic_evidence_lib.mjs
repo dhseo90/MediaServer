@@ -1,5 +1,6 @@
 // 파일 용도: feature row를 exact handler/route/action/state/assertion locator와 reviewer 승인으로 연결한다.
 
+import {historicalInventoryBytes,reviewedLegacyInput} from './current_feature_registry.mjs';
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -538,6 +539,8 @@ function ledgerVersion(rootDir, file) {
 
 // 기능 986행의 원래 승인은 당시 문서 바이트에 귀속된다. 출시 결과를 연결한 단일 문장만 역대조한다.
 export function matchesReleaseInventorySuccessor(content, expected) {
+  content = historicalInventoryBytes(content);
+  if (sha256(content) === expected && expected === currentLedgerRegistration.files["docs/project-feature-test-inventory.md"]) return true;
   if (expected !== currentLedgerRegistration.files["docs/project-feature-test-inventory.md"] ||
       sha256(content) !== "4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78") return false;
   const historical = content.toString().replace(
@@ -560,7 +563,8 @@ function verifiedLedgerSnapshot(rootDir, pin, previous) {
       const meta = fs.fstatSync(fd, { bigint: true });
       requireCi296(meta.isFile() && [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/") === versions.get(file), "ledger input replaced: " + file);
       const content = fs.readFileSync(fd);
-      requireCi296(sha256(content) === digest || (file === "docs/project-feature-test-inventory.md" &&
+      const actualHash = sha256(content);
+      requireCi296(actualHash === digest || reviewedLegacyInput(rootDir,file,actualHash) || (file === "docs/project-feature-test-inventory.md" &&
         matchesReleaseInventorySuccessor(content, digest)), "enrolled ledger input drift: " + file);
       if (retainBytes) bytes.set(file, content);
     } finally { fs.closeSync(fd); }
@@ -603,7 +607,16 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       parsedLedgers.set(pin, { versionKey, rows: enrolled });
     }
     requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
-    if (validateLifecycleSourceSuccessor(rootDir, id, proof, currentItem)) {
+    if (id === 'SAFE-200' && fs.existsSync(path.join(rootDir,'test/fixtures/v460_feature_registry_source_review.json'))) {
+      const bytes = readCi296BoundFile(rootDir,'test/fixtures/v460_feature_registry_source_review.json');
+      const decision = JSON.parse(bytes);
+      requireCi296(sha256(bytes) === registryReviewDigest && decision.id === id && decision.kind === 'independent-verifier-only' &&
+        decision.predecessor === sha256(stableStringify(proof)) && decision.current === sha256(stableStringify(currentItem)),
+        'registry coverage source decision drift');
+      for (const [file, hash] of Object.entries(decision.files)) {
+        requireCi296(sha256(readCi296BoundFile(rootDir,file)) === hash,'registry coverage input drift: '+file);
+      }
+    } else if (validateLifecycleSourceSuccessor(rootDir, id, proof, currentItem)) {
       // P0-3의 별도 결정은 원본 986행과 P0-2 결정을 보존한 네 현행 흐름만 승인한다.
     } else if (validateValidationScopeSuccessor(rootDir, id, proof, currentItem)) {
       // 원장 및 해당 predecessor proof 검증을 통과한 네 기능만 현행 승인으로 전이한다.
@@ -622,6 +635,7 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
   }
 }
 
+const registryReviewDigest = '2e74d6666b0c71b2f22510b64faae70e8c6e3a4963cde59c21e77b8901ff461b';
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
 
 const LIFECYCLE_SOURCE_REVIEW_FILE = "test/fixtures/v460_lifecycle_source_review.json";
@@ -657,8 +671,16 @@ function readLifecycleSourceReview(rootDir) {
   requireCi296(review.inputs && Object.keys(review.inputs).length > 0 &&
     review.reviewedInputDigest === sha256(stableStringify(review.inputs)), "lifecycle source input digest drift");
   for (const [file, digest] of Object.entries(review.inputs)) {
-    requireCi296(/^[a-f0-9]{64}$/.test(digest) && sha256(readCi296BoundFile(rootDir, file)) === digest,
-      "lifecycle source input drift: " + file);
+    const currentHash = sha256(readCi296BoundFile(rootDir, file));
+    let matches = currentHash === digest;
+    if (!matches && ["scripts/internal/validation_scope_lib.mjs","scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs"].includes(file)) {
+      const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v460_feature_registry_source_review.json");
+      const transition = JSON.parse(decisionBytes);
+      matches = sha256(decisionBytes) === registryReviewDigest && transition.previousInputs[file] === digest &&
+        transition.files[file] === currentHash && Object.entries(transition.files).every(([input,expected]) =>
+          sha256(readCi296BoundFile(rootDir,input)) === expected);
+    }
+    requireCi296(/^[a-f0-9]{64}$/.test(digest) && matches, "lifecycle source input drift: " + file);
   }
   requireCi296(Object.keys(review.ledgerTransitions || {}).length === 0,
     "lifecycle source cannot change historical ledger inputs");

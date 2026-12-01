@@ -77,6 +77,8 @@ const review4GlobalErrors = validateReview4AppliedManifest({ rows, manifest });
 const negativeChecks = runNegativeFixtures({ rootDir, inventoryText, rows, manifest,
   baselineValid: result.ok && review4GlobalErrors.length === 0 });
 
+const pending = (result.current || []).filter(f => !f.reviewed || !f.definition.implemented).map(f => f.id);
+if (pending.length) console.log('[pending] current implementation/review: '+pending.join(', '));
 if (args.jsonReport) {
   const target = path.resolve(rootDir, args.jsonReport);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -113,7 +115,7 @@ console.log(`- review4GlobalErrors: ${review4GlobalErrors.length}`);
 console.log(`- negativeFixtures: ${negativeChecks.filter(check => check.pass).length}/${negativeChecks.length}`);
 console.log("- executionEvidenceStatus: not-execution-evidence");
 
-if (!result.ok || review4GlobalErrors.length > 0 || negativeChecks.some(check => !check.pass)) process.exit(1);
+if (pending.length || !result.ok || review4GlobalErrors.length > 0 || negativeChecks.some(check => !check.pass)) process.exit(1);
 
 function runNegativeFixtures({ rootDir, inventoryText, rows, manifest, baselineValid }) {
   const cases = [

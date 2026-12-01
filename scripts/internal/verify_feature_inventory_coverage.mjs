@@ -194,7 +194,7 @@ for (const item of checks) {
 
 console.log("");
 console.log("== Feature inventory coverage summary ==");
-console.log(`- featureRows: ${rows.length}`);
+console.log(`- featureRows: ${report.summary.total}`);
 console.log(`- covered: ${report.summary.covered}`);
 console.log(`- missing: ${report.summary.missing}`);
 console.log(`- pass: ${pass}`);
@@ -227,6 +227,17 @@ function buildCoverageReport(featureRows, manifest) {
       reason: targets.length > 0 ? "" : "missing coverage target",
     };
   });
+  for (const feature of implementationValidation.current || []) {
+    const existing = items.find(item => item.id === feature.id);
+    const item = existing || {id:feature.id};
+    const targets = feature.definition.oracles.map(file => ({kind:'oracle',file}));
+    const covered = feature.coverageComplete;
+    Object.assign(item,{feature:feature.scope.scope,area:feature.definition.areas.join(', '),
+      coverageStatus:covered?'covered':'missing',executionEvidenceStatus:'not-execution-evidence',
+      reviewStatus:feature.reviewed?'approved':'pending',implementationStatus:feature.definition.implemented?'implemented':'planned',
+      targets,reason:covered?'':'registered inputs unavailable'});
+    if (!existing) items.push(item);
+  }
   return {
     schema: "media-server.feature-inventory-coverage.v1",
     generatedAt: new Date().toISOString(),

@@ -441,5 +441,6 @@ for (const [name, mutation, exit] of [
   const result=scopeGate(mutation);
   assert.equal(result.error,undefined);assert.equal(result.signal,null);
   assert.equal(result.status,exit,result.stdout+result.stderr);
-  assert.match(result.stdout,exit===0?/- pass: 5/:/\[fail\]/);
+  assert.match(result.stdout,exit===0?/- pass: 6/:/\[fail\]/);
+  if (exit===0) assert.match(result.stdout,/\[pass\] 승인 범위와 현행 기능 정의의 일대일 대응/);
 });

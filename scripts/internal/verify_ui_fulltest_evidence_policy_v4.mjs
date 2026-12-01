@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: Policy v4 UI fulltest 대체 evidence 자격과 현재 v3.9 부분 evidence 경계를 분리 판정한다.
 
+import {currentRegistry,currentReadiness} from './current_feature_registry.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -100,6 +101,14 @@ if (actualBrowserEvidence) {
     } else {
       exactCoverage[field] = value;
     }
+  }
+}
+if (evaluation.uiFulltestPass) {
+  const reasons = currentReadiness(rootDir,currentRegistry(rootDir),{uiOnly:true});
+  if (reasons.length) {
+    evaluation.reasons.push(...reasons);
+    evaluation.uiFulltestPass = false;
+    evaluation.evidenceEligibility = 'ineligible';
   }
 }
 if (currentNotRunSource) {

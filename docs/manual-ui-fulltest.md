@@ -142,6 +142,10 @@ hover/focus/selected/disabled/loading/error/empty 상태, 대비와 접근성을
 영상은 전체 video viewport·control·timeline·status·VA overlay를 보존하고 과도한 축소나
 screenshot-only 판정을 피한다. 명시적 visual/geometry artifact와 필요한 리뷰를 남긴다.
 
+## 개별 등록된 UI 기능
+
+v4.6.0부터 승인된 신규·변경 UI 기능은 [현행 기능 등록](stream-verification.md#현행-기능-등록과-독립-판정)에 exact case, 역할, route/control/action과 completion oracle을 연결한다. 기존 baseline 424개, 녹화 8개 ID·31 action, 검색 30개 기능 연결의 결과를 각각 유지한다. 수동 결과의 추가 표는 첫 두 열에 등록 case ID와 PASS·FAIL·미실행을 기록한다. 추가 case의 PASS에는 해당 역할로 수행한 실제 브라우저 관측과 승인된 개별 증거가 필요하다. 하나라도 실패·미실행이면 현행 전체 UI 합격을 보류한다.
+
 ## 실행 도구와 결과 해석
 
 `./server.sh verify-manual-ui-evidence`는 현행 문서·mapping 정합 검사다.

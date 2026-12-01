@@ -239,6 +239,18 @@ acceptance 명령에 그대로 연결한다. `./test_release.sh` 안내와 relea
 
 로컬 임시 검사는 변경 영향과 실행 적격성을 확인한다. 공식 실행은 버전 브랜치에 Push한 뒤 실제 SHA와 PR 검사 Tree를 기록하여 수행한다. 기존 결과는 원래 실행 Identity를 유지한 채 동일한 입력과 계약에만 적용한다. Inventory의 이전 후보별 FAIL·NOT_RUN은 해당 실행 기록이며 현재 출시 조건은 [backlog](development-backlog.md)를 따른다.
 
+### 현행 기능 등록과 독립 판정
+
+기능 등록의 기대 집합은 [Inventory 마지막 표](project-feature-test-inventory.md#현행-기능-등록-승인-범위)에 사용자가 승인한 ID·버전·범위·비범위와 120분 필요성을 적어 정한다. 신규 항목은 `new`, 기존 항목의 계약이나 소비자 변경은 `change`를 쓴다. 새 ID는 기존 기능·추가 대상과 중복할 수 없다. 표 위의 986행, REVIEW4 envelope와 과거 승인 자료는 발급 당시 바이트를 유지한다. 기존 역할의 기초 파일은 P0-3 커밋의 Git blob으로 대조한다. 296개 고유 파일의 경로와 OID만 [복원 색인](../test/fixtures/feature_registration_base_blobs.json)에 둔다.
+
+[현행 정의](../test/fixtures/current_feature_registry.json)의 같은 ID에 owner, 구현 상태, 실제 source·consumer·runner·fixture·oracle 경로, 동작과 정상·오류·경계의 독립 기대값을 기록한다. 검증 영역은 `stabilization`, `30min`, `120min`, `actual-ui` 중 필요한 영역을 선택한다. L0~L3 중 적용 수준, 영향과 변경 경로도 적는다. UI 대상은 exact ID·역할·route·control·action·completion oracle을 연결한다. 비UI 기능은 UI 목록을 비운다. 변경된 공유 입력은 영향받은 기존 기능에도 등록한다. 미구현 파일이 있으면 coverage 보고서에 누락으로 표시한다. 구현·검토 대기는 구현 evidence 명령과 최종 인수에서 확인한다.
+
+기능별 독립 검토자는 정의·범위와 실제 파일 SHA-256을 `test/fixtures/feature-reviews/<ID>.json`에 결속한다. [결정 목록](../test/fixtures/current_feature_attestations.json)은 ID, 검토 JSON의 원본 SHA-256, 영역별 증거 SHA-256, reviewer 순서로 직렬화한 JSON을 Ed25519로 서명한다. 독립 검토자의 공개키와 DER 지문은 신원을 대조해 별도 승인으로 등록한다. 개인키는 검토자가 보관한다. 현재 신규 제품용 신뢰키는 0개다. 서명 없이 정의를 기재할 수 있으며 구현 증거와 실행 합격은 보류된다.
+
+실행 원본은 승인된 비공개 `MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT/<ID>/<area>.json`에서 읽는다. 서명된 영수증의 Source·Runner·Fixture·Oracle과 바이너리·SDK·환경 Identity, actual producer, 소유 감독기의 outcome, 정상·오류·경계 관측과 UI case별 결과를 대조한다. 최초 기능 UI 증거는 등록된 집중 runner로 독립 수집할 수 있다. 실제 브라우저와 제품을 관측한 runner의 출력, P0-3 소유 명령의 `exit.json`, 실행 ID·PID, 파일 지문을 `feature-ui` Identity로 결속한다. 집계 UI 인수를 먼저 통과할 필요는 없다. 120분 필요성과 실행 승인은 기존 P0-2 범위에서 별도 대조한다.
+
+CI의 `verify-feature-inventory-coverage`, 구현·범위 검증기, Policy v4와 최종 무결성 판정이 같은 등록 계약을 읽는다. 기존 424개 baseline과 녹화·검색 추가 기준을 유지한다. 격리 반례는 `node --test scripts/internal/current_feature_registry.test.mjs`로 검사한다. 상세 필드와 영수증 판독은 [등록 검증기](../scripts/internal/current_feature_registry.mjs)에 있다.
+
 ### 공식 런처의 실행 소유권
 
 루트의 서버 30분·120분, UI·release 명령은 SDK 준비 전에 동일 checkout의 배타 잠금과 실행 ID를 확보한다. 활성 표시는 `.media_server.test/official-active.json`이다. release와 UI의 버전별 current 아래 `invocations/<id>/result`에 하위 결과를 기록하고 감독기는 한 단계 위에 실행 Identity와 최종 `outcome.json`을 남긴다. 완료 시 `latest`가 원자적으로 이동한다. current의 요약은 완료 실행을 가리키며 실행 도중에는 이전 완료 결과가 보일 수 있다. 대조할 때는 요청한 ID와 outcome을 함께 읽는다. 기존 current를 처음 전환할 때 확인된 원본 파일은 `previous-current`에 보존한다. 서버 단독 실행은 개별 임시 출력, RC 및 안정화 직접 진입은 새 소유 출력 경로를 쓴다.

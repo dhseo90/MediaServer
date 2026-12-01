@@ -11,8 +11,11 @@ import {
   validateReview4InventorySuccessor,
   matchesReleaseInventorySuccessor,
   validateSemanticItem,
+  validateReview4AppliedManifest,
 } from "./feature_semantic_evidence_lib.mjs";
 import { serializeCompactJsonArtifact } from "./json_artifact_serialization_lib.mjs";
+
+import {currentRegistry,projectRoot} from './current_feature_registry.mjs';
 
 export const IMPLEMENTATION_MANIFEST_SCHEMA =
   "media-server.feature-implementation-evidence.v2";
@@ -273,9 +276,25 @@ export function validateImplementationManifestEntries({ rootDir, rows, items }) 
 export function validateImplementationManifest({ rootDir, inventoryText, rows, manifest }) {
   const errors = validateImplementationManifestStructure({ rootDir, inventoryText, rows, manifest });
   if (!Array.isArray(manifest?.items)) return { ok: false, errors, summary: emptySummary(rows) };
-  errors.push(...validateImplementationManifestEntries({ rootDir, rows, items: manifest.items }));
+  let current = [];
+  try {
+    if (manifest.review4ApprovalEnvelope || path.resolve(rootDir) === path.resolve(projectRoot)) current = currentRegistry(rootDir);
+  } catch (error) {
+    errors.push('current registry: '+error.message);
+  }
+  const changed = new Set(current.filter(f => f.scope.kind === 'change').map(f => f.id));
+  if (changed.size) {
+    const originals = new Map(loadImplementationManifest(rootDir).items.map(item=>[item.id,item]));
+    for (const item of manifest.items.filter(item=>changed.has(item.id))) {
+      if (JSON.stringify(item)!==JSON.stringify(originals.get(item.id))) errors.push(item.id+' historical proof differs');
+    }
+  }
+  errors.push(...validateImplementationManifestEntries({ rootDir, rows, items: manifest.items.filter(item=>!changed.has(item.id)) }));
+  if (manifest.review4ApprovalEnvelope) errors.push(...validateReview4AppliedManifest({rows,manifest}));
+
   return {
     ok: errors.length === 0,
+    current,
     errors,
     summary: {
       inventoryRows: rows.length,
