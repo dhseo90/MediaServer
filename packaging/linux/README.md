@@ -22,6 +22,8 @@ Debian sid 2026-03-10 스냅샷과 멀티아키텍처 베이스 digest를 고정
 
 v4.5.0 사설 프로필은 승인된 오프라인 Debian 입력 871개(기본 잠금 746개와 `debian-native-amd64.supplement.json` 125개), 동결 `native-sdk.tar`, `native-runtime-packages`를 사용한다. 기본 프로필의 입력 준비만으로는 사설 프로필이 완성되지 않는다. 명명된 `vendor` 컨텍스트 루트에 tar 및 이 디렉터리의 런타임 패키지 목록을 두고, 서명과 잠금 지문을 대조한 패키지 저장소를 `vendor/debian`에 둔다.
 
+새 전용 입력 디렉터리에서 `python3 -B packaging/linux/fetch_inputs.py "$VENDOR_DIR" amd64 --native`로 기본·보충 잠금을 함께 준비한다. `packaging/linux/native-runtime-packages`는 vendor 루트로 복사한다. 승인된 저장소에서 아래 SHA-256의 tar를 인계받아 `native-sdk.tar`로 두고 전체 바이트를 대조한 뒤 private 프로필 빌드를 시작한다. 인터넷 입력 준비기는 이 tar를 내려받지 않는다. 기본 stock 경로는 위 명령 그대로 746개 잠금을 사용한다.
+
 동결 SDK SHA256은 `d5f137f50fcfa05cbc9feb284cc82ff66b79b71f086aa61627c0fa2120556e87`다. 공식 이미지 설정은 `--platform linux/amd64 --network none --resource memory=6g --resource memory-swap=6g`, `BUILD_JOBS=1`, `MEDIA_SDK_PROFILE=native`, `NATIVE_SDK_SHA256` 및 `PRODUCT_SOURCE_SHA` 빌드 인자를 사용했다. 빌드 컨텍스트는 저장소 루트이며 사설 SDK의 설치 위치는 `/opt/mediaserver-sdk`다.
 
 교정 제품 커밋 `aea5dbd6`의 이미지 빌드에는 SHA-256 `06216edbf7774c9542a82b8f946836165c214b9ce0fc46a558f7f408578c43d3`의 `probe.py`를 사용했다.

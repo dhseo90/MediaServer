@@ -110,6 +110,36 @@ summary의 자기선언은 증거가 아니다. `verify-ui-fulltest-evidence-pol
 모바일·데스크톱 가독성과 비밀·viewer 비노출을 직접 확인한다.
 [시각 기준 승인 양식](ui-visual-release-baseline-approval-template.md)의 독립 검토도 생략하지 않는다.
 
+## 버전 종료 후 개발 환경 정리
+
+1. 자체 소스·스크립트·CMake·Dockerfile·Compose·의존성 잠금·적법한 fixture·oracle·[재구성 절차](development-guide.md#버전별-개발-환경-재구성)를 Commit·Push한다. 새 checkout에서 필요한 파일을 확인한다. 미추적·ignore 파일에만 있는 필수 코드는 먼저 적법하게 게시한다.
+2. 다운로드할 의존성은 플랫폼·버전·출처·hash·권리·검증 명령으로 식별한다. 비공개 필수 입력은 승인된 별도 위치에서 실제 바이트와 접근을 확인한다. 감사·최초 실패·비공개 증거는 승인된 보존본에서 무결성을 대조한다.
+3. 승인된 일반 Merge Commit, 해당 버전에 필요한 서명 Tag·Release 및 필수 검사를 마감한다. 실제 원격 main과 발행 Tag에서 해당 개발 tip과 필요한 각 개발 SHA의 도달 가능성을 확인한다. 공개 Git 트리의 실행 기록 정리는 아래 절차대로 처리하며 발행 Tag는 이동하지 않는다.
+4. 실행별 기존 감독기·cleanup 결과에서 PID 세대·그룹·포트·잠금 및 출력 반환을 확인한다. 실행 소유·실패 원본 인계·복원 조건이 확인되지 않은 대상은 보류한다.
+5. 소유·복원을 검증한 프로젝트 전용 설치본과 부산물은 버전 종료 시 삭제한다. 다음 버전에서는 원격 정의로 다시 구성한다. 실제 삭제 전에 담당자가 정확한 자원 목록·원격 Identity·예외·복원 근거와 삭제 승인을 대조한다.
+6. 제거 후 보호 자료의 바이트·대상 부재·실제 종료 코드·남은 예외·같은 볼륨의 전후 여유 공간을 기록한다. 부분 실패·중단은 미완료다. 동시 사용이 있는 호스트의 여유 공간 변화와 삭제한 논리 바이트를 구분한다.
+
+| 대상 | 버전 종료 시 실제 판정 |
+| --- | --- |
+| Git 필수 자료, 사설 원본, 감사·최초 실패, 사용자 원본·공유 자원 | 원격 Git 바이트 또는 승인된 비공개 보존본을 대조한다. 소유 불명, 유일 사본, 복원 미검증 필수 자산은 보존하고 근거·담당자 결정을 기록한다. |
+| 전용 SDK·모델·변환 캐시, 빌드·오브젝트·실행 파일, 임시 녹화·DB·로그·설정 | 생성자 기록과 실제 경로·소유·장치·inode·내용을 대조한다. 설치 의존성은 같은 입력으로 수행한 복원 근거가 있어야 삭제 후보가 된다. 운영 녹화·DB·Keychain·브라우저 프로필은 보호한다. 전용 시험 프로필·Keychain은 생성 기록과 사용자 도구의 등록·해제도 확인한다. |
+| Docker 컨테이너·이미지·볼륨·빌드 캐시 | 실제 Compose project/service/volume 라벨, container ID·image ID/digest, 모든 컨테이너의 mount·image 참조, 해당 buildx builder 소유를 대조한다. 정확한 ID 단위로 종료·정리한다. 다른 컨테이너의 참조, 운영 state·recording, 사용자 bind mount, 공유 builder 캐시는 보호한다. 이미지·SDK를 후속 버전용으로 이월하지 않는다. Docker 사용량은 같은 daemon에서 전후 측정한다. |
+| worktree·개발 사본 | `git worktree list --porcelain`의 등록 경로·HEAD와 작업 트리·untracked·upstream을 확인한다. 미게시 작업과 독립 증거 보호 후 승인된 해당 worktree만 정상 해제한다. 공유 Git 객체·사용자 홈·시스템 데이터는 보호한다. |
+
+**파일 계획과 결과 대조.** 전용 루트 하나마다 [version_cleanup.py](../packaging/version_cleanup.py)를 사용한다. 계획 JSON과 생산·복원 기록은 해당 루트 밖에 비공개로 둔다. 담당자가 고정한 계획 SHA-256을 별도로 전달한다. `git fetch`로 발행 객체를 준비한 checkout에서 도구가 실제 origin의 main·annotated tag와 원격 도달성·필수 파일을 대조한다. Tag 서명과 실제 Release는 기존 published metadata gate에서 확인한다.
+
+```sh
+python3 -B packaging/version_cleanup.py "$PLAN" --plan-sha256 "$PLAN_SHA" > "$BEFORE"
+python3 -B packaging/version_cleanup.py "$PLAN" --plan-sha256 "$PLAN_SHA" \
+  --before "$BEFORE" --before-sha256 "$BEFORE_SHA" --cleanup-exit "$CLEANUP_EXIT"
+```
+
+계획은 `version, tip, root, definitions, resources`를 담는다. `definitions`에는 이 버전에서 추가로 필요한 Git 상대 경로를 넣는다. 각 자원은 `path`(루트 상대)와 `kind`로 구분한다. `source`는 원격의 실제 파일 `definition`을 지정한다. `private-input, evidence, shared`는 보호한다. `byproduct, dependency`는 같은 사용자라도 독립 생성 기록을 요구한다. `consumer`와 `producer: {file, sha256}`에서 읽은 원래 `version, root, path, kind, consumer, identity`가 일치해야 한다. `identity` 필드는 장치 `dev`, inode `ino`, 타입 포함 POSIX `mode`, 파일 또는 정렬된 하위 경로·모드·내용의 `sha256`이다. 생성 시점의 전용 경로·도구 출력과 소유 근거를 확인한다. 삭제 시점의 자기신고만으로 receipt를 만들지 않는다.
+
+`dependency`에는 `restore: {file, sha256}`도 필요하다. 실제 복원 검사의 기록은 `release, resourceSha256, result=restored-and-verified, source, license, platform, verification, recipe, recipeSha256, access`로 해당 설치본과 원격 정의에 결속한다. `access=restricted`이면 루트 외부의 적법한 `privateInput, privateInputSha256`도 대조한다. 기록의 생성 주체·검사 이력과 접근 승인은 담당자가 고정할 때 확인한다. [합성 사용례](../packaging/test_version_cleanup.py)에 두 형식이 있다.
+
+계획은 후보·보호·보류만 산출한다. 등록 밖의 항목·중첩 보호 경로·공유 링크·원격 누락·복원 근거 누락이 있으면 승인용 계획이 닫힌다. 실제 삭제는 별도 승인 후 자원 소유 도구에서 수행한다. 파일 도구는 Docker daemon, Keychain 등록 상태, 실행 프로세스나 Git worktree를 삭제하거나 이들의 부재를 증명하지 않는다. 이 자원들은 표의 원천 도구에서 확인한다. `docker system prune`, 광범위한 `git clean`·재귀 삭제 또는 전체 Docker 초기화를 기본 종료 절차로 사용하지 않는다.
+
 ## 실행 기록의 보존과 정리
 
 개발 중 결과는 버전/run 단위 한 곳에 유지한다. 기본 위치는

@@ -430,6 +430,23 @@ git diff --check
 승인된 파일과 변경만 stage하고 사용자 변경을 섞거나 되돌리지 않습니다.
 상세 승인 경계와 공개 순서는 [AGENTS](../AGENTS.md)와 [릴리즈 정책](release-policy.md)을 따릅니다.
 
+## 버전별 개발 환경 재구성
+
+다음 버전은 원격 checkout에서 시작한다. CMake·소스·설정·빌드·검증 스크립트, 패치, fixture·oracle는 해당 Git tree에 둔다. 특정 호스트의 설치본이나 비공개 실행 기록만 참조하는 필수 입력은 복구 경로가 확인될 때까지 보존 예외로 기록한다.
+
+| 프로필 | 공급 입력과 Identity | 새 환경에서의 순서와 확인 |
+| --- | --- | --- |
+| macOS Apple Silicon 기본 | Apple SDK와 선택된 clang은 `xcrun`, 패키지 의존성은 [기본 설치기](../scripts/internal/install_deps.sh)에서 찾는다. 일반 Homebrew 설치는 가변 버전이다. | 설치·CMake configure·build 후 실제 `pkg-config` prefix, 도구 버전, 링크된 dylib를 확인한다. 공유 Xcode·Homebrew prefix는 개발 사본 정리 대상에서 제외한다. |
+| macOS 사설 메모리 SDK | 동결 SDK Identity는 아래 표, SDK 27.2·arm64·배포 대상 27.0과 Apple clang 선택은 [Cargo 환경](../packaging/native-memory/cargo-host.sh) 및 해당 실행 기록을 따른다. FFmpeg 8.0.1, GStreamer 1.28.1, libnice 0.1.23, ORT 1.25.0(CoreML), 오프라인 Cargo·Skia·MoltenVK가 필요하다. [공급 원본 지문과 ORT 입력](../packaging/native-memory/restore-inputs.json) | 별도 prefix에 승인된 외부 메모리 예산을 사용해 [ABI](../packaging/native-memory/CMakeLists.txt)와 7개 libav 모듈을 먼저 설치한다. 같은 prefix의 pkg-config 소유를 확인한 뒤 [SDK 조립기](../packaging/native-memory/install-media-sdk.sh)에 새 build 경로, ORT 소스·입력, 패치된 GStreamer·libnice, Meson machine 파일을 준다. Protobuf 34.1 원본·protoc, MoltenVK ZIP, SDK 검색·scanner·동적 링크 검사를 포함한다. |
+| Linux amd64 Docker | Debian 베이스 digest, 서명된 sid snapshot, 기본 잠금 746건과 native 전용 125건. g++/GCC 15, CMake 4.2.3-2, Ninja 1.13.2-1, Rust/Cargo 1.92.0 계열의 정확한 Debian 버전·크기·SHA는 잠금 행에 있다. ORT 1.25.0 NuGet SHA-512, WHEP 0.14.4와 Cargo.lock도 고정한다. | [Docker 재구성 절차](../packaging/linux/README.md)에 따라 입력을 취득하고 linux/amd64·오프라인 빌드·`check-image.sh`의 ELF·플러그인·링크·이미지 digest를 확인한다. native는 별도 승인 tar와 추적된 `probe.py`가 필요하다. 모델과 운영 DB·미디어를 빌드 컨텍스트에서 분리한다. |
+| 모델·fixture | YOLO11n은 Ultralytics v8.4.0 URL·SHA 및 COCO 라벨 생성 정의가 기본 설치기에 있다. SigLIP2는 Google revision `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`, 원본·tokenizer·encoder 확인값과 변환 도구 버전을 사용한다. | [모델 준비기](../scripts/internal/prepare_v430_siglip2.py)의 bootstrap, assets, sentencepiece, export, verify와 [고정 검색 fixture](../scripts/fixtures/v430-siglip2-retrieval.json)를 사용한다. 권리 확인을 마친 [자산 정의](sample-fixture-provenance.md)와 [고지](../THIRD_PARTY_NOTICES.md)를 보존한다. 설치본·변환 캐시의 Git 배포를 허용하지 않는다. |
+
+사설 SDK 입력은 버전 릴리즈의 담당 보관자에게 접근 권한을 받아 복원한다. macOS 사설 원본 목록의 SHA는 **공급 파일**의 지문이며 설치 prefix의 Identity와 구별한다. ORT source는 manifest의 Git revision과 패치를 대조한다. [오프라인 CMake 정의](../packaging/native-memory/ort-offline-inputs.cmake)의 12개 소스와 패치 후 바이트까지 확인한다. 공개된 11개 ORT 보조 입력의 URL·SHA만으로 나머지 ONNX 소스, Cargo/Skia 전체, Meson 설정 및 승인된 ABI 예산의 복원이 입증되지는 않는다. 공개되지 않은 입력의 원본·권리·도구 버전·접근 및 복원 검사를 비공개 보존 기록에 결속한다. 개인 경로와 패키지 본문은 공개 Git에 넣지 않는다.
+
+Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS 사설 패키지 두 건의 과거 보관 locator에서는 바이트를 확인할 수 없었다. 입력 목록만으로 실제 복원이 가능하다고 판정하지 않는다. 최종 인수에서는 빈 arm64 prefix에서 사설 조립과 scanner/링크, 별도의 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다. 실기 전에는 소요 시간·최종 확보 용량을 추정 기록하지 않는다.
+
+[종료 정리 정책](release-policy.md#버전-종료-후-개발-환경-정리)과 [파일 정리 계획 도구](../packaging/version_cleanup.py)를 따른다. 변경 시 오프라인 합성 계약은 `python3 -B packaging/test_version_cleanup.py`로 실행한다.
+
 ## v4.5.0 동결 산출물
 
 아래 표는 제품 소스 `bdb97442`에서 수행한 macOS 공식 검증과 당시 Linux 이미지 검증의 대상입니다.

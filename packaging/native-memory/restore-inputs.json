@@ -1,0 +1,93 @@
+{
+  "consumer": "packaging/native-memory/install-media-sdk.sh",
+  "homebrewTools": {
+    "formulae": {
+      "cargo-c": {
+        "asOf": "2026-02-26T02:09:39Z",
+        "commit": "9ddf3eb21a1d1e7a51d31b90c1c918aff4685669",
+        "formula": "Formula/c/cargo-c.rb",
+        "sha256": "710f26574f6d8f8d6faddf90a3326bd5b7bb31b5a15b2acd4e3232a271a17fc5"
+      },
+      "rust": {
+        "asOf": "2026-02-26T02:09:39Z",
+        "commit": "e743385d25566db9759f79655de92b3508b77a9b",
+        "formula": "Formula/r/rust.rb",
+        "sha256": "2c2936aa5aea7dced6e8fb7711dc0329284e864e56d2f9266b4fd477868fa7fd"
+      }
+    },
+    "repository": "https://github.com/Homebrew/homebrew-core"
+  },
+  "ortGit": {
+    "repository": "https://github.com/microsoft/onnxruntime",
+    "revision": "7a71bc575b189cdedea7fa2c0f87389f870bd10e"
+  },
+  "ortOfflineSources": {
+    "coremltools": {
+      "sha256": "d3222966982367b2be4ce62f1bd2b3dddc5a0ae018724a9acf850fbf2b0cc09a",
+      "url": "https://github.com/apple/coremltools/archive/refs/tags/7.1.tar.gz"
+    },
+    "date": {
+      "sha256": "f4300b96f7a304d4ef9bf6e0fa3ded72159f7f2d0f605bdde3e030a0dba7cf9f",
+      "url": "https://github.com/HowardHinnant/date/archive/refs/tags/v3.0.1.zip"
+    },
+    "eigen": {
+      "sha256": "6a60d76351f97132669daeeb721d6bf14b008101883ad2d687a3201c5c461eb0",
+      "url": "https://github.com/eigen-mirror/eigen/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip"
+    },
+    "flatbuffers": {
+      "sha256": "57bd580c0772fd1a726c34ab8bf05325293bc5f9c165060a898afa1feeeb95e1",
+      "url": "https://github.com/google/flatbuffers/archive/refs/tags/v23.5.26.zip"
+    },
+    "fp16": {
+      "sha256": "a91f4770ff9c39f4d72e339c379f566b3bbb359fa66122d85fc0bae3dde7abc7",
+      "url": "https://github.com/Maratyszcza/FP16/archive/0a92994d729ff76a58f692d3028ca1b64b145d91.tar.gz"
+    },
+    "json": {
+      "sha256": "04022b05d806eb5ff73023c280b68697d12b93e1b7267a0b22a1a39ec7578069",
+      "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip"
+    },
+    "microsoft_gsl": {
+      "sha256": "eb91fcb10a6aa5ccb1d224e07a56c8ecffe9a1bb601fa1848276ec46a2200bfb",
+      "url": "https://github.com/microsoft/GSL/archive/refs/tags/v4.0.0.zip"
+    },
+    "mp11": {
+      "sha256": "81431bdc44c439a324e02c07ed067f8f556419fd86f2d8b486ff568df6aac899",
+      "url": "https://github.com/boostorg/mp11/archive/refs/tags/boost-1.82.0.zip"
+    },
+    "psimd": {
+      "sha256": "f6c4dab91ae9a03b3019e7cab0572743afd0e1b6e75b97fcca50259c737c924e",
+      "url": "https://github.com/Maratyszcza/psimd/archive/072586a71b55b7f8c584153d223e95687148a900.tar.gz"
+    },
+    "pytorch_cpuinfo": {
+      "sha256": "c33bcad94ccbdd4966cc21291f0dcacd40d1dd04eb4c2a6ef1c8da669c01e024",
+      "url": "https://github.com/pytorch/cpuinfo/archive/403d652dca4c1046e8145950b1c0997a9f748b57.tar.gz"
+    },
+    "safeint": {
+      "sha256": "3ffbd9a2fdff45da77da3e7269e9aa512ea43bed5c38ce8fd8f3d1068a032c3f",
+      "url": "https://github.com/dcleblanc/SafeInt/archive/refs/tags/3.0.28.zip"
+    }
+  },
+  "platform": "macOS arm64",
+  "privateAccess": "Release evidence custodian. Verify source/license notices, complete archive bytes and native profile before use.",
+  "privateRecords": [
+    "v450-sdk-chain.S8QYB1fU/durable-sdk-inputs.json",
+    "v450-sdk-chain.S8QYB1fU/extra-durable-inputs.json",
+    "v450-sdk-selected.sOpqljux/sdk-input-package.json"
+  ],
+  "publicSourceRepositories": {
+    "ffmpeg-8.0.1.tar.xz": "https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz",
+    "gst-rs-release.tar.bz2": "https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs",
+    "gstreamer-1.28.1-monorepo.tar.bz2": "https://gitlab.freedesktop.org/gstreamer/gstreamer",
+    "libnice-release.tar.gz": "https://gitlab.freedesktop.org/libnice/libnice",
+    "onnxruntime-1.25.0.tar.gz": "https://github.com/microsoft/onnxruntime"
+  },
+  "qualification": "Historical source pins. Authenticate the exact archive, including formula-specific inputs. Full clean macOS SDK build remains unverified.",
+  "sourceArchiveSha256": {
+    "ffmpeg-8.0.1.tar.xz": "05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41",
+    "gst-rs-release.tar.bz2": "5488965db0fbb491810188ff144ec5a43055a6a5fc3412bef6b7a81cb504e60d",
+    "gstreamer-1.28.1-monorepo.tar.bz2": "86ec0179104664a1ca6de57d7c886d3a8aa0491d1a243d02514b306885272b91",
+    "libnice-release.tar.gz": "618fc4e8de393b719b1641c1d8eec01826d4d39d15ade92679d221c7f5e4e70d",
+    "onnxruntime-1.25.0.tar.gz": "071d31a593082dd1d3a8ff3db8a78fba4e3d841653e225e807b1eb709da5f56f",
+    "rust-webrtc-offline-inputs.tar.gz": "97a0b0588463da4894093e0b26a69ab28e2ee5ad96a36047e6a4693979720a3c"
+  }
+}

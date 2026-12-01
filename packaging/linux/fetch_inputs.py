@@ -1,10 +1,10 @@
 # 파일 용도: 고정 아키텍처의 오프라인 빌드 입력을 준비한다.
 """제품이나 컴파일러를 실행하지 않고, 고정한 아키텍처의 오프라인 빌드 입력을 준비한다."""
+import argparse
 import concurrent.futures
 import hashlib
 import json
 import os
-import sys
 import tarfile
 import tempfile
 import tomllib
@@ -50,9 +50,23 @@ def obtain(path, urls, expected, size=None, algorithm="sha256"):
                 raise
             print("mirror", str(path.name), str(exc), flush=True)
 
-def main(directory, arch):
-    if arch not in ("amd64", "arm64"):
-        raise ValueError("expected amd64 or arm64")
+def locked_packages(arch, native=False):
+    if arch not in ("amd64", "arm64") or (native and arch != "amd64"):
+        raise ValueError("native profile requires amd64; stock supports amd64 and arm64")
+    files = [f"debian-{arch}.lock.json"]
+    if native:
+        files.append("debian-native-amd64.supplement.json")
+    packages = {}
+    for file in files:
+        entries = json.loads(Path(__file__).with_name(file).read_text())
+        if packages.keys() & entries.keys():
+            raise ValueError("overlapping Debian package locks")
+        packages.update(entries)
+    return packages
+
+
+def main(directory, arch, native=False):
+    lock = locked_packages(arch, native)
     root = Path(directory)
     root.mkdir(exist_ok=True, parents=True)
     if root.is_symlink() or root.resolve() == Path("/"):
@@ -75,7 +89,6 @@ def main(directory, arch):
     for rel in ("InRelease", "main/binary-"+arch+"/Packages.xz"):
         name = "dists/sid/" + rel
         jobs.append((root/"debian"/name,[DEBIAN+name],INDEX[rel]))
-    lock = json.loads(Path(__file__).with_name("debian-"+arch+".lock.json").read_text())
     for name, (_, platform, size, digest) in lock.items():
         if platform not in (arch,"all") or not name.startswith("pool/main/") or ".." in Path(name).parts:
             raise ValueError("unexpected APT entry")
@@ -96,4 +109,9 @@ def main(directory, arch):
     print("qualified", arch, len(lock), "APT packages", len(jobs)-len(lock)-2, "Rust crates", flush=True)
 
 if __name__ == "__main__":
-    main(sys.argv[1],sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory")
+    parser.add_argument("arch", choices=("amd64", "arm64"))
+    parser.add_argument("--native", action="store_true", help="include the locked native SDK build dependencies")
+    args = parser.parse_args()
+    main(args.directory, args.arch, args.native)
