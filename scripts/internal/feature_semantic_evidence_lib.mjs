@@ -322,26 +322,8 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
       sha256(JSON.stringify(proof.approval)) !== proof.approvalDigest) {
     errors.push(`${row.id} REVIEW4 embedded approval drift`);
   }
-  const resolvedRoles = Object.create(null);
-  const roleNames = new Set(["owner", "dispatch", "action", "state", "readback", "verifier", ...Object.keys(proof.roles || {})]);
-  for (const role of roleNames) {
-    resolvedRoles[role] = validateReview4DirectLocator(rootDir, row.id, role, proof.roles?.[role], errors, proof.trustBindings?.roles?.[role]);
-  }
-  const trustItem = {
-    id: row.id,
-    status: "source-resolved-candidate",
-    featureContractSha256: proof.featureContractSha256,
-    flowKind: proof.flowKind,
-    requirement: proof.requirement,
-    evidenceMode: proof.evidenceMode,
-    evidenceToken: proof.evidenceToken,
-    sharedContract: proof.sharedContract,
-    semanticObligation: proof.semanticObligation,
-    verifier: proof.verifier,
-    roles: resolvedRoles,
-    edges: proof.edges,
-    trustBindings: proof.trustBindings,
-  };
+  const trustItem = resolveReview4TrustItem(rootDir, row.id, proof, errors);
+  const resolvedRoles = trustItem.roles;
   const review4Dispatch = parseVerifiedReview4Dispatch(rootDir);
   // 승인된 edge의 결속은 원본 위치로 검사한다. 현재 읽기 view에만 좌표를 옮기며
   // 승인 proof/digest나 hard trust를 현행 값으로 덮어써서는 안 된다.
@@ -355,16 +337,7 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
   if (Object.values(resolvedRoles).every(Boolean)) {
     const historicalTrustErrors = validateReview4TrustBindings(rootDir, trustItem, review4Dispatch);
     try {
-      const currentBindings = buildReview4TrustBindings(rootDir, trustItem, review4Dispatch);
-      const currentItem = {
-        ...trustItem,
-        trustBindings: currentBindings,
-        edges: (proof.edges || []).map(edge => ({
-          ...edge,
-          ...(edge.source ? { source: `${resolvedRoles[edge.from]?.file}:${resolvedRoles[edge.from]?.line}` } : {}),
-          ...(edge.target ? { target: `${resolvedRoles[edge.to]?.file}:${resolvedRoles[edge.to]?.line}` } : {}),
-        })),
-      };
+      const currentItem = buildReview4CurrentItem(rootDir, trustItem, review4Dispatch);
       const successor = validateReview4CurrentSourceSuccessor({ rootDir, id: row.id, historicalProof: proof, currentItem });
       if (!successor.selected || successor.errors.length) errors.push(...historicalTrustErrors);
       errors.push(...successor.errors);
@@ -412,6 +385,38 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
     errors.push(`${row.id} REVIEW4 semantic digest drift`);
   }
   return errors;
+}
+
+function resolveReview4TrustItem(rootDir, id, proof, errors) {
+  const roles = Object.create(null);
+  const names = new Set(["owner", "dispatch", "action", "state", "readback", "verifier", ...Object.keys(proof.roles || {})]);
+  for (const role of names) {
+    roles[role] = validateReview4DirectLocator(rootDir, id, role, proof.roles?.[role], errors, proof.trustBindings?.roles?.[role]);
+  }
+  return { id, status: "source-resolved-candidate", featureContractSha256: proof.featureContractSha256,
+    flowKind: proof.flowKind, requirement: proof.requirement, evidenceMode: proof.evidenceMode,
+    evidenceToken: proof.evidenceToken, sharedContract: proof.sharedContract, semanticObligation: proof.semanticObligation,
+    verifier: proof.verifier, roles, edges: proof.edges, trustBindings: proof.trustBindings };
+}
+
+function buildReview4CurrentItem(rootDir, trustItem, dispatch) {
+  const roles = trustItem.roles;
+  return { ...trustItem, trustBindings: buildReview4TrustBindings(rootDir, trustItem, dispatch),
+    edges: (trustItem.edges || []).map(edge => ({ ...edge,
+      ...(edge.source ? { source: `${roles[edge.from]?.file}:${roles[edge.from]?.line}` } : {}),
+      ...(edge.target ? { target: `${roles[edge.to]?.file}:${roles[edge.to]?.line}` } : {}),
+    })) };
+}
+
+// 검토자는 본 검증기와 같은 locator·trust 해석을 사용한다. 이 조회는 승인을 만들지 않는다.
+export function inspectReview4CurrentSource({ rootDir, id, historicalProof }) {
+  const errors = [];
+  const item = resolveReview4TrustItem(rootDir, id, historicalProof, errors);
+  if (errors.length || !Object.values(item.roles).every(Boolean)) return { errors, currentItem: null };
+  const dispatch = parseVerifiedReview4Dispatch(rootDir);
+  const currentItem = buildReview4CurrentItem(rootDir, item, dispatch);
+  errors.push(...validateReview4SemanticProof({ item: currentItem, dispatchIndex: dispatch, rootDir }));
+  return { errors, currentItem };
 }
 
 // 현행 독립 승인은 과거 proof를 대체하지 않고 각 기록에 명시된 기능과 소스 바이트에만 적용한다.
@@ -597,7 +602,9 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       parsedLedgers.set(pin, { versionKey, rows: enrolled });
     }
     requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
-    if (id === "OPS-179") {
+    if (validateValidationScopeSuccessor(rootDir, id, proof, currentItem)) {
+      // 원장 및 해당 predecessor proof 검증을 통과한 네 기능만 현행 승인으로 전이한다.
+    } else if (id === "OPS-179") {
       validateOps179VerifierSuccessor(rootDir, id, proof, currentItem);
     } else if (Object.values(proof.trustBindings.roles).some(role => role.file === SEARCH_SCOPE_UI_SOURCE)) {
       validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem);
@@ -613,6 +620,43 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
 }
 
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
+
+const VALIDATION_SCOPE_REVIEW_FILE = "test/fixtures/v460_validation_scope_review.json";
+const VALIDATION_SCOPE_REVIEW_SHA256 = "442a2de106a08220919f9ec68f8e23c8aa1fb90f75b8b54efdf7df19b69278a4";
+const VALIDATION_SCOPE_FEATURE_IDS = ["SAFE-201", "SAFE-212", "OPS-179", "OPS-168"];
+
+function validateValidationScopeSuccessor(rootDir, id, proof, currentItem) {
+  if (!VALIDATION_SCOPE_FEATURE_IDS.includes(id) || !fs.existsSync(path.join(rootDir, VALIDATION_SCOPE_REVIEW_FILE))) return false;
+  const bytes = readCi296BoundFile(rootDir, VALIDATION_SCOPE_REVIEW_FILE);
+  requireCi296(sha256(bytes) === VALIDATION_SCOPE_REVIEW_SHA256, "validation scope review artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.schema === "media-server.validation-scope-independent-review.v1" &&
+    review.decision === "approve" && review.reviewer.independentFromImplementer === true &&
+    stableStringify(review.features.map(feature => feature.id)) === stableStringify(VALIDATION_SCOPE_FEATURE_IDS),
+    "validation scope independent decision invalid");
+  const feature = review.features.find(item => item.id === id);
+  requireCi296(sha256(stableStringify(proof)) === feature.predecessor.proofSha256 &&
+    proof.sourceFlowDigest === feature.predecessor.sourceFlowDigest && proof.approvalDigest === feature.predecessor.approvalDigest,
+    "validation scope predecessor proof drift");
+  if (id === "OPS-179") {
+    const predecessorBytes = readCi296BoundFile(rootDir, "test/fixtures/ops179_current_verifier_review_v1.json");
+    requireCi296(sha256(predecessorBytes) === "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e" &&
+      sha256(predecessorBytes) === feature.predecessor.reviewSha256, "validation scope verifier predecessor artifact drift");
+    const predecessor = JSON.parse(predecessorBytes.toString("utf8"));
+    requireCi296(predecessor.predecessorProofSha256 === feature.predecessor.proofSha256 &&
+      predecessor.currentSourceFlowDigest === feature.predecessor.currentSourceFlowDigest &&
+      predecessor.currentTrustBindingsSha256 === feature.predecessor.currentTrustBindingsSha256,
+      "validation scope verifier predecessor decision drift");
+  }
+  requireCi296(currentItem.id === id && sha256(stableStringify(currentItem)) === feature.current.proofSha256 &&
+    review4SourceFlowDigest(currentItem) === feature.current.sourceFlowDigest &&
+    sha256(stableStringify(currentItem.trustBindings)) === feature.current.trustBindingsSha256,
+    "validation scope current proof drift");
+  for (const [file, digest] of Object.entries(review.inputs)) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === digest, "validation scope input drift: " + file);
+  }
+  return true;
+}
 
 // 독립 심의된 UI 파일의 전체 지문만 전이한다. 함수 본문·흐름·검사기·dispatch는 원승인을 따른다.
 function validateSearchScopeDisplaySuccessor(rootDir, id, proof, currentItem) {

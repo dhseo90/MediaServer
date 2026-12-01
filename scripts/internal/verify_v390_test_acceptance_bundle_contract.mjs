@@ -526,7 +526,7 @@ check("current final actual preflight keeps 120 conditional and requires a clean
     "current final actual acceptance requires a clean worktree; commit approved changes before running",
     "const sourceProvenance = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir)",
     "sourceProvenance.sourceWorktreeClean !== true",
-    "AGENTS 7.6.2 conditional 120-minute decision",
+    "validation scope conditional 120-minute decision",
     "if (!fixtureMode && longrun30Summary &&",
     "if (!fixtureMode && uiEnvironmentCleanup?.runtimeEvidence === true &&",
   ]) assertIncludes(files.bundle, snippet, "current final preflight contract");
@@ -1386,7 +1386,19 @@ check("PF04 actual preflight rejects canonical drift before artifact setup or la
   }
 }, { publicUiPreflight: true });
 
-if (rawArgs.includes("--public-ui-preflight")) assert(checks.length === 4, "public UI preflight registration drift");
+check("release scope, evidence inheritance and offline dispatch A–F", () => {
+  const run = spawnSync(process.execPath, ["--test", path.join(scriptDir, "validation_scope.test.mjs")],
+    {cwd: rootDir, encoding: "utf8"});
+  assert(run.status === 0, run.stdout + run.stderr);
+}, { publicUiPreflight: true });
+
+check("approved validation verifier successors preserve historical proofs", () => {
+  const run = spawnSync(process.execPath, [path.join(scriptDir, "verify_v460_validation_scope_successor_contract.mjs")],
+    {cwd: rootDir, encoding: "utf8"});
+  assert(run.status === 0, run.stdout + run.stderr);
+}, { publicUiPreflight: true });
+
+if (rawArgs.includes("--public-ui-preflight")) assert(checks.length === 6, "public UI preflight registration drift");
 const results = runChecks();
 console.log("");
 console.log("== v3.9.0 test acceptance bundle contract summary ==");

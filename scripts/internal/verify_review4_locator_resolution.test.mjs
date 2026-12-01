@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import * as trustLibrary from './feature_semantic_review4_trust_lib.mjs';
-import { validateReview4CurrentSourceSuccessor, validateReview4InventorySuccessor, validateSemanticItem, semanticDigest, SEMANTIC_CLOSURE_SCHEMA, REVIEW3_CALL_CHAIN_SCHEMA } from './feature_semantic_evidence_lib.mjs';
+import { inspectReview4CurrentSource, validateReview4CurrentSourceSuccessor, validateReview4InventorySuccessor, validateSemanticItem, semanticDigest, SEMANTIC_CLOSURE_SCHEMA, REVIEW3_CALL_CHAIN_SCHEMA } from './feature_semantic_evidence_lib.mjs';
 import { buildReview4SemanticObligation, buildReview4TrustBindings, parseVerifiedReview4Dispatch, review4SourceFlowDigest, sha256, REVIEW4_APPROVAL_SOURCE, REVIEW4_APPROVAL_REVIEWER_SOURCE } from './feature_semantic_review4_trust_lib.mjs';
 
 function fixture(run, options = {}) {
@@ -392,21 +392,22 @@ test('R4C06 historical manifest and approval remain required for inventory trans
 test('R4V01 enrolled OPS-179 verifier successor rejects changed bytes, decision and foreign proofs', t => {
   const id = 'OPS-179';
   const historicalProof = successorManifest.items.find(entry => entry.id === id).semanticEvidence.review4Proof;
-  const currentItem = { ...structuredClone(historicalProof), id };
-  currentItem.trustBindings = buildReview4TrustBindings(currentRoot, currentItem, parseVerifiedReview4Dispatch(currentRoot));
+  const inspected = inspectReview4CurrentSource({rootDir:currentRoot, id, historicalProof});
+  assert.deepEqual(inspected.errors, []);
+  const currentItem = inspected.currentItem;
   const verify = (override = {}) => validateReview4CurrentSourceSuccessor({
     rootDir: currentRoot, id, historicalProof, currentItem, ...override,
   });
   assert.deepEqual(verify(), { selected: true, errors: [] });
   assert.match(verify({ historicalProof: { ...historicalProof, approvalDigest: 'unapproved' } }).errors.join(), /predecessor proof drift/);
   assert.match(verify({ id: 'OPS-178' }).errors.join(), /predecessor proof drift/);
-  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /current verifier successor proof drift/);
-  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /current verifier successor proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, trustBindings: historicalProof.trustBindings } }).errors.join(), /validation scope current proof drift/);
+  assert.match(verify({ currentItem: { ...currentItem, evidenceToken: 'changed' } }).errors.join(), /validation scope current proof drift/);
 
   const read = fs.readFileSync;
   for (const [file, expected] of [
-    ['test/fixtures/ops179_current_verifier_review_v1.json', /successor artifact drift/],
-    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /successor source drift/],
+    ['test/fixtures/ops179_current_verifier_review_v1.json', /validation scope verifier predecessor artifact drift/],
+    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /validation scope input drift/],
   ]) {
     const altered = path.join(currentRoot, file);
     const replacement = t.mock.method(fs, 'readFileSync', (input, ...args) => {

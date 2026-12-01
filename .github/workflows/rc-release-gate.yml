@@ -119,6 +119,7 @@ jobs:
         run: |
           ./server.sh verify-v390-server-longrun \
             --duration-minutes 120 \
+            --approved-commit "$GITHUB_SHA" \
             --output-dir artifacts/rc-gate/server-longrun-120m
 
       - name: Run VA runtime 120m longrun

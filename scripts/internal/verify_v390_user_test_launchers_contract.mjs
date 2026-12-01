@@ -709,20 +709,21 @@ check("release launcher records 120 minutes as not-required without a trigger", 
   assert(summary.stages.find(item => item.id === "final-integrity")?.status === "PASS", "release must continue to final integrity fixture");
 });
 
-check("release launcher automatically runs 120 minutes only after a trigger", () => {
+check("release launcher holds a required 120-minute stage without candidate approval", () => {
   const outputDir = fixtureRoot("release-trigger");
   const result = runLower([
     "verify-v390-test-acceptance-bundle", "--output-dir", outputDir, "--auto-run-120",
     "--fixture-pass", "--fixture-120-trigger",
   ]);
-  assert(result.status === 0, result.stderr || result.stdout);
+  assert(result.status !== 0, "required and unapproved release fixture must be incomplete");
   const summary = readJson(path.join(outputDir, "summary.json"));
-  assert(summary.longrun120?.decision?.executionDecision === "run", "120-minute trigger must select run");
+  assert(summary.longrun120?.decision?.executionDecision === "hold-awaiting-approval", "missing approval must hold");
   assert(summary.longrun120?.decision?.triggerReasons?.includes("changed-area:cleanup-port-lifecycle"), "120-minute trigger reason missing");
-  assert(summary.stages.find(item => item.id === "server-longrun-120")?.status === "PASS", "triggered 120-minute fixture must execute");
+  assert(summary.stages.find(item => item.id === "server-longrun-120")?.status === "not-run", "unapproved 120-minute fixture dispatched");
+
 });
 
-check("AGENTS 7.6.2 change classifier covers every automatic 120-minute area", () => {
+check("release change classifier covers the five historical 120-minute areas", () => {
   const areas = classifyLongrun120ChangedAreas([
     "src/transport/rtsp_webrtc_media_path.cpp",
     "src/core/source_worker_lifecycle.cpp",
@@ -774,13 +775,13 @@ check("lower runners expose automatic UI suite and conditional 120 source contra
     '"auto-run-120"',
     'options.suite === "ui"',
     "stageSelectedForSuite(stageId)",
-    "automaticScopeDecision?.conditionMet === true",
+    "longrun120Decision = decide120(scope)",
   ]) assertIncludes(bundleSource, snippet, "acceptance bundle source");
   for (const snippet of [
     '"user-launcher"',
     "allocatePortPair()",
     'allocation: "runner-owned-ephemeral-loopback"',
-    'source: direct ? "direct-user-entrypoint-120"',
+    'source:"direct-user-entrypoint-120"',
     "env: longrunChildEnv()",
   ]) assertIncludes(longrunSource, snippet, "longrun source");
 });
@@ -838,6 +839,8 @@ function runCompactWriter(args) {
 
 function contractEnv() {
   const env = { ...process.env, MEDIA_SERVER_USER_TEST_CONTRACT_ACTIVE: "1", MEDIA_SERVER_SKIP_LOCAL_ENV: "1" };
+  delete env.MEDIA_SERVER_VALIDATION_SCOPE;
+  delete env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   delete env.MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT;

@@ -10,6 +10,7 @@ const highRiskChangeAreas = new Set([
   "shared-stream-reuse",
   "runtime-metadata-fanout",
   "cleanup-port-lifecycle",
+  "media-resource-lifetime",
 ]);
 
 const longrun120ChangeRules = [
@@ -49,8 +50,15 @@ const longrun120ChangeRules = [
       "scripts/internal/verify_v390_server_longrun.mjs",
       "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
       "scripts/internal/v390_acceptance_ui_environment.mjs",
+      "scripts/internal/recording_process_cleanup.mjs",
       "scripts/internal/verify_v390_final_evidence_integrity.mjs",
     ].includes(file) || /^(?:src|include)\/.+(?:cleanup|port_lifecycle)/i.test(file),
+  },
+  {
+    category: "media-resource-lifetime",
+    featureIds: ["SAFE-212"],
+    modules: ["media-resource-ownership"],
+    matches: file => /^(?:src|include)\/(?:.+\/)?(?:packet_byte_budget|resource_guard|shared_packet[^/]*|recording_supervisor)\.(?:cpp|h)$/.test(file),
   },
 ];
 
@@ -210,7 +218,7 @@ export function evaluateLongrun120Decision({ scope, runRequested }) {
   }
   return {
     schema: "media-server.v390-longrun-120-decision.v1",
-    policySource: "AGENTS.md#7.6.2",
+    policySource: "docs/stream-verification.md#검증-정책",
     sourceComplete,
     conditionMet,
     policyDecision,

@@ -268,8 +268,8 @@ check("server dispatch, script inventory, and evidence docs expose final integri
     readText("scripts/internal/verify_script_inventory.mjs"),
     readText("docs/development-backlog.md"),
     readText("docs/project-feature-test-inventory.md"),
-    readText("docs/release-test-records.md"),
-    readText("docs/release-evidence-index.md"),
+    readText("docs/release-policy.md"),
+    readText("docs/history/README.md"),
     readText("docs/stream-verification.md"),
   ].join("\n");
   for (const snippet of [

@@ -2,6 +2,7 @@
 // 파일 용도: v3.9 canonical acceptance summary의 artifact/provenance/cleanup 무결성을 재검증한다.
 
 import fs from "node:fs";
+import {readValidationScope, verifyRecordedLongrun120} from "./validation_scope_lib.mjs";
 import path from "node:path";
 import process from "node:process";
 import { execFileSync } from "node:child_process";
@@ -294,6 +295,12 @@ check("acceptance and child summary paths are contained by the current artifact 
     if (stage.logPath) requireContainedFile(outputReal, stage.logPath, `${stage.id} log`);
     if (stage.summaryPath) requireContainedFile(outputReal, stage.summaryPath, `${stage.id} stage summary`);
   }
+});
+
+check("required 120-minute evidence and authority match the approved release scope", () => {
+  if (options.allowFixture || summary.result !== "PASS") return;
+  const input = readValidationScope(process.env.MEDIA_SERVER_VALIDATION_SCOPE);
+  verifyRecordedLongrun120(repositoryRoot, input, summary.longrun120, readChild);
 });
 
 check("Policy v4 evaluation is bound to its actual source summary", () => {

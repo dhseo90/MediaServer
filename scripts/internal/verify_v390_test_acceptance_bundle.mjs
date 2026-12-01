@@ -2,12 +2,13 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 stop-on-first-fail bundle로 실행한다.
 
 import fs from "node:fs";
+import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
 import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIdentity, verifyReviewTestArtifacts, sealReviewImages} from "./va_review_test_artifacts.mjs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
@@ -81,7 +82,7 @@ Usage:
 
 User entrypoint:
   Root launchers generate output/ports/accounts/browser/secrets internally and accept no user options.
-  test_release.sh evaluates AGENTS 7.6.2 and runs 120 minutes only when a trigger exists.
+  test_release.sh reads MEDIA_SERVER_VALIDATION_SCOPE and requires candidate-bound approval for a required 120-minute run.
 
 Options:
   --dry-run                    Validate command set and evidence boundaries without running child suites.
@@ -91,8 +92,9 @@ Options:
   --ui-build-path <path>       Built media_server fingerprint/server binary. Default build-gst-onnx/media_server.
   --suite <release|ui|stabilization>         Internal suite selection. User launchers own this option.
   --run-120                    Execute the conditional 120-minute phase after 30-minute and UI success.
-  --auto-run-120               Execute 120 minutes only when AGENTS 7.6.2 reports a trigger.
-  --user-directed-120          Record an explicit AGENTS 7.6.2 user-directive trigger; combine with --run-120 to execute.
+  --auto-run-120               Select an approved, required run from the validation scope. This option alone grants no approval.
+  --validation-scope <file>    Approved release inputs; may also be supplied by MEDIA_SERVER_VALIDATION_SCOPE.
+  --user-directed-120          Record an explicit validation scope user-directive trigger; combine with --run-120 to execute.
   --fixture-pass               Fast actual-mode orchestration fixture; not duration/UI evidence.
   --fixture-fail-stage <id>    Fail one stage and record later ordinary stages as not-run.
   --fixture-fail-feature-command <id>  Contract-only feature-gate failure fixture.
@@ -109,8 +111,8 @@ Actual order:
 Boundaries:
   - First ordinary stage failure makes later ordinary stages not-run; cleanup/report always run.
   - UI automation is not Codex in-app manual UI fulltest evidence.
-  - Current final actual mode requires a clean worktree; AGENTS 7.6.2 scope decides whether 120 minutes is required.
-  - --run-120 authorizes execution only after a 7.6.2 trigger; the flag cannot create the trigger.
+  - Current final actual mode requires a clean worktree; the approved validation scope decides whether 120 minutes is required.
+  - --run-120 requests an approved stage. Both a scope trigger and matching approval are required.
   - Published metadata and release actions are never run here.
 `);
 }
@@ -124,6 +126,7 @@ assertKnownOptions(rawArgs, [
   "suite",
   "run-120",
   "auto-run-120",
+  "validation-scope",
   "user-directed-120",
   "fixture-pass",
   "fixture-fail-stage",
@@ -168,6 +171,8 @@ let uiPostProducerSecretScanner = null;
 let uiRetainedArtifactSecretIntegrity = null;
 let longrun120Summary = null;
 let longrun120Decision = null;
+let releaseScope = null;
+let approvedScopeDigest = "";
 let uiEnvironmentHandle = null;
 let uiEnvironmentSummary = null;
 let uiEnvironmentCleanup = null;
@@ -324,6 +329,14 @@ async function runRealStage(stageId) {
       recordFailure(stageId, "preflight", "current final actual acceptance requires a clean worktree; commit approved changes before running");
       return;
     }
+    if (options.suite === "release") {
+      const input = readValidationScope(options.scopeFile);
+      releaseScope = resolveValidationScope(rootDir, input, {official: true});
+      approvedScopeDigest = scopeDigest(input);
+      longrun120Decision = decide120(buildLongrun120Scope());
+      assert(longrun120Decision.valid && longrun120Decision.executionDecision !== "hold-awaiting-approval",
+        "release scope: " + longrun120Decision.executionDecision);
+    }
     stages.push(passStage(stageId, "validate actual bundle inputs", {
       outputDir,
       runDir,
@@ -336,7 +349,7 @@ async function runRealStage(stageId) {
       inheritedSecretDisposition,
       roleStateSource: "role-storage-state-generated-by-acceptance",
       run120: options.run120,
-      longrun120Decision: "AGENTS 7.6.2 conditional 120-minute decision",
+      longrun120Decision: "validation scope conditional 120-minute decision",
     }));
     return;
   }
@@ -512,17 +525,11 @@ async function runRealStage(stageId) {
 
   if (stageId === "longrun-120-decision") {
     const scope = buildLongrun120Scope();
-    const automaticScopeDecision = options.autoRun120
-      ? evaluateLongrun120Decision({ scope, runRequested: false })
-      : null;
-    const runRequested = options.autoRun120
-      ? automaticScopeDecision?.conditionMet === true
-      : options.run120;
-    longrun120Decision = evaluateLongrun120Decision({ scope, runRequested });
+    longrun120Decision = decide120(scope);
     if (!longrun120Decision.valid || longrun120Decision.executionDecision === "hold-awaiting-approval") {
-      recordFailure(stageId, "evaluate AGENTS 7.6.2 change scope", JSON.stringify(longrun120Decision));
+      recordFailure(stageId, "evaluate validation scope change scope", JSON.stringify(longrun120Decision));
     } else {
-      stages.push(passStage(stageId, "evaluate AGENTS 7.6.2 change scope", longrun120Decision));
+      stages.push(passStage(stageId, "evaluate validation scope change scope", longrun120Decision));
     }
     return;
   }
@@ -530,13 +537,13 @@ async function runRealStage(stageId) {
   if (stageId === "server-longrun-120") {
     const childDir = path.join(runDir, "server-longrun-120");
     const childSummaryPath = path.join(childDir, "summary.json");
-    await runSingleCommandStage(stageId, command("./server.sh", [
-      "verify-v390-server-longrun",
-      "--duration-minutes", "120",
-      "--output-dir", childDir,
-    ]), childSummaryPath);
+    // 승인된 fixture와 공식 실행이 같은 하위 명령·권한 전달 경로를 통과한다.
+    const spec = command("./server.sh", ["verify-v390-server-longrun", "--duration-minutes", "120",
+      "--approved-scope-digest", approvedScopeDigest, "--output-dir", childDir, ...(fixtureMode ? ["--fixture-pass"] : [])],
+      {MEDIA_SERVER_VALIDATION_SCOPE: path.resolve(options.scopeFile)});
+    await runSingleCommandStage(stageId, spec, childSummaryPath);
     if (fs.existsSync(childSummaryPath)) longrun120Summary = readJson(childSummaryPath);
-    if (!failedStage) {
+    if (!failedStage && !fixtureMode) {
       const errors = validateLongrunSummary(longrun120Summary, 120, childDir);
       if (errors.length > 0) replaceStageWithValidationFailure(stageId, errors.join("; "));
     }
@@ -590,7 +597,7 @@ async function runRealStage(stageId) {
     const result = await runCommand(command("./server.sh", [
       "verify-v390-final-evidence-integrity",
       "--summary", summaryPath,
-    ]), logPath);
+    ], options.scopeFile ? {MEDIA_SERVER_VALIDATION_SCOPE:path.resolve(options.scopeFile)} : {}), logPath);
     if (result.exitCode !== 0) {
       Object.assign(stage, {
         status: "FAIL",
@@ -619,6 +626,10 @@ async function runFixtureStage(stageId) {
       options.contractRetainedSecretFinalArtifact === "first-failure"
         ? "round3-acceptance-final-secret-canary"
         : `fixture failure at ${stageId}`);
+    return;
+  }
+  if (stageId === "server-longrun-120" && options.scopeFile) {
+    await runRealStage(stageId);
     return;
   }
   if (stageId === "build") {
@@ -777,17 +788,11 @@ async function runFixtureStage(stageId) {
   }
   if (stageId === "longrun-120-decision") {
     const scope = buildLongrun120Scope();
-    const automaticScopeDecision = options.autoRun120
-      ? evaluateLongrun120Decision({ scope, runRequested: false })
-      : null;
-    const runRequested = options.autoRun120
-      ? automaticScopeDecision?.conditionMet === true
-      : options.run120;
-    longrun120Decision = evaluateLongrun120Decision({ scope, runRequested });
+    longrun120Decision = decide120(scope);
     if (!longrun120Decision.valid || longrun120Decision.executionDecision === "hold-awaiting-approval") {
-      recordFailure(stageId, "fixture AGENTS 7.6.2 change scope", JSON.stringify(longrun120Decision));
+      recordFailure(stageId, "fixture validation scope change scope", JSON.stringify(longrun120Decision));
     } else {
-      stages.push(passStage(stageId, "fixture AGENTS 7.6.2 change scope", longrun120Decision));
+      stages.push(passStage(stageId, "fixture validation scope change scope", longrun120Decision));
     }
     return;
   }
@@ -1013,6 +1018,8 @@ function buildActualSummary() {
     actualBrowserExecution: uiAutomationSummary?.actualBrowserExecution === true,
     longrun120: {
       decision: longrun120Decision,
+      scope: releaseScope,
+      scopeDigest: approvedScopeDigest,
       policyDecision: longrun120Decision?.policyDecision || "미확인",
       executionDecision: longrun120Decision?.executionDecision || "not-evaluated",
       status: stageStatus("server-longrun-120"),
@@ -1124,43 +1131,32 @@ function validateLongrunSummary(payload, durationMinutes, childDir) {
   return [...new Set(errors)];
 }
 
+function decide120(scope) {
+  const required = evaluateLongrun120Decision({scope, runRequested:false}).conditionMet;
+  const selected = options.run120 || (options.autoRun120 && required);
+  // 오프라인 fixture의 명시 플래그만 모의 승인이다. 자동 선택은 어떤 모드에서도 승인을 생성하지 않는다.
+  if (options.run120 && !required) return evaluateLongrun120Decision({scope, runRequested:true});
+  const requested = fixtureMode && !options.scopeFile ? options.run120 : selected && Boolean(scope.approval120);
+  return evaluateLongrun120Decision({scope, runRequested: requested});
+}
+
 function buildLongrun120Scope() {
-  const changedAreas = [];
-  const changedFiles = [];
-  let baseCommit = "";
-  let sourceComplete = true;
-  if (fixtureMode) {
-    if (options.fixture120Trigger) changedFiles.push("scripts/internal/verify_v390_server_longrun.mjs");
-  } else {
-    try {
-      const scopeDecision = readJson(path.join(rootDir, "test/fixtures/v390_structure_execution_scope_decision.json"));
-      baseCommit = String(scopeDecision.executionBase?.commit || "");
-      const output = execFileSync("git", ["diff", "--name-only", `${baseCommit}..HEAD`], { cwd: rootDir, encoding: "utf8" });
-      changedFiles.push(...output.split(/\r?\n/).filter(Boolean));
-    } catch {
-      sourceComplete = false;
-    }
+  let scope = releaseScope;
+  if (fixtureMode && options.scopeFile) {
+    const input = readValidationScope(options.scopeFile);
+    scope = resolveValidationScope(rootDir, input);
+    releaseScope = scope;
+    approvedScopeDigest = scopeDigest(input);
+  } else if (fixtureMode) {
+    const changedFiles = options.fixture120Trigger ? ["scripts/internal/verify_v390_server_longrun.mjs"] : [];
+    scope = {schema: "media-server.v390-longrun-120-scope.v1", sourceComplete: true,
+      source: {fixture: true, changedFiles}, userDirective: options.userDirected120, releaseGate: false,
+      mappedFeatureIds: [], changedAreas: classifyLongrun120ChangedAreas(changedFiles), upstreamSignals: []};
   }
-  changedAreas.push(...classifyLongrun120ChangedAreas(changedFiles));
-  const upstreamSignals = [];
-  if (longrun30Summary && (longrun30Summary.cleanup?.status !== "PASS" || longrun30Summary.durationEvidence?.eligibleRealDuration !== true)) {
-    upstreamSignals.push({ id: "longrun-30-duration-cleanup-drift", status: "trigger" });
-  }
-  return {
-    schema: "media-server.v390-longrun-120-scope.v1",
-    sourceComplete,
-    source: {
-      baseCommit,
-      headCommit: sourceProvenance.commitSha,
-      changedFiles,
-      policy: "AGENTS.md#7.6.2",
-    },
-    userDirective: options.userDirected120,
-    releaseGate: false,
-    mappedFeatureIds: [],
-    changedAreas,
-    upstreamSignals,
-  };
+  assert(scope, "approved release scope unavailable");
+  assert(!options.userDirected120 || scope.userDirective, "user directive conflicts with approved scope");
+  // 실측 30분의 실패는 선행 단계에서 중단된다. 과거 관측의 leak/drift는 원본 receipt에서만 온다.
+  return scope;
 }
 
 function validateExactUiSummary(payload, childDir) {
@@ -1624,7 +1620,7 @@ function buildFinalAcceptanceCommandSet() {
     { id: "ui-exact-424", command: "./server.sh run-v390-ui-native-exact-cases --output-dir <run>/ui-exact-424 --http-base <owned-loopback-url> --role-state-map <owned-roles.json> --server-log <owned-server.log> --runtime-descriptor <owned-runtime.json> --build-path <build>", status: "executed-by-actual-bundle" },
     { id: "ui-server-cleanup", command: "verify explicit PID/port ownership, stop throwaway media_server, remove contained artifact root, and measure before/after bytes", status: "executed-by-actual-bundle" },
     { id: "ui-fulltest-qualification", command: "./server.sh verify-ui-fulltest-evidence-policy-v4 --summary <run>/ui-exact-424/summary.json --output-dir <run>/ui-fulltest-qualification --require-eligible", status: "executed-by-actual-bundle" },
-    { id: "server-longrun-120", command: "./server.sh verify-v390-server-longrun --duration-minutes 120 --output-dir <run>/server-longrun-120", status: "AGENTS-7.6.2-runtime-decision" },
+    { id: "server-longrun-120", command: "./server.sh verify-v390-server-longrun --duration-minutes 120 --output-dir <run>/server-longrun-120", status: "approved-scope-runtime-decision" },
     { id: "final-integrity", command: "./server.sh verify-v390-final-evidence-integrity --summary <acceptance-summary.json>", status: "executed-by-actual-bundle" },
   ];
 }
@@ -1639,6 +1635,7 @@ function parseArgs(args) {
     suite: "release",
     run120: false,
     autoRun120: false,
+    scopeFile: process.env.MEDIA_SERVER_VALIDATION_SCOPE || "",
     userDirected120: false,
     fixturePass: false,
     fixtureFailStage: "",
@@ -1656,6 +1653,11 @@ function parseArgs(args) {
     else if (arg === "--ui-build-path") { parsed.uiBuildPath = args[index + 1] || ""; index += 1; }
     else if (arg === "--suite") { parsed.suite = args[index + 1] || ""; index += 1; }
     else if (arg === "--run-120") parsed.run120 = true;
+    else if (arg === "--validation-scope") {
+      const file = args[++index];
+      assert(file && !file.startsWith("--") && (!parsed.scopeFile || path.resolve(file) === path.resolve(parsed.scopeFile)), "missing or conflicting scope file");
+      parsed.scopeFile = file;
+    }
     else if (arg === "--auto-run-120") parsed.autoRun120 = true;
     else if (arg === "--user-directed-120") parsed.userDirected120 = true;
     else if (arg === "--fixture-pass") parsed.fixturePass = true;
@@ -1668,6 +1670,8 @@ function parseArgs(args) {
       index += 1;
     }
   }
+  // 실제 운영 scope가 contract preflight의 독립 합성 fixture 안으로 유입되지 않도록 한다.
+  if (fixtureModeFromParsed(parsed) && !args.includes("--validation-scope")) parsed.scopeFile = "";
   assert(parsed.dryRun || parsed.outputDir !== "", "--output-dir is required for actual mode");
   assert(["release", "ui", "stabilization"].includes(parsed.suite), "unknown acceptance suite");
   if (parsed.suite === "stabilization") assert(!fixtureModeFromParsed(parsed) && !parsed.dryRun && !parsed.run120 && !parsed.autoRun120 && !parsed.userDirected120, "stabilization requires its own actual run");

@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 server longrun을 하나의 stop-on-first-fail runner와 summary/report evidence로 실행한다.
 
 import fs from "node:fs";
+import {delegatedAuthority} from "./validation_scope_lib.mjs";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
@@ -33,6 +34,8 @@ Options:
   --fixture-fail-phase <id>    Fast contract fixture: fail at one phase and mark later phases not-run.
   --fixture-predev-summary <path>
                                Fast contract fixture: project a delegated predev summary into the parent phase ledger.
+  --approved-commit <sha>       Explicit standalone/RC 120-minute approval for this checkout.
+  --approved-scope-digest <sha256>   Parent approval bound to MEDIA_SERVER_VALIDATION_SCOPE.
   --user-launcher <id>         Internal caller identity for a root no-option launcher.
   -h, --help                   Show help.
 
@@ -49,6 +52,8 @@ assertKnownOptions(rawArgs, [
   "fixture-fail-phase",
   "fixture-predev-summary",
   "user-launcher",
+  "approved-commit",
+  "approved-scope-digest",
   "h",
   "help",
 ]);
@@ -71,6 +76,7 @@ const summaryPath = path.join(outputDir, "summary.json");
 const reportPath = path.join(outputDir, "report.md");
 const runId = `v390-server-longrun-${new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14)}-${process.pid}`;
 const fixtureMode = options.fixturePass || options.fixtureFailPhase !== "" || options.fixturePredevSummary !== "";
+const authorization = buildAuthorizationEvidence();
 const allocatedPorts = fixtureMode
   ? { http: 18000 + (process.pid % 1000), rtsp: 19000 + (process.pid % 1000) }
   : await allocatePortPair();
@@ -164,7 +170,7 @@ const summary = {
     rtsp: allocatedPorts.rtsp,
     allocation: "runner-owned-ephemeral-loopback",
   },
-  authorization: buildAuthorizationEvidence(),
+  authorization,
   outputDir,
   summaryPath,
   reportPath,
@@ -243,6 +249,8 @@ function parseArgs(args) {
     fixtureFailPhase: "",
     fixturePredevSummary: "",
     userLauncher: "",
+    approvedCommit: "",
+    approvedDigest: "",
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -260,6 +268,10 @@ function parseArgs(args) {
     } else if (arg === "--fixture-predev-summary") {
       parsed.fixturePredevSummary = args[index + 1] || "";
       index += 1;
+    } else if (arg === "--approved-commit" || arg === "--approved-scope-digest") {
+      const key = arg === "--approved-commit" ? "approvedCommit" : "approvedDigest";
+      assert(!parsed[key] && args[index + 1] && !args[index + 1].startsWith("--"), "invalid 120-minute authorization input");
+      parsed[key] = args[++index];
     } else if (arg === "--user-launcher") {
       parsed.userLauncher = args[index + 1] || "";
       index += 1;
@@ -276,6 +288,8 @@ function parseArgs(args) {
   assert(["", "test_server_30min", "test_server_120min"].includes(parsed.userLauncher), "unknown --user-launcher");
   if (parsed.userLauncher === "test_server_30min") assert(parsed.durationMinutes === 30, "test_server_30min must delegate only 30 minutes");
   if (parsed.userLauncher === "test_server_120min") assert(parsed.durationMinutes === 120, "test_server_120min must delegate only 120 minutes");
+  assert([parsed.approvedCommit, parsed.approvedDigest, parsed.userLauncher].filter(Boolean).length <= 1, "conflicting authority sources");
+  assert(parsed.durationMinutes === 120 || !(parsed.approvedCommit || parsed.approvedDigest), "approval duration differs");
   return parsed;
 }
 
@@ -1256,15 +1270,19 @@ function buildAuthorizationEvidence() {
       userLauncher: options.userLauncher ? reproductionCommand() : "",
     };
   }
-  const direct = options.userLauncher === "test_server_120min";
-  return {
-    status: direct ? "approved" : "delegated-internal",
-    source: direct ? "direct-user-entrypoint-120" : "canonical-parent-runner",
-    userLauncher: direct ? reproductionCommand() : "",
-    approvalBoundary: direct
-      ? "invoking-test-server-120min-is-explicit-120-minute-authorization"
-      : "parent-runner-must-own-AGENTS-7.6.2-authorization",
-  };
+  if (options.approvedDigest) return delegatedAuthority(rootDir, process.env.MEDIA_SERVER_VALIDATION_SCOPE, options.approvedDigest);
+  if (options.approvedCommit) {
+    assert(options.approvedCommit === execFileSync("git", ["rev-parse", "HEAD"], {cwd:rootDir, encoding:"utf8"}).trim(),
+      "approved 120-minute commit differs");
+    return {status:"approved", source:"explicit-120-minute-commit", candidate:options.approvedCommit};
+  }
+  if (options.userLauncher === "test_server_120min") {
+    return {status:"approved", source:"direct-user-entrypoint-120", userLauncher:"./test_server_120min.sh",
+      approvalBoundary:"invoking-test-server-120min-is-explicit-120-minute-authorization"};
+  }
+  assert(fixtureMode, "explicit 120-minute authorization required before runtime");
+  return {status:"fixture-only", source:"offline-contract"};
+
 }
 
 function longrunChildEnv() {

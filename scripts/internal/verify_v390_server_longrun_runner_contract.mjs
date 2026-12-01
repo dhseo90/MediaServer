@@ -7,6 +7,7 @@ import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { validateReleaseRecordDocumentation } from "./documentation_contract_lib.mjs";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +18,7 @@ if (hasHelpFlag(rawArgs)) {
   printUsageAndExit(`v3.9.0 server longrun runner contract verification
 
 Usage:
-  ./server.sh verify-v390-server-longrun-runner-contract
+  ./server.sh verify-v390-server-longrun-runner-contract [--historical-records-root <archive>]
 
 Checks:
   - verify-v390-server-longrun exists as a server.sh command and script
@@ -29,7 +30,9 @@ Checks:
 `);
 }
 
-assertKnownOptions(rawArgs, ["h", "help"]);
+assertKnownOptions(rawArgs, ["h", "help", "historical-records-root"]);
+const historicalRoot = rawArgs[0] === "--historical-records-root" && rawArgs.length === 2 ? rawArgs[1] : "";
+if (rawArgs.length && !historicalRoot) throw Error("expected --historical-records-root <archive>");
 
 const command = "verify-v390-server-longrun";
 const contractCommand = "verify-v390-server-longrun-runner-contract";
@@ -48,8 +51,7 @@ const files = {
   serverSh: readText("server.sh"),
   streamVerification: readText("docs/stream-verification.md"),
   projectInventory: readText("docs/project-feature-test-inventory.md"),
-  releaseRecords: readText("docs/release-test-records.md"),
-  releaseEvidence: readText("docs/release-evidence-index.md"),
+
   scriptInventory: readText("scripts/internal/verify_script_inventory.mjs"),
   predevRunner: readText("scripts/internal/verify_predev_stability.sh"),
   runner: readText("scripts/internal/verify_v390_server_longrun.mjs"),
@@ -376,6 +378,16 @@ check("docs and release evidence record R1 implementation without overclaiming r
   ]) {
     assertIncludes(files.projectInventory, snippet, "project inventory R1 runner");
   }
+  for (const kind of ["records", "index"]) {
+    const errors = validateReleaseRecordDocumentation({ read: readText, kind });
+    assert(errors.length === 0, errors.join("\n"));
+  }
+});
+
+// 원래 R1 기록 검사는 사용자가 선택한 보존 원본에서만 실행한다.
+if (historicalRoot) check("historical R1 records and original evidence markers", () => {
+  const records = fs.readFileSync(path.join(historicalRoot, "docs/release-test-records.md"), "utf8");
+  const evidence = fs.readFileSync(path.join(historicalRoot, "docs/release-evidence-index.md"), "utf8");
   for (const snippet of [
     "v390 R1 RED server longrun runner contract",
     "v390 R1 server longrun runner final",
@@ -384,7 +396,7 @@ check("docs and release evidence record R1 implementation without overclaiming r
     "real-duration-evidence",
     "fixture-only-not-real-duration",
   ]) {
-    assertIncludes(files.releaseRecords, snippet, "release records R1 runner");
+    assertIncludes(records, snippet, "release records R1 runner");
   }
   for (const snippet of [
     "v3.9.0 R1 / V390-ADD1-10 server longrun first-fail runner",
@@ -394,7 +406,7 @@ check("docs and release evidence record R1 implementation without overclaiming r
     "v390 R1 실제 120분 longrun",
     "real 120-minute duration evidence",
   ]) {
-    assertIncludes(files.releaseEvidence, snippet, "release evidence R1 runner");
+    assertIncludes(evidence, snippet, "release evidence R1 runner");
   }
 });
 

@@ -13,6 +13,14 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 P0-1 로컬 결과는 문서 계약 312건, 범위 gate 5건, Inventory 986/986, 링크 및 주석 검사 통과다. G의 격리 Git 저장소에서 미커밋·미게시·추가 파일·원격 불일치를 보류했고 정상 게시만 통과했다. Skill 검사기의 첫 시도는 PyYAML 부재로 exit 1이었으며 설치 없이 Ruby YAML로 두 frontmatter의 형식과 이름을 확인했다. 제품 실행은 0회다.
 
+P0-1은 `ad7e4610c007dbcefd6a3c3990d7ad11e1465282`로 원격 게시했고 [push Preflight](https://github.com/dhseo90/MediaServer/actions/runs/46639610381)가 통과했다. P0-2의 오프라인 기준은 A의 릴리즈 문서 11개와 실행 소비자, B의 권한 UI·공통 소비자 부분 무효, C의 자원·정리 수명, D의 미승인 dispatch 0, E의 기준·매핑·Identity·권한 충돌 거부, F의 승인된 모의 전달이다. 역사 986행과 기존 지문을 보존하며 `SAFE-201`, `SAFE-212`, `OPS-179`, `OPS-168`에 한해 변경된 현재 결속을 독립 검토한다. 독립 검사의 기대값은 네 행 허용, 원래 판정·원본·후보 변조 거부다.
+
+A에서 v4.5.0 태그의 제품 소스와 Phase 0 base 사이에는 Markdown 11개만 변경됐다. README·정책·릴리즈 노트는 링크·공개 metadata 검사가 소비한다. 이 구간이 새 제품 장시간 실행을 요구하지는 않으며, 원본 Identity를 대조하지 않은 개별 과거 결과는 승계하지 않았다. B~F는 격리된 합성 자료다. 권한 UI의 공유 소비자만 부분 무효였고, 자원/cleanup은 120분 필요·미승인 보류였다. 승인한 mock만 하위 runner로 전달됐으며 최종 검사에서 실제 장시간 증거로는 거부됐다. 제품·공식 Runtime은 0회, Native Linux 실기는 기존 NOT_RUN이다.
+
+P0-2 첫 회귀에서 구형 runner와 final-integrity 계약이 공개 정리된 중앙 문서를 열다 ENOENT로 실패했다. 현행 정책으로 연결한 뒤 integrity의 옛 문구 의존도 확인해 실제 판정 조건을 현행 가이드에 명시했다. R1 원문 검사는 당시 Git 객체의 두 원본을 격리해 10/10, 현행 final-integrity는 17/17이다. 네 기능의 원래 승인 자료는 그대로 둔다. 독립 검토의 첫 역사 복사본에서 CI 입력 두 파일 누락으로 exit 1이 발생했다. 같은 원본의 누락 파일을 포함한 대조 뒤 [독립 결정](../test/fixtures/v460_validation_scope_review.json)의 현행 네 결속과 반례 17/17을 확인했다. 기존 OPS-179 좌표를 그대로 쓴 검사는 예상한 지문 불일치로 exit 1이었고, 현행 위치를 해석한 동일 반례를 포함해 locator 집중 검사 24/24가 통과했다. Inventory 원본 986행은 동일하며, 입력 17개의 지문과 검토 당시 참고한 문서 5개를 구분한다.
+
+P0-2 최종 Inventory coverage는 986/986(누락 0), 게시 전 공개 Preflight 계약은 6/6이다. 로컬 결과는 A~F 6/6, acceptance 계약 40/40, launcher 26/26, measurement 12/12, 문서 정책 312/312, RC 계약 10/10과 CI/local 대응 8/8이다. 완료를 복구할 때는 이 변경이 실린 `v4.6.0` 작업 커밋이 실제 원격 HEAD와 같고 해당 push Preflight가 성공했는지 확인한다. 다음 P0-3은 무인 감독기·실행 경로·Cleanup 공통화의 범위와 실행 예산을 별도로 결정한 뒤 착수한다.
+
 세션 재개 시 Git diff·upstream과 해당 SHA의 push CI에서 현재 단계를 판정한다. 최초 실패는 해당 작업 결과에 연결한다. P0-3 감독기와 Cleanup, P1-4 새 기능 등록, P1-5 공개 협업, Correlation·EntityLink·영상 분석·Visual Search는 후속 결정 대상이다. 비공개 원본 보존 위치와 삭제 범위는 [기존 이력 안내](history/README.md)를 유지한다.
 
 ## 현재 기준

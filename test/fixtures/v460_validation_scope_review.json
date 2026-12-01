@@ -1,0 +1,154 @@
+{
+  "schema": "media-server.validation-scope-independent-review.v1",
+  "decision": "approve",
+  "approvalKind": "current-source-flow-only",
+  "reviewedOn": "2026-12-01",
+  "reviewer": {
+    "actor": "v460-independent-review",
+    "independentFromImplementer": true,
+    "method": "고정 후보 diff와 전이 소비자를 독립 검토하고 기존 locator·trust 검증기로 과거 HEAD 네 판정과 현행 네 흐름을 대조했다."
+  },
+  "reviewedBaseCommit": "ad7e4610c007dbcefd6a3c3990d7ad11e1465282",
+  "reviewedInputDigest": "75c941247d1f0ae992cd1aeb18244c3e477e3cc7fd45dfa216c093d6ebee796a",
+  "scope": {
+    "featureIds": [
+      "SAFE-201",
+      "SAFE-212",
+      "OPS-179",
+      "OPS-168"
+    ],
+    "originalManifestRows": 986,
+    "unchangedOtherRows": 982,
+    "executionEvidence": false
+  },
+  "features": [
+    {
+      "id": "SAFE-201",
+      "predecessor": {
+        "proofSha256": "9f17969c1067d72c08976396bc0c5e7829fab9c137dbcea7d40b704c36a18bbe",
+        "sourceFlowDigest": "3ae3730590e8f612cbacc278e4c150bf7257c41c1c4f09f651c0719ac6462e8f",
+        "approvalDigest": "2bd33e06b247a5d25d834b26d3046ae6adb7fb5a419927c4f4cae49857ab7232"
+      },
+      "current": {
+        "proofSha256": "f97bc948228eccd87c7afc9a000b47f45e90130995a8f92ae4db929484987105",
+        "sourceFlowDigest": "b4e513cc93d46f0a81538e602c7716ff4ba9c615f08fab98477ad946798224a6",
+        "trustBindingsSha256": "5e63824fe9d56abd6d4fbf36eb8fb7ba4c0823d608290fd1a0a02b5d00108401"
+      }
+    },
+    {
+      "id": "SAFE-212",
+      "predecessor": {
+        "proofSha256": "185997eabd40fc60ad51584fea028d689a4d42c96a6afdfb82e0a357a8dee236",
+        "sourceFlowDigest": "7ee0a9b97e6e1be001ce1f12248021540525f56c222c9719b4a4e82c8135f1b6",
+        "approvalDigest": "d90847182e0d8215b54d9f03f6a614ec102ae363b80f28ae930f125e29910fce"
+      },
+      "current": {
+        "proofSha256": "b94fa81a87bacc6485ee3e27d7809712dff73b41d3839f4d03b3b88156aca89e",
+        "sourceFlowDigest": "21f94d851ca696cd9f5f0747256556ed6fd14569d918a18fffc58f6b22f52ae6",
+        "trustBindingsSha256": "db457ea8b28610b8db2493cfc749e1e56b61ec80ece55352ca0faaacf6acc2ed"
+      }
+    },
+    {
+      "id": "OPS-179",
+      "predecessor": {
+        "proofSha256": "a51239930b275a1e2d88d934c563ea5a98e1cf7ed2d7bfb3be3018dcd1a06959",
+        "sourceFlowDigest": "8e0b1b25b534496a92d5ffabd0de859e8f079f219a474a14cb0dadaf078f7f17",
+        "approvalDigest": "0df94ab56a05711a264dc08fc178be1dd73cd86afdf44aa8c97e254c5aa0feb2",
+        "reviewSha256": "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e",
+        "currentSourceFlowDigest": "a6576d5f1ffcae724037a1e879e9f46f7b5e66e18e2d838f9682b346f4a424d8",
+        "currentTrustBindingsSha256": "d33fcab69619210d7de90e08e9f73ee6484fc09881c5a2f905c921c86967b4a7"
+      },
+      "current": {
+        "proofSha256": "cf6219f4d11a4941fe77b1fd3e478427983ef766558f3e6d4e8024e8417a3932",
+        "sourceFlowDigest": "c21485baff511bbed7659a9a4d5497db1f383b18990bfe0a7f625e6295e84c8f",
+        "trustBindingsSha256": "4d82be5dca767a8c7ed4571f6241ef3cd9dc4a7c1d774d7d9fc90e92eb7f33a7"
+      }
+    },
+    {
+      "id": "OPS-168",
+      "predecessor": {
+        "proofSha256": "34ea098fad1ddf1c163e8fb62b8d1fae3455740663088f9938d7822ee1e1494b",
+        "sourceFlowDigest": "be31cb7a9d19162b9272802fe8b0a0227538dfb391dc586a4bf51f7b997ef3a7",
+        "approvalDigest": "1b4cacab3ecbb30c9b6cd8db797b66f721cec1a53a2de536ac8bbda7b15f16aa"
+      },
+      "current": {
+        "proofSha256": "4ae31f38c0fe6e9eb48864d554637e4ccc335ea4d695137dc75fc54cce9311ac",
+        "sourceFlowDigest": "54f3154818c3f84078964fc4f297a0bcf457b79b4cdc5b27c1a8f4ed1f0ed592",
+        "trustBindingsSha256": "0cbfd93200fd6cd2ccc440314b2cd44659e960fbd3cced88acfc73d2d36b5a43"
+      }
+    }
+  ],
+  "inputs": {
+    ".github/workflows/rc-release-gate.yml": "0d2e100d03eed4a02c1f1bf5602c6b74c198abb5fc819670f836700634634ebf",
+    "scripts/internal/validation_scope_lib.mjs": "73df42a52408ec63b284fd4531fedb042bfdc3a33e8268e9634fec8357b34f59",
+    "scripts/internal/validation_scope.test.mjs": "dafbdc86ee99ad6521cbd81199867321016b7b92549a278a5af9e26acd1d1e0d",
+    "scripts/internal/v390_longrun_evidence_measurement_lib.mjs": "5acce7cc37975d78a77864d9e144cf672064ac701330563f0a28868782f42e30",
+    "scripts/internal/verify_v390_server_longrun.mjs": "7d9e6d8ded9e07677b8e53059e63d6465bbb7c101705dc351c08b2589db77419",
+    "scripts/internal/verify_v390_server_longrun_runner_contract.mjs": "56283336f5a1e366a7bad75bfa2be8d03aa6aca723840d4e90b73f06bcdb9770",
+    "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "60b707d5f9bc455371fc5b9a41621b850f4c511cfa5dc39ec0f8fa9ac4509ee9",
+    "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "32d73f9ac8793f81e84b265592231d2b051fe6730b8b025d7f10f501441dc605",
+    "scripts/internal/verify_v390_final_evidence_integrity.mjs": "681cbfdf06833fc473a3d66cf35919262f1449aac00cf9cd8d36d078c96cc9d6",
+    "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs": "d72e13ff0a0a801e92b4ec8ae39924e265613ba474e5ceebe4b7d07c96e75006",
+    "scripts/internal/verify_v390_user_test_launchers_contract.mjs": "29cb8f7da09702098101d3c86bd429a7d875d6c2ba6f3ded8cd7623a9c9f6052",
+    "scripts/internal/verify_v460_validation_scope_successor_contract.mjs": "a095a02eacb7ab54dd5c76d7b5388ced7053836d5e1a39c90bb28c72aefc2b89",
+    "scripts/internal/documentation_contract_lib.mjs": "04c53ebfada77c815cedd894b4bb7f837b743bc8340d4af4ba3b892ebf538bd6",
+    "scripts/internal/script_dispatch_parser.mjs": "2dce9cca5ed7807788be0852e2e52e2c06e72f9784b456fa8fbf79782b83d762",
+    ".github/workflows/preflight.yml": "e0ae44e4d0e4e463b41fca009eb4461266e7c47eb4ba70b50565cb7c9e3f0231",
+    "scripts/internal/verify_ci_local_gate_parity.mjs": "ba50fca3b1e091255525edd4beda717c1d63c6de43a4f403798c295b1de049f1",
+    "scripts/internal/verify_review4_locator_resolution.test.mjs": "1fdee37860f4482606fa0a92954762555e1a2f49cc38fe8576edb1eeb25ff81a"
+  },
+  "assessment": [
+    {
+      "id": "SAFE-201",
+      "reason": "delegated phase ledger의 owner/action/state와 오류·순서·중복·후속 not-run readback은 유지된다. 새 권한 입력은 120분 실행 전, 포트 할당 전 검사하며 자동 선택이나 fixture 플래그를 공식 권한으로 승격하지 않는다."
+    },
+    {
+      "id": "SAFE-212",
+      "reason": "assertFirstFailureClosure 본문과 후속 ordinary stage not-run 계약을 유지한다. 공식 preflight는 원격 후보·검사 Tree·전체 변경 매핑·receipt Identity·승계 가능 주장과 후보별 승인을 확인한다. 승인 누락은 최초 실패가 되고 이후 실행은 중단된다."
+    },
+    {
+      "id": "OPS-179",
+      "reason": "이전 verifier-only 결정 원본과 당시 current flow/trust를 HEAD 소스에서 재확인했다. 현재 runRealStage의 120분 분기는 parent가 고정한 scope digest를 같은 실제·모의 하위 명령으로 전달한다. 하위 runner와 final integrity가 후보·원격·입력·실측 여부를 다시 대조한다. A–F와 successor 계약은 기존 오프라인 진입점에 결속된다."
+    },
+    {
+      "id": "OPS-168",
+      "reason": "기존 9개 longrun 계약과 delegated first-failure assertion을 보존한다. 삭제된 중앙 문서의 무조건 읽기를 현행 기록 계약으로 옮기고 원래 R1 marker 검사는 명시 --historical-records-root 보존본에서 추가 실행한다. historical 검사 미선택을 역사 원본 검증 PASS로 표시하지 않는다."
+    }
+  ],
+  "limitations": [
+    "L0/L1 정적·오프라인 검토이며 제품·공식 Runtime·30분·120분·실제 UI 실행은 0회다.",
+    "범위 JSON은 이미 받은 사용자 승인을 전달하는 신뢰 입력이다. digest는 작성자 인증 또는 신규 승인 발급이 아니다.",
+    "이 결정은 네 현행 successor만 승인한다. 원본 986행·역사 승인·다른 기능·릴리즈 권한을 변경하지 않는다.",
+    "reviewedReferences는 조사 시점 자료다. 정책 일반 문장의 현재 바이트를 source 승인 조건으로 삼지 않으며 실제 문서 의미는 기존 documentation 계약이 검사한다."
+  ],
+  "reviewDiagnostics": {
+    "firstFailure": {
+      "stage": "isolated predecessor snapshot",
+      "exit": 1,
+      "expected": "기존 HEAD의 네 판정 통과",
+      "observed": "OPS-179 이전 결정의 preflight/CI parity 의존 파일을 임시 복사본에서 누락",
+      "classification": "review harness input omission",
+      "cleanup": "completed"
+    },
+    "recheck": {
+      "exit": 0,
+      "priorHeadSemanticRows": 4,
+      "currentLocatorRows": 4,
+      "ops179PriorDecision": "exact flow/trust matched"
+    },
+    "expectedRed": {
+      "command": "node --test --test-name-pattern=^R4V01 scripts/internal/verify_review4_locator_resolution.test.mjs",
+      "expected": "stale historical coordinates rejected by exact current proof binding",
+      "observed": "validation scope current proof drift",
+      "exit": 1,
+      "correction": "기존 반례를 유지하고 공용 현행 locator 조회로 입력을 교정했다."
+    }
+  },
+  "reviewedReferences": {
+    "docs/stream-verification.md": "5244575ba94225ab9ce122cbb812df54ce259f6b17c474774a1623c4ba7fa8f8",
+    "docs/release-policy.md": "dd1d5b3db51ae4ea292b34e9a2f9105b3577e4e150f98f4105e0b22913528896",
+    "docs/history/README.md": "2dddd6656dc5abc7c6b6fbafa16d381bc826690ad7aa7875b9cb87b31be15301",
+    "docs/manual-ui-fulltest.md": "8a052b1629267568288642d5fd4a652c84954a145a9234833d1a1c7d2471935e",
+    "AGENTS.md": "0c31c1174c330dcc59a41b02e1b85ad3a4f0179f242dafd75c645d2bc3d5af1c"
+  }
+}
