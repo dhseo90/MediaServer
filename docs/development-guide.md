@@ -395,6 +395,12 @@ git diff --check
 실행 결과와 현재 테스트 정의는 분리하고, 실패 원출력·수정 후 재검증·미실행·cleanup을 추적합니다.
 자료의 보존·정리는 [AGENTS 기록 수명 정책](../AGENTS.md#6-기록-수명과-정리)에 따릅니다.
 
+## 개발 세션과 도구
+
+새 세션과 마감에는 저장소 Skill `development-session`, 검증 범위와 증거 승계에는 `validation`을 사용한다. 통합 개발은 이 문서의 영향 체크리스트, 릴리즈는 [릴리즈 정책](release-policy.md)에 절차가 있어 별도 Skill로 중복하지 않는다. Git·CMake·CTest·Runner·CI는 정해진 작업을 수행하는 도구이며, Workflow는 그 순서를 묶는다. Skill은 선택해서 읽는 절차이고 Agent가 판단과 결과를 책임진다. MCP는 도구/자료 연결 방식, RAG는 자료 검색·제공 방식이다.
+
+OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/latest-model)와 [프롬프트 안내](https://developers.openai.com/api/docs/guides/prompt-engineering)는 목표·제약·완료 조건을 명시하도록 안내한다. 필요한 맥락만 불러오고 반복 명령을 스크립트에 두는 접근은 [Skills와 프롬프트](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)와 [OSS 유지보수 사례](https://developers.openai.com/blog/skills-agents-sdk)를 참고했다. 작업별 원격 반영, 실행 예산, 제품 불변 계약은 MediaServer 정책이다. 저장소 Skills의 배치·형식은 [Codex Skills](https://developers.openai.com/codex/skills)를 따른다.
+
 ## git/commit 주의
 
 v4.5.0 마감과 후속 인수인계에서는 기존 버전 브랜치 하나에서 작업한다. 원격 변경과 사용자 변경을 함께 대조하고 비공개 원자료를 보호한다. 임시·검증·백업 브랜치를 만들지 않는다. 연관 결함은 모아서 교정하고, 커밋 전에는 정적 검사·Mock·전송 적격성 등 임시 사전검증만 수행한다. 공식 실행은 일반 푸시 후 확인한 원격 SHA와 실행 입력에 결속한다. 동일 입력의 기존 적격 결과를 승계한다.
@@ -409,7 +415,7 @@ git diff --stat
 git diff --check
 ```
 
-stage/commit, push, PR, 병합, tag, 공개와 브랜치 작업은 각각 승인된 범위를 확인합니다.
+승인된 개발 단위는 작업 브랜치 일반 commit·push, 원격 SHA와 해당 push CI 확인까지 마감합니다. PR·병합·태그·발행 및 브랜치 생성·삭제는 별도 승인 대상입니다.
 기존 명시 승인은 철회·대체·범위 변경이 없는 한 유지하며 상태 질문만으로 취소되지 않습니다.
 승인된 파일과 변경만 stage하고 사용자 변경을 섞거나 되돌리지 않습니다.
 상세 승인 경계와 공개 순서는 [AGENTS](../AGENTS.md)와 [릴리즈 정책](release-policy.md)을 따릅니다.

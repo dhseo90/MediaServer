@@ -50,7 +50,7 @@ v4.5.0은 서명된 태그로 발행한 Source-only Release다. [릴리즈 노�
 
 ## 승인과 실행 경계
 
-stage/commit, push, PR 생성·갱신, main 병합, tag 생성·push, GitHub Release 생성·갱신,
+승인된 개발 작업은 지정 브랜치에 대한 단위별 일반 stage·commit·push와 원격 확인까지 포함한다. PR 생성·갱신, main 병합, tag 생성·push, GitHub Release 생성·갱신,
 브랜치 생성·삭제, 후속 버전 개발은 각각 해당 범위의 사용자 승인을 확인한다.
 승인이 철회·대체되지 않았다면 같은 승인을 반복 요구하지 않지만, `릴리즈 준비`·goal·
 dry-run·검증 PASS에서 새로운 권한을 추정하지 않는다.

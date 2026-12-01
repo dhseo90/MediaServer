@@ -428,4 +428,4 @@ Incident OS·Evidence default-on·Action Execution·credential store·tracker·V
 현재/이전 릴리즈의 유효 증거는 영향 범위로 판단하며 계획 문구나 과거 PASS를 새 실행으로 쓰지 않는다.
 
 안정화·30분·실제 UI·120분의 차이와 필수/조건부 기준은 [AGENTS](../AGENTS.md#5-검증과-완료)를 따른다.
-장시간·실제 UI 실행과 커밋·push·PR·병합·태그·Release는 각각 승인 범위에서만 수행한다.
+지정 개발 브랜치의 일반 커밋·push는 승인된 작업 단위에 포함한다. 장시간·실제 UI·PR·병합·태그·Release의 실행 권한은 별도로 확인한다.
