@@ -7,7 +7,7 @@ description: MediaServer 개발 세션을 인계받거나 승인된 작업 브�
 
 저장소 루트에서 `git status --short --branch --untracked-files=all`과 `git worktree list`를 확인하고 Backlog의 작업 ID·base·예산과 대조한다. 읽기 전용 작업이나 사용자가 금지한 작업에는 게시 절차를 적용하지 않는다. 별도 worktree를 만들거나 타인의 작업을 정리할 권한은 생기지 않는다.
 
-게시된 지점에서 다시 시작할 때는 [Backlog](../../../docs/development-backlog.md)의 최신 작업 행과 그 설명을 읽는다. 기존 마감 도구에 선택적으로 `--resume <작업-ID> <브랜치> <작업-base> <검토한-커밋>`을 주면 실제 원격과 동일한 커밋의 상태·남은 예산·소유권을 표시한다. 이 조회는 실행을 시작하지 않는다. 표가 없거나 checkout이 진행 중이면 현지 diff와 담당 실행 기록에서 직접 복구한다. 원격 CI는 아래 run 조회로 추가 대조한다.
+게시된 지점에서 다시 시작할 때는 [Backlog](../../../docs/development-backlog.md)의 최신 작업 행과 그 설명을 읽는다. 기존 마감 도구에 선택적으로 `--resume <작업-ID> <브랜치> <작업-base> <검토한-커밋>`을 주면 실제 원격과 동일한 커밋의 상태·남은 예산·소유권을 표시한다. 이 조회는 실행을 시작하지 않는다. 표가 없거나 checkout이 진행 중이면 현지 diff와 담당 실행 기록에서 직접 복구한다. Backlog의 현재 CI 행이 required이면 동일 commit/tree의 승인된 checkpoint 또는 dispatch run을 조회한다. unneeded·deferred는 조회 없이 해당 상태를 표시한다.
 
 남은 예산만으로 과거 작업을 다시 시작하지 않는다. 중단·종료, 누적 실패, 살아 있는 자식·포트·cleanup, CI run ID를 먼저 대조한다. 소유권이 있는 경우 해당 실행을 관찰한다. 조회 실패로 실제 상태를 확인할 수 없다면 그 조건을 보고한다. 의미 있는 작업 종료 시 [개발 가이드](../../../docs/development-guide.md#개발-세션과-도구)에 따라 GPT와 Codex 각각의 유지·전환 근거와 다음 작업의 기준 SHA를 보고한다.
 
@@ -17,8 +17,7 @@ description: MediaServer 개발 세션을 인계받거나 승인된 작업 브�
 
 ```sh
 sh .agents/skills/development-session/scripts/check-published.sh <branch> <work-base> <reviewed-commit>
-gh run list --branch <branch> --commit <reviewed-commit> --workflow preflight.yml --event push
-gh run view <run-id> --json headSha,event,status,conclusion,jobs
+sh .agents/skills/development-session/scripts/check-published.sh --resume <작업-ID> <branch> <work-base> <reviewed-commit>
 ```
 
-Git 대조 성공과 해당 SHA의 push Preflight/static-gates 성공을 모두 확인한다. CI 대기·실패·미조회, PR 전용 검사, 미실행 공식 검증을 분리해 보고한다. 새 커밋이 생겼으면 이전 CI를 승계하지 않는다.
+Git 대조가 성공하면 원격 게시 완료다. CI 불필요·통합 경계 이연·진행 중·같은 후보 성공·실패·취소/대체·필수 미확인을 따로 기록한다. 필요한 gate가 열리기 전에는 그 결과에 의존하는 일만 보류한다. 최종 PR과 Release의 필수 검사 및 공식 인수는 해당 SHA·Tree에서 확인한다.

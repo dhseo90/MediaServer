@@ -2,6 +2,7 @@ name: Licensing and Artifact Guardrails
 
 on:
   pull_request:
+  merge_group:
   push:
     branches:
       - main
@@ -14,7 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Dependency notice
         id: notice
@@ -92,8 +95,9 @@ jobs:
 
       - name: Upload guardrail outcomes
         if: always() && steps.summary.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: media-server-licensing-artifact-guardrails
           path: ${{ runner.temp }}/guardrail-outcomes.txt
+          retention-days: 14
           if-no-files-found: error

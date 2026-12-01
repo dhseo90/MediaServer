@@ -1462,8 +1462,8 @@ RC command set:
 보존 위치 정책:
 
 - `/tmp` 경로는 local-only staging evidence입니다.
-- `artifacts/rc-gate/`는 CI run 내부 staging 위치입니다.
-- `media-server-rc-gate` GitHub Actions artifact로 release-grade 보존 완료 상태를 확인합니다.
+- `artifacts/rc-gate/`는 무실행 리허설의 staging 위치입니다.
+- `media-server-rc-gate` 공개 Artifact에는 SHA와 단계 outcome만 남깁니다. 실제 RC는 보호된 main의 self-hosted 수동 실행에서 `external_artifact_dir=configured`를 선택합니다. 신뢰 runner 서비스 소유의 전용 비공개 마운트를 `MEDIA_SERVER_RC_ARCHIVE_ROOT`로 준비합니다. 실행 전 독점 raw 디렉터리를 확보하고 최초 실패·중단도 거기에 직접 기록합니다. `archives`의 manifest와 복원 바이트를 대조하기 전에는 공식 근거 보존 미확인입니다.
 - `rc-artifact-archive`는 외부 archive 이관 명령입니다.
 - `external-artifact-manifest.json`, `SHA256SUMS`, `NOT PRESERVED` 상태를 기록해
   외부 보존 여부와 미보존 사유를 분리합니다.

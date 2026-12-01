@@ -3,6 +3,7 @@
 // 동작 요약: 기존 release verifier 명령과 수동 release action 경계를 점검하되 tag, push, GitHub Release 생성은 수행하지 않는다.
 
 import { spawnSync } from "node:child_process";
+import {verifyMergeChecks} from "./ci_checkpoint_policy.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -25,6 +26,7 @@ Options:
   --dry-run             명시 dry-run 플래그입니다. 기본 동작도 dry-run입니다.
   --one-shot-dry-run    main merge/tag/release/latest/branch cleanup/next branch 순서를 one-shot gate로 요약합니다.
   --approved-head <sha> --approved-base <sha> --approved-tree <sha>  병합 승인에 명시된 세 SHA.
+  --candidate-pr <id>   최종 PR의 명시한 head/base/tree 및 두 필수 검사 결과를 조회합니다.
   --bind-pr             v4.5.0 PR #80의 현재 head/base/검사 tree를 읽어 대조합니다.
   --release-branch <name>  release branch 이름입니다. 기본은 현재 branch입니다.
   --target-branch <name>   merge/tag 기준 branch입니다. 기본 main입니다.
@@ -42,20 +44,24 @@ Checks:
 `);
 }
 
-assertKnownOptions(rawArgs, ["approved-head", "approved-base", "approved-tree", "bind-pr", "dry-run", "one-shot-dry-run", "release-branch", "target-branch", "next-branch", "report", "json-report", "h", "help"]);
+assertKnownOptions(rawArgs, ["candidate-pr", "approved-head", "approved-base", "approved-tree", "bind-pr", "dry-run", "one-shot-dry-run", "release-branch", "target-branch", "next-branch", "report", "json-report", "h", "help"]);
 
 const args = parseArgs(rawArgs);
 const reportPath = args.report ? path.resolve(rootDir, args.report) : "";
 const jsonReportPath = args.jsonReport ? path.resolve(rootDir, args.jsonReport) : "";
 const currentBranch = runGitValue(["branch", "--show-current"]) || "<detached>";
 const currentVersion = readText("VERSION").trim();
-const squash450 = currentVersion === "4.5.0";
-const releaseBranch = args.releaseBranch || process.env.MEDIA_SERVER_RELEASE_BRANCH || (squash450 ? "v4.5.0" : currentBranch);
+const releaseBranch = args.releaseBranch || process.env.MEDIA_SERVER_RELEASE_BRANCH || currentBranch;
+const squash450 = currentVersion === "4.5.0" && releaseBranch === "v4.5.0" && currentBranch === "v4.5.0";
 const targetBranch = args.targetBranch || process.env.MEDIA_SERVER_RELEASE_TARGET_BRANCH || "main";
 if (squash450 && (releaseBranch !== "v4.5.0" || targetBranch !== "main")) {
   throw new Error("v4.5.0 requires PR #80 from v4.5.0 into main");
 }
-const binding = args.bindPr ? readPrBinding() : null;
+if (args.bindPr && args.candidatePr) throw Error("conflicting PR selections");
+const versionBranch = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
+if (targetBranch !== "main" || (args.releaseBranch && !versionBranch.test(args.releaseBranch)) ||
+    (args.nextBranch && !versionBranch.test(args.nextBranch))) throw Error("invalid release branch selection");
+const binding = args.candidatePr ? readMergeChecks() : args.bindPr ? readPrBinding() : null;
 const nextBranch = args.nextBranch || process.env.MEDIA_SERVER_RELEASE_NEXT_BRANCH || defaultNextBranch(currentVersion);
 const server = readText("server.sh");
 const releasePolicy = readText("docs/release-policy.md");
@@ -334,7 +340,7 @@ function buildOneShotGate() {
       id: "merge-release-branch",
       action: `Merge ${releaseBranch} into ${targetBranch} after required checks`,
       status: "manual-not-run",
-      command: `gh pr merge <release-pr> --merge --delete-branch=false`,
+      command: binding?.matchesApproval ? `gh pr merge ${binding.pr} --merge --match-head-commit ${binding.head} --delete-branch=false` : "NOT_RUN: bind final PR head/base/tree and required checks with --candidate-pr",
       haltOnFailure: true,
       mutatesRepository: true,
       requiresApproval: true,
@@ -391,9 +397,9 @@ function buildOneShotGate() {
     {
       order: 8,
       id: "delete-release-branch",
-      action: `Delete release branch ${releaseBranch} only after published metadata passes`,
+      action: `Verify all development commits are reachable from remote main before approved deletion of ${releaseBranch}`,
       status: "manual-not-run",
-      command: `git push origin --delete ${releaseBranch}`,
+      command: "NOT_RUN: verify the actual remote version tip, its reachability from published main and separate deletion approval",
       haltOnFailure: true,
       mutatesRepository: true,
       requiresApproval: true,
@@ -403,7 +409,7 @@ function buildOneShotGate() {
       id: "sync-next-branch",
       action: `Create or fast-forward ${nextBranch} from ${targetBranch}`,
       status: "manual-not-run",
-      command: `git checkout -B ${nextBranch} ${targetBranch}`,
+      command: "NOT_RUN: select the separately approved next version and verify its remote ancestry before creating or fast-forwarding",
       haltOnFailure: true,
       mutatesRepository: true,
       requiresApproval: true,
@@ -419,6 +425,12 @@ function buildOneShotGate() {
     steps[5].command = "gh release create v4.5.0 --verify-tag --latest --title 'MediaServer v4.5.0' --notes-file docs/release-notes-v4.5.0.md";
     steps[6].command += " --expected-main-sha <approved-main-sha>";
   }
+  if (!binding?.matchesApproval || !versionBranch.test(releaseBranch) ||
+      releaseBranch !== "v" + currentVersion || targetBranch !== "main") {
+    for (const step of steps.filter(step => step.mutatesRepository)) {
+      step.command = "NOT_RUN: bind a version-matched candidate, both parents, remote main and required checks";
+    }
+  }
   return {
     binding,
     schema: "media-server.release-closeout-one-shot-gate.v1",
@@ -431,6 +443,22 @@ function buildOneShotGate() {
     steps,
     failureRehearsal: simulateOneShotFailure(steps, "create-github-release"),
   };
+}
+
+function readMergeChecks() {
+  assert(/^\d+$/.test(args.candidatePr) && targetBranch==="main","invalid PR selection");
+  const api = endpoint => {
+    const result=spawnSync("gh",["api","repos/dhseo90/MediaServer/"+endpoint],{encoding:"utf8"});
+    if (result.status!==0) throw Error("required GitHub candidate information unavailable");
+    return JSON.parse(result.stdout);
+  };
+  const pr=api("pulls/"+args.candidatePr);
+  assert(releaseBranch === "v"+currentVersion && versionBranch.test(releaseBranch) && pr.head.ref===releaseBranch && /^[0-9a-f]{40}$/.test(pr.merge_commit_sha),"candidate branch or merge unavailable");
+  const inspected=api("git/commits/"+pr.merge_commit_sha);
+  const checkPage=api("commits/"+inspected.sha+"/check-runs?filter=latest&per_page=100");
+  assert(checkPage.total_count===checkPage.check_runs.length,"incomplete required check listing");
+  return verifyMergeChecks({pr,inspected,liveBase:api("git/ref/heads/main").object.sha,head:args.approvedHead,
+    base:args.approvedBase,tree:args.approvedTree,checks:checkPage.check_runs});
 }
 
 function readPrBinding() {

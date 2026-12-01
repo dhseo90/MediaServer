@@ -27,7 +27,7 @@ test('게시 도구의 세션 복구', async t => {
   const backlog = path.join(root,'docs/development-backlog.md');
   function publish(state='active', bundle=0, focused=0, owner='none', duplicate=false) {
     const row = '| SESSION-1 | '+branch+' | '+base+' | '+state+' | '+bundle+' | '+focused+' | 0 | '+owner+' |';
-    fs.writeFileSync(backlog,[header,separator,row,duplicate?row:'',''].join('\n'));
+    fs.writeFileSync(backlog,[header,separator,row,duplicate?row:'','','| CI | SESSION-1 | deferred | next-feature | none |',''].join('\n'));
     git('add','docs');
     git('commit','-qm','Fixture work state','--allow-empty');
     const head = git('rev-parse','HEAD');
@@ -46,6 +46,7 @@ test('게시 도구의 세션 복구', async t => {
     const head=publish(), blob=git('hash-object',backlog);
     const first=recover(head), second=recover(head);
     expect(first,0,/bundle=0 focused=0 runtime=0 owner=none action=budget-exhausted/);
+    assert.match(first.stdout,/ci=deferred boundary=next-feature run=none dependent-gate=false/);
     assert.equal(first.stdout,second.stdout);
     assert.equal(git('hash-object',backlog),blob);
     assert.equal(git('status','--porcelain'),'');

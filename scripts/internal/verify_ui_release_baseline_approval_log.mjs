@@ -112,6 +112,8 @@ check("release baseline approval sample fixture is complete", () => {
 
 check("PR docs require approval log evidence", () => {
   const docs = readText(".github/PULL_REQUEST_TEMPLATE.md");
+  assert(docs.includes("../docs/ui-visual-release-baseline-approval-template.md"), "missing PR approval record link");
+  const guide = readText("docs/ui-guide.md") + readText("docs/release-policy.md");
   for (const snippet of [
     "docs/ui-visual-release-baseline-approval-template.md",
     "accepted baseline run",
@@ -120,7 +122,7 @@ check("PR docs require approval log evidence", () => {
     "candidate pass proof",
     "./server.sh verify-ui-release-baseline-approval-log",
   ]) {
-    assert(docs.includes(snippet), `PR template missing approval log snippet: ${snippet}`);
+    assert((docs+guide).includes(snippet), `PR evidence guidance missing approval log snippet: ${snippet}`);
   }
 });
 

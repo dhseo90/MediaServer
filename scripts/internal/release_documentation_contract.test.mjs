@@ -88,9 +88,17 @@ function runPolicyConsumer(file, mutation, temporaryRoot, args = []) {
     process.argv=[process.execPath,${JSON.stringify(file)},...${JSON.stringify(args)}];
     await import(pathToFileURL(path.join(root,'scripts/internal',${JSON.stringify(file)})).href);
   `;
+  const env={...process.env,TMPDIR:temporaryRoot};
+  // macOS 시스템 Ruby의 SDK 조회 캐시는 검증기가 소유한 임시 파일과 분리한다.
+  if (process.platform==='darwin' && file==='verify_actions_security.mjs' && !env.SDKROOT) {
+    const sdk=spawnSync('xcrun',['--sdk','macosx','--show-sdk-path'],{encoding:'utf8'});
+    assert.equal(sdk.status,0,'macOS SDK 조회 실패');
+    env.SDKROOT=sdk.stdout.trim();
+    assert(path.isAbsolute(env.SDKROOT) && fs.statSync(env.SDKROOT).isDirectory(),'macOS SDK 경로 오류');
+  }
   return spawnSync(process.execPath,['--input-type=module','--eval',source],{
     cwd:root,encoding:'utf8',timeout:20000,maxBuffer:4*1024*1024,
-    env:{...process.env,TMPDIR:temporaryRoot},
+    env,
   });
 }
 
@@ -281,7 +289,7 @@ test('REL-POL-01 현행 정책 소비자는 종료 기록·옛 제목 없이 실
     ['closeout 승인 기준 링크 누락','verify_release_closeout_helper.mjs',{path:'docs/release-policy.md',remove:'../AGENTS.md',replace:'../absent.md'},1,'AGENTS'],
     ['closeout 실제 명령 연결 누락','verify_release_closeout_helper.mjs',{path:'server.sh',remove:'verify_release_closeout_helper.mjs'},1,'dispatch'],
     ['RC 보존 출력 식별자 누락','verify_rc_release_gate.mjs',{path:'docs/stream-verification.md',remove:'SHA256SUMS'},1,'SHA256SUMS'],
-    ['RC workflow 누락','verify_rc_release_gate.mjs',{path:'.github/workflows/rc-release-gate.yml',remove:'actions/upload-artifact@v6'},1,'actions/upload-artifact@v6'],
+    ['RC workflow 누락','verify_rc_release_gate.mjs',{path:'.github/workflows/rc-release-gate.yml',remove:'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'},1,'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'],
     ['RC 기본 smoke 장시간 혼입','verify_rc_release_gate.mjs',{path:'scripts/internal/test_all.sh',remove:'#!/usr/bin/env bash',replace:'#!/usr/bin/env bash\nverify-va-runtime-console-longrun'},1,'test_all.sh'],
     ['RC 생성 결과 실패 유지','verify_rc_release_gate.mjs',{generatedFailure:true},1,'release checklist missing PASS status'],
     ['RC HTML 관측 보존','verify_rc_release_gate.mjs',{generatedHtmlFailure:true},1,'release checklist HTML missing title'],

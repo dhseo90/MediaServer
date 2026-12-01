@@ -13,6 +13,8 @@
 - 외부 의존성과 배포 조건은 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)와
   [배포 정책](docs/distribution-policy.md)을 따릅니다.
 
+Issue는 공개 재현·요청의 창구입니다. 내부 Backlog와 장시간 실행 승인 기록은 저장소 담당 기록에서 관리합니다. PR은 의미 있는 통합·병합 후보에 열고 작업 ID·범위·비범위·보호 계약·독립 검토·후보 SHA와 실제 검증·미실행·제한을 연결합니다. Worktree는 소유 작업·경로를 기록하고 다른 작업자의 변경을 정리하지 않습니다. 일반 게시와 [기능 단위 CI](docs/release-policy.md#기능-통합-ci와-원격-게시)를 구분합니다.
+
 ## 변경 전 확인
 
 ```bash

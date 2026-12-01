@@ -2,9 +2,21 @@ name: Preflight
 
 on:
   pull_request:
+  merge_group:
   push:
     branches:
-      - "**"
+      - main
+      - 'ci-checkpoint/**'
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Approved commit SHA
+        required: true
+        type: string
+      candidate_tree:
+        description: Approved Git tree
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,7 +26,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Bind inspected commit and tree
+        shell: bash
+        env:
+          APPROVED_SHA: ${{ inputs.candidate_sha }}
+          APPROVED_TREE: ${{ inputs.candidate_tree }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          [[ "$sha" == "$GITHUB_SHA" ]] || exit 1
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            workflow_dispatch:*) [[ "$APPROVED_SHA" == "$sha" && "$APPROVED_TREE" == "$tree" ]] || exit 1 ;;
+            push:refs/heads/ci-checkpoint/*) [[ "$GITHUB_REF" == "refs/heads/ci-checkpoint/$sha/$tree" ]] || exit 1 ;;
+            push:refs/heads/main|pull_request:*|merge_group:*) ;;
+            *) exit 1 ;;
+          esac
+          printf 'inspected %s %s\n' "$sha" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Shell syntax
         shell: bash
@@ -41,6 +73,7 @@ jobs:
       - name: Actions security
         shell: bash
         run: |
+          node --test scripts/internal/ci_checkpoint_policy.test.mjs scripts/internal/development_session_recovery.test.mjs
           ./server.sh verify-actions-security
 
       - name: CI/local gate parity
@@ -75,26 +108,37 @@ jobs:
           ./server.sh verify-docs-ui-assets
 
       - name: Release close-out helper dry-run
+        id: closeout
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main'
         shell: bash
         run: |
+          exec >"$RUNNER_TEMP/closeout-private.log" 2>&1
           mkdir -p artifacts/release-closeout-helper
           ./server.sh verify-release-closeout-helper --dry-run \
             --report artifacts/release-closeout-helper/release-closeout-helper.md \
             --json-report artifacts/release-closeout-helper/release-closeout-helper.json
 
+      - name: Project public closeout outcome
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        shell: bash
+        env:
+          RESULT: ${{ steps.closeout.outcome }}
+        run: |
+          case "$RESULT" in success|failure|skipped|cancelled) ;; *) exit 1 ;; esac
+          printf 'commit=%s\ncloseout=%s\n' "$GITHUB_SHA" "$RESULT" > "$RUNNER_TEMP/closeout-outcomes.txt"
+
       - name: Upload release close-out helper dry-run
         id: upload-release-closeout-helper
-        if: always()
-        uses: actions/upload-artifact@v6
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: media-server-release-closeout-helper-dry-run
-          path: |
-            artifacts/release-closeout-helper/release-closeout-helper.md
-            artifacts/release-closeout-helper/release-closeout-helper.json
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/closeout-outcomes.txt
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Publish release close-out helper summary
-        if: always()
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
         shell: bash
         run: |
           artifact_name="media-server-release-closeout-helper-dry-run"
@@ -105,10 +149,10 @@ jobs:
           {
             echo "## Release Close-out Helper"
             echo
-            if [ -f artifacts/release-closeout-helper/release-closeout-helper.md ]; then
-              cat artifacts/release-closeout-helper/release-closeout-helper.md
+            if [ -f "$RUNNER_TEMP/closeout-outcomes.txt" ]; then
+              cat "$RUNNER_TEMP/closeout-outcomes.txt"
             else
-              echo "release-closeout-helper.md was not generated."
+              echo "Closeout outcome unavailable."
             fi
             echo
             if [ -n "${artifact_url}" ]; then
@@ -124,8 +168,11 @@ jobs:
           ./server.sh verify-ui-release-baseline-approval-log
 
       - name: UI visual artifact maintenance dry-run
+        id: visual
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main'
         shell: bash
         run: |
+          exec >"$RUNNER_TEMP/visual-private.log" 2>&1
           ./server.sh verify-ui-visual-artifact-index --output-dir artifacts/ui-visual-maintenance-fixture/fresh
           mkdir -p artifacts/ui-visual-baseline-diff
           cp artifacts/ui-visual-maintenance-fixture/fresh/baseline-diff/visual-baseline-diff.json artifacts/ui-visual-baseline-diff/visual-baseline-diff.json
@@ -133,6 +180,12 @@ jobs:
           ./server.sh write-ui-visual-baseline-comment \
             --diff-report artifacts/ui-visual-baseline-diff/visual-baseline-diff.json \
             --output artifacts/ui-visual-baseline-diff/visual-baseline-comment.md
+      - name: Generate UI maintenance report
+        id: maintenance
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          exec >"$RUNNER_TEMP/maintenance-private.log" 2>&1
           ./server.sh ui-visual-artifact-maintenance \
             --artifact-root artifacts/ui-visual-maintenance-fixture \
             --archive-dir artifacts/ui-visual-maintenance-archive \
@@ -140,30 +193,45 @@ jobs:
             --markdown-report artifacts/ui-visual-maintenance-report.md \
             --max-age-days 0
 
+      - name: Project public maintenance outcome
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        shell: bash
+        env:
+          RESULT: ${{ steps.maintenance.outcome }}
+        run: |
+          case "$RESULT" in success|failure|skipped|cancelled) ;; *) exit 1 ;; esac
+          printf 'commit=%s\nmaintenance=%s\n' "$GITHUB_SHA" "$RESULT" > "$RUNNER_TEMP/maintenance-outcomes.txt"
+
       - name: Upload UI visual maintenance dry-run report
-        if: always()
-        uses: actions/upload-artifact@v6
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: media-server-ui-visual-maintenance-dry-run
-          path: |
-            artifacts/ui-visual-maintenance-report.json
-            artifacts/ui-visual-maintenance-report.md
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/maintenance-outcomes.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Project public visual outcome
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        shell: bash
+        env:
+          RESULT: ${{ steps.visual.outcome }}
+        run: |
+          case "$RESULT" in success|failure|skipped|cancelled) ;; *) exit 1 ;; esac
+          printf 'commit=%s\nvisual=%s\n' "$GITHUB_SHA" "$RESULT" > "$RUNNER_TEMP/visual-outcomes.txt"
 
       - name: Upload UI visual baseline diff preflight artifact
         id: upload-ui-visual-baseline-diff
-        if: always()
-        uses: actions/upload-artifact@v6
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: media-server-ui-visual-baseline-diff
-          path: |
-            artifacts/ui-visual-baseline-diff/visual-baseline-diff.json
-            artifacts/ui-visual-baseline-diff/visual-baseline-diff.md
-            artifacts/ui-visual-baseline-diff/visual-baseline-comment.md
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/visual-outcomes.txt
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Publish UI visual baseline PR summary
-        if: always()
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && (failure() || github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'release-evidence') || contains(github.event.pull_request.labels.*.name, 'ui-visual'))
         shell: bash
         run: |
           artifact_name="media-server-ui-visual-baseline-diff"
@@ -174,10 +242,10 @@ jobs:
           {
             echo "## UI Visual Baseline Diff"
             echo
-            if [ -f artifacts/ui-visual-baseline-diff/visual-baseline-comment.md ]; then
-              cat artifacts/ui-visual-baseline-diff/visual-baseline-comment.md
+            if [ -f "$RUNNER_TEMP/visual-outcomes.txt" ]; then
+              cat "$RUNNER_TEMP/visual-outcomes.txt"
             else
-              echo "visual-baseline-comment.md was not generated."
+              echo "Visual outcome unavailable."
             fi
             echo
             if [ -n "${artifact_url}" ]; then

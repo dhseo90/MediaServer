@@ -132,18 +132,18 @@ check("GitHub Actions workflow uploads RC gate artifacts", () => {
     "retention-days: ${{ inputs.artifact_retention_days }}",
     "artifacts/rc-gate",
     "./server.sh rc-release-checklist",
-    "--asset-manifest artifacts/rc-gate/asset-manifest.json",
+    '--asset-manifest "$RC_DIR/asset-manifest.json"',
     "--runner-label",
     "--artifact-retention-days",
-    "--history-dir artifacts/rc-gate/history",
+    '--history-dir "$RC_DIR/history"',
     "Archive RC artifact to external storage",
     "./server.sh rc-artifact-archive",
-    "--source-dir artifacts/rc-gate",
+    '--source-dir "$RC_DIR"',
     "--destination-dir",
     "--retention-days",
-    "--history-dir artifacts/rc-gate/history",
+    '--history-dir "$RC_DIR/history"',
     "--artifact-name media-server-rc-gate",
-    "actions/upload-artifact@v6",
+    "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
     "media-server-rc-gate",
   ];
   for (const snippet of requiredSnippets) {
@@ -205,6 +205,7 @@ check("release checklist generator writes Markdown output", () => {
   const historyHtml = fs.readFileSync(path.join(historyDir, "index.html"), "utf8");
   assert(markdown.includes("# RC Release Checklist"), "release checklist missing title");
   assert(markdown.includes("overall: PASS"), "release checklist missing PASS status");
+  assert(markdown.includes("privateEvidence: UNVERIFIED"), "checklist invents preservation");
   assert(markdown.includes("reportHistory:"), "release checklist missing report history link");
   assert(markdown.includes("Server 120m release-grade longrun"), "release checklist missing server longrun row");
   assert(markdown.includes("VA runtime console 120m longrun"), "release checklist missing runtime row");

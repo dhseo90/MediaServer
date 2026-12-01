@@ -33,16 +33,18 @@ on:
         default: "30"
         type: string
       external_artifact_dir:
-        description: "Optional mounted S3/NAS directory for external RC artifact archive"
-        required: false
-        default: ""
-        type: string
+        description: "Private archive on the prepared runner (configured is required for runtime)"
+        required: true
+        default: "none"
+        type: choice
+        options: ["none", "configured"]
 
 permissions:
   contents: read
 
 jobs:
   rc-release-gate:
+    if: github.event_name == 'workflow_dispatch' && (inputs.runner_label != 'self-hosted-macos-va' || (github.ref == 'refs/heads/main' && github.ref_protected))
     runs-on: ${{ inputs.runner_label == 'self-hosted-macos-va' && 'self-hosted-macos-va' || 'macos-latest' }}
     timeout-minutes: 300
     env:
@@ -51,7 +53,6 @@ jobs:
       RC_SERVER_LONGRUN: ${{ inputs.run_predev_120 }}
       RC_VA_LONGRUN: ${{ inputs.run_va_runtime_120 }}
       RC_ARCHIVE_REQUEST: ${{ inputs.external_artifact_dir }}
-      RC_ARCHIVE_ROOT: ${{ vars.RC_ARCHIVE_ROOT }}
       RC_ARTIFACT_RETENTION_DAYS: ${{ inputs.artifact_retention_days }}
     steps:
       - name: Validate RC inputs
@@ -64,26 +65,49 @@ jobs:
             case "$flag" in true|false) ;; *) exit 2 ;; esac
           done
           [[ "$RC_ARTIFACT_RETENTION_DAYS" =~ ^([1-9]|[1-8][0-9]|90)$ ]]
-          if [[ -n "$RC_ARCHIVE_REQUEST" ]]; then
-            [[ "$RC_RUNNER" == self-hosted-macos-va && "$RC_ARCHIVE_ROOT" == /* && "$RC_ARCHIVE_ROOT" != / ]]
-            [[ "$RC_ARCHIVE_REQUEST" == "$RC_ARCHIVE_ROOT" && -d "$RC_ARCHIVE_ROOT" ]]
-            [[ "$(cd -- "$RC_ARCHIVE_ROOT" && pwd -P)" == "$RC_ARCHIVE_ROOT" ]]
+          case "$RC_ARCHIVE_REQUEST" in none|configured) ;; *) exit 2 ;; esac
+          if [[ "$RC_SERVER_LONGRUN" == true || "$RC_VA_LONGRUN" == true ]]; then
+            [[ "$RC_ARCHIVE_REQUEST" == configured ]] || exit 2
+          fi
+          if [[ "$RC_ARCHIVE_REQUEST" == configured ]]; then
+            root=${MEDIA_SERVER_RC_ARCHIVE_ROOT:-}
+            [[ "$RC_RUNNER" == self-hosted-macos-va && "$root" == /* && "$root" != / && -d "$root" && -w "$root" ]] || exit 2
+            [[ "$root" != *$'\n'* && "$root" != *$'\r'* && "$root" != *'%'* ]] || exit 2
+            [[ "$(cd -- "$root" && pwd -P)" == "$root" ]] || exit 2
+            case "$root/" in "$GITHUB_WORKSPACE/"*|"$RUNNER_TEMP/"*) exit 2 ;; esac
+            case "$GITHUB_WORKSPACE/" in "$root/"*) exit 2 ;; esac
+            [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]] || exit 2
+            printf '::add-mask::%s\n' "$root"
+            umask 077
+            raw="$root/raw-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            mkdir "$raw"
+            mkdir -p "$root/archives"
+            [[ "$(cd -- "$root/archives" && pwd -P)" == "$root/archives" ]] || exit 2
+            [[ ! -e "$root/archives/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]] || exit 2
+            printf 'RC_DIR=%s\n' "$raw/rc-gate" >> "$GITHUB_ENV"
+          else
+            printf 'RC_DIR=artifacts/rc-gate\n' >> "$GITHUB_ENV"
           fi
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Prepare artifact paths
         id: prepare
         shell: bash
         run: |
-          mkdir -p artifacts
-          [[ ! -L artifacts ]] || exit 2
-          mkdir artifacts/rc-gate
-          cat > artifacts/rc-gate/runtime-summary.json <<'JSON'
+          umask 077
+          if [[ "$RC_ARCHIVE_REQUEST" == none ]]; then
+            mkdir -p artifacts
+            [[ ! -L artifacts ]] || exit 2
+          fi
+          mkdir "$RC_DIR"
+          cat > "$RC_DIR/runtime-summary.json" <<'JSON'
           {"status":"missing","failCount":0,"passCount":0,"note":"no VA execution result collected"}
           JSON
-          printf '# va runtime\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/runtime-report.md
+          printf '# va runtime\n\nNot run in this workflow invocation.\n' > "$RC_DIR/runtime-report.md"
 
       - name: Check RC gate assets
         shell: bash
@@ -102,7 +126,7 @@ jobs:
           report = dict(schema="media-server.rc-gate-assets.v1", runnerLabel=env["RC_RUNNER"],
                         requireVaAssets=env["RC_REQUIRE_ASSETS"], artifactRetentionDays=env["RC_ARTIFACT_RETENTION_DAYS"],
                         samples=samples, model=model, labels=labels)
-          Path("artifacts/rc-gate/asset-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+          (Path(env["RC_DIR"]) / "asset-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
           requested = "true" in (env["RC_SERVER_LONGRUN"], env["RC_VA_LONGRUN"])
           if requested and env["RC_REQUIRE_ASSETS"] == "true" and any(a["status"] != "ok" for a in [*samples, model, labels]):
               raise SystemExit("RC gate assets missing")
@@ -113,25 +137,30 @@ jobs:
         if: ${{ inputs.run_predev_120 == 'true' }}
         shell: bash
         run: |
+          umask 077
+          exec >"$RC_DIR/server-private.log" 2>&1
           ./server.sh verify-v390-server-longrun \
             --duration-minutes 120 \
             --approved-commit "$GITHUB_SHA" \
-            --output-dir artifacts/rc-gate/server-longrun-120m
+            --output-dir "$RC_DIR/server-longrun-120m"
 
       - name: Record skipped server longrun
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.server_longrun.outcome == 'skipped' }}
         shell: bash
         run: |
-          mkdir artifacts/rc-gate/server-longrun-120m
-          cat > artifacts/rc-gate/server-longrun-120m/summary.json <<'JSON'
+          mkdir "$RC_DIR/server-longrun-120m"
+          cat > "$RC_DIR/server-longrun-120m/summary.json" <<'JSON'
           {"schema":"media-server.v390-server-longrun.v1","result":"not-run","failCount":0,"passCount":0,"note":"server step skipped in this workflow invocation"}
           JSON
-          printf '# server longrun\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/server-longrun-120m/report.md
+          printf '# server longrun\n\nNot run in this workflow invocation.\n' > "$RC_DIR/server-longrun-120m/report.md"
 
       - name: Run VA runtime 120m longrun
+        id: va_longrun
         if: ${{ inputs.run_va_runtime_120 == 'true' }}
         shell: bash
         run: |
+          umask 077
+          exec >"$RC_DIR/va-private.log" 2>&1
           ./server.sh verify-va-runtime-console-longrun \
             --duration-minutes 120 \
             --clients 1 \
@@ -139,8 +168,8 @@ jobs:
             --include-dashboard \
             --include-rtsp \
             --idle-after-cleanup-minutes 30 \
-            --summary-file artifacts/rc-gate/runtime-summary.json \
-            --report-file artifacts/rc-gate/runtime-report.md
+            --summary-file "$RC_DIR/runtime-summary.json" \
+            --report-file "$RC_DIR/runtime-report.md"
 
       - name: Build RC release checklist
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -148,43 +177,60 @@ jobs:
         env:
           RC_SERVER_STEP_OUTCOME: ${{ steps.server_longrun.outcome }}
         run: |
-          server_summary=artifacts/rc-gate/server-longrun-120m/summary.json
+          umask 077
+          exec >"$RC_DIR/checklist-private.log" 2>&1
+          server_summary="$RC_DIR/server-longrun-120m/summary.json"
           case "$RC_SERVER_STEP_OUTCOME" in
             success|skipped) ;;
             *)
               # Keep the producer's raw result even if the supervising step failed after it was written.
-              server_summary=artifacts/rc-gate/server-step-failure.json
+              server_summary="$RC_DIR/server-step-failure.json"
               (set -C; printf '%s\n' '{"status":"fail","failCount":1,"source":"server_longrun","producerSummary":"server-longrun-120m/summary.json"}' > "$server_summary")
               ;;
           esac
           ./server.sh rc-release-checklist \
             --predev-summary "$server_summary" \
-            --predev-report artifacts/rc-gate/server-longrun-120m/report.md \
-            --runtime-summary artifacts/rc-gate/runtime-summary.json \
-            --runtime-report artifacts/rc-gate/runtime-report.md \
-            --output artifacts/rc-gate/rc-release-checklist.md \
-            --html-output artifacts/rc-gate/rc-release-checklist.html \
+            --predev-report "$RC_DIR/server-longrun-120m/report.md" \
+            --runtime-summary "$RC_DIR/runtime-summary.json" \
+            --runtime-report "$RC_DIR/runtime-report.md" \
+            --output "$RC_DIR/rc-release-checklist.md" \
+            --html-output "$RC_DIR/rc-release-checklist.html" \
             --artifact-name media-server-rc-gate \
-            --asset-manifest artifacts/rc-gate/asset-manifest.json \
+            --asset-manifest "$RC_DIR/asset-manifest.json" \
             --runner-label "$RC_RUNNER" \
             --artifact-retention-days "$RC_ARTIFACT_RETENTION_DAYS" \
-            --history-dir artifacts/rc-gate/history
+            --history-dir "$RC_DIR/history"
 
       - name: Archive RC artifact to external storage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.external_artifact_dir != '' }}
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.external_artifact_dir == 'configured' }}
         shell: bash
         run: |
+          umask 077
+          exec >/dev/null 2>&1
           ./server.sh rc-artifact-archive \
-            --source-dir artifacts/rc-gate \
-            --destination-dir "$RC_ARCHIVE_ROOT" \
+            --source-dir "$RC_DIR" \
+            --destination-dir "$MEDIA_SERVER_RC_ARCHIVE_ROOT/archives" \
             --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            --retention-days "$RC_ARTIFACT_RETENTION_DAYS"
+            --retention-days 0
+
+      - name: Project public RC outcomes
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        shell: bash
+        env:
+          SERVER: ${{ steps.server_longrun.outcome }}
+          VA: ${{ steps.va_longrun.outcome }}
+        run: |
+          set -eu
+          for state in "$SERVER" "$VA"; do
+            case "$state" in success|failure|skipped|cancelled) ;; *) exit 1 ;; esac
+          done
+          printf 'sha=%s\nserver=%s\nva=%s\n' "$GITHUB_SHA" "$SERVER" "$VA" > "$RUNNER_TEMP/rc-outcomes.txt"
 
       - name: Upload RC gate artifact
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: media-server-rc-gate
-          path: artifacts/rc-gate/
+          path: ${{ runner.temp }}/rc-outcomes.txt
           if-no-files-found: error
           retention-days: ${{ inputs.artifact_retention_days }}

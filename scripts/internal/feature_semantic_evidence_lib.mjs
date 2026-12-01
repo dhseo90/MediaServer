@@ -614,7 +614,7 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
         decision.predecessor === sha256(stableStringify(proof)) && decision.current === sha256(stableStringify(currentItem)),
         'registry coverage source decision drift');
       for (const [file, hash] of Object.entries(decision.files)) {
-        requireCi296(sha256(readCi296BoundFile(rootDir,file)) === hash,'registry coverage input drift: '+file);
+        requireCi296(matchesReviewedFile(rootDir,file,hash),'registry coverage input drift: '+file);
       }
     } else if (validateLifecycleSourceSuccessor(rootDir, id, proof, currentItem)) {
       // P0-3의 별도 결정은 원본 986행과 P0-2 결정을 보존한 네 현행 흐름만 승인한다.
@@ -636,6 +636,24 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
 }
 
 const registryReviewDigest = '2e74d6666b0c71b2f22510b64faae70e8c6e3a4963cde59c21e77b8901ff461b';
+const ciReviewDigest = '1ba9568d2c87a9a12eaf68bf359d550c5651f7733f4d4e79c1742cd21125e488';
+const ciReviewFile = "test/fixtures/v460_ci_source_review.json";
+// 역사 승인에 들어간 파일의 정확한 이전·현재 바이트만 새 독립 결정으로 연결한다.
+function matchesCiReview(rootDir,file,previous,actual) {
+  if (!fs.existsSync(path.join(rootDir,ciReviewFile))) return false;
+  const raw=readCi296BoundFile(rootDir,ciReviewFile);
+  requireCi296(sha256(raw)===ciReviewDigest,"CI source independent review artifact drift");
+  const review=JSON.parse(raw);
+  if (review.transitions[file]?.previous!==previous || review.transitions[file]?.current!==actual) return false;
+  requireCi296(review.base==="d6d92c4f262e03ad8072f48b4f6f93303457fd97" && review.decision==="approve" &&
+    review.predecessor===LIFECYCLE_SOURCE_REVIEW_SHA256 && review.registryDecision===registryReviewDigest,
+    "CI source review predecessor differs");
+  return Object.entries(review.inputs).every(([input,expected])=>sha256(readCi296BoundFile(rootDir,input))===expected);
+}
+function matchesReviewedFile(rootDir,file,expected) {
+  const actual=sha256(readCi296BoundFile(rootDir,file));
+  return actual===expected || matchesCiReview(rootDir,file,expected,actual);
+}
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
 
 const LIFECYCLE_SOURCE_REVIEW_FILE = "test/fixtures/v460_lifecycle_source_review.json";
@@ -672,13 +690,13 @@ function readLifecycleSourceReview(rootDir) {
     review.reviewedInputDigest === sha256(stableStringify(review.inputs)), "lifecycle source input digest drift");
   for (const [file, digest] of Object.entries(review.inputs)) {
     const currentHash = sha256(readCi296BoundFile(rootDir, file));
-    let matches = currentHash === digest;
+    let matches = currentHash === digest || matchesCiReview(rootDir,file,digest,currentHash);
     if (!matches && ["scripts/internal/validation_scope_lib.mjs","scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs"].includes(file)) {
       const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v460_feature_registry_source_review.json");
       const transition = JSON.parse(decisionBytes);
       matches = sha256(decisionBytes) === registryReviewDigest && transition.previousInputs[file] === digest &&
-        transition.files[file] === currentHash && Object.entries(transition.files).every(([input,expected]) =>
-          sha256(readCi296BoundFile(rootDir,input)) === expected);
+        matchesReviewedFile(rootDir,file,transition.files[file]) && Object.entries(transition.files).every(([input,expected]) =>
+          matchesReviewedFile(rootDir,input,expected));
     }
     requireCi296(/^[a-f0-9]{64}$/.test(digest) && matches, "lifecycle source input drift: " + file);
   }

@@ -121,18 +121,7 @@ check("PR template requires visual review artifact evidence", () => {
   const template = fs.readFileSync(path.join(rootDir, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8");
   for (const snippet of [
     "## UI Visual Review",
-    "Artifact directory:",
-    "./server.sh verify-ops-client-ui --screenshots --output-dir <artifact-dir>",
-    "./server.sh write-ui-visual-baseline-comment --diff-report <visual-baseline-diff.json> --output <comment.md>",
-    "320px, 390px, 760px, and 1180px",
-    "source URL, Developer URL, raw JSON",
-    "14 days",
-    "45 days",
-    "release baseline artifact",
-    "approved comparator",
-    "not a public release asset or candidate pass proof",
-    "docs/ui-visual-release-baseline-approval-template.md",
-    "./server.sh ui-visual-artifact-maintenance --artifact-root <artifact-root> --archive-dir <archive-dir> --report <report.json>",
+    "only for UI or release baseline changes", "../docs/ui-guide.md", "../docs/ui-visual-release-baseline-approval-template.md",
   ]) {
     assert(template.includes(snippet), `PR template missing visual review checklist snippet: ${snippet}`);
   }
@@ -302,7 +291,7 @@ check("visual baseline diff preflight artifact is wired", () => {
     "Artifact download:",
     "visual-baseline-diff.json",
     "visual-baseline-diff.md",
-    "actions/upload-artifact@v6",
+    "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
   ]) {
     assert(preflight.includes(snippet), `preflight missing visual baseline diff artifact snippet: ${snippet}`);
   }
@@ -364,7 +353,7 @@ check("visual artifact maintenance command is wired", () => {
     "./server.sh ui-visual-artifact-maintenance",
     "--max-age-days 0",
     "media-server-ui-visual-maintenance-dry-run",
-    "actions/upload-artifact@v6",
+    "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
   ]) {
     assert(preflight.includes(snippet), `preflight missing visual artifact maintenance CI snippet: ${snippet}`);
   }

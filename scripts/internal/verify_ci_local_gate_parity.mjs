@@ -88,8 +88,8 @@ check("preflight keeps shell/node syntax gates local and CI-visible", () => {
     "for file in scripts/internal/*.mjs; do",
     "node --check \"$file\"",
     "./server.sh verify-v390-test-acceptance-bundle-contract --public-ui-preflight",
-    "actions/checkout@v5",
-    "actions/upload-artifact@v6",
+    "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+    "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
   ]) {
     assert(preflight.includes(snippet), `preflight missing snippet: ${snippet}`);
   }
@@ -155,15 +155,12 @@ check("release entry points distinguish failures, templates, hits and completed 
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
-check("preflight checks existing comment policy on every development branch push", () => {
-  const text = readText(workflowPaths.preflight);
-  const allBranches = value => /^  push:\n    branches:\n      - ["']\*\*["']\s*$/m.test(value);
-  assert(allBranches(text), "preflight must include every branch push");
+check("designated CI validates the local comment regressions", () => {
+  const workflow = readText(workflowPaths.preflight);
   for (const option of ["", " --exact-findings", " --python-comments", " --selected-files"]) {
-    assert(text.includes(`          node scripts/internal/recording_preserved_header.test.mjs${option}\n`), `comment regression missing from CI: ${option || "PH"}`);
+    assert(workflow.includes(`node scripts/internal/recording_preserved_header.test.mjs${option}\n`), "comment regression missing: " + option);
   }
-  const mainOnly = text.replace(/- ["']\*\*["']/, "- main");
-  assert(!allBranches(mainOnly), "main-only negative fixture must be rejected");
+  assert(workflow.includes("node --test scripts/internal/ci_checkpoint_policy.test.mjs"), "checkpoint contract missing");
 });
 
 check("guardrail workflow publishes source-only release evidence", () => {
@@ -177,7 +174,7 @@ check("guardrail workflow publishes source-only release evidence", () => {
   ]) {
     assert(guardrails.includes(snippet), `guardrails missing snippet: ${snippet}`);
   }
-  const upload = guardrails.split("uses: actions/upload-artifact@v6");
+  const upload = guardrails.split("uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f");
   assert(upload.length === 2 && /^          path: \$\{\{ runner\.temp \}\}\/guardrail-outcomes\.txt$/m.test(upload[1]) &&
     !upload[1].includes("/tmp/media_server_"), "guardrails may publish only the outcome file");
   const summary = guardrails.split("      - name: Summarize guardrail outcomes")[1]

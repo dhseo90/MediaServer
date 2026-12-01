@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: GitHub Actions workflow 권한과 외부 action 사용 정책을 public repo 기준으로 검증한다.
 
+import {parseWorkflow,inspectWorkflow} from "./ci_checkpoint_policy.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -44,18 +45,8 @@ const policyDocs = readText("docs/release-policy.md");
 for (const file of files) {
   const relative = toRelative(file);
   const text = fs.readFileSync(file, "utf8");
-  if (!/^permissions:\n\s+contents:\s+read\s*$/m.test(text)) {
-    failures.push(`${relative}: missing top-level permissions: contents: read`);
-  }
-  for (const line of text.split(/\n/)) {
-    if (/^\s+(contents|pull-requests|issues|packages|actions):\s+write\s*$/.test(line)) {
-      failures.push(`${relative}: write permission is not allowed: ${line.trim()}`);
-    }
-    const uses = /^\s+uses:\s+([^\s#]+)\s*$/.exec(line);
-    if (uses && !isAllowedAction(uses[1])) {
-      failures.push(`${relative}: action must be actions/checkout@v5, actions/upload-artifact@v6, SHA pinned, or local: ${uses[1]}`);
-    }
-  }
+  try { inspectWorkflow(path.basename(file),parseWorkflow(text)); }
+  catch (error) { failures.push(relative + ": " + error.message); }
   if (/ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION\s*:\s*true/.test(text)) {
     failures.push(`${relative}: Node 20 opt-out env is not allowed`);
   }
@@ -90,18 +81,6 @@ if (args.annotationsJson) {
 }
 console.log(`- failures: ${failures.length}`);
 if (failures.length > 0) process.exit(1);
-
-function isAllowedAction(value) {
-  const officialAction = /^(actions\/[A-Za-z0-9_.-]+)@(v\d+)$/.exec(value);
-  const allowedOfficial = {
-    "actions/checkout": new Set(["v5"]),
-    "actions/upload-artifact": new Set(["v6"]),
-  };
-  const officialVersionTag = Boolean(officialAction && allowedOfficial[officialAction[1]]?.has(officialAction[2]));
-  const shaPinned = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/i.test(value);
-  const localAction = value.startsWith("./");
-  return officialVersionTag || shaPinned || localAction;
-}
 
 function toRelative(filePath) {
   return path.relative(rootDir, filePath).replaceAll(path.sep, "/");

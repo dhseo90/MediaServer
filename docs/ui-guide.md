@@ -979,7 +979,7 @@ accepted baseline run, 교체 이유, 비교 결과, 비노출 직접 검토와 
 preflight CI의 `media-server-ui-visual-baseline-diff`는 정적 fixture 기반
 `visual-baseline-diff.json`/Markdown과 `visual-baseline-comment.md` 출력 형식을 검사합니다.
 `GITHUB_STEP_SUMMARY`에는 artifact download 링크를 제공하며,
-`media-server-ui-visual-maintenance-dry-run`은 정리 예측만 남깁니다.
+`media-server-ui-visual-maintenance-dry-run`은 공개 시 후보 SHA와 정리 예측 단계의 outcome만 남깁니다. 원본 비교·정리 보고서는 로컬에서 재현합니다.
 어느 것도 이번 제품 화면을 직접 확인했다는 증거가 아닙니다.
 Release / Visual Baseline Readiness의 전체 연결은 [검증 안내](./stream-verification.md#ui-visual-release-artifact-commands)를 봅니다.
 

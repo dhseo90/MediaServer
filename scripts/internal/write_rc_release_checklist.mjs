@@ -215,6 +215,7 @@ function buildMarkdown(items, context = {}) {
     "",
     `- generatedAt: ${generatedAt}`,
     `- overall: ${overall.label}`,
+    "- privateEvidence: UNVERIFIED (archive manifest와 복원 바이트 대조 전)",
     "- scope: 120분 server release-grade longrun과 120분 VA runtime longrun 결과 연결",
     context.artifactName ? `- ciArtifact: ${context.artifactName}` : "- ciArtifact: (local)",
     context.artifactRetentionDays ? `- artifactRetentionDays: ${context.artifactRetentionDays}` : "- artifactRetentionDays: (local)",
@@ -242,17 +243,17 @@ function buildMarkdown(items, context = {}) {
     "## Release Decision",
     "",
     overall.ok
-      ? "- [x] RC gate 결과가 모두 PASS입니다. 최종 수동 점검 후 release 승격 후보로 볼 수 있습니다."
+      ? "- [x] RC gate 결과가 모두 PASS입니다. 승격에는 비공개 archive 원본 대조와 최종 수동 점검이 필요합니다."
       : "- [ ] PASS가 아닌 gate가 있습니다. release 승격 전에 실패 로그와 리포트를 확인합니다.",
     "",
     "## Notes",
     "",
     "- 이 checklist는 장기 검증을 실행하지 않고, 이미 생성된 summary/report를 release 기준 문서로 연결합니다.",
     "- 로컬 release 전 기준은 `./server.sh test --full --stop-after`이며 기본 목표 시간은 1800초입니다.",
-    "- GitHub Actions에서는 `media-server-rc-gate` artifact에 summary, report, Markdown/HTML checklist를 함께 업로드합니다.",
-    "- 실제 RC gate는 sample video, YOLO model, labels가 준비된 self-hosted macOS runner에서 실행하는 것을 권장합니다.",
+    "- GitHub Actions에서는 `media-server-rc-gate` artifact에 SHA와 단계 outcome만 게시합니다.",
+    "- 실제 RC gate는 비공개 보존 경로와 자산이 준비된 보호된 self-hosted macOS runner에서 실행합니다.",
     "- artifact retention은 workflow input과 checklist의 `artifactRetentionDays`로 같이 고정합니다.",
-    "- `--history-dir`을 사용하면 RC artifact 안에 run별 summary/report/checklist 사본과 Markdown/HTML index가 자동으로 축적됩니다.",
+    "- `--history-dir`을 사용하면 비공개 실행 디렉터리에 run별 summary/report/checklist 사본과 Markdown/HTML index가 자동으로 축적됩니다.",
     "- 기본 smoke와 RC-only 120분 gate는 분리되어야 합니다.",
   );
   return `${lines.join("\n")}\n`;
@@ -281,6 +282,7 @@ function writeHistory(baseDir, runIdValue, items, context, checklistPaths) {
     runId: runIdValue,
     generatedAt: context.generatedAt || new Date().toISOString(),
     overall: overallStatus(items, context).label,
+    privateEvidence: "UNVERIFIED",
     artifactName: context.artifactName || "",
     artifactRetentionDays: context.artifactRetentionDays || "",
     runner: context.runnerLabel || "",
@@ -362,7 +364,7 @@ function buildHistoryMarkdown(records) {
     "## Notes",
     "",
     "- 이 index는 `rc-release-checklist --history-dir` 실행 때마다 기존 `index.json`을 읽고 같은 `runId`를 갱신합니다.",
-    "- CI에서는 `artifacts/rc-gate/history/`가 `media-server-rc-gate` artifact에 함께 업로드됩니다.",
+    "- 원본과 history는 비공개 archive의 manifest와 복원 바이트를 대조한 뒤 보존 판정합니다.",
   );
   return `${lines.join("\n")}\n`;
 }

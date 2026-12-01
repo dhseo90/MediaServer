@@ -62,6 +62,11 @@ const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "v460-l
 try {
   const currentFile = "test/fixtures/v460_feature_registry_source_review.json";
   const extra = fs.existsSync(path.join(root,currentFile)) ? [currentFile,...Object.keys(JSON.parse(fs.readFileSync(path.join(root,currentFile))).files)] : [];
+  const ciFile = "test/fixtures/v460_ci_source_review.json";
+  if (fs.existsSync(path.join(root,ciFile))) {
+    const decision = JSON.parse(fs.readFileSync(path.join(root,ciFile)));
+    extra.push(ciFile,...Object.keys(decision.inputs));
+  }
   for (const file of new Set([...extra,...Object.keys(registration.files), ...Object.keys(review.inputs),
     ...Object.keys(review.reviewedReferences),
     reviewFile, previousFile, verifierFile])) {
@@ -111,6 +116,17 @@ try {
     fs.appendFileSync(target, "\n");
     reject(temporary, inputs.get("SAFE-201"), /input drift/);
   }));
+  if (fs.existsSync(path.join(root,ciFile))) {
+    check("CI decision mutation cannot inherit historical approval", () => mutate(ciFile, target => {
+      fs.appendFileSync(target," ");
+      reject(temporary,inputs.get("OPS-179"),/CI source independent review artifact drift/);
+    }));
+    check("CI outcome classifier mutation invalidates the revised workflow", () =>
+      mutate("scripts/internal/ci_checkpoint_policy.mjs", target => {
+        fs.appendFileSync(target," ");
+        reject(temporary,inputs.get("SAFE-201"),/input drift/);
+      }));
+  }
   const boundInput = Object.keys(review.inputs)[0];
   check("reviewed source input symlink is rejected", () => mutate(boundInput, target => {
     fs.rmSync(target);

@@ -24,7 +24,7 @@ status=$(git status --porcelain --untracked-files=all)
 ref="refs/heads/$branch"
 observed=$(git ls-remote --exit-code origin "$ref") || fail "remote ref unavailable"
 [ "$observed" = "$(printf '%s	%s' "$candidate" "$ref")" ] || fail "live remote differs"
-echo "Git refs match $candidate (ahead=0 behind=0). Check push CI for this SHA."
+echo "Git refs match $candidate (ahead=0 behind=0). Publication verified."
 
 [ -n "$resume_task" ] || exit 0
 # 읽기 전용 복구에서는 게시된 단일 현재 행만 사용한다. 남은 예산은 새 승인으로 해석하지 않는다.
@@ -55,3 +55,5 @@ printf '%s\n' "$backlog" | awk -F '[|]' -v task="$resume_task" -v branch="$branc
         print "task=" task " state=" state " bundle=" bundle " focused=" focused " runtime=" runtime " owner=" owner " action=" action
     }
 '
+# CI가 지정된 경우에만 같은 후보의 실제 원격 run을 대조한다.
+node "$(dirname "$0")/../../../../scripts/internal/ci_checkpoint_policy.mjs" "$resume_task" "$branch" "$candidate"

@@ -191,9 +191,29 @@ Preflight/static-gates/guardrails와 로컬 gate 대응은
 required Actions와 `Licensing and Artifact Guardrails`의 실제 결과를 확인하며,
 로컬 정적 검사 통과로 원격 CI 성공을 대신하지 않는다.
 
+### 기능 통합 CI와 원격 게시
+
+단위별 필수 로컬 검증, 공개 Git 객체 검토, 일반 커밋·버전 브랜치 push와 실제 원격 SHA 확인을 마치면 게시 완료다. 계획 시 작업 ID별로 통합 경계, 대상 commit·tree, 사용자 실행 권한, 의존 작업과 필요한 검사를 정한다. 커밋 수나 세션 수를 경계로 쓰지 않는다.
+
+| 변경 | CI 판정 |
+| --- | --- |
+| 문서·주석·AGENTS·Skill·일반 설정 | 필요한 로컬 검사. 원칙적으로 CI 불필요 |
+| 중간 구현·일반 버그·내부 리팩토링 | 지정한 다음 기능 통합 경계로 이연 |
+| 사용자 관측 주요 기능 또는 공통 SDK·ABI·빌드·아키텍처·보호 계약 | 영향받은 경계에서 승인된 통합 CI 1회 |
+| Workflow·검증 gate 변경 | 변경된 실제 원격 경로의 집중 CI |
+| 최종 PR·merge group·main·Release | `static-gates`·`guardrails`와 단계별 릴리즈 검증. PR의 검사 merge SHA·부모·Tree와 실제 최종 후보를 대조 |
+
+원격 게시와 CI 상태는 별도로 기록한다. 불필요, 이연(경계명), 진행 중, 해당 SHA 성공, 실패, 대체·취소, 필수 미실행·미확인을 구분한다. 실패·취소·조회 불가면 해당 결과에 의존하는 작업만 보류한다. 동일하지 않은 후보의 성공을 승계하지 않는다. 일반 push와 매번 갱신되는 Draft PR을 통합 경계로 사용하지 않는다. Correlation·EntityLink·제한된 교차 카메라는 향후 계획에서 확정할 후보이다.
+
+기본 브랜치에 수동 진입점이 등록되면 `gh workflow run preflight.yml --ref <branch> -f candidate_sha=<sha> -f candidate_tree=<tree>`로 한 번 실행한다. 등록 전 전환 경로는 사용자 승인 후보에 한해 원격 `ci-checkpoint/<sha>/<tree>`를 같은 SHA로 일반 생성한다. 양쪽 경로에서 첫 검사가 실제 checkout commit·tree를 대조한다. checkpoint 정리는 run과 후보의 원격 도달성을 확인한 뒤 별도 승인한다. 필수 PR job은 경로 필터 없이 실행한다. 독립 실행과 공식 RC에는 후속 push 취소 정책을 두지 않는다.
+
+기능 checkpoint에서는 공통 정적 검사와 오프라인 계약을 실행한다. release closeout·UI visual 유지관리의 산출물 리허설은 PR·merge group·main에 두고, 공개용 제한 경로의 파일만 실패 또는 main·요청된 PR 증거에서 14일 보존한다. 수락된 release baseline의 기존 45일 기준은 별도로 적용한다. RC의 공개 업로드는 SHA와 단계 outcome만 담는다. 공식 원자료는 승인된 비공개 저장과 복원 확인이 필요하다. 외부 입력에 의한 self-hosted 실행은 승인 대상이 아니며 RC의 해당 job은 보호된 main의 수동 요청에만 배정한다. 공개 저장소 runner 그룹·허용 workflow 설정도 관리자가 별도로 확인한다.
+
+최종 PR은 `verify-release-closeout-helper --dry-run --candidate-pr <번호> --release-branch <브랜치> --approved-head <head> --approved-base <base> --approved-tree <tree>`에서 실제 두 부모·검사 tree와 GitHub Actions 앱의 두 필수 check-run을 대조한다. 조회 불가·미실행·skipped·다른 SHA면 병합을 보류한다. 버전 브랜치의 기본 병합은 일반 Merge Commit이다. 정리 전 게시했던 개발 SHA 각각에 대해 실제 원격 main을 fetch해 `git merge-base --is-ancestor <개발-SHA> origin/main` 성공을 확인한다. 과거 단일 Squash 예외의 재사용, 강제 push, Rebase Merge와 이력 재작성에는 별도 승인이 필요하다.
+
 저장소 Actions 설정 기준은 Node.js 24, `actions/checkout@v5`, `actions/upload-artifact@v6`,
 최소 Actions Runner `2.327.1` 및 `.github/dependabot.yml`이다. 이는 저장소 기준이지
-외부의 최신 버전을 조회했다는 뜻이 아니다. read-only permissions를 유지하고
+공식 릴리즈 v5.1.0·v6.0.0에 해당하는 전체 커밋을 uses에 고정한다. Dependabot PR에서 원본 commit·action.yml·Runner 호환성을 다시 대조한다. checkout credential은 저장하지 않는다. read-only permissions를 유지하고
 `verify-actions-security`의 허용 action/SHA pin/local action 경계를 따른다.
 실제 check-run annotation을 확보하면
 `./server.sh verify-actions-security --annotations-json <annotations.json>`으로 확인한다.

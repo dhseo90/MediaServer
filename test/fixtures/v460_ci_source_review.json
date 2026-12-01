@@ -1,0 +1,59 @@
+{
+  "schema": "media-server.ci-source-independent-review.v1",
+  "decision": "approve",
+  "reviewer": "v460-p15-independent-source-review",
+  "base": "d6d92c4f262e03ad8072f48b4f6f93303457fd97",
+  "originalCandidateDiffSha256": "57050691381ea15d1c1c67336271609d8207f1dd3d164fc485d2ca405b75cee7",
+  "reviewDeltaSha256": "42237ff493f2d0b755f03391916212620f9a785e91e7f5d6d6148c0232f7ac95",
+  "predecessor": "8e72372aa18d20e494ef48e9d0c03c55448784e31316cd62449fa0ecfac562b2",
+  "registryDecision": "2e74d6666b0c71b2f22510b64faae70e8c6e3a4963cde59c21e77b8901ff461b",
+  "scope": "Current CI source and recovery contracts only. No product reviewer registration, runtime execution, release or product acceptance.",
+  "transitions": {
+    ".github/workflows/preflight.yml": {
+      "previous": "e0ae44e4d0e4e463b41fca009eb4461266e7c47eb4ba70b50565cb7c9e3f0231",
+      "current": "5ec7e10f52a842bd13995b8221ad9d06373afd3726a0398abad4e499e14d8c07"
+    },
+    ".github/workflows/rc-release-gate.yml": {
+      "previous": "7eea71284f4f4bde05c65e448ada30bfc3973fd39bfdcd910d9e02b1fe001e85",
+      "current": "6d54841375111b5ed49ece1ab5f466a44f08561c8a55d3b9a1a5773dddbd8fba"
+    },
+    "scripts/internal/verify_ci_local_gate_parity.mjs": {
+      "previous": "ba50fca3b1e091255525edd4beda717c1d63c6de43a4f403798c295b1de049f1",
+      "current": "ea0a473c0ea68f451bbf84df700432d9c1315747db673ccb7255cda1d9051031"
+    },
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": {
+      "previous": "db1c592e898fae713ee120390cba0c640dbee1ad187dbb1070bfe31bd9cfb3d0",
+      "current": "2b58356266c5930d6c977d77fbb098d44422c5288b75215ad483a4ca711b8c4e"
+    }
+  },
+  "inputs": {
+    ".agents/skills/development-session/scripts/check-published.sh": "f9b54a9380132dd17e5192bfb71957aec220c69ca7430cf81aa54d3a1acb3443",
+    ".codex/config.toml": "72ff7114d389b0dd0b4b7c2303ef3ca6de6a139dafbdfb8ea02f1c1d7a56a036",
+    ".github/workflows/licensing-artifact-guardrails.yml": "b2625b306444aaf9049dd3423d371c5f6b110b5bb042948a070beaa036cdcc36",
+    ".github/workflows/preflight.yml": "5ec7e10f52a842bd13995b8221ad9d06373afd3726a0398abad4e499e14d8c07",
+    ".github/workflows/rc-release-gate.yml": "6d54841375111b5ed49ece1ab5f466a44f08561c8a55d3b9a1a5773dddbd8fba",
+    "scripts/internal/archive_rc_gate_artifact.mjs": "341a726112948c7ce135b5d866233603f2e66b68cd440b5939bdccffcf0473ed",
+    "scripts/internal/ci_checkpoint_policy.mjs": "1acad4d0de25b94fd4809e79eaa93ff4aa227bc786fcf97c8357638aa6184966",
+    "scripts/internal/ci_checkpoint_policy.test.mjs": "bf2ac7aa3d03069e5d260ee922ea1c7a3c6895f7682f80106cf635060301abab",
+    "scripts/internal/development_session_recovery.test.mjs": "ce5952a13c1af6845e811ae14a1eeef99281f36d67ca05b2000cd8db67e4cb90",
+    "scripts/internal/release_documentation_contract.test.mjs": "a40903c28ad58750eb3017308cd871e686accb60124e5e9cde9b928a6b8d601f",
+    "scripts/internal/verify_actions_security.mjs": "20ea4e62b6809bb8de8c6f04d18c979eda46ab869439f6582155b5551d8314a0",
+    "scripts/internal/verify_ci_local_gate_parity.mjs": "ea0a473c0ea68f451bbf84df700432d9c1315747db673ccb7255cda1d9051031",
+    "scripts/internal/verify_rc_release_gate.mjs": "3e334c54e38756eb3fe51b31558e17ba7b158bcdb525e7d3a7437fb612cb8279",
+    "scripts/internal/verify_release_closeout_helper.mjs": "1eb4e7198aa1099485cdbafb85c1c3ba899255dbe5c4d486a99476ccbefa0834",
+    "scripts/internal/verify_ui_release_baseline_approval_log.mjs": "c520c879f36c0e4dc0382b15793ed799174e4e1bd6de7027846d8ef3243c5b17",
+    "scripts/internal/verify_ui_visual_artifact_index.mjs": "2d8f8fe95a76b7e980c055d8fc44ea34899ce6b9d7fb3468972a4566d9aea8bc",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "2b58356266c5930d6c977d77fbb098d44422c5288b75215ad483a4ca711b8c4e",
+    "scripts/internal/write_rc_release_checklist.mjs": "0590bf1c24633545e8cb6ac021c907ed0c9aaacda8c91856a9aa4cac8dd9f8ab"
+  },
+  "reviewedTrustCode": {
+    "file": "scripts/internal/feature_semantic_evidence_lib.mjs",
+    "normalization": "Replace the ciReviewDigest declaration value with PENDING_INDEPENDENT_REVIEW.",
+    "sha256": "cddc29e94c91a13c9e3ec33dc1258eae48db31821961cc8a48c5bef6fa2f0010"
+  },
+  "followup": {
+    "priorDecisionSha256": "f24cd75213c7a07cd7d5f35060a53b9aec92f971716f3b011b2e07e61fe32f8a",
+    "deltaSha256": "40901be34e2d5c8d520b2766dbec58531ace4ddb6ca1cbc3d9212698b705e518",
+    "scope": "macOS SDK lookup outside the isolated Actions fixture and current CI documentation"
+  }
+}
