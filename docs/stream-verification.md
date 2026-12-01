@@ -294,6 +294,8 @@ L0는 정적·계약·영향 분석, L1은 컴파일 또는 오프라인 집중 
 `DOC-POL-01`~`DOC-POL-07`은 제목/옛 완료 문구 변경 허용, 정책 링크·식별자 누락 거부,
 과거 원장 없이 정의 검사, 문서 PASS와 실제 UI PASS 분리 및 기존 UI 정책의 완화 거부를 확인한다.
 
+`ENV-2`는 Preflight의 `Docs links` 단계와 로컬 정책 문서 테스트에서 [개발 가이드](development-guide.md#버전별-개발-환경-재구성)의 `python3 -B packaging/test_version_cleanup.py`를 실행한다. 격리 Git·파일 fixture에서 보호 자료 보존, 복원 근거 누락 거부, 부분 정리와 완료 구별, SDK 입력 잠금을 확인한다. 최초 실패는 상위 테스트에 전파하고 성공 시 실제 수행 건수를 출력한다.
+
 UI 구조 문서 소비자 자체검사는 `node --test scripts/internal/ui_component_documentation.test.mjs`다.
 실제 정적 명령과 소유 파일은 [UI 공통 구성요소 안내](product-shell-component-examples.md)에 둔다.
 `UI-DOC-01`은 기존 구조·반응형·토큰·helper·renderer 명령 5개가 종료 문서·backlog·원장 없이

@@ -443,7 +443,9 @@ git diff --check
 
 사설 SDK 입력은 버전 릴리즈의 담당 보관자에게 접근 권한을 받아 복원한다. macOS 사설 원본 목록의 SHA는 **공급 파일**의 지문이며 설치 prefix의 Identity와 구별한다. ORT source는 manifest의 Git revision과 패치를 대조한다. [오프라인 CMake 정의](../packaging/native-memory/ort-offline-inputs.cmake)의 12개 소스와 패치 후 바이트까지 확인한다. 공개된 11개 ORT 보조 입력의 URL·SHA만으로 나머지 ONNX 소스, Cargo/Skia 전체, Meson 설정 및 승인된 ABI 예산의 복원이 입증되지는 않는다. 공개되지 않은 입력의 원본·권리·도구 버전·접근 및 복원 검사를 비공개 보존 기록에 결속한다. 개인 경로와 패키지 본문은 공개 Git에 넣지 않는다.
 
-Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS 사설 패키지 두 건의 과거 보관 locator에서는 바이트를 확인할 수 없었다. 입력 목록만으로 실제 복원이 가능하다고 판정하지 않는다. 최종 인수에서는 빈 arm64 prefix에서 사설 조립과 scanner/링크, 별도의 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다. 실기 전에는 소요 시간·최종 확보 용량을 추정 기록하지 않는다.
+Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS 사설 공급 기록의 두 원본은 과거 보관 위치에서 바이트를 확인할 수 없었다. `gst-rs-release.tar.bz2`(2,566,200바이트)는 GStreamer Rust 플러그인과 WHEP의 릴리즈 소스다. `rust-webrtc-offline-inputs.tar.gz`(436,178,092바이트)는 같은 소스를 오프라인 빌드하는 Rust 도구·Cargo 레지스트리와 Git 의존성 묶음이다. 보관자에게 두 원본의 적법한 읽기 권한을 받아 전체 크기와 [공급 SHA-256](../packaging/native-memory/restore-inputs.json)을 대조한다. 공개 소스·잠금 패키지는 명시된 출처에서 재취득해 지문을 확인할 수 있다. 사설 묶음과 그에 의존하는 SDK·모델·유일 원본은 복원 증거와 별도 정리 승인까지 보존한다.
+
+별도 환경 복원 인수에서는 빈 arm64 prefix에서 사설 조립과 scanner/링크, 별도의 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다. 실기 전에는 소요 시간·최종 확보 용량을 추정 기록하지 않는다.
 
 [종료 정리 정책](release-policy.md#버전-종료-후-개발-환경-정리)과 [파일 정리 계획 도구](../packaging/version_cleanup.py)를 따른다. 변경 시 오프라인 합성 계약은 `python3 -B packaging/test_version_cleanup.py`로 실행한다.
 

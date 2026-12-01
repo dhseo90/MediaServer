@@ -14,6 +14,18 @@ const verification = read('docs/stream-verification.md');
 const fulltest = read('docs/manual-ui-fulltest.md');
 const policy = JSON.parse(read('test/fixtures/ui_fulltest_evidence_policy_v4.json'));
 
+test('ENV-2 개발 가이드의 버전 정리 절차를 합성 환경에서 실행한다', t => {
+  const args = ['-B', 'packaging/test_version_cleanup.py'];
+  const command = ['python3', ...args].join(' ');
+  assert(read('docs/development-guide.md').includes('`' + command + '`'));
+  const result = spawnSync('python3', args, {cwd: new URL('../../', import.meta.url), encoding: 'utf8'});
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  const summary = result.stderr.match(/^Ran (\d+) tests in [^\n]+\n\s*OK\s*$/m);
+  assert(summary && Number(summary[1]) >= 8, result.stderr);
+  t.diagnostic(command + ' — ' + summary[1] + ' tests passed');
+});
+
 test('DOC-POL-01 현재 진입점과 상세 정책 연결', () => {
   assert.deepEqual(validateVerificationDocumentation({agents, verification}), []);
   assert.deepEqual(validateUiPolicyDocumentation({agents, fulltest, policy}), []);
