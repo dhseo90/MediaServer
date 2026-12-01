@@ -399,6 +399,14 @@ git diff --check
 
 새 세션과 마감에는 저장소 Skill `development-session`, 검증 범위와 증거 승계에는 `validation`을 사용한다. 통합 개발은 이 문서의 영향 체크리스트, 릴리즈는 [릴리즈 정책](release-policy.md)에 절차가 있어 별도 Skill로 중복하지 않는다. Git·CMake·CTest·Runner·CI는 정해진 작업을 수행하는 도구이며, Workflow는 그 순서를 묶는다. Skill은 선택해서 읽는 절차이고 Agent가 판단과 결과를 책임진다. MCP는 도구/자료 연결 방식, RAG는 자료 검색·제공 방식이다.
 
+GPT에서는 공개 브랜치·커밋·Tree·push CI와 정제된 Backlog로 설계 결정과 남은 질문을 복구한다. Codex에서는 실제 checkout·upstream·작업 트리, 비공개 증거의 접근과 원본 지문, 진행 중인 실행과 정리 상태까지 대조한다. GPT가 직접 볼 수 없는 원자료·로컬 소유 상태는 Codex의 확인 시점과 보고 범위를 붙인다.
+
+인계할 때 [Backlog](development-backlog.md)의 현재 작업에서 브랜치·작업 ID·기준 SHA, 완료·진행·보류, 승인·비범위, 남은 예산, 실제 결과·최초 실패·미실행, 근거 위치와 접근, 다음 선행 조건·사용자 결정을 찾는다. 실제 원격 SHA와 그 SHA의 필수 CI는 Git과 Actions 조회로 채운다. 대화 원문이나 비공개 로그를 복사해 인계 문서를 새로 만들 필요는 없다. 공개 이력에는 정제한 결론과 근거 식별자만 둔다.
+
+작업 단위가 게시됐거나 Phase·문제 영역이 바뀌면 GPT는 남은 전략·설계 의존성을, Codex는 실행·변경·검토 소유권을 기준으로 따로 판단한다. 문맥 압축·반복 누락·재확인 증가·관측된 응답 지연·실제 한도 경고도 근거가 된다. 별도 맥락의 독립 검토가 필요하면 검토 대상 diff와 증거의 기준을 고정한다. 세션 상태가 관측되지 않으면 판단 정보 부족으로 보고한다.
+
+진행 중인 Runtime은 P0-3의 실행 ID·감독기·잠금·결과 경로와 cleanup을, CI는 원격 SHA·run ID와 활성 job을 대조한다. 진행 중이면 같은 run을 관찰하고, 인계가 불가피하면 누가 어떤 조건에서 관찰·종료·인계하는지 먼저 확인한다. 닫힌 작업의 미사용 예산은 후속 작업으로 이월할 수 없다. 게시 전 변경이 있다면 현지 diff와 실행 기록부터 복구한다. 게시 완료 상태는 기존 Skill의 읽기 전용 인계 조회로도 대조할 수 있다. 격리된 Git 반례는 `node --test scripts/internal/development_session_recovery.test.mjs`에서 확인한다.
+
 OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/latest-model)와 [프롬프트 안내](https://developers.openai.com/api/docs/guides/prompt-engineering)는 목표·제약·완료 조건을 명시하도록 안내한다. 필요한 맥락만 불러오고 반복 명령을 스크립트에 두는 접근은 [Skills와 프롬프트](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)와 [OSS 유지보수 사례](https://developers.openai.com/blog/skills-agents-sdk)를 참고했다. 작업별 원격 반영, 실행 예산, 제품 불변 계약은 MediaServer 정책이다. 저장소 Skills의 배치·형식은 [Codex Skills](https://developers.openai.com/codex/skills)를 따른다.
 
 ## git/commit 주의
