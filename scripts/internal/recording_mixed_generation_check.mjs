@@ -1,3 +1,4 @@
+import {spawnOwnedGroup} from './recording_process_cleanup.mjs';
 // 파일 용도: R99 source-bound generation/copy 복구의 부모 수집·공간 보호. 제품 기본 설정에 접근하지 않는다.
 import fs from 'node:fs';
 import {resourceTraceCollector,collectResourceTrace,finishResourceTrace} from './recording_resource_trace.mjs';
@@ -139,7 +140,7 @@ function lifetimeArtifacts(dir,phase,source){
  if(r.manifestSha256!==hash(bytes))throw Error('lifetime-manifest-sha');return {receipt:r,ledger:ledger.toString(),receiptSha256:hash(raw)};
 }
 function lifetimeBinding(){
- const paths=['scripts/internal/recording_mixed_generation_fixture.h','scripts/internal/recording_managed_writer_smoke.cpp','scripts/internal/recording_mixed_generation_check.mjs','scripts/internal/recording_memory_attribution.mjs','scripts/internal/recording_native_isolation.py'];
+ const paths=['scripts/internal/recording_mixed_generation_fixture.h','scripts/internal/recording_managed_writer_smoke.cpp','scripts/internal/recording_mixed_generation_check.mjs','scripts/internal/recording_memory_attribution.mjs','scripts/internal/recording_native_isolation.py','scripts/internal/recording_process_cleanup.mjs','scripts/internal/official_run.py'];
  const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
  return {head:summary.sourceHead,sources:Object.fromEntries(paths.map(p=>[p,hash(path.join(repo,p))])),runtimeSha256:hash(path.join(repo,'build-gst-onnx/libmedia_server_runtime.a')),productSha256:hash(path.join(repo,'build-gst-onnx/media_server')),helperSha256:hash(binary),collectorSha256:hash(collector)};
 }
@@ -260,10 +261,10 @@ async function run(mode,dir,isCopy,limitMs=null,sourceBinding=null){
   if(detailedMode&&(!Number.isSafeInteger(limitMs)||limitMs<=0||limitMs>(isCopy?15000:180000)))throw Error('lifetime-deadline-before-spawn');
   const startedAt=new Date().toISOString(),startedClock=performance.now();
   const raw=fs.openSync(path.join(root,mode.slice(2)+'.log'),'wx',0o600);
-  let child;try{child=spawn('python3',[path.join(repo,'scripts/internal/recording_native_isolation.py'),dir,'--',binary,dir,mode],{cwd:repo,stdio:['pipe','pipe','pipe'],detached:true});}catch(e){fs.closeSync(raw);throw e;}
-  let bytes=0,pid=null,identity=null,phase='spawn',pending='',observing=false,primary=null,closed=false,seen=0,stderrText='',killTimer=null;const phases=[],baselines={},progress=[],owners=[];let cut=null,attribution=null,attributionOffset=0;const historyMarkers=new Map(),historyBoundaries=[];let maxCycleMs=6538;
+  let child;try{child=await spawnOwnedGroup('python3',[path.join(repo,'scripts/internal/recording_native_isolation.py'),dir,'--',binary,dir,mode],{env:process.env,cwd:repo,stdio:['pipe','pipe','pipe']});}catch(e){fs.closeSync(raw);throw e;}
+  let bytes=0,pid=null,identity=null,phase='spawn',pending='',observing=false,primary=null,closed=false,seen=0,stderrText='';const phases=[],baselines={},progress=[],owners=[];let cut=null,attribution=null,attributionOffset=0;const historyMarkers=new Map(),historyBoundaries=[];let maxCycleMs=6538;
   function memory(){if(!detailedMode||!pid)return;attribution??=memoryAttributionCollector(pid,{strict:true});const chunk=stderrText.slice(attributionOffset);attributionOffset=stderrText.length;collectMemoryAttribution(attribution,Buffer.from(chunk));if(attribution.error)throw Error(attribution.error);}
-  const stop=e=>{primary??=e;try{process.kill(-child.pid,'SIGTERM');}catch(x){if(x.code!=='ESRCH')primary??=x;}if(!killTimer)killTimer=setTimeout(()=>{try{process.kill(-child.pid,'SIGKILL');}catch(e){if(e.code!=='ESRCH')primary??=e;}},1000);};
+  const stop=e=>{primary??=e;child.stop();};
   if(detailedMode){try{if(retentionMode)retentionGroup('started',child.pid);else lifetimeGroup('started',child.pid);}catch(e){stop(e);}}
   const interrupt=()=>stop(Error('native-interrupted'));process.once('SIGTERM',interrupt);process.once('SIGINT',interrupt);
   async function observe(ack=false){if(observing||!pid||closed)return;observing=true;try{
@@ -303,19 +304,16 @@ async function run(mode,dir,isCopy,limitMs=null,sourceBinding=null){
         if(!cut||progress.some(p=>p.progress.channel===current.channel))throw Error('progress-cut');
         progress.push(verifyCurrentCyclicProgress(baselines[current.channel],current,'continuous-r114'));
       }
-      if(match){phase=match[1];phases.push(phase);if(pid&&pid!==Number(match[2])){stop(Error('native-pid-change'));return;}pid=Number(match[2]);const ack=()=>{if(closed)return;if(observing)setTimeout(ack,10);else void observe(true);};ack();}
+      if(match){phase=match[1];phases.push(phase);if(Number(match[2])!==child.pid || (pid&&pid!==Number(match[2]))){stop(Error('native-pid-change'));return;}pid=Number(match[2]);const ack=()=>{if(closed)return;if(observing)setTimeout(ack,10);else void observe(true);};ack();}
     }
   }catch(e){capture.capture(e,{kind:'native-collection',phase,pid});stop(e);}}
-  child.stdout.on('data',b=>collect(b,false));child.stderr.on('data',b=>collect(b,true));child.on('error',stop);child.stdin.on('error',e=>{if(!closed)stop(e);});
+  child.stdout.on('data',b=>collect(b,false));child.stderr.on('data',b=>collect(b,true));child.stdin.on('error',e=>{if(!closed)stop(e);});
   const timer=setTimeout(()=>stop(Error('native-timeout')),detailedMode?limitMs:isCopy?15000:180000),poll=setInterval(()=>void observe(),500);
-  const result=await new Promise(resolve=>child.on('close',(code,signal)=>{closed=true;resolve({code,signal});}));clearTimeout(timer);clearInterval(poll);process.removeListener('SIGTERM',interrupt);process.removeListener('SIGINT',interrupt);while(observing)await new Promise(r=>setTimeout(r,10));try{fs.closeSync(raw);}catch(e){primary??=e;}
-  // 부모 wrapper 종료가 같은 process group의 모든 후손 종료를 뜻하지는 않는다.
-  const groupAlive=()=>{try{process.kill(-child.pid,0);return true;}catch(e){if(e.code==='ESRCH')return false;throw e;}};
-  let cleanupError=null;
-  try{if(groupAlive()){primary??=Error('native-group-remains');process.kill(-child.pid,'SIGKILL');
-    const until=performance.now()+1000;while(groupAlive()&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
-    if(groupAlive())cleanupError='native-group-cleanup-failed';}}
-  catch(e){cleanupError=e.message;}finally{clearTimeout(killTimer);}
+  const exit=await child.closed,result={code:exit.code,signal:exit.signal};closed=true;
+  clearTimeout(timer);clearInterval(poll);process.removeListener('SIGTERM',interrupt);process.removeListener('SIGINT',interrupt);
+  while(observing)await new Promise(r=>setTimeout(r,10));try{fs.closeSync(raw);}catch(e){primary??=e;}
+  const cleanupError=exit.clean?null:'native-group-cleanup-failed';
+  if(exit.residual||exit.forced)primary??=Error('native-group-remains');
   if(cleanupError){capture.capture(Error(cleanupError),{kind:'cleanup',primary:primary?.message??null});if(primary)primary.cleanupError=cleanupError;else primary=Error(cleanupError);}
   if(detailedMode&&!cleanupError){try{if(retentionMode)retentionGroup('closed',child.pid);else lifetimeGroup('closed',child.pid);}catch(e){primary??=e;}}
   const receipt={mode,pid,startIdentity:identity,processGroup:child.pid,startedAt,finishedAt:new Date().toISOString(),elapsedMs:performance.now()-startedClock,...result,samples:seen,bytes,phases,processGroupAbsent:cleanupError===null};

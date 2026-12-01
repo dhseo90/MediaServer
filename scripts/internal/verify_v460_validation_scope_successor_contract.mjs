@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { parseFeatureRows } from "./feature_implementation_manifest_lib.mjs";
 import { inspectReview4CurrentSource, validateSemanticItem,
   validateReview4CurrentSourceSuccessor } from "./feature_semantic_evidence_lib.mjs";
@@ -12,6 +13,13 @@ import { sha256 } from "./feature_semantic_review4_trust_lib.mjs";
 import { validateReleaseRecordDocumentation } from "./documentation_contract_lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+// P0-2의 결정·아래 최초 계약은 보존한다. 새 후보가 있으면 별도 후계 검사가 현재 입력을 대조한다.
+if (fs.existsSync(path.join(root, "test/fixtures/v460_lifecycle_source_review.json"))) {
+  const successor = spawnSync(process.execPath,
+    [path.join(root, "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs")],
+    {cwd: root, stdio: "inherit"});
+  process.exit(successor.status ?? 1);
+}
 const reviewFile = "test/fixtures/v460_validation_scope_review.json";
 const manifestFile = "test/fixtures/project_feature_implementation_evidence.json";
 const priorFile = "test/fixtures/ops179_current_verifier_review_v1.json";

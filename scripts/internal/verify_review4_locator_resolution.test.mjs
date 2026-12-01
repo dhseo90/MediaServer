@@ -407,7 +407,7 @@ test('R4V01 enrolled OPS-179 verifier successor rejects changed bytes, decision 
   const read = fs.readFileSync;
   for (const [file, expected] of [
     ['test/fixtures/ops179_current_verifier_review_v1.json', /validation scope verifier predecessor artifact drift/],
-    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /validation scope input drift/],
+    ['scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs', /(?:validation scope|lifecycle source) input drift/],
   ]) {
     const altered = path.join(currentRoot, file);
     const replacement = t.mock.method(fs, 'readFileSync', (input, ...args) => {

@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 stop-on-first-fail bundle로 실행한다.
 
 import fs from "node:fs";
+import {activeInvocation, delegateOfficial, markRuntimeDispatch, evidenceRoot, invocationRoot} from "./official_run_binding.mjs";
 import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
 import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIdentity, verifyReviewTestArtifacts, sealReviewImages} from "./va_review_test_artifacts.mjs";
@@ -13,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import {
-  collectSourceProvenanceWithAllowedArtifacts,
+  collectSourceProvenanceWithAllowedArtifacts as collectProvenance,
   isInside,
   listFiles,
   scanArtifactTree,
@@ -144,8 +145,24 @@ assert(/^\d+\.\d+\.\d+$/.test(currentVersion), `invalid source VERSION: ${curren
 const currentTag = `v${currentVersion}`;
 const runId = `v390-test-acceptance-${new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14)}-${process.pid}`;
 const outputDir = path.resolve(rootDir, options.outputDir || path.join(os.tmpdir(), `media_server_${runId}`));
-const canonicalReleaseOutputDir = path.join(rootDir, `docs/release-artifacts/${currentTag}/test-acceptance-current-final`);
-const canonicalUiOutputDir = path.join(rootDir, `.media_server.test/${currentTag}/ui-acceptance-current`);
+const releaseCurrent = path.join(rootDir, `docs/release-artifacts/${currentTag}/test-acceptance-current-final`);
+const uiCurrent = path.join(rootDir, `.media_server.test/${currentTag}/ui-acceptance-current`);
+const isolatedFixture = fixtureModeFromParsed(options) || options.dryRun;
+if (!isolatedFixture && options.suite === "stabilization" && !process.env.MEDIA_SERVER_OFFICIAL_RUN) {
+  assert(outputDir === stabilizationArtifactRoot(rootDir,currentTag), "foreign stabilization output");
+  delegateOfficial(rootDir, "stabilization", outputDir, rawArgs);
+}
+const invocation = !isolatedFixture && process.env.MEDIA_SERVER_OFFICIAL_RUN ? activeInvocation(rootDir,outputDir) : null;
+const canonicalReleaseOutputDir = invocation?.suite === "release" && invocationRoot(releaseCurrent,outputDir) ? outputDir : releaseCurrent;
+const canonicalUiOutputDir = invocation?.suite === "ui" && invocationRoot(uiCurrent,outputDir) ? outputDir : uiCurrent;
+if (!isolatedFixture && ["release","ui"].includes(options.suite)) {
+  const canonical = options.suite === "release" ? releaseCurrent : uiCurrent;
+  assert(invocation?.suite === options.suite && invocation.root === outputDir && invocationRoot(canonical,outputDir),
+    "official launcher acquisition required before preparation");
+}
+function collectSourceProvenanceWithAllowedArtifacts(repo, output) {
+  return collectProvenance(repo, invocation ? evidenceRoot(releaseCurrent,output) : output);
+}
 const runDir = path.join(outputDir, "runs", runId);
 const summaryPath = path.join(outputDir, "summary.json");
 const reportPath = path.join(outputDir, "report.md");
@@ -183,9 +200,30 @@ const inheritedSecretDisposition = discardInheritedAcceptanceSecrets(process.env
 const sourceProvenance = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir);
 if (options.suite === "stabilization") {
   assert(outputDir === stabilizationArtifactRoot(rootDir, currentTag) &&
-    !fs.existsSync(outputDir), "stabilization requires a fresh owned output");
+    (invocation ? invocation.suite === "stabilization" && invocation.root === outputDir : !fs.existsSync(outputDir)), "stabilization requires a fresh owned output");
 }
-const priorFirstFailure = options.dryRun || options.suite === "stabilization" ? null : readPriorFirstFailure();
+if (isolatedFixture) {
+  const allowed = [os.tmpdir(), "/tmp", "/private/tmp"].some(root => isInside(path.resolve(root), outputDir));
+  assert(allowed && ![releaseCurrent,uiCurrent].some(root => outputDir === root || outputDir.startsWith(root + path.sep)),
+    "fixture output must be isolated from official evidence");
+  if (fs.existsSync(outputDir)) {
+    const physicalParent = fs.realpathSync(path.dirname(outputDir));
+    const real = fs.realpathSync(outputDir);
+    assert(real === path.join(physicalParent,path.basename(outputDir)) && fs.lstatSync(outputDir).isDirectory(), "foreign fixture output");
+    const entries = fs.readdirSync(outputDir);
+    const marker = path.join(outputDir, ".fixture-owner");
+    const st = fs.lstatSync(marker,{throwIfNoEntry:false});
+    const retry = fixtureMode && st?.isFile() && st.uid === process.getuid() && st.nlink === 1 &&
+      fs.readFileSync(marker,"utf8") === real;
+    assert(retry || entries.every(name => name === "VERSION" && fs.lstatSync(path.join(outputDir,name)).isFile()),
+      "foreign fixture contents");
+    for (const name of ["first-failure.json","first-failure.md","summary.json","report.md","runs"]) {
+      const entry = fs.lstatSync(path.join(outputDir,name), {throwIfNoEntry:false});
+      assert(!entry || (name === "runs" ? entry.isDirectory() : entry.isFile() && entry.nlink === 1), "foreign fixture evidence");
+    }
+  }
+}
+const priorFirstFailure = invocation || options.dryRun || options.suite === "stabilization" ? null : readPriorFirstFailure();
 const outputPreparation = options.dryRun ? {
   replacedExisting: false,
   removedFiles: 0,
@@ -227,7 +265,7 @@ if (options.dryRun) {
   const feature = stages.find(stage => stage.id === "feature-gates");
   const passed = !failedStage && stageStatus("cleanup") === "PASS" && feature?.sourceBinding?.pass === true &&
     feature.checks.length === featureCommands.length && feature.checks.every(check => check.status === "PASS");
-  writeJson(summaryPath, {suite: "stabilization", result: passed ? "PASS" : "FAIL", releaseVerified: false,
+  writeJson(summaryPath, {suite: "stabilization", invocationId:invocation.id, cleanup:cleanupEvidence(), result: passed ? "PASS" : "FAIL", releaseVerified: false,
     sourceProvenance, uiBuildBinding, runDir, stages, firstFailure: buildFirstFailure()});
   if (!passed) process.exitCode = 1;
 } else {
@@ -268,7 +306,7 @@ async function runActualBundle() {
       recordFailure(stageId, `execute ${stageId}`, message, ["ui-server-cleanup", "cleanup"].includes(stageId));
     }
   }
-    normalizeTextArtifacts(outputDir);
+    normalizeTextArtifacts(runDir);
   } finally {
     finalSummary = await finalizeRetainedArtifactSecretScanner();
   }
@@ -355,6 +393,7 @@ async function runRealStage(stageId) {
   }
 
   if (stageId === "build") {
+    if (invocation) markRuntimeDispatch(invocation);
     await runSingleCommandStage(stageId, command("./server.sh", ["build"]));
     if (!failedStage) {
       uiBuildBinding = attestUiBuildBinding();
@@ -478,7 +517,7 @@ async function runRealStage(stageId) {
           sourceBinding: {
             gitCommit: sourceProvenance.commitSha,
             worktreePatchSha256: sourceProvenance.sourcePatchSha256,
-            allowedArtifactRoot: path.relative(rootDir, outputDir),
+            allowedArtifactRoot: path.relative(rootDir, sourceProvenance.allowedArtifactRoot),
           },
           });
           uiPolicyRawSummary = produced.summary;
@@ -591,7 +630,7 @@ async function runRealStage(stageId) {
       checks: [],
     });
     stages.push(stage);
-    normalizeTextArtifacts(outputDir);
+    normalizeTextArtifacts(runDir);
     finalizedSourceProvenanceEnd = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir);
     writeAcceptanceArtifacts();
     const result = await runCommand(command("./server.sh", [
@@ -615,7 +654,7 @@ async function runRealStage(stageId) {
 
   if (stageId === "report") {
     stages.push(passStage(stageId, "write acceptance summary/report", { summaryPath, reportPath }));
-    normalizeTextArtifacts(outputDir);
+    normalizeTextArtifacts(runDir);
     writeAcceptanceArtifacts();
   }
 }
@@ -888,7 +927,7 @@ function runCommand(spec, logPath) {
     let settled = false;
     const child = spawn(spec.file, spec.args, {
       cwd: rootDir,
-      env: childProcessEnv(spec.env),
+      env: childProcessEnv(spec.env, spec.args.includes("--approved-scope-digest") || spec.args.includes("verify-v390-final-evidence-integrity")),
       stdio: ["ignore", "pipe", "pipe"],
     });
     const collect = (chunk, output) => {
@@ -917,8 +956,9 @@ function runCommand(spec, logPath) {
   });
 }
 
-function childProcessEnv(overrides = {}) {
+function childProcessEnv(overrides = {}, needsRemote = false) {
   const env = { ...process.env };
+  if (!needsRemote) delete env.SSH_AUTH_SOCK;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   return { ...env, MEDIA_SERVER_SKIP_LOCAL_ENV: "1", ...overrides };
@@ -966,6 +1006,7 @@ function buildActualSummary() {
   const canonicalCommandSetSha256 = sha256Text(JSON.stringify(finalAcceptanceCommandSet));
   return {
     schema: "media-server.v390-test-acceptance-bundle.v1",
+    invocationId: invocation?.id || null,
     runId,
     command: `./server.sh verify-v390-test-acceptance-bundle ${rawArgs.join(" ")}`,
     sourceProvenance,
@@ -1048,6 +1089,7 @@ function writeDryRun() {
   const uiAutomation = readPreservedUiAutomationEvidence();
   const summary = {
     schema: "media-server.v390-test-acceptance-bundle.v1",
+    invocationId: invocation?.id || null,
     runId,
     command: `./server.sh verify-v390-test-acceptance-bundle ${rawArgs.join(" ")}`,
     sourceProvenance,
@@ -1108,13 +1150,14 @@ function writeDryRun() {
   fs.mkdirSync(outputDir, { recursive: true });
   writeJson(summaryPath, summary);
   writeReport(reportPath, summary);
-  normalizeTextArtifacts(outputDir);
+  normalizeTextArtifacts(runDir);
   printSummary(summary);
   if (summary.result !== "PASS") process.exit(1);
 }
 
 function validateLongrunSummary(payload, durationMinutes, childDir) {
   const errors = [];
+  if (invocation && payload?.invocationId !== invocation.id) errors.push("child invocation differs");
   if (payload?.schema !== "media-server.v390-server-longrun.v2") errors.push("longrun schema mismatch");
   if (payload?.result !== "PASS") errors.push("longrun result is not PASS");
   if (Number(payload?.durationMinutes) !== durationMinutes) errors.push("longrun duration mismatch");
@@ -1233,14 +1276,14 @@ function validateChildCleanup() {
   if (!fixtureMode && stageWasAttempted("ui-environment-bootstrap") && !uiEnvironmentSummary) errors.push("self-contained UI environment summary missing");
   if (!fixtureMode && stageWasAttempted("ui-environment-bootstrap") && !uiEnvironmentCleanup) errors.push("self-contained UI environment cleanup missing");
   if (!fixtureMode && stageWasAttempted("server-longrun-120") && !longrun120Summary) errors.push("120-minute child cleanup summary missing");
-  if (!fixtureMode && longrun30Summary && (longrun30Summary.cleanup?.serverStopped !== true || longrun30Summary.cleanup?.portsClean !== true || longrun30Summary.cleanup?.temporaryArtifactsRemoved !== true)) errors.push("30-minute child cleanup failed");
+  if (!fixtureMode && longrun30Summary && (longrun30Summary.cleanup?.status !== "PASS" || longrun30Summary.cleanup?.serverStopped !== true || longrun30Summary.cleanup?.portsClean !== true || longrun30Summary.cleanup?.temporaryArtifactsRemoved !== true)) errors.push("30-minute child cleanup failed");
   if (!fixtureMode) errors.push(...validateNativeExactCleanupContract({
     stageAttempted: stageWasAttempted("ui-exact-424"),
     summary: uiAutomationSummary,
     acceptanceEnvironmentCleanup: uiEnvironmentCleanup,
     expectedExactCases: canonicalUiCaseIds.length,
   }));
-  if (!fixtureMode && longrun120Summary && (longrun120Summary.cleanup?.serverStopped !== true || longrun120Summary.cleanup?.portsClean !== true || longrun120Summary.cleanup?.temporaryArtifactsRemoved !== true)) errors.push("120-minute child cleanup failed");
+  if (!fixtureMode && longrun120Summary && (longrun120Summary.cleanup?.status !== "PASS" || longrun120Summary.cleanup?.serverStopped !== true || longrun120Summary.cleanup?.portsClean !== true || longrun120Summary.cleanup?.temporaryArtifactsRemoved !== true)) errors.push("120-minute child cleanup failed");
   if (!fixtureMode && longrun30Summary &&
       longrun30Summary.cleanup?.verificationSource !== "pid-port-artifact-before-after-observation") {
     errors.push("30-minute child cleanup source is not measured");
@@ -1295,42 +1338,18 @@ function prepareOutputRoot() {
   assert(isInside(allowedReleaseRoot, outputDir) || isInside(allowedUiRoot, outputDir) ||
     allowedTempRoots.some(tempRoot => isInside(tempRoot, outputDir)), `unsafe acceptance output directory: ${outputDir}`);
   const stabilization = options.suite === "stabilization";
-  if (stabilization) createStabilizationRoot(rootDir, currentTag, outputDir);
-  const existed = !stabilization && fs.existsSync(outputDir);
-  const before = existed ? scanArtifactTree(outputDir) : {
-    fileCount: 0,
-    totalBytes: 0,
-    screenshotFiles: 0,
-    duplicateScreenshotFiles: 0,
-    placeholderVideoFiles: [],
-  };
-  const retainedNames = new Set(["summary.json", "report.md", "first-failure.json", "first-failure.md"]);
-  const retainedFiles = [];
-  if (existed) {
-    for (const entry of fs.readdirSync(outputDir, { withFileTypes: true })) {
-      const entryPath = path.join(outputDir, entry.name);
-      if (entry.isFile() && retainedNames.has(entry.name)) {
-        retainedFiles.push(entryPath);
-        continue;
-      }
-      fs.rmSync(entryPath, { recursive: true, force: true });
-      assert(!fs.existsSync(entryPath), `acceptance output replacement failed: ${entryPath}`);
-    }
+  if (stabilization && !invocation) createStabilizationRoot(rootDir, currentTag, outputDir);
+  if (fixtureMode) {
+    fs.mkdirSync(outputDir, {recursive:true, mode:0o700});
+    const marker = path.join(outputDir, ".fixture-owner");
+    if (!fs.existsSync(marker)) fs.writeFileSync(marker,fs.realpathSync(outputDir),{flag:"wx",mode:0o600});
   }
-  const retainedBytes = retainedFiles.reduce((sum, filePath) => sum + fs.statSync(filePath).size, 0);
   return {
-    replacedExisting: existed,
-    removedFiles: before.fileCount - retainedFiles.length,
-    removedBytes: before.totalBytes - retainedBytes,
-    removedScreenshotFiles: before.screenshotFiles,
-    removedDuplicateScreenshotFiles: before.duplicateScreenshotFiles,
-    removedPlaceholderVideoFiles: before.placeholderVideoFiles.length,
-    retainedUntilReportWrite: retainedFiles,
-    previousFailurePreserved: priorFirstFailure !== null,
-    preservedFirstFailurePaths: priorFirstFailure
-      ? [path.join(outputDir, "first-failure.json"), path.join(outputDir, "first-failure.md")]
-      : [],
-    verificationSource: "filesystem-scan-before-remove-and-absence-after-remove",
+    replacedExisting:false, removedFiles:0, removedBytes:0, removedScreenshotFiles:0,
+    removedDuplicateScreenshotFiles:0, removedPlaceholderVideoFiles:0,
+    previousFailurePreserved:Boolean(priorFirstFailure),
+    preservedFirstFailurePaths:priorFirstFailure ? [path.join(outputDir,"first-failure.json"),path.join(outputDir,"first-failure.md")] : [],
+    verificationSource:"fresh-run-directory",
   };
 }
 
@@ -2042,6 +2061,7 @@ function buildSecretScanFailureSummary() {
   };
   return {
     schema: "media-server.v390-test-acceptance-bundle.v1",
+    invocationId: invocation?.id || null,
     runId,
     command: reproductionCommand,
     executionMode,

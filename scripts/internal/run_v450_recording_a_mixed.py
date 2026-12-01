@@ -15,6 +15,20 @@ import math
 import re
 from contextlib import nullcontext
 
+# -I로 모듈을 읽는 기존 감독기에서도 이 파일과 같이 배포된 소유권 구현을 선택한다.
+import importlib.util
+_owner_spec = importlib.util.spec_from_file_location('official_run', Path(__file__).with_name('official_run.py'))
+_owner = importlib.util.module_from_spec(_owner_spec)
+_owner_spec.loader.exec_module(_owner)
+child_exited = _owner.child_exited
+
+
+def group_has_work(child):
+    if child.returncode is not None:
+        return group_alive(child.pid)
+    return not child_exited(child) or any(pid != child.pid for pid in _owner.group_members(child.pid))
+
+
 # 기존 진단 supervisor의 출력 한도이며 recording_catalog_comparison_guard.mjs와 같다.
 # 제한 실행 전용의 합산 parent pipe이며 각 제품의 4MiB 로그와는 별도다.
 LIMITED_PARENT_OUTPUT_BYTES = 2097152
@@ -156,10 +170,12 @@ def stop_created_group(child, *, capture=None, deadline=None):
     sent = []
     errors = []
     for number, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 2)):
-        child.poll()
-        if not group_alive(child.pid):
+        if not group_has_work(child):
             break
         try:
+            if child.returncode is not None or os.getpgid(child.pid) != child.pid:
+                errors.append({'error':'group-owner-generation-unconfirmed'})
+                break
             os.killpg(child.pid, number)
             sent.append(signal.Signals(number).name)
         except ProcessLookupError:
@@ -169,12 +185,12 @@ def stop_created_group(child, *, capture=None, deadline=None):
         grace_end = time.monotonic() + grace
         if deadline is not None:grace_end=min(grace_end,deadline)
         while time.monotonic() < grace_end:
-            child.poll()
-            if not group_alive(child.pid):
+            if not group_has_work(child):
                 break
             if capture:capture.drain_step(grace_end)
             else:time.sleep(0.1)
-    child.poll()
+    if child.returncode is None and not group_has_work(child):
+        child.wait(timeout=1)
     return {'cleanupSignals': sent, 'processGroupAbsent': not group_alive(child.pid),
             'cleanupErrors': errors, 'cleanupOnlySeconds': time.monotonic() - begin}
 
@@ -205,23 +221,10 @@ def finish_registered_groups(registry, *, capture=None, deadline=None):
         groups = registered_groups(registry)
         remaining = {pid for pid in groups if group_alive(pid)}
         residual = bool(remaining)
-        sent = []
-        for number, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 2)):
-            for pid in remaining:
-                try:
-                    os.killpg(pid, number)
-                    sent.append({'group': pid, 'signal': signal.Signals(number).name})
-                except ProcessLookupError:
-                    pass
-            grace_end = time.monotonic() + grace
-            if deadline is not None:grace_end=min(grace_end,deadline)
-            while remaining and time.monotonic() < grace_end:
-                remaining = {pid for pid in remaining if group_alive(pid)}
-                if remaining:
-                    if capture:capture.drain_step(grace_end)
-                    else:time.sleep(0.1)
+        # 원장의 PID는 관측값이다. 생성자가 사라진 그룹은 미확인으로 상위에 보고한다.
         return {'registeredGroupsAbsent': not remaining, 'residualRegisteredGroups': residual,
-                'registeredGroupSignals': sent, 'registeredGroupCleanupSeconds': time.monotonic() - began}
+                'registeredGroupSignals': [], 'unconfirmedGroups': sorted(remaining),
+                'registeredGroupCleanupSeconds': time.monotonic() - began}
     except Exception as error:
         return {'registeredGroupsAbsent': False, 'registeredGroupErrorType': type(error).__name__,
                 'registeredGroupCleanupSeconds': time.monotonic() - began}
@@ -416,7 +419,7 @@ def run_owned(command, log_path, budget_seconds, cwd, env, started, registry=Non
             started(child.pid)
             if limited_capture:limited_capture.attach(child,output)
             if limited_boundary:limited_boundary.sample('after-spawn',child)
-            while child.poll() is None or (limited_capture and not limited_capture.eof):
+            while not child_exited(child) or (limited_capture and not limited_capture.eof):
                 remaining = budget_seconds - (time.monotonic() - begin)
                 if limited_boundary:
                     limited_boundary.sample('work',child)
@@ -430,13 +433,10 @@ def run_owned(command, log_path, budget_seconds, cwd, env, started, registry=Non
                         if limited_boundary:limited_boundary.fail(limited_capture.first['code'],'parent-output')
                         break
                     continue
-                try:
-                    child.wait(timeout=min(1.0, remaining))
-                except subprocess.TimeoutExpired:
-                    pass
+                time.sleep(min(0.1,remaining))
             execution_elapsed = time.monotonic() - begin
             timed_out = timed_out or execution_elapsed > budget_seconds
-            remaining_group = group_alive(child.pid)
+            remaining_group = group_has_work(child)
             if official:cleanup,registered=official_cleanup()
             else:
                 cleanup = stop_created_group(child)

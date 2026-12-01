@@ -1,3 +1,6 @@
+import {registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
+import {sdkChildEnvironment} from "./official_sdk_child.mjs";
+import {stopServer} from "./verify_v410_recording_ui_contract.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: v3.9.0 acceptance가 throwaway UI server/auth/browser/storage-state/cleanup을 자체 소유하게 한다.
 
@@ -76,7 +79,8 @@ export async function startSelfContainedUiEnvironment({
     return buildHandle(state, attestation);
   } catch (error) {
     const reason = redactMessage(error instanceof Error ? error.message : String(error), state.secretValues);
-    const cleanup = await cleanupState(state, { requireRuntimeMeasurement: false });
+    const cleanup = await cleanupState(state, {requireRuntimeMeasurement:false}).catch(() =>
+      ({status:"FAIL", serversStopped:false, portsClean:false, temporaryArtifactsRemoved:false, errors:["cleanup-observation-failed"]}));
     const wrapped = new Error(reason);
     wrapped.uiEnvironment = buildEnvironmentAttestation(state, "FAIL", reason);
     wrapped.cleanup = cleanup;
@@ -122,8 +126,9 @@ export function listListenerPids(port) {
       "-sTCP:LISTEN",
       "-t",
     ], { encoding: "utf8", env: secretStrippedProcessEnv() }));
-  } catch {
-    return [];
+  } catch (error) {
+    if (error.status === 1 && !String(error.stderr || "").trim()) return [];
+    throw Error("listener-observation-unavailable");
   }
 }
 
@@ -183,6 +188,7 @@ function createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPor
 
 function prepareTemporaryState(state) {
   state.temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "media_server_v390_ui-"));
+  state.acquisition = registerDirectory(state.temporaryRoot);
   fs.chmodSync(state.temporaryRoot, 0o700);
   state.registryDir = path.join(state.temporaryRoot, "registry");
   state.seedPlanPath = path.join(state.temporaryRoot, "seed-plan.json");
@@ -350,7 +356,7 @@ async function startOwnedServerWithBoundedRetry(state) {
         listenerPids,
         reason: lastReason,
       });
-      if (!stopped) {
+      if (!stopped || record.stopError) {
         throw new Error(`self-contained UI retry child did not stop: pid=${record.child.pid}`);
       }
       state.server = null;
@@ -392,11 +398,16 @@ function spawnOwnedServer(state, attempt) {
   });
   child.stdout.on("data", chunk => log.write(chunk));
   child.stderr.on("data", chunk => log.write(chunk));
-  return { child, log, attempt };
+  const record = {child, log, attempt};
+  child.once("error", () => { if (!child.pid) record.spawnFailed = true; });
+  return record;
 }
 
 export function secretStrippedProcessEnv(sourceEnv = process.env) {
-  const env = { ...sourceEnv };
+  const allowed = ["PATH","HOME","USER","LANG","LC_ALL","LC_CTYPE","TMPDIR","TZ","DISPLAY","XAUTHORITY",
+    "MEDIA_SERVER_GST_CACHE_DIR","MEDIA_SERVER_RECORDING_ENABLED"];
+  const env = {...Object.fromEntries(allowed.filter(k => sourceEnv[k]).map(k => [k,sourceEnv[k]])),
+    ...sdkChildEnvironment(sourceEnv)};
   delete env[legacyAdminPasswordEnv];
   delete env[exactRoleSecretsEnv];
   return env;
@@ -696,10 +707,25 @@ function buildHandle(state, attestation) {
 }
 
 async function cleanupState(state, { requireRuntimeMeasurement }) {
-  if (state.cleaned && state.cleanupEvidence) return state.cleanupEvidence;
+  state.cleanupPromise ||= cleanupAcquired(state, requireRuntimeMeasurement);
+  return state.cleanupPromise;
+}
+
+async function cleanupAcquired(state, requireRuntimeMeasurement) {
+  const errors = [];
   if (state.browser) {
-    await state.browser.close().catch(() => {});
-    state.browser = null;
+    let timer;
+    try {
+      await Promise.race([state.browser.close(), new Promise((_,reject) => {
+        timer = setTimeout(() => reject(Error("browser-close-timeout")), 5000);
+      })]);
+      state.browser = null;
+    } catch { errors.push("browser-close-unconfirmed"); }
+    finally { clearTimeout(timer); }
+  }
+  function listeners(port) {
+    try { return listListenerPids(port); }
+    catch { errors.push("listener-observation-unavailable"); return []; }
   }
   if (!state.temporaryRoot) {
     state.cleaned = true;
@@ -715,7 +741,7 @@ async function cleanupState(state, { requireRuntimeMeasurement }) {
   const commandIdentity = aliveBefore ? readCommandIdentity(pid) : "";
   const portsBefore = [state.httpPort, state.rtspPort]
     .filter(port => Number.isInteger(port) && port > 0)
-    .map(port => ({ port, listenerPidsBefore: listListenerPids(port) }));
+    .map(port => ({ port, listenerPidsBefore: listeners(port) }));
   const exactOwnedBefore = aliveBefore && portsBefore.length === 2 && portsBefore.every(item =>
     item.listenerPidsBefore.length > 0 && item.listenerPidsBefore.every(owner => owner === pid));
 
@@ -728,19 +754,24 @@ async function cleanupState(state, { requireRuntimeMeasurement }) {
   for (const item of portsBefore) {
     ports.push({
       ...item,
-      listenerPidsAfter: listListenerPids(item.port),
+      listenerPidsAfter: listeners(item.port),
       bindableAfter: await canListenPort(item.port),
     });
   }
-  bytesBefore = fs.existsSync(state.temporaryRoot) ? directoryBytes(state.temporaryRoot) : 0;
-  if (existedBefore && !aliveAfter) fs.rmSync(state.temporaryRoot, { recursive: true, force: true });
+  const owned = ownsDirectory(state.acquisition) && isAllowedTemporaryRoot(state.temporaryRoot);
+  if (!owned) errors.push("temporary-root-owner-changed");
+  if (state.server?.stopError) errors.push(state.server.stopError);
+  bytesBefore = owned ? directoryBytes(state.temporaryRoot) : 0;
+  if (owned && !state.browser && !aliveAfter && (!state.server || state.server.exited)) fs.rmSync(state.temporaryRoot, { recursive: true, force: true });
   const existsAfter = fs.existsSync(state.temporaryRoot);
-  const bytesAfter = existsAfter ? directoryBytes(state.temporaryRoot) : 0;
+  const bytesAfter = existsAfter && owned ? directoryBytes(state.temporaryRoot) : 0;
 
   if (state.fixtureMode || !requireRuntimeMeasurement) {
     const checks = [
       { check: "fixture-or-partial-temporary-root-contained", status: isAllowedTemporaryRoot(state.temporaryRoot) ? "PASS" : "FAIL" },
       { check: "fixture-or-partial-temporary-root-removed", status: existedBefore && !existsAfter && bytesAfter === 0 ? "PASS" : "FAIL", bytesBefore, bytesAfter },
+      ...errors.map(check => ({check,status:"FAIL"})),
+      {check:"partial-child-and-port-return",status:!state.server || (state.server.exited && !aliveAfter && ports.every(p => !p.listenerPidsAfter.length && p.bindableAfter)) ? "PASS":"FAIL"},
       { check: "foreign-listener-preservation", status: "PASS", action: "no listener PID outside the spawned child was signalled" },
     ];
     state.cleaned = true;
@@ -780,6 +811,7 @@ async function cleanupState(state, { requireRuntimeMeasurement }) {
     }],
   };
   const checks = [
+    ...errors.map(check => ({check,status:"FAIL"})),
     { check: "throwaway-process-identity", status: /(?:^|\/)media_server(?:\s|$)/.test(commandIdentity) ? "PASS" : "FAIL", pid, commandIdentity },
     { check: "throwaway-process-alive-before", status: aliveBefore ? "PASS" : "FAIL", pid, observed: aliveBefore },
     { check: "throwaway-port-ownership-before", status: exactOwnedBefore ? "PASS" : "FAIL", pid, ports: portsBefore },
@@ -810,19 +842,14 @@ async function cleanupState(state, { requireRuntimeMeasurement }) {
 }
 
 async function stopOwnedChild(record) {
-  if (!record?.child || record.child.exitCode !== null || record.child.signalCode !== null) return true;
-  record.child.kill("SIGTERM");
-  if (await waitForExit(record.child, 10000)) return true;
-  record.child.kill("SIGKILL");
-  return waitForExit(record.child, 3000);
-}
-
-async function waitForExit(child, timeoutMs) {
-  if (child.exitCode !== null || child.signalCode !== null) return true;
-  return Promise.race([
-    new Promise(resolve => child.once("exit", () => resolve(true))),
-    delay(timeoutMs).then(() => false),
-  ]);
+  if (!record?.child) return true;
+  if (!record.stopPromise) record.stopPromise = (async () => {
+    try { await stopServer(record.child, {graceMs:10000, forceWaitMs:3000}); }
+    catch (error) { record.stopError = error.code || "stop-unconfirmed"; }
+    record.exited = record.child.exitCode !== null || record.child.signalCode !== null || record.spawnFailed === true;
+    return record.exited;
+  })();
+  return record.stopPromise;
 }
 
 async function closeLog(record) {
@@ -959,8 +986,9 @@ function processIsAlive(pid) {
   try {
     process.kill(Number(pid), 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error.code === "ESRCH") return false;
+    return true; // 관측 불가인 PID의 임시 경로를 보존한다.
   }
 }
 

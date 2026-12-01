@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""파일 용도: 제품 없이 공식 감독기의 획득·종료·증거 귀속을 한 번 관측한다."""
+import concurrent.futures
+import contextlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location('official_run', HERE / 'official_run.py')
+api = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(api)
+PYTHON = [sys.executable, '-IB', '-c']
+CHILD = """
+import json, os, signal, socket, subprocess, sys, time
+from pathlib import Path
+mode = sys.argv[1]
+output = Path(sys.argv[2] if len(sys.argv)>2 else os.environ['MEDIA_SERVER_OFFICIAL_OUTPUT'])
+id = sys.argv[3] if len(sys.argv)>3 else os.environ['MEDIA_SERVER_OFFICIAL_RUN']
+if mode == 'abnormal': sys.exit(23)
+if mode == 'malformed':
+    (output/'summary.json').write_text('{')
+    sys.exit(19)
+if mode == 'ignored':
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    descendant = subprocess.Popen([sys.executable,'-IB','-c','import time; time.sleep(60)'])
+    (output/'descendant').write_text(str(descendant.pid))
+if mode in ('timeout','interrupt','ignored'):
+    (output/'ready').touch()
+    time.sleep(60)
+if mode == 'partial':
+    (output/'partial').write_text('original')
+    (output/'summary.json').write_text(json.dumps({'invocationId':id,'result':'FAIL','firstFailure':{'stage':'acquire-step-2','exitCode':17},'cleanup':{'status':'FAIL'}}))
+    sys.exit(17)
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1',0))
+    listener.listen()
+    (output/'port').write_text(str(listener.getsockname()[1]))
+(output/'summary.json').write_text(json.dumps({'invocationId':id,'result':'PASS','cleanup':{'status':'PASS'}}))
+"""
+
+
+def require(value, detail):
+    if not value:
+        raise AssertionError(detail)
+
+
+def absent(port):
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', port))
+
+
+def offline():
+    from unittest.mock import patch
+    spec = importlib.util.spec_from_file_location('native_isolation', HERE / 'recording_native_isolation.py')
+    native = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(native)
+    with tempfile.TemporaryDirectory(prefix='media-server-p03-', dir=Path('/tmp').resolve()) as private:
+        root = Path(private)
+        with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
+                                     'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
+            child = native.environment(root)
+            require(child['PATH']=='/bin' and 'GH_TOKEN' not in child and 'DYLD_INSERT_LIBRARIES' not in child and
+                    Path(child['MEDIA_SERVER_AUTH_USERS_FILE']).parent == root, 'native isolation environment')
+        # bind/spawn 오용은 guard가 별도 오류를 내며 아래 예상 거부 코드와 구별한다.
+        guard = ('import net from "node:net"; import cp from "node:child_process"; '
+                 'import {syncBuiltinESMExports} from "node:module"; '
+                 'net.Server.prototype.listen=cp.spawn=()=>{throw Error("UNEXPECTED_DISPATCH")}; syncBuiltinESMExports()')
+        import urllib.parse
+        script = str(HERE/'verify_v390_server_longrun.mjs')
+        args = ['node','--import','data:text/javascript,'+urllib.parse.quote(guard),script,'--duration-minutes','120',
+                '--output-dir',str(root/'never-created')]
+        for extra,message in [([], 'explicit 120-minute authorization'),(['--user-launcher','test_server_120min'],'missing official invocation'),
+                              (['--approved-commit','f'*40],'approved 120-minute commit differs'),
+                              (['--approved-commit','f'*40,'--user-launcher','test_server_120min'],'conflicting authority sources')]:
+            result = subprocess.run([*args,*extra],cwd=HERE.parents[1],env={'PATH':os.environ['PATH']},
+                                    capture_output=True,text=True,timeout=8)
+            require(result.returncode and message in result.stderr and 'unexpected runtime dispatch' not in result.stderr.lower()
+                    and not (root/'never-created').exists(), result.stderr[-500:])
+    print('offline PASS: native allowlist, four authority refusals before allocation, temporary root returned')
+    return 0
+
+
+def main():
+    if sys.argv[1:] == ['--offline']:
+        return offline()
+    if sys.platform != 'darwin' or sys.argv[1:] != ['--macos']:
+        raise SystemExit('requires authorized Darwin --macos invocation')
+    started = time.monotonic()
+    # 사례에 사용하는 실제 자식은 60초 이내 스스로 종료한다. 전체 상한 전 정리 시간을 남긴다.
+    root = Path(tempfile.mkdtemp(prefix='media-server-p03-',dir=Path('/tmp').resolve())).resolve()
+    owner = api.owned_dir(root)
+    info = owner.stat()
+    results = []
+    owners = []
+    original = api.OwnedSession
+    class RegisteredSession(original):
+        def __init__(self,*args,**kwargs):
+            super().__init__(*args,**kwargs)
+            owners.append(self)
+    api.OwnedSession = RegisteredSession
+    def run_case(label, check):
+        try:
+            observed = check()
+            results.append({'case':label, 'pass':True, **observed})
+        except Exception as exc:
+            results.append({'case':label, 'pass':False,'firstError':str(exc)})
+        print(json.dumps(results[-1]),flush=True)
+
+    def repo(name):
+        target = root / name
+        target.mkdir(mode=0o700)
+        (target / 'VERSION').write_text('0.0.0\n')
+        return target
+
+    def scenario(label, mode, *, exit_code=None, stage=None):
+        with api.Run(repo(label), 'ui').acquire() as run:
+            def interrupted():
+                return mode == 'interrupt' and (run.output / 'ready').exists() and bool(interrupts)
+            def trigger():
+                limit = time.monotonic()+5
+                while not (run.output/'ready').exists() and time.monotonic()<limit:
+                    time.sleep(0.02)
+                os.kill(os.getpid(),signal.SIGTERM)
+            interrupts = []
+            if mode == 'interrupt':
+                previous = signal.signal(signal.SIGTERM,lambda number,frame:interrupts.append(number))
+                thread = threading.Thread(target=trigger)
+                thread.start()
+            try:
+                command = [str(root/'absent-executable')] if mode == 'missing' else [*PYTHON, CHILD, mode]
+                if mode == 'ignored':
+                    native_root = run.directory / 'native'
+                    native_root.mkdir(mode=0o700)
+                    command = [sys.executable,'-IB',str(HERE/'recording_native_isolation.py'),str(native_root),'--',
+                               *PYTHON,CHILD,mode,str(run.output),run.id]
+                record = api.supervise(run, command, {'PATH':os.environ['PATH']}, timeout=1.2 if mode in ('ignored','timeout') else 8,
+                                       grace=0.35, interrupt=interrupted)
+            finally:
+                if mode == 'interrupt':
+                    thread.join(6)
+                    signal.signal(signal.SIGTERM, previous)
+            cleanup = record['cleanup']
+            details = {'stage':(record['firstFailure'] or {}).get('stage'), 'exit':cleanup['exitCode'],
+                       'groupAbsent':cleanup['groupAbsent'], 'signals':cleanup['signals'],
+                       'summaryErrors':record['summaryErrors'],'reportedCleanup':record['reportedCleanup']}
+            require(cleanup['groupAbsent'] and not cleanup['errors'], details)
+            if cleanup.get('pid'):
+                require(not api.group_members(cleanup['pid']), details)
+            require(record['result'] == ('PASS' if mode == 'normal' else 'FAIL'), details)
+            if stage: require(details['stage'] == stage, details)
+            if exit_code is not None: require(cleanup['exitCode']==exit_code,details)
+            if mode=='normal':
+                absent(int((run.output/'port').read_text()))
+                require(not cleanup['signals'] and not run.active.exists(), details)
+                details['portReturned'] = True
+            if mode=='partial':
+                require(record['resourceHold'] and run.active.exists() and (run.output/'partial').read_text()=='original',details)
+            if mode in ('ignored','timeout','interrupt'): require('SIGTERM' in cleanup['signals'], details)
+            if mode=='ignored':
+                require('SIGKILL' in cleanup['signals'] and (run.output/'descendant').is_file(),details)
+                details['grandchildGroupReturned'] = True
+            if mode in ('malformed','abnormal'):
+                require('missing-invalid-or-foreign-summary' in record['summaryErrors'],details)
+            return details
+
+    def duplicate():
+        with api.Run(repo('duplicate'), 'ui').acquire() as run:
+            child = api.OwnedSession([*PYTHON,'import time; time.sleep(20)'])
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as workers:
+                records = list(workers.map(lambda _:child.finish(stop=True,grace=1),range(2)))
+                require(records[0] is records[1] and records[0]['groupAbsent'] and len(records[0]['signals'])==1,records)
+                outcome = {'id':run.id, 'result':'FAIL','firstFailure':None,'cleanup':records[0]}
+                list(workers.map(lambda _:run.publish(outcome), range(2)))
+            require(json.loads((run.directory/'outcome.json').read_text())==outcome and not run.active.exists(),outcome)
+            return {'shutdownCalls':2,'signals':records[0]['signals'],'finalizeCalls':2,'outcomes':1}
+
+    def isolation():
+        project = repo('isolation')
+        foreign = project/'foreign.txt'
+        foreign.write_text('intact')
+        sentinel = api.OwnedSession([*PYTHON,'import time; time.sleep(35)'])
+        try:
+            with socket.socket() as listener:
+                listener.bind(('127.0.0.1',0)); listener.listen()
+                previous = None
+                for _ in range(2):
+                    with api.Run(project,'ui').acquire() as run:
+                        try:
+                            with api.Run(project,'release').acquire(): raise AssertionError('concurrent dispatch')
+                        except BlockingIOError: pass
+                        if previous is not None:
+                            require(run.id!=previous and os.readlink(run.shared/'latest')=='invocations/'+previous,'previous publication lost')
+                        result=api.supervise(run,[*PYTHON,CHILD,'normal'],{'PATH':os.environ['PATH']},timeout=5)
+                        require(result['result']=='PASS' and json.loads((run.shared/'summary.json').read_text())['invocationId']==run.id,result)
+                        previous=run.id
+                require(not sentinel.exited() and foreign.read_text()=='intact','foreign owner touched')
+                with socket.create_connection(listener.getsockname(),timeout=2): pass
+                port=listener.getsockname()[1]
+        finally:
+            state=sentinel.finish(stop=True,grace=1)
+            require(state['groupAbsent'],state)
+        absent(port)
+        return {'isolatedRuns':2,'contendersRejected':2,'foreignFile':'intact','foreignPort':'reachable','foreignChild':'alive-before-owner-cleanup'}
+
+    def owned_controller():
+        control=repo('controller')
+        with contextlib.ExitStack() as stack:
+            child = api.OwnedSession([sys.executable,'-IB',str(HERE/'official_run.py'),'owned-command',str(control),
+                                      *PYTHON,'import signal,time,sys; from pathlib import Path; signal.signal(signal.SIGTERM,lambda *_:sys.exit(0)); Path(sys.argv[1]).touch(); time.sleep(30)',str(control/'ready')])
+            stack.callback(lambda:child.finish(stop=True,grace=1))
+            require(child.wait_for(lambda:(control/'ready').exists(),5),'owned command readiness')
+            (control/'stop').touch()
+            require(child.wait_for(child.exited,10),'owned command failed to finish')
+            record=json.loads((control/'exit.json').read_text())
+            require(record['groupAbsent'] and record['exitCode']==0 and record['signals']==['SIGTERM'],record)
+            require(child.finish()['exitCode']==0,'controller did not exit normally')
+            return {'innerExit':0,'innerSignals':record['signals'],'innerAndOuterAbsent':True}
+
+    def node_owner():
+        script = """
+import assert from 'node:assert/strict';
+import {spawnOwnedGroup} from 'GROUP';
+const c = await spawnOwnedGroup(process.execPath,['-e','process.on("SIGTERM",()=>process.exit(0)); console.log(process.pid);setInterval(()=>{},1000)'],
+  {env:{PATH:process.env.PATH},stdio:['ignore','pipe','pipe']});
+const observed = await new Promise(resolve => c.stdout.once('data',b=>resolve(Number(String(b).trim()))));
+assert.equal(observed,c.pid);
+c.stop();c.stop();
+const exit=await c.closed;
+assert.equal(exit.code,0);assert.equal(exit.clean,true);assert.equal(exit.forced,false);
+console.log(JSON.stringify({observedPid:observed,groupAbsent:exit.clean,signalsViaOwnedFd:true}));
+"""
+        result = subprocess.run(['node','--input-type=module','-e',script.replace('GROUP',(HERE/'recording_process_cleanup.mjs').as_uri())],
+                                env={'PATH':os.environ['PATH']},capture_output=True,text=True,timeout=12,check=True)
+        observed = json.loads(result.stdout)
+        require(not api.group_members(observed['observedPid']),observed)
+        return observed
+
+    def binding():
+        with api.Run(repo('binding'),'ui').acquire() as run:
+            js = """
+import {activeInvocation,sdkIdentity} from 'BINDING';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const [repo,output,dir]=process.argv.slice(1);
+const env=process.env;
+const dispatch=[];
+const enter=(over={})=>{activeInvocation(repo,output,{...env,...over});dispatch.push(1);};
+assert.throws(()=>enter());
+fs.writeFileSync(path.join(dir,'sdk.json'),JSON.stringify({digest:sdkIdentity(env)}));
+for(const change of [{SDKROOT:''},{MEDIA_SERVER_TEST_SDK_VERSION:'conflicting-version'},{MEDIA_SERVER_OFFICIAL_RUN:'0'.repeat(32)},{MEDIA_SERVER_OFFICIAL_DIRECTORY:''}])
+  assert.throws(()=>enter(change));
+assert.equal(dispatch.length,0);
+enter();assert.equal(dispatch.length,1);
+"""
+            sdk=subprocess.check_output(['/usr/bin/xcrun','--sdk','macosx','--show-sdk-path'],text=True).strip()
+            env=dict(PATH=os.environ['PATH'],SDKROOT=sdk,MEDIA_SERVER_OFFICIAL_RUN=run.id,
+                     MEDIA_SERVER_OFFICIAL_OUTPUT=str(run.output),MEDIA_SERVER_OFFICIAL_DIRECTORY=str(run.directory))
+            subprocess.run(['node','--input-type=module','-e',js.replace('BINDING',(HERE/'official_run_binding.mjs').as_uri()),
+                            str(run.root),str(run.output),str(run.directory)],check=True,timeout=12,env=env)
+            run.publish({'id':run.id,'result':'FAIL','firstFailure':None,'cleanup':{'errors':[],'groupAbsent':True}})
+            return {'invalidBindingDispatches':0,'validNonproductCallback':1,'negativeCases':5}
+    try:
+        for label, function in [
+                ('A',lambda:scenario('normal','normal',exit_code=0)),('A-owned-command',owned_controller),('A-node-owner',node_owner),
+                ('B-before',lambda:scenario('before','missing',stage='startup-or-observation')),
+                ('B-partial/H-cleanup',lambda:scenario('partial','partial',exit_code=17,stage='acquire-step-2')),
+                ('C/H-missing',lambda:scenario('abnormal','abnormal',exit_code=23,stage='runner-exit')),
+                ('D-timeout',lambda:scenario('timeout','timeout',stage='timeout')),
+                ('D-signal',lambda:scenario('interrupt','interrupt',stage='interrupted')),
+                ('E',lambda:scenario('ignored','ignored',stage='timeout')),('F',duplicate),('G',isolation),
+                ('H-malformed',lambda:scenario('malformed','malformed',exit_code=19,stage='runner-exit')),('I',binding)]:
+            require(time.monotonic()-started<780,'native budget work cutoff')
+            run_case(label,function)
+            if not results[-1]['pass']:
+                break
+    finally:
+        api.OwnedSession = original
+        uncertain = []
+        for child in owners:
+            record = child.finish(stop=True,grace=1)
+            if not record['groupAbsent'] or record['errors']:
+                uncertain.append(child.pid)
+        require(root.stat().st_ino==info.st_ino and root.stat().st_dev==info.st_dev,'root owner changed')
+        passed = all(row['pass'] for row in results)
+        if passed and not uncertain:
+            shutil.rmtree(root)
+        else:
+            api.json_write(root/'first-failure.json',{'cases':results,'unconfirmedGroups':uncertain})
+            print('privateFailureEvidence='+str(root),flush=True)
+        print(json.dumps({'nativeCases':len(results),'pass':sum(row['pass'] for row in results),'temporaryRootAbsent':not root.exists(),
+                          'unconfirmedGroups':uncertain,'elapsedSeconds':round(time.monotonic()-started,2)}), flush=True)
+    return int(bool(uncertain) or not passed)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

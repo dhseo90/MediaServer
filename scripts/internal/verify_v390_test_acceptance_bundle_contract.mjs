@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: v3.9.0 test acceptance bundle dry-run command와 evidence boundary 연결을 검증한다.
+import {registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
 
 import fs from "node:fs";
 import { validateReleaseRecordDocumentation } from "./documentation_contract_lib.mjs";
@@ -132,7 +133,7 @@ function verifyFeatureServerRecordingRoots() {
           registryPath: path.join(workDir, "analysis.json"), process: { env: inherited }, rememberLog() {},
           spawn: (command, args, options) => {
             captured = { command, args, ...options };
-            return { stdout: { on() {} }, stderr: { on() {} } };
+            return {once() {}, stdout: { on() {} }, stderr: { on() {} } };
           } });
         vm.runInContext(text, context);
         if (name === "reid_readiness_consistency") context.startServer(inherited);
@@ -205,11 +206,12 @@ async function verifyRecordingRootIsolation() {
     let captured;
     const inherited = { PATH: "/fixture/bin", MEDIA_SERVER_RECORDING_ENABLED: "0" };
     const context = vm.createContext({
+      ownsDirectory,
       fs: { ...fs, createWriteStream: () => ({ write() {} }) }, path, os,
       secretStrippedProcessEnv: () => ({ ...inherited }),
       spawn: (command, args, options) => {
         captured = { command, args, ...options };
-        return { stdout: { on() {} }, stderr: { on() {} } };
+        return {once() {}, stdout: { on() {} }, stderr: { on() {} } };
       },
     });
     vm.runInContext([
@@ -217,7 +219,7 @@ async function verifyRecordingRootIsolation() {
       sourceBlock(source, "async function cleanupState(", "async function stopOwnedChild("),
       sourceBlock(source, "function isAllowedTemporaryRoot(", "function listFiles("),
     ].join("\n"), context);
-    const state = { temporaryRoot: root, rootDir, buildPath: "fixture-binary", usersPath: "fixture-users",
+    const state = { acquisition:registerDirectory(root), temporaryRoot: root, rootDir, buildPath: "fixture-binary", usersPath: "fixture-users",
       sourcesPath: "fixture-sources", viewsPath: "fixture-views", analysisPath: "fixture-analysis",
       eventPath: "fixture-events", snapshotDir: "fixture-snapshots", clipDir: "fixture-clips",
       serverLogPath: path.join(root, "server.log"), httpPort: 19080, rtspPort: 19554 };
@@ -543,7 +545,7 @@ check("current final actual preflight keeps 120 conditional and requires a clean
 check("Policy source binding excludes only the acceptance-owned artifact root", () => {
   for (const snippet of [
     "worktreePatchSha256: sourceProvenance.sourcePatchSha256",
-    "allowedArtifactRoot: path.relative(rootDir, outputDir)",
+    "allowedArtifactRoot: path.relative(rootDir, sourceProvenance.allowedArtifactRoot)",
   ]) assertIncludes(files.bundle, snippet, "acceptance Policy source binding");
   for (const snippet of [
     "collectSourceProvenanceWithAllowedArtifacts",
@@ -616,9 +618,8 @@ check("no-option launcher owns output and conditional 120 authorization", () => 
     'unset MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD',
     'unset MEDIA_SERVER_V390_UI_ROLE_SECRETS',
     'export MEDIA_SERVER_SKIP_LOCAL_ENV=1',
-    'mktemp -d',
-    'source_version="$(tr -d \'[:space:]\' < "${root_dir}/VERSION")"',
-    'output_dir="${root_dir}/docs/release-artifacts/${source_tag}/test-acceptance-current-final"',
+    'official_run.py',
+    'MEDIA_SERVER_OFFICIAL_OUTPUT:?',
     'verify-v390-test-acceptance-bundle',
     '--output-dir "${output_dir}"',
     '--auto-run-120',
@@ -710,7 +711,7 @@ check("canonical actual command owns the complete throwaway UI environment", () 
   assert(!files.bundle.includes("adminPassword: acceptanceAdminPassword"),
     "bundle still accepts an external admin secret");
   const sourceEnv = {
-    SAFE_VALUE: "preserved",
+    PATH: "/fixture/bin", SAFE_VALUE:"unregistered",
     MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD: "contract-early-consume-admin",
     MEDIA_SERVER_V390_UI_ROLE_SECRETS: "contract-inherited-role-envelope",
   };
@@ -721,7 +722,7 @@ check("canonical actual command owns the complete throwaway UI environment", () 
     "inherited admin secret remained in the source environment");
   assert(!("MEDIA_SERVER_V390_UI_ROLE_SECRETS" in sourceEnv),
     "inherited role-secret envelope remained in the source environment");
-  assert(sourceEnv.SAFE_VALUE === "preserved", "secret disposal removed an unrelated value");
+  assert(sourceEnv.SAFE_VALUE === "unregistered", "secret disposal removed an unrelated value");
 
   const rejected = runBundle([
     "--output-dir", fixtureDir("external-input-rejected"),
@@ -836,11 +837,11 @@ check("listener ownership parser rejects trailing blank and zero pseudo-PIDs", (
 
 check("acceptance child environments and artifacts exclude retained secrets", () => {
   const stripped = secretStrippedProcessEnv({
-    SAFE_VALUE: "preserved",
+    PATH: "/fixture/bin", SAFE_VALUE:"unregistered",
     MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD: "sentinel-admin",
     MEDIA_SERVER_V390_UI_ROLE_SECRETS: "sentinel-roles",
   });
-  assert(stripped.SAFE_VALUE === "preserved", "unrelated child environment value was removed");
+  assert(stripped.PATH === "/fixture/bin" && !("SAFE_VALUE" in stripped), "child allowlist mismatch");
   assert(!("MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD" in stripped), "admin secret reached a non-exact child");
   assert(!("MEDIA_SERVER_V390_UI_ROLE_SECRETS" in stripped), "role-secret JSON reached a non-exact child");
   for (const [label, block] of [
@@ -973,13 +974,17 @@ check("dry-run writes replayable acceptance summary without executing gated suit
 });
 
 check("actual-mode fixture executes the fixed stage order and conditional 120 decision", () => {
+  const foreign = fixtureDir("foreign");
   const outputDir = fixtureDir("pass");
-  const staleScreenshot = path.join(outputDir, "runs", "stale", "screenshots", "duplicate.png");
-  const staleVideo = path.join(outputDir, "runs", "stale", "traces", "placeholder.video.txt");
+  const staleScreenshot = path.join(foreign, "runs", "stale", "screenshots", "duplicate.png");
+  const staleVideo = path.join(foreign, "runs", "stale", "traces", "placeholder.video.txt");
   fs.mkdirSync(path.dirname(staleScreenshot), { recursive: true });
   fs.mkdirSync(path.dirname(staleVideo), { recursive: true });
   fs.writeFileSync(staleScreenshot, "stale duplicate screenshot\n", "utf8");
   fs.writeFileSync(staleVideo, "fixture video placeholder\n", "utf8");
+  const rejected = runBundle(["--output-dir", foreign, "--fixture-pass"]);
+  assert(rejected.status !== 0 && fs.existsSync(staleScreenshot) && fs.existsSync(staleVideo) &&
+    !fs.existsSync(path.join(foreign,"summary.json")), "foreign fixture was modified");
   const result = runBundle(["--output-dir", outputDir, "--fixture-pass"]);
   assert(result.status === 0, `fixture pass command failed: ${result.stderr}`);
   const summary = readJson(path.join(outputDir, "summary.json"));
@@ -1044,9 +1049,9 @@ check("actual-mode fixture executes the fixed stage order and conditional 120 de
   assert(Array.isArray(summary.cleanup?.checks) && summary.cleanup.checks.length > 0, "cleanup must contain measured checks");
   assert(files.bundle.includes("throwaway-port-") && files.bundle.includes("listListenerPids"),
     "RTSP cleanup measurement must remain wired in the actual bundle");
-  assert(summary.outputPreparation?.replacedExisting === true, "existing canonical output must be replaced");
-  assert(summary.outputPreparation?.removedScreenshotFiles === 1, "stale screenshot removal count mismatch");
-  assert(summary.outputPreparation?.removedPlaceholderVideoFiles === 1, "stale placeholder video removal count mismatch");
+  assert(summary.outputPreparation?.replacedExisting === false, "fresh output must preserve external data");
+  assert(summary.outputPreparation?.removedScreenshotFiles === 0, "stale screenshot removal count mismatch");
+  assert(summary.outputPreparation?.removedPlaceholderVideoFiles === 0, "stale placeholder video removal count mismatch");
   assert(summary.sourceProvenance?.commitSha?.match(/^[a-f0-9]{40}$/), "source commit SHA missing");
   assert(Boolean(summary.sourceProvenance?.branch), "source branch missing");
   assert(Array.isArray(summary.executedCommands) && summary.executedCommands.length > 0, "executed command ledger missing");

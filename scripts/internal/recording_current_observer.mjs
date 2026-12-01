@@ -1,9 +1,10 @@
+import {spawnOwnedGroup} from './recording_process_cleanup.mjs';
 // 파일 용도: 현행 managed 원장의 읽기 전용 compact 관측. 제품 catalog 수용·내구성 검증과 구분한다.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {completeFdObservation} from './recording_foundation_observer.mjs';
-import {spawn,spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {RecordingJournalReader} from './recording_journal_reader.mjs';
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 const prefixDigest=tokens=>{const hash=crypto.createHash('sha256'),size=Buffer.allocUnsafe(8);for(const token of tokens){size.writeBigUInt64BE(BigInt(Buffer.byteLength(token)));hash.update(size);hash.update(token);}return hash.digest('hex');};
@@ -799,22 +800,21 @@ export function measureCurrentWorkspace(root,baseline,copy=null,options={}){
 // spawnSync와 달리 실제 자식 실행 중 감시한다. 100ms 주기이며 표본 사이 순간 최고치는 보장하지 않는다.
 export async function runCurrentRecovery({command,args,env,observe,onGroup=null,timeoutMs=15000,outputCap=16384,intervalMs=100}){
   need(timeoutMs>0&&timeoutMs<=15000&&outputCap>0&&outputCap<=16384&&intervalMs>0&&intervalMs<=100,'recovery-monitor-options');
-  observe({pid:null,running:false});const began=performance.now(),child=spawn(command,args,{env,stdio:['ignore','pipe','pipe'],detached:true});
-  let running=true,stdout='',stderr='',bytes=0,failure=null,error=null,force=null,last=began,maxGapMs=0,samples=0,peak=null;
-  const signal=sig=>{if(child.pid)try{process.kill(-child.pid,sig);}catch(e){if(e.code!=='ESRCH')failure??='recovery-group-signal';}};
-  const stop=why=>{failure??=why;signal('SIGTERM');if(!force)force=setTimeout(()=>signal('SIGKILL'),1000);};
+  observe({pid:null,running:false});const began=performance.now(),child=await spawnOwnedGroup(command,args,{env,stdio:['ignore','pipe','pipe']});
+  let running=true,stdout='',stderr='',bytes=0,failure=null,error=null,last=began,maxGapMs=0,samples=0,peak=null;
+  const stop=why=>{failure??=why;child.stop();};
   const sample=()=>{const now=performance.now();maxGapMs=Math.max(maxGapMs,now-last);last=now;try{const v=observe({pid:child.pid,running});samples++;if(v&&(!peak||v.combinedBytes>peak.combinedBytes))peak=v;}catch(e){stop(e.message);}};
   const collect=(chunk,isError)=>{const remaining=Math.max(0,outputCap-bytes);bytes+=chunk.length;const text=chunk.subarray(0,remaining).toString();if(isError)stderr+=text;else stdout+=text;if(bytes>outputCap)stop('recovery-output-cap');};
-  child.stdout.on('data',b=>collect(b,false));child.stderr.on('data',b=>collect(b,true));child.on('error',e=>{error=e;failure??='recovery-spawn';});
+  child.stdout.on('data',b=>collect(b,false));child.stderr.on('data',b=>collect(b,true));
   const abort=()=>stop('recovery-cancelled');process.once('SIGTERM',abort);process.once('SIGINT',abort);
   const timer=setTimeout(()=>{error=Object.assign(Error('timeout'),{code:'ETIMEDOUT'});stop('recovery-timeout');},timeoutMs),poll=setInterval(sample,intervalMs);
   // 외부 총시간 제한이 있는 호출만 실제 별도 그룹의 소유권을 상위 실행기에 등록한다.
   if(onGroup&&child.pid)try{onGroup({event:'started',pid:child.pid});}catch{stop('recovery-group-registration');}
-  const ended=await new Promise(resolve=>child.once('close',(status,signal)=>resolve({status,signal})));
+  const exit=await child.closed,ended={status:exit.code,signal:exit.signal};
   running=false;clearInterval(poll);clearTimeout(timer);sample();
-  let groupClosed=!child.pid;
-  for(let i=0;child.pid&&i<20;i++){try{process.kill(-child.pid,0);}catch(e){groupClosed=e.code==='ESRCH';break;}stop('recovery-child-remains');if(i>=10)signal('SIGKILL');await new Promise(r=>setTimeout(r,100));}
-  clearTimeout(force);process.removeListener('SIGTERM',abort);process.removeListener('SIGINT',abort);
+  const groupClosed=exit.clean;
+  if(exit.residual||exit.forced)failure??='recovery-child-remains';
+  process.removeListener('SIGTERM',abort);process.removeListener('SIGINT',abort);
   if(!groupClosed)failure??='recovery-group-open';
   if(onGroup&&child.pid&&groupClosed)try{onGroup({event:'closed',pid:child.pid});}catch{failure??='recovery-group-registration';}
   return {...ended,error,pid:child.pid,stdout,stderr,groupClosed,monitor:{failure,samples,intervalMs,maxGapMs,elapsedMs:performance.now()-began,peak,continuousEnforcement:false}};

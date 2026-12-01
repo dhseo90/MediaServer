@@ -2,6 +2,7 @@
 // 파일 용도: v3.9 canonical acceptance summary의 artifact/provenance/cleanup 무결성을 재검증한다.
 
 import fs from "node:fs";
+import {activeInvocation, invocationRoot, evidenceRoot} from "./official_run_binding.mjs";
 import {readValidationScope, verifyRecordedLongrun120} from "./validation_scope_lib.mjs";
 import path from "node:path";
 import process from "node:process";
@@ -66,7 +67,15 @@ if (options.publicManifest) {
   for (const reason of validation.reasons) console.log(`- reason: ${reason}`);
   process.exit(validation.pass ? 0 : 1);
 }
-const summaryPath = path.resolve(options.summary);
+const requestedSummary = path.resolve(options.summary);
+const expectedCurrent = path.join(process.cwd(), "docs/release-artifacts/v" + fs.readFileSync("VERSION","utf8").trim(), "test-acceptance-current-final");
+const summaryPath = requestedSummary === path.join(expectedCurrent,"summary.json") && fs.lstatSync(requestedSummary).isSymbolicLink()
+  ? fs.realpathSync(requestedSummary) : requestedSummary;
+if (requestedSummary !== summaryPath) {
+  assert(invocationRoot(expectedCurrent,path.dirname(summaryPath)), "foreign current summary");
+  assert(fs.readlinkSync(requestedSummary) === "latest/published-summary.json" &&
+    fs.realpathSync(path.join(expectedCurrent,"latest","result","summary.json")) === summaryPath, "stale current publication");
+}
 const summary = JSON.parse(fs.readFileSync(summaryPath, "utf8"));
 const outputDir = path.resolve(summary.outputDir || path.dirname(summaryPath));
 const outputReal = requireContainedDirectory(outputDir, outputDir, "acceptance artifact root");
@@ -75,7 +84,20 @@ const currentVersion = fs.readFileSync(path.join(repositoryRoot, "VERSION"), "ut
 assert(/^\d+\.\d+\.\d+$/.test(currentVersion), `invalid source VERSION: ${currentVersion || "missing"}`);
 const canonicalReleaseOutputDir = path.join(repositoryRoot,
   `docs/release-artifacts/v${currentVersion}/test-acceptance-current-final`);
-const currentProvenance = collectSourceProvenanceWithAllowedArtifacts(repositoryRoot, outputReal);
+if (invocationRoot(canonicalReleaseOutputDir,outputReal)) {
+  const directory = path.dirname(outputReal);
+  const expectedId = path.basename(directory);
+  assert(summary.invocationId === expectedId && summaryPath === path.join(outputReal,"summary.json"), "unbound invocation summary");
+  const receipt = path.join(directory,"outcome.json");
+  if (fs.existsSync(receipt)) {
+    const published = JSON.parse(fs.readFileSync(receipt,"utf8"));
+    assert(published.id === expectedId && published.result === "PASS" && published.cleanup?.groupAbsent === true &&
+      published.cleanup?.errors?.length === 0, "incomplete invocation publication");
+  } else {
+    assert(requestedSummary === summaryPath && activeInvocation(repositoryRoot,outputReal).id === expectedId, "unpublished invocation");
+  }
+}
+const currentProvenance = collectSourceProvenanceWithAllowedArtifacts(repositoryRoot, evidenceRoot(canonicalReleaseOutputDir,outputReal));
 const checks = [];
 const canonicalUiCaseIds = JSON.parse(fs.readFileSync(path.resolve(
   "test/fixtures/ui_fulltest_case_manifest_policy_v4.json"), "utf8")).cases.map(item => item.testId);
@@ -161,7 +183,7 @@ check("acceptance summary and actual eligibility", () => {
     assert(fullSuiteEligibility.finalEvidenceEligible === false,
       "contract fixture must not become final evidence eligible");
   } else {
-    assert(outputReal === fs.realpathSync(canonicalReleaseOutputDir),
+    assert(outputReal === fs.realpathSync(canonicalReleaseOutputDir) || (invocationRoot(canonicalReleaseOutputDir,outputReal) && summary.invocationId === path.basename(path.dirname(outputReal))),
       "actual final evidence must use the repository canonical release output");
     assert(fullSuiteEligibility.finalEvidenceEligible === true,
       `actual final evidence lacks Policy v4 full-suite eligibility: ${fullSuiteEligibility.reasons.join(", ")}`);
@@ -218,7 +240,7 @@ check("source provenance and command ledger are complete", () => {
   assert(Boolean(summary.sourceProvenance?.branch), "source branch missing");
   assert(typeof summary.sourceProvenance?.worktreeClean === "boolean", "source worktree state missing");
   assert(typeof summary.sourceProvenance?.sourceWorktreeClean === "boolean", "source-only worktree state missing");
-  assert(fs.realpathSync(path.resolve(summary.sourceProvenance?.allowedArtifactRoot || "")) === outputReal,
+  assert(fs.realpathSync(path.resolve(summary.sourceProvenance?.allowedArtifactRoot || "")) === evidenceRoot(canonicalReleaseOutputDir,outputReal),
     "start provenance allowed artifact root mismatch");
   assert(Array.isArray(summary.sourceProvenance?.unapprovedDirtyPaths), "start provenance unapproved path ledger missing");
   if (summary.executionMode === "actual") {
@@ -232,7 +254,7 @@ check("source provenance and command ledger are complete", () => {
   assert(summary.sourceProvenance.commitSha === currentProvenance.commitSha, "acceptance source HEAD is not current HEAD");
   assert(summary.sourceProvenance.branch === summary.sourceProvenanceEnd?.branch, "source branch changed during acceptance execution");
   assert(summary.sourceProvenance.branch === currentProvenance.branch, "acceptance source branch is not current branch");
-  assert(fs.realpathSync(path.resolve(summary.sourceProvenanceEnd?.allowedArtifactRoot || "")) === outputReal,
+  assert(fs.realpathSync(path.resolve(summary.sourceProvenanceEnd?.allowedArtifactRoot || "")) === evidenceRoot(canonicalReleaseOutputDir,outputReal),
     "end provenance allowed artifact root mismatch");
   assert(Array.isArray(summary.sourceProvenanceEnd?.unapprovedDirtyPaths), "end provenance unapproved path ledger missing");
   if (summary.executionMode === "actual") {
@@ -394,6 +416,7 @@ check("top-level cleanup is measured", () => {
 check("actual child evidence uses measured cleanup", () => {
   if (summary.executionMode !== "actual") return;
   const longrun = readChild(summary.longrun30?.summaryPath, "30-minute");
+  assert(!summary.invocationId || longrun.invocationId === summary.invocationId, "30-minute invocation differs");
   validateLongrunChild(longrun, 30, "30-minute");
   assert(longrun.cleanup?.verificationSource === "pid-port-artifact-before-after-observation", "30-minute cleanup source mismatch");
   assert(validateCleanupMeasurement(longrun.cleanup?.measurement).length === 0, "30-minute raw cleanup measurement invalid");
@@ -408,6 +431,7 @@ check("actual child evidence uses measured cleanup", () => {
   "canonical UI parent exact census mismatch");
   if (summary.longrun120?.status === "PASS") {
     const longrun120 = readChild(summary.longrun120?.summaryPath, "120-minute");
+    assert(!summary.invocationId || longrun120.invocationId === summary.invocationId, "120-minute invocation differs");
     validateLongrunChild(longrun120, 120, "120-minute");
     assert(longrun120.cleanup?.verificationSource === "pid-port-artifact-before-after-observation", "120-minute cleanup source mismatch");
     assert(validateCleanupMeasurement(longrun120.cleanup?.measurement).length === 0, "120-minute raw cleanup measurement invalid");

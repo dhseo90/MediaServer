@@ -80,14 +80,9 @@ jobs:
           mkdir -p artifacts
           [[ ! -L artifacts ]] || exit 2
           mkdir artifacts/rc-gate
-          mkdir -p artifacts/rc-gate/server-longrun-120m
-          cat > artifacts/rc-gate/server-longrun-120m/summary.json <<'JSON'
-          {"schema":"media-server.v390-server-longrun.v1","result":"not-run","failCount":0,"passCount":0,"note":"no server execution result collected"}
-          JSON
           cat > artifacts/rc-gate/runtime-summary.json <<'JSON'
           {"status":"missing","failCount":0,"passCount":0,"note":"no VA execution result collected"}
           JSON
-          printf '# server longrun\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/server-longrun-120m/report.md
           printf '# va runtime\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/runtime-report.md
 
       - name: Check RC gate assets
@@ -114,6 +109,7 @@ jobs:
           PYTHON
 
       - name: Run server 120m release-grade longrun
+        id: server_longrun
         if: ${{ inputs.run_predev_120 == 'true' }}
         shell: bash
         run: |
@@ -121,6 +117,16 @@ jobs:
             --duration-minutes 120 \
             --approved-commit "$GITHUB_SHA" \
             --output-dir artifacts/rc-gate/server-longrun-120m
+
+      - name: Record skipped server longrun
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.server_longrun.outcome == 'skipped' }}
+        shell: bash
+        run: |
+          mkdir artifacts/rc-gate/server-longrun-120m
+          cat > artifacts/rc-gate/server-longrun-120m/summary.json <<'JSON'
+          {"schema":"media-server.v390-server-longrun.v1","result":"not-run","failCount":0,"passCount":0,"note":"server step skipped in this workflow invocation"}
+          JSON
+          printf '# server longrun\n\nNot run in this workflow invocation.\n' > artifacts/rc-gate/server-longrun-120m/report.md
 
       - name: Run VA runtime 120m longrun
         if: ${{ inputs.run_va_runtime_120 == 'true' }}
@@ -139,9 +145,20 @@ jobs:
       - name: Build RC release checklist
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: bash
+        env:
+          RC_SERVER_STEP_OUTCOME: ${{ steps.server_longrun.outcome }}
         run: |
+          server_summary=artifacts/rc-gate/server-longrun-120m/summary.json
+          case "$RC_SERVER_STEP_OUTCOME" in
+            success|skipped) ;;
+            *)
+              # Keep the producer's raw result even if the supervising step failed after it was written.
+              server_summary=artifacts/rc-gate/server-step-failure.json
+              (set -C; printf '%s\n' '{"status":"fail","failCount":1,"source":"server_longrun","producerSummary":"server-longrun-120m/summary.json"}' > "$server_summary")
+              ;;
+          esac
           ./server.sh rc-release-checklist \
-            --predev-summary artifacts/rc-gate/server-longrun-120m/summary.json \
+            --predev-summary "$server_summary" \
             --predev-report artifacts/rc-gate/server-longrun-120m/report.md \
             --runtime-summary artifacts/rc-gate/runtime-summary.json \
             --runtime-report artifacts/rc-gate/runtime-report.md \

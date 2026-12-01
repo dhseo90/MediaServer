@@ -14,7 +14,7 @@ function vlmLifecycleContext() {
   let nextTimer=0; const timers=new Map(), signals=[];
   const child=id=>{const c=new EventEmitter();Object.assign(c,{pid:id,exitCode:null,signalCode:null,verificationPorts:{http:12345,rtsp:12346}});
     c.kill=signal=>{signals.push([id,signal]);queueMicrotask(()=>{c.exitCode=signal==='SIGTERM'?0:null;c.signalCode=signal==='SIGTERM'?null:signal;c.emit('exit',c.exitCode,c.signalCode);});return true;};return c;};
-  const context=vm.createContext({console:{log(){}},serverProcess:child(1),serverShutdownResults:[],createProcessCleanup:cleanup.createProcessCleanup,setTimeout:fn=>{timers.set(++nextTimer,fn);return nextTimer;},clearTimeout:id=>timers.delete(id),assertPortClosed:async()=>{},AbortSignal});
+  const context=vm.createContext({performance,console:{log(){}},serverProcess:child(1),serverShutdownResults:[],createProcessCleanup:cleanup.createProcessCleanup,setTimeout:fn=>{timers.set(++nextTimer,fn);return nextTimer;},clearTimeout:id=>timers.delete(id),assertPortClosed:async()=>{},AbortSignal});
   return {context,timers,signals,child,fire:async()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn();}await Promise.resolve();await Promise.resolve();}};
 }
 test('VLM 종료의 과거 전역 타이머가 다음 기동을 죽이는 반례',async()=>{
@@ -116,3 +116,12 @@ test('LP14-D03 canary원문미노출·최초실패유지·종료뒤port오류별
 for(const message of ['서버 SIGTERM 전달 실패','서버 SIGKILL 전달 실패'])test(`LP14-D03 ${message} 고정코드`,async()=>{const r=await fixture({stop:()=>{throw Error(message);}}).stop();assert.equal(r.stopCode,message.includes('SIGTERM')?'term-send-failed':'kill-send-failed');assert.equal(r.forcedTermination,'unknown');assert.equal(r.archiveSafe,false);});
 test('LP14-D03 porttimeout 및 비표준 signal원문거부',async()=>{const f=fixture({stop:c=>{c.exitCode=0;return {forced:false};},port:p=>{throw Error(`port ${p} 부재 확인 timeout`);}});assert((await f.stop()).ports.every(p=>p.code==='port-timeout'));const g=fixture({stop:c=>{c.signalCode='private-canary';throw Error('private-canary');}});const r=await g.stop();assert.equal(r.exitedObserved,false);assert.equal(r.signalCode,null);assert(!JSON.stringify(r).includes('canary'));});
 for(const exitCode of [0,7])test(`LP14-D04 소유실제Node자식 SIGTERM→exit${exitCode}`,async()=>{const child=spawn(process.execPath,['-e',`process.on('SIGTERM',()=>process.exit(${exitCode}));process.stdout.write('ready\\n');setInterval(()=>{},1000);`],{stdio:['ignore','pipe','pipe'],env:{PATH:process.env.PATH}});let result;try{await once(child.stdout,'data');const stop=cleanup.createProcessCleanup({child,ports,stopServer,assertPortClosed:async()=>({closed:true})});result=await stop();assert.equal(result.exitCode,exitCode);assert.equal(result.archiveSafe,true);assert.equal(result.normalShutdownPass,exitCode===0);assert.equal(await stop(),result);}finally{if(child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill('SIGKILL');await exited;}assert(child.exitCode!==null||child.signalCode!==null);console.log('[child-cleanup] '+JSON.stringify({pid:child.pid,exitCode:child.exitCode,signalCode:child.signalCode,exited:true,ports:'injected-no-listeners',tempFiles:'none'}));}});
+
+test('구조화한 종료 코드와 포트 코드는 메시지 언어와 독립적이다',async()=>{
+  const f=fixture({stop:c=>{c.signalCode='SIGKILL';throw Object.assign(Error('different text'),{code:'forced-termination'});},
+    port:()=>{throw Object.assign(Error('different text'),{code:'port-open'});}});
+  const r=await f.stop();
+  assert.equal(r.stopCode,'forced-termination');
+  assert(r.ports.every(p=>p.code==='port-open'));
+  assert.equal(r.normalShutdownPass,false);
+});

@@ -2,7 +2,6 @@
 """기존 writer/native 검사 전용 자식 환경. 제품 기본 설정을 읽거나 생성하지 않는다."""
 import os  # 파일 용도: native fixture가 소유한 격리 경로와 실행 환경을 검증한다.
 import pathlib
-import signal
 import stat
 import subprocess
 import sys
@@ -45,7 +44,7 @@ def environment(root):
         s = p.lstat()
         if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o022:
             raise ValueError('test root owner/type/mode rejected')
-    env = {k: v for k, v in os.environ.items() if not k.startswith('MEDIA_SERVER_')}
+    env = {k: v for k, v in os.environ.items() if k in {'PATH','LANG','LC_ALL','LC_CTYPE','TZ','PKG_CONFIG_PATH'}}
     apply_sdk_environment(env)
     env.update(MEDIA_SERVER_SKIP_LOCAL_ENV='1', MEDIA_SERVER_VERIFY_RECORDING_STATE_TRACE='1', PYTHONDONTWRITEBYTECODE='1')
     paths = {
@@ -75,10 +74,6 @@ if __name__ == '__main__':
         raise SystemExit('usage: recording_native_isolation.py ROOT -- BINARY ARG...')
     root = pathlib.Path(sys.argv[1])
     env = environment(root)
-    code = subprocess.call(sys.argv[3:], cwd=root, env=env)
-    if code < 0:
-        signum = -code
-        if signum not in (signal.SIGKILL, signal.SIGSTOP):
-            signal.signal(signum, signal.SIG_DFL)
-        os.kill(os.getpid(), signum)
-    raise SystemExit(code)
+    # 격리 설정 후 동일 PID/그룹 세대에서 native 바이너리로 전환한다.
+    os.chdir(root)
+    os.execvpe(sys.argv[3], sys.argv[3:], env)

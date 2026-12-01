@@ -548,6 +548,7 @@ export function matchesReleaseInventorySuccessor(content, expected) {
 
 // 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
 function verifiedLedgerSnapshot(rootDir, pin, previous) {
+  readLifecycleSourceReview(rootDir);
   const versions = new Map();
   const bytes = new Map();
   for (const file of Object.keys(pin.files)) versions.set(file, ledgerVersion(rootDir, file));
@@ -602,7 +603,9 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       parsedLedgers.set(pin, { versionKey, rows: enrolled });
     }
     requireCi296(enrolled.get(id) === sha256(stableStringify(proof)), "enrolled predecessor proof drift");
-    if (validateValidationScopeSuccessor(rootDir, id, proof, currentItem)) {
+    if (validateLifecycleSourceSuccessor(rootDir, id, proof, currentItem)) {
+      // P0-3의 별도 결정은 원본 986행과 P0-2 결정을 보존한 네 현행 흐름만 승인한다.
+    } else if (validateValidationScopeSuccessor(rootDir, id, proof, currentItem)) {
       // 원장 및 해당 predecessor proof 검증을 통과한 네 기능만 현행 승인으로 전이한다.
     } else if (id === "OPS-179") {
       validateOps179VerifierSuccessor(rootDir, id, proof, currentItem);
@@ -620,6 +623,65 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
 }
 
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
+
+const LIFECYCLE_SOURCE_REVIEW_FILE = "test/fixtures/v460_lifecycle_source_review.json";
+// 고정 후보를 독립 검토한 뒤 등록한 결정의 정확한 바이트만 허용한다.
+const LIFECYCLE_SOURCE_REVIEW_SHA256 = "8e72372aa18d20e494ef48e9d0c03c55448784e31316cd62449fa0ecfac562b2";
+
+function readLifecycleSourceReview(rootDir) {
+  if (!fs.existsSync(path.join(rootDir, LIFECYCLE_SOURCE_REVIEW_FILE))) return null;
+  const bytes = readCi296BoundFile(rootDir, LIFECYCLE_SOURCE_REVIEW_FILE);
+  requireCi296(/^[a-f0-9]{64}$/.test(LIFECYCLE_SOURCE_REVIEW_SHA256) &&
+    sha256(bytes) === LIFECYCLE_SOURCE_REVIEW_SHA256, "lifecycle source review artifact drift");
+  const review = JSON.parse(bytes.toString("utf8"));
+  requireCi296(review.schema === "media-server.lifecycle-source-independent-review.v1" &&
+    review.decision === "approve" && review.approvalKind === "current-source-flow-only" &&
+    review.reviewer?.independentFromImplementer === true && review.scope?.executionEvidence === false &&
+    review.reviewedBaseCommit === "f63d54a21c78d3d90296225ffe8e2a6e2fbd8a2f" &&
+    review.scope?.originalManifestRows === 986 && review.scope?.unchangedOtherRows === 982 &&
+    stableStringify(review.scope?.featureIds) === stableStringify(VALIDATION_SCOPE_FEATURE_IDS) &&
+    stableStringify(review.features?.map(feature => feature.id)) === stableStringify(VALIDATION_SCOPE_FEATURE_IDS),
+    "lifecycle source independent decision invalid");
+  const priorBytes = readCi296BoundFile(rootDir, VALIDATION_SCOPE_REVIEW_FILE);
+  requireCi296(sha256(priorBytes) === VALIDATION_SCOPE_REVIEW_SHA256 &&
+    review.predecessorReview?.file === VALIDATION_SCOPE_REVIEW_FILE &&
+    review.predecessorReview?.sha256 === VALIDATION_SCOPE_REVIEW_SHA256,
+    "lifecycle source validation scope predecessor artifact drift");
+  const prior = JSON.parse(priorBytes.toString("utf8"));
+  for (const feature of review.features) {
+    const previous = prior.features.find(item => item.id === feature.id);
+    requireCi296(stableStringify(feature.predecessor) === stableStringify(previous?.predecessor) &&
+      stableStringify(feature.previousCurrent) === stableStringify(previous?.current),
+      "lifecycle source predecessor decision drift");
+  }
+  requireCi296(review.inputs && Object.keys(review.inputs).length > 0 &&
+    review.reviewedInputDigest === sha256(stableStringify(review.inputs)), "lifecycle source input digest drift");
+  for (const [file, digest] of Object.entries(review.inputs)) {
+    requireCi296(/^[a-f0-9]{64}$/.test(digest) && sha256(readCi296BoundFile(rootDir, file)) === digest,
+      "lifecycle source input drift: " + file);
+  }
+  requireCi296(Object.keys(review.ledgerTransitions || {}).length === 0,
+    "lifecycle source cannot change historical ledger inputs");
+  const verifierBytes = readCi296BoundFile(rootDir, "test/fixtures/ops179_current_verifier_review_v1.json");
+  requireCi296(sha256(verifierBytes) === "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e",
+    "lifecycle source validation scope verifier predecessor artifact drift");
+  return review;
+}
+
+function validateLifecycleSourceSuccessor(rootDir, id, proof, currentItem) {
+  if (!VALIDATION_SCOPE_FEATURE_IDS.includes(id)) return false;
+  const review = readLifecycleSourceReview(rootDir);
+  if (!review) return false;
+  const feature = review.features.find(item => item.id === id);
+  requireCi296(sha256(stableStringify(proof)) === feature.predecessor.proofSha256 &&
+    proof.sourceFlowDigest === feature.predecessor.sourceFlowDigest && proof.approvalDigest === feature.predecessor.approvalDigest,
+    "lifecycle source predecessor proof drift");
+  requireCi296(currentItem.id === id && sha256(stableStringify(currentItem)) === feature.current.proofSha256 &&
+    review4SourceFlowDigest(currentItem) === feature.current.sourceFlowDigest &&
+    sha256(stableStringify(currentItem.trustBindings)) === feature.current.trustBindingsSha256,
+    "lifecycle source validation scope current proof drift");
+  return true;
+}
 
 const VALIDATION_SCOPE_REVIEW_FILE = "test/fixtures/v460_validation_scope_review.json";
 const VALIDATION_SCOPE_REVIEW_SHA256 = "442a2de106a08220919f9ec68f8e23c8aa1fb90f75b8b54efdf7df19b69278a4";

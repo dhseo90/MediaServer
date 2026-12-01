@@ -1479,7 +1479,7 @@ if mode=='supervisor':
    calls.append('stop');child.returncode=child.returncode if child.returncode is not None else -15
    return {'processGroupAbsent':not cleanup_fail,'cleanupErrors':['mock-group'] if cleanup_fail else []}
   p=root/('super-'+str(overflow)+str(cleanup_fail)+'.log')
-  with patch.object(m.subprocess,'Popen',return_value=child) as popen,patch.object(c,'attach',side_effect=attach),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',side_effect=lambda _:child.returncode is None),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
+  with patch.object(m,'child_exited',side_effect=lambda ch:ch.returncode is not None),patch.object(m,'group_has_work',side_effect=lambda ch:ch.returncode is None),patch.object(m.subprocess,'Popen',return_value=child) as popen,patch.object(c,'attach',side_effect=attach),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',side_effect=lambda _:child.returncode is None),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
    r=m.run_owned(['mock-no-exec'],p,240,root,{},lambda _:None,limited_capture=c)
    assert popen.call_args.kwargs['stdout']==m.subprocess.PIPE and popen.call_args.kwargs['stderr']==m.subprocess.STDOUT
    assert r['status']==('FAIL' if overflow else 'PASS');assert calls==['read','stop']
@@ -1487,7 +1487,7 @@ if mode=='supervisor':
    if cleanup_fail:assert r['cleanupErrors']==['mock-group'] and not r['processGroupAbsent']
 if mode=='legacy':
  child=Mock();child.pid=54321;child.returncode=0;child.poll.return_value=0
- with patch.object(m.subprocess,'Popen',return_value=child) as p,patch.object(m,'group_alive',return_value=False),patch.object(m,'stop_created_group',return_value={'processGroupAbsent':True}),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
+ with patch.object(m,'child_exited',side_effect=lambda ch:ch.returncode is not None),patch.object(m,'group_has_work',side_effect=lambda ch:ch.returncode is None),patch.object(m.subprocess,'Popen',return_value=child) as p,patch.object(m,'group_alive',return_value=False),patch.object(m,'stop_created_group',return_value={'processGroupAbsent':True}),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
   r=m.run_owned(['mock-no-exec'],root/'legacy.log',180,root,{},lambda _:None);assert r['status']=='PASS';assert p.call_args.kwargs['stdout']!=m.subprocess.PIPE
 print(mode+' Mock PASS; no product or child process executed')
 `;
@@ -2371,7 +2371,7 @@ elif mode in ('supervisor','shutdown-output','supervisor-error','cleanup-error')
   return copy.deepcopy(value)
  b.observe=observation
  def stop(ch):events.append('stop');child.returncode=-15;return {'processGroupAbsent':mode!='cleanup-error','cleanupErrors':['group-residual'] if mode=='cleanup-error' else []}
- with patch.object(m.subprocess,'Popen',return_value=child) as launch,patch.object(capture,'attach',side_effect=attach),patch.object(capture,'read',side_effect=read),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'group_alive',return_value=False),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
+ with patch.object(m,'child_exited',side_effect=lambda ch:ch.returncode is not None),patch.object(m,'group_has_work',side_effect=lambda ch:ch.returncode is None),patch.object(m.subprocess,'Popen',return_value=child) as launch,patch.object(capture,'attach',side_effect=attach),patch.object(capture,'read',side_effect=read),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'group_alive',return_value=False),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
   r=m.run_owned(['synthetic-only'],root/'run.log',240,root,{},lambda _:None,limited_capture=capture,limited_boundary=b)
  assert launch.call_count==1 and r['status']=='FAIL' and events.count('stop')==1
  assert b.first['code']==('identity-unavailable' if mode in ('supervisor-error','cleanup-error') else 'child-diagnostic')
@@ -2389,7 +2389,7 @@ elif mode=='observer-evidence-error':
  assert observer.secondary_errors==['evidence-write']
 elif mode=='legacy':
  child=Mock();child.pid=100;child.returncode=0;child.poll.return_value=0
- with patch.object(m.subprocess,'Popen',return_value=child) as launch,patch.object(m,'stop_created_group',return_value={'processGroupAbsent':True}),patch.object(m,'group_alive',return_value=False),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
+ with patch.object(m,'child_exited',side_effect=lambda ch:ch.returncode is not None),patch.object(m,'group_has_work',side_effect=lambda ch:ch.returncode is None),patch.object(m.subprocess,'Popen',return_value=child) as launch,patch.object(m,'stop_created_group',return_value={'processGroupAbsent':True}),patch.object(m,'group_alive',return_value=False),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
   r=m.run_owned(['synthetic-only'],root/'legacy.log',180,root,{},lambda _:None)
  assert r['status']=='PASS' and len(observations)==0 and launch.call_args.kwargs['stdout']!=m.subprocess.PIPE
 else:raise AssertionError(mode)
@@ -2976,7 +2976,7 @@ elif mode in ['deadline','no-eof','cleanup-failure','signal','exit0-no-eof','exc
   child.returncode=-15 if mode=='signal' else 0 if mode=='exit0-no-eof' else 1
   if mode=='deadline':clock[0]=.5
   return {'processGroupAbsent':mode!='cleanup-failure','cleanupErrors':['synthetic-group-error'] if mode=='cleanup-failure' else []}
- with patch.object(m.time,'monotonic',side_effect=lambda:clock[0]),patch.object(m.subprocess,'Popen',return_value=child),patch.object(c,'attach',side_effect=attach),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',return_value=True),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
+ with patch.object(m.time,'monotonic',side_effect=lambda:clock[0]),patch.object(m,'child_exited',side_effect=lambda ch:ch.returncode is not None),patch.object(m,'group_has_work',side_effect=lambda ch:ch.returncode is None),patch.object(m.subprocess,'Popen',return_value=child),patch.object(c,'attach',side_effect=attach),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',return_value=True),patch.object(m,'stop_created_group',side_effect=stop),patch.object(m,'finish_registered_groups',return_value={'registeredGroupsAbsent':True}):
   r=m.run_owned(['synthetic-no-exec'],p,.5,root,{},lambda _:None,limited_capture=c)
  v=receipt(c,p);assert r['status']=='FAIL';assert reads[0]<=7
  if mode in ['deadline','no-eof','exit0-no-eof']:
@@ -3009,7 +3009,7 @@ elif mode in ['cap-exact','cap-over','write','readback']:
 elif mode=='cleanup-deadline':
  clock=[0.0];child=Mock();child.pid=54321;child.returncode=None;c=m.LimitedParentCapture(official=True);c.pipe=Mock();signals=[]
  def read(t):clock[0]+=t
- with patch.object(m.time,'monotonic',side_effect=lambda:clock[0]),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',return_value=True),patch.object(m.os,'killpg',side_effect=lambda p,s:signals.append((p,s))):
+ with patch.object(m.time,'monotonic',side_effect=lambda:clock[0]),patch.object(c,'read',side_effect=read),patch.object(m,'group_alive',return_value=True),patch.object(m,'group_has_work',return_value=True),patch.object(m.os,'getpgid',return_value=54321),patch.object(m.os,'killpg',side_effect=lambda p,s:signals.append((p,s))):
   r=m.stop_created_group(child,capture=c,deadline=.2)
  assert clock[0]<=.2 and not r['processGroupAbsent']
  assert signals==[(54321,signal.SIGTERM),(54321,signal.SIGKILL)]
@@ -3017,7 +3017,7 @@ elif mode=='cleanup-deadline':
  clock[0]=0;signals.clear()
  with patch.object(m.time,'monotonic',side_effect=lambda:clock[0]),patch.object(c,'read',side_effect=read),patch.object(m,'registered_groups',return_value={54321}),patch.object(m,'group_alive',return_value=True),patch.object(m.os,'killpg',side_effect=lambda p,s:signals.append((p,s))):
   r=m.finish_registered_groups(None,capture=c,deadline=.2)
- assert clock[0]<=.2 and not r['registeredGroupsAbsent'] and len(signals)==2
+ assert clock[0]<=.2 and not r['registeredGroupsAbsent'] and signals==[] and r['unconfirmedGroups']==[54321]
 elif mode in ['final-normal','final-child-fail','final-incomplete']:
  finalizer=Path(sys.argv[3])
  assert hashlib.sha256(finalizer.read_bytes()).hexdigest()=='af234c2f9d1003220f79800a965962f01b820927517226430522256e2a81b200'

@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""파일 용도: 공식 런처의 실행별 출력과 직접 생성한 POSIX 세션을 소유한다."""
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import tempfile
+import time
+import uuid
+
+SUITES = ('release', 'ui', 'server-30', 'server-120', 'stabilization')
+ALIASES = ('summary.json', 'report.md', 'test-run-summary.json', 'test-run-summary.md',
+           'failure-handoff.json', 'failure-handoff.md', 'first-failure.json', 'first-failure.md')
+
+
+def owned_dir(path, create=False):
+    if create:
+        path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise ValueError('directory-owner-type-mode')
+    return path
+
+
+def json_write(path, value):
+    fd, temp = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w') as handle:
+            json.dump(value, handle, ensure_ascii=False)
+            handle.write('\n')
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def symlink_replace(path, target):
+    temp = path.parent / ('.link-' + uuid.uuid4().hex)
+    os.symlink(target, temp)
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def group_members(pgid):
+    # 전역 표에서 사설 세션 그룹 번호만 선택한다. ps 실패와 빈 행을 구별한다.
+    data = subprocess.check_output(['/bin/ps', '-axo', 'pid=,pgid='], text=True, timeout=3)
+    rows = [list(map(int, line.split())) for line in data.splitlines() if line.strip()]
+    if not rows:
+        raise RuntimeError('process-table-unavailable')
+    return [pid for pid, group in rows if group == pgid]
+
+
+def child_exited(child):
+    if child.returncode is not None:
+        return True
+    # waitid(WNOWAIT)로 세대를 회수하지 않고 종료를 관측한다.
+    if hasattr(os, 'waitid'):
+        event = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
+        return event is not None and event.si_pid == child.pid
+    state = subprocess.check_output(['/bin/ps', '-p', str(child.pid), '-o', 'stat='],
+                                    text=True, timeout=2).strip()
+    if not state:
+        raise RuntimeError('child-state-unavailable')
+    return state.startswith('Z')
+
+
+
+class OwnedSession:
+    """직접 자식의 wait를 마지막까지 미뤄 회수 전에는 PID/PGID 세대를 재사용할 수 없게 한다."""
+
+    def __init__(self, argv, **options):
+        self.child = subprocess.Popen(argv, start_new_session=True, **options)
+        self.pid = self.child.pid
+        self.result = None
+        self.signals = []
+        self.lock = threading.Lock()
+
+    def exited(self):
+        return child_exited(self.child)
+
+    def send(self, sig):
+        if self.child.returncode is not None or os.getpgid(self.pid) != self.pid:
+            raise RuntimeError('unowned-process-generation')
+        os.killpg(self.pid, sig)
+        self.signals.append(sig.name)
+
+    def wait_for(self, predicate, seconds):
+        end = time.monotonic() + seconds
+        while not predicate():
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def finish(self, *, stop=False, grace=4, force=2):
+        with self.lock:
+            return self._finish(stop, grace, force)
+
+    def _finish(self, stop, grace, force):
+        if self.result is not None:
+            return self.result
+        def drained():
+            return self.exited() and not [p for p in group_members(self.pid) if p != self.pid]
+        self.result = {'pid': self.pid, 'pgid': self.pid, 'signals': self.signals,
+                       'groupAbsent': False, 'exitCode': None, 'errors': []}
+        try:
+            if not stop and self.exited():
+                self.wait_for(drained, min(grace, 1))
+            residual = [p for p in group_members(self.pid) if p != self.pid]
+            self.result['residualAtFinish'] = len(residual)
+            if stop or residual or not self.exited():
+                self.send(signal.SIGTERM)
+                if not self.wait_for(drained, grace):
+                    self.send(signal.SIGKILL)
+                    if not self.wait_for(drained, force):
+                        raise RuntimeError('owned-group-exit-unconfirmed')
+            if not drained():
+                raise RuntimeError('owned-group-not-drained')
+            self.result['exitCode'] = self.child.wait(timeout=force)
+            self.result['groupAbsent'] = not group_members(self.pid)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            self.result['errors'].append(type(error).__name__ + ':' + str(error))
+            # ps 관측 오류 뒤에도 직접 생성하고 회수하지 않은 세대의 종료는 시도한다.
+            if self.child.returncode is None:
+                try:
+                    self.send(signal.SIGTERM)
+                    if not self.wait_for(self.exited, grace):
+                        self.send(signal.SIGKILL)
+                        self.wait_for(self.exited, force)
+                    if self.exited() and not [p for p in group_members(self.pid) if p != self.pid]:
+                        self.result['exitCode'] = self.child.wait(timeout=force)
+                        self.result['groupAbsent'] = not group_members(self.pid)
+                except (OSError, RuntimeError, subprocess.SubprocessError) as recovery:
+                    self.result['errors'].append('recovery:' + type(recovery).__name__)
+        return self.result
+
+
+class Run:
+    def __init__(self, root, suite, requested=None):
+        self.root = Path(root).resolve(strict=True)
+        if suite not in SUITES:
+            raise ValueError('unknown-suite')
+        self.suite = suite
+        self.requested = requested
+        self.area = owned_dir(self.root / '.media_server.test', True)
+        self.id = uuid.uuid4().hex
+        self.shared = None
+        self.published = None
+        self.lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def acquire(self):
+        # 파일을 지우지 않는 kernel lock과 중단 흔적을 구분한다.
+        fd = os.open(self.area / 'official.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            entry = os.fstat(fd)
+            if entry.st_uid != os.getuid() or not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+                raise ValueError('unowned-lock')
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            active = self.area / 'official-active.json'
+            if active.exists() or active.is_symlink():
+                raise RuntimeError('prior-run-cleanup-unconfirmed')
+            version = (self.root / 'VERSION').read_text().strip()
+            if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+                raise ValueError('invalid-version')
+            if self.requested:
+                parent = self.requested.parent
+                if self.suite == 'stabilization':
+                    expected = self.area / ('v' + version) / 'stabilization-current'
+                    if self.requested != expected:
+                        raise ValueError('foreign-stabilization-output')
+                    owned_dir(parent, True)
+                if self.requested.is_symlink() or parent.resolve(strict=True) != parent:
+                    raise ValueError('foreign-delegate-parent')
+                runs = owned_dir(self.area / 'delegated', True)
+                self.directory = runs / self.id
+                self.directory.mkdir(mode=0o700)
+            elif self.suite in ('ui', 'release'):
+                parts = ('.media_server.test', 'v' + version, 'ui-acceptance-current') if self.suite == 'ui' else (
+                    'docs', 'release-artifacts', 'v' + version, 'test-acceptance-current-final')
+                self.shared = self.root
+                for part in parts:
+                    self.shared = owned_dir(self.shared / part, True)
+                runs = owned_dir(self.shared / 'invocations', True)
+                self.directory = runs / self.id
+                self.directory.mkdir(mode=0o700)
+            else:
+                self.directory = Path(tempfile.mkdtemp(prefix='media_server_v390_' + self.suite.replace('-', '_') + '_')).resolve()
+            self.output = self.requested or self.directory / 'result'
+            self.output.mkdir(mode=0o700)
+            self.active = active
+            json_write(self.directory / 'identity.json', {'id':self.id, 'suite':self.suite, 'output':str(self.output)})
+            json_write(active, {'id':self.id, 'suite':self.suite, 'directory':str(self.directory), 'owner':os.getpid()})
+            yield self
+        finally:
+            os.close(fd)
+
+    def publish(self, record):
+        with self.lock:
+            if self.published is not None:
+                if record != self.published:
+                    raise ValueError('conflicting-finalization')
+                return
+            self._publish(record)
+            self.published = record
+
+    def _publish(self, record):
+        if json.loads(self.active.read_text())['id'] != self.id:
+            raise ValueError('active-owner-changed')
+        json_write(self.directory / 'outcome.json', record)
+        if self.shared:
+            # 기존 원본 파일은 같은 FS의 전용 디렉터리에 보존한 뒤 호환 alias를 설치한다.
+            latest = self.shared / 'latest'
+            if os.path.lexists(latest) and (not latest.is_symlink() or not re.fullmatch(r'invocations/[a-f0-9]{32}', os.readlink(latest))):
+                raise ValueError('foreign-publication-pointer')
+            targets = {name: ('latest/published-summary.json' if name == 'summary.json' else 'latest/result/' + name)
+                       for name in ALIASES}
+            prior = []
+            for name, expected in targets.items():
+                alias = self.shared / name
+                if alias.is_symlink():
+                    if os.readlink(alias) != expected:
+                        raise ValueError('foreign-current-alias')
+                elif alias.exists():
+                    meta = alias.lstat()
+                    if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_nlink != 1:
+                        raise ValueError('foreign-current-file')
+                    prior.append(name)
+            if prior:
+                # 기존 current의 출처를 확인한 뒤에만 호환 참조로 교체한다.
+                if 'summary.json' not in prior:
+                    raise ValueError('unbound-legacy-artifacts')
+                old = json.loads((self.shared / 'summary.json').read_text())
+                if old.get('schema') != 'media-server.v390-test-acceptance-bundle.v1' or not (
+                        old.get('outputDir') == str(self.shared) or old.get('outputPreparation',{}).get('sourceContractFailureEvidence') is True):
+                    raise ValueError('unbound-legacy-summary')
+                legacy = owned_dir(self.directory / 'previous-current', True)
+                for name in prior:
+                    os.link(self.shared / name, legacy / name)
+            publication = self.directory / 'published-summary.json'
+            if record.get('publishProducer'):
+                symlink_replace(publication, 'result/summary.json')
+            elif (self.output / 'summary.json').exists():
+                json_write(publication, {'invocationId':self.id, 'result':'FAIL', 'firstFailure':record['firstFailure'],
+                                         'supervisorOutcome':'outcome.json', 'cleanup':{'status':'unqualified'}})
+            for name, expected in targets.items():
+                if not (self.shared / name).is_symlink():
+                    symlink_replace(self.shared / name, expected)
+            symlink_replace(latest, 'invocations/' + self.id)
+        if record['cleanup']['groupAbsent'] and not record['cleanup']['errors'] and not record.get('resourceHold'):
+            if json.loads(self.active.read_text())['id'] != self.id:
+                raise ValueError('active-owner-changed')
+            self.active.unlink()
+
+
+def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
+    first = None
+    cleanup = {'groupAbsent':True, 'exitCode':None, 'signals':[], 'errors':[]}
+    owner = None
+    previous_parent = os.getppid()
+    start = time.monotonic()
+    try:
+        owner = OwnedSession(command, env=dict(env, MEDIA_SERVER_OFFICIAL_RUN=run.id,
+                             MEDIA_SERVER_OFFICIAL_OUTPUT=str(run.output), MEDIA_SERVER_OFFICIAL_DIRECTORY=str(run.directory)), cwd=run.root)
+        while not owner.exited():
+            if (interrupt and interrupt()) or os.getppid() != previous_parent:
+                first = {'stage':'interrupted','exitCode':130}
+                break
+            if timeout is not None and time.monotonic() - start >= timeout:
+                first = {'stage':'timeout','exitCode':124}
+                break
+            time.sleep(0.1)
+    except Exception as error:
+        first = {'stage':'startup-or-observation','code':type(error).__name__,'exitCode':1}
+    finally:
+        if owner:
+            cleanup = owner.finish(stop=first is not None, grace=grace)
+    child_exit = cleanup['exitCode']
+    if not first and child_exit != 0:
+        first = {'stage':'runner-exit','exitCode':child_exit}
+    errors = []
+    summary = {}
+    bound = False
+    try:
+        file = run.output / 'summary.json'
+        info = file.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise ValueError('summary-type')
+        summary = json.loads(file.read_text())
+        if summary.get('invocationId') != run.id:
+            raise ValueError('summary-identity')
+        if not isinstance(summary.get('cleanup'), dict):
+            raise ValueError('summary-cleanup-invalid')
+        bound = True
+        detail = summary.get('firstFailure') or summary.get('failure')
+        if isinstance(detail, dict) and (first is None or first['stage'] == 'runner-exit'):
+            first = dict(detail, exitCode=(first or {}).get('exitCode') or detail.get('exitCode') or 1)
+        if summary.get('result') != 'PASS' or summary.get('cleanup',{}).get('status') != 'PASS':
+            errors.append('runner-result-or-cleanup')
+    except (OSError, ValueError, TypeError, AttributeError):
+        errors.append('missing-invalid-or-foreign-summary')
+    failure = bool(first or errors or cleanup['errors'] or not cleanup['groupAbsent'] or cleanup.get('residualAtFinish') or cleanup['signals'])
+    record = {'id':run.id,'result':'FAIL' if failure else 'PASS','firstFailure':first,'summaryErrors':errors,'cleanup':cleanup}
+    record['reportedCleanup'] = summary.get('cleanup',{}).get('status') if bound else None
+    if errors and first is None:
+        record['firstFailure'] = {'stage':'runner-summary','exitCode':1}
+    record['publishProducer'] = bound and (not failure or summary.get('result') == 'FAIL')
+    record['resourceHold'] = bool((bound and summary['cleanup'].get('status') == 'FAIL') or
+                                  (owner and not bound and (run.directory / 'runtime-started').exists()))
+    run.publish(record)
+    return record
+
+
+def owned_command(directory, argv):
+    """The shell requests shutdown by file. Only this unreaped child's owner signals it."""
+    directory = owned_dir(Path(directory))
+    parent = os.getppid()
+    stopped = []
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda number, frame: stopped.append(number))
+    child = OwnedSession(argv)
+    try:
+        json_write(directory / 'pid.json', child.pid)
+        while not child.exited() and not stopped and not (directory / 'stop').exists() and os.getppid() == parent:
+            time.sleep(0.05)
+    finally:
+        result = child.finish(stop=not child.exited())
+        json_write(directory / 'exit.json', result)
+    return 0 if result['groupAbsent'] and not result['errors'] and 'SIGKILL' not in result['signals'] and result['exitCode'] == 0 else 1
+
+
+def pipe_command(argv):
+    """FD 3의 부모 요청/EOF를 관측한다. 생성한 그룹만 drain하고 실제 자식 exit를 반환한다."""
+    parent = os.getppid()
+    interrupted = []
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda number, frame: interrupted.append(number))
+    child = OwnedSession(argv)
+    stop = False
+    try:
+        os.write(3, (str(child.pid) + '\n').encode())
+        while not child.exited():
+            if interrupted or parent != os.getppid() or select.select([3], [], [], 0.05)[0]:
+                stop = True
+                break
+    finally:
+        record = child.finish(stop=stop or not child.exited(), grace=1)
+    os.write(3, (json.dumps(record) + '\n').encode())
+    return 0 if record['groupAbsent'] and not record['errors'] else 1
+
+
+def confirm_owner(area, expected):
+    record = json.loads((Path(area) / 'official-active.json').read_text())
+    if record['id'] != expected:
+        raise ValueError('inactive-run-id')
+    fd = os.open(Path(area) / 'official.lock', os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parents = dict(tuple(map(int, row.split())) for row in subprocess.check_output(
+                ['/bin/ps', '-axo', 'pid=,ppid='], text=True, timeout=3).splitlines() if row.strip())
+            pid = os.getppid()
+            while pid > 1:
+                if pid == record['owner']:
+                    return 0
+                pid = parents.get(pid, 0)
+        raise ValueError('inactive-or-foreign-supervisor')
+    finally:
+        os.close(fd)
+
+
+def main():
+    if sys.argv[1:2] == ['pipe-command']:
+        return pipe_command(sys.argv[2:])
+    if sys.argv[1:2] == ['owned-command']:
+        return owned_command(sys.argv[2], sys.argv[3:])
+    if sys.argv[1:2] == ['check-owner']:
+        return confirm_owner(*sys.argv[2:])
+    delegate = sys.argv[1:2] == ['delegate']
+    requested = None
+    if delegate:
+        root, suite, destination, *arguments = sys.argv[2:]
+        if suite not in ('server-30', 'server-120', 'stabilization'):
+            raise ValueError('invalid-delegate-suite')
+        requested = Path(destination)
+        script = 'verify_v390_test_acceptance_bundle.mjs' if suite == 'stabilization' else 'verify_v390_server_longrun.mjs'
+        shell = str(Path(__file__).with_name('user_test_launcher_common.sh'))
+    else:
+        root, suite, shell = sys.argv[1:]
+    caught = []
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda number, frame: caught.append(number))
+    budget = int(os.environ.get('MEDIA_SERVER_OFFICIAL_TIMEOUT_SECONDS','18000'))
+    if not 1 <= budget <= 18000:
+        raise ValueError('invalid-official-timeout')
+    with Run(root, suite, requested).acquire() as run:
+        command = ['/bin/bash','-c','set -euo pipefail; ROOT_DIR="$1"; source "$2"; media_server_user_test_body "$3"',
+                   'official-run', str(run.root), shell, suite]
+        if delegate:
+            command = ['/bin/bash','-c','set -euo pipefail; source "$1"; shift; media_server_prepare_invocation; exec node "$@"',
+                       'official-delegate', shell, str(Path(__file__).with_name(script)), *arguments]
+        sdk = Path(__file__).with_name('official_sdk_child.keys').read_text().splitlines()
+        allowed = {'PATH','HOME','USER','LOGNAME','LANG','LC_ALL','LC_CTYPE','TMPDIR','SSH_AUTH_SOCK',
+                   'MEDIA_SERVER_VALIDATION_SCOPE','MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT',
+                   'MEDIA_SERVER_ONNXRUNTIME_ROOT','MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH',
+                   'MEDIA_SERVER_VERIFY_RULE_UI_CHROME_PATH','MEDIA_SERVER_GST_PLUGIN_PROFILE','PKG_CONFIG_PATH', *sdk}
+        if run.root != Path(__file__).resolve().parents[2] and not delegate:
+            allowed.add('MEDIA_SERVER_USER_TEST_CONTRACT_ACTIVE')
+        # RC workflow의 기존 300분 상한 안에 그룹 종료 여유를 남긴다.
+        result = supervise(run, command, {k:v for k,v in os.environ.items() if k in allowed},
+                           timeout=max(0, budget-15), interrupt=lambda: caught)
+        print('[test] invocation=' + run.id + ' outcome=' + str(run.directory / 'outcome.json'), flush=True)
+        code = (result['firstFailure'] or {}).get('exitCode')
+        return 0 if result['result'] == 'PASS' else code if isinstance(code,int) and 0 < code < 256 else 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (ValueError, RuntimeError, OSError) as error:
+        print('official-run: ' + str(error), file=sys.stderr)
+        sys.exit(1)

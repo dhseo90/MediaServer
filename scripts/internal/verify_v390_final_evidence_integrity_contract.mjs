@@ -423,6 +423,30 @@ check("preserved first failure files are required after a recovered retry", () =
   assert(runIntegrity(workspace, true).status !== 0, "missing first-failure.md must fail integrity verification");
 });
 
+check("current alias and physical summary reject an incomplete or stale publication", () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"media-server-p03-final-")));
+  workspaces.push(repo);
+  fs.writeFileSync(path.join(repo,"VERSION"),"0.0.0\n");
+  const current = path.join(repo,"docs/release-artifacts/v0.0.0/test-acceptance-current-final");
+  const invoke = summary => spawnSync(process.execPath,[path.join(rootDir,"scripts/internal/verify_v390_final_evidence_integrity.mjs"),
+    "--summary",summary],{cwd:repo,encoding:"utf8"});
+  const ids = ["a".repeat(32),"b".repeat(32)];
+  for (const id of ids) {
+    const dir = path.join(current,"invocations",id), output = path.join(dir,"result");
+    fs.mkdirSync(output,{recursive:true});
+    fs.writeFileSync(path.join(dir,"identity.json"),JSON.stringify({id,suite:"release",output}));
+    fs.writeFileSync(path.join(output,"summary.json"),JSON.stringify({result:"PASS",outputDir:output,invocationId:id}));
+    fs.writeFileSync(path.join(dir,"outcome.json"),JSON.stringify({id,result:"FAIL",cleanup:{groupAbsent:false,errors:[]}}));
+  }
+  const first = path.join(current,"invocations",ids[0],"result","summary.json");
+  const physical = invoke(first);
+  assert(physical.status !== 0 && physical.stderr.includes("incomplete invocation publication"),"failed physical receipt accepted");
+  fs.symlinkSync(path.join("invocations",ids[1]),path.join(current,"latest"));
+  fs.symlinkSync(first,path.join(current,"summary.json"));
+  const stale = invoke(path.join(current,"summary.json"));
+  assert(stale.status !== 0 && stale.stderr.includes("stale current publication"),"old physical receipt accepted as current");
+});
+
 const result = await runChecks();
 console.log("");
 console.log("== v3.9.0 final evidence integrity contract summary ==");

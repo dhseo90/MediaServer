@@ -1,5 +1,6 @@
 // 파일 용도: A HTTP 검사 산출물을 부모 run 또는 독립 임시 출력에 한정하고 참조 무결성을 확인한다.
 import fs from 'node:fs';
+import {invocationRoot} from './official_run_binding.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -51,7 +52,7 @@ export function stabilizationRunIdentity(root, run) {
 function checkStabilizationOutput(repo, root, dir, expectedId, binding) {
   const tag = 'v' + fs.readFileSync(path.join(repo, 'VERSION'), 'utf8').trim();
   const canonical = path.join(repo, 'docs/release-artifacts', tag, 'test-acceptance-current-final');
-  assert(root === stabilizationArtifactRoot(repo, tag) || root === canonical, 'parent root/version mismatch');
+  assert(root === stabilizationArtifactRoot(repo, tag) || root === canonical || invocationRoot(canonical,root), 'parent root/version mismatch');
   assert(['v450-A-http', 'v450-release-http'].includes(expectedId) && path.basename(dir) === expectedId, 'stabilization check mismatch');
   assert.equal(binding, stabilizationRunIdentity(root, path.dirname(dir)), 'stabilization parent identity mismatch');
 }

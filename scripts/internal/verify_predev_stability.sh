@@ -20,7 +20,9 @@ REDACTION_DURATION_S="${MEDIA_SERVER_VERIFY_PREDEV_REDACTION_DURATION_S:-12}"
 HEARTBEAT_INTERVAL_S="${MEDIA_SERVER_VERIFY_PREDEV_HEARTBEAT_INTERVAL_S:-30}"
 AUTH_MODE="${MEDIA_SERVER_VERIFY_PREDEV_AUTH_MODE:-off}"
 RUN_ID="predev-$(date +%s)-$$"
-WORK_DIR="/tmp/media_server_${RUN_ID}"
+WORK_DIR="${MEDIA_SERVER_PREDEV_OWNED_WORK:-/tmp/media_server_${RUN_ID}}"
+SERVER_OWNER=""
+SERVER_CONTROL=""
 STEPS_FILE="${WORK_DIR}/steps.ndjson"
 SERVER_PROCESS_LEDGER_FILE="${WORK_DIR}/server-process-ledger.ndjson"
 SUMMARY_FILE="${MEDIA_SERVER_VERIFY_PREDEV_SUMMARY_FILE:-/tmp/media_server_${RUN_ID}_summary.json}"
@@ -42,7 +44,19 @@ FIXTURE_FIRST_FAIL=0
 FIXTURE_CUMULATIVE_FAIL=0
 FIRST_FAILED_CASE=""
 
-mkdir "${WORK_DIR}"
+if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" ]]; then
+  python3 -IB - "${WORK_DIR}" "${MEDIA_SERVER_PREDEV_WORK_ID:?}" <<'CHECK'
+import os, pathlib, stat, sys
+p = pathlib.Path(sys.argv[1])
+s = p.lstat()
+if not (p.parent == pathlib.Path('/tmp').resolve() and p.name.startswith('media_server_predev-')
+        and p == p.resolve() and stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
+        and s.st_mode & 0o077 == 0 and f'{s.st_dev}:{s.st_ino}' == sys.argv[2] and not any(p.iterdir())):
+    raise SystemExit('foreign predev acquisition')
+CHECK
+else
+  mkdir -m 700 "${WORK_DIR}"
+fi
 
 # 사용 가능한 옵션과 안정화 검증 기준을 출력한다.
 usage() {
@@ -481,6 +495,7 @@ start_server() {
     log_info "테스트 소유 녹화 저장소 준비 실패: ${recording_root}"
     return 1
   fi
+  SERVER_CONTROL="$(mktemp -d "${WORK_DIR}/server.XXXXXX")"
   log_info "server 시작: rtsp=${RTSP_PORT} http=${HTTP_PORT} eventPostQueue=${queue_size} authMode=${AUTH_MODE}"
   (
     cd "${ROOT_DIR}"
@@ -495,9 +510,12 @@ start_server() {
     MEDIA_SERVER_AUTH_MODE="${AUTH_MODE}" \
     MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED=1 \
     MEDIA_SERVER_ANALYSIS_EVENT_POST_MAX_QUEUE="${queue_size}" \
-      ./scripts/internal/run_server_foreground.sh
+      exec python3 -IB "${SCRIPT_DIR}/official_run.py" owned-command "${SERVER_CONTROL}" ./scripts/internal/run_server_foreground.sh
   ) >"${SERVER_LOG}" 2>&1 &
-  SERVER_PID="$!"
+  SERVER_OWNER="$!"
+  local startup_limit=$((SECONDS + 5))
+  while [[ ! -f "${SERVER_CONTROL}/pid.json" && "${SECONDS}" -lt "${startup_limit}" ]] && kill -0 "${SERVER_OWNER}" 2>/dev/null; do sleep 0.05; done
+  SERVER_PID="$(cat "${SERVER_CONTROL}/pid.json" 2>/dev/null || true)"
   if wait_for_health; then
     PASS_COUNT=$((PASS_COUNT + 1))
     append_step "server-start-queue-${queue_size}" "pass" "run_server_foreground" "${SERVER_LOG}" 0
@@ -554,44 +572,32 @@ assert_runtime_idle() {
 
 # 서버 process를 종료하고 wait한다.
 stop_server() {
-  local observed_pid_file="${WORK_DIR}/server-stop-pids-${SECONDS}.txt"
-  : >"${observed_pid_file}"
-  for port in "${RTSP_PORT}" "${HTTP_PORT}"; do
-    lsof -nP -tiTCP:"${port}" -sTCP:LISTEN 2>/dev/null >>"${observed_pid_file}" || true
-  done
-  sort -u "${observed_pid_file}" -o "${observed_pid_file}"
-  while IFS= read -r pid; do
-    [[ "${pid}" =~ ^[0-9]+$ ]] || continue
-    local command_identity=""
-    local owned_ports=""
-    local alive_before=false
-    local alive_after=false
+  [[ -n "${SERVER_OWNER}" ]] || return 0
+  local pid="${SERVER_PID}" command_identity="" owned_ports="" alive_before=false alive_after=true
+  if [[ "${pid}" =~ ^[0-9]+$ && ! -e "${SERVER_CONTROL}/exit.json" ]]; then
     command_identity="$(ps -p "${pid}" -o command= 2>/dev/null || true)"
-    if kill -0 "${pid}" >/dev/null 2>&1; then alive_before=true; fi
+    if [[ -n "${command_identity}" ]]; then alive_before=true; fi
     for port in "${RTSP_PORT}" "${HTTP_PORT}"; do
       if lsof -nP -a -p "${pid}" -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
         owned_ports="${owned_ports}${owned_ports:+,}${port}"
       fi
     done
-    if [[ "${command_identity}" == *media_server* || "${command_identity}" == *run_server_foreground* ]]; then
-      kill "${pid}" >/dev/null 2>&1 || true
-      local stop_deadline=$((SECONDS + 10))
-      while kill -0 "${pid}" >/dev/null 2>&1 && [[ "${SECONDS}" -lt "${stop_deadline}" ]]; do
-        sleep 0.1
-      done
-      wait "${pid}" >/dev/null 2>&1 || true
-    fi
-    if kill -0 "${pid}" >/dev/null 2>&1; then alive_after=true; fi
-    append_server_process_measurement "${pid}" "${command_identity}" "${alive_before}" "${alive_after}" "${owned_ports}"
-  done <"${observed_pid_file}"
-  rm -f "${observed_pid_file}"
-  if [[ -n "${SERVER_PID}" ]] && kill -0 "${SERVER_PID}" >/dev/null 2>&1; then
-    log_info "server wrapper 종료 pid=${SERVER_PID}"
-    kill "${SERVER_PID}" >/dev/null 2>&1 || true
-    wait "${SERVER_PID}" >/dev/null 2>&1 || true
   fi
-  SERVER_PID=""
-  sleep 1
+  : >"${SERVER_CONTROL}/stop"
+  local limit=$((SECONDS + 12)) stopped=false
+  while [[ ! -f "${SERVER_CONTROL}/exit.json" && "${SECONDS}" -lt "${limit}" ]] && kill -0 "${SERVER_OWNER}" 2>/dev/null; do sleep 0.1; done
+  if [[ -f "${SERVER_CONTROL}/exit.json" ]]; then
+    if wait "${SERVER_OWNER}"; then stopped=true; fi
+    if python3 -IB -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(not (r["groupAbsent"] and not r["errors"]))' "${SERVER_CONTROL}/exit.json"; then alive_after=false; fi
+  fi
+  if [[ "${pid}" =~ ^[0-9]+$ ]]; then append_server_process_measurement "${pid}" "${command_identity}" "${alive_before}" "${alive_after}" "${owned_ports}"; fi
+  if [[ "${alive_after}" == false ]]; then SERVER_OWNER=""; SERVER_PID=""; fi
+  if [[ "${stopped}" != true ]]; then
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    mark_first_failure "owned-server-stop"
+    append_step "owned-server-stop" "fail" "observe owned group exit" "${SERVER_LOG}" 0 "forced, abnormal or unconfirmed owned exit"
+    return 1
+  fi
 }
 
 # 종료 직전/직후 process와 소유 port를 raw ledger에 기록한다.
@@ -662,7 +668,7 @@ assert_ports_clean() {
 # event POST queue 모드처럼 별도 서버 설정이 필요한 검증을 위해 서버를 재기동한다.
 restart_server_with_queue() {
   local queue_size="$1"
-  stop_server
+  stop_server || return 1
   start_server "${queue_size}"
 }
 
@@ -874,7 +880,7 @@ refresh_summary_report() {
 
 # 종료 시 남은 서버를 반드시 정리한다.
 cleanup() {
-  stop_server
+  stop_server || true
 }
 trap cleanup EXIT
 
@@ -960,7 +966,7 @@ main() {
     append_not_run_step "event-post-queue" "./server.sh verify-event-post --mode queue" "earlier first failure"
     append_not_run_step "queue-runtime-idle" "curl -fsS ${HTTP_BASE}/lab/runtime/status" "earlier first failure"
   fi
-  stop_server
+  stop_server || true
   assert_ports_clean || true
 
   write_summary "${started_at}" "${SECONDS}"

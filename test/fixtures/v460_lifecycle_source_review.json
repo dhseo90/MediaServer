@@ -1,0 +1,212 @@
+{
+  "schema": "media-server.lifecycle-source-independent-review.v1",
+  "decision": "approve",
+  "approvalKind": "current-source-flow-only",
+  "reviewedOn": "2026-12-01",
+  "reviewer": {
+    "actor": "v460-p03-independent-review",
+    "independentFromImplementer": true,
+    "method": "별도 검토자가 고정 후보 diff와 실제 전이 소비자를 읽고 발견한 수명·정리·증거 결속 결함의 보정을 재검토했다. 기존 locator와 trust 해석으로 현재 파일 지문만 계산했으며 Runtime과 계약 시험은 실행하지 않았다."
+  },
+  "reviewedBaseCommit": "f63d54a21c78d3d90296225ffe8e2a6e2fbd8a2f",
+  "reviewedInputDigest": "a5218120b59b813b0328758c81e447980d557dc049457863ca3fab4de07feaa4",
+  "predecessorReview": {
+    "file": "test/fixtures/v460_validation_scope_review.json",
+    "sha256": "442a2de106a08220919f9ec68f8e23c8aa1fb90f75b8b54efdf7df19b69278a4"
+  },
+  "scope": {
+    "featureIds": [
+      "SAFE-201",
+      "SAFE-212",
+      "OPS-179",
+      "OPS-168"
+    ],
+    "originalManifestRows": 986,
+    "unchangedOtherRows": 982,
+    "executionEvidence": false
+  },
+  "features": [
+    {
+      "id": "SAFE-201",
+      "predecessor": {
+        "proofSha256": "9f17969c1067d72c08976396bc0c5e7829fab9c137dbcea7d40b704c36a18bbe",
+        "sourceFlowDigest": "3ae3730590e8f612cbacc278e4c150bf7257c41c1c4f09f651c0719ac6462e8f",
+        "approvalDigest": "2bd33e06b247a5d25d834b26d3046ae6adb7fb5a419927c4f4cae49857ab7232"
+      },
+      "previousCurrent": {
+        "proofSha256": "f97bc948228eccd87c7afc9a000b47f45e90130995a8f92ae4db929484987105",
+        "sourceFlowDigest": "b4e513cc93d46f0a81538e602c7716ff4ba9c615f08fab98477ad946798224a6",
+        "trustBindingsSha256": "5e63824fe9d56abd6d4fbf36eb8fb7ba4c0823d608290fd1a0a02b5d00108401"
+      },
+      "current": {
+        "proofSha256": "773d86d0ac94d4deb127ac7863b1bcbe8fceff9a13304d771619951310a7ce9f",
+        "sourceFlowDigest": "b4e513cc93d46f0a81538e602c7716ff4ba9c615f08fab98477ad946798224a6",
+        "trustBindingsSha256": "d46265ef1f50b9ca8500ed305da91726ef119420ff5c4046907ca34d38700dd5"
+      }
+    },
+    {
+      "id": "SAFE-212",
+      "predecessor": {
+        "proofSha256": "185997eabd40fc60ad51584fea028d689a4d42c96a6afdfb82e0a357a8dee236",
+        "sourceFlowDigest": "7ee0a9b97e6e1be001ce1f12248021540525f56c222c9719b4a4e82c8135f1b6",
+        "approvalDigest": "d90847182e0d8215b54d9f03f6a614ec102ae363b80f28ae930f125e29910fce"
+      },
+      "previousCurrent": {
+        "proofSha256": "b94fa81a87bacc6485ee3e27d7809712dff73b41d3839f4d03b3b88156aca89e",
+        "sourceFlowDigest": "21f94d851ca696cd9f5f0747256556ed6fd14569d918a18fffc58f6b22f52ae6",
+        "trustBindingsSha256": "db457ea8b28610b8db2493cfc749e1e56b61ec80ece55352ca0faaacf6acc2ed"
+      },
+      "current": {
+        "proofSha256": "056e9707f700a7ef54eea0e5eaf2af1728f9dabedf83a1fc2990b6ccde5092a6",
+        "sourceFlowDigest": "c3f4e081dcffd57d6a4be30c9ba9e3f7d37457721dbfe6da09e2ff6f3eacb59b",
+        "trustBindingsSha256": "83f0d86be58e8f4441e31b134a556c37a4d883bb01927527e158cacbbc2235f5"
+      }
+    },
+    {
+      "id": "OPS-179",
+      "predecessor": {
+        "proofSha256": "a51239930b275a1e2d88d934c563ea5a98e1cf7ed2d7bfb3be3018dcd1a06959",
+        "sourceFlowDigest": "8e0b1b25b534496a92d5ffabd0de859e8f079f219a474a14cb0dadaf078f7f17",
+        "approvalDigest": "0df94ab56a05711a264dc08fc178be1dd73cd86afdf44aa8c97e254c5aa0feb2",
+        "reviewSha256": "9901c0e535e5cfe8d25b2ff4ec0e90b848093e0b52bd7262863fdf2875c2ac1e",
+        "currentSourceFlowDigest": "a6576d5f1ffcae724037a1e879e9f46f7b5e66e18e2d838f9682b346f4a424d8",
+        "currentTrustBindingsSha256": "d33fcab69619210d7de90e08e9f73ee6484fc09881c5a2f905c921c86967b4a7"
+      },
+      "previousCurrent": {
+        "proofSha256": "cf6219f4d11a4941fe77b1fd3e478427983ef766558f3e6d4e8024e8417a3932",
+        "sourceFlowDigest": "c21485baff511bbed7659a9a4d5497db1f383b18990bfe0a7f625e6295e84c8f",
+        "trustBindingsSha256": "4d82be5dca767a8c7ed4571f6241ef3cd9dc4a7c1d774d7d9fc90e92eb7f33a7"
+      },
+      "current": {
+        "proofSha256": "3870651e656dbb8846f41cd96560c72795e9f9aca735aa3845bd5b04957a6bdf",
+        "sourceFlowDigest": "c8b4e2823de7e50ae95ccb9f8fb861fd4735213d2790422bd5dc99f9ab8b1488",
+        "trustBindingsSha256": "1f5b77398aa67380c9e59bc654703561b55aef805ce852ab82d62d98bb503f3c"
+      }
+    },
+    {
+      "id": "OPS-168",
+      "predecessor": {
+        "proofSha256": "34ea098fad1ddf1c163e8fb62b8d1fae3455740663088f9938d7822ee1e1494b",
+        "sourceFlowDigest": "be31cb7a9d19162b9272802fe8b0a0227538dfb391dc586a4bf51f7b997ef3a7",
+        "approvalDigest": "1b4cacab3ecbb30c9b6cd8db797b66f721cec1a53a2de536ac8bbda7b15f16aa"
+      },
+      "previousCurrent": {
+        "proofSha256": "4ae31f38c0fe6e9eb48864d554637e4ccc335ea4d695137dc75fc54cce9311ac",
+        "sourceFlowDigest": "54f3154818c3f84078964fc4f297a0bcf457b79b4cdc5b27c1a8f4ed1f0ed592",
+        "trustBindingsSha256": "0cbfd93200fd6cd2ccc440314b2cd44659e960fbd3cced88acfc73d2d36b5a43"
+      },
+      "current": {
+        "proofSha256": "4ae31f38c0fe6e9eb48864d554637e4ccc335ea4d695137dc75fc54cce9311ac",
+        "sourceFlowDigest": "54f3154818c3f84078964fc4f297a0bcf457b79b4cdc5b27c1a8f4ed1f0ed592",
+        "trustBindingsSha256": "0cbfd93200fd6cd2ccc440314b2cd44659e960fbd3cced88acfc73d2d36b5a43"
+      }
+    }
+  ],
+  "inputs": {
+    ".github/workflows/preflight.yml": "e0ae44e4d0e4e463b41fca009eb4461266e7c47eb4ba70b50565cb7c9e3f0231",
+    ".github/workflows/rc-release-gate.yml": "7eea71284f4f4bde05c65e448ada30bfc3973fd39bfdcd910d9e02b1fe001e85",
+    "scripts/internal/documentation_contract_lib.mjs": "04c53ebfada77c815cedd894b4bb7f837b743bc8340d4af4ba3b892ebf538bd6",
+    "scripts/internal/official_run.py": "522da02fc7ecf9ea3669498822e4a733836fc5ed682afc2669ff5e9b95610b40",
+    "scripts/internal/official_run_binding.mjs": "542054b86c3288db47e357ee21edef4714deb9d8240248d1ce07973ea0513fea",
+    "scripts/internal/official_run_lifecycle_test.py": "3503a1e2af6e48673d0240c72aa1eee231410418cef8dbbd274c2d28c9332868",
+    "scripts/internal/recording_accumulated_cost.test.mjs": "68cf11ad22aae17f0e07c92f80b058be4c0e6a220ee5fd4db26bcddb06afe294",
+    "scripts/internal/recording_catalog_comparison_guard.mjs": "ffd8d247ff214007cd132ed0bfb8056effda4b904b6dc9475e26fc73ada03f72",
+    "scripts/internal/recording_current_observer.mjs": "6ede78d726e9f9296de6a922b55f268faf6fbf652891673d238888f907010ec7",
+    "scripts/internal/recording_mixed_generation_check.mjs": "3c8b6960673e7623ec5d1a13b8e15ca355690c70fa49fd15995ff4cdacacbaa2",
+    "scripts/internal/recording_mixed_generation_check.test.mjs": "e9d0ab904f71a5432a0363e24bc70ae553e2dfd313cba54e92322ad0cefd6468",
+    "scripts/internal/recording_native_isolation.py": "963336b40d5c7b3616b129da8b2544b396a2cfcd3b39a0200010cf6cb3c4b342",
+    "scripts/internal/recording_process_cleanup.mjs": "ecdd06b7b9628deffeca6f6079feb1eb9b1005dcee172452ebde70f90ff1edea",
+    "scripts/internal/recording_process_cleanup.test.mjs": "215f16deeac25fa2a01a05c1eebbb1d2cd5446a4c4459955266fd6cf7c6d4710",
+    "scripts/internal/run_v450_recording_a_mixed.py": "f7088656eb7c7b31e81603c465ef8fbdced8613cd52f370ea933e9c4dc6b66ef",
+    "scripts/internal/script_dispatch_parser.mjs": "2dce9cca5ed7807788be0852e2e52e2c06e72f9784b456fa8fbf79782b83d762",
+    "scripts/internal/user_test_launcher_common.sh": "26c33d63ccba9a6abf228dd30414a45df30ae5f01dfa3829749d1e67cfe11609",
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "18e069e4b1ddf5d2b056da55f0a0c12f14fa39a85b1404bc7fca1e85d7ccd917",
+    "scripts/internal/v390_longrun_evidence_measurement_lib.mjs": "5acce7cc37975d78a77864d9e144cf672064ac701330563f0a28868782f42e30",
+    "scripts/internal/va_review_test_artifacts.mjs": "ff60d8edfac32c21c0dc8690b49c9686ea1c90b0f4013d92ad6aa900a5a1c750",
+    "scripts/internal/validation_scope.test.mjs": "dafbdc86ee99ad6521cbd81199867321016b7b92549a278a5af9e26acd1d1e0d",
+    "scripts/internal/validation_scope_lib.mjs": "73df42a52408ec63b284fd4531fedb042bfdc3a33e8268e9634fec8357b34f59",
+    "scripts/internal/verify_ci_local_gate_parity.mjs": "ba50fca3b1e091255525edd4beda717c1d63c6de43a4f403798c295b1de049f1",
+    "scripts/internal/verify_predev_stability.sh": "3068809b2da3774e9bb19ab157851e277d27ccff99399e65c83d4267650b7521",
+    "scripts/internal/verify_review4_locator_resolution.test.mjs": "7d008d51563e24681fe64ae2c42ce42a9f6c0d6e521cdb5c87b64b802804ed94",
+    "scripts/internal/verify_v390_final_evidence_integrity.mjs": "e6cae8831c2a28d9eca848d69dc5b0da01ccee676d42457d79fd85ff2bf637ab",
+    "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs": "50182667ad67a6ffb2fae39697b3c05a7684f7e8f17c41de6908904914e8a240",
+    "scripts/internal/verify_v390_server_longrun.mjs": "b63061e1d2464874713209412afa220004ea803723318a2c694070bbac018af5",
+    "scripts/internal/verify_v390_server_longrun_runner_contract.mjs": "56283336f5a1e366a7bad75bfa2be8d03aa6aca723840d4e90b73f06bcdb9770",
+    "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "c5cbe845bf35f6dcbc546e34b7bef67aab82c1db7151666403c7b8640e7bb360",
+    "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "20362194ea9b0a9c8463ed52649aad21be2ac516ffb3ee55ef3ab7900c1af4f9",
+    "scripts/internal/verify_v390_user_test_launchers_contract.mjs": "c40df296331d8b0e46b04e2ace88b4569a86b4935b1c4091dfa63e60a793da1a",
+    "scripts/internal/verify_v410_recording_ui_contract.mjs": "578054cdd6f206acaed7db9b0c083f5365002ced5f2b7f5ee67f8390a649e797",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "748263ea249df6db2e34a5a5be9c72c4b99b62e3d74e6bbac93a89c8b8ff97fa",
+    "scripts/internal/verify_v460_validation_scope_successor_contract.mjs": "498ca0ad2fe2167ebcf6e743990cc89b65893d1b652011b39673c1cef0ca2f7f"
+  },
+  "ledgerTransitions": {},
+  "assessment": [
+    {
+      "id": "SAFE-201",
+      "reason": "delegated phase ledger의 owner/action/state·최초 실패 readback과 120분 승인 판정을 보존한다. 실제 진입은 활성 소유자·출력·SDK를 확인하며 예외 뒤에도 cleanup/report를 시도한다. predev root는 생성 inode와 controller 종료·두 포트의 반환을 확인한 뒤에만 제거한다."
+    },
+    {
+      "id": "SAFE-212",
+      "reason": "assertFirstFailureClosure와 뒤 ordinary 단계 not-run 계약을 유지한다. 공유 current 입력을 재사용하지 않고 소유 invocation으로 준비·하위 summary·최종 판정을 연결한다. cleanup FAIL과 최초 실패를 분리하며 미확인 활성 실행은 새 실행을 차단한다."
+    },
+    {
+      "id": "OPS-179",
+      "reason": "runActualBundle/runRealStage는 기존 30분·UI·조건부 120분 순서와 승인 scope 전달을 유지한다. 실제 요약에 invocationId가 남고 final-integrity도 같은 실행·후보 결속을 검사한다. current는 outcome 확인 뒤 원자적으로 게시하고 원래 실패 결과는 보존한다. 직접 physical summary도 완료 outcome PASS 또는 실제 활성 감독기의 게시 전 자체 검사일 때만 허용하고, current alias가 실제 latest/result와 같은지 확인한다."
+    },
+    {
+      "id": "OPS-168",
+      "reason": "기존 delegated first-failure fixture와 runner role 계약은 같은 source flow/trust를 유지한다. 변경된 하위 감독·SDK·정리 입력만 별도 결속했다. 기존 오프라인 결과와 합성 결과를 실제 제품·장시간·UI 적격 증거로 승격하지 않는다."
+    }
+  ],
+  "reviewedLifecycleBoundaries": [
+    "직접 생성한 session leader를 종료 전까지 회수하지 않아 PID/PGID 세대를 보유한다. 그룹 관측 실패는 정상 종료로 해석하지 않는다.",
+    "Node의 native/recovery/catalog 소비자는 별도 owner FD로 중단을 요청한다. owner는 자식 세대를 보유하고 그룹 drain 결과를 반환한다. residual 또는 강제 종료는 정상 성공과 구별한다.",
+    "native isolation은 allowlist 환경을 만든 뒤 같은 PID에서 exec한다. R99 phase PID는 실제 생성한 native PID와 같아야 하며 부모 RSS/footprint로 대체하지 않는다.",
+    "UI의 browser 종료 오류·부분 기동·강제 종료·소유 root 변경은 cleanup 실패에 남는다. 종료 관측과 소유 inode를 확인하기 전 root를 제거하지 않는다.",
+    "누락·손상·다른 실행 summary와 최초 실패·cleanup 실패는 각각 기록한다. 이전 완료 current를 활성 실행의 결과로 소비하지 않는다.",
+    "SDK 공통 원본 3개는 변경되지 않았다. 역사 원장 입력의 대체 지문을 허용하지 않는다.",
+    "RC는 실행 전 server 출력 디렉터리를 만들지 않는다. 실제 skipped만 NOT_RUN 자료를 생성하며, 미생성·부분 생성·실패 자료를 성공으로 대체하지 않는다. 감독기 실패를 포함한 실제 step 실패는 별도 failure summary로 checklist에 전달하고 producer 원본을 보존한다. disabled/skipped는 판정 보류이며 자료 누락·손상과 함께 overall PASS가 될 수 없다."
+  ],
+  "reviewCorrections": [
+    {
+      "finding": "actual-summary-invocation-missing",
+      "resolution": "실제 및 안전 실패 summary 반환 객체에 invocationId를 추가했다."
+    },
+    {
+      "finding": "longrun-root-removed-before-resource-return",
+      "resolution": "controller exit와 프로세스 ledger·포트 관측 후 삭제하며 불명은 원자료 보존으로 바꿨다."
+    },
+    {
+      "finding": "native-test-continued-and-deleted-after-unexpected-failure",
+      "resolution": "최초 예상 밖 실패 이후 실제 사례를 보류하고 생성 handle 정리 및 잔여 관측 후 실패 원자료를 보존한다."
+    },
+    {
+      "finding": "native-wrapper-exit-left-descendant-without-owner",
+      "resolution": "native exec와 FD owner로 생성 세대를 보유한 그룹 정리를 연결했다."
+    },
+    {
+      "finding": "current-fixture-and-transitive-binding-drift",
+      "resolution": "VM 입력·변경된 환경 기대값을 실제 소비 계약에 맞추고 R99 source binding에 cleanup helper와 official_run.py를 포함했다."
+    },
+    {
+      "finding": "rc-preallocated-output-and-supervisor-failure-readback",
+      "resolution": "배타적 출력 생성과 충돌하던 사전 디렉터리 생성을 실제 skipped 분기로 옮겼다. producer PASS 이후 감독기 실패도 별도 sibling FAIL summary를 통해 RC checklist에 반영하며 원자료를 덮어쓰지 않는다."
+    }
+  ],
+  "limitations": [
+    "이 결정은 현재 소스의 네 successor 승인이다. 제품 실행·공식 Runtime·30분·120분·실제 UI·비제품 실기 합격 증거가 아니다.",
+    "검토자는 계약/fixture 테스트와 실제 OS 프로세스 시험을 실행하지 않았다. 준비된 검사의 결과와 최초 실패는 메인 실행 기록에서 별도로 판정한다.",
+    "기존 986행·역사 승인·P0-2 결정을 변경하지 않는다. 과거 Memory·장시간·UI 결과는 원래 Source/Binary/SDK/Runner/Fixture/Oracle Identity에 남으며 변경된 수명 경로의 합격으로 자동 승계하지 않는다.",
+    "입력 집합은 변경된 도구와 관련 승인·검증 소비자를 고정한다. 검증 라이브러리의 승인 상수는 본 결정을 등록하는 신뢰점이며 순환 해시 입력으로 삼지 않는다.",
+    "reviewedReferences는 조사 시점 참고 자료다. Backlog의 실측 결과 갱신과 정책의 무관한 일반 문장을 source 승인 지문으로 고정하지 않으며 기존 문서 계약 검사를 유지한다.",
+    "Linux는 정적 실행 경계 검토에 한한다. Native Linux 실기 수행 또는 제품 PASS를 주장하지 않는다."
+  ],
+  "reviewedReferences": {
+    "docs/stream-verification.md": "6e828817b05f2f906d4e09a5d9e587a507a65d0e648147b97dfd5d6a65617d4a",
+    "docs/release-policy.md": "dd1d5b3db51ae4ea292b34e9a2f9105b3577e4e150f98f4105e0b22913528896",
+    "docs/history/README.md": "2dddd6656dc5abc7c6b6fbafa16d381bc826690ad7aa7875b9cb87b31be15301",
+    "docs/manual-ui-fulltest.md": "8a052b1629267568288642d5fd4a652c84954a145a9234833d1a1c7d2471935e",
+    "AGENTS.md": "0c31c1174c330dcc59a41b02e1b85ad3a4f0179f242dafd75c645d2bc3d5af1c",
+    "docs/development-backlog.md": "90ef3779408b761987b6efdae37334e42b5fbbd44d06ebddfaa96bf30b777f8c"
+  }
+}

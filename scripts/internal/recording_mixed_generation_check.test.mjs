@@ -11,9 +11,14 @@ const source=fs.readFileSync(new URL('./recording_mixed_generation_check.mjs',im
 const actual=source.slice(source.indexOf('async function run('),source.indexOf('\ntry{\n  summary.live='));
 let passed=0;
 async function scenario(fault,preseedMode=false){
- const child=new EventEmitter();child.pid=100;child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();
+ const child=new EventEmitter();child.pid=101;child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();
  let closed=false,alive=true,ack=0,rawClosed=false,spawned=false,writes=0,captured=null,killed=false;
  const end=(code=0,signal=null)=>{if(closed)return;closed=true;if(fault!=='descendant')alive=false;child.emit('close',code,signal);};
+ child.closed=new Promise(resolve=>child.once('close',(code,signal)=>{
+   if(fault==='descendant'){killed=true;alive=false;}
+   resolve({code,signal,clean:!alive,residual:fault==='descendant',forced:fault==='descendant'});
+ }));
+ child.stop=()=>queueMicrotask(()=>end(1,'SIGTERM'));
  const row=(phase,seq)=>'[recording-resource] '+JSON.stringify({pid:101,seq,elapsedMs:seq,phase,ram:0,ramPeak:1,ramLimit:640*1024*1024,ramRejected:0,scratchDisk:0,scratchDiskPeak:1,scratchDiskLimit:100,scratchFd:0,scratchFdPeak:1,scratchFdLimit:100,scratchRam:0,preservedDisk:0,preservedFd:0,readerCleanupHealthy:true})+'\n';
  child.stdin.write=()=>{if(fault==='stdin'){queueMicrotask(()=>child.stdin.emit('error',Error('EPIPE')));return;}
    if(++ack===1&&preseedMode){child.stdout.emit('data',Buffer.from('[R99-phase] baseline 101\n'));}
@@ -21,12 +26,12 @@ async function scenario(fault,preseedMode=false){
    else {child.stderr.emit('data',Buffer.from(fault==='trace-missing'?'other\n':row('after-storage-destruction',3)));
      if(fault==='partial')child.stdout.emit('data',Buffer.from('truncated'));
      end(fault==='child-exit'?2:0,fault==='signal'?'SIGABRT':null);}};
- const proc=new EventEmitter();proc.kill=(pid,signal)=>{assert.equal(pid,-100);if(!alive)throw Object.assign(Error(),{code:'ESRCH'});if(signal===0)return;
+ const proc=new EventEmitter();proc.kill=(pid,signal)=>{assert.equal(pid,-101);if(!alive)throw Object.assign(Error(),{code:'ESRCH'});if(signal===0)return;
    if(signal==='SIGKILL'){killed=true;alive=false;}queueMicrotask(()=>end(1,signal));};
  const context={root:'/owned',repo:'/repo',binary:'/binary',collector:'/collector',samples:2,baseline:{},sampleCount:0,
   fs:{openSync(){if(fault==='open')throw Error('open-failed');return 1;},readFileSync:()=>Buffer.from('{"storeId":"store","generation":2,"cutOrdinal":99}'),writeSync(fd,b){writes++;if(fault==='write')throw Error('write-failed');if(fault==='short')return 0;if(fault==='last-write'&&closed&&fd===2)throw Error('last-write-failed');return Buffer.byteLength(b);},fstatSync:()=>({size:0}),closeSync:()=>{rawClosed=true;}},
   assertMixedFixtureInput(_bytes,profile){assert.equal(profile,'continuous-r114');if(fault==='input-sha')throw Error('fixture-sha');},crypto,
-  spawn(){spawned=true;if(fault==='spawn')throw Error('spawn-failed');setImmediate(()=>{child.stderr.emit('data',Buffer.from(row('opened',0)));child.stdout.emit('data',Buffer.from(`[R99-phase] ${preseedMode?'opened':'copy-opened'} 101\n`));});return child;},
+  spawnOwnedGroup(){spawned=true;if(fault==='spawn')throw Error('spawn-failed');setImmediate(()=>{child.stderr.emit('data',Buffer.from(row('opened',0)));child.stdout.emit('data',Buffer.from(`[R99-phase] ${preseedMode?'opened':'copy-opened'} 101\n`));});return child;},
   collectProcess:async()=>{if(fault==='last-write')end();return {valid:fault!=='probe',error:null,rssBytes:10,startIdentity:'linux:1'};},
   named:()=>({}),admitWorkspaceSnapshot(){if(fault==='space')throw Error('workspace-variable-cap');return {};},
   capture:{capture(e){captured??=e.message;}},process:proc,path,performance,Buffer,setTimeout,clearTimeout,setInterval,clearInterval,resourceTraceCollector,collectResourceTrace,finishResourceTrace};
@@ -45,7 +50,7 @@ for(const fault of [null,'write','short','last-write','stdin','partial','trace-m
 // spawn 전 실패에는 소유 자식이 없으므로 다른 프로세스를 종료하지 않는다.
 for(const fault of ['open','spawn']){
  // 아직 존재하지 않는 합성 PID와 실제 생성 경계를 별도 확인한다.
- let spawned=false,closed=false;const context={performance,fs:{openSync(){if(fault==='open')throw Error('open-failed');return 1;},closeSync(){closed=true;}},root:'/owned',repo:'/repo',path,binary:'x',spawn(){spawned=true;throw Error('spawn-failed');}};
+ let spawned=false,closed=false;const context={performance,fs:{openSync(){if(fault==='open')throw Error('open-failed');return 1;},closeSync(){closed=true;}},root:'/owned',repo:'/repo',path,binary:'x',process:{env:{}},spawnOwnedGroup(){spawned=true;throw Error('spawn-failed');}};
  vm.createContext(context);vm.runInContext(actual,context);await assert.rejects(vm.runInContext("run('--mixed-generation-reopen','/copy',true)",context));assert.equal(spawned,fault==='spawn');assert.equal(closed,fault==='spawn');passed++;
 }
 const b={channel:'9101',count:696,bytes:24147904,order:697};
@@ -166,11 +171,13 @@ async function sequenceCase(fault){
 for(const fault of [null,'A throws','A deadline','B deadline','cleanup','missing attribution','missing baseline','store change','copy failure','outer deadline','bad recovery'])await sequenceCase(fault);
 
 async function lifetimeParentCase(fault,mode='--lifetime-observe'){
- const child=new EventEmitter();child.pid=700;child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();
+ const child=new EventEmitter();child.pid=701;child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();
  let closed=false,alive=true,index=0,seq=0,metrics=0,primary=null,cleaned=false,receipt=null;
  const historyMode=mode.startsWith('--retention-history-');
  const phases=historyMode?(mode.endsWith('-reopen')?['opened','baseline','released']:['opened',...historyNames.slice(0,-1),'checkpoint','released']):mode==='--retention-live'?['opened','baseline','cycle-one','cycle-two','checkpoint','released']:['opened','baseline',...(mode==='--lifetime-observe'?ownerStages:[]),'released'];
  const end=(code=0,signal=null)=>{if(closed)return;closed=true;if(fault!=='cleanup-after-space')alive=false;child.emit('close',code,signal);};
+ child.closed=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal,clean:!alive})));
+ child.stop=()=>queueMicrotask(()=>end(1,'SIGTERM'));
  function emitMemory(phase){
   const n=++seq*10;const r={pid:701,seq:seq-1,elapsedMs:seq,phase,ram:0,ramPeak:1,ramLimit:640*1024**2,ramRejected:0,scratchDisk:0,scratchDiskPeak:1,scratchDiskLimit:100,scratchFd:0,scratchFdPeak:1,scratchFdLimit:100,scratchRam:0,preservedDisk:0,preservedFd:0,readerCleanupHealthy:true};
   const names=['unattributed','model','sourceBatch','retryBatch','sourceCut','preparation','matches','page','response','preparedNative','retainedRaw','catalogRow','scratch'];
@@ -195,10 +202,10 @@ async function lifetimeParentCase(fault,mode='--lifetime-observe'){
   child.stdout.emit('data',Buffer.from(`[R99-phase] ${phase} 701\n`));
  }
  child.stdin.write=()=>{if(fault==='short history'&&index===4){emitMemory('after-storage-destruction');end();return;}if(++index===phases.length){emitMemory('after-storage-destruction');end();}else setImmediate(send);};
- const proc=new EventEmitter();proc.kill=(pid,signal)=>{assert.equal(pid,-700);if(!alive)throw Object.assign(Error(),{code:'ESRCH'});if(signal===0)return;if(signal==='SIGKILL'){if(fault==='cleanup-after-space')throw Error('cleanup-denied');alive=false;cleaned=true;}queueMicrotask(()=>end(1,signal));};
+ const proc=new EventEmitter();proc.kill=(pid,signal)=>{assert.equal(pid,-701);if(!alive)throw Object.assign(Error(),{code:'ESRCH'});if(signal===0)return;if(signal==='SIGKILL'){if(fault==='cleanup-after-space')throw Error('cleanup-denied');alive=false;cleaned=true;}queueMicrotask(()=>end(1,signal));};
  const context={root:'/owned',repo:'/repo',binary:'/binary',collector:'/collector',samples:2,baseline:{},sampleCount:0,path,crypto,performance,Buffer,process:proc,setTimeout,clearTimeout,setInterval,clearInterval,
   fs:{openSync:()=>1,writeSync:(_fd,b)=>Buffer.byteLength(b),fstatSync:()=>({size:fault==='space log'?4*1024**2:0}),closeSync(){},readFileSync:()=>Buffer.from('{"storeId":"store","generation":2,"cutOrdinal":5}')},
-  spawn(){setImmediate(()=>{if(fault==='native log')child.stderr.emit('data',Buffer.alloc(4*1024**2+1));else send();});return child;},
+  spawnOwnedGroup(){setImmediate(()=>{if(fault==='native log')child.stderr.emit('data',Buffer.alloc(4*1024**2+1));else send();});return child;},
   collectProcess:async()=>{metrics++;const identity=fault==='identity change'&&metrics>1?'linux:2':'linux:1';return {pid:fault==='pid'?702:701,startIdentity:identity,valid:true,error:null,rssBytes:1,fdObservation:{scope:'complete-round-sequential-v1',complete:fault!=='FD incomplete',startIdentity:identity,startedAt:1,roundStartedAt:2,roundCompletedAt:3,completedAt:4,rounds:1,capacityRetries:0,closedRetries:0,detailCalls:1,failures:[]}};},
   named:()=>({}),admitWorkspaceSnapshot(){if(['space','cleanup-after-space'].includes(fault))throw Error('workspace-variable-cap');return {};},capture:{capture(e){primary??=e.message;}},
   retentionGroup(){},retentionArtifacts(_dir,_source,through='final',windowMode=false){if(fault==='baseline')throw Error('baseline-invalid');if(!windowMode)return;
@@ -216,7 +223,7 @@ async function lifetimeParentCase(fault,mode='--lifetime-observe'){
  vm.createContext(context);vm.runInContext(actual,context);
  let result,error;try{result=await vm.runInContext(`run('${mode}','/live',${mode==='--lifetime-reopen'||mode==='--retention-reopen'||mode==='--retention-history-reopen'},1000,{})`,context);}catch(e){error=e;}
  if(!fault||fault==='pipe order'){assert.ifError(error);assert.equal(result.attribution.finalOwnerZero,true);if(!mode.startsWith('--retention-'))assert.equal(result.owners.length,mode==='--lifetime-observe'?10:0);assert.equal(result.startIdentity,'linux:1');assert(receipt);}
- else {assert(error,fault);if(fault==='cleanup-after-space'){assert.equal(error.message,'workspace-variable-cap');assert.equal(error.artifactError,'artifact-failed');assert.equal(error.cleanupError,'cleanup-denied');}if(fault==='owner')assert.match(error.message,/owner-contract/);}
+ else {assert(error,fault);if(fault==='cleanup-after-space'){assert.equal(error.message,'workspace-variable-cap');assert.equal(error.artifactError,'artifact-failed');assert.equal(error.cleanupError,'native-group-cleanup-failed');}if(fault==='owner')assert.match(error.message,/owner-contract/);}
  assert.equal(alive,fault==='cleanup-after-space');if(fault==='cleanup-after-space')assert(!cleaned);
  passed++;console.log('[pass] lifetime actual parent '+(fault??mode));if(historyMode&&fault==='budget')assert.equal(index,1,'no cycle Writer ACK after baseline budget failure');
  if(historyMode&&fault==='late budget')assert.equal(index,4,'no next Writer ACK after budget failure');
@@ -241,6 +248,10 @@ check('fresh Catalog hold authority before trace and Finish',()=>{const begin=na
 check('public handles and normal Writer only',()=>{for(const token of ['PreparedSource','prepared->Hold()','RecordingSearchSnapshots','RecordingSearchPage','store.Open(package','std::optional<RetentionSnapshot>','writer.Stop()','VerifyRecordingFileEvidenceFd','SourceSeekPrepared','weak_media.expired()','weak_package.expired()','weak_old.expired()'])assert(native.includes(token),token);assert(!native.includes('MakeMutationLink'));assert(!native.includes('SourceBindingHandle'));});
 check('release before Runtime Finish',()=>{const begin=native.indexOf('else if(observe)');const body=native.slice(begin);assert(body.indexOf('alias.reset()')<body.indexOf('runtime.Finish'));assert(body.indexOf('pool.reset()')<body.indexOf('runtime.Finish'));assert(body.indexOf('dto.reset();next.reset()')<body.indexOf('runtime.Finish'));});
 check('same baseline input and bounded current schedule',()=>{assert(native.includes('input.packets.size()==120'));assert(native.includes('generation<=2'));assert(native.includes('anchor-60000'));assert(native.includes('expected==2||expected==4'));assert(helper.includes('root/"lifetime-input-a/mixed-input.mp4"'));});
+check('native source binding includes the FD owner and group controller',()=>{
+ const binding=source.slice(source.indexOf('function lifetimeBinding()'),source.indexOf('async function lifetimeSequence'));
+ for(const file of ['recording_native_isolation.py','recording_process_cleanup.mjs','official_run.py'])assert(binding.includes(file));
+});
 check('existing supervisor 240 seconds and registered group cleanup',()=>{assert(source.includes('m.run_owned([node,driver,str(root),binary,collector,\'--native-lifetime\'],root/\'lifetime-supervisor.log\',240'));assert(source.includes("lifetimeGroup('started',child.pid)"));assert(source.includes("lifetimeGroup('closed',child.pid)"));});
 check('new scope cannot promote product/rotation/history',()=>{for(const x of ['retention-deletion','history-stability','automatic-rotation','http-concurrency','heap-peak','sqlite-vm','search-performance','product-mixed'])assert(source.includes("'"+x+"'"));assert(source.includes('delete summary.cyclicRecoveryPass'));assert(!source.includes('memoryP0Pass=true'));});
 console.log(JSON.stringify({passed,failed:0,scope:'legacy and Native lifetime actual-parent VM mocks + static wiring; no build/native/product execution'}));

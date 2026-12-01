@@ -222,7 +222,7 @@ function observedChildExit(child) {
 
 function assertNormalChildExit(child) {
   if (child.exitCode !== 0 || child.signalCode !== null) {
-    throw new Error(`서버 비정상 종료(exit=${child.exitCode}, signal=${child.signalCode})`);
+    throw Object.assign(new Error(`서버 비정상 종료(exit=${child.exitCode}, signal=${child.signalCode})`), {code:"abnormal-exit"});
   }
 }
 
@@ -267,7 +267,7 @@ export async function stopServer(child, options = {}) {
   signals.push({signal:"SIGTERM",atMs:termAt,sent:termSent});
   options.onSignal?.("SIGTERM", "after", termSent);
   if (!termSent && !observedChildExit(child)) {
-    throw new Error("서버 SIGTERM 전달 실패");
+    throw Object.assign(new Error("서버 SIGTERM 전달 실패"), {code:"term-send-failed"});
   }
   if (await gracefulWait) {
     assertNormalChildExit(child);
@@ -281,12 +281,12 @@ export async function stopServer(child, options = {}) {
   signals.push({signal:"SIGKILL",atMs:killAt,sent:killSent});
   options.onSignal?.("SIGKILL", "after", killSent);
   if (!killSent && !observedChildExit(child)) {
-    throw new Error("서버 SIGKILL 전달 실패");
+    throw Object.assign(new Error("서버 SIGKILL 전달 실패"), {code:"kill-send-failed"});
   }
   if (!(await forcedWait)) {
-    throw new Error("서버 강제 종료(SIGKILL) 후 exit 관찰 시간 초과");
+    throw Object.assign(new Error("서버 강제 종료(SIGKILL) 후 exit 관찰 시간 초과"), {code:"forced-exit-timeout"});
   }
-  throw new Error(`서버 강제 종료(SIGKILL) 사용(exit=${child.exitCode}, signal=${child.signalCode})`);
+  throw Object.assign(new Error(`서버 강제 종료(SIGKILL) 사용(exit=${child.exitCode}, signal=${child.signalCode})`), {code:"forced-termination"});
   } finally {
     child.uiObserve?.({kind:'stop',pid:child.pid??null,startMs:started,endMs:performance.now(),signals,exitCode:child.exitCode,signalCode:child.signalCode});
   }
@@ -309,7 +309,7 @@ export async function assertPortClosed(port, options = {}) {
       cleanup();
       callback(value);
     };
-    const onConnect = () => finish(reject, new Error(`cleanup 뒤에도 port ${port}가 열려 있음`));
+    const onConnect = () => finish(reject, Object.assign(new Error(`cleanup 뒤에도 port ${port}가 열려 있음`), {code:"port-open"}));
     const onError = error => {
       if (error?.code === "ECONNREFUSED") {
         finish(resolve, { closed: true, evidence: "ECONNREFUSED" });
@@ -320,7 +320,7 @@ export async function assertPortClosed(port, options = {}) {
     socket.once("connect", onConnect);
     socket.once("error", onError);
     socket.setTimeout(timeoutMs, () => {
-      finish(reject, new Error(`port ${port} 부재 확인 timeout`));
+      finish(reject, Object.assign(new Error(`port ${port} 부재 확인 timeout`), {code:"port-timeout"}));
     });
   });
 }

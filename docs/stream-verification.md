@@ -239,6 +239,14 @@ acceptance 명령에 그대로 연결한다. `./test_release.sh` 안내와 relea
 
 로컬 임시 검사는 변경 영향과 실행 적격성을 확인한다. 공식 실행은 버전 브랜치에 Push한 뒤 실제 SHA와 PR 검사 Tree를 기록하여 수행한다. 기존 결과는 원래 실행 Identity를 유지한 채 동일한 입력과 계약에만 적용한다. Inventory의 이전 후보별 FAIL·NOT_RUN은 해당 실행 기록이며 현재 출시 조건은 [backlog](development-backlog.md)를 따른다.
 
+### 공식 런처의 실행 소유권
+
+루트의 서버 30분·120분, UI·release 명령은 SDK 준비 전에 동일 checkout의 배타 잠금과 실행 ID를 확보한다. 활성 표시는 `.media_server.test/official-active.json`이다. release와 UI의 버전별 current 아래 `invocations/<id>/result`에 하위 결과를 기록하고 감독기는 한 단계 위에 실행 Identity와 최종 `outcome.json`을 남긴다. 완료 시 `latest`가 원자적으로 이동한다. current의 요약은 완료 실행을 가리키며 실행 도중에는 이전 완료 결과가 보일 수 있다. 대조할 때는 요청한 ID와 outcome을 함께 읽는다. 기존 current를 처음 전환할 때 확인된 원본 파일은 `previous-current`에 보존한다. 서버 단독 실행은 개별 임시 출력, RC 및 안정화 직접 진입은 새 소유 출력 경로를 쓴다.
+
+상위와 하위는 활성 감독기·자식 관계, 출력 및 SDK 지문을 대조한다. 120분 승인 판정은 기존 검증 범위 계약을 따른다. 종료는 직접 생성한 자식과 관측 가능한 소유 그룹을 대상으로 한다. 최초 실행 실패, 하위 Cleanup, 요약 판독 실패와 감독기 정리를 따로 기록한다. 강제 종료 또는 소유권 미확인으로 정상 종료를 인정하지 않는다. 정리가 확인되지 않은 활성 표시는 이후 진입을 막는다. 도중 중단 기록은 해당 실행의 소유 프로세스와 보존 경로를 확인한 뒤 처리한다.
+
+P0-3 도구 계약은 기존 SAFE-201·SAFE-212·OPS-168·OPS-179에 연결한다. `official_run_lifecycle_test.py --macos`는 별도 승인 때만 실행한다. 기대값은 정상 포트 반환(A), 획득 전·중 실패(B), 비정상 exit(C), timeout·중단(D), TERM 무시 후 제한된 KILL(E), 동시 정리 한 번(F), 경합 거부와 외부 자원 보존(G), 손상된 요약과 정리 실패의 독립 전파(H), 잘못된 승인·SDK·Identity에서 dispatch 0회(I)다. 986개 기능의 제품 결과와 Memory의 자식 세대별 RSS 및 footprint는 원래 실행 Identity에 귀속한다.
+
 ### 작업 범위·기존 증거·120분 승인
 
 L0는 정적·계약·영향 분석, L1은 컴파일 또는 오프라인 집중 검사다. 실제 제품의 집중·영향 회귀는 L2, 공식 인수·릴리즈 검증은 L3로 실행 전에 승인과 예산을 확인한다. 안정화·30분·120분·실제 UI는 각각 결과를 판정하는 영역이다. L1 fixture의 dispatch 성공은 Runtime 횟수와 적격 UI 결과에 합산하지 않는다.

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 파일 용도: v3.9.0 server longrun을 하나의 stop-on-first-fail runner와 summary/report evidence로 실행한다.
+import {activeInvocation, delegateOfficial, markRuntimeDispatch, registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
 
 import fs from "node:fs";
 import {delegatedAuthority} from "./validation_scope_lib.mjs";
@@ -77,6 +78,25 @@ const reportPath = path.join(outputDir, "report.md");
 const runId = `v390-server-longrun-${new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14)}-${process.pid}`;
 const fixtureMode = options.fixturePass || options.fixtureFailPhase !== "" || options.fixturePredevSummary !== "";
 const authorization = buildAuthorizationEvidence();
+let invocation = null;
+let ownedWork = null;
+if (!fixtureMode) {
+  if (!options.userLauncher && !options.approvedDigest && !process.env.MEDIA_SERVER_OFFICIAL_RUN && !process.env.MEDIA_SERVER_OFFICIAL_OUTPUT) {
+    delegateOfficial(rootDir, `server-${options.durationMinutes}`, outputDir, rawArgs);
+  }
+  if (options.userLauncher || options.approvedDigest || process.env.MEDIA_SERVER_OFFICIAL_RUN || process.env.MEDIA_SERVER_OFFICIAL_OUTPUT) {
+    invocation = activeInvocation(rootDir, outputDir);
+    const direct = !options.approvedDigest && invocation.suite === `server-${options.durationMinutes}` && invocation.root === outputDir;
+    const parent = !options.userLauncher && invocation.suite === "release" && invocation.root !== outputDir &&
+      path.basename(outputDir) === `server-longrun-${options.durationMinutes}`;
+    assert(direct || parent, "longrun authority differs from acquired invocation");
+    markRuntimeDispatch(invocation);
+  }
+  if (!invocation || outputDir !== invocation.root) {
+    assert(fs.realpathSync(path.dirname(outputDir)) === path.dirname(outputDir), "unsafe longrun parent");
+    fs.mkdirSync(outputDir, {mode:0o700});
+  }
+}
 const allocatedPorts = fixtureMode
   ? { http: 18000 + (process.pid % 1000), rtsp: 19000 + (process.pid % 1000) }
   : await allocatePortPair();
@@ -150,6 +170,7 @@ const result = exitCode === 0 ? "PASS" : "FAIL";
 const summary = {
   schema: "media-server.v390-server-longrun.v2",
   runId,
+  invocationId: invocation?.id || null,
   command: `./server.sh verify-v390-server-longrun ${rawArgs.join(" ")}`,
   sourceProvenance: collectSourceProvenance(rootDir),
   durationMinutes: options.durationMinutes,
@@ -229,7 +250,18 @@ async function runPhases() {
     } else if (fixtureMode) {
       runFixturePhase(phaseId);
     } else {
-      await runRealPhase(phaseId);
+      try {
+        await runRealPhase(phaseId);
+      } catch (error) {
+        if (!failedPhase) {
+          failedPhase = phaseId;
+          failedCase = "phase-exception";
+          failure = {phase:phaseId, caseName:failedCase, context:error.message, exitCode:1};
+        }
+        exitCode ||= 1;
+        if (phaseId === "cleanup") cleanup = {...cleanup, status:"FAIL", errors:[error.message]};
+        phases.push(makePhase({id:phaseId, status:"FAIL", command:phaseId, exitCode:1, tail:[error.message]}));
+      }
     }
   }
 }
@@ -405,6 +437,7 @@ async function runRealPhase(phaseId) {
   } else if (phaseId === "integrated-smoke") {
     printProgress(phaseId, "delegated-pending");
   } else if (phaseId === "soak-case-loop") {
+    ownedWork = registerDirectory(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_predev-")));
     predevSummaryPath = path.join(outputDir, "predev-summary.json");
     await runCommandPhase(phaseId, [
       "./server.sh",
@@ -782,34 +815,23 @@ function readPredevSummary(summaryFilePath) {
 async function measureAndApplyCleanup() {
   const httpPort = Number(process.env.MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT || 8081);
   const rtspPort = Number(process.env.MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT || 8555);
-  let predevSummary = null;
-  if (predevSummaryPath && fs.existsSync(predevSummaryPath)) {
-    predevSummary = JSON.parse(fs.readFileSync(predevSummaryPath, "utf8"));
-  }
+  const predevSummary = readPredevSummary(predevSummaryPath);
   const portsStep = predevSummary?.steps?.find(step => step?.name === "ports-clean");
-  const workDir = String(predevSummary?.workDir || "");
-  const workDirContained = isAllowedPredevWorkDir(workDir);
-  const existedBefore = workDirContained && fs.existsSync(workDir);
+  const workDir = ownedWork?.directory || "";
+  const workDirContained = ownsDirectory(ownedWork);
+  const existedBefore = workDirContained;
   const before = existedBefore ? scanArtifactTree(workDir) : null;
   const artifactErrors = [];
-  if (predevSummary && workDirContained) {
-    try {
-      preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir);
-      fs.rmSync(workDir, { recursive: true, force: true });
-    } catch (error) {
-      // 보존 실패 시 남은 원자료를 유지하고 프로세스·포트 확인 및 최종 실패 보고를 계속한다.
-      artifactErrors.push(String(error.message || error));
-    }
-  }
-  const workDirRemoved = !workDir || !fs.existsSync(workDir);
-  const after = workDir && fs.existsSync(workDir) ? scanArtifactTree(workDir) : { totalBytes: 0, fileCount: 0 };
+  if (!predevSummary || predevSummary.workDir !== workDir) artifactErrors.push("delegated-summary-missing-invalid-or-foreign");
   const processes = Array.isArray(predevSummary?.serverProcessLedger?.processes)
     ? predevSummary.serverProcessLedger.processes.map(item => structuredClone(item))
     : [];
   const ports = [];
   for (const port of [httpPort, rtspPort]) {
     const listenerPidsBefore = [...new Set(processes.filter(item => (item.ownedPorts || []).map(Number).includes(port)).map(item => Number(item.pid)))];
-    const listenerPidsAfter = listListenerPids(port);
+    let listenerPidsAfter = [];
+    try { listenerPidsAfter = listListenerPids(port); }
+    catch { artifactErrors.push("listener-observation-unavailable"); }
     ports.push({
       port,
       listenerPidsBefore,
@@ -817,6 +839,33 @@ async function measureAndApplyCleanup() {
       bindableAfter: await canListen(port),
     });
   }
+  const controllerNames = workDirContained ? fs.readdirSync(workDir).filter(name => /^server\.[a-zA-Z0-9]+$/.test(name)) : [];
+  const confirmed = controllerNames.length > 0 && controllerNames.every(name => {
+    try {
+      const control = path.join(workDir,name);
+      if (!fs.lstatSync(control).isDirectory() || fs.realpathSync(control) !== control) return false;
+      const exit = JSON.parse(fs.readFileSync(path.join(control,"exit.json"),"utf8"));
+      return exit.groupAbsent === true && exit.errors?.length === 0 &&
+        processes.some(row => row.pid === exit.pid && row.aliveAfter === false);
+    } catch { return false; }
+  });
+  const returned = confirmed && portsStep?.result === "pass" &&
+    processes.every(row => row.aliveAfter === false) && ports.every(row => row.bindableAfter && !row.listenerPidsAfter.length);
+  if (!returned) artifactErrors.push("process-or-port-return-unconfirmed");
+  if (workDirContained) {
+    try {
+      if (artifactErrors.length) {
+        // 판독할 수 없는 최초 원자료를 보존한다.
+        artifactErrors.push("owned-raw-workdir-retained");
+      } else {
+        preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir);
+        assert(ownsDirectory(ownedWork), "work directory ownership changed");
+        fs.rmSync(workDir, {recursive:true});
+      }
+    } catch (error) { artifactErrors.push(error.message); }
+  }
+  const workDirRemoved = Boolean(workDir && !fs.lstatSync(workDir,{throwIfNoEntry:false}));
+  const after = ownsDirectory(ownedWork) ? scanArtifactTree(workDir) : {totalBytes:0,fileCount:0};
   const measurement = {
     schema: "media-server.v390-cleanup-measurement.v1",
     processes,
@@ -849,7 +898,7 @@ async function measureAndApplyCleanup() {
     })),
     {
       check: "delegated-ports-clean-step",
-      status: !predevSummary || portsStep?.result === "pass" ? "PASS" : "FAIL",
+      status: portsStep?.result === "pass" ? "PASS" : "FAIL",
       observed: portsStep?.result || "not-run-no-predev",
     },
     {
@@ -899,7 +948,9 @@ function preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir) {
       } else if (step.result === "fail" && fs.existsSync(sourcePath)) {
         fs.mkdirSync(failureDir, { recursive: true });
         const targetPath = path.join(failureDir, `${String(step.name || "failure").replace(/[^a-zA-Z0-9_-]/g, "-")}-${field}-${path.basename(sourcePath)}`);
-        fs.copyFileSync(sourcePath, targetPath);
+        assert(fs.realpathSync(sourcePath) === sourcePath && path.dirname(sourcePath) === workDir &&
+          fs.lstatSync(sourcePath).isFile(), "failure evidence outside owned work directory");
+        fs.copyFileSync(sourcePath, targetPath, fs.constants.COPYFILE_EXCL);
         step[field] = targetPath;
         if (delegatedFailure?.name === step.name) delegatedFailure[field] = targetPath;
       } else if (workDir && path.resolve(sourcePath).startsWith(`${path.resolve(workDir)}${path.sep}`)) {
@@ -932,8 +983,9 @@ function listListenerPids(port) {
       .filter(value => /^[0-9]+$/.test(value))
       .map(Number)
       .sort((a, b) => a - b);
-  } catch {
-    return [];
+  } catch (error) {
+    if (error.status === 1 && !String(error.stderr || "").trim()) return [];
+    throw Error("listener-observation-unavailable");
   }
 }
 
@@ -1287,10 +1339,12 @@ function buildAuthorizationEvidence() {
 
 function longrunChildEnv() {
   const env = { ...process.env };
+  delete env.SSH_AUTH_SOCK;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   return {
     ...env,
+    ...(ownedWork ? {MEDIA_SERVER_PREDEV_OWNED_WORK:ownedWork.directory, MEDIA_SERVER_PREDEV_WORK_ID:`${ownedWork.dev}:${ownedWork.ino}`} : {}),
     MEDIA_SERVER_SKIP_LOCAL_ENV: "1",
     MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT: String(allocatedPorts.http),
     MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT: String(allocatedPorts.rtsp),

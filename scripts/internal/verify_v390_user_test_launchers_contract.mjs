@@ -58,7 +58,7 @@ check("four root launchers are executable zero-option entrypoints", () => {
 check("common launcher owns output, contract preflight, sanitization, and exact delegation", () => {
   for (const snippet of [
     'if [[ "$#" -ne 0 ]]',
-    "mktemp -d",
+    "official_run.py",
     "verify-v390-user-test-launchers-contract",
     "unset MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD",
     "unset MEDIA_SERVER_V390_UI_ROLE_SECRETS",
@@ -298,23 +298,14 @@ check("user launcher bootstraps checksum-bound AI assets before actual test dele
 });
 
 check("server launchers use OS temp while UI and release use distinct repository roots", () => {
-  for (const snippet of [
-    'source_version="$(tr -d \'[:space:]\' < "${root_dir}/VERSION")"',
-    'local source_tag="v${source_version}"',
-    'if [[ "${suite}" == "release" ]]',
-    'output_dir="${root_dir}/docs/release-artifacts/${source_tag}/test-acceptance-current-final"',
-    'elif [[ "${suite}" == "ui" ]]',
-    'output_dir="${root_dir}/.media_server.test/${source_tag}/ui-acceptance-current"',
-    'output_dir="$(mktemp -d "${temp_root%/}/${output_prefix}.XXXXXX")"',
-  ]) assertIncludes(commonSource, snippet, "launcher evidence lifecycle");
-  assert(commonSource.indexOf('elif [[ "${suite}" == "ui" ]]') <
-    commonSource.indexOf('output_dir="$(mktemp -d'),
-  "UI repository-local output is not separated from server temp output");
+  const supervisor = read("scripts/internal/official_run.py");
+  for (const snippet of ["tempfile.mkdtemp", "'ui-acceptance-current'", "'test-acceptance-current-final'", "'invocations'", "self.directory / 'result'"])
+    assertIncludes(supervisor, snippet, "supervised evidence lifecycle");
   assertIncludes(bundleSource,
-    'canonicalReleaseOutputDir = path.join(rootDir, `docs/release-artifacts/${currentTag}/test-acceptance-current-final`)',
+    'releaseCurrent = path.join(rootDir, `docs/release-artifacts/${currentTag}/test-acceptance-current-final`)',
     "canonical acceptance output boundary");
   assertIncludes(bundleSource,
-    'canonicalUiOutputDir = path.join(rootDir, `.media_server.test/${currentTag}/ui-acceptance-current`)',
+    'uiCurrent = path.join(rootDir, `.media_server.test/${currentTag}/ui-acceptance-current`)',
     "canonical standalone UI output boundary");
   assertIncludes(bundleSource,
     'if (executionMode === "actual" && options.suite === "release" && outputDir !== canonicalReleaseOutputDir) {',
@@ -420,8 +411,8 @@ while [[ "$#" -gt 0 ]]; do
   shift
 done
 mkdir -p "$output_dir"
-cat >"$output_dir/summary.json" <<'JSON'
-{"schema":"media-server.v390-server-longrun.v2","result":"PASS","sourceProvenance":{"commitSha":"server-pass","branch":"main","worktreeClean":true},"phases":[{"id":"preflight","status":"PASS","exitCode":0},{"id":"integrated-smoke","status":"PASS","exitCode":0},{"id":"soak-case-loop","status":"PASS","exitCode":0},{"id":"runtime-idle","status":"PASS","exitCode":0}],"cleanup":{"status":"PASS"}}
+cat >"$output_dir/summary.json" <<JSON
+{"invocationId":"$MEDIA_SERVER_OFFICIAL_RUN","schema":"media-server.v390-server-longrun.v2","result":"PASS","sourceProvenance":{"commitSha":"server-pass","branch":"main","worktreeClean":true},"phases":[{"id":"preflight","status":"PASS","exitCode":0},{"id":"integrated-smoke","status":"PASS","exitCode":0},{"id":"soak-case-loop","status":"PASS","exitCode":0},{"id":"runtime-idle","status":"PASS","exitCode":0}],"cleanup":{"status":"PASS"}}
 JSON
 exit 0
 `);
@@ -437,6 +428,7 @@ exit 0
   assert(result.status === 0, result.stderr || result.stdout);
   const outputMatch = result.stdout.match(/^\[test\] outputDir=(.+)$/m);
   assert(outputMatch, "30-minute root launcher output directory missing");
+  temporaryRoots.push(path.dirname(outputMatch[1]));
   const compact = readJson(path.join(outputMatch[1], "test-run-summary.json"));
   assert(compact.result === "pass" && compact.counts.pass === 4 && compact.counts.fail === 0,
     "30-minute root launcher compact PASS mismatch");
@@ -489,8 +481,8 @@ while [[ "$#" -gt 0 ]]; do
   shift
 done
 mkdir -p "$output_dir"
-cat >"$output_dir/summary.json" <<'JSON'
-{
+cat >"$output_dir/summary.json" <<JSON
+{"invocationId":"$MEDIA_SERVER_OFFICIAL_RUN",
   "result": "FAIL",
   "failedStage": "feature-gates",
   "firstFailure": { "stage": "feature-gates", "testcaseId": "", "exitCode": 1 },
@@ -538,7 +530,7 @@ cat >"$output_dir/ui-parent/summary.json" <<'JSON'
 {"schema":"media-server.v390-ui-canonical-parent.v1","counts":{"selected":424,"attempted":424,"pass":424,"fail":0,"notRun":0,"unsupported":0,"runnerAbort":0},"failureCensus":[]}
 JSON
 cat >"$output_dir/summary.json" <<JSON
-{"result":"PASS","uiAutomation":{"summaryPath":"$output_dir/ui-parent/summary.json"},"uiFulltestQualification":{"policyEligible":true,"policyQualified":false,"uiFulltestPass":false},"cleanup":{"status":"PASS"},"stages":[{"id":"final-integrity","status":"not-run"}]}
+{"invocationId":"$MEDIA_SERVER_OFFICIAL_RUN","result":"PASS","uiAutomation":{"summaryPath":"$output_dir/ui-parent/summary.json"},"uiFulltestQualification":{"policyEligible":true,"policyQualified":false,"uiFulltestPass":false},"cleanup":{"status":"PASS"},"stages":[{"id":"final-integrity","status":"not-run"}]}
 JSON
 exit 0
 `);
@@ -581,8 +573,8 @@ while [[ "$#" -gt 0 ]]; do
   shift
 done
 mkdir -p "$output_dir"
-cat >"$output_dir/summary.json" <<'JSON'
-{"result":"PASS","suite":"ui","uiAutomation":{},"uiFulltestQualification":{"policyEligible":true,"policyQualified":true,"uiFulltestPass":true},"uiFinalIntegrity":{"status":"PASS"},"cleanup":{"status":"PASS"},"stages":[]}
+cat >"$output_dir/summary.json" <<JSON
+{"invocationId":"$MEDIA_SERVER_OFFICIAL_RUN","result":"PASS","suite":"ui","uiAutomation":{},"uiFulltestQualification":{"policyEligible":true,"policyQualified":true,"uiFulltestPass":true},"uiFinalIntegrity":{"status":"PASS"},"cleanup":{"status":"PASS"},"stages":[]}
 JSON
 exit 0
 `);
@@ -689,12 +681,9 @@ check("actual UI suite rejects an OS temp artifact root before environment boots
     "verify-v390-test-acceptance-bundle", "--output-dir", outputDir, "--suite", "ui",
   ]);
   assert(result.status === 1, "actual UI suite accepted an OS temp artifact root");
-  const summary = readJson(path.join(outputDir, "summary.json"));
-  const preflight = summary.stages.find(item => item.id === "preflight");
-  assert(preflight?.status === "FAIL" && preflight.tail?.some(line => line.includes("repository-local test root")),
-    "invalid UI artifact root did not fail at preflight");
-  assert(summary.stages.find(item => item.id === "ui-environment-bootstrap")?.status === "not-run",
-    "invalid UI artifact root reached environment bootstrap");
+  assert(result.stderr.includes("official launcher acquisition required"), "foreign output rejection missing");
+  assert(!fs.existsSync(path.join(outputDir, "summary.json")) && fs.existsSync(path.join(outputDir, "VERSION")),
+    "foreign output changed before refusal");
 });
 
 check("release launcher records 120 minutes as not-required without a trigger", () => {
@@ -839,6 +828,8 @@ function runCompactWriter(args) {
 
 function contractEnv() {
   const env = { ...process.env, MEDIA_SERVER_USER_TEST_CONTRACT_ACTIVE: "1", MEDIA_SERVER_SKIP_LOCAL_ENV: "1" };
+  delete env.MEDIA_SERVER_OFFICIAL_OUTPUT;
+  delete env.MEDIA_SERVER_OFFICIAL_RUN;
   delete env.MEDIA_SERVER_VALIDATION_SCOPE;
   delete env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;

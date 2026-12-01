@@ -15,15 +15,15 @@ media_server_user_test_sha256() {
   return 1
 }
 
-media_server_prepare_user_test_ai_assets() {
+media_server_prepare_user_test_ai_assets() (
   local root_dir="$1"
   local model_url="${MEDIA_SERVER_TEST_YOLO_MODEL_URL:-https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.onnx}"
   local expected_model_sha256="${MEDIA_SERVER_TEST_YOLO_MODEL_SHA256:-634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b}"
   local expected_labels_sha256="bd17f1ee35d5f3c862a4894605855abbb9dda4b0621fdb0ac4c2c8c7bb7e730a"
   local model_path="${root_dir}/models/yolo11n.onnx"
   local labels_path="${root_dir}/models/coco.names"
-  local model_temp="${model_path}.download.$$"
-  local labels_temp="${labels_path}.generate.$$"
+  local model_temp=""
+  local labels_temp=""
   local model_state="verified"
   local labels_state="verified"
   local observed_sha256=""
@@ -33,7 +33,11 @@ media_server_prepare_user_test_ai_assets() {
     return 1
   fi
   mkdir -p "${root_dir}/models"
-  rm -f "${model_temp}" "${labels_temp}"
+  local staging
+  staging="$(mktemp -d "${root_dir}/models/.bootstrap.XXXXXX")" || return 1
+  model_temp="${staging}/model"
+  labels_temp="${staging}/labels"
+  trap 'rm -f "${model_temp}" "${labels_temp}"; rmdir "${staging}"' EXIT
 
   if [[ -f "${model_path}" ]]; then
     observed_sha256="$(media_server_user_test_sha256 "${model_path}")" || return 1
@@ -173,7 +177,7 @@ EOF
   fi
   echo "[assets] model=${model_state} path=${model_path} sha256=${final_model_sha256}"
   echo "[assets] labels=${labels_state} path=${labels_path} sha256=${final_labels_sha256}"
-}
+)
 
 media_server_write_compact_user_test_result() {
   local root_dir="$1"
@@ -230,23 +234,18 @@ media_server_run_user_test() {
   shift
 
   local user_command=""
-  local output_prefix=""
   case "${suite}" in
     server-30)
       user_command="./test_server_30min.sh"
-      output_prefix="media_server_v390_server_30min"
       ;;
     server-120)
       user_command="./test_server_120min.sh"
-      output_prefix="media_server_v390_server_120min"
       ;;
     ui)
       user_command="./test_ui.sh"
-      output_prefix="media_server_v390_ui"
       ;;
     release)
       user_command="./test_release.sh"
-      output_prefix="media_server_v390_release_acceptance"
       ;;
     *)
       echo "알 수 없는 사용자 테스트 suite: ${suite}" >&2
@@ -260,6 +259,39 @@ media_server_run_user_test() {
     return 64
   fi
 
+  local launcher_source
+  launcher_source="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/user_test_launcher_common.sh"
+  python3 -IB "$(dirname "${launcher_source}")/official_run.py" "${ROOT_DIR}" "${suite}" "${launcher_source}"
+}
+
+# supervisor가 확보한 고유 경로에서만 환경 준비와 하위 실행을 시작한다.
+media_server_prepare_invocation() {
+  # 시험 데이터 root는 격리 fixture가 교체할 수 있다. 실행 환경은 이 스크립트와 같이 배포한다.
+  local launcher_lib_dir
+  launcher_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  source "${launcher_lib_dir}/official_test_environment.sh" || return 1
+  media_server_test_environment || return 1
+
+  local output_dir="${MEDIA_SERVER_OFFICIAL_OUTPUT:?missing official output}"
+  node --input-type=module - "${launcher_lib_dir}" "${output_dir}" <<'SDK' || return 1
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+const [lib, output] = process.argv.slice(2);
+const {sdkIdentity} = await import(pathToFileURL(path.join(lib,'official_run_binding.mjs')));
+fs.writeFileSync(path.join(process.env.MEDIA_SERVER_OFFICIAL_DIRECTORY,'sdk.json'),JSON.stringify({digest:sdkIdentity()}),{flag:'wx',mode:0o600});
+SDK
+}
+
+media_server_user_test_body() {
+  local suite="$1" user_command
+  case "${suite}" in
+    server-30) user_command="./test_server_30min.sh" ;;
+    server-120) user_command="./test_server_120min.sh" ;;
+    ui) user_command="./test_ui.sh" ;;
+    release) user_command="./test_release.sh" ;;
+    *) return 64 ;;
+  esac
   unset MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD
   unset MEDIA_SERVER_V390_UI_ROLE_SECRETS
   unset MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT
@@ -267,34 +299,9 @@ media_server_run_user_test() {
   unset MEDIA_SERVER_TEST_YOLO_MODEL_URL
   unset MEDIA_SERVER_TEST_YOLO_MODEL_SHA256
   export MEDIA_SERVER_SKIP_LOCAL_ENV=1
-  # 시험 데이터 root는 격리 fixture가 교체할 수 있다. 실행 환경은 이 스크립트와 같이 배포한다.
-  local launcher_lib_dir
-  launcher_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
-  source "${launcher_lib_dir}/official_test_environment.sh" || return 1
-  media_server_test_environment || return 1
-
+  media_server_prepare_invocation || return 1
   local root_dir="${ROOT_DIR}"
-  local source_version
-  source_version="$(tr -d '[:space:]' < "${root_dir}/VERSION")"
-  if [[ ! "${source_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "유효하지 않은 source VERSION: ${source_version:-missing}" >&2
-    return 65
-  fi
-  local source_tag="v${source_version}"
-  local temp_root="${TMPDIR:-/private/tmp}"
-  if [[ ! -d "${temp_root}" ]]; then
-    temp_root="/tmp"
-  fi
-  local output_dir
-  if [[ "${suite}" == "release" ]]; then
-    output_dir="${root_dir}/docs/release-artifacts/${source_tag}/test-acceptance-current-final"
-    mkdir -p "${output_dir}"
-  elif [[ "${suite}" == "ui" ]]; then
-    output_dir="${root_dir}/.media_server.test/${source_tag}/ui-acceptance-current"
-    mkdir -p "${output_dir}"
-  else
-    output_dir="$(mktemp -d "${temp_root%/}/${output_prefix}.XXXXXX")"
-  fi
+  local output_dir="${MEDIA_SERVER_OFFICIAL_OUTPUT:?missing official output}"
   local summary_path="${output_dir}/summary.json"
 
   echo "[test] suite=${suite}"
@@ -515,7 +522,7 @@ NODE
     done
     echo "[test] summary missing: ${summary_path}" >&2
     echo "[test] reproductionCommand=${user_command}" >&2
-    test_status=1
+    if [[ "${test_status}" -eq 0 ]]; then test_status=1; fi
   fi
 
   local compact_status=0
@@ -622,6 +629,7 @@ const stages = [
   { id: "final-integrity", status: "not-run", reason: "ui-source-contract failed before acceptance child" },
 ];
 const summary = {
+  invocationId: process.env.MEDIA_SERVER_OFFICIAL_RUN,
   schema: "media-server.v390-test-acceptance-bundle.v1",
   runId: invocationId,
   command: userCommand,
