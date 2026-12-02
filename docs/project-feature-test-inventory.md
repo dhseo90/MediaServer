@@ -6563,3 +6563,133 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `OPS-177` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Re-ID readiness consistency gate | 기존 기능 범위와 검증 영역 유지 |
 | `OPS-184` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Analysis Registry durable write gate | 기존 기능 범위와 검증 영역 유지 |
 | `VMS-BUNDLE` | v4.6.0 | new | 비대상 | 동일 출처 번들 배포와 역할별 접근, 본문 바로가기 | 기존 메뉴·미디어 처리 |
+| `UI-014` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Operator Event Review Inbox | 기존 기능 범위와 검증 영역 유지 |
+| `UI-015` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /client/live 시청자 Live | 기존 기능 범위와 검증 영역 유지 |
+| `UI-016` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /client/dashboard 시청자 Dashboard | 기존 기능 범위와 검증 영역 유지 |
+| `UI-017` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /client/events 시청자 이벤트 route | 기존 기능 범위와 검증 영역 유지 |
+| `UI-022` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm VLM 설치/연결 준비 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-023` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm VLM profile 저장 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-024` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm VLM Privacy/전송 guard | 기존 기능 범위와 검증 영역 유지 |
+| `UI-025` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm PC capability/recommendation 요약 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-026` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm local model dry-run 후보 선택 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-027` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm cloud connection dry-run 후보 선택 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-028` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm profile 활성화/fallback/disable control | 기존 기능 범위와 검증 영역 유지 |
+| `UI-029` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm profile 삭제 action | 기존 기능 범위와 검증 영역 유지 |
+| `UI-030` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm evaluation/prompt profile 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-031` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm raw details 접힘 영역 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-032` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events VLM review detail control | 기존 기능 범위와 검증 영역 유지 |
+| `UI-033` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm VLM runtime status panel | 기존 기능 범위와 검증 영역 유지 |
+| `UI-034` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/vlm VLM evaluation result workflow | 기존 기능 범위와 검증 영역 유지 |
+| `UI-035` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events VLM review action workflow | 기존 기능 범위와 검증 영역 유지 |
+| `UI-036` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/rules VLM Rule suggestion draft workflow | 기존 기능 범위와 검증 영역 유지 |
+| `UI-037` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Event Action and Incident Workflow | 기존 기능 범위와 검증 영역 유지 |
+| `UI-038` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Alert Dry-run and Delivery Attempt Log | 기존 기능 범위와 검증 영역 유지 |
+| `UI-039` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Semantic Incident Search | 기존 기능 범위와 검증 영역 유지 |
+| `UI-040` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Incident Timeline Graph | 기존 기능 범위와 검증 영역 유지 |
+| `UI-041` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Explainable Incident Brief | 기존 기능 범위와 검증 영역 유지 |
+| `UI-042` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Similar Incident Lookup | 기존 기능 범위와 검증 영역 유지 |
+| `UI-043` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Redacted Incident Evidence Bundle | 기존 기능 범위와 검증 영역 유지 |
+| `UI-044` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Semantic Incident Memory UI 풀테스트 준비 기준 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-045` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events VLM Summary Candidate Review | 기존 기능 범위와 검증 영역 유지 |
+| `UI-046` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Incident-to-rule suggestion review | 기존 기능 범위와 검증 영역 유지 |
+| `UI-048` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/dashboard Runtime dashboard trend card | 기존 기능 범위와 검증 영역 유지 |
+| `UI-050` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Incident Triage Board | 기존 기능 범위와 검증 영역 유지 |
+| `UI-051` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Incident Decision Scorecard | 기존 기능 범위와 검증 영역 유지 |
+| `UI-054` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Operator Outcome Memory | 기존 기능 범위와 검증 영역 유지 |
+| `UI-055` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Incident Action Readiness Queue | 기존 기능 범위와 검증 영역 유지 |
+| `UI-056` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/rules Approval-gated Rule Draft Readiness | 기존 기능 범위와 검증 영역 유지 |
+| `UI-057` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Evidence Intake and Field Readiness | 기존 기능 범위와 검증 영역 유지 |
+| `UI-058` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events Runtime Evidence Window | 기존 기능 범위와 검증 영역 유지 |
+| `UI-059` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events V300 Event Evidence Search UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-060` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events V310 Replay Timeline UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-061` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 /ops/events V310 Operator Feature Correction | 기존 기능 범위와 검증 영역 유지 |
+| `UI-062` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 3 Unified Ops Events Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-063` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 4 Evidence Quality Layer UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-064` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 5 Source Reliability Context UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-065` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 6 AI Review Quality Context UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-066` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 7 Operator Resolution Flow UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-067` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 8 Action Readiness Checklist UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-069` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 10 Resolution Search & Metrics UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-070` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V330 Step 5 Incident-to-Source Correlation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-071` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V330 Step 6 Operator Recheck and Recovery Queue UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-080` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 4 incident command handoff detail | 기존 기능 범위와 검증 영역 유지 |
+| `UI-081` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 6 Ops Command Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-082` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 7 Drill Run Ledger and Plan Comparison UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-085` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 10 Operations Export Bundle and Handoff Map UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-086` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 11 Field Evidence Intake UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-087` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 12 VLM-assisted Ops Explanation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-088` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 7 Ops Simulation Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-089` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 8 Simulation Run Ledger and Comparison UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-090` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 9 Client Notice Preview UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-091` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 10 Rule/VA What-if Replay Pack UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-092` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 11 Simulation Export Bundle UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-093` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 12 Field Evidence Simulation Adapter UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-094` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V360 Step 13 VLM-assisted Simulation Explanation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-095` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 11 Site Operations Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-096` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 12 Client Notice by Site/View Group UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-097` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 13 Rule/VA What-if by Site UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-098` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 14 Field Evidence Attachment UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-099` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 15 Limited Safe Execution Pilot UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-100` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 16 Outcome Reconciliation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-101` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V370 Step 17 Export / Handoff Bundle UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-102` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 10 Ops Action Control Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-104` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 12 Outcome Observer and Reconciliation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-105` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 13 Action Receipt Bundle UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-106` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 14 Field Connector Evidence Package UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-107` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 15 Default-off Action Explanation UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-110` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 Step 13 VLM rule suggestion draft bridge UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-111` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 VLM server-verified promotion UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-114` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 Step 17 field evidence bridge decision UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-115` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 Re-ID server readiness evidence UI | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-035` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 tracker lite | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-036` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 tracker kalman-lite | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-037` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 tracker bytetrack | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-038` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Re-ID off | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-039` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Re-ID assist | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-041` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 basic event: presence | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-042` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 basic event: enter | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-043` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 basic event: exit | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-044` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 basic event: line-crossing | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-045` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 line direction: any | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-046` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 line direction: forward | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-047` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 line direction: reverse | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-048` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: intrusion-dwell | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-049` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: re-entry | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-050` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: wrong-direction | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-051` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: intrusion-after-line-crossing | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-052` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: loitering | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-053` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 scenario: zone-occupancy | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-102` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Rule/Scenario 저장 전 review loop | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-103` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 re-entry cross-zone A→B 후보 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-104` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 approval-gated staged rule draft 후보 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-112` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 (17) Development 15 generated rule provenance persistence | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-014` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 evidence 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-020` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Operator event review 상세 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-023` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 dashboard event 요약 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-028` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 VLM Ops event review evidence panel | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-030` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 VLMObservation sidecar correlation state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-031` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 VLM explanation/hint review state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-035` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 VLM review action state correlation | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-037` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Event Action and Incident Workflow state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-048` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 dashboard runtime baseline/sparkline summary | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-049` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 ScenarioEngine cross-zone re-entry candidate | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-056` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Ops approval-gated rule draft readiness state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-057` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Ops evidence intake field readiness view model | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-058` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 Ops runtime evidence window view model | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-012` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 viewer에게 Ops navigation 숨김 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-072` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V260-S04 runtime dashboard trend static guard | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-038` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 VLM rule suggestion draft no-auto-save boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-045` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V250-S03 incident search UI redaction boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-052` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V260-S01 VLM summary candidate productization boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-053` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V260-S02 incident-to-rule draft-only boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-055` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V260-S04 runtime trend storage/schema boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-058` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V270-S01 incident triage board boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-059` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V270-S02 decision scorecard boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-060` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V270-S03 operational action pack boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-061` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V270-S04 rule what-if preview boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-104` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V320 Step 3 unified workspace boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-138` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V350 Step 4 handoff read-only boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-189` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V380 Step 10 Ops Action Control Workspace UI no-action/no-leak boundary | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-065` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V310-S06 Operator Feature Correction 게이트 | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-180` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 incident-to-rule provenance closure gate | 기존 기능 범위와 검증 영역 유지 |
+| `VMS-SHELL` | v4.6.0 | new | 비대상 | 역할별 반응형 메뉴와 녹화·검색 독립 경로, 기존 URL과 관리자 미리보기 | 녹화 시간축·검색 결과 상세의 후속 제품 구현 |

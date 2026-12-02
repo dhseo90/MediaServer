@@ -46,7 +46,7 @@ GPT는 주요 제품 방향, 요구사항, 아키텍처, UI/UX를 설계할 때 
 passwordHash/passwordHistory/tokenHash/invite tokenHash의 UI/API 노출을 금지한다.
 마지막 admin 비활성화와 승인 전 client self-signup의 user/session/view scope 생성을 막는다.
 
-Ops primary nav는 Home/Dashboard/Channels/Rules/Users/Client Preview이며 `/ops/events`는
+Ops primary nav는 Home/Dashboard/Recordings/Search/Channels/Rules/Users/Client Preview이며 `/ops/events`는
 직접 진단 route 또는 Dashboard 내부 섹션이다. Client nav는 Live/Dashboard이고 viewer에게
 Ops/Lab nav를 숨긴다. admin에는 Client Preview as admin을 표시한다.
 기존 공통 디자인·light/dark·Rule/Profile 저장 흐름을 유지하고 개발 editor를 제품 UI에 넣지 않는다.

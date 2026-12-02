@@ -32,6 +32,7 @@
 | 진입점 | `/` | 설정 상태와 역할에 따라 이동 |
 | 최초 관리자 설정 / 로그인 | `/setup`, `/login` | 최초 비밀번호 설정과 로그인 |
 | 운영 홈 / 대시보드 | `/ops/home`, `/ops/dashboard` | admin/operator의 운영 요약과 진단 |
+| 녹화·재생 / 검색 | `/ops/recordings`, `/ops/search` | 허용된 카메라의 녹화 타임라인, 구조화·영상 검색과 근거 확인 |
 | 채널 / 룰 | `/ops/sources`, `/ops/rules` | source·PublishedView 연결과 분석 설정 |
 | 사용자 | `/ops/users` | admin의 계정·접근 요청 관리 |
 | 이벤트·녹화 | `/ops/events` | Ops 권한의 직접 진입 경로; 이벤트 검토와 녹화 타임라인 |
@@ -39,7 +40,7 @@
 | Client 라이브 / 대시보드 | `/client/live`, `/client/dashboard` | 할당된 PublishedView의 시청과 상태 요약 |
 | 접근 요청 | `/client/request-access` | 관리자 승인을 위한 pending 요청 제출 |
 
-Ops의 주요 메뉴는 홈·대시보드·채널·룰·사용자(admin)·클라이언트입니다.
+Ops의 주요 메뉴는 홈, 대시보드, 녹화·재생, 검색, 채널, 룰, 사용자(admin), 클라이언트 미리보기입니다.
 `/ops/events`와 `/ops/vlm`은 주요 메뉴에 추가하지 않은 보조 경로입니다.
 Client의 주요 메뉴는 라이브·대시보드이며 admin/operator의 미리보기와 일반 viewer
 이용을 구분합니다. viewer에게 Ops/Lab 메뉴를 보이지 않습니다.

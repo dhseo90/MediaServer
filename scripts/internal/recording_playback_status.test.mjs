@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source = fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp', import.meta.url), 'utf8');
-const start = "        if (window.location.pathname === '/ops/events' && document.getElementById('opsRecordingFilterForm')) {";
+const start = "        if (['/ops/events', '/ops/recordings'].includes(window.location.pathname) && document.getElementById('opsRecordingFilterForm')) {";
 const end = "        document.getElementById('eventRecordsEvidenceSelect')";
 assert.equal(source.split(start).length, 2);
 const block = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));

@@ -674,7 +674,7 @@ function assertOpsPrimaryNavContract(name, html) {
     throw new Error(`${name}: ops primary nav block not found`);
   }
   const nav = match[0];
-  for (const href of ['href="/ops/home"', 'href="/ops/dashboard"', 'href="/ops/sources"', 'href="/ops/rules"', 'href="/client/live"']) {
+  for (const href of ['href="/ops/home"', 'href="/ops/dashboard"', 'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/sources"', 'href="/ops/rules"', 'href="/client/live"']) {
     if (!nav.includes(href)) {
       throw new Error(`${name}: primary nav missing ${href}`);
     }
@@ -956,7 +956,7 @@ async function runClientHeaderResponsiveSmoke() {
 
 function clientHeaderResponsiveExpression() {
   return `
-    (() => {
+    (async () => {
       const issues = [];
       const nav = document.querySelector('body.client-shell header.app-chrome .client-image-nav-tabs');
       const account = document.querySelector('body.client-shell header.app-chrome .account-menu');
@@ -968,6 +968,20 @@ function clientHeaderResponsiveExpression() {
       if (navItems.length < 2) issues.push('client nav items missing');
       if (!nav || !account || !headerTop || navItems.length < 2) {
         return { ok: false, issues };
+      }
+      const layout = headerTop.closest('header.app-chrome');
+      const settled = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await settled();
+      if (window.innerWidth <= 860) {
+        const menu = layout.querySelector('.vms-nav-toggle');
+        if (!menu || menu.getAttribute('aria-controls') !== nav.id || menu.getAttribute('aria-expanded') !== 'false' || !nav.hidden) {
+          return {ok:false, issues:['compact menu and its initial disclosure state differ']};
+        }
+        menu.click();
+        await settled();
+        if (nav.hidden || menu.getAttribute('aria-expanded') !== 'true' || !nav.contains(document.activeElement)) {
+          return {ok:false, issues:['opening the menu did not expose and focus its links']};
+        }
       }
       const navRect = nav.getBoundingClientRect();
       const accountRect = account.getBoundingClientRect();

@@ -1,4 +1,23 @@
-// 파일 용도: 운영 화면의 키보드 본문 이동 링크를 마운트한다.
-import { mountSkipLink } from './skip-link';
+// 파일 용도: 운영 화면의 키보드 본문 이동과 역할별 탐색을 연결한다.
+import { createRoot } from 'react-dom/client';
+import { mountNavigation } from './navigation';
+import { mountSkipLink, useEnglish } from './skip-link';
+
+function NavigationLabel({ ko, en }: { ko: string; en: string }) {
+  return useEnglish() ? en : ko;
+}
 
 mountSkipLink('ops');
+mountNavigation();
+
+// 서버가 이 사용자에게 제공한 실제 링크의 텍스트만 번역한다.
+for (const [href, ko, en] of [
+  ['/ops/recordings', '녹화·재생', 'Recordings'],
+  ['/ops/search', '검색', 'Search'],
+]) {
+  const label = document.querySelector(`header.app-chrome nav.image-nav-tabs a[href="${href}"] > span`);
+  if (label instanceof HTMLElement) {
+    label.dataset.i18nSkip = '';
+    createRoot(label).render(<NavigationLabel ko={ko} en={en} />);
+  }
+}

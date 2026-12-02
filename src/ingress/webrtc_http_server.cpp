@@ -2190,6 +2190,7 @@ void AppendImageNavLink(std::ostringstream& out,
                         const std::string& extra_attributes) {
     out << "        <a class=\"image-nav" << (active ? " active" : "") << "\" href=\""
         << HtmlEscape(href) << "\"";
+    if (active) out << " aria-current=\"page\"";
     if (!extra_attributes.empty()) {
         out << " " << extra_attributes;
     }
@@ -4061,11 +4062,13 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 5352 function
 bool IsOpsOverviewShellRoute(const std::string& path) {
     return path == "/ops" || path == "/ops/home" || path == "/ops/dashboard" ||
-           path == "/ops/vlm";
+           path == "/ops/recordings" || path == "/ops/search" || path == "/ops/vlm";
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 5357 function
 std::string OpsOverviewActiveForPath(const std::string& path) {
+    if (path == "/ops/recordings") return "recordings";
+    if (path == "/ops/search") return "search";
     if (path == "/ops/dashboard") {
         return "dashboard";
     }

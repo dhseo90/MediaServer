@@ -13,8 +13,12 @@ function language() {
   return document.documentElement.lang.toLowerCase().split('-')[0];
 }
 
+export function useEnglish() {
+  return useSyncExternalStore(subscribeLanguage, language) === 'en';
+}
+
 function SkipLink() {
-  const english = useSyncExternalStore(subscribeLanguage, language) === 'en';
+  const english = useEnglish();
   return (
     <a className="vms-skip-link" href="#vms-main-content" onClick={(event) => {
       if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {

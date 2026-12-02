@@ -95,6 +95,7 @@ void AppendImageNavLink(std::ostringstream& out,
                         const std::string& extra_attributes = "") {
     out << "        <a class=\"image-nav" << (active ? " active" : "") << "\" href=\""
         << HtmlEscape(href) << "\"";
+    if (active) out << " aria-current=\"page\"";
     if (!extra_attributes.empty()) {
         out << " " << extra_attributes;
     }
@@ -105,7 +106,6 @@ void AppendOpsShellStartImpl(std::ostringstream& out,
                          const ProductUiPrincipalView& principal,
                          const std::string& active,
                          const std::string& subtitle) {
-    (void)active;
     (void)subtitle;
     out << R"(<!doctype html>
 <html lang="ko">
@@ -131,12 +131,14 @@ void AppendOpsShellStartImpl(std::ostringstream& out,
 )";
     AppendImageNavLink(out, "/ops/home", "home", "홈", active == "home");
     AppendImageNavLink(out, "/ops/dashboard", "dashboard", "대시보드", active == "dashboard");
+    AppendImageNavLink(out, "/ops/recordings", "live", "녹화·재생", active == "recordings");
+    AppendImageNavLink(out, "/ops/search", "search", "검색", active == "search");
     AppendImageNavLink(out, "/ops/sources", "channels", "채널", active == "sources");
     AppendImageNavLink(out, "/ops/rules", "rules", "룰", active == "rules");
     if (principal.is_admin) {
         AppendImageNavLink(out, "/ops/users", "users", "사용자", active == "users", "data-admin-only");
     }
-    AppendImageNavLink(out, "/client/live", "client", "클라이언트", false, R"(aria-label="클라이언트")");
+    AppendImageNavLink(out, "/client/live", "client", principal.is_admin ? "관리자 클라이언트 미리보기" : "미리보기", false);
     out << R"(          </nav>
         </div>
 )";
@@ -1516,42 +1518,8 @@ void AppendOpsRulesPage(std::ostringstream& out) {
 )";
 }
 
-void AppendOpsEventsPage(std::ostringstream& out) {
-    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-events" data-ops-panel="events" data-testid="ops-events-page" data-route-scope="operator-event-review" data-event-review-workflow="operator-inbox">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>Operator Event Review Inbox</h2>
-          <p>Primary nav에는 표시하지 않는 운영자 event review direct route입니다. EventRecord list/detail, evidence refs, review state, operator note, false-positive/action target을 한 작업대에서 확인합니다.</p>
-        </div>
-        <div class="actions">
-          <a class="button button-secondary" href="/ops/dashboard">대시보드</a>
-          <a class="button button-secondary" href="/ops/rules">룰</a>
-          )" << RefreshIconButtonHtml("opsEventsRefresh", "button-secondary", "새로고침") << R"(
-        </div>
-      </div>
-      <div class="grid ops-workspace-event-grid">
-        <section class="section-card">
-          <h3>이벤트 저장소</h3>
-          <div id="eventStorageBadges" class="badge-row"><span class="chip">로딩 중</span></div>
-          <p id="eventStorageText">불러오는 중</p>
-        </section>
-        <section class="section-card">
-          <h3>Event POST</h3>
-          <div id="eventPostBadges" class="badge-row"><span class="chip">로딩 중</span></div>
-          <p id="eventPostText">불러오는 중</p>
-        </section>
-        <section class="section-card">
-          <h3>증거 정책</h3>
-          <div id="eventEvidencePolicyBadges" class="badge-row"><span class="chip">로딩 중</span></div>
-          <p id="eventEvidencePolicyText">이벤트 기반 짧은 증거 범위를 확인합니다.</p>
-        </section>
-        <section class="section-card">
-          <h3>Export / 보존</h3>
-          <div id="eventExportPolicyBadges" class="badge-row"><span class="chip">로딩 중</span></div>
-          <p id="eventExportPolicyText">증거 export와 삭제 권한을 확인합니다.</p>
-        </section>
-      </div>
-      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline">
+void AppendRecordingPanel(std::ostringstream& out) {
+    out << R"(      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline">
         <h3>녹화 타임라인</h3>
         <div id="opsRecordingStatusBadges" class="badge-row"><span class="chip">상태 확인 중</span></div>
         <p id="opsRecordingStatusText" role="status">녹화 상태를 불러오는 중입니다.</p>
@@ -1575,7 +1543,11 @@ void AppendOpsEventsPage(std::ostringstream& out) {
         <p id="opsRecordingPlaybackSupport" role="status">브라우저의 형식·코덱 지원에 따라 재생이 제한될 수 있습니다.</p>
         <p id="opsRecordingPlaybackStatus" role="status">재생할 구간을 선택하세요.</p>
       </section>
-      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-recording-search">
+)";
+}
+
+void AppendSearchPanels(std::ostringstream& out) {
+    out << R"(      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-recording-search">
         <h3>녹화 구조화 검색</h3>
         <p>저장된 관측으로 검색합니다. 같은 조건의 값은 쉼표로 구분하며, 서로 다른 조건은 모두 충족해야 합니다.</p>
         <form id="opsSearchForm" class="actions ops-recording-filters">
@@ -1640,7 +1612,48 @@ void AppendOpsEventsPage(std::ostringstream& out) {
         <div id="opsEvidenceRows" class="ops-recording-rows" aria-label="보존 패키지 목록"></div>
         <div id="opsEvidenceDetail" aria-label="증거 패키지 상세" aria-live="polite"></div>
       </section>
-      <section class="section-card ops-workspace-wide incident-memory-search" data-testid="ops-events-semantic-search" data-incident-memory-search="local-index">
+)";
+}
+
+void AppendOpsEventsPage(std::ostringstream& out) {
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-events" data-ops-panel="events" data-testid="ops-events-page" data-route-scope="operator-event-review" data-event-review-workflow="operator-inbox">
+      <div class="toolbar panel-title-toolbar ops-workspace-hero">
+        <div>
+          <h2>Operator Event Review Inbox</h2>
+          <p>Primary nav에는 표시하지 않는 운영자 event review direct route입니다. EventRecord list/detail, evidence refs, review state, operator note, false-positive/action target을 한 작업대에서 확인합니다.</p>
+        </div>
+        <div class="actions">
+          <a class="button button-secondary" href="/ops/dashboard">대시보드</a>
+          <a class="button button-secondary" href="/ops/rules">룰</a>
+          )" << RefreshIconButtonHtml("opsEventsRefresh", "button-secondary", "새로고침") << R"(
+        </div>
+      </div>
+      <div class="grid ops-workspace-event-grid">
+        <section class="section-card">
+          <h3>이벤트 저장소</h3>
+          <div id="eventStorageBadges" class="badge-row"><span class="chip">로딩 중</span></div>
+          <p id="eventStorageText">불러오는 중</p>
+        </section>
+        <section class="section-card">
+          <h3>Event POST</h3>
+          <div id="eventPostBadges" class="badge-row"><span class="chip">로딩 중</span></div>
+          <p id="eventPostText">불러오는 중</p>
+        </section>
+        <section class="section-card">
+          <h3>증거 정책</h3>
+          <div id="eventEvidencePolicyBadges" class="badge-row"><span class="chip">로딩 중</span></div>
+          <p id="eventEvidencePolicyText">이벤트 기반 짧은 증거 범위를 확인합니다.</p>
+        </section>
+        <section class="section-card">
+          <h3>Export / 보존</h3>
+          <div id="eventExportPolicyBadges" class="badge-row"><span class="chip">로딩 중</span></div>
+          <p id="eventExportPolicyText">증거 export와 삭제 권한을 확인합니다.</p>
+        </section>
+      </div>
+)";
+    AppendRecordingPanel(out);
+    AppendSearchPanels(out);
+    out << R"(      <section class="section-card ops-workspace-wide incident-memory-search" data-testid="ops-events-semantic-search" data-incident-memory-search="local-index">
         <div class="toolbar">
           <div>
             <h3>Incident Memory Search</h3>
@@ -2443,6 +2456,15 @@ std::string OpsShellPageHtmlImpl(const std::string& stream_route,
                         "운영 상태, channel, rule, event, 계정 관리를 같은 제품 shell에서 확인합니다.");
     if (active == "dashboard") {
         AppendOpsDashboardPage(out);
+    } else if (active == "recordings" || active == "search") {
+        out << R"(<section id="vms-main-content" tabindex="-1" class="panel ops-workspace" data-ops-panel=")"
+            << active << R"(">)";
+        if (active == "recordings") {
+            AppendRecordingPanel(out);
+        } else {
+            AppendSearchPanels(out);
+        }
+        out << "</section>\n";
     } else if (active == "events") {
         AppendOpsEventsPage(out);
     } else if (active == "rules") {

@@ -357,7 +357,7 @@ function assertOpsPrimaryNavContract(name, text) {
   const requiredHrefs = [
     'href="/ops/home"',
     'href="/ops/dashboard"',
-    'href="/ops/sources"',
+    'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/sources"',
     'href="/ops/rules"',
     'href="/client/live"',
   ];

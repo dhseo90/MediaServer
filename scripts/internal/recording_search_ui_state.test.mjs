@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const source=fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp',import.meta.url),'utf8');
-const start=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsSearchForm')) {");
-const end=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsVisualForm')) {",start);
+const start=source.indexOf("        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsSearchForm')) {");
+const end=source.indexOf("        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsVisualForm')) {",start);
 assert(start>=0&&end>start);
 const script=source.slice(start,end);
 class Element {
@@ -173,37 +173,39 @@ test('retiring access invalidates the snapshot and a pending recording selection
 // 실제 문서 진입점에서 권한 회수·일반 쓰기 거부 및 모든 이전 media 수명을 구분한다.
 test('the events document retires every panel and its transport on a confirmed read denial',async()=>{
   const begin=source.indexOf('function bindEventsAccess()');
-  const end=source.indexOf("if (activeOpsPage === 'events') bindEventsAccess();",begin);
+  const end=source.indexOf("const requiresRecordingAccess = ",begin);
   assert.ok(begin>=0&&end>begin);
-  for (const reason of ['recording channel forbidden','recording-channel-forbidden']) {
-    class Media extends Element {
-      constructor(){super();this.src='/private-test-frame';this.setAttribute('poster','still');this.srcObject={};this.loads=0;}
-      load(){this.loads++;}
+  for (const route of ['/ops/events','/ops/search','/ops/recordings']) {
+    for (const reason of ['recording channel forbidden','recording-channel-forbidden']) {
+      class Media extends Element {
+        constructor(){super();this.src='/private-test-frame';this.setAttribute('poster','still');this.srcObject={};this.loads=0;}
+        load(){this.loads++;}
+      }
+      const media=Array.from({length:4},()=>new Media()),doc=new EventTarget(),win=new EventTarget();
+      const body=new Element();body.append(new Element());let retired=0,signal;
+      const loc=new URL(route,'https://example.invalid');loc.replace=()=>{};
+      Object.assign(doc,{body,querySelectorAll:()=>media,createElement:()=>new Element()});
+      Object.assign(win,{location:loc,fetch:async(url,options)=>{
+        if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
+        if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
+        if(url.endsWith('/status')){signal=options.signal;return Response.json({channels:[{channelId:'1'}]});}
+        return Response.json({error:reason},{status:403});
+      }});
+      win.addEventListener('events-access-ended',()=>retired++);
+      vm.runInNewContext(source.slice(begin,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Media,HTMLImageElement:Element,Event,AbortController,AbortSignal,Request,URL,DOMException});
+      await win.fetch('/ops/api/recordings/status');assert.equal((await win.fetch('/ops/api/write')).status,403);
+      assert.equal(retired,0);await assert.rejects(win.fetch('/ops/api/recordings/timeline'),{name:'AbortError'});
+      assert.equal(retired,1);assert.equal(signal.aborted,true);assert.equal(body.children[0].attrs.role,'alert');
+      for(const node of media){assert.ok(node.paused);assert.equal(node.src,'');assert.equal(node.srcObject,null);assert.equal(node.getAttribute('poster'),null);assert.equal(node.loads,1);}
+      await assert.rejects(win.fetch('/ops/api/recordings/status'),{name:'AbortError'});
     }
-    const media=Array.from({length:4},()=>new Media()),doc=new EventTarget(),win=new EventTarget();
-    const body=new Element();body.append(new Element());let retired=0,signal;
-    const loc=new URL('https://example.invalid/ops/events');loc.replace=()=>{};
-    Object.assign(doc,{body,querySelectorAll:()=>media,createElement:()=>new Element()});
-    Object.assign(win,{location:loc,fetch:async(url,options)=>{
-      if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
-      if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
-      if(url.endsWith('/status')){signal=options.signal;return Response.json({channels:[{channelId:'1'}]});}
-      return Response.json({error:reason},{status:403});
-    }});
-    win.addEventListener('events-access-ended',()=>retired++);
-    vm.runInNewContext(source.slice(begin,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Media,HTMLImageElement:Element,Event,AbortController,AbortSignal,Request,URL,DOMException});
-    await win.fetch('/ops/api/recordings/status');assert.equal((await win.fetch('/ops/api/write')).status,403);
-    assert.equal(retired,0);await assert.rejects(win.fetch('/ops/api/recordings/timeline'),{name:'AbortError'});
-    assert.equal(retired,1);assert.equal(signal.aborted,true);assert.equal(body.children[0].attrs.role,'alert');
-    for(const node of media){assert.ok(node.paused);assert.equal(node.src,'');assert.equal(node.srcObject,null);assert.equal(node.getAttribute('poster'),null);assert.equal(node.loads,1);}
-    await assert.rejects(win.fetch('/ops/api/recordings/status'),{name:'AbortError'});
   }
 });
 
 // 새 거부를 판단하는 whoami는 거부 이전에 시작된 focus 조회를 재사용하지 않는다.
 test('an older focus check cannot authorize a newer ambiguous denial',async()=>{
   const start=source.indexOf('function bindEventsAccess()');
-  const end=source.indexOf("if (activeOpsPage === 'events') bindEventsAccess();",start);
+  const end=source.indexOf("const requiresRecordingAccess = ",start);
   for(const entry of ['fetch','media-error','play']) {
   const win=new EventTarget(),doc=new EventTarget(),queries=[];
   const location=new URL('https://example.invalid/ops/events');let reloads=0;location.replace=()=>reloads++;

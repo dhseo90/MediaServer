@@ -106,7 +106,7 @@ export async function runRecordingAfterPlayback(h){
   });
   await action('I33-navigation',async()=>{
     const links=await p().locator('nav[aria-label="운영 메뉴"] a').evaluateAll(nodes=>nodes.map(n=>({text:n.textContent,href:n.getAttribute('href')})));
-    for(const route of ['/ops/home','/ops/dashboard','/ops/sources','/ops/rules','/ops/users','/client/live'])assert(links.some(l=>l.href===route),'primary nav missing '+route);
+    for(const route of ['/ops/home','/ops/dashboard','/ops/recordings','/ops/search','/ops/sources','/ops/rules','/ops/users','/client/live'])assert(links.some(l=>l.href===route),'primary nav missing '+route);
     assert(!links.some(l=>l.href==='/ops/events'),'diagnostic route must not become primary nav');
     const form=await p().locator('#opsRecordingFilterForm').innerText();assert(!/vector|embedding|자연어/i.test(form),'new search UI outside recording scope');
     return {links,form};

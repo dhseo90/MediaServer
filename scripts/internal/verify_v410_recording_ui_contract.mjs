@@ -489,7 +489,7 @@ function extractSection(html, marker) {
   throw new Error(`static section 종료 누락: ${marker}`);
 }
 
-function verifyRecordingUiStaticContract(html) {
+export function verifyRecordingUiStaticContract(html) {
   const requiredSelectors = [
     "data-testid=\"ops-recording-timeline\"",
     "id=\"opsRecordingChannelFilter\"",
@@ -529,9 +529,11 @@ function verifyRecordingUiStaticContract(html) {
   const section = extractSection(html, "data-testid=\"ops-recording-timeline\"");
   assert(!/<input\b[^>]*(?:natural.language|semantic|vector|embedding|검색어)[^>]*>/i.test(section),
     "V410-S06-I33 녹화 timeline 영역에 자연어/vector 입력이 있음");
-  assert(!html.includes("href=\"/ops/recordings\""),
-    "V410-S06-I33 별도 recording primary navigation이 추가됨");
-  console.log("[static-subcheck] PASS V410-S06-I33 recording section has no natural-language/vector input");
+  const navigation = html.match(/<nav\b[^>]*aria-label="운영 메뉴"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert(navigation && ['recordings', 'search'].every(route =>
+    navigation.split('href="/ops/' + route + '"').length === 2) && !navigation.includes('href="/ops/events"'),
+    "VMS-SHELL 운영 메뉴의 녹화·검색 링크 또는 이벤트 직접 경로 경계가 다릅니다");
+  console.log("[static-subcheck] PASS V410-S06-I33 timeline input boundary; VMS-SHELL current Ops navigation");
 
   assert(!/(?:sourceUrl|absolutePath|rawJson|debugCounters)/i.test(section),
     "V410-S06-I34 녹화 timeline 정적 markup에 내부 source/path/debug field가 있음");

@@ -258,6 +258,18 @@ async function passwordChangeBoundary(browser, runtime, role, route, assets) {
   } finally { await restricted.close(); }
 }
 
+// 실제 탭은 소유 서버 외의 HTTP·WebSocket 연결을 전송 전에 차단한다.
+async function isolateContext(context, base) {
+  const rejected = [];
+  await context.route(url => ['http:', 'https:'].includes(url.protocol) && url.origin !== base, async request => {
+    rejected.push('http'); await request.abort();
+  });
+  await context.routeWebSocket(url => url.origin !== base.replace('http:', 'ws:'), socket => {
+    rejected.push('websocket'); socket.close();
+  });
+  return rejected;
+}
+
 async function checkRole(browser, handle, test, definition, observations) {
   const {role, route, surface} = test;
   const {httpBase:base, roleStateMapPath} = handle.runtime;
@@ -266,16 +278,9 @@ async function checkRole(browser, handle, test, definition, observations) {
   const expected = definition.uiCases.find(c => c.id === test.id);
   assert(expected && expected.role === role && expected.route === route && expected.oracle === runner);
   const context = await browser.newContext({storageState:roles[role], serviceWorkers:'block'});
-  const rejected = [];
   const errors = [];
   try {
-    // 외부 호스트로의 브라우저 요청은 전송 전에 거부하고 같은 출처 자산의 응답 원본을 읽는다.
-    await context.route(url => ['http:', 'https:'].includes(url.protocol) && url.origin !== base, async request => {
-      rejected.push('http'); await request.abort();
-    });
-    await context.routeWebSocket(url => url.origin !== base.replace('http:', 'ws:'), socket => {
-      rejected.push('websocket'); socket.close();
-    });
+    const rejected = await isolateContext(context, base);
     const page = await context.newPage();
     const assets = roleAssets(surface);
     const allowedUrls = assets.map(asset => base + asset.url);
@@ -376,15 +381,25 @@ async function checkRole(browser, handle, test, definition, observations) {
   }
 }
 
-async function runBrowser(binary, commit, dir, invocationId) {
+const shellId = 'VMS-SHELL';
+const runIds = shell => shell ? [id, shellId] : [id];
+const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
+
+async function runBrowser(binary, commit, dir, invocationId, shell) {
   const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
   assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
   assert.equal(read(path.join(dir, 'pid.json')), process.pid, 'worker differs from supervisor child');
   assert.match(invocationId, /^[a-f0-9]{32}$/);
   assert.equal(path.basename(dir), invocationId);
   const provenance = candidate(commit);
-  const feature = currentRegistry(root).find(f => f.id === id);
-  assert(feature?.coverageComplete && !feature.definition.replacements?.length);
+  const registry = currentRegistry(root);
+  const features = runIds(shell).map(featureId => {
+    const feature = registry.find(item => item.id === featureId);
+    assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
+    return feature;
+  });
+  const shellRunner = shell ? await import('./shell_browser.mjs') : null;
+  if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
   for (const key of ['MEDIA_SERVER_NATIVE_MEMORY_PREFIX', 'MEDIA_SERVER_ONNXRUNTIME_ROOT']) {
     if (process.env[key]) assert.equal(fs.realpathSync(process.env[key]), build.prefix);
@@ -392,7 +407,7 @@ async function runBrowser(binary, commit, dir, invocationId) {
   }
   const identity = {id:invocationId, suite:'feature-ui', pid:process.pid, pgid, ...provenance};
   write(path.join(dir, 'identity.json'), identity);
-  const results = [];
+  const runs = [];
   const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
@@ -429,8 +444,25 @@ async function runBrowser(binary, commit, dir, invocationId) {
         '--proxy-server=http://vms-isolation.invalid:9', '--host-resolver-rules=MAP vms-isolation.invalid ~NOTFOUND',
         '--proxy-bypass-list=<-loopback>;127.0.0.1:' + runtime.httpPort], env:secretStrippedProcessEnv()});
     assert.equal(browser.version(), dependency.browserVersion);
-    for (const test of fixture) await checkRole(browser, handle, test, feature.definition, results);
-    assert.deepEqual(results.map(r => r.id).sort(), feature.definition.uiCases.map(c => c.id).sort());
+    const bundle = features[0];
+    const cases = [];
+    for (const test of fixture) await checkRole(browser, handle, test, bundle.definition, cases);
+    runs.push({feature:bundle, cases, oracle:runner, samples:{
+      normal:cases.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
+      error:cases.map(r => ({id:r.id, denied:r.denied})),
+      boundary:cases.map(r => ({id:r.id, transfers:r.boundary})),
+    }});
+    if (shellRunner) {
+      const feature = features[1];
+      const shellCases = await shellRunner.checkShell(browser, handle, feature, isolateContext);
+      const samples = Object.fromEntries(['normal','error','boundary'].map(kind =>
+        [kind, shellCases.map(row => ({id:row.id, observed:row[kind]}))]));
+      runs.push({feature, cases:shellCases, oracle:'test/vms/shell_browser.mjs', samples});
+    }
+    for (const run of runs) {
+      assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());
+      assert(run.feature.definition.oracles.includes(run.oracle) && run.feature.files[run.oracle] === hash(path.join(root, run.oracle)));
+    }
   } catch (error) {
     failure = error;
     if (error.cleanup) write(path.join(dir, 'startup-cleanup.json'), error.cleanup);
@@ -447,25 +479,22 @@ async function runBrowser(binary, commit, dir, invocationId) {
   const retainedBuild = path.join(dir, buildReceipt);
   fs.copyFileSync(path.join(path.dirname(binary), buildReceipt), retainedBuild, fs.constants.COPYFILE_EXCL);
   assert.equal(hash(retainedBuild), build.candidateBuildSha256);
-  const definition = feature.definition;
-  const checks = {};
-  const samples = {
-    normal:results.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
-    error:results.map(r => ({id:r.id, denied:r.denied})),
-    boundary:results.map(r => ({id:r.id, transfers:r.boundary})),
-  };
-  for (const [kind, data] of Object.entries(samples)) {
-    checks[kind] = {result:'PASS', expected:definition.expect[kind], observed:JSON.stringify(data),
-      oracle:runner, oracleSha256:feature.files[runner]};
-  }
   write(path.join(dir, 'configuration.json'), configuration);
-  write(path.join(dir, 'observations.json'), {featureId:id, invocationId, area, mode, fixture:false, result:'PASS', checks, cases:results});
-  write(path.join(dir, 'execution.json'), {files:feature.files, expect:definition.expect, binary:build.binary,
-    sdk:build.sdk, platform:[os.platform(), os.release(), os.arch()].join(' '), ...provenance});
+  for (const {feature, cases, oracle, samples} of runs) {
+    const checks = {};
+    for (const [kind, data] of Object.entries(samples)) {
+      checks[kind] = {result:'PASS', expected:feature.definition.expect[kind], observed:JSON.stringify(data),
+        oracle, oracleSha256:feature.files[oracle]};
+    }
+    write(path.join(dir, artifactName(feature.id, 'observations.json')), {
+      featureId:feature.id, invocationId, area, mode, fixture:false, result:'PASS', checks, cases});
+    write(path.join(dir, artifactName(feature.id, 'execution.json')), {files:feature.files, expect:feature.definition.expect,
+      binary:build.binary, sdk:build.sdk, platform:[os.platform(), os.release(), os.arch()].join(' '), ...provenance});
+  }
 }
 
 // 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
-function runOwned(binary, commit, destination) {
+function runOwned(binary, commit, destination, shell) {
   const provenance = candidate(commit);
   verifiedBuild(binary, provenance);
   const parent = fs.realpathSync(path.dirname(path.resolve(destination)));
@@ -481,7 +510,7 @@ function runOwned(binary, commit, destination) {
   const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
   try {
     execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',
-      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId],
+      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId, ...(shell ? ['--shell'] : [])],
     {cwd:root, env, stdio:['ignore', log, log]});
   } catch (error) {
     console.error('Owned browser exit', error.status, 'log', path.join(dir, 'runner.log'));
@@ -493,23 +522,30 @@ function runOwned(binary, commit, destination) {
   assert(producer.id === invocationId && producer.pid === outcome.pid && producer.pgid === outcome.pgid && outcome.pgid === outcome.pid &&
     read(path.join(dir, 'pid.json')) === outcome.pid && outcome.exitCode === 0 && outcome.groupAbsent &&
     outcome.errors.length === 0 && outcome.signals.length === 0 && outcome.residualAtFinish === 0, 'owner cleanup incomplete');
-  const execution = read(path.join(dir, 'execution.json'));
+  for (const featureId of runIds(shell)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
+}
+
+function publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact) {
+  const name = file => artifactName(featureId, file);
+  const execution = read(path.join(dir, name('execution.json')));
   assert.equal(execution.commit, provenance.commit);
   assert.equal(execution.tree, provenance.tree);
-  const observations = read(path.join(dir, 'observations.json'));
+  const observations = read(path.join(dir, name('observations.json')));
+  assert.equal(observations.featureId, featureId);
   assert.equal(observations.invocationId, invocationId);
-  const summary = {schema:'media-server.current-feature-ui-run.v1', featureId:id, invocationId, mode, fixture:false,
+  const summary = {schema:'media-server.current-feature-ui-run.v1', featureId, invocationId, mode, fixture:false,
     result:'PASS', actualBrowserExecution:true, runner, runnerSha256:execution.files[runner],
     sourceProvenance:{commitSha:execution.commit, tree:execution.tree}, cleanup:read(path.join(dir, 'environment-cleanup.json')),
-    ownerOutcomeSha256:artifact('exit.json').sha256, observationsSha256:artifact('observations.json').sha256};
-  write(path.join(dir, 'summary.json'), summary);
-  const receipt = {schema:'media-server.current-feature-execution.v1', id, area, invocationId, mode, fixture:false,
+    ownerOutcomeSha256:artifact('exit.json').sha256, observationsSha256:artifact(name('observations.json')).sha256};
+  write(path.join(dir, name('summary.json')), summary);
+  const receipt = {schema:'media-server.current-feature-execution.v1', id:featureId, area, invocationId, mode, fixture:false,
     result:'PASS', firstFailure:null, cleanup:'PASS', actualBrowserExecution:true, ...execution,
     configuration:artifact('configuration.json').sha256, configurationArtifact:artifact('configuration.json'),
-    candidateBuild:artifact(buildReceipt), identity:artifact('identity.json'), summary:artifact('summary.json'),
-    outcome:artifact('exit.json'), observations:artifact('observations.json'), cases:observations.cases,
+    candidateBuild:artifact(buildReceipt), identity:artifact('identity.json'), summary:artifact(name('summary.json')),
+    outcome:artifact('exit.json'), observations:artifact(name('observations.json')), cases:observations.cases,
     outcomes:Object.fromEntries(Object.entries(observations.checks).map(([kind, check]) => [kind, check.result]))};
-  const result = path.join(evidence, id, area + '.json');
+  fs.mkdirSync(path.join(evidence, featureId), {recursive:true, mode:0o700});
+  const result = path.join(evidence, featureId, area + '.json');
   write(result, receipt);
   console.log('Receipt', result, hash(result));
 }
@@ -519,9 +555,11 @@ if (args[0] === '--build-candidate') {
   assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
   buildCandidate(...args.slice(1));
 } else if (args[0] === '--owned-worker') {
-  assert.equal(args.length, 5);
-  await runBrowser(args[1], args[2], args[3], args[4]);
+  assert(args.length === 5 || (args.length === 6 && args[5] === '--shell'));
+  await runBrowser(args[1], args[2], args[3], args[4], args[5] === '--shell');
 } else {
+  const shell = args[0] === '--shell';
+  if (shell) args.shift();
   assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
-  runOwned(fs.realpathSync(args[0]), args[1], args[2]);
+  runOwned(fs.realpathSync(args[0]), args[1], args[2], shell);
 }

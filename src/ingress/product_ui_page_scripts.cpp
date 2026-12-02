@@ -10223,7 +10223,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('dashIncidentTimelineShare')?.addEventListener('click', () => copyDashboardIncidentFilterLink().catch(error => showToast(error.message || '인시던트 필터 링크 복사 실패', true)));
         window.addEventListener('hashchange', () => handleDashboardIncidentHashChange());
         document.getElementById('opsEventsRefresh')?.addEventListener('click', () => refreshEvents().catch(error => setText('eventRecordSummary', error.message)));
-        if (window.location.pathname === '/ops/events' && document.getElementById('opsRecordingFilterForm')) {
+        if (['/ops/events', '/ops/recordings'].includes(window.location.pathname) && document.getElementById('opsRecordingFilterForm')) {
           const field = id => document.getElementById(id);
           const player = field('opsRecordingPlayer');
           let closed = false;
@@ -10373,7 +10373,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           status().then(load);
         }
         const evidenceUi = (() => {
-          if (window.location.pathname !== '/ops/events' || !document.getElementById('opsEvidenceDetail')) return null;
+          if (!['/ops/events', '/ops/search'].includes(window.location.pathname) || !document.getElementById('opsEvidenceDetail')) return null;
           const el = name => document.getElementById('opsEvidence' + name);
           const say = (name, text) => { const node = el(name); if (node) node.textContent = text; };
           const prefix = '/ops/api/recordings/evidence';
@@ -10733,7 +10733,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             }
           };
         })();
-        if (window.location.pathname === '/ops/events' && document.getElementById('opsSearchForm')) {
+        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsSearchForm')) {
           const el = name => document.getElementById('opsSearch' + name);
           let player = el('Player');
           let requestVersion = 0, selectionVersion = 0, query = null, snapshot = '', cursor = '', rows = [], selected = '';
@@ -10915,7 +10915,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           };
           refreshChannels();
         }
-        if (window.location.pathname === '/ops/events' && document.getElementById('opsVisualForm')) {
+        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsVisualForm')) {
           const el = name => document.getElementById('opsVisual' + name);
           const say = (name, text) => { el(name).textContent = text; };
           let revision = 0, statusRevision = 0, selection = 0, player = el('Player'), enabled = false, channelsLoaded = false, searching = false;
@@ -11162,7 +11162,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           notice.setAttribute('role', 'alert');
           notice.textContent = '접근 권한이 변경되었거나 확인할 수 없습니다. ';
           const link = document.createElement('a');
-          link.href = '/ops/events';
+          link.href = window.location.pathname;
           link.textContent = '현재 권한으로 다시 열기';
           notice.append(link);
           document.body.replaceChildren(notice);
@@ -11178,7 +11178,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               node.load();
             }
           }
-          if (reopen) window.location.replace('/ops/events?access=changed');
+          if (reopen) window.location.replace(window.location.pathname + '?access=changed');
         };
         const observePrincipal = who => {
           if (!who || !who.authenticated || who.setupRequired || who.passwordChangeRequired ||
@@ -11207,7 +11207,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         window.addEventListener('focus', recheck);
         window.addEventListener('pagehide', () => retire());
         window.addEventListener('pageshow', event => {
-          if (event.persisted) window.location.replace('/ops/events?access=changed');
+          if (event.persisted) window.location.replace(window.location.pathname + '?access=changed');
         });
         // 이 문서에서만 공통 JSON helper와 패널별 fetch를 같은 종료 신호에 묶는다.
         window.fetch = async (input, options = {}) => {
@@ -11239,8 +11239,9 @@ void AppendOpsShellScript(std::ostringstream& out,
           return response;
         };
       }
-      if (activeOpsPage === 'events') bindEventsAccess();
-      if (activeOpsPage === 'events' && new URLSearchParams(window.location.search).get('access') === 'changed') {
+      const requiresRecordingAccess = ['events', 'recordings', 'search'].includes(activeOpsPage);
+      if (requiresRecordingAccess) bindEventsAccess();
+      if (requiresRecordingAccess && new URLSearchParams(window.location.search).get('access') === 'changed') {
         const message = document.createElement('p');
         message.setAttribute('role', 'status');
         message.textContent = '이전 화면의 접근 권한을 다시 확인했습니다. 현재 권한으로 이용할 수 있는 자료를 표시합니다.';

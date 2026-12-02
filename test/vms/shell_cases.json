@@ -1,0 +1,5 @@
+[
+  {"id":"VMS-SHELL-ADMIN","role":"admin","route":"/ops/home","control":"nav.image-nav-tabs a[href=\"/client/live\"]","action":"클라이언트 미리보기를 열고 계정 바로가기로 운영 홈에 돌아온다.","oracle":"test/vms/shell_browser.mjs"},
+  {"id":"VMS-SHELL-OPERATOR","role":"operator","route":"/ops/recordings","control":"nav.image-nav-tabs a[href=\"/ops/search\"]","action":"녹화·재생에서 검색으로 이동하고 직접 이벤트 경로를 연다.","oracle":"test/vms/shell_browser.mjs"},
+  {"id":"VMS-SHELL-VIEWER","role":"viewer","route":"/client/live","control":"nav.image-nav-tabs a[href=\"/client/dashboard\"]","action":"반응형 메뉴와 키보드로 라이브에서 대시보드로 이동한다.","oracle":"test/vms/shell_browser.mjs"}
+]
