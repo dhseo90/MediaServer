@@ -246,6 +246,8 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 
 병합 설정 재조회에서 Allow merge commits는 true, Automatically delete head branches는 false를 유지했고 Allow squash merging과 Allow rebase merging은 true에서 false로 전환했다. main ruleset 16171792는 변경 전후 active, strict static-gates·guardrails(GitHub Actions 15368), 삭제·non-fast-forward 제한, bypass 대상 0개였다. 버전 개발 커밋은 일반 Merge Commit으로 보존한다.
 
+승인된 checkpoint 4개(49b19269·9c8f5374·5404b5ba·9f539e78)의 실제 ref, 전체 SHA·Tree, v4.6.0 도달성과 실행·PR 의존 0건을 확인했다. P1-5·ENV-2 원본 목록의 44개 파일, macOS 부분·최종 결과 지문, 독립 검토 반환본과 최초 실패 로그를 대조했다. 기존 네 run의 로그를 비공개로 보존하고 압축 무결성과 SHA·Tree를 확인했다. 원격이 제시한 이전 SHA를 다시 대조해 네 ref만 원자적으로 삭제했다. 정리 후 모든 후보는 버전 이력에서 도달 가능하고 run 46745400685·46753980115·46848341964·46876585294는 각각 원래 후보에서 attempt 1 성공으로 조회됐다. 이로써 위 역사 기록의 ref 보존·후속 정리 조건을 마감했다.
+
 ## 현재 기준
 
 제품 검증 커밋 `aea5dbd6`의 인증·녹화 판독기·공개 설치·릴리즈 도구 교정을 v4.5.0에 반영했다. 기능 인벤토리 986개와 독립 승인 전이를 확인했고, 원격 CI 3건이 통과했다. 기존 메모리·장시간 시험의 실행 대상과 교정 제품의 직접 검증 범위는 [릴리즈 노트](release-notes-v4.5.0.md#검증과-배포-경계)에 구분했다. 제품 `6161c9ce`의 녹화·검색·증거 화면 권한 인수도 마쳤다. v4.5.0의 Linux 출시 조건은 검증된 Docker 배포 범위로 확정됐다. Native x86-64 인수는 출시 필수 조건에서 제외됐고 실행 결과는 NOT_RUN이다. 최종 발행 후 검증은 8/8 PASS였다.
