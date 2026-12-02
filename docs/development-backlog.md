@@ -220,17 +220,19 @@ Inventory coverage의 최초 실행은 제품 등록 표 뒤의 운영 시험 �
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| DEV-review-trust | v4.6.0 | cb295d85753819495aa10b953af563405454f1b7 | active | 0 | 0 | 0 | none |
+| DEV-review-trust | v4.6.0 | cb295d85753819495aa10b953af563405454f1b7 | closed | 0 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | DEV-review-trust | required | independent-review-policy | lookup |
+| CI | DEV-review-trust | unneeded | published-checkpoint-result-record | none |
 
 사용자가 승인한 독립 단위는 제품 독립 검토의 출처·고정 diff·결정·실행 영수증, SAFE-200 및 lifecycle successor의 소스 결속이다. 기존 SAFE-200과 P1-4 A~K에 대해 정상·자기 승인·출처 불일치·지문 변경·거부·보류·fixture 승격 거부를 먼저 정의한다. 완료에는 별도 맥락의 고정 diff 검토, L0/L1, 게시 SHA/Tree와 checkpoint 1회 성공이 필요하다. 일반 push CI·제품·공식 실행과 SDK 예산은 0이다. 위 표의 횟수제 잔여와 별도로 로컬 집중 검증을 승인했다.
 
 별도 맥락의 검토자가 최초 diff를 보류하고 합성 등록 표·역사 입력 격리, 공백 식별자, 첫 등록 시 shallow CI의 이력 확보를 지적했다. 보정본 두 개를 실제 diff로 재검토하고 [소스 결정](../test/fixtures/v460_product_review_policy_decision.json)을 반환했다. 원문 SHA-256은 `ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1`이다. 이 결정은 공통 gate의 소스 범위에 적용한다. 실제 제품 기능 등록과 제품 실행 승인은 각각 0개다.
 
 최초 샌드박스 Git 원격 조회는 DNS 제한으로 exit 128, 허용된 조회에서 기준 SHA가 일치했다. 독립 결정 파일이 도착하기 전 인수 묶음은 ENOENT로 39/40, exit 1이었다. UI Policy v4 32/32, 최종 무결성 18/18, 등록·그룹 검토 12/12, 범위 판정 6/6과 검증 영향 A~F 6/6은 오프라인 결과다. 검토자가 반환한 원문을 결속한 후 validation scope/lifecycle successor 59/59와 격리 경로 정리를 확인했다. 동일 인수 묶음은 40/40, Inventory는 986/986·누락 0, 구현 증거는 역사 승인 986개·반례 15/15·오류 0이다. 원격 판정은 이 소스 후보의 지정 checkpoint에서 확인한다. 공식 Runtime·실제 UI·SDK는 미실행이다.
+
+**DEV-review-trust 완료.** 소스 커밋 `9f539e78b8c582a21a4cb22e7e022bac6270276c`, Tree `d2812dfbbba2059d1245d47e0fcdeac763881602`의 원격 게시와 [Preflight 46876585294의 static-gates](https://github.com/dhseo90/MediaServer/actions/runs/46876585294/job/143444283196) 성공을 확인했다. attempt 1에서 SHA·Tree가 결속됐고 Linux 로그에 묶음 검토, successor 59/59(실행 0, cleanup 확인), coverage 986/986(누락 0)이 남았다. 일반 버전 push 자동 CI 0회, 지정 checkpoint 1/1회다. 이 후속 커밋은 결과 기록만 담아 추가 CI가 불필요하다. checkpoint ref와 기존 실패 근거는 보존한다. 로드맵과 제품 구현은 별도 의제다.
 
 ## 현재 기준
 
