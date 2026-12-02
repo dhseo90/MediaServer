@@ -105,7 +105,7 @@ Most detailed guides are maintained in Korean; start with the [English index](do
 | Operate and configure | [UI guide](docs/ui-guide.md), [Configuration reference](docs/config-reference.md) |
 | Architecture and analytics | [Server architecture](docs/media-server-architecture.md), [Video analytics](docs/video-analysis.md) |
 | Verify and contribute | [Verification commands](docs/stream-verification.md), [Contributing](CONTRIBUTING.md) |
-| Future development | [Recording/search roadmap](docs/v410-v49-recording-search-roadmap.md), [Open work](docs/development-backlog.md) |
+| Future development | [VMS UI, search, selective video analysis and investigation roadmap](docs/v410-v49-recording-search-roadmap.md), [Open work](docs/development-backlog.md) |
 | All documentation | [Topic index](docs/README.md) |
 
 Public sample videos are generated verification fixtures.

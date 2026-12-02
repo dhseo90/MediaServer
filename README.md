@@ -102,7 +102,7 @@ API와 권한은 [녹화 API](docs/config-reference.md#녹화-조회재생-api-v
 | 운영·설정 | [UI 가이드](docs/ui-guide.md), [설정 참조](docs/config-reference.md) |
 | 구조·분석 | [서버 구조](docs/media-server-architecture.md), [영상 분석](docs/video-analysis.md) |
 | 검증·기여 | [검증 명령](docs/stream-verification.md), [기여 안내](CONTRIBUTING.md) |
-| 향후 개발 | [녹화·검색 로드맵](docs/v410-v49-recording-search-roadmap.md), [미완료 작업](docs/development-backlog.md) |
+| 향후 개발 | [VMS UI·검색·정밀 분석·조사 로드맵](docs/v410-v49-recording-search-roadmap.md), [미완료 작업](docs/development-backlog.md) |
 | 전체 문서 | [분야별 색인](docs/README.md) |
 
 저장소의 공개 샘플 영상은 검증용 생성 자료입니다.
