@@ -256,17 +256,52 @@ DEV-collaboration은 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 closed로 
 
 ### 확정 로드맵 반영
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| DEV-roadmap | v4.6.0 | 7b77bbd68eac80bdc647c0de97610f2255b1f10e | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | DEV-roadmap | unneeded | roadmap-docs | none |
+DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해 `227fcb0c7372d7012bc831da35d5c72f33d28a67`로 마감했다. 잔여 예산·실행 소유자는 없고 문서 CI는 unneeded였다.
 
 승인 단위 `roadmap`은 로드맵·v4.6.0 상세 계획과 현행 참조 정리다. 완료에는 실제 재생 경로 조사, 문서·기능 범위 검사, 고정 diff 독립 검토와 원격 게시가 필요하다. 신규 원격 CI·설치·빌드·제품 실행 예산은 0회다. 준비 판정 V460_DEVELOPMENT_PREPARATION_COMPLETE를 유지한다. [확정 로드맵](v410-v49-recording-search-roadmap.md)과 [v4.6.0 상세 계획](v460-vms-ui-development-plan.md)의 U1~U7은 제품 개발 착수 승인을 기다린다.
 
 문서 계약 16/16, 릴리즈 메타데이터 3/3, 범위 gate 6/6, Inventory coverage 986/986·누락 0을 확인했다. 독립 검토에서 최초 문서 diff `a83bfa2faffbb59cf33f58307f0c4aa859f8336cc63dda7e2e23a697f0758107`는 서버 추정 UTC와 파일 프레임 정확도의 구분 및 writer 증거 생성 범위 누락으로 보류됐다. 보정본에는 V2 H.264 조건, 오차의 프레임·세그먼트 경계 반례, 촬영 시계의 별도 근거를 명시했다. 별도 검토자는 보정 diff `2f5ac889bfa1d1cded259ea8716c11be263b69af7757f740711693fb6639d769`의 문서 8개를 재검토해 승인했다.
+
+### v4.6.0 제품 구현
+
+| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| V460-VMS | v4.6.0 | 227fcb0c7372d7012bc831da35d5c72f33d28a67 | active | 0 | 3 | 0 | none |
+
+| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
+| --- | --- | --- | --- | --- |
+| CI | V460-VMS | required | review-successor | none |
+
+현재 복구 표의 잔여는 VMS-BUNDLE에 배정된 집중 3회다. 단계 CI와 U7 인수의 조건부 상한은 아래 별도로 보존한다.
+
+각 행의 선행 기능과 해당 단계의 필수 CI를 확인한다. 같은 기능의 후보·증거 커밋을 각각 즉시 게시하고 원격 대조와 독립 검토·필수 검증을 마친 뒤 다음 행에 착수한다. 상위 로드맵의 범위와 버전 배치는 고정한다.
+
+| 단계 | 기능 | 선행 기능 | 필수 검사와 완료 조건 |
+| --- | --- | --- | --- |
+| U1 | VMS-BUNDLE | 개발 준비 | 고정 Node·lockfile의 두 진입점, CMake·Docker 배포 입력, 같은 출처의 역할별 자산 요청에서 MIME·캐시·누락·이전 버전·권한 경계를 확인한다. |
+| U1 | VMS-SHELL | BUNDLE | Ops·Client의 기존 직접 URL, 역할별 메뉴와 새 작업 화면 탐색, 한국어·영어·반응형·테마·키보드를 확인한다. |
+| U1 | VMS-AUTH | SHELL | 서버 렌더링 로그인·설정·초대·접근 요청·암호 변경·거부에서 입력, 성공 후 이동과 오류 복구를 확인한다. |
+| U2 | VMS-LIVE | SHELL, AUTH | 채널 선택, 레이아웃과 영상·overlay·이벤트·Client Preview를 실제 시청하고 전환·이탈 시 구독과 미디어 반환을 확인한다. |
+| U2 | VMS-SEARCH-DETAIL | LIVE | 실제 검색 결과에서 상세와 검증된 원본 재생으로 이동하고 선택 교체·권한 오류·넓은 화면을 확인한다. |
+| U3 | VMS-CHANNELS | LIVE | 채널 등록·PublishedView 연결과 실제 시청, 부분 저장 뒤 재조회·누락 재시도를 확인한다. |
+| U3 | VMS-USERS | AUTH, CHANNELS | 사용자·초대·접근 요청에서 역할·승인·철회와 마지막 관리자 보호를 확인한다. |
+| U4 | VMS-RULES | CHANNELS | 영상 좌표에서 geometry와 Rule·Profile을 저장하고 재진입·실패 복구·채널 연결을 확인한다. |
+| U4 | VMS-SCENARIOS | RULES | Scenario 설정과 채널 적용, 실패 후 재조회에서 기존 판단·payload를 확인한다. |
+| U5 | VMS-TIMELINE | SEARCH-DETAIL | 카메라·기간·그래픽 타임라인에서 UTC/PTS·열린 파일 프레임·추정 오차의 유일성, 정책상 불가 사유와 재생 보호 반환을 확인한다. |
+| U5 | VMS-EVENTS | TIMELINE | 이벤트 필터·상세·검토에서 snapshot·clip과 관련 원본을 열고 오류·권한 철회를 확인한다. |
+| U6 | VMS-SEARCH | SEARCH-DETAIL, EVENTS | 구조화·장면 검색의 조건·범위와 페이지 전환, 취소·오류·재생 readback을 확인한다. |
+| U6 | VMS-EVIDENCE | SEARCH | 선택한 원본·출처로 증거를 생성하고 실제 결과·오류 및 권한 변경을 확인한다. |
+| U6 | VMS-REVIEW | EVIDENCE | A 기록 검토를 생성·재조회·취소하고 원본·결과·권한 결속을 확인한다. |
+| U6 | VMS-OPS-DASHBOARD | EVENTS, CHANNELS | Home·Dashboard의 요약과 직접 진단 이동, 비어 있거나 일부만 가용한 상태를 확인한다. |
+| U6 | VMS-CLIENT-DASHBOARD | LIVE, EVENTS | 허용 뷰 상태·기존 이벤트·접근 요청과 viewer 비노출, admin Preview를 확인한다. |
+| U6 | VMS-INTEGRATIONS | REVIEW, OPS-DASHBOARD | 기존 연동·VLM 보조 설정 및 잔여 운영 화면의 직접 진입과 권한·실패 처리를 확인한다. |
+| U7 | VMS-ACCEPTANCE | U1~U6 전체 | 플랫폼별 깨끗한 배포·기동·핵심 흐름, 기능별 정책 증거, 안정화·30분·Policy v4 실제 UI·필요한 120분·cleanup과 원격 후보를 대조한다. |
+
+macOS arm64와 Linux amd64 Docker 깨끗한 빌드·배포는 플랫폼별 1+1묶음이다. U7 안정화 후 30분·실제 UI는 각각 1+1회, 필요성을 후보에 결속한 120분은 버전 전체 1+1회다. 단계 통합 CI는 해당 workflow당 1+1회다. main에 dispatch가 등록되지 않은 때에는 같은 예산에서 해당 후보의 checkpoint ref를 일반 push한다. 실패·취소도 소비하고 최초 실패·미실행과 에뮬레이션 여부를 보존한다. 개인 사용량과 실행 원본은 비공개 원장에서 관리한다.
+
+**VMS-BUNDLE 착수 후 중단.** 기존 권한을 적용하는 HTTP 라우터에 정적 번들 경로가 필요하다. U1 통합 Preflight의 [당시 UI-002 비교](https://github.com/dhseo90/MediaServer/blob/227fcb0c7372d7012bc831da35d5c72f33d28a67/scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs#L154)는 현재 checkout에서 읽은 기능을 역사 입력으로 대조한다. 격리된 기준 소스에서 라우터 끝에 LF 한 개를 추가했을 때 locator 오류 0, 역사 판정은 `UI-002 enrolled ledger: enrolled current proof drift`, exit 1이었다. 비교기가 현재 파일 전체 지문과 당시 지문을 대조하고 이 호출 경로는 현행 기능별 검토 결정을 소비하지 않는다. [독립 정책 결정](../test/fixtures/v460_product_review_policy_decision.json)은 자체검사 바이트까지 고정한다. 당시 후속 gate 변경 승인이 필요해 중단했다. 이후 U1~U7의 제품 이관을 위한 적격 후속 변경과 재개가 승인됐다. 최초 중단 당시 제품 코드·gate 변경, L2·공식 인수·CI·기능 게시가 각 0회였다. VMS-BUNDLE의 실행과 예산을 이어간다.
+
+후속 판정 교정은 첫 제품 후보의 독립 검토 입력을 바꾸므로 승인된 교정 전용 Preflight 1회를 먼저 사용한다. U1 통합에서는 셸·Auth·빌드가 연결된 후속 후보를 검증한다. 역사 정책 검사 59건은 원래 정책 커밋의 격리 checkout에서 수행한다. 현행 후보는 역사 역할을 공유한 모든 기능의 범위와 원본·이관 경로, 별도 판정 및 실제 실행 증거에 결속한다. CI의 소스 합격과 제품 인수는 각각 판정한다. 최초 고정 diff `a3f48b8e`는 별도 검토에서 보류됐다. 실행 커밋과 검토 후보의 동일성, 모든 역할 이관 뒤의 역사 승인 원본 대조, 원장에만 결속된 입력의 독립 검토 경로를 보완했다. 등록기 오프라인 반례 16/16에서 현재 후보와 다른 커밋의 실행 영수증 및 역사 결정의 바이트 변경을 거부했다. 두 번째 검토에서는 직접 역할이 없는 동결 입력의 삭제·이관과 누락 소비자 판정을 보류했다. 이 경로는 독립 소스 결정의 이전·현재 지문과 영향 집합이 일치할 때만 허용한다. 등록 목록 하나로 소유권을 결정하던 경로를 닫았다. 세 번째 검토에서 원장 단독 변경의 독립 UI·최종 인수 판정과 실행 모드 대조가 누락돼 공통 readiness 경로를 보정했다. 변화한 헤더와 실행 비트만 바꾼 입력을 거부하는 반례를 포함해 17/17을 확인했다. 최초 17건 실행의 D 정리에서 격리 Git pack index 한 개가 남았다. 소유 잔여를 확인·정리하고 fixture의 백그라운드 Git maintenance를 해제했다. 범위 D/F의 첫 실패는 합성 Git 환경이 제품 registry 판독에 전달된 것이었다. checkout 결속 후 D/F 2/2를 확인했다.
 
 ## 현재 기준
 

@@ -4,20 +4,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   EXPECTED_FEATURE_ROWS,
   loadImplementationManifest,
   parseFeatureRows,
   validateImplementationManifest,
-  validateImplementationManifestStructure,
-  validateImplementationManifestEntries,
 } from "./feature_implementation_manifest_lib.mjs";
 import {
   summarizeSemanticClosure,
   validateReview4AppliedManifest,
 } from "./feature_semantic_evidence_lib.mjs";
+import {withProductReviewBaseline} from "./product_review_baseline.mjs";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -74,8 +73,14 @@ const rows = parseFeatureRows(inventoryText);
 const manifest = loadImplementationManifest(rootDir);
 const result = validateImplementationManifest({ rootDir, inventoryText, rows, manifest });
 const review4GlobalErrors = validateReview4AppliedManifest({ rows, manifest });
-const negativeChecks = runNegativeFixtures({ rootDir, inventoryText, rows, manifest,
-  baselineValid: result.ok && review4GlobalErrors.length === 0 });
+// 최초 반례는 대상 feature의 원래 anchor와 호출 흐름에서 같은 실패를 재현한다.
+const negativeChecks = await withProductReviewBaseline(rootDir, 'policy', async historical => {
+  const validators = await import(pathToFileURL(path.join(historical, "scripts/internal/feature_implementation_manifest_lib.mjs")));
+  const originalInventory = fs.readFileSync(path.join(historical, 'docs/project-feature-test-inventory.md'), 'utf8');
+  return runNegativeFixtures({validators, rootDir: historical, inventoryText: originalInventory,
+    rows: parseFeatureRows(originalInventory), manifest: loadImplementationManifest(historical),
+    baselineValid: result.ok && review4GlobalErrors.length === 0});
+});
 
 const pending = (result.current || []).filter(f => !f.reviewed || !f.definition.implemented).map(f => f.id);
 if (pending.length) console.log('[pending] current implementation/review: '+pending.join(', '));
@@ -117,7 +122,7 @@ console.log("- executionEvidenceStatus: not-execution-evidence");
 
 if (pending.length || !result.ok || review4GlobalErrors.length > 0 || negativeChecks.some(check => !check.pass)) process.exit(1);
 
-function runNegativeFixtures({ rootDir, inventoryText, rows, manifest, baselineValid }) {
+function runNegativeFixtures({ validators, rootDir, inventoryText, rows, manifest, baselineValid }) {
   const cases = [
     {
       name: "missing-id",
@@ -230,8 +235,8 @@ function runNegativeFixtures({ rootDir, inventoryText, rows, manifest, baselineV
     const unchanged = new Set(manifest.items);
     const changedItems = copy.items.filter(item => !unchanged.has(item));
     const errors = [
-      ...validateImplementationManifestStructure({ rootDir, inventoryText, rows, manifest: copy }),
-      ...validateImplementationManifestEntries({ rootDir, rows, items: changedItems }),
+      ...validators.validateImplementationManifestStructure({ rootDir, inventoryText, rows, manifest: copy }),
+      ...validators.validateImplementationManifestEntries({ rootDir, rows, items: changedItems }),
     ];
     return {
       name: testCase.name,

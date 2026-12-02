@@ -1,0 +1,49 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-source-reviewer",
+  "base": "227fcb0c7372d7012bc831da35d5c72f33d28a67",
+  "reviewedDiffSha256": "8245e1aa45b318e2d98193ca752a0e1edc0c8711fb00b0d52e0757ce3ca9a6ca",
+  "predecessor": "ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1",
+  "normalizedTrustCode": "2760af5bf2952dd3e0ba33ec38aed95d1e1df62518c1e8dbb94e2a328f6228f0",
+  "previous": {
+    ".github/workflows/preflight.yml": "1fbae3a5fbfac0611411cdffd3e84e2d332b40d8002b72aafa658980be2d8d32",
+    ".github/workflows/rc-release-gate.yml": "2c9761003de3c8a813ddcb7df0d323a5f82aca1760c24a58aba0aada88374e6b",
+    "scripts/internal/current_feature_registry.mjs": "9f18c4d41bd16f88906a54a14bec51756d079aec0f74daa05604f4d5ea3d6e38",
+    "scripts/internal/current_feature_registry.test.mjs": "3dd329ae4a452bf27130ed967cc0fab47c1592fa6248bdfef95b51babd6a3df2",
+    "scripts/internal/feature_implementation_manifest_lib.mjs": "dc4ccd7398331fd9e9fb6d98b6f90b68f12977507dff429be989df76a6870b6c",
+    "scripts/internal/verify_feature_implementation_evidence.mjs": "15a1350fae166536a0f2ecef670aca29f2074155edff15ce058e769fd2c40301",
+    "scripts/internal/verify_v390_full_suite_eligibility_contract.mjs": "a60f322f2c6c3dec32a5c74fdcb90c1621a85b40d3096e74149993190e884378",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "03acdd5e2a127a6e8ee3e378546b213eec457c490e22e801101708f9eccff9d9"
+  },
+  "inputs": {
+    ".github/workflows/preflight.yml": "ec6b8d8e5bff9fa4b48061b961e485dbac84fa62a9504a59a4c78a2d7ad6b503",
+    ".github/workflows/rc-release-gate.yml": "a4427c14c0d12650e19756a8197b6b549af356e11c02d04662564ce57e45f517",
+    "scripts/internal/current_feature_registry.mjs": "3e90dcc063dff632aaf08debe109d44c406fd8d5fcea942db8eb2f121120e8b0",
+    "scripts/internal/current_feature_registry.test.mjs": "b0b0a3ac2f755d4a26fdaca0ed3f41f27ce5eab1d4f5e7a3edc6e05b1a59ed86",
+    "scripts/internal/feature_implementation_manifest_lib.mjs": "9ac66995ce0f78ca1c6c86dd620a02f8f4ecc1987f0cf25035da95495b82a826",
+    "scripts/internal/product_review_baseline.mjs": "0f2056c11d44e238887d50b638f5e33d13ffed99697407fd46e83a3cda7b588e",
+    "scripts/internal/verify_feature_implementation_evidence.mjs": "0baf4f80851b9b6b8aff2e19cf3471a886779e316297b913685040e43008fa73",
+    "scripts/internal/verify_v390_full_suite_eligibility_contract.mjs": "12805fe670fe82372a156e4afea8ce1995788c9ade22550d93edd8ddc2ebf28b",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "5d4a37d190efc8896b9dfa9237585d48c2fdbdf68b490a1a1a72704d3238cd6f"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "I compared the fixed patch with the staged Git diff and the working files. The two historical helper commits resolve to the declared trees. The original 986-entry manifest and predecessor decision retain their bytes. No enrolled ledger file or product source is changed by this patch, so the independently approved ledger-only transition set is empty.",
+    "Historical fixture runners use an isolated checkout. On the current checkout the registry checks the original approval blobs and executable modes. The lifecycle consumer also checks the current source ledger even if every historical role has a successor. An omitted shared role, missing required owner, unapproved review, or source restored after an approved deletion blocks the applicable gate.",
+    "The product reviewer binds the feature scope and definition, exact candidate tree and raw diff, current bytes and modes, and absence of any replaced path to the reviewed candidate. The readiness consumer now compares each required receipt commit and tree with that feature review target. The preceding-commit case is explicitly ineligible. Per-area observations, actual producer and supervisor records and cleanup remain required.",
+    "For ledger-only input changes the semantic verifier reads the expected historical digest, resulting digest or absence, affected IDs and rationale from the pinned independent policy. The implementation checks that each required ID is approved and binds the changed path. An additional declaration outside that set is rejected. A removed path must have a live replacement and the candidate and execution checks bind the deletion.",
+    "I traced the standalone UI and final eligibility calls through currentReadiness to the same ledger-change check used by Preflight. It compares current bytes and executable mode with the product-base Git tree. The source contains separate cases for an unregistered header change, a change of executable mode alone, an omitted ledger-only owner, and a receipt from a different candidate. Offline fixture results cannot supply the per-feature product acceptance receipts.",
+    "Both CI workflow diffs request the inspected history on a shallow checkout. The original policy and three review revisions remain distinguishable by their fixed diff digests. My approval covers the fourth reviewed patch."
+  ],
+  "reviewedPrecedingDiffs": [
+    "a3f48b8ed942d59203cfd982c8caebfee701f9e6408e2a68f785353c089fad87",
+    "7e114efee0e2a8aafb108d7fec6f78dd202d6ae50dca672578d220f89a249e40",
+    "30f0a3815d36f31ae026ba7025eae59731fce30e2ff2b881cc6873fedba01440"
+  ],
+  "limitations": [
+    "This is an independent source review of a fixed unbound patch. I did not run the product, the offline contract suite, CI, actual UI, or a release acceptance. Digest insertion and verification of the published candidate belong to the caller.",
+    "A future change outside the indexed historical roles requires a reviewed path-specific impact determination. This decision approves no affected-ID mappings for future product changes. The accuracy of a future impact investigation and the authenticity of review delivery depend on the actual independent review and its retained assignment and response.",
+    "This decision supplies no feature approval or execution receipt and grants no runtime or release authority."
+  ]
+}

@@ -1,6 +1,6 @@
 // 파일 용도: feature row를 exact handler/route/action/state/assertion locator와 reviewer 승인으로 연결한다.
 
-import {historicalInventoryBytes,reviewedLegacyInput} from './current_feature_registry.mjs';
+import {historicalInventoryBytes,createLegacyInputReviewer} from './current_feature_registry.mjs';
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -531,7 +531,8 @@ function ledgerVersion(rootDir, file) {
   let cursor = rootDir;
   for (const part of file.split("/")) {
     cursor = path.join(cursor, part);
-    const meta = fs.lstatSync(cursor, { bigint: true });
+    const meta = fs.lstatSync(cursor, { bigint: true, throwIfNoEntry: false });
+    if (!meta) return null;
     requireCi296(cursor === path.join(rootDir, file) ? meta.isFile() : meta.isDirectory(), "invalid ledger input type: " + file);
     if (cursor === path.join(rootDir, file)) return [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/");
   }
@@ -549,8 +550,45 @@ export function matchesReleaseInventorySuccessor(content, expected) {
   return sha256(historical) === expected;
 }
 
+// 원장 단독 파일의 영향 집합은 구현자가 제출한 기능 목록과 독립적으로 결속한다.
+export function ledgerInputReviewer(root) {
+  let reviewedOwners;
+  return createLegacyInputReviewer(root, (file, actualHash) => {
+    if (!Object.hasOwn(currentLedgerRegistration.files, file)) return [];
+    if (!reviewedOwners) reviewedOwners = validateProductReviewPolicy(root).current.ledgerOwners ?? {};
+    const impact = reviewedOwners[file];
+    if (!impact || impact.previous !== currentLedgerRegistration.files[file] ||
+        impact.current !== actualHash || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
+    return impact.features;
+  });
+}
+
+// 한 묶음의 현행 변경 결정만 공유한다. 사용된 결정은 반환 직전 새 판독으로 재확인한다.
+const batchReviewers = new Map();
+export function withLegacySourceReviews(root, validate) {
+  if (batchReviewers.has(root)) throw new Error('nested source review batch');
+  const first = ledgerInputReviewer(root);
+  const used = new Map();
+  batchReviewers.set(root, (file, hash) => {
+    const approved = first(file, hash);
+    if (approved) used.set(file, hash);
+    return approved;
+  });
+  try {
+    const result = validate();
+    const finalRead = ledgerInputReviewer(root);
+    for (const [file, hash] of used) {
+      requireCi296(finalRead(file, hash), 'source review changed during validation: ' + file);
+    }
+    return result;
+  } finally {
+    batchReviewers.delete(root);
+  }
+}
+
 // 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
 function verifiedLedgerSnapshot(rootDir, pin, previous) {
+  const reviewedInput = batchReviewers.get(rootDir) ?? ledgerInputReviewer(rootDir);
   readLifecycleSourceReview(rootDir);
   const versions = new Map();
   const bytes = new Map();
@@ -558,19 +596,28 @@ function verifiedLedgerSnapshot(rootDir, pin, previous) {
   const versionKey = JSON.stringify([rootDir, ...versions]);
   const retainBytes = previous?.versionKey !== versionKey;
   for (const [file, digest] of Object.entries(pin.files)) {
+    if (versions.get(file) === null) {
+      requireCi296(reviewedInput(file, null), "missing enrolled ledger input: " + file);
+      continue;
+    }
     const fd = fs.openSync(path.join(rootDir, file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const meta = fs.fstatSync(fd, { bigint: true });
       requireCi296(meta.isFile() && [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/") === versions.get(file), "ledger input replaced: " + file);
       const content = fs.readFileSync(fd);
       const actualHash = sha256(content);
-      requireCi296(actualHash === digest || reviewedLegacyInput(rootDir,file,actualHash) || (file === "docs/project-feature-test-inventory.md" &&
-        matchesReleaseInventorySuccessor(content, digest)), "enrolled ledger input drift: " + file);
+      requireCi296(actualHash === digest || (file === "docs/project-feature-test-inventory.md" &&
+        matchesReleaseInventorySuccessor(content, digest)) || reviewedInput(file,actualHash), "enrolled ledger input drift: " + file);
       if (retainBytes) bytes.set(file, content);
     } finally { fs.closeSync(fd); }
   }
   for (const [file, version] of versions) requireCi296(ledgerVersion(rootDir, file) === version, "ledger input changed during validation: " + file);
   return { versionKey, bytes };
+}
+
+// 모든 제품 역할을 이관한 경우에도 현행 checkout의 역사 원장과 승인 입력은 대조한다.
+export function validateCurrentSourceLedger(rootDir) {
+  verifiedLedgerSnapshot(rootDir, currentLedgerRegistration, null);
 }
 
 function enrolledCurrentSource(rootDir, id, proof, currentItem) {
@@ -613,7 +660,7 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       requireCi296(sha256(bytes) === registryReviewDigest && decision.id === id && decision.kind === 'independent-verifier-only' &&
         decision.predecessor === sha256(stableStringify(proof)) && decision.current === sha256(stableStringify(currentItem)),
         'registry coverage source decision drift');
-      policySuccessor(rootDir);
+      validateProductReviewPolicy(rootDir);
       for (const [file, hash] of Object.entries(decision.files)) {
         requireCi296(matchesReviewedFile(rootDir,file,hash),'registry coverage input drift: '+file);
       }
@@ -641,24 +688,39 @@ const ciReviewDigest = '1ba9568d2c87a9a12eaf68bf359d550c5651f7733f4d4e79c1742cd2
 const ciReviewFile = "test/fixtures/v460_ci_source_review.json";
 const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json';
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
-// 검토한 전이의 양 끝과 정책 코드 전체를 고정한다. 결정 자체의 지문 리터럴만 정규화한다.
-function policySuccessor(rootDir) {
-  const raw = readCi296BoundFile(rootDir,policyReviewFile);
-  requireCi296(sha256(raw)===policyReviewDigest, 'product review policy decision drift');
-  const decision = JSON.parse(raw);
-  requireCi296(decision.decision==='approved' && decision.registryPredecessor===registryReviewDigest &&
-    decision.ciPredecessor===ciReviewDigest, 'product review policy predecessor drift');
-  const code = readCi296BoundFile(rootDir,'scripts/internal/feature_semantic_evidence_lib.mjs').toString('utf8');
-  const normalized = code.replace("const policyReviewDigest = '"+policyReviewDigest+"';",
-    "const policyReviewDigest = 'PENDING_INDEPENDENT_REVIEW';");
-  requireCi296(sha256(normalized)===decision.normalizedTrustCode, 'product policy trust code input drift');
-  for (const [file,hash] of Object.entries(decision.inputs))
-    requireCi296(sha256(readCi296BoundFile(rootDir,file))===hash, 'product policy input drift: '+file);
-  return decision;
+const successorFile = 'test/fixtures/v460_product_review_successor.json';
+const successorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
+
+// 기존 결정과 그 결정이 승인한 입력에서 시작해 별도 검토자가 승인한 바이트로만 전이한다.
+export function validateProductReviewPolicy(rootDir) {
+  const previousRaw = readCi296BoundFile(rootDir, policyReviewFile);
+  requireCi296(sha256(previousRaw) === policyReviewDigest, 'product review policy decision drift');
+  const previous = JSON.parse(previousRaw);
+  requireCi296(previous.decision === 'approved' && previous.registryPredecessor === registryReviewDigest &&
+    previous.ciPredecessor === ciReviewDigest, 'product review policy predecessor drift');
+  const raw = readCi296BoundFile(rootDir, successorFile);
+  requireCi296(sha256(raw) === successorDigest, 'product review successor decision drift');
+  const current = JSON.parse(raw);
+  requireCi296(current.decision === 'approved' && current.predecessor === policyReviewDigest,
+    'product review successor predecessor drift');
+  const code = readCi296BoundFile(rootDir, 'scripts/internal/feature_semantic_evidence_lib.mjs').toString('utf8');
+  const normalized = code.replace("const successorDigest = '" + successorDigest + "';",
+    "const successorDigest = 'PENDING_INDEPENDENT_REVIEW';");
+  requireCi296(sha256(normalized) === current.normalizedTrustCode, 'product policy trust code input drift');
+  for (const [file, hash] of Object.entries({...previous.inputs, ...current.inputs})) {
+    requireCi296(sha256(readCi296BoundFile(rootDir, file)) === hash, 'product policy input drift: ' + file);
+  }
+  return {previous, current};
 }
-function matchesPolicyTransition(rootDir,file,previous,actual) {
-  const decision = policySuccessor(rootDir);
-  return decision.previous[file]===previous && decision.inputs[file]===actual;
+
+function matchesPolicyTransition(rootDir, file, expected, actual) {
+  const {previous, current} = validateProductReviewPolicy(rootDir);
+  const predecessor = previous.inputs[file];
+  if (current.inputs[file] === actual) {
+    return current.previous[file] === expected ||
+      (current.previous[file] === predecessor && previous.previous[file] === expected);
+  }
+  return previous.previous[file] === expected && predecessor === actual;
 }
 // 역사 승인에 들어간 파일의 정확한 이전·현재 바이트만 새 독립 결정으로 연결한다.
 function matchesCiReview(rootDir,file,previous,actual) {
@@ -717,7 +779,8 @@ function readLifecycleSourceReview(rootDir) {
     review.reviewedInputDigest === sha256(stableStringify(review.inputs)), "lifecycle source input digest drift");
   for (const [file, digest] of Object.entries(review.inputs)) {
     const currentHash = sha256(readCi296BoundFile(rootDir, file));
-    let matches = currentHash === digest || matchesCiReview(rootDir,file,digest,currentHash);
+    let matches = currentHash === digest || matchesCiReview(rootDir,file,digest,currentHash) ||
+      matchesPolicyTransition(rootDir,file,digest,currentHash);
     if (!matches && ["scripts/internal/validation_scope_lib.mjs","scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs"].includes(file)) {
       const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v460_feature_registry_source_review.json");
       const transition = JSON.parse(decisionBytes);

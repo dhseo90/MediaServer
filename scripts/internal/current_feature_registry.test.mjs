@@ -6,13 +6,15 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
 import {validateReview4AppliedManifest} from './feature_semantic_evidence_lib.mjs';
 
 const policyFile='test/fixtures/ui_fulltest_case_manifest_policy_v4.json';
+const productBase='227fcb0c7372d7012bc831da35d5c72f33d28a67';
+const baselinePaths=Object.keys(JSON.parse(fs.readFileSync(path.join(projectRoot,'test/fixtures/feature_registration_base_blobs.json'))).blobs);
 // 운영 등록이 생긴 뒤에도 합성 저장소에는 역사 원장과 현행 표 헤더만 전달한다.
 function fixtureInventory(text) {
   const {historical}=splitInventory(text);
@@ -36,7 +38,7 @@ function copy(root,file) {
   fs.copyFileSync(path.join(projectRoot,file),dest,fs.constants.COPYFILE_FICLONE);
 }
 function git(root,...args) {
-  return execFileSync('git',args,{cwd:root,encoding:'utf8',env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',
+  return execFileSync('git',['-c','maintenance.auto=false','-c','gc.auto=0',...args],{cwd:root,encoding:'utf8',env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',
     GIT_CONFIG_GLOBAL:'/dev/null',GIT_AUTHOR_NAME:'Fixture',GIT_AUTHOR_EMAIL:'fixture@example.invalid',
     GIT_COMMITTER_NAME:'Fixture',GIT_COMMITTER_EMAIL:'fixture@example.invalid'}}).trim();
 }
@@ -60,14 +62,15 @@ function store(root,defs,scopes=defs.map(d=>scope(d)),decisions=[]) {
 }
 function approve(root,feature,evidence={},mutate=()=>{}) {
   const {definition,scope,files}=feature;
+  git(root,'add','-u','--','.',':(exclude)'+attestationsFile);
   git(root,'add','product','tests',inventoryFile,definitionsFile);
   if(git(root,'diff','--cached','--name-only')) git(root,'commit','-qm','Synthetic review candidate');
-  const candidate=git(root,'rev-parse','HEAD'), base=git(root,'rev-list','--max-parents=0','HEAD');
+  const candidate=git(root,'rev-parse','HEAD'), base=git(root,'rev-list','--first-parent','--reverse',productBase+'..HEAD').split('\n')[0];
   const delta=execFileSync('git',['diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',base,candidate,'--'],{cwd:root});
   const target={base,candidate,tree:git(root,'rev-parse','HEAD^{tree}'),diffSha256:digest(delta)};
   const provenance={reviewer,implementationContext:'fixture-author-context',reviewContext:'fixture-review-context',delivery:'fixture-task-result'};
   const item={id:feature.id,implementer:definition.owner,decision:'approved',expected:definition.expect,findings:[],evidence,
-    rationale:'Synthetic result for offline contract tests',observations:{normal:'accepted',error:'refused',boundary:'empty'},files,
+    rationale:'Synthetic result for offline contract tests',observations:{normal:'accepted',error:'refused',boundary:'empty'},files:{...files},
     definitionSha256:digest(JSON.stringify({scope,definition}))};
   const review={schema:'media-server.independent-feature-review.v2',origin:'separate-read-only-context',...provenance,target,features:[item]};
   mutate(review,item);
@@ -131,6 +134,10 @@ scenario('F',({root,registry})=>{
   assert(validateReview4AppliedManifest({rows:rows.slice(1),manifest:base}).length);
   const damaged={...base,review4ApprovalEnvelope:{...base.review4ApprovalEnvelope,approvalsDigest:'0'.repeat(64)}};
   assert(validateReview4AppliedManifest({rows,manifest:damaged}).length);
+  const originalDecision='test/fixtures/v460_lifecycle_source_review.json';
+  fs.appendFileSync(path.join(root,originalDecision),' ');
+  assert.throws(()=>registry(root),/historical approval artifact drift/);
+  git(root,'restore','--source='+productBase,'--',originalDecision);
   write(root,inventoryFile,seed.replace('| UI-020 |','| UI-99999 |'));assert.throws(()=>registry(root),/historical inventory/);
 });
 scenario('G',({root,registry})=>{
@@ -138,27 +145,126 @@ scenario('G',({root,registry})=>{
   const affected=['UI-020','UI-021'].map(id=>proposed(id,true));
   for (const d of affected) {
     d.sources.push(shared);d.changedPaths=[shared];
-    const old=base.items.find(i=>i.id===d.id), proof=old.semanticEvidence.review4Proof;
-    const paths=new Set([proof.verifier.file,...Object.values(proof.roles).map(r=>r.file),...(proof.trustBindings.dispatch.connectedFiles || []),
-      old.sourceEvidence.file,old.uiEvidence?.file,old.verifierEvidence.file].filter(Boolean));
-    const {blobs}=JSON.parse(fs.readFileSync(path.join(root,'test/fixtures/feature_registration_base_blobs.json')));
-    for (const file of paths) {
-      if (fs.existsSync(path.join(root,file))) continue;
-      copy(root,file);
-      if (git(root,'hash-object','--no-filters',file)!==blobs[file]) {
-        const original=execFileSync('git',['cat-file','blob',blobs[file]],{cwd:projectRoot,maxBuffer:64*1024*1024});
-        fs.writeFileSync(path.join(root,file),original);
-        assert.equal(git(root,'hash-object','--no-filters',file),blobs[file]);
-      }
-    }
   }
   // 격리 복제본에서 공유 소비자 한 개의 바이트를 교체한다.
   fs.unlinkSync(path.join(root,shared));write(root,shared,'synthetic changed shared source');
   const scopes=affected.map(d=>scope(d,'change'));
+  store(root,[]);assert.throws(()=>registry(root),/requires affected historical review UI-020/);
+  store(root,[proposed('TEST-UNRELATED')]);assert.throws(()=>registry(root),/requires affected historical review UI-020/);
   store(root,[affected[0]],[scopes[0]]);assert.throws(()=>registry(root),/affected historical review UI-021/);
   store(root,affected,scopes);assert.deepEqual(registry(root).map(f=>[f.id,f.reviewed]),[['UI-020',false],['UI-021',false]]);
   affected[0].changedPaths=['product/owner'];store(root,affected,scopes);assert.throws(()=>registry(root),/historical change omitted/);
   assert.equal(base.items.filter(i=>!affected.some(d=>d.id===i.id)).length,984);
+});
+scenario('removed-runner',({root,registry,legacy})=>{
+  const old='scripts/internal/verify_v390_reid_readiness_consistency.mjs', replacement='tests/reid-readback';
+  const defs=['LAB-125','SAFE-210','OPS-177'].map(id=>proposed(id));
+  fs.unlinkSync(path.join(root,old));
+  write(root,replacement,'corresponding synthetic oracle');
+  const scopes=defs.map(d=>scope(d,'change'));
+  for (const d of defs) {
+    d.runners=[replacement];
+    d.changedPaths=[old,replacement];
+    d.replacements=[{from:old,to:replacement}];
+  }
+  store(root,defs,scopes);
+  const features=registry(root);
+  assert(features.every(f=>f.files[old]===null && f.files[replacement]===digest('corresponding synthetic oracle')));
+  assert.equal(legacy(root)(old,null),false);
+  const reviews=features.map(f=>approve(root,f));
+  store(root,defs,scopes,reviews);
+  assert.equal(legacy(root)(old,null),true);
+  assert.equal(legacy(root)(old,'0'.repeat(64)),false);
+  const held=approve(root,features[1],{},(r,i)=>{i.decision='held';});
+  store(root,defs,scopes,[reviews[0],held,reviews[2]]);
+  assert.equal(legacy(root)(old,null),false);
+  const unbound=approve(root,features[0],{},(r,i)=>{delete i.files[old];});
+  store(root,defs,scopes,[unbound,...reviews.slice(1)]);
+  assert.throws(()=>registry(root),/reviewed inputs changed/);
+  store(root,defs,scopes,reviews);
+  write(root,old,'restored after review');
+  assert.throws(()=>registry(root),/invalid predecessor replacement/);
+  git(root,'add',old);git(root,'commit','-qm','Fixture candidate retained predecessor');
+  const staleCandidate=approve(root,features[0]);
+  fs.unlinkSync(path.join(root,old));
+  store(root,defs,scopes,[staleCandidate,...reviews.slice(1)]);
+  assert.throws(()=>registry(root),/candidate retained replaced input/);
+  store(root,defs,scopes,reviews);
+  fs.unlinkSync(path.join(root,replacement));
+  assert.throws(()=>registry(root),/invalid predecessor replacement/);
+});
+scenario('ledger-only-source',({root,registry,legacy})=>{
+  const file='src/recording/recording_read_service.cpp', destination='src/recording/current_reader.cpp';
+  const d=proposed('TEST-READER'), other=proposed('TEST-READER-CONSUMER');
+  for (const def of [d,other]) {
+    def.sources.push(destination);
+    def.changedPaths=[file,destination];
+    def.replacements=[{from:file,to:destination}];
+  }
+  const expected=path=>path===file ? [d.id,other.id] : [];
+  fs.unlinkSync(path.join(root,file));
+  write(root,destination,'synthetic reader input');
+  git(root,'add',destination);
+  store(root,[d]);
+  const [first]=registry(root);
+  store(root,[d],[first.scope],[approve(root,first)]);
+  assert.equal(legacy(root,expected)(file,null),false);
+  store(root,[d,other]);
+  const features=registry(root), scopes=features.map(f=>f.scope), reviews=features.map(f=>approve(root,f));
+  store(root,[d,other],scopes,reviews);
+  assert.equal(legacy(root)(file,null),false);
+  assert.equal(legacy(root,expected)(file,null),true);
+  assert.equal(legacy(root,expected)(file,'0'.repeat(64)),false);
+  write(root,file,'restored predecessor');
+  assert.throws(()=>registry(root),/invalid predecessor replacement/);
+});
+scenario('unregistered-final-ledger',({root,eligibility})=>{
+  const file=path.join(root,'include/ingress/http_auth.h');
+  const evaluate=()=>eligibility({registryRoot:root,executionPassed:true,executionMode:'actual-ui-only',
+    canonicalCaseIds:canonical,policyEvaluation:passingBaseline()});
+  assert.equal(evaluate().finalEvidenceEligible,true);
+  const mode=fs.statSync(file).mode & 0o777;
+  fs.chmodSync(file,mode ^ 0o100);
+  assert.equal(evaluate().finalEvidenceEligible,false);
+  fs.chmodSync(file,mode);
+  fs.appendFileSync(file,'\n');
+  assert.equal(evaluate().uiFulltestPass,false);
+});
+scenario('protected-verifier',({root,registry,legacy})=>{
+  const file='scripts/internal/verify_feature_inventory_coverage.mjs';
+  const d=proposed('SAFE-200');
+  d.runners=[file]; d.changedPaths=[file];
+  fs.appendFileSync(path.join(root,file),'\n// Synthetic policy input change.\n');
+  const scopes=[scope(d,'change')];
+  store(root,[d],scopes);
+  const [f]=registry(root);
+  store(root,[d],scopes,[approve(root,f)]);
+  assert(registry(root)[0].reviewed);
+  assert.equal(legacy(root)(file,f.files[file]),false);
+});
+scenario('published-scope',({root,registry})=>{
+  const def=proposed('TEST-PUBLISHED');
+  store(root,[def]);
+  const [feature]=registry(root), review=approve(root,feature);
+  store(root,[def],[feature.scope],[review]);
+  const injected={GIT_DIR:path.join(root,'foreign-git'),GIT_WORK_TREE:path.join(root,'foreign-worktree'),
+    GIT_INDEX_FILE:path.join(root,'foreign-index'),GIT_OBJECT_DIRECTORY:path.join(root,'foreign-objects'),
+    GIT_NAMESPACE:'foreign',GIT_REPLACE_REF_BASE:'refs/foreign/'};
+  const previous=Object.fromEntries(Object.keys(injected).map(k=>[k,process.env[k]]));
+  try {
+    Object.assign(process.env,injected);
+    assert.equal(registry(root)[0].reviewed,true);
+  } finally {
+    for (const [key,value] of Object.entries(previous)) {
+      if (value===undefined) delete process.env[key]; else process.env[key]=value;
+    }
+  }
+  store(root,[def],[{...feature.scope,scope:'different operation'}]);
+  assert.throws(()=>registry(root),/previously approved scope removed or redefined: TEST-PUBLISHED/);
+  store(root,[]);
+  git(root,'add',inventoryFile,definitionsFile,attestationsFile);
+  git(root,'commit','-qm','Fixture omitted all registration records');
+  assert.throws(()=>registry(root),/previously approved scope removed or redefined: TEST-PUBLISHED/);
 });
 scenario('H',({root,registry,readiness})=>{
   const def=proposed('TEST-H');store(root,[def]);const f=registry(root)[0];
@@ -193,7 +299,7 @@ scenario('H',({root,registry,readiness})=>{
 });
 scenario('I',({root,registry,eligibility})=>{
   const d=proposed('TEST-I',true);store(root,[d]);const f=registry(root)[0];
-  git(root,'init','-q');git(root,'add','product','tests');git(root,'commit','-qm','Synthetic focused inputs');
+  git(root,'add',inventoryFile,definitionsFile,'product','tests');git(root,'commit','-qm','Synthetic focused candidate');
   const commit=git(root,'rev-parse','HEAD'),tree=git(root,'rev-parse','HEAD^{tree}'),invocationId='a'.repeat(32);
   const artifact=(file,data)=>{
     const raw=JSON.stringify(data);write(root,'evidence/'+file,raw);return {file,sha256:digest(raw)};
@@ -220,6 +326,12 @@ scenario('I',({root,registry,eligibility})=>{
     const result=evaluate();assert.equal(result.qualifiedCaseCount,424);
     assert.equal(result.uiFulltestPass,state==='PASS',result.reasons.join());
     assert.equal(result.finalEvidenceEligible,state==='PASS',result.reasons.join());
+    if (state==='PASS') {
+      const prior=git(root,'rev-parse','HEAD^');
+      const stale=artifact(d.id+'/actual-ui.json',{...receipt,commit:prior,tree:git(root,'rev-parse',prior+'^{tree}')});
+      store(root,[d],[f.scope],[approve(root,f,{'actual-ui':stale.sha256})]);
+      assert.match(evaluate().reasons.join(),/execution differs from reviewed candidate/);
+    }
   }
 });
 scenario('J',({root})=>{
@@ -267,14 +379,26 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     copy(root,manifestFile);copy(root,policyFile);copy(root,'test/fixtures/feature_registration_base_blobs.json');
     const verifier='scripts/internal/current_feature_registry.mjs';
     copy(root,verifier);
+    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib']) {
+      copy(root,'scripts/internal/'+lib+'.mjs');
+    }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');
-    git(root,'init','-q');git(root,'commit','--allow-empty','-qm','Fixture base');
+    git(root,'init','-q');
+    // 격리 Git은 실제 기준 Tree만 읽고 검토 후보·원장·결정은 자체 이력에서 작성한다.
+    write(root,'.git/objects/info/alternates',git(projectRoot,'rev-parse','--path-format=absolute','--git-path','objects')+'\n');
+    git(root,'update-ref','HEAD',productBase);
+    const originals=historicalApprovalFiles(git(projectRoot,'ls-tree','-r','--name-only',productBase,'test/fixtures').split('\n'));
+    const originalPolicy=git(projectRoot,'show',productBase+':scripts/internal/feature_semantic_evidence_lib.mjs');
+    const ledger=JSON.parse(originalPolicy.match(/^const currentLedgerRegistration = (\{[\s\S]*?^\});$/m)[1]).files;
+    git(root,'restore','--source='+productBase,'--staged','--worktree','--',...new Set([...baselinePaths,...originals,...Object.keys(ledger)]));
+    store(root,[]);git(root,'add',inventoryFile,definitionsFile,attestationsFile);
+    git(root,'commit','-qm','Fixture predecessor inputs');
     store(root,[]);
     for(const file of ['product/owner','product/reader','tests/runner','tests/fixture','tests/oracle'])write(root,file,'synthetic input '+file);
     process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=path.join(root,'evidence');
-    const {currentRegistry:registry,currentReadiness:readiness}=await import(pathToFileURL(path.join(root,verifier)));
+    const {currentRegistry:registry,currentReadiness:readiness,createLegacyInputReviewer:legacy}=await import(pathToFileURL(path.join(root,verifier)));
     const {evaluateV390FullSuiteEligibility:eligibility}=await import(pathToFileURL(path.join(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs')));
-    await run({root,registry,readiness,eligibility});
+    await run({root,registry,readiness,eligibility,legacy});
   } finally {
     if(previous===undefined)delete process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;else process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=previous;
     fs.rmSync(root,{recursive:true});assert(!fs.existsSync(root));

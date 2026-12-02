@@ -48,10 +48,10 @@ jobs:
           esac
           printf 'inspected %s %s\n' "$sha" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Load review history for registered product features
+      - name: Load pinned product review history
         shell: bash
         run: |
-          if node -e 'process.exit(require("./test/fixtures/current_feature_registry.json").features.length ? 0 : 1)' && [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+          if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
             git fetch --no-tags --unshallow origin "$GITHUB_SHA"
           fi
 

@@ -11,6 +11,7 @@ import {
   validateReview4InventorySuccessor,
   matchesReleaseInventorySuccessor,
   validateSemanticItem,
+  withLegacySourceReviews,
   validateReview4AppliedManifest,
 } from "./feature_semantic_evidence_lib.mjs";
 import { serializeCompactJsonArtifact } from "./json_artifact_serialization_lib.mjs";
@@ -289,7 +290,8 @@ export function validateImplementationManifest({ rootDir, inventoryText, rows, m
       if (JSON.stringify(item)!==JSON.stringify(originals.get(item.id))) errors.push(item.id+' historical proof differs');
     }
   }
-  errors.push(...validateImplementationManifestEntries({ rootDir, rows, items: manifest.items.filter(item=>!changed.has(item.id)) }));
+  errors.push(...withLegacySourceReviews(rootDir, () =>
+    validateImplementationManifestEntries({rootDir, rows, items: manifest.items.filter(item=>!changed.has(item.id))})));
   if (manifest.review4ApprovalEnvelope) errors.push(...validateReview4AppliedManifest({rows,manifest}));
 
   return {

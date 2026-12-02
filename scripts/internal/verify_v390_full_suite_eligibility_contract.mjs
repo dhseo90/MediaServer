@@ -7,6 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
+import {withProductReviewBaseline} from "./product_review_baseline.mjs";
 import { evaluateV390FullSuiteEligibility, V390_EXACT_UI_CASE_COUNT } from "./v390_full_suite_eligibility_lib.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -26,8 +27,12 @@ and acceptance/final-integrity integration. Contract fixtures are not UI executi
 assertKnownOptions(args, ["h", "help"]);
 
 const checks = [];
+let fixtureRoot;
+function evaluateFixture(input) {
+  return evaluateV390FullSuiteEligibility({...input, registryRoot: fixtureRoot});
+}
 check("actual exact Policy v4 closure is algorithmically eligible", () => {
-  const result = evaluateV390FullSuiteEligibility({
+  const result = evaluateFixture({
     executionPassed: true,
     executionMode: "actual",
     policyEvaluation: makeEvaluation(),
@@ -38,7 +43,7 @@ check("actual exact Policy v4 closure is algorithmically eligible", () => {
 });
 
 check("standalone actual UI-only exact Policy closure is eligible", () => {
-  const result = evaluateV390FullSuiteEligibility({
+  const result = evaluateFixture({
     executionPassed: true,
     executionMode: "actual-ui-only",
     policyEvaluation: makeEvaluation(),
@@ -54,24 +59,24 @@ check("targeted 8-case evidence is ineligible", () => {
   evaluation.qualification.qualifiedCaseIds = evaluation.qualification.qualifiedCaseIds.slice(0, 8);
   evaluation.suiteClosure.requestedExactCases = 8;
   evaluation.suiteClosure.pass = 8;
-  const result = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
+  const result = evaluateFixture({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
   assert(result.status === "ineligible" && result.uiFulltestPass === false,
     "8-case evidence retained a UI fulltest PASS");
 });
 
 check("plan-only or fixture execution is ineligible", () => {
   for (const mode of ["actual-fixture", "dry-run", "plan-only"]) {
-    const result = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: mode, policyEvaluation: makeEvaluation(), canonicalCaseIds });
+    const result = evaluateFixture({ executionPassed: true, executionMode: mode, policyEvaluation: makeEvaluation(), canonicalCaseIds });
     assert(result.reasons.includes("acceptance-execution-not-actual") && result.uiFulltestPass === false,
       `${mode} retained a UI fulltest PASS`);
   }
-  const failedExecution = evaluateV390FullSuiteEligibility({ executionPassed: false,
+  const failedExecution = evaluateFixture({ executionPassed: false,
     executionMode: "actual", policyEvaluation: makeEvaluation(), canonicalCaseIds });
   assert(failedExecution.status === "ineligible" && failedExecution.uiFulltestPass === false,
     "failed acceptance execution retained a UI fulltest PASS");
   const evaluation = makeEvaluation();
   evaluation.suiteClosure.actualBrowserExecution = false;
-  const nonBrowser = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
+  const nonBrowser = evaluateFixture({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
   assert(nonBrowser.status === "ineligible" && nonBrowser.uiFulltestPass === false,
     "non-browser suite retained a UI fulltest PASS");
 });
@@ -80,7 +85,7 @@ check("unsupported, fail, not-run, exclusion, and manual intervention are inelig
   for (const field of ["fail", "notRun", "unsupported", "unapprovedExclusions", "manualIntervention"]) {
     const evaluation = makeEvaluation();
     evaluation.suiteClosure[field] = 1;
-    const result = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
+    const result = evaluateFixture({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
     assert(result.reasons.includes(`full-suite-${field}-not-zero`) && result.uiFulltestPass === false,
       `${field} gap retained a UI fulltest PASS`);
   }
@@ -90,7 +95,7 @@ check("policy PASS and UI fulltest PASS remain independent", () => {
   const evaluation = makeEvaluation();
   evaluation.uiFulltestPass = false;
   evaluation.qualification.uiFulltestPass = false;
-  const result = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
+  const result = evaluateFixture({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
   assert(result.reasons.includes("policy-ui-fulltest-not-pass"), "policy-only PASS became UI PASS");
 });
 
@@ -98,7 +103,7 @@ check("duplicate qualified IDs and missing source hash are rejected", () => {
   const evaluation = makeEvaluation();
   evaluation.qualification.qualifiedCaseIds[1] = evaluation.qualification.qualifiedCaseIds[0];
   evaluation.sourceSummarySha256 = "";
-  const result = evaluateV390FullSuiteEligibility({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
+  const result = evaluateFixture({ executionPassed: true, executionMode: "actual", policyEvaluation: evaluation, canonicalCaseIds });
   assert(result.reasons.includes("qualified-case-id-list-has-duplicates"), "duplicate ID list passed");
   assert(result.reasons.includes("policy-source-summary-hash-missing"), "missing source hash passed");
   assert(result.uiFulltestPass === false,
@@ -116,10 +121,13 @@ check("acceptance and final integrity consume the shared evaluator", () => {
 
 let pass = 0;
 let fail = 0;
-for (const item of checks) {
-  try { item.fn(); pass += 1; console.log(`[pass] ${item.name}`); }
-  catch (error) { fail += 1; console.log(`[fail] ${item.name}: ${error instanceof Error ? error.message : String(error)}`); }
-}
+await withProductReviewBaseline(rootDir, 'product', historical => {
+  fixtureRoot = historical;
+  for (const item of checks) {
+    try { item.fn(); pass += 1; console.log(`[pass] ${item.name}`); }
+    catch (error) { fail += 1; console.log(`[fail] ${item.name}: ${error.message}`); }
+  }
+});
 console.log("\n== v3.9.0 full-suite eligibility contract summary ==");
 console.log(`- pass: ${pass}`);
 console.log(`- fail: ${fail}`);
