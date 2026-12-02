@@ -413,6 +413,28 @@ GPT에서는 공개 브랜치·커밋·Tree·지정한 CI 경계와 정제된 Ba
 
 OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/latest-model)와 [프롬프트 안내](https://developers.openai.com/api/docs/guides/prompt-engineering)는 목표·제약·완료 조건을 명시하도록 안내한다. 필요한 맥락만 불러오고 반복 명령을 스크립트에 두는 접근은 [Skills와 프롬프트](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)와 [OSS 유지보수 사례](https://developers.openai.com/blog/skills-agents-sdk)를 참고했다. 작업별 원격 반영, 실행 예산, 제품 불변 계약은 MediaServer 정책이다. 저장소 Skills의 배치·형식은 [Codex Skills](https://developers.openai.com/codex/skills)를 따른다.
 
+### 개발 단위 착수와 재개
+
+사용자와 GPT가 로드맵·요구사항·아키텍처·중요 구현 방향을 확정한다. Codex는 Backlog의 승인 범위를 하나의 결과와 필수 회귀를 함께 끝낼 수 있는 단위로 나눈다. 첫 착수 전에 목표·포함 범위·필수 검사·완료 조건을 등록한다. 조사부터 수정·집중 재검증·검토 지적 해결·기록·원격 마감까지 같은 단위다. 독립 검토에는 기존 고정 diff와 별도 맥락·증거·서명 정책을 적용한다.
+
+저장소 루트에서 `python3 -B scripts/internal/development_unit.py`에 아래 인자를 준다. 작업 ID와 단위명은 승인된 Backlog에서 가져온다.
+
+| 시점 | 인자와 판정 |
+| --- | --- |
+| 새 실행 지시 | `init 작업ID 단위A 단위B`로 승인 순서를 한 번 저장한다. 사용자가 지정한 경우에만 `--floor 잔여퍼센트`, `--window weekly` 또는 `--window fiveHour`, `--deadline YYYY-MM-DDTHH:MM:SS+09:00`을 붙인다. 시간대 생략 시 서울로 해석하며 상대 시각은 최초 명령의 날짜·시간으로 환산한다. |
+| 인계와 매 착수 직전 | `status 작업ID`와 Backlog·현지 diff·실행 소유자를 대조한다. 최신 사용자 중단을 먼저 반영한 뒤 매번 `start 작업ID 단위A`의 exit 0에서만 착수한다. `unit`이 있으면 해당 단계부터 마무리한다. |
+| 진행 중 | 일반 중단 지시를 받으면 즉시 `stop 작업ID`, 사용량 경고와 시한·단계 전환 등 관측 시 `check 작업ID`를 실행한다. exit 3은 후속 착수 금지다. 현재 단위의 필수 검증·수정·검토·기록·게시는 계속하고 선택 개선과 독립 배정을 끝낸다. 즉시 취소·실제 서비스 거부 시 실행을 중지하고 자동 재시작하지 않는다. |
+| 마감 | 필수 검증이 실패하거나 검토가 보류되면 `blocked 작업ID 단위A`와 담당 기록에 최초 실패·미실행·재개 지점을 남긴다. 필수 검사와 검토가 성공한 Tree를 일반 commit으로 만든 후 같은 HEAD 전체 SHA로 `reviewed 작업ID 단위A SHA`를 기록한다. 이후 수정 시 다시 검증·검토한다. 일반 push 성공 후 `published 작업ID 단위A`가 기존 게시 확인기를 실행한다. 원격 불일치·조회 실패는 단위를 소비하지 않는다. |
+| 독립 항목과 재개 | 특정 단위만 막혔고 해당 근거를 보존했으면 `defer 작업ID 단위A`가 깨끗한 트리와 게시 상태를 확인한다. 다음 항목의 독립성과 기존 승인을 확인한 뒤 별도 `start`를 거친다. 해당 차단이 해소되면 `retry 작업ID 단위A`로 대기열에 복구한다. 실행 전체의 중단은 사용자의 명시적 재개 지시에서만 `resume 작업ID`로 재판정한다. 기존 시한과 예산은 그대로 적용하고, 사용자가 새 조건으로 실행을 지시하면 그 범위의 새 작업 ID로 등록한다. 마지막 단위 게시 후에는 다음 설계 의제로 인계한다. |
+
+비공개 실행 상태는 원래 checkout의 Git 제외 디렉터리 `.media_server.test/development-units/` 아래에 브랜치별로 잠금·원자 교체해 저장한다. 작업 기록과 함께 현재 단계, 승인 목록, 적용 조건, 마지막 유효 관측과 후속 착수 금지 이유를 복구한다. 세션 교체나 창 초기화는 재개 지시가 아니다. 공개 Backlog에는 개인 사용률·계정·인증 원문을 올리지 않는다. 횟수·Runtime·시간·토큰 등 별도 실행 예산은 기존 담당 기록에서 계속 차감한다. 실행과 하위 작업 전체의 실제 토큰 집계가 없으면 토큰 상한 판정은 미지원이다.
+
+**사용량 입력.** 조건이 없는 실행은 입력 없이 호출한다. 조건이 있으면 Codex가 현재 작업 호스트의 공식 `get_usage_limits`를 읽는다. 응답 수신 시각(Unix 초)인 `observedAt`, `ordinaryUsageAllowed`, `rateLimitsByLimitId.codex`의 limitId·두 창(usedPercent/windowDurationMins/resetsAt)만 한 줄 JSON으로 만들어 해당 `start`·`check`·`resume` 프로세스의 표준입력에 전달한다. 구형 응답은 `rateLimits.limitId`가 codex인지 확인한다. 공식 응답에 `accountId`가 있으면 같은 비공개 입력에 포함한다. 판독기는 식별자의 지문만 보관하고 이전 유효 관측과 계정이 다르거나 식별이 사라지면 보류한다. 크레딧·초기화권 자료는 제외한다. 도구 호출 결과에서 자동 추출하고 사용자에게 숫자나 비밀번호를 묻지 않는다. 원격 호스트에서도 그 작업에 연결된 공식 조회를 사용한다. 관측 실패·불완전 응답은 같은 호스트에서 새로 한 번 조회하고, 계속 확인할 수 없으면 빈 입력으로 보류 사유를 저장한다. 다른 호스트 응답이나 오래된 결과에 현재 시각을 붙이지 않는다.
+
+판독기는 기본·공유 MacDog 캐시를 차례로 확인한다. schema v1·성공 report·source·cachedAt와 generatedAt의 신선도·창 종류와 분을 확인하고, 현재 호스트의 적용 가능한 전체 창·잔여율·초기화 시각과 일치할 때 재사용한다. 캐시에는 계정 ID가 없어 값이 같아도 계정 동일성을 증명할 수 없다. 착수의 권위는 현재 호스트 응답에 있다. 캐시가 없거나 일치하지 않으면 설치된 `~/bin/codex-usage status --json --timeout 5`로 한 번 대조하고, MacDog가 없어도 유효한 공식 관측을 사용한다. CLI는 App Server의 `account/rateLimits/read`를 호출한다. 설치 경로를 복구·저장할 수 있고 초기화권 상세가 필요한 경우 기존 인증을 갱신할 수 있다. watch·캐시 쓰기·구매·초기화권 사용은 요청하지 않는다.
+
+기본 `any`는 제공된 주간·5시간 창 중 하나라도 지정 잔여율 이하일 때 중단한다. 특정 창이 누락되었거나 초기화 시각이 지난 관측은 미확인이다. 개인 잔여율은 작업 토큰·컨텍스트·크레딧과 단위가 다르다. 검사는 `python3 -B scripts/internal/test_development_unit.py`와 기존 게시·복구 반례에서 수행한다.
+
 ## git/commit 주의
 
 v4.5.0 마감과 후속 인수인계에서는 기존 버전 브랜치 하나에서 작업한다. 원격 변경과 사용자 변경을 함께 대조하고 비공개 원자료를 보호한다. 임시·검증·백업 브랜치를 만들지 않는다. 연관 결함은 모아서 교정하고, 커밋 전에는 정적 검사·Mock·전송 적격성 등 임시 사전검증만 수행한다. 공식 실행은 일반 푸시 후 확인한 원격 SHA와 실행 입력에 결속한다. 동일 입력의 기존 적격 결과를 승계한다.

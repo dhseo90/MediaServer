@@ -7,6 +7,8 @@ description: MediaServer 개발 세션을 인계받거나 승인된 작업 브�
 
 저장소 루트에서 `git status --short --branch --untracked-files=all`과 `git worktree list`를 확인하고 Backlog의 작업 ID·base·예산과 대조한다. 읽기 전용 작업이나 사용자가 금지한 작업에는 게시 절차를 적용하지 않는다. 별도 worktree를 만들거나 타인의 작업을 정리할 권한은 생기지 않는다.
 
+개발 단위를 착수하거나 인계할 때는 [개발 단위 착수와 재개](../../../docs/development-guide.md#개발-단위-착수와-재개)의 비공개 상태부터 대조한다. 진행 단위는 해당 단계부터 마감하고 새 단위마다 실제 `start` 판정을 실행한다. 일반 중단을 관측하면 즉시 저장한다. 명시적인 재개나 새 실행 지시가 있어야 후속 착수를 다시 판정한다.
+
 게시된 지점에서 다시 시작할 때는 [Backlog](../../../docs/development-backlog.md)의 최신 작업 행과 그 설명을 읽는다. 기존 마감 도구에 선택적으로 `--resume <작업-ID> <브랜치> <작업-base> <검토한-커밋>`을 주면 실제 원격과 동일한 커밋의 상태·남은 예산·소유권을 표시한다. 이 조회는 실행을 시작하지 않는다. 표가 없거나 checkout이 진행 중이면 현지 diff와 담당 실행 기록에서 직접 복구한다. Backlog의 현재 CI 행이 required이면 동일 commit/tree의 승인된 checkpoint 또는 dispatch run을 조회한다. unneeded·deferred는 조회 없이 해당 상태를 표시한다.
 
 남은 예산만으로 과거 작업을 다시 시작하지 않는다. 중단·종료, 누적 실패, 살아 있는 자식·포트·cleanup, CI run ID를 먼저 대조한다. 소유권이 있는 경우 해당 실행을 관찰한다. 조회 실패로 실제 상태를 확인할 수 없다면 그 조건을 보고한다. 의미 있는 작업 종료 시 [개발 가이드](../../../docs/development-guide.md#개발-세션과-도구)에 따라 GPT와 Codex 각각의 유지·전환 근거와 다음 작업의 기준 SHA를 보고한다.
