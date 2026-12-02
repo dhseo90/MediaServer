@@ -1,0 +1,28 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-source-reviewer",
+  "base": "a78ca89fe1ff37910df167b587dfdfbf5104411e",
+  "candidate": "f6a936014afcc0c759bb4ff727ac42c8bd5d47b6",
+  "tree": "5a042aa96ff1d58069d16c79f3b52e60a6934f21",
+  "reviewedDiffSha256": "03229ec5d1e3ffe323ac09ce90c6c751a2c1b203199edde56da1d2fe74ba4357",
+  "predecessor": "3637cfb6fda2f6d726d57d774da2278060d2bc1cba524b916ba026037c113b13",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    "scripts/internal/verify_v410_recording_ui_contract.mjs": "578054cdd6f206acaed7db9b0c083f5365002ced5f2b7f5ee67f8390a649e797"
+  },
+  "inputs": {
+    "scripts/internal/verify_v410_recording_ui_contract.mjs": "556a6aa5c628a1655cdefe7b149b9af813be5ab31592ed4524e6ce6c62da4c3e"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "Compared the assigned one-file patch byte for byte with the Git diff between parent and published candidate. The verifier retains mode 100755. The previous file hash equals the input pinned in the original lifecycle decision.",
+    "The static recording check on the events document is now exported for offline readback. It requires the two approved Ops link attributes exactly once each inside the labeled primary nav and excludes the diagnostic events link. Checked the native operator document and the missing, duplicate and diagnostic-link conditions. The separate product decision directly reviewed the real browser anchors.",
+    "The timeline still rejects unrelated natural-language or vector inputs. Its protected field rejection, recording HTTP checks, supervisor ownership, stop/cleanup routines and direct-run dispatch retain their original source. The historical verifier and lifecycle decision remain available at their original Git revisions.",
+    "Verified the lifecycle, registry, CI, product policy and prior successor decision digests. Folded the prior policy transitions and checked their resulting input hashes. All other lifecycle inputs resolve through their original pins or previously approved transitions. The new step binds only the recording verifier. The selector-normalized trust code equals the predecessor code, and ledger ownership remains empty."
+  ],
+  "limitations": [
+    "This decision covers the specified verifier bytes and their content-addressed selector binding. Runtime, release, CI and acceptance outcomes have their own evidence.",
+    "The static check reads the canonical server-rendered HTML. Authorization, real actions and browser behavior are evidenced by the separate feature review."
+  ]
+}
