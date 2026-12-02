@@ -1,7 +1,7 @@
 {
   "sourceCommit": "f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58",
   "sourceTree": "1b76d1f5067c8ddb3c4118180160d5a3a59c790f",
-  "status": "Original assembly and first correction stopped. The continuation installed the SDK. Integrated verification exited 1 and the product build remains unexecuted.",
+  "status": "Accepted on the recorded macOS arm64 host after focused SDK verification and an isolated full-profile product build.",
   "sourceManifest": "packaging/native-memory/restore-inputs.json",
   "additionalInputs": {
     "bison-3.8.2-macos-aarch64.tar.bz2": {
@@ -587,5 +587,17 @@
     "assembledEntries": 1709,
     "assembledSha256": "1ee07990aacc72386f851c69dcc531f61521050f5f3d00a2038c408c12714869",
     "privateResultSha256": "db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0"
+  },
+  "finalAcceptance": {
+    "sourceCommit": "5404b5ba3c821826f7680cb954c44ba0b78fa494",
+    "sourceTree": "2e7e202c658df95a9176010e07f36ac85fa8b1c5",
+    "pathVerifier": "packaging/native-memory/check_macos_restore_paths.py",
+    "pathVerifierSha256": "c3f903107eeab2264782ffba05751d2b154c9e8e749fd74c3619c6c09ff3e538",
+    "acceptedSdkSha256": "1ee07990aacc72386f851c69dcc531f61521050f5f3d00a2038c408c12714869",
+    "featureListSha256": "a6740ea274477a551c67ccc5a397f7a40f77bbde5c9f7778e7e0bf3e7ba50333",
+    "productSha256": "62df17a76fd667d909a7d3fb80c5a569dd6b55399d38c60b8a5e6fe6833e6d60",
+    "binaryBindingSdkHash": "0e9336186ff325a1d9492b29b9585607fa4936308913c40b19a694a4488d211b",
+    "privateResultSha256": "35f8fa932b1d1d64496af90fbcb276f222d72ecf78557706be89a24989e01475",
+    "productStarts": 0
   }
 }

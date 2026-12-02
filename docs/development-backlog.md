@@ -144,11 +144,11 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| SDK-mac-rebuild | v4.6.0 | 4e99b96baddc3ce0c65e3d5eefd249ddbaf8195b | stopped | 1 | 0 | 0 | none |
+| SDK-mac-rebuild | v4.6.0 | 5404b5ba3c821826f7680cb954c44ba0b78fa494 | closed | 0 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | SDK-mac-rebuild | required | common-sdk-assembly | lookup |
+| CI | SDK-mac-rebuild | unneeded | macos-restore-readback | none |
 
 **빈 prefix 복원 인수 중단.** 검사 소스 Tree는 `1b76d1f5067c8ddb3c4118180160d5a3a59c790f`다. 새 소유 루트에서 GStreamer Rust 공급 원본과 별도 Rust 재구성본의 전체 SHA를 대조했다. ORT formula의 공개 아카이브 조회 실패 후 보존 절차로 원래 아카이브 SHA를 복원했다. FFmpeg formula의 첫 Git 패치 적용 실패 후 BSD patch 전후 지문을 대조했다. 비교 목록을 만들 때 처음 읽은 과거 prefix는 이전 SDK 지문이었다. 최종 Scanner 보존본에서 승인된 1,709항목 지문을 따로 확인했다. 이 세 건은 공급·비교 준비 기록이다.
 
@@ -162,7 +162,7 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 
 [실제 조립 프로필과 재개 조건](development-guide.md#macos-arm64-빈-prefix-조립)을 따른다. 같은 소유 설치본에서 Qt 캐시를 격리하고 Vulkan 구성과 영향받은 GStreamer 이후 단계만 재개하기 위한 추가 집중 보정 1회는 이 시점에 미승인 상태였다. SDK-mac-inputs와 ENV-2-mac의 기존 판정은 closed다. 게시 전 첫 이메일 패턴 검사는 버전 지정 Homebrew Python formula 경로 세 곳을 표시했다. 실제 keg 경로 및 명령 인수와 각각 대조했다.
 
-**추가 보정 1/1, SDK 조립 완료.** 최초 조립 소스는 `f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58`, 재개 기준은 위 작업 행의 SHA다. 원래 289항목은 조립 후에도 파일 모드·크기·바이트·링크 대상이 모두 일치했다. 고정 ZIP의 Qt IFW 4.8.1은 HOME·TMPDIR 지정 후에도 공유 Qt 캐시에서 lock을 열려고 했다. 설치 취소를 상위 스크립트가 검사하지 않았고 Meson의 Vulkan 기본값 `auto`가 누락을 허용했다. 소유 캐시에 설치한 뒤 성공 메시지, arm64 provider와 셰이더 도구, Meson 하위 프로젝트·필수 target과 기존 43개 구성 옵션을 확인했다. 보존한 GStreamer 오브젝트에서 재개해 WHEP/WHIP·ICE plugin 설치, typelib 결속, 전이 동적 링크 검사까지 exit 0이었다.
+**추가 보정 1/1, SDK 조립 완료.** 최초 조립 소스는 `f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58`, 당시 재개 기준은 `4e99b96baddc3ce0c65e3d5eefd249ddbaf8195b`였다. 원래 289항목은 조립 후에도 파일 모드·크기·바이트·링크 대상이 모두 일치했다. 고정 ZIP의 Qt IFW 4.8.1은 HOME·TMPDIR 지정 후에도 공유 Qt 캐시에서 lock을 열려고 했다. 설치 취소를 상위 스크립트가 검사하지 않았고 Meson의 Vulkan 기본값 `auto`가 누락을 허용했다. 소유 캐시에 설치한 뒤 성공 메시지, arm64 provider와 셰이더 도구, Meson 하위 프로젝트·필수 target과 기존 43개 구성 옵션을 확인했다. 보존한 GStreamer 오브젝트에서 재개해 WHEP/WHIP·ICE plugin 설치, typelib 결속, 전이 동적 링크 검사까지 exit 0이었다.
 
 | 이번 실행 | 관측 결과 |
 | --- | --- |
@@ -171,7 +171,17 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 | 미충족 판정 | Mach-O 실파일 361개의 정규화한 load command는 과거 목록과 일치했다. 이후 검사기가 실파일 목록에서 ABI 심링크 이름 `libms_native_memory.1.dylib`를 조회해 첫 KeyError가 발생했다. pkg-config 검사기는 `ms-native-memory.pc`의 `${pcfiledir}/../..`와 선택 prefix를 경로 정규화 없이 비교해 실패했다. 두 판정의 오류와 exit 1을 보존했다. |
 | 제품 빌드 0/1 | 통합 합격 조건이 열리지 않아 별도 제품 디렉터리는 비어 있다. 전체 재조립·추가 자동 보정·제품 Runtime·공식·Linux 실행은 0회다. 남은 제품 빌드는 통합 검사가 통과해야 실행할 수 있다. |
 
-소유 후보의 prefix는 434,241,536바이트, build는 12,887,662,592바이트이며 최소 디스크 여유는 310,757,629,952바이트였다. 두 실행 종료 후 프로세스 그룹과 임시 디렉터리 잔여는 0개다. SDK·빌드와 Registry 원본은 보존했다. 비공개 `v460-macos-arm64-resume-4e99b96b/result.json`의 SHA-256은 `db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0`다. 현재 상태는 stopped다. 같은 SDK에서 두 실패와 미도달 판정만 확인하려면 별도 승인이 필요하다. 공통 조립 정의의 checkpoint는 게시 후보의 SHA·Tree로 조회한다.
+소유 후보의 prefix는 434,241,536바이트, build는 12,887,662,592바이트이며 최소 디스크 여유는 310,757,629,952바이트였다. 두 실행 종료 후 프로세스 그룹과 임시 디렉터리 잔여는 0개다. SDK·빌드와 Registry 원본은 보존했다. 비공개 `v460-macos-arm64-resume-4e99b96b/result.json`의 SHA-256은 `db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0`다. 당시 상태는 stopped였다. 공통 조립 정의의 [checkpoint 46848341964](https://github.com/dhseo90/MediaServer/actions/runs/46848341964)는 `5404b5ba`의 Tree `2e7e202c658df95a9176010e07f36ac85fa8b1c5`에서 attempt 1로 성공했다.
+
+**SDK-mac-rebuild 최종 인수 완료.** 실제 제품 빌드 소스는 현재 작업 행의 SHA·Tree `2e7e202c658df95a9176010e07f36ac85fa8b1c5`다. 집중 검사 전후 같은 소유 SDK 1,709항목의 지문을 확인했다. 이전 통합 검사의 exit 1과 최초 조립·보정 기록은 원래 실행에 보존했다.
+
+| 인수 항목 | 실제 결과 |
+| --- | --- |
+| 집중 확인 1/1 | 0.19초, exit 0. 핵심 Mach-O 6개에서 실제 파일·배포 대상·SDK·install name·rpath·load command를 대조했다. ABI 별칭은 실파일 1개에 결속되고 기존과 같은 이미지 18개가 소비한다. 필수 pkg-config 18종의 단일 등록을 확인했다. 이전 순회에서 이미 통과한 16종의 선택·버전을 승계하고 `ms-native-memory`와 `nice`는 실제 등록·prefix·버전을 확인했다. |
+| SSIM 및 승계 | v4.5.0 승인 SDK의 ENV12와 새 cold 결과가 279 plugins·blacklist 1·1,535 features이며 기능 목록 SHA가 일치했다. 두 SDK에 있는 SSIM 모듈의 초기화 분기와 새 Scanner의 실제 거부 로그를 대조했다. 새 SSIM 단일 파일은 일반 초기화에서 거부됐고 `gst_validate_init()` 후 같은 경로에서 로드됐다. 기존 GstValidate 전용 동작으로 판정했다. 앞서 확인한 47개 플러그인 경로, Vulkan·MoltenVK, Native ABI·ORT/CoreML, typelib 33개 및 동적 링크 결과를 승계했다. |
+| 제품 빌드 1/1 | 새 SentencePiece 0.2.0의 정적 라이브러리와 새 SDK를 지정했다. 빈 제품 경로에서 179개 번역 단위를 컴파일하고 arm64 `media_server`를 링크했다. 제품은 17,121,504바이트, SHA-256 `62df17a76fd667d909a7d3fb80c5a569dd6b55399d38c60b8a5e6fe6833e6d60`이다. 배포 대상 27.0·Apple SDK 27.2, 사설 직접 의존성 12개, ORT rpath, 전이 동적 링크와 결속 파일을 확인했다. 결속 파일의 SDK 지문은 `0e9336186ff325a1d9492b29b9585607fa4936308913c40b19a694a4488d211b`다. |
+
+제품 빌드 묶음은 58.62초, 최대 관측 그룹 RSS는 2,335,162,368바이트였다. 종료 후 소유 프로세스 그룹·임시 경로·사용 중 Registry 잔여는 0개다. 새 설치본·제품·최초 원자료를 보존했다. 비공개 `v460-macos-arm64-final-5404b5ba/result.json`의 SHA-256은 `35f8fa932b1d1d64496af90fbcb276f222d72ecf78557706be89a24989e01475`다. 최종 변경은 macOS 전용 판독기와 복원 기록이며 원격 CI는 불필요하다. 이번 SDK 재조립·제품 실행·공식 검증·환경 삭제는 0회다. 인수 범위는 이 호스트에서 고정 입력을 사용한 빈 prefix 복원과 제품 링크까지다. 게시 전 문서 검사 첫 실행에서 SSIM 증적의 제목 앵커 1건이 실패했다. 해당 절 이름과 원문 문서 링크로 교정했다.
 
 ## 현재 기준
 

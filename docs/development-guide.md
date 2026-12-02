@@ -470,7 +470,15 @@ Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확�
 6. 고정 ZIP에는 Qt Installer Framework 4.8.1(Qt 6.5.3)이 들어 있다. [MoltenVK 패치](../packaging/native-memory/patches/moltenvk-1.4.341.0-install.patch)를 적용한다. 설치 위치는 소유 소스의 `subprojects/moltenvk/sdk-1.4.341.0`, 설치기와 `--cache-path`는 Meson build의 전용 임시 디렉터리다. 설치기 오류·취소를 전파하고 세 Vulkan 헤더, arm64 MoltenVK dylib 및 두 셰이더 도구의 실행을 확인한다. [Meson 조립 단계](../packaging/native-memory/media-meson.sh)는 Vulkan을 필수로 구성하고 [컴파일 전 검사](../packaging/native-memory/check_macos_media_config.py)에서 하위 프로젝트 버전, 설치 대상, provider 원본과 목적지를 확인한다.
 7. 중단 후 재개할 때는 실행 소유자·프로세스 그룹 종료, 부분 prefix 전체 지문, 성공한 단계의 입력·설치물, 원래 profile·Cargo.lock·도구·샌드박스와 남은 예산을 먼저 대조한다. 이번에 승인된 경계는 ORT와 libnice core 설치 후, GStreamer 설치 전이었다. 같은 환경에서 설치본 우선 pkg-config와 `pc_owner`로 기존 10종을 대조하고, 보존한 소스·prefix·build·native file과 43개 GStreamer 옵션으로 `finish_media_sdk`를 호출했다. 기존 media의 Meson 설정과 의존성 검색 캐시만 새로 읽고 Ninja는 유효한 오브젝트를 재사용한다. 경계·지문이 다르거나 ICE plugin 또는 전용 typelib 설치가 이미 시작됐으면 이 재개 절차를 적용할 수 없다.
 
-전체 조립 후 새 prefix의 파일·모드·심링크 목록, arm64 배포 대상, PC 등록 파일, ORT/CoreML, GI의 실제 shlib, Scanner와 동적 링크를 확인한다. 빈 Registry에서 WHEP/WHIP와 기존 필수 요소 팩토리 44개의 플러그인 소유 경로를 확인하고 별도 빈 제품 build에서 새 prefix·새 SentencePiece를 지정해 configure·compile·link 및 SDK 결속 파일을 확인해야 복원 인수가 완료된다. 이번 조립은 완료됐고 통합 검사에서 두 경로 판정이 실패했다. 후속 확인 시 Mach-O 목록의 키는 실제 dylib 파일명이며, ABI 심링크는 소유 prefix 안에서 실제 대상으로 해석한다. pkg-config가 반환한 등록 파일과 prefix도 각각 실제 경로를 대조한다. 제품 빌드와 정리 승인은 보류 상태다.
+8. 조립 직후 prefix의 실제 파일(상대 경로, 모드, 크기, SHA-256)과 심링크(상대 경로, 원래 링크 문자열)를 보존한다. arm64 Mach-O의 실제 파일명으로 SDK 버전·최소 OS·install name·load commands·rpath를 기록한다. 보관자의 승인 기준 목록과 비교하고 새 목록·관측 입력의 SHA를 해당 설치본에 결속한다. [macOS 복원 경로 판독기](../packaging/native-memory/check_macos_restore_paths.py)에 기준과 현재 관측을 아래 순서로 전달한다.
+
+   ```sh
+   python3 -B packaging/native-memory/check_macos_restore_paths.py "$PREFIX" "$REFERENCE/baseline.json" "$RUN/macho.json" "$RUN/installed.json.gz"
+   ```
+
+   `baseline.json`에는 비교한 SDK의 `prefix`, 실제 파일·링크 목록 `rows`, 실제 Mach-O 목록 `mach`, 패키지 `versions`가 들어간다. 현재 설치본의 두 목록은 같은 실행에서 수집한다. 원래 수집기 `inspect_sdk.py`와 입력·출력 지문은 비공개 조립 보존본에 있다. `inventory(prefix)`의 JSON을 gzip으로 보존하고 `layout(prefix, rows)`로 Mach-O 목록을 만든다. ABI 별칭은 링크와 목적지를 확인한 뒤 실제 파일 키로 비교한다. pkg-config는 실제 선택된 .pc를 등록 하나와 대조하고 [기존 경로 판독기](../packaging/native-memory/pkgconfig_path.py)로 `${pcfiledir}/../..`를 해석한다. 외부·중복·깨진 등록이나 ABI 공급자 충돌은 실패다.
+9. 빈 Registry에서 새 Scanner, 필수 팩토리 44개와 WHEP·WHIP·Vulkan, ORT provider 및 전용 typelib의 shlib를 확인한다. blacklist는 모듈 이름·초기화 실패 원인·필수 팩토리와 전체 기능 목록에 미친 영향을 비교한다. 이번 SSIM은 같은 dylib에 `gst_plugin_load_file()`을 적용해 일반 초기화에서 거부되고 `gst_validate_init()` 후 로드되는 것을 확인했다. [v4.1.0 증적의 S05 종료 선행 3/3 절](release-evidence-v410.md)
+10. 통합 검사 통과 후 고정 SentencePiece를 소유 도구 경로에 정적으로 설치한다. 프로필의 제품 명령을 별도 빈 build 경로에서 실행하고 `compile_commands.json`, `link.txt`, CMake cache의 실제 라이브러리, arm64 load commands 및 전이 링크를 대조한다. 빌드가 생성한 `media_server.native-sdk`의 prefix·제품 SHA·SDK 결속 지문을 [결속 검사](../packaging/native-memory/binary-binding.cmake)의 `MODE=check`로 확인한다. 이 절의 인수 결과는 위 프로필과 [Backlog](development-backlog.md#macos-arm64-빈-prefix-sdk-재구성)에 기록한다.
 
 Linux 복원은 별도 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다.
 
