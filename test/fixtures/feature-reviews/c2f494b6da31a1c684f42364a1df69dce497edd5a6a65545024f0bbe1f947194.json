@@ -1,0 +1,35 @@
+{
+  "schema": "media-server.independent-prepublication-source-review.v1",
+  "origin": "separate-read-only-context",
+  "reviewer": "v460-independent-source-reviewer",
+  "decision": "approved",
+  "base": "3b19e976ad5237d7e93d3a70de9c67bccd655594",
+  "reviewedDiffSha256": "d97848b5afb993a815f05566c680cc1164ef39f6d16f6607090ebb2c3ce14d60",
+  "previous": {
+    "config/code_comment_policy.json": "81da35e2ae1b8b9c458f3008a44f8de940cd246c068b343702cb3ef0d170ec0b",
+    "scripts/internal/recording_preserved_header.test.mjs": "c6975c2f6f6b8a9176e2b6928fcab2d4b4596537e7e0a2c7c39a003fc213463a"
+  },
+  "inputs": {
+    "config/code_comment_policy.json": "f5025e7fe0b40902082de76f0b35b65ae90b3fee15efbc16a866a4f6e4a5590a",
+    "scripts/internal/recording_preserved_header.test.mjs": "999bbcc98efdc5b97a15562a5ec96572bb5a22514ba78a87a94f070f2a967e2e"
+  },
+  "frozenInputs": {
+    "test/fixtures/code-comment-policy/prior-policy.json": "00acbb4747b86547afaf2f8c209a4c0d5d09d57dee3533951e23370f7f17ecff",
+    "test/fixtures/code-comment-policy/prior-checker.mjs.txt": "7f00a6deb738c5d8fdc77095ceacca1d192c9c6427bdf3682b9d005230c0ac2b",
+    "test/fixtures/code-comment-policy/contract.json": "8f0c538c2023800e56e096c5f91bad85b6cb37d145095c58a83be3fb7142581d",
+    "test/fixtures/code-comment-policy/findings.json.gz": "641a61d8254413cab18ab0581758c6449f6abfe19cb2cb7a46a08368367782bb",
+    "config/code-comment-approval/approval-record.json": "683e9856de3c3cffaa4e21a99c5c65fbd9c1cf24b0ec3f52f7807c6ed9f08fa2",
+    "config/code-comment-approval/user-approval.txt": "60ba987e137623da938e55d353444dd3429a29c2232178a707c85a5b3fe17474",
+    "scripts/internal/verify_code_comments.mjs": "b7cdd85fa62b937b9280557b8aedcfa9ce2c965f38b2383c4c4109cb6cceb508"
+  },
+  "findings": [],
+  "observations": [
+    "Run 46987548457 failed CC02-C01 on the posted evidence commit because its strict policy equality rejected the two frontend npm locations already added with the first bundle. The original log records 28 of 29 cases and exit 1. Later skipped CI steps acquire no result from that run.",
+    "Compared both source transitions and all pinned historical inputs. The predecessor-policy bytes match the frozen contract lineage. The archived checker, uncompressed findings ledger, approved scope of five findings over three historical files, approval record and public approval request retain their original identities. The result policy differs from the historical definition only by the two generated directory prefixes, TypeScript and TSX code/block-comment coverage, and the existing independently validated exact-findings block. The historical approval is unchanged.",
+    "Full and selected enumeration use the same code extension and path policy. Full-source fixtures reject the five ordinary or similarly named paths including generated distribution JavaScript and both source extensions; selecting TS and TSX rejects their two missing headers and two English comments. Selecting either excluded npm path returns exit 2. The Git checkout has no tracked files in those two directories. Historical exact exclusions remain checked even in selection mode.",
+    "Checked the unchanged Preflight commands, parity consumer and actual test result paths. A first local C01 fixture looked for a usage diagnostic on stdout although the checker emitted it on stderr; its 28/29 failure is preserved. The corrected fixture requires exit 2 without any applied exception and matches the existing stderr diagnostic. The final fixed-source log records 29/29 with scratch cleanup and zero product spawns. Preserved-header, Python-comment and selection suites report 15/15, 30/30 and 13/13. Full source checked 1,744 files with five approved findings and zero remaining; explicit selection of all five tracked TS/TSX sources and the test driver also reports zero remaining."
+  ],
+  "limitations": [
+    "Independent prereview of the two fixed static code paths. Reviewed local static outputs and historical bytes from the committed archives. This does not attest a new remote CI run or change any product execution identity. The tracked-output assertion runs in Git checkouts; source-only distributions use the filesystem fixture checks."
+  ]
+}

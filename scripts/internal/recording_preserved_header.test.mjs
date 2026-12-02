@@ -145,9 +145,9 @@ function runExactFindings() {
     copyExactAssets(dir,policy);
     return {dir,policy,write(p,bytes){const target=path.join(dir,p);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,bytes);}};
   }
-  function invoke(f) {
+  function invoke(f, args = []) {
     fs.writeFileSync(path.join(f.dir,'config/code_comment_policy.json'),JSON.stringify(f.policy));
-    const argv=[path.join(f.dir,'scripts/internal/verify_code_comments.mjs')];
+    const argv=[path.join(f.dir,'scripts/internal/verify_code_comments.mjs'), ...args];
     const r=spawnSync(process.execPath,argv,{cwd:f.dir,encoding:'utf8',timeout:10000,maxBuffer:1048576,env:{PATH:process.env.PATH}});
     const applied=(r.stdout||'').split('\n').filter(x=>x.startsWith('[exact-finding-exception] ')).map(x=>JSON.parse(x.slice('[exact-finding-exception] '.length)));
     return {command:[process.execPath,...argv],cwd:f.dir,pid:r.pid,exit:r.status,signal:r.signal,error:r.error?.message||null,stdout:r.stdout||'',stderr:r.stderr||'',applied};
@@ -249,11 +249,47 @@ function runExactFindings() {
       const now=fs.readFileSync(path.join(repo,'scripts/internal/verify_code_comments.mjs'),'utf8');
       const prior=fs.readFileSync(EXACT_ORACLE.priorCheckerPath,'utf8');assert.equal(hashBytes(prior),EXACT_ORACLE.priorCheckerSha256);
       assert.equal(now.slice(now.indexOf('function collectCodeFiles(')),prior.slice(prior.indexOf('function collectCodeFiles(')));
-      const policy=JSON.parse(fs.readFileSync(path.join(repo,'config/code_comment_policy.json')));const oldPolicy=JSON.parse(fs.readFileSync(EXACT_ORACLE.priorPolicyPath));delete policy.exactPreservedFindings;assert.deepEqual(policy,oldPolicy);
-      const f=fixture();for(const ext of oldPolicy.codeExtensions)f.write('coverage'+ext,'value\n');
-      for(const name of ['server.sh','CMakeLists.txt'])f.write(name,'value\n');
+      const originalBytes = fs.readFileSync(EXACT_ORACLE.priorPolicyPath);
+      assert.equal(hashBytes(originalBytes), oracle.contract.lineage.policyBeforeSha256);
+      const original = JSON.parse(originalBytes);
+      const generated = ['frontend/node_modules/', 'frontend/.npm-cache/'];
+      const extensions = ['.ts', '.tsx'];
+      const expected = structuredClone(original);
+      expected.excludePathPrefixes.splice(expected.excludePathPrefixes.indexOf('build') + 1, 0, ...generated);
+      expected.codeExtensions.push(...extensions);
+      expected.blockCommentExtensions.push(...extensions);
+      const current = JSON.parse(fs.readFileSync(path.join(repo, 'config/code_comment_policy.json')));
+      delete current.exactPreservedFindings;
+      assert.deepEqual(current, expected);
+
+      // 소스 배포본은 Git 없이도 검사한다. 개발·CI checkout에서는 생성 경로에 추적 파일이 없어야 한다.
+      if (fs.existsSync(path.join(repo, '.git'))) {
+        const tracked = spawnSync('git', ['ls-files', '-z', '--', ...generated], {cwd:repo, encoding:'utf8'});
+        assert.equal(tracked.status, 0);
+        assert.equal(tracked.stdout, '', 'tracked frontend source inside an npm output directory');
+      }
+      const f = fixture();
+      for (const ext of original.codeExtensions) f.write('coverage' + ext, 'value\n');
+      for (const name of ['server.sh','CMakeLists.txt']) f.write(name, 'value\n');
       f.write('build/ignored.py','# English ignored\n');f.write('third_party/ignored.mjs','// English ignored\n');f.write('nested/__pycache__/ignored.py','# English ignored\n');f.write('ignored.txt','# English ignored\n');
-      return {kind:'source-equivalence-and-real-fixture',functionsUnchanged:true,policyBaseUnchanged:true,run:result(invoke(f),1,true,['- missing headers: 11','- english-only comments: 0'])};
+      const originalCoverage = result(invoke(f), 1, true, ['- missing headers: 11', '- english-only comments: 0']);
+
+      // 두 npm 경로 안의 파일만 제외하고 인접 디렉터리와 배포 JS, TypeScript 원본은 검사한다.
+      const scope = fixture();
+      for (const prefix of generated) scope.write(prefix + 'package/index.ts', '// Ignored dependency\n');
+      const typescript = ['frontend/src/entry.ts', 'frontend/src/component.tsx'];
+      const included = ['frontend/node_modules-local/source.js', 'frontend/.npm-cache-test/source.mjs',
+        'frontend/dist/assets/entry.js', ...typescript];
+      for (const file of included) scope.write(file, '/* Unregistered English comment */\n');
+      const checked = result(invoke(scope), 1, true, ['- missing headers: 5', '- english-only comments: 5', ...included]);
+      const selected = result(invoke(scope, ['--files', ...typescript]), 1, true,
+        ['- missing headers: 2', '- english-only comments: 2', ...typescript]);
+      for (const prefix of generated) {
+        const refused = result(invoke(scope, ['--files', prefix + 'package/index.ts']), 2, false);
+        assert.match(refused.stderr, /selected files: path is outside the existing code-comment scope/);
+      }
+      return {kind:'source-equivalence-and-real-fixture', functionsUnchanged:true, originalCoverage,
+        frontendCoverage:checked, selectedFrontendCoverage:selected};
     });
     check('CC02-C02','예외 결속 실패 중에도 기존1280 finding 보존',()=>replay(fixture(),true));
     check('CC02-C03','정책과 checker 동시 변경은 별도 Source 결속에서 차단',()=>{
