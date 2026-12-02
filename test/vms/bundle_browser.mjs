@@ -1,0 +1,527 @@
+// 파일 용도: 소유한 제품·브라우저에서 역할별 번들·키보드 동작을 관측하고 종료 후 L2 영수증을 확정한다.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {currentRegistry, digest} from '../../scripts/internal/current_feature_registry.mjs';
+import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
+import {bindChromeCleanup, isolatedChromeArgs} from '../../scripts/internal/official_test_browser.mjs';
+import {startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
+import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
+
+const runner = 'test/vms/bundle_browser.mjs';
+const root = fs.realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
+const id = 'VMS-BUNDLE';
+const area = 'actual-ui';
+const mode = 'actual-product';
+const read = file => JSON.parse(fs.readFileSync(file));
+const hash = file => digest(fs.readFileSync(file));
+const write = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', {flag:'wx', mode:0o600});
+const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
+
+function candidate(commit) {
+  assert.match(commit, /^[0-9a-f]{40}$/);
+  const git = (...args) => execFileSync('git', args, {cwd:root, encoding:'utf8',
+    env:{PATH:process.env.PATH, GIT_NO_REPLACE_OBJECTS:'1', GIT_CONFIG_GLOBAL:'/dev/null', GIT_CONFIG_NOSYSTEM:'1'}}).trim();
+  assert.equal(git('rev-parse', 'HEAD'), commit, 'checkout candidate differs');
+  assert.equal(git('status', '--porcelain', '--untracked-files=all'), '', 'candidate has local changes');
+  return {commit, tree:git('rev-parse', 'HEAD^{tree}')};
+}
+
+function nativeBuild(binary) {
+  const cache = path.join(path.dirname(binary), 'CMakeCache.txt');
+  const settings = fs.readFileSync(cache, 'utf8');
+  const setting = key => settings.split('\n').find(line => line.startsWith(key + ':'))?.split('=').slice(1).join('=');
+  assert.equal(fs.realpathSync(setting('CMAKE_HOME_DIRECTORY')), root);
+  const binding = fs.readFileSync(binary + '.native-sdk', 'utf8').trimEnd().split('\n');
+  assert.equal(binding.length, 3);
+  const [prefix, binaryHash, sdk] = binding;
+  assert.equal(fs.realpathSync(setting('MEDIA_SERVER_NATIVE_MEMORY_PREFIX')), prefix);
+  assert.equal(fs.realpathSync(setting('MEDIA_SERVER_ONNXRUNTIME_ROOT')), prefix);
+  assert.equal(hash(binary), binaryHash, 'binary differs from its SDK binding');
+  assert.match(sdk, /^[a-f0-9]{64}$/);
+  fs.accessSync(binary, fs.constants.X_OK);
+  return {prefix, binary:binaryHash, sdk, cmakeCacheSha256:hash(cache), bindingSha256:hash(binary + '.native-sdk')};
+}
+
+const buildReceipt = 'candidate-build.json';
+
+// 이전 cache에서는 도구·SDK·제품 프로필 설정만 읽는다. 소스·오브젝트 경로와 빌드 명령은 여기서 정한다.
+function configureOptions(cache) {
+  const settings = new Map();
+  for (const line of fs.readFileSync(cache, 'utf8').split('\n')) {
+    const match = /^([A-Z_0-9]+):[A-Z]+=(.*)$/.exec(line);
+    if (match) settings.set(match[1], match[2]);
+  }
+  const generator = settings.get('CMAKE_GENERATOR');
+  assert(['Unix Makefiles', 'Ninja'].includes(generator), 'unsupported candidate generator');
+  const options = ['-G', generator, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'];
+  for (const key of ['CMAKE_CXX_COMPILER','CMAKE_OSX_SYSROOT','PKG_CONFIG_EXECUTABLE',
+    'MEDIA_SERVER_NATIVE_MEMORY_PREFIX','MEDIA_SERVER_ONNXRUNTIME_ROOT','MEDIA_SERVER_SENTENCEPIECE_ROOT']) {
+    const value = settings.get(key);
+    if (!value && ['CMAKE_OSX_SYSROOT','MEDIA_SERVER_SENTENCEPIECE_ROOT'].includes(key)) continue;
+    assert(value && path.isAbsolute(value) && !/[;\r\n]/.test(value) && fs.existsSync(value), key);
+    options.push('-D' + key + '=' + value);
+  }
+  for (const [key, allowed] of Object.entries({
+    CMAKE_CXX_FLAGS:/^(?:-O[0123sg])?$/, CMAKE_OSX_DEPLOYMENT_TARGET:/^\d+(?:\.\d+){0,2}$/,
+    CMAKE_OSX_ARCHITECTURES:/^(arm64|x86_64)$/, CMAKE_BUILD_TYPE:/^(Debug|Release|RelWithDebInfo|MinSizeRel)$/,
+    MEDIA_SERVER_USE_GSTREAMER:/^(ON|1)$/, MEDIA_SERVER_USE_ONNXRUNTIME:/^(ON|1)$/,
+    MEDIA_SERVER_USE_SIGLIP2:/^(ON|1)$/, MEDIA_SERVER_REQUIRE_FULL_PROFILE:/^(ON|1)$/,
+    MEDIA_SERVER_ENABLE_YOUTUBE_SOURCE:/^(OFF|0)$/,
+  })) {
+    const value = settings.get(key);
+    if (!value && key.startsWith('CMAKE_')) continue;
+    assert(value && allowed.test(value), 'unsupported build setting ' + key);
+    options.push('-D' + key + '=' + value);
+  }
+  return options;
+}
+
+function buildCandidate(commit, destination, oldCache, jobs = '1') {
+  const source = candidate(commit);
+  assert.match(jobs, /^[1-6]$/);
+  const options = configureOptions(oldCache);
+  const directory = path.join(fs.realpathSync(path.dirname(path.resolve(destination))), path.basename(path.resolve(destination)));
+  fs.mkdirSync(directory, {mode:0o700});
+  const owner = registerDirectory(directory);
+  const binary = path.join(directory, 'media_server');
+  const stages = [];
+  const allowed = ['HOME','PATH','USER','LANG','LC_ALL','TMPDIR','DEVELOPER_DIR','SDKROOT',
+    'MACOSX_DEPLOYMENT_TARGET','PKG_CONFIG','PKG_CONFIG_PATH','CMAKE_PREFIX_PATH'];
+  const env = Object.fromEntries(allowed.filter(key => process.env[key]).map(key => [key, process.env[key]]));
+  env.CLANG_MODULE_CACHE_PATH = path.join(directory, 'modules');
+  for (const [name, args] of [
+    ['configure', ['-S', root, '-B', directory, ...options]],
+    ['build', ['--build', directory, '--target', 'media_server', '--parallel', jobs]],
+  ]) {
+    assert(ownsDirectory(owner), 'candidate build directory changed');
+    assert(!fs.lstatSync(binary, {throwIfNoEntry:false}), 'candidate binary already existed before build');
+    const log = path.join(directory, name + '.log');
+    const fd = fs.openSync(log, 'wx', 0o600);
+    try { execFileSync('cmake', args, {cwd:root, env, stdio:['ignore',fd,fd]}); }
+    catch (error) {
+      console.error('Candidate ' + name + ' failed', error.status, log);
+      throw error;
+    } finally { fs.closeSync(fd); }
+    assert.deepEqual(candidate(commit), source, 'candidate changed during ' + name);
+    stages.push({name, args, exit:0, logSha256:hash(log)});
+  }
+  assert(ownsDirectory(owner), 'candidate build directory changed');
+  const receipt = {schema:'media-server.vms-bundle-candidate-build.v1', source, sourceRoot:root,
+    directory, directoryDevice:owner.dev, directoryInode:owner.ino, stages, native:nativeBuild(binary)};
+  write(path.join(directory, buildReceipt), receipt);
+  console.log('Candidate binary', binary, receipt.native.binary);
+}
+
+// 다른 후보의 build·복사한 경로·재링크된 실행 파일로는 브라우저를 시작할 수 없다.
+function verifiedBuild(binary, source) {
+  const directory = path.dirname(binary);
+  assert.equal(path.basename(binary), 'media_server');
+  assert.equal(fs.realpathSync(binary), binary);
+  const owner = registerDirectory(directory);
+  const file = path.join(directory, buildReceipt);
+  const data = fs.readFileSync(file);
+  const record = JSON.parse(data);
+  assert.equal(record.schema, 'media-server.vms-bundle-candidate-build.v1');
+  assert.deepEqual(record.source, source, 'build belongs to a different candidate');
+  assert.equal(record.sourceRoot, root);
+  assert.equal(record.directory, directory);
+  assert.equal(record.directoryDevice, owner.dev);
+  assert.equal(record.directoryInode, owner.ino);
+  assert.deepEqual(record.stages.map(s => s.name), ['configure','build']);
+  for (const stage of record.stages) {
+    assert.equal(stage.exit, 0);
+    assert.equal(stage.logSha256, hash(path.join(directory, stage.name + '.log')));
+  }
+  const native = nativeBuild(binary);
+  assert.deepEqual(record.native, native, 'candidate binary, SDK or build settings changed');
+  return {...native, candidateBuildSha256:digest(data)};
+}
+
+function roleAssets(surface) {
+  const directory = path.join(root, 'frontend/dist', surface);
+  const manifest = read(path.join(directory, '.vite/manifest.json'));
+  const [entry] = Object.values(manifest);
+  assert.equal(Object.keys(manifest).length, 1);
+  assert(entry.isEntry && entry.src === 'src/' + surface + '.tsx' && entry.css.length);
+  const prefix = '/' + surface + '/assets/vms/';
+  const names = [entry.file, ...entry.css];
+  const assets = names.map((name, index) => {
+    assert.match(name, /^assets\/[\w-]+-[\w-]+\.(?:css|js)$/);
+    assert(name.endsWith(index ? '.css' : '.js'));
+    return {url:prefix + path.basename(name), file:path.join(directory, name), mime:index ? 'text/css' : 'text/javascript',
+      tag:index ? 'link[rel="stylesheet"]' : 'script[type="module"]', attr:index ? 'href' : 'src'};
+  });
+  return [...assets, {url:prefix + 'THIRD_PARTY_NOTICES.txt', file:path.join(root, 'frontend/THIRD_PARTY_NOTICES.txt'),
+    mime:'text/plain', tag:'link[rel="license"]', attr:'href'}];
+}
+
+function assetHeaders(headers) {
+  const cache = headers['cache-control']?.toLowerCase().split(',').map(v => v.trim()).sort();
+  assert.deepEqual(cache, ['no-store', 'private'], 'asset cache policy');
+  assert.equal(headers['x-content-type-options'], 'nosniff');
+  return headers['cache-control'];
+}
+
+async function http(context, base, url, status, options = {}) {
+  const target = new URL(url, base);
+  assert.equal(target.origin, base);
+  const response = await context.request.fetch(target.href, {maxRedirects:0, ...options});
+  assert.equal(response.url(), target.href);
+  assert.equal(response.status(), status, (options.method || 'GET') + ' ' + url);
+  assetHeaders(response.headers());
+  return response;
+}
+
+// HTTP 클라이언트가 HEAD 본문을 버리기 전에 직접 소유한 loopback 소켓에서 마지막 바이트까지 센다.
+async function readHead(context, base, url) {
+  const target = new URL(url, base);
+  assert.equal(target.origin, base);
+  assert.equal(target.hostname, '127.0.0.1');
+  const cookies = (await context.cookies(target.href)).map(c => c.name + '=' + c.value).join('; ');
+  assert(cookies && !/[\r\n]/.test(cookies), 'role cookie unavailable');
+  const socket = net.createConnection({host:target.hostname, port:Number(target.port)});
+  socket.setTimeout(10000, () => socket.destroy(Error('HEAD connection timed out')));
+  const chunks = [];
+  let received = 0;
+  try {
+    socket.write(['HEAD ' + target.pathname + ' HTTP/1.1', 'Host: ' + target.host, 'Connection: close',
+      'Cookie: ' + cookies, '', ''].join('\r\n'));
+    for await (const chunk of socket) {
+      received += chunk.length;
+      assert(received <= 1024 * 1024, 'oversized HEAD response');
+      chunks.push(chunk);
+    }
+  } finally { socket.destroy(); }
+  const wire = Buffer.concat(chunks);
+  const end = wire.indexOf('\r\n\r\n');
+  assert(end > 0, 'incomplete HEAD headers');
+  const [status, ...lines] = wire.subarray(0, end).toString('latin1').split('\r\n');
+  const statusLine = /^HTTP\/1\.[01] (\d{3}) /.exec(status);
+  assert(statusLine, 'invalid HEAD status');
+  const headers = Object.fromEntries(lines.map(line => {
+    const separator = line.indexOf(':');
+    assert(separator > 0);
+    return [line.slice(0, separator).toLowerCase(), line.slice(separator + 1).trim()];
+  }));
+  return {status:Number(statusLine[1]), headers, bodyBytes:received - end - 4};
+}
+
+// 소유한 throwaway 서버에서 변경 의무가 있는 계정을 생성하고 실제 로그인 세션으로 같은 포털·자산을 판독한다.
+async function passwordChangeBoundary(browser, runtime, role, route, assets) {
+  const base = runtime.httpBase;
+  const admin = await browser.newContext({storageState:read(runtime.roleStateMapPath).roles.admin});
+  const username = 'bundle_change_' + role;
+  const password = resolveAcceptanceRoleSecrets()[role];
+  try {
+    const user = {username, role, displayName:username, password, enabled:true, mustChangePassword:true};
+    if (role === 'viewer') user.viewId = runtime.auth.defaultViewId;
+    const created = await admin.request.post(base + '/ops/api/users', {data:user, maxRedirects:0});
+    assert.equal(created.status(), 201, 'throwaway account creation for ' + role);
+    const record = (await created.json()).user;
+    assert(record?.username === username && record.role === role && record.mustChangePassword === true);
+  } finally { await admin.close(); }
+
+  const restricted = await browser.newContext();
+  try {
+    const login = await restricted.request.post(base + '/login', {form:{username,password}, maxRedirects:0});
+    assert.equal(login.status(), 302);
+    assert.equal(login.headers().location, '/password/change');
+    const whoami = await restricted.request.get(base + '/auth/whoami', {maxRedirects:0});
+    assert.equal(whoami.status(), 200);
+    const principal = await whoami.json();
+    assert(principal.authenticated && principal.username === username && principal.role === role && principal.passwordChangeRequired === true);
+
+    const responses = [];
+    for (const url of [route, ...assets.map(asset => asset.url)]) {
+      const get = await restricted.request.get(base + url, {maxRedirects:0});
+      assert.equal(get.status(), 302, 'password change GET ' + url);
+      assert.equal(get.headers().location, '/password/change');
+      const head = await readHead(restricted, base, url);
+      assert.equal(head.status, 302, 'password change HEAD ' + url);
+      assert.equal(head.headers.location, '/password/change');
+      assert.equal(head.bodyBytes, 0);
+      const post = await restricted.request.post(base + url, {maxRedirects:0});
+      assert.equal(post.status(), 403, 'password change POST ' + url);
+      const {error} = await post.json();
+      assert.equal(error, 'password change is required');
+      responses.push({url, role:principal.role, passwordChangeRequired:principal.passwordChangeRequired,
+        get:{status:get.status(), location:get.headers().location},
+        head:{status:head.status, location:head.headers.location, bodyBytes:head.bodyBytes}, post:{status:post.status(), error}});
+    }
+    return responses;
+  } finally { await restricted.close(); }
+}
+
+async function checkRole(browser, handle, test, definition, observations) {
+  const {role, route, surface} = test;
+  const {httpBase:base, roleStateMapPath} = handle.runtime;
+  assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const {roles} = read(roleStateMapPath);
+  const expected = definition.uiCases.find(c => c.id === test.id);
+  assert(expected && expected.role === role && expected.route === route && expected.oracle === runner);
+  const context = await browser.newContext({storageState:roles[role], serviceWorkers:'block'});
+  const rejected = [];
+  const errors = [];
+  try {
+    // 외부 호스트로의 브라우저 요청은 전송 전에 거부하고 같은 출처 자산의 응답 원본을 읽는다.
+    await context.route(url => ['http:', 'https:'].includes(url.protocol) && url.origin !== base, async request => {
+      rejected.push('http'); await request.abort();
+    });
+    await context.routeWebSocket(url => url.origin !== base.replace('http:', 'ws:'), socket => {
+      rejected.push('websocket'); socket.close();
+    });
+    const page = await context.newPage();
+    const assets = roleAssets(surface);
+    const allowedUrls = assets.map(asset => base + asset.url);
+    const loaded = new Map();
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.includes('/assets/vms/') && !allowedUrls.includes(request.url())) rejected.push('unregistered bundle');
+    });
+    page.on('response', response => {
+      if (allowedUrls.includes(response.url())) loaded.set(response.url(), response);
+    });
+    page.on('pageerror', error => {
+      if (error.stack?.includes('/assets/vms/')) errors.push(error.name);
+    });
+    const document = await page.goto(base + route);
+    assert.equal(document.status(), 200);
+    assert.equal(page.url(), base + route);
+    const who = await context.request.get(base + '/auth/whoami', {maxRedirects:0});
+    assert.equal(who.status(), 200);
+    const principal = await who.json();
+    assert(principal.authenticated && principal.role === role);
+    const linked = await page.locator('script[src],link[rel="stylesheet"][href],link[rel="license"][href]')
+      .evaluateAll(nodes => nodes.map(node => node.src || node.href));
+    assert.deepEqual(linked.sort(), [...allowedUrls].sort(), 'role-specific external script, stylesheet and notice links');
+    const anonymous = await browser.newContext();
+    const viewer = await browser.newContext({storageState:roles.viewer});
+    const rotation = await passwordChangeBoundary(browser, handle.runtime, role, route, assets);
+    const measured = {assets:[], denied:[], boundary:rotation};
+    for (const asset of assets) {
+      const selector = asset.tag + '[' + asset.attr + '="' + asset.url + '"]';
+      assert.equal(await page.locator(selector).count(), 1);
+      const get = await http(context, base, asset.url, 200, {headers:{'If-None-Match':'"previous-bundle"'}});
+      const bytes = await get.body();
+      const sha256 = digest(bytes);
+      assert.equal(sha256, hash(asset.file), asset.url);
+      assert.equal(get.headers()['content-type'].split(';')[0], asset.mime);
+      if (asset.mime !== 'text/plain') {
+        const browserResponse = loaded.get(base + asset.url);
+        assert(browserResponse && !browserResponse.fromServiceWorker() && browserResponse.status() === 200, 'browser asset response ' + asset.url);
+        assert.equal(digest(await browserResponse.body()), sha256);
+        assert.equal(browserResponse.headers()['content-type'].split(';')[0], asset.mime);
+        assetHeaders(browserResponse.headers());
+      }
+      const head = await readHead(context, base, asset.url);
+      assert.equal(head.status, 200);
+      assetHeaders(head.headers);
+      assert.equal(head.headers['content-length'], String(bytes.length));
+      assert.equal(get.headers()['content-length'], String(bytes.length));
+      assert.equal(head.headers['content-type'], get.headers()['content-type']);
+      const headBytes = head.bodyBytes;
+      assert.equal(headBytes, 0);
+      measured.assets.push({url:asset.url, sha256, mime:get.headers()['content-type'], cache:get.headers()['cache-control']});
+      measured.boundary.push({url:asset.url, getBytes:bytes.length, headLength:head.headers['content-length'], headBytes});
+      const unauthenticated = await http(anonymous, base, asset.url, 401);
+      measured.denied.push({url:asset.url, role:'anonymous', status:unauthenticated.status()});
+      if (surface === 'ops') {
+        const forbidden = await http(viewer, base, asset.url, 403);
+        measured.denied.push({url:asset.url, role:'viewer', status:forbidden.status()});
+      }
+    }
+    await anonymous.close();
+    await viewer.close();
+    const entry = assets[0].url;
+    const prefix = path.posix.dirname(entry) + '/';
+    const stale = entry.replace(/-[\w-]+\.js$/, '-previous.js');
+    assert.notEqual(stale, entry);
+    const foreignEntry = path.posix.basename(roleAssets(surface === 'ops' ? 'client' : 'ops')[0].url);
+    for (const url of [stale, prefix + 'manifest.json', prefix + 'nested/' + path.posix.basename(entry), prefix + foreignEntry]) {
+      const missing = await http(context, base, url, 404);
+      measured.denied.push({url, role, status:missing.status()});
+    }
+    const method = await http(context, base, entry, 405, {method:'POST'});
+    assert.equal(method.headers().allow, 'GET, HEAD');
+    measured.boundary.push({method:'POST', status:method.status(), allow:method.headers().allow});
+
+    const skip = page.locator(expected.control);
+    const korean = '본문으로 건너뛰기';
+    const english = 'Skip to main content';
+    await page.getByRole('link', {name:korean, exact:true}).waitFor({state:'attached'});
+    assert.equal(await skip.textContent(), korean);
+    assert.equal(await skip.getAttribute('href'), '#vms-main-content');
+    assert.notEqual(await skip.evaluate(link => getComputedStyle(link).clipPath), 'none');
+    await page.keyboard.press('Tab');
+    const focusVisible = await skip.evaluate(link => link === document.activeElement && getComputedStyle(link).clipPath === 'none');
+    assert(focusVisible, 'Tab must reveal and focus the skip link');
+    await page.keyboard.press('Enter');
+    const focus = await page.evaluate(() => document.activeElement.id);
+    assert.equal(focus, 'vms-main-content');
+    await page.goto(base + route + '?lang=en');
+    await page.getByRole('link', {name:english, exact:true}).waitFor({state:'attached'});
+    assert.equal(await skip.textContent(), english);
+    assert.deepEqual(rejected, [], 'external browser request');
+    assert.deepEqual(errors, [], 'bundle script raised an exception');
+    observations.push({id:test.id, role:principal.role, route:new URL(document.url()).pathname,
+      control:expected.control, action:expected.action, oracleSha256:hash(path.join(root, runner)), result:'PASS',
+      focus, focusVisible, labels:[korean, await skip.textContent()], ...measured});
+  } finally {
+    await context.close();
+  }
+}
+
+async function runBrowser(binary, commit, dir, invocationId) {
+  const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
+  assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
+  assert.equal(read(path.join(dir, 'pid.json')), process.pid, 'worker differs from supervisor child');
+  assert.match(invocationId, /^[a-f0-9]{32}$/);
+  assert.equal(path.basename(dir), invocationId);
+  const provenance = candidate(commit);
+  const feature = currentRegistry(root).find(f => f.id === id);
+  assert(feature?.coverageComplete && !feature.definition.replacements?.length);
+  const build = verifiedBuild(binary, provenance);
+  for (const key of ['MEDIA_SERVER_NATIVE_MEMORY_PREFIX', 'MEDIA_SERVER_ONNXRUNTIME_ROOT']) {
+    if (process.env[key]) assert.equal(fs.realpathSync(process.env[key]), build.prefix);
+    process.env[key] = build.prefix;
+  }
+  const identity = {id:invocationId, suite:'feature-ui', pid:process.pid, pgid, ...provenance};
+  write(path.join(dir, 'identity.json'), identity);
+  const results = [];
+  const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
+  const cacheOwner = registerDirectory(cache);
+  process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
+  process.env.MEDIA_SERVER_RECORDING_ENABLED = '0';
+  let handle, browser, configuration, failure;
+  const close = bindChromeCleanup(async () => {
+    try { await browser?.close(); }
+    finally {
+      if (handle) {
+        const cleanup = await stopSelfContainedUiEnvironment(handle);
+        write(path.join(dir, 'environment-cleanup.json'), cleanup);
+        assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
+      }
+      assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
+      fs.rmSync(cache, {recursive:true});
+      assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
+    }
+  });
+  try {
+    handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary});
+    const {dependency, portAllocation} = handle.attestation;
+    const runtime = handle.runtime;
+    assert(handle.attestation.actualRuntimeEvidence && !runtime.fixtureMode && runtime.runId === invocationId);
+    assert.equal(portAllocation.attempts.at(-1).readiness.commandIdentity, binary, 'listener process differs from selected binary');
+    configuration = {cmakeCacheSha256:build.cmakeCacheSha256, bindingSha256:build.bindingSha256, candidateBuildSha256:build.candidateBuildSha256, serverPid:runtime.serverPid,
+      httpPort:runtime.httpPort, rtspPort:runtime.rtspPort, auth:'auto', recordingEnabled:process.env.MEDIA_SERVER_RECORDING_ENABLED,
+      sdkEnvironmentPrefix:build.prefix,
+      registryInputs:Object.fromEntries(Object.entries(runtime.registrySeedPayloadPaths).map(([key, file]) => [key,hash(file)])),
+      playwrightVersion:dependency.moduleVersion, playwrightPackageSha256:dependency.modulePackageSha256,
+      browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
+    const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
+    browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
+      args:[...isolatedChromeArgs(), '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+        '--proxy-server=http://vms-isolation.invalid:9', '--host-resolver-rules=MAP vms-isolation.invalid ~NOTFOUND',
+        '--proxy-bypass-list=<-loopback>;127.0.0.1:' + runtime.httpPort], env:secretStrippedProcessEnv()});
+    assert.equal(browser.version(), dependency.browserVersion);
+    for (const test of fixture) await checkRole(browser, handle, test, feature.definition, results);
+    assert.deepEqual(results.map(r => r.id).sort(), feature.definition.uiCases.map(c => c.id).sort());
+  } catch (error) {
+    failure = error;
+    if (error.cleanup) write(path.join(dir, 'startup-cleanup.json'), error.cleanup);
+  } finally {
+    try { await close(); }
+    catch (error) {
+      if (!failure) failure = error;
+      else console.error('Additional cleanup failure:', error.message);
+    }
+  }
+  if (failure) throw failure;
+  assert.deepEqual(candidate(commit), provenance);
+  assert.deepEqual(verifiedBuild(binary, provenance), build);
+  const retainedBuild = path.join(dir, buildReceipt);
+  fs.copyFileSync(path.join(path.dirname(binary), buildReceipt), retainedBuild, fs.constants.COPYFILE_EXCL);
+  assert.equal(hash(retainedBuild), build.candidateBuildSha256);
+  const definition = feature.definition;
+  const checks = {};
+  const samples = {
+    normal:results.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
+    error:results.map(r => ({id:r.id, denied:r.denied})),
+    boundary:results.map(r => ({id:r.id, transfers:r.boundary})),
+  };
+  for (const [kind, data] of Object.entries(samples)) {
+    checks[kind] = {result:'PASS', expected:definition.expect[kind], observed:JSON.stringify(data),
+      oracle:runner, oracleSha256:feature.files[runner]};
+  }
+  write(path.join(dir, 'configuration.json'), configuration);
+  write(path.join(dir, 'observations.json'), {featureId:id, invocationId, area, mode, fixture:false, result:'PASS', checks, cases:results});
+  write(path.join(dir, 'execution.json'), {files:feature.files, expect:definition.expect, binary:build.binary,
+    sdk:build.sdk, platform:[os.platform(), os.release(), os.arch()].join(' '), ...provenance});
+}
+
+// 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
+function runOwned(binary, commit, destination) {
+  const provenance = candidate(commit);
+  verifiedBuild(binary, provenance);
+  const parent = fs.realpathSync(path.dirname(path.resolve(destination)));
+  const evidence = path.join(parent, path.basename(path.resolve(destination)));
+  fs.mkdirSync(evidence, {mode:0o700});
+  const invocationId = randomUUID().replaceAll('-', '');
+  const dir = path.join(evidence, id, invocationId);
+  fs.mkdirSync(dir, {recursive:true, mode:0o700});
+  const allowed = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'DISPLAY', 'XAUTHORITY',
+    'SDKROOT', 'DEVELOPER_DIR', 'MACOSX_DEPLOYMENT_TARGET', 'MEDIA_SERVER_TEST_SDK_VERSION',
+    'MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH', 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH', 'CHROME_PATH'];
+  const env = Object.fromEntries(allowed.filter(key => process.env[key]).map(key => [key, process.env[key]]));
+  const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
+  try {
+    execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',
+      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId],
+    {cwd:root, env, stdio:['ignore', log, log]});
+  } catch (error) {
+    console.error('Owned browser exit', error.status, 'log', path.join(dir, 'runner.log'));
+    throw error;
+  } finally { fs.closeSync(log); }
+  const artifact = name => ({file:[id, invocationId, name].join('/'), sha256:hash(path.join(dir, name))});
+  const outcome = read(path.join(dir, 'exit.json'));
+  const producer = read(path.join(dir, 'identity.json'));
+  assert(producer.id === invocationId && producer.pid === outcome.pid && producer.pgid === outcome.pgid && outcome.pgid === outcome.pid &&
+    read(path.join(dir, 'pid.json')) === outcome.pid && outcome.exitCode === 0 && outcome.groupAbsent &&
+    outcome.errors.length === 0 && outcome.signals.length === 0 && outcome.residualAtFinish === 0, 'owner cleanup incomplete');
+  const execution = read(path.join(dir, 'execution.json'));
+  assert.equal(execution.commit, provenance.commit);
+  assert.equal(execution.tree, provenance.tree);
+  const observations = read(path.join(dir, 'observations.json'));
+  assert.equal(observations.invocationId, invocationId);
+  const summary = {schema:'media-server.current-feature-ui-run.v1', featureId:id, invocationId, mode, fixture:false,
+    result:'PASS', actualBrowserExecution:true, runner, runnerSha256:execution.files[runner],
+    sourceProvenance:{commitSha:execution.commit, tree:execution.tree}, cleanup:read(path.join(dir, 'environment-cleanup.json')),
+    ownerOutcomeSha256:artifact('exit.json').sha256, observationsSha256:artifact('observations.json').sha256};
+  write(path.join(dir, 'summary.json'), summary);
+  const receipt = {schema:'media-server.current-feature-execution.v1', id, area, invocationId, mode, fixture:false,
+    result:'PASS', firstFailure:null, cleanup:'PASS', actualBrowserExecution:true, ...execution,
+    configuration:artifact('configuration.json').sha256, configurationArtifact:artifact('configuration.json'),
+    candidateBuild:artifact(buildReceipt), identity:artifact('identity.json'), summary:artifact('summary.json'),
+    outcome:artifact('exit.json'), observations:artifact('observations.json'), cases:observations.cases,
+    outcomes:Object.fromEntries(Object.entries(observations.checks).map(([kind, check]) => [kind, check.result]))};
+  const result = path.join(evidence, id, area + '.json');
+  write(result, receipt);
+  console.log('Receipt', result, hash(result));
+}
+
+const args = process.argv.slice(2);
+if (args[0] === '--build-candidate') {
+  assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
+  buildCandidate(...args.slice(1));
+} else if (args[0] === '--owned-worker') {
+  assert.equal(args.length, 5);
+  await runBrowser(args[1], args[2], args[3], args[4]);
+} else {
+  assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
+  runOwned(fs.realpathSync(args[0]), args[1], args[2]);
+}

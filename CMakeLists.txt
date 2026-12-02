@@ -212,6 +212,18 @@ add_library(media_server_runtime STATIC
     src/ingress/gstreamer_rtsp_server.cpp
 )
 
+# 두 SDK 프로필 모두 검증된 프런트엔드 바이트를 제품 바이너리에 링크한다.
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+set(vms_bundle_source "${CMAKE_CURRENT_BINARY_DIR}/vms_bundle_data.cpp")
+add_custom_target(vms_bundle_assets
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/frontend/verify_bundle.py"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/packaging/frontend/embed_bundle.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/frontend" "${vms_bundle_source}"
+    BYPRODUCTS "${vms_bundle_source}"
+    VERBATIM)
+add_dependencies(media_server_runtime vms_bundle_assets)
+target_sources(media_server_runtime PRIVATE "${vms_bundle_source}")
+
 add_executable(media_server
     src/application/media_server_application.cpp
     src/main.cpp

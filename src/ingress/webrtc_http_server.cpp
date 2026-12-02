@@ -1,5 +1,6 @@
 // 파일 요약: WebRTC HTTP 서버 공통 파싱, 인증, registry와 transport 기반 구현이다.
 #include "webrtc_http_server_detail.h"
+#include "ingress/vms_bundle.h"
 
 namespace ingress {
 
@@ -1599,7 +1600,7 @@ std::string BuildHttpResponse(const HttpResponse& response, const HttpRequest* r
     }
     out << "\r\n";
     auto encoded=out.str();
-    encoded.append(response.body);
+    if (!response.omit_body) encoded.append(response.body);
     return encoded;
 }
 
@@ -3999,9 +4000,10 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>클라이언트 포털</title>
-)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << ClientShellCss() << R"(
+)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << ClientShellCss() << VmsBundleHead(VmsSurface::Client) << R"(
 </head>
 <body class="product-shell client-shell sketch-shell" data-client-preview=")" << (preview_mode ? "true" : "false") << R"(" data-client-preview-boundary="admin-preview-viewer-safe" data-client-active=")" << HtmlEscape(active) << R"(">
+  <div data-vms-entry="client"></div>
   <main class="product-page">
     <header class="app-chrome sketch-topbar">
       <div class="app-header-top">
@@ -4029,7 +4031,7 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
 )";
 
     out << R"(
-    <section class="workspace client-workspace-shell client-viewer-workspace" data-testid="client-shell-page" data-client-workspace="viewer-first" data-client-redaction-review="viewer-safe-no-locator-debug">
+    <section id="vms-main-content" tabindex="-1" class="workspace client-workspace-shell client-viewer-workspace" data-testid="client-shell-page" data-client-workspace="viewer-first" data-client-redaction-review="viewer-safe-no-locator-debug">
       <div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state=")" << (preview_mode ? "true" : "false") << R"(">
         <span class="chip client-redaction-review-chip">)" << (preview_mode ? "관리자 preview" : "viewer-safe") << R"(</span>
         <span class="client-redaction-review-copy">viewer-safe 경계 확인</span>
@@ -4101,7 +4103,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
                         ProductUiPrincipalViewFromAuthPrincipal(principal),
                         "sources",
                         "운영 채널을 관리합니다.");
-    out << R"OPS(    <section class="panel ops-channels-workspace" data-ops-panel="sources" data-testid="ops-sources-page" data-channel-workspace="task-units">
+    out << R"OPS(    <section id="vms-main-content" tabindex="-1" class="panel ops-channels-workspace" data-ops-panel="sources" data-testid="ops-sources-page" data-channel-workspace="task-units">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>채널</h2>
@@ -4464,7 +4466,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
                         ProductUiPrincipalViewFromAuthPrincipal(principal),
                         "users",
                         "관리자가 사용자 계정과 접근 범위를 관리합니다.");
-    out << R"USERS(    <section class="panel ops-users-access-workspace" data-ops-panel="users" data-testid="ops-users-page" data-access-workspace="task-units">
+    out << R"USERS(    <section id="vms-main-content" tabindex="-1" class="panel ops-users-access-workspace" data-ops-panel="users" data-testid="ops-users-page" data-access-workspace="task-units">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>사용자 관리</h2>

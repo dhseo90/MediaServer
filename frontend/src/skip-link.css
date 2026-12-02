@@ -1,0 +1,21 @@
+/* Display the first keyboard shortcut above the product navigation. */
+.vms-skip-link {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 10000;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.vms-skip-link:focus {
+  clip-path: none;
+  pointer-events: auto;
+  padding: 0.65rem 1rem;
+  color: CanvasText;
+  background: Canvas;
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+  text-decoration: underline;
+}

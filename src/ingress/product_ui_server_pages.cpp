@@ -6,6 +6,7 @@
 
 #include "ingress/product_ui_action_execution_deferral.h"
 #include "ingress/product_ui_assets.h"
+#include "ingress/vms_bundle.h"
 #include "ingress/product_ui_components.h"
 #include "ingress/product_ui_css.h"
 #include "ingress/product_ui_js.h"
@@ -112,8 +113,9 @@ void AppendOpsShellStartImpl(std::ostringstream& out,
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>운영 콘솔</title>
-)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << R"(</head>
+)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << VmsBundleHead(VmsSurface::Ops) << R"(</head>
 <body class="product-shell ops-shell sketch-shell">
+  <div data-vms-entry="ops"></div>
   <main class="product-page">
     <header class="app-chrome sketch-topbar">
       <div class="app-header-top">
@@ -152,7 +154,7 @@ void AppendOpsShellEndImpl(std::ostringstream& out) {
 }
 
 void AppendOpsDashboardPage(std::ostringstream& out) {
-    out << R"(    <section class="panel ops-workspace ops-workspace-dashboard" data-ops-panel="dashboard" data-testid="ops-dashboard-page">
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-dashboard" data-ops-panel="dashboard" data-testid="ops-dashboard-page">
       <div class="ops-workspace-hero">
       )" << ProductUiToolbarHtml("운영 대시보드",
                                   "Source, runtime, event evidence를 같은 진단 흐름에서 판독합니다.",
@@ -840,7 +842,7 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
 }
 
 void AppendOpsRulesPage(std::ostringstream& out) {
-    out << R"(    <section class="panel ops-workspace rules-workspace" data-ops-panel="rules" data-testid="ops-rules-page">
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace rules-workspace" data-ops-panel="rules" data-testid="ops-rules-page">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>룰 설정</h2>
@@ -1515,7 +1517,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
 }
 
 void AppendOpsEventsPage(std::ostringstream& out) {
-    out << R"(    <section class="panel ops-workspace ops-workspace-events" data-ops-panel="events" data-testid="ops-events-page" data-route-scope="operator-event-review" data-event-review-workflow="operator-inbox">
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-events" data-ops-panel="events" data-testid="ops-events-page" data-route-scope="operator-event-review" data-event-review-workflow="operator-inbox">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>Operator Event Review Inbox</h2>
@@ -2129,7 +2131,7 @@ void AppendOpsEventsPage(std::ostringstream& out) {
 }
 
 void AppendOpsHomePage(std::ostringstream& out) {
-    out << R"(    <section class="panel ops-workspace ops-workspace-home" data-ops-panel="home" data-testid="ops-home-page">
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-home" data-ops-panel="home" data-testid="ops-home-page">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>운영 홈</h2>
@@ -2190,7 +2192,7 @@ void AppendOpsHomePage(std::ostringstream& out) {
 }
 
 void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
-    out << R"(    <section class="panel ops-vlm-containment-workspace" data-ops-panel="vlm" data-testid="ops-vlm-page" data-vlm-containment="ops-aux-default-off">
+    out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-vlm-containment-workspace" data-ops-panel="vlm" data-testid="ops-vlm-page" data-vlm-containment="ops-aux-default-off">
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>VLM 설치/연결 준비</h2>

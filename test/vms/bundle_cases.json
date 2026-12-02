@@ -1,0 +1,4 @@
+[
+  {"id":"VMS-BUNDLE-OPS","role":"operator","route":"/ops/home","surface":"ops"},
+  {"id":"VMS-BUNDLE-CLIENT","role":"viewer","route":"/client/live","surface":"client"}
+]

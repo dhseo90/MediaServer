@@ -6209,3 +6209,357 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 
 | 기능 ID | 대상 버전 | 등록 종류 | 120분 | 승인 범위 | 비범위 |
 | --- | --- | --- | --- | --- | --- |
+| `UI-001` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 / 진입 후 제품 시작 route로 이동 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-002` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /setup 최초 관리자 설정 화면 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /login 로그인 화면 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /password/change 비밀번호 변경 화면 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /logout 세션 종료 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /auth/whoami 현재 세션 확인 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /invite/setup 초대 기반 계정 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /client/request-access 시청자 접근 요청 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-009` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/home 운영 Home | 기존 기능 범위와 검증 영역 유지 |
+| `UI-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/dashboard 운영 Dashboard | 기존 기능 범위와 검증 영역 유지 |
+| `UI-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/sources 채널 / 소스 관리 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/rules VA 룰 / 프로파일 / 이벤트 템플릿 관리 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/users 사용자 관리 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /lab, /lab/rules, /lab/import, /webrtc/test 제품 UI 미제공 / 404 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 light/dark theme-aware 공통 UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 desktop 반응형 화면 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-047` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/sources ONVIF credential gate | 기존 기능 범위와 검증 영역 유지 |
+| `UI-049` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/rules ReEntry cross-zone review control | 기존 기능 범위와 검증 영역 유지 |
+| `UI-052` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/events Operational Action Pack | 기존 기능 범위와 검증 영역 유지 |
+| `UI-053` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/events Rule What-if Preview | 기존 기능 범위와 검증 영역 유지 |
+| `UI-073` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 9 Source Reliability Search and Metrics UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-074` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 10 Ops Backup and Recovery Source Handoff UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-075` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 6 Ops Continuity Drill Workspace UI | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 auth mode token | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 auth mode session | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 users file 없음 또는 admin passwordHash 없음 시 setup 유도 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 passwordless admin login 금지 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 invite token hash 저장 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 session cookie 로그인 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 현재 사용자 whoami 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 사용자 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 사용자 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 사용자 삭제 또는 비활성화 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-021` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 사용자 활성화 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-022` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 사용자 비밀번호 초기화 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-023` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 마지막 admin 비활성화 방지 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 role: admin | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scope: ops 읽기 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scope: source/rule 쓰기 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-030` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scope: client/view 접근 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-031` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scope: lab 읽기 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-032` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Lab API operator 또는 lab:read guard | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-033` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 초대 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-034` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 초대 수락 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-035` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 초대 만료/무효 처리 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-036` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 client 접근 요청 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-037` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 client 접근 요청 승인 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-038` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 client 접근 요청 거절 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-039` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 승인 전 client self-signup scope 미부여 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-040` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 route guard | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-041` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 API 권한 guard | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-042` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 CORS / origin guard | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-001` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 file source 등록 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source 목록 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-009` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source 비활성화 (DELETE) | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source 활성/비활성 상태 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source health 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source health bulk 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-014` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ONVIF import draft | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-015` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel bulk API | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView 목록 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView 비활성화 (DELETE) | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView 활성/비활성 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-023` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 View별 viewer 접근 범위 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 View별 WebRTC client wrapper | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 View별 dashboard | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-026` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 View별 events | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-027` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 View별 metadata | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Client preview as admin 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 source URL 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-030` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 developer URL 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-031` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ONVIF credential binding/store gate | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-033` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 2 Source Registry Snapshot and Identity | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-034` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 3 Source Onboarding Quality Summary | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-035` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 4 Reliability Timeline and Health History | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-038` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 7 client-safe source status context | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-039` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 9 source reliability search metrics view model | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-040` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 10 backup recovery source handoff view model | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-041` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 3 recovery candidate package read model | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-042` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 5 source health replay drift diff read model | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-043` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 10 ONVIF real-device condition gate | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-044` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 2 live operations source graph projection | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-045` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 3 source recheck/recovery command candidates | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-046` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 5 source/view staged change candidate | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-047` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 11 ONVIF field evidence intake | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-048` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 12 source relation explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-049` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 2 SourceRegistry/PublishedView simulation input | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-050` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 4 command plan dry-run source candidates | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-051` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 5 source health impact diff | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-052` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 12 ONVIF simulation field evidence adapter | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-053` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 13 source simulation explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-054` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 2 site/source group contract | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-055` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 3 site-aware source registry projection | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-056` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 4 site health rollup source grouping | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-057` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 5 site impact graph source linkage | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-058` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 6 site simulation input source projection | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-059` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 7 cross-site readiness source scope | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-060` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 14 site/runbook field evidence source refs | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-061` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 15 source recheck pilot candidate | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-062` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 16 source outcome reconciliation | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-063` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 14 ONVIF field connector evidence refs | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-064` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 15 source readiness explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-065` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 11 ONVIF provider readiness status summary | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-066` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 ONVIF paired source/view save | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-067` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 15 staging restore validation source/view refs | 기존 기능 범위와 검증 영역 유지 |
+| `SRC-068` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 17 field evidence source approval boundary | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-001` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/rules VA rule/channel analysis setting 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-002` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/rules event template 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /ops/rules analysis profile 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting 상세 보기 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting apply/active 상태 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-009` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting source 선택 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting event template 연결 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting analysis profile 연결 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting region geometry 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting line geometry 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-014` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting output URL 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-015` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 channel analysis setting status 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 vaRule numeric id 자동 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 vaRule id 직접 입력 방지 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event template 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event template 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event template 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-021` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event template 상세 보기 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-022` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis profile 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-023` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis profile 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis profile 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis profile 상세 보기 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-026` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 detector: YOLO/ONNX | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-027` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 detector: dummy | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile FPS 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile queue 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-030` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile confidence 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-031` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile NMS 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-032` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile input size 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-033` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 profile tracking category 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-034` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tracker none | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-040` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tracker=none이면 Re-ID off 강제 또는 거부 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-054` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: default | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-055` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: road | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-056` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: retail | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-057` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: park | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-058` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: indoor | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-059` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: lobby | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-060` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: platform | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-061` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: entrance | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-062` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: doorway | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-063` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: parking | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-064` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: elevator | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-065` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 scenario preset: custom | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-066` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-dwell zone 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-067` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-dwell candidate time 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-068` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-dwell dwell time 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-069` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-dwell cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-070` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 re-entry polygon zone 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-071` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 re-entry window 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-072` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 re-entry cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-073` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 wrong-direction line geometry 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-074` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 wrong-direction allowed direction 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-075` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 wrong-direction cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-076` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing trigger line 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-077` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing crossing direction 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-078` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing target zone 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-079` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing max delay 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-080` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing dwell 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-081` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 intrusion-after-line-crossing cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-082` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering target zone 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-083` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering min dwell 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-084` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering movement radius 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-085` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering trajectory points 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-086` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-087` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 loitering ground-plane 옵션 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-088` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 zone-occupancy target zone 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-089` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 zone-occupancy threshold 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-090` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 zone-occupancy min dwell 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-091` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 zone-occupancy cooldown 설정 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-092` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 duplicate id 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-093` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 missing template/profile 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-094` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 inactive template/profile 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-095` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 source mismatch 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-096` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 inactive channel/View 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-097` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 client view 권한 없음 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-098` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 va-rule not allowed 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-099` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 existing connection allowed rule 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-100` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 same channel/priority conflict 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-101` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 class mismatch 검증 | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-105` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 3 rule follow-up command candidate boundary | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-106` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 5 rule follow-up staged change candidate | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-107` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 4 rule follow-up dry-run candidate | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-108` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 5 rule impact diff | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-109` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 10 Rule/VA what-if candidates | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-110` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 13 site-scoped Rule/VA what-if candidates | 기존 기능 범위와 검증 영역 유지 |
+| `RULE-111` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 13 VLM review-to-rule draft bridge | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-001` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ops runtime status 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-002` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab runtime status 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ops source health 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ops diagnostics log tail | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event post status | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event storage status | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 event records 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 evidence bundle token 발급 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 evidence bundle 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 ops events status | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 alert deliveries 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 alert delivery test | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Operator event review 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-021` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Operator event review 상태/action 저장 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-022` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 audit log 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 dashboard runtime 요약 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 dashboard source/channel 요약 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-026` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 dashboard VA 상태 요약 | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-036` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM rule suggestion draft correlation state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-038` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Alert dry-run payload preview and delivery attempt log state | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-073` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 3 EventRecord/audit context projection | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-074` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 2 EventRecord graph projection | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-076` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 12 incident/source relation explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-077` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 2 EventRecord simulation input | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-078` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 10 EventRecord what-if replay input | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-079` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 13 event risk simulation explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-080` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 5 EventRecord site impact graph aggregate | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-081` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 6 EventRecord site simulation input aggregate | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-082` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 13 EventRecord what-if by site aggregate | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-083` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 16 EventRecord outcome reconciliation | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-084` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 12 EventRecord outcome observer | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-085` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 13 EventRecord receipt reference | 기존 기능 범위와 검증 영역 유지 |
+| `EVT-086` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 15 outcome hint explanation context | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-002` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer live WebRTC session 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer live ICE candidate 처리 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer live session 종료 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer dashboard 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer events 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer metadata 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-009` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 live layout preference 저장 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 live layout preference 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 Lab navigation 숨김 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-014` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 raw JSON 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-015` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 debugCounters 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 BBox diagnostics 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 viewer에게 rule/profile editor 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-018` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 admin client preview 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 video viewport 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 video control 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-021` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VA overlay 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-022` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 status/caption 표시 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-023` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Client-safe incident digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Client-safe follow-up digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V310-S04 Client-safe event digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-026` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V310-S05 Scoped Integrator Search API | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-027` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V320 Step 9 Client-safe resolution digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 7 Client-safe source status digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 8 client-safe maintenance digest API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-030` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 2 client impact graph projection boundary | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-031` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 8 client impact forecast API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-032` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 9 client-safe operations notice API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-033` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 5 client impact diff | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-034` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 9 client notice preview | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-035` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 5 site impact client summary boundary | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-036` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 7 affected client refs boundary | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-037` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 12 site/view group client notice preview boundary | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-038` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 15 notice queue pilot candidate | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-039` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 16 client impact outcome reconciliation | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-040` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 11 client-safe action notice preview API/UI | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-041` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 12 client impact outcome observer | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-042` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 13 client-safe receipt redaction | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-002` | v4.6.0 | change | 필수 | VMS-BUNDLE의 공유 파일 변경 후 generic WebRTC session | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-003` | v4.6.0 | change | 필수 | VMS-BUNDLE의 공유 파일 변경 후 WHEP session | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-004` | v4.6.0 | change | 필수 | VMS-BUNDLE의 공유 파일 변경 후 WHIP publish session | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WebRTC SDP offer 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WebRTC SDP answer 수신 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WebRTC ICE candidate 수신 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WebRTC session 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 H.264 sample playback | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 DataChannel metadata 송신 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-001` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 /lab/analysis/capabilities 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-002` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis profile 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis profile 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis profile 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-005` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis profile 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-006` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis rule 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-007` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis rule 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-008` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis rule 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-009` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab analysis rule 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab va-rule 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab va-rule 생성 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab va-rule 수정 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab va-rule 삭제 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-014` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis image endpoint | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-015` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 metadata stream | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-016` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WS VA metadata /ws/va-metadata | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 analysis tap 목록 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap metadata stream | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-021` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap metadata endpoint | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-022` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap bbox diagnostics | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-023` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap state dump | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-024` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap metrics dump | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap events | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-026` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap snapshot jpg | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-027` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 tap overlay jpg | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 global metadata endpoint | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 global bbox diagnostics | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-030` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 global state dump | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-031` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 global metrics dump | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-032` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab files 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-033` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab reports 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-034` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab report content 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-036` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM recommendation engine | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-037` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM install/connection dry-run contract | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-038` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM profile storage API contract | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-042` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM privacy transfer guard contract | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-044` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM Rule suggestion candidates | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-051` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM profile invalid-case matrix | 기존 기능 범위와 검증 영역 유지 |
+| `LAB-126` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 incident-to-rule provenance save/readback | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-003` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 SSE metadata schema 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-004` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 WS metadata schema 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-010` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 SourceRegistry API 계약 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-011` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 PublishedView API 계약 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-012` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 Rule/Profile 저장 payload 계약 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-013` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 vaRule=<id> 호출 정책 유지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-015` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 lab 개발 UI 제품 화면 embed 금지 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-017` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 구 /lab 제품 UI route 404 처리 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-019` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 auth material 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-020` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 운영 UI와 client UI 권한 경계 분리 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-025` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM default-off / no runtime auto-start | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-027` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM cloud external transfer opt-in 필수 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-028` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM prompt/raw response/credential/source redaction | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-029` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM sidecar와 외부 event/metadata 분리 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-035` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 VLM cloud provider credential/redaction boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-069` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V280-S06 client-safe follow-up digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-096` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V310-S04 client-safe event digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-110` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V320 Step 9 client-safe resolution digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-119` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V330 Step 7 client-safe source status digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-140` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V350 Step 6 Ops command workspace UI boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-190` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V380 Step 11 Client-safe Action Notice Preview redaction boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-217` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Analysis Registry failed-write no-publish boundary | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-098` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V340 Step 8 Client-safe Maintenance Digest 게이트 | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-120` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V360 Step 6 Safe Apply Readiness Gate 게이트 | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-135` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V370 Step 7 Cross-Site Safe Apply Readiness 게이트 | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-170` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 11 ONVIF provider status gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-171` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 ONVIF source/view atomicity gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-172` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 13 VLM draft bridge decision gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-173` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 VLM promotion trust boundary gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-174` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 15 backup/recovery validation handoff gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-175` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 16 action execution deferral gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-176` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Step 17 field evidence bridge gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-177` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Re-ID readiness consistency gate | 기존 기능 범위와 검증 영역 유지 |
+| `OPS-184` | v4.6.0 | change | 비대상 | VMS-BUNDLE의 공유 파일 변경 후 V390 Analysis Registry durable write gate | 기존 기능 범위와 검증 영역 유지 |
+| `VMS-BUNDLE` | v4.6.0 | new | 비대상 | 동일 출처 번들 배포와 역할별 접근, 본문 바로가기 | 기존 메뉴·미디어 처리 |

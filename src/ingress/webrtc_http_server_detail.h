@@ -1631,6 +1631,7 @@ struct HttpRequest {
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 2721 type
 struct HttpResponse {
+    bool omit_body{false};  // HEAD 응답에 GET 본문의 길이를 유지한다.
     bool admit_visual_wire{false};
     recording::SearchModelResidency::Reservation memory;
     int status{200};
@@ -1644,7 +1645,7 @@ struct HttpResponse {
     HttpResponse(const HttpResponse&)=default;
     HttpResponse(HttpResponse&&) noexcept=default;
     HttpResponse& operator=(HttpResponse other) noexcept {
-        std::swap(admit_visual_wire,other.admit_visual_wire);memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);
+        std::swap(omit_body,other.omit_body);std::swap(admit_visual_wire,other.admit_visual_wire);memory.swap(other.memory);std::swap(status,other.status);status_text.swap(other.status_text);
         content_type.swap(other.content_type);headers.swap(other.headers);body.swap(other.body);return *this;
     }
 };

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "inputs": {
+    ".npmrc": "c7d3c95bf0427456ab204c7f5c72650ae1942d59754ab849ef8040ce10278a12",
+    "package-lock.json": "8b7e850ef8aeb8bcd1b227ef1beb14bddbe6669a36536a34814b00bc2c79b7e3",
+    "package.json": "e3b08f93ed1604770d4efdb56d1030468b690bcf9485e1f89e60c9ead8cdba09",
+    "scripts/notices.mjs": "87b489ef84aa0496f9d2b4d16c3190087b499dceed0ed8c64d243915819fa96c",
+    "scripts/toolchain.mjs": "7ce17920c1f41deaf579ea1311dcf1c0591e860e15b181dff58613907138233b",
+    "src/client.tsx": "1e62a48d8e7ed6089038dd3daf6671292055342a1b2a15cc879d127930a0bd74",
+    "src/ops.tsx": "3bcebbe273066b4cdec9f85e1594ade9ec6d4db3208448e2ab5979b9993380fc",
+    "src/skip-link.css": "56a10d1fc43cd71d15b5dfb3a84e33f8cff7723562e9f96c5494ce11c5f3bf1a",
+    "src/skip-link.tsx": "13532d1afc4e2896e1d054489f2aa3e06aace891ed10b34b9e162e50cdb22b3c",
+    "tsconfig.json": "4bb82ee752c915bfbb1f67809c16069dbb84740cbec83de6f595130124bfa2f9",
+    "verify_bundle.py": "a41e4f6214841fe24986eac57564c700d5759e6d9ff73d128947058c9266edac",
+    "vite.config.ts": "875048cf45bfb0281b23a6cfbb130e00b282f1a78dd6995b0e94595443b19317"
+  },
+  "outputs": {
+    "THIRD_PARTY_NOTICES.txt": "98378de7c7af0d3d794289feaf07d65a1a8d0b730a4d77264cc9061616c060fe",
+    "dist/client/.vite/manifest.json": "2712cc7d177f112920d7809a26a0cf751b6e3af5a5f0ca61393d2d5824d3e034",
+    "dist/client/assets/client-C2afcpW_.css": "dcad2a76fbaf64ff123e9e2023760240e6b313e24bbbd90969ee5360cb445634",
+    "dist/client/assets/client-Cl2wuBRU.js": "bc67157e8543bc3a9280a1594f9c91514faeab5463d95252d09b36f22d62987c",
+    "dist/ops/.vite/manifest.json": "78eea3715cff49cbbc168d5ba7ce09740dcc62122bd565e469be8df76ca40947",
+    "dist/ops/assets/ops-7HxNUHXR.js": "7c99cc98b6e7d0cbe9054469d3f963e9552731624dd3f1f9895391cc42725911",
+    "dist/ops/assets/ops-C2afcpW_.css": "dcad2a76fbaf64ff123e9e2023760240e6b313e24bbbd90969ee5360cb445634"
+  }
+}

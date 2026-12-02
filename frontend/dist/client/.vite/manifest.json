@@ -1,0 +1,11 @@
+{
+  "src/client.tsx": {
+    "file": "assets/client-Cl2wuBRU.js",
+    "name": "client",
+    "src": "src/client.tsx",
+    "isEntry": true,
+    "css": [
+      "assets/client-C2afcpW_.css"
+    ]
+  }
+}

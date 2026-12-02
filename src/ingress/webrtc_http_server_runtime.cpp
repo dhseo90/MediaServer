@@ -2,6 +2,7 @@
 // 파일 요약: WebRTC HTTP 서버의 공개 runtime lifecycle과 registry 검증 구현이다.
 #include "webrtc_http_server_detail.h"
 #include "site_operations_request_diagnostic.h"
+#include "ingress/vms_bundle.h"
 #include <cstdlib>
 #include <charconv>
 
@@ -1441,6 +1442,26 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             return JsonResponse(403,
                                                 "Forbidden",
                                                 "{\"error\":\"password change is required\"}");
+                        }
+
+                        const bool ops_asset = request.path.rfind("/ops/assets/vms/", 0) == 0;
+                        if (ops_asset || request.path.rfind("/client/assets/vms/", 0) == 0) {
+                            HttpResponse response;
+                            if (auto denied = ops_asset ? require_ops_principal() : require_client_shell_principal()) {
+                                response = std::move(*denied);
+                            } else if (request.method != "GET" && request.method != "HEAD") {
+                                response = PlainTextResponse(405, "Method Not Allowed", "Method not allowed");
+                                response.headers["Allow"] = "GET, HEAD";
+                            } else if (const auto* asset = FindVmsAsset(request.path)) {
+                                response.content_type = asset->content_type;
+                                response.body.assign(asset->contents);
+                            } else {
+                                response = PlainTextResponse(404, "Not Found", "Asset not found");
+                            }
+                            response.omit_body = request.method == "HEAD";
+                            response.headers["Cache-Control"] = "private, no-store";
+                            response.headers["X-Content-Type-Options"] = "nosniff";
+                            return response;
                         }
 
                         if ((request.method == "GET" || request.method == "HEAD") && request.path == "/") {

@@ -27,6 +27,8 @@ WORKDIR /src
 COPY CMakeLists.txt ./
 COPY src/ src/
 COPY include/ include/
+COPY frontend/ frontend/
+COPY packaging/frontend/ packaging/frontend/
 RUN cmake -S . -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2 \
       -DMEDIA_SERVER_REQUIRE_FULL_PROFILE=ON -DMEDIA_SERVER_USE_GSTREAMER=ON -DMEDIA_SERVER_USE_ONNXRUNTIME=ON \
       -DMEDIA_SERVER_USE_SIGLIP2=ON -DMEDIA_SERVER_ENABLE_YOUTUBE_SOURCE=OFF \
@@ -49,6 +51,7 @@ COPY --from=build /opt/ort/lib/ /opt/ort/lib/
 COPY --from=build /opt/ort/notices/ /usr/share/doc/mediaserver/onnxruntime/
 COPY --from=build /opt/whep/ /opt/whep/
 COPY --from=build /build/media_server /usr/local/bin/media_server
+COPY --from=build /src/frontend/THIRD_PARTY_NOTICES.txt /usr/share/doc/mediaserver/frontend/THIRD_PARTY_NOTICES.txt
 COPY --from=build /build/link-sha256 /usr/share/doc/mediaserver/link-sha256
 ENV GST_PLUGIN_PATH_1_0=/opt/whep
 RUN echo /opt/ort/lib > /etc/ld.so.conf.d/mediaserver-ort.conf
@@ -82,6 +85,8 @@ COPY probe.py /tmp/mediaserver-probe.py
 COPY CMakeLists.txt /src/CMakeLists.txt
 COPY src/ /src/src/
 COPY include/ /src/include/
+COPY frontend/ /src/frontend/
+COPY packaging/frontend/ /src/packaging/frontend/
 COPY packaging/native-memory/ /src/packaging/native-memory/
 ENV MEDIA_SERVER_NATIVE_MEMORY_PREFIX=/opt/mediaserver-sdk
 RUN test "$(cat /sys/fs/cgroup/memory.max)" = 6442450944 && test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0 && cmake -S /src -B /build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2 \
@@ -101,6 +106,7 @@ RUN --mount=from=vendor,source=debian,target=/repo,readonly --mount=from=vendor,
     xargs apt-get -y --no-install-recommends install < /tmp/sdk-packages && \
     rm -f /etc/apt/sources.list && rm -rf /var/lib/apt/lists/*
 COPY --from=native-build /opt/mediaserver-sdk/ /opt/mediaserver-sdk/
+COPY --from=native-build /src/frontend/THIRD_PARTY_NOTICES.txt /usr/share/doc/mediaserver/frontend/THIRD_PARTY_NOTICES.txt
 COPY --from=native-build /build/media_server /usr/local/bin/media_server
 COPY --from=native-build /build/media_server.native-sdk /usr/local/bin/media_server.native-sdk
 COPY --from=native-build /build/compile-memory /usr/share/doc/mediaserver/compile-memory
