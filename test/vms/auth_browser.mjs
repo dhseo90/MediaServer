@@ -36,6 +36,17 @@ async function submit(page, base, test, values, status, landing = test.route) {
     page.locator(test.control).click(),
   ]);
   assert.equal(response.status(), status, test.id + ' POST');
+  // 같은 상태의 출처 거부 응답과 제품 오류를 구별하고 쿼리·제출값을 기록하지 않는다.
+  const request = response.request();
+  assert(await request.headerValue('origin') === base, test.id + ' POST origin');
+  const referer = await request.headerValue('referer');
+  assert(referer === null || referer === base + '/', test.id + ' POST referrer contains more than its origin');
+  if (ajax) {
+    assert.match(await response.headerValue('content-type') || '', /^application\/json\b/i, test.id + ' access request response');
+  } else if (status >= 400) {
+    assert.match(await response.headerValue('content-type') || '', /^text\/html\b/i, test.id + ' error document');
+    assert.equal(await page.locator(message + '[role="alert"]').count(), 1, test.id + ' error form feedback');
+  }
   assert.equal(page.url(), base + landing, test.id + ' landing');
   if (status === 302) assert.equal(await response.headerValue('location'), landing);
   return response;
@@ -159,7 +170,8 @@ async function inviteCase(page, context, state) {
   // 원본 토큰은 주소 기록이나 관측 파일에 넣지 않고 받은 폼의 입력란에만 전달한다.
   const landing = new URL(issued.setupUrl, base);
   assert(landing.origin === base && landing.pathname === invite.route && landing.searchParams.get('token') === issued.token);
-  await goto(page, base, invite.route);
+  await goto(page, base, invite.route + '?token=unissued-vms-auth-invite');
+  assert(await page.locator('.auth-card [name="token"]').inputValue() === 'unissued-vms-auth-invite');
   const geometry = await layout(page, 760);
   assert.equal(await page.locator('.auth-card a[href="/login"]').count(), 1);
   const passwords = {password:secrets.viewer, confirm:secrets.viewer};

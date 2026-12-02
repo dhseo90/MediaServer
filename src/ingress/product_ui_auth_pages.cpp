@@ -52,7 +52,7 @@ void AppendAuthShellStart(std::ostringstream& out,
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="referrer" content="no-referrer" />
+  <meta name="referrer" content="strict-origin" />
   <title>)" << HtmlEscape(title) << R"(</title>
 )" << ProductThemeBootScript() << ProductUiCss() << ProductAuthUiScript() << R"AUTH(
   <style>
@@ -173,7 +173,7 @@ std::string LoginPageHtml(const std::string& message, bool failed, const std::st
     out << R"(
       <button class="primary" type="submit">로그인</button>
     </form>
-    <div class="auth-links"><a href="/client/request-access">시청 권한 요청</a></div>
+    <div class="auth-links"><a rel="noreferrer" href="/client/request-access">시청 권한 요청</a></div>
 )";
     AppendAuthShellEnd(out);
     return out.str();
@@ -235,7 +235,7 @@ std::string InviteSetupPageHtml(const std::string& token,
     out << "      " << PasswordPolicyHintHtml() << R"(
       <button class="primary" type="submit">비밀번호 설정</button>
     </form>
-    <div class="auth-links"><a href="/login">로그인으로 돌아가기</a></div>
+    <div class="auth-links"><a rel="noreferrer" href="/login">로그인으로 돌아가기</a></div>
 )";
     AppendAuthShellEnd(out);
     return out.str();
@@ -260,7 +260,7 @@ std::string ClientAccessRequestPageHtml() {
           << R"(
       <button type="submit">요청 제출</button>
     </form>
-    <div class="auth-links"><a href="/login">로그인으로 돌아가기</a></div>
+    <div class="auth-links"><a rel="noreferrer" href="/login">로그인으로 돌아가기</a></div>
 )";
     AppendClientAccessRequestScript(out);
     AppendAuthShellEnd(out);
@@ -302,7 +302,7 @@ std::string AuthStatusPageHtml(const std::string& title,
     AppendAuthShellStart(out, title);
     out << "<h1>" << HtmlEscape(title) << "</h1>\n"
         << "<p>" << HtmlEscape(message) << "</p>\n"
-        << R"(<a class="auth-return" href=")" << HtmlEscape(href) << R"(">)"
+        << R"(<a class="auth-return" rel="noreferrer" href=")" << HtmlEscape(href) << R"(">)"
         << HtmlEscape(label) << "</a>\n";
     AppendAuthShellEnd(out);
     return out.str();
