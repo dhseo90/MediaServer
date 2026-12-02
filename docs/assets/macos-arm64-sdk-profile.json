@@ -1,7 +1,7 @@
 {
   "sourceCommit": "f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58",
   "sourceTree": "1b76d1f5067c8ddb3c4118180160d5a3a59c790f",
-  "status": "Partial reconstruction. MoltenVK extraction canceled and the GStreamer build was stopped.",
+  "status": "Original assembly and first correction stopped. The continuation installed the SDK. Integrated verification exited 1 and the product build remains unexecuted.",
   "sourceManifest": "packaging/native-memory/restore-inputs.json",
   "additionalInputs": {
     "bison-3.8.2-macos-aarch64.tar.bz2": {
@@ -564,5 +564,28 @@
         "6"
       ]
     }
-  ]
+  ],
+  "continuation": {
+    "base": "4e99b96baddc3ce0c65e3d5eefd249ddbaf8195b",
+    "inputPrefixEntries": 289,
+    "inputPrefixSha256": "8ed0789a7184b241aa90434923b2315d84ec5f55b0dce25cdb5125c14c6bcc73",
+    "sdkTail": "packaging/native-memory/media-meson.sh",
+    "configuredTargetsCheck": "packaging/native-memory/check_macos_media_config.py",
+    "extraMesonOption": "-Dgst-plugins-bad:vulkan=enabled",
+    "ifwVersion": "4.8.1",
+    "qtVersion": "6.5.3",
+    "limits": {
+      "correctionSeconds": 2400,
+      "integratedVerificationSeconds": 600,
+      "productBuildSeconds": 900,
+      "minimumFreeBytes": 25769803776,
+      "observedGroupMemoryStopBytes": 8589934592,
+      "buildJobs": 6,
+      "cargoJobs": 4,
+      "sentencepieceJobs": 2
+    },
+    "assembledEntries": 1709,
+    "assembledSha256": "1ee07990aacc72386f851c69dcc531f61521050f5f3d00a2038c408c12714869",
+    "privateResultSha256": "db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0"
+  }
 }

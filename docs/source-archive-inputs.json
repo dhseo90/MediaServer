@@ -16,7 +16,7 @@
     "packaging/native-memory/patches/gst-rs-1.28.1-cargo-host.patch": "6105afff50bb6198df6137c77634855c62250a14dbf24a8ff8588675734bd527",
     "packaging/native-memory/patches/gstreamer-1.28.1.patch": "c1ac495ae9ab12bb7f42789336f9a70ae93fc96a532396e1f5f58438ddbb51d4",
     "packaging/native-memory/patches/libnice-gstreamer-0.1.23.patch": "204cdfbc1411111cd43b136476232d4d9dca602026178ceb1b478e754e5c1669",
-    "packaging/native-memory/patches/moltenvk-1.4.341.0-install.patch": "90877713a6dace8c0bd3cbcc6d70a19308975da69c25f7ce49c66a568b5e7870",
+    "packaging/native-memory/patches/moltenvk-1.4.341.0-install.patch": "e5bcc1f6c3db4dee875db8571db5e7f93bfa4cd11dd9a7ececa03b3fc79ca270",
     "packaging/native-memory/patches/onnxruntime-1.25.0.patch": "9b1442f3c4ed94e908ffbc0cfcf8c66797bb4dc0da50d0f002b99c9b34fb4233",
     "packaging/native-memory/patches/protobuf-34.1.patch": "0be15a4b2c30a7f14a0bd32443a9e3f384839facd4563007837ef1c17de33b1f"
   },

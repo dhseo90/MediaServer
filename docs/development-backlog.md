@@ -144,11 +144,11 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| SDK-mac-rebuild | v4.6.0 | f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58 | stopped | 2 | 0 | 0 | none |
+| SDK-mac-rebuild | v4.6.0 | 4e99b96baddc3ce0c65e3d5eefd249ddbaf8195b | stopped | 1 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | SDK-mac-rebuild | unneeded | macos-local-build-record | none |
+| CI | SDK-mac-rebuild | required | common-sdk-assembly | lookup |
 
 **빈 prefix 복원 인수 중단.** 검사 소스 Tree는 `1b76d1f5067c8ddb3c4118180160d5a3a59c790f`다. 새 소유 루트에서 GStreamer Rust 공급 원본과 별도 Rust 재구성본의 전체 SHA를 대조했다. ORT formula의 공개 아카이브 조회 실패 후 보존 절차로 원래 아카이브 SHA를 복원했다. FFmpeg formula의 첫 Git 패치 적용 실패 후 BSD patch 전후 지문을 대조했다. 비교 목록을 만들 때 처음 읽은 과거 prefix는 이전 SDK 지문이었다. 최종 Scanner 보존본에서 승인된 1,709항목 지문을 따로 확인했다. 이 세 건은 공급·비교 준비 기록이다.
 
@@ -156,11 +156,22 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 | --- | --- |
 | 전체 조립 1/1 | 빈 arm64 prefix에서 Native Memory 1.0.0, FFmpeg 8.0.1의 libav 7종, ORT 1.25.0의 CoreML 설정·컴파일·설치까지 진행했다. 최초 실패는 libnice 0.1.23의 Meson 설정 exit 1이다. 공유 캐시 쓰기가 차단된 Apple 도구 실행기의 진단이 `ar --version`의 usage보다 먼저 출력돼 archiver 판정에 실패했다. |
 | 집중 보정 1/1 | 선택한 Xcode의 실제 ar로 libnice core 설치를 마쳤다. 별도 dots-viewer lock에 필요한 arm64 crate 45개를 프로젝트 캐시에 보충했고 두 workspace가 오프라인으로 해석됐다. MoltenVK 1.4.341.0 ZIP은 올바른 SHA였다. Qt 설치기가 공유 캐시 lock을 만들지 못해 설치를 취소했고 Meson은 헤더 부재로 MoltenVK를 제외했다. 일반 컴파일이 계속되는 것을 확인해 감독기에 TERM을 전달했다. 감독기 exit 124, 자식 SIGTERM(-15)이며 시간 초과는 없었다. |
-| SDK 통합 검사 0/1, 제품 빌드 0/1 | GStreamer 설치와 libnice 플러그인, WHEP/WHIP, typelib, 빈 Registry Scanner, 전이 링크, 제품 configure·compile·link 인수는 미실행이다. 표의 통합 잔여 2건은 적격 SDK가 있어야 실행할 수 있다. 공식·제품 Runtime, Linux 재구성 및 환경 삭제는 0회다. |
+| SDK 통합 검사 0/1, 제품 빌드 0/1 | GStreamer 설치와 libnice 플러그인, WHEP/WHIP, typelib, 빈 Registry Scanner, 전이 링크, 제품 configure·compile·link 인수는 미실행이다. 당시 통합 잔여는 2건이었다. 공식·제품 Runtime, Linux 재구성 및 환경 삭제는 0회다. |
 
 부분 설치본은 289항목, SHA-256 `8ed0789a7184b241aa90434923b2315d84ec5f55b0dce25cdb5125c14c6bcc73`이다. ABI·libav·ORT·nice의 설치 메타데이터 10개를 확인했다. 전체 SDK Identity와 제품 바이너리는 없다. 조립 단계 합계 354.96초, 집중 보정 88.38초, 프로세스 그룹 잔여 0개다. 부분 prefix 196,001,792바이트와 build 782,606,336바이트를 소유 루트에 보존했다. 임시 디렉터리 잔여는 0개다. 비공개 보존본 `v460-macos-arm64-f0a47f7e/result.json`의 SHA-256은 `732b17a52f6c3f60bd0e641111611176c3a59e447d1367e1545c7fe30174393b`이다.
 
-[실제 조립 프로필과 재개 조건](development-guide.md#macos-arm64-빈-prefix-조립)을 따른다. 같은 소유 설치본에서 Qt 캐시를 격리하고 Vulkan 구성과 영향받은 GStreamer 이후 단계만 재개하려면 추가 집중 보정 1회 승인이 필요하다. SDK-mac-inputs와 ENV-2-mac의 기존 판정은 closed다. 게시 전 첫 이메일 패턴 검사는 버전 지정 Homebrew Python formula 경로 세 곳을 표시했다. 실제 keg 경로 및 명령 인수와 각각 대조했다.
+[실제 조립 프로필과 재개 조건](development-guide.md#macos-arm64-빈-prefix-조립)을 따른다. 같은 소유 설치본에서 Qt 캐시를 격리하고 Vulkan 구성과 영향받은 GStreamer 이후 단계만 재개하기 위한 추가 집중 보정 1회는 이 시점에 미승인 상태였다. SDK-mac-inputs와 ENV-2-mac의 기존 판정은 closed다. 게시 전 첫 이메일 패턴 검사는 버전 지정 Homebrew Python formula 경로 세 곳을 표시했다. 실제 keg 경로 및 명령 인수와 각각 대조했다.
+
+**추가 보정 1/1, SDK 조립 완료.** 최초 조립 소스는 `f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58`, 재개 기준은 위 작업 행의 SHA다. 원래 289항목은 조립 후에도 파일 모드·크기·바이트·링크 대상이 모두 일치했다. 고정 ZIP의 Qt IFW 4.8.1은 HOME·TMPDIR 지정 후에도 공유 Qt 캐시에서 lock을 열려고 했다. 설치 취소를 상위 스크립트가 검사하지 않았고 Meson의 Vulkan 기본값 `auto`가 누락을 허용했다. 소유 캐시에 설치한 뒤 성공 메시지, arm64 provider와 셰이더 도구, Meson 하위 프로젝트·필수 target과 기존 43개 구성 옵션을 확인했다. 보존한 GStreamer 오브젝트에서 재개해 WHEP/WHIP·ICE plugin 설치, typelib 결속, 전이 동적 링크 검사까지 exit 0이었다.
+
+| 이번 실행 | 관측 결과 |
+| --- | --- |
+| 조립 보정 | 563.77초, 소유 그룹 최대 관측 RSS 7,374,536,704바이트. SDK 1,709항목의 SHA-256은 `1ee07990aacc72386f851c69dcc531f61521050f5f3d00a2038c408c12714869`다. 과거 SDK와 플러그인 모듈 282개의 이름이 일치하고 같은 상대 경로 457항목의 지문이 달랐다. GDB 자동 로딩 파일 하나의 경로에는 각각의 설치 위치가 들어간다. |
+| SDK 통합 검사 1/1 | 54.95초, exit 1. Scanner는 새 prefix의 실행 파일로 최대 2개가 관측됐다. 빈 Registry에서 플러그인 279개·기능 1,535개, 기존 필수 팩토리 44개와 WHEP·WHIP·Vulkan까지 47개의 실제 플러그인 경로를 확인했다. `libgstvalidatessim.dylib`는 blacklist 1건이었다. Native ABI 공개 심볼 22개, FFmpeg 확장 심볼, ORT 1.25.0의 CoreML·CPU provider, typelib 33개의 shlib, Vulkan 플러그인의 rpath 및 새 prefix에서 로드된 MoltenVK를 확인했다. |
+| 미충족 판정 | Mach-O 실파일 361개의 정규화한 load command는 과거 목록과 일치했다. 이후 검사기가 실파일 목록에서 ABI 심링크 이름 `libms_native_memory.1.dylib`를 조회해 첫 KeyError가 발생했다. pkg-config 검사기는 `ms-native-memory.pc`의 `${pcfiledir}/../..`와 선택 prefix를 경로 정규화 없이 비교해 실패했다. 두 판정의 오류와 exit 1을 보존했다. |
+| 제품 빌드 0/1 | 통합 합격 조건이 열리지 않아 별도 제품 디렉터리는 비어 있다. 전체 재조립·추가 자동 보정·제품 Runtime·공식·Linux 실행은 0회다. 남은 제품 빌드는 통합 검사가 통과해야 실행할 수 있다. |
+
+소유 후보의 prefix는 434,241,536바이트, build는 12,887,662,592바이트이며 최소 디스크 여유는 310,757,629,952바이트였다. 두 실행 종료 후 프로세스 그룹과 임시 디렉터리 잔여는 0개다. SDK·빌드와 Registry 원본은 보존했다. 비공개 `v460-macos-arm64-resume-4e99b96b/result.json`의 SHA-256은 `db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0`다. 현재 상태는 stopped다. 같은 SDK에서 두 실패와 미도달 판정만 확인하려면 별도 승인이 필요하다. 공통 조립 정의의 checkpoint는 게시 후보의 SHA·Tree로 조회한다.
 
 ## 현재 기준
 

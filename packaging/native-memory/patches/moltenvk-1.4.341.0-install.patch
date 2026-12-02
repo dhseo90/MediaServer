@@ -9,3 +9,86 @@
 +if subsystem == 'macos'
 +  install_data(sdk_dir / 'lib/libMoltenVK.dylib', install_dir: get_option('libdir'))
 +endif
+--- a/download-binary.py
++++ b/download-binary.py
+@@ -7,6 +7,8 @@
+ import zipfile
+ import hashlib
+ import subprocess
++import tempfile
++from pathlib import Path
+ import urllib.request
+ import urllib.error
+
+@@ -58,6 +60,8 @@
+
+
+ if not verify_download(dest_path):
++    if platform == 'macos':
++        sys.exit('Missing or incorrect offline Vulkan SDK ZIP')
+     for url in (GSTREAMER_URL, UPSTREAM_URL):
+         print(f'Downloading {url} to {BASENAME}')
+         try:
+@@ -79,24 +83,49 @@
+         sys.exit(1)
+
+ install_dir = os.path.join(source_dir, f'sdk-{version}')
++
++
++def check_macos_sdk():
++    if Path(install_dir).is_symlink():
++        sys.exit('External Vulkan SDK root')
++    root = Path(install_dir).resolve(strict=True)
++    for name in ('include/vulkan/vulkan.h', 'include/vulkan/vulkan_core.h',
++                 'include/vulkan/vulkan_macos.h', 'lib/libMoltenVK.dylib',
++                 'bin/glslc', 'bin/glslang'):
++        item = (root / 'macOS' / name).resolve(strict=True)
++        if not item.is_relative_to(root) or not item.is_file() or item.stat().st_size == 0:
++            sys.exit(f'Missing or external Vulkan SDK input: {name}')
++        if not name.startswith('include/'):
++            subprocess.run(['lipo', '-verify_arch', 'arm64', item], check=True)
++        if name.startswith('bin/'):
++            subprocess.run([item, '--version'], check=True)
++
++
+ if os.path.exists(install_dir):
++    if platform == 'macos':
++        check_macos_sdk()
+     print(f'Extracted SDK already exists in {os.path.basename(install_dir)}')
+     sys.exit(0)
+
+ if ext == 'zip':
+     print(f'Extracting {BASENAME}')
+-    zf = zipfile.ZipFile(dest_path, "r")
+-    zf.extractall(path=source_dir)
+-    installer = f'{source_dir}/vulkansdk-macOS-{version}.app/Contents/MacOS/vulkansdk-macOS-{version}'
+-    os.chmod(installer, 0o755)
+-    subprocess.run([
+-        installer,
+-        '--root', install_dir,
+-        '--accept-licenses',
+-        '--default-answer',
+-        '--confirm-command',
+-        'install',
+-        'copy_only=1',
+-    ])
++    # The IFW metadata cache is separate from --root, HOME and TMPDIR.
++    with tempfile.TemporaryDirectory(dir=os.environ['MESON_BUILD_ROOT']) as scratch:
++        with zipfile.ZipFile(dest_path) as archive:
++            archive.extractall(scratch)
++        installer = Path(scratch) / f'vulkansdk-macOS-{version}.app/Contents/MacOS/vulkansdk-macOS-{version}'
++        installer.chmod(0o755)
++        cache = Path(scratch) / 'cache'
++        cache.mkdir(mode=0o700)
++        result = subprocess.run([
++            installer, '--root', install_dir, '--cache-path', cache,
++            '--accept-licenses', '--default-answer', '--confirm-command',
++            'install', 'copy_only=1',
++        ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
++        print(result.stdout, flush=True)
++        result.check_returncode()
++        if any(message in result.stdout.lower() for message in ('installation canceled', 'installation cancelled')):
++            sys.exit('Vulkan SDK installer canceled')
++        check_macos_sdk()
+ else:
+     raise NotImplementedError
