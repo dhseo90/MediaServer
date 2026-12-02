@@ -74,9 +74,9 @@ P1-5는 `49b19269e709f59a8515bc3cb30d49b2ed227fd8`, Tree `d5fb790fcfa2a652cf5e97
 
 집중 묶음에서 승인 결속 반례 56/56, Inventory 986/986, PR·Runner·outcome·정리 명령 4/4, 합성 RC 인계가 통과했다. RC 현행 문서도 통과했다. 쓰기 권한 반례는 exit 1 및 진단을 확인한 뒤 macOS 시스템 Ruby가 fixture 아래 생성한 `xcrun_db` 때문에 잔여 0개 assertion에서 실패했다. SDK 위치를 임시 루트 밖에서 조회하도록 보정하고 소스 재검토를 마쳤다. 사용자가 최종 승인한 동일 반례 1건을 macOS에서 1회 실행했다. 쓰기 권한 요청 거부 exit 1, `write permission` 진단, 소유 fixture 잔여 파일 0개를 모두 확인했다. 다시 실행한 다른 사례는 0개다. 직접 측정한 15개 추가 원본은 비공개 `v460-p15-d6d92c4f-final`에서 대조했다(목록 SHA-256 `ddc13d1c67449d9c8dc8270ca925db087e9b1f70f713b3f93bf59470d34a744e`). 추가 2 착수 조건은 P1-5 게시와 지정된 checkpoint 성공이다.
 
-조회 시 main ruleset은 strict `static-gates`, `guardrails`와 삭제·non-fast-forward 제한을 적용했다. 버전 브랜치 적용 규칙은 0개였다. 일반 Merge Commit·Squash·Rebase를 모두 허용하므로 설정으로 기본 병합 정책을 강제하려면 관리자가 후자 두 옵션 비활성화를 결정해야 한다. Secret Scanning·Push Protection·Dependabot security updates는 disabled, fork PR 승인 정책은 first-time contributors, 등록된 저장소 runner는 0개였다. 관리 설정 변경은 별도 결정이다.
+P1-5 조회 당시 main ruleset은 strict `static-gates`, `guardrails`와 삭제·non-fast-forward 제한을 적용했고 버전 브랜치 적용 규칙은 0개였다. 당시에는 일반 Merge Commit·Squash·Rebase를 모두 허용했다. Secret Scanning·Push Protection·Dependabot security updates는 disabled, fork PR 승인 정책은 first-time contributors, 등록된 저장소 runner는 0개였다. 이후 관리 설정 결정은 [최종 개발 준비 인수](#최종-개발-준비-인수)에 기록했다.
 
-다음은 P1-5 당시의 신뢰 정책이다. 현행 정책은 아래 DEV-review-trust에서 결정한다. 당시 신규 기능 정의·설계·구현은 키 없이 착수할 수 있었다. 현재 제품 검토 신뢰키는 0개다. 승인된 검토자는 공개키와 DER 지문을 한 번 등록한 뒤 기능별 고정 diff·입력·기대값을 별도 맥락에서 검토하고 각 결정·증거에 서명할 수 있다. 같은 신뢰키 재사용에 매번 사용자의 등록은 필요하지 않다. 서명은 키 소유와 바이트를 확인하며 검토 맥락의 독립성은 검토 출처·작성자 분리·관측 근거로 판단한다. 출처와 변경 지문만 남기는 방식은 운영 비용이 낮지만 현재 위변조·신뢰 검사를 충족하지 않는다. 대체하려면 신뢰 정책과 검증 반례의 별도 승인이 필요하다. 첫 제품의 검토 승인 및 최종 인수에는 검토자·키 소유·등록·철회 방식을 결정해야 한다.
+P1-5 당시에는 제품 검토 신뢰키가 0개였다. 기능 정의·설계·구현은 키 없이 착수할 수 있었고, 독립 승인에는 검토자의 공개키·DER 지문 등록과 기능별 고정 diff·입력·결정의 서명이 필요했다. 키 소유와 검토 맥락의 독립성을 별도로 판단했다. 이 서명 계약은 [DEV-review-trust에서 마감한 절차 기반 독립 검토 정책](#제품-검토-신뢰-정책-전환)으로 대체됐다.
 
 ### 추가 2 버전 종료와 재구성
 
@@ -86,7 +86,7 @@ ENV-2는 P1-5를 기준으로 마감했고 통합 잔여 0, 집중 미사용 1, 
 
 오프라인 통합 1회에서 합성 사례 8/8, 문서 링크·스크립트 목록·전체 주석·공개 전 Git 검사가 통과했다. 추가 2 최초 실패는 0건이며 집중 1회는 미사용으로 종료한다. 잠금 입력은 기본 746개와 native 871개, Linux 전용 SDK tar는 2,045,880,320바이트 전체 SHA-256이 기존 기록과 일치했다. 원본 결과 6개를 비공개 `v460-env-phase0`에서 대조했다(목록 SHA-256 `49c1bc81cad65698cd7fdddc05569a560011c24d9c0d2eef615147e0ce75e030`). 실제 머신 재구성·삭제 및 확보한 공간은 미측정이다. 이 단위의 원격 게시 판정은 동일 SHA/Tree와 일반 Push 후 실행 기록으로 확인한다.
 
-Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_cleanup.py`와 기존 게시·승인·CI 결속을 지정한다. 실제 깨끗한 환경 복원은 플랫폼별 비용과 입력 접근을 확인한 뒤 별도 인수한다. 첫 제품 기능 독립 승인 전 신뢰키의 소유·등록·철회 방식을 결정한다.
+Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_cleanup.py`와 기존 게시·승인·CI 결속을 지정한다. 실제 깨끗한 환경 복원은 플랫폼별 비용과 입력 접근을 확인한 뒤 별도 인수한다. 당시 후속 의제였던 검토 신뢰키의 소유·등록·철회 문제는 이후 DEV-review-trust에서 마감했다.
 
 ### Phase 0 최종 통합 인수
 
@@ -102,7 +102,7 @@ Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_
 
 다음 의제는 GPT의 **v4.6.0~v4.9.0 전체 로드맵과 UI 재설계 전략 재검토**다. v4.6.0은 기존 Web UI 전체를 통합 재설계하고 v4.7.0부터 확정 디자인 체계로 신규 기능에 필요한 UI를 추가한다. Correlation, EntityLink, 2단계 영상 분석, Visual Search, 자연어 검색과 대화형 조사의 배치는 재검토한다. Impeccable·Figma·Product Design 채택은 미결정이다. 제품 구현에는 후속 승인이 필요하다.
 
-첫 제품 독립 승인 전 검토자의 신원·작성자와 분리된 검토 맥락, 개인키 보관자, 공개키 등록·재사용 범위, 권한 종료·분실 시 철회 시점과 기존 서명의 취급을 정한다. 서명은 고정 diff·검증 입력·결정의 출처와 무결성을 확인한다. 현재 등록 키는 0개다. Secret Scanning·Push Protection 활성화와 저장소 병합 옵션은 P1-5에서 확인한 상태로 사용자 결정을 기다린다.
+Phase 0 마감 당시 미결 사항은 제품 검토 서명키의 운영, Secret Scanning·Push Protection 활성화와 저장소 병합 옵션이었다. 이후 DEV-review-trust에서 검토 정책을 확정했고, DEV-prep-close에서 GitHub 설정을 적용했다.
 
 ### 추가 3 설계 질문 방식
 
@@ -232,7 +232,7 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| DEV-prep-close | v4.6.0 | 68ab1378a46a76de7062283d49c34536bd9f70a1 | active | 0 | 0 | 0 | none |
+| DEV-prep-close | v4.6.0 | 68ab1378a46a76de7062283d49c34536bd9f70a1 | closed | 0 | 0 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
@@ -247,6 +247,10 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 병합 설정 재조회에서 Allow merge commits는 true, Automatically delete head branches는 false를 유지했고 Allow squash merging과 Allow rebase merging은 true에서 false로 전환했다. main ruleset 16171792는 변경 전후 active, strict static-gates·guardrails(GitHub Actions 15368), 삭제·non-fast-forward 제한, bypass 대상 0개였다. 버전 개발 커밋은 일반 Merge Commit으로 보존한다.
 
 승인된 checkpoint 4개(49b19269·9c8f5374·5404b5ba·9f539e78)의 실제 ref, 전체 SHA·Tree, v4.6.0 도달성과 실행·PR 의존 0건을 확인했다. P1-5·ENV-2 원본 목록의 44개 파일, macOS 부분·최종 결과 지문, 독립 검토 반환본과 최초 실패 로그를 대조했다. 기존 네 run의 로그를 비공개로 보존하고 압축 무결성과 SHA·Tree를 확인했다. 원격이 제시한 이전 SHA를 다시 대조해 네 ref만 원자적으로 삭제했다. 정리 후 모든 후보는 버전 이력에서 도달 가능하고 run 46745400685·46753980115·46848341964·46876585294는 각각 원래 후보에서 attempt 1 성공으로 조회됐다. 이로써 위 역사 기록의 ref 보존·후속 정리 조건을 마감했다.
+
+**V460_DEVELOPMENT_PREPARATION_COMPLETE**. 원격 v4.6.0 이력에서 Phase 0 방법론 인수 `250e037fc`, macOS arm64 SDK·제품 빌드 `5deab9f54`, Linux amd64 Docker 이미지 `f6991523c`, 개발 단위·MacDog `cb295d857`, 사용자 서명 없는 독립 검토 `68ab1378a`의 마감 기록과 Tree를 대조했다. macOS·Linux 결과 원장의 지문은 기록과 일치했다. 이번 단위의 보안·Dependabot·병합 옵션·checkpoint 마감 커밋도 같은 이력에서 확인했다. 역사적 승인 986개와 Inventory 원본은 이번 범위에서 바뀌지 않았다.
+
+준비 범위의 필수 차단과 후속 실행 소유권은 없다. 설정 PR에서 발생한 CI는 총 5건이며 일반 버전 push CI·신규 checkpoint CI는 각 0건이다. 제품 Runtime·공식 안정화·30분·120분·실제 UI·SDK 재구성은 각 0회로 기존 결과를 보존한다. 다음 의제는 사용자와 GPT의 v4.6.0~v4.9.0 로드맵 전면 재개편이다.
 
 ## 현재 기준
 
