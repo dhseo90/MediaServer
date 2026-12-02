@@ -243,7 +243,7 @@ required Actions와 `Licensing and Artifact Guardrails`의 실제 결과를 확�
 
 저장소 Actions 설정 기준은 Node.js 24, `actions/checkout@v5`, `actions/upload-artifact@v6`,
 최소 Actions Runner `2.327.1` 및 `.github/dependabot.yml`이다. 이는 저장소 기준이지
-공식 릴리즈 v5.1.0·v6.0.0에 해당하는 전체 커밋을 uses에 고정한다. Dependabot PR에서 원본 commit·action.yml·Runner 호환성을 다시 대조한다. checkout credential은 저장하지 않는다. read-only permissions를 유지하고
+공식 릴리즈 v5.1.0·v6.0.0에 해당하는 전체 커밋을 uses에 고정한다. 기본 브랜치의 github-actions 업데이트는 `open-pull-requests-limit: 0`으로 예약 버전 PR 생성을 중단한다. 의존성 변경 검토 시 원본 commit·action.yml·Runner 호환성을 대조한다. Dependabot Alerts는 활성화하고 자동 보안 업데이트는 비활성화한다. checkout credential은 저장하지 않는다. read-only permissions를 유지하고
 `verify-actions-security`의 허용 action/SHA pin/local action 경계를 따른다.
 실제 check-run annotation을 확보하면
 `./server.sh verify-actions-security --annotations-json <annotations.json>`으로 확인한다.

@@ -242,6 +242,8 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 
 공개 저장소 관리자 권한을 확인했다. Secret Scanning·Push Protection은 disabled에서 enabled, Dependabot Alerts는 disabled(404)에서 enabled(204)로 전환했다. Dependency Graph의 최초 SBOM 조회는 404였고 Alerts 활성화 후 SPDX 2.3 SBOM의 패키지 3개를 읽었다. 별도 유료 기능을 켜지 않았다. 보안 업데이트는 전후 disabled로 확인했고 조회 시 열린 secret alert는 0개였다.
 
+기본 브랜치와 v4.6.0의 github-actions 주간 설정에 PR 한도가 없었다. [설정 PR #82](https://github.com/dhseo90/MediaServer/pull/82)는 `open-pull-requests-limit: 0` 한 줄만 추가했다. 임시 브랜치 push Preflight 46880151405, PR Preflight 46880229169·Guardrails 46880229397, main push Preflight 46881379064·Guardrails 46881379069까지 5건 모두 성공했다. 일반 병합 `b384774324ca58ec4c01745060fae3a1ba58ecea`의 Tree `8bc9c75fc64caa51d727aad7492b57007ffc7f70`은 PR 검사 Tree와 같다. 설정 커밋 `c6ed5f759abf981859a92a4912d91ec2170cd2db`의 main 도달성을 확인하고 전용 브랜치와 작업 사본을 정리했다. 이 main을 v4.6.0에 일반 병합하고 Actions 보안 검사를 통과했다.
+
 ## 현재 기준
 
 제품 검증 커밋 `aea5dbd6`의 인증·녹화 판독기·공개 설치·릴리즈 도구 교정을 v4.5.0에 반영했다. 기능 인벤토리 986개와 독립 승인 전이를 확인했고, 원격 CI 3건이 통과했다. 기존 메모리·장시간 시험의 실행 대상과 교정 제품의 직접 검증 범위는 [릴리즈 노트](release-notes-v4.5.0.md#검증과-배포-경계)에 구분했다. 제품 `6161c9ce`의 녹화·검색·증거 화면 권한 인수도 마쳤다. v4.5.0의 Linux 출시 조건은 검증된 Docker 배포 범위로 확정됐다. Native x86-64 인수는 출시 필수 조건에서 제외됐고 실행 결과는 NOT_RUN이다. 최종 발행 후 검증은 8/8 PASS였다.
