@@ -48,6 +48,13 @@ jobs:
           esac
           printf 'inspected %s %s\n' "$sha" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Load review history for registered product features
+        shell: bash
+        run: |
+          if node -e 'process.exit(require("./test/fixtures/current_feature_registry.json").features.length ? 0 : 1)' && [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+            git fetch --no-tags --unshallow origin "$GITHUB_SHA"
+          fi
+
       - name: Shell syntax
         shell: bash
         run: |
@@ -68,6 +75,8 @@ jobs:
       - name: Feature inventory coverage
         shell: bash
         run: |
+          node --test scripts/internal/current_feature_registry.test.mjs
+          node scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs
           ./server.sh verify-feature-inventory-coverage
 
       - name: Actions security

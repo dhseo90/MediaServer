@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {generateKeyPairSync,sign} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 import {attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
@@ -14,13 +13,16 @@ import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
 import {validateReview4AppliedManifest} from './feature_semantic_evidence_lib.mjs';
 
 const policyFile='test/fixtures/ui_fulltest_case_manifest_policy_v4.json';
-const seed=fs.readFileSync(path.join(projectRoot,inventoryFile),'utf8');
+// 운영 등록이 생긴 뒤에도 합성 저장소에는 역사 원장과 현행 표 헤더만 전달한다.
+function fixtureInventory(text) {
+  const {historical}=splitInventory(text);
+  const header=text.slice(historical.length).split('\n').slice(0,5).join('\n');
+  return historical+header+'\n';
+}
+const seed=fixtureInventory(fs.readFileSync(path.join(projectRoot,inventoryFile),'utf8'));
 const base=JSON.parse(fs.readFileSync(path.join(projectRoot,manifestFile)));
 const canonical=JSON.parse(fs.readFileSync(path.join(projectRoot,policyFile))).cases.map(c=>c.testId);
 const fixtureOwner='fixture-implementer',reviewer='fixture-reviewer';
-const keys=generateKeyPairSync('ed25519');
-const pem=keys.publicKey.export({type:'spki',format:'pem'});
-const fingerprint=digest(keys.publicKey.export({type:'spki',format:'der'}));
 const scenarios=new Map();
 function scenario(id,run) {scenarios.set(id,run);}
 function write(root,file,data) {
@@ -54,17 +56,24 @@ function inventory(scopes) {
 function store(root,defs,scopes=defs.map(d=>scope(d)),decisions=[]) {
   write(root,inventoryFile,inventory(scopes));
   write(root,definitionsFile,{schema:'media-server.current-feature-registry.v1',features:defs});
-  write(root,attestationsFile,{schema:'media-server.current-feature-attestations.v1',decisions});
+  write(root,attestationsFile,{schema:'media-server.current-feature-attestations.v2',decisions});
 }
-function approve(root,feature,evidence={}) {
+function approve(root,feature,evidence={},mutate=()=>{}) {
   const {definition,scope,files}=feature;
-  const review={schema:'media-server.current-feature-review.v1',id:feature.id,reviewer,decision:'approved',
-    rationale:'Independent synthetic expected readback for registration tests',files,
+  git(root,'add','product','tests',inventoryFile,definitionsFile);
+  if(git(root,'diff','--cached','--name-only')) git(root,'commit','-qm','Synthetic review candidate');
+  const candidate=git(root,'rev-parse','HEAD'), base=git(root,'rev-list','--max-parents=0','HEAD');
+  const delta=execFileSync('git',['diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',base,candidate,'--'],{cwd:root});
+  const target={base,candidate,tree:git(root,'rev-parse','HEAD^{tree}'),diffSha256:digest(delta)};
+  const provenance={reviewer,implementationContext:'fixture-author-context',reviewContext:'fixture-review-context',delivery:'fixture-task-result'};
+  const item={id:feature.id,implementer:definition.owner,decision:'approved',expected:definition.expect,findings:[],evidence,
+    rationale:'Synthetic result for offline contract tests',observations:{normal:'accepted',error:'refused',boundary:'empty'},files,
     definitionSha256:digest(JSON.stringify({scope,definition}))};
+  const review={schema:'media-server.independent-feature-review.v2',origin:'separate-read-only-context',...provenance,target,features:[item]};
+  mutate(review,item);
   const raw=JSON.stringify(review);
-  write(root,'test/fixtures/feature-reviews/'+feature.id+'.json',raw);
-  const signed={id:feature.id,review:digest(raw),evidence,reviewer};
-  return {...signed,signature:sign(null,Buffer.from(JSON.stringify(signed)),keys.privateKey).toString('base64')};
+  write(root,'test/fixtures/feature-reviews/'+digest(raw)+'.json',raw);
+  return {id:feature.id,review:digest(raw),target,...provenance};
 }
 function passingBaseline(){
   return {schema:'media-server.ui-fulltest-evidence-policy-evaluation.v4',policyValidationResult:'PASS',
@@ -73,6 +82,8 @@ function passingBaseline(){
     suiteClosure:{requestedExactCases:424,actualBrowserExecution:true,pass:424,fail:0,notRun:0,unsupported:0,unapprovedExclusions:0,manualIntervention:0}};
 }
 scenario('A',({registry,root})=>{
+  const populated=inventory([scope(proposed('TEST-EXISTING'))]);
+  assert.equal(fixtureInventory(populated),seed);
   assert.deepEqual(registry(root),[]);
   assert.equal(base.items.length,986);
   assert.deepEqual(validateReview4AppliedManifest({rows:parseFeatureRows(seed),manifest:base}),[]);
@@ -84,6 +95,24 @@ for (const [name,ui] of [['B',false],['C',true]]) scenario(name,({root,registry}
   const att=approve(root,pending);store(root,[def],[pending.scope],[att]);
   const [f]=registry(root);assert(f.reviewed && f.coverageComplete);assert.equal(f.definition.uiCases.length,ui?1:0);
   assert.deepEqual(f.evidence,{});
+});
+scenario('batch',({root,registry})=>{
+  const defs=[proposed('TEST-ONE'),proposed('TEST-TWO')];
+  defs[1].expect.normal='second feature readback';
+  store(root,defs);
+  const features=registry(root);
+  const receipts=features.map(f=>approve(root,f));
+  const reports=receipts.map(r=>JSON.parse(fs.readFileSync(path.join(root,'test/fixtures/feature-reviews/'+r.review+'.json'))));
+  const batch={...reports[0],features:reports.map(r=>r.features[0])};
+  batch.features[1].decision='held';
+  const raw=JSON.stringify(batch), hash=digest(raw);
+  write(root,'test/fixtures/feature-reviews/'+hash+'.json',raw);
+  const deliveries=receipts.map(r=>({...r,review:hash}));
+  store(root,defs,features.map(f=>f.scope),deliveries);
+  assert.deepEqual(registry(root).map(f=>f.reviewDecision),['approved','held']);
+  deliveries[1].target={...deliveries[1].target,base:deliveries[1].target.candidate};
+  store(root,defs,features.map(f=>f.scope),deliveries);
+  assert.throws(()=>registry(root),/dispatch target differs/);
 });
 scenario('D',({root,registry,readiness})=>{
   const def=proposed('TEST-D');def.implemented=false;def.sources=['product/future'];
@@ -112,7 +141,16 @@ scenario('G',({root,registry})=>{
     const old=base.items.find(i=>i.id===d.id), proof=old.semanticEvidence.review4Proof;
     const paths=new Set([proof.verifier.file,...Object.values(proof.roles).map(r=>r.file),...(proof.trustBindings.dispatch.connectedFiles || []),
       old.sourceEvidence.file,old.uiEvidence?.file,old.verifierEvidence.file].filter(Boolean));
-    for (const file of paths) if (!fs.existsSync(path.join(root,file))) copy(root,file);
+    const {blobs}=JSON.parse(fs.readFileSync(path.join(root,'test/fixtures/feature_registration_base_blobs.json')));
+    for (const file of paths) {
+      if (fs.existsSync(path.join(root,file))) continue;
+      copy(root,file);
+      if (git(root,'hash-object','--no-filters',file)!==blobs[file]) {
+        const original=execFileSync('git',['cat-file','blob',blobs[file]],{cwd:projectRoot,maxBuffer:64*1024*1024});
+        fs.writeFileSync(path.join(root,file),original);
+        assert.equal(git(root,'hash-object','--no-filters',file),blobs[file]);
+      }
+    }
   }
   // 격리 복제본에서 공유 소비자 한 개의 바이트를 교체한다.
   fs.unlinkSync(path.join(root,shared));write(root,shared,'synthetic changed shared source');
@@ -124,12 +162,33 @@ scenario('G',({root,registry})=>{
 });
 scenario('H',({root,registry,readiness})=>{
   const def=proposed('TEST-H');store(root,[def]);const f=registry(root)[0];
-  const forged={...approve(root,f),signature:Buffer.alloc(64).toString('base64')};
-  store(root,[def],[f.scope],[forged]);assert.throws(()=>registry(root),/signature invalid/);
+  for (const field of ['reviewer','reviewContext','implementationContext','delivery','review']) {
+    const changed={...approve(root,f),[field]:'different'};
+    store(root,[def],[f.scope],[changed]);assert.throws(()=>registry(root));
+  }
+  for(const change of [
+    r=>{r.target.diffSha256='0'.repeat(64);}, r=>{r.target.tree=r.target.base;},
+    (r,i)=>{i.files={};}, (r,i)=>{i.definitionSha256='1'.repeat(64);},
+    (r,i)=>{i.findings=[{issue:'open',status:'open',disposition:'pending'}];},
+    (r,i)=>{i.observations.error='';},
+  ]) {
+    const changed=approve(root,f,{},change);store(root,[def],[f.scope],[changed]);assert.throws(()=>registry(root));
+  }
+  for(const outcome of ['rejected','held']) {
+    const changed=approve(root,f,{},(r,i)=>{i.decision=outcome;});
+    store(root,[def],[f.scope],[changed]);
+    assert.match(readiness(root,registry(root)).join(),new RegExp('review-'+outcome));
+  }
+  for (const self of [{reviewer:def.owner},{reviewContext:'fixture-author-context'},{reviewer:def.owner+' '},{reviewContext:'fixture-author-context '},{delivery:'bad\ncontext'}]) {
+    const record=approve(root,f,{},r=>Object.assign(r,self));
+    store(root,[def],[f.scope],[{...record,...self}]);assert.throws(()=>registry(root),/context missing/);
+  }
   const raw=JSON.stringify({id:def.id,area:'stabilization',mode:'fixture',result:'PASS',fixture:true});
   write(root,'evidence/'+def.id+'/stabilization.json',raw);
   const signed=approve(root,f,{stabilization:digest(raw)});store(root,[def],[f.scope],[signed]);
   assert.match(readiness(root,registry(root),{evidenceRoot:path.join(root,'evidence')}).join(),/ineligible run/);
+  write(root,'evidence/'+def.id+'/stabilization.json',raw+' ');
+  assert.match(readiness(root,registry(root),{evidenceRoot:path.join(root,'evidence')}).join(),/receipt digest differs/);
   write(root,'product/reader','altered consumer');assert.throws(()=>registry(root),/reviewed inputs changed/);
 });
 scenario('I',({root,registry,eligibility})=>{
@@ -145,7 +204,7 @@ scenario('I',({root,registry,eligibility})=>{
   const outcome=artifact('exit.json',{pid:17,pgid:17,exitCode:0,groupAbsent:true,errors:[],signals:[]});
   const checks=Object.fromEntries(Object.entries(d.expect).map(([k,v])=>[k,{result:'PASS',expected:v,observed:'synthetic observation '+k,
     oracle:d.oracles[0],oracleSha256:f.files[d.oracles[0]]}]));
-  // 격리된 일회용 신뢰점에서만 적격 판정 알고리즘의 양성·음성 경계를 비교한다.
+  // 격리된 합성 저장소에서만 적격 판정 알고리즘의 양성·음성 경계를 비교한다.
   for (const state of ['NOT_RUN','FAIL','PASS']) {
     const cases=d.uiCases.map(c=>({...c,result:state,oracleSha256:f.files[c.oracle]}));
     const observations=artifact('observations.json',{invocationId,featureId:d.id,fixture:false,mode:'actual-product',area:'actual-ui',result:'PASS',checks,cases});
@@ -207,14 +266,9 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
   try {
     copy(root,manifestFile);copy(root,policyFile);copy(root,'test/fixtures/feature_registration_base_blobs.json');
     const verifier='scripts/internal/current_feature_registry.mjs';
-    const src=fs.readFileSync(path.join(projectRoot,verifier),'utf8');
-    const trust='const enrolledReviewerKeys = Object.freeze({});';
-    // 격리 설치본의 신뢰점에만 일회용 서명키를 올린다. 운영 파일과 키에는 접근하지 않는다.
-    const pattern=/const enrolledReviewerKeys = Object\.freeze\(\{[^;]*?\}\);/s;
-    assert(pattern.test(src));
-    write(root,verifier,src.replace(pattern,trust.replace('{}',JSON.stringify({[reviewer]:fingerprint}))));
+    copy(root,verifier);
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');
-    write(root,'test/fixtures/current_feature_reviewers.json',{schema:'media-server.current-feature-reviewers.v1',reviewers:[{id:reviewer,publicKey:pem}]});
+    git(root,'init','-q');git(root,'commit','--allow-empty','-qm','Fixture base');
     store(root,[]);
     for(const file of ['product/owner','product/reader','tests/runner','tests/fixture','tests/oracle'])write(root,file,'synthetic input '+file);
     process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=path.join(root,'evidence');

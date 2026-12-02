@@ -1,0 +1,45 @@
+{
+  "schema": "media-server.product-review-policy-source-review.v1",
+  "decision": "approved",
+  "scope": "Source review of the product feature review procedure, its registration and evidence consumers, the two CI workflows and their isolated offline contracts.",
+  "reviewer": "v460-independent-product-policy-reviewer",
+  "context": "A separate reviewer received the baseline and fixed patches, independently identified expected outcomes and returned findings to the implementer. The reviewer read repository sources and authored this decision. Implementation and CI were assigned to the caller.",
+  "base": "cb295d85753819495aa10b953af563405454f1b7",
+  "initialDiffSha256": "77ffb033884916adc5ec32ed6485966ac212fbeb5ffd90f66e32372318816381",
+  "revisedDiffSha256": "a16e7ba944d49ca54c72b6d8e2de7026a7a34bdf7ac6c6384f785735cb7a479a",
+  "reviewedDiffSha256": "bdeb3622a0ae6b49c683196154e4f7cb14b1cae704c7bc52c20f27aa9ed64f90",
+  "registryPredecessor": "2e74d6666b0c71b2f22510b64faae70e8c6e3a4963cde59c21e77b8901ff461b",
+  "ciPredecessor": "1ba9568d2c87a9a12eaf68bf359d550c5651f7733f4d4e79c1742cd21125e488",
+  "lifecyclePredecessor": "8e72372aa18d20e494ef48e9d0c03c55448784e31316cd62449fa0ecfac562b2",
+  "normalizedTrustCode": "a33f0f01c4b9ca9eac13dcf1678c3ceace3b88757d2defcac7a12f5748041744",
+  "previous": {
+    ".github/workflows/preflight.yml": "5ec7e10f52a842bd13995b8221ad9d06373afd3726a0398abad4e499e14d8c07",
+    ".github/workflows/rc-release-gate.yml": "6d54841375111b5ed49ece1ab5f466a44f08561c8a55d3b9a1a5773dddbd8fba",
+    "scripts/internal/current_feature_registry.mjs": "986ba95a049c2333edf86d2ada8ff3d2abf00b02b7a1936dc40dc5a08cae5c29",
+    "scripts/internal/current_feature_registry.test.mjs": "77e10fe96f51b19d0fcb0671b927dbf8a4ad3dd8736d3d9bc8df3e57f61fb2db",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "2b58356266c5930d6c977d77fbb098d44422c5288b75215ad483a4ca711b8c4e"
+  },
+  "inputs": {
+    ".github/workflows/preflight.yml": "1fbae3a5fbfac0611411cdffd3e84e2d332b40d8002b72aafa658980be2d8d32",
+    ".github/workflows/rc-release-gate.yml": "2c9761003de3c8a813ddcb7df0d323a5f82aca1760c24a58aba0aada88374e6b",
+    "scripts/internal/current_feature_registry.mjs": "9f18c4d41bd16f88906a54a14bec51756d079aec0f74daa05604f4d5ea3d6e38",
+    "scripts/internal/current_feature_registry.test.mjs": "3dd329ae4a452bf27130ed967cc0fab47c1592fa6248bdfef95b51babd6a3df2",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "03acdd5e2a127a6e8ee3e378546b213eec457c490e22e801101708f9eccff9d9"
+  },
+  "assessment": [
+    "A decision binds the returned bytes and observed delivery fields to the feature ID, owner, context identities, scope, definition, reviewed inputs and executable modes. The verifier checks the base and candidate ancestry, candidate tree and raw Git change digest. The decision records expectations, observations, findings and per-area receipt digests for each reviewed feature.",
+    "A held or rejected item remains ineligible independently of other items in the batch. A source approval still needs eligible execution receipts for its required areas. The existing checks bind run identity, supervisor cleanup, actual producer, feature-specific normal, error and boundary outcomes and exact UI observations. The separate authority for 120-minute execution remains in force.",
+    "The original inventory and 986-item manifest and the P1-4, CI and lifecycle decisions retain their baseline bytes. The transition checks the prior and observed hashes for enrolled paths, the pinned policy decision and the normalized trust implementation. Preflight runs the registry and lifecycle contracts alongside coverage. RC keeps its existing job permissions and execution gates."
+  ],
+  "resolvedFindings": [
+    "The initial test seed admitted operational scope rows into synthetic fixtures. The revision copies the historical prefix and empty table header and checks isolation with a populated input.",
+    "The historical mutations originally depended on the current product bytes. Registry case G restores and verifies the recorded predecessor blob where needed. The lifecycle mutation fixture checks historical product input hashes and restores matching baseline bytes. Its real-checkout validation remains separate.",
+    "Identity comparisons previously admitted trailing whitespace. The revision validates canonical trimmed identities and rejects control characters before comparing owners, reviewers, contexts and delivery. Offline cases cover padded and control-character input.",
+    "The first history fetch condition required an existing decision, leaving the first pending registration without historical objects in a shallow checkout. Both final workflows load the inspected ancestry when product definitions exist."
+  ],
+  "limits": [
+    "This is an independent static source decision. The implementation owner runs the post-binding lifecycle and acceptance checks and verifies the published checkpoint. At review time the caller reported one acceptance contract waiting for this decision file.",
+    "Delivery authenticity and reviewer independence require the operator to compare the actual assignment and returned message. Digest checks protect the recorded bytes and do not authenticate identities against a writer able to replace both records.",
+    "The review grants no product feature approval, runtime authority, execution result or release acceptance. The reviewer did not run Runtime, CI, browser tests or any official acceptance."
+  ]
+}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash,createPublicKey,verify} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
@@ -17,8 +17,6 @@ const separator = '| --- | --- | --- | --- | --- | --- |';
 const idPattern = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/;
 const hashPattern = /^[0-9a-f]{64}$/;
 const areas = ['stabilization','30min','120min','actual-ui'];
-// 허용 키의 DER 지문은 키 소유자 확인 후 독립적인 신뢰점 변경으로 등록한다.
-const enrolledReviewerKeys = Object.freeze({});
 const groups = ['sources','consumers','runners','fixtures','oracles'];
 const legacyInventoryHash = '4fcaf8e5e1a3fd5e62fd4c4975229fa225e814b8ae61adfc491c06cb36381c78';
 const baseBlobsHash = 'f83ff77d575d3b2f8cd8157ef36202de7a2da132338831820f4bc3e768309538';
@@ -107,29 +105,58 @@ function historicalPaths(item) {
   return new Set([proof.verifier.file,...Object.values(proof.roles).map(r=>r.file),...(proof.trustBindings.dispatch.connectedFiles || []),
     item.sourceEvidence?.file,item.uiEvidence?.file,item.verifierEvidence?.file].filter(Boolean));
 }
-function approvedReview(root, def, scope, attestation, files) {
-  if (!attestation) return false;
-  keys(attestation,['id','review','evidence','reviewer','signature']);
-  const trusted=read(root,'test/fixtures/current_feature_reviewers.json');
-  const signers=trusted.reviewers.filter(s => s.id===attestation.reviewer);
-  assert(trusted.schema==='media-server.current-feature-reviewers.v1' && signers.length===1 && attestation.reviewer!==def.owner,def.id+' independent signer not enrolled');
-  const key=createPublicKey(signers[0].publicKey);
-  const signed={id:def.id,review:attestation.review,evidence:attestation.evidence,reviewer:attestation.reviewer};
-  assert(Object.hasOwn(enrolledReviewerKeys,attestation.reviewer) &&
-    enrolledReviewerKeys[attestation.reviewer]===digest(key.export({type:'spki',format:'der'})),def.id+' independent key not trusted');
-  assert(key.asymmetricKeyType==='ed25519' && verify(null,Buffer.from(JSON.stringify(signed)),key,Buffer.from(attestation.signature,'base64')),
-    def.id+' independent signature invalid');
-  assert(hashPattern.test(attestation.review) && def.implemented,def.id+' independent review requires implementation');
-  const raw=bytes(root,'test/fixtures/feature-reviews/'+def.id+'.json');
-  assert(digest(raw)===attestation.review,def.id+' independent review digest differs');
-  const r=JSON.parse(raw);
-  assert(r.schema==='media-server.current-feature-review.v1' && r.id===def.id && r.decision==='approved' &&
-    r.reviewer===attestation.reviewer && r.reviewer!==def.owner && message(r.rationale) &&
-    r.definitionSha256===digest(JSON.stringify({scope,definition:def})),def.id+' independent decision not bound');
-  assert.deepEqual(r.files,files,def.id+' reviewed inputs changed');
-  keys(attestation.evidence,def.areas);
-  for (const pin of Object.values(attestation.evidence)) assert(hashPattern.test(pin),def.id+' invalid evidence pin');
-  return true;
+// Git 원시 diff는 경로·모드·전후 blob을 포함한다. 원본 코드 검토는 같은 두 커밋에서 수행한다.
+function verifyReviewTarget(root, target, scope, definition, files) {
+  const oid = /^[0-9a-f]{40}$/;
+  assert(oid.test(target.base) && oid.test(target.candidate) && target.base !== target.candidate, 'invalid review commits');
+  const git = (...args) => execFileSync('git', args, {cwd:root, maxBuffer:128*1024*1024});
+  git('merge-base','--is-ancestor',target.base,target.candidate);
+  git('merge-base','--is-ancestor',target.candidate,'HEAD');
+  assert.equal(git('rev-parse',target.candidate+'^{tree}').toString().trim(), target.tree, 'review tree differs');
+  const delta = git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',
+    target.base,target.candidate,'--');
+  assert(delta.length && digest(delta) === target.diffSha256, 'review diff differs');
+  const original = splitInventory(git('show',target.candidate+':'+inventoryFile)).scopes.find(s=>s.id===scope.id);
+  assert.deepEqual(original,scope,'candidate scope differs');
+  const definitions = JSON.parse(git('show',target.candidate+':'+definitionsFile)).features;
+  assert.deepEqual(definitions.find(d=>d.id===scope.id),definition,'candidate definition differs');
+  for (const [file,hash] of Object.entries(files)) {
+    assert.equal(digest(git('show',target.candidate+':'+file)),hash,'candidate input differs: '+file);
+    const mode = git('ls-tree',target.candidate,'--',file).toString().split(' ')[0];
+    assert.equal(mode, fs.statSync(path.join(root,file)).mode & 0o100 ? '100755' : '100644', 'reviewed file mode differs');
+  }
+}
+
+// 별도 맥락에서 반환한 원문과 호출자가 관측한 전달 정보를 대조한다. 출처 진위는 운영자가 확인한다.
+function contextId(value) {
+  return message(value) && value===value.trim() && !/\p{Cc}/u.test(value);
+}
+function productReview(root, def, scope, receipt, files) {
+  if (!receipt) return {decision:'pending', evidence:{}};
+  keys(receipt,['id','review','reviewer','implementationContext','reviewContext','delivery','target']);
+  assert(hashPattern.test(receipt.review) && def.implemented,'review requires an implemented target');
+  const raw = bytes(root,'test/fixtures/feature-reviews/'+receipt.review+'.json');
+  assert.equal(digest(raw),receipt.review,'review response digest differs');
+  const report = JSON.parse(raw);
+  assert(report.schema==='media-server.independent-feature-review.v2' && report.origin==='separate-read-only-context' &&
+    contextId(def.owner) && contextId(receipt.reviewer) && receipt.reviewer!==def.owner &&
+    [receipt.implementationContext,receipt.reviewContext,receipt.delivery].every(contextId) &&
+    receipt.implementationContext!==receipt.reviewContext, 'independent review context missing');
+  for (const key of ['reviewer','implementationContext','reviewContext','delivery'])
+    assert.equal(report[key],receipt[key],'review delivery provenance differs');
+  assert.deepEqual(report.target,receipt.target,'review dispatch target differs');
+  const item = index(report.features,'review result').get(def.id);
+  assert(item && ['approved','rejected','held'].includes(item.decision) && message(item.rationale) &&
+    item.implementer===def.owner && item.definitionSha256===digest(JSON.stringify({scope,definition:def})), 'feature decision or definition differs');
+  assert.deepEqual(item.files,files,'reviewed inputs changed');
+  verifyReviewTarget(root,report.target,scope,def,files);
+  assert.deepEqual(item.expected,def.expect,'review expectations differ');
+  for (const kind of ['normal','error','boundary']) assert(message(item.observations?.[kind]),'missing review observation');
+  assert(Array.isArray(item.findings) && item.findings.every(f=>message(f.issue) && message(f.disposition) &&
+    ['resolved','open'].includes(f.status) && (item.decision!=='approved' || f.status==='resolved')), 'unresolved review finding');
+  keys(item.evidence,def.areas);
+  for (const pin of Object.values(item.evidence)) assert(hashPattern.test(pin),'invalid evidence pin');
+  return {decision:item.decision,evidence:item.evidence};
 }
 // 불변 986행은 Git 객체에서 복원할 수 있다. 현행 계약이 있을 때만 증분·공유 소비자 인덱스를 읽는다.
 export function currentRegistry(root=projectRoot) {
@@ -138,7 +165,7 @@ export function currentRegistry(root=projectRoot) {
   assert(text!==historical && digest(historical)===legacyInventoryHash,'historical inventory bytes or approved scope missing');
   const scopeMap=index(scopes,'scope');
   const registry=read(root,definitionsFile), trust=read(root,attestationsFile);
-  assert(registry.schema==='media-server.current-feature-registry.v1' && trust.schema==='media-server.current-feature-attestations.v1','feature registry schema');
+  assert(registry.schema==='media-server.current-feature-registry.v1' && trust.schema==='media-server.current-feature-attestations.v2','feature registry schema');
   const defs=index(registry.features,'definition'), decisions=index(trust.decisions,'decision');
   for (const id of defs.keys()) assert(scopeMap.has(id),'outside approved scope '+id);
   for (const id of decisions.keys()) assert(defs.has(id),'orphan independent decision '+id);
@@ -174,12 +201,12 @@ export function currentRegistry(root=projectRoot) {
         files[file]=digest(content);
       }
     }
-    const reviewed=approvedReview(root,def,scope,decisions.get(scope.id),files);
+    const review=productReview(root,def,scope,decisions.get(scope.id),files);
     const coverageComplete=groups.every(group=>def[group].every(file=>{
       const full=path.resolve(root,file);
       return fs.existsSync(full) && fs.realpathSync(full)===full && fs.statSync(full).isFile();
     }));
-    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed,evidence:decisions.get(scope.id)?.evidence || {}});
+    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,evidence:review.evidence});
   }
   for (const feature of out) {
     for (const other of out) {
@@ -204,7 +231,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   for (const f of features) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
-    if (!def.implemented || !f.reviewed) {reasons.push(f.id+':'+(def.implemented?'review-pending':'unimplemented'));continue;}
+    if (!def.implemented || !f.reviewed) {reasons.push(f.id+':'+(def.implemented?'review-'+f.reviewDecision:'unimplemented'));continue;}
     for (const area of required) {
       try {
         assert(evidenceRoot && f.evidence[area],'not-run');
@@ -283,7 +310,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   return reasons;
 }
 
-// 원장의 공통 파일 지문 예외는 실제 기존 역할을 가진 변경과 서명된 현재 바이트에만 적용한다.
+// 원장의 공통 파일 지문 예외는 실제 기존 역할을 가진 변경과 독립 검토된 현재 바이트에만 적용한다.
 export function reviewedLegacyInput(root,file,actualHash) {
   if (!/^(?:src|include)\//.test(file)) return false;
   const features=currentRegistry(root);

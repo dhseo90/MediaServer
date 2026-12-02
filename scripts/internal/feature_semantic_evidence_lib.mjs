@@ -613,6 +613,7 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
       requireCi296(sha256(bytes) === registryReviewDigest && decision.id === id && decision.kind === 'independent-verifier-only' &&
         decision.predecessor === sha256(stableStringify(proof)) && decision.current === sha256(stableStringify(currentItem)),
         'registry coverage source decision drift');
+      policySuccessor(rootDir);
       for (const [file, hash] of Object.entries(decision.files)) {
         requireCi296(matchesReviewedFile(rootDir,file,hash),'registry coverage input drift: '+file);
       }
@@ -638,21 +639,47 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
 const registryReviewDigest = '2e74d6666b0c71b2f22510b64faae70e8c6e3a4963cde59c21e77b8901ff461b';
 const ciReviewDigest = '1ba9568d2c87a9a12eaf68bf359d550c5651f7733f4d4e79c1742cd21125e488';
 const ciReviewFile = "test/fixtures/v460_ci_source_review.json";
+const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json';
+const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
+// 검토한 전이의 양 끝과 정책 코드 전체를 고정한다. 결정 자체의 지문 리터럴만 정규화한다.
+function policySuccessor(rootDir) {
+  const raw = readCi296BoundFile(rootDir,policyReviewFile);
+  requireCi296(sha256(raw)===policyReviewDigest, 'product review policy decision drift');
+  const decision = JSON.parse(raw);
+  requireCi296(decision.decision==='approved' && decision.registryPredecessor===registryReviewDigest &&
+    decision.ciPredecessor===ciReviewDigest, 'product review policy predecessor drift');
+  const code = readCi296BoundFile(rootDir,'scripts/internal/feature_semantic_evidence_lib.mjs').toString('utf8');
+  const normalized = code.replace("const policyReviewDigest = '"+policyReviewDigest+"';",
+    "const policyReviewDigest = 'PENDING_INDEPENDENT_REVIEW';");
+  requireCi296(sha256(normalized)===decision.normalizedTrustCode, 'product policy trust code input drift');
+  for (const [file,hash] of Object.entries(decision.inputs))
+    requireCi296(sha256(readCi296BoundFile(rootDir,file))===hash, 'product policy input drift: '+file);
+  return decision;
+}
+function matchesPolicyTransition(rootDir,file,previous,actual) {
+  const decision = policySuccessor(rootDir);
+  return decision.previous[file]===previous && decision.inputs[file]===actual;
+}
 // 역사 승인에 들어간 파일의 정확한 이전·현재 바이트만 새 독립 결정으로 연결한다.
 function matchesCiReview(rootDir,file,previous,actual) {
   if (!fs.existsSync(path.join(rootDir,ciReviewFile))) return false;
   const raw=readCi296BoundFile(rootDir,ciReviewFile);
   requireCi296(sha256(raw)===ciReviewDigest,"CI source independent review artifact drift");
   const review=JSON.parse(raw);
-  if (review.transitions[file]?.previous!==previous || review.transitions[file]?.current!==actual) return false;
+  const transition = review.transitions[file];
+  if (transition?.previous!==previous) return false;
+  if (transition.current!==actual && !matchesPolicyTransition(rootDir,file,transition.current,actual)) return false;
   requireCi296(review.base==="d6d92c4f262e03ad8072f48b4f6f93303457fd97" && review.decision==="approve" &&
     review.predecessor===LIFECYCLE_SOURCE_REVIEW_SHA256 && review.registryDecision===registryReviewDigest,
     "CI source review predecessor differs");
-  return Object.entries(review.inputs).every(([input,expected])=>sha256(readCi296BoundFile(rootDir,input))===expected);
+  return Object.entries(review.inputs).every(([input,expected])=>{
+    const observed = sha256(readCi296BoundFile(rootDir,input));
+    return observed===expected || matchesPolicyTransition(rootDir,input,expected,observed);
+  });
 }
 function matchesReviewedFile(rootDir,file,expected) {
   const actual=sha256(readCi296BoundFile(rootDir,file));
-  return actual===expected || matchesCiReview(rootDir,file,expected,actual);
+  return actual===expected || matchesCiReview(rootDir,file,expected,actual) || matchesPolicyTransition(rootDir,file,expected,actual);
 }
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
 

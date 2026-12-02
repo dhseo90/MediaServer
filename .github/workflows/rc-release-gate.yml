@@ -94,6 +94,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Load review history for registered product features
+        shell: bash
+        run: |
+          if node -e 'process.exit(require("./test/fixtures/current_feature_registry.json").features.length ? 0 : 1)' && [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+            git fetch --no-tags --unshallow origin "$GITHUB_SHA"
+          fi
+
       - name: Prepare artifact paths
         id: prepare
         shell: bash

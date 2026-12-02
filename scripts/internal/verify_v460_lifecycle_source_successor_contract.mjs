@@ -2,6 +2,7 @@
 // 파일 용도: P0-3의 현행 소스 결정과 역사 원장·P0-2 승인 경계를 오프라인 반례로 대조한다.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {execFileSync} from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -67,12 +68,23 @@ try {
     const decision = JSON.parse(fs.readFileSync(path.join(root,ciFile)));
     extra.push(ciFile,...Object.keys(decision.inputs));
   }
+  const policyFile = "test/fixtures/v460_product_review_policy_decision.json";
+  const policy = JSON.parse(fs.readFileSync(path.join(root,policyFile)));
+  extra.push(policyFile,"scripts/internal/feature_semantic_evidence_lib.mjs",...Object.keys(policy.inputs));
   for (const file of new Set([...extra,...Object.keys(registration.files), ...Object.keys(review.inputs),
     ...Object.keys(review.reviewedReferences),
     reviewFile, previousFile, verifierFile])) {
     const target = path.join(temporary, file);
     fs.mkdirSync(path.dirname(target), {recursive: true});
     fs.copyFileSync(path.join(root, file), target);
+    // 실 checkout은 위 inspect에서 검증한다. 변이용 과거 원장에는 검토 당시 제품 바이트를 넣는다.
+    const expected=registration.files[file];
+    if (expected && /^(src|include)\//.test(file) && sha256(fs.readFileSync(target))!==expected) {
+      const historical=execFileSync('git',['show','cb295d85753819495aa10b953af563405454f1b7:'+file],
+        {cwd:root,maxBuffer:64*1024*1024});
+      assert.equal(sha256(historical),expected,'isolated historical input differs: '+file);
+      fs.writeFileSync(target,historical);
+    }
   }
   const mutate = (file, action) => {
     const target = path.join(temporary, file);
@@ -126,6 +138,12 @@ try {
         fs.appendFileSync(target," ");
         reject(temporary,inputs.get("SAFE-201"),/input drift/);
       }));
+  }
+  for (const file of [policyFile, "scripts/internal/current_feature_registry.mjs", "scripts/internal/feature_semantic_evidence_lib.mjs"]) {
+    check(file + " changed trust policy cannot inherit the source review", () => mutate(file, target => {
+      fs.appendFileSync(target," ");
+      reject(temporary, inputs.get("SAFE-201"), /(?:decision|input) drift/);
+    }));
   }
   const boundInput = Object.keys(review.inputs)[0];
   check("reviewed source input symlink is rejected", () => mutate(boundInput, target => {

@@ -1,4 +1,4 @@
 {
-  "schema": "media-server.current-feature-attestations.v1",
+  "schema": "media-server.current-feature-attestations.v2",
   "decisions": []
 }
