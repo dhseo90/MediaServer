@@ -218,13 +218,7 @@ Inventory coverage의 최초 실행은 제품 등록 표 뒤의 운영 시험 �
 
 ### 제품 검토 신뢰 정책 전환
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| DEV-review-trust | v4.6.0 | cb295d85753819495aa10b953af563405454f1b7 | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | DEV-review-trust | unneeded | published-checkpoint-result-record | none |
+DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de7062283d49c34536bd9f70a1`이다.
 
 사용자가 승인한 독립 단위는 제품 독립 검토의 출처·고정 diff·결정·실행 영수증, SAFE-200 및 lifecycle successor의 소스 결속이다. 기존 SAFE-200과 P1-4 A~K에 대해 정상·자기 승인·출처 불일치·지문 변경·거부·보류·fixture 승격 거부를 먼저 정의한다. 완료에는 별도 맥락의 고정 diff 검토, L0/L1, 게시 SHA/Tree와 checkpoint 1회 성공이 필요하다. 일반 push CI·제품·공식 실행과 SDK 예산은 0이다. 위 표의 횟수제 잔여와 별도로 로컬 집중 검증을 승인했다.
 
@@ -233,6 +227,20 @@ Inventory coverage의 최초 실행은 제품 등록 표 뒤의 운영 시험 �
 최초 샌드박스 Git 원격 조회는 DNS 제한으로 exit 128, 허용된 조회에서 기준 SHA가 일치했다. 독립 결정 파일이 도착하기 전 인수 묶음은 ENOENT로 39/40, exit 1이었다. UI Policy v4 32/32, 최종 무결성 18/18, 등록·그룹 검토 12/12, 범위 판정 6/6과 검증 영향 A~F 6/6은 오프라인 결과다. 검토자가 반환한 원문을 결속한 후 validation scope/lifecycle successor 59/59와 격리 경로 정리를 확인했다. 동일 인수 묶음은 40/40, Inventory는 986/986·누락 0, 구현 증거는 역사 승인 986개·반례 15/15·오류 0이다. 원격 판정은 이 소스 후보의 지정 checkpoint에서 확인한다. 공식 Runtime·실제 UI·SDK는 미실행이다.
 
 **DEV-review-trust 완료.** 소스 커밋 `9f539e78b8c582a21a4cb22e7e022bac6270276c`, Tree `d2812dfbbba2059d1245d47e0fcdeac763881602`의 원격 게시와 [Preflight 46876585294의 static-gates](https://github.com/dhseo90/MediaServer/actions/runs/46876585294/job/143444283196) 성공을 확인했다. attempt 1에서 SHA·Tree가 결속됐고 Linux 로그에 묶음 검토, successor 59/59(실행 0, cleanup 확인), coverage 986/986(누락 0)이 남았다. 일반 버전 push 자동 CI 0회, 지정 checkpoint 1/1회다. 이 후속 커밋은 결과 기록만 담아 추가 CI가 불필요하다. checkpoint ref와 기존 실패 근거는 보존한다. 로드맵과 제품 구현은 별도 의제다.
+
+### 최종 개발 준비 인수
+
+| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DEV-prep-close | v4.6.0 | 68ab1378a46a76de7062283d49c34536bd9f70a1 | active | 0 | 0 | 0 | none |
+
+| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
+| --- | --- | --- | --- | --- |
+| CI | DEV-prep-close | unneeded | repository-preparation | none |
+
+승인 순서는 보안 설정, Dependabot 자동 PR 중단, 병합 옵션, 지정 checkpoint 4개 정리, 최종 인수다. 시한·사용률 조건은 없고 제품·SDK·공식 검증과 새 checkpoint 예산은 0회다. 설정 전용 main PR의 기존 필수 검사와 일반 병합 후 main 검사는 승인됐다. 각 단위는 실제 원격 재조회와 기록 게시로 마감한다.
+
+공개 저장소 관리자 권한을 확인했다. Secret Scanning·Push Protection은 disabled에서 enabled, Dependabot Alerts는 disabled(404)에서 enabled(204)로 전환했다. Dependency Graph의 최초 SBOM 조회는 404였고 Alerts 활성화 후 SPDX 2.3 SBOM의 패키지 3개를 읽었다. 별도 유료 기능을 켜지 않았다. 보안 업데이트는 전후 disabled로 확인했고 조회 시 열린 secret alert는 0개였다.
 
 ## 현재 기준
 
