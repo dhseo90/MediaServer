@@ -230,13 +230,7 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 
 ### 최종 개발 준비 인수
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| DEV-prep-close | v4.6.0 | 68ab1378a46a76de7062283d49c34536bd9f70a1 | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | DEV-prep-close | unneeded | repository-preparation | none |
+DEV-prep-close는 `2208dc15c78ac785b225f671f5e6e5cf6907e922`에서 closed로 마감했다. 잔여 예산과 실행 소유권은 없다.
 
 승인 순서는 보안 설정, Dependabot 자동 PR 중단, 병합 옵션, 지정 checkpoint 4개 정리, 최종 인수다. 시한·사용률 조건은 없고 제품·SDK·공식 검증과 새 checkpoint 예산은 0회다. 설정 전용 main PR의 기존 필수 검사와 일반 병합 후 main 검사는 승인됐다. 각 단위는 실제 원격 재조회와 기록 게시로 마감한다.
 
@@ -251,6 +245,20 @@ DEV-review-trust는 closed이며 결과 기록 커밋은 `68ab1378a46a76de706228
 **V460_DEVELOPMENT_PREPARATION_COMPLETE**. 원격 v4.6.0 이력에서 Phase 0 방법론 인수 `250e037fc`, macOS arm64 SDK·제품 빌드 `5deab9f54`, Linux amd64 Docker 이미지 `f6991523c`, 개발 단위·MacDog `cb295d857`, 사용자 서명 없는 독립 검토 `68ab1378a`의 마감 기록과 Tree를 대조했다. macOS·Linux 결과 원장의 지문은 기록과 일치했다. 이번 단위의 보안·Dependabot·병합 옵션·checkpoint 마감 커밋도 같은 이력에서 확인했다. 역사적 승인 986개와 Inventory 원본은 이번 범위에서 바뀌지 않았다.
 
 준비 범위의 필수 차단과 후속 실행 소유권은 없다. 설정 PR에서 발생한 CI는 총 5건이며 일반 버전 push CI·신규 checkpoint CI는 각 0건이다. 제품 Runtime·공식 안정화·30분·120분·실제 UI·SDK 재구성은 각 0회로 기존 결과를 보존한다. 다음 의제는 사용자와 GPT의 v4.6.0~v4.9.0 로드맵 전면 재개편이다.
+
+### 서브 에이전트 활용과 컨텍스트 관리
+
+| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DEV-collaboration | v4.6.0 | 2208dc15c78ac785b225f671f5e6e5cf6907e922 | closed | 0 | 0 | 0 | none |
+
+| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
+| --- | --- | --- | --- | --- |
+| CI | DEV-collaboration | unneeded | collaboration-policy | none |
+
+승인 단위 `policy`는 협업 원칙과 기존 독립 검토·권한·중단 경계의 정합성을 보완한다. 완료 기준은 문서 소비자·설정 지문·diff 검사와 v4.6.0 원격 게시다. 제품 Runtime·공식 검증·SDK 재구성·원격 CI 예산은 각각 0회다.
+
+[협업 원칙](../AGENTS.md#7-협업과-안내)에 직접 수행과 위임의 기준, 전달할 입력·근거, 구현과 독립 검토의 맥락 분리, 압축·전환 시 승계 범위를 명시했다. 문서 소비자 DOC-POL 7/7, 프로젝트 기본값 계약 1/1이 통과했다. TOML의 실제 값과 P1-5 독립 검토의 설정 파일 전체 지문이 일치했다. 기존 준비 완료 판정을 유지하며 실행 소유권은 없다.
 
 ## 현재 기준
 
