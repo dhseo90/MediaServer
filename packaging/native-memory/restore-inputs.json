@@ -89,5 +89,63 @@
     "libnice-release.tar.gz": "618fc4e8de393b719b1641c1d8eec01826d4d39d15ade92679d221c7f5e4e70d",
     "onnxruntime-1.25.0.tar.gz": "071d31a593082dd1d3a8ff3db8a78fba4e3d841653e225e807b1eb709da5f56f",
     "rust-webrtc-offline-inputs.tar.gz": "97a0b0588463da4894093e0b26a69ab28e2ee5ad96a36047e6a4693979720a3c"
+  },
+  "macosRustInputs": {
+    "releaseSource": {
+      "name": "gst-rs-release.tar.bz2",
+      "bytes": 2566200,
+      "url": "https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs/-/archive/gstreamer-1.28.1/gst-plugins-rs-gstreamer-1.28.1.tar.bz2",
+      "tag": "gstreamer-1.28.1",
+      "webrtchttp": "0.15.0",
+      "workspaceLockSha256": "48657d93a9e0f323f4d5a8b5dc3d55e6b70b24738d04215338b8357c0f96714a"
+    },
+    "historicalBundle": {
+      "name": "rust-webrtc-offline-inputs.tar.gz",
+      "bytes": 436178092,
+      "files": 1849
+    },
+    "reconstruction": {
+      "name": "rust-webrtc-offline-inputs-reconstructed.tar.gz",
+      "bytes": 315437346,
+      "sha256": "88744d408938fb9cd455825469c14c7d569a7a52d6f9980c265c25efcea28081",
+      "privateRecord": "v460-macos-sdk-inputs-3ae22fce",
+      "memberList": "verify/member-sha256.json",
+      "memberListSha256": "401fad4e194e40632615e3c791b616a7a7493c12fa94326511af7683132a27af",
+      "registryArchiveList": "expected-crates.json",
+      "registryArchiveListSha256": "12eb0250f0480adb7ae61848d1a37f5c03b3a318464d6b955aa010ee805c488e"
+    },
+    "toolArchives": {
+      "rustc-1.93.1-aarch64-apple-darwin.tar.xz": {
+        "url": "https://static.rust-lang.org/dist/2026-02-12/rustc-1.93.1-aarch64-apple-darwin.tar.xz",
+        "sha256": "d103a0ee04c121b30cf061c7ad1456daaebd7ff0a7ea5fdb64acf92d86cb25fd"
+      },
+      "cargo-1.93.1-aarch64-apple-darwin.tar.xz": {
+        "url": "https://static.rust-lang.org/dist/2026-02-12/cargo-1.93.1-aarch64-apple-darwin.tar.xz",
+        "sha256": "ecd50b093656061366c5af1184af10d883f21bddb482a9c2142fe860c0f671b2"
+      },
+      "rust-std-1.93.1-aarch64-apple-darwin.tar.xz": {
+        "url": "https://static.rust-lang.org/dist/2026-02-12/rust-std-1.93.1-aarch64-apple-darwin.tar.xz",
+        "sha256": "dd278e6eb993ddffb190442ca11ed1e118c1edaf04114910e3c8c652f6423f65"
+      },
+      "cargo-c-v0.10.20.tar.gz": {
+        "url": "https://codeload.github.com/lu-zero/cargo-c/tar.gz/refs/tags/v0.10.20",
+        "sha256": "9bdf7c10b44466a7c01dc4ed152da5031793cca9e0c8009d73223a32522cf2c3"
+      },
+      "cargo-c-macos.zip": {
+        "url": "https://github.com/lu-zero/cargo-c/releases/download/v0.10.20/cargo-c-macos.zip",
+        "sha256": "0458817742dce5a7a39d2ecb240b9b5a2fc1475e72cf3c5176c4d2d2784adb80"
+      },
+      "channel-rust-1.93.1.toml": {
+        "url": "https://static.rust-lang.org/dist/channel-rust-1.93.1.toml",
+        "sha256": "4812a3c610bacc74eed12c89c312e540722dccccd867bd55096402da13b3a516"
+      }
+    },
+    "gitRepositories": {
+      "https://github.com/gtk-rs/gtk-rs-core": "aa0dee233fcefd2d938a9f8024eac0e4a2eeb0a3",
+      "https://github.com/rust-av/ffv1.git": "bd9eabfc14c9ad53c37b32279e276619f4390ab8",
+      "https://github.com/rust-av/flavors": "833508af656d298c269f2397c8541a084264d992",
+      "https://github.com/gtk-rs/gtk4-rs": "12259c689cf3278ace2b82452cbcaba8c4942020",
+      "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs": "fc295232362082c654232fbd84e95d94bc296efe"
+    }
   }
 }

@@ -445,7 +445,17 @@ git diff --check
 
 사설 SDK 입력은 버전 릴리즈의 담당 보관자에게 접근 권한을 받아 복원한다. macOS 사설 원본 목록의 SHA는 **공급 파일**의 지문이며 설치 prefix의 Identity와 구별한다. ORT source는 manifest의 Git revision과 패치를 대조한다. [오프라인 CMake 정의](../packaging/native-memory/ort-offline-inputs.cmake)의 12개 소스와 패치 후 바이트까지 확인한다. 공개된 11개 ORT 보조 입력의 URL·SHA만으로 나머지 ONNX 소스, Cargo/Skia 전체, Meson 설정 및 승인된 ABI 예산의 복원이 입증되지는 않는다. 공개되지 않은 입력의 원본·권리·도구 버전·접근 및 복원 검사를 비공개 보존 기록에 결속한다. 개인 경로와 패키지 본문은 공개 Git에 넣지 않는다.
 
-Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS 사설 공급 기록의 두 원본은 과거 보관 위치에서 바이트를 확인할 수 없었다. `gst-rs-release.tar.bz2`(2,566,200바이트)는 GStreamer Rust 플러그인과 WHEP의 릴리즈 소스다. `rust-webrtc-offline-inputs.tar.gz`(436,178,092바이트)는 같은 소스를 오프라인 빌드하는 Rust 도구·Cargo 레지스트리와 Git 의존성 묶음이다. 보관자에게 두 원본의 적법한 읽기 권한을 받아 전체 크기와 [공급 SHA-256](../packaging/native-memory/restore-inputs.json)을 대조한다. 공개 소스·잠금 패키지는 명시된 출처에서 재취득해 지문을 확인할 수 있다. 사설 묶음과 그에 의존하는 SDK·모델·유일 원본은 복원 증거와 별도 정리 승인까지 보존한다.
+Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS의 Rust 공급 입력은 아래 순서로 복원한다.
+
+#### macOS GStreamer Rust 공급 입력 복원
+
+1. [복원 manifest](../packaging/native-memory/restore-inputs.json)의 `macosRustInputs`를 사용한다. 보관자에게 `reconstruction.privateRecord`의 읽기 권한을 받아 두 아카이브를 새 전용 경로에 복사한다. GStreamer 소스는 `releaseSource.url`에서도 재취득할 수 있다. `wc -c`와 `shasum -a 256`으로 전체 바이트를 확인한다. 소스는 `sourceArchiveSha256`의 원래 SHA를, Rust 재구성본은 별도 `reconstruction.sha256`을 적용한다. 과거 Rust 묶음의 지문은 `historicalBundle.name`으로 조회한다.
+2. 소스를 새 작업 경로에 풀어 최상위 디렉터리의 내용을 GStreamer 소스의 `subprojects/gst-plugins-rs`에 배치한다. workspace `Cargo.lock`을 `releaseSource.workspaceLockSha256`과 대조한다. WHEP/WHIP 0.15.0은 이 workspace의 잠금·Meson wrapper·macOS용 패치를 함께 사용한다.
+3. Rust 묶음을 빈 경로에 풀고 `memberList` 자체의 SHA와 각 파일의 SHA를 대조한다. `sdk-sources`의 arm64 Rust 1.93.1 구성품(rustc, cargo, rust-std)을 같은 전용 도구 prefix에 풀어 설치하고 cargo-c 0.10.20 macOS ZIP의 실행 파일 4개를 그 `bin`에 둔다. 이 `bin`을 PATH 앞에 두고 `CARGO_HOME`은 방금 푼 `cargo-home`, `CARGO_NET_OFFLINE=true`로 지정한다. Cargo는 포함된 registry index·cache와 Git DB에서 소스를 복원한다. 별도 vendor 치환 설정은 필요하지 않다. workspace에서 `cargo tree --frozen --target aarch64-apple-darwin -p gst-plugin-webrtchttp -e normal,build --prefix depth`로 보존한 의존 그래프와 대조한다.
+4. 재취득이 필요하면 고정 formula와 `toolArchives`의 URL·SHA, 사설 `registryArchiveList`에 기록된 workspace lock의 crate 916개 전부, `gitRepositories`의 5개 revision을 사용한다. 각 crate는 crates.io의 원본 아카이브와 lock checksum을 대조한다. v4.5.0에서 WHEP의 조건부 의존성을 포함한 registry 293개를 먼저 확보했고, workspace 전체에 대해 macOS arm64·Linux amd64를 지정한 `cargo fetch --locked`로 캐시를 채웠다. 재취득 명령과 검증 출력은 같은 비공개 기록에 있다. 다시 묶은 파일은 매번 전체 지문을 따로 확인한다.
+5. 보존·사용 범위는 고지를 포함한 프로젝트 전용 빌드 입력이다. GStreamer Rust workspace는 crate별 MPL-2.0·MIT·Apache-2.0, WHEP는 MPL-2.0이다. Rust는 MIT/Apache-2.0 및 구성품별 고지, cargo-c는 MIT다. 916개 crate의 선언·고지 목록은 비공개 기록의 `verify/crate-licenses.json`에 있다. 여기에는 AGPL-3.0인 dssim-core 3.4.0도 포함된다. 제품에 실제 포함된 구성과 재배포 조건은 [제3자 고지](../THIRD_PARTY_NOTICES.md)에 따라 별도로 확인한다.
+
+전체 SDK 조립 시에는 위 표의 플랫폼·ABI·FFmpeg·ORT·libnice·GStreamer 입력에 더해 macOS arm64 PDF용 Skia 0.93.0을 로컬 `SKIA_BINARIES_URL`에 준비한다. 조립기는 선택한 SDK의 clang을 Cargo host linker로 사용하고, 패치를 확인한 뒤 Meson `--wrap-mode nodownload`와 Cargo `--frozen`으로 빌드한다. 이 두 공급 입력의 복원 결과는 전체 SDK·모델의 삭제 승인에 사용할 실제 빈 prefix 인수와 구분한다.
 
 별도 환경 복원 인수에서는 빈 arm64 prefix에서 사설 조립과 scanner/링크, 별도의 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다. 실기 전에는 소요 시간·최종 확보 용량을 추정 기록하지 않는다.
 
