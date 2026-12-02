@@ -6739,3 +6739,8 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `SAFE-131` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 8 client-safe maintenance digest boundary | 기존 기능 범위와 검증 영역 유지 |
 | `SAFE-132` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 9 drill evidence export cleanup boundary | 기존 기능 범위와 검증 영역 유지 |
 | `VMS-AUTH` | v4.6.0 | new | 비대상 | 서버 렌더링 설정·로그인·초대·접근 요청·암호 변경·접근 거부와 역할별 복귀 | 인증 방식·계정 및 세션 저장·권한·가입 승인 정책 변경 |
+| `MEDIA-015` | v4.6.0 | change | 비대상 | codec capability의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-018` | v4.6.0 | change | 비대상 | media path와 metadata path 분리의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-020` | v4.6.0 | change | 비대상 | WebRTC media 실패와 DataChannel 실패 분리의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-009` | v4.6.0 | change | 비대상 | WebRTC media path 유지의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
+| `VMS-LIVE` | v4.6.0 | new | 필수 | 허용 카메라의 실영상과 운영 모니터, 채널별 이벤트·복귀와 시청 세션 반환 | 녹화 시각 탐색 및 검색 결과의 원본 상세 |

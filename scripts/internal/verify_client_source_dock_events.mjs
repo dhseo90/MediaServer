@@ -6,8 +6,9 @@ import process from "node:process";
 
 import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
-const script = fs.readFileSync("src/ingress/product_ui_page_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_css.cpp", "utf8");
+const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
+const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
+const cameras = fs.readFileSync("frontend/src/live-cameras.tsx", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));
 const failures = [];
@@ -28,10 +29,10 @@ function check(name, condition) {
 check(
   "source tree keeps site floor source grouping",
   script.includes("function liveSourceTreeGroups()") &&
-    script.includes('data-tree-model="group/site/floor/source"') &&
-    script.includes('data-tree-level="site"') &&
-    script.includes('data-tree-level="floor"') &&
-    script.includes('data-source-view="${escapeHtml(view.viewId)}"'),
+    cameras.includes('data-tree-model="group/site/floor/source"') &&
+    cameras.includes('data-tree-level="site"') &&
+    cameras.includes('data-tree-level="floor"') &&
+    script.includes('dock.model = model') && cameras.includes('data-source-view={camera.id}'),
 );
 check(
   "dock side user setting persists",

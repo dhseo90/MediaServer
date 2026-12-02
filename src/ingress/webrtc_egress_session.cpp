@@ -45,6 +45,30 @@ namespace {
 
 std::string BuildLaunch(const media::StreamDescriptor& descriptor);
 
+// 격리 브라우저 검사에서만 libnice의 자동 NIC 열거를 소유 loopback 주소로 제한한다.
+bool ConfigureOwnedLoopbackIce(GstElement* webrtcbin) {
+    const char* port = std::getenv("MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT");
+    if (port == nullptr) return true;
+    guint64 parsed = 0;
+    const auto& config = app::GetAppConfig();
+    if (!g_ascii_string_to_unsigned(port, 10, 1, 65535, &parsed, nullptr) ||
+        config.http_listen_address != "127.0.0.1" || config.rtsp_listen_address != "127.0.0.1" ||
+        config.webrtc_stun_server != "stun://127.0.0.1:" + std::to_string(parsed) ||
+        !config.webrtc_turn_server.empty()) {
+        return false;
+    }
+    if (!g_object_class_find_property(G_OBJECT_GET_CLASS(webrtcbin), "ice-agent")) return false;
+    GObject* ice = nullptr;
+    g_object_get(webrtcbin, "ice-agent", &ice, nullptr);
+    if (!ice) return false;
+    gboolean accepted = FALSE;
+    if (g_signal_lookup("add-local-ip-address", G_OBJECT_TYPE(ice)) != 0) {
+        g_signal_emit_by_name(ice, "add-local-ip-address", "127.0.0.1", &accepted);
+    }
+    g_object_unref(ice);
+    return accepted;
+}
+
 constexpr std::int64_t kWebRtcVideoFrameDurationNs = 33333333;
 constexpr std::int64_t kWebRtcDefaultAudioFrameDurationNs = 20000000;
 constexpr std::size_t kMaxVideoTimestampMappings = 8192;
@@ -1359,6 +1383,10 @@ bool WebRtcEgressSession::Start(const std::string& session_id,
     g_object_set(video_appsrc_, "is-live", TRUE, "format", GST_FORMAT_TIME, "block", FALSE, nullptr);
     if (audio_appsrc_ != nullptr) {
         g_object_set(audio_appsrc_, "is-live", TRUE, "format", GST_FORMAT_TIME, "block", FALSE, nullptr);
+    }
+    if (!ConfigureOwnedLoopbackIce(webrtcbin_)) {
+        if (error_message) *error_message = "unable to bind the owned loopback ICE address";
+        return false;
     }
     webrtc_gst::ConfigureIceServers(webrtcbin_);
     const auto self = weak_from_this().lock();

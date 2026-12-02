@@ -383,7 +383,9 @@ async function checkRole(browser, handle, test, definition, observations) {
 
 const shellId = 'VMS-SHELL';
 const authId = 'VMS-AUTH';
-const runIds = option => option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
+const liveId = 'VMS-LIVE';
+const options = ['--shell','--auth','--live'];
+const runIds = option => option === '--live' ? [id, shellId, authId, liveId] : option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
 const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
 
 async function runBrowser(binary, commit, dir, invocationId, option) {
@@ -400,7 +402,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     return feature;
   });
   const shellRunner = option ? await import('./shell_browser.mjs') : null;
-  const authRunner = option === '--auth' ? await import('./auth_browser.mjs') : null;
+  const authRunner = ['--auth','--live'].includes(option) ? await import('./auth_browser.mjs') : null;
+  const liveRunner = option === '--live' ? await import('./live_browser.mjs') : null;
+  const networkBoundary = liveRunner?.assertLoopbackWorker();
+  if (liveRunner) liveRunner.validateLiveCases(features[3]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
@@ -415,22 +420,28 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
   process.env.MEDIA_SERVER_RECORDING_ENABLED = '0';
-  let handle, browser, configuration, failure, setupObservations;
+  let localIce, handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
     try { await browser?.close(); }
     finally {
-      if (handle) {
-        const cleanup = await stopSelfContainedUiEnvironment(handle);
-        write(path.join(dir, 'environment-cleanup.json'), cleanup);
-        assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
+      try {
+        if (handle) {
+          const cleanup = await stopSelfContainedUiEnvironment(handle);
+          write(path.join(dir, 'environment-cleanup.json'), cleanup);
+          assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
+        }
+      } finally {
+        if (localIce) await localIce.close();
+        assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
+        fs.rmSync(cache, {recursive:true});
+        assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
       }
-      assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
-      fs.rmSync(cache, {recursive:true});
-      assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
     }
   });
   try {
+    if (liveRunner) localIce = await liveRunner.openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
+      ...(localIce && {localIcePort:localIce.port}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -466,6 +477,15 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     }
     if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
     if (authRunner) addCases(features[2], await authRunner.checkAuth(browser, handle, features[2], isolateContext, setupObservations), 'test/vms/auth_browser.mjs');
+    if (liveRunner) {
+      await browser.close();
+      browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
+        args:liveRunner.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)), env:secretStrippedProcessEnv()});
+      assert.equal(browser.version(), dependency.browserVersion);
+      configuration.localIcePort = localIce.port;
+      configuration.networkBoundary = networkBoundary;
+      addCases(features[3], await liveRunner.checkLive(browser,handle,features[3],isolateContext,localIce.port), 'test/vms/live_browser.mjs');
+    }
     for (const run of runs) {
       assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());
       assert(run.feature.definition.oracles.includes(run.oracle) && run.feature.files[run.oracle] === hash(path.join(root, run.oracle)));
@@ -501,7 +521,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
 }
 
 // 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
-function runOwned(binary, commit, destination, option) {
+async function runOwned(binary, commit, destination, option) {
   const provenance = candidate(commit);
   verifiedBuild(binary, provenance);
   const parent = fs.realpathSync(path.dirname(path.resolve(destination)));
@@ -516,8 +536,9 @@ function runOwned(binary, commit, destination, option) {
   const env = Object.fromEntries(allowed.filter(key => process.env[key]).map(key => [key, process.env[key]]));
   const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
   try {
-    execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',
-      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId, ...(option ? [option] : [])],
+    const command = [process.execPath,path.join(root,runner),'--owned-worker',binary,commit,dir,invocationId,...(option ? [option] : [])];
+    const worker = option === '--live' ? (await import('./live_browser.mjs')).liveWorkerCommand(command) : command;
+    execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',dir,...worker],
     {cwd:root, env, stdio:['ignore', log, log]});
   } catch (error) {
     console.error('Owned browser exit', error.status, 'log', path.join(dir, 'runner.log'));
@@ -562,10 +583,10 @@ if (args[0] === '--build-candidate') {
   assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
   buildCandidate(...args.slice(1));
 } else if (args[0] === '--owned-worker') {
-  assert(args.length === 5 || (args.length === 6 && ['--shell','--auth'].includes(args[5])));
+  assert(args.length === 5 || (args.length === 6 && options.includes(args[5])));
   await runBrowser(args[1], args[2], args[3], args[4], args[5]);
 } else {
-  const option = ['--shell','--auth'].includes(args[0]) ? args.shift() : undefined;
+  const option = options.includes(args[0]) ? args.shift() : undefined;
   assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
-  runOwned(fs.realpathSync(args[0]), args[1], args[2], option);
+  await runOwned(fs.realpathSync(args[0]), args[1], args[2], option);
 }

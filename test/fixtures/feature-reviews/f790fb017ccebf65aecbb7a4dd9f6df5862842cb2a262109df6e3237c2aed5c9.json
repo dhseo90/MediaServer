@@ -1,0 +1,28 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-live-source-reviewer",
+  "base": "62cc745e05be59d1a9e3a31b60a7e049cb9acd27",
+  "reviewedDiffSha256": "17eb81676f9f7b2f13dd4de36e45963c056c6942517ce735d8d1452eae3b83c9",
+  "predecessor": "f38ed934a59779a21307e988bfd3adaa5124cede5ca7a298b9d1656a3bf0ec91",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "e3d16c64be4446516333d8bf50ed5f33a00538a36d9d096be307e46d36c4978f"
+  },
+  "inputs": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "c4c383f9175db35f6542a2ed5498480168b843b68142926a9a819579ddb82bd4",
+    "scripts/internal/verify_local_ice_guard.mjs": "850efb6184903429e5d0e89003746933be4b34da84426dd16d0b9c06b1178e54"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "The one-file patch equals the diff from the specified base. Verified all five previous decision files against their hashes, all eleven cumulative predecessor inputs at that base, and the normalized policy code. The helper now imports the unchanged local ICE guard, whose exact bytes are added to this decision.",
+    "Exercised offline rejection of null, zero, negative, too-large, fractional, non-finite and string ports at the helper before acquiring resources, plus rejection in fixture mode. The pure guard accepted ports 1 and 65535. All seven existing ICE guard tests passed, including external STUN, additional servers, TURN, wrong port and credential-bearing browser config. Injected mock parent ICE/auth/proxy settings were excluded by the real environment filter.",
+    "The only new helper caller supplies the port from its own bound UDP4 socket at 127.0.0.1. Its run holds the socket through server teardown and closes it on the cleanup path. The server receives an exact numeric-loopback STUN URI, empty TURN, and the matching marker after the child allowlist. No URL, credential or parent-supplied ICE field is accepted as a helper option. Existing sweep, acceptance and non-LIVE bundle callers omit the option.",
+    "Inspected egress startup before candidate gathering. An absent marker keeps the normal path. A present marker requires numeric range, both listener addresses at 127.0.0.1, exact matching STUN and empty TURN. The local-address signal must accept 127.0.0.1 before normal ICE configuration continues. The browser config consumer requires a single exact local STUN URL, no TURN and no additional credential fields.",
+    "The standard browser retains its owned-port proxy and restrictive WebRTC policy. Only the dedicated LIVE browser changes UDP handling inside the runner kernel boundary. The supervisor applies the Darwin profile or requires Linux with only the loopback interface. HTTP/WebSocket origin guards, signaling checks and a selected-pair loopback assertion are present. Browser-origin candidates may include host interface addresses and placeholders. Outbound packet confinement relies on the kernel boundary."
+  ],
+  "limitations": [
+    "The helper validates the port value and its literal endpoint. Endpoint ownership comes from the reviewed caller retaining the bound socket. This decision pins only the helper and its newly imported guard.",
+    "Review used static source, actual predecessor bytes, and offline guard checks. No operating-system network probe, native server, Chrome, product stream, CI or focused acceptance ran in this independent source review. Product behavior and cleanup require candidate-bound evidence."
+  ]
+}

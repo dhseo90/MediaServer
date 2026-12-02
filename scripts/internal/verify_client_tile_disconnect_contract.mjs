@@ -6,8 +6,8 @@ import process from "node:process";
 
 import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
-const script = fs.readFileSync("src/ingress/product_ui_page_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_css.cpp", "utf8");
+const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
+const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
 const i18n = fs.readFileSync("src/ingress/product_ui_js.cpp", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));

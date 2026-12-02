@@ -447,6 +447,10 @@ workspace 작업 메뉴 안의 layout 저장/복원과 전체 연결 해제를 �
 PublishedView가 없으면 viewer에게 `/client/request-access` 접근 요청 CTA를,
 admin preview에게 `/ops/sources` 채널 관리 CTA를 보여줍니다.
 
+운영 홈의 **라이브 관제**에서 채널을 선택하면 해당 영상이 열립니다. 다른 채널을 선택하거나 모니터를 닫으면 이전 영상 연결을 해제합니다. **클라이언트 미리보기 열기**는 선택한 채널을 전체 화면의 라이브 작업 공간으로 가져갑니다.
+
+라이브 카메라 목록에서 이름이나 그룹을 검색한 다음 채널을 클릭하거나 Enter를 눌러 선택한 타일에서 재생합니다. 채널을 다른 타일로 끌어서 배치할 수도 있습니다. 채널에 이벤트 권한이 있으면 이벤트 목록에서 **이벤트 상세**를 선택해 해당 이벤트로 이동합니다. **라이브로 돌아가기**를 누르면 원래 채널이 선택됩니다.
+
 각 PublishedView의 `maxTiles`는
 UI의 채널 배정/시작 버튼과
 `/client/api/views/{viewId}/webrtc/session` wrapper에서

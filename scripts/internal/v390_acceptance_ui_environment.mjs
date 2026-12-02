@@ -2,6 +2,7 @@ import {registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
 import {sdkChildEnvironment} from "./official_sdk_child.mjs";
 import {stopServer} from "./verify_v410_recording_ui_contract.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
+import { assertLocalIceEnvironment } from "./verify_local_ice_guard.mjs";
 // 파일 용도: v3.9.0 acceptance가 throwaway UI server/auth/browser/storage-state/cleanup을 자체 소유하게 한다.
 
 import fs from "node:fs";
@@ -43,6 +44,7 @@ export async function startSelfContainedUiEnvironment({
   maxPortAttempts = 8,
   contractFixtureSecretValues = [],
   performLocalSetup,
+  localIcePort,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
   assert(rootDir && path.isAbsolute(rootDir), "self-contained UI rootDir must be absolute");
@@ -58,6 +60,16 @@ export async function startSelfContainedUiEnvironment({
   assert(performLocalSetup === undefined || (!fixtureMode && typeof performLocalSetup === "function"),
     "local UI setup requires a real owned runtime and a callback");
   const state = createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPortAttempts });
+  if (localIcePort !== undefined) {
+    assert(!fixtureMode, "local ICE requires the owned product runtime");
+    assert(Number.isInteger(localIcePort) && localIcePort > 0 && localIcePort <= 65535, "owned ICE port required");
+    state.localIce = {
+      MEDIA_SERVER_WEBRTC_STUN_SERVER: "stun://127.0.0.1:" + localIcePort,
+      MEDIA_SERVER_WEBRTC_TURN_SERVER: "",
+      MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT: String(localIcePort),
+    };
+    assertLocalIceEnvironment(state.localIce, localIcePort);
+  }
   state.secretValues = [...new Set(contractFixtureSecretValues)];
   try {
     prepareTemporaryState(state);
@@ -410,6 +422,7 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_LISTEN_PORT: String(state.rtspPort),
       MEDIA_SERVER_HTTP_LISTEN_PORT: String(state.httpPort),
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
+      ...state.localIce,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

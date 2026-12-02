@@ -1102,12 +1102,12 @@ void AppendClientShellScript(std::ostringstream& out) {
       });
       bindClientCopyButtons(payload);
     }
-    function renderEvents(items) {
+    function renderEvents(items, selectedEvent = '') {
       if (!Array.isArray(items) || items.length === 0) {
         return emptyState('최근 이벤트 없음', '현재 현장 상태에서 표시할 이벤트가 없거나 이벤트 표시 권한이 꺼져 있습니다.');
       }
       return items.map(item => `
-        <article class="event">
+        <article class="event" data-client-event="${escapeHtml(item.eventId || '')}"${selectedEvent && item.eventId === selectedEvent ? ' aria-current="true" tabindex="-1"' : ''}>
           <div class="meta">
             <span class="chip">${escapeHtml(item.eventType || 'event')}</span>
             ${statusChip(item.status || '미제공')}
@@ -1120,6 +1120,10 @@ void AppendClientShellScript(std::ostringstream& out) {
     function renderEventPage(payload) {
       const view = payload.view || {};
       const events = payload.events || {};
+      const params = clientHashParams();
+      const requested = params.get('view') === view.viewId ? params.get('event') || '' : '';
+      const found = requested && (events.recent || []).some(item => item.eventId === requested);
+      const back = '/client/live#' + new URLSearchParams({view:view.viewId});
       detail.innerHTML = `
         <div class="client-viewer-events" data-viewer-flow="events-first" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware">
         <div class="toolbar client-events-head">
@@ -1129,6 +1133,7 @@ void AppendClientShellScript(std::ostringstream& out) {
           </div>
           <div class="meta">${events.warning ? '<span class="chip warn">경고</span>' : statusChip(events.warningBadge)}</div>
           <div class="client-copy-actions">
+            <a class="ghost" href="${escapeHtml(back)}">${clientUiText('라이브로 돌아가기', 'Return to live')}</a>
             <button type="button" class="ghost" data-client-copy="events">이벤트 복사</button>
           </div>
         </div>
@@ -1144,9 +1149,10 @@ void AppendClientShellScript(std::ostringstream& out) {
         ${renderClientSafeResolutionDigest(events.resolutionDigest || {})}
         ${renderClientSafeIncidentDigest(events.incidentDigest || {})}
         ${renderClientSafeFollowUpDigest(events.followUpDigest || {})}
-        <section class="events client-viewer-event-feed">${renderEvents(events.recent || [])}</section>
+        <section class="events client-viewer-event-feed">${requested && !found ? emptyState('선택한 이벤트를 찾을 수 없습니다', '현재 채널의 최근 이벤트 목록을 확인하세요.') : ''}${renderEvents(events.recent || [], requested)}</section>
         </div>
       `;
+      if (found) detail.querySelector('[data-client-event][aria-current="true"]')?.focus();
       bindClientCopyButtons({ view, events });
     }
 	    function defaultLiveViewIds() {
@@ -1173,6 +1179,8 @@ void AppendClientShellScript(std::ostringstream& out) {
       dataChannel: null,
       iceTimer: null,
       startNonce: 0,
+      pendingStart: 0,
+      stream: null,
       status: 'offline',
       connectionStatus: 'offline',
       trackCount: null,
@@ -1197,6 +1205,14 @@ void AppendClientShellScript(std::ostringstream& out) {
     let liveDashboardTimer = null;
     let liveDockEventsTimer = null;
     let liveDockEventsNonce = 0;
+    let liveDockRequest = null;
+    let liveDetailRequest = null;
+    let liveEnded = false;
+    const liveCreations = new Set();
+    let liveCleanup = null;
+    const embeddedView = isPreviewMode && window.frameElement?.matches('iframe[data-vms-live-frame]') &&
+      new URLSearchParams(location.search).get('monitor') === '1' ? viewById(clientHashParams().get('view')) : null;
+    if (embeddedView) document.body.classList.add('vms-embedded-monitor');
     let liveBulkNonce = 0;
     let liveDragViewId = '';
     const liveLayoutPreferenceEndpoint = '/client/api/preferences/live-layout';
@@ -1399,7 +1415,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	    }
 	    function activeTileCountForView(viewId, excludingIndex = -1) {
 	      if (!viewId) return 0;
-	      return visibleLiveTiles().filter(tile => tile.index !== excludingIndex && tile.viewId === viewId && tile.sessionId).length;
+	      return visibleLiveTiles().filter(tile => tile.index !== excludingIndex && tile.viewId === viewId && (tile.sessionId || tile.pendingStart)).length;
 	    }
 	    function viewAssignmentLimitReached(view, tileIndex) {
 	      return Boolean(view) && assignedTileCountForView(view.viewId, tileIndex) >= viewMaxTiles(view);
@@ -1428,21 +1444,25 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      updateLiveSourceTreeState();
 	    }
 	    function updateLiveSourceTreeState() {
-	      const selectedTile = selectedLiveTile === null ? null : liveTiles[selectedLiveTile];
-	      document.querySelectorAll('[data-source-view]').forEach(node => {
-	        const viewId = node.dataset.sourceView || '';
-	        const view = viewById(viewId);
-	        const assigned = assignedTileCountForView(viewId);
-	        const max = viewMaxTiles(view);
-	        node.classList.toggle('active', viewId === selectedViewId);
-	        node.classList.toggle('assigned', assigned > 0);
-	        node.classList.toggle('limit-reached', Boolean(view) && assigned >= max && selectedTile?.viewId !== viewId);
-	        node.setAttribute('aria-selected', viewId === selectedViewId ? 'true' : 'false');
-	        node.setAttribute('aria-disabled', Boolean(view) && assigned >= max && selectedTile?.viewId !== viewId ? 'true' : 'false');
-	        const count = node.querySelector('[data-role="assigned-count"]');
-	        if (count) count.textContent = `${assigned}/${max}`;
-	      });
-	    }
+      const dock = document.querySelector('vms-live-cameras');
+      if (!dock) return;
+      const selected = liveTiles[selectedLiveTile];
+      const model = {total: views.length, sites: liveSourceTreeGroups().map(group => ({
+        site: group.site, floors: group.floors.map(floor => ({
+          floor: floor.floor, items: floor.items.map(view => {
+            const assigned = assignedTileCountForView(view.viewId);
+            const limit = viewMaxTiles(view);
+            return {id: view.viewId, name: view.displayName || view.viewId, kind: sourceKindLabel(view.sourceKind, view),
+              assigned, limit, selected: view.viewId === selectedViewId, disabled: assigned >= limit && selected?.viewId !== view.viewId};
+          })
+        }))
+      }))};
+      const signature = JSON.stringify(model);
+      if (signature === dock.cameraSignature) return;
+      dock.cameraSignature = signature;
+      dock.model = model;
+      dock.dispatchEvent(new Event('vms-camera-state'));
+    }
 	    function updateVisibleLiveTileControls() {
 	      for (const tile of visibleLiveTiles()) {
 	        updateTileViewSelect(tile);
@@ -1573,7 +1593,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      const restartBtn = root.querySelector('[data-action="restart"]');
 	      if (playbackBtn) {
 	        const limitReached = viewActiveLimitReached(view, tile.index);
-	        const playing = Boolean(tile.sessionId);
+	        const playing = Boolean(tile.sessionId || tile.pendingStart);
 	        const actionLabel = playing ? `타일 ${tile.index + 1} 정지` : `타일 ${tile.index + 1} 재생`;
 	        playbackBtn.disabled = !view || (!playing && limitReached);
 	        playbackBtn.title = clientDynamicText(limitReached && !playing ? `이 채널은 최대 ${viewMaxTiles(view)}개 타일까지만 동시에 재생할 수 있습니다.` : actionLabel);
@@ -1625,7 +1645,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       markLivePreferenceDirty();
       applyTileModeOptions(tile);
       refreshSelectedTileDetail();
-      if (tile.sessionId) {
+      if (tile.sessionId || tile.pendingStart) {
         await restartLiveTile(index);
       } else {
         updateTileDom(tile);
@@ -1634,7 +1654,7 @@ void AppendClientShellScript(std::ostringstream& out) {
     async function toggleLiveTilePlayback(index) {
       const tile = liveTiles[index];
       if (!tile) return;
-      if (tile.sessionId) {
+      if (tile.sessionId || tile.pendingStart) {
         await stopLiveTile(index);
         return;
       }
@@ -1677,10 +1697,11 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        refreshSelectedTileDetail();
 	        return false;
 	      }
-	      if (tile.sessionId) {
-	        await stopLiveTile(index, { keepError: true });
-	      }
-	      tile.viewId = nextView.viewId || '';
+	      const stopped = stopLiveTile(index, {keepError:true});
+      const revision = tile.startNonce;
+      await stopped;
+      if (liveEnded || revision !== tile.startNonce || index >= liveTileCount) return false;
+      tile.viewId = nextView.viewId || '';
 	      tile.overlayMode = defaultOverlayModeForView(nextView);
 	      resetTileSignal(tile);
 	      selectedViewId = tile.viewId || selectedViewId;
@@ -1745,48 +1766,11 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        floors: Array.from(floorMap.entries()).map(([floor, items]) => ({ floor, items }))
 	      }));
 	    }
-	    function liveSourceNodesHtml(items) {
-	      return items.map(view => `
-	        <button class="live-source-node${view.viewId === selectedViewId ? ' active' : ''}" type="button" role="treeitem" draggable="true" data-source-view="${escapeHtml(view.viewId)}" aria-selected="${view.viewId === selectedViewId ? 'true' : 'false'}">
-	          <span class="live-source-title">${escapeHtml(view.displayName || view.viewId)}</span>
-	          <span class="live-source-meta">
-	            <span>${escapeHtml(sourceKindLabel(view.sourceKind, view))}</span>
-	            <span data-role="assigned-count">0/${viewMaxTiles(view)}</span>
-	          </span>
-	        </button>
-	      `).join('');
-	    }
 	    function liveSourceTreeHtml() {
-	      const groups = liveSourceTreeGroups();
 	      return `
 	        <aside class="live-source-dock client-live-dock" data-testid="client-live-source-tree" data-viewer-redaction="source-url-hidden" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware" aria-label="라이브 소스 트리">
-	          <div class="live-source-dock-head">
-	            <div>
-	              <h3>카메라</h3>
-	              <p>타일에 드롭해 바로 배치합니다.</p>
-	            </div>
-	            <span class="chip">${views.length}</span>
-	          </div>
-            <div class="live-source-search" role="search">
-              <input id="liveSourceSearch" type="search" placeholder="카메라 검색" aria-label="카메라 검색" />
-              <span aria-hidden="true">⌕</span>
-            </div>
-	          <div class="live-source-tree" role="tree" data-tree-model="group/site/floor/source">
-	            ${groups.map(group => `
-	              <details class="live-source-group" data-tree-level="site" open>
-	                <summary>${escapeHtml(group.site)} <span>${group.floors.reduce((sum, floor) => sum + floor.items.length, 0)}</span></summary>
-	                ${group.floors.map(floor => `
-	                  <details class="live-source-group live-source-floor" data-tree-level="floor" open>
-	                    <summary>${escapeHtml(floor.floor)} <span>${floor.items.length}</span></summary>
-	                    <div class="live-source-leaves" role="group">
-	                      ${liveSourceNodesHtml(floor.items)}
-	                    </div>
-	                  </details>
-	                `).join('')}
-	              </details>
-	            `).join('')}
-	          </div>
-	          <section class="live-dock-event-feed client-live-event-dock" data-testid="client-live-dock-event-feed" data-redaction="viewer-safe-events" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware" aria-live="polite">
+	          <vms-live-cameras data-i18n-skip></vms-live-cameras>
+              <section class="live-dock-event-feed client-live-event-dock" data-testid="client-live-dock-event-feed" data-redaction="viewer-safe-events" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware" aria-live="polite">
 	            <div class="live-dock-event-head">
 	              <h3>이벤트</h3>
 	              <span class="chip" data-role="event-feed-status">대기</span>
@@ -1925,6 +1909,9 @@ void AppendClientShellScript(std::ostringstream& out) {
 	              <button id="liveAllStop" class="ghost danger" type="button">전체 연결 해제</button>
 	            </details>
 	          </div>
+	              <div class="live-grid client-live-video-grid" data-testid="client-live-drop-grid" data-grid-size="${liveTileCount}" data-density="${escapeHtml(liveDensity)}">
+	                ${liveTiles.slice(0, liveTileCount).map(liveTileHtml).join('')}
+	              </div>
 	          <div class="summary live-summary-rail" id="liveSummary">
 	            <div class="metric"><span>타일</span><strong data-summary="total">0</strong></div>
 	            <div class="metric"><span>라이브</span><strong data-summary="live">0</strong></div>
@@ -1933,9 +1920,6 @@ void AppendClientShellScript(std::ostringstream& out) {
 	            <div class="metric"><span>오프라인</span><strong data-summary="offline">0</strong></div>
 	          </div>
 	              <section class="detail-box live-selected-detail" id="liveSelectedDetail">${emptyState('타일을 선택하세요', '선택한 타일의 연결, 메타데이터, 이벤트 상태가 여기에 표시됩니다.')}</section>
-	              <div class="live-grid client-live-video-grid" data-testid="client-live-drop-grid" data-grid-size="${liveTileCount}" data-density="${escapeHtml(liveDensity)}">
-	                ${liveTiles.slice(0, liveTileCount).map(liveTileHtml).join('')}
-	              </div>
 	            </section>
 	          </div>
 	        </div>
@@ -2056,52 +2040,27 @@ void AppendClientShellScript(std::ostringstream& out) {
 	          selectLiveTile(tile.index);
 	        }
 	      });
-	      applyTileModeOptions(tile);
-	      updateTileDom(tile);
-	    }
-	    function bindLiveSourceTree() {
-	      const searchInput = document.getElementById('liveSourceSearch');
-	      searchInput?.addEventListener('input', () => {
-	        const term = String(searchInput.value || '').trim().toLowerCase();
-	        document.querySelectorAll('.live-source-node').forEach(node => {
-	          const text = String(node.textContent || '').toLowerCase();
-	          node.hidden = Boolean(term) && !text.includes(term);
-	        });
-	      });
-	      document.querySelectorAll('[data-source-view]').forEach(node => {
-	        const viewId = node.dataset.sourceView || '';
-	        node.addEventListener('click', () => {
-	          assignSourceToSelectedTile(viewId).catch(error => {
-	            showToast?.(error.message || '소스를 배치하지 못했습니다.', { tone: 'danger' });
-	          });
-	        });
-	        node.addEventListener('keydown', event => {
-	          if (event.key !== 'Enter' && event.key !== ' ') return;
-	          event.preventDefault();
-	          assignSourceToSelectedTile(viewId).catch(error => {
-	            showToast?.(error.message || '소스를 배치하지 못했습니다.', { tone: 'danger' });
-	          });
-	        });
-	        node.addEventListener('dragstart', event => {
-	          liveDragViewId = viewId;
-	          node.classList.add('dragging');
-	          if (event.dataTransfer) {
-	            event.dataTransfer.effectAllowed = 'copy';
-	            event.dataTransfer.setData('text/plain', viewId);
-	            event.dataTransfer.setData('application/x-media-server-view', viewId);
-	          }
-	        });
-	        node.addEventListener('dragend', () => {
-	          liveDragViewId = '';
-	          node.classList.remove('dragging');
-	          document.querySelectorAll('.live-drop-tile[data-drop-state="over"]').forEach(tileNode => {
-	            tileNode.dataset.dropState = 'idle';
-	          });
-	        });
-	      });
-	      updateLiveSourceTreeState();
-	    }
-	    function bindLiveGridControls() {
+	      if (tile.stream) {
+        const video = root.querySelector('video');
+        video.srcObject = tile.stream;
+        video.play().catch(() => {});
+      }
+      applyTileModeOptions(tile);
+      updateTileDom(tile);
+    }
+    function bindLiveSourceTree() {
+      const dock = document.querySelector('vms-live-cameras');
+      dock?.addEventListener('vms-camera-select', event => {
+        if (!viewById(event.detail)) return;
+        assignSourceToSelectedTile(event.detail).catch(() => showToast?.('소스를 배치하지 못했습니다.', {tone:'danger'}));
+      });
+      dock?.addEventListener('vms-camera-drag', event => {
+        liveDragViewId = viewById(event.detail) ? event.detail : '';
+        if (!liveDragViewId) document.querySelectorAll('.live-drop-tile[data-drop-state="over"]').forEach(tile => {tile.dataset.dropState = 'idle';});
+      });
+      updateLiveSourceTreeState();
+    }
+    function bindLiveGridControls() {
 	      document.querySelector('#liveAllStart')?.addEventListener('click', () => startAllLiveTiles());
 	      document.querySelector('#liveAllStop')?.addEventListener('click', () => stopAllLiveTiles());
 	      document.querySelector('#liveAllRestart')?.addEventListener('click', () => restartAllLiveTiles());
@@ -2131,19 +2090,21 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      });
 	      document.querySelector('#liveGridSize')?.addEventListener('change', async event => {
 	        const next = Math.min(maxLiveTiles, Math.max(1, Number(event.target.value || 4)));
-	        for (const tile of liveTiles.slice(next)) {
-	          await stopLiveTile(tile.index);
-	        }
+	        const removed = liveTiles.slice(next, liveTileCount);
 	        liveTileCount = next;
+	        const stopped = removed.map(tile => stopLiveTile(tile.index));
 	        if (selectedLiveTile !== null && selectedLiveTile >= liveTileCount) {
 	          selectedLiveTile = liveTileCount > 0 ? 0 : null;
 	        }
+	        selectedViewId = liveTiles[selectedLiveTile]?.viewId || '';
 	        localStorage.setItem('mediaServerClientLiveGrid', String(liveTileCount));
           markLivePreferenceDirty();
 	        renderLiveMonitor();
+          document.getElementById('liveGridSize')?.focus({preventScroll:true});
+          await Promise.all(stopped);
 	      });
 	    }
-	    function liveDockEventItemsHtml(items) {
+	    function liveDockEventItemsHtml(items, viewId) {
 	      if (!Array.isArray(items) || items.length === 0) {
 	        return emptyState('최근 이벤트 없음', '선택한 소스에서 표시할 이벤트가 없습니다.');
 	      }
@@ -2154,6 +2115,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	            ${statusChip(item.status || '미제공')}
 	          </div>
 	          <strong>${escapeHtml(item.scenarioName || item.className || item.eventId || '이벤트')}</strong>
+              ${viewId && item.eventId ? `<a class="live-event-open" href="/client/events#${escapeHtml(new URLSearchParams({view:viewId, event:item.eventId}).toString())}">${clientUiText('이벤트 상세', 'Event details')}</a>` : ''}
 	          <span>${escapeHtml(formatTime(item.updateTime || item.startTime))}</span>
 	        </article>
 	      `).join('');
@@ -2165,7 +2127,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      const events = payload.events || {};
 	      status.textContent = events.warning ? '경고' : (events.provided === false ? '꺼짐' : '표시');
 	      status.className = `chip${events.warning ? ' warn' : ''}`;
-	      container.innerHTML = `
+	      const body = `
 	        <div class="live-dock-event-summary">
 	          <strong>${escapeHtml(view?.displayName || view?.viewId || '선택 소스')}</strong>
 	          <span>${events.provided === false ? '이벤트 권한 꺼짐' : 'viewer-safe feed'}</span>
@@ -2173,6 +2135,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        <div class="meta">
 	          ${(events.countsByType || []).map(item => `<span class="chip">${escapeHtml(item.eventType || '이벤트')} ${escapeHtml(item.count)}</span>`).join('') || '<span class="chip info">이벤트 없음</span>'}
 	        </div>
+	        <section class="live-dock-events">${liveDockEventItemsHtml(events.recent || [], view.viewId)}</section>
         ${renderClientSafeSourceStatusDigest(events.sourceStatusDigest || {})}
         ${renderClientSafeMaintenanceDigest(events.maintenanceDigest || {})}
         ${renderClientOperationsNotice(events.clientOperationsNotice || {})}
@@ -2182,17 +2145,31 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        ${renderClientSafeResolutionDigest(events.resolutionDigest || {})}
 	        ${renderClientSafeIncidentDigest(events.incidentDigest || {})}
 	        ${renderClientSafeFollowUpDigest(events.followUpDigest || {})}
-	        <section class="live-dock-events">${liveDockEventItemsHtml(events.recent || [])}</section>
 	      `;
+      if (body === container.lastEventHtml && container.firstElementChild?.classList.contains('live-dock-event-summary')) return;
+      const active = container.contains(document.activeElement) ? document.activeElement.closest('a')?.href : null;
+      container.lastEventHtml = body;
+      container.innerHTML = body;
+      if (active) Array.from(container.querySelectorAll('a')).find(link => link.href === active)?.focus({preventScroll:true});
 	    }
 	    async function refreshLiveDockEventFeed() {
-	      if (activePage !== 'live') return;
+	      if (activePage !== 'live' || liveEnded) return;
 	      const container = document.querySelector('#liveDockEvents');
 	      const status = document.querySelector('[data-role="event-feed-status"]');
 	      if (!container || !status) return;
 	      const tile = selectedLiveTile === null ? null : liveTiles[selectedLiveTile];
-	      const view = tileView(tile) || viewById(selectedViewId);
-	      if (!view) {
+	      const view = tileView(tile);
+      if (view && liveDockRequest?.view === view && liveDockRequest.container === container) return;
+      liveDockRequest?.controller.abort();
+      liveDockRequest = null;
+      const nonce = ++liveDockEventsNonce;
+      const nextViewId = view?.viewId || '';
+      if (container.dataset.view !== nextViewId) {
+        container.dataset.view = nextViewId;
+        container.lastEventHtml = '';
+        container.replaceChildren();
+      }
+      if (!view) {
 	        status.textContent = '대기';
 	        container.innerHTML = emptyState('소스 선택 필요', '이벤트 feed를 보려면 타일 또는 소스를 선택하세요.');
 	        return;
@@ -2201,21 +2178,23 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        renderLiveDockEvents(view, { events: { provided: false, recent: [], countsByType: [] } });
 	        return;
 	      }
-	      const nonce = (liveDockEventsNonce || 0) + 1;
-	      liveDockEventsNonce = nonce;
+	      const controller = new AbortController();
+      liveDockRequest = {controller, view, container};
 	      status.textContent = '갱신';
 	      try {
-	        const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/events?limit=6`);
-	        if (nonce !== liveDockEventsNonce) return;
+	        const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/events?limit=6`, {signal:controller.signal});
+	        if (controller.signal.aborted || nonce !== liveDockEventsNonce || !container.isConnected) return;
 	        renderLiveDockEvents(view, payload);
 	      } catch (error) {
-	        if (nonce !== liveDockEventsNonce) return;
+	        if (controller.signal.aborted || nonce !== liveDockEventsNonce || !container.isConnected) return;
 	        status.textContent = '오류';
 	        status.className = 'chip warn';
-	        container.innerHTML = emptyState('이벤트를 불러오지 못했습니다', error.message || '미제공');
-	      }
-	    }
-	    function renderLiveMonitor() {
+	        container.innerHTML = emptyState('이벤트를 불러오지 못했습니다', '채널 권한과 연결 상태를 확인하세요.');
+      } finally {
+        if (liveDockRequest?.controller === controller) liveDockRequest = null;
+      }
+    }
+    function renderLiveMonitor() {
 	      workspace?.classList.add('live-workspace');
 	      if (views.length === 0) {
         detail.innerHTML = emptyState(
@@ -2257,7 +2236,7 @@ void AppendClientShellScript(std::ostringstream& out) {
     function selectLiveTile(index) {
       selectedLiveTile = index;
       const tile = liveTiles[index];
-      selectedViewId = tile?.viewId || selectedViewId;
+      selectedViewId = tile?.viewId || '';
       host.querySelectorAll('.view').forEach(node => {
         node.classList.toggle('active', node.dataset.viewId === selectedViewId);
       });
@@ -2300,7 +2279,9 @@ void AppendClientShellScript(std::ostringstream& out) {
     }
     async function refreshTilePlaybackStats(tile) {
       if (!tile?.sessionId || !tile.pc || typeof tile.pc.getStats !== 'function') return;
-      const report = await tile.pc.getStats();
+      const pc = tile.pc;
+      const report = await pc.getStats();
+      if (tile.pc !== pc) return;
       let videoInbound = null;
       report.forEach(stat => {
         if (!videoInbound && stat && stat.type === 'inbound-rtp' && (stat.kind === 'video' || stat.mediaType === 'video')) {
@@ -2332,26 +2313,30 @@ void AppendClientShellScript(std::ostringstream& out) {
     function attachTileDataChannel(tile, channel) {
       tile.dataChannel = channel;
       channel.onopen = () => {
+        if (tile.dataChannel !== channel) return;
         tile.connectionStatus = 'metadata';
         updateTileDom(tile);
       };
-      channel.onmessage = event => parseTileMetadata(tile, event.data);
+      channel.onmessage = event => { if (tile.dataChannel === channel) parseTileMetadata(tile, event.data); };
       channel.onclose = () => {
         if (tile.dataChannel === channel) tile.dataChannel = null;
         updateTileDom(tile);
       };
       channel.onerror = () => {
+        if (tile.dataChannel !== channel) return;
         tile.connectionStatus = 'metadata-error';
         updateTileDom(tile);
       };
     }
     async function pollTileIce(tile) {
       if (!tile.sessionId || !tile.pc) return;
+      const pc = tile.pc;
       const response = await fetch(clientSessionUrl(tile, '/ice')).catch(() => null);
       if (!response || !response.ok) return;
       const payload = await response.json().catch(() => ({}));
       for (const item of payload.candidates || []) {
-        try { await tile.pc.addIceCandidate(item); } catch {}
+        if (pc !== tile.pc) return;
+        try { await pc.addIceCandidate(item); } catch {}
       }
     }
     async function loadClientWebRtcConfig() {
@@ -2401,7 +2386,7 @@ void AppendClientShellScript(std::ostringstream& out) {
     async function startLiveTile(index) {
 	      const tile = liveTiles[index];
 	      const view = tileView(tile);
-	      if (!tile || !view || tile.sessionId) return;
+	      if (!tile || !view || tile.sessionId || tile.pendingStart || liveEnded || index >= liveTileCount) return;
 	      if (viewActiveLimitReached(view, index)) {
 	        tile.status = 'error';
 	        tile.connectionStatus = `최대 ${viewMaxTiles(view)}개`;
@@ -2421,6 +2406,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       selectLiveTile(index);
       const startNonce = (tile.startNonce || 0) + 1;
       tile.startNonce = startNonce;
+      tile.pendingStart = startNonce;
       tile.status = 'connecting';
       tile.connectionStatus = 'connecting';
       tile.trackCount = null;
@@ -2430,6 +2416,9 @@ void AppendClientShellScript(std::ostringstream& out) {
       updateTileDom(tile);
       let pc = null;
       let createdSessionId = '';
+      let finishCreation;
+      const pending = new Promise(resolve => { finishCreation = resolve; });
+      liveCreations.add(pending);
       try {
         pc = await createClientPeerConnection();
         if (!isLiveTileStartCurrent(tile, startNonce)) {
@@ -2460,7 +2449,8 @@ void AppendClientShellScript(std::ostringstream& out) {
           const root = document.querySelector(`[data-tile="${tile.index}"]`);
           const video = root?.querySelector('video');
           if (!video) return;
-          video.srcObject = event.streams[0];
+          tile.stream = event.streams[0] || new MediaStream([event.track]);
+          video.srcObject = tile.stream;
           video.muted = true;
           const play = video.play();
           if (play && typeof play.catch === 'function') play.catch(() => {});
@@ -2492,9 +2482,12 @@ void AppendClientShellScript(std::ostringstream& out) {
           body: JSON.stringify(body)
         });
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+        if (!response.ok) throw new Error(clientUiText('영상 연결 실패', 'Video connection failed') + ' (HTTP ' + response.status + ')');
         createdSessionId = payload.sessionId || '';
-        if (!createdSessionId || !payload.offer) throw new Error('session offer missing');
+        if (!createdSessionId || !payload.offer) {
+          await cleanupClientLiveSession(view.viewId, createdSessionId);
+          throw new Error(clientUiText('영상 연결 응답을 확인할 수 없습니다', 'Invalid video connection response'));
+        }
         if (!isLiveTileStartCurrent(tile, startNonce, pc)) {
           try { pc.close(); } catch {}
           await cleanupClientLiveSession(view.viewId, createdSessionId);
@@ -2512,11 +2505,12 @@ void AppendClientShellScript(std::ostringstream& out) {
           await cleanupClientLiveSession(view.viewId, createdSessionId);
           return;
         }
-        await fetch(clientSessionUrl(tile, '/answer'), {
+        const answered = await fetch(clientSessionUrl(tile, '/answer'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/sdp' },
           body: answer.sdp
         });
+        if (!answered.ok) throw new Error('HTTP ' + answered.status);
         if (!isLiveTileStartCurrent(tile, startNonce, pc)) {
           await cleanupClientLiveSession(view.viewId, createdSessionId);
           return;
@@ -2530,17 +2524,27 @@ void AppendClientShellScript(std::ostringstream& out) {
           return;
         }
         tile.status = 'error';
-        tile.connectionStatus = error.message || 'error';
-        tile.lastError = error.message || 'error';
+        tile.connectionStatus = 'error';
+        tile.lastError = clientUiText('영상을 연결하지 못했습니다. 채널을 다시 선택하세요.', 'Unable to connect. Select the camera to retry.');
         await stopLiveTile(index, { keepError: true });
         updateTileDom(tile);
+      } finally {
+        liveCreations.delete(pending);
+        finishCreation();
+        if (tile.pendingStart === startNonce) {
+          tile.pendingStart = 0;
+          updateTileDom(tile);
+        }
       }
     }
     async function restartLiveTile(index) {
       const tile = liveTiles[index];
       if (!tile || !tile.viewId) return;
       tile.restartCount = (tile.restartCount || 0) + 1;
-      await stopLiveTile(index, { keepError: true });
+      const stopped = stopLiveTile(index, { keepError: true });
+      const revision = tile.startNonce;
+      await stopped;
+      if (liveEnded || tile.startNonce !== revision || index >= liveTileCount) return;
       tile.status = 'connecting';
       tile.connectionStatus = 'reconnecting';
       tile.lastError = '';
@@ -2551,6 +2555,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       const tile = liveTiles[index];
       if (!tile) return;
       tile.startNonce = (tile.startNonce || 0) + 1;
+      tile.pendingStart = 0;
       if (tile.iceTimer) {
         clearInterval(tile.iceTimer);
         tile.iceTimer = null;
@@ -2565,15 +2570,12 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      tile.pc = null;
       const root = document.querySelector(`[data-tile="${tile.index}"]`);
       const video = root?.querySelector('video');
-      if (video?.srcObject) {
-        for (const track of video.srcObject.getTracks()) track.stop();
-        video.srcObject = null;
-      }
+      if (tile.stream) for (const track of tile.stream.getTracks()) track.stop();
+      tile.stream = null;
+      if (video) video.srcObject = null;
       const sessionId = tile.sessionId;
       tile.sessionId = '';
-      if (sessionId) {
-        await cleanupClientLiveSession(tile.viewId || '', sessionId);
-      }
+      const ownedView = tile.viewId;
       if (!options.keepError) {
         tile.status = 'offline';
         tile.connectionStatus = 'offline';
@@ -2584,17 +2586,19 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      tile.lastMetadataAt = 0;
 	      updateVisibleLiveTileControls();
 	      refreshSelectedTileDetail();
-	    }
+      if (sessionId) await cleanupClientLiveSession(ownedView, sessionId);
+    }
     async function disconnectLiveTile(index) {
       const tile = liveTiles[index];
       if (!tile) return;
-      await stopLiveTile(index);
+      const stopped = stopLiveTile(index);
       clearLiveTileSlot(tile);
       if (selectedLiveTile === index) selectedViewId = '';
       markLivePreferenceDirty();
       updateVisibleLiveTileControls();
       refreshSelectedTileDetail();
       refreshLiveDockEventFeed();
+      await stopped;
     }
     async function stopAllLiveTiles() {
       liveBulkNonce += 1;
@@ -2629,10 +2633,13 @@ void AppendClientShellScript(std::ostringstream& out) {
       }
     }
     async function refreshSelectedTileDetail() {
-      if (activePage !== 'live') return;
+      if (activePage !== 'live' || liveEnded) return;
       const container = document.querySelector('#liveSelectedDetail');
       const tile = selectedLiveTile === null ? null : liveTiles[selectedLiveTile];
       const view = tileView(tile);
+      if (view && liveDetailRequest?.tile === tile && liveDetailRequest.view === view && liveDetailRequest.container === container) return;
+      liveDetailRequest?.controller.abort();
+      liveDetailRequest = null;
       if (!container || !tile || !view) {
         if (container) container.innerHTML = emptyState('선택된 라이브 타일이 없습니다', '채널 권한이 생기면 타일을 선택해 상태를 확인할 수 있습니다.');
         return;
@@ -2658,8 +2665,11 @@ void AppendClientShellScript(std::ostringstream& out) {
         updateTileDom(tile);
         return;
       }
+      const controller = new AbortController();
+      liveDetailRequest = {controller, tile, view, container};
       try {
-        const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`);
+        const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`, {signal:controller.signal});
+        if (controller.signal.aborted || !container.isConnected) return;
         const health = payload.health || {};
         const analysis = payload.analysis || {};
         const events = payload.events || {};
@@ -2700,10 +2710,15 @@ void AppendClientShellScript(std::ostringstream& out) {
         if (liveCopyActions) bindClientCopyButtons(payload, liveCopyActions);
         updateTileDom(tile);
       } catch (error) {
+        if (controller.signal.aborted || !container.isConnected) return;
         container.innerHTML = `<div class="empty"><p>${escapeHtml(error.message || '미제공')}</p></div>`;
+      } finally {
+        if (liveDetailRequest?.controller === controller) liveDetailRequest = null;
       }
     }
+    let detailRevision = 0;
     async function loadDetail() {
+      const revision = ++detailRevision;
       if (!selectedViewId) {
         const title = activePage === 'events' ? '이벤트 채널이 없습니다' : '대시보드 채널이 없습니다';
         const message = activePage === 'events'
@@ -2720,15 +2735,17 @@ void AppendClientShellScript(std::ostringstream& out) {
       detail.innerHTML = `<div class="client-loading-state">${emptyState('현장 상태 불러오는 중', '선택한 채널의 영상, 메타데이터, 이벤트 상태를 조회하고 있습니다.')}</div>`;
       try {
         if (activePage === 'events') {
-          renderEventPage(await requestJson(`/client/api/views/${encodeURIComponent(selectedViewId)}/events?limit=20`));
+          const payload = await requestJson(`/client/api/views/${encodeURIComponent(selectedViewId)}/events?limit=20`);
+          if (revision === detailRevision) renderEventPage(payload);
         } else {
           const [dashboardPayload, compareItems] = await Promise.all([
             requestJson(`/client/api/views/${encodeURIComponent(selectedViewId)}/dashboard`),
             loadClientDashboardCompare()
           ]);
-          renderDashboard(dashboardPayload, compareItems);
+          if (revision === detailRevision) renderDashboard(dashboardPayload, compareItems);
         }
       } catch (error) {
+        if (revision !== detailRevision) return;
         detail.innerHTML = emptyState('상태를 불러오지 못했습니다', `네트워크, 권한, 채널 설정을 확인하세요. ${error.message || '미제공'}`);
       }
     }
@@ -2747,7 +2764,7 @@ void AppendClientShellScript(std::ostringstream& out) {
           if (form.dataset.liveLogoutCleanupSubmitting === '1') return;
           event.preventDefault();
           form.dataset.liveLogoutCleanupSubmitting = '1';
-          stopAllLiveTiles()
+          leaveLivePage()
             .catch(() => {})
             .finally(() => HTMLFormElement.prototype.submit.call(form));
         });
@@ -2758,16 +2775,63 @@ void AppendClientShellScript(std::ostringstream& out) {
           livePreferenceState.loaded = false;
           livePreferenceState.error = error.message || 'layout preference load failed';
         })
-        .finally(() => renderLiveMonitor());
+        .finally(() => {
+          if (liveEnded) return;
+          const linkedView = viewById(clientHashParams().get('view'));
+          if (linkedView) {
+            if (embeddedView) liveTileCount = 1;
+            const assigned = liveTiles.slice(0, liveTileCount).find(tile => tile.viewId === linkedView.viewId);
+            selectedLiveTile = assigned?.index ?? 0;
+            selectedViewId = linkedView.viewId;
+            const tile = liveTiles[selectedLiveTile];
+            if (tile.viewId !== selectedViewId || embeddedView) {
+              tile.viewId = selectedViewId;
+              tile.overlayMode = defaultOverlayModeForView(linkedView);
+            }
+          }
+          renderLiveMonitor();
+          if (embeddedView) startLiveTile(0).catch(() => {});
+        });
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) stopAllLiveTiles().catch(() => {});
       });
-      window.addEventListener('pagehide', () => stopAllLiveTiles());
       window.addEventListener('beforeunload', () => {
         for (const tile of liveTiles) {
-          if (tile.sessionId) {
-            fetch(clientSessionUrl(tile), { method: 'DELETE', keepalive: true }).catch(() => {});
-          }
+          if (!tile.sessionId) continue;
+          fetch(clientSessionUrl(tile), {method: 'DELETE', keepalive: true}).catch(() => {});
+          tile.sessionId = '';
+        }
+      });
+      function leaveLivePage() {
+        if (liveCleanup) return liveCleanup;
+        liveEnded = true;
+        clearInterval(liveStatusTimer);
+        clearInterval(liveDashboardTimer);
+        clearInterval(liveDockEventsTimer);
+        liveStatusTimer = liveDashboardTimer = liveDockEventsTimer = null;
+        liveDetailRequest?.controller.abort();
+        liveDockRequest?.controller.abort();
+        liveCleanup = Promise.all([stopAllLiveTiles(), ...liveCreations]);
+        return liveCleanup;
+      }
+      if (embeddedView) {
+        document.addEventListener('vms-monitor-close', event => event.detail.waitUntil(leaveLivePage()));
+      }
+      document.addEventListener('click', event => {
+        if (!liveCreations.size || event.defaultPrevented || event.button !== 0 ||
+            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest?.('a[href]');
+        if (!link || link.origin !== location.origin || link.pathname === location.pathname ||
+            link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+        event.preventDefault();
+        leaveLivePage().then(() => location.assign(link.href));
+      });
+      window.addEventListener('pagehide', () => { leaveLivePage().catch(() => {}); });
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+          liveCleanup = null;
+          liveEnded = false;
+          renderLiveMonitor();
         }
       });
     } else {

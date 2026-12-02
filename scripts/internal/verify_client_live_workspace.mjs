@@ -13,16 +13,19 @@ const script = [
   "src/ingress/product_ui_page_scripts.cpp",
   "src/ingress/product_ui_client_scripts.cpp",
 ].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const cameras = fs.readFileSync("frontend/src/live-cameras.tsx", "utf8");
 const css = [
   "src/ingress/product_ui_css.cpp",
   "src/ingress/product_ui_client_css.cpp",
 ].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));
-const liveSourceTreeBlock = script.slice(
-  script.indexOf("function liveSourceTreeHtml()"),
-  script.indexOf("function liveSummaryCounts()"),
-);
+const modelStart = script.indexOf("function updateLiveSourceTreeState()");
+const modelEnd = script.indexOf("function updateVisibleLiveTileControls()", modelStart);
+const cameraModel = script.slice(modelStart, modelEnd);
+const detailStart = script.indexOf("async function refreshSelectedTileDetail()");
+const denied = script.indexOf("if (view.showDashboard === false)", detailStart);
+const request = script.indexOf("requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`", detailStart);
 
 const failures = [];
 
@@ -44,12 +47,11 @@ check(
 check(
   "source tree exposes viewer-safe draggable view cards",
   script.includes('data-testid="client-live-source-tree"') &&
-    script.includes('role="tree"') &&
-    script.includes('role="treeitem"') &&
-    script.includes('draggable="true"') &&
-    script.includes('data-source-view="${escapeHtml(view.viewId)}"') &&
-    !liveSourceTreeBlock.includes("rtspUrl") &&
-    !liveSourceTreeBlock.includes("sourceUrl"),
+    script.includes("<vms-live-cameras") &&
+    cameras.includes('role="tree"') && cameras.includes('role="treeitem"') &&
+    cameras.includes('draggable={!camera.disabled}') && cameras.includes('data-source-view={camera.id}') &&
+    modelStart >= 0 && modelEnd > modelStart && cameraModel.includes('id: view.viewId') &&
+    cameraModel.includes('dock.model = model') && !/sourceUrl|rtspUrl/i.test(cameraModel + cameras),
 );
 check(
   "workspace tiles accept drag drop assignment without new route",
@@ -57,7 +59,8 @@ check(
     script.includes("assignSourceToSelectedTile") &&
     script.includes("root.addEventListener('dragover'") &&
     script.includes("root.addEventListener('drop'") &&
-    script.includes("event.dataTransfer.setData('text/plain', viewId)") &&
+    cameras.includes("event.dataTransfer.setData('text/plain', camera.id)") &&
+    script.includes("dock?.addEventListener('vms-camera-select'") &&
     script.includes("fetch(`/client/api/views/${encodeURIComponent(view.viewId)}/webrtc/session`"),
 );
 check(
@@ -124,15 +127,13 @@ check(
   uiSmoke.includes('data-testid="client-live-workspace"') &&
     uiSmoke.includes('data-workspace-model="source-tree,drag-drop-grid,multi-source"') &&
     uiSmoke.includes("root.addEventListener('drop'") &&
-    uiSmoke.includes("dataTransfer.setData"),
+    uiSmoke.includes("transfer.getData('text/plain')"),
 );
 check(
   "client live selected detail respects dashboard permission before network access",
   script.includes("if (view.showDashboard === false)") &&
     script.includes('data-dashboard-access="denied"') &&
-    script.indexOf("if (view.showDashboard === false)", script.indexOf("async function refreshSelectedTileDetail()")) <
-      script.indexOf("requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`)",
-        script.indexOf("async function refreshSelectedTileDetail()")),
+    detailStart >= 0 && denied > detailStart && request > denied,
 );
 
 if (failures.length > 0) {

@@ -2152,6 +2152,7 @@ void AppendOpsHomePage(std::ostringstream& out) {
         </div>
         )" << RefreshIconButtonHtml("opsHomeRefresh", "button-secondary", "새로고침") << R"(
       </div>
+      <div data-vms-ops-live></div>
       <div class="ops-workspace-action-grid">
       <section class="section-card compact-card">
         <div class="toolbar">

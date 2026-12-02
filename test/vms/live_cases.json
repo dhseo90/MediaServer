@@ -1,0 +1,4 @@
+[
+  {"id":"VMS-LIVE-VIEWER","role":"viewer","route":"/client/live","control":"[data-testid=\"client-live-source-tree\"] [data-source-view]","action":"허용 채널을 검색하고 키보드로 배치한 뒤 실제 영상, 오버레이, 선택 채널 이벤트와 연결 해제를 확인한다.","oracle":"test/vms/live_browser.mjs"},
+  {"id":"VMS-LIVE-PREVIEW","role":"admin","route":"/ops/home","control":"[data-vms-ops-live] button[data-monitor-view]","action":"운영 홈에서 두 공개 채널의 실제 영상과 이벤트를 전환하고 모니터 닫기와 전체 클라이언트 미리보기를 확인한다.","oracle":"test/vms/live_browser.mjs"}
+]

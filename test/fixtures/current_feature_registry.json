@@ -14809,7 +14809,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_egress_session.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -14852,7 +14853,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_egress_session.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18348,17 +18350,21 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-BXUfcLNN.js",
-        "frontend/dist/client/assets/client-FDZff4W7.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-5mBB5psq.js",
-        "frontend/dist/ops/assets/ops-FDZff4W7.css",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
         "src/ingress/product_ui_auth_pages.cpp",
         "src/ingress/product_ui_js.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -18374,7 +18380,11 @@
         "test/vms/auth_browser.mjs",
         "server.sh",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
-        "scripts/internal/script_arg_utils.mjs"
+        "scripts/internal/script_arg_utils.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "fixtures": [
         "test/vms/bundle_cases.json",
@@ -18383,7 +18393,10 @@
         "test/vms/shell_cases.json",
         "test/vms/auth_cases.json",
         "config/docs_ui_assets.json",
-        "VERSION"
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4"
       ],
       "oracles": [
         "test/vms/bundle_browser.mjs"
@@ -18432,11 +18445,11 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-BXUfcLNN.js",
-        "frontend/dist/client/assets/client-FDZff4W7.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-5mBB5psq.js",
-        "frontend/dist/ops/assets/ops-FDZff4W7.css",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -18446,7 +18459,13 @@
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/product_ui_js.cpp",
         "test/vms/auth_browser.mjs",
-        "test/vms/auth_cases.json"
+        "test/vms/auth_cases.json",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "src/ingress/webrtc_egress_session.cpp",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -25444,11 +25463,11 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-BXUfcLNN.js",
-        "frontend/dist/client/assets/client-FDZff4W7.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-5mBB5psq.js",
-        "frontend/dist/ops/assets/ops-FDZff4W7.css",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -25459,7 +25478,11 @@
         "scripts/internal/visual_search_ui_state.test.mjs",
         "src/ingress/product_ui_auth_internal.h",
         "src/ingress/product_ui_auth_pages.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -25476,7 +25499,10 @@
         "test/vms/auth_browser.mjs",
         "server.sh",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
-        "scripts/internal/script_arg_utils.mjs"
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -25485,7 +25511,10 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/auth_cases.json",
         "config/docs_ui_assets.json",
-        "VERSION"
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4"
       ],
       "oracles": [
         "test/vms/shell_browser.mjs",
@@ -25514,11 +25543,11 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-BXUfcLNN.js",
-        "frontend/dist/client/assets/client-FDZff4W7.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-5mBB5psq.js",
-        "frontend/dist/ops/assets/ops-FDZff4W7.css",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -25546,7 +25575,13 @@
         "src/ingress/product_ui_js.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/vms/auth_browser.mjs",
-        "test/vms/auth_cases.json"
+        "test/vms/auth_cases.json",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "src/ingress/webrtc_egress_session.cpp",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26217,7 +26252,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_egress_session.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -28075,7 +28111,21 @@
       ],
       "consumers": [
         "scripts/internal/run_recording_ui_acceptance.mjs",
-        "docs/ui-guide.md"
+        "docs/ui-guide.md",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/bundle-lock.json"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -28092,7 +28142,10 @@
         "test/vms/auth_browser.mjs",
         "server.sh",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
-        "scripts/internal/script_arg_utils.mjs"
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28101,7 +28154,10 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/auth_cases.json",
         "config/docs_ui_assets.json",
-        "VERSION"
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4"
       ],
       "oracles": [
         "test/vms/auth_browser.mjs"
@@ -28137,7 +28193,23 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/vms/auth_browser.mjs",
         "test/vms/auth_cases.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -28187,6 +28259,332 @@
           "control": ".auth-card a[href=\"/\"]",
           "action": "시청자에게 거부된 운영 경로에서 안전한 홈 링크로 시청 화면에 복귀한다.",
           "oracle": "test/vms/auth_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "MEDIA-015",
+      "sources": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "action": "codec capability",
+      "expect": {
+        "normal": "codec capability response와 negotiation 유지",
+        "error": "H.264 video payload 또는 SDP capability가 없으면 협상 판독을 거부한다.",
+        "boundary": "실제 offer의 H.264 표기와 협상한 payload로 설정한 RTP caps를 대조한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "MEDIA-018",
+      "sources": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "action": "media path와 metadata path 분리",
+      "expect": {
+        "normal": "metadata 실패가 media path를 막지 않음",
+        "error": "메타데이터 전송 실패에서 출력 정지를 호출하지 않는다.",
+        "boundary": "ICE connected에서 미디어 출력을 시작하고 별도 메타데이터 실패 카운터가 증가한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "MEDIA-020",
+      "sources": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "action": "WebRTC media 실패와 DataChannel 실패 분리",
+      "expect": {
+        "normal": "한 경로 실패가 다른 경로 실패로 전파되지 않음",
+        "error": "닫힌 데이터 채널에 쓰기 실패 시 전송 실패를 반환한다.",
+        "boundary": "메타데이터 실패가 누적돼도 media path의 준비 상태와 재생은 분리된다."
+      },
+      "areas": [
+        "stabilization",
+        "30min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-009",
+      "sources": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "action": "WebRTC media path 유지",
+      "expect": {
+        "normal": "WebRTC playback path 회귀 없음",
+        "error": "실제 브라우저에 video track이 없으면 시청 확인이 실패한다.",
+        "boundary": "제품에서 구성한 video track ID와 브라우저가 받은 track 종류 및 재생을 판독한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_egress_session.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-LIVE",
+      "sources": [
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_css.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/source_view_registry.cpp",
+        "src/core/stream_key.cpp",
+        "src/core/source_request_parser.cpp",
+        "src/analysis/analysis_session_service.cpp",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/bundle-lock.json",
+        "scripts/internal/verify_client_live_workspace.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "docs/ui-guide.md"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
+      ],
+      "fixtures": [
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4"
+      ],
+      "oracles": [
+        "test/vms/live_browser.mjs"
+      ],
+      "action": "운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다.",
+      "expect": {
+        "normal": "선택한 카메라의 실제 디코딩 프레임 시간이 진행되며 정보 오버레이와 채널별 이벤트가 선택한 영상과 일치한다.",
+        "error": "시청 권한이 없는 뷰의 상태와 운영 경로 접근을 거부하며 화면에는 내부 주소와 진단 정보가 표시되지 않는다.",
+        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다."
+      },
+      "areas": [
+        "actual-ui",
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "media",
+        "lifetime"
+      ],
+      "changedPaths": [
+        "docs/ui-guide.md",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
+        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_client_live_workspace.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-LIVE-VIEWER",
+          "role": "viewer",
+          "route": "/client/live",
+          "control": "[data-testid=\"client-live-source-tree\"] [data-source-view]",
+          "action": "허용 채널을 검색하고 키보드로 배치한 뒤 실제 영상, 오버레이, 선택 채널 이벤트와 연결 해제를 확인한다.",
+          "oracle": "test/vms/live_browser.mjs"
+        },
+        {
+          "id": "VMS-LIVE-PREVIEW",
+          "role": "admin",
+          "route": "/ops/home",
+          "control": "[data-vms-ops-live] button[data-monitor-view]",
+          "action": "운영 홈에서 두 공개 채널의 실제 영상과 이벤트를 전환하고 모니터 닫기와 전체 클라이언트 미리보기를 확인한다.",
+          "oracle": "test/vms/live_browser.mjs"
         }
       ],
       "version": "v4.6.0",
