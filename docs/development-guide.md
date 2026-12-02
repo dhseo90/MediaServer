@@ -457,7 +457,21 @@ Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확�
 
 전체 SDK 조립 시에는 위 표의 플랫폼·ABI·FFmpeg·ORT·libnice·GStreamer 입력에 더해 macOS arm64 PDF용 Skia 0.93.0을 로컬 `SKIA_BINARIES_URL`에 준비한다. 조립기는 선택한 SDK의 clang을 Cargo host linker로 사용하고, 패치를 확인한 뒤 Meson `--wrap-mode nodownload`와 Cargo `--frozen`으로 빌드한다. 이 두 공급 입력의 복원 결과는 전체 SDK·모델의 삭제 승인에 사용할 실제 빈 prefix 인수와 구분한다.
 
-별도 환경 복원 인수에서는 빈 arm64 prefix에서 사설 조립과 scanner/링크, 별도의 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다. 실기 전에는 소요 시간·최종 확보 용량을 추정 기록하지 않는다.
+#### macOS arm64 빈 prefix 조립
+
+[실측 조립 프로필](assets/macos-arm64-sdk-profile.json)은 macOS 27.2.1 arm64에서 사용한 입력 지문, Apple 도구, 공유 Homebrew 경로, 단계별 명령 인수 및 미실행 제품 빌드 명령을 담는다. 검사 소스와 게시 기록은 [Backlog](development-backlog.md#macos-arm64-빈-prefix-sdk-재구성)에서 구분한다.
+
+1. `$REPO`는 검사 소스 checkout, `$ROOT`는 소유자만 접근하는 새 절대 경로다. 프로필의 두 자리표시자는 각 인수에서 치환한다. `inputs`, `src`, `prefix`, `build`, `cargo-home`, `cargo-target`, `registry`, `tmp`, `tools`, `home`, `evidence`, `product`를 분리한다. prefix와 제품 build의 초기 항목 수는 0이어야 한다. 빌드 자식에는 해당 루트의 쓰기, 명시한 Apple·Homebrew 도구와 원본 읽기만 필요하다. 기존 SDK의 설치물·제품 빌드 경로와 인터넷 fallback은 차단한다.
+2. 공급 manifest와 프로필의 지문으로 전체 아카이브를 대조한다. ORT 1.25.0의 원래 formula 아카이브는 보관본에서 취득할 수 있다. Git revision `7a71bc575b189cdedea7fa2c0f87389f870bd10e`, Tree `087617c1d97663fd5fa8aeca0ac98156602d4779`에서 prefix `onnxruntime-1.25.0/`의 Git tar와 GNU gzip 1.15 `-n -6`로 재현한 284,815,553바이트도 같은 SHA였다. FFmpeg 8.0.1에는 formula 패치 `57e26caced`, `1dbbc1a4cf` 순서로 `/usr/bin/patch -g 0 -f -p1`를 적용한다. GStreamer와 libnice에도 해당 formula의 inline 패치를 적용한 후 [프로젝트 패치](../packaging/native-memory/patches)를 적용한다. ORT는 `cmake/deps.txt`가 고정한 ONNX ZIP을 포함한 12개 소스를 `src/deps/<이름>/source`에 풀고 Eigen·coremltools·flatbuffers·ONNX에 ORT의 패치를 적용한다. `ort-offline-inputs.cmake`로 패치 후 지문을 대조한다.
+3. 앞 절의 Rust 복원에 더해 GStreamer monorepo의 `subprojects/gst-devtools/dots-viewer`에서 전용 Cargo로 `cargo fetch --locked --target aarch64-apple-darwin`을 입력 준비 단계에서 수행한다. 이 실행에서 추가된 45개 crate와 sparse index를 비공개 `dots-offline-overlay.tar.gz`로 보존했다(SHA-256 `ea04e1c3c4a2c8afc85208bf2e20b4fa19997ff0d07ed880156a150538f72231`). 원래 Rust 묶음에 이 보충본을 전용 CARGO_HOME 기준으로 풀 수 있다. 두 workspace의 lock 지문과 `cargo metadata --frozen --format-version 1 --filter-platform aarch64-apple-darwin`을 확인한다. 재구성본과 역사적 Rust 원본은 각자의 SHA로 유지한다.
+4. Bison 3.8.2 arm64·Meson 1.9.1·Ninja 1.13.0을 소유 도구 디렉터리에 둔다. Skia PDF 바이너리는 프로필의 로컬 URL 패턴에, MoltenVK ZIP은 `src/gst/subprojects/moltenvk`에 둔다. Homebrew의 macOS 26용 시스템 pkg-config 템플릿은 소유 복사본에서 `homebrew_sdkroot`를 선택한 SDKROOT로 바꾼다. `PKG_CONFIG_PATH`의 순서는 새 prefix의 `lib/pkgconfig`, 프로필의 `cellarPkgConfig` 101개, 소유 Apple 템플릿 디렉터리다. `cellar*` 항목은 `/opt/homebrew/Cellar/` 기준이며 해당 버전의 formula·keg가 필요하다. include와 library 경로는 순서대로 `-isystem`과 `-L`로 전달한다. CFLAGS는 `-isysroot $SDKROOT`로, LDFLAGS는 `-isysroot $SDKROOT -L$ROOT/prefix/lib`로 시작한다. Meson native file의 c/cpp/objc/objcpp, 각 언어의 args/link_args, pkg-config와 ar에 같은 선택을 기록한다.
+5. 조립 순서는 Native Memory(4 GiB 외부 예산), FFmpeg, 기존 `install-media-sdk.sh`의 ORT/CoreML·ICE core·WHEP 준비·GStreamer·ICE plugin·GI·동적 링크 검사다. ABI와 FFmpeg 단계에서는 언어·링커·Rust 추가 플래그를 비우고 pkg-config에 새 prefix만 지정한다. FFmpeg에는 OpenSSL의 pkg-config 경로도 추가한다. `beforeMeson`은 최초 실행 환경의 차이를 보존한다. Meson에는 보정된 `environment.AR`와 실제 Xcode 도구 경로를 사용한다. 프로필은 6 jobs, Cargo 4 jobs였고, 24 GiB 호스트에서 과거 성공한 조립 1,046.49초를 참고해 조립 상한 5,400초와 디스크 여유 하한 24 GiB를 정했다. 제품 빌드 상한은 900초였다.
+
+**현재 중단 지점은 MoltenVK 추출이다.** 설치기가 취소되면 상위 다운로드 스크립트는 계속 진행할 수 있다. 새 인수에서는 소유 캐시를 `--cache-path`로 지정한 설치기의 종료값과 `macOS/include`, MoltenVK 라이브러리, `glslc`, `glslang`의 실제 경로를 먼저 확인해야 한다. Meson의 MoltenVK 하위 프로젝트 성공과 Vulkan 라이브러리·플러그인 대상이 확인돼야 컴파일을 계속한다. 이 보정은 아직 실행하지 않았다. [Qt Installer Framework 명령 규격](https://doc.qt.io/qtinstallerframework/ifw-cli.html)
+
+전체 조립 후 새 prefix의 파일·모드·심링크 목록, arm64 배포 대상, PC 등록 파일, ORT/CoreML, GI의 실제 shlib, Scanner와 동적 링크를 확인한다. 빈 Registry에서 WHEP/WHIP와 기존 필수 요소 팩토리 44개의 플러그인 소유 경로를 확인하고 별도 빈 제품 build에서 새 prefix·새 SentencePiece를 지정해 configure·compile·link 및 SDK 결속 파일을 확인해야 복원 인수가 완료된다. 현재 부분 설치는 삭제 근거로 사용할 수 없다.
+
+Linux 복원은 별도 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다.
 
 [종료 정리 정책](release-policy.md#버전-종료-후-개발-환경-정리)과 [파일 정리 계획 도구](../packaging/version_cleanup.py)를 따른다. 변경 시 오프라인 합성 계약은 `python3 -B packaging/test_version_cleanup.py`로 실행한다.
 

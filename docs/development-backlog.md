@@ -130,13 +130,7 @@ ENV-2-mac는 `v4.6.0`의 `4bb804a4bd92fa3b35591968e61ac5a7e95c9837` 기준으로
 
 ### macOS 사설 SDK 공급 입력 2건
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| SDK-mac-inputs | v4.6.0 | 3ae22fce6ba76835e8f07bf169c9d0525dc5dd2b | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | SDK-mac-inputs | unneeded | local-supply-inputs | none |
+SDK-mac-inputs는 `3ae22fce6ba76835e8f07bf169c9d0525dc5dd2b` 기준으로 마감했다. 당시 실행 소유권과 잔여 예산은 없었고 원격 CI는 불필요했다.
 
 v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트 보존본·후보·관련 캐시에서 원래 두 파일을 찾지 못했다. 이동·삭제 경위와 다른 백업의 존재는 미확인이다. GStreamer 1.28.1 formula의 고정 URL에서 받은 소스는 2,566,200바이트와 역사적 SHA가 일치했다. Rust 원본(436,178,092바이트, 1,849파일)은 미확보다. 당시 생성 목록을 따라 재취득한 별도 묶음은 315,437,346바이트, SHA-256 `88744d408938fb9cd455825469c14c7d569a7a52d6f9980c265c25efcea28081`다. 원래 두 SHA와 재구성본은 [복원 manifest](../packaging/native-memory/restore-inputs.json)에 구분했다.
 
@@ -145,6 +139,28 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 두 입력의 [복원 방법](development-guide.md#macos-gstreamer-rust-공급-입력-복원)을 확보해 이 의제를 마감한다. 비공개 `v460-macos-sdk-inputs-3ae22fce/verify/result.json`의 SHA-256은 `74a4e94bf574747fff09f94bf5311da93877bd3c7fcc69f2bfa156c57b8a842d`다. 취득·재구성 1회, 보관본 집중 검증 1회, 최초 실행 실패 0건, 보정 0회로 종료했다. ENV-2-mac 재검증·SDK 조립·제품 실행·Linux 재구성·개발 환경 삭제·원격 CI는 0회다. 전체 SDK의 빈 prefix 복원 인수와 삭제 승인은 별도로 남아 있다.
 
 공급 입력 결과를 게시한 `b83df54c16ce36083e538f8b7e3781bb3394328a`에서 실제 원격 SHA·Tree 대조는 성공했다. 이어진 세션 복구의 최초 조회는 Backlog에 현재 작업 표가 2개여서 exit 1이었다. 이전 ENV-2-mac의 종료 상태를 역사 설명으로 옮겨 현재 작업 표를 하나로 정리했다. 공급 입력 바이트와 검증 결과는 동일하다.
+
+### macOS arm64 빈 prefix SDK 재구성
+
+| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SDK-mac-rebuild | v4.6.0 | f0a47f7ecf987edc12c46f2c6774a2b20bcb9f58 | stopped | 2 | 0 | 0 | none |
+
+| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
+| --- | --- | --- | --- | --- |
+| CI | SDK-mac-rebuild | unneeded | macos-local-build-record | none |
+
+**빈 prefix 복원 인수 중단.** 검사 소스 Tree는 `1b76d1f5067c8ddb3c4118180160d5a3a59c790f`다. 새 소유 루트에서 GStreamer Rust 공급 원본과 별도 Rust 재구성본의 전체 SHA를 대조했다. ORT formula의 공개 아카이브 조회 실패 후 보존 절차로 원래 아카이브 SHA를 복원했다. FFmpeg formula의 첫 Git 패치 적용 실패 후 BSD patch 전후 지문을 대조했다. 비교 목록을 만들 때 처음 읽은 과거 prefix는 이전 SDK 지문이었다. 최종 Scanner 보존본에서 승인된 1,709항목 지문을 따로 확인했다. 이 세 건은 공급·비교 준비 기록이다.
+
+| 단계 | 실제 결과 |
+| --- | --- |
+| 전체 조립 1/1 | 빈 arm64 prefix에서 Native Memory 1.0.0, FFmpeg 8.0.1의 libav 7종, ORT 1.25.0의 CoreML 설정·컴파일·설치까지 진행했다. 최초 실패는 libnice 0.1.23의 Meson 설정 exit 1이다. 공유 캐시 쓰기가 차단된 Apple 도구 실행기의 진단이 `ar --version`의 usage보다 먼저 출력돼 archiver 판정에 실패했다. |
+| 집중 보정 1/1 | 선택한 Xcode의 실제 ar로 libnice core 설치를 마쳤다. 별도 dots-viewer lock에 필요한 arm64 crate 45개를 프로젝트 캐시에 보충했고 두 workspace가 오프라인으로 해석됐다. MoltenVK 1.4.341.0 ZIP은 올바른 SHA였다. Qt 설치기가 공유 캐시 lock을 만들지 못해 설치를 취소했고 Meson은 헤더 부재로 MoltenVK를 제외했다. 일반 컴파일이 계속되는 것을 확인해 감독기에 TERM을 전달했다. 감독기 exit 124, 자식 SIGTERM(-15)이며 시간 초과는 없었다. |
+| SDK 통합 검사 0/1, 제품 빌드 0/1 | GStreamer 설치와 libnice 플러그인, WHEP/WHIP, typelib, 빈 Registry Scanner, 전이 링크, 제품 configure·compile·link 인수는 미실행이다. 표의 통합 잔여 2건은 적격 SDK가 있어야 실행할 수 있다. 공식·제품 Runtime, Linux 재구성 및 환경 삭제는 0회다. |
+
+부분 설치본은 289항목, SHA-256 `8ed0789a7184b241aa90434923b2315d84ec5f55b0dce25cdb5125c14c6bcc73`이다. ABI·libav·ORT·nice의 설치 메타데이터 10개를 확인했다. 전체 SDK Identity와 제품 바이너리는 없다. 조립 단계 합계 354.96초, 집중 보정 88.38초, 프로세스 그룹 잔여 0개다. 부분 prefix 196,001,792바이트와 build 782,606,336바이트를 소유 루트에 보존했다. 임시 디렉터리 잔여는 0개다. 비공개 보존본 `v460-macos-arm64-f0a47f7e/result.json`의 SHA-256은 `732b17a52f6c3f60bd0e641111611176c3a59e447d1367e1545c7fe30174393b`이다.
+
+[실제 조립 프로필과 재개 조건](development-guide.md#macos-arm64-빈-prefix-조립)을 따른다. 같은 소유 설치본에서 Qt 캐시를 격리하고 Vulkan 구성과 영향받은 GStreamer 이후 단계만 재개하려면 추가 집중 보정 1회 승인이 필요하다. SDK-mac-inputs와 ENV-2-mac의 기존 판정은 closed다. 게시 전 첫 이메일 패턴 검사는 버전 지정 Homebrew Python formula 경로 세 곳을 표시했다. 실제 keg 경로 및 명령 인수와 각각 대조했다.
 
 ## 현재 기준
 
