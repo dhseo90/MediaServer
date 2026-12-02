@@ -51,9 +51,13 @@ jobs:
       - name: Load pinned product review history
         shell: bash
         run: |
+          depth=()
           if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-            git fetch --no-tags --unshallow origin "$GITHUB_SHA"
+            depth=(--unshallow)
           fi
+          git fetch --no-tags "${depth[@]}" origin "$GITHUB_SHA" refs/tags/v4.5.0:refs/tags/v4.5.0
+          test "$(git rev-parse refs/tags/v4.5.0)" = 3ca13d9dcb6964a07deb7a89d1cfd3474a8bcd9c
+          test "$(git rev-parse 'refs/tags/v4.5.0^{commit}')" = 8424af6f28536569e8427e43e228aa15db14c5c1
 
       - name: Shell syntax
         shell: bash

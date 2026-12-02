@@ -689,38 +689,62 @@ const ciReviewFile = "test/fixtures/v460_ci_source_review.json";
 const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json';
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
 const successorFile = 'test/fixtures/v460_product_review_successor.json';
-const successorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
+const firstSuccessorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
+const successorDigest = '3637cfb6fda2f6d726d57d774da2278060d2bc1cba524b916ba026037c113b13';
 
-// 기존 결정과 그 결정이 승인한 입력에서 시작해 별도 검토자가 승인한 바이트로만 전이한다.
+// 최초 반환 원본과 이후 내용 지문으로 저장한 독립 결정을 같은 선행 관계로 확인한다.
 export function validateProductReviewPolicy(rootDir) {
   const previousRaw = readCi296BoundFile(rootDir, policyReviewFile);
   requireCi296(sha256(previousRaw) === policyReviewDigest, 'product review policy decision drift');
   const previous = JSON.parse(previousRaw);
   requireCi296(previous.decision === 'approved' && previous.registryPredecessor === registryReviewDigest &&
     previous.ciPredecessor === ciReviewDigest, 'product review policy predecessor drift');
-  const raw = readCi296BoundFile(rootDir, successorFile);
-  requireCi296(sha256(raw) === successorDigest, 'product review successor decision drift');
-  const current = JSON.parse(raw);
-  requireCi296(current.decision === 'approved' && current.predecessor === policyReviewDigest,
-    'product review successor predecessor drift');
+
+  const steps = [], decisionFiles = [], visited = new Set();
+  let pin = successorDigest;
+  while (pin !== policyReviewDigest) {
+    requireCi296(/^[0-9a-f]{64}$/.test(pin) && !visited.has(pin), 'product review predecessor chain drift');
+    visited.add(pin);
+    const file = pin === firstSuccessorDigest ? successorFile : 'test/fixtures/feature-reviews/' + pin + '.json';
+    const raw = readCi296BoundFile(rootDir, file);
+    requireCi296(sha256(raw) === pin, 'product review successor decision drift');
+    const decision = JSON.parse(raw);
+    requireCi296(decision.schema === 'media-server.product-review-policy-source-successor.v1' &&
+      decision.decision === 'approved', 'product review successor approval drift');
+    decisionFiles.push(file);
+    steps.unshift(decision);
+    pin = decision.predecessor;
+  }
+  requireCi296(decisionFiles.at(-1) === successorFile, 'product review first successor drift');
+  const inputs = {...previous.inputs};
+  for (const step of steps) {
+    requireCi296(Object.keys(step.previous).every(file => Object.hasOwn(step.inputs,file)),
+      'product review predecessor input set drift');
+    for (const [file, hash] of Object.entries(step.inputs)) {
+      requireCi296(/^[0-9a-f]{64}$/.test(hash) && (!Object.hasOwn(step.previous,file) || /^[0-9a-f]{64}$/.test(step.previous[file])) &&
+        (!Object.hasOwn(inputs,file) || inputs[file] === step.previous[file]), 'product review input predecessor drift: ' + file);
+      inputs[file] = hash;
+    }
+  }
+  const current = steps.at(-1);
   const code = readCi296BoundFile(rootDir, 'scripts/internal/feature_semantic_evidence_lib.mjs').toString('utf8');
   const normalized = code.replace("const successorDigest = '" + successorDigest + "';",
     "const successorDigest = 'PENDING_INDEPENDENT_REVIEW';");
   requireCi296(sha256(normalized) === current.normalizedTrustCode, 'product policy trust code input drift');
-  for (const [file, hash] of Object.entries({...previous.inputs, ...current.inputs})) {
+  for (const [file, hash] of Object.entries(inputs)) {
     requireCi296(sha256(readCi296BoundFile(rootDir, file)) === hash, 'product policy input drift: ' + file);
   }
-  return {previous, current};
+  return {previous, current, steps, decisionFiles, inputs};
 }
 
 function matchesPolicyTransition(rootDir, file, expected, actual) {
-  const {previous, current} = validateProductReviewPolicy(rootDir);
-  const predecessor = previous.inputs[file];
-  if (current.inputs[file] === actual) {
-    return current.previous[file] === expected ||
-      (current.previous[file] === predecessor && previous.previous[file] === expected);
+  const {previous, steps, inputs} = validateProductReviewPolicy(rootDir);
+  if (inputs[file] !== actual) return false;
+  let hash = expected;
+  for (const decision of [previous, ...steps]) {
+    if (Object.hasOwn(decision.inputs,file) && decision.previous[file] === hash) hash = decision.inputs[file];
   }
-  return previous.previous[file] === expected && predecessor === actual;
+  return hash === actual;
 }
 // 역사 승인에 들어간 파일의 정확한 이전·현재 바이트만 새 독립 결정으로 연결한다.
 function matchesCiReview(rootDir,file,previous,actual) {

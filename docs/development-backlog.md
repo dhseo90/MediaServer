@@ -266,11 +266,11 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 
 | 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| V460-VMS | v4.6.0 | 227fcb0c7372d7012bc831da35d5c72f33d28a67 | active | 0 | 3 | 0 | none |
+| V460-VMS | v4.6.0 | 227fcb0c7372d7012bc831da35d5c72f33d28a67 | stopped | 0 | 3 | 0 | none |
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | V460-VMS | required | review-successor | none |
+| CI | V460-VMS | required | review-successor | lookup |
 
 현재 복구 표의 잔여는 VMS-BUNDLE에 배정된 집중 3회다. 단계 CI와 U7 인수의 조건부 상한은 아래 별도로 보존한다.
 
@@ -302,6 +302,11 @@ macOS arm64와 Linux amd64 Docker 깨끗한 빌드·배포는 플랫폼별 1+1�
 **VMS-BUNDLE 착수 후 중단.** 기존 권한을 적용하는 HTTP 라우터에 정적 번들 경로가 필요하다. U1 통합 Preflight의 [당시 UI-002 비교](https://github.com/dhseo90/MediaServer/blob/227fcb0c7372d7012bc831da35d5c72f33d28a67/scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs#L154)는 현재 checkout에서 읽은 기능을 역사 입력으로 대조한다. 격리된 기준 소스에서 라우터 끝에 LF 한 개를 추가했을 때 locator 오류 0, 역사 판정은 `UI-002 enrolled ledger: enrolled current proof drift`, exit 1이었다. 비교기가 현재 파일 전체 지문과 당시 지문을 대조하고 이 호출 경로는 현행 기능별 검토 결정을 소비하지 않는다. [독립 정책 결정](../test/fixtures/v460_product_review_policy_decision.json)은 자체검사 바이트까지 고정한다. 당시 후속 gate 변경 승인이 필요해 중단했다. 이후 U1~U7의 제품 이관을 위한 적격 후속 변경과 재개가 승인됐다. 최초 중단 당시 제품 코드·gate 변경, L2·공식 인수·CI·기능 게시가 각 0회였다. VMS-BUNDLE의 실행과 예산을 이어간다.
 
 후속 판정 교정은 첫 제품 후보의 독립 검토 입력을 바꾸므로 승인된 교정 전용 Preflight 1회를 먼저 사용한다. U1 통합에서는 셸·Auth·빌드가 연결된 후속 후보를 검증한다. 역사 정책 검사 59건은 원래 정책 커밋의 격리 checkout에서 수행한다. 현행 후보는 역사 역할을 공유한 모든 기능의 범위와 원본·이관 경로, 별도 판정 및 실제 실행 증거에 결속한다. CI의 소스 합격과 제품 인수는 각각 판정한다. 최초 고정 diff `a3f48b8e`는 별도 검토에서 보류됐다. 실행 커밋과 검토 후보의 동일성, 모든 역할 이관 뒤의 역사 승인 원본 대조, 원장에만 결속된 입력의 독립 검토 경로를 보완했다. 등록기 오프라인 반례 16/16에서 현재 후보와 다른 커밋의 실행 영수증 및 역사 결정의 바이트 변경을 거부했다. 두 번째 검토에서는 직접 역할이 없는 동결 입력의 삭제·이관과 누락 소비자 판정을 보류했다. 이 경로는 독립 소스 결정의 이전·현재 지문과 영향 집합이 일치할 때만 허용한다. 등록 목록 하나로 소유권을 결정하던 경로를 닫았다. 세 번째 검토에서 원장 단독 변경의 독립 UI·최종 인수 판정과 실행 모드 대조가 누락돼 공통 readiness 경로를 보정했다. 변화한 헤더와 실행 비트만 바꾼 입력을 거부하는 반례를 포함해 17/17을 확인했다. 최초 17건 실행의 D 정리에서 격리 Git pack index 한 개가 남았다. 소유 잔여를 확인·정리하고 fixture의 백그라운드 Git maintenance를 해제했다. 범위 D/F의 첫 실패는 합성 Git 환경이 제품 registry 판독에 전달된 것이었다. checkout 결속 후 D/F 2/2를 확인했다.
+
+
+교정 후보 `5a089dd83b237b41845026130a66af21da8ca8c6`의 원격 Tree는 `8e01fea0c8520000d62454ec145920caac9bdc6c`이다. 독립 검토자가 사전 고정 diff·반환 원문에서 같은 전체 Tree를 재구성했다. [교정 Preflight](https://github.com/dhseo90/MediaServer/actions/runs/46920652938) attempt 1은 기능 등록·지문과 CI/local 대응 단계를 통과한 뒤 오프라인 인수에서 실패했다. 범위 A가 `git rev-parse v4.5.0^{commit}`을 실행했을 때 이력은 있었으나 태그 ref가 없어 Git exit 128, 상위 검사 exit 1이었다. 이 후보의 교정 전용 CI는 1/1 소진했다. 기존 checkpoint는 보존한다.
+
+보정은 두 workflow의 검토 이력 fetch에 정확한 릴리즈 태그 ref를 추가하고 주석 태그 객체와 대상 커밋을 대조한다. 태그 없는 깊이 1의 로컬 checkout에서 실제 workflow 명령으로 역사 입력을 받아 범위 A 1/1(생략 0)을 확인했다. 두 번째 독립 소스 결정은 첫 결정의 원문 지문을 선행으로 참조한다. 수정 후보의 원격 Preflight 결과는 미확인이다. VMS-BUNDLE의 미게시 구현과 첫 설치 실패 원본은 비공개 인계에 보존한다. 제품 18개 기능의 공식 마감·집중 L2·U1 단계 CI·양 플랫폼 깨끗한 배포·공식 인수는 각각 0건이며 실행 중인 소유자는 없다.
 
 ## 현재 기준
 

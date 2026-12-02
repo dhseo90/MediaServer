@@ -1,0 +1,31 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-source-reviewer",
+  "base": "5a089dd83b237b41845026130a66af21da8ca8c6",
+  "reviewedDiffSha256": "d542de9e0d966370cd65c04775bb88250fbc2aeacd0c44b99ece2c8af06c467e",
+  "predecessor": "b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    ".github/workflows/preflight.yml": "ec6b8d8e5bff9fa4b48061b961e485dbac84fa62a9504a59a4c78a2d7ad6b503",
+    ".github/workflows/rc-release-gate.yml": "a4427c14c0d12650e19756a8197b6b549af356e11c02d04662564ce57e45f517",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "5d4a37d190efc8896b9dfa9237585d48c2fdbdf68b490a1a1a72704d3238cd6f"
+  },
+  "inputs": {
+    ".github/workflows/preflight.yml": "f07069353bd8a13454eb178f9cd7f7c03cdf4294750d23f81c6fb02823746dea",
+    ".github/workflows/rc-release-gate.yml": "de4d0288fb4f9666f1744a1fb60058c9aa177999310f45ffd760d253805a1960",
+    "scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs": "e1e8314d6936cdcec8a0ad403e033143388bbcd6329a39940b4012040f682228"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "The entire five-path working diff matches the assigned fixed patch. The prior decision in the repository matches my earlier returned bytes and its original digest. Both the original policy and its first successor remain the roots of the checked transition.",
+    "Preflight and RC fetch the inspected commit and one named tag ref. Unshallowing is conditional on repository state. Both workflows check the annotated tag object and the peeled release commit; the existing permission and credential settings are preserved. I checked the local Git objects against both literals and found that scope test A resolves this exact tag.",
+    "The newest decision digest selects the content-addressed response. The verifier checks each approval and byte digest, rejects a repeated predecessor, and requires the original first successor at its existing path before reaching the policy root. I independently folded both predecessor input sets and this three-file transition and found that all resulting input digests match the working files.",
+    "The lifecycle fixture copies all selected decision originals and the cumulative input set and exercises its mutation checks on each. The normalized digest binds the new trust code, including the handling of ledger ownership. The approved ledger ownership map remains empty.",
+    "The focused log records a file-transport fetch of the release tag and one passed scope-A test with zero skipped. I used that log as existing evidence and reviewed the source separately."
+  ],
+  "limitations": [
+    "This decision covers source inspection of the fixed checkpoint correction. I performed no network operations, CI dispatch, product runs, or official acceptance tests. The focused log is a local result supplied to the review.",
+    "Post-binding validation and the remote candidate result have to be observed separately. This approval supplies no product execution evidence, release approval, or authorization for further runs."
+  ]
+}

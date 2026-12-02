@@ -17,7 +17,7 @@ const rows = parseFeatureRows(read('docs/project-feature-test-inventory.md'));
 const lifecycle = JSON.parse(read('test/fixtures/v460_lifecycle_source_review.json'));
 const current = currentRegistry(root);
 const changes = new Map(current.filter(f => f.scope.kind === 'change').map(f => [f.id, f]));
-const {current: decision} = validateProductReviewPolicy(root);
+const {decisionFiles, inputs} = validateProductReviewPolicy(root);
 validateCurrentSourceLedger(path.resolve(root));
 validateLedgerChanges(root);
 
@@ -28,8 +28,7 @@ await withProductReviewBaseline(root, 'policy', historical => {
 
   // 현재 체계의 변조 반례에는 현재 검토 바이트를 복사한다. 원래 checkout과 실행 영수증은 건드리지 않는다.
   const trust = 'scripts/internal/feature_semantic_evidence_lib.mjs';
-  const artifact = 'test/fixtures/v460_product_review_successor.json';
-  const files = [trust, artifact, ...Object.keys(decision.inputs)];
+  const files = [trust, ...decisionFiles, ...Object.keys(inputs)];
   for (const file of files) {
     fs.mkdirSync(path.dirname(path.join(historical, file)), {recursive: true});
     fs.copyFileSync(path.join(root, file), path.join(historical, file));
