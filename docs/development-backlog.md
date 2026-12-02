@@ -114,13 +114,7 @@ Phase 0 최종 기능 CI에는 이 후보의 `python3 -B packaging/test_version_
 
 INTERVIEW-3은 이 작업의 기준 커밋에서 종료됐다. 이번 변경은 [ENV-2 macOS 실행 환경](development-guide.md#macos에서-env-2-임시-경로-확인)에 한정한다. 기대값은 기존 정리 계약 8/8, 자식 반환 뒤 상위 실행기 종료 전 fixture 잔여 0개, 종료 뒤 소유 루트 0개다. 자식 실패·중단은 종료 상태를 전파하고, 예상 밖 파일 하나만 남아도 공백 검사는 실패해야 한다. 외부 자원은 보존한다.
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| ENV-2-mac | v4.6.0 | 4bb804a4bd92fa3b35591968e61ac5a7e95c9837 | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | ENV-2-mac | unneeded | local-environment | none |
+ENV-2-mac는 `v4.6.0`의 `4bb804a4bd92fa3b35591968e61ac5a7e95c9837` 기준으로 closed다. 통합·집중·실기 잔여는 각각 0, 소유자는 none이다. 당시 CI는 local-environment 경계에서 unneeded였고 원격 run은 없었다.
 
 최초 두 실패는 위 Phase 0 기록에 보존한다. 당시 상위 실행기는 Node에 `TMPDIR=fixtures`를 주고 자식 종료 후 디렉터리 전체를 검사했다. macOS 실행기에서 실제 Git을 링크한 두 번째 방식도 Git의 helper 검색 경로가 임시 `bin` 옆의 존재하지 않는 `libexec/git-core`를 가리켰다. 단계별 빈 디렉터리에서 `init/add/commit/tag`는 잔여 0개였고 `clone --bare`와 `ls-remote`에서 각각 `git-upload-pack`의 xcrun 진단과 `$TMPDIR/xcrun_db` 1개를 관측했다.
 
@@ -149,6 +143,8 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 버전 작업 경로 밖의 보관본을 빈 경로에 풀었다. 재구성본 1,924파일을 입력과 대조했고, 잠긴 crate 916개, Git revision 5개 및 당시 별도 보존한 Git 소스 tar 2개의 SHA를 확인했다. 새 Git DB는 지정 revision까지의 얕은 이력이며 registry index는 재취득 시점의 캐시다. 아카이브 헤더도 정규화했다. 역사적 내부 파일별 원장이 없어 전체 차이를 압축 metadata만으로 설명할 수 없다. Rust 1.93.1·cargo-c 0.10.20, 변경 없는 workspace lock, WHEP 및 Cargo wrapper 패치 결과를 대조했다. 복원한 캐시만 사용한 WHEP normal/build 의존 그래프는 경로를 정규화한 뒤 과거 macOS arm64 393행과 Linux amd64 375행이 각각 일치했다.
 
 두 입력의 [복원 방법](development-guide.md#macos-gstreamer-rust-공급-입력-복원)을 확보해 이 의제를 마감한다. 비공개 `v460-macos-sdk-inputs-3ae22fce/verify/result.json`의 SHA-256은 `74a4e94bf574747fff09f94bf5311da93877bd3c7fcc69f2bfa156c57b8a842d`다. 취득·재구성 1회, 보관본 집중 검증 1회, 최초 실행 실패 0건, 보정 0회로 종료했다. ENV-2-mac 재검증·SDK 조립·제품 실행·Linux 재구성·개발 환경 삭제·원격 CI는 0회다. 전체 SDK의 빈 prefix 복원 인수와 삭제 승인은 별도로 남아 있다.
+
+공급 입력 결과를 게시한 `b83df54c16ce36083e538f8b7e3781bb3394328a`에서 실제 원격 SHA·Tree 대조는 성공했다. 이어진 세션 복구의 최초 조회는 Backlog에 현재 작업 표가 2개여서 exit 1이었다. 이전 ENV-2-mac의 종료 상태를 역사 설명으로 옮겨 현재 작업 표를 하나로 정리했다. 공급 입력 바이트와 검증 결과는 동일하다.
 
 ## 현재 기준
 
