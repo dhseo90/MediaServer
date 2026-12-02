@@ -142,13 +142,7 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 
 ### macOS arm64 빈 prefix SDK 재구성
 
-| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| SDK-mac-rebuild | v4.6.0 | 5404b5ba3c821826f7680cb954c44ba0b78fa494 | closed | 0 | 0 | 0 | none |
-
-| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
-| --- | --- | --- | --- | --- |
-| CI | SDK-mac-rebuild | unneeded | macos-restore-readback | none |
+SDK-mac-rebuild는 closed다. 종료 시 통합·집중·실기 잔여는 각각 0회였고 실행 소유권은 반환했다. macos-restore-readback의 CI 판정은 unneeded였다.
 
 **빈 prefix 복원 인수 중단.** 검사 소스 Tree는 `1b76d1f5067c8ddb3c4118180160d5a3a59c790f`다. 새 소유 루트에서 GStreamer Rust 공급 원본과 별도 Rust 재구성본의 전체 SHA를 대조했다. ORT formula의 공개 아카이브 조회 실패 후 보존 절차로 원래 아카이브 SHA를 복원했다. FFmpeg formula의 첫 Git 패치 적용 실패 후 BSD patch 전후 지문을 대조했다. 비교 목록을 만들 때 처음 읽은 과거 prefix는 이전 SDK 지문이었다. 최종 Scanner 보존본에서 승인된 1,709항목 지문을 따로 확인했다. 이 세 건은 공급·비교 준비 기록이다.
 
@@ -173,7 +167,7 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 
 소유 후보의 prefix는 434,241,536바이트, build는 12,887,662,592바이트이며 최소 디스크 여유는 310,757,629,952바이트였다. 두 실행 종료 후 프로세스 그룹과 임시 디렉터리 잔여는 0개다. SDK·빌드와 Registry 원본은 보존했다. 비공개 `v460-macos-arm64-resume-4e99b96b/result.json`의 SHA-256은 `db356b95e6c609b527e1f608f50e843293bf9aaa1f55352bea93bba758bfefd0`다. 당시 상태는 stopped였다. 공통 조립 정의의 [checkpoint 46848341964](https://github.com/dhseo90/MediaServer/actions/runs/46848341964)는 `5404b5ba`의 Tree `2e7e202c658df95a9176010e07f36ac85fa8b1c5`에서 attempt 1로 성공했다.
 
-**SDK-mac-rebuild 최종 인수 완료.** 실제 제품 빌드 소스는 현재 작업 행의 SHA·Tree `2e7e202c658df95a9176010e07f36ac85fa8b1c5`다. 집중 검사 전후 같은 소유 SDK 1,709항목의 지문을 확인했다. 이전 통합 검사의 exit 1과 최초 조립·보정 기록은 원래 실행에 보존했다.
+**SDK-mac-rebuild 최종 인수 완료.** 실제 제품 빌드 소스는 SHA `5404b5ba3c821826f7680cb954c44ba0b78fa494`, Tree `2e7e202c658df95a9176010e07f36ac85fa8b1c5`다. 집중 검사 전후 같은 소유 SDK 1,709항목의 지문을 확인했다. 이전 통합 검사의 exit 1과 최초 조립·보정 기록은 원래 실행에 보존했다.
 
 | 인수 항목 | 실제 결과 |
 | --- | --- |
@@ -182,6 +176,39 @@ v4.5.0 공급 기록이 가리킨 두 디렉터리는 없어졌고, 프로젝트
 | 제품 빌드 1/1 | 새 SentencePiece 0.2.0의 정적 라이브러리와 새 SDK를 지정했다. 빈 제품 경로에서 179개 번역 단위를 컴파일하고 arm64 `media_server`를 링크했다. 제품은 17,121,504바이트, SHA-256 `62df17a76fd667d909a7d3fb80c5a569dd6b55399d38c60b8a5e6fe6833e6d60`이다. 배포 대상 27.0·Apple SDK 27.2, 사설 직접 의존성 12개, ORT rpath, 전이 동적 링크와 결속 파일을 확인했다. 결속 파일의 SDK 지문은 `0e9336186ff325a1d9492b29b9585607fa4936308913c40b19a694a4488d211b`다. |
 
 제품 빌드 묶음은 58.62초, 최대 관측 그룹 RSS는 2,335,162,368바이트였다. 종료 후 소유 프로세스 그룹·임시 경로·사용 중 Registry 잔여는 0개다. 새 설치본·제품·최초 원자료를 보존했다. 비공개 `v460-macos-arm64-final-5404b5ba/result.json`의 SHA-256은 `35f8fa932b1d1d64496af90fbcb276f222d72ecf78557706be89a24989e01475`다. 최종 변경은 macOS 전용 판독기와 복원 기록이며 원격 CI는 불필요하다. 이번 SDK 재조립·제품 실행·공식 검증·환경 삭제는 0회다. 인수 범위는 이 호스트에서 고정 입력을 사용한 빈 prefix 복원과 제품 링크까지다. 게시 전 문서 검사 첫 실행에서 SSIM 증적의 제목 앵커 1건이 실패했다. 해당 절 이름과 원문 문서 링크로 교정했다.
+
+### Linux amd64 Docker 사설 프로필 재구성
+
+| 작업 ID | 브랜치 | 기준 SHA | 상태 | 통합 잔여 | 집중 잔여 | 실기 잔여 | 실행 소유권 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SDK-linux-image | v4.6.0 | 5deab9f5469f7ce854a872bf1b6adc5939a78265 | closed | 0 | 0 | 0 | none |
+
+| 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
+| --- | --- | --- | --- | --- |
+| CI | SDK-linux-image | unneeded | linux-image-restore-record | none |
+
+**빈 빌더에서 사설 SDK tar 복원, 제품 컴파일·링크, OCI 이미지 인수를 완료했다.** 실제 빌드 Git Tree는 `3e0848ceed26c00a41c4f355e97df5c759270afe`다. Apple Silicon의 Docker Desktop 29.9.3 arm64 VM(cgroup v2, 8,319,438,848바이트)에서 Buildx 0.38.1·BuildKit 0.34.2의 새 docker-container worker를 사용했다. 초기 캐시 0 B, `--no-cache`, 단일 컴파일 job, 설치·컴파일·링크의 네트워크 차단을 확인했다. amd64 RUN에서 메모리 상한 6,442,450,944바이트와 추가 swap 0을 직접 읽었다.
+
+| 실행 | 관측 결과 |
+| --- | --- |
+| 새 vendor 취득 1/1, 집중 보정 1/1 | 최초 취득 92.99초, exit 1. Debian snapshot 응답 5개가 크기·SHA 조건을 만족하지 못했다. libadios2-mpi-c++-2.11, libopencv-imgproc-dev, libopus0, libsdl2-dev, libsystemd-dev에 한해 과거 공급 패키지에서 동일한 바이트를 복원했다. 고정 베이스의 Debian 키링으로 InRelease를 검증했다. 서명 인덱스와 실제 기본 746개·보충 125개(합계 700,482,380바이트), runtime 패키지 지정 111개, ORT 입력·WHEP crate·Cargo.lock 및 crate 221개를 대조했다. |
+| SDK 공급·복원 | 보존 조립 산출물 `native-sdk.tar` 2,045,880,320바이트, SHA-256 `d5f137f50fcfa05cbc9feb284cc82ff66b79b71f086aa61627c0fa2120556e87`. tar 내부 4,454항목, x86-64 ELF 341개, 라이선스 자료와 내부 링크를 보존 원장에 대조했다. OCI 판독에서 설치된 일반 파일 3,230개와 링크 103개의 실제 대상 문자열을 확인했다. 복원 위치는 `/opt/mediaserver-sdk`다. |
+| 제품 이미지 빌드 1/1 | 빈 제품 경로의 CMake·Ninja 181단계, 최종 링크, SDK 전이 의존성·바이너리 결속 재판독 및 `check-image.sh` 통과. 629.23초, 컴파일 cgroup 메모리 정점 1,074,835,456바이트, OOM·OOM kill 0건. 호스트 여유 공간은 시작 286.01 GiB, 최저 275.07 GiB였다. 게스트 시작 여유는 458,395,676,672바이트였다. |
+| 최종 이미지 인수 1/1 | 27.88초. UID/GID 10001:10001, 읽기 전용 루트, 네트워크 차단, 빈 Registry에서 사설 Scanner와 필수 팩토리 26개를 확인했다. Native Memory 1.0.0, ORT 1.25.0 CPU, GStreamer 1.28.1, WHEP/WHIP 0.14.4-RELEASE, pkg-config 전이 등록 73개, typelib→SDK shlib 37개, ELF 로더와 전이 링크가 결속됐다. 제품을 실행한 횟수는 0회다. |
+
+| 산출물 | SHA-256 |
+| --- | --- |
+| 제품 소스 432파일 | `4cdbd89d340d6da2f10a4aaeb6f0f382f3b42947e51c4fb5ba850b38e59529a5` |
+| SDK 설치 결속 | `9db29326948722f93c4403b93eace9c285fb00e3674fea0eaec6b83d08b62e41` |
+| 제품 ELF | `7d3aade2e1c053b71d8c0203b74884773fe163938f67ab49698f48bd1a8424ad` |
+| OCI 레이아웃 index.json | `283f3bdeea0fcf0c744a8e5ed8cff738ab998addc9e58586c05a0329b7a7939e` |
+| 내보낸 이미지 digest·amd64 manifest | `8146dcfd288c57670c6ab601eaabd0033b468ed1e6ff95e463d1c46e72f93961` |
+| 이미지 config | `958ce2656e5c4a2fcbc9325e4357e1b77292a14cb8a1db2d0658b99a741fe3ea` |
+| 보존 OCI tar 868,485,120바이트 | `2820a93a68584f812ceec64dfc66ae031ed5a4d156e419ac743b402511270d08` |
+
+v4.5.0 최종 제품 `6161c9ce` 이미지와 비교한 ELF·SDK 결속·설치 패키지 450개·배포 설정은 일치했다. OCI 계층 18개 중 같은 위치의 2개 지문이 일치했다. 최종 파일시스템은 문서 프로필 1개 추가, 삭제 0개, 기존 내용 15개 변경(문서·컴파일 메모리 측정·OS 생성 파일·캐시·로그), 소유권 또는 모드 차이 2개, mtime 차이 2,600개였다. 이번 인수는 에뮬레이션에서 보존 tar와 잠금 입력으로 제품 이미지를 재구성한 범위다. Native x86-64 호스트 실기·SDK 소스 재컴파일·제품 Runtime·공식 검증·실제 UI는 미실행이다. macOS의 closed 판정은 승계했다.
+
+전용 빌더와 캐시 11.36 GB, 임시 worker 이미지·컨테이너·볼륨·컨텍스트를 정리했다. 공유 빌드 캐시는 전후 7개·297.7 MB였다. 새 설치 이미지 3,842,643,521바이트, vendor 입력 2,924,100,892바이트, OCI 및 원자료는 별도 정리 승인까지 보존한다. 비공개 보존본 `v460-linux-amd64-5deab9f5.zRwVrZ1H/result.json`의 SHA-256은 `8c8933aab68bb6efde5632dc65c0fc40b7a66d75c016111cdbd071b888593fea`다. [복원 절차](../packaging/linux/README.md)와 결과 문서만 변경해 지정 CI는 0회다. 게시 전 Markdown 3개를 코드 주석 검사에 지정한 호출은 적용 범위 밖으로 exit 2였다. 최초 문서 지문 대조는 OCI 표기의 `sha256:` 유무 차이로 exit 1이었다. 원장의 알고리즘과 64자리 지문을 분리해 표의 SHA-256 값과 대조했다.
 
 ## 현재 기준
 

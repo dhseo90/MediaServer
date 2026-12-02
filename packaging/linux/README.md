@@ -30,6 +30,30 @@ v4.5.0 사설 프로필은 승인된 오프라인 Debian 입력 871개(기본 �
 
 검증한 Docker 이미지는 [제품별 OCI index·amd64 manifest·config 및 전송 아카이브](../../docs/development-guide.md#v450-동결-산출물)로 식별한다. 이 이미지의 Native x86-64 혼합 부하, 세대 중첩, 격리 OOM, 녹화 보호 및 재시작 복구는 미검증이다. v4.5.0의 Linux 출시 조건은 기존 Docker 검증 범위까지다.
 
+#### 빈 빌더에서 사설 프로필 복원
+
+비공개 v4.5.0 Linux WHEP 조립 보존본의 `assembly-output/native-sdk.tar`(2,045,880,320바이트)를 사용한다. 같은 위치의 `sdk-files.json`, `sdk-elf.json`, `scanner-plugins.json`, `native-runtime-packages`가 비교 원장이다. 버전 정리 후에도 이 파일과 내부 파일·링크 원장, 라이선스 및 플러그인 지문에 접근할 수 있어야 한다. 이 절차는 SDK를 tar에서 복원하고 제품을 소스에서 컴파일한다. SDK 자체를 소스에서 재컴파일하는 데에는 별도의 공급 입력과 인수가 필요하다.
+
+1. 새 vendor에서 위 `amd64 --native` 취득을 실행한다. 크기·해시 불일치가 발생하면 최초 오류를 보존한다. 해당 경로의 보존 Debian 패키지를 사용할 때는 잠금의 버전·아키텍처·크기·SHA-256을 서명된 `Packages` 레코드와 대조한다. `InRelease`는 고정 Debian 베이스의 배포 키링으로 검증한다. runtime 패키지 목록과 SDK tar의 전체 지문을 대조한다. 이 프로필은 tar 안의 ORT CPU와 WHEP/WHIP를 소비한다. 별도 ORT ZIP, WHEP crate와 Cargo.lock으로 잠근 crate는 입력 준비기에 포함되며 stock 빌드가 직접 소비한다.
+2. 게시한 커밋에서 깨끗한 소스 컨텍스트를 만든다. Dockerfile 전용 [.dockerignore](Dockerfile.dockerignore)가 허용한 파일을 사용한다. 아래 `PRODUCT_SOURCE_SHA`는 기존 제품 원장과 같은 방식으로 계산한다. `src/`·`include/` 아래 확장자 `.h .cpp .hpp .cc .c .hh .inl`인 파일의 저장소 상대 경로를 키, 파일 SHA-256을 값으로 두고 Python `json.dumps(files, sort_keys=True, separators=(',', ':'))`의 UTF-8 바이트를 SHA-256으로 해시한다. 별도로 Git SHA·Tree와 Dockerfile·[링크 프로브](../../probe.py)·빌드 입력을 기록한다.
+3. 전용 `docker-container` 빌더에 빈 캐시를 확인한다. 같은 베이스·플랫폼·resource 옵션으로 작은 오프라인 `RUN`에서 `dpkg --print-architecture`의 `amd64`, cgroup v2의 `memory.max=6442450944`·`memory.swap.max=0`, 게스트 여유 공간을 직접 확인한다. 이 호스트에서는 Docker Desktop의 arm64 VM과 Buildx 0.38.1, BuildKit 0.34.2를 사용했다. 아래 worker 이미지는 실측한 digest로 고정했다.
+
+```sh
+docker buildx create --name "$BUILDER" --driver docker-container \
+  --driver-opt image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe "$DOCKER_CONTEXT"
+docker buildx inspect "$BUILDER" --bootstrap
+docker buildx du --builder "$BUILDER"
+docker buildx build --builder "$BUILDER" --no-cache --platform linux/amd64 \
+  --network none --resource memory=6g --resource memory-swap=6g \
+  --build-context "vendor=$VENDOR_DIR" --file "$SOURCE/packaging/linux/Dockerfile" \
+  --build-arg BUILD_JOBS=1 --build-arg MEDIA_SDK_PROFILE=native \
+  --build-arg "NATIVE_SDK_SHA256=$SDK_SHA" --build-arg "PRODUCT_SOURCE_SHA=$PRODUCT_SOURCE_SHA" \
+  --metadata-file "$OUT/metadata.json" --progress plain --tag "$IMAGE" \
+  --output "type=oci,dest=$OUT/image.oci.tar" "$SOURCE"
+```
+
+`BUILDER`와 `IMAGE`에는 사용하지 않은 이름을, `OUT`에는 새 소유 출력 경로를 지정한다. OCI 아카이브의 index·amd64 manifest·config·각 layer의 크기와 지문을 대조한 뒤 같은 daemon에 `docker image load -i "$OUT/image.oci.tar"`로 읽어 온다. 최종 단계에서 실행한 [이미지 검사](check-image.sh)의 결과는 `/usr/share/doc/mediaserver`에 있다. SDK 결속 파일 두 사본, ELF와 SDK 파일 원장, 실제 ELF 로더의 `--list`, pkg-config 경로, typelib의 shlib 경로를 대조한다. 판독 컨테이너는 `--pull never --platform linux/amd64 --network none --read-only --entrypoint /bin/sh`와 전용 쓰기 가능한 tmpfs를 사용한다. 빈 `GST_REGISTRY_1_0` 경로에서 `GST_DEBUG=GST_PLUGIN_LOADING:6 gst-inspect-1.0 whepsrc`로 Scanner 선택을 기록하고 필수 팩토리의 플러그인 경로·버전을 확인한다. 측정값과 결과는 [Backlog](../../docs/development-backlog.md)에 기록한다.
+
 ## 모델과 상태 저장
 
 Compose가 요구하는 변수는 `MEDIASERVER_IMAGE`, `MEDIASERVER_MODELS`, `MEDIASERVER_MEDIA`다. 각각 로컬 이미지 이름, 준비한 모델 디렉터리, 입력 미디어 디렉터리를 지정한다. 두 경로는 호스트에 미리 존재해야 하며 읽기 전용으로 연결한다. 이미지 작업 디렉터리는 `/opt/mediaserver`다.

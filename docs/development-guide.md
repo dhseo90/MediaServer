@@ -480,7 +480,7 @@ Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확�
 9. 빈 Registry에서 새 Scanner, 필수 팩토리 44개와 WHEP·WHIP·Vulkan, ORT provider 및 전용 typelib의 shlib를 확인한다. blacklist는 모듈 이름·초기화 실패 원인·필수 팩토리와 전체 기능 목록에 미친 영향을 비교한다. 이번 SSIM은 같은 dylib에 `gst_plugin_load_file()`을 적용해 일반 초기화에서 거부되고 `gst_validate_init()` 후 로드되는 것을 확인했다. [v4.1.0 증적의 S05 종료 선행 3/3 절](release-evidence-v410.md)
 10. 통합 검사 통과 후 고정 SentencePiece를 소유 도구 경로에 정적으로 설치한다. 프로필의 제품 명령을 별도 빈 build 경로에서 실행하고 `compile_commands.json`, `link.txt`, CMake cache의 실제 라이브러리, arm64 load commands 및 전이 링크를 대조한다. 빌드가 생성한 `media_server.native-sdk`의 prefix·제품 SHA·SDK 결속 지문을 [결속 검사](../packaging/native-memory/binary-binding.cmake)의 `MODE=check`로 확인한다. 이 절의 인수 결과는 위 프로필과 [Backlog](development-backlog.md#macos-arm64-빈-prefix-sdk-재구성)에 기록한다.
 
-Linux 복원은 별도 linux/amd64 빌더에서 vendor 재취득·빌드와 이미지 검사를 승인·측정한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다.
+Linux 사설 프로필의 [빈 빌더 복원 절차](../packaging/linux/README.md)는 보존 SDK tar와 잠긴 vendor, 소스 SHA, cgroup v2 상한을 제품 이미지에 결속한다. 실제 버전별 인수 결과는 [Backlog](development-backlog.md)에 기록한다. SigLIP2는 기존 8 GiB workspace 상한과 모델 변환 비용, Linux 사설 빌드는 기존 6 GiB/1 job 설정과 tar·이미지 공간을 계획에 반영한다.
 
 [종료 정리 정책](release-policy.md#버전-종료-후-개발-환경-정리)과 [파일 정리 계획 도구](../packaging/version_cleanup.py)를 따른다. 변경 시 오프라인 합성 계약은 `python3 -B packaging/test_version_cleanup.py`로 실행한다.
 
