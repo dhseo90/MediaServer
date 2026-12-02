@@ -9,8 +9,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {currentRegistry, digest} from '../../scripts/internal/current_feature_registry.mjs';
 import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
-import {bindChromeCleanup, isolatedChromeArgs} from '../../scripts/internal/official_test_browser.mjs';
-import {startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
+import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mjs';
+import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
 const runner = 'test/vms/bundle_browser.mjs';
@@ -382,10 +382,11 @@ async function checkRole(browser, handle, test, definition, observations) {
 }
 
 const shellId = 'VMS-SHELL';
-const runIds = shell => shell ? [id, shellId] : [id];
+const authId = 'VMS-AUTH';
+const runIds = option => option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
 const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
 
-async function runBrowser(binary, commit, dir, invocationId, shell) {
+async function runBrowser(binary, commit, dir, invocationId, option) {
   const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
   assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
   assert.equal(read(path.join(dir, 'pid.json')), process.pid, 'worker differs from supervisor child');
@@ -393,12 +394,14 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
   assert.equal(path.basename(dir), invocationId);
   const provenance = candidate(commit);
   const registry = currentRegistry(root);
-  const features = runIds(shell).map(featureId => {
+  const features = runIds(option).map(featureId => {
     const feature = registry.find(item => item.id === featureId);
     assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
-  const shellRunner = shell ? await import('./shell_browser.mjs') : null;
+  const shellRunner = option ? await import('./shell_browser.mjs') : null;
+  const authRunner = option === '--auth' ? await import('./auth_browser.mjs') : null;
+  if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
   for (const key of ['MEDIA_SERVER_NATIVE_MEMORY_PREFIX', 'MEDIA_SERVER_ONNXRUNTIME_ROOT']) {
@@ -412,7 +415,7 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
   process.env.MEDIA_SERVER_RECORDING_ENABLED = '0';
-  let handle, browser, configuration, failure;
+  let handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
     try { await browser?.close(); }
     finally {
@@ -427,7 +430,13 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
     }
   });
   try {
-    handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary});
+    handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
+      ...(authRunner && {performLocalSetup:async parameters => {
+        assert(!setupObservations, 'fresh setup already observed');
+        const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
+        setupObservations = observations;
+        return response;
+      }})});
     const {dependency, portAllocation} = handle.attestation;
     const runtime = handle.runtime;
     assert(handle.attestation.actualRuntimeEvidence && !runtime.fixtureMode && runtime.runId === invocationId);
@@ -440,9 +449,7 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
       browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
     browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
-      args:[...isolatedChromeArgs(), '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-        '--proxy-server=http://vms-isolation.invalid:9', '--host-resolver-rules=MAP vms-isolation.invalid ~NOTFOUND',
-        '--proxy-bypass-list=<-loopback>;127.0.0.1:' + runtime.httpPort], env:secretStrippedProcessEnv()});
+      args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
     assert.equal(browser.version(), dependency.browserVersion);
     const bundle = features[0];
     const cases = [];
@@ -452,13 +459,13 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
       error:cases.map(r => ({id:r.id, denied:r.denied})),
       boundary:cases.map(r => ({id:r.id, transfers:r.boundary})),
     }});
-    if (shellRunner) {
-      const feature = features[1];
-      const shellCases = await shellRunner.checkShell(browser, handle, feature, isolateContext);
+    function addCases(feature, roleCases, oracle) {
       const samples = Object.fromEntries(['normal','error','boundary'].map(kind =>
-        [kind, shellCases.map(row => ({id:row.id, observed:row[kind]}))]));
-      runs.push({feature, cases:shellCases, oracle:'test/vms/shell_browser.mjs', samples});
+        [kind, roleCases.map(row => ({id:row.id, observed:row[kind]}))]));
+      runs.push({feature, cases:roleCases, oracle, samples});
     }
+    if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
+    if (authRunner) addCases(features[2], await authRunner.checkAuth(browser, handle, features[2], isolateContext, setupObservations), 'test/vms/auth_browser.mjs');
     for (const run of runs) {
       assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());
       assert(run.feature.definition.oracles.includes(run.oracle) && run.feature.files[run.oracle] === hash(path.join(root, run.oracle)));
@@ -494,7 +501,7 @@ async function runBrowser(binary, commit, dir, invocationId, shell) {
 }
 
 // 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
-function runOwned(binary, commit, destination, shell) {
+function runOwned(binary, commit, destination, option) {
   const provenance = candidate(commit);
   verifiedBuild(binary, provenance);
   const parent = fs.realpathSync(path.dirname(path.resolve(destination)));
@@ -510,7 +517,7 @@ function runOwned(binary, commit, destination, shell) {
   const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
   try {
     execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',
-      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId, ...(shell ? ['--shell'] : [])],
+      dir, process.execPath, path.join(root, runner), '--owned-worker', binary, commit, dir, invocationId, ...(option ? [option] : [])],
     {cwd:root, env, stdio:['ignore', log, log]});
   } catch (error) {
     console.error('Owned browser exit', error.status, 'log', path.join(dir, 'runner.log'));
@@ -522,7 +529,7 @@ function runOwned(binary, commit, destination, shell) {
   assert(producer.id === invocationId && producer.pid === outcome.pid && producer.pgid === outcome.pgid && outcome.pgid === outcome.pid &&
     read(path.join(dir, 'pid.json')) === outcome.pid && outcome.exitCode === 0 && outcome.groupAbsent &&
     outcome.errors.length === 0 && outcome.signals.length === 0 && outcome.residualAtFinish === 0, 'owner cleanup incomplete');
-  for (const featureId of runIds(shell)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
+  for (const featureId of runIds(option)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
 }
 
 function publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact) {
@@ -555,11 +562,10 @@ if (args[0] === '--build-candidate') {
   assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
   buildCandidate(...args.slice(1));
 } else if (args[0] === '--owned-worker') {
-  assert(args.length === 5 || (args.length === 6 && args[5] === '--shell'));
-  await runBrowser(args[1], args[2], args[3], args[4], args[5] === '--shell');
+  assert(args.length === 5 || (args.length === 6 && ['--shell','--auth'].includes(args[5])));
+  await runBrowser(args[1], args[2], args[3], args[4], args[5]);
 } else {
-  const shell = args[0] === '--shell';
-  if (shell) args.shift();
+  const option = ['--shell','--auth'].includes(args[0]) ? args.shift() : undefined;
   assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
-  runOwned(fs.realpathSync(args[0]), args[1], args[2], shell);
+  runOwned(fs.realpathSync(args[0]), args[1], args[2], option);
 }

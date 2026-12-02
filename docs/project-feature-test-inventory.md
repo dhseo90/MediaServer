@@ -6693,3 +6693,49 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `OPS-065` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V310-S06 Operator Feature Correction 게이트 | 기존 기능 범위와 검증 영역 유지 |
 | `OPS-180` | v4.6.0 | change | 비대상 | 탐색 경로 이관 후 V390 incident-to-rule provenance closure gate | 기존 기능 범위와 검증 영역 유지 |
 | `VMS-SHELL` | v4.6.0 | new | 비대상 | 역할별 반응형 메뉴와 녹화·검색 독립 경로, 기존 URL과 관리자 미리보기 | 녹화 시간축·검색 결과 상세의 후속 제품 구현 |
+| `UI-021` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 mobile 반응형 화면 | 기존 기능 범위와 검증 영역 유지 |
+| `UI-068` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 9 Client-safe Resolution Digest UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-072` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V330 Step 7 Client-safe Source Status Digest UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-077` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 8 Client-safe Maintenance Digest UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-083` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V350 Step 8 Client Impact Forecast UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-084` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V350 Step 9 Client-safe Operations Notice UI | 기존 기능 범위와 검증 영역 유지 |
+| `UI-103` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V380 Step 11 Client-safe Action Notice Preview UI | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-006` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 기본 admin username admin | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-014` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 tokenHash API/UI 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `AUTH-015` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 invite tokenHash API/UI 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-001` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 viewer live view 목록 조회 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-003` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 viewer live SDP answer 처리 | 기존 기능 범위와 검증 영역 유지 |
+| `CLIENT-011` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 viewer 권한 없는 view 숨김 | 기존 기능 범위와 검증 영역 유지 |
+| `MEDIA-017` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 multi-channel playback | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-016` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 undefined route 404 처리 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-021` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 UI blocking dialog policy | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-024` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 VLM Privacy/전송 guard | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-031` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 VLM viewer/client 비노출 | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-033` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 VLM Ops-only debug details boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-042` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V240-S03 alert dry-run external delivery boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-046` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V250-S04 incident timeline graph boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-047` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V250-S05 explainable incident brief boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-048` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V250-S06 similar incident lookup boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-049` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V250-S07 client-safe incident digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-050` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V250-S08 redacted incident evidence bundle boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-054` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V260-S03 ONVIF credential redaction boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-056` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V260-S05 scenario schema/media boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-062` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V270-S05 operator outcome memory boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-065` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V280-S02 incident action readiness queue boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-066` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V280-S03 approval-gated rule draft boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-068` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V280-S05 runtime evidence window boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-098` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V310-S06 operator correction boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-105` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 4 evidence quality boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-106` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 5 source reliability boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-107` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 6 AI review quality boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-108` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 7 operator resolution boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-109` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 8 action readiness boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-111` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V320 Step 10 resolution search metrics boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-117` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V330 Step 5 incident source correlation boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-118` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V330 Step 6 operator recheck recovery boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-121` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V330 Step 9 source reliability search metrics boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-122` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V330 Step 10 backup recovery source handoff boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-130` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 7 approval-gated recovery no-auto boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-131` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 8 client-safe maintenance digest boundary | 기존 기능 범위와 검증 영역 유지 |
+| `SAFE-132` | v4.6.0 | change | 비대상 | 인증 화면·공유 스크립트 변경에 따른 V340 Step 9 drill evidence export cleanup boundary | 기존 기능 범위와 검증 영역 유지 |
+| `VMS-AUTH` | v4.6.0 | new | 비대상 | 서버 렌더링 설정·로그인·초대·접근 요청·암호 변경·접근 거부와 역할별 복귀 | 인증 방식·계정 및 세션 저장·권한·가입 승인 정책 변경 |

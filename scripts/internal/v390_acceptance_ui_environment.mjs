@@ -42,6 +42,7 @@ export async function startSelfContainedUiEnvironment({
   timeoutMs = 30000,
   maxPortAttempts = 8,
   contractFixtureSecretValues = [],
+  performLocalSetup,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
   assert(rootDir && path.isAbsolute(rootDir), "self-contained UI rootDir must be absolute");
@@ -54,22 +55,30 @@ export async function startSelfContainedUiEnvironment({
   assert(fixtureMode || contractFixtureSecretValues.length === 0,
     "contract fixture secret values require fixture mode");
 
+  assert(performLocalSetup === undefined || (!fixtureMode && typeof performLocalSetup === "function"),
+    "local UI setup requires a real owned runtime and a callback");
   const state = createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPortAttempts });
   state.secretValues = [...new Set(contractFixtureSecretValues)];
   try {
     prepareTemporaryState(state);
     if (fixtureMode) return await startFixtureEnvironment(state);
 
-    const dependency = await bootstrapPlaywrightDependency({ playwrightModulePath, chromePath });
+    const startRuntime = async () => {
+      prepareRegistrySeed(state);
+      state.server = await startOwnedServerWithBoundedRetry(state);
+      state.runtimeAcquired = true;
+      return state.httpPort;
+    };
+    // 폼을 여는 브라우저는 실행 파일을 확인한 뒤 소유 HTTP 포트를 확정하고 그 포트만 허용한다.
+    const dependency = await bootstrapPlaywrightDependency({
+      playwrightModulePath, chromePath, acquireHttpPort: performLocalSetup ? startRuntime : undefined
+    });
     state.dependency = dependency.attestation;
     state.playwright = dependency.playwright;
     state.browserExecutable = dependency.browserExecutable;
     state.browser = dependency.browser;
-
-    prepareRegistrySeed(state);
-    state.server = await startOwnedServerWithBoundedRetry(state);
-    state.runtimeAcquired = true;
-    await bootstrapAuthAndStorageStates(state);
+    if (!state.runtimeAcquired) await startRuntime();
+    await bootstrapAuthAndStorageStates(state, performLocalSetup);
     await state.browser.close();
     state.browser = null;
     assertGeneratedSecretsAbsentFromDisk(state);
@@ -250,7 +259,15 @@ async function startFixtureEnvironment(state) {
   return buildHandle(state, buildEnvironmentAttestation(state, "PASS"));
 }
 
-async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath }) {
+// 실제 화면과 최초 관리자 폼은 같은 외부 통신 제한을 적용한다.
+export function ownedUiChromeArgs(httpPort) {
+  assert(Number.isInteger(httpPort) && httpPort > 0 && httpPort <= 65535, "owned UI port required");
+  return [...isolatedChromeArgs(), "--disable-background-networking", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--proxy-server=http://vms-isolation.invalid:9", "--host-resolver-rules=MAP vms-isolation.invalid ~NOTFOUND",
+    "--proxy-bypass-list=<-loopback>;127.0.0.1:" + httpPort];
+}
+
+async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath, acquireHttpPort }) {
   const resolved = resolvePlaywrightModule({
     modulePath: playwrightModulePath,
     requireExplicit: Boolean(playwrightModulePath),
@@ -263,7 +280,7 @@ async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath 
   const browser = await resolved.playwright.chromium.launch({
     headless: true,
     chromiumSandbox: true,
-    args: isolatedChromeArgs(),
+    args: acquireHttpPort ? ownedUiChromeArgs(await acquireHttpPort()) : isolatedChromeArgs(),
     env: secretStrippedProcessEnv(),
     ...(explicitExecutable ? { executablePath: explicitExecutable } : {}),
   });
@@ -444,7 +461,7 @@ async function waitForOwnedServer(record, state) {
   throw new Error(`owned server readiness timeout: ${lastReason}`);
 }
 
-async function bootstrapAuthAndStorageStates(state) {
+async function bootstrapAuthAndStorageStates(state, performLocalSetup) {
   const secrets = resolveAcceptanceRoleSecrets();
   state.secretValues = [...Object.values(secrets)];
   state.roleSecretsGenerated = true;
@@ -452,15 +469,35 @@ async function bootstrapAuthAndStorageStates(state) {
   state.secretValues.push(fixturePassword);
   state.roleSecretsJson = JSON.stringify({ roles: secrets, refs: { fixturePassword } });
 
-  const adminContext = await state.browser.newContext();
+  const adminContext = await state.browser.newContext({serviceWorkers: "block"});
   try {
     await expectResponse(adminContext.request.get(`${state.httpBase}/setup`, {maxRedirects: 0}), 200, "fresh setup");
     const setupCode = fs.readFileSync(state.usersPath + ".setup-code", "utf8");
     state.secretValues.push(setupCode);
-    await expectResponse(adminContext.request.post(`${state.httpBase}/setup`, {
-      form: { setupCode, username: usernames.admin, password: secrets.admin, confirm: secrets.admin },
-      maxRedirects: 0,
-    }), 302, "admin setup");
+    const setupUrl = state.httpBase + "/setup";
+    if (performLocalSetup) {
+      // 콜백 결과를 같은 관리자 context에서 직접 관측한 유일한 설정 POST에 결속한다.
+      const completed = [];
+      const observeSetup = response => {
+        if (response.url() === setupUrl && response.request().method() === "POST" &&
+            response.request().isNavigationRequest() && response.status() === 302) completed.push(response);
+      };
+      adminContext.on("response", observeSetup);
+      try {
+        const result = await performLocalSetup({context: adminContext, httpBase: state.httpBase, setupCode,
+          username: usernames.admin, password: secrets.admin});
+        assert(completed.length === 1 && completed[0] === result &&
+          (await completed[0].headerValue("location")) === "/login", "owned setup POST response differs");
+      } finally {
+        adminContext.off("response", observeSetup);
+      }
+    } else {
+      const result = await expectResponse(adminContext.request.post(setupUrl, {
+        form: { setupCode, username: usernames.admin, password: secrets.admin, confirm: secrets.admin },
+        maxRedirects: 0,
+      }), 302, "admin setup");
+      assert(result.headers().location === "/login", "local admin setup landing differs");
+    }
     await loginAndVerify(adminContext, state.httpBase, usernames.admin, secrets.admin, "admin", "/ops/home");
     await writeStorageState(adminContext, state.roleStatePaths.admin);
 

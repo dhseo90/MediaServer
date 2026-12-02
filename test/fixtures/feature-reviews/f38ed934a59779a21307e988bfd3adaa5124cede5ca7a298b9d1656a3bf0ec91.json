@@ -1,0 +1,27 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-source-reviewer",
+  "base": "89c13a21338f4f44040dba8e5c4c6a636f4aa137",
+  "reviewedDiffSha256": "203c0a849c5f39a95d05429064fd509e4d0b07838c415bb3e167adae9c05c54b",
+  "predecessor": "0d9d73a129b9425c86298545cd0510b113ee76ccdaabb0edd24e4e13b42d05e0",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "18e069e4b1ddf5d2b056da55f0a0c12f14fa39a85b1404bc7fca1e85d7ccd917"
+  },
+  "inputs": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "e3d16c64be4446516333d8bf50ed5f33a00538a36d9d096be307e46d36c4978f"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "Compared the complete one-file fixed patch with the Git base and current helper bytes. The previous digest is the original lifecycle input and is also present in both preserved BUNDLE/SHELL product review records. Verified all previously selected policy decisions and the current cumulative input hashes. The normalized trust code matches the predecessor.",
+    "For browser setup the protected helper attaches its own response listener to the owned administrator context before invoking the callback. It requires precisely one HTTP 302 navigation POST at the complete owned /setup URL, object identity with the selected response and a /login location. Error POSTs (403/400), a subsequent GET, and an unrelated response cannot satisfy that tuple. The listener is removed in finally. Login then independently verifies the real admin session, username, role and /ops/home landing. The default API path still performs its actual POST with redirects disabled and checks the /login location.",
+    "The optional form path is forbidden in fixture mode. Its browser starts after bounded acquisition of the owned runtime port, uses the scrubbed environment, Chromium sandbox and the same owned-port proxy restrictions as the focused product browser. The administrator context blocks service workers. The auth consumer installs the HTTP/WebSocket origin restrictions before opening the page and returns the observed POST response. Other callers keep the existing API setup and server/browser cleanup paths.",
+    "Setup code and generated credentials enter the existing in-memory secret redaction and scanning set before the callback. The inspected consumer retains status, route, role, bounded feedback and layout measurements. It suppresses form-fill values in errors. Administrator context closure, error redaction, owned server cleanup, role storage permissions and whoami sensitive-field rejection remain in force.",
+    "Inspected the offline nine-case test and its result: default and matching callback reach the login sentinel; wrong context, method, origin, redirect destination, request type, duplicate success and readback-only cases are rejected. This review also traced the actual server success redirect and both focused browser consumers."
+  ],
+  "limitations": [
+    "This decision approves the fixed protected helper bytes and their exact prior input only. The new feature and its execution evidence require their own candidate-bound review.",
+    "The offline callback cases use a simulated context. No product, browser, CI or credential-bearing runtime was executed by the reviewer."
+  ]
+}

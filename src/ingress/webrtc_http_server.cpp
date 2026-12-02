@@ -1,5 +1,6 @@
 // 파일 요약: WebRTC HTTP 서버 공통 파싱, 인증, registry와 transport 기반 구현이다.
 #include "webrtc_http_server_detail.h"
+#include "product_ui_auth_internal.h"
 #include "ingress/vms_bundle.h"
 
 namespace ingress {
@@ -2077,34 +2078,7 @@ std::string StatusPageHtml(const std::string& title,
                            const std::string& message,
                            const std::string& action_href,
                            const std::string& action_label) {
-    std::ostringstream out;
-    out << R"(<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>)" << HtmlEscape(title) << R"(</title>
-  <style>
-    :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111827; color: #f8fafc; }
-    main { width: min(460px, calc(100vw - 32px)); display: grid; gap: 14px; }
-    section { display: grid; gap: 12px; padding: 22px; border: 1px solid rgba(148,163,184,.35); border-radius: 8px; background: #0f172a; }
-    h1 { margin: 0; font-size: 24px; }
-    p { margin: 0; color: #cbd5e1; line-height: 1.5; }
-    a { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: #38bdf8; color: #082f49; font-weight: 900; text-decoration: none; padding: 0 12px; }
-  </style>
-</head>
-<body>
-  <main>
-    <section>
-      <h1>)" << HtmlEscape(title) << R"(</h1>
-      <p>)" << HtmlEscape(message) << R"(</p>
-      <a href=")" << HtmlEscape(action_href) << R"(">)" << HtmlEscape(action_label) << R"(</a>
-    </section>
-  </main>
-</body>
-</html>)";
-    return out.str();
+    return AuthStatusPageHtml(title, message, action_href, action_label);
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 3420 function
@@ -2134,20 +2108,20 @@ HttpResponse StatusPageResponse(int status,
 HttpResponse UnauthorizedPageResponse() {
     return StatusPageResponse(401,
                               "Unauthorized",
-                              "Login Required",
+                              "로그인이 필요합니다",
                               "계정으로 로그인한 뒤 다시 접근하세요.",
                               "/login",
-                              "Go to Login");
+                              "로그인으로 돌아가기");
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 3450 function
 HttpResponse ForbiddenPageResponse(const std::string& message) {
     return StatusPageResponse(403,
                               "Forbidden",
-                              "Access Denied",
+                              "접근 거부",
                               message,
                               "/",
-                              "Go Home");
+                              "내 화면으로 돌아가기");
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 3459 function

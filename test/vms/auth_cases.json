@@ -1,0 +1,8 @@
+[
+  {"id":"VMS-AUTH-SETUP","role":"anonymous","route":"/setup","control":"[data-testid=\"auth-setup-form\"] button[type=\"submit\"]","action":"로컬 초기 설정에서 암호 확인 오류를 복구하고 일회용 코드로 관리자를 설정한다.","oracle":"test/vms/auth_browser.mjs"},
+  {"id":"VMS-AUTH-LOGIN","role":"viewer","route":"/login","control":"[data-testid=\"auth-login-form\"] button[type=\"submit\"]","action":"잘못된 암호로 거부된 뒤 같은 폼으로 로그인해 시청 화면을 연다.","oracle":"test/vms/auth_browser.mjs"},
+  {"id":"VMS-AUTH-INVITE","role":"anonymous","route":"/invite/setup","control":"[data-testid=\"auth-invite-setup-form\"] button[type=\"submit\"]","action":"유효하지 않은 초대를 복구하고 발급받은 토큰으로 비밀번호를 설정한 뒤 재사용 거부를 확인한다.","oracle":"test/vms/auth_browser.mjs"},
+  {"id":"VMS-AUTH-REQUEST","role":"anonymous","route":"/client/request-access","control":"[data-testid=\"auth-access-request-form\"] button[type=\"submit\"]","action":"접근 요청 오류를 복구해 승인 대기로 등록하고 로그인과 채널 접근이 닫힌 상태를 확인한다.","oracle":"test/vms/auth_browser.mjs"},
+  {"id":"VMS-AUTH-PASSWORD","role":"operator","route":"/password/change","control":"[data-testid=\"auth-password-change-form\"] button[type=\"submit\"]","action":"변경 의무 계정에서 기존 암호 오류를 복구해 변경하고 이전 세션의 폐기와 새 암호 재로그인을 확인한다.","oracle":"test/vms/auth_browser.mjs"},
+  {"id":"VMS-AUTH-DENIED","role":"viewer","route":"/ops/recordings","control":".auth-card a[href=\"/\"]","action":"시청자에게 거부된 운영 경로에서 안전한 홈 링크로 시청 화면에 복귀한다.","oracle":"test/vms/auth_browser.mjs"}
+]

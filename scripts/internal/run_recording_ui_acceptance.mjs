@@ -204,7 +204,8 @@ export async function runRecordingUiAcceptance(context,options){
         await page.waitForFunction(()=>document.querySelector('#homeUserCount')?.textContent==='권한 없음');
         expectedErrors.push({action:active.id,session:sessionSequence,route:'/ops/api/users',status:403,reason:'기존 operator-users-page-load-forbidden 계약·whoami·권한 없음 DOM 확인'});
       }else{
-        assert((await page.locator('body').innerText()).includes('Access Denied'),'no-ops landing guard');
+        const deniedTitle = (await page.locator('html').getAttribute('lang')) === 'en' ? 'Access Denied' : '접근 거부';
+        assert((await page.locator('main h1').innerText()) === deniedTitle, 'no-ops landing guard');
         expectedErrors.push({action:active.id,session:sessionSequence,route:'/ops/home',status:403,reason:'로그인 landing의 ops:read 거부'});
       }
     }

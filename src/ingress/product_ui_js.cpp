@@ -1,5 +1,6 @@
 // 파일 용도: 제품 UI 전역에서 쓰는 테마 초기화와 공통 DOM/API helper JavaScript를 C++ 문자열로 조립한다.
 #include "ingress/product_ui_js.h"
+#include "product_ui_auth_internal.h"
 
 #include <sstream>
 
@@ -24,9 +25,197 @@ std::string ProductThemeBootScript() {
 )THEME";
 }
 
+namespace {
+
+const char* LanguageSettingsJs() {
+    return R"SCRIPT(      const languageStoreKey = 'mediaServerLanguage';
+      const normalizeLanguage = value => String(value || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
+      const currentLanguage = () => normalizeLanguage(document.documentElement.dataset.lang || localStorage.getItem(languageStoreKey) || 'ko');
+)SCRIPT";
+}
+
+const char* LanguageControlsJs() {
+    return R"SCRIPT(      const translateText = (value, language = currentLanguage()) => {
+        const raw = String(value ?? '');
+        if (language !== 'en' || raw.trim() === '') return raw;
+        const leading = raw.match(/^\s*/)?.[0] || '';
+        const trailing = raw.match(/\s*$/)?.[0] || '';
+        const core = raw.trim();
+        const translated = koToEn.get(core) || translatePattern(core);
+        return leading + translated + trailing;
+      };
+      const textNodeSources = new WeakMap();
+      const attrSources = new WeakMap();
+      const translationSkippedTags = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE', 'KBD', 'SAMP', 'TEXTAREA']);
+      const shouldTranslateNode = node => {
+        const parent = node?.parentElement;
+        return Boolean(parent && !translationSkippedTags.has(parent.tagName) && !parent.closest('[data-i18n-skip]'));
+      };
+      const translateTextNode = (node, language) => {
+        if (!shouldTranslateNode(node)) return;
+        let source = textNodeSources.get(node);
+        const translatedSource = source ? translateText(source, 'en') : '';
+        if (!source || (node.data !== source && node.data !== translatedSource)) {
+          source = node.data;
+          textNodeSources.set(node, source);
+        }
+        const next = translateText(source, language);
+        if (node.data !== next) node.data = next;
+      };
+      const translateElementAttrs = (el, language) => {
+        if (!el || translationSkippedTags.has(el.tagName) || el.closest('[data-i18n-skip]')) return;
+        for (const attr of ['placeholder', 'title', 'aria-label']) {
+          if (!el.hasAttribute(attr)) continue;
+          const key = `${attr}:source`;
+          const current = el.getAttribute(attr) || '';
+          let state = attrSources.get(el) || {};
+          let source = state[key];
+          const translatedSource = source ? translateText(source, 'en') : '';
+          if (!source || (current !== source && current !== translatedSource)) {
+            source = current;
+            state = { ...state, [key]: source };
+            attrSources.set(el, state);
+          }
+          const next = translateText(source, language);
+          if (current !== next) el.setAttribute(attr, next);
+        }
+      };
+      let translating = false;
+      let i18nObserver = null;
+      const translatePage = (root = document.body, language = currentLanguage()) => {
+        if (!root || translating) return;
+        translating = true;
+        try {
+          document.documentElement.lang = language;
+          document.documentElement.dataset.lang = language;
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          const textNodes = [];
+          while (walker.nextNode()) textNodes.push(walker.currentNode);
+          for (const node of textNodes) translateTextNode(node, language);
+          const elements = root.nodeType === Node.ELEMENT_NODE ? [root, ...root.querySelectorAll('*')] : root.querySelectorAll ? Array.from(root.querySelectorAll('*')) : [];
+          for (const el of elements) translateElementAttrs(el, language);
+          document.querySelectorAll('.language-select').forEach(select => {
+            if (select.value !== language) select.value = language;
+          });
+        } finally {
+          translating = false;
+        }
+      };
+      const setLanguage = (language, options = {}) => {
+        const next = normalizeLanguage(language);
+        if (options.persist !== false) localStorage.setItem(languageStoreKey, next);
+        document.documentElement.lang = next;
+        document.documentElement.dataset.lang = next;
+        translatePage(document.body, next);
+        window.dispatchEvent(new CustomEvent('mediaServer.languagechange', { detail: { language: next } }));
+        return next;
+      };
+      const bindLanguageControls = () => {
+        const language = normalizeLanguage(localStorage.getItem(languageStoreKey) || document.documentElement.dataset.lang || 'ko');
+        setLanguage(language, { persist: false });
+        document.querySelectorAll('.language-select').forEach(select => {
+          if (select.dataset.languageBound === '1') return;
+          select.dataset.languageBound = '1';
+          select.value = language;
+          select.addEventListener('change', () => setLanguage(select.value));
+        });
+        if (!i18nObserver && document.body) {
+          i18nObserver = new MutationObserver(mutations => {
+            if (translating) return;
+            const languageNow = currentLanguage();
+            window.requestAnimationFrame(() => {
+              for (const mutation of mutations) {
+                if (mutation.type === 'characterData') {
+                  translateTextNode(mutation.target, languageNow);
+                } else {
+                  mutation.addedNodes.forEach(node => {
+                    if (node.nodeType === Node.TEXT_NODE) translateTextNode(node, languageNow);
+                    if (node.nodeType === Node.ELEMENT_NODE) translatePage(node, languageNow);
+                  });
+                }
+              }
+            });
+          });
+          i18nObserver.observe(document.body, { childList: true, characterData: true, subtree: true });
+        }
+      };
+)SCRIPT";
+}
+
+const char* JsonRequestJs() {
+    return R"SCRIPT(      async function requestJson(url, options = {}) {
+        const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
+        const text = await response.text();
+        let json = {};
+        try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+        if (!response.ok) throw new Error(json.error || `${response.status} ${response.statusText}`);
+        return json;
+      }
+)SCRIPT";
+}
+
+}  // namespace
+
+// 공개 인증 화면에는 언어·테마와 접근 요청에 쓰이는 코드만 포함한다.
+std::string ProductAuthUiScript() {
+    return std::string(R"SCRIPT(  <script>
+    window.MediaServerUi = (() => {
+)SCRIPT") + LanguageSettingsJs() + R"SCRIPT(      const koToEn = new Map(Object.entries({
+        '언어': 'Language', '언어 선택': 'Select language', '한국어': 'Korean',
+        '다크 모드로 전환': 'Switch to dark mode', '라이트 모드로 전환': 'Switch to light mode',
+        '로그인': 'Sign in', '계정명': 'Username', '비밀번호': 'Password',
+        '관리자 설정': 'Administrator setup', '비밀번호 확인': 'Confirm password',
+        '로컬 설정 코드 (인증 저장소 옆 .setup-code 파일)': 'Local setup code (.setup-code beside the auth store)',
+        '기본 admin 계정에 강한 비밀번호를 설정한 뒤 제품 화면으로 이동합니다.': 'Set a strong password for the admin account to finish setup.',
+        '관리자 비밀번호 설정': 'Set administrator password',
+        '초대 계정 설정': 'Set up invited account', '초대 토큰': 'Invitation token',
+        '관리자가 발급한 초대 토큰으로 비밀번호를 설정합니다.': 'Use the invitation from your administrator to set your password.',
+        '비밀번호 설정': 'Set password', '시청 권한 요청': 'Request viewing access',
+        '요청은 승인 대기 상태로 저장되며 관리자 승인 전에는 로그인이나 채널 접근이 허용되지 않습니다.': 'An administrator must approve your request before you can sign in or view channels.',
+        '표시 이름': 'Display name', '연락처': 'Contact', '요청 채널 ID': 'Requested channel ID',
+        '선택 사항': 'Optional', '사유': 'Reason', '요청 제출': 'Submit request',
+        '비밀번호 변경': 'Change password', '현재 비밀번호': 'Current password',
+        '새 비밀번호': 'New password', '새 비밀번호 확인': 'Confirm new password',
+        '계정의 비밀번호를 새 정책에 맞게 변경합니다.': 'Change the password for this account.',
+        '로그인으로 돌아가기': 'Back to sign in', '내 화면으로 돌아가기': 'Return to my workspace',
+        '접근 거부': 'Access Denied', '로그인이 필요합니다': 'Sign in required',
+        '계정으로 로그인한 뒤 다시 접근하세요.': 'Sign in to your account and try again.',
+        '현재 계정으로 운영 화면을 열 수 없습니다.': 'Your account cannot open the operations workspace.',
+        '현재 계정으로 계정 관리 화면을 열 수 없습니다.': 'Your account cannot open account management.',
+        '현재 계정으로 시청 화면을 열 수 없습니다.': 'Your account cannot open the viewing workspace.',
+        '로그인 정보가 올바르지 않습니다.': 'The username or password is incorrect.',
+        '로그인 실패가 반복되어 계정이 잠시 잠겼습니다. 잠시 후 다시 시도하세요.': 'Too many sign-in attempts. Try again later.',
+        '비밀번호 확인이 일치하지 않습니다.': 'The passwords do not match.',
+        '비밀번호 길이가 정책 기준보다 짧습니다.': 'Use a longer password.',
+        'strict 정책은 대문자, 소문자, 숫자, 특수문자 중 3종류 이상을 요구합니다.': 'Use at least three character classes for the strict policy.',
+        '비밀번호는 문자 종류를 2종류 이상 조합해야 합니다.': 'Use at least two character classes.',
+        '비밀번호에 username을 포함할 수 없습니다.': 'Choose a password that does not contain your username.',
+        '같은 문자를 3회 이상 연속 사용할 수 없습니다.': 'Avoid repeating a character three or more times.',
+        '4자리 이상 연속된 숫자 배열을 사용할 수 없습니다.': 'Avoid sequences of four or more digits.',
+        '키보드 배열과 같은 예측 가능한 패턴을 사용할 수 없습니다.': 'Avoid predictable keyboard patterns.',
+        '흔한 비밀번호는 사용할 수 없습니다.': 'Choose a less common password.',
+        '이전에 사용한 비밀번호는 재사용할 수 없습니다.': 'Choose a password you have not used before.',
+        '현재 비밀번호가 올바르지 않습니다.': 'The current password is incorrect.',
+        '초대 토큰을 확인하세요.': 'Check your invitation token.',
+        '초대가 만료됐습니다. 관리자에게 새 초대를 요청하세요.': 'Your invitation has expired. Ask your administrator for a new one.',
+        '최초 setup username은 admin이어야 합니다.': 'Use the admin account for initial setup.',
+        '비밀번호를 설정하지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요.': 'The password could not be set. Try again later or contact your administrator.',
+        '설정 코드를 확인하고 다시 입력하세요.': 'Check your local setup code and try again.',
+        '요청을 제출하지 못했습니다. 입력을 확인하고 다시 시도하세요.': 'The request could not be submitted. Check your entries and try again.',
+        '승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.': 'You cannot sign in or view channels until approval. Use the invitation link you receive to set your password.',
+        '기본 kr-privacy 정책: 대문자/소문자/숫자/특수문자 중 3종류 이상이면 최소 8자, 2종류 조합이면 최소 10자입니다. username, 반복 문자, 연속 숫자, 키보드 배열, 흔한 비밀번호, 이전 비밀번호 재사용은 허용하지 않습니다.': 'Use at least 8 characters from three character classes, or 10 from two. Avoid your username, repetitions, number sequences, keyboard patterns, common passwords and previous passwords.'
+      }));
+      const translatePattern = text => text.split(/(?<=\.)\s+/).map(sentence => koToEn.get(sentence) || sentence).join(' ');
+)SCRIPT" + LanguageControlsJs() + JsonRequestJs() + R"SCRIPT(
+      return {bindLanguageControls, translatePage, translateText, requestJson};
+    })();
+  </script>
+)SCRIPT";
+}
+
 // 주요 동작: 폼 직렬화, toast, API 호출, 테이블/감사 이력 helper를 전역 객체로 노출한다.
 std::string ProductSharedUiScript() {
-    return R"SCRIPT(  <script>
+    return std::string(R"SCRIPT(  <script>
     window.MediaServerUi = window.MediaServerUi || (() => {
       const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;',
@@ -36,10 +225,7 @@ std::string ProductSharedUiScript() {
         "'": '&#39;'
       })[ch]);
       const display = value => value === null || value === undefined || value === '' ? '미제공' : String(value);
-      const languageStoreKey = 'mediaServerLanguage';
-      const normalizeLanguage = value => String(value || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
-      const currentLanguage = () => normalizeLanguage(document.documentElement.dataset.lang || localStorage.getItem(languageStoreKey) || 'ko');
-      const koToEn = new Map(Object.entries({
+)SCRIPT") + LanguageSettingsJs() + R"SCRIPT(      const koToEn = new Map(Object.entries({
         '언어': 'Language',
         '언어 선택': 'Select language',
         '한국어': 'Korean',
@@ -891,111 +1077,7 @@ std::string ProductSharedUiScript() {
         }
         return text;
       };
-      const translateText = (value, language = currentLanguage()) => {
-        const raw = String(value ?? '');
-        if (language !== 'en' || raw.trim() === '') return raw;
-        const leading = raw.match(/^\s*/)?.[0] || '';
-        const trailing = raw.match(/\s*$/)?.[0] || '';
-        const core = raw.trim();
-        const translated = koToEn.get(core) || translatePattern(core);
-        return leading + translated + trailing;
-      };
-      const textNodeSources = new WeakMap();
-      const attrSources = new WeakMap();
-      const translationSkippedTags = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE', 'KBD', 'SAMP', 'TEXTAREA']);
-      const shouldTranslateNode = node => {
-        const parent = node?.parentElement;
-        return Boolean(parent && !translationSkippedTags.has(parent.tagName) && !parent.closest('[data-i18n-skip]'));
-      };
-      const translateTextNode = (node, language) => {
-        if (!shouldTranslateNode(node)) return;
-        let source = textNodeSources.get(node);
-        const translatedSource = source ? translateText(source, 'en') : '';
-        if (!source || (node.data !== source && node.data !== translatedSource)) {
-          source = node.data;
-          textNodeSources.set(node, source);
-        }
-        const next = translateText(source, language);
-        if (node.data !== next) node.data = next;
-      };
-      const translateElementAttrs = (el, language) => {
-        if (!el || translationSkippedTags.has(el.tagName) || el.closest('[data-i18n-skip]')) return;
-        for (const attr of ['placeholder', 'title', 'aria-label']) {
-          if (!el.hasAttribute(attr)) continue;
-          const key = `${attr}:source`;
-          const current = el.getAttribute(attr) || '';
-          let state = attrSources.get(el) || {};
-          let source = state[key];
-          const translatedSource = source ? translateText(source, 'en') : '';
-          if (!source || (current !== source && current !== translatedSource)) {
-            source = current;
-            state = { ...state, [key]: source };
-            attrSources.set(el, state);
-          }
-          const next = translateText(source, language);
-          if (current !== next) el.setAttribute(attr, next);
-        }
-      };
-      let translating = false;
-      let i18nObserver = null;
-      const translatePage = (root = document.body, language = currentLanguage()) => {
-        if (!root || translating) return;
-        translating = true;
-        try {
-          document.documentElement.lang = language;
-          document.documentElement.dataset.lang = language;
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-          const textNodes = [];
-          while (walker.nextNode()) textNodes.push(walker.currentNode);
-          for (const node of textNodes) translateTextNode(node, language);
-          const elements = root.nodeType === Node.ELEMENT_NODE ? [root, ...root.querySelectorAll('*')] : root.querySelectorAll ? Array.from(root.querySelectorAll('*')) : [];
-          for (const el of elements) translateElementAttrs(el, language);
-          document.querySelectorAll('.language-select').forEach(select => {
-            if (select.value !== language) select.value = language;
-          });
-        } finally {
-          translating = false;
-        }
-      };
-      const setLanguage = (language, options = {}) => {
-        const next = normalizeLanguage(language);
-        if (options.persist !== false) localStorage.setItem(languageStoreKey, next);
-        document.documentElement.lang = next;
-        document.documentElement.dataset.lang = next;
-        translatePage(document.body, next);
-        window.dispatchEvent(new CustomEvent('mediaServer.languagechange', { detail: { language: next } }));
-        return next;
-      };
-      const bindLanguageControls = () => {
-        const language = normalizeLanguage(localStorage.getItem(languageStoreKey) || document.documentElement.dataset.lang || 'ko');
-        setLanguage(language, { persist: false });
-        document.querySelectorAll('.language-select').forEach(select => {
-          if (select.dataset.languageBound === '1') return;
-          select.dataset.languageBound = '1';
-          select.value = language;
-          select.addEventListener('change', () => setLanguage(select.value));
-        });
-        if (!i18nObserver && document.body) {
-          i18nObserver = new MutationObserver(mutations => {
-            if (translating) return;
-            const languageNow = currentLanguage();
-            window.requestAnimationFrame(() => {
-              for (const mutation of mutations) {
-                if (mutation.type === 'characterData') {
-                  translateTextNode(mutation.target, languageNow);
-                } else {
-                  mutation.addedNodes.forEach(node => {
-                    if (node.nodeType === Node.TEXT_NODE) translateTextNode(node, languageNow);
-                    if (node.nodeType === Node.ELEMENT_NODE) translatePage(node, languageNow);
-                  });
-                }
-              }
-            });
-          });
-          i18nObserver.observe(document.body, { childList: true, characterData: true, subtree: true });
-        }
-      };
-      const numberValue = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+)SCRIPT" + LanguageControlsJs() + R"SCRIPT(      const numberValue = value => Number.isFinite(Number(value)) ? Number(value) : 0;
       const byId = id => document.getElementById(id);
       const uiText = value => translateText(display(value));
       const qs = (selector, root = document) => root.querySelector(selector);
@@ -1139,15 +1221,7 @@ std::string ProductSharedUiScript() {
         const pretty = !checkbox || checkbox.checked;
         pre.textContent = JSON.stringify(payload, null, pretty ? 2 : 0);
       };
-      async function requestJson(url, options = {}) {
-        const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
-        const text = await response.text();
-        let json = {};
-        try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-        if (!response.ok) throw new Error(json.error || `${response.status} ${response.statusText}`);
-        return json;
-      }
-      async function applyPrincipalVisibility() {
+)SCRIPT" + JsonRequestJs() + R"SCRIPT(      async function applyPrincipalVisibility() {
         const response = await fetch('/auth/whoami', { credentials: 'same-origin', cache: 'no-store' });
         if (!response.ok) return null;
         const who = await response.json();

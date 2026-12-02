@@ -8,34 +8,48 @@ namespace ingress {
 
 void AppendClientAccessRequestScript(std::ostringstream& out) {
     out << R"REQUESTSCRIPT(  <script>
-    const { requestJson, formDataObject, setFeedback } = window.MediaServerUi;
+    const { requestJson } = window.MediaServerUi;
     const form = document.querySelector('#request-form');
     const message = document.querySelector('#message');
-    function setMessage(text, failed = false) {
-      setFeedback(message, text, failed);
+    const submit = form.querySelector('button[type="submit"]');
+    function showResult(text, failed, requestId = '') {
+      message.setAttribute('role', failed ? 'alert' : 'status');
+      message.classList.toggle('error', failed);
+      message.replaceChildren();
+      if (requestId) {
+        const reference = document.createElement('span');
+        reference.setAttribute('data-i18n-skip', '');
+        reference.textContent = requestId + ' · ';
+        message.append(reference);
+      }
+      message.append(document.createTextNode(text));
       message.hidden = false;
+      message.focus();
     }
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const data = formDataObject(form);
+      if (submit.disabled) return;
+      const data = Object.fromEntries(new FormData(form));
+      submit.disabled = true;
+      form.setAttribute('aria-busy', 'true');
       try {
         const result = await requestJson('/client/api/access-requests', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: data.username.trim(),
-            displayName: data.displayName.trim(),
-            contact: data.contact.trim(),
-            viewId: data.viewId.trim(),
-            reason: data.reason.trim()
+            username: data.username.trim(), displayName: data.displayName.trim(),
+            contact: data.contact.trim(), viewId: data.viewId.trim(), reason: data.reason.trim()
           })
         });
+        const request = result.accessRequest;
+        if (result.status !== 'pending' || request?.status !== 'pending' || !request.requestId) throw new Error('pending request missing');
         form.reset();
-        const requestId = String(result?.requestId || '').trim();
-        const prefix = requestId ? `요청 ${requestId} 접수 완료. ` : '';
-        setMessage(`${prefix}승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.`);
-      } catch (error) {
-        setMessage(error.message, true);
+        showResult('승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.', false, request.requestId);
+      } catch {
+        showResult('요청을 제출하지 못했습니다. 입력을 확인하고 다시 시도하세요.', true);
+      } finally {
+        form.removeAttribute('aria-busy');
+        submit.disabled = false;
       }
     });
   </script>

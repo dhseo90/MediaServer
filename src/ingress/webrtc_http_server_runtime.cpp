@@ -1,4 +1,5 @@
 #include "ingress/recording_http_observation.h"
+#include "product_ui_auth_internal.h"
 // 파일 요약: WebRTC HTTP 서버의 공개 runtime lifecycle과 registry 검증 구현이다.
 #include "webrtc_http_server_detail.h"
 #include "site_operations_request_diagnostic.h"
@@ -1185,7 +1186,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 if (!auth::PrepareBootstrapCode(config)) {
                                     return PlainTextResponse(503, "Service Unavailable", "Local setup credential unavailable.");
                                 }
-                                return HtmlPageResponse(SetupPageHtml(bootstrap_state.reason, false));
+                                return HtmlPageResponse(SetupPageHtml("", false));
                             }
                             if (request.method == "POST") {
                                 if (!auth::PasswordHashingAvailable()) {
@@ -1197,7 +1198,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 const auto form = ParseQueryString(request.body);
                                 const auto code = form.find("setupCode");
                                 if (code == form.end() || !auth::BootstrapCodeMatches(config, code->second)) {
-                                    return PlainTextResponse(403, "Forbidden", "Local setup authorization required.");
+                                    return HtmlPageResponse(SetupPageHtml("설정 코드를 확인하고 다시 입력하세요.", true), 403, "Forbidden");
                                 }
                                 const std::string username =
                                     form.count("username") != 0 ? form.at("username") : std::string();
@@ -1344,7 +1345,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     login.error == "account is temporarily locked"
                                         ? "로그인 실패가 반복되어 계정이 잠시 잠겼습니다. 잠시 후 다시 시도하세요."
                                         : "로그인 정보가 올바르지 않습니다.";
-                                return HtmlPageResponse(LoginPageHtml(message, true), 401, "Unauthorized");
+                                return HtmlPageResponse(LoginPageHtml(message, true, username), 401, "Unauthorized");
                             }
                             destroy_auth_session();
                             std::string session_error;
@@ -1496,7 +1497,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     return UnauthorizedPageResponse();
                                 }
                                 if (auth_response->status == 403) {
-                                    return ForbiddenPageResponse("운영 콘솔은 admin/operator role과 ops:read scope가 필요합니다.");
+                                    return ForbiddenPageResponse("현재 계정으로 운영 화면을 열 수 없습니다.");
                                 }
                                 return *auth_response;
                             }
@@ -1512,7 +1513,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     return UnauthorizedPageResponse();
                                 }
                                 if (auth_response->status == 403) {
-                                    return ForbiddenPageResponse("계정 관리는 admin 계정만 접근할 수 있습니다.");
+                                    return ForbiddenPageResponse("현재 계정으로 계정 관리 화면을 열 수 없습니다.");
                                 }
                                 return *auth_response;
                             }
@@ -1528,7 +1529,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     return UnauthorizedPageResponse();
                                 }
                                 if (auth_response->status == 403) {
-                                    return ForbiddenPageResponse("운영 콘솔은 admin/operator role과 ops:read scope가 필요합니다.");
+                                    return ForbiddenPageResponse("현재 계정으로 운영 화면을 열 수 없습니다.");
                                 }
                                 return *auth_response;
                             }
@@ -4036,7 +4037,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     return UnauthorizedPageResponse();
                                 }
                                 if (auth_response->status == 403) {
-                                    return ForbiddenPageResponse("운영 콘솔은 admin/operator role과 ops:read scope가 필요합니다.");
+                                    return ForbiddenPageResponse("현재 계정으로 운영 화면을 열 수 없습니다.");
                                 }
                                 return *auth_response;
                             }
@@ -4056,7 +4057,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     return UnauthorizedPageResponse();
                                 }
                                 if (auth_response->status == 403) {
-                                    return ForbiddenPageResponse("클라이언트 포털은 viewer/operator/admin 계정만 접근할 수 있습니다.");
+                                    return ForbiddenPageResponse("현재 계정으로 시청 화면을 열 수 없습니다.");
                                 }
                                 return *auth_response;
                             }

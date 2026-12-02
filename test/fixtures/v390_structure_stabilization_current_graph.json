@@ -11,7 +11,7 @@
     ".cpp",
     ".h"
   ],
-  "expectedProductionFiles": 432,
+  "expectedProductionFiles": 434,
   "expectedCppFiles": 180,
   "moduleClassifiers": [
     {
@@ -39,10 +39,12 @@
         "include/ingress/product_ui_css.h",
         "include/ingress/product_ui_js.h",
         "include/ingress/product_ui_page_scripts.h",
-        "include/ingress/product_ui_server_pages.h"
+        "include/ingress/product_ui_server_pages.h",
+        "include/ingress/vms_bundle.h",
+        "src/ingress/product_ui_auth_internal.h"
       ],
       "prefixes": [],
-      "expectedFileCount": 9,
+      "expectedFileCount": 11,
       "expectedCppCount": 0
     },
     {
@@ -420,7 +422,7 @@
       "expectedCppCount": 16
     }
   ],
-  "expectedFileOwnershipSha256": "1340757f2928ba8395addc7529ffd079d229d316c2d2631e212399b8285d43ff",
+  "expectedFileOwnershipSha256": "360d592a196ad03fd0ef1dc64b77e712489ceedd9d5b5df6cb9c7bf5482eb644",
   "cmake": {
     "file": "CMakeLists.txt",
     "targets": [
@@ -753,8 +755,8 @@
     },
     {
       "direction": "product-ui-workspaces -> stable-contract-dtos",
-      "witnessCount": 24,
-      "witnessSha256": "59fa9a81455a32fc2b3749e1b23e453b54f293610065f7afc9104103de686267",
+      "witnessCount": 27,
+      "witnessSha256": "c3208c554f1e16572c7d5ef6d1d40b83732e6ff144c0044eee5496a997576450",
       "allowedByTarget": true
     },
     {
@@ -765,8 +767,8 @@
     },
     {
       "direction": "transport-and-auth-adapter -> stable-contract-dtos",
-      "witnessCount": 8,
-      "witnessSha256": "cb4aa85a94307f475ddc8e039d192ff6b74494ac0ab62776738b9a1bcc47588f",
+      "witnessCount": 12,
+      "witnessSha256": "b56957843ae738d56b0d3408a12ca02c858d3adde088a9e880012ce0f2a04e07",
       "allowedByTarget": true
     }
   ],
@@ -779,7 +781,7 @@
   "mixedOwnershipDebt": [
     {
       "file": "src/ingress/webrtc_http_server.cpp",
-      "lineCount": 7834,
+      "lineCount": 7813,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -827,7 +829,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_runtime.cpp",
-      "lineCount": 5517,
+      "lineCount": 5563,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -839,7 +841,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_detail.h",
-      "lineCount": 8040,
+      "lineCount": 8041,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -851,7 +853,7 @@
     },
     {
       "file": "src/ingress/product_ui_page_scripts.cpp",
-      "lineCount": 11154,
+      "lineCount": 11285,
       "primaryOwner": "product-ui-workspaces",
       "embeddedResponsibilities": [
         "ops-workspaces",

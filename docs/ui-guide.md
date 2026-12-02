@@ -64,7 +64,7 @@ debug counter·BBox 진단·rule/profile editor·내부 session/token/hash를 �
 ## 2. 로그인과 계정 접근
 
 기본 인증 모드는 `MEDIA_SERVER_AUTH_MODE=auto`입니다. users 파일이 없는 첫 실행에서 로컬 `/setup` 페이지를 열고 소유자 전용 설정 코드와 admin 비밀번호를 입력합니다. 기존 관리자 복구 절차는 [인증 설정](config-reference.md)에 있습니다. 기본 비밀번호나 passwordless admin login은 없습니다.
-설정 후에는 `/login`에서 로그인하며 HttpOnly session cookie를 사용합니다.
+설정 후에는 `/login`에서 로그인하며 HttpOnly session cookie를 사용합니다. 로그인에 실패하면 오류 안내에 키보드 초점이 놓이고 계정명은 유지됩니다. 시청 계정이 필요하면 로그인 폼 아래 **시청 권한 요청**을 선택하세요. 접수된 요청 번호를 확인한 뒤 로그인 화면으로 돌아갈 수 있습니다. 권한이 없는 화면에서는 **내 화면으로 돌아가기**를 누르면 현재 계정의 기본 화면이 열립니다.
 
 ![로그인 화면](assets/ui/auth-login.png)
 
