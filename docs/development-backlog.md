@@ -270,9 +270,11 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | V460-VMS | required | U3-integration | lookup |
+| CI | V460-VMS | deferred | U4-integration | none |
 
-U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능 검증은 7/18이며 U3 통합 CI가 남았다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, 전체 집중 실행은 18회다. U2를 마쳤다. U3의 VMS-CHANNELS를 마쳤다. VMS-USERS의 실제 증거를 포함한 후보로 단계 통합 CI를 수행한다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 완료는 7/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, 전체 집중 실행은 18회다. U1~U3을 마쳤다. 다음은 주간 조건 확인 후 U4 VMS-RULES다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+
+**U3 통합 완료.** 채널과 사용자 관리, 공유 검증기 변경을 포함한 후보 `91ad70221a55a32e411991967506c5891db31bb3`·Tree `a9e94bb19f20f07abb54b5d3cb637afef6ec5e12`를 원격 작업 브랜치와 checkpoint에서 대조했다. [Preflight 1차](https://github.com/dhseo90/MediaServer/actions/runs/47077427973)가 성공했고 통합 정책도 통과했다. 보정 재실행은 소비하지 않았다. checkpoint는 유지한다.
 
 **사용자 관리 2차 통과.** 원격 `84a1cbd8dc754e8c5421568f77b3886c32e46381`·Tree `1566324ecf7673128266cc414980bde1c1955508`에서 요청·승인·거절, 중복 발급 없는 초대 재조회, 배정·역할 변경과 경계를 확인했다. [독립 판정](../test/fixtures/feature-reviews/40b30343e60030636a3766be3e8b84c025b2db9354731c9f88a9a0efaf7525b9.json)은 이 기능에만 실제 UI 영수증을 연결했다. 원장 571개와 해당 UI 준비 검사를 통과했다. 390·760·1180 화면을 확인했고 320은 자동 관측만 있다. 시험 식별자가 있는 캡처는 비공개로 보존한다. 감독 11.135초, 제품 PID와 첫 종료 신호가 원본과 일치했다. 저장 마감은 신호 후 3.859ms, 정상 exit 0이며 소유 그룹·포트·임시 입력이 반환됐다. U7 안정화·30분·120분·전체 UI는 미실행이다.
 
