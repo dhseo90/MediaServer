@@ -1,0 +1,27 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-live-review",
+  "base": "17ed2c9dd141e526e2724acf333c14dec8e37bb6",
+  "reviewedDiffSha256": "9cd6aa1a6f212873a9b90e1c00402eadebfd81d83ac4722492bddb8a797ba039",
+  "predecessor": "f790fb017ccebf65aecbb7a4dd9f6df5862842cb2a262109df6e3237c2aed5c9",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "c4c383f9175db35f6542a2ed5498480168b843b68142926a9a819579ddb82bd4"
+  },
+  "inputs": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "7d89affd55b6fe6e6bae1392399bc6e613e3eb0238ba90b4aee44e01d5df197f"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "Checked the six predecessor decisions, their hash transitions, all twelve accumulated inputs at the base, and the normalized policy code. Only the environment helper changes among those inputs.",
+    "Only the owned local ICE caller enables the stop probe. This caller binds the loopback socket and runs sandboxed Chromium under the approved test traffic limits. The host has ordinary network access. Other callers retain the pipe logging path.",
+    "The child writes both streams to its private append descriptor. The parent closes its descriptor after spawn. After child exit the owner reads a bounded tail before removing the temporary root. The parser requires the owned SIGTERM marker and retains only selected numeric fields and known stage and edge names. Raw log messages stay outside the trace.",
+    "The fourth run log and cleanup digests match the failure record. Its forced stop failed despite process, port and directory return. The supplied mock results retain the stage for both normal and forced exits. The existing stop error still fails cleanup and prevents receipt issuance. The private role snapshot marks cleanup pending.",
+    "Reviewed the native signal and stage emitters, helper cleanup, combined runner and offline parser cases. The implementation context reports 29 recording root checks, five ICE cases and 23 cleanup checks passing."
+  ],
+  "limitations": [
+    "This decision binds the helper transition only. The separate candidate review must cover the full product diff and registered consumers.",
+    "The fourth shutdown delay remains unexplained. A bounded or incomplete trace can omit stages. No product diagnostic execution or acceptance is authorized by this source decision."
+  ]
+}

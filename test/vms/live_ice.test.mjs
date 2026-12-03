@@ -1,11 +1,29 @@
 // 파일 용도: 실제 시청 전에 종료 표시, 후보 일괄 거부와 선택 경로의 귀속 반례를 검사한다.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import {readShutdownTrace} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {confirmedPair, incomingEndpoints, serverPair} from './live_browser.mjs';
 
 const host = 'candidate:1 1 UDP 2013266431 127.0.0.1 53000 typ host';
 const item = (candidate, sdpMLineIndex = 0) => ({candidate, sdpMLineIndex});
 const endpoint = {address:'127.0.0.1', port:53000, protocol:'udp'};
+
+test('shutdown evidence retains only owned signal and known phases, including unfinished work', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'live-stop-'));
+  t.after(() => fs.rmSync(dir,{recursive:true}));
+  const file = path.join(dir,'server.log');
+  const signal = '[shutdown-signal] {"ns":1,"signal":15,"pid":27}';
+  const phase = '[shutdown] {"ns":2,"stage":"http-stop","edge":"begin","id":3,"value":0,"extra":"private"}';
+  fs.writeFileSync(file, [phase,signal,phase,''].join('\n'));
+  const events = [{ns:1,signal:15},{ns:2,stage:'http-stop',edge:'begin',id:3,value:0}];
+  assert.deepEqual(readShutdownTrace(file,27),{events,truncated:false});
+  assert.deepEqual(readShutdownTrace(file,28),{events:[],truncated:true});
+  fs.appendFileSync(file,phase.replace('http-stop','private') + '\n[shutdown-loss] cap\n[shutdown] {');
+  assert.deepEqual(readShutdownTrace(file,27),{events,truncated:true});
+});
 
 test('empty polls and per-media completion preserve surrounding candidates', () => {
   const tcp = 'candidate:2 1 TCP 100 127.0.0.1 9 typ host tcptype active';

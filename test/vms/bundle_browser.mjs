@@ -484,7 +484,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       configuration.localIcePort = localIce.port;
       configuration.networkBoundary = {scope:'test-traffic', hostNetworkIsolated:false,
         httpOrigin:runtime.httpBase, stun:'127.0.0.1', chromiumSandbox:true};
-      addCases(features[3], await liveRunner.checkLive(browser,handle,features[3],isolateContext,localIce.port), 'test/vms/live_browser.mjs');
+      const liveCases = await liveRunner.checkLive(browser,handle,features[3],isolateContext,localIce.port);
+      // 종료 실패 시에도 역할별 관측을 보존한다. 영수증은 감독기 정리 확인 후에만 발급한다.
+      write(path.join(dir, 'live-before-cleanup.json'), {source:provenance, cleanupPending:true, cases:liveCases});
+      addCases(features[3], liveCases, 'test/vms/live_browser.mjs');
     }
     for (const run of runs) {
       assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());

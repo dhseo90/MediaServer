@@ -67,6 +67,7 @@ export async function startSelfContainedUiEnvironment({
       MEDIA_SERVER_WEBRTC_STUN_SERVER: "stun://127.0.0.1:" + localIcePort,
       MEDIA_SERVER_WEBRTC_TURN_SERVER: "",
       MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT: String(localIcePort),
+      MEDIA_SERVER_SHUTDOWN_PROBE: "stop",
     };
     assertLocalIceEnvironment(state.localIce, localIcePort);
   }
@@ -395,9 +396,7 @@ async function startOwnedServerWithBoundedRetry(state) {
 }
 
 function spawnOwnedServer(state, attempt) {
-  const log = fs.createWriteStream(state.serverLogPath, { flags: "a", mode: 0o600 });
-  log.write(`[acceptance-ui] server attempt=${attempt}\n`);
-  const child = spawn("./server.sh", ["foreground"], {
+  const options = {
     cwd: state.rootDir,
     env: {
       ...secretStrippedProcessEnv(),
@@ -425,9 +424,23 @@ function spawnOwnedServer(state, attempt) {
       ...state.localIce,
     },
     stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout.on("data", chunk => log.write(chunk));
-  child.stderr.on("data", chunk => log.write(chunk));
+  };
+  const header = `[acceptance-ui] server attempt=${attempt}\n`;
+  let child, log;
+  if (state.localIce) {
+    // exit 직후에도 마지막 종료 행이 파일에 있도록 자식이 소유 로그에 직접 쓴다.
+    const fd = fs.openSync(state.serverLogPath, "a", 0o600);
+    try {
+      fs.writeSync(fd, header);
+      child = spawn("./server.sh", ["foreground"], {...options, stdio:["ignore", fd, fd]});
+    } finally { fs.closeSync(fd); }
+  } else {
+    log = fs.createWriteStream(state.serverLogPath, { flags: "a", mode: 0o600 });
+    log.write(header);
+    child = spawn("./server.sh", ["foreground"], options);
+    child.stdout.on("data", chunk => log.write(chunk));
+    child.stderr.on("data", chunk => log.write(chunk));
+  }
   const record = {child, log, attempt};
   child.once("error", () => { if (!child.pid) record.spawnFailed = true; });
   return record;
@@ -811,6 +824,9 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
   const owned = ownsDirectory(state.acquisition) && isAllowedTemporaryRoot(state.temporaryRoot);
   if (!owned) errors.push("temporary-root-owner-changed");
   if (state.server?.stopError) errors.push(state.server.stopError);
+  // 강제 종료 때도 임시 로그 삭제 전에 이 실행의 종료 단계만 보존한다.
+  const shutdown = state.localIce && owned && state.server?.exited
+    ? readShutdownTrace(state.serverLogPath, pid) : null;
   bytesBefore = owned ? directoryBytes(state.temporaryRoot) : 0;
   if (owned && !state.browser && !aliveAfter && (!state.server || state.server.exited)) fs.rmSync(state.temporaryRoot, { recursive: true, force: true });
   const existsAfter = fs.existsSync(state.temporaryRoot);
@@ -886,9 +902,60 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
     temporaryArtifactsRemoved: existedBefore && !existsAfter && bytesAfter === 0,
     removedTemporaryArtifacts: existedBefore && !existsAfter ? [state.temporaryRoot] : [],
     measurement,
+    ...(shutdown && {shutdown}),
     checks,
   };
   return state.cleanupEvidence;
+}
+
+const shutdownStages = new Set([
+  "main-stop", "evidence-stop", "review-stop", "http-stop", "visual-stop", "rtsp-stop",
+  "event-bridge-stop", "recording-supervisor-stop", "analysis-stop", "event-storage-stop",
+  "observations-stop", "storage-finish", "http-flights", "http-admission", "http-accept-join",
+  "http-drain", "rtsp-loop-join", "source-branch-join", "source-sample-join", "source-bus-join",
+  "source-monitor-join", "subscriber-join", "source-worker-stop", "structured", "writer-finalize",
+  "writer-eos", "observation-join", "snapshot-expiry-join", "event-bridge-join", "visual-worker-join",
+]);
+
+// 종료 probe의 2048행과 신호 한 건만 보존한다. 일반 로그와 임의 문자열은 복사하지 않는다.
+function readShutdownTrace(file, pid) {
+  const events = [];
+  let truncated = false;
+  try {
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    let text;
+    try {
+      const size = fs.fstatSync(fd).size;
+      const start = Math.max(0, size - 2 * 1024 * 1024);
+      const buffer = Buffer.alloc(size - start);
+      const count = fs.readSync(fd, buffer, 0, buffer.length, start);
+      text = buffer.toString("utf8", 0, count);
+      if (start) text = text.slice(text.indexOf("\n") + 1);
+      truncated = start > 0 || count !== buffer.length;
+    } finally { fs.closeSync(fd); }
+    if (text && !text.endsWith("\n")) truncated = true;
+    for (const line of text.split("\n").slice(0, -1)) {
+      if (line.startsWith("[shutdown-loss]")) truncated = true;
+      const match = /^\[(shutdown|shutdown-signal)\] (\{.*\})$/.exec(line);
+      if (!match) continue;
+      let row;
+      try { row = JSON.parse(match[2]); }
+      catch { truncated = true; continue; }
+      if (!Number.isSafeInteger(row.ns)) { truncated = true; continue; }
+      if (match[1] === "shutdown-signal") {
+        if (row.pid !== pid || row.signal !== 15) continue;
+        events.push({ns:row.ns, signal:row.signal});
+      } else if (events.length && shutdownStages.has(row.stage) &&
+                 ["begin","end","closed","before-close","after-drain"].includes(row.edge) &&
+                 Number.isInteger(row.id) && Number.isInteger(row.value)) {
+        events.push({ns:row.ns, stage:row.stage, edge:row.edge, id:row.id, value:row.value});
+      } else if (events.length) truncated = true;
+      if (events.length > 2049) { events.pop(); truncated = true; break; }
+    }
+    return {events, truncated:truncated || !events.length};
+  } catch {
+    return {events, truncated:true};
+  }
 }
 
 async function stopOwnedChild(record) {
@@ -1127,3 +1194,5 @@ function redactMessage(message, secrets) {
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
+
+export {readShutdownTrace};
