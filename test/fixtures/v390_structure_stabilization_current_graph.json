@@ -695,8 +695,8 @@
     },
     {
       "direction": "application-service-interfaces -> domain-and-registry-owners",
-      "witnessCount": 88,
-      "witnessSha256": "8fcc118f12db62cea24a941967f6462f34378c2ae4d96fe837ab0da751a5c6f9",
+      "witnessCount": 90,
+      "witnessSha256": "30b2913af9591ccabce7bbe97f2d18202066e289331a6dc8ea4f650bb3fa6d15",
       "allowedByTarget": true
     },
     {
@@ -829,7 +829,7 @@
     },
     {
       "file": "src/ingress/webrtc_http_server_runtime.cpp",
-      "lineCount": 5577,
+      "lineCount": 5652,
       "primaryOwner": "transport-and-auth-adapter",
       "embeddedResponsibilities": [
         "ops-route-groups",
@@ -853,7 +853,7 @@
     },
     {
       "file": "src/ingress/product_ui_page_scripts.cpp",
-      "lineCount": 11668,
+      "lineCount": 11695,
       "primaryOwner": "product-ui-workspaces",
       "embeddedResponsibilities": [
         "ops-workspaces",

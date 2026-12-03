@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -121,6 +122,7 @@ struct EventStorageApplicationQueryOptions {
     std::size_t offset{0};
     std::size_t limit{100};
     bool include_archives{false};
+    std::optional<std::int64_t> exact_update_time_ms;
 };
 
 struct EventStorageApplicationQueryResult {
@@ -201,4 +203,9 @@ bool CleanupCompactedEventRecordFilesForApplication(
     std::size_t keep_newest,
     EventStorageApplicationCompactedFileCleanupResult* result,
     std::string* error_message);
+// 현재 조회한 저장 행과 실제 writer의 manifest가 같은 갱신을 가리킬 때만 자료를 반환한다.
+bool StoredEventMatches(const std::string& json, const std::string& event,
+                        const std::string& channel, const std::string& update);
+bool ReadStoredEventMedia(const std::string& root, const std::string& json,
+                          const std::string& update, bool clip, std::string& bytes);
 }  // namespace ingress

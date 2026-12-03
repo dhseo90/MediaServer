@@ -6,6 +6,13 @@
 
 #include "analysis/event_storage.h"
 
+#include "domain/strict_json.h"
+#include <cstdio>
+#include <filesystem>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 namespace ingress {
 namespace {
 
@@ -30,6 +37,7 @@ analysis::EventRecordQueryOptions ToCanonical(const EventStorageApplicationQuery
     output.offset = input.offset;
     output.limit = input.limit;
     output.include_archives = input.include_archives;
+    output.exact_update_time_ms = input.exact_update_time_ms;
     return output;
 }
 
@@ -277,6 +285,119 @@ bool CleanupCompactedEventRecordFilesForApplication(
     result->deleted_bytes = canonical.deleted_bytes;
     result->kept_count = canonical.kept_count;
     return succeeded;
+}
+
+namespace {
+bool EventMediaNumber(const StrictJsonObjectDocument& doc, const char* key, const std::string& value) {
+    const auto* member = doc.Find(key);
+    return member && member->type == StrictJsonType::Number && member->raw == value;
+}
+
+// 저장기가 같은 이름을 갱신하므로 열린 파일의 크기와 수정 시각이 읽는 동안 유지되어야 한다.
+struct EventMediaFile {
+    std::string bytes;
+    timespec modified{};
+};
+
+timespec EventMediaModified(const struct stat& info) {
+#ifdef __APPLE__
+    return info.st_mtimespec;
+#else
+    return info.st_mtim;
+#endif
+}
+
+bool ReadEventMediaFile(const std::filesystem::path& root, const std::filesystem::path& relative,
+                        std::size_t limit, EventMediaFile& file) {
+    int fd = ::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    for (const auto& component : relative) {
+        const int next = ::openat(fd, component.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        ::close(fd);
+        if (next < 0) return false;
+        fd = next;
+    }
+    std::unique_ptr<FILE, decltype(&std::fclose)> input(::fdopen(fd, "rb"), &std::fclose);
+    if (!input) {
+        ::close(fd);
+        return false;
+    }
+    struct stat before{}, after{};
+    if (::fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_nlink != 1 ||
+        before.st_size <= 0 || static_cast<std::uint64_t>(before.st_size) > limit) return false;
+    file.bytes.resize(static_cast<std::size_t>(before.st_size));
+    if (std::fread(file.bytes.data(), 1, file.bytes.size(), input.get()) != file.bytes.size() ||
+        ::fstat(fd, &after) || after.st_nlink != 1 || before.st_size != after.st_size) return false;
+    file.modified = EventMediaModified(before);
+    const auto current = EventMediaModified(after);
+    return file.modified.tv_sec == current.tv_sec && file.modified.tv_nsec == current.tv_nsec;
+}
+
+}  // namespace
+
+bool StoredEventMatches(const std::string& json, const std::string& event,
+                        const std::string& channel, const std::string& update) {
+    StrictJsonObjectDocument record;
+    return ParseStrictJsonObjectDocument(json,&record,nullptr) &&
+           StrictJsonStringField(record,"eventId")==event &&
+           StrictJsonStringField(record,"channelId")==channel &&
+           EventMediaNumber(record,"updateTime",update);
+}
+
+bool ReadStoredEventMedia(const std::string& root, const std::string& json,
+                          const std::string& update, bool clip, std::string& bytes) {
+    namespace fs = std::filesystem;
+    bytes.clear();
+    StrictJsonObjectDocument record;
+    if (!ParseStrictJsonObjectDocument(json,&record,nullptr)) return false;
+    const auto stored = StrictJsonStringField(record, clip ? "clipPath" : "snapshotPath");
+    if (root.empty() || !stored || stored->empty() || stored->find('\0') != std::string::npos) return false;
+    std::error_code ec;
+    const auto base = fs::absolute(root, ec).lexically_normal();
+    if (ec) return false;
+    const auto relative = fs::absolute(*stored, ec).lexically_normal().lexically_relative(base);
+    if (ec || relative.empty() || *relative.begin() == "..") return false;
+    if (clip ? (relative.filename() != "manifest.json" || relative.parent_path().extension() != ".clip" ||
+                relative.parent_path().has_parent_path())
+             : (relative.has_parent_path() || relative.extension() != ".jpg" || relative.stem().extension() != ".snapshot"))
+        return false;
+    auto manifest_path = relative;
+    if (!clip) manifest_path.replace_extension(".json");
+    const auto media_path = clip ? relative.parent_path() / "encoded" / "event-clip.webm" : relative;
+    EventMediaFile manifest, media;
+    StrictJsonObjectDocument hook, encoded;
+    const char* schema = clip ? "media-server.va.event-clip-hook.v1" : "media-server.va.event-snapshot-hook.v1";
+    if (!ReadEventMediaFile(base, manifest_path, 2 * 1024 * 1024, manifest) ||
+        !ParseStrictJsonObjectDocument(manifest.bytes, &hook, nullptr) ||
+        StrictJsonStringField(hook, "schema") != schema ||
+        StrictJsonBoolField(hook, "recorded") != true ||
+        StrictJsonStringField(hook, "captureStatus") != "recorded" ||
+        !EventMediaNumber(hook, "timestampMs", update)) return false;
+    for (const auto* key : {"eventId", "channelId", "streamId"}) {
+        const auto id = StrictJsonStringField(record, key);
+        if (!id || StrictJsonStringField(hook, key) != id) return false;
+    }
+    if (clip) {
+        const auto object = StrictJsonObjectField(hook, "encodedClip");
+        if (!object || !ParseStrictJsonObjectDocument(*object, &encoded, nullptr) ||
+            StrictJsonStringField(encoded, "schema") != "media-server.encoded-event-clip-contract.v1" ||
+            StrictJsonStringField(encoded, "status") != "completed") return false;
+    }
+    const auto& asset = clip ? encoded : hook;
+    const auto path = StrictJsonStringField(asset, "mediaPath");
+    const char* type = clip ? "video/webm" : "image/jpeg";
+    if (!path || fs::absolute(*path, ec).lexically_normal() != base / media_path || ec ||
+        StrictJsonStringField(asset, "contentType") != type ||
+        !ReadEventMediaFile(base, media_path, (clip ? 64U : 16U) * 1024 * 1024, media) ||
+        !EventMediaNumber(asset, "byteSize", std::to_string(media.bytes.size()))) return false;
+    // 저장기는 미디어를 먼저 쓰고 마지막에 manifest를 쓴다. 다음 갱신이 시작된 쌍은 보류한다.
+    if (media.modified.tv_sec > manifest.modified.tv_sec ||
+        (media.modified.tv_sec == manifest.modified.tv_sec && media.modified.tv_nsec > manifest.modified.tv_nsec))
+        return false;
+    const std::string signature = clip ? "\x1a\x45\xdf\xa3" : "\xff\xd8\xff";
+    if (media.bytes.compare(0, signature.size(), signature) != 0) return false;
+    bytes = std::move(media.bytes);
+    return true;
 }
 
 }  // namespace ingress

@@ -1078,6 +1078,7 @@ bool StringFilterMatches(const std::string& expected, const std::string& actual)
 bool EventRecordMatchesQuery(const ParsedEventRecordLine& record,
                              const EventRecordQueryOptions& options) {
     if (!StringFilterMatches(options.event_id, record.event_id) ||
+        (options.exact_update_time_ms && record.update_time_ms != *options.exact_update_time_ms) ||
         !StringFilterMatches(options.event_type, record.event_type) ||
         !StringFilterMatches(options.stream_id, record.stream_id) ||
         !StringFilterMatches(options.channel_id, record.channel_id) ||

@@ -1,0 +1,360 @@
+// 파일 용도: 격리 이벤트의 실제 미디어, 원본 참조, 검토 저장과 역할 변경을 브라우저에서 대조한다.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {prepareRecordingInput as seedRecording} from './search_detail_browser.mjs';
+
+const read = file => JSON.parse(fs.readFileSync(file));
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const cases = read(new URL('events_cases.json', import.meta.url));
+const media = '/ops/api/events/media';
+const files = '/ops/api/recordings/event-files';
+const reviews = '/ops/api/events/reviews';
+const original = input => '/ops/api/recordings/media/' + input.segment;
+const row = id => 'button[data-open-event="desk-' + id + '"]';
+const preview = '#eventPreview img, #eventPreview video';
+const write = (file,data) => fs.writeFileSync(file,data,{flag:'wx',mode:0o600});
+const identity = input => ({eventId:'desk-both',channelId:'9001',updateTime:String(input.anchor + 1000)});
+
+export function validateEventsCases(feature) {
+  assert.deepEqual(feature.definition.uiCases,cases);
+}
+
+// 서버 시작 전에만 합성 바이트와 동일한 행의 명세를 연결한다. 경로만 남은 행도 따로 둔다.
+export function prepareRecordingInput(directory,sources,binary) {
+  const input = seedRecording(directory,sources,binary,'events');
+  // 녹화 seed는 실경로를 요구하지만 저장 명세는 서버에 넘긴 루트 표기를 사용한다.
+  const configured=path.join(os.tmpdir(),path.basename(directory));
+  assert.equal(fs.realpathSync(configured),directory);
+  const snapshotPath = path.join(configured,'snapshots/desk-both.snapshot.jpg');
+  const clipPath = path.join(configured,'clips/desk-both.clip/manifest.json');
+  const video = path.join(path.dirname(clipPath),'encoded/event-clip.webm');
+  const updateTime = input.anchor + 1000;
+  const common = {channelId:'9001',streamId:'9001'};
+  const hook = {...common,eventId:'desk-both',timestampMs:updateTime,recorded:true,captureStatus:'recorded'};
+  const asset = (mediaPath,contentType) => ({mediaPath,contentType,byteSize:fs.statSync(mediaPath).size});
+  write(snapshotPath.replace(/\.jpg$/,'.json'),JSON.stringify({...hook,schema:'media-server.va.event-snapshot-hook.v1',
+    ...asset(snapshotPath,'image/jpeg')}));
+  write(clipPath,JSON.stringify({...hook,schema:'media-server.va.event-clip-hook.v1',encodedClip:{
+    schema:'media-server.encoded-event-clip-contract.v1',status:'completed',...asset(video,'video/webm')}}));
+  const rows = [
+    {eventId:'desk-missing',timeBasis:'media-pts-ms',updateTime:1500,endTime:1500,startTime:1000},
+    {eventId:'desk-clip',timeBasis:undefined,clipPath:path.join(configured,'clips/expired.clip/manifest.json')},
+    {eventId:'desk-stale',snapshotPath:path.join(configured,'snapshots/expired.snapshot.jpg')},
+    {eventId:'desk-both',snapshotPath,clipPath,recordingLinkId:'event-reference-desk'},
+  ].map((entry,index) => ({
+    schema:'media-server.va.event-record.v1',...common,eventType:'Intrusion',trackId:1,classId:0,className:'person',
+    startTime:input.anchor,updateTime,endTime:updateTime,status:'ended',zoneId:'zone-' + index,lineId:'',
+    scenarioName:'',scenarioPhase:'',confidence:1,snapshotPath:'',clipPath:'',preEventMs:0,postEventMs:0,
+    timeBasis:'utc-ms',metadata:{},...entry,
+  }));
+  const file = path.join(directory,'events.jsonl');
+  assert(fs.lstatSync(file).isFile() && fs.statSync(file).size === 0);
+  const lines = rows.map(entry => JSON.stringify(entry)).join('\n') + '\n';
+  fs.appendFileSync(file,lines);
+  return {...input,eventsSha256:hash(lines),snapshot:hash(fs.readFileSync(snapshotPath)),clip:hash(fs.readFileSync(video))};
+}
+
+async function actionResponse(page,match,action) {
+  const [response] = await Promise.all([page.waitForResponse(r => match(new URL(r.url()),r)),action()]);
+  return response;
+}
+
+async function expectRows(page,ids) {
+  await page.waitForFunction(expected => {
+    const actual = Array.from(document.querySelectorAll('button[data-open-event]'),n => n.dataset.openEvent).sort();
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  },ids.map(id => 'desk-' + id).sort());
+}
+
+async function filters(page) {
+  const all = ['both','clip','missing','stale'];
+  await expectRows(page,all);
+  const search = page.locator(cases[0].control);
+  await search.fill('desk-stale');
+  await expectRows(page,['stale']);
+  await search.fill('absent-record');
+  await expectRows(page,[]);
+  await search.fill('');
+  const expected = {both:['both'],snapshot:['both','stale'],clip:['both','clip'],any:['both','clip','stale'],missing:['missing'],'':all};
+  for (const [value,ids] of Object.entries(expected)) {
+    await page.locator('#eventEvidenceFilter').selectOption(value);
+    await expectRows(page,ids);
+  }
+  return expected;
+}
+
+async function selectLinked(page,input) {
+  const response = await actionResponse(page,url => url.pathname === files,() => page.locator(row('both')).press('Enter'));
+  assert.equal(response.status(),200);
+  assert.deepEqual(Object.fromEntries(new URL(response.url()).searchParams),identity(input));
+  const body = await response.json();
+  assert.deepEqual(body.items,[{kind:'original',segmentId:input.segment}]);
+  await page.locator('#eventFilesState[data-state=ready]').waitFor();
+  return body;
+}
+
+async function play(page,width,height) {
+  const video = page.locator('#eventPreview video');
+  await video.waitFor();
+  await page.waitForFunction(() => document.querySelector('#eventPreview video')?.readyState >= 2);
+  assert.deepEqual(await video.evaluate(v => [v.videoWidth,v.videoHeight,v.controls]),[width,height,true]);
+  await video.evaluate(v => v.play());
+  await page.waitForFunction(() => document.querySelector('#eventPreview video')?.currentTime > 0.1);
+  return video.elementHandle();
+}
+
+async function evidence(page,input,kind) {
+  const button = kind === 'snapshot' ? cases[1].control : '#eventClip';
+  const response = await actionResponse(page,url => url.pathname === media && url.searchParams.get('kind') === kind,
+    () => page.locator(button).click());
+  assert.equal(response.status(),200);
+  assert.deepEqual(Object.fromEntries(new URL(response.url()).searchParams),{...identity(input),kind});
+  assert.equal(hash(await response.body()),input[kind]);
+  await page.locator('#eventMessage[data-state=ready]').waitFor();
+  if (kind === 'clip') return play(page,320,180);
+  const image = page.locator('#eventPreview img');
+  assert.deepEqual(await image.evaluate(async n => { await n.decode(); return [n.naturalWidth,n.naturalHeight]; }),[320,180]);
+  return image.elementHandle();
+}
+
+async function released(element,blob) {
+  await element.waitForElementState('hidden');
+  assert(await element.evaluate(n => !n.isConnected && (!(n instanceof HTMLVideoElement) ||
+    (n.paused && !n.hasAttribute('src') && !n.srcObject))));
+  if (blob) {
+    assert.match(blob,/^blob:/);
+    assert(await element.evaluate(async (_,url) => {
+      try { await fetch(url); return false; } catch { return true; }
+    },blob),'previous object URL remains readable');
+  }
+  await element.dispose();
+}
+
+// 실제 응답의 전달만 지연한다. 다른 행을 연 뒤 이전 요청의 취소와 화면을 함께 관측한다.
+async function cancel(page) {
+  const origin = new URL(page.url()).origin;
+  const match = url => url.origin === origin && url.pathname === media && url.searchParams.get('kind') === 'snapshot';
+  const held = Promise.withResolvers(), release = Promise.withResolvers(), done = Promise.withResolvers();
+  await page.route(match,async route => {
+    try {
+      const response = await route.fetch();
+      assert.equal(response.status(),200);
+      held.resolve();
+      await release.promise;
+      await route.fulfill({response});
+      done.resolve();
+    } catch (error) { held.reject(error); done.resolve(error); }
+  });
+  try {
+    await Promise.all([held.promise,page.locator('#eventSnapshot').click()]);
+    const failed = page.waitForEvent('requestfailed',r => match(new URL(r.url())));
+    await page.locator(row('missing')).click();
+    release.resolve();
+    const [request,error] = await Promise.all([failed,done.promise]);
+    if (error && !/abort|cancel|closed|interception/i.test(error.message)) throw error;
+    assert.match(request.failure()?.errorText || '',/ABORTED|CANCEL/i);
+    await page.locator('#eventFilesState[data-state=missing]').waitFor();
+    assert.equal(await page.locator(preview).count(),0);
+    return request.failure().errorText;
+  } finally {
+    release.resolve();
+    await page.unroute(match);
+  }
+}
+
+async function layout(page,dir) {
+  const captures = [];
+  const header = page.locator('header.app-chrome');
+  for (const [width,lang,theme] of [[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light'],[1600,'en','dark']]) {
+    await page.setViewportSize({width,height:1000});
+    await header.locator('.language-select').selectOption(lang);
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
+    await page.waitForFunction(([lang,theme]) => document.documentElement.lang === lang &&
+      document.documentElement.dataset.theme === theme,[lang,theme]);
+    await page.locator('#eventSnapshot').filter({hasText:lang === 'ko' ? '사진' : 'Snapshot'}).waitFor();
+    await page.locator('.event-detail h4').evaluate(n => n.scrollIntoView({block:'start'}));
+    const bounds = await page.locator('#eventDesk').evaluate(desk => {
+      const box = selector => {
+        const {left,right,top,bottom} = desk.querySelector(selector).getBoundingClientRect();
+        return {left,right,top,bottom};
+      };
+      return {overflow:desk.scrollWidth - desk.clientWidth,header:document.querySelector('header.app-chrome').getBoundingClientRect().bottom,
+        selected:box('[aria-pressed=true]'),detail:box('.event-detail'),
+        close:box('#eventClose'),image:box('#eventPreview img')};
+    });
+    assert(bounds.overflow <= 1);
+    assert(bounds.close.top >= Math.max(0,bounds.header) - 1 && bounds.image.top < 1000);
+    for (const box of [bounds.selected,bounds.detail,bounds.close,bounds.image]) {
+      assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
+    }
+    if (width === 1600) assert(bounds.selected.right <= bounds.detail.left + 1);
+    const file = 'events-' + width + '-' + lang + '-' + theme + '.png';
+    const bytes = await page.screenshot({animations:'disabled'});
+    write(path.join(dir,file),bytes);
+    captures.push({file,sha256:hash(bytes),bounds});
+  }
+  return captures;
+}
+
+async function review(page) {
+  const selector = '#eventReviewRows [data-event-id=desk-both]';
+  const entry = page.locator(selector);
+  const status = entry.locator('[data-event-review-field=reviewStatus]');
+  const note = entry.locator('[data-event-review-field=note]');
+  await page.locator('#eventReviewJump').press('Enter');
+  assert(await status.evaluate(n => n === document.activeElement));
+  await status.selectOption('reviewing');
+  const text = 'Reviewed original and event clip';
+  await note.fill(text);
+  const saved = await actionResponse(page,(url,r) => url.pathname === reviews + '/desk-both' && r.request().method() === 'PUT',
+    () => entry.locator('[data-event-review-save]').click());
+  assert.equal(saved.status(),200);
+  await page.locator('#eventClose').waitFor({state:'detached'});
+  const fresh = await actionResponse(page,url => url.pathname === reviews,() => page.reload());
+  assert.equal(fresh.status(),200);
+  const matches = (await fresh.json()).records.filter(item => item.event?.eventId === 'desk-both');
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].review.reviewStatus,'reviewing');
+  assert.equal(matches[0].review.note,text);
+  assert.equal(await status.inputValue(),'reviewing');
+  assert.equal(await note.inputValue(),text);
+  return {saved:saved.status(),readback:fresh.status(),reviewStatus:'reviewing',noteMatched:true};
+}
+
+async function adminCase(page,base,input,dir) {
+  const filtered = await filters(page);
+  const link = await selectLinked(page,input);
+  const aborted = await cancel(page);
+  assert(await page.locator('#eventSnapshot').isDisabled() && await page.locator('#eventClip').isDisabled());
+  await page.locator(row('stale')).click();
+  const missing = await actionResponse(page,url => url.pathname === media && url.searchParams.get('kind') === 'snapshot',
+    () => page.locator('#eventSnapshot').click());
+  assert.equal(missing.status(),404);
+  await page.locator('#eventMessage[data-state=error]').waitFor();
+  assert.equal(await page.locator(preview).count(),0);
+  await selectLinked(page,input);
+  const image = await evidence(page,input,'snapshot');
+  const imageUrl = await image.evaluate(n => n.src);
+  const captures = await layout(page,dir);
+  const clip = await evidence(page,input,'clip');
+  await released(image,imageUrl);
+  const clipUrl = await clip.evaluate(n => n.src);
+  const transfer = await actionResponse(page,(url,r) => url.pathname === original(input) && r.request().resourceType() === 'media',
+    () => page.locator('button[data-recording-kind=original]').click());
+  assert.equal(transfer.status(),206);
+  assert.match(transfer.headers()['content-range'],/^bytes 0-\d+\/\d+$/);
+  await released(clip,clipUrl);
+  const player = await play(page,640,360);
+  await page.locator('button[data-recording-kind=original]').click();
+  assert(await player.evaluate(n => n.isConnected && n.readyState>=2 && !n.error && !!n.currentSrc));
+  const source = await page.request.get(base + original(input),{maxRedirects:0});
+  assert.equal(source.status(),200);
+  assert.equal(hash(await source.body()),input.sha256);
+  await page.locator('#eventClose').press('Enter');
+  await released(player);
+  assert(await page.locator(row('both')).evaluate(n => document.activeElement === n));
+  await selectLinked(page,input);
+  assert.match(await page.locator(row('missing')).innerText(),/PTS · 1500 ms/);
+  assert.match(await page.locator(row('clip')).innerText(),/기준 미확인|Unknown clock/);
+  const filteredImage = await evidence(page,input,'snapshot');
+  const filteredUrl = await filteredImage.evaluate(n => n.src);
+  await page.locator('#eventFilter').fill('desk-missing');
+  await expectRows(page,['missing']);
+  await released(filteredImage,filteredUrl);
+  await page.locator('#eventFilter').fill('');
+  await selectLinked(page,input);
+  const saved = await review(page);
+  return {normal:{link,filtered,saved,snapshot:input.snapshot,clip:input.clip,original:input.sha256,range:transfer.status()},
+    error:{missing:missing.status()},boundary:{aborted,captures,mediaReleased:true,filterReleased:true,focusReturned:true}};
+}
+
+// 운영자 계정은 이번 부트스트랩에서 생성한 사용자다. 관리 UI와 같은 변경 API로 비활성화와 복구를 수행한다.
+async function withdraw(page,admin,runtime,input) {
+  const base = runtime.httpBase;
+  const name = runtime.auth.usernames.operator;
+  const change = async enabled => {
+    const url = base + '/ops/api/users/' + encodeURIComponent(name) + (enabled ? '/enable' : '/disable');
+    const response = await admin.request.post(url,{headers:{Origin:base},data:{},maxRedirects:0});
+    assert.equal(response.status(),200);
+  };
+  await selectLinked(page,input);
+  const [access,image] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname===media && new URL(r.url()).searchParams.get('kind')==='access'),
+    evidence(page,input,'snapshot'),
+  ]);
+  assert.equal(access.status(),200);
+  assert.deepEqual(await access.json(),{allowed:true});
+  const blob = await image.evaluate(n => n.src);
+  let denied;
+  try {
+    denied = await actionResponse(page,(url,r) => url.pathname === media &&
+      url.searchParams.get('kind') === 'access' && [401,403].includes(r.status()),() => change(false));
+    await page.locator('#eventMessage[data-state=denied]').waitFor();
+    await released(image,blob);
+    assert.equal(await page.locator(preview).count(),0);
+  } finally {
+    await change(true);
+  }
+  const list = await admin.request.get(base + '/ops/api/users');
+  assert.equal(list.status(),200);
+  assert((await list.json()).users.some(user => user.username === name && user.enabled));
+  return {normal:{opened:input.snapshot},error:{withdrawn:denied.status()},boundary:{released:true,restored:true}};
+}
+
+async function viewerCase(page,base,input) {
+  const privateText = /desk-both|event-reference-desk|snapshotPath|clipPath|sourceUrl|debugCounters|rtsp:\/\/|passwordHash|tokenHash/i;
+  const safe = text => assert(!privateText.test(text) && !text.includes(input.segment));
+  safe(await page.locator('body').innerText());
+  assert.equal(await page.locator('#eventDesk, #eventReviewRows, video').count(),0);
+  const denied = [];
+  const query = new URLSearchParams(identity(input));
+  for (const endpoint of [reviews,files + '?' + query,media + '?' + query + '&kind=snapshot',
+    media + '?' + query + '&kind=clip',original(input)]) {
+    const response = await page.request.get(base + endpoint,{maxRedirects:0});
+    assert.equal(response.status(),403);
+    safe(await response.text());
+    denied.push({path:new URL(response.url()).pathname,status:response.status()});
+  }
+  return {normal:{routeStatus:403},error:denied,boundary:{noEventData:true}};
+}
+
+export async function checkEvents(browser,handle,feature,isolate,input,dir) {
+  validateEventsCases(feature);
+  const {runtime} = handle;
+  const base = runtime.httpBase;
+  assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal(runtime.fixtureMode,false);
+  const {roles} = read(runtime.roleStateMapPath);
+  const contexts = [];
+  const errors = [];
+  const results = [];
+  try {
+    for (const test of cases) {
+      const context = await browser.newContext({storageState:roles[test.role],serviceWorkers:'block',
+        viewport:{width:1600,height:1000},timezoneId:'UTC'});
+      contexts.push(context);
+      const rejected = await isolate(context,base);
+      const who = await context.request.get(base + '/auth/whoami',{maxRedirects:0});
+      assert.equal(who.status(),200);
+      const principal = await who.json();
+      assert(principal.authenticated && principal.role === test.role && principal.username === runtime.auth.usernames[test.role]);
+      const page = await context.newPage();
+      page.on('pageerror',error => errors.push(error.name));
+      const response = await page.goto(base + test.route);
+      assert.equal(response.status(),test.role === 'viewer' ? 403 : 200);
+      let observed;
+      if (test.role === 'admin') observed = await adminCase(page,base,input,dir);
+      else if (test.role === 'operator') observed = await withdraw(page,contexts[0],runtime,input);
+      else observed = await viewerCase(page,base,input);
+      assert.deepEqual(rejected,[]);
+      assert.deepEqual(errors,[]);
+      results.push({...test,result:'PASS',oracleSha256:feature.files[test.oracle],...observed});
+    }
+    return results;
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
+}

@@ -1,6 +1,8 @@
 // 파일 용도: 녹화 HTTP 응답의 범위·숫자·JSON 계약을 transport와 분리한다.
 #include "ingress/recording_application_service.h"
 #include "recording/recording_latency_trace.h"
+#include "domain/strict_json.h"
+#include <set>
 #include <charconv>
 #include <sstream>
 #include <limits>
@@ -174,6 +176,71 @@ ApplicationServiceResult RecordingApplicationService::Status(const ChannelAuthor
     if(!catalog_.ValidateStatusSnapshot(catalog_status))
         return {503, "Service Unavailable", "{\"error\":\"recording status unavailable\"}"};
     return {200, "OK", out.str()};
+}
+
+// 시각 근접이나 표시 우선순위로 원본을 추측하지 않는다. 저장 행에 결속된 링크의
+// 파일 후보만 나열한다. UTC 탐색을 약속하지 않으며 실제 열기와 Range는 기존 경로를 거친다.
+ApplicationServiceResult RecordingApplicationService::EventFiles(
+        const std::string& record, const ChannelAuthorizer& authorize) const try {
+    const ApplicationServiceResult absent{404,"Not Found",R"({"error":"event recording unavailable"})"};
+    const ApplicationServiceResult denied{403,"Forbidden",R"({"error":"forbidden"})"};
+    StrictJsonObjectDocument row;
+    if (!ParseStrictJsonObjectDocument(record,&row,nullptr)) return absent;
+    const auto event = StrictJsonStringField(row,"eventId").value_or("");
+    const auto channel = StrictJsonStringField(row,"channelId").value_or("");
+    const auto stream = StrictJsonStringField(row,"streamId").value_or("");
+    const auto id = StrictJsonStringField(row,"recordingLinkId").value_or("");
+    if (event.empty() || channel.empty() || id.empty()) return absent;
+    std::set<std::string> seen;
+    std::string files, authorized_channel=channel;
+    bool incomplete = false;
+    const auto add = [&](const std::string& segment, bool original) {
+        if (!recording::ValidateOpaqueId(segment,nullptr)) { incomplete=true; return; }
+        if (!seen.insert(segment).second) return;
+        if (!files.empty()) files += ",";
+        files += std::string(R"({"kind":)") + Quote(original ? "original" : "clip") +
+                 R"(,"segmentId":)" + Quote(segment) + "}";
+    };
+    if (id.rfind("event-reference-",0)==0) {
+        std::optional<recording::RecordingConsumerReferenceV1> ref;
+        if (!catalog_.LookupConsumerReference(id,&ref,nullptr) || !ref || ref->kind!="event" ||
+            ref->owner_id!=event || ref->reference_id!=id ||
+            (channel!=ref->channel_id && (channel!=stream || ref->source_id!=ref->channel_id))) return absent;
+        if (!authorize || !authorize(ref->channel_id)) return denied;
+        const auto include = [&](const std::string& key, recording::RecordingRetentionClass kind) {
+            const auto segment = catalog_.FindSegmentV2ById(key);
+            if (!segment || segment->channel_id!=ref->channel_id || segment->source_id!=ref->source_id ||
+                segment->retention_class!=kind || catalog_.FindSegmentById(key)) { incomplete=true; return; }
+            add(key,kind==recording::RecordingRetentionClass::Continuous);
+        };
+        authorized_channel=ref->channel_id;
+        recording::ConsumerReferenceResolution match;
+        if (reader_.ResolveConsumerReference(*ref,&match,nullptr) && match.exact.size()==1 && match.unindexed.empty())
+            include(match.exact.front().original.segment.segment_id,recording::RecordingRetentionClass::Continuous);
+        else incomplete=true;
+        recording::RecordingDerivedReferenceResult derived;
+        if (!catalog_.QueryDerivedReferenceResult(id,&derived,nullptr) || derived.truncated) incomplete=true;
+        else for (const auto& job : derived.jobs) for (const auto& output : job.outputs) {
+            if (output.catalog_available) include(output.segment_id,recording::RecordingRetentionClass::Event);
+            else incomplete=true;
+        }
+    } else {
+        const auto link = catalog_.FindEventLinkByEventId(event);
+        if (!link || link->link_id!=id || link->event_id!=event || link->channel_id!=channel) return absent;
+        if (!authorize || !authorize(channel)) return denied;
+        const auto include = [&](const std::string& key, recording::RecordingRetentionClass kind) {
+            const auto segment = catalog_.FindSegmentById(key);
+            if (!segment || segment->channel_id!=channel || segment->source_id!=link->source_id ||
+                segment->retention_class!=kind || catalog_.FindSegmentV2ById(key)) { incomplete=true; return; }
+            add(key,kind==recording::RecordingRetentionClass::Continuous);
+        };
+        for (const auto& overlap : link->ordered_overlaps)
+            include(overlap.segment_id,recording::RecordingRetentionClass::Continuous);
+        if (link->derived_segment_id) include(*link->derived_segment_id,recording::RecordingRetentionClass::Event);
+    }
+    return {200,"OK",R"({"channelId":)"+Quote(authorized_channel)+R"(,"items":[)"+files+R"(],"incomplete":)"+(incomplete?"true":"false")+"}"};
+} catch (const std::exception&) {
+    return {503,"Service Unavailable",R"({"error":"event recording unavailable"})"};
 }
 
 ApplicationServiceResult RecordingApplicationService::Timeline(

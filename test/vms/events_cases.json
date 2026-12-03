@@ -1,0 +1,26 @@
+[
+  {
+    "id": "VMS-EVENTS-REVIEW",
+    "role": "admin",
+    "route": "/ops/events",
+    "control": "#eventFilter",
+    "action": "이벤트·증거 조건을 바꾸고 사진, 영상, 연결된 원본의 실제 내용을 확인한다. 검토를 저장해 다시 읽고 누락, 취소, 반환과 화면 폭을 확인한다.",
+    "oracle": "test/vms/events_browser.mjs"
+  },
+  {
+    "id": "VMS-EVENTS-WITHDRAW",
+    "role": "operator",
+    "route": "/ops/events",
+    "control": "#eventSnapshot",
+    "action": "격리 운영자가 사진을 연 상태에서 관리자가 해당 계정을 비활성화한다. 다음 권한 확인의 거부와 미디어 반환을 확인한 뒤 계정을 복구한다.",
+    "oracle": "test/vms/events_browser.mjs"
+  },
+  {
+    "id": "VMS-EVENTS-DENY",
+    "role": "viewer",
+    "route": "/ops/events",
+    "control": "GET /ops/events",
+    "action": "시청자에게 운영 화면, 검토, 증거 및 원본 요청이 거부되고 기록이 노출되지 않는지 확인한다.",
+    "oracle": "test/vms/events_browser.mjs"
+  }
+]

@@ -1633,6 +1633,7 @@ void AppendOpsEventsPage(std::ostringstream& out) {
           )" << RefreshIconButtonHtml("opsEventsRefresh", "button-secondary", "새로고침") << R"(
         </div>
       </div>
+      <section id="eventDesk" class="section-card ops-workspace-wide" data-i18n-skip></section>
       <div class="grid ops-workspace-event-grid">
         <section class="section-card">
           <h3>이벤트 저장소</h3>

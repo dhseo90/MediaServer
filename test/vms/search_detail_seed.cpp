@@ -1,8 +1,11 @@
-// 파일 용도: 새 검증 저장소에 30fps 원본 한 개와 1초·2초의 관측을 제품 writer로 기록한다.
+// 파일 용도: 격리 저장소에 검색 관측과 원본을 기록하고 events 모드에서만 이벤트 참조와 미디어를 만든다.
 #include "../../scripts/internal/recording_media_test_fixture.h"
 #include "recording/recording_frame_proof.h"
 #include "recording/recording_runtime_composition.h"
+#include "ingress/recording_application_service.h"
+#include "ingress/event_storage_application_service.h"
 #include <iomanip>
+#include <sstream>
 
 namespace {
 void require(bool ok, const std::string& message) {
@@ -36,10 +39,53 @@ void observe(recording::RecordingCatalog& catalog, const media::Packet& packet, 
     std::string error;
     if (!catalog.PutReferencedObservation(observation, reference, &error)) throw std::runtime_error(error);
 }
+
+// 기존 fixture와 같은 SDK로 JPEG와 WebM을 합성하고 EOS까지 기다린다.
+void encodeEvidence(const std::filesystem::path& file, const char* description) {
+    require(!std::filesystem::exists(file), "expected fresh evidence file");
+    std::ostringstream launch;
+    launch << description << " ! filesink name=out location=" << std::quoted(file.string());
+    Pipeline pipeline(launch.str());
+    auto* bus = gst_element_get_bus(pipeline.pipeline);
+    auto* message = gst_bus_timed_pop_filtered(bus, 15 * GST_SECOND,
+        static_cast<GstMessageType>(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+    const bool complete = message && GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS;
+    if (message) gst_message_unref(message);
+    gst_object_unref(bus);
+    require(complete && std::filesystem::file_size(file) > 0, "evidence encoding failed");
+}
+
+void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet,
+               const std::filesystem::path& parent, std::int64_t anchor) {
+    const auto& sample = packet.observation.value();
+    recording::RecordingConsumerReferenceV1 reference;
+    reference.reference_id = "event-reference-desk";
+    reference.kind = "event";
+    reference.owner_id = "desk-both";
+    reference.source_id = reference.channel_id = "9001";
+    reference.analysis_namespace = "events";
+    reference.analysis_track_id = "track-1";
+    reference.analysis_pts = packet.pts;
+    reference.association_quality = "timestamp-match";
+    reference.original = recording::RecordingConsumerOriginalV1{
+        sample.source_generation, sample.generation_order, sample.ordinal, packet.track_id, sample.pts_ns.value()};
+    reference.request = recording::RecordingConsumerRequestV1{"utc-ms", anchor, anchor + 1000, 0, 0};
+    reference.created_at_ms = anchor + 1000;
+    std::string error;
+    if (!catalog.PutConsumerReference(reference, &error)) throw std::runtime_error(error);
+    const auto encoded = parent / "clips/desk-both.clip/encoded";
+    require(std::filesystem::create_directories(encoded), "expected fresh clip directory");
+    encodeEvidence(parent / "snapshots/desk-both.snapshot.jpg",
+        "videotestsrc num-buffers=1 pattern=smpte ! video/x-raw,width=320,height=180 ! jpegenc");
+    encodeEvidence(encoded / "event-clip.webm",
+        "videotestsrc num-buffers=90 pattern=ball ! video/x-raw,width=320,height=180,framerate=30/1 "
+        "! vp8enc deadline=1 ! webmmux");
+}
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 3) return 2;
+    const bool events = argc == 4 && std::string(argv[3]) == "events";
+    if (argc != 3 && !events) return 2;
     const std::filesystem::path root(argv[1]);
     const auto parent = std::filesystem::canonical(root.parent_path());
     require(root == parent / "recordings" && parent.filename().string().rfind("media_server_v390_ui-", 0) == 0 &&
@@ -67,6 +113,25 @@ int main(int argc, char** argv) try {
     const auto binding = catalog.FindSourceBinding(segment.segment_id);
     require(binding && recording::HasFrameProof(*binding) && binding->samples.size() == 120, "missing source frame proof");
     for (int frame : {30, 60}) observe(catalog, input.packets.at(frame), frame);
+    if (events) {
+        seedEvent(catalog, input.packets.at(30), parent, anchor);
+        // 같은 이벤트의 다른 갱신이나 다른 소유자를 원본으로 연결하지 않는다.
+        const std::string row = R"({"eventId":"desk-both","channelId":"9001","updateTime":1500,"recordingLinkId":"event-reference-desk"})";
+        require(ingress::StoredEventMatches(row,"desk-both","9001","1500") &&
+                !ingress::StoredEventMatches(row,"desk-both","9001","1501"), "event update identity");
+        recording::RecordingReadService reader(catalog);
+        ingress::RecordingApplicationService app(reader,catalog,true,{});
+        const auto allowed=[](const std::string& channel){return channel=="9001";};
+        const auto files=app.EventFiles(row,allowed);
+        require(files.status==200 && files.body.find(segment.segment_id)!=std::string::npos, "linked original missing");
+        require(app.EventFiles(row,[](const auto&){return false;}).status==403, "channel denial");
+        auto other=row;
+        other.replace(other.find("desk-both"),9,"different");
+        require(app.EventFiles(other,allowed).status==404, "wrong owner");
+        other=row;
+        other.replace(other.find("9001"),4,"9002");
+        require(app.EventFiles(other,allowed).status==404, "wrong channel");
+    }
     if (!store.Finish(&error)) throw std::runtime_error(error);
     std::cout << "{\"segment\":" << std::quoted(segment.segment_id)
               << ",\"sha256\":" << std::quoted(segment.checksum_sha256) << "}\n";

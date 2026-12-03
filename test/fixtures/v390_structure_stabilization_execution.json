@@ -71,7 +71,7 @@
   "currentGraph": {
     "path": "test/fixtures/v390_structure_stabilization_current_graph.json",
     "schema": "media-server.v390-structure-stabilization-current-graph.v1",
-    "sha256": "cb924c2f761aee7b327b57149639cdba8be572ee4e6a993842078fef1d31c5f4",
+    "sha256": "92249506affdc40b8d47ab01d84ac916934b6376fef402887c7102c7f6c93e66",
     "metrics": {
       "productionFiles": 434,
       "cppSources": 180,
@@ -79,7 +79,7 @@
       "cmakeTargets": 2,
       "targetViolationDirections": 0,
       "largestSccOwners": 0,
-      "largestMixedOwnerFileLines": 11668,
+      "largestMixedOwnerFileLines": 11695,
       "internalTargetSeparation": true
     }
   },

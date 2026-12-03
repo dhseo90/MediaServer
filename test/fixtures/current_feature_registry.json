@@ -19856,8 +19856,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -19883,7 +19883,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -19971,8 +19973,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -20011,7 +20013,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -27356,8 +27360,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -27388,7 +27392,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -27457,8 +27463,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -27516,7 +27522,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -30120,8 +30128,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -30138,7 +30146,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30216,8 +30226,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -30249,7 +30259,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -30516,8 +30528,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -30541,7 +30553,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30617,8 +30631,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -30665,7 +30679,9 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -31236,8 +31252,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -31251,7 +31267,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -31336,8 +31354,8 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -31373,7 +31391,9 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -32669,8 +32689,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/bundle-lock.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -32683,7 +32703,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32760,8 +32782,8 @@
         "src/ingress/product_ui_ops_sources_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
@@ -32791,7 +32813,10 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -33161,8 +33186,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rule-frame.ts",
@@ -33172,7 +33197,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33229,8 +33256,8 @@
         "src/ingress/product_ui_ops_users_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/src/ops.tsx",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -33251,7 +33278,9 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -33318,8 +33347,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -33327,7 +33356,9 @@
         "frontend/src/scenarios.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33399,8 +33430,8 @@
         "src/ingress/product_ui_server_pages.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/src/ops.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
@@ -33419,7 +33450,9 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -33488,14 +33521,16 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
-        "frontend/src/timeline.tsx"
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33558,8 +33593,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
         "frontend/src/ops.tsx",
         "frontend/src/scenarios.css",
         "frontend/src/scenarios.tsx",
@@ -33570,7 +33605,9 @@
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
         "frontend/src/timeline.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -33653,11 +33690,13 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33754,8 +33793,8 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-AaCo32Z_.js",
-        "frontend/dist/ops/assets/ops-DJEuTnCp.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
         "frontend/src/ops.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
@@ -33772,7 +33811,12 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/timeline.test.mjs",
         "test/vms/timeline_browser.mjs",
-        "test/vms/timeline_cases.json"
+        "test/vms/timeline_cases.json",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "src/ingress/recording_application_service.cpp",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -33790,6 +33834,202 @@
           "control": "GET /ops/recordings",
           "action": "운영 녹화 화면과 구간·위치·원본 요청이 거부되고 녹화 정보가 노출되지 않는지 확인한다.",
           "oracle": "test/vms/timeline_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-EVENTS",
+      "sources": [
+        "include/analysis/event_storage.h",
+        "include/ingress/event_storage_application_service.h",
+        "include/ingress/recording_application_service.h",
+        "src/analysis/event_storage.cpp",
+        "src/ingress/event_storage_application_service.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/recording_application_service.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/client.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/src/timeline-time.ts",
+        "frontend/src/timeline.css",
+        "frontend/src/timeline.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_css.cpp"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/bundle-lock.json",
+        "src/ingress/webrtc_http_server.cpp"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/recording_search_application_smoke.cpp",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_playback.test.mjs",
+        "scripts/internal/recording_search_ui_state.test.mjs",
+        "scripts/internal/visual_search_ui_state.test.mjs",
+        "scripts/internal/recording_archive_fixture.py",
+        "scripts/internal/recording_build_freshness.py",
+        "scripts/internal/official_test_environment.sh",
+        "scripts/internal/env_common.sh",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+      ],
+      "fixtures": [
+        "test/vms/search_detail_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_seed.cpp",
+        "scripts/internal/recording_media_test_fixture.h",
+        "test/vms/events_cases.json"
+      ],
+      "oracles": [
+        "test/vms/events_browser.mjs",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+      ],
+      "action": "운영자가 /ops/events에서 #eventFilter로 목록을 좁혀 상세와 기존 검토를 열고 사진·클립·연결 원본을 확인한다.",
+      "expect": {
+        "normal": "실제 저장 행과 미디어를 대조하고 사진·클립과 정확히 연결된 원본을 디코드한다. 검토 저장을 다시 읽는다.",
+        "error": "누락·불일치·권한 거부 시 대체 재생하지 않는다. 권한 회수 시 열린 자료를 닫는다.",
+        "boundary": "같은 이벤트의 갱신 시각, 선택 전환·늦은 응답·자원 반환, viewer 거부와 화면 폭을 확인한다. 기존 검색·녹화·이벤트 저장 계약을 유지한다."
+      },
+      "areas": [
+        "actual-ui",
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract",
+        "media",
+        "lifetime",
+        "resource"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BIVsLx4P.css",
+        "frontend/dist/ops/assets/ops-CpPol-J1.js",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/ops.tsx",
+        "include/analysis/event_storage.h",
+        "include/ingress/event_storage_application_service.h",
+        "include/ingress/recording_application_service.h",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
+        "src/analysis/event_storage.cpp",
+        "src/ingress/event_storage_application_service.cpp",
+        "src/ingress/recording_application_service.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_seed.cpp"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-EVENTS-REVIEW",
+          "role": "admin",
+          "route": "/ops/events",
+          "control": "#eventFilter",
+          "action": "이벤트·증거 조건을 바꾸고 사진, 영상, 연결된 원본의 실제 내용을 확인한다. 검토를 저장해 다시 읽고 누락, 취소, 반환과 화면 폭을 확인한다.",
+          "oracle": "test/vms/events_browser.mjs"
+        },
+        {
+          "id": "VMS-EVENTS-WITHDRAW",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "#eventSnapshot",
+          "action": "격리 운영자가 사진을 연 상태에서 관리자가 해당 계정을 비활성화한다. 다음 권한 확인의 거부와 미디어 반환을 확인한 뒤 계정을 복구한다.",
+          "oracle": "test/vms/events_browser.mjs"
+        },
+        {
+          "id": "VMS-EVENTS-DENY",
+          "role": "viewer",
+          "route": "/ops/events",
+          "control": "GET /ops/events",
+          "action": "시청자에게 운영 화면, 검토, 증거 및 원본 요청이 거부되고 기록이 노출되지 않는지 확인한다.",
+          "oracle": "test/vms/events_browser.mjs"
         }
       ],
       "version": "v4.6.0",

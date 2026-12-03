@@ -1,0 +1,21 @@
+/* 파일 용도: 이벤트 목록과 선택한 자료를 넓은 화면에서 나란히, 좁은 화면에서 순서대로 표시한다. */
+#eventDesk { min-width:0; overflow-wrap:anywhere; }
+#eventDesk .event-line { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; margin-block:.75rem; }
+#eventDesk label { display:grid; gap:.35rem; min-width:0; }
+#eventDesk :is(input,select,button) { box-sizing:border-box; max-width:100%; min-width:0; min-height:2.5rem; }
+#eventDesk button { border:1px solid var(--color-border); border-radius:var(--radius-md); padding:.55rem .85rem; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+#eventDesk button:disabled { opacity:.55; cursor:default; }
+#eventDesk button:is(:hover,:focus-visible,[aria-pressed=true]):enabled { box-shadow:inset 0 0 0 2px currentColor; }
+#eventDesk .event-columns { display:grid; grid-template-columns:minmax(16rem,1fr) minmax(0,2fr); gap:1.5rem; }
+#eventDesk ul { display:grid; gap:.45rem; list-style:none; padding:0; max-height:58vh; overflow:auto; }
+#eventDesk li button { display:grid; width:100%; text-align:start; gap:.3rem; overflow-wrap:anywhere; }
+#eventDesk li button[aria-pressed=true] { border-inline-start:6px solid currentColor; }
+#eventDesk [data-event-time] { font-size:.85rem; font-variant-numeric:tabular-nums; }
+#eventDesk :is(h4,h5) { margin:.8rem 0; font-size:1.05rem; scroll-margin-top:13rem; }
+#eventDesk h4 { margin:0 auto 0 0; }
+#eventDesk p { line-height:1.5; }
+#eventPreview :is(img,video) { display:block; width:100%; max-height:54vh; object-fit:contain; background:#10161e; }
+@media (max-width:800px) {
+  #eventDesk .event-columns { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  #eventDesk ul { max-height:26vh; }
+}

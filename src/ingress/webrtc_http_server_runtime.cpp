@@ -13,6 +13,57 @@ using namespace webrtc_http_server_detail;
 
 namespace webrtc_http_server_detail {
 
+namespace {
+
+std::optional<std::string> ExactOpsEventRecord(const std::unordered_map<std::string, std::string>& query) {
+    const auto event = query.find("eventId"), channel = query.find("channelId"), update = query.find("updateTime");
+    if (event == query.end() || !OpsEventReviewEventIdAllowed(event->second) ||
+        channel == query.end() || channel->second.empty() || channel->second.find('\0') != std::string::npos ||
+        update == query.end()) return std::nullopt;
+    std::int64_t timestamp{};
+    const auto& value = update->second;
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), timestamp);
+    if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) return std::nullopt;
+    EventStorageApplicationQueryOptions options;
+    options.event_id = event->second;
+    options.channel_id = channel->second;
+    options.exact_update_time_ms = timestamp;
+    options.include_archives = true;
+    options.limit = 1;
+    EventStorageApplicationQueryResult result;
+    if (!QueryEventRecordsForApplication(options, &result, nullptr) || result.has_more ||
+        result.truncated || result.records_json.size() != 1) return std::nullopt;
+    if (!StoredEventMatches(result.records_json.front(),options.event_id,options.channel_id,value))
+        return std::nullopt;
+    return std::move(result.records_json.front());
+}
+
+HttpResponse OpsEventMedia(const WebRtcHttpRuntimeConfig& config, const auth::Principal& principal,
+                           const std::unordered_map<std::string, std::string>& query) {
+    const auto kind = query.find("kind"), channel = query.find("channelId");
+    // 이미 내려받은 미디어도 권한 회수 시 닫는다. 주기 확인은 저장소를 다시 순회하지 않는다.
+    if (kind != query.end() && kind->second == "access" && channel != query.end() && !channel->second.empty()) {
+        if (!auth::RequireScope(principal, "source:read:" + channel->second))
+            return JsonResponse(403, "Forbidden", R"({"error":"forbidden"})");
+        return JsonResponse(200, "OK", R"({"allowed":true})");
+    }
+    if (kind == query.end() || (kind->second != "snapshot" && kind->second != "clip") ||
+        channel == query.end() || !query.count("eventId") || !query.count("updateTime"))
+        return JsonResponse(400, "Bad Request", "{\"error\":\"invalid event media query\"}");
+    if (!auth::RequireScope(principal, "source:read:" + channel->second))
+        return JsonResponse(403, "Forbidden", "{\"error\":\"event media access denied\"}");
+    const auto raw = ExactOpsEventRecord(query);
+    const bool clip = kind->second == "clip";
+    HttpResponse response;
+    const auto& root = clip ? config.analysis_event_clip_dir : config.analysis_event_snapshot_dir;
+    if (!raw || !ReadStoredEventMedia(root, *raw, query.at("updateTime"), clip, response.body))
+        return JsonResponse(404, "Not Found", "{\"error\":\"event media unavailable\"}");
+    response.content_type = clip ? "video/webm" : "image/jpeg";
+    return response;
+}
+
+}  // namespace
+
 std::optional<std::string> ExtractObjectFieldByKey(const std::string& body,
                                                    const std::string& field);
 
@@ -963,6 +1014,13 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             if (request.method == "GET" && request.path == "/ops/api/recordings/status")
                                 return api_response(recording_service->Status(authorize_channel,
                                     auth::RequireScope(principal_result.principal, "source:read:*")));
+                            if (request.method == "GET" && request.path == "/ops/api/recordings/event-files") {
+                                if (query.size()!=3 || std::count(request.query.begin(),request.query.end(),'&')!=2)
+                                    return JsonResponse(400,"Bad Request",R"({"error":"invalid event selection"})");
+                                const auto record = ExactOpsEventRecord(query);
+                                if (!record) return JsonResponse(404, "Not Found", R"({"error":"event unavailable"})");
+                                return api_response(recording_service->EventFiles(*record, authorize_channel));
+                            }
                             if (request.method == "GET" && request.path == "/ops/api/recordings/timeline")
                                 return api_response(recording_service->Timeline(query, authorize_channel));
                             if (request.method == "GET" &&
@@ -2405,6 +2463,23 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            ok.headers["Cache-Control"] = "no-store";
 	                            return ok;
 	                        }
+
+                        if (request.method == "GET" && request.path == "/ops/api/events/media") {
+                            const bool access = query.count("kind") && query.at("kind")=="access";
+                            auto denied = require_ops_principal();
+                            HttpResponse response;
+                            if (denied) {
+                                response = std::move(*denied);
+                            } else if (query.size() != (access ? 2U : 4U) ||
+                                       std::count(request.query.begin(), request.query.end(), '&') != (access ? 1 : 3)) {
+                                response = JsonResponse(400, "Bad Request", "{\"error\":\"invalid event media query\"}");
+                            } else {
+                                response = OpsEventMedia(config, principal_result.principal, query);
+                            }
+                            response.headers["Cache-Control"] = "no-store";
+                            response.headers["X-Content-Type-Options"] = "nosniff";
+                            return response;
+                        }
 
 	                        if (IsOpsEventReviewCollectionRoute(request.method, request.path)) {
 	                            if (const auto auth_response = require_ops_principal(); auth_response.has_value()) {

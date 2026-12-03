@@ -394,6 +394,7 @@ const suites = new Map([
   ['--search-detail', [id, shellId, authId, liveId, searchId]],
   ['--channels', [channelId]],
   ['--rules', ['VMS-RULES']],
+  ['--events', ['VMS-EVENTS']],
   ['--timeline', ['VMS-TIMELINE']],
   ['--scenarios', ['VMS-SCENARIOS']],
   ['--users', ['VMS-USERS']],
@@ -415,9 +416,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
+  const eventsRunner = option === '--events' ? await import('./events_browser.mjs') : null;
+  if (eventsRunner) eventsRunner.validateEventsCases(features[0]);
   const timelineRunner = option === '--timeline' ? await import('./timeline_browser.mjs') : null;
   if (timelineRunner) timelineRunner.validateTimelineCases(features[0]);
-  const searchRunner = timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null;
+  const searchRunner = eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
   const rulesRunner = option === '--rules' ? await import('./rules_browser.mjs') : null;
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
   const scenarioRunner = option === '--scenarios' ? await import('./scenarios_browser.mjs') : null;
@@ -430,7 +433,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (rulesRunner) rulesRunner.validateRuleCases(features[0]);
   else if (channelRunner) channelRunner.validateChannelCases(features[0]);
   else if (liveRunner) liveRunner.validateLiveCases(features[3]);
-  if (searchRunner && !timelineRunner) searchRunner.validateSearchCases(features[4]);
+  if (searchRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
@@ -454,7 +457,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -472,7 +475,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner) && {observeShutdown:true}),
+      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner) && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -539,7 +542,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
-    if (timelineRunner) {
+    if (eventsRunner) {
+      configuration.recordingInput = recordingInput;
+      const cases = await eventsRunner.checkEvents(browser,handle,features[0],isolateContext,recordingInput,dir);
+      write(path.join(dir,'events-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
+      addCases(features[0],cases,'test/vms/events_browser.mjs');
+    } else if (timelineRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await timelineRunner.checkTimeline(browser,handle,features[0],isolateContext,recordingInput,dir);
       write(path.join(dir,'timeline-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});

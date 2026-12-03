@@ -74,6 +74,8 @@ public:
         return visual_ ? visual_->Seek(query,authorize) : ApplicationServiceResult{503,"Service Unavailable","{\"error\":\"visual-search-unavailable\"}"};
     }
     ApplicationServiceResult Status(const ChannelAuthorizer& authorize, bool include_global_observations = false) const;
+    // 현재 저장 행의 참조만 해석한다. 파일 요청의 권한과 보관 보호는 Media가 다시 판정한다.
+    ApplicationServiceResult EventFiles(const std::string& record, const ChannelAuthorizer& authorize) const;
     ApplicationServiceResult Timeline(const std::unordered_map<std::string, std::string>& query,
                                       const ChannelAuthorizer& authorize) const;
     // media가 있으면 같은 시각과 결속을 다시 확인한 열린 핸들만 반환한다.

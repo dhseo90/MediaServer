@@ -4230,7 +4230,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             ${tableCellHtml('트랙', escapeHtml(display(item?.trackId ?? '-')))}
             ${tableCellHtml('시나리오', escapeHtml(scenarioParts.join(' · ') || display(item?.className || '-')))}
             ${tableCellHtml('증거', eventRecordEvidence(item))}
-            ${tableCellHtml('수정 시각', escapeHtml(eventRecordTime(item?.updateTime || item?.startTime)), 'table-cell-nowrap')}
+            ${tableCellHtml('수정 시각', escapeHtml(item?.timeBasis === 'utc-ms' ? eventRecordTime(item.updateTime ?? item.startTime) : ((item?.timeBasis === 'media-pts-ms' ? 'PTS' : '?') + ' · ' + (Number.isSafeInteger(item?.updateTime) ? item.updateTime + ' ms' : '-'))), 'table-cell-nowrap')}
           </tr>`;
         }).join('');
         bindEvidenceBundleActions();
@@ -6143,16 +6143,39 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
         });
       }
+      // 기존 필터·페이지·검토 저장을 한 요청 세대에 묶어 이전 응답이 상세를 덮지 않게 한다.
+      let eventRefreshOwner;
+      function publishEventPage(page) {
+        const desk = document.getElementById('eventDesk');
+        if (!desk) return;
+        desk.page = page;
+        desk.dispatchEvent(new Event('event-page'));
+      }
+      window.addEventListener('pagehide', () => {
+        eventRefreshOwner?.abort();
+        publishEventPage({state:'closed'});
+      });
+      window.addEventListener('pageshow', event => {
+        if (event.persisted && document.getElementById('eventDesk')) refreshEvents().catch(() => {});
+      });
       async function refreshEvents() {
+        eventRefreshOwner?.abort();
+        eventRefreshOwner = new AbortController();
+        const {signal} = eventRefreshOwner;
+        publishEventPage({state:'loading'});
         const { eventParams, channelFilter, evidence } = eventRecordQueryParams();
         const [payload, alertPayload] = await Promise.all([
-          requestJson(`/ops/api/events/status?${eventParams.toString()}`),
-          requestJson('/ops/api/alerts/deliveries').catch(error => ({ error: error.message, integrations: [], attempts: [] }))
-        ]);
+          requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}),
+          requestJson('/ops/api/alerts/deliveries', {signal}).catch(error => ({ error: error.message, integrations: [], attempts: [] }))
+        ]).catch(error => {
+          if (!signal.aborted) { publishEventPage({state:'error'}); throw error; }
+          return [];
+        });
+        if (signal.aborted) return;
         const reviewParams = v300EventEvidenceSearchQueryParams(incidentMemoryQueryParams(eventReviewQueryParams(eventParams)));
-        const reviewPayload = await requestJson(`/ops/api/events/reviews?${reviewParams.toString()}`)
+        const reviewPayload = await requestJson(`/ops/api/events/reviews?${reviewParams.toString()}`, {signal})
           .catch(error => ({ error: error.message, records: [] }));
-        if (!document.getElementById('eventRecordSummary')) return;
+        if (signal.aborted || !document.getElementById('eventRecordSummary')) return;
         const storage = payload.storage || {};
         const post = payload.post || {};
         const records = payload.records || { records: [] };
@@ -6234,6 +6257,10 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (prevButton) prevButton.disabled = opsEventRecordsOffset <= 0;
         if (nextButton) nextButton.disabled = !records.hasMore;
         if (records.nextOffset != null) nextButton?.setAttribute('data-next-offset', String(records.nextOffset));
+        publishEventPage(records.error || !Array.isArray(records.records) ? {state:'error'} : {
+          state:'ready', items:eventItems, evidence, offset:opsEventRecordsOffset, more:!!records.hasMore,
+          reviews:reviewItems, reviewError:!!reviewPayload.error
+        });
         renderRaw('opsEventsRaw', 'opsEventsPretty', { storage, post, alertDelivery: alertPayload, records, reviews: reviewPayload, incidentTriageBoard: reviewPayload.incidentTriageBoard || {}, incidentDecisionScorecard: reviewPayload.incidentDecisionScorecard || {}, operationalActionPack: reviewPayload.operationalActionPack || {}, incidentActionReadinessQueue: reviewPayload.incidentActionReadinessQueue || {}, evidenceIntakeFieldReadiness: reviewPayload.evidenceIntakeFieldReadiness || {}, runtimeEvidenceWindow: reviewPayload.runtimeEvidenceWindow || {}, ruleWhatIfPreview: reviewPayload.ruleWhatIfPreview || {}, approvalGatedRuleDraftReadiness: reviewPayload.approvalGatedRuleDraftReadiness || {}, operatorOutcomeMemory: reviewPayload.operatorOutcomeMemory || {}, eventEvidenceSearch: reviewPayload.eventEvidenceSearch || {}, unifiedResolutionWorkspace: reviewPayload.unifiedResolutionWorkspace || {}, replayTimeline: reviewPayload.replayTimeline || {}, operatorFeatureCorrection: reviewPayload.operatorFeatureCorrection || {}, memorySearch: reviewPayload.memorySearch || {}, vlmSummaryCandidateReview: reviewPayload.memorySearch?.vlmSummaryCandidateReview || {}, similarIncidents: reviewPayload.similarIncidents || {}, timelineGraph: reviewPayload.timelineGraph || {}, incidentBrief: reviewPayload.incidentBrief || {} });
       }
       const itemId = item => display(item?.id || item?.ruleId || item?.profileId || '-');

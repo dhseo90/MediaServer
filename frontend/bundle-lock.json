@@ -10,12 +10,14 @@
     "src/channels.css": "4894045e5af3589e354340ce3b4f6318183d74341ed097c6815691c4fca9b92e",
     "src/channels.tsx": "291994aad175196cce852a4f2dee69e759bc00be3e3526b20967b99091f95d5e",
     "src/client.tsx": "6fcb6dd49c098f69707fcaf4332174ad886aa4b9d7dc1f40d74c19fb8b8c7740",
+    "src/events.css": "00e98469caf57397d20f2452a02003544aef735b41d0467a6896f3740b15c225",
+    "src/events.tsx": "8c56161d7ee4fb1c5a3e57f9a31751d1038f63fbd93ebc29f0bf667cb7afcca6",
     "src/live-cameras.tsx": "2292425e1682612311fe2382b5d0c1c0d05689c8fc79245d611d42c24b285d71",
     "src/live-workspace.css": "89e15632b0f1fb654286010f2813bf1b4b7af6ae0ed4e84103ab9cf3990d8ae0",
     "src/navigation.css": "fd7a4eb281faac22edc9e02ed879644d316d3498cfab01117df49fbfeee3acf5",
     "src/navigation.tsx": "86e5b4e0a3b464c54f4dca39a84d025f9c0d688ca6020d3b47ddf87cf2a254a5",
     "src/ops-live.tsx": "ecd49c10e8aac869c938611bf7bf89a5d80424ba73cc39aa041486ad93f85887",
-    "src/ops.tsx": "e527ef046c8d1983729f72bc9b65ac2fff21d9243f668ab1ba61cdcff499ed49",
+    "src/ops.tsx": "2f020cc78e276965b088e37cbd11093b06b4d01ed84b6bbcb2567cb48d5715d3",
     "src/rule-frame.ts": "799ba26325021843a781b6f650a1ccf5a16a9ab7c1e3c723649af01c8ac5c1d1",
     "src/rules.css": "9de3a2d1356dea5b83d44c2846eb756ec60c42587530a0e942d4bc3af2b25a42",
     "src/rules.tsx": "221173612962318156b449ab2c160bdc31cc238f3cc945b456503986bcd14ef4",
@@ -40,8 +42,8 @@
     "dist/client/.vite/manifest.json": "309145b318e43b9ede653aa453a7ecc515b8bdd5941932eb0586c6b6bebc5284",
     "dist/client/assets/client-FOzGpFjJ.css": "2db374fbbcbcf4db6be52d9e9567058d15b0d71e2bd1c439e4509ab37b226ebc",
     "dist/client/assets/client-jAPDqT_X.js": "a2a1de29b6b1fccc8e47e30e1850050ce56926d9ce8c8a566f7410a7b8205028",
-    "dist/ops/.vite/manifest.json": "7ccc59f39dde4e3641dfe07d7efa3840f77cdec343a14f7093a5d5be049085b5",
-    "dist/ops/assets/ops-AaCo32Z_.js": "a783e67e577ee0ee7bf575b8ec58fa784868f93c1d37e6f378c602759b4dfef0",
-    "dist/ops/assets/ops-DJEuTnCp.css": "396047bc6d1e80579f3c576d4bb298189f38fbb98454ceacfdd3ea70237b2a47"
+    "dist/ops/.vite/manifest.json": "6f40a2a65e684dd0ad58e9e0e8700e7875e1b091a62bc6506ade1b4b9e4e2e22",
+    "dist/ops/assets/ops-BIVsLx4P.css": "67f05220d56d075e24c8f4e289981d1b65bad9f95b2cdd607a02edf1a57e1497",
+    "dist/ops/assets/ops-CpPol-J1.js": "160daf33538ebace02b9ac0e172df1716f7178f82981057ca4d975e05bb57fc8"
   }
 }
