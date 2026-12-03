@@ -32826,7 +32826,6 @@
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
-        "test/vms/shell_browser.mjs",
         "frontend/verify_bundle.py",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
@@ -32836,37 +32835,25 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
         "scripts/internal/recording_ui_after_playback.mjs",
-        "test/vms/auth_browser.mjs",
         "server.sh",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/script_arg_utils.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/product_shutdown.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/live_ice.test.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/vms/language.test.mjs",
-        "test/vms/search_detail_browser.mjs",
-        "test/vms/channels_browser.mjs",
-        "test/vms/channel_save.test.mjs",
-        "test/vms/product_shutdown.mjs",
         "test/vms/rules.test.mjs",
         "test/vms/rules_browser.mjs"
       ],
       "fixtures": [
-        "test/vms/channels_cases.json",
-        "test/vms/shell_cases.json",
-        "test/vms/bundle_cases.json",
         "scripts/internal/official_sdk_child.keys",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/auth_cases.json",
         "config/docs_ui_assets.json",
         "VERSION",
-        "test/vms/live_cases.json",
         "video/sample_h264.mp4",
         "video/va_four_scene_sample.mp4",
-        "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp",
+        "test/vms/live_cases.json",
         "video/sample_h264_video_only.mp4",
         "test/vms/rules_cases.json"
       ],
@@ -32919,7 +32906,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/rules.test.mjs",
         "test/vms/rules_browser.mjs",
-        "test/vms/rules_cases.json"
+        "test/vms/rules_cases.json",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
