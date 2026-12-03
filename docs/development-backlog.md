@@ -270,9 +270,11 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | V460-VMS | required | U4-integration | lookup |
+| CI | V460-VMS | deferred | U5-integration | none |
 
-U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능별 검증 완료는 9/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, Rule은 2회, Scenario는 1회, 전체 집중 실행은 21회다. U1~U3을 마쳤다. U4 VMS-RULES를 마쳤다. VMS-SCENARIOS 집중 검증을 마쳤다. U4 통합 CI와 게시 대조 후 다음 기능으로 진행한다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능별 검증 완료는 9/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, Rule은 2회, Scenario는 1회, 전체 집중 실행은 21회다. U1~U4를 마쳤다. 다음은 주간 조건 확인 후 U5 VMS-TIMELINE이다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+
+**U4 통합 완료.** Rule과 Scenario를 포함한 원격 후보 `6dd10fea8591ecc8871c2b8422fd58bf676b68e3`·Tree `867eaf51f2a9ae4a36a67e039b44e67c2a7abaa3`를 작업 브랜치와 checkpoint에서 대조했다. [Preflight 1차](https://github.com/dhseo90/MediaServer/actions/runs/47091540172)와 저장소 통합 판정이 통과했다. 보정 실행은 소비하지 않았고 checkpoint를 유지한다.
 
 **Scenario 1차 통과.** 원격 `81cf79426db443f530c7175b3009dc89b804426c`·Tree `410c695df929de84fa1d5cc3ff81c546554fa850`에 [독립 판정](../test/fixtures/feature-reviews/cdd4a5a55923e6ea9954f27d88d568875276f60c514e92801dbf9aa3d0de2e94.json)과 비공개 VMS-SCENARIOS/focused-81cf79426db4-1의 실제 UI 영수증 `a6e317d2a94da16477479b78c6aa1dea3823acba965d2210f6318cbdfd2959f6`을 연결했다. 여섯 초안, 대상 오류와 덮어쓰기 차단, 구역 점유 3명 저장 후 5명 변경의 503 주입·기존 값 조회·초안 재저장, 채널과 뷰 연결·재진입을 확인했다. 320·390·1600 화면 다섯 장을 확인했다. 영문 편집 제목과 감사 영역에 한글이 일부 남는다. 다른 다섯 유형의 실제 저장 전체, 언어·폭 전 조합, 영상 위 좌표와 판단 엔진은 이번 실행에서 반복하지 않았다. 감독 16.957초, 종료 PID·신호 일치, 저장 마감 +54.112ms, 서버 exit 0, 소유 프로세스·포트·임시 입력 반환을 확인했다. 안정화·30분·120분·전체 UI는 미실행이다.
 
