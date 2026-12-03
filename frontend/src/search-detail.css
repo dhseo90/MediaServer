@@ -132,3 +132,8 @@
 .search-panel :is(.search-applied, .search-index p) { white-space: pre-wrap; }
 .search-panel .search-index summary { cursor: pointer; font-weight: 600; }
 .search-panel .search-index p { margin: .6rem 0 0; }
+
+/* 좁은 상세에서는 항목명을 한 줄에 읽고 긴 식별자는 다음 줄에서 접는다. */
+@container (max-width: 460px) {
+  .search-review dl > div { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+}

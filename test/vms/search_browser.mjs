@@ -111,8 +111,71 @@ async function playback(page,visual,item,index,input) {
   return {expected,seen,sha256:input.sha256};
 }
 
+// 선택 행과 제목의 실제 글자 범위를 기록한다. 화면 밖이나 고정 탐색에 가린 위치는 표시 근거가 아니다.
+async function geometry(panel,settle) {
+  return panel.evaluate(async (root,settle)=>{
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const read=()=>{
+      const selected=root.querySelector('button[aria-pressed="true"][data-hit-id]');
+      const heading=root.querySelector('[data-search-detail] h3');
+      const video=root.querySelector('video');
+      const box=node=>{
+        const range=document.createRange();
+        range.selectNodeContents(node);
+        const r=range.getBoundingClientRect(),style=getComputedStyle(node);
+        const points=[0.1,0.5,0.9].flatMap(x=>[0.1,0.5,0.9].map(y=>
+          node.contains(document.elementFromPoint(r.left+x*r.width,r.top+y*r.height))));
+        return {text:node.textContent,x:Math.floor(r.left),y:Math.floor(r.top),
+          w:Math.ceil(r.width),h:Math.ceil(r.height),color:style.color,visibility:style.visibility,
+          clear:r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth &&
+            r.top>=document.querySelector('header.app-chrome').getBoundingClientRect().bottom &&
+            r.bottom<=innerHeight && points.every(Boolean)};
+      };
+      return {id:selected.dataset.hitId,scrollY,listScroll:selected.parentElement.scrollTop,
+        row:box(selected.querySelector('strong')),heading:box(heading),video:video.currentSrc,
+        ready:video.readyState,labels:[...root.querySelectorAll('dt')].map(n=>n.textContent)};
+    };
+    let last=read();
+    if (!settle) return last;
+    await document.fonts.ready;
+    for (let same=0,n=0;n<60;n++) {
+      await frame();
+      const next=read();
+      same=JSON.stringify(last)===JSON.stringify(next) ? same+1 : 0;
+      if (same>=3) return next;
+      last=next;
+    }
+    throw Error('Search result geometry did not settle');
+  },settle);
+}
+
+// PNG의 글자 영역에 실제 명암 차이가 있어야 한다. 최종 내용·가독성은 원본을 별도 검토한다.
+async function pixels(page,bytes,boxes) {
+  return page.evaluate(async ({png,boxes})=>{
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
+    try {
+      const canvas=document.createElement('canvas');
+      canvas.width=bitmap.width; canvas.height=bitmap.height;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(bitmap,0,0);
+      return boxes.map(({x,y,w,h,clear})=>{
+        if (!clear) return null;
+        const data=ctx.getImageData(x,y,w,h).data;
+        let low=255,high=0;
+        for (let i=0;i<data.length;i+=4) {
+          const l=(data[i]*3+data[i+1]*6+data[i+2])/10;
+          low=Math.min(low,l); high=Math.max(high,l);
+        }
+        return Math.round(high-low);
+      });
+    } finally { bitmap.close(); }
+  },{png:bytes.toString('base64'),boxes});
+}
+
 async function capture(page,dir,visual) {
-  const files=[];
+  const files=[],panel=page.locator(prefix(visual)+'Rows');
+  const id=await panel.locator('[data-hit-id][aria-pressed="true"]').getAttribute('data-hit-id');
+  const source=await panel.locator('video').evaluate(v=>v.currentSrc);
   for (const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]) {
     await page.setViewportSize({width,height:1000});
     const header=page.locator('header.app-chrome');
@@ -121,13 +184,31 @@ async function capture(page,dir,visual) {
     await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
     await page.evaluate(()=>document.fonts.ready);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    for (const area of ['Form','Rows']) {
-      const panel=page.locator(prefix(visual)+area);
-      await panel.evaluate(el=>el.scrollIntoView({block:'center'}));
-      const file='search-'+endpoint(visual)+'-'+width+'-'+area+'.png';
-      await page.screenshot({path:path.join(dir,file)});
-      files.push(file);
-    }
+    const save=async (name,settle,required)=>{
+      const file='search-'+endpoint(visual)+'-'+width+'-'+name+'.png';
+      const view=await geometry(panel,settle);
+      const bytes=await page.screenshot({path:path.join(dir,file)});
+      const contrast=await pixels(page,bytes,[view.row,view.heading]);
+      const record={file,language,theme,view,contrast,sha256:createHash('sha256').update(bytes).digest('hex')};
+      fs.writeFileSync(path.join(dir,file+'.json'),JSON.stringify(record),{flag:'wx',mode:0o600});
+      files.push(record);
+      assert.equal(view.id,id);
+      assert.equal(view.video,source);
+      assert(view.ready>=2 && view.row.text.includes('9001') && view.heading.text.includes('9001'));
+      if (required) assert(view[required].clear,required+' obscured at '+width);
+      if (settle) for (const value of contrast) if (value!==null) assert(value>=45,'blank text in '+file);
+    };
+    await page.locator(prefix(visual)+'Form').evaluate(el=>el.scrollIntoView({block:'center'}));
+    await save('Form',false);
+    await panel.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await save('Rows',false);
+    await save('Settled',true);
+    const immediate=files.at(-2).view, settled=files.at(-1).view;
+    assert.deepEqual([settled.scrollY,settled.listScroll],[immediate.scrollY,immediate.listScroll]);
+    await panel.locator('[data-hit-id][aria-pressed="true"]').evaluate(el=>el.scrollIntoView({block:'center'}));
+    await save('Selected',true,'row');
+    await panel.locator('h3').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await save('Detail',true,'heading');
   }
   return files;
 }

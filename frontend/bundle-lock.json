@@ -23,7 +23,7 @@
     "src/rules.tsx": "221173612962318156b449ab2c160bdc31cc238f3cc945b456503986bcd14ef4",
     "src/scenarios.css": "010e305e604087ddf8cc60c65588fd30209cb9d389f5f996f6d72aaaa8127aeb",
     "src/scenarios.tsx": "fe3521aa0a56c02da1780e38e4c5d1f184b8383db3e27f36750a431b95882b2c",
-    "src/search-detail.css": "dccdbd370df475200a591ce5ba6ffce5e40ae032d08270e1a241375e94f0a72e",
+    "src/search-detail.css": "bc3febf7b6ba0b820d539a4dec10cadc36d7c9c59abc120b96c61c3da121e98d",
     "src/search-detail.tsx": "5732a8de641bff4c14ff815a39f33699e6722b43d672c854d7eea91187451084",
     "src/search-playback.ts": "105988e922b54641e7170e4ce8753683f6b67a97647e93b71f5db345de2290ab",
     "src/search-query.ts": "2467c45e54d5c5516b0f64c46706e529682a20707268d235e797fb9e970a1b4e",
@@ -44,8 +44,8 @@
     "dist/client/.vite/manifest.json": "309145b318e43b9ede653aa453a7ecc515b8bdd5941932eb0586c6b6bebc5284",
     "dist/client/assets/client-FOzGpFjJ.css": "2db374fbbcbcf4db6be52d9e9567058d15b0d71e2bd1c439e4509ab37b226ebc",
     "dist/client/assets/client-jAPDqT_X.js": "a2a1de29b6b1fccc8e47e30e1850050ce56926d9ce8c8a566f7410a7b8205028",
-    "dist/ops/.vite/manifest.json": "61340cd129ee7077cf6ebd5c20aaffc48bd7a2bc95efa6c3c630e8bd0825675f",
-    "dist/ops/assets/ops-Brjc7msk.js": "eb90004da5339afe8e7eb04fb4ffb09c7f6aef576191145fb901a01bbdf9b285",
-    "dist/ops/assets/ops-mH3SP4HK.css": "d5d4be14c2d1992cb57a18f0e487bd16c335e9769ec949054dcee0571c4f48eb"
+    "dist/ops/.vite/manifest.json": "3921010ad1c4b70d02cf3880ae7f5eccde08b2e13b43222536b10a94cc4b90e7",
+    "dist/ops/assets/ops-CoW5zLW5.css": "1d6a0b6e0135691903944124c03333c1d8ff3be5ddcce2c7bd1b45c68c4b9215",
+    "dist/ops/assets/ops-Da-s6rPw.js": "eb90004da5339afe8e7eb04fb4ffb09c7f6aef576191145fb901a01bbdf9b285"
   }
 }
