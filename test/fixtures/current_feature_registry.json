@@ -34161,7 +34161,13 @@
         "frontend/src/timeline.tsx",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_css.cpp"
+        "src/ingress/product_ui_css.cpp",
+        "src/recording/recording_visual_snapshots.cpp",
+        "src/recording/recording_visual_source.cpp",
+        "src/recording/visual_frame_decoder.cpp",
+        "src/recording/visual_index_store.cpp",
+        "src/recording/visual_index_worker.cpp",
+        "src/recording/visual_search_index.cpp"
       ],
       "consumers": [
         "frontend/src/ops.tsx",
@@ -34299,7 +34305,11 @@
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_seed.cpp",
         "test/vms/search_query.test.mjs",
-        "test/vms/shell_browser.mjs"
+        "test/vms/shell_browser.mjs",
+        "include/recording/recording_search_reader.h",
+        "src/recording/recording_read_service.cpp",
+        "src/recording/recording_search_reader.cpp",
+        "src/ingress/recording_search_application_service.cpp"
       ],
       "uiCases": [
         {
