@@ -50,11 +50,7 @@ v4.5.0은 서명된 태그로 발행한 Source-only Release다. [릴리즈 노�
 
 ## 승인과 실행 경계
 
-승인된 개발 작업은 지정 브랜치에 대한 단위별 일반 stage·commit·push와 원격 확인까지 포함한다. PR 생성·갱신, main 병합, tag 생성·push, GitHub Release 생성·갱신,
-브랜치 생성·삭제, 후속 버전 개발은 각각 해당 범위의 사용자 승인을 확인한다.
-승인이 철회·대체되지 않았다면 같은 승인을 반복 요구하지 않지만, `릴리즈 준비`·goal·
-dry-run·검증 PASS에서 새로운 권한을 추정하지 않는다.
-tag 삭제·교체, force push, Release 삭제, merge revert 등 rollback도 별도 승인 대상이다.
+[공통 개발 방법론](development-methodology.md)의 권한·게시 경계를 적용한다. 작업 브랜치의 일반 revert는 승인 범위에서 즉시 게시한다. 발행물 삭제·main 병합 취소는 별도 결정이 필요하다. 태그 교체·강제 push를 금지한다.
 
 장시간·`verify-predev`·실제 UI 풀테스트는 명시 실행 승인이 필요하다.
 ONVIF 실기기, 외부 TURN/WHEP, cloud/VLM provider, 실제 YouTube URL, 외부 알림 전송은

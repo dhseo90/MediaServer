@@ -101,6 +101,7 @@ VLM은 기본 비활성입니다. 모델 선택, runtime opt-in, 검토와 후�
 
 | 할 일 | 문서 |
 | --- | --- |
+| 개발 권한·진단·복구·협업·게시 | [공통 개발 방법론](development-methodology.md) |
 | 변경에 맞는 검사와 현행 기능별 테스트 정의 찾기 | [검증 정책과 명령](stream-verification.md) |
 | 실제 UI 검사 기준 확인 | [UI 풀테스트 기준](manual-ui-fulltest.md) |
 | 코드 기여와 보안 제보 | [기여 안내](../CONTRIBUTING.md), [보안 정책](../SECURITY.md) |

@@ -5,6 +5,8 @@ description: MediaServer 개발 세션을 인계받거나 승인된 작업 브�
 
 # 세션 복구와 원격 마감
 
+[공통 개발 방법론](../../../docs/development-methodology.md)을 따른다. 차단이 해소된 기존 진행 단위는 명시적 재개 시 `resume 작업ID --resolved-unit 단위명`으로 복구한다. 반환된 hold와 단위 단계를 구분한다. 일반 오류는 해당 기능에서 복구하며 승인된 일반 revert도 즉시 게시한다.
+
 저장소 루트에서 `git status --short --branch --untracked-files=all`과 `git worktree list`를 확인하고 Backlog의 작업 ID·base·예산과 대조한다. 읽기 전용 작업이나 사용자가 금지한 작업에는 게시 절차를 적용하지 않는다. 별도 worktree를 만들거나 타인의 작업을 정리할 권한은 생기지 않는다.
 
 개발 단위를 착수하거나 인계할 때는 [개발 단위 착수와 재개](../../../docs/development-guide.md#개발-단위-착수와-재개)의 비공개 상태부터 대조한다. 진행 단위는 해당 단계부터 마감하고 새 단위마다 실제 `start` 판정을 실행한다. 일반 중단을 관측하면 즉시 저장한다. 명시적인 재개나 새 실행 지시가 있어야 후속 착수를 다시 판정한다.

@@ -221,6 +221,47 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.command("check", code=3, payload=json.dumps(host))["hold"], "usage")
         self.assertEqual(self.command("status")["unit"], "one")
 
+    def test_weekly_start_ignores_expired_short_window_only(self):
+        self.command("init", "first", "--window", "weekly", "--floor", "5")
+        host, _ = inputs()
+        now = host["observedAt"] = int(gate.time.time())
+        bucket = host["rateLimitsByLimitId"]["codex"]
+        bucket["secondary"] = dict(windowDurationMins=300, usedPercent=100, resetsAt=now)
+        bucket["primary"]["resetsAt"] = now
+        stale = self.command("check", payload=json.dumps(host), code=3)
+        self.assertEqual(stale["hold"], "usage-unconfirmed")
+        bucket["primary"]["resetsAt"] = now + 300
+        self.command("resume", payload=json.dumps(host))
+        self.assertEqual(self.command("start", "first", payload=json.dumps(host))["unit"], "first")
+
+    def test_resume_resolved_unit_preserves_scope_and_rechecks_weekly_limit(self):
+        self.command("init", "first", "second", "--window", "weekly", "--floor", "5")
+        host, _ = inputs()
+        host["observedAt"] = int(gate.time.time())
+        primary = host["rateLimitsByLimitId"]["codex"]["primary"]
+        primary["resetsAt"] = host["observedAt"] + 300
+        available = json.dumps(host)
+        active = self.command("start", "first", payload=available)
+        self.git("commit", "--allow-empty", "-qm", "partial")
+        blocked = self.command("blocked", "first")
+        self.assertIsNone(blocked["hold"])
+        stopped = self.command("stop")
+        self.command("resume", "--resolved-unit", "second", payload=available, code=1)
+        self.assertEqual(self.command("status"), stopped)
+        self.assertEqual(self.command("resume", payload=available), blocked)
+        self.command("stop")
+        self.assertEqual(self.command("resume", "--resolved-unit", "first", payload=available), active)
+        self.command("blocked", "first")
+        primary["usedPercent"] = 95
+        limited = self.command("resume", "--resolved-unit", "first", payload=json.dumps(host), code=3)
+        self.assertEqual(limited, dict(active, hold="usage"))
+        self.command("resume", "--resolved-unit", "first", payload=available, code=1)
+        self.assertEqual(self.command("status"), limited)
+        self.command("reviewed", "first", self.git("rev-parse", "HEAD"))
+        self.git("push", "-q")
+        self.command("published", "first")
+        self.command("start", "second", payload=available, code=3)
+
     def test_independent_work_after_preservation(self):
         self.command("init", "first", "second")
         self.command("start", "first")
@@ -233,6 +274,7 @@ class Lifecycle(unittest.TestCase):
         self.command("start", "second")
         self.command("blocked", "second")
         self.command("defer", "second")
+        self.command("resume", "--resolved-unit", "first", code=1)
         self.command("retry", "first")
         self.assertEqual(self.command("start", "first")["unit"], "first")
 

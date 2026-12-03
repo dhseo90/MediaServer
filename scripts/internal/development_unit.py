@@ -32,7 +32,7 @@ def percent(value):
     return value
 
 
-def read_windows(bucket, now, macdog):
+def read_windows(bucket, now, macdog, selected="any"):
     require(isinstance(bucket, dict) and bucket.get("limitId") in (None, "codex"), "wrong Codex bucket")
     result = {}
     for slot in ("primary", "secondary"):
@@ -45,7 +45,7 @@ def read_windows(bucket, now, macdog):
         kind = WINDOWS.get(duration)
         if macdog:
             require(window.get("kind") == (kind or "other"), "inconsistent window kind")
-        if kind is None:
+        if kind is None or (selected != "any" and kind != selected):
             continue
         require(kind not in result, "duplicate window")
         remaining = 100 - percent(window.get("usedPercent"))
@@ -80,7 +80,7 @@ def cached_windows(path, now):
     return windows
 
 
-def observation(host, now, home):
+def observation(host, now, home, selected="any"):
     # 현재 작업 호스트에서 방금 읽은 공식 창이 익명 MacDog 입력의 적용 범위를 정한다.
     require(isinstance(host, dict), "task host usage unavailable")
     observed = seconds(host["observedAt"])
@@ -93,13 +93,18 @@ def observation(host, now, home):
         require(bucket.get("limitId") == "codex", "unidentified legacy bucket")
     else:
         bucket = buckets["codex"]
-    official = read_windows(bucket, now, False)
+    official = read_windows(bucket, now, False, selected)
+
+    def matches(windows):
+        # 보조 관측도 실행에 지정된 창끼리만 비교한다.
+        return (windows if selected == "any" else {selected: windows.get(selected)}) == official
+
     origin = "task-host"
     files = ("Application Support/MacDog", "Group Containers/group.com.dhseo.macdog.MacDog")
     invalid = (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError)
     for directory in files:
         try:
-            if cached_windows(home / "Library" / directory / "usage.json", now) == official:
+            if matches(cached_windows(home / "Library" / directory / "usage.json", now)):
                 origin = "task-host+MacDog-cache"
                 break
         except invalid:
@@ -111,7 +116,7 @@ def observation(host, now, home):
                 run = subprocess.run([str(cli), "status", "--json", "--timeout", "5"],
                                      capture_output=True, check=True, timeout=25)
                 _, windows = mac_report(json.loads(run.stdout), int(time.time()), 120)
-                if windows == official:
+                if matches(windows):
                     origin = "task-host+MacDog-cli"
             except invalid:
                 pass
@@ -141,9 +146,9 @@ def assess(state, observe, clock):
                 state["hold"] = "usage-context-changed"
                 return
             windows = sample["windows"]
-            require(all(w["reset"] is None or w["reset"] > now for w in windows.values()), "window reset")
             name = state["window"]
             selected = windows.values() if name == "any" else [windows[name]]
+            require(all(w["reset"] is None or w["reset"] > now for w in selected), "window reset")
             state["last"] = sample
             if any(w["remaining"] <= state["floor"] for w in selected):
                 state["hold"] = "usage"
@@ -181,6 +186,11 @@ def transition(state, args, observe, clock):
         state["hold"] = "user-stop"
         return
     if action == "resume":
+        if args.resolved_unit is not None:
+            require(state["phase"] == "blocked" and state["unit"] == args.resolved_unit,
+                    "expected the currently blocked unit")
+            # 단위 차단 해소와 후속 착수 제한은 독립적으로 기록한다.
+            state["phase"] = "active"
         state["hold"] = None
         assess(state, observe, clock)
         return
@@ -236,6 +246,9 @@ def arguments():
     for name in ("status", "stop", "resume", "check", "start", "reviewed", "blocked", "defer", "retry", "published"):
         command = sub.add_parser(name)
         command.add_argument("scope")
+        if name == "resume":
+            command.add_argument("--resolved-unit", metavar="UNIT",
+                                 help="restore the currently blocked unit after its blocker is resolved")
         if name in ("start", "reviewed", "blocked", "defer", "retry", "published"):
             command.add_argument("unit")
         if name == "reviewed":
@@ -267,7 +280,7 @@ def run():
             state.setdefault("deferred", {})
             def observe():
                 require(not sys.stdin.isatty(), "task host usage input required")
-                return observation(json.loads(sys.stdin.readline(65536)), int(time.time()), Path.home())
+                return observation(json.loads(sys.stdin.readline(65536)), int(time.time()), Path.home(), state["window"])
             transition(state, args, observe, time.time)
         if args.action != "status":
             with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as out:

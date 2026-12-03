@@ -272,32 +272,11 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 | --- | --- | --- | --- | --- |
 | CI | V460-VMS | deferred | U2-integration | none |
 
-VMS-LIVE는 기본 3회와 조건부 추가 1회를 소비했다. 4차에서 서버 정상 종료가 실패했다. 표의 집중 잔여는 기본 계획 잔여다. 추가 실행마다 [상세 계획](v460-vms-ui-development-plan.md#집중-검증과-증거-승계)의 조건을 확인한다. 완료는 3/18이다. U1은 VMS-BUNDLE 1/3회, VMS-SHELL 1/3회, VMS-AUTH 2/3회를 사용해 마감했다. 누적 집중 실행은 8회다. 단계 CI와 U7 인수의 조건부 상한은 아래 별도로 보존한다.
+최신 지시로 같은 LIVE 단위를 재개했다. 아래 5차 승인 대기는 당시 기록이다. U1~U7 진단과 보정 검증을 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. LIVE 5차는 종료 단계 판별용으로 승인됐다. VMS-LIVE는 기본 3회와 조건부 추가 1회를 소비했다. 4차에서 서버 정상 종료가 실패했다. 기본 계획 잔여는 0회다. 추가 실행마다 [상세 계획](v460-vms-ui-development-plan.md#집중-검증과-증거-승계)의 조건을 확인한다. 완료는 3/18이다. U1은 VMS-BUNDLE 1/3회, VMS-SHELL 1/3회, VMS-AUTH 2/3회를 사용해 마감했다. 누적 집중 실행은 8회다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
 
-각 행의 선행 기능과 해당 단계의 필수 CI를 확인한다. 같은 기능의 후보·증거 커밋을 각각 즉시 게시하고 원격 대조와 독립 검토·필수 검증을 마친 뒤 다음 행에 착수한다. 상위 로드맵의 범위와 버전 배치는 고정한다.
+[기능별 선행 관계·완료 조건과 인수 예산](v460-vms-ui-development-plan.md#기능별-완료-조건과-예산)을 적용한다. 아래의 중단·승인 대기 문구는 각 실행 당시의 판단이다.
 
-| 단계 | 기능 | 선행 기능 | 필수 검사와 완료 조건 |
-| --- | --- | --- | --- |
-| U1 | VMS-BUNDLE | 개발 준비 | 고정 Node·lockfile의 두 진입점, CMake·Docker 배포 입력, 같은 출처의 역할별 자산 요청에서 MIME·캐시·누락·이전 버전·권한 경계를 확인한다. |
-| U1 | VMS-SHELL | BUNDLE | Ops·Client의 기존 직접 URL, 역할별 메뉴와 새 작업 화면 탐색, 한국어·영어·반응형·테마·키보드를 확인한다. |
-| U1 | VMS-AUTH | SHELL | 서버 렌더링 로그인·설정·초대·접근 요청·암호 변경·거부에서 입력, 성공 후 이동과 오류 복구를 확인한다. |
-| U2 | VMS-LIVE | SHELL, AUTH | 채널 선택, 레이아웃과 영상·overlay·이벤트·Client Preview를 실제 시청하고 전환·이탈 시 구독과 미디어 반환을 확인한다. |
-| U2 | VMS-SEARCH-DETAIL | LIVE | 실제 검색 결과에서 상세와 검증된 원본 재생으로 이동하고 선택 교체·권한 오류·넓은 화면을 확인한다. |
-| U3 | VMS-CHANNELS | LIVE | 채널 등록·PublishedView 연결과 실제 시청, 부분 저장 뒤 재조회·누락 재시도를 확인한다. |
-| U3 | VMS-USERS | AUTH, CHANNELS | 사용자·초대·접근 요청에서 역할·승인·철회와 마지막 관리자 보호를 확인한다. |
-| U4 | VMS-RULES | CHANNELS | 영상 좌표에서 geometry와 Rule·Profile을 저장하고 재진입·실패 복구·채널 연결을 확인한다. |
-| U4 | VMS-SCENARIOS | RULES | Scenario 설정과 채널 적용, 실패 후 재조회에서 기존 판단·payload를 확인한다. |
-| U5 | VMS-TIMELINE | SEARCH-DETAIL | 카메라·기간·그래픽 타임라인에서 UTC/PTS·열린 파일 프레임·추정 오차의 유일성, 정책상 불가 사유와 재생 보호 반환을 확인한다. |
-| U5 | VMS-EVENTS | TIMELINE | 이벤트 필터·상세·검토에서 snapshot·clip과 관련 원본을 열고 오류·권한 철회를 확인한다. |
-| U6 | VMS-SEARCH | SEARCH-DETAIL, EVENTS | 구조화·장면 검색의 조건·범위와 페이지 전환, 취소·오류·재생 readback을 확인한다. |
-| U6 | VMS-EVIDENCE | SEARCH | 선택한 원본·출처로 증거를 생성하고 실제 결과·오류 및 권한 변경을 확인한다. |
-| U6 | VMS-REVIEW | EVIDENCE | A 기록 검토를 생성·재조회·취소하고 원본·결과·권한 결속을 확인한다. |
-| U6 | VMS-OPS-DASHBOARD | EVENTS, CHANNELS | Home·Dashboard의 요약과 직접 진단 이동, 비어 있거나 일부만 가용한 상태를 확인한다. |
-| U6 | VMS-CLIENT-DASHBOARD | LIVE, EVENTS | 허용 뷰 상태·기존 이벤트·접근 요청과 viewer 비노출, admin Preview를 확인한다. |
-| U6 | VMS-INTEGRATIONS | REVIEW, OPS-DASHBOARD | 기존 연동·VLM 보조 설정 및 잔여 운영 화면의 직접 진입과 권한·실패 처리를 확인한다. |
-| U7 | VMS-ACCEPTANCE | U1~U6 전체 | 플랫폼별 깨끗한 배포·기동·핵심 흐름, 기능별 정책 증거, 안정화·30분·Policy v4 실제 UI·필요한 120분·cleanup과 원격 후보를 대조한다. |
-
-macOS arm64와 Linux amd64 Docker 깨끗한 빌드·배포는 플랫폼별 1+1묶음이다. U7 안정화 후 30분·실제 UI는 각각 1+1회, 필요성을 후보에 결속한 120분은 버전 전체 1+1회다. 단계 통합 CI는 해당 workflow당 1+1회다. main에 dispatch가 등록되지 않은 때에는 같은 예산에서 해당 후보의 checkpoint ref를 일반 push한다. 실패·취소도 소비하고 최초 실패·미실행과 에뮬레이션 여부를 보존한다. 개인 사용량과 실행 원본은 비공개 원장에서 관리한다.
+공통 방법론 적용으로 LIVE의 기존 차단을 해소했다. 공식 주간 관측과 기존 상태 전이를 사용해 같은 기준과 대기열로 복구했다. 최초 문서 검사에서 AGENTS 제품 계약 제목 연결 누락을 발견해 복원했다. 주간 전용 실행에서 만료된 5시간 창까지 검사해 재개가 거부됐다(기대 exit 0, 관측 3, 테스트 exit 1). 지정 창을 선별한 뒤 주간 만료·5% 차단과 기존 중단·재개·게시 전이를 포함한 13건이 통과했다. 문서·등록·정리 계약 282건, 범위 6건, 링크 검사도 통과했다. 기존 비공개 실행 기록기의 격리 복사본에서 계획 소진 후 새 관측 진단 허용과 가설·정리 누락, 무진척, 동일 검증 반복 거부를 대조했다. 실행당 상한과 공식 예산은 유지한다. 이 정비의 제품 실행은 0회이며 CI는 U2 통합으로 이연한다.
 
 **VMS-BUNDLE 착수 후 중단.** 기존 권한을 적용하는 HTTP 라우터에 정적 번들 경로가 필요하다. U1 통합 Preflight의 [당시 UI-002 비교](https://github.com/dhseo90/MediaServer/blob/227fcb0c7372d7012bc831da35d5c72f33d28a67/scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs#L154)는 현재 checkout에서 읽은 기능을 역사 입력으로 대조한다. 격리된 기준 소스에서 라우터 끝에 LF 한 개를 추가했을 때 locator 오류 0, 역사 판정은 `UI-002 enrolled ledger: enrolled current proof drift`, exit 1이었다. 비교기가 현재 파일 전체 지문과 당시 지문을 대조하고 이 호출 경로는 현행 기능별 검토 결정을 소비하지 않는다. [독립 정책 결정](../test/fixtures/v460_product_review_policy_decision.json)은 자체검사 바이트까지 고정한다. 당시 후속 gate 변경 승인이 필요해 중단했다. 이후 U1~U7의 제품 이관을 위한 적격 후속 변경과 재개가 승인됐다. 최초 중단 당시 제품 코드·gate 변경, L2·공식 인수·CI·기능 게시가 각 0회였다. VMS-BUNDLE의 실행과 예산을 이어간다.
 
