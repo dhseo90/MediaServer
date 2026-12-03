@@ -215,6 +215,22 @@ scenario('ledger-only-source',({root,registry,legacy})=>{
   assert.equal(legacy(root)(file,null),false);
   assert.equal(legacy(root,expected)(file,null),true);
   assert.equal(legacy(root,expected)(file,'0'.repeat(64)),false);
+  // 후속 소비자는 기존 독립 판정에 추가 근거가 있어야 한다. 필수 소유자를 대체하지 않는다.
+  const original=()=>[d.id];
+  assert.equal(legacy(root,original)(file,null),false);
+  const extend=(required,reason='The reader now uses the replacement as a second consumer.')=>
+    approve(root,features[1],{},(_,item)=>{item.sharedInputs={[file]:{required,reason}};});
+  for (const invalid of [extend([other.id]),extend([]),extend([d.id,d.id]),extend([d.id],' ')]) {
+    store(root,[d,other],scopes,[reviews[0],invalid]);
+    assert.equal(legacy(root,original)(file,null),false);
+  }
+  const extra=extend([d.id]);
+  store(root,[d,other],scopes,[extra]);
+  assert.equal(legacy(root,original)(file,null),false);
+  store(root,[d,other],scopes,[reviews[0],extra]);
+  assert.equal(legacy(root,original)(file,null),true);
+  assert.equal(legacy(root,original)(file,'0'.repeat(64)),false);
+  assert.equal(legacy(root)(file,null),false);
   write(root,file,'restored predecessor');
   assert.throws(()=>registry(root),/invalid predecessor replacement/);
 });

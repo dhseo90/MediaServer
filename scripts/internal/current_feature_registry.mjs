@@ -250,7 +250,7 @@ function productReview(root, snapshot, def, scope, receipt, files) {
     ['resolved','open'].includes(f.status) && (item.decision!=='approved' || f.status==='resolved')), 'unresolved review finding');
   keys(item.evidence,def.areas);
   for (const pin of Object.values(item.evidence)) assert(hashPattern.test(pin),'invalid evidence pin');
-  return {decision:item.decision,evidence:item.evidence,target:report.target};
+  return {decision:item.decision,evidence:item.evidence,target:report.target,sharedInputs:item.sharedInputs};
 }
 // 버전 이력에서 이미 승인한 행은 세 파일을 같이 삭제하거나 다른 범위로 덮어써도 사라지지 않는다.
 function requirePriorScopes(snapshot,scopeMap) {
@@ -347,7 +347,7 @@ export function currentRegistry(root=projectRoot) {
     }
     const review=productReview(root,snapshot,def,scope,decisions.get(scope.id),files);
     const coverageComplete=groups.every(group=>def[group].every(file=>snapshot.source(file)!==null));
-    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence});
+    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs});
   }
   for (const feature of out) {
     for (const other of out) {
@@ -539,8 +539,15 @@ export function createLegacyInputReviewer(root, independentOwners = () => []) {
       if (!unique(expected) || !expected.length) return false;
       const declared=[...features.values()].filter(f => f.definition.changedPaths.includes(file) ||
         groups.some(group => f.definition[group].includes(file))).map(f=>f.id);
-      if (declared.some(id=>!expected.includes(id))) return false;
-      return expected.every(id=>{
+      // 기준 소유자는 모두 유지한다. 이후 소비자는 같은 독립 전달 원본에서
+      // 기준 집합과 추가 영향 근거를 확인하고, 아래의 동일한 입력·판정 검사를 받는다.
+      for (const id of declared) {
+        if (expected.includes(id)) continue;
+        const addition=features.get(id).sharedInputs?.[file];
+        if (!message(addition?.reason) || !unique(addition.required) ||
+            addition.required.length!==expected.length || !addition.required.every(owner=>expected.includes(owner))) return false;
+      }
+      return [...new Set([...expected,...declared])].every(id=>{
         const f=features.get(id);
         return f?.reviewed && f.definition.changedPaths.includes(file) && f.files[file]===actualHash;
       });
