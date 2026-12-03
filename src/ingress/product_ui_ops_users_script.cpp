@@ -8,6 +8,50 @@ namespace ingress {
 
 void AppendOpsUsersPageScript(std::ostringstream& out) {
     out << R"OPSUSERS(  <script>
+    const workspace = document.querySelector('.ops-users-access-workspace');
+    const labels = new Map(Object.entries({
+      '접근 요청을 검토하고 계정별 역할과 시청 채널을 관리합니다.': 'Review access requests, assign roles and choose channels for each account.',
+      '계정 정책 보기': 'Account policies',
+      '변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.': 'Account state could not be confirmed after the change. Refresh the list.',
+      '채널명과 사이트/그룹 위치를 확인해 여러 채널을 선택합니다. 시청자 템플릿은 선택한 채널의 라이브, 대시보드, 이벤트와 메타데이터를 허용합니다. 연동 템플릿은 이벤트와 메타데이터만 허용합니다.': 'Choose one or more channels by name, site and group. The viewer template allows live video, dashboard, events and metadata for selected channels. The integrator template allows only events and metadata.',
+      '채널 범위 적용': 'Apply channel scopes',
+      '역할 기본 적용': 'Apply role defaults',
+      '직접 입력 비우기': 'Clear custom scopes',
+      '비워두면 권한/채널 기준 템플릿 사용': 'Leave blank to use the role and channel template',
+      '편집 중인 계정을 저장하거나 닫은 뒤 다시 시도하세요.': 'Save or close the account editor before continuing.',
+      '계정': 'Account',
+      '초대 링크': 'Invitation link',
+      '초대 링크 만료': 'Expires',
+      '토큰': 'Token',
+      '초대 설정 완료 전까지는 로그인/세션/채널 권한이 열리지 않습니다.': 'Sign-in and channel access remain unavailable until setup is complete.',
+      '이 목록에는 토큰/토큰 해시를 저장하거나 다시 표시하지 않습니다.': 'The list does not retain or redisplay invitation credentials.',
+      '새 사용자': 'New user',
+      '수정 중': 'Editing',
+      '값을 바꾼 뒤 저장합니다.': 'Edit the settings, then save.',
+      '저장된 내용입니다.': 'Saved settings.',
+      '승인 채널 ID': 'Channel ID to approve',
+      '승인할 채널 ID를 입력하세요.': 'Enter a channel ID to approve.',
+      '접근 요청 승인 완료': 'Access request approved',
+      '접근 요청 거절 완료': 'Access request rejected',
+      '사용자 추가 완료': 'User added',
+      '사용자 저장 완료': 'User saved',
+      '목록을 확인하지 못했습니다.': 'Could not load this list.',
+      '채널을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.': 'Could not load channels. Refresh and try again.',
+      '처리 완료': 'Reviewed',
+      '승인 대기 요청': 'Access requests',
+      '요청/결정': 'Requested / decided',
+      '요청 페이지': 'Request access',
+      '계정 라이프사이클 정책': 'Account policies'
+    }));
+    workspace.setAttribute('data-local-labels', '');
+    workspace.translateLocalLabel = (text, element) => {
+      if (element.id === 'user-editor-title' && text.startsWith('사용자 @')) return 'User ' + text.slice(4);
+      const reject = text.match(/^(.+) 요청 거절 확인: 다시 누르면 실행합니다[.]$/);
+      if (reject) return `Select Reject again to decline the request from ${reject[1]}.`;
+      const disable = text.match(/^사용자 @(.+) 로그인 비활성화와 기존 세션 회수 확인: 다시 누르면 실행합니다[.]$/);
+      if (disable) return `Select Disable again to block sign-in and end sessions for @${disable[1]}.`;
+      return labels.get(text);
+    };
     const statusEl = document.querySelector('#status');
     const requestStatusEl = document.querySelector('#request-status');
     const usersBody = document.querySelector('#users-body');
@@ -45,6 +89,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     let loadedRequests = [];
     let loadedInvites = [];
     let loadedClientViews = [];
+    let requestedViews = [];
     let editorMode = 'view';
     let pendingUserDangerAction = '';
     const {
@@ -76,26 +121,61 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       pendingUserDangerAction = '';
       return true;
     }
-    function compactUserStoreError(error) {
-      const message = String(error?.message || error || '').trim();
-      if (message.includes('auth users file not found') || message.includes('auth users file is missing')) {
-        return '사용자 저장소 없음. 사용자 추가로 초기화하세요.';
-      }
-      return message.replace(/\/Users\/[^\s"']+/g, '사용자 저장소 경로');
+    let editorTrigger;
+    // 별도 계정 작업이 저장하지 않은 역할·채널 선택을 덮어쓰지 않도록 한다.
+    function keepDraft() {
+      if (userDetailPanel.hidden || editorMode === 'view') return false;
+      pendingUserDangerAction = '';
+      setStatus('편집 중인 계정을 저장하거나 닫은 뒤 다시 시도하세요.', true);
+      focusTask(statusEl);
+      return true;
+    }
+    function focusTask(element) {
+      if (!element || !element.isConnected) return;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: 'center' });
     }
     function hideUserEditor() {
+      form.elements.password.value = '';
+      form.elements.confirmPassword.value = '';
+      resetPasswordInput.value = '';
+      resetPasswordConfirmInput.value = '';
       setOpsDetailPanelOpen(userDetailPanel, false);
       editorMode = 'view';
       setResetPasswordStatus('');
     }
+    // 일회 안내의 고정 제목만 번역한다. 발급 값은 별도 상태에 복사하지 않는다.
+    function translateInviteLabels() {
+      const english = document.documentElement.lang === 'en';
+      for (const label of workspace.querySelectorAll('[data-invite-label]')) {
+        const key = label.dataset.inviteLabel;
+        label.textContent = english ? labels.get(key) : key;
+      }
+    }
+    function showInvite(output, text) {
+      output.replaceChildren();
+      output.hidden = !text;
+      if (!text) return;
+      for (const line of text.split('\n')) {
+        if (output.childNodes.length) output.append('\n');
+        const key = line.split(': ', 1)[0];
+        if (!labels.has(key)) {
+          output.append(line);
+          continue;
+        }
+        const label = document.createElement('span');
+        label.dataset.inviteLabel = key;
+        output.append(label, line.slice(key.length));
+      }
+      translateInviteLabels();
+    }
     function setInviteOutput(text = '') {
-      inviteOutput.textContent = text;
-      inviteOutput.hidden = !text;
+      if (!activePage) return;
+      showInvite(inviteOutput, text);
     }
     function setInviteCreateOutput(text = '') {
-      if (!inviteCreateOutput) return;
-      inviteCreateOutput.textContent = text;
-      inviteCreateOutput.hidden = !text;
+      if (!activePage || !inviteCreateOutput) return;
+      showInvite(inviteCreateOutput, text);
     }
     function setPasswordFieldsVisible(visible) {
       setHidden(passwordFields, !visible);
@@ -129,7 +209,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       closeUserButton.textContent = '닫기';
       setFormDisabled(mode === 'view');
       setUsernameLocked(mode !== 'new');
-      if (resetPasswordPanel) resetPasswordPanel.hidden = mode === 'new';
+      if (resetPasswordPanel) resetPasswordPanel.hidden = mode !== 'view';
       setResetPasswordStatus('');
       if (resetPasswordInput) resetPasswordInput.value = '';
       if (resetPasswordConfirmInput) resetPasswordConfirmInput.value = '';
@@ -159,7 +239,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
     }
     function setAssignmentSelection(viewIds = []) {
-      const wanted = new Set(normalizeAssignmentViewIds(viewIds));
+      requestedViews = normalizeAssignmentViewIds(viewIds);
+      const wanted = new Set(requestedViews);
       for (const input of Array.from(assignmentOptions?.querySelectorAll('[data-assignment-view]') || [])) {
         input.checked = wanted.has(String(input.value || '').trim());
       }
@@ -181,7 +262,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     }
     function renderAssignmentOptions() {
       if (!assignmentOptions) return;
-      const selected = selectedAssignmentViewIds();
+      const selected = requestedViews;
       if (!Array.isArray(loadedClientViews) || loadedClientViews.length === 0) {
         assignmentOptions.innerHTML = '<span class="channel-assignment-empty">선택 가능한 채널이 없습니다.</span>';
         syncAssignmentHiddenField();
@@ -196,7 +277,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         const value = String(view.viewId || '').trim();
         return `<label class="channel-assignment-option">
           <input type="checkbox" data-assignment-view value="${escapeHtml(value)}" />
-          <span title="${escapeHtml(label)}">${escapeHtml(label || value)}</span>
+          <span data-i18n-skip title="${escapeHtml(label)}">${escapeHtml(label || value)}</span>
         </label>`;
       }).join('');
       setAssignmentSelection(selected);
@@ -240,9 +321,15 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       syncAssignmentHiddenField();
       const scopes = scopeTemplateForRole(role, viewIds);
       const scopedRole = role === 'viewer' || role === 'integrator';
+      const explicit = splitList(form.elements.scopes.value);
+      const summary = document.querySelector('#user-effective-scopes');
+      summary.dataset.explicit = String(explicit.length > 0);
+      summary.dataset.count = String(explicit.length || scopes.length);
+      summary.dataset.unavailable = String(scopedRole && !viewsReady);
+      workspace.dispatchEvent(new Event('users:state'));
       const suffix = scopedRole && viewIds.length === 0
         ? '채널 ID가 비어 있어 미배정 범위로 계산됩니다.'
-        : `적용 예정 ${scopes.length}개`;
+        : `역할 템플릿 ${scopes.length}개`;
       const selectedLabels = scopedRole
         ? viewIds.map(id => {
             const view = findClientView(id);
@@ -250,13 +337,21 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
             return [view?.displayName || id, location].filter(Boolean).join(' / ');
           })
         : [];
-      const locationText = selectedLabels.length ? ` · 채널: ${selectedLabels.join(', ')}` : '';
+      const english = document.documentElement.lang === 'en';
+      const title = english ? (scopedRole && !viewIds.length ? 'Unassigned role template' : 'Role template') : suffix;
+      const locationText = selectedLabels.length ? ` · ${english ? 'Channels' : '채널'}: ${selectedLabels.join(', ')}` : '';
+      scopePreview.dataset.i18nSkip = '';
       scopePreview.textContent = scopes.length
-        ? `${suffix}${locationText}: ${scopes.join(', ')}`
+        ? `${title}${locationText}: ${scopes.join(', ')}`
         : '이 역할에는 적용할 권한 템플릿이 없습니다.';
     }
     function applyScopeTemplate(useRoleDefault = false) {
       const role = form.elements.role.value;
+      if (!useRoleDefault && !viewsReady && ['viewer', 'integrator'].includes(role)) {
+        setStatus('채널을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.', true);
+        focusTask(statusEl);
+        return;
+      }
       const viewIds = useRoleDefault ? [] : selectedAssignmentViewIds();
       const scopes = scopeTemplateForRole(role, viewIds);
       form.elements.scopes.value = scopes.join('\n');
@@ -273,6 +368,9 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       const selectedViewIds = selectedAssignmentViewIds();
       const explicitScopes = splitList(formValue(data, 'scopes'));
       const role = formValue(data, 'role');
+      if (!viewsReady && !explicitScopes.length && ['viewer', 'integrator'].includes(role)) {
+        throw new Error('채널을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.');
+      }
       return {
         username: formValue(data, 'username').trim(),
         displayName: formValue(data, 'displayName').trim(),
@@ -357,7 +455,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       form.elements.mustChangePassword.checked = Boolean(user.mustChangePassword);
       setEditorMode('view', `사용자 @${user.username}`, user.username);
       updateLifecycleSummary(user);
-      userDetailPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      focusTask(editSelectedButton);
     }
     function resetUserForm() {
       form.reset();
@@ -367,7 +465,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       form.elements.mustChangePassword.checked = true;
       setEditorMode('new', '사용자 추가');
       updateLifecycleSummary();
-      form.elements.username.focus();
+      focusTask(form.elements.username);
     }
     function userRowCells(user) {
       return [
@@ -407,6 +505,9 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
       function appendLabeledCell(tr, label, html, className = '') {
         return appendTableCell(tr, label, html, className);
+      }
+      function literalValue(value, fallback = '미제공', note = '') {
+        return value ? '<div data-i18n-skip>' + userValueHtml(value, note) + '</div>' : userValueHtml(fallback, note);
       }
       function userValueHtml(primary, note = '') {
         return `<div class="user-value-stack"><strong>${escapeHtml(displayValue(primary))}</strong>${note ? `<span class="user-note">${escapeHtml(displayValue(note, ''))}</span>` : ''}</div>`;
@@ -472,8 +573,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
       function appendUserRow(user) {
         const tr = document.createElement('tr');
-        appendLabeledCell(tr, '계정명', `<div class="user-id-cell"><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(user.username))}</span></div>`);
-        appendLabeledCell(tr, '이름', userValueHtml(user.displayName || '미제공'));
+        appendLabeledCell(tr, '계정명', `<div class="user-id-cell" data-i18n-skip><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(user.username))}</span></div>`);
+        appendLabeledCell(tr, '이름', literalValue(user.displayName));
         appendLabeledCell(tr, '권한', userValueHtml(roleLabel(user.role)));
         appendLabeledCell(
           tr,
@@ -513,11 +614,11 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     }
       function appendRequestRow(request) {
         const tr = document.createElement('tr');
-        appendLabeledCell(tr, '계정명', `<div class="user-id-cell"><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(request.username))}</span></div>`);
-        appendLabeledCell(tr, '이름', userValueHtml(request.displayName || '미제공'));
-        appendLabeledCell(tr, '연락처', userValueHtml(request.contact || '미제공'));
+        appendLabeledCell(tr, '계정명', `<div class="user-id-cell" data-i18n-skip><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(request.username))}</span></div>`);
+        appendLabeledCell(tr, '이름', literalValue(request.displayName));
+        appendLabeledCell(tr, '연락처', literalValue(request.contact));
         appendLabeledCell(tr, '채널', userValueHtml(request.viewId || '미지정'));
-        appendLabeledCell(tr, '사유', userValueHtml(request.reason || '미제공'));
+        appendLabeledCell(tr, '사유', literalValue(request.reason));
         appendLabeledCell(
           tr,
           '상태',
@@ -572,8 +673,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         if (!invitesBody) return;
         const tr = document.createElement('tr');
         const status = inviteStatusText(invite);
-        appendLabeledCell(tr, '계정명', `<div class="user-id-cell"><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(invite.username))}</span></div>`);
-        appendLabeledCell(tr, '이름', userValueHtml(invite.displayName || '미제공', invite.inviteId || ''));
+        appendLabeledCell(tr, '계정명', `<div class="user-id-cell" data-i18n-skip><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(invite.username))}</span></div>`);
+        appendLabeledCell(tr, '이름', literalValue(invite.displayName, '미제공', invite.inviteId || ''));
         appendLabeledCell(tr, '권한', userValueHtml(roleLabel(invite.role)));
         appendLabeledCell(tr, '채널', userValueHtml(invite.viewId || '미지정'));
         appendLabeledCell(tr, '상태', chip(status, inviteStatusTone(status)), 'table-cell-status');
@@ -593,57 +694,116 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           appendInviteRow(invite);
         }
       }
-    async function loadUsers() {
+    // 같은 목록의 이전 응답은 폐기한다. 승인 대기 수는 확인한 요청에서만 계산한다.
+    const lists = {
+      users: { url: '/ops/api/users', field: 'users', body: usersBody, columns: 9,
+        assign: rows => { loadedUsers = rows; }, render: renderUsers },
+      requests: { url: '/ops/api/access-requests', field: 'accessRequests', body: requestsBody, columns: 8,
+        assign: rows => { loadedRequests = rows; }, render: renderAccessRequests },
+      invites: { url: '/ops/api/invites', field: 'invites', body: invitesBody, columns: 7,
+        assign: rows => { loadedInvites = rows; }, render: renderInvites }
+    };
+    const reads = new Map();
+    let activePage = true;
+    let changing = false;
+    let viewsReady = false;
+    async function readCurrent(key, url, field, accept, fail) {
+      if (!activePage) return;
+      reads.get(key)?.abort();
+      const owner = new AbortController();
+      reads.set(key, owner);
       try {
-        const json = await requestJson('/ops/api/users');
-        loadedUsers = Array.isArray(json.users) ? json.users : [];
-        renderUsers(loadedUsers);
-        renderOpsAuditTrail('user-audit-list', 'users');
+        const json = await requestJson(url, { signal: owner.signal });
+        if (reads.get(key) !== owner) return;
+        if (!Array.isArray(json[field])) throw new Error('Invalid list');
+        accept(json[field]);
       } catch (error) {
-        loadedUsers = [];
-        setTableEmpty(usersBody, 9, '사용자 저장소가 아직 없습니다. 사용자 추가로 계정을 생성하세요.');
-        renderOpsAuditTrail('user-audit-list', 'users');
-        setStatus(compactUserStoreError(error), true);
+        if (reads.get(key) === owner) fail(error);
+      } finally {
+        if (reads.get(key) === owner) reads.delete(key);
       }
     }
-    async function loadAccessRequests() {
-      try {
-        const json = await requestJson('/ops/api/access-requests');
-        loadedRequests = Array.isArray(json.accessRequests) ? json.accessRequests : [];
-        renderAccessRequests(loadedRequests);
-      } catch (error) {
-        loadedRequests = [];
-        setTableEmpty(requestsBody, 8, '승인 대기 요청이 없습니다.');
-        setRequestStatus(compactUserStoreError(error), true);
-      }
+    function loadList(key) {
+      const list = lists[key];
+      const panel = list.body.closest('[data-access-task]');
+      const report = (state, count) => {
+        panel.dataset.state = state;
+        if (count === undefined) delete panel.dataset.count;
+        else panel.dataset.count = String(count);
+        list.body.inert = state === 'loading';
+        list.body.setAttribute('aria-busy', String(state === 'loading'));
+        workspace.dispatchEvent(new Event('users:state'));
+      };
+      pendingUserDangerAction = '';
+      report('loading');
+      return readCurrent(key, list.url, list.field, rows => {
+        list.assign(rows);
+        list.render(rows);
+        report('ready', key === 'requests' ? rows.filter(row => row.status === 'pending').length : rows.length);
+      }, () => {
+        list.assign([]);
+        setTableEmpty(list.body, list.columns, '목록을 확인하지 못했습니다.');
+        report('error');
+      });
     }
-    async function loadInvites() {
-      if (!invitesBody) return;
-      try {
-        const json = await requestJson('/ops/api/invites');
-        loadedInvites = Array.isArray(json.invites) ? json.invites : [];
-        renderInvites(loadedInvites);
-      } catch (error) {
-        loadedInvites = [];
-        setTableEmpty(invitesBody, 7, '초대 목록을 불러오지 못했습니다.');
-        setInviteStatus(compactUserStoreError(error), true);
-      }
+    function loadViews() {
+      viewsReady = false;
+      assignmentOptions.inert = true;
+      updateScopeTemplatePreview();
+      return readCurrent('views', '/client/api/views', 'views', rows => {
+        loadedClientViews = rows;
+        renderAssignmentOptions();
+        viewsReady = true;
+        assignmentOptions.inert = false;
+        if (editorMode === 'view') setFormDisabled(true);
+        updateScopeTemplatePreview();
+      }, () => {
+        loadedClientViews = [];
+        assignmentOptions.textContent = '채널을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.';
+        updateScopeTemplatePreview();
+      });
     }
-      async function loadAll({ clearMessages = true } = {}) {
-      const [clientViewsPayload] = await Promise.all([
-        requestJson('/client/api/views').catch(() => ({ views: [] })),
-        loadUsers(),
-        loadAccessRequests(),
-        loadInvites()
-      ]);
-      loadedClientViews = Array.isArray(clientViewsPayload.views) ? clientViewsPayload.views : [];
-      renderAssignmentOptions();
+    async function loadAll({ clearMessages = true } = {}) {
       if (clearMessages) {
         setStatus('');
         setRequestStatus('');
         setInviteStatus('');
       }
+      await Promise.all([loadViews(), ...Object.keys(lists).map(loadList)]);
     }
+    workspace.addEventListener('users:retry', event => {
+      const key = event.target.dataset.accessTask;
+      if (!changing && Object.hasOwn(lists, key)) loadList(key);
+    });
+    // 저장 중 다른 대상을 선택하거나 같은 변경을 중복 제출하지 않는다.
+    async function changeOnce(action, feedback) {
+      if (changing || !activePage) return;
+      pendingUserDangerAction = '';
+      changing = true;
+      workspace.inert = true;
+      workspace.setAttribute('aria-busy', 'true');
+      try {
+        await action();
+      } finally {
+        changing = false;
+        workspace.inert = false;
+        workspace.removeAttribute('aria-busy');
+        const target = feedback.closest('[hidden]') ? statusEl : feedback;
+        if (activePage && !target.hidden && document.activeElement === document.body) focusTask(target);
+      }
+    }
+    window.addEventListener('pagehide', () => {
+      setInviteOutput('');
+      setInviteCreateOutput('');
+      activePage = false;
+      for (const read of reads.values()) read.abort();
+      reads.clear();
+      pendingUserDangerAction = '';
+      hideUserEditor();
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) window.location.reload();
+    });
     async function setEnabled(username, enabled) {
       try {
         const before = findLoadedUser(username);
@@ -652,15 +812,21 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         }
         await requestJson(`/ops/api/users/${encodeURIComponent(username)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' });
         await loadAll();
-        const afterUser = findLoadedUser(username) || { ...(before || { username }), enabled };
+        const afterUser = findLoadedUser(username);
+        if (form.elements.username.value === username && !userDetailPanel.hidden) hideUserEditor();
+        const confirmed = afterUser?.enabled === enabled;
         await recordOpsAudit({
           area: 'users',
           action: enabled ? 'enable' : 'disable',
           target: `user:${username}`,
           before,
-          after: afterUser
+          after: confirmed ? afterUser : { username, readback: 'unconfirmed' }
         });
         renderOpsAuditTrail('user-audit-list', 'users');
+        if (!confirmed) {
+          setStatus('변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.', true);
+          return;
+        }
         setStatus(enabled
           ? `사용자 @${username} 복구 완료. 로그인 잠금과 실패 횟수가 초기화되었습니다.`
           : `사용자 @${username} 비활성화 완료. 기존 세션은 회수됩니다.`);
@@ -669,6 +835,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
     }
     async function resetUserPassword(username) {
+      if (editorMode !== 'view' || userDetailPanel.hidden) return;
       const password = String(resetPasswordInput?.value || '');
       const confirm = String(resetPasswordConfirmInput?.value || '');
       if (!username) return;
@@ -690,15 +857,22 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         if (resetPasswordInput) resetPasswordInput.value = '';
         if (resetPasswordConfirmInput) resetPasswordConfirmInput.value = '';
         await loadAll();
-        const afterUser = findLoadedUser(username) || { ...(before || { username }), mustChangePassword: true };
+        const afterUser = findLoadedUser(username);
+        const confirmed = afterUser?.mustChangePassword === true;
         await recordOpsAudit({
           area: 'users',
           action: 'reset-password',
           target: `user:${username}`,
           before,
-          after: { ...afterUser, passwordReset: true }
+          after: confirmed ? { ...afterUser, passwordReset: true } : { username, readback: 'unconfirmed' }
         });
         renderOpsAuditTrail('user-audit-list', 'users');
+        if (!confirmed) {
+          hideUserEditor();
+          setStatus('변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.', true);
+          return;
+        }
+        fillForm(afterUser);
         setResetPasswordStatus('비밀번호 초기화 완료. 다음 로그인에서 변경이 필요합니다.');
         setStatus(`사용자 @${username} 비밀번호 초기화 완료. 기존 세션은 회수됩니다.`);
       } catch (error) {
@@ -720,6 +894,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           return;
         }
         if (normalizedViewId) payload.viewId = normalizedViewId;
+        setInviteOutput('');
         const result = await requestJson(`/ops/api/access-requests/${encodeURIComponent(request.requestId)}/approve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -749,8 +924,6 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
     }
     async function rejectAccessRequest(request) {
-      const label = request.username || request.requestId;
-      if (!confirmUserDangerAction(`reject-request:${request.requestId}`, `${label} 요청 거절 확인:`, setRequestStatus)) return;
       try {
         await requestJson(`/ops/api/access-requests/${encodeURIComponent(request.requestId)}/reject`, { method: 'POST' });
         setInviteOutput('');
@@ -781,6 +954,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           ttlSeconds: Number.parseInt(String(data.ttlSeconds || '86400'), 10)
         };
         if (!payload.username) throw new Error('초대할 계정명을 입력하세요.');
+        setInviteCreateOutput('');
         const result = await requestJson('/ops/api/invites', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -794,7 +968,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           invite.token ? `토큰: ${invite.token}` : '',
           '이 목록에는 토큰/토큰 해시를 저장하거나 다시 표시하지 않습니다.'
         ].filter(Boolean).join('\n'));
-        await loadInvites();
+        await loadList('invites');
         await recordOpsAudit({
           area: 'users',
           action: 'invite-create',
@@ -811,7 +985,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         setInviteStatus(error.message, true);
       }
     }
-    form.addEventListener('submit', async event => {
+    async function saveUser(event) {
       event.preventDefault();
       try {
         const payload = formPayload();
@@ -824,6 +998,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
+          delete payload.password;
           form.reset();
           form.elements.enabled.checked = true;
           form.elements.mustChangePassword.checked = true;
@@ -838,6 +1013,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
             after: payload
           });
           renderOpsAuditTrail('user-audit-list', 'users');
+          if (!findLoadedUser(payload.username)) return setStatus('변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.', true);
           setStatus('사용자 추가 완료');
           return;
         }
@@ -860,12 +1036,23 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         });
         renderOpsAuditTrail('user-audit-list', 'users');
         hideUserEditor();
+        const saved = findLoadedUser(payload.username);
+        if (!saved || saved.role !== payload.role || saved.enabled !== payload.enabled) {
+          return setStatus('변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.', true);
+        }
         setStatus('사용자 저장 완료');
       } catch (error) {
         setStatus(error.message, true);
       }
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      changeOnce(() => saveUser(event), statusEl);
     });
-    inviteCreateForm?.addEventListener('submit', createInviteFromForm);
+    inviteCreateForm?.addEventListener('submit', event => {
+      event.preventDefault();
+      changeOnce(() => createInviteFromForm(event), inviteStatusEl);
+    });
     editSelectedButton.onclick = () => {
       const username = String(form.elements.username.value || '').trim();
       if (!username) return;
@@ -874,10 +1061,11 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     };
     closeUserButton.onclick = () => {
       hideUserEditor();
+      focusTask(editorTrigger?.isConnected ? editorTrigger : document.querySelector('#add-user-btn'));
     };
     resetPasswordButton?.addEventListener('click', () => {
       const username = String(form.elements.username.value || '').trim();
-      resetUserPassword(username);
+      changeOnce(() => resetUserPassword(username), resetPasswordStatus);
     });
     document.querySelector('#user-audit-refresh')?.addEventListener('click', () => renderOpsAuditTrail('user-audit-list', 'users'));
     renderOpsAuditTrail('user-audit-list', 'users');
@@ -885,13 +1073,14 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       const viewButton = event.target.closest('[data-user-view]');
       if (viewButton) {
         const user = (loadedUsers || []).find(item => String(item.username || '') === String(viewButton.dataset.userView || ''));
-        if (user) fillForm(user);
+        if (user && !keepDraft()) { editorTrigger = viewButton; fillForm(user); }
         return;
       }
       const resetButton = event.target.closest('[data-user-reset-password]');
       if (resetButton) {
         const user = (loadedUsers || []).find(item => String(item.username || '') === String(resetButton.dataset.userResetPassword || ''));
-        if (user) {
+        if (user && !keepDraft()) {
+          editorTrigger = resetButton;
           fillForm(user);
           resetPasswordInput?.focus();
           setResetPasswordStatus('임시 비밀번호를 입력해 초기화합니다.');
@@ -901,27 +1090,36 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       const approveButton = event.target.closest('[data-request-approve]');
       if (approveButton) {
         const request = (loadedRequests || []).find(item => String(item.requestId || '') === String(approveButton.dataset.requestApprove || ''));
-        if (request) approveAccessRequest(request);
+        if (request) changeOnce(() => approveAccessRequest(request), requestStatusEl);
         return;
       }
       const lifecycleButton = event.target.closest('[data-user-set-enabled]');
       if (lifecycleButton) {
+        if (keepDraft()) return;
         const username = String(lifecycleButton.dataset.userActionUsername || '').trim();
         const enabled = lifecycleButton.dataset.userSetEnabled === 'true';
         if (!username) return;
         if (!enabled && !confirmUserDangerAction(`disable-user:${username}`, `사용자 @${username} 로그인 비활성화와 기존 세션 회수 확인:`)) return;
-        setEnabled(username, enabled);
+        changeOnce(() => setEnabled(username, enabled), statusEl);
         return;
       }
       const rejectButton = event.target.closest('[data-request-reject]');
       if (rejectButton) {
         const request = (loadedRequests || []).find(item => String(item.requestId || '') === String(rejectButton.dataset.requestReject || ''));
-        if (request) rejectAccessRequest(request);
+        if (!request) return;
+        const label = request.username || request.requestId;
+        if (!confirmUserDangerAction(`reject-request:${request.requestId}`, `${label} 요청 거절 확인:`, setRequestStatus)) return;
+        changeOnce(() => rejectAccessRequest(request), requestStatusEl);
       }
     });
-    document.querySelector('#add-user-btn').onclick = resetUserForm;
+    document.querySelector('#add-user-btn').onclick = event => {
+      if (keepDraft()) return;
+      editorTrigger = event.currentTarget;
+      resetUserForm();
+    };
     form.elements.role.addEventListener('change', updateAssignmentVisibility);
     assignmentOptions?.addEventListener('change', () => {
+      requestedViews = selectedAssignmentViewIds();
       syncAssignmentHiddenField();
       updateScopeTemplatePreview();
     });
@@ -936,10 +1134,21 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       updateScopeTemplatePreview();
     };
     document.querySelector('#refresh-btn').onclick = () => {
+      pendingUserDangerAction = '';
       setInviteOutput('');
       setInviteCreateOutput('');
       loadAll().catch(error => setStatus(error.message, true));
     };
+    let previousLanguage = document.documentElement.lang;
+    new MutationObserver(() => {
+      if (previousLanguage === document.documentElement.lang) return;
+      previousLanguage = document.documentElement.lang;
+      updateScopeTemplatePreview();
+      translateInviteLabels();
+    }).observe(document.documentElement, {
+      attributes: true, attributeFilter: ['lang']
+    });
+    window.MediaServerUi.translatePage(workspace);
     updateAssignmentVisibility();
     loadAll().catch(error => setStatus(error.message, true));
   </script>

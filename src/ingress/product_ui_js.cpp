@@ -67,7 +67,7 @@ const char* LanguageControlsJs() {
         if (!el || translationSkippedTags.has(el.tagName) || el.closest('[data-i18n-skip]')) return;
         for (const attr of ['placeholder', 'title', 'aria-label', 'data-label']) {
           if (!el.hasAttribute(attr)) continue;
-          if (attr === 'data-label' && !el.closest('.channel-table')) continue;
+          if (attr === 'data-label' && !el.closest('.channel-table, .ops-users-access-workspace .user-table')) continue;
           const key = `${attr}:source`;
           const current = el.getAttribute(attr) || '';
           let state = attrSources.get(el) || {};

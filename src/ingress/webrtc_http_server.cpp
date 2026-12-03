@@ -4448,14 +4448,16 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
       <div class="toolbar panel-title-toolbar ops-workspace-hero">
         <div>
           <h2>사용자 관리</h2>
-          <p>사용자, 초대, 승인, role/scope, audit 흐름을 작업 단위로 관리합니다.</p>
+          <p>접근 요청을 검토하고 계정별 역할과 시청 채널을 관리합니다.</p>
         </div>
         <div class="actions">
           <button id="add-user-btn" class="button-primary" type="button">사용자 추가</button>
 	          )USERS" << RefreshIconButtonHtml("refresh-btn", "button-secondary", "새로고침") << R"USERS(
-          <span id="status" class="status"></span>
+          <span id="status" role="status" tabindex="-1" class="status"></span>
         </div>
       </div>
+      <div id="users-tasks" data-i18n-skip></div>
+      <details class="users-policy"><summary>계정 정책 보기</summary>
       <section class="section-card user-lifecycle-policy ops-users-lifecycle-policy" data-testid="user-lifecycle-policy">
         <div class="toolbar">
           <div>
@@ -4484,8 +4486,10 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
         </div>
         <p class="hint">초대 링크는 기본 24시간 동안만 유효하며, 만료 후에는 새 초대를 발급합니다. 비밀번호 초기화는 임시 비밀번호를 설정하고 기존 세션을 회수합니다. 복구 시 로그인 잠금과 실패 횟수는 초기화됩니다.</p>
       </section>
+      </details>
       <div class="ops-users-access-grid">
       <section class="section-card ops-users-lifecycle-panel" data-access-task="users">
+        <div data-users-recovery data-i18n-skip></div>
         <h2>사용자 목록</h2>
         <div class="table-wrap">
           <table class="ops-data-table ops-responsive-table user-table">
@@ -4509,15 +4513,16 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
       </section>
 
       <section class="section-card ops-users-request-panel" data-access-task="requests">
+        <div data-users-recovery data-i18n-skip></div>
         <div class="toolbar">
           <div>
             <h2>승인 대기 요청</h2>
             <p>공개 회원가입이 아니라, 별도 요청 페이지로 들어온 계정을 관리자가 검토한 뒤 초대 링크를 발급합니다.</p>
           </div>
           <a class="button button-secondary" href="/client/request-access">요청 페이지</a>
-          <span id="request-status" class="status"></span>
+          <span id="request-status" role="status" tabindex="-1" class="status"></span>
         </div>
-        <pre id="request-invite-output" hidden></pre>
+        <pre data-i18n-skip id="request-invite-output" hidden></pre>
         <div class="table-wrap">
           <table class="ops-data-table ops-responsive-table user-table">
             <colgroup>
@@ -4543,7 +4548,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
             <h2>초대 발급</h2>
             <p>관리자가 직접 초대 링크를 발급하고, 사용 전/사용 완료 초대 상태를 확인합니다.</p>
           </div>
-          <span id="invite-status" class="status"></span>
+          <span id="invite-status" role="status" tabindex="-1" class="status"></span>
         </div>
         <form id="invite-create-form" class="inline-form">
           <label>계정명<input name="username" required /></label>
@@ -4561,7 +4566,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
           <button class="button-primary" type="submit">초대 발급</button>
         </form>
         <p class="hint">발급 직후에만 토큰과 설정 링크를 표시합니다. 목록에는 토큰/토큰 해시를 노출하지 않습니다.</p>
-        <pre id="invite-create-output" hidden></pre>
+        <pre data-i18n-skip id="invite-create-output" hidden></pre>
         <div class="table-wrap">
           <table class="ops-data-table ops-responsive-table user-table">
             <colgroup>
@@ -4620,13 +4625,14 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
                 <input name="viewId" type="hidden" />
                 <div id="view-assignment-options" class="channel-assignment-list" data-testid="user-channel-assignment-list"></div>
               </div>
-              <p class="hint">채널명과 사이트/그룹 위치를 확인해 여러 채널을 선택합니다. 시청자/연동 계정에는 선택한 채널들의 라이브, 대시보드, 이벤트, 메타데이터 조회 권한만 부여합니다. 운영, 개발, 소스, 룰 관리 권한은 허용하지 않습니다.</p>
+              <p class="hint">채널명과 사이트/그룹 위치를 확인해 여러 채널을 선택합니다. 시청자 템플릿은 선택한 채널의 라이브, 대시보드, 이벤트와 메타데이터를 허용합니다. 연동 템플릿은 이벤트와 메타데이터만 허용합니다.</p>
             </div>
             <div class="scope-template-actions">
               <button id="apply-view-scope-template" class="button-secondary" type="button">채널 범위 적용</button>
               <button id="apply-role-default-scope-template" class="button-secondary" type="button">역할 기본 적용</button>
               <button id="clear-custom-scopes" class="button-secondary" type="button">직접 입력 비우기</button>
             </div>
+            <div id="user-effective-scopes" data-i18n-skip></div>
             <p id="scope-template-preview" class="hint">역할과 채널 ID를 기준으로 권한 범위를 미리 계산합니다.</p>
             <label>권한 범위<textarea id="user-scopes-input" name="scopes" placeholder="비워두면 권한/채널 기준 템플릿 사용"></textarea></label>
             <div class="checks">
@@ -4646,7 +4652,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
           </div>
           <div class="actions">
             <button id="user-reset-password-button" class="button-secondary" type="button">비밀번호 초기화</button>
-            <span id="user-reset-password-status" class="status"></span>
+            <span id="user-reset-password-status" role="status" tabindex="-1" class="status"></span>
           </div>
         </div>
       </section>

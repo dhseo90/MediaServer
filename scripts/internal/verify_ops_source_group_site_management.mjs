@@ -15,7 +15,10 @@ const failures = [];
 const header = readText("include/ingress/source_view_registry.h");
 const registry = readText("src/ingress/source_view_registry.cpp");
 const server = readWebRtcHttpServerBundle(readText);
-const pageScript = readText("src/ingress/product_ui_page_scripts.cpp");
+const sources = readText("src/ingress/product_ui_ops_sources_script.cpp");
+const users = readText("src/ingress/product_ui_ops_users_script.cpp");
+const client = readText("src/ingress/product_ui_client_scripts.cpp");
+const pageScript = [readText("src/ingress/product_ui_page_scripts.cpp"), sources, users, client].join("\n");
 const uiSmoke = readText("scripts/internal/verify_ops_client_ui_smoke.mjs");
 const auth = readText("src/ingress/http_auth.cpp");
 const serverSh = readText("server.sh");
@@ -33,10 +36,12 @@ for (const field of ["site", "group", "floor", "zone"]) {
 }
 
 check("client view JSON exposes only safe grouping metadata", () => {
-  const clientBlock = registry.slice(
-    registry.indexOf("std::string ClientPublishedViewJson"),
-    registry.indexOf("RegistryResult JsonResult"),
-  );
+  // 전체 직렬화 함수를 검사한다. 뒤의 별도 소스 식별자 변환은 Client 응답에 포함되지 않는다.
+  const start = registry.indexOf("std::string ClientPublishedViewJson(");
+  const end = registry.indexOf("SourceViewRegistry::SourceIdentityPublishedView ToSourceIdentityPublishedView(", start);
+  assert(start >= 0 && end > start, "missing client serializer boundaries");
+  const clientBlock = registry.slice(start, end);
+  assertIncludes(clientBlock, "return out.str();", "complete client grouping json");
   for (const snippet of ['\\"site\\"', '\\"group\\"', '\\"floor\\"', '\\"zone\\"', "source.owner_group"]) {
     assertIncludes(clientBlock, snippet, "client grouping json");
   }
@@ -56,32 +61,33 @@ check("ops sources UI manages grouping metadata", () => {
     "sourceLocationLabel",
     "channel-name-stack",
   ]) {
-    assertIncludes(server + pageScript, snippet, "ops source grouping UI");
+    assertIncludes(server + sources, snippet, "ops source grouping UI");
   }
 });
 
 check("client source tree consumes location group metadata", () => {
-  assertIncludes(server + pageScript, "liveSourceTreeGroups", "client grouping consumers");
+  assertIncludes(client, "liveSourceTreeGroups", "client grouping consumers");
 });
 
 check("client source tree consumes site group aliases", () => {
-  assertIncludes(server + pageScript, "['site', 'siteName', 'group', 'groupName', 'locationName']", "client grouping consumers");
+  assertIncludes(client, "['site', 'siteName', 'group', 'groupName', 'locationName']", "client grouping consumers");
 });
 
 check("client source tree consumes floor zone aliases", () => {
-  assertIncludes(server + pageScript, "['floor', 'floorName', 'zone', 'zoneName']", "client grouping consumers");
+  assertIncludes(client, "['floor', 'floorName', 'zone', 'zoneName']", "client grouping consumers");
 });
 
 check("client source tree renders location label", () => {
-  assertIncludes(server + pageScript, "clientViewLocationLabel", "client grouping consumers");
+  assertIncludes(client, "liveTreeLabel(view,", "client tree location");
+  assertIncludes(users, "clientViewLocationLabel(view)", "client grouping consumers");
 });
 
 check("user scope chooser renders assignment options", () => {
-  assertIncludes(server + pageScript, "view-assignment-options", "client grouping consumers");
+  assertIncludes(server + users, "view-assignment-options", "client grouping consumers");
 });
 
 check("user scope chooser renders site group copy", () => {
-  assertIncludes(server + pageScript, "사이트/그룹", "client grouping consumers");
+  assertIncludes(server, "사이트/그룹", "client grouping consumers");
 });
 
 check("source group UI does not add source group read scope", () => {

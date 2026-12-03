@@ -393,6 +393,7 @@ const suites = new Map([
   ['--live', [id, shellId, authId, liveId]],
   ['--search-detail', [id, shellId, authId, liveId, searchId]],
   ['--channels', [channelId]],
+  ['--users', ['VMS-USERS']],
 ]);
 const options = [...suites.keys()];
 const runIds = option => suites.get(option) ?? [id];
@@ -413,6 +414,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   });
   const searchRunner = option === '--search-detail' ? await import('./search_detail_browser.mjs') : null;
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
+  const usersRunner = option === '--users' ? await import('./users_browser.mjs') : null;
+  if (usersRunner) usersRunner.validateUsersCases(features[0]);
   const shellRunner = runIds(option).includes(shellId) ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
   const liveRunner = runIds(option).includes(liveId) || channelRunner ? await import('./live_browser.mjs') : null;
@@ -481,6 +484,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
         args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
+    }
+    if (runIds(option).includes(id)) {
       const bundle = features[0];
       const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
       const cases = [];
@@ -497,6 +502,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       runs.push({feature, cases:roleCases, oracle, samples});
     }
     if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
+    if (usersRunner) {
+      const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir);
+      write(path.join(dir, 'users-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
+      addCases(features[0], cases, 'test/vms/users_browser.mjs');
+    }
     if (authRunner) addCases(features[2], await authRunner.checkAuth(browser, handle, features[2], isolateContext, setupObservations), 'test/vms/auth_browser.mjs');
     if (liveRunner) {
       await browser?.close();

@@ -1,0 +1,42 @@
+/* 파일 용도: 사용자 관리의 작업 선택, 목록 복구 및 편집 위치를 화면 폭에 맞춘다. */
+.users-jumps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+.users-jumps button {
+  display: grid;
+  width: 100%;
+  gap: .35rem;
+  text-align: start;
+  padding: 1rem;
+}
+.users-jumps button span { font-size: .875rem; font-weight: 500; }
+.users-jumps button[data-state="error"] { border-color: currentColor; }
+.users-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding-block: .75rem; }
+body.ops-shell .ops-users-access-grid { grid-template-columns: minmax(0, 1fr); }
+.ops-users-access-workspace,
+.ops-users-access-workspace :is(form, .row, label, input, select, textarea, pre) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ops-users-access-workspace pre { white-space: pre-wrap; }
+body.ops-shell .ops-users-access-workspace :is([data-access-task], button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-start: 10rem;
+}
+.ops-users-access-workspace [data-access-task]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (min-width: 1041px) {
+  .user-table .user-col-username { width: 12%; }
+  .user-table .user-col-name { width: 9%; }
+  .user-table .user-col-role { width: 8%; }
+  .user-table .user-col-status { width: 12%; }
+  .user-table .user-col-last-login { width: 11%; }
+  .user-table .user-col-locked-until { width: 9%; }
+  .user-table .user-col-password { width: 9%; }
+  .user-table .user-col-actions { width: 15%; }
+}

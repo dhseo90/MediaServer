@@ -1,6 +1,7 @@
 // 파일 용도: 운영 화면의 키보드 본문 이동과 역할별 탐색을 연결한다.
 import { createRoot } from 'react-dom/client';
 import { mountChannels } from './channels';
+import { mountUsers } from './users';
 import { mountOpsLive } from './ops-live';
 import { mountSearchDetail } from './search-detail';
 import { mountNavigation } from './navigation';
@@ -14,6 +15,7 @@ mountSkipLink('ops');
 mountNavigation();
 mountOpsLive();
 mountChannels();
+mountUsers();
 mountSearchDetail();
 
 // 서버가 이 사용자에게 제공한 실제 링크의 텍스트만 번역한다.

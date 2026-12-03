@@ -723,7 +723,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -764,7 +769,12 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1651,7 +1661,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -1684,7 +1697,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1709,7 +1725,10 @@
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -1739,7 +1758,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -1754,7 +1776,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -1787,7 +1812,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1811,7 +1839,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -1844,7 +1875,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1868,7 +1902,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -1901,7 +1938,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1925,7 +1965,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -1958,7 +2001,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -1982,7 +2028,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -2015,7 +2064,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2039,7 +2091,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -2072,7 +2127,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2095,7 +2153,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -2128,7 +2189,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2151,7 +2215,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -2184,7 +2251,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2207,7 +2277,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -2240,7 +2313,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2264,7 +2340,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -2297,7 +2376,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2763,7 +2845,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -2796,7 +2881,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -2819,7 +2907,10 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -2852,7 +2943,10 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_ops_users_script.cpp"
       ],
       "uiCases": [
         {
@@ -18932,8 +19026,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -18949,7 +19043,9 @@
         "frontend/src/search-playback.ts",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
-        "frontend/src/channels.tsx"
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -19037,8 +19133,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -19067,7 +19163,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "uiCases": [
         {
@@ -26192,8 +26290,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -26214,7 +26312,9 @@
         "frontend/src/search-playback.ts",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
-        "frontend/src/channels.tsx"
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -26283,8 +26383,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -26332,7 +26432,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "uiCases": [
         {
@@ -28936,15 +29038,17 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
         "frontend/src/search-playback.ts",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
-        "frontend/src/channels.tsx"
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -29022,8 +29126,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -29045,7 +29149,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "uiCases": [
         {
@@ -29312,8 +29418,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -29326,7 +29432,10 @@
         "frontend/src/search-playback.ts",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
-        "frontend/src/channels.tsx"
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_source_group_site_management.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -29402,8 +29511,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -29438,7 +29547,10 @@
         "frontend/src/channels.tsx",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "src/ingress/webrtc_http_server.cpp",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_source_group_site_management.mjs"
       ],
       "uiCases": [
         {
@@ -30006,12 +30118,14 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
-        "frontend/src/channels.tsx"
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30096,8 +30210,8 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -30119,7 +30233,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "src/ingress/product_ui_server_pages.cpp",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
       ],
       "uiCases": [
         {
@@ -31415,9 +31531,13 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
-        "frontend/bundle-lock.json"
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/bundle-lock.json",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -31494,8 +31614,8 @@
         "src/ingress/product_ui_ops_sources_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BnlMpk4N.css",
-        "frontend/dist/ops/assets/ops-PooFRwd2.js",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
@@ -31511,7 +31631,11 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/search_detail_browser.mjs",
-        "src/ingress/product_ui_js.cpp"
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs"
       ],
       "uiCases": [
         {
@@ -31523,6 +31647,470 @@
           "oracle": "test/vms/channels_browser.mjs"
         }
       ]
+    },
+    {
+      "id": "AUTH-012",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
+      ],
+      "runners": [
+        "server.sh",
+        "scripts/internal/verify_auth_users.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "passwordHash API/UI 비노출",
+      "expect": {
+        "normal": "관리자는 허용된 계정 정보만 조회한다.",
+        "error": "passwordHash 필드 또는 값이 응답이나 화면에 있으면 실패한다.",
+        "boundary": "값이 설정된 사용자도 목록·상세에서 원문과 저장 자료가 보이지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "AUTH-012",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "관리자 목록과 UI의 passwordHash 비노출 확인",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-013",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
+      ],
+      "runners": [
+        "server.sh",
+        "scripts/internal/verify_auth_users.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "passwordHistory API/UI 비노출",
+      "expect": {
+        "normal": "관리자는 허용된 계정 정보만 조회한다.",
+        "error": "passwordHistory 필드 또는 값이 응답이나 화면에 있으면 실패한다.",
+        "boundary": "값이 설정된 사용자도 목록·상세에서 원문과 저장 자료가 보이지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "AUTH-013",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "관리자 목록과 UI의 passwordHistory 비노출 확인",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-025",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "role: operator",
+      "expect": {
+        "normal": "부여한 운영 기능이 열린다.",
+        "error": "관리자 전용 동작은 거부한다.",
+        "boundary": "관리자 화면 진입만으로 대상 역할의 실제 접근을 입증하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "AUTH-025",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-state · GET /ops/users → 200",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-026",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "role: viewer",
+      "expect": {
+        "normal": "허용된 Client 채널만 표시한다.",
+        "error": "Ops와 Lab 접근을 거부한다.",
+        "boundary": "관리자 화면 진입만으로 대상 역할의 실제 접근을 입증하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "AUTH-026",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-state · GET /ops/users → 200",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-027",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.tsx",
+        "frontend/src/users.css"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "role: integrator",
+      "expect": {
+        "normal": "배정된 API 범위만 적용한다.",
+        "error": "제품 UI와 미배정 권한이 열리지 않는다.",
+        "boundary": "관리자 화면 진입만으로 대상 역할의 실제 접근을 입증하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "AUTH-027",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-state · GET /ops/users → 200",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-USERS",
+      "sources": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/http_auth.cpp",
+        "src/ingress/product_ui_auth_pages.cpp",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/bundle-lock.json",
+        "src/ingress/webrtc_http_server_runtime.cpp"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/product_shutdown.mjs"
+      ],
+      "fixtures": [
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/users_cases.json"
+      ],
+      "oracles": [
+        "test/vms/users_browser.mjs",
+        "test/vms/users.test.mjs",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs"
+      ],
+      "action": "관리자가 접근 요청을 검토하고 초대와 계정의 역할·배정·활성 상태를 관리한다.",
+      "expect": {
+        "normal": "승인과 설정 뒤 지정한 채널만 보인다. 직접 초대는 한 번 발급되고 역할과 채널 권한이 다시 읽힌다.",
+        "error": "조회 실패를 빈 목록과 구분하고 재조회만 수행한다. 거절은 계정을 만들지 않고 마지막 관리자 비활성화는 거부된다.",
+        "boundary": "설정 전 계정 없음, 비활성화 후 권한 회수와 복구, 한영·화면 폭·키보드 이동, 이전 응답 폐기와 중복 제출 차단을 확인한다."
+      },
+      "areas": [
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BBo6HFBK.css",
+        "frontend/dist/ops/assets/ops-DK41Hidt.js",
+        "frontend/src/ops.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_audit_trail.mjs",
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users.test.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-USERS-ACCESS",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "[data-request-approve]",
+          "action": "요청 목록 조회 실패를 복구하고 거절과 승인, 초대 설정, 시청 채널 권한과 직접 초대 발급을 확인한다.",
+          "oracle": "test/vms/users_browser.mjs"
+        },
+        {
+          "id": "VMS-USERS-ROLE",
+          "role": "admin",
+          "route": "/ops/users",
+          "control": "#user-save-selected",
+          "action": "비활성화로 시청 권한을 회수하고 복구한 뒤 채널별 연동 역할로 변경하고 마지막 관리자 보호를 확인한다.",
+          "oracle": "test/vms/users_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
     }
   ]
 }

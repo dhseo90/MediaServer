@@ -40,7 +40,7 @@ check("shared product UI script provides local audit trail helpers", () => {
 });
 
 check("ops pages expose audit panels", () => {
-  const html = readWebRtcHttpServerBundle(readText);
+  const html = [readWebRtcHttpServerBundle(readText), readText("src/ingress/product_ui_server_pages.cpp")].join("\n");
   const required = [
     'id="channel-audit-list"',
     'data-audit-area="channels"',
@@ -53,7 +53,7 @@ check("ops pages expose audit panels", () => {
     "서버 감사 로그에서 사용자 변경",
   ];
   for (const snippet of required) {
-    assert(html.includes(snippet), `webrtc_http_server.cpp is missing audit panel snippet: ${snippet}`);
+    assert(html.includes(snippet), `Ops page sources are missing audit panel snippet: ${snippet}`);
   }
 });
 
@@ -65,8 +65,14 @@ check("ops page scripts record audited mutations", () => {
   ].map(readText).join("\n");
   const required = [
     "area: 'channels'",
-    "target: `channel:${channelId}`",
-    "target: `channel:${id}`",
+    "sourceId: channelId",
+    "target: { source: sourcePayload, view: viewPayload }",
+    "const id = plan.target.source.sourceId;",
+    "sourcePayload.enabled ? 'enable' : 'disable'",
+    "baseline.source ? 'update' : 'create'",
+    "deleting: true, attempted: new Set(), action: 'delete'",
+    "recordOpsAudit({ area: 'channels', action: plan.action, target: `channel:${id}`",
+    "before, after: plan.deleting ? null : plan.target",
     "area: 'rules'",
     "target: `va-rule:${payload.id}`",
     "target: `event-template:${payload.id}`",
