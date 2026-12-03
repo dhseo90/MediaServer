@@ -34,13 +34,15 @@ export function activeInvocation(repo, output, env = process.env) {
   const meta = read(path.join(directory,'identity.json'));
   assert(active.id === id && meta.id === id && meta.output === root &&
     active.suite === meta.suite && (root === output || output.startsWith(root + path.sep)), 'foreign official invocation');
+  assert(active.purpose === meta.purpose && (meta.purpose === undefined ||
+    (meta.purpose === 'collect-ui' && meta.suite === 'ui')), 'foreign official purpose');
   let existing = output;
   while (!fs.existsSync(existing) && !fs.lstatSync(existing, {throwIfNoEntry:false})) existing = path.dirname(existing);
   assert.equal(fs.realpathSync(existing), existing, 'official output symlink');
   if (process.platform === 'darwin') assert(env.SDKROOT && path.isAbsolute(env.SDKROOT) &&
     fs.existsSync(path.join(env.SDKROOT,'SDKSettings.json')), 'official SDK missing');
   assert.equal(read(path.join(directory,'sdk.json')).digest,sdkIdentity(env),'official SDK identity differs');
-  return {id, root, directory, suite:active.suite};
+  return {id, root, directory, suite:active.suite, purpose:meta.purpose};
 }
 
 export function evidenceRoot(canonical, output) {

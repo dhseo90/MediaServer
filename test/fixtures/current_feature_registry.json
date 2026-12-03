@@ -20651,7 +20651,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -28427,7 +28429,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -31324,7 +31328,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -31777,7 +31783,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -32528,7 +32536,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -34039,7 +34049,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -34541,7 +34553,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -34752,7 +34766,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -34948,7 +34964,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -35201,7 +35219,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -35433,7 +35453,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -35700,7 +35722,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -35963,7 +35987,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -36265,7 +36291,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -36518,7 +36546,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -36794,7 +36824,9 @@
         "frontend/src/integrations.tsx",
         "frontend/src/ops.tsx",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -37069,7 +37101,9 @@
         "src/ingress/event_storage_application_service.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
         "VERSION",
-        "config/docs_ui_assets.json"
+        "config/docs_ui_assets.json",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs"
       ],
       "uiCases": [
         {
@@ -38074,7 +38108,16 @@
         "docs/public-repo-final-review.md",
         "docs/release-notes-v4.6.0.md",
         "docs/versioning-policy.md",
-        "scripts/internal/verify_release_closeout_helper.mjs"
+        "scripts/internal/verify_release_closeout_helper.mjs",
+        "docs/manual-ui-fulltest.md",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/current_feature_registry.test.mjs",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_run_lifecycle_test.py",
+        "scripts/internal/user_test_launcher_common.sh",
+        "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -38090,11 +38133,11 @@
         "scripts/internal/verify_release_metadata_consistency.mjs",
         "scripts/internal/v390_full_suite_eligibility_lib.mjs"
       ],
-      "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다.",
+      "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
-        "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다.",
-        "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다."
+        "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다.",
+        "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다.",
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다."
       },
       "areas": [
         "stabilization",
@@ -38126,7 +38169,19 @@
         "docs/release-policy.md",
         "docs/versioning-policy.md",
         "scripts/internal/verify_release_closeout_helper.mjs",
-        "scripts/internal/verify_release_metadata_consistency.mjs"
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "docs/manual-ui-fulltest.md",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/current_feature_registry.test.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_run_lifecycle_test.py",
+        "scripts/internal/user_test_launcher_common.sh",
+        "scripts/internal/v390_full_suite_eligibility_lib.mjs",
+        "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
       ],
       "uiCases": []
     },
@@ -38183,6 +38238,98 @@
         "scripts/internal/verify_release_metadata_consistency.mjs"
       ],
       "uiCases": []
+    },
+    {
+      "id": "SAFE-212",
+      "sources": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/official_run.py"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "action": "실제 UI 수집 상태와 독립 적격 판정, 미실행·실패 표시를 대조한다.",
+      "expect": {
+        "normal": "수집 결과는 독립 판정 전까지 미합격으로 남는다.",
+        "error": "누락·변조·미실행과 모의 자료를 합격으로 표시할 수 없다.",
+        "boundary": "UI 수집과 일반 인수의 결과를 분리하고 장시간 측정·실행 승인 조건을 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/official_run.py",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "OPS-179",
+      "sources": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/official_run.py"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "action": "공식 인수의 실행 순서·소유권·종료와 최초 실패를 대조한다.",
+      "expect": {
+        "normal": "정상 종료 후 실행 원본과 감독기 정리가 같은 실행에 연결된다.",
+        "error": "첫 실패 후 일반 단계를 중단하고 정리 실패를 보존한다.",
+        "boundary": "UI 수집과 일반 인수의 결과를 분리하고 장시간 측정·실행 승인 조건을 유지한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/official_run.py",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
     }
   ]
 }

@@ -2,6 +2,7 @@
 """파일 용도: 제품 없이 공식 감독기의 획득·종료·증거 귀속을 한 번 관측한다."""
 import concurrent.futures
 import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -59,6 +60,96 @@ def absent(port):
         probe.bind(('127.0.0.1', port))
 
 
+def collection_offline(root):
+    """실행 없이 감독 종료와 수집 원본의 결속, 일반 게시와의 분리를 검사한다."""
+    from unittest.mock import patch
+    (root / 'VERSION').write_text('0.0.0\n')
+    policy = dict(schema='media-server.ui-exact-collection.v1', exactComplete=True,
+                  uiFulltestPass=False, qualification={'uiFulltestPass':False})
+    collected = dict(schema='media-server.v390-test-acceptance-bundle.v1', suite='ui',
+                     executionMode='actual-ui-only', purpose='collect-ui', result='COLLECTED',
+                     dryRun=False, fixtureMode=False, firstFailure=None, actualBrowserExecution=True,
+                     uiFulltestPass=False, finalEvidenceEligible=False, releaseVerified=False,
+                     automatedAcceptanceStatus='awaiting-independent-review',
+                     uiFulltestQualification=dict(uiFulltestPass=False, finalEvidenceEligible=False),
+                     uiFinalIntegrity=dict(status='PASS', finalEvidenceEligible=False),
+                     uiRetainedArtifactSecretIntegrity={'status':'PASS'},
+                     policyV4Evaluation=policy, cleanup={'status':'PASS'})
+
+    def finish(run, summary, **cleanup):
+        raw = (json.dumps(dict(summary, invocationId=run.id), indent=2) + '\n').encode()
+        (run.output / 'summary.json').write_bytes(raw)
+        with patch.object(api, 'OwnedSession') as session:
+            session.return_value.exited.return_value = True
+            ended = dict(groupAbsent=True, exitCode=0, errors=[], signals=[], residualAtFinish=0)
+            session.return_value.finish.return_value = {**ended, **cleanup}
+            outcome = api.supervise(run, [], {})
+        require(json.loads((run.directory / 'outcome.json').read_bytes()) == outcome, outcome)
+        if run.purpose:
+            require(outcome['purpose'] == 'collect-ui' and not outcome['publishProducer'], outcome)
+            require(outcome['summarySha256'] == hashlib.sha256(raw).hexdigest(), outcome)
+        return outcome
+
+    with api.Run(root, 'ui').acquire() as run:
+        require(finish(run, collected)['result'] == 'FAIL', 'ordinary launcher accepted collection')
+        previous = os.readlink(run.shared / 'latest')
+    with api.Run(root, 'ui', purpose='collect-ui').acquire() as run:
+        # 오프라인에서는 부모 프로세스 조회만 대체한다. 실제 계보는 --macos I에서 검사한다.
+        probe = """
+import assert from 'node:assert/strict';
+import cp from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {syncBuiltinESMExports} from 'node:module';
+import {activeInvocation,sdkIdentity} from 'BINDING';
+cp.execFileSync = (_, args) => assert.equal(args.at(-3), 'check-owner');
+syncBuiltinESMExports();
+const [repo,output,directory,id] = process.argv.slice(1);
+const env = {MEDIA_SERVER_OFFICIAL_RUN:id, MEDIA_SERVER_OFFICIAL_OUTPUT:output,
+  MEDIA_SERVER_OFFICIAL_DIRECTORY:directory, SDKROOT:directory};
+fs.writeFileSync(path.join(directory,'SDKSettings.json'), '{}');
+fs.writeFileSync(path.join(directory,'sdk.json'), JSON.stringify({digest:sdkIdentity(env)}));
+const identity = path.join(directory,'identity.json');
+const raw = fs.readFileSync(identity);
+assert.equal(activeInvocation(repo,path.join(output,'nested'),env).purpose, 'collect-ui');
+fs.writeFileSync(identity, JSON.stringify({...JSON.parse(raw),purpose:undefined}));
+assert.throws(()=>activeInvocation(repo,output,env), /foreign official purpose/);
+fs.writeFileSync(identity, raw);
+"""
+        subprocess.run(['node', '--input-type=module', '-e',
+                        probe.replace('BINDING', (HERE / 'official_run_binding.mjs').as_uri()),
+                        str(root), str(run.output), str(run.directory), run.id], check=True, timeout=8)
+        outcome = finish(run, collected)
+        require(outcome['result'] == 'COLLECTED' and not run.active.exists(), outcome)
+    changes = [
+        ({'result':'PASS'}, {}, 'FAIL'),
+        ({'purpose':None}, {}, 'FAIL'),
+        ({'fixtureMode':True}, {}, 'FAIL'),
+        ({'actualBrowserExecution':False}, {}, 'FAIL'),
+        ({'finalEvidenceEligible':True}, {}, 'FAIL'),
+        ({'policyV4Evaluation':dict(policy, exactComplete=False)}, {}, 'FAIL'),
+        ({'uiFulltestQualification':{'uiFulltestPass':True}}, {}, 'FAIL'),
+        ({'uiRetainedArtifactSecretIntegrity':{'status':'FAIL'}}, {}, 'FAIL'),
+        ({}, {'signals':['SIGTERM']}, 'FAIL'),
+        ({}, {'residualAtFinish':1}, 'FAIL'),
+        ({'result':'FAIL', 'firstFailure':{'stage':'ui-exact-424'}}, {'exitCode':19}, 'FAIL'),
+        ({'cleanup':{'status':'FAIL'}}, {}, 'FAIL'),
+    ]
+    for fields, cleanup, expected in changes:
+        with api.Run(root, 'ui', purpose='collect-ui').acquire() as run:
+            require(json.loads(run.active.read_bytes())['purpose'] == 'collect-ui', 'active purpose')
+            require(json.loads((run.directory / 'identity.json').read_bytes())['purpose'] == 'collect-ui',
+                    'identity purpose')
+            outcome = finish(run, {**collected, **fields}, **cleanup)
+            require(outcome['result'] == expected, outcome)
+            require(os.readlink(run.shared / 'latest') == previous, 'collection moved ordinary alias')
+            require(not (run.directory / 'published-summary.json').exists(), 'collection published')
+            require(run.active.exists() == outcome['resourceHold'], outcome)
+            if fields.get('firstFailure'):
+                require(outcome['firstFailure'] == {'stage':'ui-exact-424', 'exitCode':19}, outcome)
+    require(run.active.exists(), 'cleanup failure lost hold')
+
+
 def offline():
     from unittest.mock import patch
     spec = importlib.util.spec_from_file_location('native_isolation', HERE / 'recording_native_isolation.py')
@@ -66,6 +157,7 @@ def offline():
     spec.loader.exec_module(native)
     with tempfile.TemporaryDirectory(prefix='media-server-p03-', dir=Path('/tmp').resolve()) as private:
         root = Path(private)
+        collection_offline(root)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
             child = native.environment(root)
@@ -86,7 +178,7 @@ def offline():
                                     capture_output=True,text=True,timeout=8)
             require(result.returncode and message in result.stderr and 'unexpected runtime dispatch' not in result.stderr.lower()
                     and not (root/'never-created').exists(), result.stderr[-500:])
-    print('offline PASS: native allowlist, four authority refusals before allocation, temporary root returned')
+    print('offline PASS: collection ownership and publication, native allowlist, four authority refusals before allocation, temporary root returned')
     return 0
 
 

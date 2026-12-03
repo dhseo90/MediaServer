@@ -2,6 +2,12 @@
 // 파일 용도: Policy v4 UI fulltest 대체 evidence 자격과 현재 v3.9 부분 evidence 경계를 분리 판정한다.
 
 import {currentRegistry,currentReadiness} from './current_feature_registry.mjs';
+import assert from 'node:assert/strict';
+import {activeInvocation,invocationRoot} from './official_run_binding.mjs';
+import {collectedQualification,canonicalParentStableJson,validateCanonicalParentAcceptanceSummary,
+  validateCanonicalCollectionBindings,validateCanonicalFinalIntegrityBindings} from './v390_ui_native_exact_cases_lib.mjs';
+import {evaluateV390FullSuiteEligibility} from './v390_full_suite_eligibility_lib.mjs';
+import {validateCleanupMeasurement} from './v390_longrun_evidence_measurement_lib.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -30,6 +36,8 @@ Options:
   --coverage-policy <path>  Current coverage policy used for partial-evidence counts.
   --output-dir <path>       Optional directory for evaluation.json and report.md.
   --require-eligible        Exit non-zero unless the supplied summary qualifies as full UI PASS.
+  --review-ui <id>          Recheck a closed official UI collection against published independent decisions.
+                            Requires a fresh --output-dir. Leaves the collection unchanged.
   -h, --help                Show help.
 
 The default command validates Policy v4 and deliberately reports the current not-run state
@@ -37,14 +45,34 @@ as ineligible. Policy validation PASS is separate from UI fulltest PASS.
 `);
 }
 
-assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "h", "help"]);
+assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "collect-ui", "review-ui", "h", "help"]);
 
 const options = parseArgs(rawArgs);
 const policyPath = resolveRoot(options.policy);
-const summaryPath = resolveRoot(options.summary);
+const closed = rawArgs.includes("--review-ui") ? readClosedCollection(options.review) : null;
+const summaryPath = closed?.policySummaryPath ?? resolveRoot(options.summary);
 const coveragePolicyPath = resolveRoot(options.coveragePolicy);
+const collecting = rawArgs.includes("--collect-ui");
+if (collecting) {
+  const owner = activeInvocation(rootDir,process.env.MEDIA_SERVER_OFFICIAL_OUTPUT);
+  assert(owner.purpose === "collect-ui" && !options.requireEligible && options.outputDir &&
+    !rawArgs.includes("--policy") && !rawArgs.includes("--coverage-policy"), "official UI collection required");
+  assert(fs.realpathSync(summaryPath).startsWith(owner.root+path.sep) &&
+    resolveRoot(options.outputDir).startsWith(owner.root+path.sep), "foreign UI collection");
+}
 const policy = readJson(policyPath);
 const summary = readJson(summaryPath);
+// 일반 --summary로 감독 종료 전 수집 자료를 승격할 수 없다. 복사한 요약도 원본 산출물 위치를 확인한다.
+if (!collecting && !closed && summary.sourceBinding?.artifactRoot) {
+  const invocations=resolveRoot(".media_server.test/v"+readText("VERSION").trim()+"/ui-acceptance-current/invocations");
+  for (const file of [summaryPath,resolveRoot(summary.sourceBinding.artifactRoot)]) {
+    if (!fs.existsSync(file)) continue;
+    const relative=path.relative(invocations,fs.realpathSync(file));
+    if (relative.startsWith("..")) continue;
+    const identity=readJson(path.join(invocations,relative.split(path.sep)[0],"identity.json"));
+    assert(identity.purpose!=="collect-ui","collection requires --review-ui after independent review");
+  }
+}
 const coveragePolicy = readJson(coveragePolicyPath);
 const policyErrors = [...validatePolicy(policy), ...validatePolicyDocuments()];
 const allowedArtifactRoot = summary.sourceBinding?.allowedArtifactRoot
@@ -55,7 +83,7 @@ const allowedSourceProvenance = allowedArtifactRoot
   : null;
 const currentSource = {
   version: readText("VERSION").trim(),
-  gitCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim(),
+  gitCommit: closed?.binding.commit ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim(),
   gitBranch: execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"],
     { cwd: rootDir, encoding: "utf8" }).trim(),
   worktreePatchSha256: allowedSourceProvenance?.sourcePatchSha256 ||
@@ -103,7 +131,7 @@ if (actualBrowserEvidence) {
     }
   }
 }
-if (evaluation.uiFulltestPass) {
+if (!collecting && !closed && evaluation.uiFulltestPass) {
   const reasons = currentReadiness(rootDir,currentRegistry(rootDir),{uiOnly:true});
   if (reasons.length) {
     evaluation.reasons.push(...reasons);
@@ -143,12 +171,19 @@ if (evaluation.reasons.length > 0) {
   evaluation.evidenceEligibility = "ineligible";
 }
 
-const reasonCensus = currentActualSource
+// 수집은 실제 424건을 모두 판독한다. 종료 후 증거와 독립 검토가 있어야 최종 자격을 부여한다.
+const exactComplete = currentActualSource && policyErrors.length === 0 && currentWorkflowReady &&
+  evaluation.uiFulltestPass === true && evaluation.evidenceEligibility === "eligible" &&
+  evaluation.qualifiedCaseCount === 424 && evaluation.reasons.length === 0;
+if (!evaluation.uiFulltestPass) evaluation.uiFulltestResult = "FAIL";
+if (collecting) Object.assign(evaluation,collectedQualification(evaluation));
+const reasonCensus = currentActualSource && !collecting
   ? censusQualificationReasons(evaluation.reasons)
   : null;
 
 const result = {
-  schema: "media-server.ui-fulltest-evidence-policy-evaluation.v4",
+  schema: collecting ? "media-server.ui-exact-collection.v1" : "media-server.ui-fulltest-evidence-policy-evaluation.v4",
+  ...(collecting ? {exactComplete} : {}),
   policySchema: policy.schema,
   policyVersion: policy.policyVersion,
   policyValidationResult: policyErrors.length === 0 ? "PASS" : "FAIL",
@@ -194,6 +229,27 @@ const result = {
   boundary: "policy-verifier-pass-is-not-ui-fulltest-pass",
 };
 
+if (closed) {
+  assert(exactComplete, "closed UI collection no longer qualifies for exact coverage");
+  const input = {...closed.checks,policyRawSummary:summary,independentPolicyEvaluation:evaluation};
+  for (const check of [validateCanonicalCollectionBindings(input),
+    validateCanonicalFinalIntegrityBindings({...input,policyEvaluation:result})]) {
+    assert(check.pass,check.reasons.join(", "));
+  }
+  const final = evaluateV390FullSuiteEligibility({executionPassed:true,executionMode:"actual-ui-only",
+    policyEvaluation:result,canonicalCaseIds:input.canonicalCaseIds,collection:closed.binding});
+  const {children,...provenance}=closed.binding;
+  result.review = {...provenance,final};
+  if (!final.uiFulltestPass || !final.finalEvidenceEligible) {
+    evaluation.reasons.push(...final.reasons);
+    evaluation.evidenceEligibility = "ineligible";
+    evaluation.uiFulltestPass = result.uiFulltestPass = false;
+    evaluation.uiFulltestResult = "FAIL";
+    result.reasonCensus = censusQualificationReasons(evaluation.reasons);
+    process.exitCode = 1;
+  }
+  fs.mkdirSync(resolveRoot(options.outputDir));
+}
 if (options.outputDir) writeOutputs(resolveRoot(options.outputDir), result);
 
 console.log("== Policy v4 UI fulltest evidence qualification ==");
@@ -209,6 +265,7 @@ for (const reason of evaluation.reasons) console.log(`  - ${reason}`);
 
 if (policyErrors.length > 0 || !currentCoverageContractValid) process.exit(1);
 if (options.requireEligible && !result.uiFulltestPass) process.exit(1);
+if (collecting && !exactComplete) process.exit(1);
 
 function parseArgs(args) {
   const parsed = {
@@ -221,6 +278,7 @@ function parseArgs(args) {
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index];
     if (token === "--require-eligible") parsed.requireEligible = true;
+    else if (token === "--review-ui") parsed.review = args[++index];
     else if (token === "--policy") parsed.policy = args[++index] || "";
     else if (token === "--summary") parsed.summary = args[++index] || "";
     else if (token === "--coverage-policy") parsed.coveragePolicy = args[++index] || "";
@@ -316,4 +374,101 @@ function writeOutputs(outputDir, payload) {
     ...payload.qualification.reasons.map(reason => `- ${reason}`),
   ];
   fs.writeFileSync(path.join(outputDir, "report.md"), `${lines.join("\n")}\n`, "utf8");
+}
+
+// 수집 당시 소스와 종료 후 검토 게시를 구분한다. 원본을 수정하거나 latest를 따라가지 않는다.
+function readClosedCollection(id) {
+  assert(/^[a-f0-9]{32}$/.test(id || "") && options.outputDir &&
+    !["--collect-ui","--summary","--policy","--coverage-policy"].some(key=>rawArgs.includes(key)),
+    "review requires an invocation id, default policy and fresh destination");
+  const base = resolveRoot(".media_server.test");
+  assert(!fs.lstatSync(path.join(base,"official-active.json"),{throwIfNoEntry:false}),"official run still active");
+  const canonical = path.join(base,"v"+readText("VERSION").trim(),"ui-acceptance-current");
+  const dir = path.join(canonical,"invocations",id), output = path.join(dir,"result");
+  const destination = resolveRoot(options.outputDir);
+  assert(invocationRoot(canonical,output) && !destination.startsWith(canonical+path.sep) &&
+    fs.realpathSync(path.dirname(destination))===path.dirname(destination) &&
+    !fs.lstatSync(destination,{throwIfNoEntry:false}),"foreign collection or existing destination");
+  function load(file,ref) {
+    assert(file.startsWith(dir+path.sep) && fs.realpathSync(file)===file && fs.statSync(file).isFile(),"foreign artifact");
+    if (ref) assert(ref.path===file && ref.bytes===fs.statSync(file).size && ref.sha256===sha256File(file),"changed artifact");
+    return readJson(file);
+  }
+  const identity=path.join(dir,"identity.json"), outcome=path.join(dir,"outcome.json"), producer=path.join(output,"summary.json");
+  const owner=load(identity), end=load(outcome), run=load(producer);
+  assert(owner.purpose==="collect-ui" && end.purpose===owner.purpose && run.purpose===owner.purpose &&
+    end.id===id && run.invocationId===id && end.result==="COLLECTED" && run.result==="COLLECTED" &&
+    end.summarySha256===sha256File(producer) && end.publishProducer===false && end.resourceHold===false &&
+    end.firstFailure===null && end.summaryErrors?.length===0 && end.reportedCleanup==="PASS" &&
+    end.cleanup?.groupAbsent===true && end.cleanup.exitCode===0 && end.cleanup.errors?.length===0 &&
+    end.cleanup.signals?.length===0 && end.cleanup.residualAtFinish===0,"incomplete supervisor outcome");
+  assert(run.suite==="ui" && run.executionMode==="actual-ui-only" && run.dryRun===false && run.fixtureMode===false &&
+    run.firstFailure===null && run.actualBrowserExecution===true && run.releaseVerified===false &&
+    run.uiFulltestPass===false && run.finalEvidenceEligible===false &&
+    run.uiRetainedArtifactSecretIntegrity?.status==="PASS" && run.cleanup?.status==="PASS" &&
+    /^v390-test-acceptance-[0-9]{14}-[0-9]+$/.test(run.runId),"incomplete collection");
+  const cleanup=run.uiEnvironment?.cleanup;
+  assert(cleanup?.runtimeEvidence===true && cleanup.temporaryArtifactsRemoved && cleanup.serversStopped && cleanup.portsClean &&
+    cleanup.verificationSource==="pid-port-artifact-before-after-observation","missing measured cleanup");
+  assert.deepEqual(validateCleanupMeasurement(cleanup.measurement),[]);
+  const runDir=path.join(output,"runs",run.runId);
+  assert(run.outputDir===output && run.runDir===runDir && run.summaryPath===producer,"collection path differs");
+  const integrity=load(path.join(runDir,"ui-final-integrity.json"),run.uiFinalIntegrity);
+  assert(integrity.status==="PASS" && integrity.finalEvidenceEligible===false && integrity.runId===run.runId &&
+    integrity.reasons?.length===0,"collection integrity missing");
+  const parentSummaryPath=path.join(runDir,"ui-exact-424/summary.json");
+  const policySummaryPath=path.join(runDir,"ui-exact-424/policy-v4-summary.json");
+  const parentSummary=load(parentSummaryPath,integrity.parent);
+  const raw=load(policySummaryPath,integrity.policyRaw);
+  const policyEvaluation=load(path.join(runDir,"ui-fulltest-qualification/evaluation.json"),integrity.policyEvaluation);
+  assert.deepEqual(policyEvaluation,run.policyV4Evaluation);
+  const git=(...args)=>execFileSync("git",["--no-replace-objects",...args],{cwd:rootDir,encoding:"utf8"}).trim();
+  const source=run.sourceProvenance, commit=source.commitSha, branch=git("branch","--show-current");
+  const reviewed=git("rev-parse","HEAD"), ref="refs/heads/"+branch;
+  assert(/^[a-f0-9]{40}$/.test(commit) && branch && source.branch===branch && source.sourceWorktreeClean===true &&
+    source.sourcePatchSha256===sha256Text("") && run.sourceProvenanceEnd?.sourcePatchSha256===sha256Text("") &&
+    !git("status","--porcelain","--untracked-files=all"),"dirty or foreign review source");
+  git("merge-base","--is-ancestor",commit,reviewed);
+  assert.equal(git("ls-remote","--exit-code","origin",ref),reviewed+"\t"+ref,"review not published");
+  // 실행 뒤에는 판정 연결·신규 반환 원본·진행 기록만 허용한다. 중간 변경 후 복원도 확인한다.
+  const commits=git("rev-list","--reverse",commit+".."+reviewed).split("\n");
+  let previous=commit;
+  for (const next of commits) {
+    assert.equal(git("show","-s","--format=%P",next),previous,"nonlinear review history");
+    const files=git("diff","--no-renames","--name-status",previous,next).split("\n");
+    for (const file of files) assert(/^(M\t(docs\/development-backlog\.md|test\/fixtures\/current_feature_attestations\.json)|A\ttest\/fixtures\/feature-reviews\/[0-9a-f]{64}\.json)$/.test(file),"review changed execution inputs");
+    previous=next;
+  }
+  const canonicalCaseIds=readJson(resolveRoot("test/fixtures/ui_fulltest_case_manifest_policy_v4.json")).cases.map(c=>c.testId);
+  const parentValidation=validateCanonicalParentAcceptanceSummary({summary:parentSummary,canonicalCaseIds,
+    artifactRoot:path.dirname(parentSummaryPath),summaryPath:parentSummaryPath,expectedVerificationCommitSha:commit,
+    expectedVerificationBranch:branch,expectedManifestSha256:sha256Text(canonicalParentStableJson(
+      readJson(resolveRoot("test/fixtures/v390_ui_native_exact_cases.json")))),expectedBuildSha256:run.uiBuildBinding.buildSha256});
+  assert(parentValidation.eligible,parentValidation.reasons.join(", "));
+  const manifest=readJson(resolveRoot("test/fixtures/v390_ui_native_exact_cases.json"));
+  const artifactRoot=resolveRoot(raw.sourceBinding.artifactRoot);
+  assert.equal(artifactRoot,path.dirname(parentSummaryPath));
+  const children=new Map(manifest.cases.map((c,index)=>{
+    const child=parentValidation.childSummaries[index], row=parentSummary.cases[index];
+    assert(c.caseId===row.caseId && child.case.caseId===c.caseId && child.actualBrowserExecution===true);
+    const item=raw.cases.find(entry=>entry.testId===c.caseId);
+    const {actionId,traceRef}=item.rawEvidence;
+    const file=path.resolve(artifactRoot,traceRef.path);
+    assert(file.startsWith(artifactRoot+path.sep));
+    const trace=load(file);
+    assert.equal(sha256File(file),traceRef.sha256);
+    const samples=trace.rawPrimaryObservations.filter(sample=>sample.action?.actionId===actionId);
+    assert.equal(samples.length,1);
+    return [c.caseId,{role:c.accountRole,route:c.screenRoute,actionId,
+      sha256:row.summarySha256,traceSha256:traceRef.sha256,observed:samples[0]}];
+  }));
+  assert.equal(children.size,424);
+  assert.equal(run.collectionSdk,load(path.join(dir,"sdk.json")).digest);
+  assert(run.uiEnvironment.runtimeDescriptor && run.uiBuildBinding.bindingKind==="built-media-server-binary");
+  return {policySummaryPath,binding:{id,commit,tree:git("rev-parse",commit+"^{tree}"),reviewed,children,
+    binary:run.uiBuildBinding.buildSha256,sdk:run.collectionSdk,platform:run.collectionPlatform,
+    configuration:sha256Text(canonicalParentStableJson(run.uiEnvironment.runtimeDescriptor)),
+    reviewTree:git("rev-parse",reviewed+"^{tree}"),identity:sha256File(identity),outcome:sha256File(outcome),summary:sha256File(producer)},
+    checks:{acceptanceSummary:run,parentSummary,parentValidation,policyEvaluation,expectedCurrentSource:source,
+      canonicalCaseIds,parentSummaryPath,policySummaryPath}};
 }

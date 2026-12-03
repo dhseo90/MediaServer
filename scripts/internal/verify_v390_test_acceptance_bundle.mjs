@@ -26,6 +26,7 @@ import { evaluateEvidence, validateCanonicalCaseInputs } from "./ui_fulltest_evi
 import {
   nativeExactPreExecutionFailureStatus,
   validateCanonicalFinalIntegrityBindings,
+  validateCanonicalCollectionBindings,
   validateCanonicalParentAcceptanceSummary,
   validateNativeExactCaptureSummary,
   validateNativeExactCleanupContract,
@@ -153,6 +154,8 @@ if (!isolatedFixture && options.suite === "stabilization" && !process.env.MEDIA_
   delegateOfficial(rootDir, "stabilization", outputDir, rawArgs);
 }
 const invocation = !isolatedFixture && process.env.MEDIA_SERVER_OFFICIAL_RUN ? activeInvocation(rootDir,outputDir) : null;
+const collecting = invocation?.purpose === "collect-ui";
+if (collecting) assert(options.suite === "ui", "collection requires the official UI suite");
 const canonicalReleaseOutputDir = invocation?.suite === "release" && invocationRoot(releaseCurrent,outputDir) ? outputDir : releaseCurrent;
 const canonicalUiOutputDir = invocation?.suite === "ui" && invocationRoot(uiCurrent,outputDir) ? outputDir : uiCurrent;
 if (!isolatedFixture && ["release","ui"].includes(options.suite)) {
@@ -271,7 +274,7 @@ if (options.dryRun) {
 } else {
   const summary = await runActualBundle();
   assertFirstFailureClosure(stages, failedStage);
-  if (summary.result !== "PASS") process.exitCode = 1;
+  if (summary.result !== (collecting ? "COLLECTED" : "PASS")) process.exitCode = 1;
 }
 
 async function runActualBundle() {
@@ -556,7 +559,7 @@ async function runRealStage(stageId) {
       "verify-ui-fulltest-evidence-policy-v4",
       "--summary", evidenceSummaryPath,
       "--output-dir", qualificationDir,
-      "--require-eligible",
+      collecting ? "--collect-ui" : "--require-eligible",
     ]), evaluationPath);
     if (fs.existsSync(evaluationPath)) policyEvaluation = readJson(evaluationPath);
     return;
@@ -993,7 +996,10 @@ function recordFailure(stageId, commandValue, message, cleanupFailure = false) {
 
 function buildActualSummary() {
   const executionPassed = failedStage === "" && !cleanupFailed;
-  const fullSuiteEligibility = evaluateV390FullSuiteEligibility({
+  const fullSuiteEligibility = collecting ? {
+    status:"ineligible", uiFulltestPass:false, finalEvidenceEligible:false,
+    reasons:["awaiting-supervisor-cleanup-and-independent-review"],
+  } : evaluateV390FullSuiteEligibility({
     executionPassed,
     executionMode,
     policyEvaluation,
@@ -1017,7 +1023,10 @@ function buildActualSummary() {
     suite: options.suite,
     dryRun: false,
     fixtureMode,
-    result: executionPassed ? "PASS" : "FAIL",
+    ...(collecting ? {purpose:"collect-ui",uiFulltestPass:false,releaseVerified:false,
+      collectionPlatform:process.platform+"-"+process.arch,
+      collectionSdk:readJson(path.join(invocation.directory,"sdk.json")).digest} : {}),
+    result: !executionPassed ? "FAIL" : collecting ? "COLLECTING" : "PASS",
     stopOnFirstFail: true,
     failedStage,
     failedCommand,
@@ -1493,7 +1502,7 @@ function buildFirstFailure() {
 
 function reproductionCommandForSuite(suite) {
   const commands = {
-    ui: "./test_ui.sh",
+    ui: collecting ? "python3 -IB scripts/internal/official_run.py collect-ui ." : "./test_ui.sh",
     "server-30": "./test_server_30min.sh",
     "server-120": "./test_server_120min.sh",
     release: "./test_release.sh",
@@ -1630,6 +1639,12 @@ function buildFeatureCommands() {
 }
 
 function buildFinalAcceptanceCommandSet() {
+  if (collecting) return [
+    {id:"actual-bundle",command:"python3 -IB scripts/internal/official_run.py collect-ui .",status:"collection-only"},
+    ...stageIds.filter(stageSelectedForSuite).map(id=>({id,status:"selected",
+      command:id==="ui-fulltest-qualification" ?
+        "./server.sh verify-ui-fulltest-evidence-policy-v4 --summary <run>/ui-exact-424/policy-v4-summary.json --output-dir <run>/ui-fulltest-qualification --collect-ui" : id})),
+  ];
   return [
     { id: "actual-bundle", command: "./test_release.sh", status: "user-no-option-actual-execution" },
     { id: "build", command: "./server.sh build", status: "executed-by-actual-bundle" },
@@ -1860,7 +1875,8 @@ function runUiFinalIntegrityStage() {
       worktreePatchSha256: currentUiIntegritySource.sourcePatchSha256,
     } },
   ) : null;
-  const binding = validateCanonicalFinalIntegrityBindings({
+  const validateBindings = collecting ? validateCanonicalCollectionBindings : validateCanonicalFinalIntegrityBindings;
+  const binding = validateBindings({
     acceptanceSummary,
     parentSummary: freshParent.parentSummary,
     parentValidation: freshParent.validation,
@@ -1955,6 +1971,13 @@ async function finalizeRetainedArtifactSecretScanner() {
     const summary = buildActualSummary();
     if (summary.result === "FAIL") writeCurrentFirstFailure(summary);
     const postFailureTreeScan = scanner.assertSecretsAbsentFromArtifacts(outputDir);
+    if (collecting && summary.result === "COLLECTING") {
+      assert(summary.uiFinalIntegrity?.status === "PASS" && summary.cleanup.status === "PASS" &&
+        summary.policyV4Evaluation?.exactComplete === true && summary.actualBrowserExecution === true &&
+        summary.firstFailure === null, "incomplete UI collection");
+      summary.result = "COLLECTED";
+      summary.automatedAcceptanceStatus = "awaiting-independent-review";
+    }
     scan.scannedFiles += postFailureTreeScan.scannedFiles;
     scan.scannedBytes += postFailureTreeScan.scannedBytes;
     const reportText = renderReport(summary);

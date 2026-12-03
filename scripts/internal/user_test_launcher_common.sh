@@ -284,7 +284,7 @@ SDK
 }
 
 media_server_user_test_body() {
-  local suite="$1" user_command
+  local suite="$1" purpose="${2:-}" user_command
   case "${suite}" in
     server-30) user_command="./test_server_30min.sh" ;;
     server-120) user_command="./test_server_120min.sh" ;;
@@ -292,6 +292,10 @@ media_server_user_test_body() {
     release) user_command="./test_release.sh" ;;
     *) return 64 ;;
   esac
+  if [[ -n "${purpose}" ]]; then
+    [[ "${purpose}" == "collect-ui" && "${suite}" == "ui" ]] || return 64
+    user_command="python3 -IB scripts/internal/official_run.py collect-ui ."
+  fi
   unset MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD
   unset MEDIA_SERVER_V390_UI_ROLE_SECRETS
   unset MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT
@@ -410,6 +414,11 @@ media_server_user_test_body() {
     test_status=0
   else
     test_status=$?
+  fi
+
+  # 수집 원본과 실제 종료를 감독기가 함께 판독한다. 일반 PASS/FAIL 요약으로 변환하지 않는다.
+  if [[ "${purpose}" == "collect-ui" ]]; then
+    return "${test_status}"
   fi
 
   if [[ -f "${summary_path}" ]]; then

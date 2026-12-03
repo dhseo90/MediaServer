@@ -217,3 +217,37 @@ artifact 비노출·cleanup 조건을 따른다. 테스트용 데이터/오류 �
 재시작 전 cursor는 새 pool의 MAC 검증에서 HTTP400 `search-invalid-cursor`로 거부된다.
 C02-restart는 현재 조건 오류 안내·이전 목록/재생 제거와 같은 권한의 새 검색/cursor 성공을 확인한다.
 같은 pool의 유효 cursor TTL 만료는 HTTP410 `search-snapshot-expired`와 만료 안내로 구분한다.
+
+## 감독 종료 후 실제 UI 판정
+
+같은 실행의 종료 결과를 독립 검토에 써야 하면 승인된 공식 UI 예산 한 회로 저장소 루트에서
+`python3 -IB scripts/internal/official_run.py collect-ui .`를 실행한다. 일반 UI와 동일하게
+환경·모델·소스 준비, 실제 424건, 자식별 판독, 시각 근거와 정리를 요구한다. 실패와 취소도 소비한다.
+일반 런처의 적격 조건은 유지한다. 수집은 기존 최신 결과를 교체하지 않는다.
+
+1. `.media_server.test/v<버전>/ui-acceptance-current/invocations/<id>/`의 원본을 보존한다.
+   감독 종료 후 `identity.json`, `outcome.json`과 `result/summary.json`을 같은 ID로 대조한다.
+   `COLLECTED`는 수집 완료다. 이 상태에는 UI 합격이나 발행 자격이 없다.
+2. 기능마다 해당 실행의 실제 관측, 정상·오류·경계 판독, 역할·경로·조작, 원본 지문과 정리를
+   기존 기능별 증거 형식에 연결한다. 등록된 추가 조작도 직접 확인한다. 독립 검토자가 원본을 판독하고
+   수집 후보를 대상으로 반환한 판정을 게시한다. 결과 연결 커밋에는 현행 판정, 새 검토 원본과
+   Backlog 기록만 포함한다. 미완료·불일치·후속 제품 변경은 해당 판정을 보류한다.
+3. 감독 종료 후 같은 깨끗한 작업 트리에서 `MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT`를 기능별
+   증거 루트로 지정한다. 별도 판정은 아래 명령으로 새 디렉터리에 쓴다. 상위 디렉터리는 미리 준비한다.
+
+```sh
+./server.sh verify-ui-fulltest-evidence-policy-v4 --review-ui "$id" --output-dir "$new_dir" --require-eligible
+```
+
+원격 검토 커밋과 수집 후보의 차이, 부모·자식과 실제 산출물, 감독 종료, 독립 검토에 연결된 기능별
+영수증을 다시 확인한다. 동일한 원본의 판독에는 제품을 재기동하지 않는다. 판정 파일의 실행 ID와
+두 SHA·Tree를 함께 보존한다. 이 판정은 UI에만 적용한다. 안정화·장시간·플랫폼 배포와 릴리즈
+통합 조건은 별도로 남는다. 기존 실패 원본은 변경하지 않는다.
+
+수집 실행을 인용하는 기능별 영수증에는 같은 실행의 identity·outcome·최종 요약 바이트를 연결한다.
+binary는 실제 빌드 지문, sdk·platform은 감독된 요약의 `collectionSdk`·`collectionPlatform`,
+configuration은 `uiEnvironment.runtimeDescriptor`를 키 정렬한 JSON의 SHA-256이다.
+정상·오류·경계 관측과 각 조작 행의 `source`에는 `caseId`, 자식 `summarySha256`, `traceSha256`,
+`actionId`, 해당 실제 조작 관측 안의 문자열 키 배열 `path`와 그 값의 JSON.stringify 바이트 지문
+`valueSha256`을 둔다. 독립 검토자는 값이 기대 동작을 직접 입증하는지 확인한다. 역할·경로·조작이
+다르거나 원본에 관측이 없으면 해당 결과를 승계하지 않는다. 별도 실제 집중 증거에도 기존 요건을 적용한다.

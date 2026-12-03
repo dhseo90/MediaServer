@@ -2,6 +2,7 @@
 """파일 용도: 공식 런처의 실행별 출력과 직접 생성한 POSIX 세션을 소유한다."""
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -146,11 +147,14 @@ class OwnedSession:
 
 
 class Run:
-    def __init__(self, root, suite, requested=None):
+    def __init__(self, root, suite, requested=None, *, purpose=None):
         self.root = Path(root).resolve(strict=True)
         if suite not in SUITES:
             raise ValueError('unknown-suite')
         self.suite = suite
+        if purpose is not None and (purpose != 'collect-ui' or suite != 'ui' or requested is not None):
+            raise ValueError('invalid-collection-purpose')
+        self.purpose = purpose
         self.requested = requested
         self.area = owned_dir(self.root / '.media_server.test', True)
         self.id = uuid.uuid4().hex
@@ -199,8 +203,13 @@ class Run:
             self.output = self.requested or self.directory / 'result'
             self.output.mkdir(mode=0o700)
             self.active = active
-            json_write(self.directory / 'identity.json', {'id':self.id, 'suite':self.suite, 'output':str(self.output)})
-            json_write(active, {'id':self.id, 'suite':self.suite, 'directory':str(self.directory), 'owner':os.getpid()})
+            binding = {'id':self.id, 'suite':self.suite}
+            if self.purpose:
+                binding['purpose'] = self.purpose
+            self.identity = dict(binding, output=str(self.output))
+            self.ownership = dict(binding, directory=str(self.directory), owner=os.getpid())
+            json_write(self.directory / 'identity.json', self.identity)
+            json_write(active, self.ownership)
             yield self
         finally:
             os.close(fd)
@@ -215,10 +224,12 @@ class Run:
             self.published = record
 
     def _publish(self, record):
-        if json.loads(self.active.read_text())['id'] != self.id:
+        if json.loads(self.active.read_text()) != self.ownership:
             raise ValueError('active-owner-changed')
+        if json.loads((self.directory / 'identity.json').read_text()) != self.identity:
+            raise ValueError('invocation-identity-changed')
         json_write(self.directory / 'outcome.json', record)
-        if self.shared:
+        if self.shared and not self.purpose:
             # 기존 원본 파일은 같은 FS의 전용 디렉터리에 보존한 뒤 호환 alias를 설치한다.
             latest = self.shared / 'latest'
             if os.path.lexists(latest) and (not latest.is_symlink() or not re.fullmatch(r'invocations/[a-f0-9]{32}', os.readlink(latest))):
@@ -258,9 +269,31 @@ class Run:
                     symlink_replace(self.shared / name, expected)
             symlink_replace(latest, 'invocations/' + self.id)
         if record['cleanup']['groupAbsent'] and not record['cleanup']['errors'] and not record.get('resourceHold'):
-            if json.loads(self.active.read_text())['id'] != self.id:
+            if json.loads(self.active.read_text()) != self.ownership:
                 raise ValueError('active-owner-changed')
             self.active.unlink()
+
+
+def collection_complete(summary):
+    # 수집 완료는 제품 합격과 구분한다. 원본 재판독은 감독 종료 후에만 가능하다.
+    policy = summary.get('policyV4Evaluation') or {}
+    qualification = summary.get('uiFulltestQualification') or {}
+    integrity = summary.get('uiFinalIntegrity') or {}
+    return (summary.get('schema') == 'media-server.v390-test-acceptance-bundle.v1'
+            and summary.get('suite') == 'ui' and summary.get('executionMode') == 'actual-ui-only'
+            and summary.get('purpose') == 'collect-ui' and summary.get('result') == 'COLLECTED'
+            and summary.get('dryRun') is False and summary.get('fixtureMode') is False
+            and 'firstFailure' in summary and summary['firstFailure'] is None
+            and summary.get('actualBrowserExecution') is True
+            and summary.get('uiFulltestPass') is False and summary.get('finalEvidenceEligible') is False
+            and summary.get('releaseVerified') is False
+            and policy.get('schema') == 'media-server.ui-exact-collection.v1'
+            and policy.get('exactComplete') is True and policy.get('uiFulltestPass') is False
+            and (policy.get('qualification') or {}).get('uiFulltestPass') is False
+            and summary.get('automatedAcceptanceStatus') == 'awaiting-independent-review'
+            and qualification.get('uiFulltestPass') is False and qualification.get('finalEvidenceEligible') is False
+            and integrity.get('status') == 'PASS' and integrity.get('finalEvidenceEligible') is False
+            and (summary.get('uiRetainedArtifactSecretIntegrity') or {}).get('status') == 'PASS')
 
 
 def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
@@ -288,35 +321,52 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
     child_exit = cleanup['exitCode']
     if not first and child_exit != 0:
         first = {'stage':'runner-exit','exitCode':child_exit}
+    if run.purpose and not first and ((interrupt and interrupt()) or os.getppid() != previous_parent):
+        first = {'stage':'interrupted','exitCode':130}
     errors = []
     summary = {}
+    summary_digest = None
     bound = False
     try:
         file = run.output / 'summary.json'
+        if run.purpose and run.output.resolve(strict=True) != run.output:
+            raise ValueError('foreign-collection-output')
         info = file.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
             raise ValueError('summary-type')
-        summary = json.loads(file.read_text())
+        raw = file.read_bytes()
+        summary = json.loads(raw)
         if summary.get('invocationId') != run.id:
             raise ValueError('summary-identity')
         if not isinstance(summary.get('cleanup'), dict):
             raise ValueError('summary-cleanup-invalid')
         bound = True
+        if run.purpose:
+            summary_digest = hashlib.sha256(raw).hexdigest()
         detail = summary.get('firstFailure') or summary.get('failure')
         if isinstance(detail, dict) and (first is None or first['stage'] == 'runner-exit'):
             first = dict(detail, exitCode=(first or {}).get('exitCode') or detail.get('exitCode') or 1)
-        if summary.get('result') != 'PASS' or summary.get('cleanup',{}).get('status') != 'PASS':
+        valid = (collection_complete(summary) if run.purpose else
+                 summary.get('result') == 'PASS' and summary.get('purpose') is None)
+        if not valid or summary['cleanup'].get('status') != 'PASS':
             errors.append('runner-result-or-cleanup')
     except (OSError, ValueError, TypeError, AttributeError):
         errors.append('missing-invalid-or-foreign-summary')
     failure = bool(first or errors or cleanup['errors'] or not cleanup['groupAbsent'] or cleanup.get('residualAtFinish') or cleanup['signals'])
-    record = {'id':run.id,'result':'FAIL' if failure else 'PASS','firstFailure':first,'summaryErrors':errors,'cleanup':cleanup}
+    completed = 'COLLECTED' if run.purpose else 'PASS'
+    record = {'id':run.id,'result':'FAIL' if failure else completed,'firstFailure':first,'summaryErrors':errors,'cleanup':cleanup}
+    if run.purpose:
+        record.update(purpose=run.purpose, summarySha256=summary_digest)
     record['reportedCleanup'] = summary.get('cleanup',{}).get('status') if bound else None
     if errors and first is None:
         record['firstFailure'] = {'stage':'runner-summary','exitCode':1}
-    record['publishProducer'] = bound and (not failure or summary.get('result') == 'FAIL')
+    if run.purpose and failure and record['firstFailure'] is None:
+        record['firstFailure'] = {'stage':'supervisor-cleanup','exitCode':1}
+    record['publishProducer'] = not run.purpose and bound and (not failure or summary.get('result') == 'FAIL')
     record['resourceHold'] = bool((bound and summary['cleanup'].get('status') == 'FAIL') or
                                   (owner and not bound and (run.directory / 'runtime-started').exists()))
+    if run.purpose and record['reportedCleanup'] != 'PASS' and (run.directory / 'runtime-started').exists():
+        record['resourceHold'] = True
     run.publish(record)
     return record
 
@@ -389,7 +439,15 @@ def main():
         return confirm_owner(*sys.argv[2:])
     delegate = sys.argv[1:2] == ['delegate']
     requested = None
-    if delegate:
+    purpose = None
+    if sys.argv[1:2] == ['collect-ui']:
+        root, = sys.argv[2:]
+        if Path(root).resolve(strict=True) != Path(__file__).resolve().parents[2]:
+            raise ValueError('foreign-collection-root')
+        suite = 'ui'
+        purpose = 'collect-ui'
+        shell = str(Path(__file__).resolve().with_name('user_test_launcher_common.sh'))
+    elif delegate:
         root, suite, destination, *arguments = sys.argv[2:]
         if suite not in ('server-30', 'server-120', 'stabilization'):
             raise ValueError('invalid-delegate-suite')
@@ -404,9 +462,9 @@ def main():
     budget = int(os.environ.get('MEDIA_SERVER_OFFICIAL_TIMEOUT_SECONDS','18000'))
     if not 1 <= budget <= 18000:
         raise ValueError('invalid-official-timeout')
-    with Run(root, suite, requested).acquire() as run:
-        command = ['/bin/bash','-c','set -euo pipefail; ROOT_DIR="$1"; source "$2"; media_server_user_test_body "$3"',
-                   'official-run', str(run.root), shell, suite]
+    with Run(root, suite, requested, purpose=purpose).acquire() as run:
+        command = ['/bin/bash','-c','set -euo pipefail; ROOT_DIR="$1"; source "$2"; media_server_user_test_body "$3" "$4"',
+                   'official-run', str(run.root), shell, suite, purpose or '']
         if delegate:
             command = ['/bin/bash','-c','set -euo pipefail; source "$1"; shift; media_server_prepare_invocation; exec node "$@"',
                        'official-delegate', shell, str(Path(__file__).with_name(script)), *arguments]
@@ -421,8 +479,12 @@ def main():
         result = supervise(run, command, {k:v for k,v in os.environ.items() if k in allowed},
                            timeout=max(0, budget-15), interrupt=lambda: caught)
         print('[test] invocation=' + run.id + ' outcome=' + str(run.directory / 'outcome.json'), flush=True)
+        if purpose:
+            print('[test] collection=' + result['result'], flush=True)
         code = (result['firstFailure'] or {}).get('exitCode')
-        return 0 if result['result'] == 'PASS' else code if isinstance(code,int) and 0 < code < 256 else 1
+        if result['result'] == ('COLLECTED' if purpose else 'PASS'):
+            return 0
+        return code if isinstance(code,int) and 0 < code < 256 else 1
 
 
 if __name__ == '__main__':

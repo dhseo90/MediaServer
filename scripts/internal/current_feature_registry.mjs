@@ -448,7 +448,7 @@ export function validateLedgerChanges(root) {
     assert(reviewed(file,actual?.hash ?? null),'unreviewed ledger input: '+file);
   }
 }
-export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT}={}) {
+export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection}={}) {
   root=fs.realpathSync(root);
   const reasons=[];
   try {
@@ -459,6 +459,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   }
   const snapshot=inputSnapshot(root);
   const runCommits=new Map();
+  let boundCollection=false;
   for (const f of features) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
@@ -504,17 +505,52 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
         const focused = area==='actual-ui' && identity.suite==='feature-ui';
         const cleanup=focused ? outcome : outcome.cleanup;
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
-        if (focused) {
+        // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
+        const collected = collection && area==='actual-ui' && !focused;
+        if (collected) {
+          assert(identity.suite==='ui' && identity.purpose==='collect-ui' && r.invocationId===collection.id &&
+            r.commit===collection.commit && r.tree===collection.tree && r.identity.sha256===collection.identity &&
+            r.outcome.sha256===collection.outcome && r.summary.sha256===collection.summary &&
+            outcome.summarySha256===r.summary.sha256 && outcome.id===r.invocationId &&
+            outcome.purpose==='collect-ui' && outcome.result==='COLLECTED' && outcome.firstFailure===null &&
+            outcome.reportedCleanup==='PASS' && outcome.resourceHold===false && outcome.publishProducer===false &&
+            outcome.summaryErrors?.length===0 && !cleanup.residualAtFinish &&
+            producer.purpose==='collect-ui' && producer.firstFailure===null && producer.uiFulltestPass===false &&
+            producer.finalEvidenceEligible===false && producer.policyV4Evaluation?.exactComplete===true,
+            'reviewed UI collection differs');
+          for (const key of ['binary','sdk','configuration','platform']) {
+            assert.equal(r[key],collection[key],'collection environment differs: '+key);
+          }
+          // 검토자가 지정한 실제 자식의 관측 값을 원본에서 다시 찾는다. 조작 의미는 독립 판독 대상이다.
+          const measured=(sample,action)=>{
+            const ref=sample?.source, child=collection.children?.get(ref?.caseId);
+            assert(child && child.sha256===ref.summarySha256 && message(ref.actionId) &&
+              child.actionId===ref.actionId && child.traceSha256===ref.traceSha256,'missing measured child action');
+            if (action) assert(ref.caseId===action.id && child.role===action.role && child.route===action.route,
+              'collected action role or route differs');
+            assert(Array.isArray(ref.path) && ref.path.length>0,'missing child observation path');
+            let value=child.observed;
+            for (const key of ref.path) {
+              assert(value && typeof value==='object' && message(key) && Object.hasOwn(value,key),'missing child observation');
+              value=value[key];
+            }
+            assert(value!==undefined && digest(JSON.stringify(value))===ref.valueSha256,'child observation differs');
+          };
+          for (const kind of ['normal','error','boundary']) measured(observations.checks?.[kind]);
+          for (const c of def.uiCases) measured(r.cases?.find(row=>row.id===c.id),c);
+          boundCollection=true;
+        } else if (focused) {
           assert(Number.isSafeInteger(outcome.pid) && outcome.pid>1 && outcome.pgid===outcome.pid && identity.pid===outcome.pid &&
             producer.ownerOutcomeSha256===r.outcome.sha256 && def.runners.includes(producer.runner) &&
             producer.runnerSha256===f.files[producer.runner], 'focused runner ownership differs');
         } else {
-          assert(outcome.id===r.invocationId && outcome.result==='PASS' && outcome.firstFailure===null &&
+          assert(identity.purpose!=='collect-ui' && producer.purpose!=='collect-ui' && outcome.purpose!=='collect-ui' &&
+            outcome.id===r.invocationId && outcome.result==='PASS' && outcome.firstFailure===null &&
             outcome.reportedCleanup==='PASS' && outcome.resourceHold===false,'supervisor invocation differs');
         }
         const suites={'actual-ui':['ui','release','feature-ui'],stabilization:['stabilization'],'30min':['server-30','release'],'120min':['server-120','release']};
         assert(identity.id===r.invocationId && suites[area].includes(identity.suite) && producer.invocationId===identity.id &&
-          producer.result==='PASS' && producer.cleanup?.status==='PASS' && producer.sourceProvenance?.commitSha===r.commit &&
+          producer.result===(collected?'COLLECTED':'PASS') && producer.cleanup?.status==='PASS' && producer.sourceProvenance?.commitSha===r.commit &&
           !producer.fixture && !producer.contractFixture,'producer identity or suite differs');
         if (area==='30min' || area==='120min') {
           assert(producer.schema==='media-server.v390-server-longrun.v2' && producer.realDurationEvidence===true &&
@@ -549,6 +585,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
       } catch (error) { reasons.push(f.id+'/'+area+':'+error.message.split('\n')[0]); }
     }
   }
+  if (collection && !boundCollection) reasons.push('missing independently reviewed UI collection');
   return reasons;
 }
 

@@ -10,6 +10,7 @@ export function evaluateV390FullSuiteEligibility({
   policyEvaluation,
   canonicalCaseIds,
   registryRoot = projectRoot,
+  collection,
 } = {}) {
   const reasons = [];
   const qualification = policyEvaluation?.qualification || {};
@@ -51,7 +52,7 @@ export function evaluateV390FullSuiteEligibility({
     "policy-source-summary-hash-missing", reasons);
 
   const features = currentRegistry(registryRoot);
-  const uiReasons = currentReadiness(registryRoot, features, {uiOnly:true});
+  const uiReasons = currentReadiness(registryRoot, features, {uiOnly:true,collection});
   const uiEligible = reasons.length === 0 && uiReasons.length === 0;
   const currentReasons = executionMode === 'actual-ui-only' ? uiReasons : currentReadiness(registryRoot, features);
   reasons.push(...currentReasons);

@@ -127,6 +127,29 @@ check("canonical final integrity binds parent, Policy rows, cleanup, and first f
     expectedCurrentSource: { commitSha: source.verificationCommitSha,
       branch: source.verificationBranch, sourceWorktreeClean: true, unapprovedDirtyPaths: [] },
     canonicalCaseIds: ids, parentSummaryPath, policySummaryPath };
+  // 같은 원본을 수집한 단계와 최종 적격 판정은 서로 대신할 수 없다.
+  const collected = structuredClone(input);
+  collected.acceptanceSummary.purpose = "collect-ui";
+  collected.independentPolicyEvaluation.reasons = [];
+  collected.independentPolicyEvaluation.uiFulltestResult = "PASS";
+  Object.assign(collected.policyEvaluation, {schema:"media-server.ui-exact-collection.v1",
+    uiFulltestPass:false,exactComplete:true,
+    qualification:nativeExactCasesLib.collectedQualification(collected.independentPolicyEvaluation)});
+  assert(nativeExactCasesLib.validateCanonicalCollectionBindings(collected).pass,"complete exact collection");
+  assert(collected.policyEvaluation.qualification.uiFulltestResult === "NOT_QUALIFIED","premature collection PASS");
+  assert(!nativeExactCasesLib.validateCanonicalFinalIntegrityBindings(collected).pass,"collection promoted to PASS");
+  assert(!nativeExactCasesLib.validateCanonicalCollectionBindings(input).pass,"ordinary decision used as collection");
+  for (const change of [
+    v=>{v.policyEvaluation.exactComplete=false;},
+    v=>{v.policyEvaluation.uiFulltestPass=true;},
+    v=>{v.independentPolicyEvaluation.qualifiedCaseCount=423;},
+    v=>{v.independentPolicyEvaluation.reasons.push("incomplete");},
+    v=>{v.acceptanceSummary.cleanup.status="FAIL";},
+  ]) {
+    const invalid=structuredClone(collected);
+    change(invalid);
+    assert(!nativeExactCasesLib.validateCanonicalCollectionBindings(invalid).pass,"invalid collection accepted");
+  }
   assert(nativeExactCasesLib.validateCanonicalFinalIntegrityBindings(input).pass === true,
     "coherent canonical final binding was rejected");
   for (const [label, mutate] of [
@@ -229,6 +252,157 @@ check("actual verifier CLI validates complete attempted-424 failure binding befo
     `actual verifier accepted ${label} complete-failure binding drift`);
   }
   fs.writeFileSync(fixture.summaryPath, `${JSON.stringify(fixture.summary, null, 2)}\n`, "utf8");
+});
+
+// 실제 CLI가 종료 원본과 게시 이력을 통과해 독립 Policy 판독까지 도달해야 한다.
+// 합성 trace에는 실제 렌더링 근거가 없으므로 최종 적격은 항상 거부한다.
+check("closed UI review reopens 424 children and published history before rejecting synthetic Policy", async () => {
+  const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "media-server-ui-review-")));
+  workspaces.push(workspace);
+  const repo = path.join(workspace, "repo");
+  fs.mkdirSync(repo);
+  const cli = path.join(repo, "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs");
+  for (const name of ["AGENTS.md", "VERSION", "server.sh", "docs", "scripts"]) {
+    fs.symlinkSync(path.join(rootDir, name), path.join(repo, name));
+  }
+  const env = { PATH: process.env.PATH, TMPDIR: workspace, GIT_ALLOW_PROTOCOL: "file", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null" };
+  const options = { cwd: repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c",
+    "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null", ...args], options).trim();
+  git("init", "-b", "review-test");
+  git("init", "--bare", "../origin.git");
+  git("remote", "add", "origin", "../origin.git");
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".media_server.test/\n");
+  // 게시 전후 허용되는 검토 연결 파일은 격리 저장소가 직접 소유한다.
+  const fixtures = path.join(repo, "test/fixtures");
+  fs.mkdirSync(fixtures, { recursive: true });
+  for (const file of ["ui_fulltest_case_manifest_policy_v4.json", "v390_ui_native_exact_cases.json",
+    "ui_fulltest_evidence_policy_v4.json", "v390_ui_automation_coverage_policy.json"]) {
+    fs.copyFileSync(path.join(rootDir, "test/fixtures", file), path.join(fixtures, file));
+  }
+  const reviews = path.join(fixtures, "current_feature_attestations.json");
+  fs.writeFileSync(reviews, "{}\n");
+  git("add", ".");
+  git("commit", "-m", "collection candidate");
+  const commitSha = git("rev-parse", "HEAD");
+  const id = "a".repeat(32), purpose = "collect-ui";
+  const base = path.join(repo, ".media_server.test");
+  const dir = path.join(base, "v" + readText("VERSION").trim(), "ui-acceptance-current/invocations", id);
+  const output = path.join(dir, "result"), runId = "v390-test-acceptance-20261201000000-123";
+  const runDir = path.join(output, "runs", runId), parentRoot = path.join(runDir, "ui-exact-424");
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  function save(file, value) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const bytes = Buffer.from(JSON.stringify(value) + "\n");
+    fs.writeFileSync(file, bytes, { mode: 0o600 });
+    return { path: file, bytes: bytes.length, sha256: digest(bytes) };
+  }
+  const buildSha256 = digest("fixture build"), collectionSdk = digest("fixture SDK");
+  const parent = await makeCanonicalParent(parentRoot, commitSha, "review-test", buildSha256, false);
+  const finalizer = save(path.join(parentRoot, "finalizer.json"), {
+    schema: "media-server.v390-ui-suite-finalizer.v1", result: "PASS", runId: parent.runBinding.runId,
+    sourceBinding: parent.sourceBinding, actualBrowserExecution: true, automaticRetryCount: 0,
+    visualMatrixProbes: [{ fixture: true }], secretArtifactIntegrity: { status: "PASS",
+      verificationStage: "suite-finalizer-secret-artifact-integrity", scannedFiles: 1, scannedBytes: 1 },
+  });
+  const parentRef = save(path.join(parentRoot, "summary.json"), { ...parent, suiteFinalizer: {
+    status: "PASS", runId: parent.runBinding.runId, automaticRetryCount: 0,
+    summaryPath: finalizer.path, summarySha256: finalizer.sha256,
+  } });
+  const nativeCases = JSON.parse(readText("test/fixtures/v390_ui_native_exact_cases.json")).cases;
+  const cases = parent.cases.map(({ caseId, summaryPath }, index) => {
+    const { actionId, correlationId } = nativeCases[index].workflow.expectedResults[0].completion;
+    const trace = save(path.join(path.dirname(summaryPath), "trace.json"), {
+      rawPrimaryObservations: [{ action: { actionId }, correlationId }],
+    });
+    return { testId: caseId, rawEvidence: { actionId, correlationId,
+      traceRef: { ...trace, caseId, correlationId, path: path.relative(parentRoot, trace.path) } } };
+  });
+  const policyRaw = save(path.join(parentRoot, "policy-v4-summary.json"), {
+    schema: "media-server.ui-automation-evidence.v4", contractFixture: true, fixture: true,
+    sourceBinding: { artifactRoot: path.relative(repo, parentRoot), gitCommit: commitSha,
+      sourceFingerprintOnly: true, worktreePatchSha256: digest(""), buildSha256,
+      nativeExactManifestStableSha256: parent.sourceBinding.manifestSha256,
+      runnerSha256: parent.sourceBinding.implementationFiles.runner.sha256 },
+    canonicalParentBinding: { schema: parent.schema, runId: parent.runBinding.runId,
+      sourceBinding: parent.sourceBinding, counts: parent.counts,
+      parentSummaryPath: path.relative(repo, parentRef.path), parentSummarySha256: parentRef.sha256 },
+    cases,
+  });
+  const policyV4Evaluation = { schema: "media-server.ui-exact-collection.v1", exactComplete: true,
+    uiFulltestPass: false, qualification: { uiFulltestPass: false, uiFulltestResult: "NOT_QUALIFIED" } };
+  const policyEvaluation = save(path.join(runDir, "ui-fulltest-qualification/evaluation.json"), policyV4Evaluation);
+  const integrity = { status: "PASS", finalEvidenceEligible: false, runId, reasons: [],
+    parent: parentRef, policyRaw, policyEvaluation };
+  const uiFinalIntegrity = { ...integrity, ...save(path.join(runDir, "ui-final-integrity.json"), integrity) };
+  const cleanup = { status: "PASS", runtimeEvidence: true, temporaryArtifactsRemoved: true,
+    serversStopped: true, portsClean: true, verificationSource: "pid-port-artifact-before-after-observation",
+    measurement: { schema: "media-server.v390-cleanup-measurement.v1",
+      processes: [{ pid: 4242, commandIdentity: "media_server", aliveBefore: true, aliveAfter: false, ownedPorts: [18424] }],
+      ports: [{ port: 18424, listenerPidsBefore: [4242], listenerPidsAfter: [], bindableAfter: true }],
+      artifacts: [{ path: path.join(workspace, "media_server_v390_ui-fixture"), contained: true,
+        existedBefore: true, existsAfter: false, bytesBefore: 1, bytesAfter: 0, removedBytes: 1 }] } };
+  const source = { commitSha, branch: "review-test", sourceWorktreeClean: true,
+    unapprovedDirtyPaths: [], sourcePatchSha256: digest("") };
+  save(path.join(dir, "identity.json"), { id, purpose, suite: "ui", output });
+  save(path.join(dir, "sdk.json"), { digest: collectionSdk });
+  const summaryPath = path.join(output, "summary.json");
+  const summary = save(summaryPath, { schema: "media-server.v390-test-acceptance-bundle.v1",
+    invocationId: id, purpose, result: "COLLECTED", suite: "ui", executionMode: "actual-ui-only",
+    dryRun: false, fixtureMode: false, firstFailure: null, actualBrowserExecution: true,
+    releaseVerified: false, uiFulltestPass: false, finalEvidenceEligible: false, runId, runDir,
+    outputDir: output, summaryPath, sourceProvenance: source, sourceProvenanceEnd: source,
+    uiRetainedArtifactSecretIntegrity: { status: "PASS" }, cleanup: { status: "PASS", checks: [] },
+    uiEnvironment: { cleanup, runtimeDescriptor: { fixture: true } }, uiFinalIntegrity, policyV4Evaluation,
+    collectionSdk, collectionPlatform: "fixture", uiBuildBinding: { buildSha256, bindingKind: "built-media-server-binary" } });
+  const outcomePath = path.join(dir, "outcome.json");
+  save(outcomePath, { id, purpose, result: "COLLECTED", summarySha256: summary.sha256,
+    publishProducer: false, resourceHold: false, firstFailure: null, summaryErrors: [], reportedCleanup: "PASS",
+    cleanup: { groupAbsent: true, exitCode: 0, errors: [], signals: [], residualAtFinish: 0 } });
+  const destination = path.join(workspace, "decision");
+  function reject(reason) {
+    // CLI의 import.meta.url이 격리 저장소를 가리키게 한다.
+    const result = spawnSync(process.execPath, ["--preserve-symlinks-main", cli, "--review-ui", id,
+      "--output-dir", destination, "--require-eligible"], options);
+    assert(result.status === 1 && result.stderr.includes(reason) && !fs.existsSync(destination),
+      `expected ${reason}, status=${result.status}: ${result.stderr.slice(0, 1200)}`);
+    assert(digest(fs.readFileSync(summaryPath)) === summary.sha256, "review changed the producer");
+  }
+  git("push", "origin", "HEAD");
+  fs.writeFileSync(reviews, '{"fixture":true}\n');
+  git("commit", "-am", "review");
+  reject("review not published");
+  git("push", "origin", "HEAD");
+  reject("closed UI collection no longer qualifies for exact coverage");
+  const active = path.join(base, "official-active.json");
+  save(active, { id });
+  reject("official run still active");
+  fs.unlinkSync(active);
+  const outcome = fs.readFileSync(outcomePath);
+  save(outcomePath, { ...JSON.parse(outcome), id: "b".repeat(32) });
+  reject("incomplete supervisor outcome");
+  fs.writeFileSync(outcomePath, outcome);
+  const child = parent.cases[0].summaryPath;
+  const original = fs.readFileSync(child);
+  fs.appendFileSync(child, "\n");
+  reject("canonical-parent-child-summary-digest-mismatch");
+  fs.writeFileSync(child, original);
+  fs.renameSync(finalizer.path, finalizer.path + ".held");
+  reject("canonical-parent-suite-finalizer-unreadable");
+  fs.renameSync(finalizer.path + ".held", finalizer.path);
+  const policyBytes = fs.readFileSync(policyRaw.path);
+  fs.appendFileSync(policyRaw.path, "\n");
+  reject("changed artifact");
+  fs.writeFileSync(policyRaw.path, policyBytes);
+  const manifest = path.join(fixtures, "v390_ui_native_exact_cases.json");
+  const originalManifest = fs.readFileSync(manifest);
+  fs.appendFileSync(manifest, "\n");
+  git("commit", "-am", "change execution input");
+  fs.writeFileSync(manifest, originalManifest);
+  git("commit", "-am", "restore execution input");
+  git("push", "origin", "HEAD");
+  reject("review changed execution inputs");
 });
 
 check("actual final integrity consumes canonical parent and independently bound Policy source", () => {
@@ -467,15 +641,8 @@ function makeFixture(label) {
   return workspace;
 }
 
-async function makeCompleteCanonicalFailureFixture() {
-  const workspace = fs.realpathSync(makeFixture("complete-canonical-failure-cli"));
-  const summaryPath = path.join(workspace, "summary.json");
-  const summary = JSON.parse(fs.readFileSync(summaryPath, "utf8"));
-  const canonical = JSON.parse(readText("test/fixtures/ui_fulltest_case_manifest_policy_v4.json"));
+async function makeCanonicalParent(parentRoot, commitSha, branch, buildSha256, failFirst) {
   const manifest = JSON.parse(readText("test/fixtures/v390_ui_native_exact_cases.json"));
-  const commitSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim();
-  const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"],
-    { cwd: rootDir, encoding: "utf8" }).trim();
   const implementationFiles = Object.fromEntries([
     ["runner", "scripts/internal/run_v390_ui_native_exact_cases.mjs"],
     ["library", "scripts/internal/v390_ui_native_exact_cases_lib.mjs"],
@@ -492,12 +659,11 @@ async function makeCompleteCanonicalFailureFixture() {
     verificationBranch: branch,
     runnerSchema: "media-server.v390-ui-canonical-parent.v1",
     manifestSha256: createHash("sha256").update(canonicalStableJson(manifest)).digest("hex"),
-    buildSha256: summary.uiBuildBinding.buildSha256,
+    buildSha256,
     implementationFiles,
     implementationSha256: createHash("sha256")
       .update(canonicalStableJson(implementationFiles)).digest("hex"),
   };
-  const parentRoot = path.join(workspace, "runs", "ui-exact-424");
   const caseOutputRoot = path.join(parentRoot, "cases");
   const cleanupAttestation = primaryFailurePresent => ({
     schema: "media-server.v390-ui-case-cleanup-attestation.v1",
@@ -515,10 +681,10 @@ async function makeCompleteCanonicalFailureFixture() {
     pid: 4242,
     httpPort: 18424,
     rtspPort: 19424,
-    runtimeRoot: path.join(workspace, "owned-runtime-removed"),
+    runtimeRoot: path.join(parentRoot, "owned-runtime-removed"),
     runtimeRootSha256: "7".repeat(64),
   };
-  const parent = await nativeExactCasesLib.runCanonicalParentOrchestration({
+  return nativeExactCasesLib.runCanonicalParentOrchestration({
     selectedCases: manifest.cases,
     caseOutputRoot,
     expectedSourceBinding: sourceBinding,
@@ -526,7 +692,7 @@ async function makeCompleteCanonicalFailureFixture() {
     expectedCanonicalCount: 424,
     inspectRuntime: async () => ({ status: "PASS", ownership: runtimeOwnership }),
     spawnChild: async context => {
-      const failed = context.index === 0;
+      const failed = failFirst && context.index === 0;
       const policyInputPath = path.join(context.outputDir, "policy-input.json");
       const policyInput = {
         schema: "media-server.v390-ui-case-policy-input.v1",
@@ -558,7 +724,7 @@ async function makeCompleteCanonicalFailureFixture() {
       const child = nativeExactCasesLib.createNativeExactCaseChildSummary({
         item: context.item,
         status: failed ? "FAIL" : "PASS",
-        executionStatus: "contract-actual-like-complete-failure",
+        executionStatus: failFirst ? "contract-actual-like-complete-failure" : "contract-actual-like-complete",
         sourceBinding,
         failureClass: failed ? "dom-assertion-failure" : "",
         failurePhase: failed ? "dom-assertion" : "",
@@ -588,6 +754,17 @@ async function makeCompleteCanonicalFailureFixture() {
       };
     },
   });
+}
+
+async function makeCompleteCanonicalFailureFixture() {
+  const workspace = fs.realpathSync(makeFixture("complete-canonical-failure-cli"));
+  const summaryPath = path.join(workspace, "summary.json");
+  const summary = JSON.parse(fs.readFileSync(summaryPath, "utf8"));
+  const commitSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim();
+  const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"],
+    { cwd: rootDir, encoding: "utf8" }).trim();
+  const parentRoot = path.join(workspace, "runs", "ui-exact-424");
+  const parent = await makeCanonicalParent(parentRoot, commitSha, branch, summary.uiBuildBinding.buildSha256, true);
   const parentSummaryPath = path.join(parentRoot, "summary.json");
   fs.writeFileSync(parentSummaryPath, `${JSON.stringify(parent, null, 2)}\n`, { mode: 0o600 });
   const failure = parent.firstFailure;

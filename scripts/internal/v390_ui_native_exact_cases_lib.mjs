@@ -317,7 +317,21 @@ export function qualifyCanonicalParentPolicyRows({ validation, canonicalCaseIds,
   });
 }
 
-export function validateCanonicalFinalIntegrityBindings({
+// 종료 전 exact 판독을 보관하되 현행 기능 검토를 기다리는 동안 적격으로 내보내지 않는다.
+export function collectedQualification(exact) {
+  return {...exact, uiFulltestPass:false, uiFulltestResult:"NOT_QUALIFIED", evidenceEligibility:"ineligible",
+    reasons:[...exact.reasons,"awaiting-supervisor-cleanup-and-independent-review"]};
+}
+
+export function validateCanonicalFinalIntegrityBindings(input) {
+  return validateCanonicalBindings(input, false);
+}
+
+export function validateCanonicalCollectionBindings(input) {
+  return validateCanonicalBindings(input, true);
+}
+
+function validateCanonicalBindings({
   acceptanceSummary,
   parentSummary,
   parentValidation,
@@ -328,7 +342,7 @@ export function validateCanonicalFinalIntegrityBindings({
   canonicalCaseIds,
   parentSummaryPath,
   policySummaryPath,
-} = {}) {
+} = {}, collection) {
   const reasons = [];
   const requireValue = (condition, reason) => { if (!condition) reasons.push(reason); };
   const parentFailed = Number(parentSummary?.counts?.fail) > 0;
@@ -370,14 +384,16 @@ export function validateCanonicalFinalIntegrityBindings({
       parentSummary?.runtimeOwnership?.final?.runtimeRootSha256,
   "final-runtime-ownership-drift");
   if (!parentFailed) {
-    requireValue(policyEvaluation?.schema === "media-server.ui-fulltest-evidence-policy-evaluation.v4",
+    requireValue(policyEvaluation?.schema === (collection ? "media-server.ui-exact-collection.v1" :
+      "media-server.ui-fulltest-evidence-policy-evaluation.v4"),
       "final-policy-schema-mismatch");
-    requireValue(policyEvaluation?.policyValidationResult === "PASS" &&
-      policyEvaluation?.qualification?.evidenceEligibility === "eligible" &&
-      policyEvaluation?.qualification?.uiFulltestPass === true &&
-      policyEvaluation?.uiFulltestPass === true,
+    const exact = independentPolicyEvaluation;
+    requireValue(policyEvaluation?.policyValidationResult === "PASS" && exact?.uiFulltestPass === true &&
+      exact.evidenceEligibility === "eligible" && (!collection || exact.reasons?.length === 0) &&
+      (collection ? acceptanceSummary?.purpose === "collect-ui" && policyEvaluation?.exactComplete === true &&
+        policyEvaluation.uiFulltestPass === false : policyEvaluation?.uiFulltestPass === true),
     "final-policy-not-qualified");
-    requireValue(canonicalParentStableJson(independentPolicyEvaluation) ===
+    requireValue(canonicalParentStableJson(collection && Array.isArray(exact?.reasons) ? collectedQualification(exact) : exact) ===
       canonicalParentStableJson(policyEvaluation?.qualification),
     "final-policy-independent-evaluation-mismatch");
     requireValue(policyRawSummary?.schema === "media-server.ui-automation-evidence.v4",
@@ -967,7 +983,7 @@ function assertCanonicalParentChildOutputDirectory({ outputDir, realOutputRoot }
   assertCanonicalParentOwnedPath(realOutputRoot, realOutput, "child real output");
 }
 
-function canonicalParentStableJson(value) {
+export function canonicalParentStableJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalParentStableJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.keys(value).sort()

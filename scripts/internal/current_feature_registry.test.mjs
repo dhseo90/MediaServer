@@ -491,6 +491,42 @@ scenario('I',({root,registry,eligibility})=>{
     assert.equal(result.uiFulltestPass,state==='PASS',result.reasons.join());
     assert.equal(result.finalEvidenceEligible,state==='PASS',result.reasons.join());
     if (state==='PASS') {
+      // 수집 종료 후 같은 원본을 독립 검토한 경우만 별도 UI 판정에 사용한다.
+      const purpose='collect-ui';
+      const collectedIdentity=artifact('collected-id.json',{id:invocationId,suite:'ui',purpose});
+      const producer=artifact('collected.json',{schema:'media-server.v390-test-acceptance-bundle.v1',
+        invocationId,purpose,result:'COLLECTED',firstFailure:null,executionMode:'actual-ui-only',
+        cleanup:{status:'PASS'},sourceProvenance:{commitSha:commit},uiFulltestPass:false,finalEvidenceEligible:false,
+        policyV4Evaluation:{exactComplete:true,suiteClosure:{actualBrowserExecution:true}}});
+      const closed=artifact('closed.json',{id:invocationId,purpose,result:'COLLECTED',firstFailure:null,
+        reportedCleanup:'PASS',resourceHold:false,publishProducer:false,summaryErrors:[],summarySha256:producer.sha256,
+        cleanup:{groupAbsent:true,exitCode:0,errors:[],signals:[],residualAtFinish:0}});
+      const c=d.uiCases[0], value='measured fixture output';
+      const child={role:c.role,route:c.route,actionId:'observed-action',traceSha256:digest('trace'),
+        sha256:digest('child'),observed:{after:{value}}};
+      const source={caseId:c.id,summarySha256:child.sha256,traceSha256:child.traceSha256,
+        actionId:child.actionId,path:['after','value'],valueSha256:digest(JSON.stringify(value))};
+      const binding={id:invocationId,commit,tree,identity:collectedIdentity.sha256,outcome:closed.sha256,summary:producer.sha256,
+        binary:receipt.binary,sdk:receipt.sdk,platform:receipt.platform,configuration:receipt.configuration,
+        children:new Map([[c.id,child]])};
+      const rows=cases.map(row=>({...row,source}));
+      const measured=artifact('collected-observations.json',{invocationId,featureId:d.id,fixture:false,
+        mode:'actual-product',area:'actual-ui',result:'PASS',cases:rows,
+        checks:Object.fromEntries(Object.entries(checks).map(([key,check])=>[key,{...check,source}]))});
+      const bound=artifact(d.id+'/actual-ui.json',{...receipt,identity:collectedIdentity,outcome:closed,summary:producer,
+        cases:rows,observations:measured});
+      store(root,[d],[f.scope],[approve(root,f,{'actual-ui':bound.sha256})]);
+      const post=collection=>eligibility({registryRoot:root,executionPassed:true,executionMode:'actual-ui-only',
+        canonicalCaseIds:canonical,policyEvaluation:passingBaseline(),collection});
+      assert.equal(post(binding).uiFulltestPass,true,post(binding).reasons.join());
+      assert.equal(post(undefined).uiFulltestPass,false);
+      for (const k of Object.keys(binding)) assert.equal(post({...binding,[k]:'foreign'}).uiFulltestPass,false,k);
+      for (const key of Object.keys(child)) {
+        const children=new Map([[c.id,{...child,[key]:'foreign'}]]);
+        assert.equal(post({...binding,children}).uiFulltestPass,false,key);
+      }
+      write(root,'evidence/closed.json','{}');
+      assert.equal(post(binding).uiFulltestPass,false);
       const prior=git(root,'rev-parse','HEAD^');
       const stale=artifact(d.id+'/actual-ui.json',{...receipt,commit:prior,tree:git(root,'rev-parse',prior+'^{tree}')});
       store(root,[d],[f.scope],[approve(root,f,{'actual-ui':stale.sha256})]);
