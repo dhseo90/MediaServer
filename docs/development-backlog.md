@@ -270,9 +270,11 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 
 | 판정 | 작업 | 필요성 | 통합 경계 | 원격 run |
 | --- | --- | --- | --- | --- |
-| CI | V460-VMS | required | U6-integration | lookup |
+| CI | V460-VMS | deferred | U7-integration | none |
 
-U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능별 집중 검증 완료는 17/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, Rule은 2회, Scenario·타임라인은 각 1회, 이벤트는 3회, U6 검색은 상세 회귀 포함 2회, 증거 패키지는 1회, A 검토는 2회, 운영 요약은 1회, Client Dashboard는 2회, 연동은 2회로 전체 집중 실행은 35회다. U6 VMS-INTEGRATIONS는 통합 CI 판정 후 마감한다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능별 집중 검증 완료는 17/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, Rule은 2회, Scenario·타임라인은 각 1회, 이벤트는 3회, U6 검색은 상세 회귀 포함 2회, 증거 패키지는 1회, A 검토는 2회, 운영 요약은 1회, Client Dashboard는 2회, 연동은 2회로 전체 집중 실행은 35회다. U6 VMS-INTEGRATIONS와 단계 CI를 마감했다. 다음은 주간 조건 판정 후 U7 VMS-ACCEPTANCE다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
+
+**U6 통합 마감.** 원격 `11d299b38d60cab48f6ad147dfb2379f6fb1d65c`·Tree `e08e2b791e1346166dd1b13254f588f74045f7b2`의 [Preflight 1차](https://github.com/dhseo90/MediaServer/actions/runs/47190883108)가 성공했다. 기능 목록 대조를 포함하며 공식 판정기도 같은 run의 의존 작업 진행을 허용했다. 승인된 checkpoint는 유지한다. 안정화·30분·120분·전체 실제 UI와 플랫폼별 깨끗한 배포는 이 결과에 포함되지 않는다.
 
 **U6 연동 2차 집중 검증.** 원격 `cc5e69010e828ce006d068af544ba7f852ee931e`·Tree `27131a4e7053763ebe8fdee1cc9416a0525f4f89`의 [실제 판정](../test/fixtures/feature-reviews/81bfd022ef0d39e600eb3363a649c6e1c0d19960d33297d6f515feb5070f4f2d.json)을 연결했다. 격리 빌드 후 15.83초 동안 세 역할을 확인했다. 관리자 후보 전환·동의 초기화, 비활성 프로필 저장 후 주입한 503에서 재조회·삭제, 로그아웃 후 401과 화면 폐기를 확인했다. 운영자 알림은 빈 대상 400 후 입력을 유지했다. 저장·목록·모의 전송 두 종류·503 복구 후 시도 이력과 화면 모두 2회·750ms였다. 대상은 가려졌고 viewer의 두 페이지와 두 API는 403이었다. 정상 종료 exit 0, 저장 종료 +28.229ms와 정리를 확인했다. 현행 602개 소스 판정과 해당 세 사례 결속을 대조했다.
 
