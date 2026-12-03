@@ -10423,6 +10423,58 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (['/ops/events', '/ops/recordings'].includes(window.location.pathname) && document.getElementById('opsRecordingFilterForm')) {
           const field = id => document.getElementById(id);
           const player = field('opsRecordingPlayer');
+          const clock = window.location.pathname === '/ops/recordings' ? field('opsRecordingClock') : null;
+          const showRange = range => {
+            if (!clock) return;
+            clock.range = range;
+            clock.dispatchEvent(new Event('timeline-range'));
+          };
+          const panel = player.closest('[data-testid="ops-recording-timeline"]');
+          const labels = new Map(Object.entries({
+            '녹화 타임라인':'Recording timeline','채널':'Channel','채널 선택':'Choose a channel',
+            '시작 시간 (브라우저 현지 시간)':'Start (browser local time)','종료 시간 (브라우저 현지 시간)':'End (browser local time)',
+            '조회':'Load','이전':'Previous','다음':'Next','선택 없음':'No file selected','구간 미선택':'No interval selected',
+            '이벤트와 겹치는 상시녹화 원본 보기':'Include originals covered by events',
+            '이벤트 우선':'Event first','상시녹화 원본':'Continuous original','녹화 활성':'Recording enabled','녹화 비활성':'Recording disabled',
+            'catalog 정상':'Catalog ready','catalog 복구·저하 상태':'Catalog recovering or degraded',
+            '채널과 시간 범위를 선택하세요.':'Choose a channel and time range.',
+            '채널과 올바른 시작·종료 시간을 선택하세요.':'Choose a channel and a valid time range.',
+            '녹화 구간 조회 중…':'Loading intervals…','해당 시간 범위에 시간 확인 녹화 데이터가 없습니다.':'No dated recordings in this range.',
+            '녹화 구간을 불러오지 못했습니다. 권한과 서버 상태를 확인하세요.':'Cannot load intervals. Check access and server status.',
+            '재생할 구간을 선택하세요.':'Select a file to play from the start.',
+            '구간 선택 후 브라우저 재생 지원을 확인합니다.':'Select a file to check browser support.',
+            '삭제·미완성·파일 누락 상태로 재생할 수 없습니다.':'This file is missing, incomplete or deleted.',
+            '브라우저 형식 지원 감지. 실제 디코딩 결과를 확인하세요.':'Format supported. Check actual playback.',
+            '브라우저에서 이 형식·코덱의 재생을 지원하지 않을 수 있습니다.':'The browser may not support this format or codec.',
+            '영상 메타데이터 로드 완료. 재생 버튼으로 확인하세요.':'Metadata loaded. Press play to check the file.',
+            '재생 실패: 브라우저 형식 지원 또는 녹화 파일 상태를 확인하세요.':'Playback failed. Check browser support and the recording.'
+          }));
+          const terms = new Map(Object.entries({
+            '이벤트와 부분 중첩 — 원본 유지':'Partial event overlap — original retained','전체 구간 이벤트 우선':'Event covers the interval',
+            '파일 제공 가능':'File available','파일 제공 불가':'File unavailable','디코딩 미확인':'Decoding unverified',
+            '시간 미확인':'Time unknown','추정 시각':'Estimated time','원본 시각':'Source time','서버 관측 시각':'Server observation',
+            '불확실성':'Uncertainty','상시녹화':'Continuous','이벤트':'Event','등록됨':'Registered','손상됨':'Damaged',
+            '삭제됨':'Deleted','삭제 대기':'Pending deletion','출력 없음':'No output','작성 중':'Writing','전체 구간':'Complete',
+            '일부 구간':'Partial','구간 충족 미확인':'Coverage unknown','작업 대기':'Pending','출력 검증됨':'Output verified',
+            '작업 마무리 중':'Finalizing','작업 완료':'Completed','작업 실패':'Failed','작업 상태 미확인':'Job state unknown',
+            '등록 상태 미확인':'Catalog state unknown','요청 구간 미확인':'Requested range unknown','요청 원본 미디어':'Requested source media',
+            '요청 시간축 미확인':'Request clock unknown','요청 UTC':'Requested UTC','원본 미디어 중첩':'Source overlap',
+            '파일 재생 위치와 다름':'not a file position'
+          }));
+          const termPattern = new RegExp([...terms.keys()].join('|'),'g');
+          if (panel) panel.translateLocalLabel = (text, element) => {
+            if (element.matches('option[value]:not([value=""])')) return '';
+            if (labels.has(text)) return labels.get(text);
+            if (element.id === 'opsRecordingPlaybackStatus' && text.startsWith('파일 시작부터'))
+              return 'Play from the start. The displayed interval does not identify a position in this file.' +
+                (text.includes('대체 영상') ? ' Coverage of the requested range is unverified.' : '');
+            if (element.id === 'opsRecordingListStatus' && text.startsWith('시간 확인 '))
+              return total + ' dated intervals. Showing ' + field('opsRecordingTimelineRows').childElementCount + ' of ' + items.length + ' on this page. Include originals to see covered intervals.';
+            if (element.id === 'opsRecordingUnplacedStatus')
+              return unplacedTotal + ' undated items, ' + unplacedItems.length + ' on this page. These may be outside the requested range.';
+            if (element.closest('.ops-recording-rows, #opsRecordingCompleteness')) return text.replace(termPattern,term=>terms.get(term));
+            return '';
+          };
           let closed = false;
           let items = [], unplacedItems = [], selected = '', offset = 0, total = 0, unplacedTotal = 0, generation = 0;
           const localTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -10468,7 +10520,13 @@ void AppendOpsShellScript(std::ostringstream& out,
             setText('opsRecordingPlaybackStatus', '재생할 구간을 선택하세요.');
             setText('opsRecordingPlaybackSupport', '구간 선택 후 브라우저 재생 지원을 확인합니다.');
           };
+          // 파일 시작과 시각 탐색 중 하나만 미디어를 소유한다.
+          clock?.addEventListener('timeline-original', () => {
+            clearPlayer();
+            panel.querySelectorAll('.ops-recording-rows [aria-pressed]').forEach(row => row.setAttribute('aria-pressed','false'));
+          });
           const select = item => {
+            clock?.dispatchEvent(new Event('timeline-file'));
             clearPlayer();
             selected = item.itemId;
             setText('opsRecordingKindBadge', item.kind === 'event' ? '이벤트 우선' : '상시녹화 원본');
@@ -10483,7 +10541,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             player.src = item.playbackUrl;
             player.load();
           };
-          const render = () => {
+          const render = (initialSelection = false) => {
             const host = field('opsRecordingTimelineRows');
             const unplacedHost = field('opsRecordingUnplacedRows');
             host.replaceChildren();
@@ -10493,7 +10551,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             if (![...visible, ...unplacedItems].some(item => item.itemId === selected)) {
               // 시간 귀속 미확인 항목은 조회 구간 밖의 영상일 수 있으므로 명시 선택 전에는 재생하지 않는다.
               const initial = visible.find(item => item.kind === 'event' && item.playable) || visible.find(item => item.playable);
-              if (initial) select(initial); else clearPlayer();
+              if (initialSelection && initial) select(initial); else if (selected) clearPlayer();
             }
             const appendRow = (target, item, unplaced) => {
               const button = document.createElement('button');
@@ -10515,6 +10573,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           const load = async () => {
             if (closed) return;
             const token = ++generation;
+            showRange(undefined);
             field('opsRecordingLoad').disabled = false;
             clearPlayer();
             items = []; unplacedItems = []; total = 0; unplacedTotal = 0; render();
@@ -10534,7 +10593,8 @@ void AppendOpsShellScript(std::ostringstream& out,
                   !Number.isSafeInteger(data.total) || data.total < 0 || !Number.isSafeInteger(data.unplacedTotal) || data.unplacedTotal < 0 ||
                   [...data.items, ...data.unplacedItems].some(item => !item || typeof item.itemId !== 'string' || !item.itemId)) throw new Error('invalid recording response');
               items = data.items; unplacedItems = data.unplacedItems;
-              total = data.total; unplacedTotal = data.unplacedTotal; render();
+              total = data.total; unplacedTotal = data.unplacedTotal; render(true);
+              showRange({channelId,start:startTimeMs,end:endTimeMs,items,total,unplaced:unplacedTotal});
             } catch {
               if (token === generation) setText('opsRecordingListStatus', '녹화 구간을 불러오지 못했습니다. 권한과 서버 상태를 확인하세요.');
             } finally { if (token === generation) field('opsRecordingLoad').disabled = false; }
@@ -10560,13 +10620,21 @@ void AppendOpsShellScript(std::ostringstream& out,
           };
           field('opsRecordingFilterForm').addEventListener('submit', event => { event.preventDefault(); offset = 0; load(); });
           field('opsRecordingChannelFilter').addEventListener('change', () => { offset = 0; load(); });
-          field('opsRecordingOriginalView').addEventListener('change', render);
+          for (const id of ['opsRecordingStartTime','opsRecordingEndTime']) field(id).addEventListener('input', () => {
+            ++generation;
+            showRange(undefined);
+            items = []; unplacedItems = []; total = unplacedTotal = offset = 0;
+            clearPlayer(); render();
+            field('opsRecordingLoad').disabled = false;
+            setText('opsRecordingListStatus','채널과 시간 범위를 선택하세요.');
+          });
+          field('opsRecordingOriginalView').addEventListener('change', () => render());
           field('opsRecordingPrevious').addEventListener('click', () => { offset = Math.max(0, offset - 100); load(); });
           field('opsRecordingNext').addEventListener('click', () => { offset += 100; load(); });
           field('opsEventsRefresh')?.addEventListener('click', () => status().then(load));
           player.addEventListener('error', () => { if (selected) setText('opsRecordingPlaybackStatus', '재생 실패: 브라우저 형식 지원 또는 녹화 파일 상태를 확인하세요.'); });
           player.addEventListener('loadedmetadata', () => { if (selected && player.getAttribute('src')) setText('opsRecordingPlaybackSupport', '영상 메타데이터 로드 완료. 재생 버튼으로 확인하세요.'); });
-          window.addEventListener('events-access-ended', () => { closed = true; ++generation; items = []; unplacedItems = []; clearPlayer(); });
+          window.addEventListener('events-access-ended', () => { closed = true; ++generation; showRange(undefined); items = []; unplacedItems = []; total = unplacedTotal = 0; clearPlayer(); render(); });
           status().then(load);
         }
         const evidenceUi = (() => {

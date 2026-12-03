@@ -226,7 +226,8 @@ function productReview(root, snapshot, def, scope, receipt, files) {
   keys(receipt,['id','review','reviewer','implementationContext','reviewContext','delivery','target']);
   assert(hashPattern.test(receipt.review) && def.implemented,'review requires an implemented target');
   if (!snapshot.reports.has(receipt.review)) {
-    const raw = bytes(root,'test/fixtures/feature-reviews/'+receipt.review+'.json');
+    const path = 'test/fixtures/feature-reviews/'+receipt.review+'.json';
+    const raw = snapshot.reviewBytes ? snapshot.reviewBytes(path) : bytes(root,path);
     assert.equal(digest(raw),receipt.review,'review response digest differs');
     const report = JSON.parse(raw);
     snapshot.reports.set(receipt.review,{report,items:index(report.features,'review result')});
@@ -367,31 +368,39 @@ export function currentRegistry(root=projectRoot) {
   return out;
 }
 // 실제 증거는 별도로 승인한 원본 바이트와 후보 입력, 실제 실행·종료·정리·개별 oracle 판독에 결속한다.
-// 독립 UI·인수·최종 무결성 진입도 같은 동결 입력과 모드를 읽는다.
-export function validateLedgerChanges(root) {
-  root=fs.realpathSync(root);
-  const snapshot=inputSnapshot(root);
-  const baseline=snapshot.tree(productBase);
-  const pin=snapshot.originalLedger();
+// 원래 바이트로 돌아온 경우도 변경 이력과 모드를 양쪽 검증 진입점에서 확인한다.
+export function ledgerHistory(root) {
+  const snapshot=inputSnapshot(root), {git}=snapshot;
+  const pin=snapshot.originalLedger(), baseline=snapshot.tree(productBase);
+  const head=git('rev-parse','HEAD').toString().trim();
+  const changed=new Set(git('log','--first-parent','--format=','--name-only','--no-renames','-z',
+    productBase+'..'+head,'--',...Object.keys(pin)).toString().split('\0'));
   let policy;
-  const reviewed=ledgerInputReviewer(root);
-  for (const file of Object.keys(pin)) {
-    const before=baseline.get(file), actual=snapshot.source(file);
-    assert(before,'missing ledger predecessor: '+file);
-    // Inventory 원본 prefix·추가 범위·승인 이력은 currentRegistry에서 검사한다.
-    if (file===inventoryFile && actual?.mode===before.mode) {
-      assert.equal(digest(splitInventory(bytes(root,file)).historical),legacyInventoryHash,'historical inventory drift');
-      continue;
-    }
-    if (actual?.blob===before.blob && actual.mode===before.mode) continue;
-    const hash=actual?.hash ?? null;
-    if (actual && actual.mode!==before.mode) {
+  return {head,unchanged(file,hash,mode) {
+    const before=baseline.get(file);
+    assert(before && Object.hasOwn(pin,file),'missing ledger predecessor: '+file);
+    if (mode!==before.mode) {
       policy ??= validateProductReviewPolicy(root).current;
       const impact=policy.ledgerOwners?.[file];
       assert(impact?.previous===pin[file] && impact.current===hash &&
-        impact.previousMode===before.mode && impact.currentMode===actual.mode,'unreviewed ledger mode: '+file);
+        impact.previousMode===before.mode && impact.currentMode===mode,'unreviewed ledger mode: '+file);
+      return false;
     }
-    assert(reviewed(file,hash),'unreviewed ledger input: '+file);
+    return hash===pin[file] && !changed.has(file);
+  }};
+}
+
+export function validateLedgerChanges(root) {
+  root=fs.realpathSync(root);
+  const snapshot=inputSnapshot(root), history=ledgerHistory(root), reviewed=ledgerInputReviewer(root);
+  for (const file of Object.keys(snapshot.originalLedger())) {
+    const actual=snapshot.source(file);
+    if (actual && history.unchanged(file,actual.hash,actual.mode)) continue;
+    if (file===inventoryFile && actual?.mode===snapshot.tree(productBase).get(file).mode) {
+      assert.equal(digest(splitInventory(bytes(root,file)).historical),legacyInventoryHash,'historical inventory drift');
+      continue;
+    }
+    assert(reviewed(file,actual?.hash ?? null),'unreviewed ledger input: '+file);
   }
 }
 export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT}={}) {
@@ -498,11 +507,140 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   return reasons;
 }
 
+// 원장 단독 입력의 후속 변경도 기존 독립 기능 판정을 쓴다. 변경 직전 Git 부모가
+// 선행 바이트·모드와 필수 소비자를 정한다. 재검토 때도 같은 전이를 가리켜야 한다.
+function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
+  const {git,tree} = snapshot;
+  const original = snapshot.originalLedger()[file];
+  if (!original || anchor.original !== original) return false;
+  const baseline = tree(productBase).get(file);
+  const hashAt = commit => {
+    const entry = tree(commit).get(file);
+    if (!entry) return null;
+    assert.equal(entry.mode,baseline.mode,'unreviewed ledger mode: '+file);
+    return digest(git('cat-file','blob',entry.blob));
+  };
+  const changes = git('rev-list','--first-parent','--reverse',productBase+'..HEAD','--',file)
+    .toString().trim().split('\n').filter(Boolean);
+  if (!changes.length || hashAt(productBase)!==original || hashAt('HEAD')!==actual) return false;
+  const uses = def => def.changedPaths.includes(file) || groups.some(group=>def[group].includes(file));
+  const at = (commit,path) => git('show',commit+':'+path);
+  const defs = commit => {
+    snapshot.priorDefinitions ??= new Map();
+    const blob=git('rev-parse',commit+':'+definitionsFile).toString().trim();
+    if (!snapshot.priorDefinitions.has(blob)) snapshot.priorDefinitions.set(blob,JSON.parse(at(commit,definitionsFile)).features);
+    return snapshot.priorDefinitions.get(blob);
+  };
+  // 일시적인 편집 초안은 제외하고 게시된 판정에 들어간 소비자는 보존한다.
+  const published = end => {
+    snapshot.publishedOwners ??= new Map();
+    if (!snapshot.publishedOwners.has(end)) {
+      const owners=new Map();
+      const revisions=git('rev-list','--first-parent',productBase+'..'+end,'--',attestationsFile)
+        .toString().trim().split('\n').filter(Boolean);
+      for (const rev of revisions) {
+        const ids=new Set(JSON.parse(at(rev,attestationsFile)).decisions.map(row=>row.id));
+        for (const def of defs(rev)) if (ids.has(def.id)) {
+          for (const path of def.changedPaths) {
+            if (!owners.has(path)) owners.set(path,new Set());
+            owners.get(path).add(def.id);
+          }
+        }
+      }
+      snapshot.publishedOwners.set(end,owners);
+    }
+    return [...(snapshot.publishedOwners.get(end).get(file) || [])];
+  };
+  if (published('HEAD').some(id=>!features.get(id)?.definition.changedPaths.includes(file))) return false;
+  let required = anchor.features;
+  let start = 0;
+  if (anchor.current) {
+    // 동결 결정 이전 이력은 해당 결정에 보존된다. 같은 바이트로 돌아와도 이후 전이를 생략하지 않는다.
+    const enrolled = changes.findIndex(commit=>hashAt(commit)===anchor.current);
+    if (enrolled<0 || !unique(required) || !required.length) return false;
+    start = enrolled+1;
+    if (start===changes.length) return required; // 동결 입력 자체는 기존 추가 소비자 검사로 넘긴다.
+  }
+  for (let i=start;i<changes.length;i++) {
+    const change=changes[i], parent=git('rev-parse',change+'^1').toString().trim();
+    const last=i===changes.length-1, end=last?'HEAD':changes[i+1]+'^1';
+    const before=defs(parent).filter(uses).map(d=>d.id);
+    const declared=(last?[...features.values()].map(f=>f.definition):defs(end)).filter(uses);
+    const ids=declared.map(d=>d.id);
+    required=[...new Set([...required,...before,...published(parent)])];
+    if (!required.length) required=defs(change).filter(uses).map(d=>d.id);
+    if (!required.length || !unique(ids) || !required.every(id=>ids.includes(id))) return false;
+    // 전달 전후에 정의에서 소비자를 빼서 필수 집합을 축소할 수 없다.
+    const revisions=git('rev-list','--first-parent',parent+'..'+end,'--',definitionsFile)
+      .toString().trim().split('\n').filter(Boolean);
+    for (const revision of revisions) {
+      if (defs(revision).some(def=>uses(def) && !ids.includes(def.id))) return false;
+    }
+    const hash=hashAt(change);
+    const prior=last?null:priorInputReviews(root,snapshot,end,declared);
+    for (const id of ids) {
+      const f=(prior || features).get(id), link=f?.sharedInputs?.[file];
+      if (!f?.reviewed || !f.definition.changedPaths.includes(file) || f.files[file]!==hash ||
+          link?.predecessor!==parent || !message(link.reason) || !unique(link.required) ||
+          link.required.length!==required.length || !required.every(owner=>link.required.includes(owner))) return false;
+      git('merge-base','--is-ancestor',change,f.reviewTarget.candidate);
+      git('merge-base','--is-ancestor',f.reviewTarget.candidate,end);
+      // 뒤 기능의 검토 범위가 변경 이후에 시작하면 그 전이를 실제로 다룬 게시 원문을 연결한다.
+      if (link.sourceCommit===undefined) {
+        git('merge-base','--is-ancestor',f.reviewTarget.base,parent);
+      } else {
+        const commit=link.sourceCommit;
+        if (!/^[0-9a-f]{40}$/.test(commit)) return false;
+        git('merge-base','--is-ancestor',commit,f.reviewTarget.base);
+        const earlier=priorInputReviews(root,snapshot,commit,defs(commit).filter(uses));
+        for (const owner of required) {
+          const source=earlier.get(owner), evidence=source?.sharedInputs?.[file];
+          if (!source?.reviewed || !source.definition.changedPaths.includes(file) || source.files[file]!==hash ||
+              evidence?.predecessor!==parent || !message(evidence.reason) || !unique(evidence.required) ||
+              evidence.required.length!==required.length || !required.every(key=>evidence.required.includes(key))) return false;
+          git('merge-base','--is-ancestor',source.reviewTarget.base,parent);
+          git('merge-base','--is-ancestor',change,source.reviewTarget.candidate);
+          git('merge-base','--is-ancestor',source.reviewTarget.candidate,commit);
+        }
+      }
+    }
+    required=ids;
+  }
+  return true;
+}
+
+// 직전 판정은 당시 Git 원본으로 읽는다. 현재 작업 트리의 파일이나 새 전달 원문으로 바꾸지 않는다.
+function priorInputReviews(root,snapshot,commit,definitions) {
+  const {git,tree}=snapshot;
+  const entries=tree(commit), hashes=snapshot.priorHashes ??= new Map();
+  const readAt=path=>git('show',commit+':'+path);
+  const historical={...snapshot,reports:new Map(),reviewBytes:readAt,source(path) {
+    const entry=entries.get(path);
+    if (!entry) return null;
+    assert(['100644','100755'].includes(entry.mode),'invalid prior input mode');
+    if (!hashes.has(entry.blob)) hashes.set(entry.blob,digest(git('cat-file','blob',entry.blob)));
+    return {...entry,hash:hashes.get(entry.blob)};
+  }};
+  const scopes=index(splitInventory(readAt(inventoryFile)).scopes,'prior scope');
+  const decisions=index(JSON.parse(readAt(attestationsFile)).decisions,'prior decision');
+  const originals=new Map(read(root,manifestFile).items.map(item=>[item.id,historicalPaths(item)]));
+  return new Map(definitions.map(def=>{
+    const files=fileIdentity(historical,def);
+    for (const replacement of def.replacements || []) {
+      assert(!entries.has(replacement.from) && entries.has(replacement.to),'invalid prior replacement');
+      files[replacement.from]=null;
+    }
+    for (const path of originals.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
+    const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
+    return [def.id,{definition:def,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs}];
+  }));
+}
+
 // 비제품 원장의 일반 runner·oracle도 개별 이전 역할과 새 검토가 모두 있어야 한다.
 // 별도 독립 정책에서 고정한 입력 목록은 후보가 바꿀 수 없는 제품 착수 Git 객체에서 읽는다.
 export function createLegacyInputReviewer(root, independentOwners = () => []) {
   root=fs.realpathSync(root);
-  let features, owners, protectedFiles;
+  let features, owners, protectedFiles, sequenceSnapshot;
   return (file,actualHash)=>{
     if (!/^(?:src|include|scripts\/internal|test\/fixtures)\//.test(file) ||
         (actualHash!==null && !hashPattern.test(actualHash))) return false;
@@ -535,7 +673,12 @@ export function createLegacyInputReviewer(root, independentOwners = () => []) {
     const historicalOwners=owners.get(file);
     if (!historicalOwners) {
       // 원장에만 있는 입력은 독립 소스 결정에서 선행 영향 집합을 확인해야 한다.
-      const expected=independentOwners(file,actualHash);
+      let expected=independentOwners(file,actualHash);
+      if (expected && !Array.isArray(expected)) {
+        sequenceSnapshot ??= inputSnapshot(root);
+        expected=reviewedInputSequence(root,sequenceSnapshot,features,file,actualHash,expected);
+        if (typeof expected==='boolean') return expected;
+      }
       if (!unique(expected) || !expected.length) return false;
       const declared=[...features.values()].filter(f => f.definition.changedPaths.includes(file) ||
         groups.some(group => f.definition[group].includes(file))).map(f=>f.id);

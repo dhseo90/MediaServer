@@ -40,6 +40,35 @@ template<class Evidence> bool NativeSeek(const Evidence& evidence,std::int64_t n
     if(expired())return unavailable("seek-cancelled");
     *output=std::move(result);if(error)error->clear();return true;
 }
+// 검색의 정확한 PTS 우선 규칙에 더해, 타임라인은 원본과 파일 양쪽에서
+// 오차 폐구간 전체가 동일한 한 프레임에 속해야 한다. track tick으로 반올림하지 않는다.
+template<class Evidence>
+bool CoversTimelineFrame(const Evidence& file, const RecordingLocationCandidate& location,
+        std::int64_t ns, std::int64_t radius, std::uint64_t ordinal) {
+    const __int128 low = static_cast<__int128>(ns) - radius;
+    const __int128 high = static_cast<__int128>(ns) + radius;
+    const __int128 native_low = (low - file.writer_origin_ns) * file.timescale;
+    const __int128 native_high = (high - file.writer_origin_ns) * file.timescale;
+    bool found = false;
+    for (const auto& sample : file.samples) {
+        if (sample.original_duration_ns <= 0) return false;
+        const __int128 start = sample.original_pts_ns;
+        const __int128 end = start + sample.original_duration_ns;
+        const __int128 native_start = static_cast<__int128>(sample.native_pts) * 1000000000;
+        const __int128 native_end = native_start + static_cast<__int128>(sample.native_duration) * 1000000000;
+        if (sample.ordinal != ordinal) {
+            if ((low < end && high >= start) || (native_low < native_end && native_high >= native_start))
+                return false;
+            continue;
+        }
+        const __int128 mapping_start = static_cast<__int128>(location.mapping->start_pts) *
+            location.time_base_num * 1000000000;
+        if (found || start * location.time_base_den < mapping_start || low < start || high >= end ||
+            native_low < native_start || native_high >= native_end) return false;
+        found = true;
+    }
+    return found;
+}
 bool SameFileState(const struct stat& a,const struct stat& b){
     if(!S_ISREG(a.st_mode)||!S_ISREG(b.st_mode)||a.st_dev!=b.st_dev||a.st_ino!=b.st_ino||a.st_size!=b.st_size||
         a.st_nlink!=b.st_nlink||a.st_mode!=b.st_mode||a.st_uid!=b.st_uid||a.st_gid!=b.st_gid)return false;
@@ -435,7 +464,7 @@ std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::Pr
 std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::PrepareSourceImpl(
     const std::string& channel,const std::string& id,std::string* error,const std::function<bool()>& cancelled,
     std::chrono::steady_clock::time_point deadline,const std::string* media_sha,std::int64_t original_ns,
-    const std::string* frame_sha,SearchSeekTarget* target,bool* retirement_candidate) const {
+    const std::string* frame_sha,SearchSeekTarget* target,bool* retirement_candidate,bool retain_full_evidence) const {
     if(retirement_candidate)*retirement_candidate=false;
     const auto expired=[&]{return std::chrono::steady_clock::now()>=deadline||(cancelled&&cancelled());};
     const auto fail=[&](const char* reason)->std::unique_ptr<PreparedSource>{if(error)*error=reason;return {};};
@@ -478,7 +507,8 @@ std::unique_ptr<RecordingSearchReader::PreparedSource> RecordingSearchReader::Pr
         if(!MatchesFrameProof(*binding,original_ns,*frame_sha))return fail("visual-source-unavailable");
         if(!VisitFrameProof(*binding,[&](const auto& file){return NativeSeek(file,original_ns,&initial,error,expired);}))return {};
     }
-    if(!proof->context.envelope_identity.empty()){
+    // 타임라인은 원본 duration도 필요하므로 요청 내 검증이 끝날 때까지 전체 증명을 유지한다.
+    if(!retain_full_evidence&&!proof->context.envelope_identity.empty()){
         // 전체 source·file 검증이 완료됐다. 이후 seek에는 이 정확한 native table만
         // 필요하며 현재 raw 인증은 별도의 증명을 유지한다.
         const bool reserved=VisitFrameProof(*binding,[&](const auto& evidence) {
@@ -530,6 +560,52 @@ bool RecordingSearchReader::SourceSeekPrepared(const PreparedSource& prepared,st
     if(!binding||!HasFrameProof(*binding)||binding!=proof.binding||
         ::fstat(proof.media->fd(),&current)!=0||!SameFileState(proof.verified,current))return fail("seek-unavailable-source-changed");
     return VisitFrameProof(*binding,[&](const auto& file){return NativeSeek(file,static_cast<std::int64_t>(scaled/den),output,error,expired);});
+}
+bool RecordingSearchReader::TimelineSeek(const std::string& channel, std::int64_t utc,
+        TimelineSeekTarget* output, std::string* error, const std::function<bool()>& cancelled,
+        std::chrono::steady_clock::time_point deadline) const {
+    const auto fail = [&](const char* reason) { if (error) *error = reason; return false; };
+    const auto expired = [&] { return std::chrono::steady_clock::now() >= deadline || (cancelled && cancelled()); };
+    if (!output) return fail("timeline-unknown");
+    *output = {};
+    if (expired()) return fail("seek-cancelled");
+    RecordingLocationCandidate initial;
+    if (!reader_.ResolveTimelineLocation(channel, utc, &initial, error)) return false;
+    std::string detail;
+    auto prepared = PrepareSourceImpl(channel, initial.segment_id, &detail, cancelled, deadline,
+        nullptr, 0, nullptr, nullptr, nullptr, true);
+    if (!prepared) {
+        if (expired() || detail == "seek-cancelled") return fail("seek-cancelled");
+        return fail(detail == "seek-unavailable-file-evidence" ? "timeline-frame-unavailable" : "timeline-source-changed");
+    }
+    const auto& proof = *prepared->impl_;
+    TimelineSeekTarget result;
+    // 파일 검증 중 추가된 원본이나 변경된 mapping까지 새 채널 snapshot에 대조한다.
+    if (!reader_.ResolveTimelineLocation(channel, utc, &result.location, error, &proof.segment)) return false;
+    const auto& location = result.location;
+    const __int128 scaled = static_cast<__int128>(location.media_pts) * location.time_base_num * 1000000000;
+    if (scaled % location.time_base_den || scaled / location.time_base_den > std::numeric_limits<std::int64_t>::max())
+        return fail("timeline-inexact");
+    const auto ns = static_cast<std::int64_t>(scaled / location.time_base_den);
+    if (!SourceSeekPrepared(*prepared, location.media_pts, location.time_base_num, location.time_base_den,
+                            &result.target, &detail, cancelled, deadline)) {
+        if (expired() || detail == "seek-cancelled") return fail("seek-cancelled");
+        return fail(detail == "seek-unavailable-source-changed" ? "timeline-source-changed" : "timeline-frame-unavailable");
+    }
+    if (!VisitFrameProof(*proof.binding, [&](const auto& file) {
+        const auto radius = *location.mapping->uncertainty_ns;
+        if (CoversTimelineFrame(file, location, ns, radius, result.target.sample_ordinal)) return true;
+        if (radius && CoversTimelineFrame(file, location, ns, 0, result.target.sample_ordinal))
+            return fail("timeline-uncertain");
+        return fail("timeline-frame-unavailable");
+    })) return false;
+    if (expired()) return fail("seek-cancelled");
+    result.source_id = proof.segment.source_id;
+    result.checksum_sha256 = proof.segment.checksum_sha256;
+    result.media = prepared->Hold();
+    *output = std::move(result);
+    if (error) error->clear();
+    return true;
 }
 bool RecordingSearchReader::DerivedSeek(const std::string& channel,const std::string& job_id,
     const std::string& original_id,const std::string& output_id,std::int64_t original_ns,

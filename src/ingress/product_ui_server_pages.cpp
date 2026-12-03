@@ -1523,7 +1523,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
 }
 
 void AppendRecordingPanel(std::ostringstream& out) {
-    out << R"(      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline">
+    out << R"(      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline" data-local-labels>
         <h3>녹화 타임라인</h3>
         <div id="opsRecordingStatusBadges" class="badge-row"><span class="chip">상태 확인 중</span></div>
         <p id="opsRecordingStatusText" role="status">녹화 상태를 불러오는 중입니다.</p>
@@ -1533,6 +1533,7 @@ void AppendRecordingPanel(std::ostringstream& out) {
           <label>종료 시간 (브라우저 현지 시간)<input id="opsRecordingEndTime" type="datetime-local" required /></label>
           <button id="opsRecordingLoad" type="submit">조회</button>
         </form>
+        <div id="opsRecordingClock" data-i18n-skip></div>
         <label class="ops-recording-original"><input id="opsRecordingOriginalView" type="checkbox" /> 이벤트와 겹치는 상시녹화 원본 보기</label>
         <p id="opsRecordingListStatus" role="status">채널과 시간 범위를 선택하세요.</p>
         <div id="opsRecordingTimelineRows" class="ops-recording-rows" aria-label="녹화 구간"></div>

@@ -76,6 +76,10 @@ public:
     ApplicationServiceResult Status(const ChannelAuthorizer& authorize, bool include_global_observations = false) const;
     ApplicationServiceResult Timeline(const std::unordered_map<std::string, std::string>& query,
                                       const ChannelAuthorizer& authorize) const;
+    // media가 있으면 같은 시각과 결속을 다시 확인한 열린 핸들만 반환한다.
+    ApplicationServiceResult TimelineSeek(const std::unordered_map<std::string,std::string>& query,
+        const ChannelAuthorizer& authorize, const std::function<bool()>& cancelled,
+        std::shared_ptr<const recording::ResolvedRecordingMedia>* media = nullptr) const;
     ApplicationServiceResult Search(const std::unordered_map<std::string,std::string>& query,
         const std::string& principal, const std::string& scope, const ChannelAuthorizer& authorize) const;
     ApplicationServiceResult SearchSeek(const std::unordered_map<std::string,std::string>& query,

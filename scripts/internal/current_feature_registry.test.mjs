@@ -60,12 +60,12 @@ function store(root,defs,scopes=defs.map(d=>scope(d)),decisions=[]) {
   write(root,definitionsFile,{schema:'media-server.current-feature-registry.v1',features:defs});
   write(root,attestationsFile,{schema:'media-server.current-feature-attestations.v2',decisions});
 }
-function approve(root,feature,evidence={},mutate=()=>{}) {
+function approve(root,feature,evidence={},mutate=()=>{},reviewBase) {
   const {definition,scope,files}=feature;
   git(root,'add','-u','--','.',':(exclude)'+attestationsFile);
   git(root,'add','product','tests',inventoryFile,definitionsFile);
   if(git(root,'diff','--cached','--name-only')) git(root,'commit','-qm','Synthetic review candidate');
-  const candidate=git(root,'rev-parse','HEAD'), base=git(root,'rev-list','--first-parent','--reverse',productBase+'..HEAD').split('\n')[0];
+  const candidate=git(root,'rev-parse','HEAD'), base=reviewBase || git(root,'rev-list','--first-parent','--reverse',productBase+'..HEAD').split('\n')[0];
   const delta=execFileSync('git',['diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',base,candidate,'--'],{cwd:root});
   const target={base,candidate,tree:git(root,'rev-parse','HEAD^{tree}'),diffSha256:digest(delta)};
   const provenance={reviewer,implementationContext:'fixture-author-context',reviewContext:'fixture-review-context',delivery:'fixture-task-result'};
@@ -192,6 +192,96 @@ scenario('removed-runner',({root,registry,legacy})=>{
   store(root,defs,scopes,reviews);
   fs.unlinkSync(path.join(root,replacement));
   assert.throws(()=>registry(root),/invalid predecessor replacement/);
+});
+scenario('ledger-successive-inputs',({root,registry,legacy})=>{
+  const file='src/recording/recording_read_service.cpp';
+  const original=digest(fs.readFileSync(path.join(root,file)));
+  const a=proposed('TEST-READER'), b=proposed('TEST-CONSUMER');
+  for (const def of [a,b]) {def.sources.push(file);def.changedPaths=[file];}
+  const reviewed=(hash,anchor={original,features:[]})=>legacy(root,()=>anchor)(file,hash);
+  const publish=()=>{
+    git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+    git(root,'commit','-qm','Preserve independent decisions');
+  };
+  const bind=(defs,predecessor,required,reason='Reviewed source and all consuming paths')=>{
+    store(root,defs);
+    const rows=registry(root);
+    const decisions=rows.map(f=>approve(root,f,{},(_,item)=>{
+      item.sharedInputs={[file]:{required,predecessor,reason}};
+    }));
+    store(root,defs,rows.map(f=>f.scope),decisions);
+  };
+  const first=git(root,'rev-parse','HEAD');
+  write(root,file,'first');
+  bind([a],first,[a.id]);
+  assert(reviewed(digest('first')));
+  publish();
+  const second=git(root,'rev-parse','HEAD');
+  write(root,file,'second');
+  bind([a,b],first,[a.id]);
+  assert(!reviewed(digest('second')));
+  bind([a,b],second,[b.id]);
+  assert(!reviewed(digest('second')));
+  bind([a,b],second,[a.id],'');
+  assert(!reviewed(digest('second')));
+  bind([a,b],second,[a.id]);
+  assert(reviewed(digest('second')));
+  assert(!reviewed(digest('first')));
+  publish();
+  const third=git(root,'rev-parse','HEAD');
+  write(root,file,'first');
+  bind([a,b],third,[a.id]);
+  const frozen={original,current:digest('first'),features:[a.id]};
+  assert(!reviewed(digest('first'),frozen));
+  bind([a,b],third,[a.id,b.id]);
+  assert(reviewed(digest('first'),frozen));
+  assert(reviewed(digest('first')));
+  // 게시하지 않은 독립 결정을 다음 변경의 선행 승인으로 사용할 수 없다.
+  const skipped=git(root,'rev-parse','HEAD');
+  write(root,file,'fourth');
+  bind([a,b],skipped,[a.id,b.id]);
+  assert.throws(()=>reviewed(digest('fourth')),/reviewed inputs changed/);
+});
+scenario('ledger-restoration-and-inheritance',({root,registry,legacy,history,validateLedger})=>{
+  const file='src/recording/recording_read_service.cpp', absolute=path.join(root,file);
+  const bytes=fs.readFileSync(absolute), original=digest(bytes), d=proposed('TEST-RETURN');
+  d.sources.push(file); d.changedPaths=[file];
+  const reviewed=hash=>legacy(root,()=>({original,features:[]}))(file,hash);
+  const first=git(root,'rev-parse','HEAD');
+  assert(history(root).unchanged(file,original,'100644'));
+  validateLedger(root);
+  fs.chmodSync(absolute,0o755);
+  assert.throws(()=>validateLedger(root));
+  fs.chmodSync(absolute,0o644);
+  const bind=(parent,base,sourceCommit)=>{
+    store(root,[d]);
+    const [f]=registry(root);
+    const receipt=approve(root,f,{},(_,item)=>{
+      item.sharedInputs={[file]:{required:[d.id],reason:'Review this exact change',predecessor:parent,sourceCommit}};
+    },base);
+    store(root,[d],[f.scope],[receipt]);
+  };
+  write(root,file,'intermediate');
+  bind(first);
+  assert(reviewed(digest('intermediate')));
+  git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+  git(root,'commit','-qm','Publish direct decision');
+  const approved=git(root,'rev-parse','HEAD');
+  write(root,'tests/runner','later consumer');
+  bind(first,approved);
+  assert.throws(()=>reviewed(digest('intermediate')),/merge-base/);
+  bind(first,approved,approved);
+  assert(reviewed(digest('intermediate')));
+  git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+  git(root,'commit','-qm','Publish inherited decision');
+  const parent=git(root,'rev-parse','HEAD');
+  fs.writeFileSync(absolute,bytes);
+  bind(parent);
+  assert(!history(root).unchanged(file,original,'100644'));
+  assert(reviewed(original));
+  store(root,[d]);
+  assert(!reviewed(original));
+  assert.throws(()=>validateLedger(root));
 });
 scenario('ledger-only-source',({root,registry,legacy})=>{
   const file='src/recording/recording_read_service.cpp', destination='src/recording/current_reader.cpp';
@@ -412,9 +502,9 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     store(root,[]);
     for(const file of ['product/owner','product/reader','tests/runner','tests/fixture','tests/oracle'])write(root,file,'synthetic input '+file);
     process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=path.join(root,'evidence');
-    const {currentRegistry:registry,currentReadiness:readiness,createLegacyInputReviewer:legacy}=await import(pathToFileURL(path.join(root,verifier)));
+    const {currentRegistry:registry,currentReadiness:readiness,createLegacyInputReviewer:legacy,ledgerHistory:history,validateLedgerChanges:validateLedger}=await import(pathToFileURL(path.join(root,verifier)));
     const {evaluateV390FullSuiteEligibility:eligibility}=await import(pathToFileURL(path.join(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs')));
-    await run({root,registry,readiness,eligibility,legacy});
+    await run({root,registry,readiness,eligibility,legacy,history,validateLedger});
   } finally {
     if(previous===undefined)delete process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;else process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=previous;
     fs.rmSync(root,{recursive:true});assert(!fs.existsSync(root));

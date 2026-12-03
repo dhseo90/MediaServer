@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { mountChannels } from './channels';
 import { mountScenarios } from './scenarios';
 import { mountRules } from './rules';
+import { mountTimeline } from './timeline';
 import { mountUsers } from './users';
 import { mountOpsLive } from './ops-live';
 import { mountSearchDetail } from './search-detail';
@@ -21,6 +22,7 @@ mountUsers();
 mountRules();
 mountScenarios();
 mountSearchDetail();
+mountTimeline();
 
 // 서버가 이 사용자에게 제공한 실제 링크의 텍스트만 번역한다.
 for (const [href, ko, en] of [

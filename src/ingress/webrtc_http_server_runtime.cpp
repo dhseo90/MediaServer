@@ -982,10 +982,24 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     ? recording_service->Search(query, identity, scope, authorize_channel)
                                     : recording_service->SearchSeek(query, identity, scope, authorize_channel));
                             }
+                            const bool timeline_seek = request.path == "/ops/api/recordings/timeline/seek";
+                            const bool timeline_media = request.path == "/ops/api/recordings/timeline/media";
+                            const auto cancelled = [&] { return recording_gate->Cancelled(); };
+                            if ((timeline_seek || timeline_media) &&
+                                query.size() != 1U + static_cast<std::size_t>(std::count(request.query.begin(),request.query.end(),'&')))
+                                return JsonResponse(400,"Bad Request","{\"error\":\"timeline-query\"}");
+                            if (request.method == "GET" && timeline_seek)
+                                return api_response(recording_service->TimelineSeek(query,authorize_channel,cancelled));
                             const std::string media_prefix = "/ops/api/recordings/media/";
                             if ((request.method == "GET" || request.method == "HEAD") &&
-                                request.path.compare(0, media_prefix.size(), media_prefix) == 0) {
-                                auto media = recording_service->Media(request.path.substr(media_prefix.size()), authorize_channel);
+                                (timeline_media || request.path.compare(0, media_prefix.size(), media_prefix) == 0)) {
+                                std::shared_ptr<const recording::ResolvedRecordingMedia> media;
+                                if (timeline_media) {
+                                    const auto result = recording_service->TimelineSeek(query,authorize_channel,cancelled,&media);
+                                    if (!media) return api_response(result);
+                                } else {
+                                    media = recording_service->Media(request.path.substr(media_prefix.size()), authorize_channel);
+                                }
                                 if (!media) return JsonResponse(404, "Not Found", "{\"error\":\"recording media unavailable\"}");
                                 const auto range = ParseRecordingByteRange(
                                     HeaderValue(request, "Range"), media->size_bytes());

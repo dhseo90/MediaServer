@@ -8,6 +8,11 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
+#include <locale>
+#if MEDIA_SERVER_USE_OPENSSL
+#include <openssl/evp.h>
+#endif
 #include <iomanip>
 #include <limits>
 #include <map>
@@ -257,6 +262,94 @@ ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,co
     catch(const recording::RecordingResourceUnavailable&){diagnostic.exception="resource";return Error(503,"recording-search-unavailable");}
     catch(const std::exception&){diagnostic.exception="std-exception";return Error(503,"recording-search-unavailable");}
 }
+// 결속은 권한을 부여하지 않는다. 매 Range에서 동일 원본·시계·샘플인지 대조한다.
+static std::string TimelineBinding(const std::string& channel, std::int64_t utc,
+                                   const recording::TimelineSeekTarget& result) {
+#if MEDIA_SERVER_USE_OPENSSL
+    const auto& location = result.location;
+    const auto& mapping = *location.mapping;
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::setprecision(std::numeric_limits<double>::max_digits10)
+         << "timeline-v1 " << Quote(channel) << ' ' << utc << ' ' << Quote(location.store_id)
+         << ' ' << Quote(location.segment_id) << ' ' << Quote(result.source_id)
+         << ' ' << Quote(result.checksum_sha256) << ' ' << location.order_sequence
+         << ' ' << Quote(location.media_epoch_id) << ' ' << location.media_pts
+         << ' ' << location.time_base_num << ' ' << location.time_base_den
+         << ' ' << Quote(mapping.mapping_id) << ' ' << Quote(mapping.provenance) << ' ' << Quote(mapping.reason)
+         << ' ' << mapping.start_pts << ' ' << *mapping.end_pts
+         << ' ' << *mapping.utc_start_ns << ' ' << *mapping.utc_end_ns << ' ' << *mapping.uncertainty_ns
+         << ' ' << result.target.sample_ordinal << ' ' << result.target.seconds
+         << ' ' << result.target.frame_duration_seconds;
+    if (!text) return {};
+    const auto bytes = text.str();
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int length = 0;
+    if (EVP_Digest(bytes.data(), bytes.size(), digest, &length, EVP_sha256(), nullptr) != 1 || length != 32) return {};
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string value;
+    for (unsigned i = 0; i < length; ++i) {
+        value += hex[digest[i] >> 4];
+        value += hex[digest[i] & 15];
+    }
+    return value;
+#else
+    (void)channel; (void)utc; (void)result;
+    return {};
+#endif
+}
+
+ApplicationServiceResult RecordingApplicationService::TimelineSeek(
+    const Query& raw, const ChannelAuthorizer& authorize, const std::function<bool()>& cancelled,
+    std::shared_ptr<const recording::ResolvedRecordingMedia>* media) const {
+    if (media) media->reset();
+    const auto channel = Get(raw,"channelId"), time = Get(raw,"utcNs"), expected = Get(raw,"binding");
+    std::int64_t utc = 0;
+    const auto parsed = std::from_chars(time.data(), time.data()+time.size(), utc);
+    if (raw.size() != (media ? 3U : 2U) || channel.empty() || channel.size()>256 ||
+        channel.find('\0') != std::string::npos || parsed.ec != std::errc{} ||
+        parsed.ptr != time.data()+time.size() || utc < 0 || std::to_string(utc) != time ||
+        (media && (expected.size()!=64 || expected.find_first_not_of("0123456789abcdef")!=std::string::npos)))
+        return Error(400,"timeline-query");
+    if (!authorize || !authorize(channel)) return Error(403,"timeline-forbidden");
+    try {
+        recording::RecordingSearchReader search(catalog_,reader_);
+        recording::TimelineSeekTarget result;
+        std::string reason;
+        if (!search.TimelineSeek(channel,utc,&result,&reason,cancelled)) {
+            if (media) return Error(410,"timeline-source-changed");
+            static const std::set<std::string> reasons{"timeline-gap","timeline-ambiguous","timeline-unknown",
+                "timeline-uncertain","timeline-inexact","timeline-frame-unavailable","timeline-source-changed","seek-cancelled"};
+            if (!reasons.count(reason)) return Error(503,"timeline-unavailable");
+            return {200,"OK","{\"seekAvailable\":false,\"reason\":"+Quote(reason)+"}"};
+        }
+        const auto& m = result.location.mapping;
+        const auto& t = result.target;
+        if (!m || !m->end_pts || !m->utc_start_ns || !m->utc_end_ns || !m->uncertainty_ns ||
+            *m->uncertainty_ns < 0 || !result.media || !std::isfinite(t.seconds) || t.seconds < 0 ||
+            !std::isfinite(t.frame_duration_seconds) || t.frame_duration_seconds <= 0 ||
+            (cancelled && cancelled())) return Error(503,"timeline-unavailable");
+        const auto binding = TimelineBinding(channel,utc,result);
+        if (binding.empty()) return Error(503,"timeline-unavailable");
+        if (media) {
+            if (binding != expected) return Error(410,"timeline-source-changed");
+            *media = std::move(result.media);
+            return {200,"OK","{}"};
+        }
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(std::numeric_limits<double>::max_digits10)
+            << "{\"seekAvailable\":true,\"channelId\":" << Quote(channel) << ",\"utcNs\":" << Quote(time)
+            << ",\"segmentId\":" << Quote(result.location.segment_id) << ",\"binding\":" << Quote(binding)
+            << ",\"provenance\":" << Quote(m->provenance) << ",\"uncertaintyNs\":" << Quote(std::to_string(*m->uncertainty_ns))
+            << ",\"targetSeconds\":" << t.seconds << ",\"frameDurationSeconds\":" << t.frame_duration_seconds << '}';
+        return {200,"OK",out.str()};
+    } catch (const std::exception&) {
+        if (media) media->reset();
+        return Error(503,"timeline-unavailable");
+    }
+}
+
 ApplicationServiceResult RecordingApplicationService::SearchSeek(const Query& raw,const std::string& principal,
     const std::string& scope,const ChannelAuthorizer& authorize) const {
     try {

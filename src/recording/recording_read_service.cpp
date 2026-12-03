@@ -261,6 +261,16 @@ RecordingLocationCandidate LocationCandidate(const RecordingSegmentV2& s,std::in
     return {s.store_id,s.segment_id,s.media_epoch_id,s.order_sequence,pts,s.time_base_num,s.time_base_den,m};
 }
 bool LocationError(std::string* error){if(error)*error="invalid location input";return false;}
+// 최대 64비트 차이와 양수 32비트 timebase 곱은 int128 안이다. 끝점 간 보간은 하지 않는다.
+std::optional<std::int64_t> ExactMediaPts(const RecordingSegmentV2& segment,
+        const RecordingUtcMappingV1& mapping, std::int64_t utc) {
+    const __int128 numerator = (static_cast<__int128>(utc) - *mapping.utc_start_ns) * segment.time_base_den;
+    const __int128 denominator = static_cast<__int128>(1000000000) * segment.time_base_num;
+    if (denominator <= 0 || numerator % denominator != 0) return {};
+    const __int128 pts = static_cast<__int128>(mapping.start_pts) + numerator / denominator;
+    if (pts < mapping.start_pts || pts >= *mapping.end_pts) return {};
+    return static_cast<std::int64_t>(pts);
+}
 void SortLocations(RecordingLocationResult* result) {
     std::sort(result->candidates.begin(),result->candidates.end(),[](const auto& a,const auto& b){
         // 이 경로의 후보는 닫힌 mapping 검사를 통과한 LocationCandidate에서만 생성된다.
@@ -301,20 +311,63 @@ bool RecordingReadService::ResolveUtcLocations(const std::string& channel,std::i
             output.has_unknown=true;continue;
         }
         if(utc<*mapping.utc_start_ns||utc>=*mapping.utc_end_ns)continue;
-        // 최대 64비트 차이와 양수 32비트 timebase 곱은 int128 안이다. 끝점 간 보간은 하지 않는다.
-        const __int128 numerator=(static_cast<__int128>(utc)-*mapping.utc_start_ns)*segment.time_base_den;
-        const __int128 denominator=static_cast<__int128>(1000000000)*segment.time_base_num;
-        if(denominator<=0||numerator%denominator!=0) {output.has_unknown=true;continue;}
-        const __int128 pts=static_cast<__int128>(mapping.start_pts)+numerator/denominator;
-        if(pts<std::numeric_limits<std::int64_t>::min()||pts>std::numeric_limits<std::int64_t>::max()||
-           pts<mapping.start_pts||pts>=*mapping.end_pts) {output.has_unknown=true;continue;}
-        output.candidates.push_back(LocationCandidate(segment,static_cast<std::int64_t>(pts),mapping));
+        const auto pts=ExactMediaPts(segment,mapping,utc);
+        if(!pts) {output.has_unknown=true;continue;}
+        output.candidates.push_back(LocationCandidate(segment,*pts,mapping));
     }
     SortLocations(&output);
     if(output.candidates.size()>1)output.state=RecordingLocationState::Multiple;
     else if(output.has_unknown)output.state=RecordingLocationState::Unknown;
     else if(output.candidates.size()==1)output.state=RecordingLocationState::Single;
     *result=std::move(output);if(error)error->clear();return true;
+}
+
+bool RecordingReadService::ResolveTimelineLocation(const std::string& channel, std::int64_t utc,
+        RecordingLocationCandidate* result, std::string* error, const RecordingSegmentV2* expected) const {
+    const auto fail = [&](const char* reason) { if (error) *error = reason; return false; };
+    if (!result) return fail("timeline-unknown");
+    *result = {};
+    RecordingLocationCatalogSnapshot snapshot;
+    if (!catalog_.SnapshotLocationsV2(channel, &snapshot, error)) return fail("timeline-unknown");
+    const RecordingSegmentV2* source = nullptr;
+    const RecordingUtcMappingV1* selected = nullptr;
+    for (const auto& segment : snapshot.segments) {
+        for (const auto& mapping : segment.mappings) {
+            if (mapping.provenance == "unknown" || !mapping.utc_start_ns || !mapping.utc_end_ns ||
+                !mapping.end_pts || !mapping.uncertainty_ns) return fail("timeline-unknown");
+            if (utc < *mapping.utc_start_ns || utc >= *mapping.utc_end_ns) continue;
+            if (selected) return fail("timeline-ambiguous");
+            selected = &mapping;
+            source = &segment;
+        }
+    }
+    if (!selected) return fail("timeline-gap");
+    if (source->retention_class != RecordingRetentionClass::Continuous) return fail("timeline-frame-unavailable");
+    if (expected && !SameRecordingSegmentV2Content(*source, *expected)) return fail("timeline-source-changed");
+    const auto pts = ExactMediaPts(*source, *selected, utc);
+    if (!pts || *pts < 0) return fail("timeline-inexact");
+
+    // 요청 오차는 양 끝을 포함한다. UTC와 원본 PTS의 반열린 경계를 각각 확인한다.
+    const __int128 radius = *selected->uncertainty_ns;
+    const __int128 low = utc - radius, high = utc + radius;
+    const __int128 tick = static_cast<__int128>(1000000000) * source->time_base_num;
+    const __int128 spread = radius * source->time_base_den;
+    if (low < *selected->utc_start_ns || high >= *selected->utc_end_ns ||
+        (static_cast<__int128>(*pts) - selected->start_pts) * tick < spread ||
+        (static_cast<__int128>(*selected->end_pts) - *pts) * tick <= spread)
+        return fail("timeline-uncertain");
+    // 다른 epoch나 짧은 mapping이 오차 구간 내부에만 걸치는 경우도 제외한다.
+    for (const auto& segment : snapshot.segments) {
+        for (const auto& mapping : segment.mappings) {
+            if (&mapping == selected) continue;
+            const __int128 other = *mapping.uncertainty_ns;
+            if (low < *mapping.utc_end_ns + other && high >= *mapping.utc_start_ns - other)
+                return fail("timeline-uncertain");
+        }
+    }
+    *result = LocationCandidate(*source, *pts, *selected);
+    if (error) error->clear();
+    return true;
 }
 namespace {
 // 루트부터 각 구성요소를 fd로 고정한다. FIFO도 block하지 않고 fstat에서 거부한다.

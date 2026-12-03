@@ -15,6 +15,12 @@ struct SearchSeekTarget {
     std::uint64_t sample_ordinal{0};
     std::string basis;
 };
+struct TimelineSeekTarget {
+    RecordingLocationCandidate location;
+    SearchSeekTarget target;
+    std::string source_id, checksum_sha256;
+    std::shared_ptr<const ResolvedRecordingMedia> media;
+};
 class RecordingSearchReader {
 public:
     RecordingSearchReader(RecordingCatalog& catalog, RecordingReadService& reader)
@@ -32,6 +38,10 @@ public:
     bool DerivedSeek(const std::string& channel, const std::string& job,
         const std::string& original_segment, const std::string& output_segment,
         std::int64_t original_ns, SearchSeekTarget*, std::string* error) const;
+    // 호출자가 채널 권한을 확인한다. 성공한 결과가 검증한 파일과 재생 hold를 함께 소유한다.
+    bool TimelineSeek(const std::string& channel, std::int64_t utc_ns, TimelineSeekTarget*, std::string* error,
+        const std::function<bool()>& cancelled = {},
+        std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max()) const;
     bool SourceSeek(const std::string& channel, const std::string& segment,
         std::int64_t media_pts, std::int32_t time_base_num, std::int32_t time_base_den,
         SearchSeekTarget*, std::string* error, const ResolvedRecordingMedia* verified_media = nullptr,
@@ -84,7 +94,8 @@ private:
         const std::shared_ptr<const RecordingSearchModel>*) const;
     std::unique_ptr<PreparedSource> PrepareSourceImpl(const std::string&,const std::string&,std::string*,
         const std::function<bool()>&,std::chrono::steady_clock::time_point,
-        const std::string*,std::int64_t,const std::string*,SearchSeekTarget*,bool* retirement_candidate=nullptr) const;
+        const std::string*,std::int64_t,const std::string*,SearchSeekTarget*,bool* retirement_candidate=nullptr,
+        bool retain_full_evidence=false) const;
     RecordingCatalog& catalog_;
     RecordingReadService& reader_;
 };

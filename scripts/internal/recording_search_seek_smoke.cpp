@@ -1,7 +1,10 @@
 // 파일 용도: V420-P01/P03 실제 MP4 source evidence와 디코딩 frame seek 대조.
 #include "recording_media_test_fixture.h"
 #include "recording/recording_search_reader.h"
+#include "ingress/recording_application_service.h"
+#include "domain/strict_json.h"
 #include <cmath>
+#include <fstream>
 #include <iostream>
 namespace {
 struct Frame {std::int64_t pts;std::string hash;};
@@ -52,6 +55,56 @@ int main(int argc,char**argv){
         const auto file=location->first/location->second;const auto frames=Decode(file);const auto sought=Decode(file,target.seconds);
         check(frames.size()==12&&sought.size()==1&&sought[0].hash==frames[5].hash&&
             std::abs(sought[0].pts/1e9-target.seconds)<=target.frame_duration_seconds,"actual seek returns independently decoded target frame");
+        const auto holds = [&]() -> std::uint64_t {
+            for (const auto& row : store.catalog.RetentionSnapshot().candidates)
+                if (row.Id() == segment.segment_id) return row.hold_count;
+            throw std::runtime_error("missing retention candidate");
+        };
+        const auto initial_holds = holds();
+        // 30fps의 일곱 번째 프레임은 200ms에 시작한다. 관측 UTC는 Shift 이전 축이다.
+        constexpr std::int64_t boundary = 1789200000200000000LL;
+        constexpr std::int64_t inside = boundary + 16000000;
+        recording::TimelineSeekTarget timeline;
+        if (!search.TimelineSeek("probe-channel", inside, &timeline, &error))
+            throw std::runtime_error("timeline seek: " + error);
+        const auto decoded = Decode(file, timeline.target.seconds);
+        check(timeline.media && timeline.media->fd() >= 0 && holds() == initial_holds + 1 &&
+              timeline.location.segment_id == segment.segment_id && timeline.location.media_pts == 7216000000LL &&
+              timeline.location.mapping && timeline.location.mapping->provenance == "estimated" &&
+              timeline.location.mapping->uncertainty_ns == 2001000 &&
+              timeline.checksum_sha256 == segment.checksum_sha256 && timeline.source_id == segment.source_id &&
+              timeline.target.sample_ordinal == 7 && std::abs(timeline.target.seconds - 0.2) < 1e-9 &&
+              std::abs(timeline.target.frame_duration_seconds - 1.0 / 30) < 1e-9 &&
+              frames.size() == 12 && decoded.size() == 1 && decoded.front().hash == frames[6].hash,
+              "timeline UTC interior returns held file and independently decoded frame");
+        check(!search.TimelineSeek("probe-channel", boundary, &timeline, &error) &&
+              error == "timeline-uncertain" && !timeline.media && holds() == initial_holds,
+              "timeline uncertainty crosses frame boundary and releases prior hold");
+        check(!search.TimelineSeek("probe-channel", inside, &timeline, &error, [] { return true; }) &&
+              error == "seek-cancelled" && !timeline.media && holds() == initial_holds,
+              "cancelled timeline selection has no media hold");
+        // 위치 조회와 실제 전송 사이에 채널 권한과 파일 상태가 변할 수 있다.
+        ingress::RecordingApplicationService app(read,store.catalog,true,{});
+        bool permitted = true;
+        const auto authorize = [&](const std::string& channel) { return permitted && channel == "probe-channel"; };
+        std::unordered_map<std::string,std::string> query{{"channelId","probe-channel"},{"utcNs",std::to_string(inside)}};
+        const auto answer = app.TimelineSeek(query,authorize,{});
+        ingress::StrictJsonObjectDocument json;
+        if (answer.status != 200 || !ingress::ParseStrictJsonObjectDocument(answer.body,&json,&error) ||
+            !json.Find("binding") || json.Find("binding")->string_value.size()!=64)
+            throw std::runtime_error("missing timeline binding");
+        query["binding"] = json.Find("binding")->string_value;
+        std::shared_ptr<const recording::ResolvedRecordingMedia> opened;
+        const auto transfer = [&] { return app.TimelineSeek(query,authorize,{},&opened).status; };
+        check(transfer()==200 && opened && holds()==initial_holds+1,"transfer holds the verified original");
+        permitted = false;
+        check(transfer()==403 && !opened && holds()==initial_holds,"revoked channel cannot retain or acquire media");
+        permitted = true;
+        query["utcNs"] = std::to_string(inside+1);
+        check(transfer()==410 && !opened && holds()==initial_holds,"binding cannot move even inside the same frame");
+        query["utcNs"] = "9223372036854775808";
+        check(transfer()==400 && !opened,"out-of-range UTC rejected");
+        query["utcNs"] = std::to_string(inside);
         check(search.SourceSeek("probe-channel",segment.segment_id,pts+1,1,1000000000,&target,&error)&&
             target.sample_ordinal==input.packets[5].observation->ordinal,"between-sample time uses exact native interval");
         const auto held=target;
@@ -59,7 +112,21 @@ int main(int argc,char**argv){
         check(!search.SourceSeek("probe-channel",segment.segment_id,pts,1,3,&target,&error),"unrepresentable source time unavailable");
         check(!search.SourceSeek("probe-channel",segment.segment_id,99000000000LL,1,1000000000,&target,&error),"outside source unavailable");
         std::filesystem::rename(file,file.string()+".held");const bool missing=!search.SourceSeek("probe-channel",segment.segment_id,pts,1,1000000000,&target,&error);
+        check(transfer()==410 && !opened && holds()==initial_holds,"missing file cannot satisfy an earlier transfer");
         std::filesystem::rename(file.string()+".held",file);check(missing,"missing file has no seek proof");
+        std::filesystem::rename(file, file.string() + ".original");
+        {
+            std::ofstream replacement(file, std::ios::binary);
+            replacement << std::string(segment.size_bytes, 'x');
+            replacement.close();
+            if (!replacement || std::filesystem::file_size(file) != segment.size_bytes)
+                throw std::runtime_error("replacement fixture");
+        }
+        check(transfer()==410 && !opened && holds()==initial_holds,"replacement cannot satisfy an earlier transfer");
+        const bool replaced = !search.TimelineSeek("probe-channel", inside, &timeline, &error);
+        std::filesystem::rename(file.string() + ".original", file);
+        check(replaced && !timeline.media && holds() == initial_holds,
+              "same-size replacement rejected and failed acquisition releases hold");
         Store unsupported(std::filesystem::weakly_canonical(argv[1])/"ten-fps");auto ten=Encode(12,false,false);Shift(ten,7000000000ULL);
         recording::GStreamerSegmentWriter::Options ten_options(unsupported.root,10000);
         ten_options.managed_journal=&unsupported.journal;ten_options.managed_catalog=&unsupported.catalog;ten_options.managed_store_id="probe-store";
@@ -71,6 +138,9 @@ int main(int argc,char**argv){
         recording::RecordingReadService ten_read(unsupported.catalog);recording::RecordingSearchReader ten_search(unsupported.catalog,ten_read);
         check(!ten_search.SourceSeek("probe-channel",ten_segments.front().segment_id,ten.packets[5].pts,1,1000000000,&target,&error)&&
             error=="seek-unavailable-file-evidence","unsupported default mux profile gives explicit unavailable");
+        check(!ten_search.TimelineSeek("probe-channel", inside, &timeline, &error) &&
+              error == "timeline-frame-unavailable" && !timeline.media,
+              "timeline without supported file evidence has no seek target");
 
     }catch(const std::exception& ex){std::cerr<<ex.what()<<'\n';return 1;}
     std::cout<<"[search-seek] pass="<<pass<<" fail="<<fail<<'\n';return fail?1:0;

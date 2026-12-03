@@ -1,6 +1,6 @@
 // 파일 용도: feature row를 exact handler/route/action/state/assertion locator와 reviewer 승인으로 연결한다.
 
-import {historicalInventoryBytes,createLegacyInputReviewer} from './current_feature_registry.mjs';
+import {historicalInventoryBytes,createLegacyInputReviewer,ledgerHistory} from './current_feature_registry.mjs';
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -557,9 +557,10 @@ export function ledgerInputReviewer(root) {
     if (!Object.hasOwn(currentLedgerRegistration.files, file)) return [];
     if (!reviewedOwners) reviewedOwners = validateProductReviewPolicy(root).current.ledgerOwners ?? {};
     const impact = reviewedOwners[file];
-    if (!impact || impact.previous !== currentLedgerRegistration.files[file] ||
-        impact.current !== actualHash || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
-    return impact.features;
+    const original = currentLedgerRegistration.files[file];
+    if (!impact) return {original,features:[]};
+    if (impact.previous !== original || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
+    return {original,current:impact.current,features:impact.features};
   });
 }
 
@@ -568,14 +569,17 @@ const batchReviewers = new Map();
 export function withLegacySourceReviews(root, validate) {
   if (batchReviewers.has(root)) throw new Error('nested source review batch');
   const first = ledgerInputReviewer(root);
+  const history = ledgerHistory(root);
   const used = new Map();
-  batchReviewers.set(root, (file, hash) => {
+  const review = (file, hash) => {
     const approved = first(file, hash);
     if (approved) used.set(file, hash);
     return approved;
-  });
+  };
+  batchReviewers.set(root,{review,history});
   try {
     const result = validate();
+    requireCi296(ledgerHistory(root).head===history.head,"ledger history changed during validation");
     const finalRead = ledgerInputReviewer(root);
     for (const [file, hash] of used) {
       requireCi296(finalRead(file, hash), 'source review changed during validation: ' + file);
@@ -588,7 +592,7 @@ export function withLegacySourceReviews(root, validate) {
 
 // 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
 function verifiedLedgerSnapshot(rootDir, pin, previous) {
-  const reviewedInput = batchReviewers.get(rootDir) ?? ledgerInputReviewer(rootDir);
+  const {review:reviewedInput,history} = batchReviewers.get(rootDir) ?? {review:ledgerInputReviewer(rootDir),history:ledgerHistory(rootDir)};
   readLifecycleSourceReview(rootDir);
   const versions = new Map();
   const bytes = new Map();
@@ -606,7 +610,7 @@ function verifiedLedgerSnapshot(rootDir, pin, previous) {
       requireCi296(meta.isFile() && [meta.dev, meta.ino, meta.size, meta.mtimeNs, meta.ctimeNs].join("/") === versions.get(file), "ledger input replaced: " + file);
       const content = fs.readFileSync(fd);
       const actualHash = sha256(content);
-      requireCi296(actualHash === digest || (file === "docs/project-feature-test-inventory.md" &&
+      requireCi296(history.unchanged(file,actualHash,meta.mode & 0o100n ? "100755" : "100644") || (file === "docs/project-feature-test-inventory.md" &&
         matchesReleaseInventorySuccessor(content, digest)) || reviewedInput(file,actualHash), "enrolled ledger input drift: " + file);
       if (retainBytes) bytes.set(file, content);
     } finally { fs.closeSync(fd); }
@@ -690,7 +694,7 @@ const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
 const successorFile = 'test/fixtures/v460_product_review_successor.json';
 const firstSuccessorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
-const successorDigest = '6904edd6a24ca3fec464d87c3097ca1f6d5e9fb1e47ee25c3ade7fc896a23aef';
+const successorDigest = '7edbf881e105303752272fc71053c04b6d60019c8b991a6ca1a5c0ca28fcff7f';
 
 // 최초 반환 원본과 이후 내용 지문으로 저장한 독립 결정을 같은 선행 관계로 확인한다.
 export function validateProductReviewPolicy(rootDir) {
@@ -717,7 +721,12 @@ export function validateProductReviewPolicy(rootDir) {
   }
   requireCi296(decisionFiles.at(-1) === successorFile, 'product review first successor drift');
   const inputs = {...previous.inputs};
+  let frozen = previous.ledgerOwners || {};
   for (const step of steps) {
+    for (const [file,owner] of Object.entries(frozen)) {
+      requireCi296(JSON.stringify(step.ledgerOwners?.[file])===JSON.stringify(owner),'frozen ledger owner drift: '+file);
+    }
+    frozen=step.ledgerOwners || {};
     requireCi296(Object.keys(step.previous).every(file => Object.hasOwn(step.inputs,file)),
       'product review predecessor input set drift');
     for (const [file, hash] of Object.entries(step.inputs)) {

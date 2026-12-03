@@ -83,6 +83,26 @@ int main(int argc,char** argv) {
         extreme.mappings[0].start_pts=extreme.media_start_pts;extreme.mappings[0].end_pts=extreme.media_end_pts;
         extreme.mappings[0].utc_start_ns=std::numeric_limits<std::int64_t>::min();extreme.mappings[0].utc_end_ns=std::numeric_limits<std::int64_t>::max();f.Add(extreme);
         f.Add(Segment("gone","deleted-channel"));f.Delete("gone","deleted-channel");
+        auto bounded = Segment("bounded", "bounded");
+        bounded.mappings[0].uncertainty_ns = 2;
+        f.Add(bounded);
+        auto wide = Segment("wide", "cross-epoch");
+        wide.mappings[0].uncertainty_ns = 4;
+        f.Add(wide);
+        auto island = Segment("island", "cross-epoch");
+        island.mappings[0].utc_start_ns = 102;
+        island.mappings[0].utc_end_ns = 103;
+        island.mappings[0].uncertainty_ns = 0;
+        island.mappings[0].end_pts = island.media_end_pts = 1;
+        f.Add(island);
+        auto nearby = Segment("nearby", "other-error");
+        nearby.mappings[0].uncertainty_ns = 0;
+        f.Add(nearby);
+        auto competing = Segment("competing", "other-error");
+        competing.mappings[0].utc_start_ns = 111;
+        competing.mappings[0].utc_end_ns = 121;
+        competing.mappings[0].uncertainty_ns = 6;
+        f.Add(competing);
         f.AddHeldLegacy();
         RecordingCatalog catalog(f.journal,f.Options(true));Require(catalog.Open(&f.error),f.error);RecordingReadService read(catalog);RecordingLocationResult r,a,b;
         Require(catalog.AdjustHoldCount("held",1,&f.error),f.error);
@@ -109,6 +129,27 @@ int main(int argc,char** argv) {
         const auto held=[&](){for(const auto& c:catalog.RetentionSnapshot().candidates)if(c.segment.segment_id=="held")return c.hold_count;return std::uint64_t{0};};
         const auto holds=held();
         Check(holds==1&&read.ResolveMediaLocation("exact","one",5,&r,&f.error)&&Single(r,5)&&!std::filesystem::exists(f.root/"media"/"one.mp4")&&std::filesystem::file_size(f.journal.path())==bytes&&held()==1,"LOC14 metadata resolution does not require files or alter holds");
+        RecordingLocationCandidate location;
+        const auto rejected = [&](const std::string& channel, std::int64_t utc, const char* reason) {
+            return !read.ResolveTimelineLocation(channel, utc, &location, &f.error) &&
+                f.error == reason && !location.mapping && location.segment_id.empty();
+        };
+        Check(read.ResolveTimelineLocation("bounded", 102, &location, &f.error) &&
+              location.media_pts == 2 && location.mapping && location.mapping->uncertainty_ns == 2 &&
+              replay.ResolveTimelineLocation("bounded", 107, &location, &f.error) && location.media_pts == 7,
+              "LOC15 closed uncertainty fits inside half-open mapping on both catalogs");
+        Check(rejected("bounded", 101, "timeline-uncertain") && rejected("bounded", 108, "timeline-uncertain") &&
+              rejected("bounded", 110, "timeline-gap"), "LOC16 uncertainty crossing either edge and exact end rejected");
+        Check(rejected("cross-epoch", 105, "timeline-uncertain") && rejected("other-error", 105, "timeline-uncertain"),
+              "LOC17 interior-only epoch conflict and competing clock uncertainty rejected");
+        Check(rejected("mixed", 105, "timeline-unknown") && rejected("maps", 105, "timeline-ambiguous") &&
+              rejected("files", 105, "timeline-ambiguous") && rejected("rational-channel", 1, "timeline-inexact") &&
+              rejected("deleted-channel", 105, "timeline-gap"), "LOC18 no timeline fallback for unproven locations");
+        auto expected = catalog.FindSegmentV2ById("bounded");
+        Require(expected.has_value(), "missing bounded row");
+        expected->source_id = "different-source";
+        Check(!read.ResolveTimelineLocation("bounded", 105, &location, &f.error, &*expected) &&
+              f.error == "timeline-source-changed" && !location.mapping, "LOC19 changed source identity rejected");
     }catch(const std::exception& e){std::cerr<<"[setup-error] "<<e.what()<<'\n';return 2;}
     std::cout<<"[summary] pass="<<passed<<" fail="<<failed<<'\n';return failed?1:0;
 }

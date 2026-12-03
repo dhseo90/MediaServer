@@ -1,0 +1,18 @@
+[
+  {
+    "id": "VMS-TIMELINE-SEEK",
+    "role": "admin",
+    "route": "/ops/recordings",
+    "control": "#opsRecordingSeek",
+    "action": "채널과 기간을 선택하고 그래프 공백, 종료 경계, 오차 거부, 이전 요청 취소를 확인한다. 검증 위치의 원본과 표시 프레임, 화면 폭·언어·테마, 파일 시작 전환과 재생 반환을 대조한다.",
+    "oracle": "test/vms/timeline_browser.mjs"
+  },
+  {
+    "id": "VMS-TIMELINE-DENY",
+    "role": "viewer",
+    "route": "/ops/recordings",
+    "control": "GET /ops/recordings",
+    "action": "운영 녹화 화면과 구간·위치·원본 요청이 거부되고 녹화 정보가 노출되지 않는지 확인한다.",
+    "oracle": "test/vms/timeline_browser.mjs"
+  }
+]

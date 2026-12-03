@@ -57,6 +57,9 @@ public:
                               std::int64_t pts, RecordingLocationResult* result, std::string* error) const;
     bool ResolveUtcLocations(const std::string& channel_id, std::int64_t utc_ns,
                              RecordingLocationResult* result, std::string* error) const;
+    // 선택 시각의 오차 구간을 포함해 고유한 원본만 반환한다. 파일 확인 후에는 같은 row를 요구한다.
+    bool ResolveTimelineLocation(const std::string& channel, std::int64_t utc_ns,
+        RecordingLocationCandidate*, std::string* error, const RecordingSegmentV2* expected = nullptr) const;
     bool ResolveMediaRange(const std::string& channel_id, const std::string& segment_id,
                            std::int64_t start_pts, std::int64_t end_pts,
                            RecordingRangeResult* result, std::string* error) const;
