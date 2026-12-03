@@ -1,0 +1,26 @@
+[
+  {
+    "id": "VMS-INTEGRATIONS-VLM",
+    "role": "admin",
+    "route": "/ops/vlm",
+    "control": "#opsVlmSaveProfile",
+    "action": "후보 변경, 동의 초기화, 비활성 저장, 조회 복구와 삭제 확인을 대조한다.",
+    "oracle": "test/vms/integrations_browser.mjs"
+  },
+  {
+    "id": "VMS-INTEGRATIONS-ALERT",
+    "role": "operator",
+    "route": "/ops/events",
+    "control": "#alertDeliveryTest",
+    "action": "알림 대상을 저장하고 필터, 모의 결과와 가려진 시도 기록을 확인한다.",
+    "oracle": "test/vms/integrations_browser.mjs"
+  },
+  {
+    "id": "VMS-INTEGRATIONS-ACCESS",
+    "role": "viewer",
+    "route": "/client/dashboard",
+    "control": "a",
+    "action": "허용 화면과 운영 페이지·API 직접 접근 거부를 대조한다.",
+    "oracle": "test/vms/integrations_browser.mjs"
+  }
+]

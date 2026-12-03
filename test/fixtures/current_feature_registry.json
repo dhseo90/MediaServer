@@ -12370,7 +12370,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -12411,7 +12414,10 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -12486,7 +12492,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -12526,7 +12535,10 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -12554,7 +12566,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -12593,7 +12608,10 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -12621,7 +12639,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs"
@@ -12655,7 +12676,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -12674,7 +12698,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs"
@@ -12709,7 +12736,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -12728,7 +12758,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs"
@@ -12766,7 +12799,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -12879,7 +12915,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs"
@@ -12917,7 +12956,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -12945,7 +12987,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
@@ -12983,7 +13028,11 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
       ],
       "uiCases": [
         {
@@ -13011,7 +13060,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
@@ -13049,7 +13101,11 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
       ],
       "uiCases": [
         {
@@ -13077,7 +13133,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs"
@@ -13115,7 +13174,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13143,7 +13205,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs"
@@ -13181,7 +13246,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13209,7 +13277,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -13248,7 +13319,10 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13277,7 +13351,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs"
@@ -13317,7 +13394,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13344,7 +13424,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs"
@@ -13382,7 +13465,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13409,7 +13495,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs"
@@ -13448,7 +13537,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13476,7 +13568,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
@@ -13514,7 +13609,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -13542,7 +13640,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
@@ -13580,7 +13681,11 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
       ],
       "uiCases": [
         {
@@ -20324,8 +20429,8 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -20366,7 +20471,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -20454,8 +20561,8 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -20510,7 +20617,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -21437,7 +21546,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_vlm_runtime_status_ui.mjs"
       ],
       "uiCases": [
         {
@@ -21712,7 +21822,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
       ],
       "uiCases": [
         {
@@ -26322,7 +26433,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs"
@@ -26355,7 +26469,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26373,7 +26490,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs"
@@ -26410,7 +26530,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26437,7 +26560,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v250_explainable_incident_brief.mjs"
@@ -26474,7 +26600,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26501,7 +26630,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_vlm_event_explanation_hints.mjs"
@@ -26538,7 +26670,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26565,7 +26700,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_vlm_observation_sidecar.mjs"
@@ -26602,7 +26740,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26629,7 +26770,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_vlm_event_explanation_hints.mjs"
@@ -26666,7 +26810,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26693,7 +26840,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs"
@@ -26726,7 +26876,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26744,7 +26897,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_event_action_incident_workflow.mjs"
@@ -26781,7 +26937,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26807,7 +26966,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v260_runtime_dashboard_trends.mjs"
@@ -26848,7 +27010,10 @@
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs"
+        "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26875,7 +27040,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
@@ -26912,7 +27080,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -26939,7 +27110,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
@@ -26976,7 +27150,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -27003,7 +27180,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs"
@@ -27040,7 +27220,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -27067,7 +27250,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v280_runtime_evidence_window.mjs"
@@ -27104,7 +27290,10 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -28008,8 +28197,8 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -28055,7 +28244,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -28124,8 +28315,8 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -28198,7 +28389,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -29462,7 +29655,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
       ],
       "uiCases": [
         {
@@ -30925,8 +31119,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -30958,7 +31152,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -31036,8 +31232,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -31085,7 +31281,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -31352,8 +31550,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -31392,7 +31590,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -31468,8 +31668,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -31532,7 +31732,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -32103,8 +32305,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -32133,7 +32335,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32218,8 +32422,8 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -32277,7 +32481,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -33621,8 +33827,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -33650,7 +33856,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33727,8 +33935,8 @@
         "src/ingress/product_ui_ops_sources_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
@@ -33782,7 +33990,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -34152,8 +34362,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rule-frame.ts",
@@ -34178,7 +34388,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34235,8 +34447,8 @@
         "src/ingress/product_ui_ops_users_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/ops.tsx",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -34278,7 +34490,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -34345,8 +34559,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -34369,7 +34583,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34441,8 +34657,8 @@
         "src/ingress/product_ui_server_pages.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/ops.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
@@ -34483,7 +34699,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -34552,8 +34770,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -34574,7 +34792,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34637,8 +34857,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/ops.tsx",
         "frontend/src/scenarios.css",
         "frontend/src/scenarios.tsx",
@@ -34673,7 +34893,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -34756,8 +34978,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -34775,7 +34997,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34872,8 +35096,8 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/ops.tsx",
         "frontend/src/timeline-time.ts",
         "frontend/src/timeline.css",
@@ -34920,7 +35144,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -35000,8 +35226,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server.cpp",
         "frontend/src/search-query.ts",
@@ -35016,7 +35242,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35104,8 +35332,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/events.css",
         "frontend/src/events.tsx",
         "frontend/src/ops.tsx",
@@ -35146,7 +35374,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -35246,8 +35476,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -35275,7 +35505,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35368,8 +35600,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -35407,7 +35639,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -35513,8 +35747,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -35540,7 +35774,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35637,8 +35873,8 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/evidence.css",
         "frontend/src/evidence.tsx",
         "frontend/src/ops.tsx",
@@ -35664,7 +35900,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -35799,8 +36037,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -35824,7 +36062,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35928,8 +36168,8 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/evidence.css",
         "frontend/src/evidence.tsx",
         "frontend/src/record-review-panel.tsx",
@@ -35960,7 +36200,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -36053,8 +36295,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -36091,7 +36333,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -36180,8 +36424,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
@@ -36206,7 +36450,10 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "uiCases": [
         {
@@ -36323,8 +36570,8 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CoKniksw.js",
-        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -36360,7 +36607,9 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -36471,7 +36720,14 @@
         "test/vms/client_dashboard.test.mjs",
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/client_dashboard_cases.json",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx",
+        "frontend/src/ops.tsx"
       ],
       "uiCases": [
         {
@@ -36497,6 +36753,270 @@
           "control": "#views .view",
           "action": "관리자 미리보기와 복귀, 비교 일부 실패, 채널 변경 뒤 늦은 응답의 폐기와 로그아웃을 확인한다.",
           "oracle": "test/vms/client_dashboard_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-INTEGRATIONS",
+      "sources": [
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_css.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/source_view_registry.cpp",
+        "src/core/stream_key.cpp",
+        "src/core/source_request_parser.cpp",
+        "src/analysis/analysis_session_service.cpp",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/evidence.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/ops-summary-data.ts",
+        "frontend/src/ops-summary.css",
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/record-review-panel.tsx",
+        "frontend/src/record-review.ts",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/search-query.ts",
+        "frontend/src/search-workspace.tsx",
+        "frontend/src/timeline-time.ts",
+        "frontend/src/timeline.css",
+        "frontend/src/timeline.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "src/ingress/product_ui_css.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/ops_event_route_owner.cpp",
+        "src/ingress/vlm_evaluation_promotion.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/bundle-lock.json",
+        "scripts/internal/verify_client_live_workspace.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "docs/ui-guide.md",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/timeline-time.ts",
+        "frontend/src/timeline.css",
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/search-query.ts",
+        "frontend/src/search-workspace.tsx",
+        "frontend/src/evidence.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/record-review-panel.tsx",
+        "frontend/src/record-review.ts",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs",
+        "test/vms/ops_summary.test.mjs",
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "test/vms/integrations_browser.mjs",
+        "scripts/internal/verify_vlm_install_connection_ui.mjs",
+        "scripts/internal/verify_vlm_runtime_status_ui.mjs",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "scripts/internal/verify_v220_ops_vlm_containment.mjs",
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "scripts/internal/evidence_ui_state.test.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+      ],
+      "fixtures": [
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/integrations_cases.json"
+      ],
+      "oracles": [
+        "test/vms/integrations_browser.mjs",
+        "scripts/internal/verify_vlm_install_connection_ui.mjs",
+        "scripts/internal/verify_vlm_runtime_status_ui.mjs",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "scripts/internal/verify_v220_ops_vlm_containment.mjs",
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "scripts/internal/evidence_ui_state.test.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+      ],
+      "action": "운영자가 /ops/vlm에서 후보 조건과 저장 프로필을 관리하고 /ops/events에서 알림 대상과 모의 전송 이력을 확인한다.",
+      "expect": {
+        "normal": "비활성 로컬 프로필 저장·재조회·삭제와 알림 대상 필터·모의 결과·시도 기록을 실제 응답과 대조한다.",
+        "error": "저장 뒤 조회 실패와 재시도, 오래된 응답 폐기 및 viewer 직접 접근 거부를 확인한다.",
+        "boundary": "외부 전송 동의 초기화, 기본 비활성, 대상 가림, 두 언어·테마와 좁은 폭을 확인한다. 외부 전송은 하지 않는다."
+      },
+      "areas": [
+        "actual-ui",
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract",
+        "lifetime",
+        "resource"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-CZyHaVwG.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/integrations.css",
+        "frontend/src/integrations.tsx",
+        "frontend/src/ops.tsx",
+        "scripts/internal/evidence_ui_state.test.mjs",
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/verify_vlm_runtime_status_ui.mjs",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/integrations_browser.mjs",
+        "test/vms/integrations_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-INTEGRATIONS-VLM",
+          "role": "admin",
+          "route": "/ops/vlm",
+          "control": "#opsVlmSaveProfile",
+          "action": "후보 변경, 동의 초기화, 비활성 저장, 조회 복구와 삭제 확인을 대조한다.",
+          "oracle": "test/vms/integrations_browser.mjs"
+        },
+        {
+          "id": "VMS-INTEGRATIONS-ALERT",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "#alertDeliveryTest",
+          "action": "알림 대상을 저장하고 필터, 모의 결과와 가려진 시도 기록을 확인한다.",
+          "oracle": "test/vms/integrations_browser.mjs"
+        },
+        {
+          "id": "VMS-INTEGRATIONS-ACCESS",
+          "role": "viewer",
+          "route": "/client/dashboard",
+          "control": "a",
+          "action": "허용 화면과 운영 페이지·API 직접 접근 거부를 대조한다.",
+          "oracle": "test/vms/integrations_browser.mjs"
         }
       ],
       "version": "v4.6.0",

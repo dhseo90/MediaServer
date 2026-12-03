@@ -398,6 +398,8 @@ function buildAlertDeliveryUiSmokeExpression(runId) {
       };
       await waitFor(() => document.querySelector('[data-testid="ops-alert-delivery-integrations"]'), 'alert delivery panel');
       await waitFor(() => document.getElementById('alertDeliveryRows'), 'alert delivery rows');
+      const ready = () => document.querySelector('[data-vms-integrations="alerts"][data-state="ready"]');
+      await waitFor(ready, 'initial delivery read');
       input('alertDeliveryId', runId);
       input('alertDeliveryKind', 'webhook');
       input('alertDeliveryLabel', 'Alert UI smoke');
@@ -411,7 +413,7 @@ function buildAlertDeliveryUiSmokeExpression(runId) {
       click('alertDeliverySave');
       const rowForRun = () => Array.from(document.querySelectorAll('#alertDeliveryRows tr'))
         .find(row => row.querySelector('[data-alert-delivery-test="' + runId + '"]'));
-      const savedRow = await waitFor(rowForRun, 'saved alert delivery row');
+      const savedRow = await waitFor(() => ready() && rowForRun(), 'saved alert delivery row');
       const savedText = savedRow.textContent || '';
       if (!savedText.includes('Alert UI smoke') || !savedText.includes('[redacted-alert-target]')) {
         return { ok: false, message: 'saved row did not render label/redacted endpoint', savedText };
@@ -425,7 +427,9 @@ function buildAlertDeliveryUiSmokeExpression(runId) {
       if (!dryRunText.preview.includes('[redacted-alert-target]')) {
         return { ok: false, message: 'dry-run preview did not redact endpoint', dryRunText };
       }
-      const rowButton = savedRow.querySelector('[data-alert-delivery-test="' + runId + '"]');
+      // 모의 결과를 읽은 뒤 새 목록에 연결된 버튼을 다시 찾는다.
+      const currentRow = await waitFor(() => ready() && rowForRun(), 'refreshed alert delivery row');
+      const rowButton = currentRow.querySelector('[data-alert-delivery-test="' + runId + '"]');
       rowButton.click();
       const deliveredRow = await waitFor(() => {
         const row = rowForRun();

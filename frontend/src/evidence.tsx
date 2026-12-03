@@ -87,7 +87,7 @@ function Evidence({ host }: { host: Host }) {
   }, [host]);
   useLayoutEffect(() => {
     document.querySelectorAll<HTMLElement & { translateLabel?: (english: boolean) => void }>(
-      '[data-evidence-create], #opsEvidenceMedia figure')
+      '[data-evidence-create], #opsEvidenceMedia figure, #opsEvidenceMedia [data-review-history]')
       .forEach(node => node.translateLabel?.(en));
   }, [host, en]);
   return <>

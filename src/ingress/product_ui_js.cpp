@@ -67,7 +67,7 @@ const char* LanguageControlsJs() {
         if (!el || translationSkippedTags.has(el.tagName) || el.closest('[data-i18n-skip]')) return;
         for (const attr of ['placeholder', 'title', 'aria-label', 'data-label']) {
           if (!el.hasAttribute(attr)) continue;
-          if (attr === 'data-label' && !el.closest('.channel-table, .ops-users-access-workspace .user-table, .rules-workspace .ops-rules-table')) continue;
+          if (attr === 'data-label' && !el.closest('.channel-table, .ops-users-access-workspace .user-table, .rules-workspace .ops-rules-table, .ops-vlm-containment-workspace, .alert-delivery-table')) continue;
           const key = `${attr}:source`;
           const current = el.getAttribute(attr) || '';
           let state = attrSources.get(el) || {};
@@ -151,7 +151,7 @@ const char* JsonRequestJs() {
         const text = await response.text();
         let json = {};
         try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-        if (!response.ok) throw new Error(json.error || `${response.status} ${response.statusText}`);
+        if (!response.ok) throw Object.assign(new Error(json.error || `${response.status} ${response.statusText}`), { status: response.status });
         return json;
       }
 )SCRIPT";
@@ -906,6 +906,80 @@ std::string ProductSharedUiScript() {
         '영향 없음': 'No impact',
         '현재 상태를 유지하며 다음 refresh에서 추세를 봅니다.': 'Keep the current state and review the trend on the next refresh.',
         '구성, 런타임 상태, 위험 신호와 다음 조치를 한 화면에서 선택합니다.': 'Choose configuration, runtime status, risk signals, and next actions from one screen.',
+        'Ops 보조 작업으로 유지하며 privacy, default-off, profile 상태를 읽기 전용 경계와 저장 경계로 분리합니다.': 'Compare setup options and review privacy settings. VLM is off by default. Save a profile to retain your choices.',
+        '입력 조건': 'Setup conditions',
+        '운영자가 검토할 PC 등급과 privacy 조건입니다.': 'Choose the hardware, runtime and privacy conditions to compare.',
+        '선택 후보': 'Selectable options',
+        'PC 등급': 'Hardware class',
+        '외부 전송': 'External transfer',
+        'provider 상태, runtime 연결 상태, 마지막 evaluation, 실패 사유, privacy mode, default-off 상태를 읽기 전용으로 표시합니다.': 'Review provider and runtime status, the last evaluation, failures and privacy settings.',
+        'sample event 평가 결과를 latency, JSON 안정성, 설명 품질, hallucination risk, 한국어/영어 품질 기준으로 비교하고 profile draft에 반영합니다.': 'Compare sample results for latency, JSON stability, explanation quality, hallucination risk and language quality. Apply a result to the draft.',
+        '모델 / prompt': 'Model / prompt',
+        '품질 축': 'Quality measures',
+        '운영 판정': 'Decision',
+        '설치/연결 dry-run 후보': 'Setup and connection options',
+        '모델': 'Model',
+        '실행 위치': 'Deployment',
+        '선택한 후보 없음': 'No option selected',
+        'Privacy/전송 guard': 'Privacy and external transfer',
+        '외부 전송 경고 확인': 'I acknowledge the external transfer warning',
+        'provider logging/retention 검토 완료': 'I reviewed provider logging and retention',
+        'VLM profile 저장': 'Save a VLM profile',
+        'S05 저장 계약은 provider, model, runtime, prompt profile, privacy, 평가, 활성화 상태만 저장합니다.': 'The profile stores provider, model, runtime, prompt profile, privacy, evaluation and activation settings.',
+        'profile 저장': 'Save profile',
+        '평가/활성화': 'Evaluation / activation',
+        '실행 경계': 'Execution limits',
+        '설치/연결 후보 선택과 profile 저장만 수행하며 runtime 호출과 sidecar 저장은 이후 단계입니다.': 'Select an option and save a profile here. Runtime calls and sidecar storage are separate steps.',
+        '설치 없음': 'No installation',
+        'VLM 호출 없음': 'No VLM call',
+        'provider 호출 없음': 'No provider call',
+        'profile 저장 없음': 'No profile write',
+        'viewer 비노출': 'Hidden from viewers',
+        'provider field smoke 분리': 'Separate provider field check',
+        'local/runtime 상태': 'Local runtime status',
+        'runtime/status 연결': 'Runtime status connected',
+        '저장 profile 없음': 'No saved profile',
+        'Cloud provider는 opt-in field smoke와 credential env 준비 전까지 release PASS가 아닙니다.': 'Cloud release checks require an opt-in field test and configured credentials.',
+        'Local runtime 후보는 operator supplied runtime/model 상태만 표시하고 자동 설치나 호출을 시작하지 않습니다.': 'Local options show the supplied runtime and model status. Installation and calls require separate steps.',
+        '현재 선택/profile 기준으로 표시할 VLM-only 실패 사유가 없습니다.': 'No VLM failure reported for this selection or profile.',
+        'prompt/raw response/source URL/credential 비노출': 'Prompts, raw responses, source URLs and credentials stay private',
+        'auto activate 없음': 'Manual activation',
+        'Event POST 변경 없음': 'Event POST unchanged',
+        'Event POST payload 변경 없음': 'Event POST payload unchanged',
+        '반영됨': 'Applied',
+        'profile draft 반영': 'Apply to draft',
+        '외부 전송 후보': 'External transfer option',
+        'local-only 후보': 'Local-only option',
+        'cloud provider 후보는 profile 저장 전 외부 전송 경고 확인과 provider policy 검토가 필요합니다.': 'Acknowledge the transfer warning and review provider policies before saving.',
+        'local 후보는 외부 provider 전송을 만들지 않습니다.': 'Local options keep data on site.',
+        'provider logging/retention/terms 검토는 저장 payload의 privacyGuard에 accepted 상태로 남깁니다.': 'The profile records your review of provider logging, retention and terms.',
+        'local runtime 후보에는 provider logging review가 적용되지 않습니다.': 'Provider logging review applies only to cloud options.',
+        '선택 가능한 local/cloud dry-run 후보가 없습니다.': 'No local or cloud options available.',
+        '선택 가능': 'Available',
+        '선택됨': 'Selected',
+        'S05 profile 저장 가능': 'Profile candidate',
+        '비추천 후보 없음': 'No excluded options',
+        '저장된 VLM profile이 없습니다.': 'No saved VLM profiles.',
+        '읽기 전용입니다. 저장과 삭제에는 rule:write 권한이 필요합니다.': 'Read-only. Saving and deleting require rule:write.',
+        '후보 중 하나만 선택해 다음 단계의 profile 저장 전 검토 상태로 둡니다.': 'Choose an option to review before saving a profile.',
+        'Rule event 알림은 Event POST payload와 분리된 delivery state, retry policy, dry-run, audit로 관리합니다.': 'Manage delivery, retries, previews and audit records for rule alerts separately from Event POST.',
+        '라벨': 'Label',
+        'Fixture 전송': 'Run fixture',
+        '미실행': 'Not run',
+        '최근 시도': 'Latest attempt',
+        '등록된 alert delivery integration이 없습니다.': 'No alert integrations registered.',
+        '필터 조건에 맞는 alert delivery integration이 없습니다.': 'No integrations match these filters.',
+        '외부 전송 없음': 'No external delivery',
+        'payload preview 미생성': 'No preview generated',
+        'planning estimate 미제공': 'Estimate unavailable',
+        'profile 후보로 반영할 평가 결과가 없습니다.': 'No evaluation results to apply.',
+        'default 확인 필요': 'Check default',
+        '계약 확인 필요': 'Check contract',
+        'dry-run 확인 필요': 'Check dry run',
+        'audit 확인 필요': 'Check audit',
+        'credential, prompt, raw response, source URL, raw frame bytes는 profile, sidecar, viewer/client에 저장하거나 노출하지 않습니다.': 'Credentials, prompts, raw responses, source URLs and raw frame bytes stay out of profiles, sidecars and viewer screens.',
+        'Cloud 후보는 외부 전송 경고와 provider logging/retention 검토가 끝나야 profile 활성화 후보가 됩니다. credential, prompt, raw response, source URL, raw frame bytes는 profile, sidecar, viewer/client에 저장하거나 노출하지 않습니다.': 'Cloud activation requires acknowledgement of external transfer and review of provider logging and retention. Credentials, prompts, raw responses, source URLs and raw frame bytes stay out of profiles, sidecars and viewer screens.',
+        '삭제 확인': 'Confirm deletion',
         'VLM 설치/연결 준비': 'VLM Setup and Connection Readiness',
         'local runtime과 cloud opt-in 후보를 dry-run으로 비교합니다.': 'Compare local runtime and cloud opt-in candidates in dry-run mode.',
         'VLM 준비': 'Open VLM Readiness',
@@ -1012,6 +1086,18 @@ std::string ProductSharedUiScript() {
         }
         const rules = [
           [/^권한:\s*(.+)$/u, (_match, role) => `Role: ${role}`],
+          [/^(등록|필터|활성|시도) (\d+)$/u, (_, label, count) => ({등록:'Registered', 필터:'Matched', 활성:'Enabled', 시도:'Attempts'})[label] + ' ' + count],
+          [/^(\d+)회$/u, (_, count) => count + ' attempts'],
+          [/^(.+) 비저장$/u, (_, field) => field + ' excluded from storage'],
+          [/^(.+) 확인 필요$/u, (_, field) => 'Check ' + field],
+          [/^(.+) 상태는 media\/Event\/metadata\/Event POST 실패로 전파하지 않습니다\.$/u, (_, reason) => reason + ' affects VLM only.'],
+          [/^추천 평가 후보 (.+); 아직 profile draft에는 반영하지 않았습니다\.$/u, (_, id) => 'Recommended candidate ' + id + ' is available to apply.'],
+          [/^(.+) 상태를 profile draft에 반영했습니다\.$/u, (_, status) => status + ' applied to draft.'],
+          [/^(.+) 평가 후보와 일치하는 선택 가능 option이 없습니다\.$/u, (_, id) => 'No available option matches ' + id + '.'],
+          [/^선택 차단: (.+)$/u, (_, reason) => 'Selection blocked: ' + reason],
+          [/^VLM profile '(.+)'를 저장했습니다\. 서버 평가: (.+)$/u, (_, id, status) => 'Saved ' + id + '. Server evaluation: ' + status],
+          [/^VLM profile '(.+)' 삭제 확인: 다시 누르면 삭제합니다\.$/u, (_, id) => 'Select Delete again to remove ' + id + '.'],
+          [/^VLM profile '(.+)'를 삭제했습니다\.$/u, (_, id) => 'Deleted ' + id + '.'],
           [/^(.+)\s+권한 꺼짐$/u, (_match, feature) => `${koToEn.get(String(feature).trim()) || translatePattern(String(feature).trim())} access off`],
           [/^ONVIF 스트림 URI:\s*(.+)$/u, (_match, uri) => `ONVIF Stream URI: ${uri}`],
           [/^발행 sourceId:\s*(.+)$/u, (_match, sourceId) => `Published sourceId: ${sourceId}`],
@@ -1134,9 +1220,12 @@ std::string ProductSharedUiScript() {
         if (target) target.addEventListener(event, handler, options);
         return target;
       };
+      // 보조 설정은 원문을 DOM에 넣어 언어를 왕복해도 번역기가 원래 문구를 복원할 수 있게 한다.
+      const panelText = (el, value) => el.closest('[data-ops-panel="vlm"], [data-testid="ops-alert-delivery-integrations"]')
+        ? display(value) : uiText(value);
       const setText = (id, value) => {
         const el = byId(id);
-        if (el) el.textContent = uiText(value);
+        if (el) el.textContent = panelText(el, value);
       };
       const setHidden = (el, hidden) => {
         if (el) el.hidden = Boolean(hidden);
@@ -1148,7 +1237,7 @@ std::string ProductSharedUiScript() {
       };
       const setFeedback = (el, message, failed = false, options = {}) => {
         if (!el) return;
-        el.textContent = uiText(message);
+        el.textContent = panelText(el, message);
         el.classList.toggle('error', failed);
         if (options.collapseEmpty) el.hidden = !message;
       };
@@ -1184,7 +1273,7 @@ std::string ProductSharedUiScript() {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
         td.colSpan = Number(colspan) || 1;
-        td.textContent = uiText(message);
+        td.textContent = panelText(tbody, message);
         tr.appendChild(td);
         tbody.appendChild(tr);
       };
@@ -1249,7 +1338,8 @@ std::string ProductSharedUiScript() {
         }
         if (selected !== '') select.value = selected;
       };
-      const chip = (text, tone = '') => `<span class="chip${tone ? ' ' + tone : ''}">${escapeHtml(uiText(text))}</span>`;
+      const chip = (text, tone = '', localize = true) =>
+        `<span class="chip${tone ? ' ' + tone : ''}">${escapeHtml(localize ? uiText(text) : display(text))}</span>`;
       const renderBadges = (id, items = []) => {
         const el = byId(id);
         if (!el) return;
@@ -1258,7 +1348,7 @@ std::string ProductSharedUiScript() {
         for (const item of badges) {
           const span = document.createElement('span');
           span.className = `chip${item.tone ? ' ' + item.tone : ''}`;
-          span.textContent = uiText(item.text);
+          span.textContent = panelText(el, item.text);
           el.appendChild(span);
         }
       };

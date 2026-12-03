@@ -3489,6 +3489,21 @@ void AppendOpsShellScript(std::ostringstream& out,
       let opsVlmSelectedEvaluationCandidateId = '';
       let opsVlmProfiles = [];
       let opsVlmPendingDelete = '';
+      let opsVlmWritable = false;
+      function resetVlmSelection() {
+        opsVlmPendingDelete = '';
+        document.querySelectorAll('[data-delete-vlm-profile]').forEach(button => { button.textContent = '삭제'; });
+        opsVlmSelectedOptionId = '';
+        opsVlmSelectedEvaluationCandidateId = '';
+        const profileId = document.getElementById('opsVlmProfileId');
+        if (profileId.dataset.userEdited === 'evaluation') delete profileId.dataset.userEdited;
+        document.getElementById('opsVlmEvaluationStatus').value = 'not-run';
+        document.getElementById('opsVlmExternalTransferWarningAck').checked = false;
+        document.getElementById('opsVlmProviderLoggingReviewed').checked = false;
+        document.getElementById('opsVlmProfileEnabled').checked = false;
+        document.getElementById('opsVlmActivationStatus').value = 'pending-evaluation';
+        opsVlmProfileStatus('');
+      }
       const opsVlmControlValue = (id, fallback = '') => {
         const element = document.getElementById(id);
         return element ? String(element.value || fallback) : fallback;
@@ -3669,10 +3684,10 @@ void AppendOpsShellScript(std::ostringstream& out,
               const status = candidate?.evaluation?.status || 'not-run';
               const statusTone = status === 'failed' ? 'warn' : (status === 'review-required' ? 'warn' : 'info');
               return `<tr data-vlm-evaluation-row="${escapeHtml(candidate.id || '')}">
-                <td><button type="button" class="button-secondary button-compact" data-vlm-evaluation-candidate-id="${escapeHtml(candidate.id || '')}" ${allowed ? '' : 'disabled'}>${selectedRow ? '반영됨' : 'profile draft 반영'}</button></td>
-                <td><strong>${escapeHtml(candidate.model || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(candidate.promptProfile?.id || '-')} · ${escapeHtml(candidate.promptProfile?.language || '-')}</span></td>
-                <td>${escapeHtml(opsVlmEvaluationDimensionText(candidate))}<br><span class="ops-rule-note">score ${escapeHtml(String(candidate.score?.total ?? '-'))} · latency P50 ${escapeHtml(String(candidate.latencyMs?.p50 ?? '-'))}ms / P95 ${escapeHtml(String(candidate.latencyMs?.p95 ?? '-'))}ms</span></td>
-                <td>${badge(status, statusTone)}<br><span class="ops-rule-note">${escapeHtml(candidate.selection?.reason || '')}</span></td>
+                <td data-label="선택"><button type="button" class="button-secondary button-compact" data-vlm-evaluation-candidate-id="${escapeHtml(candidate.id || '')}" ${allowed ? '' : 'disabled'}>${selectedRow ? '반영됨' : 'profile draft 반영'}</button></td>
+                <td data-label="모델 / prompt"><strong>${escapeHtml(candidate.model || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(candidate.promptProfile?.id || '-')} · ${escapeHtml(candidate.promptProfile?.language || '-')}</span></td>
+                <td data-label="품질 축">${escapeHtml(opsVlmEvaluationDimensionText(candidate))}<br><span class="ops-rule-note">score ${escapeHtml(String(candidate.score?.total ?? '-'))} · latency P50 ${escapeHtml(String(candidate.latencyMs?.p50 ?? '-'))}ms / P95 ${escapeHtml(String(candidate.latencyMs?.p95 ?? '-'))}ms</span></td>
+                <td data-label="운영 판정">${badge(status, statusTone)}<br><span class="ops-rule-note">${escapeHtml(candidate.selection?.reason || '')}</span></td>
               </tr>`;
             }).join('');
           }
@@ -3690,9 +3705,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           ? `promotion guard: ${payload.selectedMode || 'server-verified-evaluation-promotion'} / flow=${payload.promotionFlow?.operatorFlow || 'operator-select-candidate-then-server-verify-save'} / serverVerification=${contract.serverVerificationRequired === true} / clientDeclaredEvaluationRejected=${guard.clientDeclaredEvaluationRejected === true} / runtimeCall=${contract.runtimeVlmCallPerformed === true} / providerCall=${contract.cloudProviderApiCalled === true}`
           : 'promotion guard: not-loaded / serverVerification=true / clientDeclaredEvaluationRejected=true / runtimeCall=false / providerCall=false');
       };
-      async function loadOpsVlmEvaluationPromotionGuard() {
-        opsVlmEvaluationPromotionGuardPayload = await requestJson('/ops/api/vlm/evaluation-promotion-guard');
-        renderOpsVlmEvaluationPromotionGuard();
+      async function loadOpsVlmEvaluationPromotionGuard(signal) {
+        return requestJson('/ops/api/vlm/evaluation-promotion-guard', {signal});
       }
       const applyOpsVlmEvaluationCandidate = candidate => {
         if (!candidate) return;
@@ -3700,7 +3714,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           setText('opsVlmEvaluationSelectionSummary', `${candidate.id || '-'} 평가 결과는 profile draft 반영 대상이 아닙니다.`);
           return;
         }
-        opsVlmSelectedEvaluationCandidateId = candidate.id || '';
         const options = Array.isArray(opsVlmLastPayload?.options) ? opsVlmLastPayload.options : [];
         const matchingOption = options.find(option =>
           option?.selectable === true &&
@@ -3709,11 +3722,13 @@ void AppendOpsShellScript(std::ostringstream& out,
           setText('opsVlmEvaluationSelectionSummary', `${candidate.id || '-'} 평가 후보와 일치하는 선택 가능 option이 없습니다.`);
           return;
         }
+        resetVlmSelection();
+        opsVlmSelectedEvaluationCandidateId = candidate.id || '';
         opsVlmSelectedOptionId = matchingOption.id;
         const profileId = document.getElementById('opsVlmProfileId');
         if (profileId) {
           profileId.value = `vlm-eval-${opsVlmSlug(candidate.selectedOptionModel || candidate.model)}-${opsVlmSlug(candidate.promptProfile?.id || 'prompt')}`;
-          profileId.dataset.userEdited = '1';
+          profileId.dataset.userEdited = 'evaluation';
         }
         const prompt = document.getElementById('opsVlmPromptProfile');
         if (prompt && candidate.promptProfile?.id) prompt.value = candidate.promptProfile.id;
@@ -3734,17 +3749,11 @@ void AppendOpsShellScript(std::ostringstream& out,
         renderOpsVlmEvaluationPromotionGuard();
         syncOpsVlmProfileDraft(opsVlmSelectedOption(), opsVlmLastPayload);
       };
-      async function refreshOpsVlmEvaluationResults() {
-        opsVlmEvaluationPayload = await requestJson('/ops/api/vlm/evaluation-results');
-        renderOpsVlmEvaluationResults();
+      async function refreshOpsVlmEvaluationResults(signal) {
+        return requestJson('/ops/api/vlm/evaluation-results', {signal});
       }
-      async function refreshOpsVlmRuntimeStatus(payload = opsVlmLastPayload) {
-        try {
-          opsVlmRuntimeStatusPayload = await requestJson('/ops/api/runtime/status');
-        } catch (error) {
-          opsVlmRuntimeStatusPayload = { error: error.message || 'runtime status unavailable' };
-        }
-        renderOpsVlmRuntimeStatus(payload);
+      async function refreshOpsVlmRuntimeStatus(signal) {
+        return requestJson('/ops/api/runtime/status', {signal});
       }
       const buildOpsVlmRuntimeContract = (selected, payload, activationStatus, enabled) => {
         const externalTransfer = opsVlmOptionUsesExternalTransfer(selected);
@@ -3799,7 +3808,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const providerReviewed = document.getElementById('opsVlmProviderLoggingReviewed');
         if (externalAck) {
           externalAck.disabled = !usesExternalTransfer;
-          externalAck.checked = usesExternalTransfer ? payload?.privacy?.cloudOptInState === 'acknowledged' : false;
+          if (!usesExternalTransfer) externalAck.checked = false;
         }
         if (providerReviewed) {
           providerReviewed.disabled = !usesExternalTransfer;
@@ -3847,7 +3856,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const idInput = document.getElementById('opsVlmProfileId');
         if (idInput && selected) {
           const suggested = `vlm-${opsVlmSlug(selected.id || selected.model)}`;
-          const edited = idInput.dataset.userEdited === '1';
+          const edited = Boolean(idInput.dataset.userEdited);
           if (!edited || !String(idInput.value || '').trim()) {
             idInput.value = suggested;
           }
@@ -3873,7 +3882,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           const privacyReady = !externalTransfer ||
             (document.getElementById('opsVlmExternalTransferWarningAck')?.checked === true &&
              document.getElementById('opsVlmProviderLoggingReviewed')?.checked === true);
-          saveButton.disabled = !selected || !selectableIds.has(selected.id) || !privacyReady;
+          saveButton.disabled = !opsVlmWritable || !selected?.selectable || !selectableIds.has(selected.id) || !privacyReady;
           saveButton.setAttribute('aria-disabled', saveButton.disabled ? 'true' : 'false');
         }
       };
@@ -3892,14 +3901,14 @@ void AppendOpsShellScript(std::ostringstream& out,
               const selectable = option.selectable === true;
               const selected = selectable && option.id === opsVlmSelectedOptionId;
               const state = selectable
-                ? (selected ? badge('선택됨') : badge('선택 가능', 'info'))
-                : badge((option.disabledReasons || []).join(', ') || '비활성', 'warn');
+                ? (selected ? badge('선택됨', '', false) : badge('선택 가능', 'info', false))
+                : badge((option.disabledReasons || []).join(', ') || '비활성', 'warn', false);
               return `<tr data-vlm-option-row="${escapeHtml(option.id)}">
-                <td><button type="button" class="button-secondary button-compact" data-vlm-option-id="${escapeHtml(option.id)}" ${selectable ? '' : 'disabled'}>${selected ? '선택됨' : '선택'}</button></td>
-                <td><strong>${escapeHtml(option.model || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(option.tier || '-')}</span></td>
-                <td>${escapeHtml(option.deployment || '-')}<br><span class="ops-rule-note">${escapeHtml(option.actionType || '-')}</span></td>
-                <td>${escapeHtml(opsVlmResourceText(option))}<br><span class="ops-rule-note">${escapeHtml(option.impact?.installImpactSummary || '')}</span></td>
-                <td>${state}</td>
+                <td data-label="선택"><button type="button" class="button-secondary button-compact" data-vlm-option-id="${escapeHtml(option.id)}" ${selectable ? '' : 'disabled'}>${selected ? '선택됨' : '선택'}</button></td>
+                <td data-label="모델"><strong>${escapeHtml(option.model || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(option.tier || '-')}</span></td>
+                <td data-label="실행 위치">${escapeHtml(option.deployment || '-')}<br><span class="ops-rule-note">${escapeHtml(option.actionType || '-')}</span></td>
+                <td data-label="영향">${escapeHtml(opsVlmResourceText(option))}<br><span class="ops-rule-note">${escapeHtml(option.impact?.installImpactSummary || '')}</span></td>
+                <td data-label="상태">${state}</td>
               </tr>`;
             }).join('');
           }
@@ -3939,20 +3948,21 @@ void AppendOpsShellScript(std::ostringstream& out,
           const evaluation = profile.evaluation || {};
           const fallback = activation.fallbackProfileId || activation.disabledReason || '-';
           return `<tr data-vlm-profile-row="${escapeHtml(profile.id || '')}">
-            <td><strong>${escapeHtml(profile.id || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(profile.selectedOptionId || '-')}</span></td>
+            <td data-i18n-skip><strong>${escapeHtml(profile.id || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(profile.selectedOptionId || '-')}</span></td>
             <td>${escapeHtml(profile.model || '-')}<br><span class="ops-rule-note">${escapeHtml(profile.provider || '-')} · ${escapeHtml(profile.runtime || '-')}</span></td>
             <td>${badge(evaluation.status || 'not-run', evaluation.status === 'passed' ? '' : 'info')} ${badge(activation.status || 'pending-evaluation', activation.enabled ? '' : 'warn')}</td>
-            <td>${escapeHtml(fallback)}</td>
-            <td><button type="button" class="danger button-compact" data-delete-vlm-profile="${escapeHtml(profile.id || '')}">삭제</button></td>
+            <td data-i18n-skip>${escapeHtml(fallback)}</td>
+            <td><button type="button" class="danger button-compact" data-delete-vlm-profile="${escapeHtml(profile.id || '')}" ${opsVlmWritable ? '' : 'disabled'}>삭제</button></td>
           </tr>`;
         }).join('');
+        // 같은 열의 모든 행에 원문 레이블을 부여해 조회 당시 언어와 무관하게 전환한다.
+        const labels = ['ID', '모델', '평가/활성화', 'Fallback', '작업'];
+        for (const row of tbody.rows) {
+          labels.forEach((label, index) => { row.cells[index].dataset.label = label; });
+        }
       };
-      async function refreshOpsVlmProfiles(showMessage = false) {
-        const payload = await requestJson('/ops/api/vlm/profiles');
-        opsVlmProfiles = Array.isArray(payload.profiles) ? payload.profiles : [];
-        renderOpsVlmProfiles();
-        renderOpsVlmRuntimeStatus();
-        if (showMessage) opsVlmProfileStatus(`저장된 VLM profile ${opsVlmProfiles.length}개를 불러왔습니다.`);
+      async function refreshOpsVlmProfiles(signal) {
+        return requestJson('/ops/api/vlm/profiles', {signal});
       }
       const buildOpsVlmProfilePayload = () => {
         const selected = opsVlmSelectedOption();
@@ -4035,34 +4045,43 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
         };
       };
-      async function saveOpsVlmProfile() {
+      async function saveOpsVlmProfile(signal) {
         const payload = buildOpsVlmProfilePayload();
         const saved = await requestJson(`/ops/api/vlm/profiles/${encodeURIComponent(payload.id)}`, {
+          signal,
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        signal.throwIfAborted();
+        if (saved?.vlmProfile?.id !== payload.id) throw new Error('profile response');
         const serverStatus = saved?.vlmProfile?.evaluation?.status || 'not-run';
         opsVlmProfileStatus(`VLM profile '${payload.id}'를 저장했습니다. 서버 평가: ${serverStatus}`);
-        await refreshOpsVlmProfiles();
+        return {id: payload.id, selectedOptionId: payload.selectedOptionId};
       }
-      async function deleteOpsVlmProfile(id) {
+      async function deleteOpsVlmProfile(id, signal) {
         const profile = opsVlmProfiles.find(item => item.id === id);
         if (!profile) {
           opsVlmProfileStatus('삭제할 VLM profile을 찾지 못했습니다.', true);
-          return;
+          return false;
         }
         if (opsVlmPendingDelete !== id) {
           opsVlmPendingDelete = id;
+          document.querySelectorAll('[data-delete-vlm-profile]').forEach(button => {
+            button.textContent = button.dataset.deleteVlmProfile === id ? '삭제 확인' : '삭제';
+          });
           opsVlmProfileStatus(`VLM profile '${id}' 삭제 확인: 다시 누르면 삭제합니다.`);
-          return;
+          return false;
         }
         opsVlmPendingDelete = '';
-        await requestJson(`/ops/api/vlm/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        document.querySelectorAll('[data-delete-vlm-profile]').forEach(button => { button.textContent = '삭제'; });
+        const deleted = await requestJson(`/ops/api/vlm/profiles/${encodeURIComponent(id)}`, { method: 'DELETE', signal });
+        signal.throwIfAborted();
+        if (deleted?.deleted !== id) throw new Error('delete response');
         opsVlmProfileStatus(`VLM profile '${id}'를 삭제했습니다.`);
-        await refreshOpsVlmProfiles();
+        return {id, removed: true};
       }
-      async function refreshOpsVlmInstallConnection() {
+      async function refreshOpsVlmInstallConnection(signal, expected) {
         const status = document.getElementById('opsVlmStatus');
         setFeedback(status, '', false, { collapseEmpty: true });
         const params = new URLSearchParams({
@@ -4071,9 +4090,39 @@ void AppendOpsShellScript(std::ostringstream& out,
           privacyMode: opsVlmControlValue('opsVlmPrivacyMode', 'local-only'),
           cloudOptIn: opsVlmControlValue('opsVlmCloudOptIn', 'not-acknowledged')
         });
-        const payload = await requestJson(`/ops/api/vlm/install-connection/dry-run?${params.toString()}`);
+        // 같은 조건과 권한에서 완료한 한 묶음만 화면에 반영한다.
+        const [payload, profiles, evaluation, guard, runtime, who] = await Promise.all([
+          requestJson(`/ops/api/vlm/install-connection/dry-run?${params.toString()}`, {signal}),
+          refreshOpsVlmProfiles(signal), refreshOpsVlmEvaluationResults(signal),
+          loadOpsVlmEvaluationPromotionGuard(signal), refreshOpsVlmRuntimeStatus(signal),
+          requestJson('/auth/whoami', {signal})
+        ]);
+        signal.throwIfAborted();
+        if (!Array.isArray(payload?.options) || !Array.isArray(payload.decision?.selectableOptionIds) ||
+            !Array.isArray(profiles?.profiles) || !Array.isArray(evaluation?.profileCandidates) ||
+            !guard?.workflowContract || !runtime || runtime.raw || !Array.isArray(who?.scopes)) {
+          throw new Error('VLM settings response');
+        }
+        if (expected?.id) {
+          const match = profiles.profiles.find(profile => profile.id === expected.id);
+          if (expected.removed ? Boolean(match) : match?.selectedOptionId !== expected.selectedOptionId) {
+            throw new Error('profile readback');
+          }
+        }
+        opsVlmWritable = who.role === 'admin' || who.scopes.some(scope => ['*', 'rule:*', 'rule:write'].includes(scope));
+        if (!opsVlmWritable) setFeedback(status, '읽기 전용입니다. 저장과 삭제에는 rule:write 권한이 필요합니다.', false);
+        if (opsVlmPendingDelete) opsVlmProfileStatus('');
+        opsVlmPendingDelete = '';
+        opsVlmProfiles = profiles.profiles;
+        opsVlmEvaluationPayload = evaluation;
+        opsVlmEvaluationPromotionGuardPayload = guard;
+        opsVlmRuntimeStatusPayload = runtime;
         opsVlmLastPayload = payload;
-        await refreshOpsVlmRuntimeStatus(payload);
+        if (opsVlmSelectedOptionId && (!payload.decision.selectableOptionIds.includes(opsVlmSelectedOptionId) ||
+            (opsVlmSelectedEvaluationCandidateId && opsVlmSelectedEvaluationCandidate()?.selectedOptionId !== opsVlmSelectedOptionId))) {
+          resetVlmSelection();
+        }
+        renderOpsVlmProfiles();
         setText('opsVlmDecisionStatus', payload.decision?.status || '-');
         setText('opsVlmSelectableCount', (payload.decision?.selectableOptionIds || []).length);
         setText('opsVlmHardwareSummary', payload.pcCapability?.hardwareClass || '-');
@@ -4101,7 +4150,21 @@ void AppendOpsShellScript(std::ostringstream& out,
         window.MediaServerUi?.translatePage?.();
       }
       const wireOpsVlmControls = () => {
-        document.getElementById('opsVlmRefresh')?.addEventListener('click', () => refreshOpsVlmInstallConnection().catch(error => setFeedback(document.getElementById('opsVlmStatus'), error.message, true, { collapseEmpty: true })));
+        const host = document.querySelector('[data-vms-integrations="vlm"]');
+        host.load = refreshOpsVlmInstallConnection;
+        host.resetSelection = resetVlmSelection;
+        host.clear = () => {
+          resetVlmSelection();
+          opsVlmWritable = false;
+          opsVlmProfiles = [];
+          opsVlmLastPayload = opsVlmEvaluationPayload = opsVlmEvaluationPromotionGuardPayload = opsVlmRuntimeStatusPayload = null;
+          for (const id of ['opsVlmProfileRows', 'opsVlmOptionRows', 'opsVlmEvaluationRows', 'opsVlmRaw', 'opsVlmStatus']) {
+            document.getElementById(id).replaceChildren();
+          }
+        };
+        host.write = (action, id, signal) => action === 'delete' ? deleteOpsVlmProfile(id, signal) : saveOpsVlmProfile(signal);
+        document.getElementById('opsVlmPretty').addEventListener('change', () =>
+          renderRaw('opsVlmRaw', 'opsVlmPretty', opsVlmLastPayload));
         document.getElementById('opsVlmProfileId')?.addEventListener('input', event => { event.target.dataset.userEdited = '1'; });
         document.getElementById('opsVlmProfileEnabled')?.addEventListener('change', () => syncOpsVlmProfileDraft(opsVlmSelectedOption(), opsVlmLastPayload));
         document.getElementById('opsVlmExternalTransferWarningAck')?.addEventListener('change', () => {
@@ -4112,34 +4175,27 @@ void AppendOpsShellScript(std::ostringstream& out,
           renderOpsVlmPrivacyTransferGuard(opsVlmLastPayload);
           syncOpsVlmProfileDraft(opsVlmSelectedOption(), opsVlmLastPayload);
         });
-        document.getElementById('opsVlmSaveProfile')?.addEventListener('click', () => saveOpsVlmProfile().catch(error => opsVlmProfileStatus(error.message, true)));
-        document.getElementById('opsVlmProfileRows')?.addEventListener('click', event => {
-          const button = event.target.closest('[data-delete-vlm-profile]');
-          if (!button) return;
-          deleteOpsVlmProfile(String(button.dataset.deleteVlmProfile || '')).catch(error => opsVlmProfileStatus(error.message, true));
-        });
         document.getElementById('opsVlmEvaluationRows')?.addEventListener('click', event => {
           const button = event.target.closest('[data-vlm-evaluation-candidate-id]');
           if (!button || button.disabled) return;
           const candidate = opsVlmEvaluationCandidates()
             .find(item => item.id === String(button.dataset.vlmEvaluationCandidateId || ''));
           applyOpsVlmEvaluationCandidate(candidate);
+          renderOpsVlmRuntimeStatus();
+          Array.from(document.querySelectorAll('[data-vlm-evaluation-candidate-id]'))
+            .find(item => item.dataset.vlmEvaluationCandidateId === candidate?.id)?.focus({preventScroll: true});
         });
-        for (const id of ['opsVlmHardwareClass', 'opsVlmRuntimeReadiness', 'opsVlmPrivacyMode', 'opsVlmCloudOptIn']) {
-          document.getElementById(id)?.addEventListener('change', () => {
-            opsVlmSelectedOptionId = '';
-            refreshOpsVlmInstallConnection().catch(error => setFeedback(document.getElementById('opsVlmStatus'), error.message, true, { collapseEmpty: true }));
-          });
-        }
         document.getElementById('opsVlmOptionRows')?.addEventListener('click', event => {
           const button = event.target.closest('[data-vlm-option-id]');
           if (!button || button.disabled) return;
+          resetVlmSelection();
           opsVlmSelectedOptionId = String(button.dataset.vlmOptionId || '');
-          refreshOpsVlmInstallConnection().catch(error => setFeedback(document.getElementById('opsVlmStatus'), error.message, true, { collapseEmpty: true }));
+          renderOpsVlmOptions(opsVlmLastPayload);
+          renderOpsVlmRuntimeStatus();
+          renderOpsVlmEvaluationResults();
+          Array.from(document.querySelectorAll('[data-vlm-option-id]'))
+            .find(item => item.dataset.vlmOptionId === opsVlmSelectedOptionId)?.focus({preventScroll: true});
         });
-        refreshOpsVlmProfiles().catch(error => opsVlmProfileStatus(error.message, true));
-        refreshOpsVlmEvaluationResults().catch(error => setText('opsVlmEvaluationSelectionSummary', `evaluation 결과 조회 실패: ${error.message}`));
-        loadOpsVlmEvaluationPromotionGuard().catch(error => setText('opsVlmEvaluationPromotionGuardStatus', `promotion guard 조회 실패: ${error.message}`));
       };
       const OPS_EVENT_RECORD_LIMIT = 25;
       let opsEventRecordsOffset = 0;
@@ -5455,12 +5511,9 @@ void AppendOpsShellScript(std::ostringstream& out,
           if (button.dataset.boundActionPackAlertDryRun === '1') return;
           button.dataset.boundActionPackAlertDryRun = '1';
           button.addEventListener('click', async () => {
-            try {
-              await dryRunAlertDeliveryIntegration('');
-              await refreshEvents();
-            } catch (error) {
-              setText('opsOperationalActionPackSummary', `alert dry-run 실패: ${error.message}`);
-            }
+            const host = document.querySelector('[data-vms-integrations="alerts"]');
+            await host?.preview?.();
+            host?.scrollIntoView({block: 'center'});
           });
         });
       }
@@ -5995,12 +6048,12 @@ void AppendOpsShellScript(std::ostringstream& out,
           return `<tr data-alert-delivery-id="${escapeHtml(item?.id || '')}">
             ${tableCellHtml('Integration', `
               <div class="table-cell-main">
-                <strong data-event-semantic-field="label" data-event-semantic-value="${escapeHtml(item?.label || item?.id || '')}">${escapeHtml(display(item?.label || item?.id))}</strong>
+                <strong data-i18n-skip data-event-semantic-field="label" data-event-semantic-value="${escapeHtml(item?.label || item?.id || '')}">${escapeHtml(display(item?.label || item?.id))}</strong>
                 <span><span data-event-semantic-field="kind" data-event-semantic-value="${escapeHtml(item?.kind || '')}">${escapeHtml(display(item?.kind))}</span> · ${escapeHtml(display(item?.endpointMasked || 'redacted'))}</span>
                 <span data-event-semantic-field="id" data-event-semantic-value="${escapeHtml(item?.id || '')}" hidden></span>
                 <span data-event-semantic-field="enabled" data-event-semantic-value="${item?.enabled ? 'true' : 'false'}" hidden></span>
               </div>`)}
-            ${tableCellHtml('상태', badge(item?.enabled ? '활성' : '비활성', item?.enabled ? '' : 'warn'), 'status')}
+            ${tableCellHtml('상태', badge(item?.enabled ? '활성' : '비활성', item?.enabled ? '' : 'warn', false), 'status')}
             ${tableCellHtml('Retry', escapeHtml(`${display(retry.maxAttempts)}회 · ${display(retry.backoffMs)}ms`))}
             ${tableCellHtml('최근 시도', `
               <div class="table-cell-note">${escapeHtml(display(attempt?.status || '미제공'))}${attempt?.transport ? ` · ${escapeHtml(display(attempt.transport))}` : ''}${attempt?.dryRun ? ' · dry-run' : ''}${attempt?.externalDeliveryPerformed === false ? ' · 외부 전송 없음' : ''}</div>
@@ -6010,7 +6063,6 @@ void AppendOpsShellScript(std::ostringstream& out,
               `, 'table-actions')}`, 'actions')}
           </tr>`;
         }).join('');
-        bindAlertDeliveryRowActions();
       }
       function renderAlertDeliveryDryRun(payload = {}) {
         const previews = Array.isArray(payload.payloadPreviews) ? payload.payloadPreviews : [];
@@ -6078,61 +6130,75 @@ void AppendOpsShellScript(std::ostringstream& out,
           renderAlertDelivery(alertDeliveryPayloadCache);
         }
       }
-      async function saveAlertDeliveryIntegration() {
+      async function saveAlertDeliveryIntegration(signal) {
         const payload = await requestJson('/ops/api/alerts/deliveries', {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(alertDeliveryBodyFromForm())
         });
-        showToast?.('Alert delivery 저장 완료');
-        return payload;
+        signal.throwIfAborted();
+        if (!payload?.delivery?.id) throw new Error('delivery response');
+        return {id: payload.delivery.id};
       }
-      async function dryRunAlertDeliveryIntegration(id = '') {
+      async function dryRunAlertDeliveryIntegration(id, signal) {
         const body = id ? { deliveryId: id } : alertDeliveryBodyFromForm();
         const payload = await requestJson('/ops/api/alerts/deliveries/dry-run', {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
+        signal.throwIfAborted();
+        if (payload?.dryRun !== true || !Array.isArray(payload.payloadPreviews)) throw new Error('preview response');
         renderAlertDeliveryDryRun(payload);
-        showToast?.('Alert delivery dry-run 완료');
-        return payload;
+        return true;
       }
-      async function testAlertDeliveryIntegration(id = '') {
+      async function testAlertDeliveryIntegration(id, signal) {
         const body = id ? { deliveryId: id } : { deliveryId: alertDeliveryBodyFromForm().id };
         const payload = await requestJson('/ops/api/alerts/deliveries/test', {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
-        showToast?.('Alert delivery fixture 전송 완료');
-        return payload;
+        signal.throwIfAborted();
+        if (!Array.isArray(payload?.attempts)) throw new Error('fixture response');
+        return payload.attempts.length ? true : 'empty';
       }
-      function bindAlertDeliveryRowActions() {
-        document.querySelectorAll('[data-alert-delivery-test]').forEach(button => {
-          if (button.dataset.boundAlertDeliveryTest === '1') return;
-          button.dataset.boundAlertDeliveryTest = '1';
-          button.addEventListener('click', async () => {
-            try {
-              await testAlertDeliveryIntegration(button.dataset.alertDeliveryTest || '');
-              await refreshEvents();
-            } catch (error) {
-              setText('alertDeliverySummary', `fixture 전송 실패: ${error.message}`);
-            }
-          });
+      let eventDiagnostics;
+      function renderEventDiagnostics() {
+        if (eventDiagnostics) renderRaw('opsEventsRaw', 'opsEventsPretty', {
+          ...eventDiagnostics, alertDelivery: alertDeliveryPayloadCache
         });
-        document.querySelectorAll('[data-alert-delivery-dry-run]').forEach(button => {
-          if (button.dataset.boundAlertDeliveryDryRun === '1') return;
-          button.dataset.boundAlertDeliveryDryRun = '1';
-          button.addEventListener('click', async () => {
-            try {
-              await dryRunAlertDeliveryIntegration(button.dataset.alertDeliveryDryRun || '');
-              await refreshEvents();
-            } catch (error) {
-              setText('alertDeliverySummary', `dry-run 실패: ${error.message}`);
-            }
-          });
-        });
+      }
+      function wireAlertDelivery() {
+        const host = document.querySelector('[data-vms-integrations="alerts"]');
+        host.filter = rerenderAlertDeliveryFilters;
+        host.load = async (signal, expected) => {
+          const payload = await requestJson('/ops/api/alerts/deliveries', {signal});
+          signal.throwIfAborted();
+          if (payload?.loaded !== true || !Array.isArray(payload.integrations) || !Array.isArray(payload.attempts)) throw new Error('delivery list');
+          if (expected?.id && !payload.integrations.some(item => item.id === expected.id)) throw new Error('delivery readback');
+          renderAlertDelivery(payload);
+          renderEventDiagnostics();
+        };
+        host.write = (action, id, signal) => {
+          if (action === 'preview') return dryRunAlertDeliveryIntegration(id, signal);
+          if (action === 'fixture') return testAlertDeliveryIntegration(id, signal);
+          return saveAlertDeliveryIntegration(signal);
+        };
+        host.clear = () => {
+          alertDeliveryPayloadCache = null;
+          document.getElementById('alertDeliverySummary').replaceChildren();
+          document.getElementById('alertDeliveryRows').replaceChildren();
+          for (const id of ['alertDeliveryPayloadPreview', 'alertDeliveryDryRunResult']) {
+            const node = document.getElementById(id);
+            for (const key of Object.keys(node.dataset)) if (key.startsWith('eventSemantic')) delete node.dataset[key];
+            node.textContent = '미실행';
+          }
+          renderEventDiagnostics();
+        };
       }
       // 기존 필터·페이지·검토 저장을 한 요청 세대에 묶어 이전 응답이 상세를 덮지 않게 한다.
       let eventRefreshOwner;
@@ -6155,12 +6221,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         const {signal} = eventRefreshOwner;
         publishEventPage({state:'loading'});
         const { eventParams, channelFilter, evidence } = eventRecordQueryParams();
-        const [payload, alertPayload] = await Promise.all([
-          requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}),
-          requestJson('/ops/api/alerts/deliveries', {signal}).catch(error => ({ error: error.message, integrations: [], attempts: [] }))
-        ]).catch(error => {
+        document.querySelector('[data-vms-integrations="alerts"]')?.reload?.();
+        const payload = await requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}).catch(error => {
           if (!signal.aborted) { publishEventPage({state:'error'}); throw error; }
-          return [];
         });
         if (signal.aborted) return;
         const reviewParams = v300EventEvidenceSearchQueryParams(incidentMemoryQueryParams(eventReviewQueryParams(eventParams)));
@@ -6206,7 +6269,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         ]);
         setText('eventExportPolicyText',
           `보존 ${retentionPolicy.archiveRetention || 'oldest-rotated-only'} · bundle ${retentionPolicy.bundleExpiry || 'signed-token-expiresAtMs'} · audit ${exportPolicy.auditAction || 'export-bundle'} · evidence 파일 직접 삭제 ${deletePolicy.evidenceFileDelete ? '허용' : '불가'}`);
-        renderAlertDelivery(alertPayload);
         const eventItems = Array.isArray(records.records) ? records.records : [];
         setText(
           'eventRecordSummary',
@@ -6252,7 +6314,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           state:'ready', items:eventItems, evidence, offset:opsEventRecordsOffset, more:!!records.hasMore,
           reviews:reviewItems, reviewError:!!reviewPayload.error
         });
-        renderRaw('opsEventsRaw', 'opsEventsPretty', { storage, post, alertDelivery: alertPayload, records, reviews: reviewPayload, incidentTriageBoard: reviewPayload.incidentTriageBoard || {}, incidentDecisionScorecard: reviewPayload.incidentDecisionScorecard || {}, operationalActionPack: reviewPayload.operationalActionPack || {}, incidentActionReadinessQueue: reviewPayload.incidentActionReadinessQueue || {}, evidenceIntakeFieldReadiness: reviewPayload.evidenceIntakeFieldReadiness || {}, runtimeEvidenceWindow: reviewPayload.runtimeEvidenceWindow || {}, ruleWhatIfPreview: reviewPayload.ruleWhatIfPreview || {}, approvalGatedRuleDraftReadiness: reviewPayload.approvalGatedRuleDraftReadiness || {}, operatorOutcomeMemory: reviewPayload.operatorOutcomeMemory || {}, eventEvidenceSearch: reviewPayload.eventEvidenceSearch || {}, unifiedResolutionWorkspace: reviewPayload.unifiedResolutionWorkspace || {}, replayTimeline: reviewPayload.replayTimeline || {}, operatorFeatureCorrection: reviewPayload.operatorFeatureCorrection || {}, memorySearch: reviewPayload.memorySearch || {}, vlmSummaryCandidateReview: reviewPayload.memorySearch?.vlmSummaryCandidateReview || {}, similarIncidents: reviewPayload.similarIncidents || {}, timelineGraph: reviewPayload.timelineGraph || {}, incidentBrief: reviewPayload.incidentBrief || {} });
+        eventDiagnostics = { storage, post, records, reviews: reviewPayload, incidentTriageBoard: reviewPayload.incidentTriageBoard || {}, incidentDecisionScorecard: reviewPayload.incidentDecisionScorecard || {}, operationalActionPack: reviewPayload.operationalActionPack || {}, incidentActionReadinessQueue: reviewPayload.incidentActionReadinessQueue || {}, evidenceIntakeFieldReadiness: reviewPayload.evidenceIntakeFieldReadiness || {}, runtimeEvidenceWindow: reviewPayload.runtimeEvidenceWindow || {}, ruleWhatIfPreview: reviewPayload.ruleWhatIfPreview || {}, approvalGatedRuleDraftReadiness: reviewPayload.approvalGatedRuleDraftReadiness || {}, operatorOutcomeMemory: reviewPayload.operatorOutcomeMemory || {}, eventEvidenceSearch: reviewPayload.eventEvidenceSearch || {}, unifiedResolutionWorkspace: reviewPayload.unifiedResolutionWorkspace || {}, replayTimeline: reviewPayload.replayTimeline || {}, operatorFeatureCorrection: reviewPayload.operatorFeatureCorrection || {}, memorySearch: reviewPayload.memorySearch || {}, vlmSummaryCandidateReview: reviewPayload.memorySearch?.vlmSummaryCandidateReview || {}, similarIncidents: reviewPayload.similarIncidents || {}, timelineGraph: reviewPayload.timelineGraph || {}, incidentBrief: reviewPayload.incidentBrief || {} };
+        renderEventDiagnostics();
       }
       const itemId = item => display(item?.id || item?.ruleId || item?.profileId || '-');
       const opsRulesIdText = value => {
@@ -10705,8 +10768,58 @@ void AppendOpsShellScript(std::ostringstream& out,
             update({ detail: undefined, selected: undefined, analysis: undefined });
           };
           const reviewPanel = (id, manifest, version, mediaByAsset) => {
-            const section = document.createElement('section'); section.setAttribute('aria-label', '영상 근거 검토');
-            const make = (tag, text, name) => { const node = document.createElement(tag); if (text) node.textContent = text; if (name) node.id = 'opsVaReview' + name; return node; };
+            const section = document.createElement('section');
+            section.dataset.reviewHistory = '';
+            let english = document.documentElement.lang.startsWith('en');
+            const translations = new Map([
+              ['모델 영상 검토 · 과거 결과', 'Model video review · Previous results'],
+              ['확인할 주장 또는 질문 (최대 512바이트)', 'Claim or question (up to 512 bytes)'],
+              ['검토 엔진: Ollama. 자유질문 해석·영상 의미 검토·한국어 질문 품질은 미완료입니다. A 기록 검토와 별개입니다.', 'Ollama review is separate from A record review. Open questions, video interpretation and Korean question quality remain unverified.'],
+              ['검토 실행', 'Run review'], ['검토 취소', 'Cancel review'], ['기존 결과 조회', 'Load previous results'],
+              ['진행 상태·기존 결과 조회', 'Check progress and previous results'],
+              ['검토 설정과 기존 결과를 확인하는 중…', 'Checking review settings and previous results…'],
+              ['영상 검토 기능이 비활성입니다.', 'Video review is disabled.'],
+              ['모델 품질 미충족으로 이번 출시에서는 신규 실행을 지원하지 않습니다. 과거 결과 조회와 A 기록 검토는 유지됩니다.', 'New model reviews are unavailable in this release because the model missed quality targets. Previous results and A record review remain available.'],
+              ['검토 대기열이 가득 찼습니다. 잠시 후 다시 실행하세요.', 'The queue is full. Try again later.'],
+              ['검토 제한 시간을 초과했습니다.', 'Review timed out.'], ['검토가 취소됐습니다.', 'Review cancelled.'],
+              ['검토 권한이 없습니다.', 'Review access denied.'], ['모델 결과를 검증하지 못했습니다.', 'Invalid model result.'],
+              ['검토 모델을 사용할 수 없습니다.', 'Model unavailable.'], ['검토 모델에 연결하지 못했습니다.', 'Cannot connect to the model.'],
+              ['검토 서버의 보안 연결을 확인하지 못했습니다.', 'Cannot verify the secure connection.'],
+              ['검토 서버 인증에 실패했습니다.', 'Review server authentication failed.'],
+              ['검토 서버의 요청 한도를 초과했습니다.', 'Review request limit reached.'],
+              ['대기 시간이 초과됐습니다.', 'Queue timed out.'], ['질문과 보존 프레임을 확인하세요.', 'Check the question and preserved frames.'],
+              ['검토 자료를 찾을 수 없습니다. 기존 결과를 다시 조회하세요.', 'Review data unavailable. Reload previous results.'],
+              ['검토 요청을 완료하지 못했습니다.', 'Review request failed.'], ['검토 결과를 읽지 못했습니다.', 'Cannot read the review result.'],
+              ['검토 결과', 'Review result'], ['뒷받침하는 근거', 'Supporting evidence'], ['반대 근거', 'Contradictory evidence'],
+              ['불확실한 근거', 'Unclear evidence'], ['추가 확인 질문', 'Follow-up questions'], ['없음', 'None'],
+              ['내용 확인 불가', 'Content unavailable'], ['확신도: 판단 불가', 'Confidence unavailable'],
+              ['검토 목록을 읽지 못했습니다.', 'Cannot read the review list.'],
+              ['기존 결과를 조회할 수 있습니다. 검토 실행 권한은 없습니다.', 'You can read previous results. Running a review requires additional access.'],
+              ['검토할 보존 프레임이 없습니다.', 'No preserved frames to review.'],
+              ['질문을 입력하고 검토 실행을 누르세요.', 'Enter a question and select Run review.'],
+              ['검토 진행 상태를 읽지 못했습니다.', 'Cannot read review progress.'], ['검토 대기 중…', 'Review queued…'],
+              ['보존 프레임을 검토하는 중…', 'Reviewing preserved frames…'],
+              ['검토를 완료했습니다. 근거와 함께 결과를 확인하세요.', 'Review complete. Check the result and evidence.'],
+              ['검토를 완료하지 못했습니다.', 'Review failed.'], ['검토를 요청하는 중…', 'Submitting review…']
+            ]);
+            // 사용자 질문과 모델 출력은 원문으로 두고 표시 문구만 전환한다.
+            const put = (node, ko, en = translations.get(ko) || ko) => {
+              if (!node.firstChild) node.append(document.createTextNode(''));
+              node.translateLabel = language => { node.firstChild.data = language ? en : ko; };
+              node.translateLabel(english);
+            };
+            section.translateLabel = language => {
+              english = language;
+              section.setAttribute('aria-label', english ? 'Video evidence review' : '영상 근거 검토');
+              section.querySelectorAll('*').forEach(node => node.translateLabel?.(english));
+            };
+            section.translateLabel(english);
+            const make = (tag, text, name) => {
+              const node = document.createElement(tag);
+              if (text) put(node, text);
+              if (name) node.id = 'opsVaReview' + name;
+              return node;
+            };
             const title = make('h4', '모델 영상 검토 · 과거 결과');
             const label = make('label', '확인할 주장 또는 질문 (최대 512바이트)');
             const question = make('textarea', '', 'Question'); question.rows = 3; question.style.width = '100%'; label.append(question);
@@ -10727,7 +10840,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             const controls = () => {
               execute.disabled = !enabled || !canExecute || !manifest.frames.length || !validQuestion() || sending || active();
               cancel.disabled = !active() || job.canCancel !== true || cancelling; question.disabled = sending || active();
-              refresh.textContent = active() ? '진행 상태·기존 결과 조회' : '기존 결과 조회';
+              put(refresh, active() ? '진행 상태·기존 결과 조회' : '기존 결과 조회');
             };
             const messages = {
               'review-disabled': '영상 검토 기능이 비활성입니다.',
@@ -10759,26 +10872,28 @@ void AppendOpsShellScript(std::ostringstream& out,
               try {
                 const data = await request(base + '/' + reviewId); if (!current() || serial !== resultSerial) return;
                 if (data.id !== reviewId || data.packageId !== id || !data.output) throw new Error('검토 결과를 읽지 못했습니다.');
-                result.append(make('h5', '검토 결과'), make('p', data.question));
+                result.append(make('h5', '검토 결과'), Object.assign(make('p'), {textContent: data.question}));
                 const labels = { supports: '뒷받침하는 근거', contradictions: '반대 근거', unclear: '불확실한 근거', questions: '추가 확인 질문' };
                 for (const [key, heading] of Object.entries(labels)) {
                   const items = data.output[key]; if (!Array.isArray(items)) throw new Error('검토 결과를 읽지 못했습니다.');
                   result.append(make('h5', heading)); if (!items.length) result.append(make('p', '없음'));
                   for (const item of items) {
-                    const row = make('div'); row.append(make('p', typeof item.text === 'string' ? item.text : '내용 확인 불가'));
+                    const row = make('div'); row.append(typeof item.text === 'string' ? Object.assign(make('p'), {textContent: item.text}) : make('p', '내용 확인 불가'));
                     for (const index of Array.isArray(item.frameIndices) ? item.frameIndices : []) {
                       if (!Number.isInteger(index) || index < 0 || index >= manifest.frames.length) continue;
                       const frame = manifest.frames[index];
                       const ref = manifest.references.find(r => r.kind === 'frame' && r.state === 'preserved' && r.id === frame.segmentId + ':' + frame.ptsNs);
                       const media = ref && Number.isInteger(ref.assetIndex) && mediaByAsset.get(ref.assetIndex); if (!media || manifest.assets[ref.assetIndex]?.contentType !== 'image/png') continue;
-                      const button = make('button', `근거 프레임 ${index + 1}`); button.type = 'button'; button.className = 'button button-secondary button-compact';
+                      const button = make('button'); put(button, `근거 프레임 ${index + 1}`, `Evidence frame ${index + 1}`); button.type = 'button'; button.className = 'button button-secondary button-compact';
                       button.addEventListener('click', () => { if (current()) { media.scrollIntoView({ block: 'center', behavior: 'smooth' }); media.setAttribute('tabindex', '-1'); media.focus({ preventScroll: true }); } }); row.append(button);
                     }
                     result.append(row);
                   }
                 }
-                result.append(make('p', data.output.confidence === null ? '확신도: 판단 불가' : `모델 자체 확신도: ${data.output.confidence}`));
-              } catch (error) { if (current() && serial === resultSerial) { result.replaceChildren(); status.textContent = error.message; } }
+                const confidence = make('p', '확신도: 판단 불가');
+                if (data.output.confidence !== null) put(confidence, `모델 자체 확신도: ${data.output.confidence}`, `Model confidence: ${data.output.confidence}`);
+                result.append(confidence);
+              } catch (error) { if (current() && serial === resultSerial) { result.replaceChildren(); put(status, error.message); } }
             };
             const loadReviews = async () => {
               const serial = ++listSerial; refresh.disabled = true;
@@ -10789,17 +10904,19 @@ void AppendOpsShellScript(std::ostringstream& out,
                 rows.replaceChildren();
                 for (const item of data.items) {
                   if (!/^vr-[0-9a-f]{64}$/.test(item.id || '')) continue;
-                  const button = make('button', `${new Date(item.createdAtMs).toLocaleString()} · ${'Ollama 검토'} · ${item.question}`);
+                  const button = make('button');
+                  const date = new Date(item.createdAtMs).toLocaleString();
+                  put(button, `${date} · Ollama 검토 · ${item.question}`, `${date} · Ollama review · ${item.question}`);
                   button.type = 'button'; button.className = 'button button-secondary button-compact'; button.addEventListener('click', () => showResult(item.id)); rows.append(button);
                 }
-                if (!job && !sending) status.textContent = !enabled ? messages['review-disabled'] : data.executionRestriction === 'review-model-not-adopted' ? messages[data.executionRestriction] : !canExecute ? '기존 결과를 조회할 수 있습니다. 검토 실행 권한은 없습니다.' : !manifest.frames.length ? '검토할 보존 프레임이 없습니다.' : '질문을 입력하고 검토 실행을 누르세요.';
-              } catch (error) { if (current() && serial === listSerial) { enabled = false; canExecute = false; status.textContent = error.message; } }
+                if (!job && !sending) put(status, !enabled ? messages['review-disabled'] : data.executionRestriction === 'review-model-not-adopted' ? messages[data.executionRestriction] : !canExecute ? '기존 결과를 조회할 수 있습니다. 검토 실행 권한은 없습니다.' : !manifest.frames.length ? '검토할 보존 프레임이 없습니다.' : '질문을 입력하고 검토 실행을 누르세요.');
+              } catch (error) { if (current() && serial === listSerial) { enabled = false; canExecute = false; put(status, error.message); } }
               finally { if (current() && serial === listSerial) { refresh.disabled = false; controls(); } }
             };
             const updateJob = data => {
               if (!/^vj-[0-9a-f]{32}-[1-9][0-9]*$/.test(data.id || '') || data.packageId !== id || !['queued', 'running', 'completed', 'failed', 'cancelled'].includes(data.state)) throw new Error('검토 진행 상태를 읽지 못했습니다.');
               job = data; controls();
-              status.textContent = data.state === 'queued' ? '검토 대기 중…' : data.state === 'running' ? '보존 프레임을 검토하는 중…' : data.state === 'completed' ? '검토를 완료했습니다. 근거와 함께 결과를 확인하세요.' : messages[data.error] || (data.state === 'cancelled' ? messages['review-cancelled'] : '검토를 완료하지 못했습니다.');
+              put(status, data.state === 'queued' ? '검토 대기 중…' : data.state === 'running' ? '보존 프레임을 검토하는 중…' : data.state === 'completed' ? '검토를 완료했습니다. 근거와 함께 결과를 확인하세요.' : messages[data.error] || (data.state === 'cancelled' ? messages['review-cancelled'] : '검토를 완료하지 못했습니다.'));
             };
             const poll = async () => {
               timer = null; if (!current() || !active()) return;
@@ -10808,23 +10925,23 @@ void AppendOpsShellScript(std::ostringstream& out,
                 const data = await request(jobs + job.id, {}, controller => { pollController = controller; }); if (!current() || serial !== jobSerial) return; updateJob(data);
                 if (active()) timer = setTimeout(poll, 1000);
                 else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); }
-              } catch (error) { if (current() && serial === jobSerial) { status.textContent = error.message + ' 진행 상태·기존 결과 조회로 다시 확인하세요.'; controls(); } }
+              } catch (error) { if (current() && serial === jobSerial) { put(status, error.message + ' 진행 상태·기존 결과 조회로 다시 확인하세요.', (translations.get(error.message) || error.message) + ' Check progress and previous results again.'); controls(); } }
               finally { if (serial === jobSerial) pollController = null; }
             };
             execute.addEventListener('click', async () => {
               controls(); if (execute.disabled || !current()) return;
-              sending = true; ++jobSerial; controls(); result.replaceChildren(); ++resultSerial; status.textContent = '검토를 요청하는 중…';
+              sending = true; ++jobSerial; controls(); result.replaceChildren(); ++resultSerial; put(status, '검토를 요청하는 중…');
               try {
                 const data = await request(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ packageId: id, question: question.value, provider: 'ollama' }) });
                 if (!current()) return; updateJob(data); if (active()) timer = setTimeout(poll, 1000); else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); }
-              } catch (error) { if (current()) status.textContent = error.message; }
+              } catch (error) { if (current()) put(status, error.message); }
               finally { if (current()) { sending = false; controls(); } }
             });
             cancel.addEventListener('click', async () => {
               if (cancel.disabled || !current()) return; cancelling = true; ++jobSerial; pollController?.abort(); pollController = null; controls();
               if (timer !== null) { clearTimeout(timer); timer = null; }
               try { const data = await request(jobs + job.id, { method: 'DELETE' }); if (!current()) return; updateJob(data); if (active()) timer = setTimeout(poll, 1000); else if (job.state === 'completed') { loadReviews(); showResult(job.reviewId); } }
-              catch (error) { if (current()) { status.textContent = error.message; if (active()) timer = setTimeout(poll, 1000); } }
+              catch (error) { if (current()) { put(status, error.message); if (active()) timer = setTimeout(poll, 1000); } }
               finally { if (current()) { cancelling = false; controls(); } }
             });
             question.addEventListener('input', controls);
@@ -11446,33 +11563,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
         });
         document.getElementById('eventReviewAuditRefresh')?.addEventListener('click', () => renderOpsAuditTrail('event-review-audit-list', 'events'));
-        document.getElementById('alertDeliverySave')?.addEventListener('click', async () => {
-          try {
-            await saveAlertDeliveryIntegration();
-            await refreshEvents();
-          } catch (error) {
-            setText('alertDeliverySummary', `저장 실패: ${error.message}`);
-          }
-        });
-        document.getElementById('alertDeliveryDryRun')?.addEventListener('click', async () => {
-          try {
-            await dryRunAlertDeliveryIntegration();
-            await refreshEvents();
-          } catch (error) {
-            setText('alertDeliverySummary', `dry-run 실패: ${error.message}`);
-          }
-        });
-        document.getElementById('alertDeliveryTest')?.addEventListener('click', async () => {
-          try {
-            await testAlertDeliveryIntegration();
-            await refreshEvents();
-          } catch (error) {
-            setText('alertDeliverySummary', `fixture 전송 실패: ${error.message}`);
-          }
-        });
-        document.getElementById('alertDeliveryFilter')?.addEventListener('input', rerenderAlertDeliveryFilters);
-        document.getElementById('alertDeliveryKindFilter')?.addEventListener('change', rerenderAlertDeliveryFilters);
-        document.getElementById('alertDeliveryEnabledFilter')?.addEventListener('change', rerenderAlertDeliveryFilters);
         document.getElementById('eventRecordsPrev')?.addEventListener('click', () => {
           opsEventRecordsOffset = Math.max(0, opsEventRecordsOffset - OPS_EVENT_RECORD_LIMIT);
           refreshEvents().catch(error => setText('eventRecordSummary', error.message));
@@ -11589,7 +11679,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         };
       }
       const requiresRecordingAccess = ['events', 'recordings', 'search'].includes(activeOpsPage);
-      if (requiresRecordingAccess) bindEventsAccess();
+      if (requiresRecordingAccess || activeOpsPage === 'vlm') bindEventsAccess();
       if (requiresRecordingAccess && new URLSearchParams(window.location.search).get('access') === 'changed') {
         const message = document.createElement('p');
         message.setAttribute('role', 'status');
@@ -11598,12 +11688,12 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       applyPrincipalVisibility().catch(() => {});
       wireOpsRefresh();
-      wireOpsVlmControls();
       wireOpsRulesNavLinks();
       wireOpsRulesShellClose();
       if (activeOpsPage === 'dashboard') {
         document.querySelector('[data-vms-ops-summary]')?.addEventListener('vms-dashboard-load', onDashboardRefresh);
       } else if (activeOpsPage === 'events') {
+        wireAlertDelivery();
         renderOpsAuditTrail('event-review-audit-list', 'events');
         refreshEvents().catch(error => setText('eventRecordSummary', error.message));
       } else if (activeOpsPage === 'rules') {
@@ -11691,7 +11781,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           stopOpsVaRulePreview({ keepalive: true }).catch(error => opsRulesEditorStatus(error.message, true));
         });
       } else if (activeOpsPage === 'vlm') {
-        refreshOpsVlmInstallConnection().catch(error => setFeedback(document.getElementById('opsVlmStatus'), error.message, true, { collapseEmpty: true }));
+        wireOpsVlmControls();
       }
     </script>
 )OPSSCRIPT";

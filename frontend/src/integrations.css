@@ -1,0 +1,72 @@
+/* 파일 용도: 보조 설정의 조건과 긴 상태·후보 정보를 화면 폭에 맞춰 표시한다. */
+[data-integration-results][hidden] {
+  display: none !important;
+}
+
+.integration-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+
+.integration-fields label {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+[data-vms-integrations] :is(select, input),
+[data-integration-results] :is(select, input, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-vms-integrations]:is([data-state="failed"], [data-state="denied"]) p {
+  font-weight: 700;
+}
+
+body.ops-shell .ops-vlm-containment-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ops-vlm-containment-workspace,
+[data-testid="ops-alert-delivery-integrations"],
+[data-review-history] {
+  overflow-wrap: anywhere;
+}
+
+.ops-vlm-containment-workspace :is(.metric-card strong, td, .chip, button),
+[data-review-history] button {
+  white-space: normal;
+  height: auto;
+}
+
+.ops-vlm-containment-workspace :is(.form-grid, .metric-card, .toolbar > *, .root-cause-item > *),
+[data-review-history] button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 1040px) {
+  body.ops-shell .ops-vlm-containment-workspace .ops-responsive-table td {
+    display: block;
+  }
+
+  .ops-vlm-containment-workspace .ops-responsive-table td::before {
+    display: block;
+    margin-bottom: var(--space-1);
+  }
+}
+
+@media (max-width: 600px) {
+  .ops-vlm-containment-workspace :is(.root-cause-item, .toolbar) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  [data-integration-results] .alert-delivery-dry-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -70,7 +70,7 @@ check("Page script combines runtime status, dry-run, and profile state", () => {
     "opsVlmRuntimeStatusSummary",
     "renderOpsVlmRuntimeStatus",
     "refreshOpsVlmRuntimeStatus",
-    "requestJson('/ops/api/runtime/status')",
+    "requestJson('/ops/api/runtime/status', {signal})",
     "buildOpsVlmRuntimeContract(selected, payload, 'pending-evaluation', false)",
     "provider field smoke only",
     "cloud opt-in required",

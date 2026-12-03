@@ -937,6 +937,10 @@ async function assertOpsEventsFlow(browser, context) {
   await assertVisible(browser, '[data-testid="ops-alert-delivery-integrations"]', "alert delivery panel");
   await assertVisible(browser, '[data-testid="ops-event-review-inbox"]', "event review inbox");
   const deliveryId = `ui-delivery-${context.width}`;
+  const deliveryReady = () => waitForResult(browser,
+    `Boolean(document.querySelector('[data-vms-integrations="alerts"][data-state="ready"]'))`,
+    value => value === true, "alert delivery readback");
+  await deliveryReady();
   await setTextValue(browser, "#alertDeliveryId", deliveryId, "alert delivery id");
   await setSelectValue(browser, "#alertDeliveryKind", "webhook", "alert delivery kind");
   await setTextValue(browser, "#alertDeliveryLabel", `UI Delivery ${context.label}`, "alert delivery label");
@@ -945,12 +949,14 @@ async function assertOpsEventsFlow(browser, context) {
   await setTextValue(browser, "#alertDeliveryRetryBackoff", "750", "alert delivery backoff");
   await setCheckboxValue(browser, "#alertDeliveryEnabled", true, "alert delivery enabled");
   await clickSelector(browser, "#alertDeliverySave", "alert delivery save");
+  await deliveryReady();
   await assertText(browser, "#alertDeliverySummary", "Event POST payload 변경 없음", "alert delivery summary");
   await assertTableContains(browser, "#alertDeliveryRows", `UI Delivery ${context.label}`, "alert delivery row");
   await clickSelector(browser, "#alertDeliveryTest", "alert delivery fixture");
+  await deliveryReady();
   await assertText(browser, "#alertDeliveryBadges", "시도", "alert delivery attempt badge");
   await assertText(browser, "#alertDeliveryRows", "[redacted-alert-target]", "alert delivery endpoint redaction");
-  await setTextValue(browser, "#alertDeliveryFilter", deliveryId, "alert delivery search filter");
+  await setTextValue(browser, "#alertDeliveryFilter", deliveryId, "alert delivery search filter", true);
   await assertText(browser, "#alertDeliverySummary", "list/filter 1", "alert delivery filtered summary");
   await assertTableContains(browser, "#alertDeliveryRows", `UI Delivery ${context.label}`, "alert delivery filtered row");
   await setSelectValue(browser, "#alertDeliveryKindFilter", "webhook", "alert delivery kind filter");
@@ -958,10 +964,11 @@ async function assertOpsEventsFlow(browser, context) {
   await setSelectValue(browser, "#alertDeliveryEnabledFilter", "enabled", "alert delivery enabled filter");
   await assertText(browser, "#alertDeliveryRows", "활성", "alert delivery enabled filtered row");
   await clickSelector(browser, `[data-alert-delivery-test="${deliveryId}"]`, "alert delivery row fixture");
+  await deliveryReady();
   await assertText(browser, "#alertDeliveryRows", "delivered", "alert delivery row fixture attempt");
-  await setTextValue(browser, "#alertDeliveryFilter", `${deliveryId}-missing`, "alert delivery empty filter");
+  await setTextValue(browser, "#alertDeliveryFilter", `${deliveryId}-missing`, "alert delivery empty filter", true);
   await assertText(browser, "#alertDeliveryRows", "필터 조건에 맞는", "alert delivery empty filter row");
-  await setTextValue(browser, "#alertDeliveryFilter", "", "alert delivery filter clear");
+  await setTextValue(browser, "#alertDeliveryFilter", "", "alert delivery filter clear", true);
   await setSelectValue(browser, "#alertDeliveryKindFilter", "", "alert delivery kind filter clear");
   await setSelectValue(browser, "#alertDeliveryEnabledFilter", "", "alert delivery enabled filter clear");
   await assertText(browser, "#alertDeliveryBadges", "필터", "alert delivery filter badge reset");

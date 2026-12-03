@@ -8,14 +8,19 @@ const start=source.indexOf('        const evidenceUi = (() => {');
 const end=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsSearchForm')) {",start);
 assert(start>=0&&end>start);
 class Element{
-  constructor(tag='div'){this.tag=tag;this.children=[];this.events=new Map();this.value=tag==='textarea'?'':'1';this.style={};this.textContent='';this.disabled=false;this.attrs={};this.dataset={};}
+  constructor(tag='div'){this.tag=tag;this.nodes=[];this.events=new Map();this.value=tag==='textarea'?'':'1';this.style={};this.textContent='';this.disabled=false;this.attrs={};this.dataset={};}
   set disabled(value){this.isDisabled=!!value;}
   get disabled(){return this.isDisabled;}
   addEventListener(name,fn){const list=this.events.get(name)||[];list.push(fn);this.events.set(name,list);}
   fire(name){return Promise.all((this.events.get(name)||[]).map(fn=>fn({preventDefault(){}})));}
-  append(...items){this.children.push(...items);}
-  replaceChildren(...items){this.children=items;}
-  querySelectorAll(tag){return this.children.flatMap(x=>x.tag===tag?[x]:x.querySelectorAll(tag));}
+  // 번역은 첫 텍스트 노드만 바꾼다. 요소 탐색과 입력 자식 보존을 DOM처럼 구분한다.
+  set textContent(value){this.nodes=value?[{tag:'text',data:value}]:[];}
+  get textContent(){return this.nodes.map(x=>x.data??x.textContent).join('');}
+  get firstChild(){return this.nodes[0]??null;}
+  get children(){return this.nodes.filter(x=>x.tag!=='text');}
+  append(...items){this.nodes.push(...items);}
+  replaceChildren(...items){this.nodes=items;}
+  querySelectorAll(tag){return this.children.flatMap(x=>[...(tag==='*'||x.tag===tag?[x]:[]),...x.querySelectorAll(tag)]);}
   setAttribute(k,v){this.attrs[k]=v;}
   removeAttribute(k){delete this.attrs[k];}
   set innerHTML(_){throw Error('raw HTML forbidden');}
@@ -37,7 +42,7 @@ function fixture(){
     el('CreateStatus').textContent=view.createStatus?.[0]||'';
     el('Rows').replaceChildren(...view.rows);
   };
-  const context={window:{location:{pathname:'/ops/events'},addEventListener:(name,fn)=>windowEvents.set(name,fn)},document:{documentElement:{lang:'ko'},querySelectorAll:()=>[],getElementById:el,createElement:tag=>new Element(tag),createTextNode:text=>Object.assign(new Element('text'),{textContent:text})},
+  const context={window:{location:{pathname:'/ops/events'},addEventListener:(name,fn)=>windowEvents.set(name,fn)},document:{documentElement:{lang:'ko'},querySelectorAll:()=>[],getElementById:el,createElement:tag=>new Element(tag),createTextNode:data=>({tag:'text',data})},
     URLSearchParams,Date,Error,AbortController,TextEncoder,setTimeout:fn=>{const id=++timerId;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),
     fetch:(url,options)=>new Promise(resolve=>pending.push({url,options,resolve}))};
   vm.runInNewContext(source.slice(start,end)+'\nglobalThis.evidenceTest=evidenceUi;',context);
@@ -261,5 +266,20 @@ test('VMS-EVIDENCE preserves late creation identity across selection changes unt
     assert.equal(f.el('Channel').value,'2');
     assert.equal(host.view.detail,undefined);assert.equal(f.pending.length,0);
     f.retire();assert.equal(host.view.createStatus,undefined);
+  }
+});
+
+test('검토 언어 왕복은 질문 입력과 기존 기록 원문을 유지하며 추가 요청을 보내지 않는다',async()=>{
+  const f=fixture(),question='검토 실행';
+  await openReview(f,detail(),listData({items:[{id:reviewId,question,provider:'ollama',createdAtMs:1}]}));
+  await input(f,question);
+  const section=f.el('Media').querySelectorAll('section').find(n=>n.dataset.reviewHistory==='');
+  const field=f.review('Question');
+  for(const [english,label] of [[true,'Run review'],[false,'검토 실행']]){
+    section.translateLabel(english);
+    assert.equal(f.review('Execute').textContent,label);
+    assert.equal(f.review('Question'),field);assert.equal(field.value,question);
+    assert(f.review('Rows').textContent.endsWith(question));
+    assert.equal(f.pending.length,0);
   }
 });

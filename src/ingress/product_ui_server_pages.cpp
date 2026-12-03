@@ -1962,26 +1962,11 @@ void AppendOpsEventsPage(std::ostringstream& out) {
             <h3>Alert Delivery Integrations</h3>
             <p id="alertDeliverySummary">Rule event 알림은 Event POST payload와 분리된 delivery state, retry policy, dry-run, audit로 관리합니다.</p>
           </div>
-          <div id="alertDeliveryBadges" class="badge-row"><span class="chip">로딩 중</span></div>
+          <button id="alertDeliveryRefresh" class="button-secondary" type="button">새로고침</button>
+          <div id="alertDeliveryBadges" class="badge-row" data-integration-results hidden></div>
         </div>
-        <div class="actions event-review-controls">
-          <label>검색 <input id="alertDeliveryFilter" placeholder="ID, 라벨, 대상" /></label>
-          <label>종류
-            <select id="alertDeliveryKindFilter">
-              <option value="">전체</option>
-              <option value="webhook">Webhook</option>
-              <option value="email">Email</option>
-              <option value="slack">Slack</option>
-            </select>
-          </label>
-          <label>상태
-            <select id="alertDeliveryEnabledFilter">
-              <option value="">전체</option>
-              <option value="enabled">활성</option>
-              <option value="disabled">비활성</option>
-            </select>
-          </label>
-        </div>
+        <div data-vms-integrations="alerts" data-i18n-skip></div>
+        <div data-integration-results hidden>
         <div class="ops-alert-delivery-form">
           <label>ID <input id="alertDeliveryId" value="default-webhook" /></label>
           <label>종류
@@ -2024,6 +2009,7 @@ void AppendOpsEventsPage(std::ostringstream& out) {
             </thead>
             <tbody id="alertDeliveryRows"><tr><td colspan="4">로딩 중</td></tr></tbody>
           </table>
+        </div>
         </div>
       </section>
       <section class="section-card ops-workspace-wide" data-testid="ops-event-review-inbox" data-event-review-workflow="operator-inbox" data-review-state="separate-from-event-post-payload" data-vlm-review-state="ops-only-event-record-evidence" data-vlm-review-action-workflow="ops-only-review-state" data-incident-action-workflow="ops-only-incident-state">
@@ -2226,7 +2212,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
             <p>운영자가 검토할 PC 등급과 privacy 조건입니다.</p>
           </div>
         </div>
-        <div class="form-grid">
+        <div data-vms-integrations="vlm" data-i18n-skip>
           <label>PC 등급
             <select id="opsVlmHardwareClass">
               <option value="local-unsupported">local-unsupported</option>
@@ -2256,13 +2242,13 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
           </label>
         </div>
       </section>
-      <div class="grid ops-metric-grid ops-vlm-default-off-summary" data-vlm-task="default-off">
+      <div class="grid ops-metric-grid ops-vlm-default-off-summary" data-integration-results hidden data-vlm-task="default-off">
         <div class="metric-card"><span>상태</span><strong id="opsVlmDecisionStatus">-</strong></div>
         <div class="metric-card"><span>선택 후보</span><strong id="opsVlmSelectableCount">-</strong></div>
         <div class="metric-card"><span>PC 등급</span><strong id="opsVlmHardwareSummary">-</strong></div>
         <div class="metric-card"><span>외부 전송</span><strong id="opsVlmTransferSummary">-</strong></div>
       </div>
-      <div class="ops-vlm-containment-grid">
+      <div class="ops-vlm-containment-grid" data-integration-results hidden>
       <section class="section-card ops-vlm-default-off-panel" data-testid="ops-vlm-runtime-status-panel" data-vlm-runtime-status="ops-only-default-off" data-vlm-task="default-off">
         <div class="toolbar">
           <div>
@@ -2373,7 +2359,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
           </div>
           <button id="opsVlmSaveProfile" class="button-primary" type="button">profile 저장</button>
         </div>
-        <div id="opsVlmProfileStatus" class="message" hidden></div>
+        <div id="opsVlmProfileStatus" role="status" class="message" hidden></div>
         <div class="form-grid">
           <label>Profile ID
             <input id="opsVlmProfileId" value="vlm-primary-qwen3-vl-8b-instruct" autocomplete="off">
@@ -2441,7 +2427,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
         </div>
       </section>
       </div>
-      <details id="opsVlmRawDetails" class="debug-details ops-vlm-raw-debug-panel" data-vlm-task="raw-debug">
+      <details id="opsVlmRawDetails" data-integration-results hidden class="debug-details ops-vlm-raw-debug-panel" data-vlm-task="raw-debug">
         <summary>dry-run JSON</summary>
         <label class="check-inline"><input id="opsVlmPretty" type="checkbox" checked> pretty</label>
         <pre id="opsVlmRaw">{}</pre>
