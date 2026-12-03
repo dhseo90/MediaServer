@@ -559,9 +559,25 @@ async function viewer(page, context, admin, base, test, cameras) {
   const displays = [];
   for (const [width,language,theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light']]) {
     await page.setViewportSize({width,height:900});
-    await page.locator('header.app-chrome .language-select').selectOption(language);
-    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggleBtn').click();
-    await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang && document.documentElement.dataset.theme === mode,[language,theme]);
+    try {
+      await page.locator('header.app-chrome .language-select').selectOption(language);
+      if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggleBtn').click();
+      await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang &&
+        document.documentElement.dataset.lang === lang && document.documentElement.dataset.theme === mode &&
+        document.querySelector('header.app-chrome .language-select')?.value === lang, [language,theme]);
+    } catch (error) {
+      // 정리 전에 표시 설정만 남긴다. 진단 실패가 원래 예외를 가리지 않게 한다.
+      const actual = await page.evaluate(() => {
+        const root = document.documentElement;
+        const known = value => ['ko','en','light','dark'].includes(value) ? value : 'unknown';
+        return {width:innerWidth, lang:known(root.lang), dataLang:known(root.dataset.lang),
+          selected:known(document.querySelector('header.app-chrome .language-select')?.value),
+          theme:known(root.dataset.theme), savedLang:known(localStorage.getItem('mediaServerLanguage')),
+          savedTheme:known(localStorage.getItem('mediaServerTheme'))};
+      }).catch(() => null);
+      console.error('Live appearance mismatch', {width,language,theme,actual});
+      throw error;
+    }
     const advancing = await playing(page, first);
     const geometry = await page.locator(tile + ' video').evaluate(el => {
       const r = el.getBoundingClientRect();
@@ -569,6 +585,8 @@ async function viewer(page, context, admin, base, test, cameras) {
       return {viewport:innerWidth,width:r.width,height:r.height,paintWidth:scale * el.videoWidth,paintHeight:scale * el.videoHeight,
         visibleHeight:Math.min(innerHeight,r.bottom)-Math.max(0,r.top),left:r.left,right:r.right,fit:getComputedStyle(el).objectFit,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme};
     });
+    assert.equal(geometry.lang,language);
+    assert.equal(geometry.theme,theme);
     assert(geometry.viewport === width && geometry.left >= -1 && geometry.right <= width + 1 &&
       geometry.visibleHeight > 0 && geometry.paintWidth > 0 && geometry.paintHeight > 0 && geometry.fit === 'contain');
     displays.push({...geometry,mediaTime:advancing.endTime});

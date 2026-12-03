@@ -25502,7 +25502,8 @@
         "scripts/internal/script_arg_utils.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs"
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/language.test.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -25524,7 +25525,7 @@
       "expect": {
         "normal": "운영 역할의 녹화·검색·이벤트와 관리자의 Client Preview, viewer의 라이브·대시보드는 각각 실제 목적지로 이동한다.",
         "error": "비인증 사용자는 로그인으로 이동한다. viewer·integrator가 운영 화면에 직접 접근하면 거부되고 viewer 메뉴에 운영 링크가 없다.",
-        "boundary": "좁은 화면에서 키보드로 메뉴를 열고 Escape로 접으며 초점을 돌려받는다. 넓은 화면, 두 테마와 언어에서 같은 링크를 선택한다."
+        "boundary": "좁은 화면에서 키보드로 메뉴를 열고 Escape로 접으며 초점을 돌려받는다. 넓은 화면, 두 테마와 언어에서 같은 링크를 선택한다. DOM 변경 뒤 예약된 번역보다 사용자 선택이 먼저 바뀌면 실행 시점의 언어로 본문·속성·선택과 문서 언어를 유지한다."
       },
       "areas": [
         "actual-ui"
@@ -25581,7 +25582,8 @@
         "frontend/src/ops-live.tsx",
         "src/ingress/webrtc_egress_session.cpp",
         "test/vms/live_browser.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "test/vms/language.test.mjs"
       ],
       "uiCases": [
         {
@@ -28505,7 +28507,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/live_ice.test.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28527,7 +28530,7 @@
       "expect": {
         "normal": "선택한 카메라의 실제 디코딩 프레임 시간이 진행되며 정보 오버레이와 채널별 이벤트가 선택한 영상과 일치한다. 같은 영상의 서버 선택 쌍과 브라우저 통계에서 양끝 loopback과 전송 경로를 대조한다.",
         "error": "시청 권한이 없는 뷰의 상태와 운영 경로 접근을 거부하며 화면에는 내부 주소와 진단 정보가 표시되지 않는다. 잘못된 ICE 항목이 섞이면 응답 전체를 차단하며 선택 경로 근거가 누락되거나 충돌하면 실패한다.",
-        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다. 빈 ICE 종료 표시와 정상 후보를 순서대로 전달한다. 상대 prflx 주소가 가려져도 같은 offer와 광고 후보, 서버 양끝 및 브라우저의 공개된 값이 모두 일치하면 인정한다. 종료 시 접수한 사건을 모두 저장하고 기존 제한 시간 안에 정상 종료한다. 소유 환경 정리 성공, 감독 대상 exit 0, 강제 종료·잔존 프로세스 0, 소유 그룹 소멸과 같은 후보의 네 기능 영수증을 확인한다."
+        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다. 빈 ICE 종료 표시와 정상 후보를 순서대로 전달한다. 상대 prflx 주소가 가려져도 같은 offer와 광고 후보, 서버 양끝 및 브라우저의 공개된 값이 모두 일치하면 인정한다. 종료 시 접수한 사건을 모두 저장하고 기존 제한 시간 안에 정상 종료한다. 소유 환경 정리 성공, 감독 대상 exit 0, 강제 종료·잔존 프로세스 0, 소유 그룹 소멸과 같은 후보의 네 기능 영수증을 확인한다. DOM 변경 뒤 예약된 번역보다 사용자 선택이 먼저 바뀌면 실행 시점의 언어로 본문·속성·선택과 문서 언어를 유지한다."
       },
       "areas": [
         "actual-ui",
@@ -28575,7 +28578,9 @@
         "test/vms/live_cases.json",
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/language.test.mjs"
       ],
       "uiCases": [
         {

@@ -122,8 +122,9 @@ const char* LanguageControlsJs() {
         if (!i18nObserver && document.body) {
           i18nObserver = new MutationObserver(mutations => {
             if (translating) return;
-            const languageNow = currentLanguage();
             window.requestAnimationFrame(() => {
+              // DOM 변경 이후 사용자가 선택한 언어를 이전 값으로 되돌리지 않는다.
+              const languageNow = currentLanguage();
               for (const mutation of mutations) {
                 if (mutation.type === 'characterData') {
                   translateTextNode(mutation.target, languageNow);
