@@ -2818,7 +2818,8 @@ void AppendClientShellScript(std::ostringstream& out) {
         document.addEventListener('vms-monitor-close', event => event.detail.waitUntil(leaveLivePage()));
       }
       document.addEventListener('click', event => {
-        if (!liveCreations.size || event.defaultPrevented || event.button !== 0 ||
+        // 재생 중인 세션도 문서가 교체되기 전에 반환한다. 탭 종료에는 beforeunload를 유지한다.
+        if ((!liveCreations.size && !liveTiles.some(tile => tile.sessionId)) || event.defaultPrevented || event.button !== 0 ||
             event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest?.('a[href]');
         if (!link || link.origin !== location.origin || link.pathname === location.pathname ||

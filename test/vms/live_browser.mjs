@@ -171,24 +171,44 @@ function observeNativePeers(context) {
   });
 }
 
-async function selectedPair(video) {
-  const pair = await video.evaluate(async node => {
+async function readVideoPair(video) {
+  return video.evaluate(async node => {
     const track = node.srcObject?.getVideoTracks()[0];
     const pc = [...window.__vmsObservedPeers].find(p => p.getReceivers().some(r => r.track === track));
     if (!pc) return null;
     const stats = await pc.getStats();
-    const receiver = pc.getReceivers().find(r => r.track === track);
-    const transport = [...stats.values()].find(v => v.type === 'transport' && v.selectedCandidatePairId);
+    const inbound = [...stats.values()].find(v => v.type === 'inbound-rtp' && v.trackIdentifier === track.id && v.framesDecoded > 0);
+    const transport = stats.get(inbound?.transportId);
     const selected = stats.get(transport?.selectedCandidatePairId);
     const local = stats.get(selected?.localCandidateId), remote = stats.get(selected?.remoteCandidateId);
     if (!selected || !local || !remote) return null;
-    const nativePair = receiver.transport?.iceTransport?.getSelectedCandidatePair();
-    return {state:selected.state,local:local.address || nativePair?.local?.address,remote:remote.address || nativePair?.remote?.address,protocol:local.protocol,
+    return {state:selected.state,local:local.address,remote:remote.address,protocol:local.protocol,
+      localPort:local.port,remotePort:remote.port,decoded:inbound.framesDecoded,
       received:selected.bytesReceived,localType:local.candidateType,remoteType:remote.candidateType};
   });
-  assert(pair && pair.state === 'succeeded' && pair.received > 0);
-  for (const address of [pair.local,pair.remote]) assert(['127.0.0.1','::1'].includes(address), 'selected ICE endpoint is not loopback');
-  return pair;
+}
+
+// 첫 영상이 원격 후보 폴링보다 빠르면 Chromium은 prflx 주소를 가린다.
+// 같은 영상 판독 기한 안에서 실제 디코더의 전송 통계에 양쪽 주소가 나타나야 한다.
+async function selectedPair(video, deadline) {
+  let state = 'no decoded video transport';
+  do {
+    const pair = await readVideoPair(video);
+    if (pair) {
+      const addresses = [pair.local,pair.remote];
+      for (const address of addresses) {
+        if (address && !placeholders.has(address)) assert(loopback.has(address), 'selected ICE endpoint is not loopback');
+      }
+      state = JSON.stringify({state:pair.state,local:pair.localType,remote:pair.remoteType,
+        resolved:addresses.map(address => loopback.has(address)),received:pair.received});
+      if (addresses.every(address => loopback.has(address)) && pair.state === 'succeeded' && pair.received > 0) {
+        console.log('Decoded video ICE',pair);
+        return pair;
+      }
+    }
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw Error('Unconfirmed video ICE pair ' + state);
 }
 
 async function lifecycleStatus(admin, base) {
@@ -223,11 +243,18 @@ async function eventually(fn, message, timeout = 9000) {
 
 // 단독 시청 세션이 소유한 실제 분석 탭의 파일을 seed의 원본과 대조한다.
 async function playingSource(admin, base, camera) {
+  let last;
   return eventually(async () => {
     const response = await admin.get(base + '/ops/api/runtime/status', {maxRedirects:0});
     assert.equal(response.status(),200);
     const status = await response.json();
     const taps = status.analysisMatching.activeTaps.filter(tap => tap.refCount > 0);
+    const summary = JSON.stringify({aliases:status.sourceLifecycle.clientSessionAliases,
+      peers:status.sourceLifecycle.httpEgressSessions, taps:taps.map(tap => ({
+        kind:tap.sourceKind, references:tap.refCount, file:ownedFiles.find(file => path.basename(tap.streamKey) === file)
+      }))});
+    if (summary !== last) console.log('Active media',summary);
+    last = summary;
     if (status.sourceLifecycle.clientSessionAliases !== 1 || status.sourceLifecycle.httpEgressSessions !== 1 ||
         taps.length !== 1 || taps[0].sourceKind !== 'file' || !taps[0].streamKey.startsWith('file::')) return false;
     const active = path.resolve(root,taps[0].streamKey.slice('file::'.length));
@@ -241,6 +268,7 @@ async function playing(surface, camera) {
   const video = selected.locator('video');
   await video.waitFor({state:'visible'});
   await video.scrollIntoViewIfNeeded();
+  const deadline = Date.now() + 17000;
   const measurements = await video.evaluate(async el => {
     let timer;
     const observed = new Promise(resolve => {
@@ -256,7 +284,10 @@ async function playing(surface, camera) {
             const light = Math.round((rgba[i] + rgba[i+1] + rgba[i+2])/3);
             min = Math.min(min,light); max = Math.max(max,light);
           }
-          if (max - min < 8) { el.requestVideoFrameCallback(readFrame); return; }
+          if (max - min < 8 || last.presentedFrames <= first.presentedFrames || last.mediaTime <= first.mediaTime) {
+            el.requestVideoFrameCallback(readFrame);
+            return;
+          }
           const r = el.getBoundingClientRect();
           const track = el.srcObject?.getVideoTracks()[0];
           resolve({width:el.videoWidth,height:el.videoHeight,cssWidth:r.width,cssHeight:r.height,
@@ -278,7 +309,7 @@ async function playing(surface, camera) {
   assert.equal(measurements.fit, 'contain');
   assert.equal(await selected.getAttribute('data-view-id'), camera.view);
   assert.equal(await selected.locator('[data-mode-action="va-overlay"]').getAttribute('aria-pressed'), 'true');
-  return {fileSha256:camera.sha256, fileBytes:camera.bytes, view:camera.view, ...measurements,pair:await selectedPair(video)};
+  return {fileSha256:camera.sha256, fileBytes:camera.bytes, view:camera.view, ...measurements,pair:await selectedPair(video,deadline)};
 }
 
 async function selectedEvents(surface, context, base, camera, other) {
@@ -286,6 +317,8 @@ async function selectedEvents(surface, context, base, camera, other) {
   assert.equal(response.status(), 200);
   const payload = await response.json();
   assert.equal(payload.view.viewId, camera.view);
+  console.log('Selected events', {provided:payload.events.provided,count:payload.events.recent?.length,
+    matched:payload.events.recent?.some(e => e.eventId === camera.event.eventId)});
   assert(payload.events.provided && payload.events.recent.some(e => e.eventId === camera.event.eventId));
   assert(!payload.events.recent.some(e => e.eventId === other.event.eventId));
   const cards = surface.locator('#liveDockEvents .live-dock-event');
@@ -293,7 +326,9 @@ async function selectedEvents(surface, context, base, camera, other) {
   const card = surface.locator('#liveDockEvents .live-dock-event:has(a.live-event-open[href="' + target + '"]) strong');
   await card.scrollIntoViewIfNeeded();
   await card.waitFor({state:'visible'});
-  assert(await card.evaluate(node => {
+  assert(await card.evaluate(async node => {
+    node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    await new Promise(resolve => requestAnimationFrame(resolve));
     const r = node.getBoundingClientRect();
     const element = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return node.contains(element);
