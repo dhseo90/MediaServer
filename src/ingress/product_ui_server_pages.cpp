@@ -1296,8 +1296,8 @@ void AppendOpsRulesPage(std::ostringstream& out) {
                 <div class="ops-rule-preview-stage">
                   <video id="opsVaRulePreviewVideo" playsinline muted></video>
                   <svg preserveAspectRatio="none" id="opsVaRuleGeometryPreview" class="ops-geometry-overlay" viewBox="0 0 100 56.25" aria-label="영역 미리보기"></svg>
-                  <span id="opsVaRulePreviewPlaceholder">채널을 고른 뒤 재생하세요.</span>
                 </div>
+                <p id="opsVaRulePreviewPlaceholder" class="form-note" role="status">채널을 고른 뒤 재생하세요.</p>
                 <div id="opsRuleCoordinates" data-i18n-skip></div>
                 <div class="toolbar compact-toolbar ops-geometry-toolbar">
                   <div>

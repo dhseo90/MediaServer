@@ -41,3 +41,14 @@ body.ops-shell .rules-workspace .ops-category-check input[type="checkbox"] {
   width: auto;
   flex: none;
 }
+/* 좁은 영상에서 숫자는 확대하고 선의 방향과 점 수는 바로 위 상태 칸에서도 읽을 수 있다. */
+.ops-rule-preview-stage { container-type: inline-size; }
+@container (max-width: 480px) {
+  .ops-geometry-point > :is(circle:not(.ops-geometry-touch-target), text) {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(3);
+  }
+  /* 점 수와 방향은 영상 위 상태 칸에 남기고 편집점과 화살표를 가리지 않는다. */
+  .ops-geometry-badge { display: none; }
+}

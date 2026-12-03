@@ -10263,7 +10263,13 @@ void AppendOpsShellScript(std::ostringstream& out,
           applyOpsVlmRuleSuggestionDraft(button.dataset.vlmRuleDraftIndex || '0')
             .catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true }));
         });
-        document.getElementById('opsRulesDetailPanel')?.addEventListener('input', () => opsRulesUpdateReviewLoop());
+        document.getElementById('opsRulesDetailPanel')?.addEventListener('input', () => {
+          if (document.getElementById('opsRuleSaveProgress')?.dataset.stage === 'error') {
+            opsRuleProgress('idle');
+            opsRulesEditorStatus('', false);
+          }
+          opsRulesUpdateReviewLoop();
+        });
         document.getElementById('opsRulesDetailPanel')?.addEventListener('change', () => opsRulesUpdateReviewLoop());
         document.getElementById('opsVaRuleTemplateSeedSelect')?.addEventListener('change', (event) => opsRulesApplyVaRuleTemplateSeed(event.target.value || ''));
         document.getElementById('opsVaRuleChannelSelect')?.addEventListener('change', () => {
@@ -11406,6 +11412,55 @@ void AppendOpsShellScript(std::ostringstream& out,
         renderOpsAuditTrail('event-review-audit-list', 'events');
         refreshEvents().catch(error => setText('eventRecordSummary', error.message));
       } else if (activeOpsPage === 'rules') {
+        // 운영자가 입력한 이름이나 채널 값은 그대로 두고 편집기의 고정 안내만 변환한다.
+        const workspace = document.querySelector('.rules-workspace');
+        const labels = new Map(Object.entries({
+          '작업':'Actions', '추가':'New', '수정':'Edit', '상세':'Details', '저장 전 검토':'Review before saving',
+          '값을 입력한 뒤 저장합니다.':'Enter the settings and save.',
+          '값을 바꾼 뒤 저장합니다.':'Update the settings and save.',
+          '저장된 내용입니다.':'These are the saved settings.',
+          '채널을 고른 뒤 재생하세요.':'Select a channel and start the preview.',
+          '채널을 먼저 고르세요.':'Select a channel first.',
+          '재생 버튼으로 채널 영상을 확인하세요.':'Start the preview to check the video.',
+          'EventRecord 열기':'Open event records', '프로파일':'Profile', '미정':'Not set',
+          '충돌 확인 필요':'Check conflicts', '충돌 없음':'No conflicts',
+          '중복 ID, priority, source/class 충돌이 없습니다.':'No duplicate IDs or conflicts in priority, source or class.',
+          '참조 확인 필요':'Check references', '참조 준비됨':'References ready',
+          '이 draft는 별도 참조 누락이 없습니다.':'No missing references.',
+          '채널, PublishedView, 템플릿, 프로파일 참조가 준비됐습니다.':'Channel, view, template and profile references are ready.',
+          '적용':'Applies', '비대상':'Not applicable', 'Preset 영향':'Preset effects',
+          'basic event 템플릿은 scenario preset 숫자 조건을 적용하지 않습니다.':'Basic events do not use scenario preset thresholds.',
+          '연결':'Linked', '간접':'Indirect', '간접 coverage':'Indirect coverage',
+          '프로파일은 직접 EventRecord type을 만들지 않고 연결된 룰의 분석 대상에 영향을 줍니다.':'A profile controls what linked rules analyze. The rule determines the event type.',
+          '프로파일은 채널 분석 설정을 통해 EventRecord 대상 class와 quality에 간접 반영됩니다.':'Channel rules use this profile to determine event classes and quality.',
+        }));
+        const eventLabels = new Map(Object.entries({
+          '라인 통과':'Line crossing','침입 후 체류':'Intrusion and dwell','재진입':'Re-entry',
+          '역방향 이동':'Wrong direction','라인 통과 후 영역 침입':'Intrusion after line crossing',
+          '배회':'Loitering','영역 점유':'Zone occupancy','감지':'Presence','진입':'Entry','이탈':'Exit'
+        }));
+        workspace.translateLocalLabel = (text, element) => {
+          if (element.matches('th, td[data-label="작업"], #opsRulesDetailMode, #opsRulesComposerHint, #opsVaRulePreviewPlaceholder')
+              && labels.has(text)) return labels.get(text);
+          if (!element.closest('#opsRulesReviewLoop')) return '';
+          if (labels.has(text)) return labels.get(text);
+          if (element.id === 'opsRulesReviewSummary' && text.endsWith('EventRecord coverage를 확인합니다.')) {
+            return 'Check the event type, references, conflicts, preset effects and event records before saving.';
+          }
+          const candidate = /^저장 후 EventRecord eventType 후보는 ([a-z-]+)입니다\.$/.exec(text);
+          if (candidate) return 'Expected event type after saving: ' + candidate[1];
+          const link = /^(.+) (EventRecord|coverage)$/.exec(text);
+          if (link && eventLabels.has(link[1])) return eventLabels.get(link[1]) + (link[2] === 'coverage' ? ' coverage' : ' records');
+          if (element.id === 'opsRulesReviewCoverageDetail' && text.includes('verify-va-event-coverage-report')) {
+            return 'Check status and evidence in the linked event records and compare them with verify-va-event-coverage-report.';
+          }
+          const line = /^기본 preset · 신뢰도 ([0-9.]+) · line 2점 · 방향 직접 선택$/.exec(text);
+          if (line) return 'Default preset · confidence ' + line[1] + ' · two points · choose a direction';
+          if (/^\d+개$/.test(text)) return text.slice(0,-1);
+          return eventLabels.get(text) || '';
+        };
+        workspace.setAttribute('data-local-labels', '');
+        window.MediaServerUi?.translatePage?.(workspace);
         renderOpsAuditTrail('ops-rules-audit-list', 'rules');
         refreshRules().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true }));
         setOpsRulesCatalogVisibility('va-rule');

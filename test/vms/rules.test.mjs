@@ -182,3 +182,16 @@ test('failed preview release remains owned until a later stop confirms absence',
   const path = '/client/api/views/first/webrtc/session/owned';
   assert.deepEqual(calls,[[path,false],[path,true]]);
 });
+
+test('only a confirmed release and one complete zero sample qualify', async () => {
+  const {ruleResourceCounts,verifyRuleRelease} = await import('./rules_browser.mjs');
+  const sample = {clientSessionAliases:0,httpEgressSessions:0,activeSessions:0,resourceActiveSessions:0,activeAnalysisTaps:0};
+  const empty = ruleResourceCounts(sample);
+  verifyRuleRelease(200,{ok:true},empty);
+  assert.throws(()=>verifyRuleRelease(404,{ok:true},empty));
+  assert.throws(()=>verifyRuleRelease(200,{ok:false},empty));
+  for (const key of Object.keys(sample)) {
+    assert.throws(()=>ruleResourceCounts({...sample,[key]:undefined}));
+    assert.throws(()=>verifyRuleRelease(200,{ok:true},ruleResourceCounts({...sample,[key]:1})));
+  }
+});

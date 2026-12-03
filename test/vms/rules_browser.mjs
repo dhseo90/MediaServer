@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  eventually, observeLocalMedia, observeStart, released, releasedSubscriptions, resources, roleContext, selectedPair
+  eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
 } from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./rules_cases.json', import.meta.url)));
@@ -81,6 +81,15 @@ async function saveRecord(page,save) {
   await status(page,'complete');
 }
 
+// 번역이 다음 화면 갱신에서 적용되므로 동일한 한도 안에서 표시와 최종 문구를 함께 대조한다.
+async function expectLabels(page,labels) {
+  await page.waitForFunction(expected => Object.entries(expected).every(([id,value]) => {
+    const node = document.getElementById(id);
+    return node?.getClientRects().length && node.innerText.trim() === value;
+  }),labels);
+  for (const id of Object.keys(labels)) assert(await page.locator('#' + id).isVisible(),id);
+}
+
 async function templates(page,save,dir) {
   await appearance(page,320,'ko','light');
   await page.locator('#opsAddProfileBtn').click();
@@ -98,6 +107,8 @@ async function templates(page,save,dir) {
   assert.equal(await fps.inputValue(),'0');
   assert.deepEqual(writes,[]);
   await fps.fill('7');
+  await status(page,'idle');
+  assert(!await page.locator('[data-rule-save-progress] [role=alert]').count());
   const narrow = await visibleControl(save);
   assert.equal(narrow.label,'저장');
   await page.screenshot({path:path.join(dir,'rules-profile-320.png')});
@@ -118,6 +129,13 @@ async function templates(page,save,dir) {
   await page.locator('#opsEventRuleLineDirectionSelect').selectOption('forward');
   await page.locator('#opsEventRuleConfidenceInput').fill('0.37');
   await page.waitForFunction(() => /^save$/i.test(document.querySelector('#opsRulesComposerSave')?.innerText.trim()));
+  await expectLabels(page,{
+    opsRulesDetailMode:'New',
+    opsRulesComposerHint:'Enter the settings and save.',
+    opsRulesReviewSummary:'Check the event type, references, conflicts, preset effects and event records before saving.',
+    opsRulesReviewEventTypeDetail:'Expected event type after saving: line-crossing',
+    opsRulesReviewEventRecordLink:'Line crossing records',
+  });
   const mobile = await visibleControl(save);
   await page.screenshot({path:path.join(dir,'rules-template-390.png')});
   await saveRecord(page,save);
@@ -176,14 +194,46 @@ async function editLine(page,dir) {
   await page.locator('#opsVaRuleGeometryUndoBtn').click();
   const points = await line(page,expectedLine);
   await svg.evaluate(node => node.scrollIntoView({block:'center',behavior:'instant'}));
+  const direction = page.locator('#opsVaRuleGeometryDirectionText');
+  const count = page.locator('#opsVaRuleGeometryPointCountText');
+  assert(await direction.isVisible() && await count.isVisible());
+  assert.equal((await direction.innerText()).trim(),'Forward');
+  assert.equal((await count.innerText()).trim(),'2/2');
+  assert.equal(await page.locator(overlay + ' .ops-geometry-badge:visible').count(),0);
+  assert.equal(await page.locator(overlay + ' .ops-geometry-point text:visible').count(),2);
   await page.screenshot({path:path.join(dir,'rules-video-390.png')});
   return points;
+}
+
+// 동일 표본에서 모든 소유 자원이 반환됐는지 확인한다. 누락값은 0으로 대체하지 않는다.
+export function ruleResourceCounts(life) {
+  const counts = {aliases:life.clientSessionAliases, peers:life.httpEgressSessions,
+    sessions:life.activeSessions, resources:life.resourceActiveSessions, taps:life.activeAnalysisTaps};
+  assert(Object.values(counts).every(n => Number.isInteger(n) && n >= 0));
+  return counts;
+}
+
+const empty = {aliases:0,peers:0,sessions:0,resources:0,taps:0};
+export function verifyRuleRelease(status, body, counts) {
+  assert.equal(status,200);
+  assert.equal(body.ok,true);
+  assert.deepEqual(counts,empty);
 }
 
 async function preview(page,runtime,dir) {
   const request = page.context().request;
   const base = runtime.httpBase;
-  assert.deepEqual(await resources(request,base),{aliases:0,peers:0});
+  const samples = [];
+  const started = performance.now();
+  const sample = async phase => {
+    const sent = performance.now() - started;
+    const counts = ruleResourceCounts((await read(request,base + '/ops/api/runtime/status')).sourceLifecycle);
+    const row = {phase,sent,received:performance.now()-started,counts};
+    samples.push(row);
+    console.log('Rule resources',row);
+    return counts;
+  };
+  assert.deepEqual(await sample('before'),empty);
   const session = await observeStart(page,{view:viewId},() => page.locator('#opsVaRulePreviewStartBtn').click());
   const video = page.locator('#opsVaRulePreviewVideo');
   await video.waitFor();
@@ -198,14 +248,29 @@ async function preview(page,runtime,dir) {
     const count = await video.evaluate(node => node.getVideoPlaybackQuality().totalVideoFrames);
     return count > start && count-start;
   },'preview did not advance');
-  await page.locator('#opsVaRulePreviewStopBtn').click();
+  const playing = await sample('playing');
+  assert.equal(playing.aliases,1);
+  assert.equal(playing.peers,1);
+  assert(playing.taps > 0);
+  // Alias는 분석 탭보다 먼저 사라진다. 소유 DELETE가 끝난 뒤에도 남은 탭은 실패다.
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === base + session && r.request().method() === 'DELETE',
+      {timeout:9000}).then(r => {
+        samples.push({phase:'response',received:performance.now()-started,status:r.status()});
+        console.log('Rule stop response',samples.at(-1));
+        return r;
+      }),
+    page.locator('#opsVaRulePreviewStopBtn').click().then(() => sample('clicked')),
+  ]);
+  const body = await response.json();
+  const after = await sample('after');
+  verifyRuleRelease(response.status(),body,after);
   const retired = await released(page.context(),base,session);
-  const after = await eventually(async () => {
-    const counts = await resources(request,base);
-    return !counts.aliases && !counts.peers && counts;
-  },'preview resources still active');
-  const subscriptions = await releasedSubscriptions(request,base);
-  return {frames,pair,points,retired,after,subscriptions};
+  const hint = page.locator('#opsVaRulePreviewPlaceholder');
+  await expectLabels(page,{opsVaRulePreviewPlaceholder:'Start the preview to check the video.'});
+  const bounds = await page.locator(overlay).boundingBox();
+  assert((await hint.boundingBox()).y >= bounds.y + bounds.height - 1);
+  return {frames,pair,points,retired,after,samples};
 }
 
 function assertTemplate(rule) {
