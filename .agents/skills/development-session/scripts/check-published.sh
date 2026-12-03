@@ -43,14 +43,14 @@ printf '%s\n' "$backlog" | awk -F '[|]' -v task="$resume_task" -v branch="$branc
         rows++
         for (i=2; i<NF; i++) { gsub(/^ +| +$/, "", $i) }
         if (NF!=10 || $2!=task || $3!=branch || $4!=base || $5 !~ /^(active|stopped|closed)$/ ||
-            $6 !~ /^[0-9]+$/ || $7 !~ /^[0-9]+$/ || $8 !~ /^[0-9]+$/ || $9 !~ /^[A-Za-z0-9_.-]+$/) next
+            $6 !~ /^[0-9]+$/ || $7 !~ /^([0-9]+|plan)$/ || $8 !~ /^[0-9]+$/ || $9 !~ /^[A-Za-z0-9_.-]+$/) next
         valid++; state=$5; bundle=$6; focused=$7; runtime=$8; owner=$9
     }
     END {
         if (headers!=1 || rows!=1 || valid!=1) { print "current work ID or recovery record differs" > "/dev/stderr"; exit 1 }
         if (owner!="none" || active) action="observe-owner"
         else if (state=="closed" || state=="stopped") action="hold"
-        else if (bundle+0==0 && focused+0==0 && runtime+0==0) action="budget-exhausted"
+        else if (focused!="plan" && bundle+0==0 && focused+0==0 && runtime+0==0) action="budget-exhausted"
         else action="consult-approved-scope"
         print "task=" task " state=" state " bundle=" bundle " focused=" focused " runtime=" runtime " owner=" owner " action=" action
     }

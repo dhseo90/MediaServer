@@ -1,0 +1,27 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-recovery-review",
+  "base": "bfdea207360c49064476f838fdfaeb8ccb47764a",
+  "reviewedDiffSha256": "f0880ce30cb0212b88ead168fa45fcf021d3777b617f7f0ba748e97879fdd5b5",
+  "predecessor": "5074884602dc826d46a7b1fb046e7841940f018ec9499151b04dbb232396ad7e",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    ".agents/skills/development-session/scripts/check-published.sh": "f9b54a9380132dd17e5192bfb71957aec220c69ca7430cf81aa54d3a1acb3443",
+    "scripts/internal/development_session_recovery.test.mjs": "ce5952a13c1af6845e811ae14a1eeef99281f36d67ca05b2000cd8db67e4cb90"
+  },
+  "inputs": {
+    ".agents/skills/development-session/scripts/check-published.sh": "e876552144221aacaf6cdff17f3856f9eb48351f0210749c3117c2431dbe16a0",
+    "scripts/internal/development_session_recovery.test.mjs": "15a55bf4a52b34f681032759d92fa3401f9c80e2fa7dd37be6cc5dce03eff8fe"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "Checked the six successor records, twelve accumulated base inputs, normalized verifier and both prior CI input hashes. This decision binds the two exact recovery file transitions.",
+    "Only the focused column accepts plan. An owner or active marker still takes priority, followed by stopped or closed state. Numeric exhaustion still holds. Plan directs the reader to the approved scope. The read-only check retains Git identity and checkpoint checks. Explicit caps, weekly usage and execution authorization remain with their existing controls.",
+    "The initial isolated case rejected the plan row with exit 1. The supplied follow-up log reports 16 passing tests including consultation, hold, owner observation, malformed input and numeric recovery.",
+    "The archived LIVE review matches the independent return and its nine receipt input hashes. The 82 approved references account for all changed decisions among 546. Four focused receipts match the candidate commit and tree and report passing cleanup. Their BUNDLE, SHELL, AUTH and LIVE case counts are 2, 3, 6 and 2. This supports four of eighteen features and the SEARCH-DETAIL dependency."
+  ],
+  "limitations": [
+    "This source review used existing logs and receipts. Formal stabilization, timed acceptance and full UI acceptance remain pending. The final successor pin and assembled evidence checks follow this decision."
+  ]
+}

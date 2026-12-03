@@ -417,6 +417,8 @@ OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/lates
 
 ### 개발 단위 착수와 재개
 
+게시 확인기의 읽기 전용 복구 표에서 집중 잔여 `plan`은 기능별 계획과 누적 실행을 Backlog에서 대조한다는 뜻이다. 숫자는 명시 잔여 상한으로 유지한다. 계획형 실행도 소유자 관찰·중단·사용량 판정과 별도 인수 상한을 지킨다.
+
 차단이 해소된 진행 단위는 명시적 재개 시 `resume 작업ID --resolved-unit 단위명`으로 같은 base와 누적 기록을 이어간다. 일반 resume은 단위 차단 표시를 유지한다. 반환된 hold와 실제 서비스 상태를 별도로 확인한다.
 
 저장소 루트에서 `python3 -B scripts/internal/development_unit.py`에 아래 인자를 준다. 작업 ID와 단위명은 승인된 Backlog에서 가져온다.

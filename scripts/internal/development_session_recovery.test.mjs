@@ -51,6 +51,12 @@ test('게시 도구의 세션 복구', async t => {
     assert.equal(git('hash-object',backlog),blob);
     assert.equal(git('status','--porcelain'),'');
   });
+  await t.test('집중 계획값은 소진 상한으로 판정하지 않고 소유·중단과 잘못된 입력을 구별한다',() => {
+    expect(recover(publish('active',0,'plan')),0,/focused=plan runtime=0 owner=none action=consult-approved-scope/);
+    expect(recover(publish('stopped',0,'plan')),0,/action=hold/);
+    expect(recover(publish('active',0,'plan','run-42')),0,/action=observe-owner/);
+    expect(recover(publish('active',0,'unknown')),1,/recovery record differs/);
+  });
   await t.test('종료·중단의 미사용 집중 예산은 재시작 근거가 되지 않는다',() => {
     for (const state of ['closed','stopped']) {
       expect(recover(publish(state,0,1)),0,new RegExp('state='+state+' bundle=0 focused=1 runtime=0 owner=none action=hold'));
