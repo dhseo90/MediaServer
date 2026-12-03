@@ -7899,156 +7899,156 @@
     },
     {
       "id": "VMS-BUNDLE",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-SHELL",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-AUTH",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-LIVE",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-SEARCH-DETAIL",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-CHANNELS",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-USERS",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-RULES",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-SCENARIOS",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-TIMELINE",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     },
     {
       "id": "VMS-EVENTS",
-      "review": "874b590f10d5f8b2ac9892219808f467cb237f450c3c61b5ebd8a77a6c84bcc6",
-      "reviewer": "codex-independent-events-display-f6e1514a1d15",
+      "review": "fbc87ff4613d93b8482f2ca43dbd90cc17628531e5ce4db33d13e121082536a3",
+      "reviewer": "codex-independent-events-observations-f69aeeb3b14b",
       "implementationContext": "v460-vms-main",
       "reviewContext": "events-review-independent",
-      "delivery": "events-source-only-f6e1514a1d15",
+      "delivery": "events-focused-f69aeeb3b14b-3-f69aeeb3b14b",
       "target": {
         "base": "d806572ae3eee18159b8b165d87ca29e83c38146",
-        "candidate": "f6e1514a1d15cf602d5db5b4cd0439e88f0810c3",
-        "tree": "290f609e16e2dce09a2049b19c5aa845467e26ba",
-        "diffSha256": "d92b7611eaabbb2bd02e28ef6d13fb8dc4722944f5ed8a84d11eb84d4f849fba"
+        "candidate": "f69aeeb3b14be6e151403af29a6abe9c72bad965",
+        "tree": "10e6c2fbdf86de71f76213437d8873744a676429",
+        "diffSha256": "b22b6e3aed70b4410462628222d4c3e1f857df8cea54d346ac1f5b2915100dfc"
       }
     }
   ]
