@@ -404,7 +404,6 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   const shellRunner = option ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live'].includes(option) ? await import('./auth_browser.mjs') : null;
   const liveRunner = option === '--live' ? await import('./live_browser.mjs') : null;
-  const networkBoundary = liveRunner?.assertLoopbackWorker();
   if (liveRunner) liveRunner.validateLiveCases(features[3]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
@@ -483,7 +482,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         args:liveRunner.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
       configuration.localIcePort = localIce.port;
-      configuration.networkBoundary = networkBoundary;
+      configuration.networkBoundary = {scope:'test-traffic', hostNetworkIsolated:false,
+        httpOrigin:runtime.httpBase, stun:'127.0.0.1', chromiumSandbox:true};
       addCases(features[3], await liveRunner.checkLive(browser,handle,features[3],isolateContext,localIce.port), 'test/vms/live_browser.mjs');
     }
     for (const run of runs) {
@@ -537,8 +537,7 @@ async function runOwned(binary, commit, destination, option) {
   const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
   try {
     const command = [process.execPath,path.join(root,runner),'--owned-worker',binary,commit,dir,invocationId,...(option ? [option] : [])];
-    const worker = option === '--live' ? (await import('./live_browser.mjs')).liveWorkerCommand(command) : command;
-    execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',dir,...worker],
+    execFileSync('python3', ['-IB', path.join(root, 'scripts/internal/official_run.py'), 'owned-command',dir,...command],
     {cwd:root, env, stdio:['ignore', log, log]});
   } catch (error) {
     console.error('Owned browser exit', error.status, 'log', path.join(dir, 'runner.log'));

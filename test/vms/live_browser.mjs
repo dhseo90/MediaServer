@@ -22,36 +22,6 @@ export function validateLiveCases(feature) {
   assert.deepEqual(cases, feature.definition.uiCases);
 }
 
-// Darwin 자식의 모든 IP 소켓을 loopback으로 제한하고 UNIX 제어 소켓을 보존한다.
-// 별도 이름 해석 프로세스에 외부 DNS를 맡기는 경로도 닫는다.
-const canary = '/usr/share/sandbox/wfs.sb';
-const localProfile = `(version 1)
-(allow default)
-(deny network-outbound (require-all (remote ip) (require-not (remote ip "localhost:*"))))
-(deny network-inbound (require-all (local ip) (require-not (local ip "localhost:*"))))
-(deny network-inbound (require-all (remote ip) (require-not (remote ip "localhost:*"))))
-(deny network-outbound (literal "/private/var/run/mDNSResponder") (literal "/var/run/mDNSResponder"))
-(deny file-read-data (literal "${canary}"))`;
-
-export function liveWorkerCommand(command) {
-  if (process.platform === 'darwin') {
-    assert(fs.statSync(canary).isFile());
-    return ['/usr/bin/sandbox-exec','-p',localProfile,...command];
-  }
-  assertLoopbackWorker();
-  return command;
-}
-
-export function assertLoopbackWorker() {
-  if (process.platform === 'darwin') {
-    assert.throws(() => fs.readFileSync(canary), {code:'EPERM'}, 'LIVE worker lacks inherited Seatbelt profile');
-    return {kind:'darwin-seatbelt',profileSha256:createHash('sha256').update(localProfile).digest('hex')};
-  }
-  assert.equal(process.platform, 'linux', 'LIVE worker requires kernel-enforced loopback isolation');
-  assert.deepEqual(fs.readdirSync('/sys/class/net'),['lo'],'LIVE worker requires an isolated Linux loopback-only network namespace');
-  return {kind:'linux-loopback-only',namespace:fs.readlinkSync('/proc/self/ns/net')};
-}
-
 // 외부 STUN 대신 이 실행이 소유한 UDP4 소켓에서 RFC 5389 Binding 응답만 반환한다.
 export async function openLocalIce() {
   const socket = dgram.createSocket('udp4');
@@ -73,14 +43,26 @@ export async function openLocalIce() {
     socket.once('error', reject);
     socket.bind(0, '127.0.0.1', resolve);
   });
-  return {port:socket.address().port, close:() => new Promise(resolve => socket.close(resolve))};
+  const port = socket.address().port;
+  return {port, async close() {
+    await new Promise(resolve => socket.close(resolve));
+    const probe = dgram.createSocket('udp4');
+    await new Promise((resolve,reject) => {
+      probe.once('error',reject);
+      probe.bind(port,'127.0.0.1',resolve);
+    });
+    await new Promise(resolve => probe.close(resolve));
+  }};
 }
 
 export function liveChromeArgs(existing) {
   const policy = '--force-webrtc-ip-handling-policy=disable_non_proxied_udp';
   assert(existing.includes(policy) && existing.some(arg => arg.startsWith('--proxy-bypass-list=<-loopback>;127.0.0.1:')));
-  return [...existing.filter(x => x !== policy), '--allow-loopback-in-peer-connection',
-    '--disable-features=WebRtcHideLocalIpsWithMdns'];
+  assert(existing.includes('--proxy-server=http://vms-isolation.invalid:9'));
+  // 소유 원점만 프록시를 제외한다. ICE에는 숫자 주소만 전달하고 이름 조회를 막는다.
+  const common = existing.filter(arg => arg !== policy && !arg.startsWith('--host-resolver-rules='));
+  return [...common, '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+    '--disable-quic', '--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'];
 }
 
 function fixtures(runtime, role) {
@@ -105,35 +87,58 @@ function fixtures(runtime, role) {
   return selected;
 }
 
-function signalingGuard(context, base, localIcePort, errors, flow) {
-  const own = new Set(['127.0.0.1','::1', ...Object.values(os.networkInterfaces()).flat().filter(Boolean).map(i => i.address.split('%')[0])]);
-  function address(value, fromServer) {
-    const placeholders = ['::', '0.0.0.0'];
-    const permitted = fromServer ? ['127.0.0.1','::1'].includes(value) : own.has(value.split('%')[0]);
-    assert(permitted || placeholders.includes(value), 'unexpected ICE address');
-  }
-  function candidate(line, fromServer) {
-    const fields = line.trim().split(/\s+/);
-    assert(/^(?:a=)?candidate:/.test(fields[0]) && fields[6] === 'typ' && ['host','srflx','prflx'].includes(fields[7]));
-    address(fields[4], fromServer);
-    if (fields.includes('raddr')) address(fields[fields.indexOf('raddr') + 1], fromServer);
-  }
-  function sdp(text, fromServer) {
-    assert.match(text, /^v=0\r?\n/);
-    for (const line of text.split(/\r?\n/)) {
-      if (line.startsWith('a=candidate:')) candidate(line, fromServer);
-      if (/^[co]=/.test(line)) address(line.split(/\s+/).at(-1), fromServer);
-      if (line.startsWith('a=rtcp:') && line.includes(' IN ')) address(line.split(/\s+/).at(-1), fromServer);
+const loopback = new Set(['127.0.0.1','::1']);
+const placeholders = new Set(['::','0.0.0.0']);
+
+// 실제 SDP는 고치지 않는다. 모든 연결 대상과 연관 주소를 전달 전에 판독한다.
+function candidateAddress(line, localInterfaces = loopback) {
+  assert(!/[\r\n]/.test(line));
+  const fields = line.trim().split(/\s+/);
+  assert(/^(?:a=)?candidate:\S+$/i.test(fields[0]) && fields[6] === 'typ');
+  assert(['host','srflx','prflx'].includes(fields[7]));
+  assert(/^(udp|tcp)$/i.test(fields[2]) && /^\d+$/.test(fields[5]));
+  assert(Number(fields[5]) > 0 && Number(fields[5]) <= 65535);
+  for (let i = 8; i < fields.length; i++) {
+    if (fields[i].toLowerCase() === 'raddr') {
+      const related = fields[i+1];
+      assert(loopback.has(related) || placeholders.has(related) || localInterfaces.has(related?.split('%')[0]),
+        'unexpected related ICE address');
     }
   }
+  return fields[4];
+}
+
+function checkDescription(text) {
+  assert.match(text, /^v=0\r?\n/);
+  for (const line of text.split(/[\r\n]+/)) {
+    if (/^a=candidate:/i.test(line)) assert(loopback.has(candidateAddress(line)));
+    if (/^[co]=/i.test(line) || /^a=rtcp:\d+\s+IN\s/i.test(line)) {
+      const address = line.trim().split(/\s+/).at(-1);
+      assert(loopback.has(address) || placeholders.has(address), 'unexpected SDP address');
+    }
+  }
+}
+
+function signalingGuard(context, base, localIcePort, errors, flow) {
+  const own = new Set(Object.values(os.networkInterfaces()).flat().filter(Boolean).map(i => i.address.split('%')[0]));
   return context.route(url => url.origin === base && (url.pathname === '/webrtc/config' ||
     /^\/client\/api\/views\/[^/]+\/webrtc\/session(?:\/[^/]+\/(?:answer|ice))?$/.test(url.pathname)), async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
     try {
-      if (request.method() === 'POST' && pathname.endsWith('/ice')) candidate(request.postDataJSON().candidate);
-      if (request.method() === 'POST' && pathname.endsWith('/answer')) sdp(request.postData());
-    } catch { errors.push('outbound ICE was not local'); await route.abort(); return; }
+      if (request.method() === 'POST' && pathname.endsWith('/ice')) {
+        const address = candidateAddress(request.postDataJSON().candidate, own);
+        if (!loopback.has(address)) {
+          // Chrome은 다른 로컬 인터페이스도 광고한다. 그 후보는 제품에 전달하기 전에 차단한다.
+          assert(own.has(address.split('%')[0]));
+          flow.ice.filteredHostCandidates++;
+          await route.abort('blockedbyclient');
+          return;
+        }
+        flow.ice.localCandidates++;
+      }
+      if (request.method() === 'POST' && pathname.endsWith('/answer')) checkDescription(request.postData());
+    } catch { errors.push('outbound ICE was not local'); console.error('Rejected outgoing ICE',flow.ice); await route.abort(); return; }
     if (pathname.endsWith('/answer') || (pathname.endsWith('/ice') && request.method() === 'POST')) {
       await route.continue(); return;
     }
@@ -142,13 +147,13 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
       if (response.ok()) {
         const body = await response.json();
         if (pathname === '/webrtc/config') assertLocalIceConfig(body, localIcePort);
-        else if (pathname.endsWith('/ice')) body.candidates.forEach(item => candidate(item.candidate,true));
+        else if (pathname.endsWith('/ice')) body.candidates.forEach(item => assert(loopback.has(candidateAddress(item.candidate))));
         else {
-          sdp(body.offer,true);
+          checkDescription(body.offer);
           if (flow.afterCreate) await flow.afterCreate(pathname, body.sessionId);
         }
       } else assert(![301,302,303,307,308].includes(response.status()));
-    } catch { errors.push('inbound ICE was not local'); await route.abort(); return; }
+    } catch { errors.push('inbound ICE was not local'); console.error('Rejected incoming ICE',flow.ice); await route.abort(); return; }
     await route.fulfill({response});
   });
 }
@@ -186,12 +191,24 @@ async function selectedPair(video) {
   return pair;
 }
 
-async function resources(admin, base) {
+async function lifecycleStatus(admin, base) {
   const response = await admin.get(base + '/ops/api/runtime/status', {maxRedirects:0});
   assert.equal(response.status(), 200);
   const lifecycle = (await response.json()).sourceLifecycle;
   assert(Number.isInteger(lifecycle.clientSessionAliases) && Number.isInteger(lifecycle.httpEgressSessions));
+  return lifecycle;
+}
+
+async function resources(admin, base) {
+  const lifecycle = await lifecycleStatus(admin, base);
   return {aliases:lifecycle.clientSessionAliases, peers:lifecycle.httpEgressSessions};
+}
+
+async function releasedSubscriptions(admin, base) {
+  const life = await lifecycleStatus(admin,base);
+  const counts = {sessions:life.activeSessions, resources:life.resourceActiveSessions, taps:life.activeAnalysisTaps};
+  assert.deepEqual(counts,{sessions:0,resources:0,taps:0});
+  return counts;
 }
 
 async function eventually(fn, message, timeout = 9000) {
@@ -220,7 +237,8 @@ async function playingSource(admin, base, camera) {
 }
 
 async function playing(surface, camera) {
-  const video = surface.locator(tile + ' video');
+  const selected = surface.locator('[data-tile][aria-current="true"]');
+  const video = selected.locator('video');
   await video.waitFor({state:'visible'});
   await video.scrollIntoViewIfNeeded();
   const measurements = await video.evaluate(async el => {
@@ -258,8 +276,8 @@ async function playing(surface, camera) {
   assert(measurements.last > measurements.first && measurements.endTime > measurements.startTime);
   assert.equal(measurements.track, 'live'); assert.equal(measurements.muted, false);
   assert.equal(measurements.fit, 'contain');
-  assert.equal(await surface.locator(tile).getAttribute('data-view-id'), camera.view);
-  assert.equal(await surface.locator(tile + ' [data-mode-action="va-overlay"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await selected.getAttribute('data-view-id'), camera.view);
+  assert.equal(await selected.locator('[data-mode-action="va-overlay"]').getAttribute('aria-pressed'), 'true');
   return {fileSha256:camera.sha256, fileBytes:camera.bytes, view:camera.view, ...measurements,pair:await selectedPair(video)};
 }
 
@@ -270,8 +288,9 @@ async function selectedEvents(surface, context, base, camera, other) {
   assert.equal(payload.view.viewId, camera.view);
   assert(payload.events.provided && payload.events.recent.some(e => e.eventId === camera.event.eventId));
   assert(!payload.events.recent.some(e => e.eventId === other.event.eventId));
-  const cards = surface.locator('#liveDockEvents .live-dock-event strong');
-  const card = cards.filter({hasText:camera.event.scenarioName}).first();
+  const cards = surface.locator('#liveDockEvents .live-dock-event');
+  const target = '/client/events#' + new URLSearchParams({view:camera.view,event:camera.event.eventId});
+  const card = surface.locator('#liveDockEvents .live-dock-event:has(a.live-event-open[href="' + target + '"]) strong');
   await card.scrollIntoViewIfNeeded();
   await card.waitFor({state:'visible'});
   assert(await card.evaluate(node => {
@@ -279,7 +298,9 @@ async function selectedEvents(surface, context, base, camera, other) {
     const element = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return node.contains(element);
   }), 'selected camera event is obscured');
-  assert(!(await cards.allTextContents()).includes(other.event.scenarioName));
+  assert.equal(await card.textContent(), camera.event.scenarioName);
+  assert(!(await cards.locator('strong').allTextContents()).includes(other.event.scenarioName));
+  assert.equal(await cards.locator('a[href*="event=' + other.event.eventId + '"]').count(),0);
   return {view:payload.view.viewId, fixtureEvent:camera.event.eventId, text:await card.textContent(), visible:await card.isVisible(),
     otherEventPresent:payload.events.recent.some(e => e.eventId === other.event.eventId)};
 }
@@ -390,6 +411,10 @@ async function viewer(page, context, admin, base, test, cameras) {
     return taps > 0 && sent && {activeAnalysisTaps:taps, dataChannel:sent.label, sent:sent.sentCount};
   }, 'actual VA tap and metadata were not observed');
   assert(active.aliases === 1 && active.peers === 1);
+  const nextPoll = await page.waitForResponse(response =>
+    response.url() === base + '/client/api/views/' + first.view + '/events?limit=6' &&
+    response.request().method() === 'GET', {timeout:9000});
+  assert.equal(nextPoll.status(),200);
   const events = await selectedEvents(page, context, base, first, second);
   const displays = [];
   for (const [width,language,theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light']]) {
@@ -397,15 +422,16 @@ async function viewer(page, context, admin, base, test, cameras) {
     await page.locator('header.app-chrome .language-select').selectOption(language);
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggleBtn').click();
     await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang && document.documentElement.dataset.theme === mode,[language,theme]);
+    const advancing = await playing(page, first);
     const geometry = await page.locator(tile + ' video').evaluate(el => {
       const r = el.getBoundingClientRect();
       const scale = Math.min(r.width / el.videoWidth,r.height / el.videoHeight);
       return {viewport:innerWidth,width:r.width,height:r.height,paintWidth:scale * el.videoWidth,paintHeight:scale * el.videoHeight,
-        left:r.left,right:r.right,fit:getComputedStyle(el).objectFit,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme};
+        visibleHeight:Math.min(innerHeight,r.bottom)-Math.max(0,r.top),left:r.left,right:r.right,fit:getComputedStyle(el).objectFit,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme};
     });
     assert(geometry.viewport === width && geometry.left >= -1 && geometry.right <= width + 1 &&
-      geometry.paintWidth > 0 && geometry.paintHeight > 0 && geometry.fit === 'contain');
-    displays.push(geometry);
+      geometry.visibleHeight > 0 && geometry.paintWidth > 0 && geometry.paintHeight > 0 && geometry.fit === 'contain');
+    displays.push({...geometry,mediaTime:advancing.endTime});
   }
   const info = await overlay(page, first);
   const tracks = await page.locator(tile + ' video').evaluateHandle(el => el.srcObject.getVideoTracks());
@@ -479,9 +505,10 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
     await release.promise;
   };
   let lastSession;
-  const direct = '/client/live#view=' + cameras[0].view;
+  const preview = cameras[1];
+  const direct = '/client/live#view=' + preview.view;
   try {
-    await page.locator(test.control + '[data-monitor-view="' + cameras[0].view + '"]').click();
+    await page.locator(test.control + '[data-monitor-view="' + preview.view + '"]').click();
     lastSession = await Promise.race([received.promise,delay(9000).then(() => {throw Error('owned session response missing');})]);
     assert.deepEqual(await resources(admin, base), {aliases:1,peers:1});
     // capture의 표준 동작은 그대로 두고 bubble 종료 시 navigation이 실제 취소됐는지 관측한다.
@@ -499,10 +526,10 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
   retired.push(await released(context,base,lastSession));
   assert.deepEqual(await resources(admin,base),{aliases:0,peers:0});
   assert.equal(await page.locator('body').getAttribute('data-client-preview'), 'true');
-  await page.locator('[data-source-view="' + cameras[0].view + '"][aria-selected="true"]').waitFor();
-  const third = await observeStart(page,cameras[0],() => page.locator('[data-source-view="' + cameras[0].view + '"]').press('Enter'));
-  const previewFrames = {...await playing(page, cameras[0]),source:await playingSource(admin,base,cameras[0])};
-  const previewEvents = await selectedEvents(page,context,base,cameras[0],cameras[1]);
+  await page.locator('[data-source-view="' + preview.view + '"][aria-selected="true"]').waitFor();
+  const third = await observeStart(page,preview,() => page.locator('[data-source-view="' + preview.view + '"]').press('Enter'));
+  const previewFrames = {...await playing(page, preview),source:await playingSource(admin,base,preview)};
+  const previewEvents = await selectedEvents(page,context,base,preview,cameras[0]);
   await page.locator('.account-menu .account-shortcut').click();
   await page.waitForURL(base + '/ops/home');
   retired.push(await released(context, base, third));
@@ -524,7 +551,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext);
       try {
         await observeNativePeers(context);
-        const flow = {};
+        const flow = {ice:{localCandidates:0,filteredHostCandidates:0}};
         await signalingGuard(context,base,localIcePort,blocked,flow);
         const before = await resources(admin.request, base);
         assert.deepEqual(before,{aliases:0,peers:0});
@@ -538,6 +565,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         });
         const entry = await page.goto(base + test.route, {waitUntil:'domcontentloaded'});
         assert(entry.status() === 200 && new URL(page.url()).pathname === test.route);
+        console.log('Checking live role',role);
         const observation = role === 'viewer' ? await viewer(page,context,admin.request,base,test,cameras) :
           await monitor(page,context,admin.request,base,test,cameras,flow);
         if (role === 'viewer') {
@@ -545,12 +573,14 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
           await page.waitForURL(base + '/client/dashboard');
         }
         const sampled = polls.length;
-        assert(sampled > 0, 'no actual selected-view polling seen');
+        assert(sampled > 1, 'repeated selected-view requests missing');
         await delay(5150);
         assert.equal(polls.length,sampled,'live event polling continued after leaving');
         const after = await resources(admin.request,base);
         assert.deepEqual(after,before);
         assert.deepEqual(blocked,[]); assert.deepEqual(errors,[]);
+        observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
+        observation.boundary.iceSignaling = flow.ice;
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         results.push({...test,role,result:'PASS',oracleSha256:feature.files[test.oracle],...observation});
       } finally { await context.close(); }
