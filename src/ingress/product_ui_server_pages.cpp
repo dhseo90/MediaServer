@@ -1164,6 +1164,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
             <button id="opsRulesComposerClose" class="button-secondary" type="button">닫기</button>
           </div>
         </div>
+        <div id="opsRuleSaveProgress" data-i18n-skip></div>
         <div id="opsRulesComposerSteps" class="rule-step-strip" aria-label="현재 작성 단계" hidden></div>
         <section id="opsRulesReviewLoop" class="ops-rule-review-loop" data-testid="ops-rule-scenario-review-loop" data-rule-review-contract="draft-only-no-schema-change" data-review-loop="expected-event-type-conflict-missing-reference-preset-eventrecord-coverage" hidden>
           <div class="toolbar compact-toolbar">
@@ -1294,9 +1295,10 @@ void AppendOpsRulesPage(std::ostringstream& out) {
                 </div>
                 <div class="ops-rule-preview-stage">
                   <video id="opsVaRulePreviewVideo" playsinline muted></video>
-                  <svg id="opsVaRuleGeometryPreview" class="ops-geometry-overlay" viewBox="0 0 100 56.25" aria-label="영역 미리보기"></svg>
+                  <svg preserveAspectRatio="none" id="opsVaRuleGeometryPreview" class="ops-geometry-overlay" viewBox="0 0 100 56.25" aria-label="영역 미리보기"></svg>
                   <span id="opsVaRulePreviewPlaceholder">채널을 고른 뒤 재생하세요.</span>
                 </div>
+                <div id="opsRuleCoordinates" data-i18n-skip></div>
                 <div class="toolbar compact-toolbar ops-geometry-toolbar">
                   <div>
                     <strong id="opsVaRuleGeometryCanvasHeading">영역/라인</strong>

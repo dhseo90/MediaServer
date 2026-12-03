@@ -291,7 +291,7 @@ export function confirmedPair(pair, server, endpoints) {
   return {...pair, server, remoteAddressWithheld:hidden};
 }
 
-async function selectedPair(video, deadline, view) {
+export async function selectedPair(video, deadline, view) {
   const flow = observedIce.get(video.page().context());
   let state = 'no decoded video transport';
   do {
@@ -324,19 +324,19 @@ async function lifecycleStatus(admin, base) {
   return lifecycle;
 }
 
-async function resources(admin, base) {
+export async function resources(admin, base) {
   const lifecycle = await lifecycleStatus(admin, base);
   return {aliases:lifecycle.clientSessionAliases, peers:lifecycle.httpEgressSessions};
 }
 
-async function releasedSubscriptions(admin, base) {
+export async function releasedSubscriptions(admin, base) {
   const life = await lifecycleStatus(admin,base);
   const counts = {sessions:life.activeSessions, resources:life.resourceActiveSessions, taps:life.activeAnalysisTaps};
   assert.deepEqual(counts,{sessions:0,resources:0,taps:0});
   return counts;
 }
 
-async function eventually(fn, message, timeout = 9000) {
+export async function eventually(fn, message, timeout = 9000) {
   const end = Date.now() + timeout;
   do {
     const observed = await fn();
@@ -445,7 +445,7 @@ async function selectedEvents(surface, context, base, camera, other) {
     otherEventPresent:payload.events.recent.some(e => e.eventId === other.event.eventId)};
 }
 
-async function observeStart(page, camera, action) {
+export async function observeStart(page, camera, action) {
   const pathname = '/client/api/views/' + camera.view + '/webrtc/session';
   const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === pathname &&
     r.request().method() === 'POST'), action()]);
@@ -455,7 +455,7 @@ async function observeStart(page, camera, action) {
   return pathname + '/' + encodeURIComponent(sessionId);
 }
 
-async function released(context, base, session) {
+export async function released(context, base, session) {
   await eventually(() => observedDeletes.get(context)?.has(session), 'product did not request DELETE for the owned alias');
   const status = await eventually(async () => {
     const response = await context.request.get(base + session + '/ice', {maxRedirects:0});
@@ -695,7 +695,7 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
   return {normal:{viewIds,frames,events,previewFrames,previewEvents},error:[error],boundary:{afterClose,retired}};
 }
 
-async function observeLocalMedia(context, runtime, localIcePort, blocked) {
+export async function observeLocalMedia(context, runtime, localIcePort, blocked) {
   await observeNativePeers(context);
   const flow = {sessions:new Map(), offers:new Map(), log:runtime.serverLogPath,
     ice:{localCandidates:0, filteredHostCandidates:0, localEndMarkers:0, remoteEndMarkers:0}};

@@ -393,6 +393,7 @@ const suites = new Map([
   ['--live', [id, shellId, authId, liveId]],
   ['--search-detail', [id, shellId, authId, liveId, searchId]],
   ['--channels', [channelId]],
+  ['--rules', ['VMS-RULES']],
   ['--users', ['VMS-USERS']],
 ]);
 const options = [...suites.keys()];
@@ -413,13 +414,15 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     return feature;
   });
   const searchRunner = option === '--search-detail' ? await import('./search_detail_browser.mjs') : null;
+  const rulesRunner = option === '--rules' ? await import('./rules_browser.mjs') : null;
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
   const usersRunner = option === '--users' ? await import('./users_browser.mjs') : null;
   if (usersRunner) usersRunner.validateUsersCases(features[0]);
   const shellRunner = runIds(option).includes(shellId) ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
-  const liveRunner = runIds(option).includes(liveId) || channelRunner ? await import('./live_browser.mjs') : null;
-  if (channelRunner) channelRunner.validateChannelCases(features[0]);
+  const liveRunner = runIds(option).includes(liveId) || channelRunner || rulesRunner ? await import('./live_browser.mjs') : null;
+  if (rulesRunner) rulesRunner.validateRuleCases(features[0]);
+  else if (channelRunner) channelRunner.validateChannelCases(features[0]);
   else if (liveRunner) liveRunner.validateLiveCases(features[3]);
   if (searchRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
@@ -481,7 +484,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       playwrightVersion:dependency.moduleVersion, playwrightPackageSha256:dependency.modulePackageSha256,
       browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
-    if (!channelRunner) {
+    if (!channelRunner && !rulesRunner) {
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
         args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
@@ -517,9 +520,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       configuration.localIcePort = localIce.port;
       configuration.networkBoundary = {scope:'test-traffic', hostNetworkIsolated:false,
         httpOrigin:runtime.httpBase, stun:'127.0.0.1', chromiumSandbox:true};
-      const feature = channelRunner ? features[0] : features[3];
-      const check = channelRunner ? channelRunner.checkChannels : liveRunner.checkLive;
-      const name = channelRunner ? 'channels' : 'live';
+      const feature = channelRunner || rulesRunner ? features[0] : features[3];
+      const check = rulesRunner ? rulesRunner.checkRules : channelRunner ? channelRunner.checkChannels : liveRunner.checkLive;
+      const name = rulesRunner ? 'rules' : channelRunner ? 'channels' : 'live';
       const cases = await check(browser,handle,feature,isolateContext,localIce.port,dir);
       // 종료 실패 시에도 역할별 관측을 보존한다. 영수증은 감독기 정리 확인 후에만 발급한다.
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});

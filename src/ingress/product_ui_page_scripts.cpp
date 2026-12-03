@@ -7028,7 +7028,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       async function applyOpsScenarioBuilderToEventRule() {
         const state = opsScenarioBuilderState();
-        await openOpsRulesEditor('event-rule', 'new');
+        if (!await openOpsRulesEditor('event-rule', 'new')) return;
         const modeSelect = document.getElementById('opsEventRuleModeSelect');
         if (modeSelect) modeSelect.value = 'scenario';
         opsEventRuleRefreshTypeOptions(state.type);
@@ -7163,7 +7163,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!opsRulesEventTypes.includes(type)) {
           throw new Error(`지원하지 않는 VLM rule draft 종류입니다: ${type || 'unknown'}`);
         }
-        await openOpsRulesEditor('event-rule', 'new');
+        if (!await openOpsRulesEditor('event-rule', 'new')) return;
         opsVlmRuleDraftProvenance = candidate?.provenance
           ? opsRulesClone(candidate.provenance)
           : null;
@@ -7405,10 +7405,9 @@ void AppendOpsShellScript(std::ostringstream& out,
       function opsRulesRuleBasePayload(type, existingEvent = {}, classes = ['person']) {
         const lineMode = opsRulesIsLineEventType(type);
         const region = opsRulesClone(existingEvent.region || {});
-        if (region.type !== (lineMode ? 'line' : 'polygon')) {
-          region.type = lineMode ? 'line' : 'polygon';
-        }
-        if (!Array.isArray(region.points) || region.points.length < (lineMode ? 2 : 3)) {
+        const switchingToLine = lineMode && region.type === 'polygon';
+        region.type = lineMode ? 'line' : 'polygon';
+        if (switchingToLine || !Array.isArray(region.points) || region.points.length < (lineMode ? 2 : 3)) {
           region.points = lineMode ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints();
         }
         if (lineMode && !region.direction) region.direction = 'any';
@@ -8068,38 +8067,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           y: Math.max(0, Math.min(1, Number(point.y) || 0))
         };
       }
-      function opsRulesNormalizeNearRectanglePoints(points = []) {
-        if (!Array.isArray(points) || points.length !== 4 || opsRulesGeometryIsLineMode()) {
-          return points;
-        }
-        const normalized = points.map(opsRulesClampGeometryPoint);
-        const [topLeft, topRight, bottomRight, bottomLeft] = normalized;
-        const tolerance = 0.025;
-        const looksRect =
-          Math.abs(topLeft.x - bottomLeft.x) <= tolerance &&
-          Math.abs(topRight.x - bottomRight.x) <= tolerance &&
-          Math.abs(topLeft.y - topRight.y) <= tolerance &&
-          Math.abs(bottomLeft.y - bottomRight.y) <= tolerance &&
-          topLeft.x < topRight.x &&
-          bottomLeft.x < bottomRight.x &&
-          topLeft.y < bottomLeft.y &&
-          topRight.y < bottomRight.y;
-        if (!looksRect) return points;
-        const left = (topLeft.x + bottomLeft.x) / 2;
-        const right = (topRight.x + bottomRight.x) / 2;
-        const top = (topLeft.y + topRight.y) / 2;
-        const bottom = (bottomLeft.y + bottomRight.y) / 2;
-        return [
-          { x: left, y: top },
-          { x: right, y: top },
-          { x: right, y: bottom },
-          { x: left, y: bottom }
-        ].map(opsRulesClampGeometryPoint);
-      }
+      // 재진입과 개별 점 편집에서 다른 꼭짓점의 위치와 기존 소수 정밀도를 유지한다.
       function opsRulesFormatGeometryPoints(points = []) {
         return (Array.isArray(points) ? points : [])
           .filter(point => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y)))
-          .map(point => `${Number(point.x).toFixed(2)},${Number(point.y).toFixed(2)}`)
+          .map(point => `${Number(point.x)},${Number(point.y)}`)
           .join('\n');
       }
       function opsRulesParseGeometryPoints(text) {
@@ -8259,6 +8231,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!svg || !input) return;
         const points = opsRulesParseGeometryPoints(input.value);
         const status = opsRulesGeometryStatusText(points);
+        input.dataset.points = JSON.stringify(points);
         const pointList = opsRulesGeometryPointList(points);
         const grid = Array.from({ length: 9 }, (_, index) => (index + 1) * 10)
           .map(value => {
@@ -8299,7 +8272,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       function opsRulesSetGeometryPoints(points = []) {
         const input = document.getElementById('opsVaRuleGeometryPointsInput');
         if (!input) return;
-        input.value = opsRulesFormatGeometryPoints(points.slice(0, opsRulesGeometryMaxPoints()).map(opsRulesClampGeometryPoint));
+        input.value = opsRulesFormatGeometryPoints(points.map(opsRulesClampGeometryPoint));
         opsRulesRenderVaGeometryPreview();
       }
       function opsRulesGeometryPointFromEvent(event) {
@@ -8308,8 +8281,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         const rect = svg.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         return opsRulesClampGeometryPoint({
-          x: (event.clientX - rect.left) / rect.width,
-          y: (event.clientY - rect.top) / rect.height
+          x: Number(((event.clientX - rect.left) / rect.width).toFixed(2)),
+          y: Number(((event.clientY - rect.top) / rect.height).toFixed(2))
         });
       }
       function opsRulesGeometryHitTestPoint(points = [], point = null) {
@@ -8475,7 +8448,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           ? item.event.region.points
           : (isLine ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints());
         kindInput.value = isLine ? '라인' : '영역';
-        pointsInput.value = opsRulesFormatGeometryPoints(opsRulesNormalizeNearRectanglePoints(points));
+        pointsInput.value = opsRulesFormatGeometryPoints(points);
         opsRulesClearGeometryUndo();
         opsRulesRenderVaGeometryPreview();
       }
@@ -8751,9 +8724,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const id = String(forcedId || document.getElementById('opsVaRuleIdInput')?.value || '').trim();
         const channel = opsRulesFindChannelById(document.getElementById('opsVaRuleChannelSelect')?.value || '');
         const geometryType = String(document.getElementById('opsVaRuleGeometryKindText')?.value || '영역') === '라인' ? 'line' : 'polygon';
-        const points = opsRulesNormalizeNearRectanglePoints(
-          opsRulesParseGeometryPoints(document.getElementById('opsVaRuleGeometryPointsInput')?.value || '')
-        );
+        const points = opsRulesCurrentGeometryPoints();
         const existingPriority = Number(baseRecord?.priority ?? baseRecord?.match?.priority);
         const payload = {
           ...base,
@@ -8862,9 +8833,19 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesAssertNumberRange(scenario.minDwellTimeMs, '최소 점유 체류', { min: 0 });
         }
       }
+      function opsRuleLinked(view, id) {
+        return Boolean(view?.defaultRuleId && Array.isArray(view.allowedRuleIds) && view.allowedRuleIds.includes(id)
+          && Array.isArray(view.allowedOverlayModes) && view.allowedOverlayModes.includes('va-rule'));
+      }
       async function opsRulesAttachVaRuleToSelectedChannel(ruleId, channel) {
-        if (!ruleId || !channel?.view) return;
-        const view = channel.view;
+        // 연결 직전에 정책을 다시 읽는다. 이전 응답이 유실돼도 이미 연결된 뷰는 쓰지 않는다.
+        const sources = await requestJson('/ops/api/sources');
+        const source = sources.sources?.find(item => item.sourceId === channel.sourceId);
+        const latest = await requestJson('/ops/api/views');
+        const view = latest.views?.find(item => item.viewId === channel.view.viewId);
+        if (!source || source.enabled === false || !opsRulesSourceMatches(source, channel.source)
+            || !view || view.sourceId !== channel.sourceId) throw new Error('채널 연결 대상이 변경됐습니다.');
+        if (opsRuleLinked(view, ruleId)) return;
         const allowedRuleIds = Array.isArray(view.allowedRuleIds) ? [...view.allowedRuleIds].map(String) : [];
         if (!allowedRuleIds.includes(String(ruleId))) {
           allowedRuleIds.push(String(ruleId));
@@ -8949,21 +8930,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
           const blockingIssues = opsRulesDraftBlockingIssues(mode, payload, current, channel);
           if (blockingIssues.length) throw new Error(`저장 전 검증 실패: ${blockingIssues.join(' / ')}`);
-          const response = await requestJson(`${opsLabVaRulesPath}/${encodeURIComponent(payload.id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          await opsRulesAttachVaRuleToSelectedChannel(payload.id, channel);
-          await recordOpsAudit({
-            area: 'rules',
-            action: current?.id ? 'update' : 'create',
-            target: `va-rule:${payload.id}`,
-            before: current?.id ? current : null,
-            after: payload
-          });
-          renderOpsAuditTrail('ops-rules-audit-list', 'rules');
-          return String(response?.vaRule?.id || payload.id);
+          return persistOpsRule(opsLabVaRulesPath, 'vaRule', 'vaRules', { target: `va-rule:${payload.id}` }, payload, current, channel);
         }
         if (mode === 'event-rule') {
           const forcedId = String(document.getElementById('opsEventRuleIdInput')?.value || '').trim() || opsRulesNextNumericId(opsCatalogEventTemplates, 1);
@@ -8977,20 +8944,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesValidateEventTemplatePayload(payload);
           const blockingIssues = opsRulesDraftBlockingIssues(mode, payload, current);
           if (blockingIssues.length) throw new Error(`저장 전 검증 실패: ${blockingIssues.join(' / ')}`);
-          const response = await requestJson(`${opsLabRulesPath}/${encodeURIComponent(payload.id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          await recordOpsAudit({
-            area: 'rules',
-            action: current?.id ? 'update' : 'create',
-            target: `event-template:${payload.id}`,
-            before: current?.id ? current : null,
-            after: payload
-          });
-          renderOpsAuditTrail('ops-rules-audit-list', 'rules');
-          return String(response?.rule?.id || payload.id);
+          return persistOpsRule(opsLabRulesPath, 'rule', 'rules', { target: `event-template:${payload.id}` }, payload, current, null);
         }
         if (mode === 'profile') {
           const payload = opsRulesReadProfileForm(current);
@@ -9011,24 +8965,18 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
           const blockingIssues = opsRulesDraftBlockingIssues(mode, payload, current);
           if (blockingIssues.length) throw new Error(`저장 전 검증 실패: ${blockingIssues.join(' / ')}`);
-          const response = await requestJson(`${opsLabProfilesPath}/${encodeURIComponent(payload.id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          await recordOpsAudit({
-            area: 'rules',
-            action: current?.id || current?.profileId ? 'update' : 'create',
-            target: `profile:${payload.id}`,
-            before: current?.id || current?.profileId ? current : null,
-            after: payload
-          });
-          renderOpsAuditTrail('ops-rules-audit-list', 'rules');
-          return String(response?.profile?.id || payload.id);
+          return persistOpsRule(opsLabProfilesPath, 'profile', 'profiles', { target: `profile:${payload.id}` }, payload, current, null);
         }
         throw new Error('저장할 룰 종류를 찾지 못했습니다.');
       }
-      async function openOpsRulesEditor(mode, detailMode = 'new', recordId = '') {
+      async function openOpsRulesEditor(mode, detailMode = 'new', recordId = '', saved = false) {
+        if (ruleSaving && !saved) return;
+        if (!saved && pendingRuleSave) {
+          opsRuleProgress('retry');
+          return;
+        }
+        if (!saved) opsRuleProgress('idle');
+        stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
         try {
           setOpsRulesCatalogVisibility(mode);
           setOpsRulesEditorModeButtons(mode);
@@ -9043,7 +8991,9 @@ void AppendOpsShellScript(std::ostringstream& out,
           setOpsRulesComposer(mode, detailMode, item.id || recordId);
           opsRulesEditorStatus('', false);
           document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return true;
         } catch (error) {
+          if (saved) throw error;
           closeOpsRulesEditor();
           opsRulesEditorStatus(`룰 편집기 로드 실패: ${error.message}`, true);
         }
@@ -9059,6 +9009,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         await openOpsRulesEditor('va-rule', 'new');
       }
       async function selectOpsRulesMode(mode) {
+        if (ruleSaving || pendingRuleSave) return;
         const nextMode = opsRulesModeConfig(mode) ? mode : 'va-rule';
         if (opsRulesDetailMode !== 'closed' && opsRulesActiveMode !== nextMode) {
           await closeOpsRulesEditor();
@@ -9076,6 +9027,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesEditorStatus('', false);
       }
       async function closeOpsRulesEditor() {
+        if (ruleSaving) return;
+        pendingRuleSave = null;
+        opsRuleProgress('idle');
         resetOpsRulesEditorState();
         await stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
       }
@@ -9087,15 +9041,94 @@ void AppendOpsShellScript(std::ostringstream& out,
         const recordId = opsRulesDetailRecordId || opsRulesCurrentRecord?.item?.id || '';
         await openOpsRulesEditor(mode, 'edit', recordId);
       }
+      // 성공 응답과 저장 후 재조회를 구분해 연결만 실패한 경우 원본을 다시 쓰지 않는다.
+      let pendingRuleSave = null;
+      let ruleSaving = false;
+      function opsRuleProgress(stage, message = '') {
+        const host = document.getElementById('opsRuleSaveProgress');
+        if (!host) return;
+        host.dataset.stage = stage;
+        host.dataset.message = message;
+        host.dispatchEvent(new Event('rule-progress'));
+        const locked = ruleSaving || Boolean(pendingRuleSave);
+        for (const child of host.parentElement.children) {
+          if (child !== host && !child.contains(document.getElementById('opsRulesComposerClose'))) child.inert = locked;
+        }
+        document.getElementById('opsRulesComposerSave').disabled = locked;
+        document.getElementById('opsRulesComposerClose').disabled = ruleSaving;
+      }
+      function opsRuleSnapshot(value) {
+        return JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
+          ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+      }
+      function opsSavedRule(rows, id) {
+        if (!Array.isArray(rows)) throw new Error('저장 목록을 확인할 수 없습니다.');
+        return rows.find(item => String(item.id || item.profileId || item.ruleId) === id) || null;
+      }
+      async function persistOpsRule(path, key, collection, audit, payload, current, channel) {
+        const id = String(payload.id);
+        const before = opsRulesCurrentRecord.detailMode === 'new' ? null : current;
+        const previous = opsSavedRule((await requestJson('/ops/api/rules/catalog'))[collection], id);
+        if (opsRuleSnapshot(previous) !== opsRuleSnapshot(before)) throw new Error('목록이 변경됐습니다. 다시 열어 확인하세요.');
+        const tx = { id, collection, channel, previous, expected: opsRuleSnapshot(payload), confirmed: false, audited: false,
+          audit: { area: 'rules', action: before ? 'update' : 'create', target: audit.target, before, after: payload } };
+        pendingRuleSave = tx;
+        const response = await requestJson(path + '/' + encodeURIComponent(id), {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        if (!response?.[key]) throw new Error('저장 응답을 다시 확인하세요.');
+        tx.expected = opsRuleSnapshot(response[key]);
+        tx.confirmed = true;
+      }
+      async function verifyOpsRuleSave(tx) {
+        const stored = opsSavedRule((await requestJson('/ops/api/rules/catalog'))[tx.collection], tx.id);
+        if (opsRuleSnapshot(stored) !== tx.expected) {
+          if (!tx.confirmed && opsRuleSnapshot(stored) === opsRuleSnapshot(tx.previous)) {
+            pendingRuleSave = null;
+            throw new Error('저장이 반영되지 않았습니다. 입력을 확인하고 다시 저장하세요.');
+          }
+          throw new Error('저장된 설정이 달라 연결을 중단했습니다. 닫고 다시 확인하세요.');
+        }
+        tx.confirmed = true;
+        if (!tx.audited) {
+          tx.audited = true;
+          await recordOpsAudit(tx.audit);
+          renderOpsAuditTrail('ops-rules-audit-list', 'rules');
+        }
+        if (tx.channel) {
+          opsRuleProgress('linking');
+          await opsRulesAttachVaRuleToSelectedChannel(tx.id, tx.channel);
+        }
+        opsRuleProgress('checking');
+        await refreshRules(tx);
+        const rows = { profiles: opsCatalogProfiles, rules: opsCatalogEventTemplates, vaRules: opsCatalogVaRules };
+        if (opsRuleSnapshot(opsSavedRule(rows[tx.collection], tx.id)) !== opsRuleSnapshot(stored)) {
+          throw new Error('저장된 설정을 다시 확인하세요.');
+        }
+        if (tx.channel) {
+          const view = opsRulesViews.find(item => item.viewId === tx.channel.view.viewId);
+          if (view?.sourceId !== tx.channel.sourceId || !opsRuleLinked(view, tx.id)) throw new Error('채널 연결을 다시 확인하세요.');
+        }
+      }
       async function triggerOpsRulesSave() {
         const mode = opsRulesCurrentRecord?.mode || opsRulesActiveMode;
-        if (!opsRulesModeConfig(mode)) return;
+        if (ruleSaving || !opsRulesModeConfig(mode)) return;
+        ruleSaving = true;
+        ++ruleRefreshGeneration;
+        opsRuleProgress(pendingRuleSave ? 'checking' : 'saving');
         try {
-          const savedId = await opsRulesSaveNativeRecord(mode);
-          await refreshRules();
-          await openOpsRulesEditor(mode, 'view', savedId);
+          if (!pendingRuleSave) await opsRulesSaveNativeRecord(mode);
+          const tx = pendingRuleSave;
+          await verifyOpsRuleSave(tx);
+          await openOpsRulesEditor(mode, 'view', tx.id, true);
+          pendingRuleSave = null;
+          ruleSaving = false;
+          opsRuleProgress('complete');
         } catch (error) {
-          setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true });
+          ruleSaving = false;
+          opsRuleProgress(pendingRuleSave ? 'retry' : 'error', error.message);
+          opsRulesEditorStatus(error.message, true);
+          document.getElementById('opsRuleSaveProgress')?.scrollIntoView({ block: 'nearest' });
         }
       }
       const opsRulesSearchTerm = () => {
@@ -9291,7 +9324,35 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (restartBtn) restartBtn.disabled = !viewId || operationInFlight;
         if (stopBtn) stopBtn.disabled = !hasSession || operationInFlight;
       }
+      // 이전 연결의 지연 응답은 해당 연결만 반환하며 현재 영상을 변경하지 않는다.
+      let previewGeneration = 0;
+      // 실패한 반환만 다음 정지·재연결·이탈에서 한 번 더 확인한다.
+      const pendingPreviewReleases = new Map();
+      async function releaseRulePreview(viewId, sessionId, keepalive) {
+        if (viewId && sessionId) {
+          const path = `/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(sessionId)}`;
+          if (!pendingPreviewReleases.has(path)) pendingPreviewReleases.set(path, null);
+        }
+        const attempts = Array.from(pendingPreviewReleases, ([path, active]) => {
+          if (active) return active;
+          const request = fetch(path, { method: 'DELETE', keepalive })
+            .then(response => {
+              if (!response.ok && response.status !== 404) throw new Error('미리보기 종료를 확인할 수 없습니다.');
+              pendingPreviewReleases.delete(path);
+            })
+            .catch(() => {
+              pendingPreviewReleases.set(path, null);
+              opsRulesEditorStatus('미리보기 종료를 확인할 수 없습니다. 다시 연결하면 반환을 먼저 확인합니다.', true);
+            });
+          pendingPreviewReleases.set(path, request);
+          return request;
+        });
+        await Promise.all(attempts);
+        return pendingPreviewReleases.size === 0;
+      }
       async function stopOpsVaRulePreview(options = {}) {
+        ++previewGeneration;
+        opsVaRulePreviewState.operationInFlight = false;
         if (opsVaRulePreviewState.iceTimer) {
           clearInterval(opsVaRulePreviewState.iceTimer);
           opsVaRulePreviewState.iceTimer = null;
@@ -9308,25 +9369,23 @@ void AppendOpsShellScript(std::ostringstream& out,
         const sessionId = opsVaRulePreviewState.sessionId;
         const viewId = opsVaRulePreviewState.viewId;
         opsVaRulePreviewState.sessionId = '';
-        if (sessionId && viewId) {
-          await fetch(`/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(sessionId)}`, {
-            method: 'DELETE',
-            keepalive: Boolean(options.keepalive)
-          }).catch(() => {});
-        }
         if (!options.keepError) opsVaRulePreviewState.lastError = '';
         if (!options.preserveView) opsVaRulePreviewState.viewId = '';
         opsVaRulePreviewState.status = 'idle';
         opsVaRulePreviewState.connectionStatus = 'idle';
         updateOpsVaRulePreviewUi();
+        return releaseRulePreview(viewId, sessionId, Boolean(options.keepalive));
       }
       async function pollOpsVaRulePreviewIce() {
+        const pc = opsVaRulePreviewState.pc;
+        const generation = previewGeneration;
         if (!opsVaRulePreviewState.viewId || !opsVaRulePreviewState.sessionId || !opsVaRulePreviewState.pc) return;
         const response = await fetch(`/client/api/views/${encodeURIComponent(opsVaRulePreviewState.viewId)}/webrtc/session/${encodeURIComponent(opsVaRulePreviewState.sessionId)}/ice`).catch(() => null);
         if (!response || !response.ok) return;
         const payload = await response.json().catch(() => ({}));
         for (const item of payload.candidates || []) {
-          try { await opsVaRulePreviewState.pc.addIceCandidate(item); } catch {}
+          if (generation !== previewGeneration) return;
+          try { await pc.addIceCandidate(item); } catch {}
         }
       }
       async function loadOpsWebRtcConfig() {
@@ -9372,29 +9431,32 @@ void AppendOpsShellScript(std::ostringstream& out,
           updateOpsVaRulePreviewUi();
           return;
         }
+        const retiring = stopOpsVaRulePreview();
+        const generation = previewGeneration;
+        const active = () => generation === previewGeneration;
         opsVaRulePreviewState.operationInFlight = true;
         try {
-          if (opsVaRulePreviewState.sessionId && opsVaRulePreviewState.viewId !== viewId) {
-            await stopOpsVaRulePreview({ preserveView: false });
-          } else if (opsVaRulePreviewState.sessionId) {
-            await stopOpsVaRulePreview({ preserveView: true });
-          }
+          if (!await retiring || !active()) return;
           opsVaRulePreviewState.viewId = viewId;
           opsVaRulePreviewState.lastError = '';
           opsVaRulePreviewState.status = options.restart ? 'reconnecting' : 'connecting';
           opsVaRulePreviewState.connectionStatus = 'connecting';
           updateOpsVaRulePreviewUi();
           const pc = await createOpsVaRulePeerConnection();
+          if (!active()) { pc.close(); return; }
           opsVaRulePreviewState.pc = pc;
           pc.onconnectionstatechange = () => {
+            if (!active()) return;
             opsVaRulePreviewState.connectionStatus = pc.connectionState || 'connecting';
             updateOpsVaRulePreviewUi();
           };
           pc.oniceconnectionstatechange = () => {
+            if (!active()) return;
             opsVaRulePreviewState.connectionStatus = pc.iceConnectionState || opsVaRulePreviewState.connectionStatus;
             updateOpsVaRulePreviewUi();
           };
           pc.ontrack = event => {
+            if (!active()) return;
             const video = document.getElementById('opsVaRulePreviewVideo');
             if (video) {
               video.srcObject = event.streams[0] || new MediaStream([event.track]);
@@ -9406,6 +9468,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             updateOpsVaRulePreviewUi();
           };
           pc.onicecandidate = event => {
+            if (!active()) return;
             if (!opsVaRulePreviewState.sessionId || !event.candidate) return;
             fetch(`/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(opsVaRulePreviewState.sessionId)}/ice`, {
               method: 'POST',
@@ -9429,24 +9492,34 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
           const payload = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+          if (!active()) {
+            if (payload.sessionId) await releaseRulePreview(viewId, payload.sessionId, true);
+            return;
+          }
           opsVaRulePreviewState.sessionId = payload.sessionId || '';
           if (!opsVaRulePreviewState.sessionId || !payload.offer) throw new Error('session offer missing');
           await pc.setRemoteDescription({ type: 'offer', sdp: payload.offer });
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          await fetch(`/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(opsVaRulePreviewState.sessionId)}/answer`, {
+          if (!active()) return;
+          const accepted = await fetch(`/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(opsVaRulePreviewState.sessionId)}/answer`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/sdp' },
             body: answer.sdp
           });
+          if (!active()) return;
+          if (!accepted.ok) throw new Error('미리보기 연결을 완료하지 못했습니다.');
           opsVaRulePreviewState.iceTimer = setInterval(() => pollOpsVaRulePreviewIce().catch(() => {}), 1000);
           updateOpsVaRulePreviewUi();
         } catch (error) {
+          if (!active()) return;
           opsVaRulePreviewState.lastError = error.message || 'preview start failed';
           await stopOpsVaRulePreview({ keepError: true, preserveView: true });
         } finally {
-          opsVaRulePreviewState.operationInFlight = false;
-          updateOpsVaRulePreviewUi();
+          if (active()) {
+            opsVaRulePreviewState.operationInFlight = false;
+            updateOpsVaRulePreviewUi();
+          }
         }
       }
       function opsRulesVaOutputUrl(kind, ruleId = '', viewId = '') {
@@ -9974,7 +10047,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesEditorStatus('선택한 채널 분석 설정을 불러오지 못했습니다.', true);
           return;
         }
-        await openOpsRulesEditor('va-rule', detailMode, id);
+        if (!await openOpsRulesEditor('va-rule', detailMode, id)) return;
         opsRulesEditorStatus(`채널 분석 설정 ${opsRulesIdText(id)}을 불러왔습니다.`, false);
       }
       async function openOpsEventTemplateRecord(id, detailMode = 'view') {
@@ -9982,7 +10055,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesEditorStatus('선택한 이벤트 템플릿을 불러오지 못했습니다.', true);
           return;
         }
-        await openOpsRulesEditor('event-rule', detailMode, id);
+        if (!await openOpsRulesEditor('event-rule', detailMode, id)) return;
         opsRulesEditorStatus(`이벤트 템플릿 ${opsRulesIdText(id)}을 불러왔습니다.`, false);
       }
       async function openOpsProfileRecord(id, detailMode = 'view') {
@@ -9990,10 +10063,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesEditorStatus('선택한 분석 프로파일을 불러오지 못했습니다.', true);
           return;
         }
-        await openOpsRulesEditor('profile', detailMode, id);
+        if (!await openOpsRulesEditor('profile', detailMode, id)) return;
         opsRulesEditorStatus(`분석 프로파일 '${id}'를 불러왔습니다.`, false);
       }
       async function deleteOpsVaRuleRecord(id) {
+        if (ruleSaving || pendingRuleSave) return;
         const item = findOpsVaRuleById(id);
         if (!item) {
           opsRulesEditorStatus('삭제할 채널 분석 설정을 찾지 못했습니다.', true);
@@ -10012,6 +10086,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesEditorStatus(`채널 분석 설정 ${opsRulesIdText(id)}를 삭제했습니다.`, false);
       }
       async function deleteOpsEventTemplateRecord(id) {
+        if (ruleSaving || pendingRuleSave) return;
         const item = findOpsEventTemplateById(id);
         if (!item) {
           opsRulesEditorStatus('삭제할 이벤트 템플릿을 찾지 못했습니다.', true);
@@ -10028,6 +10103,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesEditorStatus(`이벤트 템플릿 '${id}'를 삭제했습니다.`, false);
       }
       async function deleteOpsProfileRecord(id) {
+        if (ruleSaving || pendingRuleSave) return;
         const item = findOpsProfileById(id);
         if (!item) {
           opsRulesEditorStatus('삭제할 분석 프로파일을 찾지 못했습니다.', true);
@@ -10088,7 +10164,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
         }
       }
-      async function refreshRules() {
+      let ruleRefreshGeneration = 0;
+      async function refreshRules(owner = null) {
+        if ((ruleSaving || pendingRuleSave) && owner !== pendingRuleSave) return;
+        if (ruleSaving && !owner) return;
+        const generation = ++ruleRefreshGeneration;
         const status = document.getElementById('opsRulesStatus');
         setFeedback(status, '', false, { collapseEmpty: true });
         const [catalog, profilesPayload, sourcesPayload, views, capabilities] = await Promise.all([
@@ -10098,6 +10178,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           requestJson('/ops/api/views'),
           requestJson('/lab/analysis/capabilities').catch(() => ({ trackingCategories: [] }))
         ]);
+        if (generation !== ruleRefreshGeneration) return;
         const profiles = Array.isArray(catalog.profiles) ? catalog.profiles : [];
         const rules = Array.isArray(catalog.rules) ? catalog.rules : [];
         const vaRules = Array.isArray(catalog.vaRules) ? catalog.vaRules : [];
@@ -10204,6 +10285,16 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsVaRuleGeometryDeleteLastBtn')?.addEventListener('click', () => opsRulesRemoveLastGeometryPoint());
         document.getElementById('opsVaRuleGeometryClearBtn')?.addEventListener('click', () => opsRulesClearGeometryPoints());
         const geometryPreview = document.getElementById('opsVaRuleGeometryPreview');
+        document.getElementById('opsVaRuleGeometryPointsInput')?.addEventListener('rule-point', event => {
+          const { index, axis, value } = event.detail;
+          const points = opsRulesCurrentGeometryPoints();
+          if (!opsRulesGeometryEditable() || !points[index] || !['x', 'y'].includes(axis) || !Number.isFinite(value)) return;
+          opsRulesPushGeometryUndo(points);
+          points[index] = { ...points[index], [axis]: value };
+          opsRulesSetGeometryPoints(points);
+          opsRulesUpdateReviewLoop();
+        });
+        document.getElementById('opsRuleSaveProgress')?.addEventListener('rule-retry', () => triggerOpsRulesSave());
         geometryPreview?.addEventListener('pointerdown', (event) => opsRulesStartGeometryPointer(event));
         geometryPreview?.addEventListener('mousedown', (event) => opsRulesStartGeometryPointer(event));
         geometryPreview?.addEventListener('pointermove', (event) => opsRulesMoveGeometryPointer(event));
@@ -11326,7 +11417,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           setOpsRulesEditorModeButtons('va-rule');
         });
         window.addEventListener('pagehide', () => {
-          closeOpsRulesEditor().catch(() => {});
+          stopOpsVaRulePreview({ keepalive: true }).catch(error => opsRulesEditorStatus(error.message, true));
         });
       } else if (activeOpsPage === 'home') {
         refreshLive().catch(error => setText('homeRuntimeText', error.message));

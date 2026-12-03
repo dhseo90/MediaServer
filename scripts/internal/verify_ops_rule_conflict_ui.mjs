@@ -12,7 +12,12 @@ const rootDir = path.resolve(scriptDir, "../..");
 const checks = [];
 
 check("ops rules page exposes validation panel", () => {
-  const html = readWebRtcHttpServerBundle(readText);
+  const pages = readText("src/ingress/product_ui_server_pages.cpp");
+  assert(/active == "rules"\) \{\s*AppendOpsRulesPage\(out\);/.test(pages), "missing Rules route");
+  const start = pages.indexOf("void AppendOpsRulesPage(std::ostringstream& out) {");
+  const end = pages.indexOf("\nvoid ", start + 1);
+  assert(start >= 0 && end > start, "missing Rules renderer");
+  const html = pages.slice(start, end);
   const required = [
     'data-testid="ops-rules-validation-panel"',
     'id="opsRulesValidationSummary"',

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "VMS-RULES-EDIT",
+    "role": "admin",
+    "route": "/ops/rules",
+    "control": "#opsRulesComposerSave",
+    "action": "프로파일과 기본 이벤트 템플릿을 저장하고 실제 영상에서 선을 편집한다. 채널 연결 실패 후 누락된 연결만 복구하고 재진입해 저장값을 확인한다.",
+    "oracle": "test/vms/rules_browser.mjs"
+  }
+]

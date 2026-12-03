@@ -1,0 +1,43 @@
+/* 저장 상태와 좌표 조작을 좁은 화면에서도 편집 영역 안에 유지한다. */
+[data-rule-save-progress] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-inline-start: 3px solid var(--color-info);
+  overflow-wrap: anywhere;
+}
+[data-rule-save-progress]:is([data-state="retry"], [data-state="error"]) {
+  border-color: var(--color-warning, currentColor);
+}
+.rule-coordinates { padding-block: var(--space-2); }
+.rule-coordinates summary { cursor: pointer; }
+.rule-coordinates > div {
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: center;
+}
+.rule-coordinates input[type="range"] { width: 100%; min-width: 0; padding: 0; }
+#opsRulesDetailPanel .ops-va-stage-panel { grid-template-columns: minmax(0, 1fr); }
+#opsRulesDetailPanel .ops-rule-preview-stage {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  #opsRulesDetailPanel .ops-va-stage-grid { grid-template-columns: minmax(0, 1fr); }
+  #opsRulesDetailPanel :is(input, select, textarea, fieldset, .toolbar, .actions) {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+body.ops-shell .rules-workspace .ops-category-check input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}
