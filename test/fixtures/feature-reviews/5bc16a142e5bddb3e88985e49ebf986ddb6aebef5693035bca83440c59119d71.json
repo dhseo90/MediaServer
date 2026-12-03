@@ -1,0 +1,30 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-search-ledger-review",
+  "base": "67a6f41c4acb81672099c1cb8225624ad10bc177",
+  "reviewedDiffSha256": "87398c31ecb8a262eab69036967d775cbc63e2aaebed6222ae952448911b5a3a",
+  "predecessor": "48afebfb36de8a9f6b61632b647d5c2fe4fc7ad6c44ce9a5b854f86fd8e65d9f",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {},
+  "inputs": {},
+  "ledgerOwners": {
+    "src/ingress/recording_search_application_service.cpp": {
+      "previous": "ce1acac37e72e1747f555b1a9e6a7dfab0d22e492cfe4f9bca0f541304c0ac9a",
+      "current": "a842963400ef0056ec10217e2be77f50b8eda6b7f8b673b4cdb2db2eef85746e",
+      "features": [
+        "VMS-SEARCH-DETAIL"
+      ],
+      "rationale": "역사 986개 기능의 verifier·역할·dispatch·소스·UI 경로에는 이 서비스의 직접 소유자가 없다. HTTP는 구조화 목록과 위치 조회 및 두 근거 생성을 이 서비스에 전달한다. 명시한 원본으로 이동하는 새 호출과 기본 이벤트 우선, 목록·근거의 옵션 거부, 현재 파일 확인을 함께 소유하는 현행 기능은 VMS-SEARCH-DETAIL이다. 해당 기능의 변경 경로와 독립 승인 파일이 이 바이트를 포함한다. 장면 탐색은 별도 서비스를 사용한다."
+    }
+  },
+  "observations": [
+    "검토 대상은 커밋 0d54b6d8c362d1bc9434c0a92e9dd0d3f4bf07b8의 구조화 검색 서비스다. 변경 지문은 기준 커밋과 대상 사이의 해당 파일 git diff --full-index이다. 정책 검증기의 정규화 지문과 누적 신뢰 입력은 직전 결정과 같다.",
+    "제품 착수 당시와 현재의 원장 입력 90개가 같은 원본 지문을 선언한다. 모드 변경은 없다. 실제 변경 5개 중 Inventory는 역사 범위 검사를 충족한다. 인증 페이지와 HTTP 서버 및 런타임은 각각 51개, 78개, 313개 역사 소유자의 현행 결속을 충족한다. 나머지 서비스 한 파일에만 별도 소유 판정이 필요하다.",
+    "기능별 반환 원본 ddc2bd96ee0a8846a11e22ee1cac72571a8ac2bd1a8b540dc9744767fee7e451과 현재 등록을 대조했다. 구조화 검색의 사용자·범위·채널·질의·snapshot 확인은 유지된다. 원본 선택은 열린 핸들의 프레임 근거를 검사하며 원본이 없을 때 다른 영상으로 이동하지 않는다. 기존 이벤트 화면과 근거 호출은 원본 전용 옵션을 추가하지 않는다.",
+    "서비스 빌드, 집중 검사, 비용·잠금 계측 사본 생성기와 별도 역사 입력을 확인했다. 이 결정은 기존 원장의 소유 결속에 한정된다. 과거 원본과 당시 검토 지문은 유지한다."
+  ],
+  "limitations": [
+    "과거 비용 검사의 주석 후속 기록은 이번 기준보다 오래된 서비스 바이트를 고정한다. 해당 검사 및 계측 결과의 승계를 승인하지 않는다. 제품이나 브라우저를 실행하지 않았다. 실제 핀 연결 후 전체 원장과 coverage를 다시 확인해야 한다."
+  ]
+}
