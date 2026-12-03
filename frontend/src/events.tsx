@@ -217,5 +217,9 @@ function Desk({host}:{host:Host}) {
 
 export function mountEvents() {
   const host=byId('eventDesk');
-  if (host && location.pathname==='/ops/events') createRoot(host).render(<Desk host={host}/>);
+  if (!host || location.pathname!=='/ops/events') return;
+  const root=createRoot(host);
+  // 공통 권한 감시기가 본문 전체를 교체하기 전에 요청과 객체 URL까지 반환한다.
+  window.addEventListener('events-access-ended',()=>root.unmount(),{once:true});
+  root.render(<Desk host={host}/>);
 }

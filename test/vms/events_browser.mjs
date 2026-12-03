@@ -1,6 +1,7 @@
 // 파일 용도: 격리 이벤트의 실제 미디어, 원본 참조, 검토 저장과 역할 변경을 브라우저에서 대조한다.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -272,13 +273,54 @@ async function adminCase(page,base,input,dir) {
 }
 
 // 운영자 계정은 이번 부트스트랩에서 생성한 사용자다. 관리 UI와 같은 변경 API로 비활성화와 복구를 수행한다.
-async function withdraw(page,admin,runtime,input) {
-  const base = runtime.httpBase;
-  const name = runtime.auth.usernames.operator;
+// 기본 운영자의 거부와 명시적으로 한 채널만 부여한 운영자의 성공을 별개로 관측한다.
+// 계정은 이 실행의 새 임시 저장소에서만 만들며 비밀번호는 증거에 기록하지 않는다.
+async function operatorCase(browser,page,admin,base,input,isolate,errors) {
+  const restricted=await actionResponse(page,url=>url.pathname===files,()=>page.locator(row('both')).click());
+  assert.equal(restricted.status(),403);
+  await page.locator('#eventFilesState[data-state=denied]').waitFor();
+  const blocked=await actionResponse(page,url=>url.pathname===media,()=>page.locator('#eventSnapshot').click());
+  assert.equal(blocked.status(),403);
+  await page.locator('#eventMessage[data-state=denied]').waitFor();
+  assert.equal(await page.locator(preview).count(),0);
+
+  const username='event-reviewer';
+  const password=resolveAcceptanceRoleSecrets().operator;
+  const scopes=['ops:read','source:read:9001'];
+  const created=await admin.request.post(base+'/ops/api/users',{headers:{Origin:base},maxRedirects:0,
+    data:{username,displayName:'Event reviewer',role:'operator',enabled:true,mustChangePassword:false,scopes,password}});
+  assert.equal(created.status(),201);
+  const saved=await created.json();
+  assert(saved.status==='created' && saved.user.username===username && saved.user.enabled===true);
+  const scoped=await browser.newContext({serviceWorkers:'block',timezoneId:'UTC'});
+  try {
+    const rejected=await isolate(scoped,base);
+    const login=await scoped.request.post(base+'/login',{form:{username,password},maxRedirects:0});
+    assert.equal(login.status(),302);
+    assert.equal(login.headers().location,'/ops/home');
+    const who=await scoped.request.get(base+'/auth/whoami',{maxRedirects:0});
+    assert.equal(who.status(),200);
+    const principal=await who.json();
+    assert(principal.authenticated && principal.role==='operator' && principal.username===username);
+    assert.deepEqual([...principal.scopes].sort(),scopes);
+    const allowed=await scoped.newPage();
+    allowed.on('pageerror',error=>errors.push(error.name));
+    assert.equal((await allowed.goto(base+'/ops/events')).status(),200);
+    const result=await withdraw(allowed,admin,base,username,input);
+    assert.deepEqual(rejected,[]);
+    return {...result,error:{...result.error,defaultRecording:restricted.status(),defaultSnapshot:blocked.status()}};
+  } finally {
+    await scoped.close();
+  }
+}
+
+async function withdraw(page,admin,base,name,input) {
   const change = async enabled => {
     const url = base + '/ops/api/users/' + encodeURIComponent(name) + (enabled ? '/enable' : '/disable');
     const response = await admin.request.post(url,{headers:{Origin:base},data:{},maxRedirects:0});
     assert.equal(response.status(),200);
+    const saved=await response.json();
+    assert(saved.status===(enabled?'enabled':'disabled') && saved.user.username===name && saved.user.enabled===enabled);
   };
   await selectLinked(page,input);
   const [access,image] = await Promise.all([
@@ -292,7 +334,10 @@ async function withdraw(page,admin,runtime,input) {
   try {
     denied = await actionResponse(page,(url,r) => url.pathname === media &&
       url.searchParams.get('kind') === 'access' && [401,403].includes(r.status()),() => change(false));
-    await page.locator('#eventMessage[data-state=denied]').waitFor();
+    assert.equal(denied.status(),401);
+    // 계정 비활성화는 공통 접근 감시기가 운영 화면 전체를 폐기한다.
+    await page.locator('body > [role=alert] a[href="/ops/events"]').waitFor();
+    assert.equal(await page.locator('#eventDesk, #eventReviewRows').count(),0);
     await released(image,blob);
     assert.equal(await page.locator(preview).count(),0);
   } finally {
@@ -347,7 +392,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       assert.equal(response.status(),test.role === 'viewer' ? 403 : 200);
       let observed;
       if (test.role === 'admin') observed = await adminCase(page,base,input,dir);
-      else if (test.role === 'operator') observed = await withdraw(page,contexts[0],runtime,input);
+      else if (test.role === 'operator') observed = await operatorCase(browser,page,contexts[0],base,input,isolate,errors);
       else observed = await viewerCase(page,base,input);
       assert.deepEqual(rejected,[]);
       assert.deepEqual(errors,[]);
