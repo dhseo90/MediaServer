@@ -2,7 +2,7 @@
 
 [![Preflight](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml)
 [![Licensing and Artifact Guardrails](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml)
-![Source Version](https://img.shields.io/badge/source-4.5.0-informational)
+![Source Version](https://img.shields.io/badge/source-4.6.0-informational)
 
 A C++17 media server for macOS and Linux with RTSP/WebRTC relaying, YOLO/ONNX
 video analytics, and continuous/event recording. Manage channels and analysis
@@ -10,7 +10,10 @@ rules in a browser, watch live streams, and review recorded video.
 
 [한국어](README.md) · [Documentation](docs/en/README.md) ·
 [Latest release](https://github.com/dhseo90/MediaServer/releases/latest) ·
+[v4.6.0 development notes (Korean)](docs/release-notes-v4.6.0.md) ·
 [v4.5.0 release notes](docs/release-notes-v4.5.0.md)
+
+The current source is an unpublished development candidate. It updates operator and viewer workflows and adds single-camera recording lookup by time. Integrated acceptance is pending.
 
 MediaServer v4.5.0 is available as a source-only release. Recipients of historical verification binaries can consult the [supplemental third-party notice](docs/licenses/recording-verification-notice.txt). See the release notes for supported environments and validation limits.
 
@@ -33,7 +36,8 @@ The default distribution is source-only. The [fixture inventory](docs/sample-fix
 
 ## Quick Start
 
-Use macOS or Linux with a C++17 compiler, CMake 3.16+, and GStreamer 1.28+.
+Use macOS or Linux with a C++17 compiler, CMake 3.16+, Python 3.9+, and GStreamer 1.28+.
+The build uses Python to verify the bundled operator and viewer interfaces and embed them in the server.
 Video analytics also requires ONNX Runtime, a YOLO ONNX model, and labels.
 See the [development guide](docs/development-guide.md) for platform dependencies and optional features.
 
@@ -85,6 +89,8 @@ Recording queries and playback also enforce role and channel permissions.
 See the [UI guide](docs/ui-guide.md) for screen and permission details.
 
 ## UI Preview
+
+These examples show an earlier version. See the [UI guide](docs/ui-guide.md) for the v4.6.0 menus and layout.
 
 Ops Home
 

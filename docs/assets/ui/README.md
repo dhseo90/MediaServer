@@ -3,8 +3,9 @@
 이 디렉터리는 README와 `docs/ui-guide.md`에서 사용할 제품 UI 스크린샷을 역할 기준
 파일명으로 보관합니다.
 
-현재 README 대표 이미지는 제품 shell 설명용입니다. v4.5.0 정식 릴리즈에서도
-v4.1.0에서 촬영한 대표 이미지를 사용합니다. manifest의 `sourceVersion`·
+v4.6.0 개발 후보의 README 대표 이미지는 이전 버전의 제품 shell 설명용입니다.
+v4.1.0에서 촬영해 v4.5.0에서도 사용했습니다. 현재 메뉴와 흐름은 [사용 안내](../../ui-guide.md)를 따릅니다.
+manifest의 `sourceVersion`·
 `releaseTarget`과 `publicReleaseStatus`의 source 부분은 현재 사용 대상 버전입니다.
 `publishedRelease: v4.0.0`은 이미지 baseline에 남은 과거 공개 기준이며 현재 Latest가 아닙니다.
 현재 저장소의 공개 관측은 [릴리즈 metadata](../../release-policy.md#소스와-기록된-공개-상태)를 따릅니다.

@@ -18,9 +18,9 @@
 기록된 공개 관측과 목표가 같아도 로컬 문서 검사가 현재 원격 확인을 수행한 것은 아니다.
 문서 정리, 브랜치 이름, 로드맵 제목만으로 버전이나 `observedAt`을 변경하지 않는다.
 
-현재 소스는 상시·이벤트 녹화, 보존, 조회/재생과 구조화 녹화 검색을 포함한다.
+현재 소스는 미발행 v4.6.0 개발 후보이며 통합 인수가 남아 있다. 제품은 상시·이벤트 녹화, 보존, 조회/재생과 구조화 녹화 검색을 포함한다.
 정확한 범위·제약은 [녹화 설정과 API](config-reference.md#recording-env),
-[사용자 흐름](ui-guide.md), [v4.5.0 릴리즈 노트](release-notes-v4.5.0.md)를 따른다.
+[사용자 흐름](ui-guide.md), [v4.6.0 개발 후보 노트](release-notes-v4.6.0.md)를 따른다.
 `source-only`는 배포 형태이며 녹화 미구현이나 live-only라는 뜻이 아니다.
 
 ## 버전 번호의 의미
@@ -42,7 +42,7 @@ Rule/Profile payload와 Auth/Role/Scope 등 [제품 불변 계약](../AGENTS.md#
 
 ## 기능·배포·계획의 경계
 
-- v4.5.0의 기본 공개 대상은 자체 소스·문서와 명시적으로 포함한 제3자 소스·패치·예시 자료다. 각 구성의 원래 고지를 유지한다. binary/app/container/offline 및 runtime/model 포함
+- v4.6.0의 기본 공개 대상은 자체 소스·문서와 명시적으로 포함한 제3자 소스·패치·예시 자료다. 각 구성의 원래 고지를 유지한다. binary/app/container/offline 및 runtime/model 포함
   배포는 [배포 정책](distribution-policy.md)의 별도 승인·RC·라이선스/출처 검토 대상이다.
   고객/현장 영상·운영 evidence·auth store·로그를 배포물에 넣지 않는다.
 - 현재 제한된 녹화·재생 지원을 완성된 VMS/NVR, 무제한 장기 보관, ONVIF Profile G
@@ -66,7 +66,7 @@ Rule/Profile payload와 Auth/Role/Scope 등 [제품 불변 계약](../AGENTS.md#
 3. `vMAJOR.MINOR.PATCH` tag는 검증·보존/정리를 마친 최종 main 커밋에 signed annotated
    형식으로 만든다. 개별 생성/push 승인을 확인하고 로컬 서명·원격 대상 hash·GitHub Verified 및
    API `verified=true`/`reason=valid`를 확인한다. unsigned/lightweight/UI 자동 태그는 사용하지 않는다.
-4. 승인된 GitHub Release 공개 후 `verify-release-metadata --published`로 실제 상태를 확인한다.
+4. 승인된 GitHub Release 공개 후 `verify-release-metadata --published --release-branch main --expected-main-sha <approved-main-sha>`로 실제 상태를 확인한다.
    목표 번호만으로 공개 완료라 하지 않으며 tag/Release/branch 삭제·rollback은 별도 승인 대상이다.
 
 이미 공개한 tag를 문서·증거 정리 때문에 옮기지 않는다. 후속 유지보수는 별도 커밋으로 하고

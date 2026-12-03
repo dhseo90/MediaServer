@@ -6773,6 +6773,8 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `VMS-OPS-DASHBOARD` | v4.6.0 | new | 필수 | /ops/home·/ops/dashboard 운영 요약·부분 가용성·진단 이동과 권한 회귀 | Client 요약·연동 설정·전체 UI 인수 제외 |
 | `VMS-CLIENT-DASHBOARD` | v4.6.0 | new | 필수 | /client/dashboard 허용 뷰 비교·이벤트 이동·접근 요청·관리자 미리보기 | 신규 이벤트 생성·실제 외부 통지·전체 UI 인수 제외 |
 | `VMS-INTEGRATIONS` | v4.6.0 | new | 필수 | /ops/vlm 후보·프로필과 /ops/events 알림 설정·모의 전송·권한 회귀 | 외부 호출·실제 발송·전체 UI 인수 제외 |
+| `VMS-ACCEPTANCE` | v4.6.0 | new | 필수 | 개발 후보 버전·배포·공식 인수 통합 판정. 각 화면 조작과 독립 기대는 해당 기능 ID를 따른다. | 최종 마감·발행·다음 버전 제외 |
+| `OPS-041` | v4.6.0 | change | 비대상 | 소스 목표·공개 관측 분리와 로컬 metadata 판정 | 과거 버전 기록과 실제 발행은 유지 |
 | `EVT-034` | v4.6.0 | change | 비대상 | VLM runtime disabled/queue readiness state 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
 | `EVT-061` | v4.6.0 | change | 비대상 | V310-S06 operator feature correction state 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
 | `EVT-063` | v4.6.0 | change | 비대상 | V320 Step 2 resolution state contract 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |

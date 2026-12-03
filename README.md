@@ -2,7 +2,7 @@
 
 [![Preflight](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/preflight.yml)
 [![Licensing and Artifact Guardrails](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml/badge.svg?branch=main)](https://github.com/dhseo90/MediaServer/actions/workflows/licensing-artifact-guardrails.yml)
-![Source Version](https://img.shields.io/badge/source-4.5.0-informational)
+![Source Version](https://img.shields.io/badge/source-4.6.0-informational)
 
 RTSP/WebRTC 영상 중계, YOLO/ONNX 영상 분석, 상시·이벤트 녹화를 제공하는
 macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분석 룰을 관리하고,
@@ -10,7 +10,10 @@ macOS/Linux용 C++17 미디어 서버입니다. 브라우저에서 채널과 분
 
 [English](README.en.md) · [문서](docs/README.md) ·
 [최신 릴리즈](https://github.com/dhseo90/MediaServer/releases/latest) ·
+[v4.6.0 개발 후보](docs/release-notes-v4.6.0.md) ·
 [v4.5.0 릴리즈 노트](docs/release-notes-v4.5.0.md)
+
+현재 소스는 미발행 개발 후보입니다. 운영·시청 화면과 단일 카메라 녹화 시각 탐색을 개편했고 통합 인수가 남아 있습니다.
 
 v4.5.0은 소스와 문서로 정식 출시했습니다. [과거 검증 실행 파일의 보완 고지](docs/licenses/recording-verification-notice.txt)를 제공합니다. 지원 환경과 검증 범위는 릴리즈 노트에 정리했습니다.
 
@@ -34,7 +37,8 @@ v4.5.0은 소스와 문서로 정식 출시했습니다. [과거 검증 실행 �
 
 ## 빠른 시작
 
-macOS 또는 Linux에서 C++17 컴파일러, CMake 3.16+, GStreamer 1.28+를 사용합니다.
+macOS 또는 Linux에서 C++17 컴파일러, CMake 3.16+, Python 3.9+, GStreamer 1.28+를 사용합니다.
+빌드할 때 Python으로 저장소에 포함된 운영·시청 화면 번들을 검사하고 서버에 내장합니다.
 영상 분석에는 ONNX Runtime과 YOLO ONNX 모델·라벨이 필요합니다.
 플랫폼별 의존성·선택 기능은 [설치 및 개발 가이드](docs/development-guide.md)를 확인하세요.
 
@@ -85,6 +89,8 @@ API와 권한은 [녹화 API](docs/config-reference.md#녹화-조회재생-api-v
 자세한 화면과 권한은 [UI 가이드](docs/ui-guide.md)에서 확인할 수 있습니다.
 
 ## 화면 미리보기
+
+아래는 이전 버전의 예시 화면입니다. v4.6.0의 메뉴와 배치는 [UI 가이드](docs/ui-guide.md)를 참고하세요.
 
 운영 홈
 

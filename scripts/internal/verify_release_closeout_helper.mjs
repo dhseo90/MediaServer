@@ -390,7 +390,7 @@ function buildOneShotGate() {
       id: "verify-published-metadata",
       action: "Verify GitHub Latest Release, repository page, remote tag/branch",
       status: "planned-published",
-      command: `./server.sh verify-release-metadata --published --release-branch ${targetBranch} --report <published-report.md> --json-report <published-report.json>`,
+      command: `./server.sh verify-release-metadata --published --release-branch ${targetBranch} --expected-main-sha <approved-main-sha> --report <published-report.md> --json-report <published-report.json>`,
       haltOnFailure: true,
       mutatesRepository: false,
     },
@@ -423,7 +423,6 @@ function buildOneShotGate() {
     steps[3].command = "git tag -s v4.5.0 <approved-main-sha> -m 'MediaServer v4.5.0'";
     steps[4].command = "git push origin refs/tags/v4.5.0";
     steps[5].command = "gh release create v4.5.0 --verify-tag --latest --title 'MediaServer v4.5.0' --notes-file docs/release-notes-v4.5.0.md";
-    steps[6].command += " --expected-main-sha <approved-main-sha>";
   }
   if (!binding?.matchesApproval || !versionBranch.test(releaseBranch) ||
       releaseBranch !== "v" + currentVersion || targetBranch !== "main") {

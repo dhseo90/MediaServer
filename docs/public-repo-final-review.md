@@ -8,7 +8,7 @@
 ## 현재 공개 상태
 
 소스 버전·공개 목표·기록된 공개 관측은 [릴리즈 metadata](release-policy.md#소스와-기록된-공개-상태)를 따른다.
-현재 목표 v4.5.0의 기능·검증·운영 제한은 [릴리즈 노트](release-notes-v4.5.0.md)에 둔다.
+미발행 목표 v4.6.0의 기능·남은 인수·운영 제한은 [개발 후보 노트](release-notes-v4.6.0.md)에 둔다.
 GitHub의 실제 현재 공개 상태는 [Latest](https://github.com/dhseo90/MediaServer/releases/latest)에서 확인한다.
 public repository의 공개 범위는 source-only이며 signed tag·Release·외부 공개 확인을 검증 완료와 구분한다.
 아래 자동 검사·GitHub 설정 확인의 성공은 실제 해당 cut의 결과로 판정한다.

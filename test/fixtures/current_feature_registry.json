@@ -20649,7 +20649,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -28423,7 +28425,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -31318,7 +31322,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -31769,7 +31775,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -32518,7 +32526,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -34027,7 +34037,9 @@
         "frontend/src/client.tsx",
         "src/ingress/product_ui_client_scripts.cpp",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -34527,7 +34539,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -34736,7 +34750,9 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -34930,7 +34946,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -35181,7 +35199,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -35411,7 +35431,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -35676,7 +35698,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -35937,7 +35961,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -36237,7 +36263,9 @@
         "src/ingress/product_ui_js.cpp",
         "test/vms/live_browser.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -36488,7 +36516,9 @@
         "test/vms/live_browser.mjs",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -36762,7 +36792,9 @@
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -37035,7 +37067,9 @@
         "include/ingress/event_storage_application_service.h",
         "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
         "src/ingress/event_storage_application_service.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "VERSION",
+        "config/docs_ui_assets.json"
       ],
       "uiCases": [
         {
@@ -38016,6 +38050,139 @@
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
       "implemented": true
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true,
+      "sources": [
+        "VERSION",
+        "CMakeLists.txt",
+        "packaging/linux/Dockerfile",
+        "packaging/frontend/embed_bundle.py"
+      ],
+      "consumers": [
+        "docs/release-policy.md",
+        "README.md",
+        "scripts/internal/official_run.py",
+        "README.en.md",
+        "config/docs_ui_assets.json",
+        "docs/README.md",
+        "docs/assets/ui/README.md",
+        "docs/en/README.md",
+        "docs/public-repo-final-review.md",
+        "docs/release-notes-v4.6.0.md",
+        "docs/versioning-policy.md",
+        "scripts/internal/verify_release_closeout_helper.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "test/vms/bundle_browser.mjs"
+      ],
+      "fixtures": [
+        "frontend/bundle-lock.json",
+        "packaging/linux/debian-amd64.lock.json"
+      ],
+      "oracles": [
+        "scripts/internal/release_documentation_contract.mjs",
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "scripts/internal/v390_full_suite_eligibility_lib.mjs"
+      ],
+      "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다.",
+      "expect": {
+        "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다.",
+        "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다.",
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract",
+        "resource",
+        "documentation"
+      ],
+      "changedPaths": [
+        "CMakeLists.txt",
+        "README.en.md",
+        "README.md",
+        "VERSION",
+        "config/docs_ui_assets.json",
+        "docs/README.md",
+        "docs/assets/ui/README.md",
+        "docs/en/README.md",
+        "docs/public-repo-final-review.md",
+        "docs/release-notes-v4.6.0.md",
+        "docs/release-policy.md",
+        "docs/versioning-policy.md",
+        "scripts/internal/verify_release_closeout_helper.mjs",
+        "scripts/internal/verify_release_metadata_consistency.mjs"
+      ],
+      "uiCases": []
+    },
+    {
+      "id": "OPS-041",
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true,
+      "sources": [
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "VERSION",
+        "CMakeLists.txt"
+      ],
+      "consumers": [
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "docs/release-policy.md",
+        "README.md",
+        "README.en.md"
+      ],
+      "runners": [
+        "scripts/internal/verify_release_metadata_consistency.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_release_metadata_consistency.mjs",
+        "scripts/internal/release_documentation_contract.mjs"
+      ],
+      "action": "로컬 릴리즈 metadata와 한영 공개 진입점, 발행 조건의 오프라인 반례를 대조한다.",
+      "expect": {
+        "normal": "4.6.0 소스와 후보 노트가 일치하고 마지막 공개 관측은 v4.5.0이다.",
+        "error": "후보를 이미 발행했다고 표시하거나 버전·참조·서명 조건이 어긋나면 거부한다.",
+        "boundary": "로컬 일치와 원격 발행 확인을 분리하고 당시 관측 시각과 과거 검증 원본은 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract",
+        "documentation"
+      ],
+      "changedPaths": [
+        "CMakeLists.txt",
+        "README.en.md",
+        "README.md",
+        "VERSION",
+        "docs/release-policy.md",
+        "scripts/internal/verify_release_metadata_consistency.mjs"
+      ],
+      "uiCases": []
     }
   ]
 }

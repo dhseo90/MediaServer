@@ -5308,20 +5308,6 @@
       }
     },
     {
-      "id": "VMS-BUNDLE",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
       "id": "UI-014",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
@@ -7030,20 +7016,6 @@
       }
     },
     {
-      "id": "VMS-SHELL",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
       "id": "UI-021",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
@@ -7087,62 +7059,6 @@
     },
     {
       "id": "MEDIA-017",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-AUTH",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-LIVE",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-SEARCH-DETAIL",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-CHANNELS",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
       "implementationContext": "v460-vms-main",
@@ -7213,132 +7129,6 @@
     },
     {
       "id": "AUTH-027",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-USERS",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-RULES",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-SCENARIOS",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-TIMELINE",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-SEARCH",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-EVIDENCE",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-REVIEW",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-OPS-DASHBOARD",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "VMS-CLIENT-DASHBOARD",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
       "implementationContext": "v460-vms-main",
@@ -8095,34 +7885,6 @@
     },
     {
       "id": "EVT-008",
-      "review": "81bfd022ef0d39e600eb3363a649c6e1c0d19960d33297d6f515feb5070f4f2d",
-      "reviewer": "codex-integrations-independent-focused-cc5e69010e82",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-focused-cc5e69010e82-2-cc5e69010e82",
-      "target": {
-        "base": "6132083634979b7c1dd64d80909412d1ed44d5a6",
-        "candidate": "cc5e69010e828ce006d068af544ba7f852ee931e",
-        "tree": "27131a4e7053763ebe8fdee1cc9416a0525f4f89",
-        "diffSha256": "f0db5b0d346e0ae28661fcdd84b58b07125f4437a4f618dadf05b27cc0c95a41"
-      }
-    },
-    {
-      "id": "VMS-EVENTS",
-      "review": "81bfd022ef0d39e600eb3363a649c6e1c0d19960d33297d6f515feb5070f4f2d",
-      "reviewer": "codex-integrations-independent-focused-cc5e69010e82",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-focused-cc5e69010e82-2-cc5e69010e82",
-      "target": {
-        "base": "6132083634979b7c1dd64d80909412d1ed44d5a6",
-        "candidate": "cc5e69010e828ce006d068af544ba7f852ee931e",
-        "tree": "27131a4e7053763ebe8fdee1cc9416a0525f4f89",
-        "diffSha256": "f0db5b0d346e0ae28661fcdd84b58b07125f4437a4f618dadf05b27cc0c95a41"
-      }
-    },
-    {
-      "id": "VMS-INTEGRATIONS",
       "review": "81bfd022ef0d39e600eb3363a649c6e1c0d19960d33297d6f515feb5070f4f2d",
       "reviewer": "codex-integrations-independent-focused-cc5e69010e82",
       "implementationContext": "v460-vms-main",
