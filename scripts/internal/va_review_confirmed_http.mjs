@@ -164,7 +164,7 @@ try{
   await addCookie(context,admin);page=await context.newPage();page.setDefaultTimeout(7000);const pageErrors=report.pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));report.browserResponses=[];page.on('response',r=>{if(r.url().includes('/a-record-'))report.browserResponses.push({url:new URL(r.url()).pathname,status:r.status()});});
   const uiCheck=async(ok,id,observedPage=page)=>{await uiEvidence.mark(observedPage,id,ok);check(ok,'browser '+id);report.browser.checks.push(id);};
   const openA=async(track='track-77')=>{await page.goto(base+'/ops/events');await page.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await page.selectOption('#opsEvidenceChannel','1');await page.selectOption('#opsEvidenceKind','A');
-    await page.locator(`[data-package-id="${track==='track-999'?packages[1]:packages[0]}"]`).click();await page.locator('#opsAReviewQuestion').waitFor();};
+    await page.locator(`[data-package-id="${track==='track-999'?packages[1]:packages[0]}"]`).click();await page.locator('#opsAReviewRefresh').waitFor();};
   await openA();await page.fill('#opsAReviewQuestion','끝 위치가 오른쪽인가요? <script>원문</script>');
   await uiCheck(await page.locator('#opsAReviewExecute').isDisabled(),'execute disabled until confirmation');
   await page.click('#opsAReviewPrepare');await page.locator('#opsAReviewConfirm').waitFor();await page.click('#opsAReviewConfirm');await page.waitForFunction(()=>!document.getElementById('opsAReviewExecute').disabled);
@@ -174,7 +174,7 @@ try{
   await page.locator('#opsAReviewExecute').evaluate(el=>{el.click();el.click();});
   await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck(executeCount===1,'duplicate click submits once');
   await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지')&&await page.locator('#opsAReviewResult script').count()===0,'supported result and input escaping');
-  await page.locator('#opsAReviewResult button').first().click();await page.waitForFunction(()=>[...document.querySelectorAll('#opsAReviewPanel img')].every(x=>x.complete&&x.naturalWidth>0));await uiCheck(true,'actual evidence PNG opened');
+  await page.locator('#opsAReviewResult button').first().click();await page.waitForFunction(n=>{const images=[...document.querySelectorAll('#opsAReviewPanel img')];return n>0&&images.length===n&&images.every(x=>x.complete&&x.naturalWidth>0);},packageInfo.frames.length);await uiCheck(true,'actual evidence PNG opened');
   const shot=async(name,width,theme)=>{await page.setViewportSize({width,height:900});await page.evaluate(t=>{document.documentElement.dataset.theme=t;localStorage.setItem('media-server-theme',t);},theme);
     await page.locator('#opsAReviewPanel').scrollIntoViewIfNeeded();const file='42-'+name+'-'+started+'.png';report.browser.screenshots.push(await artifacts.screenshot(page,file,{width,theme}));if(name==='desktop-light'||name==='mobile-dark'){const full=file.replace('.png','-panel.png');report.browser.screenshots.push(await artifacts.screenshot(page.locator('#opsAReviewPanel'),full,{width,theme,scope:'whole changed panel'}));}checkpoint();};
   await shot('desktop-light',1280,'light');await shot('mobile-dark',390,'dark');

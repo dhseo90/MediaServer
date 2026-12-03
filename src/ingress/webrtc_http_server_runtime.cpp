@@ -916,7 +916,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 if(request.path.rfind(analysis_base,0)==0){
                                     const auto tail=request.path.substr(analysis_base.size());
                                     if(request.method=="GET"&&tail.empty()&&query.size()==1&&query.count("packageId"))
-                                        return api_response(reviews->AnalysisList(query.at("packageId"),make_authorize(false)));
+                                        return api_response(reviews->AnalysisList(query.at("packageId"),make_authorize(false),owner,writable));
                                     if(query.empty()&&tail.rfind("/jobs/",0)==0&&(request.method=="GET"||request.method=="DELETE"))
                                         return api_response(reviews->AnalysisJob(tail.substr(6),owner,auth::IsAdmin(principal),writable,make_authorize(mutation),mutation));
                                     if(query.empty()&&request.method=="POST"&&HeaderValue(request,"Content-Type")=="application/json"){

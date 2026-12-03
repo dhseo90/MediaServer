@@ -8,6 +8,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 namespace recording {
 struct VaReviewInference {
@@ -41,6 +42,8 @@ public:
         const std::string& owner,Authorize,VaReviewJob*,std::string* error);
     bool SubmitConfirmed(const ConfirmedAnalysisRequest&,const std::string& owner,Authorize,VaReviewJob*,std::string*);
     bool Get(const std::string& id,const Authorize&,VaReviewJob*,std::string* error) const;
+    // 이미 보유한 A 작업만 복사한다. 호출자는 공개 전에 채널 권한을 다시 확인한다.
+    std::vector<VaReviewJob> OwnedAnalysisJobs(const std::string& package,const std::string& owner) const;
     bool Cancel(const std::string& id,const std::string& owner,bool admin,const Authorize&,std::string* error);
     void Stop();
     bool ready() const {return ready_;}

@@ -32,3 +32,33 @@
   #opsEvidenceRows { max-height: 68vh; }
   #opsEvidenceSources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#opsAReviewPanel { min-width: 0; line-height: 1.5; }
+#opsAReviewPanel :is(label, .review-options, #opsAReviewRows) { display: grid; gap: .45rem; min-width: 0; }
+#opsAReviewPanel :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
+#opsAReviewPanel textarea { width: 100%; resize: vertical; min-height: 5rem; }
+#opsAReviewPanel :is(button, summary) { height: auto; padding: .65rem .9rem; line-height: 1.45; }
+#opsAReviewPanel summary { cursor: pointer; }
+#opsAReviewPanel :is(details, fieldset, #opsAReviewConfirmation:not(:empty), #opsAReviewResult section) {
+  margin: 1rem 0;
+  padding: .9rem;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+#opsAReviewPanel fieldset label { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+#opsAReviewPanel input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--color-primary); }
+#opsAReviewPanel .review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+#opsAReviewPanel figure { margin: 1rem 0; scroll-margin-top: 8rem; }
+#opsAReviewPanel img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; }
+#opsAReviewRows { max-height: 42vh; overflow: auto; padding: 4px; }
+#opsAReviewRows button { text-align: start; overflow-wrap: anywhere; }
+#opsAReviewRows [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
+#opsAReviewJobs { padding: 4px; max-height: 36vh; overflow: auto; }
+#opsAReviewJobs li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--color-border); }
+#opsAReviewJobs span { flex: 1 1 15rem; min-width: 0; }
+#opsAReviewJobs [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
+#opsAReviewPanel :is(#opsAReviewConfirmation, #opsAReviewResult) p { white-space: pre-wrap; }
+@container (min-width: 50rem) {
+  #opsAReviewPanel .review-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

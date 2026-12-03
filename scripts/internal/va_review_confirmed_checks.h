@@ -7,13 +7,13 @@ using namespace recording;
 using recording::review_json::Doc;
 std::string Field(const std::string& json,const std::string& key){Doc d;std::string value;Check(recording::review_json::Parse(json,&d)&&recording::review_json::Text(d,key.c_str(),&value),"K09 field "+key);return value;}
 bool PermitA(const std::string& c){return c=="1";}
-void ConfirmedSeed(const std::filesystem::path& root){
+void ConfirmedSeed(const std::filesystem::path& root,const std::string& channel="1"){
     std::string error;RecordingRuntimeStorage runtime(root);Check(runtime.Open(&error),"K09 isolated recording root");
     auto input=Encode(30,false,false,160,90,30,30);Shift(input,7000000000ULL);
     const std::string media_track=std::string(64,'a')+"/001";input.descriptor.tracks.front().track_id=media_track;
     for(auto& p:input.packets)p.track_id=media_track;
     GStreamerSegmentWriter writer(runtime.WriterOptions(1000));
-    Check(writer.Start("1","unused",input.descriptor,[](auto,auto,auto*){return false;},&error),"K09 actual writer");
+    Check(writer.Start(channel,"unused",input.descriptor,[](auto,auto,auto*){return false;},&error),"K09 actual writer");
     for(const auto& p:input.packets)writer.Push(p,0);
     writer.Stop();
     const auto ids=runtime.catalog().FinalizedSegmentIdsForStartup();Check(ids.size()==1,"K09 one owned source");
@@ -32,14 +32,14 @@ void ConfirmedSeed(const std::filesystem::path& root){
         if(factory)gst_object_unref(factory);
     }
     RecordingReadService reader(runtime.catalog());RecordingSearchReader search(runtime.catalog(),reader);
-    std::shared_ptr<const RecordingSearchModel> model;Check(search.Refresh({"1"},{},&model,&error),"K09 search model");
+    std::shared_ptr<const RecordingSearchModel> model;Check(search.Refresh({channel},{},&model,&error),"K09 search model");
     const auto found=std::find_if(model->documents().begin(),model->documents().end(),[&](const auto& d){return d.segment_id==ids.front()&&d.start_ns;});
     Check(found!=model->documents().end(),"K09 search hit");auto hit=*found;std::vector<std::int64_t> samples;
     Check(EvidencePackageBuilder::SelectSamples(hit,binding,&samples,&error)&&samples.size()==8,"K09 unchanged selected samples");
     AnalysisObservationProjector::Options options;options.use_consumer_references=true;options.interval_ms=1;
     AnalysisObservationProjector projector(runtime.catalog(),options);
     for(auto i:{std::size_t(0),std::size_t(7)}){
-        analysis::AnalysisResult a;a.source_key=segment.source_id;a.observation_context.source_id=segment.source_id;a.observation_context.channel_id="1";
+        analysis::AnalysisResult a;a.source_key=segment.source_id;a.observation_context.source_id=segment.source_id;a.observation_context.channel_id=channel;
         a.observation_namespace="synthetic-analysis-tap";a.pts=samples[i];a.frame_width=160;a.frame_height=90;
         analysis::ObservationCoordinatesV1 c;c.producer="gstreamer-yolo-onnx-v1";c.value_kind="detector";c.units="normalized-top-left-xywh";
         c.frame_mapping="decoded-full-frame-no-crop";c.policy="yolo-inverse-scale-pad-clamp-v1";c.frame_width=160;c.frame_height=90;
@@ -63,7 +63,7 @@ void ConfirmedSeed(const std::filesystem::path& root){
     VaReviewStore store(root/"va-reviews",{});Check(store.Recover(&error),"K09 reviews ready");
     auto claims=BoundClaims();claims[0].scope={0,7};claims[1].scope={0,7};
     const auto canonical=SerializeEvidencePackage(p);ReviewTargetBindingV2 b{"fixed-target",normal,EvidenceSha256(canonical.data(),canonical.size()),p.analysis_namespace,p.track_id,{samples.front()}};
-    std::string internal;Check(CreateAnalysisReviewRecord(packages,store,b,claims,1,PermitA,&internal,&error),"K09 existing internal v2 preserved");
+    std::string internal;Check(CreateAnalysisReviewRecord(packages,store,b,claims,1,[&](const std::string& c){return c==channel;},&internal,&error),"K09 existing internal v2 preserved");
     auto v1=Record(root);std::string old;Check(store.Publish(v1,&old,&error),"K09 v1 record retained");
     Check(runtime.catalog().Checkpoint(&error),"K09 catalog checkpoint");
     BoundSave(root/"confirmed-seed.json","{\"packageId\":"+EvidenceJsonQuote(normal)+",\"missingId\":"+EvidenceJsonQuote(missing)+",\"internalId\":"+EvidenceJsonQuote(internal)+
@@ -92,6 +92,13 @@ void ConfirmedChecks(const std::filesystem::path& root){
     for(int i=0;i<200;++i){job=app.AnalysisJob(jid,"session:alice",false,true,PermitA,false);if(Field(job.body,"state")=="completed")break;std::this_thread::sleep_for(std::chrono::milliseconds(5));}
     Check(Field(job.body,"state")=="completed","K09 actual worker completed");const auto rid=Field(job.body,"reviewId");
     Check(Field(app.AnalysisAction(id,"execute",action,"session:alice",PermitA).body,"id")==jid,"K09 terminal duplicate keeps same job");
+    const auto own=app.AnalysisList(package,PermitA,"session:alice",false);
+    Check(own.status==200&&own.body.find(jid)!=std::string::npos&&own.body.find(Field(draft.body,"submissionKey"))!=std::string::npos&&own.body.find("\"canCancel\":false")!=std::string::npos,
+          "A owner can recover completed work without write capability");
+    for(const auto& other:{app.AnalysisList(package,PermitA,"session:bob",true),app.AnalysisList(missing,PermitA,"session:alice",true)})
+        Check(other.status==200&&other.body.find(jid)==std::string::npos&&other.body.find("\"jobs\":[]")!=std::string::npos,
+              "A job recovery is scoped to owner and package");
+    Check(app.AnalysisList(package,[](auto){return false;},"session:alice",true).status==403,"A recovery rechecks channel");
     Check(app.Job(jid,"session:alice",false,true,PermitA,true).status==404,"K09 v1 job path cannot cancel A");
     Check(app.Get(rid,PermitA).status==404&&app.AnalysisGet(Field(seed,"internalId"),PermitA).status==404,"K09 legacy and internal v2 nonexposure");
     const auto got=app.AnalysisGet(rid,PermitA);Check(got.status==200&&got.body.find("supported")!=std::string::npos&&got.body.find("not-generated")!=std::string::npos,"K09 result preserves A verdict and question state");

@@ -10713,7 +10713,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             media?.querySelectorAll('img').forEach(image => image.removeAttribute('src'));
             media?.querySelectorAll('video').forEach(video => { video.pause(); video.removeAttribute('src'); video.load(); });
             media?.replaceChildren();
-            update({ detail: undefined, selected: undefined });
+            update({ detail: undefined, selected: undefined, analysis: undefined });
           };
           const reviewPanel = (id, manifest, version, mediaByAsset) => {
             const section = document.createElement('section'); section.setAttribute('aria-label', '영상 근거 검토');
@@ -10843,123 +10843,23 @@ void AppendOpsShellScript(std::ostringstream& out,
             reviewCleanup = () => { if (timer !== null) clearTimeout(timer); for (const controller of requests) controller.abort(); requests.clear(); };
             controls(); loadReviews();
           };
-          const openAnalysis = async id => {
-            clearDetail(); update({ selected: id }); const version = detailVersion, base = '/ops/api/recordings/a-record-reviews';
-            const alive = () => version === detailVersion;
-            const requests = new Set(); let timer = null, intent = 0, draft = null, confirmed = false, busy = false, job = null, jobSerial = 0, resultSerial = 0, listSerial = 0, jobResultSerial = 0, pollController = null, submitting = false;
-            const node = (tag, text, name) => { const n = document.createElement(tag); if (text) n.textContent = text; if (name) n.id = 'opsAReview' + name; return n; };
-            const messages = { 'review-confirmation-required': '명세 확인이 필요합니다.', 'review-confirmation-expired': '확인이 만료됐습니다. 명세를 다시 확인하세요.',
-              'review-confirmation-changed': '확인 대상이 변경됐습니다.', 'review-forbidden': '이 검토를 실행하거나 조회할 권한이 없습니다.',
-              'review-capacity': '검토 저장 용량이 부족합니다.', 'review-write-failed': '결과 저장에 실패했습니다.',
-              'review-store-unavailable': '검토 저장소를 읽을 수 없습니다.', 'review-evidence-invalid': '근거의 무결성 또는 저장 상태 오류입니다.',
-              'review-package-unavailable': '근거 패키지를 현재 열람할 수 없습니다.', 'review-disabled': 'A 기록 검토 기능이 비활성입니다.',
-              'review-cancelled': '검토가 취소됐습니다.', 'review-invalid-input': '관계·프레임 순서·질문을 확인하세요.' };
-            const request = async (url, method = 'GET', body, controller = new AbortController()) => { requests.add(controller);
-              try { const r = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-                ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
-                const data = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(messages[data.error] || `검토 처리 오류 (${r.status})`); e.code = data.error; e.status = r.status; throw e; } return data;
-              } finally { requests.delete(controller); }
+          const openAnalysis = (item, channel, expected) => {
+            clearDetail();
+            const version = detailVersion;
+            detailController = new AbortController();
+            const analysis = {
+              id: item.id, channel, target: item.targetLabel ?? expected?.track, key: item.targetKey, namespace: item.analysisNamespace,
+              count: Array.isArray(item.frames) ? (item.availability === 'unavailable' ? undefined : item.frames.length) : item.frames,
+              expected, version, signal: detailController.signal,
+              denied: () => {
+                if (version !== detailVersion) return;
+                retire();
+                say('Status', ...forbidden);
+                el('Status')?.focus();
+              },
             };
-            reviewCleanup = () => { ++jobSerial; ++resultSerial; ++listSerial; for (const r of requests) r.abort(); if (timer !== null) clearTimeout(timer); timer = null; };
-            say('Status', 'A 분석 기록 패키지를 확인하는 중…');
-            let pack;
-            try { pack = await request('/ops/api/recordings/a-record-packages/' + id); }
-            catch (e) { if (!alive()) return; if (e.code !== 'review-package-unavailable') { say('Status', e.message); return; }
-              pack = { id, frames: [], targetLabel: '현재 근거 열람 불가', canExecute: false }; }
-            if (!alive()) return;
-            const section = node('section', '', 'Panel'); section.setAttribute('aria-label', '사용자 확인 기반 A 기록 검토');
-            section.append(node('h4', 'A 기록 검토'), node('p', '분석 기록상의 관계를 계산합니다. 실제 영상 사실·물리적 동일성 인증이 아닙니다. 자유질문 자동 해석과 모델 질문 생성은 수행하지 않습니다.'));
-            const target = node('select', '', 'Target'); const choice = node('option', `${pack.targetLabel} · ${pack.analysisNamespace || ''}`); choice.value = pack.targetKey || ''; target.append(choice);
-            const targetLabel = node('label', '패키지의 분석 대상'); targetLabel.append(target); section.append(targetLabel);
-            const question = node('textarea', '', 'Question'); question.rows = 2; question.style.width = '100%';
-            const qlabel = node('label', '원래 질문 (자동 해석하지 않음 · 최대 512바이트)'); qlabel.append(question); section.append(qlabel);
-            const relation = node('select', '', 'Relation');
-            const relations = [['endpoint-right','두 시점의 끝 위치가 오른쪽'],['endpoint-left','두 시점의 끝 위치가 왼쪽'],['endpoint-same','두 시점의 끝 위치가 같음'],
-              ['endpoint-different','두 시점의 끝 위치가 다름'],['all-same-position','지정 샘플 전체의 위치가 같음'],['visibility-at','지정 프레임의 가시성'],
-              ['all-visible','지정 샘플 전체의 가시성'],['color-at','지정 프레임의 색상 (A 색상 자료 없음)'],['all-color','지정 샘플 전체의 색상 (A 색상 자료 없음)'],['continuous-motion','연속 이동 (미지원)']];
-            for (const [value,text] of relations) { const o = node('option', text); o.value = value; relation.append(o); }
-            const relationLabel = node('label', '검토 관계'); relationLabel.append(relation); section.append(relationLabel);
-            const color = node('select', '', 'Color'); for (const [value,text] of [['red','빨강'],['blue','파랑'],['green','초록'],['yellow','노랑'],['black','검정'],['white','흰색'],['gray','회색']]) { const o=node('option',text);o.value=value;color.append(o); }
-            const colorLabel=node('label','요구 색상'); colorLabel.append(color); section.append(colorLabel);
-            const visible=node('select','', 'Visible'); for (const [value,text] of [['true','보임'],['false','보이지 않음']]) {const o=node('option',text);o.value=value;visible.append(o);}
-            const visibleLabel=node('label','요구 가시성'); visibleLabel.append(visible);section.append(visibleLabel);
-            const frameBox=node('fieldset');frameBox.append(node('legend','적용 프레임 · 시간 순서대로 선택 (관측 없음은 대상 부재가 아닙니다)'));
-            const boxes=[],images=new Map();
-            for(const f of pack.frames){const label=node('label');label.style.display='inline-block';label.style.margin='8px';const check=node('input');check.type='checkbox';check.value=f.index;check.checked=f.index===0||f.index===pack.frames.length-1;boxes.push(check);
-              label.append(check,document.createTextNode(` 프레임 ${f.index+1} · PTS ${f.ptsNs} ns · ${f.observationState}`));frameBox.append(label);}
-            section.append(frameBox);
-            const actions=node('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0';
-            const prepare=node('button','명세 검토','Prepare'),confirm=node('button','이 명세와 제한을 확인','Confirm'),execute=node('button','확인한 A 기록 검토 실행','Execute'),cancel=node('button','실행 취소','Cancel'),refresh=node('button','저장 결과 조회','Refresh');
-            for(const b of [prepare,confirm,execute,cancel,refresh]){b.type='button';b.className='button-secondary';actions.append(b);}section.append(actions);
-            const status=node('p','관계와 시점을 지정한 뒤 명세를 검토하세요.','Status');status.setAttribute('role','status');
-            const preview=node('div','', 'Confirmation'),rows=node('div','', 'Rows'),result=node('div','', 'Result');section.append(status,preview,rows,result);el('Media').append(section);
-            const active=()=>job&&['queued','running'].includes(job.state);
-            const controls=()=>{prepare.disabled=!pack.canExecute||!pack.frames.length||busy||active()||!question.value.trim()||new TextEncoder().encode(question.value).length>512;
-              confirm.disabled=!draft||confirmed||busy||active();execute.disabled=!confirmed||busy||active();cancel.disabled=!active()||!job.canCancel||busy;
-              for(const input of [question,target,relation,color,visible,...boxes])input.disabled=!!active()||submitting;colorLabel.hidden=!relation.value.includes('color');visibleLabel.hidden=!relation.value.includes('visib');};
-            const stopPolling=()=>{++jobSerial;if(timer!==null)clearTimeout(timer);timer=null;pollController?.abort();pollController=null;};
-            const denied=e=>{if(e.status!==401&&e.status!==403)return false;++intent;stopPolling();pack.canExecute=false;job=null;draft=null;confirmed=false;status.textContent=e.message;controls();return true;};
-            const invalidate=()=>{++intent;draft=null;confirmed=false;preview.replaceChildren();status.textContent='명세가 변경됐습니다. 다시 확인해야 실행할 수 있습니다.';controls();};
-            for(const input of [question,target,relation,color,visible,...boxes])input.addEventListener(input===question?'input':'change',invalidate);
-            relation.addEventListener('change',()=>{if(['color-at','visibility-at'].includes(relation.value))boxes.forEach((b,i)=>b.checked=i===0);controls();});
-            const show = async reviewId => {
-              const serial=++resultSerial;
-              try {const r=await request(base+'/'+reviewId);if(!alive()||serial!==resultSerial)return;
-                result.replaceChildren(node('h5','저장된 A 기록 검토 결과'),node('p',r.question),node('p',`분석 대상: ${r.targetLabel} · ${r.analysisNamespace} · 엔진 episode ${r.engineEpisodes.join(', ') || '미확인'}`),node('p',`확인: ${r.confirmedBy} · ${new Date(r.confirmedAtMs).toLocaleString()}`),
-                  node('p',`현재 근거 열람: ${r.evidenceAvailability==='available'?'가능':r.evidenceAvailability==='unavailable'?'unavailable — 자료 없음':'오류 — 무결성/저장 확인 필요'}`),
-                  node('p',`구형 표시: ${r.projectionStatus}. 구조화 결과는 전체 표시합니다.`),node('p','모델 질문: 미생성 · 모델 품질: 미평가'));
-                const verdicts={supported:'지지',contradicted:'반증',insufficient:'근거 부족',unsupported:'미지원'};
-                const gaps={identity:'대상 연결',position:'위치',color:'색상',visibility:'가시성','ordered-time':'시간 순서'};
-                for(let i=0;i<r.claims.length;i++){const c=r.claims[i],d=r.decisions[i];const card=node('section');card.append(node('h5',`${c.label} — ${verdicts[d.verdict]}`),node('p','판정 범위: 분석 기록상의 관계'),node('p',`프레임 ${c.frames.map(n=>n+1).join(', ')} · PTS ${c.ptsNs.join(' → ')} ns`));
-                  if(c.relation.includes('color'))card.append(node('p',`확인한 색상: ${c.requiredColor}`));if(c.relation.includes('visib'))card.append(node('p',`확인한 가시성: ${c.requiredVisible?'보임':'보이지 않음'}`));
-                  if(d.gaps.length){card.append(node('h5','구조화 부족 근거'));for(const g of d.gaps)card.append(node('p',`${gaps[g.kind]}: 프레임 ${g.frames.map(n=>n+1).join(', ')}`));}
-                  for(const index of d.evidenceFrames){const b=node('button',`근거 프레임 ${index+1}`);b.type='button';b.className='button-secondary';b.disabled=r.evidenceAvailability!=='available';b.addEventListener('click',()=>{const image=images.get(index);if(alive()&&image){evidence.open=true;image.scrollIntoView({block:'center'});image.focus();}});card.append(b);}result.append(card);}
-                const materials=r.materialRequests,guide=node('section','','Materials');guide.style.overflowWrap='anywhere';
-                guide.append(node('h5','추가로 필요한 자료 — 서버 규칙'));
-                const materialStates={'available':'자료 요청 안내 가능','not-needed':'현재 판정에는 요청할 자료가 없습니다.','unavailable-limit':'자료 요청의 표현 한도를 넘었습니다. 위의 전체 판정과 부족 근거를 확인하세요.','unavailable-unsupported':'지원하지 않는 관계입니다. 추가 자료만으로 지원이 보장되지 않습니다.'};
-                guide.append(node('p',materialStates[materials.status]||'자료 요청 안내를 읽을 수 없습니다.'));
-                for(const item of materials.items){guide.append(node('p',item.text),node('small',`대응: ${item.gapRefs.map(g=>`${g.claimId} / gap ${g.gapIndex+1}`).join(', ')} · 출처: A 분석 기록 · 대상 ${item.targetId}`));}
-                if(materials.unsupportedClaims.length&&materials.status!=='unavailable-unsupported')guide.append(node('p',`미지원 명세: ${materials.unsupportedClaims.join(', ')}. 자료 요청으로 해결을 보장하지 않습니다.`));
-                guide.append(node('p',`현재 조회 시 서버 규칙으로 구성한 안내 · ${materials.rendererVersion}`),node('p','PTS는 미디어 시점이며 촬영 UTC가 아닙니다. 이 화면은 자료 요청 안내만 제공합니다. 자료 업로드·재분석을 실행하거나 과거 저장 결과를 자동 갱신하지 않습니다.'));result.append(guide);
-                if(!job&&!busy)status.textContent='저장된 구조화 판정을 조회했습니다. 영상 사실이나 모델 품질의 합격을 뜻하지 않습니다.';
-              }catch(e){if(alive()&&serial===resultSerial){denied(e);result.replaceChildren(node('p',e.message));}}
-            };
-            const loadResults=async()=>{const serial=++listSerial;try{const list=await request(base+'?'+new URLSearchParams({packageId:id}));if(!alive()||serial!==listSerial)return;rows.replaceChildren();
-                for(const item of list.items){const b=node('button',`확인된 A 결과 · ${item.question}`);b.type='button';b.className='button-secondary';b.addEventListener('click',()=>show(item.id));rows.append(b);}
-              }catch(e){if(alive()&&serial===listSerial){denied(e);status.textContent=e.message;}}};
-            const schedule=delay=>{if(alive()&&active()&&timer===null&&!pollController)timer=setTimeout(()=>{timer=null;return poll();},delay);};
-            const finish=async serial=>{controls();if(active()){status.textContent=job.state==='queued'?'A 기록 검토 대기 중…':'A 기록을 계산·저장하는 중…';return;}
-              if(job.state==='completed'){status.textContent='A 기록 검토가 완료됐습니다. 저장 결과 목록에서 새 결과를 열 수 있습니다.';const completedId=job.reviewId;await loadResults();
-                if(alive()&&serial===jobSerial&&jobResultSerial===resultSerial)await show(completedId);
-              }else status.textContent=messages[job.error]||`실행 오류: ${job.error}`;};
-            const poll=async()=>{if(!alive()||!active()||pollController)return;const serial=jobSerial,jobId=job.id,controller=new AbortController();pollController=controller;let received=false;
-              try{const next=await request(base+'/jobs/'+jobId,'GET',undefined,controller);if(!alive()||serial!==jobSerial||job?.id!==jobId)return;job=next;received=true;await finish(serial);}
-              catch(e){if(alive()&&serial===jobSerial&&!denied(e))status.textContent=e.message+' 저장 결과 조회로 진행 상태를 다시 확인하세요.';}
-              finally{if(serial===jobSerial){pollController=null;if(received&&alive()&&active()&&job?.id===jobId&&!controller.signal.aborted)schedule(250);}}};
-            prepare.addEventListener('click',async()=>{if(prepare.disabled)return;busy=true;const serial=++intent;draft=null;confirmed=false;controls();
-              try{const d=await request(base+'/drafts','POST',{packageId:id,targetKey:target.value,question:question.value,claims:[{relation:relation.value,requiredColor:color.value,requiredVisible:visible.value==='true',frames:boxes.filter(b=>b.checked).map(b=>Number(b.value))}]});
-                if(!alive()||serial!==intent)return;draft=d;preview.replaceChildren(node('h5','확인할 명세'),node('p',d.question),node('p',`${d.targetLabel} · ${d.analysisNamespace} · 엔진 episode ${d.engineEpisodes.join(', ') || '미확인'}`));
-                for(const c of d.claims)preview.append(node('p',`${c.label} · 프레임 ${c.frames.map(n=>n+1).join(', ')} · PTS ${c.ptsNs.join(' → ')} ns · 요구값 ${c.relation.includes('color')?c.requiredColor:c.relation.includes('visib')?String(c.requiredVisible):'관계 자체'}`));
-                preview.append(node('p',d.limitation));status.textContent='위 명세와 제한을 읽고 확인하세요. 아직 실행되지 않았습니다.';
-              }catch(e){if(alive()&&serial===intent){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;controls();}}});
-            confirm.addEventListener('click',async()=>{if(confirm.disabled)return;busy=true;const serial=intent;controls();
-              try{await request(base+'/drafts/'+draft.id+'/confirm','POST',{revision:draft.revision});if(alive()&&serial===intent){confirmed=true;status.textContent='명세를 확인했습니다. 명시 실행 버튼을 눌러 A 기록을 검토하세요.';}}
-              catch(e){if(alive()&&serial===intent){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;controls();}}});
-            execute.addEventListener('click',async()=>{if(execute.disabled)return;busy=true;submitting=true;stopPolling();const serial=jobSerial;jobResultSerial=resultSerial;controls();
-              try{const next=await request(base+'/drafts/'+draft.id+'/execute','POST',{revision:draft.revision});if(!alive()||serial!==jobSerial)return;job=next;await finish(serial);}
-              catch(e){if(alive()&&serial===jobSerial){denied(e);status.textContent=e.message;}}finally{if(alive()){busy=false;submitting=false;controls();if(serial===jobSerial)schedule(100);}}});
-            cancel.addEventListener('click',async()=>{if(cancel.disabled)return;busy=true;stopPolling();const serial=jobSerial,jobId=job.id;controls();
-              try{const next=await request(base+'/jobs/'+jobId,'DELETE');if(!alive()||serial!==jobSerial)return;job=next;await finish(serial);}
-              catch(e){if(alive()&&serial===jobSerial&&!denied(e))status.textContent=e.message;}finally{if(alive()){busy=false;controls();if(serial===jobSerial)schedule(100);}}});
-            refresh.addEventListener('click',()=>{const work=loadResults();if(active()&&timer===null&&!pollController&&!busy)poll();return work;});
-            const evidence=node('details');evidence.append(node('summary','보존 근거 프레임 열람'));section.append(evidence);
-            const imageQueue=[];let imagesStarted=false;const loadNextImage=()=>{if(alive()&&imageQueue.length){const next=imageQueue.shift();next.image.src=next.url;}};
-            evidence.addEventListener('toggle',()=>{if(evidence.open&&!imagesStarted){imagesStarted=true;loadNextImage();}});
-            for(const f of pack.frames){const image=node('img');image.alt=`A 근거 프레임 ${f.index+1}`;image.style.cssText='max-width:100%;height:auto;display:block';image.tabIndex=-1;
-              images.set(f.index,image);evidence.append(image);imageQueue.push({image,url:f.imageUrl});image.addEventListener('load',loadNextImage,{once:true});image.addEventListener('error',()=>{if(alive())status.textContent='근거 이미지 열람 오류입니다. 저장된 판정과 구분해서 확인하세요.';loadNextImage();},{once:true});}
-            // 근거 링크는 닫힌 details도 열어 실제 프레임을 볼 수 있게 한다.
-            result.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')evidence.open=true;});
-            controls();loadResults();say('Status','A 분석 기록 검토를 선택했습니다. 모델 영상 검토와 별개입니다.');
+            update({ selected: item.id, analysis });
+            say('Status', 'A 기록 검토', 'A record review');
           };
           const open = async (item, expected) => {
             clearDetail();
@@ -11065,7 +10965,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                    date.toLocaleString('en') + (item.status === 'complete' ? ' · Complete' : ' · Partial') + ' · Frames ' + item.frames];
                 return { id: item.id, label, open: () => {
                   if (signal.aborted) return;
-                  if (analysis) openAnalysis(item.id); else open(item);
+                  if (analysis) openAnalysis(item, channel); else open(item);
                   el('Status').focus();
                 }};
               });
@@ -11145,7 +11045,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               button.setAttribute('aria-describedby', 'opsEvidenceCreateStatus');
               const saved = new URLSearchParams(params);
               const expected = { hit: saved.get('hitId'), kind: kind === 'search' ? 'structured' : 'visual',
-                channel: hit?.channelId || saved.get('channelId'),
+                channel: hit?.channelId || saved.get('channelId'), track: hit?.track,
                 segment: hit?.segmentId || (kind === 'visual-search' && hit?.playbackUrl?.match(/^\/ops\/api\/recordings\/media\/([A-Za-z0-9._:-]+)$/)?.[1]) };
               button.addEventListener('click', async () => {
                 if (creating || !host.canPreserve || !started) return;
@@ -11168,7 +11068,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                   if (version !== detailVersion) return;
                   el('Kind').value = analysis ? 'A' : 'v1';
                   el('Channel').value = data.channelId;
-                  if (analysis) await openAnalysis(data.id); else await open(data, expected);
+                  if (analysis) openAnalysis(data, data.channelId, expected); else await open(data, expected);
                 } catch (error) {
                   if (!signal.aborted) say('CreateStatus', ...message(error));
                 } finally { creating = false; button.disabled = !host.canPreserve; controls(); }

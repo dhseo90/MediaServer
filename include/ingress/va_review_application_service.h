@@ -25,7 +25,7 @@ public:
     ApplicationServiceResult AnalysisDraft(const std::string& body,const std::string& principal,const Authorize&);
     ApplicationServiceResult AnalysisAction(const std::string& draft,const std::string& action,const std::string& body,
         const std::string& principal,const Authorize&);
-    ApplicationServiceResult AnalysisList(const std::string& package,const Authorize&);
+    ApplicationServiceResult AnalysisList(const std::string& package,const Authorize&,const std::string& owner,bool writable);
     ApplicationServiceResult AnalysisGet(const std::string& id,const Authorize&);
     ApplicationServiceResult AnalysisJob(const std::string& id,const std::string& owner,bool admin,bool write,const Authorize&,bool cancel);
     void Stop(){stopped_=true;service_.Stop();}

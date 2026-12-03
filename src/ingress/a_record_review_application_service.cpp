@@ -56,7 +56,8 @@ bool ParseClaims(const Doc& d,std::size_t frames,std::vector<ReviewClaimSpec>* o
         for(const auto& index:indices){Doc x;std::size_t n;if(!Parse("{\"n\":"+index+"}",&x)||!Number(x,"n",&n)||n>=frames)return false;s.scope.push_back(n);}
         out->push_back(s);}return true;
 }
-std::string AJobJson(const VaReviewJob& j,bool cancel){return "{\"id\":"+Q(j.id)+",\"packageId\":"+Q(j.package_id)+",\"state\":"+Q(j.state)+
+std::string AJobJson(const VaReviewJob& j,bool cancel,const std::string& key={}){return "{"+
+    (key.empty()?std::string{}:"\"submissionKey\":"+Q(key)+",")+"\"id\":"+Q(j.id)+",\"packageId\":"+Q(j.package_id)+",\"state\":"+Q(j.state)+
     ",\"error\":"+Q(j.error)+",\"reviewId\":"+Q(j.review_id)+",\"canCancel\":"+(cancel?"true":"false")+"}";}
 std::string Package(const std::string& id,const EvidencePackageV1& p,bool writable){
     std::string s="{\"id\":"+Q(id)+",\"channelId\":"+Q(p.channel_id)+",\"targetKey\":"+Q(TargetKey(id,p))+
@@ -134,7 +135,7 @@ ApplicationServiceResult VaReviewApplicationService::AnalysisDraft(const std::st
     if(drafts_.size()>=64||bytes>256*1024)return Error(503,"review-draft-capacity");
     c.revision=Hash(draft_epoch_+std::to_string(++next_draft_)+c.spec_sha256+Q(principal)+Q(question));draft.id="ad-"+c.revision;
     draft.expires_at_ms=now+confirmation_ttl_.count();c.expires_at_ms=draft.expires_at_ms;
-    const auto json="{\"id\":"+Q(draft.id)+",\"revision\":"+Q(c.revision)+",\"state\":\"awaiting-confirmation\",\"question\":"+Q(question)+
+    const auto json="{\"id\":"+Q(draft.id)+",\"submissionKey\":"+Q(Hash(draft.id))+",\"revision\":"+Q(c.revision)+",\"state\":\"awaiting-confirmation\",\"question\":"+Q(question)+
         ",\"packageId\":"+Q(id)+",\"targetLabel\":"+Q(p.track_id)+",\"analysisNamespace\":"+Q(p.analysis_namespace)+
         ",\"engineEpisodes\":"+Episodes(draft.input.binding.engine_episodes)+",\"claims\":"+Claims(draft.input.claims,p.frames)+",\"expiresAtMs\":"+std::to_string(draft.expires_at_ms)+
         ",\"scope\":\"analysis-record-consistency\",\"limitation\":\"분석 기록상의 관계입니다. 물리적 동일성·영상 사실·연속 이동·숨겨진 경로를 인증하지 않습니다.\"}";
@@ -164,9 +165,21 @@ ApplicationServiceResult VaReviewApplicationService::AnalysisAction(const std::s
     if(!service_.SubmitConfirmed(draft.input,principal,authorize,&job,&error))return Error(error=="review-forbidden"?403:error=="review-confirmation-expired"?410:503,error);
     draft.job_id=job.id;return {202,"Accepted",AJobJson(job,true),std::move(*response_memory)};
 }
-ApplicationServiceResult VaReviewApplicationService::AnalysisList(const std::string& package,const Authorize& authorize){
+ApplicationServiceResult VaReviewApplicationService::AnalysisList(const std::string& package,const Authorize& authorize,const std::string& owner,bool writable){
     Reading flight(reading_);if(!flight.admitted)return Error(503,"review-busy");
     if(!enabled_||stopped_)return Error(503,"review-disabled");std::vector<std::string> ids;std::string error;
+    // 완료 작업이 가리키는 저장 결과를 같은 조회에서 볼 수 있도록 작업을 먼저 복사한다.
+    // 작업 잠금을 놓은 뒤 권한을 확인한다. 화면 이탈은 서버 작업의 취소를 뜻하지 않는다.
+    const auto jobs=service_.OwnedAnalysisJobs(package,owner);
+    // 다른 탭에서 시작한 작업을 지연된 실행 응답으로 오인하지 않는다.
+    // 명세가 아직 남아 있는 동안만 대조용 해시를 제공한다.
+    std::map<std::string,std::string> keys;
+    {
+        std::lock_guard lock(drafts_mutex_);
+        for(const auto& [id,draft]:drafts_)
+            if(!draft.job_id.empty()&&draft.input.confirmation.principal==owner&&draft.input.binding.package_id==package)
+                keys.emplace(draft.job_id,Hash(id));
+    }
     // package가 사라져도 과거 결과는 자기 channel로 권한을 검증한다. 외부 scope에는 존재/개수를 반환하지 않는다.
     if(!EvidencePackageStore::ValidId(package))return Error(400,"review-invalid-input");
     auto response_memory=memory_->ReserveOwned(8*1024*1024);
@@ -177,6 +190,14 @@ ApplicationServiceResult VaReviewApplicationService::AnalysisList(const std::str
         if(!authorize||!authorize(v.analysis.evidence.channel_id))return Error(403,"review-forbidden");
         if(comma)s+=',';comma=true;s+="{\"id\":"+Q(id)+",\"question\":"+Q(v.confirmation.question)+",\"createdAtMs\":"+std::to_string(v.analysis.created_at_ms)+"}";}
     if(!comma){auto f=evidence_.Open(package,&error);if(!f)return Unavailable(error);if(!authorize||!authorize(f->manifest().channel_id))return Error(403,"review-forbidden");}
+    s+="],\"jobs\":[";comma=false;
+    for(const auto& job:jobs){
+        if(flight.expired())return Error(503,"review-busy");
+        if(!authorize||!authorize(job.channel_id))return Error(403,"review-forbidden");
+        if(comma)s+=',';
+        comma=true;
+        s+=AJobJson(job,writable&&(job.state=="queued"||job.state=="running"),keys[job.id]);
+    }
     return {200,"OK",s+"]}",std::move(*response_memory)};
 }
 ApplicationServiceResult VaReviewApplicationService::AnalysisGet(const std::string& id,const Authorize& authorize){

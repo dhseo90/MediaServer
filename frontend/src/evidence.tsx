@@ -2,6 +2,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
+import { RecordReview, type ReviewSelection } from './record-review-panel';
 import './evidence.css';
 
 type Label = [string, string];
@@ -17,7 +18,7 @@ type Detail = {
 };
 type Row = { id: string; label: Label; open: () => void };
 type View = {
-  status?: Label; createStatus?: Label; rows: Row[]; selected?: string; detail?: Detail; writable?: boolean;
+  status?: Label; createStatus?: Label; rows: Row[]; selected?: string; detail?: Detail; analysis?: ReviewSelection; writable?: boolean;
 };
 type Host = HTMLElement & {
   renderEvidence?: (view: View) => void;
@@ -113,6 +114,7 @@ function Evidence({ host }: { host: Host }) {
       </div>
       <div id="opsEvidenceDetail" aria-label={en ? 'Evidence package details' : '증거 패키지 상세'} role="region">
         {view.detail && <Provenance detail={view.detail} en={en} />}
+        {view.analysis && <RecordReview key={view.analysis.version} selection={view.analysis} en={en} />}
         <div id="opsEvidenceMedia" />
       </div>
     </div>

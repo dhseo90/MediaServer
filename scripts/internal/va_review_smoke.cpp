@@ -1043,6 +1043,7 @@ int main(int argc,char** argv) {
         else if(std::string(argv[2])=="--questions-only")QuestionChecks(argv[1]);
         else if(std::string(argv[2])=="--questions-local")QuestionsLocal(argv[1],argv[3]);
         else if(std::string(argv[2])=="--confirmed-seed")ConfirmedSeed(argv[1]);
+        else if(std::string(argv[2])=="--confirmed-ui-seed")ConfirmedSeed(argv[1],"9001");
         else if(std::string(argv[2])=="--confirmed-checks")ConfirmedChecks(argv[1]);
         else if(std::string(argv[2])=="--confirmed-read")ConfirmedRead(argv[1]);
         else if(std::string(argv[2])=="--bound-seed")BoundSeed(argv[1]);

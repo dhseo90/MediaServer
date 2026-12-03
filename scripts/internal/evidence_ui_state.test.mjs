@@ -184,79 +184,8 @@ test('V450-U01 active timer is cleared on page exit and malformed IDs cannot bec
   assert.equal(bad.timers.size,0);assert.equal(bad.pending.length,0);assert.match(bad.review('Status').textContent,/읽지 못/);
 });
 
-// V450-U02/R55-F1: 실제 제품 스크립트의 제어된 fetch/timer. 영상·HTTP 성공 대역이 아니다.
-const aBase='/ops/api/recordings/a-record-reviews';
-const aPack={id,canExecute:true,targetKey:'target',targetLabel:'분석 대상',analysisNamespace:'fixture',frames:[{index:0,ptsNs:10},{index:1,ptsNs:20}]};
-const aDraft={id:'draft',revision:'r1',question:'새 검토',targetLabel:'대상',analysisNamespace:'fixture',engineEpisodes:[1],claims:[],limitation:'A 기록'};
-const aRecord=question=>({question,targetLabel:'대상',analysisNamespace:'fixture',engineEpisodes:[1],confirmedBy:'fixture',confirmedAtMs:1,evidenceAvailability:'available',projectionStatus:'available',claims:[],decisions:[],materialRequests:{status:'not-needed',items:[],unsupportedClaims:[],rendererVersion:'1'}});
-const aList={items:[{id:'past',question:'과거 결과'},{id:'older',question:'이전 결과'}]};
-async function openA(f){await flush();const w=f.api.button('search',{snapshotId:'s',hitId:'h'},true).fire('click');await flush();f.answer(f.pending.shift(),summary,201);await flush();f.answer(f.pending.shift(),aPack);await w;f.answer(f.pending.shift(),aList);await flush();f.a('Question').value='새 검토';await f.a('Question').fire('input');}
-async function prepareA(f){const w=f.a('Prepare').fire('click');await flush();f.answer(f.pending.shift(),aDraft);await w;}
-async function confirmA(f){const w=f.a('Confirm').fire('click');await flush();f.answer(f.pending.shift(),{});await w;}
-async function executeA(f){await prepareA(f);await confirmA(f);const w=f.a('Execute').fire('click');await flush();f.answer(f.pending.shift(),job());await w;}
-async function pastA(f,index=0){const w=f.a('Rows').children[index].fire('click');await flush();f.answer(f.pending.shift(),aRecord(index?'이전 결과':'과거 결과'));await w;}
-test('V450-U02 R55-F1 past result during pending job GET keeps single polling and completion',async()=>{
-  const f=fixture();await openA(f);await executeA(f);const p=f.tick();await flush();const held=f.pending.shift();
-  await pastA(f);f.answer(held,job());await p;
-  assert.equal(f.timers.size,1,'past-result lookup must not invalidate job polling');
-  const refresh=f.a('Refresh').fire('click');await flush();assert.equal(f.pending.length,1,'refresh must not duplicate scheduled poll');f.answer(f.pending.shift(),aList);await refresh;
-  const done=f.tick();await flush();f.answer(f.pending.shift(),job('completed',{reviewId:'new',canCancel:false}));await flush();
-  f.answer(f.pending.shift(),aList);await done;assert.equal(f.timers.size,0);assert.equal(f.a('Question').disabled,false);
-  assert.equal(f.a('Result').children[1].textContent,'과거 결과','selected history stays visible');assert.match(f.a('Status').textContent,/완료/);
-});
-test('V450-U02 history lookup does not invalidate pending prepare, confirm or execute',async()=>{
-  for(const stage of ['Prepare','Confirm','Execute']){
-    const f=fixture();await openA(f);if(stage!=='Prepare')await prepareA(f);if(stage==='Execute')await confirmA(f);
-    const work=f.a(stage).fire('click');await flush();const held=f.pending.shift();await pastA(f);
-    f.answer(held,stage==='Prepare'?aDraft:stage==='Confirm'?{}:job());await work;
-    assert.equal(f.a(stage==='Prepare'?'Confirm':stage==='Confirm'?'Execute':'Cancel').disabled,false,stage);
-    if(stage==='Execute')assert.equal(f.timers.size,1);
-  }
-});
-test('V450-U02 late saved result and list cannot overwrite newer selection',async()=>{
-  const f=fixture();await openA(f);const old=f.a('Rows').children[0].fire('click');await flush();const held=f.pending.shift();await pastA(f,1);
-  f.answer(held,aRecord('오래된 늦은 응답'));await old;assert.equal(f.a('Result').children[1].textContent,'이전 결과');
-  const refresh1=f.a('Refresh').fire('click');await flush();const list=f.pending.shift();const refresh2=f.a('Refresh').fire('click');await flush();f.answer(f.pending.shift(),aList);await refresh2;
-  f.answer(list,{items:[]});await refresh1;assert.equal(f.a('Rows').children.length,2);
-});
-test('V450-U02 cancel aborts pending GET; late previous job cannot replace new job',async()=>{
-  const f=fixture();await openA(f);await executeA(f);const p=f.tick();await flush();const held=f.pending.shift();
-  const cancel=f.a('Cancel').fire('click');await flush();assert(held.options.signal.aborted);await f.a('Cancel').fire('click');assert.equal(f.pending.length,1);
-  f.answer(f.pending.shift(),job('cancelled',{error:'review-cancelled',canCancel:false}));await cancel;assert.equal(f.timers.size,0);assert.equal(f.a('Question').disabled,false);
-  await executeA(f);f.answer(held,job('completed',{reviewId:'old'}));await p;assert.equal(f.timers.size,1);assert.equal(f.a('Cancel').disabled,false);assert.equal(f.pending.length,0);
-});
-test('V450-U02 failed/cancelled jobs unlock controls while history stays visible',async()=>{
-  for(const [state,error] of [['failed','review-write-failed'],['cancelled','review-cancelled']]){
-    const f=fixture();await openA(f);await executeA(f);const p=f.tick();await flush();const held=f.pending.shift();await pastA(f);f.answer(held,job(state,{error,canCancel:false}));await p;
-    assert.equal(f.timers.size,0);assert.equal(f.a('Question').disabled,false);assert.equal(f.a('Result').children[1].textContent,'과거 결과');assert.match(f.a('Status').textContent,/실패|취소/);
-  }
-});
-test('V450-U02 completion wins cancellation without overwriting selected history',async()=>{
-  const f=fixture();await openA(f);await executeA(f);await pastA(f);const w=f.a('Cancel').fire('click');await flush();f.answer(f.pending.shift(),job('completed',{reviewId:'new',canCancel:false}));await flush();f.answer(f.pending.shift(),aList);await w;
-  assert.match(f.a('Status').textContent,/완료/);assert.equal(f.a('Result').children[1].textContent,'과거 결과');assert.equal(f.timers.size,0);assert.equal(f.a('Question').disabled,false);
-});
-test('V450-U02 progress retry has at most one GET and no extra timer',async()=>{
-  const f=fixture();await openA(f);await executeA(f);let p=f.tick();await flush();f.answer(f.pending.shift(),{error:'temporary'},503);await p;assert.equal(f.timers.size,0);
-  const r1=f.a('Refresh').fire('click');const r2=f.a('Refresh').fire('click');await flush();const pending=f.pending.splice(0);assert.equal(pending.filter(r=>r.url.includes('/jobs/')).length,1);
-  for(const r of pending)f.answer(r,r.url.includes('/jobs/')?job():aList);await r1;await r2;await flush();assert.equal(f.timers.size,1);
-});
-test('V450-U02 permission error and panel exit stop in-flight and timers',async()=>{
-  for(const mode of ['permission','channel','page']){
-    const f=fixture();await openA(f);await executeA(f);const p=f.tick();await flush();const held=f.pending.shift();
-    if(mode==='permission'){f.answer(held,{error:'review-forbidden'},403);await p;assert(f.a('Prepare').disabled);assert(f.a('Execute').disabled);}
-    else {if(mode==='page')f.leave();else await f.el('Channel').fire('change');assert(held.options.signal.aborted);f.answer(held,job());await p;assert.equal(f.el('Media').children.length,0);}
-    assert.equal(f.timers.size,0);assert.equal(f.pending.length,0);
-  }
-});
-test('V450-U02 changed specification still rejects late confirmation',async()=>{
-  const f=fixture();await openA(f);await prepareA(f);const work=f.a('Confirm').fire('click');await flush();const held=f.pending.shift();f.a('Question').value='새 명세';await f.a('Question').fire('input');f.answer(held,{});await work;assert(f.a('Execute').disabled);assert.equal(f.a('Prepare').disabled,false);
-});
-
-test('V450-U02 permission revocation invalidates an in-flight confirmation',async()=>{
-  const f=fixture();await openA(f);await prepareA(f);const confirmation=f.a('Confirm').fire('click');await flush();const held=f.pending.shift();
-  const history=f.a('Rows').children[0].fire('click');await flush();f.answer(f.pending.shift(),{error:'review-forbidden'},403);await history;
-  f.answer(held,{});await confirmation;assert(f.a('Confirm').disabled);assert(f.a('Execute').disabled);assert.equal(f.timers.size,0);
-});
+// V450-U02/R55-F1은 이 진입점을 통해 새 A 상태 관리 코드에도 실행한다.
+import '../../test/vms/record_review.test.mjs';
 
 test('retiring access stops outstanding evidence frame loads and review polling',async()=>{
   const f=fixture(); const data=detail(); data.manifest.assets=[{contentType:'image/png'},{contentType:'image/png'}];

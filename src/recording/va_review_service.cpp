@@ -140,6 +140,16 @@ bool VaReviewService::Get(const std::string& id,const Authorize& authorize,VaRev
     if(!authorize||!authorize(result.channel_id))return Fail(error,"review-forbidden");
     *output=std::move(result);if(error)error->clear();return true;
 }
+std::vector<VaReviewJob> VaReviewService::OwnedAnalysisJobs(const std::string& package,const std::string& owner) const {
+    std::vector<VaReviewJob> result;
+    if(owner.empty())return result;
+    std::lock_guard lock(mutex_);
+    for(auto it=order_.rbegin();it!=order_.rend();++it){
+        const auto& job=jobs_.at(*it)->job;
+        if(job.kind=="A"&&job.package_id==package&&job.owner==owner)result.push_back(job);
+    }
+    return result;
+}
 bool VaReviewService::Cancel(const std::string& id,const std::string& owner,bool admin,const Authorize& authorize,std::string* error) {
     VaReviewJob job;if(!Get(id,authorize,&job,error))return false;
     if(!admin&&owner!=job.owner)return Fail(error,"review-forbidden");

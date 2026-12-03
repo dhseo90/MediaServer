@@ -1,0 +1,18 @@
+[
+  {
+    "id": "VMS-REVIEW-CONFIRM",
+    "role": "admin",
+    "route": "/ops/events",
+    "control": "#opsAReviewExecute",
+    "action": "A 대상과 원본 표본을 대조하고 명세 확인, 실행, 응답 전 이탈과 재진입 복구, 이력 재조회, 취소 경합과 접근 종료를 확인한다.",
+    "oracle": "test/vms/review_browser.mjs"
+  },
+  {
+    "id": "VMS-REVIEW-DENY",
+    "role": "viewer",
+    "route": "/ops/search",
+    "control": "GET /ops/api/recordings/a-record-packages",
+    "action": "viewer의 A 패키지, 이미지와 검토 조회 및 생성이 거부되는지 확인한다.",
+    "oracle": "test/vms/review_browser.mjs"
+  }
+]
