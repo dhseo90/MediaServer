@@ -1,0 +1,10 @@
+[
+  {
+    "id": "VMS-SCENARIOS-APPLY",
+    "role": "admin",
+    "route": "/ops/rules",
+    "control": "#opsScenarioBuilderApply",
+    "action": "여섯 시나리오 초안과 잘못된 대상을 확인한다. 구역 점유 조건을 저장하고 변경 실패 후 재조회·재저장한다. 채널에 적용하고 다시 열어 조건과 영역을 대조한다.",
+    "oracle": "test/vms/scenarios_browser.mjs"
+  }
+]

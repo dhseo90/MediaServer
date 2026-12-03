@@ -930,7 +930,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
         <div class="toolbar">
           <div>
             <h3>시나리오 빌더</h3>
-            <p id="opsScenarioBuilderSummary">현장 preset과 대상 객체를 골라 이벤트 템플릿 초안을 만듭니다. 판단 엔진과 저장 payload 계약은 변경하지 않습니다.</p>
+            <p id="opsScenarioBuilderSummary">현장 조건과 대상 객체를 고르세요. 초안을 적용한 뒤 템플릿에서 확인하고 저장합니다.</p>
           </div>
           <div class="actions">
             <button id="opsScenarioBuilderApply" class="button-primary" type="button" data-scenario-builder-action="apply-event-template">템플릿 폼에 적용</button>
@@ -969,12 +969,13 @@ void AppendOpsRulesPage(std::ostringstream& out) {
         </div>
         <div class="scenario-builder-review" aria-live="polite">
           <div>
+            <div id="opsScenarioSummary" data-i18n-skip></div>
             <strong id="opsScenarioBuilderBaselineTitle">초안 요약</strong>
             <p id="opsScenarioBuilderBaseline" class="form-note">시나리오와 preset을 고르면 시작값을 표시합니다.</p>
           </div>
           <details class="scenario-builder-draft-details">
             <summary>초안 payload 보기</summary>
-            <pre id="opsScenarioBuilderDraft" class="scenario-builder-draft" data-redaction="no-source-or-raw-debug"></pre>
+            <pre data-i18n-skip id="opsScenarioBuilderDraft" class="scenario-builder-draft" data-redaction="no-source-or-raw-debug"></pre>
           </details>
         </div>
       </section>

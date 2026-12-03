@@ -1,0 +1,24 @@
+/* 설정값과 단위를 함께 읽고 좁은 화면에서도 적용 버튼에 접근할 수 있게 한다. */
+.ops-scenario-builder :is(.scenario-builder-review, .scenario-builder-grid) > * { min-width: 0; }
+[data-scenario-summary], [data-scenario-error] { overflow-wrap: anywhere; }
+[data-scenario-summary] dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-2);
+}
+[data-scenario-summary] dl > div {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+[data-scenario-summary] dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-scenario-error] { border-inline-start: 3px solid var(--color-warning, currentColor); padding-inline-start: var(--space-2); }
+@media (max-width: 760px) {
+  .ops-scenario-builder :is(.scenario-builder-review, .scenario-builder-grid) { grid-template-columns: minmax(0, 1fr); }
+  .ops-scenario-builder :is(input, select, pre) { box-sizing: border-box; min-width: 0; max-width: 100%; }
+}
+/* 밝은 영상과 어두운 영상 모두에서 원래 좌표선을 따라 경계를 구별한다. */
+.ops-geometry-overlay :is(.ops-geometry-line, .ops-geometry-polygon, .ops-geometry-direction) {
+  filter: drop-shadow(0 0 0.24px black) drop-shadow(0 0 0.16px black);
+}

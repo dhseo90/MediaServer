@@ -15,10 +15,12 @@
     "src/navigation.css": "fd7a4eb281faac22edc9e02ed879644d316d3498cfab01117df49fbfeee3acf5",
     "src/navigation.tsx": "86e5b4e0a3b464c54f4dca39a84d025f9c0d688ca6020d3b47ddf87cf2a254a5",
     "src/ops-live.tsx": "ecd49c10e8aac869c938611bf7bf89a5d80424ba73cc39aa041486ad93f85887",
-    "src/ops.tsx": "f00cb57c4b9e41d2416f814d91db1d45855ddc36fe9e011c0b39da1d2aaa5f7e",
+    "src/ops.tsx": "e4b0a2d5e211e6f5d6bfec1bf0046483e3bea95504f0d7404d4342578771a674",
     "src/rule-frame.ts": "799ba26325021843a781b6f650a1ccf5a16a9ab7c1e3c723649af01c8ac5c1d1",
     "src/rules.css": "9de3a2d1356dea5b83d44c2846eb756ec60c42587530a0e942d4bc3af2b25a42",
     "src/rules.tsx": "221173612962318156b449ab2c160bdc31cc238f3cc945b456503986bcd14ef4",
+    "src/scenarios.css": "010e305e604087ddf8cc60c65588fd30209cb9d389f5f996f6d72aaaa8127aeb",
+    "src/scenarios.tsx": "fe3521aa0a56c02da1780e38e4c5d1f184b8383db3e27f36750a431b95882b2c",
     "src/search-detail.css": "9655a90648dd63526d6600edf09912debb3e45caf7cee20523037be833fa54e9",
     "src/search-detail.tsx": "6c023b2661eacfcc0da6897df02ca56135f38fa85308fc1a648e51e5bb49305a",
     "src/search-playback.ts": "105988e922b54641e7170e4ce8753683f6b67a97647e93b71f5db345de2290ab",
@@ -35,8 +37,8 @@
     "dist/client/.vite/manifest.json": "309145b318e43b9ede653aa453a7ecc515b8bdd5941932eb0586c6b6bebc5284",
     "dist/client/assets/client-FOzGpFjJ.css": "2db374fbbcbcf4db6be52d9e9567058d15b0d71e2bd1c439e4509ab37b226ebc",
     "dist/client/assets/client-jAPDqT_X.js": "a2a1de29b6b1fccc8e47e30e1850050ce56926d9ce8c8a566f7410a7b8205028",
-    "dist/ops/.vite/manifest.json": "0a648b2c3ee94ba9a7b0d37a9a56e4efe0e2d8c242a32c8d3ea705650916cbfe",
-    "dist/ops/assets/ops-B8FuPBBi.js": "a48affc995e7dc0b53a47a4c67619451c250feda4bc04b86c62087551d230b7b",
-    "dist/ops/assets/ops-Bbiku7Pg.css": "4a3553209bf26b385f62838f96fca7c6dd50b6ef48c560ae35ae1d1b53d07eab"
+    "dist/ops/.vite/manifest.json": "4d067e755a1ea128cd73e83f4d9bd9dd2706aa23d21b8e39fc34f8107475927d",
+    "dist/ops/assets/ops-BuJgX5PE.css": "5b3172682ac5a21335855d826867466336c408f7382c18b1fb6a61bf896869fb",
+    "dist/ops/assets/ops-GfiVNMMN.js": "95c540ff55cc08dd93457fbe8b97407c280287cd3dee7b085fbc4eb3f057283e"
   }
 }

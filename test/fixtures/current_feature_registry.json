@@ -6263,7 +6263,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -6300,7 +6302,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6326,7 +6330,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -6363,7 +6369,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6389,7 +6397,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -6426,7 +6436,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6454,7 +6466,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6492,7 +6506,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6520,7 +6536,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6558,7 +6576,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6586,7 +6606,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6624,7 +6646,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6652,7 +6676,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6690,7 +6716,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6716,7 +6744,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -6753,7 +6783,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6781,7 +6813,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6819,7 +6853,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6847,7 +6883,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -6885,7 +6923,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6911,7 +6951,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -6948,7 +6990,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -6974,7 +7018,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -7011,7 +7057,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7037,7 +7085,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -7074,7 +7124,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7100,7 +7152,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -7136,7 +7190,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7162,7 +7218,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -7199,7 +7257,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7225,7 +7285,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -7262,7 +7324,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7347,7 +7411,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7385,7 +7451,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7413,7 +7481,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7451,7 +7521,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7479,7 +7551,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7517,7 +7591,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7545,7 +7621,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7583,7 +7661,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7611,7 +7691,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7649,7 +7731,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7677,7 +7761,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7715,7 +7801,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7743,7 +7831,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7781,7 +7871,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7809,7 +7901,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7847,7 +7941,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7875,7 +7971,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7913,7 +8011,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -7941,7 +8041,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -7979,7 +8081,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8007,7 +8111,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8045,7 +8151,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8073,7 +8181,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8111,7 +8221,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8139,7 +8251,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8177,7 +8291,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8205,7 +8321,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8243,7 +8361,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8271,7 +8391,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8309,7 +8431,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8337,7 +8461,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8374,7 +8500,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8402,7 +8530,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8440,7 +8570,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8468,7 +8600,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8506,7 +8640,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8534,7 +8670,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8572,7 +8710,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8600,7 +8740,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8638,7 +8780,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8666,7 +8810,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8704,7 +8850,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8732,7 +8880,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8770,7 +8920,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8798,7 +8950,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8836,7 +8990,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8864,7 +9020,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8902,7 +9060,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8930,7 +9090,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -8968,7 +9130,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -8996,7 +9160,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9034,7 +9200,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9062,7 +9230,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9100,7 +9270,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9128,7 +9300,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9166,7 +9340,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9194,7 +9370,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9232,7 +9410,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9260,7 +9440,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9298,7 +9480,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9326,7 +9510,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9364,7 +9550,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9392,7 +9580,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9430,7 +9620,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9458,7 +9650,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9496,7 +9690,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9524,7 +9720,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9562,7 +9760,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9590,7 +9790,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9628,7 +9830,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9656,7 +9860,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9694,7 +9900,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9722,7 +9930,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9760,7 +9970,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9788,7 +10000,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9826,7 +10040,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9854,7 +10070,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9892,7 +10110,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9920,7 +10140,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9958,7 +10180,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -9986,7 +10210,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10024,7 +10250,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10052,7 +10280,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10090,7 +10320,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10118,7 +10350,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10156,7 +10390,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10184,7 +10420,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10222,7 +10460,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10250,7 +10490,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10288,7 +10530,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10316,7 +10560,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10354,7 +10600,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10382,7 +10630,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10420,7 +10670,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10448,7 +10700,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10486,7 +10740,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10514,7 +10770,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10552,7 +10810,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10580,7 +10840,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10618,7 +10880,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10646,7 +10910,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10684,7 +10950,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10712,7 +10980,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10750,7 +11020,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10778,7 +11050,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10816,7 +11090,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10844,7 +11120,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10882,7 +11160,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10910,7 +11190,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10948,7 +11230,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -10976,7 +11260,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -11014,7 +11300,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11042,7 +11330,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -11080,7 +11370,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11108,7 +11400,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11146,7 +11440,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11174,7 +11470,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11212,7 +11510,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11240,7 +11540,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11278,7 +11580,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11305,7 +11609,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11342,7 +11648,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11369,7 +11677,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -11406,7 +11716,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11434,7 +11746,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11472,7 +11786,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11498,7 +11814,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11532,7 +11850,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -11551,7 +11871,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11589,7 +11911,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11617,7 +11941,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs"
@@ -11655,7 +11981,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -11940,7 +12268,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_v390_vlm_rule_suggestion_draft_bridge.mjs"
@@ -11977,7 +12307,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -19524,8 +19856,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -19546,7 +19878,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -19634,8 +19968,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -19669,7 +20003,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24003,7 +24339,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -24040,7 +24378,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24066,7 +24406,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -24103,7 +24445,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24129,7 +24473,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -24166,7 +24512,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24192,7 +24540,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -24228,7 +24578,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24254,7 +24606,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -24291,7 +24645,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24317,7 +24673,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh"
@@ -24353,7 +24711,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24379,7 +24739,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh"
@@ -24415,7 +24777,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24441,7 +24805,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh"
@@ -24477,7 +24843,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24503,7 +24871,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh"
@@ -24539,7 +24909,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24565,7 +24937,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24601,7 +24975,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24627,7 +25003,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24663,7 +25041,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24689,7 +25069,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24725,7 +25107,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24751,7 +25135,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24787,7 +25173,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24813,7 +25201,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24849,7 +25239,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24875,7 +25267,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24911,7 +25305,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24937,7 +25333,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -24973,7 +25371,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -24999,7 +25399,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -25035,7 +25437,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -25061,7 +25465,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -25097,7 +25503,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -25122,7 +25530,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_embed_smoke.mjs"
@@ -25158,7 +25568,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -25184,7 +25596,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -25220,7 +25634,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -25246,7 +25662,9 @@
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
@@ -25282,7 +25700,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -25308,7 +25728,9 @@
         "src/ingress/vlm_incident_rule_provenance.cpp",
         "frontend/src/rules.tsx",
         "frontend/src/rules.css",
-        "frontend/src/rule-frame.ts"
+        "frontend/src/rule-frame.ts",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/scenarios.css"
       ],
       "runners": [
         "scripts/internal/verify_v390_vlm_incident_rule_provenance.mjs"
@@ -25340,7 +25762,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26926,8 +27350,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -26953,7 +27377,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -27022,8 +27448,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -27076,7 +27502,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -29680,8 +30108,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -29693,7 +30121,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -29771,8 +30201,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -29799,7 +30229,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -30066,8 +30498,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -30086,7 +30518,9 @@
         "scripts/internal/verify_ops_source_group_site_management.mjs",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30162,8 +30596,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -30204,7 +30638,9 @@
         "scripts/internal/verify_ops_source_group_site_management.mjs",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -30772,8 +31208,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -30782,7 +31218,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30867,8 +31305,8 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -30895,7 +31333,9 @@
         "frontend/src/users.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -32191,8 +32631,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/bundle-lock.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -32200,7 +32640,9 @@
         "scripts/internal/verify_ops_source_group_site_management.mjs",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32277,8 +32719,8 @@
         "src/ingress/product_ui_ops_sources_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
@@ -32302,7 +32744,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -32672,13 +33116,15 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32735,8 +33181,8 @@
         "src/ingress/product_ui_ops_users_script.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/src/ops.tsx",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -32751,7 +33197,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
-        "frontend/src/rules.tsx"
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -32818,11 +33266,13 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32894,8 +33344,8 @@
         "src/ingress/product_ui_server_pages.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-Bbiku7Pg.css",
-        "frontend/dist/ops/assets/ops-B8FuPBBi.js",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
         "frontend/src/ops.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
@@ -32908,7 +33358,9 @@
         "test/vms/rules_browser.mjs",
         "test/vms/rules_cases.json",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "src/ingress/product_ui_js.cpp"
+        "src/ingress/product_ui_js.cpp",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx"
       ],
       "uiCases": [
         {
@@ -32918,6 +33370,150 @@
           "control": "#opsRulesComposerSave",
           "action": "프로파일과 기본 이벤트 템플릿을 저장하고 실제 영상에서 선을 편집한다. 채널 연결 실패 후 누락된 연결만 복구하고 재진입해 저장값을 확인한다.",
           "oracle": "test/vms/rules_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-SCENARIOS",
+      "sources": [
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_css.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts",
+        "src/analysis/intrusion_after_line_crossing_scenario.cpp",
+        "src/analysis/intrusion_dwell_scenario.cpp",
+        "src/analysis/loitering_scenario.cpp",
+        "src/analysis/re_entry_scenario.cpp",
+        "src/analysis/scenario_engine.cpp",
+        "src/analysis/wrong_direction_scenario.cpp",
+        "src/analysis/zone_occupancy_scenario.cpp",
+        "src/analysis/event_rule_engine.cpp"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/bundle-lock.json",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server.cpp"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/scenarios_browser.mjs",
+        "test/vms/scenarios.test.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
+      ],
+      "fixtures": [
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/scenarios_cases.json",
+        "video/sample_h264_video_only.mp4"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_scenario_builder_ui.mjs",
+        "test/vms/scenarios_browser.mjs",
+        "test/vms/scenarios.test.mjs"
+      ],
+      "action": "운영자가 대상과 현장 조건을 선택해 시나리오 템플릿을 저장하고 채널에 적용한다.",
+      "expect": {
+        "normal": "여섯 유형의 초안을 대조하고 구역 점유 임계·체류·재알림과 채널 영역이 재진입 후 유지된다.",
+        "error": "빈 대상과 미지원 값, 열린 편집 덮어쓰기를 막는다. 저장 실패 뒤 기존 값과 초안을 구분해 재조회하고 재저장한다.",
+        "boundary": "같은 유형의 숨은 조건과 비활성 상태 보존, 유형 전환, 한영·좁은 화면, 정상 종료와 정리를 확인한다."
+      },
+      "areas": [
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BuJgX5PE.css",
+        "frontend/dist/ops/assets/ops-GfiVNMMN.js",
+        "frontend/src/ops.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/scenarios.test.mjs",
+        "test/vms/scenarios_browser.mjs",
+        "test/vms/scenarios_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-SCENARIOS-APPLY",
+          "role": "admin",
+          "route": "/ops/rules",
+          "control": "#opsScenarioBuilderApply",
+          "action": "여섯 시나리오 초안과 잘못된 대상을 확인한다. 구역 점유 조건을 저장하고 변경 실패 후 재조회·재저장한다. 채널에 적용하고 다시 열어 조건과 영역을 대조한다.",
+          "oracle": "test/vms/scenarios_browser.mjs"
         }
       ],
       "version": "v4.6.0",

@@ -6947,9 +6947,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           || String(presetSelect?.value || '').trim() === 'custom'
           ? String(presetSelect?.value || 'default').trim()
           : 'default';
-        const parsedClasses = opsRulesNormalizeCategories(opsRulesSplitList(classesInput?.value || 'person, vehicle'));
-        const classes = parsedClasses.length > 0 ? parsedClasses : ['person', 'vehicle'];
-        return { type, presetId, classes, baseline: opsRulesScenarioBaseline(type, presetId) };
+        const raw = opsRulesSplitList(classesInput?.value || '');
+        const choices = opsRulesCategoryItems().map(item => String(item.value));
+        const valid = raw.length > 0 && raw.every(value => choices.includes(value) || (value === '*' && raw.length === 1));
+        const classes = valid ? opsRulesNormalizeCategories(raw) : [];
+        return { type, presetId, classes, choices, baseline: opsRulesScenarioBaseline(type, presetId) };
       }
       function opsScenarioBuilderDraft() {
         const { type, presetId, classes, baseline } = opsScenarioBuilderState();
@@ -6983,6 +6985,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           scenario.reEntryZoneIds = [];
           scenario.restrictedZoneIds = [];
         } else if (type === 'wrong-direction') {
+          event.region.direction = 'forward';
+          scenario.allowedDirection = 'forward';
           scenario.targetClasses = classes;
         } else if (type === 'intrusion-after-line-crossing') {
           scenario.maxDelayAfterCrossingMs = Number(baseline.maxDelayAfterCrossingMs ?? 10000);
@@ -7018,16 +7022,29 @@ void AppendOpsShellScript(std::ostringstream& out,
         const classesInput = document.getElementById('opsScenarioBuilderClasses');
         if (typeSelect) typeSelect.value = state.type;
         if (presetSelect) presetSelect.value = state.presetId;
-        if (classesInput && !String(classesInput.value || '').trim()) classesInput.value = state.classes.join(', ');
+        const editing = Boolean(opsRulesCurrentRecord && opsRulesCurrentRecord.detailMode !== 'view');
+        const invalid = state.classes.length === 0;
+        const error = invalid ? 'classes' : editing ? 'editing' : '';
+        classesInput?.setAttribute('aria-invalid', String(invalid));
+        const apply = document.getElementById('opsScenarioBuilderApply');
+        if (apply) apply.disabled = Boolean(error);
         const label = opsScenarioPresetLabels[state.presetId] || state.presetId || '기본';
         const baselineText = opsRulesPresetBaselineSummary(state.type, state.baseline) || '기본 시작값';
         const warningText = opsRulesPresetWarningText(state.type);
         setText('opsScenarioBuilderBaseline', `${opsRuleEventTypeLabel(state.type)} · ${label} preset · ${baselineText} · 대상 ${opsRulesCategorySummaryText(state.classes)} · ${warningText}`);
         const draft = document.getElementById('opsScenarioBuilderDraft');
-        if (draft) draft.textContent = JSON.stringify(opsScenarioBuilderDraft(), null, 2);
+        if (draft) draft.textContent = invalid ? '' : JSON.stringify(opsScenarioBuilderDraft(), null, 2);
+        const summary = document.getElementById('opsScenarioSummary');
+        if (summary) {
+          summary.dataset.error = error;
+          summary.dataset.choices = state.choices.join(', ');
+          summary.dispatchEvent(new Event('scenario-change'));
+        }
       }
       async function applyOpsScenarioBuilderToEventRule() {
         const state = opsScenarioBuilderState();
+        if (!state.classes.length || (opsRulesCurrentRecord && opsRulesCurrentRecord.detailMode !== 'view')) return;
+        const draft = opsScenarioBuilderDraft();
         if (!await openOpsRulesEditor('event-rule', 'new')) return;
         const modeSelect = document.getElementById('opsEventRuleModeSelect');
         if (modeSelect) modeSelect.value = 'scenario';
@@ -7036,9 +7053,13 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (typeSelect) typeSelect.value = state.type;
         const presetSelect = document.getElementById('opsEventRulePresetSelect');
         if (presetSelect) presetSelect.value = state.presetId;
+        // 직접 설정도 미리 본 유형의 시작값으로 채운다. 이후 사용자가 고친 수치는 그대로 둔다.
+        opsRulesCurrentRecord.item = { ...opsRulesCurrentRecord.item, ...draft };
+        opsRulesFillEventRuleForm(opsRulesCurrentRecord.item, 'new');
         opsEventRuleUpdateModeUi();
         opsEventRuleApplyPresetToInputs(state.presetId);
         opsRulesSetSelectedCategories('opsEventRuleClassChecks', state.classes, 'opsEventRuleClassesSummary', '객체를 선택하세요.');
+        opsRulesUpdateReviewLoop();
         opsRulesEditorStatus('시나리오 빌더 초안을 이벤트 템플릿 폼에 적용했습니다. 저장 전 채널 영상 기준으로 geometry와 숫자 조건을 확인하세요.', false);
         document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -7402,7 +7423,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         }
         return null;
       }
-      function opsRulesRuleBasePayload(type, existingEvent = {}, classes = ['person']) {
+      function opsRulesRuleBasePayload(type, existingEvent = {}, classes = ['person'], scenario = {}) {
         const lineMode = opsRulesIsLineEventType(type);
         const region = opsRulesClone(existingEvent.region || {});
         const switchingToLine = lineMode && region.type === 'polygon';
@@ -7418,7 +7439,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           minConfidence: Number(existingEvent.minConfidence ?? opsRulesScenarioBaseline(type).minConfidence ?? 0.25),
           minDurationMs: Number(existingEvent.minDurationMs ?? opsRulesScenarioBaseline(type).minDurationMs ?? 0)
         };
-        const scenario = existingEvent.scenario || {};
         const baseline = opsRulesScenarioBaseline(type, scenario.presetId || 'default');
         if (type === 'intrusion-dwell') {
           return {
@@ -7483,6 +7503,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               cooldownMs: Number(scenario.cooldownMs ?? baseline.cooldownMs ?? 5000),
               targetZoneIds: Array.isArray(scenario.targetZoneIds) ? scenario.targetZoneIds : [],
               triggerLine: {
+                ...scenario.triggerLine,
                 id: scenario.triggerLine?.id || 'line-1',
                 direction: scenario.triggerLine?.direction || 'any',
                 points: Array.isArray(scenario.triggerLine?.points) && scenario.triggerLine.points.length >= 2
@@ -7910,7 +7931,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsEventRuleToggleField('opsEventRuleZoneDwellField', zoneOccupancyMode);
         opsEventRuleToggleField('opsEventRuleCooldownField', mode === 'scenario');
         opsEventRuleToggleField('opsEventRuleTargetZonesField', mode === 'scenario' && lineAfterMode);
-        opsEventRuleToggleField('opsEventRuleRestrictedZonesField', mode === 'scenario' && (dwellMode || loiteringMode || zoneOccupancyMode));
+        opsEventRuleToggleField('opsEventRuleRestrictedZonesField', mode === 'scenario' && (dwellMode || reEntryMode || loiteringMode || zoneOccupancyMode));
         opsEventRuleToggleField('opsEventRuleReEntryZonesField', mode === 'scenario' && reEntryMode);
         opsEventRuleUpdatePresetSummary(type, document.getElementById('opsEventRulePresetSelect')?.value || 'default');
         opsRulesUpdateReviewLoop();
@@ -8557,11 +8578,53 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesFillVaGeometryForm(item);
         updateOpsVaRulePreviewUi();
       }
+      // 판단 엔진과 같은 순서로 이전 문서의 필드를 읽는다. 원본과 비노출 설정은 편집 중에도 유지한다.
+      function opsRulesScenarioSettings(item) {
+        const value = { ...(item.scenario || item.event?.scenario || {}) };
+        const type = String(value.type || '').toLowerCase();
+        value.type = opsScenarioEventTypes.includes(type) ? type : item.event?.type;
+        const list = (...values) => {
+          for (const raw of values) {
+            const entries = (Array.isArray(raw) ? raw : [raw]).filter(v => typeof v === 'string' && v.trim());
+            if (entries.length) return entries;
+          }
+          return [];
+        };
+        // 영역을 지웠을 때 이전 별칭이 다시 선택되지 않도록 엔진의 첫 유효 목록을 편집 필드 하나로 모은다.
+        if (opsScenarioEventTypes.includes(value.type) && value.type !== 'wrong-direction') {
+          const keys = ['restrictedZoneIds','targetZoneIds','targetZones','zoneIds','targetZone','zoneId'];
+          const zones = list(...keys.map(key => value[key]));
+          for (const key of keys) delete value[key];
+          value[value.type === 'intrusion-after-line-crossing' ? 'targetZoneIds' : 'restrictedZoneIds'] = zones;
+        }
+        if (value.type === 're-entry') {
+          value.reEntryZoneIds = list(value.reEntryZoneIds, value.reEntryZoneId);
+          delete value.reEntryZoneId;
+        }
+        const targets = list(value.targetClasses, value.classes, value.targetClass);
+        if (targets.length) value.targetClasses = targets;
+        if (value.type === 'wrong-direction') {
+          const direction = String(value.allowedDirection || value.lineDirection || '').trim().toLowerCase();
+          value.allowedDirection = ['forward','reverse'].includes(direction) ? direction : item.event?.region?.direction;
+        }
+        if (value.type === 'zone-occupancy') {
+          value.occupancyThreshold = [value.occupancyThreshold,value.minOccupancy,value.threshold]
+            .find(n => Number.isInteger(n) && n > 0);
+        }
+        if (['zone-occupancy','loitering'].includes(value.type)) {
+          value.minDwellTimeMs = [value.minDwellTimeMs,value.dwellTimeMs,value.type === 'zone-occupancy' ? value.windowMs : undefined]
+            .find(n => Number.isFinite(n) && n >= 0);
+        }
+        if (value.type === 'loitering' && !(Number.isFinite(value.maxMovementRadius) && value.maxMovementRadius >= 0)) {
+          value.maxMovementRadius = value.movementRadius;
+        }
+        return value;
+      }
       function opsRulesFillEventRuleForm(item, detailMode) {
         const analysis = item?.analysis || {};
-        const eventType = item?.scenario?.type || item?.event?.type || 'intrusion-dwell';
         const event = item?.event || {};
-        const scenario = item?.scenario || {};
+        const scenario = opsRulesScenarioSettings(item);
+        const eventType = scenario.type || event.type || 'intrusion-dwell';
         const modeSelect = document.getElementById('opsEventRuleModeSelect');
         if (modeSelect) {
           modeSelect.value = opsEventRuleModeForType(eventType);
@@ -8584,7 +8647,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             : (event?.region?.direction || 'any')
         );
         document.getElementById('opsEventRuleCandidateInput').value = String(scenario?.candidateTimeMs ?? baseline.candidateTimeMs ?? 2000);
-        document.getElementById('opsEventRuleDwellInput').value = String(scenario?.dwellTimeMs ?? scenario?.minDwellTimeMs ?? baseline.dwellTimeMs ?? baseline.minDwellTimeMs ?? 10000);
+        document.getElementById('opsEventRuleDwellInput').value = String((eventType === 'loitering' ? scenario.minDwellTimeMs : scenario.dwellTimeMs) ?? baseline.dwellTimeMs ?? baseline.minDwellTimeMs ?? 10000);
         document.getElementById('opsEventRuleReEntryWindowInput').value = String(scenario?.reEntryWindowMs ?? baseline.reEntryWindowMs ?? 10000);
         document.getElementById('opsEventRuleReEntryModeSelect').value = String(scenario?.reEntryMode || 'same-zone');
         document.getElementById('opsEventRuleLineDelayInput').value = String(scenario?.maxDelayAfterCrossingMs ?? baseline.maxDelayAfterCrossingMs ?? 10000);
@@ -8633,13 +8696,21 @@ void AppendOpsShellScript(std::ostringstream& out,
         const type = String(document.getElementById('opsEventRuleTypeSelect')?.value || 'intrusion-dwell');
         const presetId = String(document.getElementById('opsEventRulePresetSelect')?.value || 'default');
         const base = opsRulesClone(baseRecord);
-        const defaults = opsRulesRuleBasePayload(type, base.event || {}, classes.length > 0 ? classes : ['person', 'vehicle']);
+        // 같은 유형의 비노출 판단값과 별도로 지정한 대상은 보존한다. 유형을 바꾸면 이전 전용 필드를 가져오지 않는다.
+        const previous = opsRulesScenarioSettings(base);
+        const same = previous?.type === type;
+        const retained = same ? { ...previous } : {};
+        const sameClasses = (a, b) => Array.isArray(a) && Array.isArray(b)
+          && a.length === b.length && a.every(value => b.includes(value));
+        if (sameClasses(retained.targetClasses, base.analysis?.classes)) retained.targetClasses = classes;
+        const defaults = opsRulesRuleBasePayload(type, base.event || {}, classes, retained);
         const event = {
           ...(base.event || {}),
           ...defaults.event,
           minConfidence: Number(document.getElementById('opsEventRuleConfidenceInput')?.value || 0.25),
           minDurationMs: Number(document.getElementById('opsEventRuleMinDurationInput')?.value || 0)
         };
+        delete event.scenario;
         if (opsRulesIsLineEventType(type)) {
           event.region = {
             ...(event.region || {}),
@@ -8689,10 +8760,10 @@ void AppendOpsShellScript(std::ostringstream& out,
         const payload = {
           ...base,
           id: String(forcedId || document.getElementById('opsEventRuleIdInput')?.value || '').trim(),
-          enabled: true,
+          enabled: base.enabled !== false,
           analysis: {
             ...(base.analysis || {}),
-            classes: classes.length > 0 ? classes : ['person', 'vehicle']
+            classes
           },
           event
         };
@@ -8989,6 +9060,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesPopulateFormOptions();
           opsRulesFillNativeForm(mode, opsRulesCurrentRecord.item, detailMode);
           setOpsRulesComposer(mode, detailMode, item.id || recordId);
+          renderOpsScenarioBuilder();
           opsRulesEditorStatus('', false);
           document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           return true;
@@ -9019,6 +9091,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       function resetOpsRulesEditorState() {
         opsRulesCurrentRecord = null;
+        renderOpsScenarioBuilder();
         opsVlmRuleDraftProvenance = null;
         opsVaRuleTemplateId = '';
         opsRulesShowNativeForm('');
@@ -9670,8 +9743,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         return ids.length > 3 ? `${preview} 외 ${ids.length - 3}` : preview;
       }
       function opsRulesConditionSummaryText(item = {}) {
-        const type = item?.scenario?.type || item?.event?.type || item?.eventType || 'event';
-        const scenario = item?.scenario || {};
+        const scenario = opsRulesScenarioSettings(item);
+        const type = scenario.type || item?.eventType || 'event';
         const details = [];
         if (type === 'intrusion-dwell') {
           const candidate = opsRulesMsLabel(scenario?.candidateTimeMs);
@@ -9684,6 +9757,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           if (scenario?.reEntryMode) {
             details.push(scenario.reEntryMode === 'configured-zones' ? 'A→B 지정 영역' : '같은 영역');
           }
+          const sources = opsRulesZoneIdSummary(scenario.restrictedZoneIds);
+          if (sources) details.push(`영역 ${sources}`);
           const zones = opsRulesZoneIdSummary(scenario?.reEntryZoneIds || []);
           if (zones) details.push(`재진입 ${zones}`);
         } else if (type === 'intrusion-after-line-crossing') {
@@ -9713,12 +9788,28 @@ void AppendOpsShellScript(std::ostringstream& out,
           const zones = opsRulesZoneIdSummary(scenario?.restrictedZoneIds || []);
           if (zones) details.push(`영역 ${zones}`);
         } else if (opsRulesIsLineEventType(type)) {
-          const direction = item?.event?.region?.direction || 'any';
+          const direction = scenario.allowedDirection || item?.event?.region?.direction || 'any';
           details.push(direction === 'forward' ? '정방향' : (direction === 'reverse' ? '역방향' : '양방향'));
         }
         const cooldown = opsRulesMsLabel(scenario?.cooldownMs);
         if (cooldown) details.push(`재알림 ${cooldown}`);
         return details.join(' · ') || '기본 이벤트';
+      }
+      // 조건 이름과 시간 단위만 옮긴다. 사용자가 붙인 영역 이름은 원문을 유지한다.
+      function opsRulesEnglishCondition(text) {
+        const labels = new Map(Object.entries({
+          '후보':'Candidate','확정':'Confirm','라인 후':'After crossing','체류':'Dwell','임계':'Threshold',
+          '재알림':'Cooldown','반경':'Radius','영역':'Zones','재진입':'Re-entry','대상':'Targets',
+          '정방향':'Forward','역방향':'Reverse','양방향':'Either direction','같은 영역':'Same zone',
+          'A→B 지정 영역':'Configured zones A→B','기본 이벤트':'Default event'
+        }));
+        const translated = text.split(' · ').map(part => {
+          if (labels.has(part)) return labels.get(part);
+          const time = /^(후보|확정|라인 후|체류|재알림|window) ([0-9.]+)(초|ms)$/.exec(part);
+          if (time) return (labels.get(time[1]) || 'Window') + ' ' + time[2] + (time[3] === '초' ? ' s' : ' ms');
+          return part.replace(/^(임계|반경|영역|재진입|대상) /, (_, key) => labels.get(key) + ' ');
+        }).join(' · ');
+        return translated === text ? '' : translated;
       }
       function opsRulesConditionHtml(item = {}) {
         return `<div class="ops-rule-value-stack">
@@ -11439,7 +11530,28 @@ void AppendOpsShellScript(std::ostringstream& out,
           '역방향 이동':'Wrong direction','라인 통과 후 영역 침입':'Intrusion after line crossing',
           '배회':'Loitering','영역 점유':'Zone occupancy','감지':'Presence','진입':'Entry','이탈':'Exit'
         }));
+        const builderLabels = new Map(Object.entries({
+          '시나리오 빌더':'Scenario builder','시나리오':'Scenario','현장 preset':'Site preset',
+          '시나리오 빌더 현장 preset':'Scenario site preset','대상 객체':'Object classes',
+          '현장 조건과 대상 객체를 고르세요. 초안을 적용한 뒤 템플릿에서 확인하고 저장합니다.':'Choose a site preset and object classes. Apply the draft, then review and save the template.',
+          '템플릿 폼에 적용':'Apply to template','초안 요약':'Site guidance','초안 payload 보기':'View draft data',
+          '침입 체류':'Intrusion and dwell','라인 통과 후 침입':'Intrusion after line crossing','구역 점유':'Zone occupancy',
+          '기본':'Default','도로':'Road','매장 통로':'Store aisle','공원':'Park','실내':'Indoor','로비':'Lobby',
+          '승강장':'Platform','출입구':'Entrance','문 앞 정체':'Doorway congestion','주차장 가장자리':'Parking perimeter',
+          '승강기 홀':'Elevator lobby','직접 설정':'Custom'
+        }));
+        const guidance = new Map([
+          ['re-entry','For configured zones, check exit from A and entry into destination B (reEntryZoneIds).'],
+          ['loitering','These starting values come from field replays. Increase dwell time first if tracking is unstable.'],
+          ['zone-occupancy','Draw the polygon around the bottleneck. Raise the threshold if normal peak traffic repeatedly triggers alerts.']
+        ]);
         workspace.translateLocalLabel = (text, element) => {
+          if (element.id === 'opsScenarioBuilderBaseline') {
+            const type = document.getElementById('opsScenarioBuilderType')?.value;
+            return guidance.get(type) || 'Check the starting values, geometry and object classes against site video before saving.';
+          }
+          if (element.closest('.ops-scenario-builder')) return builderLabels.get(text) || eventLabels.get(text) || '';
+          if (element.matches('.ops-rule-note')) return opsRulesEnglishCondition(text);
           if (element.matches('th, td[data-label="작업"], #opsRulesDetailMode, #opsRulesComposerHint, #opsVaRulePreviewPlaceholder')
               && labels.has(text)) return labels.get(text);
           if (!element.closest('#opsRulesReviewLoop')) return '';
