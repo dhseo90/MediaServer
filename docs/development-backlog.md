@@ -274,6 +274,8 @@ DEV-roadmap은 기준 `7b77bbd68eac80bdc647c0de97610f2255b1f10e`에서 시작해
 
 U1~U7 진단과 보정 검증은 [공통 방법론](development-methodology.md)에 따라 자율 수행한다. 기능별 집중 검증 완료는 15/18이다. U1은 VMS-BUNDLE 1회, VMS-SHELL 1회, VMS-AUTH 2회로 마감했다. LIVE는 8회, 검색 상세는 2회, 채널은 2회, 사용자 관리는 2회, Rule은 2회, Scenario·타임라인은 각 1회, 이벤트는 3회, U6 검색은 상세 회귀 포함 2회, 증거 패키지는 1회, A 검토는 2회, 운영 요약과 Client Dashboard는 각 1회로 전체 집중 실행은 32회다. U6 VMS-CLIENT-DASHBOARD 비교 표시 보정이 다음이다. 복구 표의 plan은 기능별 계획을 가리킨다. 단계별 조건부 예산은 해당 경계에서 적용한다. 단계 CI와 U7 인수의 조건부 상한은 상세 계획에 보존한다.
 
+**U6 Client Dashboard 표시 보정.** 원격 `81ac3054a4848022b417c5a070b339b437df4e0f`·Tree `ae54d6beeab886df5aa21090fb8091f70adba2de`의 [독립 검토](../test/fixtures/feature-reviews/31573539967ec2d9332b8512d1e67e93f34937e13b88c55122e98c10ed090d38.json)에 카드·필터·정렬과 두 언어의 기대값을 연결했다. 사전 검사 35개, 현행 등록 580건, 공개 UI 6건과 수명주기 59건을 확인했다. 첫 관측의 수치와 종료 결과는 당시 후보에 유지한다.
+
 **U6 Client Dashboard 첫 관측.** `d3e872acf44d7ff5292616b1997924eff198e468`·Tree `b2439b0f807af6dff5be0236f9e3c2600d0bb42a`의 [3개 사례와 반환](../test/fixtures/feature-reviews/c61e750dd8bc22489b2ff862abcddcb74e5b124a53276d62a25b584a25e909bd.json)은 적격이다. 15.81초, 저장 종료 +22.094ms, exit 0과 정리를 확인했다. 25장 중 비교 카드의 ‘이벤트 미제공’이 저장 기록 1건과 모순처럼 보인다. 원인은 활성 건수에 붙인 포괄적 명칭이다. 첫 증거를 유지하고 카드·필터·정렬의 의미를 구분할 때까지 기능 마감을 보류한다.
 
 **U6 Client Dashboard 구현.** 원격 `bcd93ace78bf1a035c839502b5d37fceb61d228a`·Tree `83179dfc6aa4099d53a334fdfeb7ada596242dc2`의 [소스 판정](../test/fixtures/feature-reviews/1565f9f02889c66a87a8a3698e6725c9bfab07c3ab86e59ec3093b613501af87.json)에 허용 목록·상세·비교·기존 이벤트와 승인 대기 요청의 영향을 연결했다. 새 조회는 이전 선택과 응답을 폐기한다. 비교는 선택한 채널과 최대 다섯 곳까지 표시한다. 기존 브라우저 설정은 항목별 폼으로 읽고 저장한다. 표시와 복사의 공개 필드를 함께 선택하며 기존 요약 렌더러와 서버 요청 폼을 사용한다.
