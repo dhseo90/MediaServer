@@ -12,14 +12,14 @@ void require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
 }
 
-void observe(recording::RecordingCatalog& catalog, const media::Packet& packet, int frame) {
+void observe(recording::RecordingCatalog& catalog, const media::Packet& packet, int frame, const char* track = "track-ui") {
     const auto& sample = packet.observation.value();
     require(packet.pts == frame * 1000000000LL / 30, "unexpected source frame time");
     recording::AnalysisObservationV2 observation;
     observation.observation_id = "search-frame-" + std::to_string(frame);
     observation.source_id = observation.channel_id = "9001";
     observation.analysis_namespace = "search-detail";
-    observation.track_id = "track-ui";
+    observation.track_id = track;
     observation.pts = observation.first_seen_pts = observation.last_seen_pts = packet.pts;
     observation.class_label = "ball";
     observation.confidence = 1;
@@ -85,7 +85,8 @@ void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet
 
 int main(int argc, char** argv) try {
     const bool events = argc == 4 && std::string(argv[3]) == "events";
-    if (argc != 3 && !events) return 2;
+    const bool pages = argc == 4 && std::string(argv[3]) == "pages";
+    if (argc != 3 && !events && !pages) return 2;
     const std::filesystem::path root(argv[1]);
     const auto parent = std::filesystem::canonical(root.parent_path());
     require(root == parent / "recordings" && parent.filename().string().rfind("media_server_v390_ui-", 0) == 0 &&
@@ -113,6 +114,11 @@ int main(int argc, char** argv) try {
     const auto binding = catalog.FindSourceBinding(segment.segment_id);
     require(binding && recording::HasFrameProof(*binding) && binding->samples.size() == 120, "missing source frame proof");
     for (int frame : {30, 60}) observe(catalog, input.packets.at(frame), frame);
+    // 기본 상세의 두 관측을 보존하고 별도 트랙에 20개 경계를 넘는 정확한 시각 21개를 둔다.
+    if (pages) {
+        for (int frame = 3; frame <= 69; frame += 3)
+            if (frame != 30 && frame != 60) observe(catalog, input.packets.at(frame), frame, "track-pages");
+    }
     if (events) {
         seedEvent(catalog, input.packets.at(30), parent, anchor);
         // 같은 이벤트의 다른 갱신이나 다른 소유자를 원본으로 연결하지 않는다.

@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const source=fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp',import.meta.url),'utf8');
-const start=source.indexOf("        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsSearchForm')) {");
-const end=source.indexOf("        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsVisualForm')) {",start);
+const start=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsSearchForm')) {");
+const end=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsVisualForm')) {",start);
 assert(start>=0&&end>start);
 const script=source.slice(start,end);
 class Element {

@@ -36,7 +36,7 @@ export function prepareRecordingInput(directory, sources, binary, mode) {
   const env = {...process.env, CLANG_MODULE_CACHE_PATH:path.join(directory,'modules')};
   execFileSync('python3', ['-B', path.join(root,'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool],
     {cwd:directory, env, stdio:['ignore','inherit','inherit']});
-  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(mode === 'events' ? ['events'] : [])], env);
+  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages'].includes(mode) ? [mode] : [])], env);
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
@@ -44,7 +44,7 @@ export function prepareRecordingInput(directory, sources, binary, mode) {
     archiveSha256:hash(fs.readFileSync(archive))};
 }
 
-async function roleContext(browser, runtime, role, isolate) {
+export async function roleContext(browser, runtime, role, isolate) {
   const context = await browser.newContext({storageState:read(runtime.roleStateMapPath).roles[role],
     serviceWorkers:'block', timezoneId:'UTC', viewport:{width:1600,height:1000}});
   try {
@@ -113,7 +113,7 @@ async function closeSelection(page, index) {
 }
 
 // 브라우저가 표시한 프레임 시각은 응답과 독립적인 입력 sample 번호에 대조한다.
-async function observeVideo(page) {
+export async function observeVideo(page) {
   await page.addInitScript(() => {
     const states = new WeakMap();
     window.searchReadback = video => states.get(video);

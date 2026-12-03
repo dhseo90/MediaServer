@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 const source=fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp',import.meta.url),'utf8');
 const start=source.indexOf('        const evidenceUi = (() => {');
-const end=source.indexOf("        if (['/ops/events', '/ops/search'].includes(window.location.pathname) && document.getElementById('opsSearchForm')) {",start);
+const end=source.indexOf("        if (window.location.pathname === '/ops/events' && document.getElementById('opsSearchForm')) {",start);
 assert(start>=0&&end>start);
 class Element{
   constructor(tag='div'){this.tag=tag;this.children=[];this.events=new Map();this.value=tag==='textarea'?'':'1';this.style={};this.textContent='';this.disabled=false;this.attrs={};}

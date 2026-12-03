@@ -1,11 +1,9 @@
 // 파일 용도: 운영 검색의 목록, 선택 상세, 증거 작업과 파일 재생의 수명을 연결한다.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createRoot } from 'react-dom/client';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useEnglish } from './skip-link';
 import { attachVideo, hitQuery, resolveTarget, type Batch, type Hit, type Phase, type Target } from './search-playback';
 import './search-detail.css';
 
-type Source = HTMLElement & { searchBatch?: Batch };
 type Selection = { batch: Batch; hit: Hit; trigger: HTMLButtonElement };
 type Request = { original: boolean; serial: number };
 const messages: Record<Phase, [string, string]> = {
@@ -42,7 +40,6 @@ function Playback({ selection, visual, request }: { selection: Selection; visual
         if (signal.aborted) return;
         if (response.status === 401 || response.status === 403) {
           window.dispatchEvent(new Event('search-access-denied'));
-          window.dispatchEvent(new Event('search-denial-notice'));
           return;
         }
         if (response.status === 410) return setPhase('expired');
@@ -120,39 +117,23 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
   </section>;
 }
 
-function Results({ source, visual }: { source: Source; visual: boolean }) {
+export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
-  const batch = useSyncExternalStore(notify => {
-    source.addEventListener('search-results', notify);
-    return () => source.removeEventListener('search-results', notify);
-  }, () => source.searchBatch);
   const [selected, select] = useState<Selection | null>(null);
-  const [denied, deny] = useState(false);
   useLayoutEffect(() => {
     const clear = () => select(null);
-    const reset = () => { clear(); deny(false); };
-    const reject = () => { clear(); deny(true); };
-    source.addEventListener('search-results', reset);
     window.addEventListener('search-selection', clear);
-    window.addEventListener('search-denial-notice', reject);
-    window.addEventListener('pagehide', clear);
-    return () => {
-      source.removeEventListener('search-results', reset);
-      window.removeEventListener('search-selection', clear);
-      window.removeEventListener('search-denial-notice', reject);
-      window.removeEventListener('pagehide', clear);
-    };
-  }, [source]);
-  if (denied) return <p role="alert" data-search-denied="">{t('검색 권한을 확인하고 다시 조회하세요.', 'Check your search permissions and search again.')}</p>;
-  if (!batch?.items.length) return null;
+    return () => window.removeEventListener('search-selection', clear);
+  }, []);
+  if (!batch.items.length) return null;
   const current = selected?.batch === batch ? selected : null;
   return <div className="search-review">
     <div className="search-hits" role="group" aria-label={t('검색 결과', 'Search results')}>
       {batch.items.map(hit => <button type="button" className="button-secondary" key={hit.id} data-hit-id={hit.id}
         aria-pressed={current?.hit === hit} onClick={event => {
           if (current?.hit === hit) {
-            source.parentElement?.querySelector<HTMLElement>('[data-search-detail] h3')?.focus();
+            event.currentTarget.closest('.search-review')?.querySelector<HTMLElement>('[data-search-detail] h3')?.focus();
             return;
           }
           window.dispatchEvent(new Event('search-selection'));
@@ -171,19 +152,4 @@ function Results({ source, visual }: { source: Source; visual: boolean }) {
       current.trigger.scrollIntoView({ block: 'nearest' });
     }} /> : <p>{t('결과를 선택해 상세 정보와 원본 영상을 확인하세요.', 'Select a result to review its details and original recording.')}</p>}
   </div>;
-}
-
-export function mountSearchDetail() {
-  if (location.pathname !== '/ops/search') return;
-  for (const prefix of ['opsSearch', 'opsVisual']) {
-    const source = document.getElementById(prefix + 'Rows');
-    if (!source) continue;
-    const visual = prefix === 'opsVisual';
-    const host = document.createElement('div');
-    host.dataset.searchResults = visual ? 'visual' : 'structured';
-    host.dataset.i18nSkip = '';
-    source.before(host);
-    for (const suffix of ['Rows', 'Player', 'Playback']) document.getElementById(prefix + suffix)?.classList.add('search-legacy');
-    createRoot(host).render(<Results source={source} visual={visual} />);
-  }
 }

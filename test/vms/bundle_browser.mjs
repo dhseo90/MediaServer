@@ -394,6 +394,7 @@ const suites = new Map([
   ['--search-detail', [id, shellId, authId, liveId, searchId]],
   ['--channels', [channelId]],
   ['--rules', ['VMS-RULES']],
+  ['--search', ['VMS-SEARCH', searchId]],
   ['--events', ['VMS-EVENTS']],
   ['--timeline', ['VMS-TIMELINE']],
   ['--scenarios', ['VMS-SCENARIOS']],
@@ -416,11 +417,17 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
+  const workspaceRunner = option === '--search' ? await import('./search_browser.mjs') : null;
+  const detailRegression = workspaceRunner ? await import('./search_detail_browser.mjs') : null;
+  if (workspaceRunner) {
+    workspaceRunner.validateWorkspaceCases(features[0]);
+    detailRegression.validateSearchCases(features[1]);
+  }
   const eventsRunner = option === '--events' ? await import('./events_browser.mjs') : null;
   if (eventsRunner) eventsRunner.validateEventsCases(features[0]);
   const timelineRunner = option === '--timeline' ? await import('./timeline_browser.mjs') : null;
   if (timelineRunner) timelineRunner.validateTimelineCases(features[0]);
-  const searchRunner = eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
+  const searchRunner = workspaceRunner || eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
   const rulesRunner = option === '--rules' ? await import('./rules_browser.mjs') : null;
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
   const scenarioRunner = option === '--scenarios' ? await import('./scenarios_browser.mjs') : null;
@@ -433,7 +440,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (rulesRunner) rulesRunner.validateRuleCases(features[0]);
   else if (channelRunner) channelRunner.validateChannelCases(features[0]);
   else if (liveRunner) liveRunner.validateLiveCases(features[3]);
-  if (searchRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
+  if (searchRunner && !workspaceRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
@@ -457,7 +464,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -471,11 +478,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   try {
     if (liveRunner) localIce = await liveRunner.openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
+      localSceneIndex:Boolean(workspaceRunner),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner) && {observeShutdown:true}),
+      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner) && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -542,7 +550,16 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
-    if (eventsRunner) {
+    if (workspaceRunner) {
+      configuration.recordingInput = recordingInput;
+      const cases = await workspaceRunner.checkWorkspace(browser,handle,features[0],isolateContext,recordingInput,dir);
+      write(path.join(dir,'search-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
+      addCases(features[0],cases,'test/vms/search_browser.mjs');
+      // 같은 입력의 별도 트랙으로 변경된 상세·권한 회귀도 결속한다. 로그아웃 검사는 마지막이다.
+      const detail = await detailRegression.checkSearch(browser,handle,features[1],isolateContext,recordingInput,dir);
+      write(path.join(dir,'detail-before-cleanup.json'),{source:provenance,cleanupPending:true,cases:detail});
+      addCases(features[1],detail,'test/vms/search_detail_browser.mjs');
+    } else if (eventsRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await eventsRunner.checkEvents(browser,handle,features[0],isolateContext,recordingInput,dir);
       write(path.join(dir,'events-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});

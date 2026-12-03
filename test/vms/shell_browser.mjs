@@ -38,7 +38,9 @@ async function enterWorkspace(page, link, base, workspace) {
   assert.equal(response.status(), 200, route + ' camera status');
   const dto = await response.json();
   assert(Array.isArray(dto.channels) && dto.channels.every(camera => typeof camera.channelId === 'string' && camera.channelId));
-  const options = dto.channels.map(camera => ({value:camera.channelId, label:camera.displayName || camera.channelId}));
+  const options = dto.channels.map(camera => ({value:camera.channelId, label:
+    workspace === 'search' && camera.displayName && camera.displayName !== camera.channelId
+      ? camera.displayName + ' · ' + camera.channelId : camera.displayName || camera.channelId}));
   const recordings = workspace === 'recordings';
   const form = recordings ? '#opsRecordingFilterForm' : '#opsSearchForm';
   const select = recordings ? '#opsRecordingChannelFilter' : '#opsSearchChannels';
@@ -52,7 +54,7 @@ async function enterWorkspace(page, link, base, workspace) {
       !options.every((camera, i) => list.options[i].value === camera.value && list.options[i].text === camera.label)) return false;
     const text = document.querySelector(status)?.textContent.trim();
     if (recordings) return options.length ? options.every(camera => text?.includes(camera.label + ':')) : text === '조회 가능한 채널이 없습니다.';
-    return text === '카메라와 시간 범위를 선택하세요.' && Boolean(document.querySelector('#opsSearchStart')?.value) &&
+    return text === '조건을 선택하고 검색하세요.' && document.querySelector(status)?.dataset.state === 'idle' && Boolean(document.querySelector('#opsSearchStart')?.value) &&
       (!options.length || list.selectedOptions[0]?.value === options[0].value);
   }, {select, options, recordings, status});
   const actual = await page.locator(select).evaluate(list => [...list.options].map(o => ({value:o.value, label:o.text})));

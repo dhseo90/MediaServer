@@ -1,5 +1,5 @@
 /* 파일 용도: 검색 목록과 상세의 읽기 순서, 긴 식별자와 원본 영상 비율을 유지한다. */
-.search-legacy { display: none !important; }
+
 [data-search-results] { container-type: inline-size; min-width: 0; }
 .search-review {
   display: grid;
@@ -70,4 +70,65 @@
   .search-review { grid-template-columns: minmax(16rem, 34%) minmax(0, 1fr); }
   .search-review .search-hits { max-height: 72vh; }
 }
-html:lang(en) .search-summary:lang(ko), html:not(:lang(en)) .search-summary:lang(en) { display: none; }
+
+#opsSearchWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 1rem;
+}
+.search-panel { min-width: 0; overflow-wrap: anywhere; }
+.search-panel :is(h2, form) { scroll-margin-top: 12rem; }
+.search-panel .search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  margin-block: .85rem;
+}
+.search-panel .search-bar h2 { margin: 0 auto 0 0; }
+.search-panel .search-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .85rem;
+  align-items: start;
+}
+.search-panel .search-fields label {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.search-panel .search-fields :is(input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 400;
+}
+.search-panel .search-fields select[multiple] { height: 6rem; }
+.search-panel .search-description { grid-column: 1 / -1; }
+.search-panel .search-fields .search-check {
+  display: flex;
+  align-self: end;
+  align-items: center;
+  min-height: 44px;
+}
+.search-panel .search-check input[type=checkbox] { width: 1.2rem; min-height: 1.2rem; }
+.search-panel .search-bar button { max-width: 100%; min-height: 44px; height: auto; white-space: normal; }
+.search-panel :is(button, input, select, summary, a):focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.search-panel [data-state] { font-weight: 600; margin-block: 1rem .5rem; }
+.search-panel [role=alert] { border-inline-start: 3px solid currentColor; padding-inline-start: .75rem; }
+.search-panel :is(.search-applied:not(:empty), .search-index) {
+  margin-block: .65rem;
+  padding: .85rem 1rem;
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.search-panel :is(.search-applied, .search-index p) { white-space: pre-wrap; }
+.search-panel .search-index summary { cursor: pointer; font-weight: 600; }
+.search-panel .search-index p { margin: .6rem 0 0; }

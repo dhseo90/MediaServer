@@ -46,6 +46,7 @@ export async function startSelfContainedUiEnvironment({
   performLocalSetup,
   localIcePort,
   observeShutdown = false,
+  localSceneIndex = false,
   prepareRecordingInput,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
@@ -67,6 +68,15 @@ export async function startSelfContainedUiEnvironment({
   // 미디어를 열지 않는 집중 실행도 동일한 자식 로그와 종료 기한을 판독한다.
   assert(typeof observeShutdown === "boolean" && !(fixtureMode && observeShutdown),
     "shutdown observation requires the owned product runtime");
+  // 검색 전용 실행만 저장소의 기존 모델로 임시 녹화를 색인한다. 상속 환경과 외부 모델은 사용하지 않는다.
+  assert(typeof localSceneIndex === "boolean" && (!localSceneIndex || (!fixtureMode && prepareRecordingInput)),
+    "scene index requires owned recordings");
+  if (localSceneIndex) state.sceneIndex = {
+    MEDIA_SERVER_VISUAL_SEARCH_ENABLED: "1",
+    MEDIA_SERVER_VISUAL_SEARCH_MODEL_DIRECTORY: fs.realpathSync(path.join(rootDir, "models/v430-siglip2")),
+    MEDIA_SERVER_VISUAL_SEARCH_SCAN_SECONDS: "1",
+    MEDIA_SERVER_VISUAL_SEARCH_SAMPLE_SECONDS: "1",
+  };
   state.observeShutdown = observeShutdown || localIcePort !== undefined;
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
@@ -430,6 +440,7 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_HTTP_LISTEN_PORT: String(state.httpPort),
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
       ...state.localIce,
+      ...state.sceneIndex,
       ...(state.observeShutdown && {MEDIA_SERVER_SHUTDOWN_PROBE: "stop"}),
     },
     stdio: ["ignore", "pipe", "pipe"],

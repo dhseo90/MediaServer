@@ -7,7 +7,7 @@ import { mountRules } from './rules';
 import { mountTimeline } from './timeline';
 import { mountUsers } from './users';
 import { mountOpsLive } from './ops-live';
-import { mountSearchDetail } from './search-detail';
+import { mountSearchWorkspace } from './search-workspace';
 import { mountNavigation } from './navigation';
 import { mountSkipLink, useEnglish } from './skip-link';
 
@@ -23,7 +23,7 @@ mountEvents();
 mountUsers();
 mountRules();
 mountScenarios();
-mountSearchDetail();
+mountSearchWorkspace();
 mountTimeline();
 
 // 서버가 이 사용자에게 제공한 실제 링크의 텍스트만 번역한다.

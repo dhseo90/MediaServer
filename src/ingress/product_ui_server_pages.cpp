@@ -1551,8 +1551,11 @@ void AppendRecordingPanel(std::ostringstream& out) {
 )";
 }
 
-void AppendSearchPanels(std::ostringstream& out) {
-    out << R"(      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-recording-search">
+void AppendSearchPanels(std::ostringstream& out, bool workspace = false) {
+    if (workspace) {
+        out << R"(<div id="opsSearchWorkspace" class="ops-workspace-wide" data-i18n-skip></div>)";
+    } else {
+        out << R"(      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-recording-search">
         <h3>녹화 구조화 검색</h3>
         <p>저장된 관측으로 검색합니다. 같은 조건의 값은 쉼표로 구분하며, 서로 다른 조건은 모두 충족해야 합니다.</p>
         <form id="opsSearchForm" class="actions ops-recording-filters">
@@ -1603,7 +1606,9 @@ void AppendSearchPanels(std::ostringstream& out) {
         <video id="opsVisualPlayer" controls preload="metadata" playsinline aria-label="영상 검색 결과 재생"></video>
         <p id="opsVisualPlayback" role="status">결과를 선택하면 현재 원본의 해당 시점으로 이동합니다.</p>
       </section>
-      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-evidence-packages">
+)";
+    }
+    out << R"(      <section class="section-card ops-workspace-wide ops-recording-search" data-testid="ops-evidence-packages">
         <h3>보존한 증거 패키지</h3>
         <p>검색 결과의 ‘증거 보존’으로 대표 프레임과 연결된 이벤트 영상을 보존합니다. 원본 순환 삭제와 별도로 유지하며, 자료가 빠진 패키지는 부분 보존으로 표시합니다.</p>
         <div class="actions ops-recording-filters">
@@ -2469,7 +2474,7 @@ std::string OpsShellPageHtmlImpl(const std::string& stream_route,
         if (active == "recordings") {
             AppendRecordingPanel(out);
         } else {
-            AppendSearchPanels(out);
+            AppendSearchPanels(out, true);
         }
         out << "</section>\n";
     } else if (active == "events") {

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "VMS-SEARCH-PAGES",
+    "role": "admin",
+    "route": "/ops/search",
+    "control": "#opsSearchSubmit",
+    "action": "별도 트랙 21개를 20개씩 조회해 순서·다음·이전·범위·원본을 대조하고 취소와 실패 뒤 재검색한다.",
+    "oracle": "test/vms/search_browser.mjs"
+  },
+  {
+    "id": "VMS-SEARCH-SCENE",
+    "role": "admin",
+    "route": "/ops/search",
+    "control": "#opsVisualSubmit",
+    "action": "같은 카메라·기간의 실제 장면 색인과 적용 조건, 결과 선택·원본 프레임, 오류와 좁은 화면을 확인한다.",
+    "oracle": "test/vms/search_browser.mjs"
+  }
+]
