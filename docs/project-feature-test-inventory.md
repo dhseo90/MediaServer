@@ -6744,3 +6744,14 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `MEDIA-020` | v4.6.0 | change | 비대상 | WebRTC media 실패와 DataChannel 실패 분리의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
 | `SAFE-009` | v4.6.0 | change | 비대상 | WebRTC media path 유지의 WebRTC 송출 구현 검토 | 기존 기능 범위와 검증 영역 유지 |
 | `VMS-LIVE` | v4.6.0 | new | 필수 | 허용 카메라의 실영상과 운영 모니터, 채널별 이벤트·복귀와 시청 세션 반환 | 녹화 시각 탐색 및 검색 결과의 원본 상세 |
+| `EVT-008` | v4.6.0 | change | 비대상 | event records compact의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-009` | v4.6.0 | change | 비대상 | event records compaction 목록의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-010` | v4.6.0 | change | 비대상 | event records compaction cleanup의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-011` | v4.6.0 | change | 비대상 | event records compaction file 조회의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-015` | v4.6.0 | change | 비대상 | evidence 삭제의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-027` | v4.6.0 | change | 비대상 | VLM event evidence refs extraction의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-029` | v4.6.0 | change | 비대상 | VLM evidence availability runtime state의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-059` | v4.6.0 | change | 필수 | V310-S02 encoded event clip encoder pipeline의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `EVT-060` | v4.6.0 | change | 비대상 | V300-S02 frame bundle extraction sidecar의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `SAFE-083` | v4.6.0 | change | 비대상 | V310-S02 encoded clip non-VMS boundary의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `SAFE-084` | v4.6.0 | change | 비대상 | V300-S02 frame bundle boundary의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |

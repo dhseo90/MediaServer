@@ -28466,7 +28466,8 @@
         "frontend/src/skip-link.tsx",
         "frontend/tsconfig.json",
         "frontend/verify_bundle.py",
-        "frontend/vite.config.ts"
+        "frontend/vite.config.ts",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
@@ -28503,7 +28504,8 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28518,13 +28520,14 @@
         "video/va_four_scene_sample.mp4"
       ],
       "oracles": [
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다.",
       "expect": {
         "normal": "선택한 카메라의 실제 디코딩 프레임 시간이 진행되며 정보 오버레이와 채널별 이벤트가 선택한 영상과 일치한다. 같은 영상의 서버 선택 쌍과 브라우저 통계에서 양끝 loopback과 전송 경로를 대조한다.",
         "error": "시청 권한이 없는 뷰의 상태와 운영 경로 접근을 거부하며 화면에는 내부 주소와 진단 정보가 표시되지 않는다. 잘못된 ICE 항목이 섞이면 응답 전체를 차단하며 선택 경로 근거가 누락되거나 충돌하면 실패한다.",
-        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다. 빈 ICE 종료 표시와 정상 후보를 순서대로 전달한다. 상대 prflx 주소가 가려져도 같은 offer와 광고 후보, 서버 양끝 및 브라우저의 공개된 값이 모두 일치하면 인정한다."
+        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다. 빈 ICE 종료 표시와 정상 후보를 순서대로 전달한다. 상대 prflx 주소가 가려져도 같은 offer와 광고 후보, 서버 양끝 및 브라우저의 공개된 값이 모두 일치하면 인정한다. 종료 시 접수한 사건을 모두 저장하고 기존 제한 시간 안에 정상 종료한다. 소유 환경 정리 성공, 감독 대상 exit 0, 강제 종료·잔존 프로세스 0, 소유 그룹 소멸과 같은 후보의 네 기능 영수증을 확인한다."
       },
       "areas": [
         "actual-ui",
@@ -28541,7 +28544,8 @@
       "impacts": [
         "ui",
         "media",
-        "lifetime"
+        "lifetime",
+        "resource"
       ],
       "changedPaths": [
         "docs/ui-guide.md",
@@ -28569,7 +28573,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/live_cases.json",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "uiCases": [
         {
@@ -28589,6 +28595,506 @@
           "oracle": "test/vms/live_browser.mjs"
         }
       ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-008",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_event_records_scope.mjs",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "action": "event records compact",
+      "expect": {
+        "normal": "선택한 사건 ID가 압축 결과와 파일에 남는다.",
+        "error": "결과 파일 누락이나 대상 행 소실은 실패다.",
+        "boundary": "압축 뒤 원본 사건을 다시 읽을 수 있다. 검색 전용 필드를 포함한 저장 서비스 대역에서 일반 조회와 압축은 기존 모드와 호출 순서를 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-009",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "action": "event records compaction 목록",
+      "expect": {
+        "normal": "생성한 압축 파일이 목록에 나타난다.",
+        "error": "목록 스키마 불일치나 생성 파일 누락은 실패다.",
+        "boundary": "삭제 후 목록에서 해당 파일이 사라진다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-010",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "action": "event records compaction cleanup",
+      "expect": {
+        "normal": "선택한 압축 파일 삭제 후 목록에서 제거된다.",
+        "error": "삭제 결과가 다른 파일을 가리키면 실패다.",
+        "boundary": "압축 파일 정리 후에도 원본 증거를 보존한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-011",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "action": "event records compaction file 조회",
+      "expect": {
+        "normal": "목록에서 선택한 파일에 해당 사건 ID가 있다.",
+        "error": "조회 결과의 사건 누락이나 보호 정보 노출은 실패다.",
+        "boundary": "목록의 파일명과 실제 조회 대상을 대조한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-015",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_event_records_scope.mjs"
+      ],
+      "action": "evidence 삭제",
+      "expect": {
+        "normal": "정책은 압축 파일 삭제를 허용한다.",
+        "error": "모든 역할에서 증거 원본 삭제를 차단한다.",
+        "boundary": "압축 파일을 삭제해도 개별 사건 증거는 남는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-027",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+      ],
+      "action": "VLM event evidence refs extraction",
+      "expect": {
+        "normal": "각 사건의 참조가 해당 사건의 이미지·클립·전후 프레임을 가리킨다.",
+        "error": "원본 미디어·주소·인증 정보 노출은 실패다.",
+        "boundary": "바이트가 같아도 다른 사건의 경로를 참조하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-029",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+      ],
+      "action": "VLM evidence availability runtime state",
+      "expect": {
+        "normal": "각 참조의 실제 존재 여부와 검토 항목 상태가 일치한다.",
+        "error": "없는 증거를 사용 가능으로 표시하면 실패다.",
+        "boundary": "다른 사건에 동일 영상이 있어도 현재 사건의 가용성만 판정한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-059",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v310_event_clip_contract/encoded_clip_manifest_sample.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "action": "V310-S02 encoded event clip encoder pipeline",
+      "expect": {
+        "normal": "같은 14프레임을 순서대로 공유한 42사건에서 성공한 JPEG·WebM 인코딩을 재사용하고 사건별 독립 파일·작업 ID·시각·frameMap·크기를 대조한다.",
+        "error": "인코딩 실패를 재사용하지 않는다. 재사용 중에도 사건별 쓰기 실패를 보고하며 다음 정상 요청은 저장한다.",
+        "boundary": "프레임 교체·순서·인코딩 입력 차이를 구분하고 보유 상한과 교체 후 재생성을 확인한다. 종료 때 접수분을 모두 처리한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "media",
+        "resource",
+        "lifetime",
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-060",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_v300_event_evidence_contract.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/event_evidence_contract/evidence_manifest_sample.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v300_event_evidence_contract.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "action": "V300-S02 frame bundle extraction sidecar",
+      "expect": {
+        "normal": "사건별 manifest와 sidecar의 트리거·대표 이미지·전후 프레임 참조가 입력과 일치한다.",
+        "error": "저장하지 못한 파일을 성공한 참조로 기록하면 실패다.",
+        "boundary": "동일 영상에서도 사건 기준 상대 시각과 경로를 각각 계산한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-083",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "scripts/internal/analysis_state_smoke.cpp"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v310_event_clip_contract/encoded_clip_manifest_sample.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "action": "V310-S02 encoded clip non-VMS boundary",
+      "expect": {
+        "normal": "짧은 사건 클립의 WebM/VP8 파일과 상태·정리 기록이 일치한다.",
+        "error": "부분 실패가 성공으로 기록되면 실패다.",
+        "boundary": "연속 녹화와 보관 API 플래그는 모두 false다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-084",
+      "sources": [
+        "src/analysis/event_storage.cpp"
+      ],
+      "consumers": [
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "scripts/internal/analysis_state_smoke.cpp"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/event_evidence_contract/evidence_manifest_sample.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "action": "V300-S02 frame bundle boundary",
+      "expect": {
+        "normal": "사건 프레임과 선택 상태를 해당 묶음에서 읽는다.",
+        "error": "다른 사건의 참조 혼입이나 원문 프롬프트 보존은 실패다.",
+        "boundary": "프레임 묶음에는 기존 증거 범위와 대표 이미지 선택 기준을 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
       "implemented": true

@@ -24,6 +24,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -1151,7 +1152,8 @@ std::int64_t FrameTimestampMs(const RawVideoFrame& frame) {
 }
 
 struct BufferedEventFrame {
-    RawVideoFrame frame;
+    // 버퍼에서 빠진 뒤에도 선택된 원본은 불변으로 공유한다.
+    std::shared_ptr<const RawVideoFrame> frame;
     std::int64_t timestamp_ms{0};
     std::uint64_t sequence{0};
 };
@@ -1445,9 +1447,9 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
         return false;
     }
     output->clear();
-    const int width = frames.front().first.frame.width;
-    const int height = frames.front().first.frame.height;
-    const PixelFormat format = frames.front().first.frame.format;
+    const int width = frames.front().first.frame->width;
+    const int height = frames.front().first.frame->height;
+    const PixelFormat format = frames.front().first.frame->format;
     const int channels = PixelChannelCount(format);
     if (width <= 0 || height <= 0 || channels <= 0) {
         if (error_message != nullptr) {
@@ -1459,7 +1461,7 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
         static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
         static_cast<std::size_t>(channels);
     for (const auto& item : frames) {
-        const RawVideoFrame& frame = item.first.frame;
+        const RawVideoFrame& frame = *item.first.frame;
         if (frame.width != width || frame.height != height || frame.format != format ||
             frame.data.size() < expected_bytes) {
             if (error_message != nullptr) {
@@ -1565,7 +1567,7 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
             local_error = "failed to allocate WebM input frame";
             break;
         }
-        gst_buffer_fill(buffer, 0, frames[index].first.frame.data.data(), expected_bytes);
+        gst_buffer_fill(buffer, 0, frames[index].first.frame->data.data(), expected_bytes);
         GST_BUFFER_PTS(buffer) = static_cast<GstClockTime>(index) * frame_duration;
         GST_BUFFER_DTS(buffer) = GST_BUFFER_PTS(buffer);
         GST_BUFFER_DURATION(buffer) = frame_duration;
@@ -1885,12 +1887,43 @@ bool WriteEncodedClipManifest(const EventRecord& record,
     return true;
 }
 
+// 단일 저장 worker가 연속 처리하는 마지막 클립의 인코딩만 보관한다.
+// 전역 단조 sequence는 불변 픽셀·형식·시각을 함께 식별한다. 순서까지 같아야
+// 고정 품질 80 이미지와 동일 FPS의 WebM을 재사용할 수 있다. 사건 정보는 매번 쓴다.
+struct ClipEncoding {
+    static constexpr std::size_t kLimit = 16 * 1024 * 1024;
+    std::vector<std::uint64_t> sequences;
+    std::vector<EncodedRecorderFrame> images;
+    std::vector<unsigned char> webm;
+    int fps{0};
+    int duration_ms{0};
+
+    // 예산은 보유하는 인코딩 버퍼의 할당 용량으로 계산한다.
+    static bool Reserve(std::size_t bytes, std::size_t& remaining) {
+        if (bytes > remaining) return false;
+        remaining -= bytes;
+        return true;
+    }
+
+    bool Matches(const std::vector<BufferedEventFrame>& frames) const {
+        if (webm.empty() || sequences.size() != frames.size() || images.size() != frames.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            if (sequences[i] != frames[i].sequence) return false;
+        }
+        return true;
+    }
+};
+
 bool EncodeEventClipArtifact(const EventRecord& record,
                              const EventMediaHookOptions& options,
                              const std::filesystem::path& evidence_manifest_path,
                              const std::filesystem::path& frame_bundle_manifest_path,
                              const std::vector<std::pair<BufferedEventFrame, std::filesystem::path>>& frames,
                              std::size_t event_frame_index,
+                             ClipEncoding& encoding,
+                             bool reuse,
                              EncodedClipResult* result,
                              std::string* error_message) {
     if (result == nullptr) {
@@ -1914,10 +1947,13 @@ bool EncodeEventClipArtifact(const EventRecord& record,
         return false;
     }
 
-    std::vector<unsigned char> webm;
-    if (!BuildWebmClip(frames, &webm, &result->fps, &result->duration_ms, error_message)) {
+    if (!reuse && !BuildWebmClip(frames, &encoding.webm, &encoding.fps,
+                                 &encoding.duration_ms, error_message)) {
         return false;
     }
+    const auto& webm = encoding.webm;
+    result->fps = encoding.fps;
+    result->duration_ms = encoding.duration_ms;
     const std::filesystem::path media_path = encoded_dir / "event-clip.webm";
     if (!WriteBinaryFile(media_path, webm, error_message)) {
         return false;
@@ -2197,7 +2233,7 @@ public:
             buffers_.erase(buffers_.begin());
         }
         auto& frames = buffers_[key];
-        frames.push_back(BufferedEventFrame{frame, timestamp_ms, NextSequence()});
+        frames.push_back(BufferedEventFrame{std::make_shared<const RawVideoFrame>(frame), timestamp_ms, NextSequence()});
         while (!frames.empty() &&
                (frames.front().timestamp_ms + buffer_ms < timestamp_ms ||
                 frames.size() > kMaxBufferedFramesPerStream)) {
@@ -2217,7 +2253,7 @@ public:
         auto best_delta = std::numeric_limits<std::int64_t>::max();
         for (auto it = frames->begin(); it != frames->end(); ++it) {
             if (event_source && event_source->original) {
-                const auto& candidate = it->frame.source_association;
+                const auto& candidate = it->frame->source_association;
                 const auto& expected = *event_source->original;
                 if (candidate.quality != SourceAssociationQuality::TimestampMatch || !candidate.original ||
                     candidate.original->source_generation != expected.source_generation ||
@@ -2417,7 +2453,7 @@ bool WriteSnapshotMedia(const EventRecord& record,
         return WriteHookMarker(record, options, "snapshot", snapshot_path, error_message);
     }
     EncodedRecorderFrame encoded;
-    if (!EncodeRecorderFrame(frame->frame, 85, &encoded, error_message)) {
+    if (!EncodeRecorderFrame(*frame->frame, 85, &encoded, error_message)) {
         return false;
     }
     const std::filesystem::path dir(options.directory.empty() ? "." : options.directory);
@@ -2439,7 +2475,7 @@ bool WriteSnapshotMedia(const EventRecord& record,
         return false;
     }
     const auto original_proof = event_source
-        ? BuildEventSnapshotProof(frame->frame, encoded.data, *event_source, record.stream_epoch_id)
+        ? BuildEventSnapshotProof(*frame->frame, encoded.data, *event_source, record.stream_epoch_id)
         : std::nullopt;
     manifest << "{"
              << "\"schema\":\"media-server.va.event-snapshot-hook.v1\","
@@ -2501,7 +2537,7 @@ bool WriteBboxCropMedia(const EventRecord& record,
     if (!frame.has_value()) {
         return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
     }
-    const auto crop = CropFrameToBbox(frame->frame, record.bbox, error_message);
+    const auto crop = CropFrameToBbox(*frame->frame, record.bbox, error_message);
     if (!crop.has_value()) {
         return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
     }
@@ -2572,7 +2608,8 @@ bool WriteBboxCropMedia(const EventRecord& record,
     return true;
 }
 
-bool WriteClipMedia(const EventRecord& record,
+bool WriteClipMedia(ClipEncoding& previous,
+                    const EventRecord& record,
                     const EventMediaHookOptions& options,
                     std::string* clip_path,
                     std::string* error_message) {
@@ -2597,13 +2634,19 @@ bool WriteClipMedia(const EventRecord& record,
     }
     std::vector<std::pair<BufferedEventFrame, std::filesystem::path>> written_frames;
     written_frames.reserve(frames.size());
+    const bool reuse = previous.Matches(frames);
+    if (!reuse) previous = {};
+    ClipEncoding fresh;
+    std::size_t remaining = ClipEncoding::kLimit;
+    bool retain = !reuse;
     bool used_fallback = false;
     std::string last_fallback_reason;
     for (std::size_t index = 0; index < frames.size(); ++index) {
-        EncodedRecorderFrame encoded;
-        if (!EncodeRecorderFrame(frames[index].frame, 80, &encoded, error_message)) {
+        EncodedRecorderFrame image;
+        if (!reuse && !EncodeRecorderFrame(*frames[index].frame, 80, &image, error_message)) {
             return false;
         }
+        const auto& encoded = reuse ? previous.images[index] : image;
         used_fallback = used_fallback || encoded.fallback_encoder;
         if (!encoded.fallback_reason.empty()) {
             last_fallback_reason = encoded.fallback_reason;
@@ -2616,6 +2659,14 @@ bool WriteClipMedia(const EventRecord& record,
             return false;
         }
         written_frames.push_back({frames[index], frame_path});
+        if (retain && (image.fallback_encoder || !ClipEncoding::Reserve(image.data.capacity(), remaining))) {
+            retain = false;
+            fresh = {};
+        }
+        if (retain) {
+            fresh.sequences.push_back(frames[index].sequence);
+            fresh.images.push_back(std::move(image));
+        }
     }
 
     auto closest_frame_index = [&]() {
@@ -2658,6 +2709,8 @@ bool WriteClipMedia(const EventRecord& record,
                                  frame_bundle_manifest_path,
                                  written_frames,
                                  event_frame_index,
+                                 reuse ? previous : fresh,
+                                 reuse,
                                  &encoded_clip,
                                  error_message)) {
         return false;
@@ -2761,6 +2814,7 @@ bool WriteClipMedia(const EventRecord& record,
         }
         return false;
     }
+    if (retain && ClipEncoding::Reserve(fresh.webm.capacity(), remaining)) previous = std::move(fresh);
     if (clip_path != nullptr) {
         *clip_path = manifest_path.string();
     }
@@ -2783,12 +2837,14 @@ public:
 };
 
 class FileEventClipHook final : public EventClipHook {
+    ClipEncoding& previous_;
 public:
+    explicit FileEventClipHook(ClipEncoding& previous) : previous_(previous) {}
     bool CaptureClip(const EventRecord& record,
                      const EventMediaHookOptions& options,
                      std::string* clip_path,
                      std::string* error_message) override {
-        return WriteClipMedia(record, options, clip_path, error_message);
+        return WriteClipMedia(previous_, record, options, clip_path, error_message);
     }
 };
 
@@ -2902,10 +2958,18 @@ private:
     }
 
     void WorkerLoop() {
+        ClipEncoding previous;
         while (true) {
             QueuedEvent item;
             {
                 std::unique_lock lock(mu_);
+                if (queue_.empty() && !previous.webm.empty()) {
+                    // 생산자 잠금 밖에서 인코딩 메모리를 반환한다. 아래 조건식이
+                    // 잠금을 놓은 동안 들어온 사건과 종료 요청도 다시 확인한다.
+                    lock.unlock();
+                    previous = {};
+                    lock.lock();
+                }
                 cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
                 if (stop_ && queue_.empty()) {
                     return;
@@ -2914,7 +2978,7 @@ private:
                 queue_.pop_front();
             }
 
-            ApplyMediaHooks(item.result, &item.record);
+            ApplyMediaHooks(item.result, &item.record, previous);
             const auto& config = core::GetAnalysisRuntimeConfig();
             if (!config.analysis_event_storage_enabled) {
                 continue;
@@ -2964,7 +3028,7 @@ private:
         }
     }
 
-    void ApplyMediaHooks(const AnalysisResult& result, EventRecord* record) {
+    void ApplyMediaHooks(const AnalysisResult& result, EventRecord* record, ClipEncoding& previous) {
         if (record == nullptr) {
             return;
         }
@@ -3008,7 +3072,7 @@ private:
         clip_options.pre_event_ms = config.analysis_event_pre_event_ms;
         clip_options.post_event_ms = config.analysis_event_post_event_ms;
         clip_options.clip_buffer_ms = config.analysis_event_clip_buffer_ms;
-        FileEventClipHook file_clip_hook;
+        FileEventClipHook file_clip_hook(previous);
         NoOpEventClipHook noop_clip_hook;
         EventClipHook& clip_hook = clip_options.enabled ? static_cast<EventClipHook&>(file_clip_hook)
                                                         : static_cast<EventClipHook&>(noop_clip_hook);
