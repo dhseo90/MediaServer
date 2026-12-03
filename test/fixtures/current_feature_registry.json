@@ -18343,7 +18343,9 @@
         "src/ingress/product_ui_server_pages.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/application/media_server_application.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "CMakeLists.txt",
@@ -18353,8 +18355,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -18454,8 +18456,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -18477,7 +18479,9 @@
         "frontend/src/search-playback.ts",
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "uiCases": [
         {
@@ -25469,7 +25473,9 @@
         "src/ingress/product_ui_js.cpp",
         "src/ingress/product_ui_css.cpp",
         "src/ingress/product_ui_client_css.cpp",
-        "src/ingress/http_auth.cpp"
+        "src/ingress/http_auth.cpp",
+        "src/application/media_server_application.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "docs/ui-guide.md",
@@ -25478,8 +25484,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -25565,8 +25571,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -25607,7 +25613,9 @@
         "frontend/src/search-playback.ts",
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "uiCases": [
         {
@@ -28133,7 +28141,9 @@
         "src/ingress/http_auth.cpp",
         "src/ingress/product_ui_assets.cpp",
         "src/ingress/product_ui_components.cpp",
-        "src/ingress/product_ui_css.cpp"
+        "src/ingress/product_ui_css.cpp",
+        "src/application/media_server_application.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "scripts/internal/run_recording_ui_acceptance.mjs",
@@ -28149,8 +28159,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -28231,8 +28241,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -28247,7 +28257,9 @@
         "frontend/src/search-playback.ts",
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "uiCases": [
         {
@@ -28505,7 +28517,8 @@
         "frontend/tsconfig.json",
         "frontend/verify_bundle.py",
         "frontend/vite.config.ts",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
@@ -28513,8 +28526,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
@@ -28599,8 +28612,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -28628,7 +28641,8 @@
         "frontend/src/search-playback.ts",
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "uiCases": [
         {
@@ -29184,7 +29198,9 @@
         "src/ingress/product_ui_js.cpp",
         "src/ingress/product_ui_server_pages.cpp",
         "include/recording/recording_frame_proof.h",
-        "include/recording/recording_runtime_composition.h"
+        "include/recording/recording_runtime_composition.h",
+        "src/application/media_server_application.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "frontend/src/ops.tsx",
@@ -29194,8 +29210,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
         "frontend/bundle-lock.json"
       ],
       "runners": [
@@ -29248,13 +29264,14 @@
       "oracles": [
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/recording_search_application_smoke.cpp",
-        "test/vms/search_playback.test.mjs"
+        "test/vms/search_playback.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다.",
       "expect": {
         "normal": "동일 질의·snapshot·hit의 원본을 다시 확인하고 검증 위치에서 한 프레임 이내로 이동한 뒤 실제 재생이 진행된다. 기존 파생 우선 기본값을 유지한다.",
         "error": "seek 전용 originalOnly=1 외의 값과 목록·근거 요청의 해당 인자를 거부한다. 권한 거부·만료·원본 부재 때 다른 파일로 대체하지 않는다.",
-        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다."
+        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다. 좁은 화면에서도 제목과 닫기가 고정 헤더에 가리지 않는다. 첫 종료 신호부터 기존 5초 기한을 유지하고 실제 정상 exit와 반환을 확인한다. 연속 440건·15프레임에서 순서와 사건별 파일·근거를 보존하며 동일 불변 프레임의 품질 85 JPEG만 재사용한다. 프레임 변경·실패·fallback·합산 16MiB와 유휴 반환을 구분한다."
       },
       "areas": [
         "actual-ui",
@@ -29279,8 +29296,8 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
-        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-C9dxerYW.css",
+        "frontend/dist/ops/assets/ops-Dlg-JguW.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -29292,7 +29309,10 @@
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
         "test/vms/search_detail_seed.cpp",
-        "test/vms/search_playback.test.mjs"
+        "test/vms/search_playback.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp"
       ],
       "uiCases": [
         {

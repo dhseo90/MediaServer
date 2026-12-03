@@ -62,6 +62,10 @@
 }
 .search-review dt { font-weight: 650; }
 .search-review dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* 두 줄 이상으로 접히는 고정 탐색 아래에 제목과 닫기 버튼을 함께 남긴다. */
+@media (max-width: 600px) {
+  .search-review .search-tools h3, .search-review .search-hits button { scroll-margin-top: 12rem; }
+}
 @container (min-width: 740px) {
   .search-review { grid-template-columns: minmax(16rem, 34%) minmax(0, 1fr); }
   .search-review .search-hits { max-height: 72vh; }

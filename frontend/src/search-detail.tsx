@@ -74,7 +74,8 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
   const actions = useRef<HTMLDivElement>(null);
   const [request, setRequest] = useState<Request | null>(null);
   useLayoutEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'start' });
     const node = actions.current!;
     const buttons = batch.actions(hit, hitQuery(batch, hit, visual));
     node.replaceChildren(...buttons);
@@ -165,7 +166,9 @@ function Results({ source, visual }: { source: Source; visual: boolean }) {
       </button>)}
     </div>
     {current ? <Detail key={current.hit.id} selection={current} visual={visual} close={() => {
-      select(null); current.trigger.focus();
+      select(null);
+      current.trigger.focus({ preventScroll: true });
+      current.trigger.scrollIntoView({ block: 'nearest' });
     }} /> : <p>{t('결과를 선택해 상세 정보와 원본 영상을 확인하세요.', 'Select a result to review its details and original recording.')}</p>}
   </div>;
 }

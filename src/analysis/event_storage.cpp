@@ -1887,7 +1887,7 @@ bool WriteEncodedClipManifest(const EventRecord& record,
     return true;
 }
 
-// 단일 저장 worker가 연속 처리하는 마지막 클립의 인코딩만 보관한다.
+// 단일 저장 worker가 연속 처리하는 마지막 클립과 스냅샷의 인코딩을 보관한다.
 // 전역 단조 sequence는 불변 픽셀·형식·시각을 함께 식별한다. 순서까지 같아야
 // 고정 품질 80 이미지와 동일 FPS의 WebM을 재사용할 수 있다. 사건 정보는 매번 쓴다.
 struct ClipEncoding {
@@ -1897,6 +1897,16 @@ struct ClipEncoding {
     std::vector<unsigned char> webm;
     int fps{0};
     int duration_ms{0};
+    // 클립을 빼고 남은 용량에 품질 85 JPEG 한 장만 둔다. 원본 선택과 사건별 증명은 매번 수행한다.
+    std::size_t snapshot_limit{kLimit};
+    std::optional<std::pair<std::uint64_t, EncodedRecorderFrame>> snapshot;
+
+    void RetainSnapshot(std::uint64_t sequence, EncodedRecorderFrame&& image) {
+        snapshot.reset();
+        if (!image.fallback_encoder && image.data.capacity() <= snapshot_limit) {
+            snapshot.emplace(sequence, std::move(image));
+        }
+    }
 
     // 예산은 보유하는 인코딩 버퍼의 할당 용량으로 계산한다.
     static bool Reserve(std::size_t bytes, std::size_t& remaining) {
@@ -2428,7 +2438,8 @@ bool WriteHookMarker(const EventRecord& record,
     return true;
 }
 
-bool WriteSnapshotMedia(const EventRecord& record,
+bool WriteSnapshotMedia(ClipEncoding& previous,
+                        const EventRecord& record,
                         const EventMediaHookOptions& options,
                         const AnalysisResult* event_result,
                         std::string* snapshot_path,
@@ -2452,10 +2463,12 @@ bool WriteSnapshotMedia(const EventRecord& record,
     if (!frame.has_value()) {
         return WriteHookMarker(record, options, "snapshot", snapshot_path, error_message);
     }
-    EncodedRecorderFrame encoded;
-    if (!EncodeRecorderFrame(*frame->frame, 85, &encoded, error_message)) {
+    const bool reuse = previous.snapshot && previous.snapshot->first == frame->sequence;
+    EncodedRecorderFrame fresh;
+    if (!reuse && !EncodeRecorderFrame(*frame->frame, 85, &fresh, error_message)) {
         return false;
     }
+    const auto& encoded = reuse ? previous.snapshot->second : fresh;
     const std::filesystem::path dir(options.directory.empty() ? "." : options.directory);
     const std::string token = SanitizePathToken(record.event_id) + ".snapshot";
     const std::filesystem::path media_path = dir / (token + encoded.extension);
@@ -2514,6 +2527,7 @@ bool WriteSnapshotMedia(const EventRecord& record,
     if (snapshot_path != nullptr) {
         *snapshot_path = media_path.string();
     }
+    if (!reuse) previous.RetainSnapshot(frame->sequence, std::move(fresh));
     if (error_message != nullptr) {
         error_message->clear();
     }
@@ -2637,7 +2651,6 @@ bool WriteClipMedia(ClipEncoding& previous,
     const bool reuse = previous.Matches(frames);
     if (!reuse) previous = {};
     ClipEncoding fresh;
-    std::size_t remaining = ClipEncoding::kLimit;
     bool retain = !reuse;
     bool used_fallback = false;
     std::string last_fallback_reason;
@@ -2659,7 +2672,7 @@ bool WriteClipMedia(ClipEncoding& previous,
             return false;
         }
         written_frames.push_back({frames[index], frame_path});
-        if (retain && (image.fallback_encoder || !ClipEncoding::Reserve(image.data.capacity(), remaining))) {
+        if (retain && (image.fallback_encoder || !ClipEncoding::Reserve(image.data.capacity(), fresh.snapshot_limit))) {
             retain = false;
             fresh = {};
         }
@@ -2814,7 +2827,7 @@ bool WriteClipMedia(ClipEncoding& previous,
         }
         return false;
     }
-    if (retain && ClipEncoding::Reserve(fresh.webm.capacity(), remaining)) previous = std::move(fresh);
+    if (retain && ClipEncoding::Reserve(fresh.webm.capacity(), fresh.snapshot_limit)) previous = std::move(fresh);
     if (clip_path != nullptr) {
         *clip_path = manifest_path.string();
     }
@@ -2825,14 +2838,16 @@ bool WriteClipMedia(ClipEncoding& previous,
 }
 
 class FileEventSnapshotHook final : public EventSnapshotHook {
+    ClipEncoding& previous_;
     const AnalysisResult* event_result_;
 public:
-    explicit FileEventSnapshotHook(const AnalysisResult* result = nullptr) : event_result_(result) {}
+    FileEventSnapshotHook(ClipEncoding& previous, const AnalysisResult* result)
+        : previous_(previous), event_result_(result) {}
     bool CaptureSnapshot(const EventRecord& record,
                          const EventMediaHookOptions& options,
                          std::string* snapshot_path,
                          std::string* error_message) override {
-        return WriteSnapshotMedia(record, options, event_result_, snapshot_path, error_message);
+        return WriteSnapshotMedia(previous_, record, options, event_result_, snapshot_path, error_message);
     }
 };
 
@@ -2963,7 +2978,7 @@ private:
             QueuedEvent item;
             {
                 std::unique_lock lock(mu_);
-                if (queue_.empty() && !previous.webm.empty()) {
+                if (queue_.empty() && (!previous.webm.empty() || previous.snapshot)) {
                     // 생산자 잠금 밖에서 인코딩 메모리를 반환한다. 아래 조건식이
                     // 잠금을 놓은 동안 들어온 사건과 종료 요청도 다시 확인한다.
                     lock.unlock();
@@ -3042,7 +3057,7 @@ private:
         snapshot_options.pre_event_ms = config.analysis_event_pre_event_ms;
         snapshot_options.post_event_ms = config.analysis_event_post_event_ms;
         snapshot_options.clip_buffer_ms = config.analysis_event_clip_buffer_ms;
-        FileEventSnapshotHook file_snapshot_hook(&result);
+        FileEventSnapshotHook file_snapshot_hook(previous, &result);
         NoOpEventSnapshotHook noop_snapshot_hook;
         EventSnapshotHook& snapshot_hook =
             snapshot_options.enabled ? static_cast<EventSnapshotHook&>(file_snapshot_hook)

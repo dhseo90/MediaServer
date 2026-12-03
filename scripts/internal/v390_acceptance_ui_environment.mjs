@@ -828,6 +828,12 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
   const owned = ownsDirectory(state.acquisition) && isAllowedTemporaryRoot(state.temporaryRoot);
   if (!owned) errors.push("temporary-root-owner-changed");
   if (state.server?.stopError) errors.push(state.server.stopError);
+  // 감독 명령의 종료 코드와 제품 자식의 종료 결과를 구분한다. 미관측 값은 null로 둔다.
+  const serverExit = state.server ? {
+    exitCode: state.server.child.exitCode ?? null,
+    signalCode: state.server.child.signalCode ?? null,
+    stopError: state.server.stopError ?? null,
+  } : null;
   // 강제 종료 때도 임시 로그 삭제 전에 이 실행의 종료 단계만 보존한다.
   const shutdown = state.localIce && owned && state.server?.exited
     ? readShutdownTrace(state.serverLogPath, pid) : null;
@@ -850,6 +856,7 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
       runtimeEvidence: false,
       fixtureMode: state.fixtureMode,
       verificationSource: "fixture-or-partial-filesystem-measurement-not-runtime-evidence",
+      serverExit,
       serversStopped: state.server ? !aliveAfter : true,
       portsClean: state.fixtureMode ? true : ports.every(item => item.listenerPidsAfter.length === 0 && item.bindableAfter),
       temporaryArtifactsRemoved: existedBefore && !existsAfter && bytesAfter === 0,
@@ -906,6 +913,7 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
     temporaryArtifactsRemoved: existedBefore && !existsAfter && bytesAfter === 0,
     removedTemporaryArtifacts: existedBefore && !existsAfter ? [state.temporaryRoot] : [],
     measurement,
+    serverExit,
     ...(shutdown && {shutdown}),
     checks,
   };

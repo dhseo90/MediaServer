@@ -1,7 +1,29 @@
 // 파일 요약: 같은 원본을 쓰는 연속 사건의 인코딩 재사용과 사건별 저장을 검사한다.
 // 동작 요약: 제품과 같은 옵션으로 이 파일을 event_storage.cpp 대신 컴파일하고
 // 나머지 runtime을 링크한다. 인자로 아직 없는 전용 출력 디렉터리를 받는다.
+#include "analysis/snapshot_encoder.h"
+
+// 같은 번역 단위에서 실제 JPEG 호출을 세고 한 번만 실패시켜 대체 인코더의 재시도를 확인한다.
+namespace analysis {
+namespace {
+int snapshot_encodes = 0;
+bool fail_next_snapshot = false;
+bool ObserveJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, std::string* error) {
+    if (quality == 85) {
+        ++snapshot_encodes;
+        if (fail_next_snapshot) {
+            fail_next_snapshot = false;
+            *error = "fixture JPEG unavailable";
+            return false;
+        }
+    }
+    return EncodeJpeg(frame, quality, output, error);
+}
+}
+}
+#define EncodeJpeg ObserveJpeg
 #include "../../src/analysis/event_storage.cpp"
+#undef EncodeJpeg
 
 #include <cstdlib>
 #include <stdexcept>
@@ -15,6 +37,67 @@ std::string Read(const std::filesystem::path& file) {
     std::ifstream input(file, std::ios::binary);
     Check(input.good(), "missing artifact");
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMediaHookOptions& options) {
+    using namespace analysis;
+    namespace fs = std::filesystem;
+    std::size_t available = ClipEncoding::kLimit - previous.webm.capacity();
+    for (const auto& image : previous.images) available -= image.data.capacity();
+    Check(previous.snapshot_limit == available, "clip capacities missing from snapshot budget");
+    EventRecord event;
+    event.stream_id = event.channel_id = "proof";
+    event.update_time_ms = 100;
+    RawVideoFrame frame;
+    frame.width = frame.height = 32;
+    frame.format = PixelFormat::RGB;
+    frame.pts = 100000000;
+    frame.track_id = "video";
+    AnalysisResult result;
+    result.pts = frame.pts;
+    auto add = [&](const char* generation, unsigned char value) {
+        frame.data.assign(32 * 32 * 3, value);
+        frame.source_association = {SourceAssociationQuality::TimestampMatch,
+            OriginalSampleIdentity{generation, 1, 1, frame.track_id, 100000000}};
+        result.source_association = frame.source_association;
+        RecordEventFrame(event.stream_id, event.channel_id, frame);
+    };
+    std::string path, error;
+    auto write = [&](const char* id) {
+        event.event_id = event.stream_epoch_id = id;
+        return WriteSnapshotMedia(previous, event, options, &result, &path, &error);
+    };
+    add("first-generation", 25);
+    const int before = snapshot_encodes;
+    fail_next_snapshot = true;
+    Check(write("fallback") && fs::path(path).extension() == ".ppm" && !previous.snapshot, "fallback retained");
+    Check(write("original") && fs::path(path).extension() == ".jpg" && previous.snapshot, "JPEG retry missing");
+    const fs::path original(path);
+    fs::create_directory(original.parent_path() / "blocked.snapshot.jpg");
+    Check(!write("blocked") && !error.empty(), "snapshot write error hidden");
+    Check(write("again") && snapshot_encodes == before + 2, "same frame encoded again");
+    Check(!fs::equivalent(original, path) && Read(original) == Read(path), "snapshot files not independent");
+    const auto manifest = Read(original.parent_path() / "again.snapshot.json");
+    Check(manifest.find("\"eventId\":\"again\"") != std::string::npos &&
+          manifest.find("\"eventEpoch\":\"again\"") != std::string::npos &&
+          manifest.find("\"sourceGeneration\":\"first-generation\"") != std::string::npos,
+          "stale snapshot proof");
+    add("second-generation", 215);
+    Check(write("changed") && snapshot_encodes == before + 3 && Read(original) != Read(path),
+          "same timestamp reused a different source frame");
+    auto image = std::move(previous.snapshot->second);
+    const auto bytes = image.data.capacity();
+    Check(bytes > 0 && bytes <= available, "snapshot allocation outside combined budget");
+    ClipEncoding boundary;
+    boundary.snapshot_limit = bytes;
+    boundary.RetainSnapshot(1, std::move(image));
+    Check(boundary.snapshot.has_value(), "exact remaining capacity refused");
+    image = std::move(boundary.snapshot->second);
+    boundary.snapshot_limit = bytes - 1;
+    boundary.RetainSnapshot(2, std::move(image));
+    Check(!boundary.snapshot, "oversized snapshot retained");
+    previous.snapshot.reset();
+    Check(write("restored") && previous.snapshot, "snapshot retry missing");
 }
 }
 
@@ -64,6 +147,7 @@ int main(int argc, char** argv) {
     };
     Check(write("first"), error);
     Check(previous.Matches(frames), "missing reusable encoding");
+    CheckSnapshots(previous, options);
     const auto* original = previous.webm.data();
     const auto first = fs::path(path).parent_path();
     std::reverse(frames.begin(), frames.end());
@@ -90,7 +174,7 @@ int main(int argc, char** argv) {
           "stale event identity or phase");
     add(300, 90);
     Check(write("third"), error);
-    Check(previous.sequences.size() == 3, "changed selection reused");
+    Check(previous.sequences.size() == 3 && !previous.snapshot, "changed selection reused");
     Check(Read(first/"encoded/event-clip.webm") != Read(fs::path(path).parent_path()/"encoded/event-clip.webm"),
           "changed clip bytes missing");
 

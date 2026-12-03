@@ -77,6 +77,17 @@ void HandleSignal(int signal) {
     g_running.store(false);
 }
 
+// 어느 worker가 신호를 받아도 메인 스레드가 남은 1초 전체를 자지 않도록 한다.
+// 신호 처리기에 잠금이나 수명 관리가 필요한 핸들을 추가하지 않는다.
+void WaitUntilMaintenanceOrStop(std::chrono::steady_clock::time_point deadline) {
+    using Clock = std::chrono::steady_clock;
+    while (g_running.load()) {
+        const auto now = Clock::now();
+        if (now >= deadline) return;
+        std::this_thread::sleep_until(std::min(deadline, now + std::chrono::milliseconds(50)));
+    }
+}
+
 void PrintAuthUserUsage() {
     std::cerr << R"(Usage:
   ./server.sh auth-user list
@@ -669,8 +680,8 @@ static int RunApplicationOwned(int argc, char** argv, ValidationController* vali
             }
             if(recording::memory_diagnostic::Enabled()&&recording_resource_trace.Due())visual_search.ObserveMemory();
             if(!recording_resource_trace.Poll()){recording_resource_trace_ok=false;break;}
-            // 계측 시각에만 추가로 깨어나고 입장 실패 처리와 검증 요청 주기는 유지한다.
-            std::this_thread::sleep_until(std::min(next_maintenance, recording_resource_trace.NextSample()));
+            // 신호 확인 사이에는 입장 실패 처리·검증·계측을 추가로 호출하지 않는다.
+            WaitUntilMaintenanceOrStop(std::min(next_maintenance, recording_resource_trace.NextSample()));
         }
     } catch(const std::exception& error) {
         validation_failed=true;std::fprintf(stderr,"[validation-first-failure] %s\n",error.what());
@@ -707,7 +718,11 @@ static int RunApplicationOwned(int argc, char** argv, ValidationController* vali
     {recording::shutdown_probe::Scope phase("observations-stop");stop_observations();}
     session_manager.SetAuxiliaryStreamRuntimeProvider({});
     {recording::shutdown_probe::Scope phase("storage-finish");if(!finish_recording_storage()||!recording_resource_trace_ok)return 1;}
-    if(!recorder_stop.Succeeded() || stop_context->Expired() || validation_failed)return 1;
+    if (stop_context->Expired()) {
+        std::fputs("[shutdown-failed] shared stop deadline expired\n", stderr);
+        return 1;
+    }
+    if(!recorder_stop.Succeeded() || validation_failed)return 1;
     return 0;
 }
 

@@ -19,6 +19,21 @@ const play = detail + ' button[data-play-original]';
 const player = detail + ' video';
 const widths = [[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']];
 
+// 최초 신호와 같은 실행의 저장 마감까지 대조한다. 외부 감독기의 대기 시간은 제품 기한을 바꾸지 않는다.
+export function verifySearchShutdown(cleanup) {
+  assert.equal(cleanup.status, 'PASS');
+  assert.deepEqual(cleanup.serverExit, {exitCode:0, signalCode:null, stopError:null});
+  const {events, truncated} = cleanup.shutdown;
+  assert.equal(truncated, false);
+  const first = events.find(row => row.signal);
+  const end = events.filter(row => row.stage === 'storage-finish' && row.edge === 'end');
+  assert.equal(first?.signal, 15);
+  assert.equal(end.length, 1);
+  assert(Number.isSafeInteger(first.ns) && Number.isSafeInteger(end[0].ns));
+  const elapsed = end[0].ns - first.ns;
+  assert(elapsed >= 0 && elapsed < 5_000_000_000, 'storage finish exceeded the shared stop deadline');
+}
+
 export function validateSearchCases(feature) {
   assert.deepEqual(feature.definition.uiCases, cases);
 }
@@ -85,7 +100,13 @@ async function select(page, batch, index) {
   const row = page.locator(rows).nth(index);
   assert.equal(await row.getAttribute('data-hit-id'), batch.items[index].id);
   await row.press('Enter');
-  await page.locator(detail + ' h3:focus').waitFor();
+  const heading = page.locator(detail + ' h3:focus');
+  await heading.waitFor();
+  assert(await heading.evaluate(node => {
+    const top = node.getBoundingClientRect().top;
+    return top >= Math.max(0, document.querySelector('header.app-chrome').getBoundingClientRect().bottom) - 1 &&
+      node.getBoundingClientRect().bottom <= innerHeight;
+  }), 'keyboard focus must remain visible below navigation');
   assert.equal(await row.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator(rows + '[aria-pressed="true"]').count(), 1);
 }
@@ -192,19 +213,25 @@ async function layout(page, batch, width, language, theme, index, dir) {
       return {left:r.left, right:r.right, top:r.top, bottom:r.bottom};
     };
     return {width:innerWidth, scroll:document.documentElement.scrollWidth, panel:rect(n),
+      header:rect(document.querySelector('header.app-chrome')), heading:rect(n.querySelector('h3')),
+      close:rect(n.querySelector('[data-close-detail]')),
       video:rect(n.querySelector('video')), selected:rect(document.querySelector('[data-hit-id][aria-pressed="true"]'))};
   });
+  const file = 'search-' + width + '-' + language + '-' + theme + '.png';
+  const bytes = await page.screenshot({animations:'disabled'});
+  fs.writeFileSync(path.join(dir,file), bytes, {flag:'wx',mode:0o600});
+  fs.writeFileSync(path.join(dir,file + '.json'), JSON.stringify(bounds), {flag:'wx',mode:0o600});
   assert(bounds.width === width && bounds.scroll <= width + 1);
   for (const box of [bounds.panel,bounds.video,bounds.selected]) {
     assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
+  }
+  for (const box of [bounds.heading,bounds.close]) {
+    assert(box.top >= Math.max(0,bounds.header.bottom) - 1 && box.bottom <= 1001, 'sticky header covers detail controls');
   }
   const {panel:box,selected:button} = bounds;
   if (width === 1600) assert(button.right <= box.left + 1, 'wide layout must show results beside detail');
   else assert(button.right <= box.left + 1 || button.bottom <= box.top + 1);
   assert(bounds.video.top >= 0 && bounds.video.bottom <= 1001, 'capture must include the player');
-  const file = 'search-' + width + '-' + language + '-' + theme + '.png';
-  const bytes = await page.screenshot({animations:'disabled'});
-  fs.writeFileSync(path.join(dir,file), bytes, {flag:'wx',mode:0o600});
   return {width,language,theme,bounds,file,sha256:hash(bytes)};
 }
 
