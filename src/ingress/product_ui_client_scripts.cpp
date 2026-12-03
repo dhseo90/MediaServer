@@ -912,7 +912,7 @@ void AppendClientShellScript(std::ostringstream& out) {
               <span>연결 ${escapeHtml(clientStatusLabel(health.connectionStatus || health.status))}</span>
               <span>지연 ${escapeHtml(ms(health.metadataAgeMs))}</span>
               <span>트랙 ${escapeHtml(display(analysis.trackCount))}</span>
-              <span>이벤트 ${escapeHtml(display(analysis.activeEventCount))}</span>
+              <span data-active-event-count><bdi>활성 이벤트 수</bdi> <bdi>${escapeHtml(display(analysis.activeEventCount))}</bdi></span>
             </div>
           </article>`;
         }).join('')}
@@ -998,14 +998,14 @@ void AppendClientShellScript(std::ostringstream& out) {
               <select id="clientDashboardCompareFilter" aria-label="필터">
                 <option value="all">전체</option>
                 <option value="warnings">확인 필요</option>
-                <option value="events">이벤트 있음</option>
+                <option value="events">활성 이벤트 있음</option>
                 <option value="live">라이브</option>
               </select>
             </label>
             <label>정렬
               <select id="clientDashboardCompareSort" aria-label="정렬">
                 <option value="priority">경고 우선</option>
-                <option value="events">이벤트 많은 순</option>
+                <option value="events">활성 이벤트 많은 순</option>
                 <option value="name">이름순</option>
               </select>
             </label>

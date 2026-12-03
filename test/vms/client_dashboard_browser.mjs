@@ -185,6 +185,15 @@ async function viewer(page,base,f,dir){
   for(const layout of layouts){
     for(const [name,selector] of [['summary',panel+' h2'],['compare','#clientDashboardCompareFilter'],['event',row+' a']])
       files.push(await capture(page,dir,name,selector,...layout));
+    // 저장 이력이 있어도 현재 분석 건수는 미제공일 수 있다. 두 표시를 같은 화면에서 대조한다.
+    const english=layout[1]==='en';
+    assert.equal(data.analysis.activeEventCount,null);
+    const labels=await page.locator('[data-active-event-count] bdi').allInnerTexts();
+    assert.deepEqual(labels,english?['Active events','Not provided']:['활성 이벤트 수','미제공']);
+    assert.equal(await page.locator('#clientDashboardCompareFilter option[value=events]').textContent(),english?'Has active events':'활성 이벤트 있음');
+    assert.equal(await page.locator('#clientDashboardCompareSort option[value=events]').textContent(),english?'Most active events':'활성 이벤트 많은 순');
+    assert(await page.locator(row).isVisible());
+    files.push(await capture(page,dir,'active','[data-active-event-count]',...layout));
     await safe(page,f);
   }
   const target=page.locator(row+' a[href="'+href+'"]');
