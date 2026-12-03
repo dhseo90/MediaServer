@@ -445,7 +445,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -463,6 +463,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
+      ...(usersRunner && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);

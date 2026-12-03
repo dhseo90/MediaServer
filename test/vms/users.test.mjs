@@ -106,3 +106,36 @@ for (const operation of ['disable','reset-password']) {
     assert(feedback[0].failed && feedback[0].message.includes('확인하지 못했습니다'));
   });
 }
+
+
+test('each independently loaded list owns exactly one recovery region', () => {
+  const html = fs.readFileSync(new URL('../../src/ingress/webrtc_http_server.cpp', import.meta.url),'utf8');
+  for (const key of ['users','requests','invites']) {
+    const start = html.indexOf('data-access-task="' + key + '"');
+    const end = html.indexOf('</section>',start);
+    assert(start >= 0 && end > start,key);
+    assert.equal(html.slice(start,end).match(/data-users-recovery data-i18n-skip/g)?.length,1,key);
+  }
+});
+
+// 자식 실행 대역에서 일반 환경, 미디어 환경, 관리 전용 종료 관측의 로그 전달 방식을 대조한다.
+test('shutdown probe and direct child log follow the same opt-in with or without ICE', () => {
+  const env = fs.readFileSync(new URL('../../scripts/internal/v390_acceptance_ui_environment.mjs',import.meta.url),'utf8');
+  const setup = env.slice(env.indexOf('  assert(typeof observeShutdown'),env.indexOf('  state.secretValues ='));
+  const spawn = env.slice(env.indexOf('function spawnOwnedServer('),env.indexOf('export function secretStrippedProcessEnv'));
+  for (const [observeShutdown,localIcePort,direct] of [[false,undefined,false],[true,undefined,true],[false,53000,true]]) {
+    let options;
+    const state = {temporaryRoot:'/fixture'};
+    const stream = {on() {},write() {}};
+    const context = {assert,state,observeShutdown,localIcePort,fixtureMode:false,assertLocalIceEnvironment() {},
+      path:{join:(...parts) => parts.join('/')},secretStrippedProcessEnv:() => ({}),
+      fs:{openSync:() => 7,writeSync() {},closeSync() {},createWriteStream:() => stream},
+      spawn:(_cmd,_args,value) => {options=value;return {once() {},stdout:stream,stderr:stream};}};
+    vm.runInNewContext(setup + spawn + '\nspawnOwnedServer(state,1);',context);
+    assert.equal(state.observeShutdown,direct);
+    assert.equal(options.env.MEDIA_SERVER_SHUTDOWN_PROBE,direct ? 'stop' : undefined);
+    assert.equal(options.env.MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT,localIcePort?.toString());
+    assert.deepEqual(Array.from(options.stdio),direct ? ['ignore',7,7] : ['ignore','pipe','pipe']);
+    if (direct) assert.throws(() => vm.runInNewContext(setup,{...context,fixtureMode:true}));
+  }
+});

@@ -4543,6 +4543,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
       </section>
 
       <section class="section-card ops-users-invite-panel" data-access-task="invites" data-testid="ops-invites-panel">
+        <div data-users-recovery data-i18n-skip></div>
         <div class="toolbar">
           <div>
             <h2>초대 발급</h2>

@@ -31635,7 +31635,8 @@
         "frontend/src/users.css",
         "frontend/src/users.tsx",
         "scripts/internal/verify_ops_audit_trail.mjs",
-        "scripts/internal/verify_ops_source_group_site_management.mjs"
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "uiCases": [
         {
@@ -32045,7 +32046,7 @@
       "action": "관리자가 접근 요청을 검토하고 초대와 계정의 역할·배정·활성 상태를 관리한다.",
       "expect": {
         "normal": "승인과 설정 뒤 지정한 채널만 보인다. 직접 초대는 한 번 발급되고 역할과 채널 권한이 다시 읽힌다.",
-        "error": "조회 실패를 빈 목록과 구분하고 재조회만 수행한다. 거절은 계정을 만들지 않고 마지막 관리자 비활성화는 거부된다.",
+        "error": "조회 실패를 빈 목록과 구분하고 재조회만 수행한다. 거절은 계정을 만들지 않고 마지막 관리자 비활성화는 거부된다. 세 목록에 각자 재조회 위치가 있어야 하며 초대 재조회는 발급 결과를 보존한다. 정상 종료 시 최초 신호부터 저장 마감까지 5초 미만을 확인한다.",
         "boundary": "설정 전 계정 없음, 비활성화 후 권한 회수와 복구, 한영·화면 폭·키보드 이동, 이전 응답 폐기와 중복 제출 차단을 확인한다."
       },
       "areas": [
@@ -32077,7 +32078,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/users.test.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "uiCases": [
         {

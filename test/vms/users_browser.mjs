@@ -121,7 +121,7 @@ async function issueAndRetry(page, base) {
 // 일회 안내가 없는 화면만 보존한다. 입력 자료와 계정 식별자는 캡처에서 가린다.
 async function capture(page, dir, name) {
   assert.equal(await page.locator('#request-invite-output:visible, #invite-create-output:visible').count(),0);
-  await page.screenshot({path:path.join(dir,'users-' + name + '.png'),mask:[
+  await page.screenshot({path:path.join(dir,'users-' + name + '.png'),maskColor:'#64748b',mask:[
     page.locator('input[type=password], .user-id-cell, #user-editor-id, #user-editor-title, .account-menu')
   ]});
 }
@@ -142,6 +142,7 @@ async function checkAccess(page, guest, base, viewId, dir) {
   if (await page.locator('html').getAttribute('data-theme') !== 'dark') await header.locator('#themeToggleBtn').click();
   await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'dark');
   const mobile = await jump(page, 'requests', 'Access requests');
+  await page.locator('#access-requests-body').getByText('No sign-in, session or channel access before approval',{exact:true}).first().waitFor();
   await capture(page,dir,'requests');
   const reject = page.locator('[data-request-reject="' + requestId(declined) + '"]');
   await reject.click();

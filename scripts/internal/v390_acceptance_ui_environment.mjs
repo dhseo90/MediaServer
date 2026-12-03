@@ -45,6 +45,7 @@ export async function startSelfContainedUiEnvironment({
   contractFixtureSecretValues = [],
   performLocalSetup,
   localIcePort,
+  observeShutdown = false,
   prepareRecordingInput,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
@@ -63,6 +64,10 @@ export async function startSelfContainedUiEnvironment({
   assert(prepareRecordingInput === undefined || (!fixtureMode && typeof prepareRecordingInput === "function"),
     "recording input requires the owned product runtime");
   const state = createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPortAttempts });
+  // 미디어를 열지 않는 집중 실행도 동일한 자식 로그와 종료 기한을 판독한다.
+  assert(typeof observeShutdown === "boolean" && !(fixtureMode && observeShutdown),
+    "shutdown observation requires the owned product runtime");
+  state.observeShutdown = observeShutdown || localIcePort !== undefined;
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
     assert(Number.isInteger(localIcePort) && localIcePort > 0 && localIcePort <= 65535, "owned ICE port required");
@@ -70,7 +75,6 @@ export async function startSelfContainedUiEnvironment({
       MEDIA_SERVER_WEBRTC_STUN_SERVER: "stun://127.0.0.1:" + localIcePort,
       MEDIA_SERVER_WEBRTC_TURN_SERVER: "",
       MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT: String(localIcePort),
-      MEDIA_SERVER_SHUTDOWN_PROBE: "stop",
     };
     assertLocalIceEnvironment(state.localIce, localIcePort);
   }
@@ -426,12 +430,13 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_HTTP_LISTEN_PORT: String(state.httpPort),
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
       ...state.localIce,
+      ...(state.observeShutdown && {MEDIA_SERVER_SHUTDOWN_PROBE: "stop"}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   };
   const header = `[acceptance-ui] server attempt=${attempt}\n`;
   let child, log;
-  if (state.localIce) {
+  if (state.observeShutdown) {
     // exit 직후에도 마지막 종료 행이 파일에 있도록 자식이 소유 로그에 직접 쓴다.
     const fd = fs.openSync(state.serverLogPath, "a", 0o600);
     try {
@@ -835,7 +840,7 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
     stopError: state.server.stopError ?? null,
   } : null;
   // 강제 종료 때도 임시 로그 삭제 전에 이 실행의 종료 단계만 보존한다.
-  const shutdown = state.localIce && owned && state.server?.exited
+  const shutdown = state.observeShutdown && owned && state.server?.exited
     ? readShutdownTrace(state.serverLogPath, pid) : null;
   bytesBefore = owned ? directoryBytes(state.temporaryRoot) : 0;
   if (owned && !state.browser && !aliveAfter && (!state.server || state.server.exited)) fs.rmSync(state.temporaryRoot, { recursive: true, force: true });
