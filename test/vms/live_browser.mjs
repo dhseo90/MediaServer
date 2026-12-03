@@ -90,33 +90,85 @@ function fixtures(runtime, role) {
 const loopback = new Set(['127.0.0.1','::1']);
 const placeholders = new Set(['::','0.0.0.0']);
 
-// 실제 SDP는 고치지 않는다. 모든 연결 대상과 연관 주소를 전달 전에 판독한다.
-function candidateAddress(line, localInterfaces = loopback) {
-  assert(!/[\r\n]/.test(line));
+const observedIce = new WeakMap();
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+// 거부 사유에는 원문 주소, SDP, 세션 식별자를 넣지 않는다.
+class IceViolation extends Error {}
+function requireIce(condition, reason) {
+  if (!condition) throw new IceViolation(reason);
+}
+
+function candidateEndpoint(line, localInterfaces = loopback) {
+  requireIce(typeof line === 'string' && !/[\r\n]/.test(line), 'candidate text');
   const fields = line.trim().split(/\s+/);
-  assert(/^(?:a=)?candidate:\S+$/i.test(fields[0]) && fields[6] === 'typ');
-  assert(['host','srflx','prflx'].includes(fields[7]));
-  assert(/^(udp|tcp)$/i.test(fields[2]) && /^\d+$/.test(fields[5]));
-  assert(Number(fields[5]) > 0 && Number(fields[5]) <= 65535);
-  for (let i = 8; i < fields.length; i++) {
+  requireIce(/^(?:a=)?candidate:\S+$/i.test(fields[0]) && /^[1-9]\d*$/.test(fields[1]) &&
+    /^\d+$/.test(fields[3]) && fields[6] === 'typ' && fields.length % 2 === 0, 'candidate syntax');
+  requireIce(['host','srflx','prflx'].includes(fields[7]), 'candidate type');
+  requireIce(/^(udp|tcp)$/i.test(fields[2]), 'candidate transport');
+  const port = Number(fields[5]);
+  requireIce(/^\d+$/.test(fields[5]) && port > 0 && port <= 65535, 'candidate port');
+  for (let i = 8; i < fields.length; i += 2) {
     if (fields[i].toLowerCase() === 'raddr') {
       const related = fields[i+1];
-      assert(loopback.has(related) || placeholders.has(related) || localInterfaces.has(related?.split('%')[0]),
-        'unexpected related ICE address');
+      requireIce(loopback.has(related) || placeholders.has(related) || localInterfaces.has(related.split('%')[0]),
+        'related address');
     }
   }
-  return fields[4];
+  return {address:fields[4], port, protocol:fields[2].toLowerCase()};
+}
+
+function trickleEndpoint(item, mediaCount, interfaces) {
+  requireIce(Number.isInteger(item?.sdpMLineIndex) && item.sdpMLineIndex >= 0 &&
+    item.sdpMLineIndex <= 65535 && item.sdpMLineIndex < mediaCount, 'media index');
+  // GStreamer와 브라우저가 보내는 정확한 빈 문자열은 해당 m-line의 수집 종료다.
+  return item.candidate === '' ? null : candidateEndpoint(item.candidate, interfaces);
+}
+
+export function incomingEndpoints(items, mediaCount) {
+  requireIce(Array.isArray(items), 'candidate array');
+  return items.map((item, index) => {
+    try {
+      const endpoint = trickleEndpoint(item, mediaCount, loopback);
+      requireIce(!endpoint || loopback.has(endpoint.address), 'candidate address');
+      return endpoint;
+    } catch (error) {
+      if (error instanceof IceViolation) throw new IceViolation('item ' + index + ' ' + error.message);
+      throw error;
+    }
+  });
+}
+
+function offerKey(sdp) {
+  const fragments = new Set([...sdp.matchAll(/^a=ice-ufrag:([^\s]+)\r?$/gm)].map(match => match[1]));
+  requireIce(fragments.size === 1, 'expected one bundled ICE generation');
+  return digest([...fragments][0]);
 }
 
 function checkDescription(text) {
+  const endpoints = [];
   assert.match(text, /^v=0\r?\n/);
   for (const line of text.split(/[\r\n]+/)) {
-    if (/^a=candidate:/i.test(line)) assert(loopback.has(candidateAddress(line)));
+    if (/^a=candidate:/i.test(line)) {
+      const endpoint = candidateEndpoint(line);
+      requireIce(loopback.has(endpoint.address), 'SDP candidate address');
+      endpoints.push(endpoint);
+    }
     if (/^[co]=/i.test(line) || /^a=rtcp:\d+\s+IN\s/i.test(line)) {
       const address = line.trim().split(/\s+/).at(-1);
       assert(loopback.has(address) || placeholders.has(address), 'unexpected SDP address');
     }
   }
+  return endpoints;
+}
+
+async function rejectSignaling(route, errors, direction, error) {
+  const stage = new URL(route.request().url()).pathname.split('/').at(-1);
+  const reason = error instanceof IceViolation ? error.message : 'invalid response or signaling operation';
+  const diagnostic = [direction, stage, reason].join(' ');
+  errors.push(diagnostic);
+  console.error('Rejected ICE', diagnostic);
+  await route.abort();
 }
 
 function signalingGuard(context, base, localIcePort, errors, flow) {
@@ -125,9 +177,16 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
     /^\/client\/api\/views\/[^/]+\/webrtc\/session(?:\/[^/]+\/(?:answer|ice))?$/.test(url.pathname)), async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
+    const session = flow.sessions.get(pathname.slice(0, -4));
     try {
       if (request.method() === 'POST' && pathname.endsWith('/ice')) {
-        const address = candidateAddress(request.postDataJSON().candidate, own);
+        const endpoint = trickleEndpoint(request.postDataJSON(), session?.mediaCount, own);
+        if (!endpoint) {
+          flow.ice.localEndMarkers++;
+          await route.continue();
+          return;
+        }
+        const {address} = endpoint;
         if (!loopback.has(address)) {
           // Chrome은 다른 로컬 인터페이스도 광고한다. 그 후보는 제품에 전달하기 전에 차단한다.
           assert(own.has(address.split('%')[0]));
@@ -138,7 +197,7 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
         flow.ice.localCandidates++;
       }
       if (request.method() === 'POST' && pathname.endsWith('/answer')) checkDescription(request.postData());
-    } catch { errors.push('outbound ICE was not local'); console.error('Rejected outgoing ICE',flow.ice); await route.abort(); return; }
+    } catch (error) { await rejectSignaling(route, errors, 'outbound', error); return; }
     if (pathname.endsWith('/answer') || (pathname.endsWith('/ice') && request.method() === 'POST')) {
       await route.continue(); return;
     }
@@ -147,13 +206,24 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
       if (response.ok()) {
         const body = await response.json();
         if (pathname === '/webrtc/config') assertLocalIceConfig(body, localIcePort);
-        else if (pathname.endsWith('/ice')) body.candidates.forEach(item => assert(loopback.has(candidateAddress(item.candidate))));
+        else if (pathname.endsWith('/ice')) {
+          requireIce(session, 'unknown offer');
+          const batch = incomingEndpoints(body.candidates, session.mediaCount);
+          session.endpoints.push(...batch.filter(Boolean));
+          flow.ice.remoteEndMarkers += batch.filter(endpoint => !endpoint).length;
+        }
         else {
-          checkDescription(body.offer);
+          const endpoints = checkDescription(body.offer);
+          const key = offerKey(body.offer);
+          const mediaCount = body.offer.match(/^m=/gm)?.length;
+          requireIce(mediaCount && body.sessionId && !flow.offers.has(key), 'missing or duplicate offer');
+          const offer = {key, mediaCount, endpoints, pathname};
+          flow.sessions.set(pathname + '/' + encodeURIComponent(body.sessionId), offer);
+          flow.offers.set(key, offer);
           if (flow.afterCreate) await flow.afterCreate(pathname, body.sessionId);
         }
       } else assert(![301,302,303,307,308].includes(response.status()));
-    } catch { errors.push('inbound ICE was not local'); console.error('Rejected incoming ICE',flow.ice); await route.abort(); return; }
+    } catch (error) { await rejectSignaling(route, errors, 'inbound', error); return; }
     await route.fulfill({response});
   });
 }
@@ -182,29 +252,64 @@ async function readVideoPair(video) {
     const selected = stats.get(transport?.selectedCandidatePairId);
     const local = stats.get(selected?.localCandidateId), remote = stats.get(selected?.remoteCandidateId);
     if (!selected || !local || !remote) return null;
-    return {state:selected.state,local:local.address,remote:remote.address,protocol:local.protocol,
+    return {description:pc.remoteDescription.sdp, pair:{state:selected.state,local:local.address,
+      remote:remote.address,protocol:local.protocol,remoteProtocol:remote.protocol,
       localPort:local.port,remotePort:remote.port,decoded:inbound.framesDecoded,
-      received:selected.bytesReceived,localType:local.candidateType,remoteType:remote.candidateType};
+      received:selected.bytesReceived,localType:local.candidateType,remoteType:remote.candidateType}};
   });
 }
 
-// 첫 영상이 원격 후보 폴링보다 빠르면 Chromium은 prflx 주소를 가린다.
-// 같은 영상 판독 기한 안에서 실제 디코더의 전송 통계에 양쪽 주소가 나타나야 한다.
-async function selectedPair(video, deadline) {
+// 같은 실행의 완결된 로그 행만 읽는다. 재선택으로 서로 다른 쌍이 보이면 귀속을 보류한다.
+export function serverPair(log, key) {
+  requireIce(!log.includes('[webrtc-test-selected-pair] invalid'), 'server observation failed');
+  const prefix = '[webrtc-test-selected-pair] ufrag_sha256=' + key + ' ';
+  const records = new Set(log.split('\n').slice(0,-1).filter(line => line.startsWith(prefix)));
+  if (!records.size) return null;
+  requireIce(records.size === 1, 'ambiguous server pair');
+  const match = /^local=127\.0\.0\.1:(\d+) remote=127\.0\.0\.1:(\d+) protocol=(udp|tcp)$/
+    .exec([...records][0].slice(prefix.length));
+  requireIce(match, 'invalid server pair');
+  const ports = match.slice(1,3).map(Number);
+  requireIce(ports.every(port => port > 0 && port <= 65535), 'invalid server port');
+  return {local:'127.0.0.1', localPort:ports[0], remote:'127.0.0.1', remotePort:ports[1], protocol:match[3]};
+}
+
+// 주소를 가린 prflx도 같은 offer, 서버 실주소, 브라우저 송신 포트와 서버 광고 후보가 모두 맞아야 한다.
+export function confirmedPair(pair, server, endpoints) {
+  const hidden = !pair.remote || placeholders.has(pair.remote);
+  requireIce(hidden || loopback.has(pair.remote), 'browser remote address');
+  requireIce(!pair.local || placeholders.has(pair.local) || loopback.has(pair.local), 'browser local address');
+  if (!server || !loopback.has(pair.local) || (hidden && pair.remoteType !== 'prflx') ||
+      pair.state !== 'succeeded' || !(pair.received > 0 && pair.decoded > 0)) return null;
+  requireIce(pair.protocol === server.protocol && pair.remoteProtocol === server.protocol, 'transport mismatch');
+  requireIce(pair.local === server.remote && pair.localPort === server.remotePort, 'browser local mismatch');
+  requireIce(hidden || pair.remote === server.local, 'browser remote mismatch');
+  const withheldPort = hidden && (pair.remotePort == null || pair.remotePort === 0);
+  requireIce(withheldPort || pair.remotePort === server.localPort, 'browser remote port mismatch');
+  if (!endpoints.some(e => e.address === server.local && e.port === server.localPort &&
+      e.protocol === server.protocol)) return null;
+  return {...pair, server, remoteAddressWithheld:hidden};
+}
+
+async function selectedPair(video, deadline, view) {
+  const flow = observedIce.get(video.page().context());
   let state = 'no decoded video transport';
   do {
-    const pair = await readVideoPair(video);
-    if (pair) {
-      const addresses = [pair.local,pair.remote];
-      for (const address of addresses) {
-        if (address && !placeholders.has(address)) assert(loopback.has(address), 'selected ICE endpoint is not loopback');
+    const sample = await readVideoPair(video);
+    if (sample) {
+      const {pair, description} = sample;
+      const key = offerKey(description);
+      const offer = flow.offers.get(key);
+      requireIce(offer?.pathname === '/client/api/views/' + encodeURIComponent(view) + '/webrtc/session',
+        'selected offer belongs to a different view');
+      const server = serverPair(fs.readFileSync(flow.log,'utf8'), key);
+      const result = confirmedPair(pair, server, offer.endpoints);
+      if (result) {
+        offer.confirmed = server;
+        return result;
       }
       state = JSON.stringify({state:pair.state,local:pair.localType,remote:pair.remoteType,
-        resolved:addresses.map(address => loopback.has(address)),received:pair.received});
-      if (addresses.every(address => loopback.has(address)) && pair.state === 'succeeded' && pair.received > 0) {
-        console.log('Decoded video ICE',pair);
-        return pair;
-      }
+        serverObserved:Boolean(server),advertised:offer.endpoints.length,received:pair.received});
     }
     await delay(100);
   } while (Date.now() < deadline);
@@ -309,7 +414,7 @@ async function playing(surface, camera) {
   assert.equal(measurements.fit, 'contain');
   assert.equal(await selected.getAttribute('data-view-id'), camera.view);
   assert.equal(await selected.locator('[data-mode-action="va-overlay"]').getAttribute('aria-pressed'), 'true');
-  return {fileSha256:camera.sha256, fileBytes:camera.bytes, view:camera.view, ...measurements,pair:await selectedPair(video,deadline)};
+  return {fileSha256:camera.sha256, fileBytes:camera.bytes, view:camera.view, ...measurements,pair:await selectedPair(video,deadline,camera.view)};
 }
 
 async function selectedEvents(surface, context, base, camera, other) {
@@ -586,7 +691,9 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext);
       try {
         await observeNativePeers(context);
-        const flow = {ice:{localCandidates:0,filteredHostCandidates:0}};
+        const flow = {sessions:new Map(), offers:new Map(), log:runtime.serverLogPath,
+          ice:{localCandidates:0, filteredHostCandidates:0, localEndMarkers:0, remoteEndMarkers:0}};
+        observedIce.set(context, flow);
         await signalingGuard(context,base,localIcePort,blocked,flow);
         const before = await resources(admin.request, base);
         assert.deepEqual(before,{aliases:0,peers:0});
@@ -615,6 +722,10 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         assert.deepEqual(after,before);
         assert.deepEqual(blocked,[]); assert.deepEqual(errors,[]);
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
+        const log = fs.readFileSync(flow.log,'utf8');
+        for (const offer of flow.offers.values()) {
+          if (offer.confirmed) assert.deepEqual(serverPair(log, offer.key), offer.confirmed);
+        }
         observation.boundary.iceSignaling = flow.ice;
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         results.push({...test,role,result:'PASS',oracleSha256:feature.files[test.oracle],...observation});

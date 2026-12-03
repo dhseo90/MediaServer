@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -66,6 +67,7 @@ bool ConfigureOwnedLoopbackIce(GstElement* webrtcbin) {
         g_signal_emit_by_name(ice, "add-local-ip-address", "127.0.0.1", &accepted);
     }
     g_object_unref(ice);
+    if (accepted) g_object_set_data(G_OBJECT(webrtcbin), "owned-loopback-ice", GINT_TO_POINTER(1));
     return accepted;
 }
 
@@ -137,6 +139,81 @@ public:
 private:
     std::shared_ptr<WebRtcEgressSession> session_;
 };
+
+#if GST_CHECK_VERSION(1, 28, 0)
+// max-bundle의 단일 local offer와 실제 선택 쌍을 결속한다. SDP와 후보 원문은 남기지 않는다.
+void ReportOwnedPair(GstWebRTCICETransport* transport, const std::string& offer, bool initial) {
+    std::istringstream lines(offer);
+    std::string line;
+    std::string ufrag;
+    while (std::getline(lines, line)) {
+        if (line.compare(0, 12, "a=ice-ufrag:") != 0) continue;
+        if (line.back() == '\r') line.pop_back();
+        const auto value = line.substr(12);
+        if (value.empty() || (!ufrag.empty() && ufrag != value)) return;
+        ufrag = value;
+    }
+    if (ufrag.empty()) return;
+    auto hash = OwnSdk<g_free>(g_compute_checksum_for_string(G_CHECKSUM_SHA256, ufrag.c_str(), ufrag.size()));
+    auto pair = OwnSdk<gst_webrtc_ice_candidate_pair_free>(
+        gst_webrtc_ice_transport_get_selected_candidate_pair(transport));
+    if (initial && !pair) return;
+
+    const auto valid = [](const GstWebRTCICECandidate* candidate) {
+        const auto* stats = candidate ? candidate->stats : nullptr;
+        return stats && g_strcmp0(stats->ipaddr, "127.0.0.1") == 0 &&
+               g_strcmp0(stats->proto, "udp") == 0 && stats->port > 0 && stats->port <= 65535;
+    };
+    if (!pair || !valid(pair->local) || !valid(pair->remote)) {
+        std::fprintf(stderr, "[webrtc-test-selected-pair] ufrag_sha256=%s invalid\n", hash.get());
+        return;
+    }
+    const auto* selected_ufrag = GST_WEBRTC_ICE_CANDIDATE_STATS_USERNAME_FRAGMENT(pair->local->stats);
+    if (selected_ufrag && ufrag != selected_ufrag) {
+        std::fprintf(stderr, "[webrtc-test-selected-pair] ufrag_sha256=%s invalid\n", hash.get());
+        return;
+    }
+    std::fprintf(stderr, "[webrtc-test-selected-pair] ufrag_sha256=%s local=127.0.0.1:%u remote=127.0.0.1:%u protocol=udp\n",
+                 hash.get(), pair->local->stats->port, pair->remote->stats->port);
+}
+
+// 세션 종료와 겹친 재선택은 기존 generation 및 진행 중 콜백 수명 규칙을 따른다.
+void OnOwnedPairChanged(GstWebRTCICETransport* transport, gpointer user_data) try {
+    ScopedGStreamerCallback session(user_data);
+    if (!session) return;
+    const auto offer = session->local_offer();
+    if (offer) ReportOwnedPair(transport, *offer, false);
+} catch (const std::bad_alloc&) {
+    std::fputs("[webrtc-test-selected-pair] invalid\n", stderr);
+}
+
+// answer 적용 후 첫 sender의 공용 ICE transport를 구독하고 이미 선택된 쌍도 읽는다.
+void ObserveOwnedPair(GstElement* peer, const std::shared_ptr<WebRtcEgressSession>& session) {
+    GstWebRTCRTPTransceiver* first = nullptr;
+    g_signal_emit_by_name(peer, "get-transceiver", 0, &first);
+    auto transceiver = OwnSdk<gst_object_unref>(first);
+    if (!transceiver) return;
+    GObject* sender = nullptr;
+    g_object_get(first, "sender", &sender, nullptr);
+    auto sender_owner = OwnSdk<g_object_unref>(sender);
+    if (!sender) return;
+    GObject* dtls = nullptr;
+    g_object_get(sender, "transport", &dtls, nullptr);
+    auto dtls_owner = OwnSdk<g_object_unref>(dtls);
+    if (!dtls) return;
+    GstWebRTCICETransport* transport = nullptr;
+    g_object_get(dtls, "transport", &transport, nullptr);
+    auto transport_owner = OwnSdk<gst_object_unref>(transport);
+    if (!transport) return;
+    if (!g_object_get_data(G_OBJECT(transport), "owned-pair-observer")) {
+        g_signal_connect_data(transport, "on-selected-candidate-pair-change", G_CALLBACK(OnOwnedPairChanged),
+                              NewSessionCallbackBinding(session), DestroySessionSignalBinding, GConnectFlags(0));
+        g_object_set_data(G_OBJECT(transport), "owned-pair-observer", GINT_TO_POINTER(1));
+    }
+    const auto offer = session->local_offer();
+    if (offer) ReportOwnedPair(transport, *offer, true);
+}
+#endif
 
 struct BoundedPromiseState {
     std::mutex mu;
@@ -2298,6 +2375,11 @@ bool WebRtcEgressSession::SetRemoteAnswer(const std::string& sdp_answer, std::st
 
         return false;
     }
+#if GST_CHECK_VERSION(1, 28, 0)
+    if (g_object_get_data(G_OBJECT(webrtcbin_), "owned-loopback-ice")) {
+        ObserveOwnedPair(webrtcbin_, shared_from_this());
+    }
+#endif
     ApplyNegotiatedPayloadTypes(sdp_answer);
     TraceSdpSummary("remote-answer", sdp_answer);
     TraceTransceivers("after-set-remote-answer");

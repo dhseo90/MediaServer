@@ -28502,7 +28502,8 @@
         "scripts/internal/script_arg_utils.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs"
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/live_ice.test.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28521,9 +28522,9 @@
       ],
       "action": "운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다.",
       "expect": {
-        "normal": "선택한 카메라의 실제 디코딩 프레임 시간이 진행되며 정보 오버레이와 채널별 이벤트가 선택한 영상과 일치한다.",
-        "error": "시청 권한이 없는 뷰의 상태와 운영 경로 접근을 거부하며 화면에는 내부 주소와 진단 정보가 표시되지 않는다.",
-        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다."
+        "normal": "선택한 카메라의 실제 디코딩 프레임 시간이 진행되며 정보 오버레이와 채널별 이벤트가 선택한 영상과 일치한다. 같은 영상의 서버 선택 쌍과 브라우저 통계에서 양끝 loopback과 전송 경로를 대조한다.",
+        "error": "시청 권한이 없는 뷰의 상태와 운영 경로 접근을 거부하며 화면에는 내부 주소와 진단 정보가 표시되지 않는다. 잘못된 ICE 항목이 섞이면 응답 전체를 차단하며 선택 경로 근거가 누락되거나 충돌하면 실패한다.",
+        "boundary": "그리드 변경 뒤 선택을 유지하고 모니터 교체·종료·페이지 이탈에서 재생 세션과 구독을 반환한다. 이벤트 상세는 같은 뷰의 선택 이벤트를 판독하고 라이브로 복귀한다. 빈 ICE 종료 표시와 정상 후보를 순서대로 전달한다. 상대 prflx 주소가 가려져도 같은 offer와 광고 후보, 서버 양끝 및 브라우저의 공개된 값이 모두 일치하면 인정한다."
       },
       "areas": [
         "actual-ui",
@@ -28567,7 +28568,8 @@
         "src/ingress/webrtc_egress_session.cpp",
         "test/vms/bundle_browser.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "test/vms/live_ice.test.mjs"
       ],
       "uiCases": [
         {

@@ -1,0 +1,58 @@
+// 파일 용도: 실제 시청 전에 종료 표시, 후보 일괄 거부와 선택 경로의 귀속 반례를 검사한다.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {confirmedPair, incomingEndpoints, serverPair} from './live_browser.mjs';
+
+const host = 'candidate:1 1 UDP 2013266431 127.0.0.1 53000 typ host';
+const item = (candidate, sdpMLineIndex = 0) => ({candidate, sdpMLineIndex});
+const endpoint = {address:'127.0.0.1', port:53000, protocol:'udp'};
+
+test('empty polls and per-media completion preserve surrounding candidates', () => {
+  const tcp = 'candidate:2 1 TCP 100 127.0.0.1 9 typ host tcptype active';
+  const batch = [item(host), item(''), item(tcp,1), item('',1)];
+  const original = JSON.stringify(batch);
+  assert.deepEqual(incomingEndpoints([],2), []);
+  assert.deepEqual(incomingEndpoints([item('')],1), [null]);
+  assert.deepEqual(incomingEndpoints(batch,2), [endpoint,null,{...endpoint,port:9,protocol:'tcp'},null]);
+  assert.equal(JSON.stringify(batch), original);
+});
+
+test('one invalid entry rejects the batch and identifies the item without echoing it', () => {
+  for (const bad of [null, {}, item(null), item(' '), item(host + '\r\n'), item('',-1), item('',2),
+    item('',0.5), item(host.replace('53000','65536')), item(host.replace('127.0.0.1','192.0.2.1')),
+    item(host + ' raddr 192.0.2.1 rport 9'), item(host + ' raddr')]) {
+    assert.throws(() => incomingEndpoints([item(host),bad,item('')],2),
+      error => error.message.startsWith('item 1 ') && !error.message.includes('192.0.2.1'));
+  }
+});
+
+const key = 'a'.repeat(64);
+const line = '[webrtc-test-selected-pair] ufrag_sha256=' + key +
+  ' local=127.0.0.1:53000 remote=127.0.0.1:54000 protocol=udp\n';
+const pair = {state:'succeeded',decoded:2,received:500,local:'127.0.0.1',localPort:54000,
+  remoteType:'prflx',protocol:'udp',remoteProtocol:'udp'};
+
+test('only a complete, unambiguous server observation from this ICE generation qualifies', () => {
+  assert.equal(serverPair(line,'b'.repeat(64)), null);
+  assert.equal(serverPair(line.trimEnd(),key), null);
+  assert.deepEqual(serverPair(line + line,key), serverPair(line,key));
+  assert.throws(() => serverPair(line + line.replace('54000','54001'),key));
+  assert.throws(() => serverPair(line.replace('127.0.0.1','192.0.2.1'),key));
+  assert.throws(() => serverPair(line + '[webrtc-test-selected-pair] invalid\n',key));
+});
+
+test('a private prflx address requires the reverse server pair and advertised endpoint', () => {
+  const server = serverPair(line,key);
+  const confirm = changes => confirmedPair({...pair,...changes},server,[endpoint]);
+  assert.equal(confirm({remote:'127.0.0.1',remotePort:53000}).remoteAddressWithheld,false);
+  assert.equal(confirm({remote:null,remotePort:0}).remoteAddressWithheld,true);
+  assert.equal(confirm({}).server.localPort,53000);
+  assert.equal(confirmedPair(pair,null,[endpoint]),null);
+  assert.equal(confirmedPair(pair,server,[]),null);
+  for (const change of [{remoteType:'host'},{received:0},{decoded:0},{state:'failed'}]) {
+    assert.equal(confirm(change),null);
+  }
+  for (const change of [{remote:'192.0.2.1'},{remotePort:54000},{localPort:53000},{remoteProtocol:'tcp'}]) {
+    assert.throws(() => confirm(change));
+  }
+});
