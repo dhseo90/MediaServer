@@ -5040,9 +5040,9 @@ OpsAlertDeliveryConfig OpsAlertDeliveryConfigFromJsonLine(const std::string& lin
     config.enabled = ParseBoolField(line, "enabled").value_or(false);
     config.label = Trim(ParseStringField(line, "label").value_or(""));
     config.endpoint = Trim(ParseStringField(line, "endpoint").value_or(""));
-    config.retry_max = ClampOpsAlertDeliveryInt(ParseInt64Field(line, "retryMax"), 3, 0, 8);
-    config.retry_backoff_ms =
-        ClampOpsAlertDeliveryInt(ParseInt64Field(line, "retryBackoffMs"), 2000, 250, 60000);
+    const auto retry = ReadStoredAlertRetry(line);
+    config.retry_max = ClampOpsAlertDeliveryInt(retry.max_attempts, 3, 0, 8);
+    config.retry_backoff_ms = ClampOpsAlertDeliveryInt(retry.backoff_ms, 2000, 250, 60000);
     config.updated_at_ms = ParseInt64Field(line, "updatedAtMs").value_or(0);
     config.present = OpsAlertDeliveryIdAllowed(config.id);
     return config;

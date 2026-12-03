@@ -291,6 +291,19 @@ bool QueryEventRecords(const EventRecordQueryOptions&o,EventRecordQueryResult*r,
 using namespace ingress;
 bool Q(const analysis::EventRecordQueryOptions&o){return o.event_id=="id"&&o.event_type=="type"&&o.stream_id=="stream"&&o.channel_id=="channel"&&o.has_track_id&&o.track_id==9&&o.status=="status"&&o.zone_id=="zone"&&o.line_id=="line"&&o.scenario_name=="scenario"&&o.scenario_phase=="phase"&&o.evidence=="evidence"&&o.has_start_time_ms&&o.start_time_ms==10&&o.has_end_time_ms&&o.end_time_ms==20&&o.offset==3&&o.limit==4&&o.include_archives&&o.exact_update_time_ms==15&&!o.search_facts_only;}
 int main(){
+ const auto nested=ReadStoredAlertRetry(R"({"label":"retryPolicy","retryPolicy":{"maxAttempts":2,"backoffMs":750,"bounded":true}})");
+ if(nested.max_attempts!=2 || nested.backoff_ms!=750) return 81;
+ const auto legacy=ReadStoredAlertRetry(R"({"retryMax":0,"retryBackoffMs":250})");
+ if(legacy.max_attempts!=0 || legacy.backoff_ms!=250) return 82;
+ const auto mixed=ReadStoredAlertRetry(R"({"retryMax":1,"retryBackoffMs":60000,"retryPolicy":{"maxAttempts":8}})");
+ if(mixed.max_attempts!=8 || mixed.backoff_ms!=60000) return 83;
+ for(const auto* invalid : {"{}", "{", R"({"other":{"retryMax":2,"backoffMs":750}})",
+     R"({"retryPolicy":{"maxAttempts":2.5,"backoffMs":"750"},"retryMax":4})",
+     R"({"retryPolicy":{"maxAttempts":2,"maxAttempts":3,"backoffMs":750}})",
+     R"({"retryPolicy":{"maxAttempts":999999999999999999999,"backoffMs":null}})"}) {
+   const auto missing=ReadStoredAlertRetry(invalid);
+   if(missing.max_attempts || missing.backoff_ms) return 84;
+ }
  EventStorageApplicationDispatchRequest defaults;DispatchEventRecordsForApplication(defaults);if(analysis::dispatch_result.context.source_kind!="*"||analysis::dispatch_result.context.route!="*"||!analysis::dispatch_events.empty())return 13;
  EventStorageApplicationDispatchRequest d;d.source={"source","profile","kind","route","client",44,"utc-ms",101,202,"epoch-1"}; EventStorageApplicationDispatchEvent e;e.event_id="id";e.rule_id="rule";e.event_type="type";e.track_id=9;e.class_id=8;e.label="label";e.score=.7F;e.box={1,2,3,4};e.highlight_color="color";e.highlight_duration_ms=5;e.highlight_enabled=false;e.post_enabled=true;e.post_url="url";e.status="status";e.start_time_ms=10;e.update_time_ms=11;e.end_time_ms=12;e.zone_id="zone";e.line_id="line";e.scenario_name="scenario";e.scenario_phase="phase";e.metadata_json="meta";d.events={e}; DispatchEventRecordsForApplication(d);
  const auto&r=analysis::dispatch_result;const auto&x=analysis::dispatch_events.at(0);if(r.source_key!="source"||r.profile_key!="profile"||r.context.source_kind!="kind"||r.context.route!="route"||r.context.client_id!="client"||r.pts!=44||r.context.event_time_basis!="utc-ms"||r.context.event_anchor_utc_ms!=101||r.context.event_anchor_pts_ms!=202||r.context.event_stream_epoch_id!="epoch-1"||x.event_id!="id"||x.rule_id!="rule"||x.event_type!="type"||x.track_id!=9||x.class_id!=8||x.label!="label"||x.score!=.7F||x.box.x!=1||x.box.y!=2||x.box.width!=3||x.box.height!=4||x.highlight_color!="color"||x.highlight_duration_ms!=5||x.highlight_enabled||!x.post_enabled||x.post_url!="url"||x.status!="status"||x.start_time_ms!=10||x.update_time_ms!=11||x.end_time_ms!=12||x.zone_id!="zone"||x.line_id!="line"||x.scenario_name!="scenario"||x.scenario_phase!="phase"||x.metadata_json!="meta")return 1;

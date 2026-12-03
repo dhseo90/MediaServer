@@ -6773,6 +6773,27 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `VMS-OPS-DASHBOARD` | v4.6.0 | new | 필수 | /ops/home·/ops/dashboard 운영 요약·부분 가용성·진단 이동과 권한 회귀 | Client 요약·연동 설정·전체 UI 인수 제외 |
 | `VMS-CLIENT-DASHBOARD` | v4.6.0 | new | 필수 | /client/dashboard 허용 뷰 비교·이벤트 이동·접근 요청·관리자 미리보기 | 신규 이벤트 생성·실제 외부 통지·전체 UI 인수 제외 |
 | `VMS-INTEGRATIONS` | v4.6.0 | new | 필수 | /ops/vlm 후보·프로필과 /ops/events 알림 설정·모의 전송·권한 회귀 | 외부 호출·실제 발송·전체 UI 인수 제외 |
+| `EVT-034` | v4.6.0 | change | 비대상 | VLM runtime disabled/queue readiness state 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `EVT-061` | v4.6.0 | change | 비대상 | V310-S06 operator feature correction state 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `EVT-063` | v4.6.0 | change | 비대상 | V320 Step 2 resolution state contract 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `MEDIA-022` | v4.6.0 | change | 비대상 | V340 Step 10 external WHEP/TURN condition gate 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-060` | v4.6.0 | change | 비대상 | VLM review action workflow fixture 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-091` | v4.6.0 | change | 비대상 | V340 Step 10 real cloud/VLM provider condition gate 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-111` | v4.6.0 | change | 비대상 | V380 Step 2 action route boundary harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-112` | v4.6.0 | change | 비대상 | V380 Step 3 action capability contract harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-113` | v4.6.0 | change | 비대상 | V380 Step 4 action request ledger contract harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-114` | v4.6.0 | change | 비대상 | V380 Step 5 approval decision gate harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-115` | v4.6.0 | change | 비대상 | V380 Step 6 action readiness preflight harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-116` | v4.6.0 | change | 비대상 | V380 Step 7 source recheck action pilot harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-117` | v4.6.0 | change | 비대상 | V380 Step 8 client notice draft queue harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-118` | v4.6.0 | change | 비대상 | V380 Step 9 rule draft action package harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-119` | v4.6.0 | change | 비대상 | V380 Step 12 Outcome Observer harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `LAB-120` | v4.6.0 | change | 비대상 | V380 Step 13 Action Receipt Bundle harness 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `SAFE-037` | v4.6.0 | change | 비대상 | VLM review action external schema boundary 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `SAFE-041` | v4.6.0 | change | 비대상 | V240-S02 EventRecord/Event POST incident workflow boundary 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `SAFE-103` | v4.6.0 | change | 비대상 | V320 Step 2 resolution boundary 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `SAFE-116` | v4.6.0 | change | 비대상 | V330 Step 4 reliability timeline boundary 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
+| `SAFE-125` | v4.6.0 | change | 비대상 | V340 Step 2 continuity drill contract boundary 공유 구현 영향 확인 | 기존 동작과 검증 영역 유지 |
 | `UI-076` | v4.6.0 | change | 비대상 | 승인 대기 복구 목록의 메모·모의 결과와 감사 링크를 대조한다. | 기존 검증 영역을 유지하며 실제 장비·외부 제공자 검증은 해당 실행 증거가 필요하다. |
 | `UI-078` | v4.6.0 | change | 비대상 | 보존 대상과 정리 후보, 민감 자료 검사 목록을 응답과 대조한다. | 기존 검증 영역을 유지하며 실제 장비·외부 제공자 검증은 해당 실행 증거가 필요하다. |
 | `UI-079` | v4.6.0 | change | 비대상 | ONVIF·외부 WHEP/TURN·클라우드와 VLM의 실행 조건을 대조한다. | 기존 검증 영역을 유지하며 실제 장비·외부 제공자 검증은 해당 실행 증거가 필요하다. |

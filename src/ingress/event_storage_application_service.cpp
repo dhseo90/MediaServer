@@ -2,6 +2,7 @@
 #include "ingress/event_storage_application_service.h"
 #include "recording_evidence_application_mapping.h"
 
+#include <charconv>
 #include <utility>
 
 #include "analysis/event_storage.h"
@@ -285,6 +286,27 @@ bool CleanupCompactedEventRecordFilesForApplication(
     result->deleted_bytes = canonical.deleted_bytes;
     result->kept_count = canonical.kept_count;
     return succeeded;
+}
+
+StoredAlertRetryFields ReadStoredAlertRetry(const std::string& json) {
+    StrictJsonObjectDocument row, policy;
+    if (!ParseStrictJsonObjectDocument(json, &row, nullptr)) return {};
+    if (const auto nested = StrictJsonObjectField(row, "retryPolicy")) {
+        if (!ParseStrictJsonObjectDocument(*nested, &policy, nullptr)) return {};
+    }
+    // 각 필드에서 현재 형식을 우선한다. 다른 객체, 문자열, 소수의 일부를 정수로 읽지 않는다.
+    const auto integer = [&](const char* current, const char* legacy) -> std::optional<std::int64_t> {
+        const auto* field = policy.Find(current);
+        if (!field) field = row.Find(legacy);
+        if (!field || field->type != StrictJsonType::Number) return std::nullopt;
+        std::int64_t value{};
+        const char* begin = field->raw.data();
+        const char* end = begin + field->raw.size();
+        const auto parsed = std::from_chars(begin, end, value);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) return std::nullopt;
+        return value;
+    };
+    return {integer("maxAttempts", "retryMax"), integer("backoffMs", "retryBackoffMs")};
 }
 
 namespace {

@@ -342,6 +342,10 @@ async function runRoundtripSmoke() {
     assert(listed.integrations.some(item => item.id === runId && item.endpointRedacted === true), "listed delivery missing/redaction missing");
     assert(Array.isArray(listed.attempts) && listed.attempts.some(item => item.deliveryId === runId), "listed attempt missing");
     assert(listed.attempts.some(item => item.deliveryId === runId && item.dryRun === true), "listed dry-run attempt missing");
+    const records = [saved.delivery, listed.integrations.find(item => item.id === runId),
+      ...fixture.attempts, ...dryRun.attempts, ...listed.attempts.filter(item => item.deliveryId === runId)];
+    assert(records.every(item => item.retryPolicy?.maxAttempts === 2 && item.retryPolicy.backoffMs === 500 &&
+      item.retryPolicy.bounded === true), "saved retry policy must survive reload and both attempt paths");
   });
 }
 

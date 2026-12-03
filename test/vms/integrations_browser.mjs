@@ -174,7 +174,11 @@ async function delivery(p,base,id,dir){
   await p.fill('#alertDeliveryEndpoint',endpoint);
   const saved=await observe(p,base,alerts,'POST',()=>p.click('#alertDeliverySave'));
   assert.equal(saved.delivery.id,id);assert.equal(saved.audit.action,'alert-delivery-upsert');
+  const expected={maxAttempts:2,backoffMs:750,bounded:true};
+  assert.deepEqual(saved.delivery.retryPolicy,expected);
   await state(p,'alerts');
+  const listed=await get(p,base,alerts);
+  assert.deepEqual(listed.integrations.find(x=>x.id===id)?.retryPolicy,expected);
   await p.fill('#alertDeliveryFilter',id+'-missing');await p.locator(row).waitFor({state:'detached'});
   await p.fill('#alertDeliveryFilter',id);await p.selectOption('#alertDeliveryKindFilter','webhook');
   await p.selectOption('#alertDeliveryEnabledFilter','enabled');
@@ -187,6 +191,7 @@ async function delivery(p,base,id,dir){
   assert.equal(target.deliveryId,id);assert.equal(target.payloadRedacted,true);
   assert.match(target.endpointMasked,/\[redacted-alert-target\]/);
   assert.equal(preview.attempts.length,1);
+  assert.deepEqual(preview.attempts[0].retryPolicy,expected);
   const detail=p.locator('#alertDeliveryPayloadPreview'),result=p.locator('#alertDeliveryDryRunResult');
   await detail.waitFor();await result.waitFor();
   const shown=await detail.innerText(),summary=await result.innerText();
@@ -201,21 +206,24 @@ async function delivery(p,base,id,dir){
   const [attempt]=fixture.attempts;
   assert.equal(attempt.deliveryId,id);assert.equal(attempt.transport,'fixture');assert.equal(attempt.status,'delivered');
   assert.equal(attempt.externalDeliveryPerformed,false);
-  assert.deepEqual(attempt.retryPolicy,{maxAttempts:2,backoffMs:750,bounded:true});
+  assert.deepEqual(attempt.retryPolicy,expected);
   await state(p,'alerts');
   await failOnce(p,base,alerts);await p.click('#alertDeliveryRefresh');await state(p,'alerts','failed');
   assert(!await p.locator(row).isVisible());
   await p.click('#alertDeliveryRefresh');await state(p,'alerts');
   const after=await get(p,base,alerts);
   assert.deepEqual(after.integrations.map(x=>x.id),[id]);
+  assert.deepEqual(after.integrations[0].retryPolicy,expected);
   assert.equal(after.attempts.length,2);
+  for(const record of after.attempts)assert.deepEqual(record.retryPolicy,expected);
   assert(after.attempts.some(x=>x.dryRun && x.externalDeliveryPerformed===false));
   assert(after.attempts.some(x=>x.eventId===attempt.eventId && x.transport==='fixture'));
   assert(!JSON.stringify([after,preview,fixture]).includes(endpoint));
   const text=await p.innerText(row);
+  assert.match(text,/2회\s*·\s*750ms/);
   for(const token of ['[redacted-alert-target]','fixture','delivered'])assert(text.includes(token),token);
   const captures=await pictures(p,dir,'alerts',row+' [data-alert-delivery-test]');
-  return {normal:{id,transport:attempt.transport,attempts:2,shown,summary,previewImage},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
+  return {normal:{id,transport:attempt.transport,retry:attempt.retryPolicy,attempts:2,shown,summary,previewImage},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
 }
 async function viewer(p,base){
   assert.equal((await p.goto(base+'/client/dashboard')).status(),200);

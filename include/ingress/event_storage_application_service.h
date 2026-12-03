@@ -203,6 +203,14 @@ bool CleanupCompactedEventRecordFilesForApplication(
     std::size_t keep_newest,
     EventStorageApplicationCompactedFileCleanupResult* result,
     std::string* error_message);
+
+// 설정 행의 현재 중첩 형식과 이전 평면 형식을 읽는다. 기본값과 허용 범위는 호출자가 적용한다.
+struct StoredAlertRetryFields {
+    std::optional<std::int64_t> max_attempts;
+    std::optional<std::int64_t> backoff_ms;
+};
+StoredAlertRetryFields ReadStoredAlertRetry(const std::string& json);
+
 // 현재 조회한 저장 행과 실제 writer의 manifest가 같은 갱신을 가리킬 때만 자료를 반환한다.
 bool StoredEventMatches(const std::string& json, const std::string& event,
                         const std::string& channel, const std::string& update);
