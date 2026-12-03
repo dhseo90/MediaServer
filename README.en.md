@@ -66,8 +66,9 @@ Use `./server.sh stop` to stop the server or `./server.sh foreground` for foregr
    Event recordings take priority where overlap with the same source is confirmed.
    Partial or time-unconfirmed records remain distinct from complete recordings, and originals can be shown.
 4. Play a recording: select an item, then use the play, pause, and seek controls.
-   Playback starts at the beginning of the file. Selecting a time does not automatically seek,
-   and the next file does not play automatically. The browser must support the video format.
+   List playback starts at the beginning of the file and stops at its end. The browser must support the video format.
+   In `/ops/recordings`, click a track or enter UTC and choose **Find frame**. The player opens the original
+   only when the full time uncertainty interval maps to one verified frame. The display identifies estimated times.
 
 See the [recording and playback guide](docs/ui-guide.md#녹화-조회와-재생-v410-s06) for
 event integration and screen details, and the
