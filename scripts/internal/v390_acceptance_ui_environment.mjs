@@ -47,6 +47,7 @@ export async function startSelfContainedUiEnvironment({
   localIcePort,
   observeShutdown = false,
   localSceneIndex = false,
+  localEvidence = false,
   prepareRecordingInput,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
@@ -77,6 +78,10 @@ export async function startSelfContainedUiEnvironment({
     MEDIA_SERVER_VISUAL_SEARCH_SCAN_SECONDS: "1",
     MEDIA_SERVER_VISUAL_SEARCH_SAMPLE_SECONDS: "1",
   };
+  // 패키지는 이 실행의 녹화 루트에만 기록한다. 외부 검토 제공자는 활성화하지 않는다.
+  assert(typeof localEvidence === "boolean" && (!localEvidence || (!fixtureMode && prepareRecordingInput)),
+    "evidence requires owned recordings");
+  state.localEvidence = localEvidence;
   state.observeShutdown = observeShutdown || localIcePort !== undefined;
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
@@ -441,6 +446,7 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
       ...state.localIce,
       ...state.sceneIndex,
+      ...(state.localEvidence && {MEDIA_SERVER_EVIDENCE_ENABLED: "1"}),
       ...(state.observeShutdown && {MEDIA_SERVER_SHUTDOWN_PROBE: "stop"}),
     },
     stdio: ["ignore", "pipe", "pipe"],

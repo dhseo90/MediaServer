@@ -7,7 +7,7 @@ import type { Batch } from './search-playback';
 import { cameras, denied, failure, filters, keys, local, page, query, read, scope, type Label, type Translate } from './search-query';
 
 type Host = HTMLElement & {
-  evidenceButton?: (kind: string, params: URLSearchParams, analysis?: boolean) => HTMLButtonElement;
+  evidenceButton?: (kind: string, params: URLSearchParams, analysis?: boolean, hit?: Batch['items'][number]) => HTMLButtonElement;
 };
 type Listing = ReturnType<typeof page> & { batch: Batch; params: URLSearchParams; cursors: string[] };
 const notices = {
@@ -109,9 +109,9 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
       const batch: Batch = { items: result.items, params: result.bound, actions: (hit, target) => {
         const button = host.evidenceButton;
         if (!button) return [];
-        if (visual) return [button('visual-search', target)];
-        const actions = [button('search', target)];
-        if (hit.kind === 'observation' && hit.track) actions.push(button('search', target, true));
+        if (visual) return [button('visual-search', target, false, hit)];
+        const actions = [button('search', target, false, hit)];
+        if (hit.kind === 'observation' && hit.track) actions.push(button('search', target, true, hit));
         return actions;
       }};
       setListing({ ...result, batch, params, cursors });

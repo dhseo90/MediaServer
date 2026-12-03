@@ -1,0 +1,34 @@
+/* 파일 용도: 증거 목록과 원본 출처, 보존 파일을 좁은 화면에서도 읽고 선택할 수 있게 한다. */
+#opsEvidenceWorkspace {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 8rem;
+}
+#opsEvidenceWorkspace .evidence-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+#opsEvidenceWorkspace .evidence-tools label { display: grid; gap: .35rem; max-width: 100%; }
+#opsEvidenceWorkspace :is(select, button) { min-height: 44px; min-width: 0; max-width: 100%; white-space: normal; }
+#opsEvidenceWorkspace :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+#opsEvidenceWorkspace [role=status] { scroll-margin-top: 8rem; }
+#opsEvidenceWorkspace .evidence-browser, #opsEvidenceSources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+#opsEvidenceRows { display: grid; gap: .5rem; max-height: 42vh; overflow: auto; padding: 5px; }
+#opsEvidenceRows:empty { display: none; }
+#opsEvidenceRows button { text-align: start; height: auto; padding: .8rem; line-height: 1.5; }
+#opsEvidenceRows [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
+#opsEvidenceProvenance { padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+#opsEvidenceProvenance dl > div { display: grid; grid-template-columns: minmax(6rem, 25%) minmax(0, 1fr); gap: .5rem; padding: .35rem 0; }
+#opsEvidenceProvenance dd { margin: 0; font-variant-numeric: tabular-nums; }
+#opsEvidenceSources ul { padding-inline-start: 1.25rem; }
+#opsEvidenceSources li { margin-block: .45rem; }
+#opsEvidenceMedia :is(img, video) { display: block; max-width: 100%; max-height: 62vh; height: auto; object-fit: contain; }
+#opsEvidenceMedia figure { margin: 1rem 0; }
+@container (min-width: 50rem) {
+  #opsEvidenceWorkspace .evidence-browser:has(#opsEvidenceRows:not(:empty)) { grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr); }
+  #opsEvidenceRows { max-height: 68vh; }
+  #opsEvidenceSources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -395,6 +395,7 @@ const suites = new Map([
   ['--channels', [channelId]],
   ['--rules', ['VMS-RULES']],
   ['--search', ['VMS-SEARCH', searchId]],
+  ['--evidence', ['VMS-EVIDENCE']],
   ['--events', ['VMS-EVENTS']],
   ['--timeline', ['VMS-TIMELINE']],
   ['--scenarios', ['VMS-SCENARIOS']],
@@ -417,6 +418,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
+  const evidenceRunner = option === '--evidence' ? await import('./evidence_browser.mjs') : null;
+  if (evidenceRunner) evidenceRunner.validateEvidenceCases(features[0]);
   const workspaceRunner = option === '--search' ? await import('./search_browser.mjs') : null;
   const detailRegression = workspaceRunner ? await import('./search_detail_browser.mjs') : null;
   if (workspaceRunner) {
@@ -427,7 +430,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (eventsRunner) eventsRunner.validateEventsCases(features[0]);
   const timelineRunner = option === '--timeline' ? await import('./timeline_browser.mjs') : null;
   if (timelineRunner) timelineRunner.validateTimelineCases(features[0]);
-  const searchRunner = workspaceRunner || eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
+  const searchRunner = evidenceRunner || workspaceRunner || eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
   const rulesRunner = option === '--rules' ? await import('./rules_browser.mjs') : null;
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
   const scenarioRunner = option === '--scenarios' ? await import('./scenarios_browser.mjs') : null;
@@ -440,7 +443,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (rulesRunner) rulesRunner.validateRuleCases(features[0]);
   else if (channelRunner) channelRunner.validateChannelCases(features[0]);
   else if (liveRunner) liveRunner.validateLiveCases(features[3]);
-  if (searchRunner && !workspaceRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
+  if (searchRunner && !evidenceRunner && !workspaceRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
@@ -464,7 +467,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -478,12 +481,13 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   try {
     if (liveRunner) localIce = await liveRunner.openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
-      localSceneIndex:Boolean(workspaceRunner),
+      localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
+      localEvidence:Boolean(evidenceRunner),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner) && {observeShutdown:true}),
+      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner) && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -550,7 +554,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
-    if (workspaceRunner) {
+    if (evidenceRunner) {
+      configuration.recordingInput = recordingInput;
+      const cases = await evidenceRunner.checkEvidence(browser,handle,features[0],isolateContext,recordingInput,dir);
+      write(path.join(dir,'evidence-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
+      addCases(features[0],cases,'test/vms/evidence_browser.mjs');
+    } else if (workspaceRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await workspaceRunner.checkWorkspace(browser,handle,features[0],isolateContext,recordingInput,dir);
       write(path.join(dir,'search-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});

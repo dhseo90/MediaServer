@@ -1,0 +1,260 @@
+// 파일 용도: 선택한 두 원본 프레임에서 보존 응답과 재조회한 출처·PNG·디코드·권한 종료를 대조한다.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {prepareRecordingInput,roleContext} from './search_detail_browser.mjs';
+
+export {prepareRecordingInput};
+const cases=JSON.parse(fs.readFileSync(new URL('evidence_cases.json',import.meta.url)));
+const api='/ops/api/recordings/', packages=api+'evidence';
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const route=pathname=>r=>new URL(r.url()).pathname===pathname;
+const stamp=ms=>new Date(ms).toISOString().slice(0,16);
+export function validateEvidenceCases(feature) {
+  assert.deepEqual(feature.definition.uiCases,cases);
+}
+
+async function respond(page,pathname,control,status=200) {
+  const [r]=await Promise.all([page.waitForResponse(route(pathname)),page.locator(control).click()]);
+  assert.equal(r.status(),status,pathname);
+  return r;
+}
+
+async function select(page,input,visual) {
+  const p=visual?'#opsVisual':'#opsSearch',kind=visual?'visual-search':'search';
+  if (visual) {
+    const until=Date.now()+30000;
+    let ready=false;
+    do {
+      const r=await respond(page,api+kind+'/status',p+'Refresh');
+      const data=await r.json();
+      ready=data.searchAvailable && data.index?.channels.some(c=>c.channelId==='9001' && c.indexedFrames===4);
+      if (!ready) await delay(300);
+    } while (!ready && Date.now()<until);
+    assert(ready,'owned four-frame index not published');
+    await page.locator(p+'Text').fill('A moving ball');
+    await page.locator(p+'Threshold').fill('-1');
+  } else {
+    await page.locator(p+'Object').fill('ball');
+    await page.locator(p+'Track').fill('track-ui');
+  }
+  await page.locator(p+'Channels').selectOption('9001');
+  await page.locator(p+'Start').fill(stamp(input.anchor));
+  await page.locator(p+'End').fill(stamp(input.anchor+60000));
+  const response=await respond(page,api+kind,p+'Submit');
+  const data=await response.json(),pts=visual?2000000000:1000000000;
+  const index=data.items.findIndex(hit=>visual
+    ? hit.id==='frame:'+input.segment.length+':'+input.segment+':'+pts
+    : hit.observationId==='search-frame-30');
+  assert(index>=0);
+  const hit=data.items[index];
+  assert.equal(hit.channelId,'9001');
+  const row=page.locator(p+'Rows [data-hit-id]').nth(index);
+  assert.equal(await row.getAttribute('data-hit-id'),hit.id);
+  await row.click();
+  const query=visual?new URLSearchParams({channelId:'9001'}):new URL(response.url()).searchParams;
+  if (!visual) query.set('snapshotId',data.snapshotId);
+  query.set('hitId',hit.id);
+  return {hit:hit.id,pts,kind:visual?'visual':'structured',query,path:api+kind+'/evidence',
+    control:p+'Rows [data-evidence-create="v1"]'};
+}
+
+async function create(page,selection,uncertain) {
+  // 서버가 실제로 확정한 첫 응답만 불확실 상태로 바꾼다. 다시 생성하지 않고 목록에서 찾아야 한다.
+  let committed,interceptionError;
+  if (uncertain) await page.route(url=>url.pathname===selection.path,async handler=>{
+    const original=await handler.fetch();
+    if (original.status()!==201) return handler.fulfill({response:original});
+    committed=await original.json();
+    // 응답을 전달하기 전에 같은 채널의 목록을 다시 읽어도 생성 결과를 잃지 않아야 한다.
+    try { await list(page,[committed]); }
+    catch (error) { interceptionError=error; }
+    await handler.fulfill({status:503,json:{error:'evidence-publication-uncertain',id:committed.id}});
+  },{times:1});
+  const response=await respond(page,selection.path,selection.control,uncertain?503:201);
+  if (interceptionError) throw interceptionError;
+  assert.equal(response.request().method(),'POST');
+  assert.deepEqual(response.request().postDataJSON(),{});
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[...selection.query].sort());
+  const summary=uncertain?committed:await response.json();
+  assert.match(summary.id,/^ep-[a-f0-9]{64}$/);
+  assert.equal(summary.channelId,'9001');
+  assert.equal(summary.status,'complete');
+  assert.equal(summary.frames,1);
+  assert.equal(summary.assets,1);
+  if (uncertain) {
+    const notice=page.locator('#opsEvidenceCreateStatus').filter({hasText:summary.id});
+    await notice.waitFor();
+    assert.match(await notice.innerText(),/재시도 전에 목록|list before retrying/i);
+    assert.equal(await page.locator('#opsEvidenceProvenance').count(),0);
+  } else {
+    await page.locator('#opsEvidenceProvenance').filter({hasText:summary.id}).waitFor();
+  }
+  return summary;
+}
+
+async function list(page,expected) {
+  await page.locator('#opsEvidenceChannel').selectOption('9001');
+  assert.equal(await page.locator('#opsEvidenceKind').inputValue(),'v1');
+  const response=await respond(page,packages,'#opsEvidenceRefresh');
+  assert.equal(new URL(response.url()).searchParams.get('channelId'),'9001');
+  const {items}=await response.json();
+  assert.deepEqual(items.map(i=>i.id).sort(),expected.map(i=>i.id).sort());
+  for (const item of expected) await page.locator('[data-package-id="'+item.id+'"]').waitFor();
+}
+
+async function inspect(page,input,selection,summary) {
+  const url=packages+'/'+summary.id;
+  const response=await respond(page,url,'[data-package-id="'+summary.id+'"]');
+  const {id,manifest:m,currentSources}=await response.json();
+  assert.equal(id,summary.id);
+  assert.equal(m.schema,'media-server.evidence-package.v1');
+  assert.equal(m.channelId,'9001');
+  assert.equal(m.hitId,selection.hit);
+  assert.equal(m.queryKind,selection.kind);
+  assert.equal(m.createdAtMs,summary.createdAtMs);
+  assert.equal(m.status,summary.status);
+  assert.equal(m.frames.length,1);
+  assert.equal(m.assets.length,1);
+  const frame=m.frames[0],asset=m.assets[0];
+  assert.equal(frame.segmentId,input.segment);
+  assert.equal(frame.mediaSha256,input.sha256);
+  assert.equal(frame.ptsNs,selection.pts);
+  assert.deepEqual([frame.width,frame.height],[640,360]);
+  assert(m.references.some(r=>r.kind==='recording' && r.id===input.segment && r.state==='referenced' && r.sha256===input.sha256));
+  assert(m.references.some(r=>r.kind==='frame' && r.state==='preserved' && r.assetIndex===0 && r.sha256===frame.pngSha256));
+  assert(currentSources.some(r=>r.kind==='recording' && r.id===input.segment && r.state==='catalogued-not-revalidated'));
+  const provenance=page.locator('#opsEvidenceProvenance').filter({hasText:id});
+  await provenance.waitFor();
+  assert((await provenance.innerText()).includes(selection.hit));
+  assert((await page.locator('#opsEvidenceSources').innerText()).includes(input.segment));
+  const img=page.locator('img[data-evidence-asset="0"]');
+  await img.waitFor();
+  const decoded=await img.evaluate(async image=>{
+    await image.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(image,0,0);
+    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const rgb=new Uint8Array(canvas.width*canvas.height*3);
+    for (let i=0,j=0;i<rgba.length;i+=4) {
+      rgb[j++]=rgba[i];rgb[j++]=rgba[i+1];rgb[j++]=rgba[i+2];
+    }
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',rgb));
+    return {width:canvas.width,height:canvas.height,rgb:[...digest].map(x=>x.toString(16).padStart(2,'0')).join('')};
+  });
+  assert.deepEqual(decoded,{width:640,height:360,rgb:frame.rgbSha256});
+  const file=url+'/assets/0',r=await page.request.get(new URL(file,page.url()).href,{maxRedirects:0});
+  assert.equal(r.status(),200);
+  assert.equal(r.headers()['content-type'].split(';')[0],'image/png');
+  const bytes=await r.body();
+  assert.equal(bytes.length,asset.sizeBytes);
+  assert.equal(hash(bytes),frame.pngSha256);
+  assert.equal(asset.sha256,frame.pngSha256);
+  return {id,hit:m.hitId,kind:m.queryKind,pts:frame.ptsNs,source:input.sha256,png:asset.sha256,decoded,file};
+}
+
+async function capture(page,dir,id) {
+  const files=[];
+  for (const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]) {
+    await page.setViewportSize({width,height:1000});
+    const header=page.locator('header.app-chrome');
+    await header.locator('.language-select').selectOption(language);
+    if (await page.locator('html').getAttribute('data-theme')!==theme) await header.locator('#themeToggleBtn').click();
+    await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+    await page.locator('#opsEvidenceProvenance').filter({hasText:id}).waitFor();
+    const sources=page.locator('#opsEvidenceSources h5');
+    await sources.first().filter({hasText:language==='en'?'At preservation':'보존 당시 출처'}).waitFor();
+    assert.deepEqual(await sources.allTextContents(),language==='en'?['At preservation','Originals now']:['보존 당시 출처','현재 원본 상태']);
+    assert.equal(await page.locator('[data-package-id="'+id+'"]').getAttribute('aria-pressed'),'true');
+    for (const [name,selector] of [['list','#opsEvidenceRefresh'],['source','#opsEvidenceProvenance h4'],['image','img[data-evidence-asset="0"]']]) {
+      const control=page.locator(selector);
+      await control.evaluate(async el=>{
+        el.scrollIntoView({block:'center'});
+        await document.fonts.ready;
+        for(let n=0;n<4;n++) await new Promise(resolve=>requestAnimationFrame(resolve));
+      });
+      assert(await control.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return document.documentElement.scrollWidth<=innerWidth && r.left>=0 && r.right<=innerWidth+1 &&
+          el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }),name+' at '+width);
+      const file='evidence-'+width+'-'+name+'.png';
+      const bytes=await page.screenshot({path:path.join(dir,file),animations:'disabled'});
+      files.push({file,language,theme,sha256:hash(bytes)});
+    }
+  }
+  return files;
+}
+
+async function deny(browser,runtime,isolate,selected) {
+  const viewer=await roleContext(browser,runtime,'viewer',isolate);
+  try {
+    const denied=[];
+    for (const pathname of [packages+'?channelId=9001',packages+'/'+selected.id,selected.file]) {
+      const r=await viewer.context.request.get(runtime.httpBase+pathname,{maxRedirects:0});
+      assert.equal(r.status(),403);
+      assert.match(r.headers()['cache-control'],/no-store/);
+      assert(!(await r.text()).includes(selected.hit));
+      denied.push({pathname,status:r.status()});
+    }
+    viewer.clean();
+    return {normal:{role:'viewer'},error:{denied},boundary:{assetDenied:true}};
+  } finally { await viewer.context.close(); }
+}
+
+export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
+  const {runtime}=handle,base=runtime.httpBase;
+  const admin=await roleContext(browser,runtime,'admin',isolate);
+  try {
+    const page=await admin.context.newPage();
+    // 합성 실행의 요청 단계와 HTTP 결과만 남긴다. 정리 전 예외 위치를 원본 로그와 연결한다.
+    const trace=entry=>fs.appendFileSync(path.join(dir,'evidence-http.jsonl'),JSON.stringify(entry)+'\n',{mode:0o600});
+    page.on('response',r=>{
+      const pathname=new URL(r.url()).pathname;
+      if (pathname.startsWith(api)) trace({pathname,status:r.status(),method:r.request().method()});
+    });
+    const writes=[];
+    page.on('request',r=>{
+      if (r.method()==='POST' && new URL(r.url()).pathname.endsWith('/evidence')) writes.push(new URL(r.url()).pathname);
+    });
+    assert.equal((await page.goto(base+'/ops/search')).status(),200);
+    const a=await select(page,input,false),first=await create(page,a,true);
+    await list(page,[first]);
+    const structured=await inspect(page,input,a,first);
+    assert((await page.locator('#opsEvidenceCreateStatus').innerText()).includes(first.id));
+    fs.writeFileSync(path.join(dir,'evidence-step-0.json'),JSON.stringify(structured),{flag:'wx'});
+    const b=await select(page,input,true),second=await create(page,b,false);
+    assert.notEqual(first.id,second.id);
+    assert.deepEqual(writes,[a.path,b.path]);
+    assert.equal((await page.goto(base+'/ops/events')).status(),200);
+    await list(page,[first,second]);
+    const scene=await inspect(page,input,b,second);
+    const old=await page.locator('img[data-evidence-asset="0"]').elementHandle();
+    assert.deepEqual(await inspect(page,input,a,first),structured);
+    assert(await old.evaluate(image=>!image.isConnected),'previous package image retained');
+    assert.deepEqual(await inspect(page,input,b,second),scene);
+    const files=await capture(page,dir,second.id);
+    fs.writeFileSync(path.join(dir,'evidence-step-1.json'),JSON.stringify({scene,files}),{flag:'wx'});
+    const refused=await deny(browser,runtime,isolate,scene);
+    const logout=await admin.context.request.post(base+'/logout',{headers:{Origin:base},maxRedirects:0});
+    assert.equal(logout.status(),302);
+    await respond(page,packages,'#opsEvidenceRefresh',401);
+    await page.locator('body > [role="alert"] a[href="/ops/events"]').waitFor();
+    assert.equal(await page.locator('#opsEvidenceDetail, [data-evidence-asset]').count(),0);
+    assert(!(await page.locator('body').innerText()).includes(second.id));
+    admin.clean();
+    return [{normal:{structured,scene},error:{uncertainAfterCommit:true,logout:401},
+      boundary:{writes,files,readback:true}},refused].map((observations,i)=>({
+        ...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...observations}));
+  } catch (error) {
+    const page=admin.context.pages()[0];
+    const state=await page?.evaluate(()=>Object.fromEntries(['opsEvidenceStatus','opsEvidenceCreateStatus','opsSearchStatus','opsVisualStatus']
+      .map(id=>[id,document.getElementById(id)?.textContent?.slice(0,400)]))).catch(()=>null);
+    fs.writeFileSync(path.join(dir,'evidence-failure.json'),JSON.stringify({message:error.message,state}),{flag:'wx',mode:0o600});
+    throw error;
+  } finally { await admin.context.close(); }
+}

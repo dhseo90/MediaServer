@@ -184,7 +184,7 @@ test('the events document retires every panel and its transport on a confirmed r
       const media=Array.from({length:4},()=>new Media()),doc=new EventTarget(),win=new EventTarget();
       const body=new Element();body.append(new Element());let retired=0,signal;
       const loc=new URL(route,'https://example.invalid');loc.replace=()=>{};
-      Object.assign(doc,{body,querySelectorAll:()=>media,createElement:()=>new Element()});
+      Object.assign(doc,{documentElement:{lang:'ko'},getElementById:()=>null,body,querySelectorAll:()=>media,createElement:()=>new Element()});
       Object.assign(win,{location:loc,fetch:async(url,options)=>{
         if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
         if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
@@ -209,7 +209,7 @@ test('an older focus check cannot authorize a newer ambiguous denial',async()=>{
   for(const entry of ['fetch','media-error','play']) {
   const win=new EventTarget(),doc=new EventTarget(),queries=[];
   const location=new URL('https://example.invalid/ops/events');let reloads=0;location.replace=()=>reloads++;
-  Object.assign(doc,{body:new Element(),querySelectorAll:()=>[],createElement:()=>new Element()});
+  Object.assign(doc,{documentElement:{lang:'ko'},getElementById:()=>null,body:new Element(),querySelectorAll:()=>[],createElement:()=>new Element()});
   Object.assign(win,{location,fetch:url=>url==='/auth/whoami'?new Promise(resolve=>queries.push(resolve)):Promise.resolve(Response.json({error:'review-forbidden'},{status:403}))});
   const who=c=>Response.json({authenticated:true,username:'operator',role:'operator',scopes:['ops:read','source:read:'+c]});
   vm.runInNewContext(source.slice(start,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Element,HTMLImageElement:Element,Event,Request,URL,AbortController,AbortSignal,DOMException});

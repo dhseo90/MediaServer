@@ -1,0 +1,18 @@
+[
+  {
+    "id": "VMS-EVIDENCE-PRESERVE",
+    "role": "admin",
+    "route": "/ops/search",
+    "control": "[data-evidence-create=v1]",
+    "action": "구조화·장면 결과의 서로 다른 원본 프레임을 보존하고 실패 복구, 재조회, 출처·바이트·디코드와 접근 종료를 대조한다.",
+    "oracle": "test/vms/evidence_browser.mjs"
+  },
+  {
+    "id": "VMS-EVIDENCE-DENY",
+    "role": "viewer",
+    "route": "/ops/search",
+    "control": "GET /ops/api/recordings/evidence",
+    "action": "허용되지 않은 증거 목록·상세·보존 자료가 반환되지 않음을 확인한다.",
+    "oracle": "test/vms/evidence_browser.mjs"
+  }
+]
