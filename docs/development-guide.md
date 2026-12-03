@@ -413,6 +413,12 @@ GPT에서는 공개 브랜치·커밋·Tree·지정한 CI 경계와 정제된 Ba
 
 OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/latest-model)와 [프롬프트 안내](https://developers.openai.com/api/docs/guides/prompt-engineering)는 목표·제약·완료 조건을 명시하도록 안내한다. 필요한 맥락만 불러오고 반복 명령을 스크립트에 두는 접근은 [Skills와 프롬프트](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)와 [OSS 유지보수 사례](https://developers.openai.com/blog/skills-agents-sdk)를 참고했다. 작업별 원격 반영, 실행 예산, 제품 불변 계약은 MediaServer 정책이다. 저장소 Skills의 배치·형식은 [Codex Skills](https://developers.openai.com/codex/skills)를 따른다.
 
+### 버전 상세 계획과 실행 Goal
+
+v4.7.0부터 [v4.6.0 상세 계획](v460-vms-ui-development-plan.md)의 구성을 공통 양식으로 쓴다. 로드맵에서 승인된 목표·제외 범위, 사용자 작업과 권한, 보존 계약, 설계 결정과 미결 사항을 적는다. 기능 ID별 산출물·선행 관계·독립 기대값·영향 회귀를 정의하고 개발 검증, 단계 통합 CI, 플랫폼별 최종 인수의 후보·예산·중단 조건을 각각 지정한다. 실행 상태와 최초 실패는 Backlog에서 담당 기록으로 연결한다.
+
+후속 Goal에는 승인된 상세 계획 경로와 그 파일을 읽을 전체 Git SHA, 작업 브랜치와 재개 SHA·Tree, 승인된 기능 범위, 실행 예산과 중단 조건, 최종 판정과 별도 승인 사항을 명시한다. 재개 시 실제 원격과 기존 작업 ID·소유권·누적 소비를 대조한다. 마감 때 실제 실패와 검증 비용을 반영해 양식과 Goal 지침을 갱신한다.
+
 ### 개발 단위 착수와 재개
 
 사용자와 GPT가 로드맵·요구사항·아키텍처·중요 구현 방향을 확정한다. Codex는 Backlog의 승인 범위를 하나의 결과와 필수 회귀를 함께 끝낼 수 있는 단위로 나눈다. 첫 착수 전에 목표·포함 범위·필수 검사·완료 조건을 등록한다. 조사부터 수정·집중 재검증·검토 지적 해결·기록·원격 마감까지 같은 단위다. 제품 독립 검토는 구현자의 일반 커밋으로 후보를 고정한 뒤 별도 맥락에 배정한다. 결정·실행 증거를 해당 단위의 후속 커밋에 기록한다. 로컬·원격의 담당 Codex가 [검토 출처와 증거 결속](stream-verification.md#현행-기능-등록과-독립-판정)을 확인한다.
