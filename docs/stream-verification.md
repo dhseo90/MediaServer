@@ -251,6 +251,8 @@ MacDog의 정상 주간 단독·순서가 바뀐 두 창, 초기화 전후, stal
 
 기능 등록의 기대 집합은 [Inventory 마지막 표](project-feature-test-inventory.md#현행-기능-등록-승인-범위)에 사용자가 승인한 ID·버전·범위·비범위와 120분 필요성을 적어 정한다. 신규 항목은 `new`, 기존 항목의 계약이나 소비자 변경은 `change`를 쓴다. 새 ID는 기존 기능·추가 대상과 중복할 수 없다. 표 위의 986행, REVIEW4 envelope와 과거 승인 자료는 발급 당시 바이트를 유지한다. 기존 역할의 기초 파일은 P0-3 커밋의 Git blob으로 대조한다. 296개 고유 파일의 경로와 OID만 [복원 색인](../test/fixtures/feature_registration_base_blobs.json)에 둔다.
 
+승인 표의 기존 행은 그대로 둔다. 더 구체적인 기대값은 현행 정의와 검사에 반영한다. 단일 부모 커밋에서 한 행의 설명만 잘못 바꾼 경우, 부모의 독립 승인 원문과 대상 정의를 확인하고 바로 다음 모든 경로에서 Inventory 전체 바이트를 정확히 복원해야 한다. 해당 행에 중간 판정이 있거나 이후 그 후보를 가리키는 판정이 있으면 이 복구를 적용하지 않는다. 게시 전에는 작업 트리, 게시 후에는 실제 Git 이력에서 같은 조건을 확인한다. 복구로 임시 문구나 구현의 승인을 얻을 수 없다.
+
 [현행 정의](../test/fixtures/current_feature_registry.json)의 같은 ID에 owner, 구현 상태, 실제 source·consumer·runner·fixture·oracle 경로, 동작과 정상·오류·경계의 독립 기대값을 기록한다. 검증 영역은 `stabilization`, `30min`, `120min`, `actual-ui` 중 필요한 영역을 선택한다. L0~L3 중 적용 수준, 영향과 변경 경로도 적는다. UI 대상은 exact ID·역할·route·control·action·completion oracle을 연결한다. 비UI 기능은 UI 목록을 비운다. 변경된 공유 입력은 영향받은 기존 기능에도 등록한다. 미구현 파일이 있으면 coverage 보고서에 누락으로 표시한다. 구현·검토 대기는 구현 evidence 명령과 최종 인수에서 확인한다.
 
 제품 검토는 로컬·원격 Codex 모두 구현자와 이력을 공유하지 않는 읽기 전용 검토 맥락에서 수행한다. Codex는 승인 범위, 독립 기대값, 커밋된 후보·base, 후보 Tree와 전체 변경을 전달한다. 고정 diff 지문은 저장소 루트에서 `git diff --raw --no-abbrev --no-renames --no-ext-diff --ignore-submodules=none -z BASE CANDIDATE --`의 원바이트 SHA-256이다. 검토자는 두 커밋의 실제 내용 diff·전이 소비자·입력 파일과 원자료를 열어 판정한다. 추가 수정은 새 검토 대상으로 전달한다. 제품 인수가 나중에 실행되면 해당 결과도 별도 맥락에서 확인한 뒤 영수증 지문을 포함한 갱신 결정을 받는다.

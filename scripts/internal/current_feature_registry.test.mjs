@@ -372,6 +372,64 @@ scenario('published-scope',({root,registry})=>{
   git(root,'commit','-qm','Fixture omitted all registration records');
   assert.throws(()=>registry(root),/previously approved scope removed or redefined: TEST-PUBLISHED/);
 });
+// 게시된 설명을 되돌려도 최초 등록과 모든 판정은 원래 후보에 남아야 한다.
+for (const mode of ['restore','decision','later-target','excluded','retained','no-anchor','partial','wrong-proof','sibling','wrong-reviewer','wrong-input']) {
+  scenario('scope-recovery-'+mode,({root,registry})=>{
+    const def=proposed('TEST-RECOVERY'), original=scope(def);
+    const publish=()=>{
+      git(root,'add',inventoryFile,definitionsFile,attestationsFile,'test/fixtures/feature-reviews');
+      git(root,'commit','-qm','Synthetic scope transition');
+      return git(root,'rev-parse','HEAD');
+    };
+    store(root,[def]);
+    const review=approve(root,registry(root)[0]);
+    if(mode==='wrong-proof')review.target.tree='0'.repeat(40);
+    if(mode==='wrong-reviewer')review.delivery='different-delivery';
+    if(mode==='wrong-input'){
+      write(root,'product/owner','changed after review');
+      git(root,'add','product/owner');
+    }
+    store(root,[def],[original],mode==='no-anchor'?[]:[review]);
+    if(mode==='no-anchor')write(root,'test/fixtures/feature-reviews/fixture','pending');
+    publish();
+    const drift={...original,scope:'temporary wording'};
+    if(mode==='excluded')drift.excluded='changed exclusions';
+    store(root,[def],[drift],mode==='decision'?[review]:[]);
+    const candidate=publish();
+    const rejected=/previously approved scope removed or redefined/;
+    assert.throws(()=>registry(root),rejected);
+    if(mode==='retained'){
+      write(root,'tests/fixture','unrestored intermediate change');
+      git(root,'add','tests/fixture');git(root,'commit','-qm','Retain the changed description');
+    }
+    store(root,[def],[original]);
+    if(mode==='partial')write(root,inventoryFile,inventory([original])+'\n');
+    if(mode==='sibling'){
+      // 같은 설명 이탈에서 갈라진 다른 경로가 원문을 즉시 복구하지 않았으면 거부한다.
+      const tree=git(root,'rev-parse','HEAD^{tree}');
+      const sibling=git(root,'commit-tree',tree,'-p',candidate,'-m','Unrestored sibling');
+      publish();
+      const merge=git(root,'commit-tree',git(root,'rev-parse','HEAD^{tree}'),'-p','HEAD','-p',sibling,'-m','Both paths');
+      git(root,'merge','--ff-only',merge);
+    }
+    if(mode==='restore'||mode==='later-target'){
+      assert.equal(registry(root)[0].reviewed,false);
+      publish();
+      assert.equal(registry(root)[0].reviewed,false);
+      if(mode==='later-target'){
+        store(root,[def],[original],[{...review,target:{...review.target,candidate}}]);publish();
+        store(root,[def],[original]);publish();
+        assert.throws(()=>registry(root),rejected);
+      } else {
+        store(root,[def],[drift]);assert.throws(()=>registry(root),rejected);
+      }
+    } else {
+      const error={'wrong-proof':/review dispatch target differs/,'wrong-reviewer':/review delivery provenance differs/,
+        'wrong-input':/reviewed inputs changed/}[mode] ?? rejected;
+      assert.throws(()=>registry(root),error);
+    }
+  });
+}
 scenario('H',({root,registry,readiness})=>{
   const def=proposed('TEST-H');store(root,[def]);const f=registry(root)[0];
   for (const field of ['reviewer','reviewContext','implementationContext','delivery','review']) {

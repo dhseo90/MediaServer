@@ -1,5 +1,6 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
 import assert from 'node:assert/strict';
+import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -254,7 +255,49 @@ function productReview(root, snapshot, def, scope, receipt, files) {
   return {decision:item.decision,evidence:item.evidence,target:report.target,sharedInputs:item.sharedInputs};
 }
 // 버전 이력에서 이미 승인한 행은 세 파일을 같이 삭제하거나 다른 범위로 덮어써도 사라지지 않는다.
-function requirePriorScopes(snapshot,scopeMap) {
+// 모든 과거 행과 비교하되, 판정 없이 한 커밋에 잘못 적은 설명을 정확히
+// 복원할 수 있게 한다. 임시 설명 자체와 그 후보의 판정은 승계할 수 없다.
+function restoredDescription(root,snapshot,commit,prior,current,working,decisions) {
+  const {git}=snapshot;
+  if (!current || !isDeepStrictEqual({...prior,scope:current.scope},current)) return false;
+  const lines=(...args)=>git(...args).toString().trim().split('\n').filter(Boolean);
+  const parents=lines('show','-s','--format=%P',commit)[0]?.split(' ') ?? [];
+  if (parents.length!==1) return false;
+  const [parent]=parents;
+  const at=(ref,file)=>git('show',ref+':'+file);
+  const original=at(parent,inventoryFile);
+  const anchor=splitInventory(original).scopes.find(row=>row.id===prior.id);
+  if (!isDeepStrictEqual(anchor,current)) return false;
+  const field='| '+current.scope+' |';
+  const before=original.toString().split('\n');
+  const row=before.findIndex(line=>line.startsWith('| `'+prior.id+'` |') && line.includes(field));
+  if (row<0) return false;
+  before[row]=before[row].replace(field,()=> '| '+prior.scope+' |');
+  if (!at(commit,inventoryFile).equals(Buffer.from(before.join('\n')))) return false;
+
+  // 부모의 실제 승인 원문과 그 판단 대상에서 동일한 범위를 확인한다.
+  const records=ref=>JSON.parse(at(ref,attestationsFile)).decisions.filter(d=>d.id===prior.id);
+  const approvals=records(parent);
+  if (approvals.length!==1 || records(commit).length) return false;
+  const definition=index(JSON.parse(at(parent,definitionsFile)).features,'prior definition').get(prior.id);
+  if (!definition || !priorInputReviews(root,snapshot,parent,[definition]).get(prior.id)?.reviewed) return false;
+  git('merge-base','--is-ancestor',approvals[0].target.candidate,parent);
+
+  // 경로 필터로 부모가 생략되지 않도록 전체 DAG에서 바로 다음 커밋을 확인한다.
+  const range=commit+'..HEAD';
+  const children=lines('rev-list','--parents','--ancestry-path',range)
+    .map(line=>line.split(' ')).filter(([, ...ids])=>ids.includes(commit));
+  if (children.length===0) {
+    if (lines('rev-parse','HEAD')[0]!==commit || !original.equals(working)) return false;
+  } else if (children.some(([id])=>!original.equals(at(id,inventoryFile)))) return false;
+
+  // 복원 뒤 별도 게시했다가 철회한 판정도 원래 대상에 남는다.
+  const targets=d=>d.id===prior.id && d.target?.candidate===commit;
+  if (decisions.some(targets)) return false;
+  return !lines('log','--full-history','-m','--format=%H','-G'+commit,range,'--',attestationsFile)
+    .some(ref=>records(ref).some(targets));
+}
+function requirePriorScopes(root,snapshot,scopeMap,working,decisions) {
   const {git}=snapshot;
   git('merge-base','--is-ancestor',productBase,'HEAD');
   const revisions=git('rev-list','--full-history','--ancestry-path',productBase+'..HEAD','--',inventoryFile)
@@ -263,7 +306,9 @@ function requirePriorScopes(snapshot,scopeMap) {
     const prior=splitInventory(git('show',commit+':'+inventoryFile));
     assert(digest(prior.historical)===legacyInventoryHash,'historical inventory prefix changed at '+commit);
     for (const scope of prior.scopes) {
-      assert.deepEqual(scopeMap.get(scope.id),scope,'previously approved scope removed or redefined: '+scope.id);
+      const current=scopeMap.get(scope.id);
+      assert(isDeepStrictEqual(current,scope) || restoredDescription(root,snapshot,commit,scope,current,working,decisions),
+        'previously approved scope removed or redefined: '+scope.id);
     }
   }
 }
@@ -289,10 +334,10 @@ export function currentRegistry(root=projectRoot) {
   assert(text!==historical && digest(historical)===legacyInventoryHash,'historical inventory bytes or approved scope missing');
   const scopeMap=index(scopes,'scope');
   const snapshot=inputSnapshot(root);
-  requirePriorScopes(snapshot,scopeMap);
   const registry=read(root,definitionsFile), trust=read(root,attestationsFile);
   assert(registry.schema==='media-server.current-feature-registry.v1' && trust.schema==='media-server.current-feature-attestations.v2','feature registry schema');
   const defs=index(registry.features,'definition'), decisions=index(trust.decisions,'decision');
+  requirePriorScopes(root,snapshot,scopeMap,Buffer.from(text),trust.decisions);
   for (const id of defs.keys()) assert(scopeMap.has(id),'outside approved scope '+id);
   for (const id of decisions.keys()) assert(defs.has(id),'orphan independent decision '+id);
   const legacyBytes=bytes(root,manifestFile);
