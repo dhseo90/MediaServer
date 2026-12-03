@@ -163,19 +163,22 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
                                   RefreshIconButtonHtml("opsDashboardRefresh", "button-secondary", "새로고침"),
                                   "panel-title-toolbar") << R"(
       </div>
+      <div data-vms-ops-summary="dashboard" data-i18n-skip>
       <div class="grid ops-metric-grid">
         <div class="metric-card"><span>활성 세션</span><strong id="dashActiveSessions">-</strong></div>
         <div class="metric-card"><span>활성 스트림</span><strong id="dashActiveStreams">-</strong></div>
         <div class="metric-card"><span>분석 탭</span><strong id="dashActiveTaps">-</strong></div>
         <div class="metric-card"><span>WHIP 소스</span><strong id="dashPublishSources">-</strong></div>
       </div>
-      <div class="grid ops-dashboard-card-grid">
+
         )" << ProductUiSectionCardHtml("상태 요약",
                                         std::string(),
                                         ProductUiBadgeRowHtml({{"로딩 중", std::string()}},
                                                               std::string(),
                                                               "dashHealthBadges") +
                                             R"(<p id="dashHealthText">불러오는 중</p>)") << R"(
+      </div>
+      <div class="grid ops-dashboard-card-grid">
         <section class="section-card runtime-trend-card" data-testid="ops-runtime-trend-card" data-runtime-trend-scope="page-session-only" data-longrun-evidence="not-provided">
           <div>
             <h3>런타임 추세</h3>
@@ -206,7 +209,7 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
                                             R"(<p id="dashCleanupText">불러오는 중</p>)") << R"(
       </div>
       <div class="ops-workspace-diagnostic-grid">
-      <section class="section-card" data-testid="ops-root-cause-panel">
+      <section class="section-card" id="ops-root-cause" tabindex="-1" data-testid="ops-root-cause-panel">
         <div class="toolbar">
           <div>
             <h3>문제 원인</h3>
@@ -220,7 +223,7 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
         </div>
         <div id="dashRootCauseActionOutput" class="root-cause-action-output" hidden></div>
       </section>
-      <section class="section-card" data-testid="ops-incident-timeline-panel">
+      <section class="section-card" id="ops-incident-timeline" tabindex="-1" data-testid="ops-incident-timeline-panel">
         <div class="toolbar">
           <div>
             <h3>최근 인시던트 흐름</h3>
@@ -2151,7 +2154,7 @@ void AppendOpsHomePage(std::ostringstream& out) {
         </div>
         )" << RefreshIconButtonHtml("opsHomeRefresh", "button-secondary", "새로고침") << R"(
       </div>
-      <div data-vms-ops-live></div>
+      <div data-vms-ops-summary="home" data-i18n-skip>
       <div class="ops-workspace-action-grid">
       <section class="section-card compact-card">
         <div class="toolbar">
@@ -2185,6 +2188,9 @@ void AppendOpsHomePage(std::ostringstream& out) {
         </div>
         <p id="homeRuntimeText">불러오는 중</p>
       </section>
+      </div>
+      </div>
+      <div data-vms-ops-live></div>
       <section class="section-card compact-card" data-testid="ops-home-vlm-entry">
         <div class="toolbar">
           <div>
@@ -2199,7 +2205,6 @@ void AppendOpsHomePage(std::ostringstream& out) {
           <span class="chip">runtime 호출 없음</span>
         </div>
       </section>
-      </div>
     </section>
 )";
 }

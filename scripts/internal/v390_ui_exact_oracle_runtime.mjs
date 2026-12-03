@@ -6419,8 +6419,8 @@ export function dashboardRuntimeTrendSample(responseBodies) {
     ? eventsStatus.records.records
     : [];
   const sessions = numberValue(session.activeSessions);
-  const streams = numberValue(session.registryActiveStreams || session.resourceActiveStreams);
-  const taps = numberValue(session.activeAnalysisTaps || matching.activeTapCount);
+  const streams = numberValue(session.registryActiveStreams ?? session.resourceActiveStreams);
+  const taps = numberValue(session.activeAnalysisTaps ?? matching.activeTapCount);
   const metadataClients = numberValue(sideChannel.activeSseClients) +
     numberValue(sideChannel.activeWebSocketClients) +
     (Array.isArray(metadata.channels) ? metadata.channels.length : 0);

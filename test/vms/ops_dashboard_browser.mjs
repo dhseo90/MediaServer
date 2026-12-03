@@ -1,0 +1,280 @@
+// 파일 용도: 운영 요약을 실제 응답·시청·진단 이동과 대조하고 독립 실패와 권한 종료를 관찰한다.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {roleContext,observeLocalMedia,observeStart,selectedPair,released,resources,releasedSubscriptions,eventually} from './live_browser.mjs';
+import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
+
+const read=file=>JSON.parse(fs.readFileSync(file));
+const cases=read(new URL('ops_dashboard_cases.json',import.meta.url));
+const api='/ops/api/',runtimePath=api+'runtime/status',health=api+'source-health',events=api+'events/status';
+const home='/ops/home',dashboard='/ops/dashboard',summary='.vms-summary';
+const pathname=r=>new URL(r.url()).pathname;
+const hash=b=>createHash('sha256').update(b).digest('hex');
+export function validateDashboardCases(feature){assert.deepEqual(feature.definition.uiCases,cases);}
+
+async function metric(page,id,expected){
+  assert(Number.isSafeInteger(expected) && expected>=0,id+' requires a real count');
+  assert.equal((await page.locator('#'+id).innerText()).trim(),String(expected),id);
+  return expected;
+}
+async function unavailable(page,id,denied=false){
+  assert.match((await page.locator('#'+id).innerText()).trim(),denied?/^(권한 없음|Access denied)$/:/^(확인 불가|Unavailable)$/);
+}
+async function snapshot(page,isHome,action,phase='ready',failed=''){
+  const routes=isHome?[runtimePath,api+'sources',api+'rules/catalog',api+'users']:[runtimePath,health,events,api+'rules/catalog'];
+  const received=await Promise.all([...routes.map(url=>page.waitForResponse(r=>pathname(r)===url &&
+    (url!==events || new URL(r.url()).searchParams.get('limit')==='5'))),action()]);
+  const values={};
+  for(const [i,url] of routes.entries()){
+    const response=received[i];
+    assert.equal(response.status(),url===failed?(url===api+'users'?403:503):200,url);
+    if(url!==failed)values[url]=await response.json();
+  }
+  await page.locator(summary+'[data-state="'+phase+'"]'+(isHome?'':'[data-diagnostics="'+(failed?'failed':'ready')+'"]')).waitFor();
+  const actual={},prefix=isHome?'home':'dash';
+  if(failed!==runtimePath){
+    const {sessionManager:s,analysisMatching:m,webrtcHttp:w}=values[runtimePath];
+    actual.sessions=await metric(page,prefix+'ActiveSessions',s.activeSessions);
+    actual.streams=await metric(page,prefix+'ActiveStreams',s.registryActiveStreams??s.resourceActiveStreams);
+    actual.taps=await metric(page,isHome?'homeAnalysisTaps':'dashActiveTaps',s.activeAnalysisTaps??m.activeTapCount);
+    if(isHome)actual.stale=await metric(page,'homeStaleTaps',m.activeTaps.filter(t=>t.lastUsedAgeMs>5000).length);
+    else actual.published=await metric(page,'dashPublishSources',w.publishSources.length);
+  }else await unavailable(page,prefix+'ActiveSessions');
+  if(isHome){
+    const catalog=values[api+'rules/catalog'];
+    actual.channels=await metric(page,'homeChannelCount',values[api+'sources'].sources.length);
+    actual.va=await metric(page,'homeVaRuleCount',catalog.vaRules.length);
+    actual.rules=await metric(page,'homeEventRuleCount',catalog.rules.length);
+    if(failed===api+'users')await unavailable(page,'homeUserCount',true);
+    else actual.users=await metric(page,'homeUserCount',values[api+'users'].users.length);
+  }else{
+    if(failed===events)await unavailable(page,'dashRecentEvents');
+    else actual.events=await metric(page,'dashRecentEvents',values[events].records.records.length);
+    const items=values[health].sourceHealth;
+    actual.sources=items.length;
+    actual.live=items.filter(s=>s.status==='live').length;
+    assert.equal((await page.locator('#dashHealthBadges dd').first().innerText()).trim(),actual.live+'/'+items.length);
+    if(!failed)assert((await page.locator('#dashRuntimeTrendBaseline').innerText())
+      .includes('latest '+actual.sessions+'/'+actual.streams+'/'+actual.taps+' '));
+    actual.offline=await metric(page,'dashOfflineSources',items.filter(s=>s.status==='offline').length);
+    actual.stale=await metric(page,'dashStaleSources',items.filter(s=>s.status==='stale').length);
+    assert.equal(await page.locator('#dashHealthBadges').getAttribute('data-event-semantic-source-health-count'),String(items.length));
+    assert(await page.locator(summary+' a[href="/ops/events"]').isVisible());
+    for(const target of ['#ops-root-cause','#ops-incident-timeline'])
+      assert.equal(await page.locator(target).isVisible(),!failed,target);
+  }
+  return actual;
+}
+
+async function monitor(page,context,runtime,port){
+  const base=runtime.httpBase,request=context.request;
+  assertLocalIceConfig(await (await request.get(base+'/webrtc/config')).json(),port);
+
+  assert.deepEqual(await resources(request,base),{aliases:0,peers:0});
+  const {views}=read(runtime.registrySeedPayloadPaths.views);
+  const camera=views.find(v=>v.viewId===runtime.auth.defaultViewId && v.enabled && v.allowedOverlayModes.includes('va-overlay'));
+  assert(camera,'owned preview missing');
+  const view=camera.viewId;
+  const button=page.locator('[data-vms-ops-live] button[data-monitor-view="'+view+'"]');
+  const session=await observeStart(page,{view},()=>button.click());
+  const video=page.frameLocator('[data-vms-live-frame]').locator('[data-tile][aria-current=true] video');
+  await video.waitFor();await video.scrollIntoViewIfNeeded();
+  const pair=await selectedPair(video,Date.now()+17000,view);
+  const before=await video.evaluate(el=>el.currentTime);
+  const during=await snapshot(page,true,()=>page.click('#opsHomeRefresh'));
+  await eventually(async()=>video.evaluate((el,t)=>el.videoWidth>0 && el.currentTime>t && !el.paused,before),'preview stopped on refresh');
+  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await resources(request,base),{aliases:1,peers:1});
+  await page.locator('[data-vms-ops-live] .vms-monitor-head button').click();
+  const retired=await released(context,base,session);
+  await eventually(async()=>{
+    const response=await request.get(base+runtimePath);assert.equal(response.status(),200);
+    const life=(await response.json()).sourceLifecycle;
+    return ['clientSessionAliases','httpEgressSessions','activeSessions','resourceActiveSessions','activeAnalysisTaps']
+      .every(key=>life[key]===0);
+  },'owned preview not returned');
+  const subscriptions=await releasedSubscriptions(request,base);
+  return {during,view,pairConfirmed:Boolean(pair),retired,subscriptions};
+}
+
+async function capture(page,dir,name,width,language,theme,anchor=summary){
+  await page.setViewportSize({width,height:1000});
+  const header=page.locator('header.app-chrome');
+  await header.locator('.language-select').selectOption(language);
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
+  await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+  const target=page.locator(anchor).first();
+  await target.evaluate(async el=>{
+    el.scrollIntoView({block:'center'});await document.fonts.ready;
+    for(let i=0;i<4;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
+  });
+  assert(await page.locator(summary).evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+    [...el.querySelectorAll('dt,dd,a,button')].every(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)),
+    name+' clipped summary '+width);
+  assert(await target.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.width>0 && r.height>0 && r.left>=-1 && r.right<=innerWidth+1 &&
+      el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }),name+' obscured '+width);
+  const file='ops_dashboard-'+name+'-'+width+'-'+language+'.png';
+  return {file,width,language,theme,sha256:hash(await page.screenshot({path:path.join(dir,file),animations:'disabled'}))};
+}
+
+// 정상 응답 대조와 별개로 빈 목록, 단일 실패, 앞선 요청의 늦은 종료를 재현한다.
+async function interruptions(page,base){
+  const refresh=()=>page.click('#opsDashboardRefresh');
+  const match=path=>url=>url.origin===base && url.pathname===path;
+  const emptyHealth=match(health),emptyEvents=match(events);
+  await page.route(emptyHealth,r=>r.fulfill({json:{ok:true,sourceHealth:[]}}));
+  await page.route(emptyEvents,r=>r.fulfill({json:{ok:true,records:{records:[]}}}));
+  let empty;
+  try{
+    empty=await snapshot(page,false,refresh);
+    assert.equal(empty.sources,0);assert.equal(empty.events,0);
+    const text=await page.locator(summary).innerText();
+    assert.match(text,/No sources to report|표시할 소스가 없습니다/);
+    assert.match(text,/No recent events|최근 이벤트가 없습니다/);
+  }finally{await page.unroute(emptyHealth);await page.unroute(emptyEvents);}
+  const primary=match(runtimePath);
+  await page.route(primary,async route=>{
+    const original=await route.fetch({maxRedirects:0});
+    const json=await original.json();
+    Object.assign(json.sessionManager,{registryActiveStreams:0,resourceActiveStreams:4,activeAnalysisTaps:0});
+    json.analysisMatching.activeTapCount=3;
+    await route.fulfill({response:original,json});
+  });
+  let zero;
+  try{
+    zero=await snapshot(page,false,refresh);
+    assert.equal(zero.streams,0);assert.equal(zero.taps,0);
+  }finally{await page.unroute(primary);}
+  const partial={};
+  for(const path of [events,runtimePath,api+'rules/catalog']){
+    const target=match(path);
+    await page.route(target,r=>r.fulfill({status:503,json:{error:'unavailable'}}));
+    try{partial[path]=await snapshot(page,false,refresh,path===api+'rules/catalog'?'ready':'partial',path);}
+    finally{await page.unroute(target);}
+    await snapshot(page,false,refresh);
+  }
+  const seen=Promise.withResolvers(),release=Promise.withResolvers(),done=Promise.withResolvers();
+  let first=true;
+  await page.route(emptyEvents,async route=>{
+    if(!first)return route.fallback();
+    first=false;
+    seen.resolve();
+    await release.promise;
+    try{await route.fulfill({status:503,json:{error:'superseded'}});done.resolve('released');}
+    catch(error){done.resolve(String(error));}
+  });
+  const bounded=async promise=>{
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('held event request missing')),9000);
+    })]);}finally{clearTimeout(timer);}
+  };
+  try{
+    await refresh();await bounded(seen.promise);
+    await page.locator(summary+'[data-state="loading"]').waitFor();
+    assert(!(await page.locator('#ops-root-cause').isVisible()));
+    const latest=await snapshot(page,false,refresh);
+    release.resolve();
+    const settled=await bounded(done.promise);
+    assert.match(settled,/^released$|request is already canceled/i);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert(await page.locator(summary+'[data-state="ready"][data-diagnostics="ready"]').isVisible());
+    await metric(page,'dashRecentEvents',latest.events);
+    return {injectedZero:zero,injectedEmpty:empty,injected503:partial,superseded:settled,latest};
+  }finally{release.resolve();await page.unroute(emptyEvents);}
+}
+
+async function jumps(page,base){
+  const input=page.locator('#dashIncidentTimelineSearch');
+  await input.fill('camera');
+  await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('incidentQ')==='camera');
+  const original=page.url(),targets=['ops-root-cause','ops-incident-timeline'];
+  for(const [index,id] of targets.entries()){
+    await page.locator(summary+' button').nth(index).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),id);
+    assert.equal(page.url(),original);assert.equal(await input.inputValue(),'camera');
+  }
+  await page.locator(summary+' a[href="/ops/events"]').click();
+  await page.waitForURL(url=>url.origin===base && url.pathname==='/ops/events');
+  return {targets,filter:'camera',direct:'/ops/events'};
+}
+
+async function layouts(page,dir,name){
+  const files=[];
+  for(const [width,lang,theme] of [[320,'ko','light'],[320,'en','dark'],[390,'ko','dark'],
+    [760,'en','light'],[1180,'ko','light'],[1600,'en','dark']]){
+    for(const [part,anchor] of [['counts','.vms-summary-grid section:first-child'],...(width<=760?[['status','.vms-summary-grid section:last-child']]:[]),['actions','.vms-summary-actions']])
+      files.push(await capture(page,dir,name+'-'+part,width,lang,theme,anchor));
+  }
+  return files;
+}
+
+export async function checkDashboard(browser,handle,feature,isolateContext,localIcePort,dir){
+  const {runtime}=handle,base=runtime.httpBase;
+  const save=(file,data)=>fs.writeFileSync(path.join(dir,'ops_dashboard-'+file+'.json'),JSON.stringify(data),{mode:0o600,flag:'wx'});
+  const results=[];
+  for(const role of ['operator','viewer','admin']){
+    const {context,blocked}=await roleContext(browser,runtime,role,isolateContext);
+    const errors=[];
+    let page;
+    try{
+      if(role==='admin')await observeLocalMedia(context,runtime,localIcePort,blocked);
+      page=await context.newPage();
+      page.on('pageerror',e=>errors.push(e.message));
+      page.on('response',r=>{
+        if(pathname(r).startsWith('/ops/'))fs.appendFileSync(path.join(dir,'ops_dashboard-http.jsonl'),
+          JSON.stringify({role,route:pathname(r),status:r.status()})+'\n',{mode:0o600});
+      });
+      let observation;
+      if(role==='viewer'){
+        const denied=[];
+        for(const route of [home,dashboard,'/ops/events',runtimePath,health,events+'?limit=5&includeArchives=1']){
+          const response=await context.request.get(base+route,{maxRedirects:0});
+          assert.equal(response.status(),403,route);
+          assert(!(await response.text()).includes('data-vms-ops-summary'));
+          denied.push({route,status:403});
+        }
+        observation={normal:{role},error:{denied},boundary:{noSummary:true}};
+      }else if(role==='operator'){
+        const limited=await snapshot(page,true,()=>page.goto(base+home),'partial',api+'users');
+        const direct=await snapshot(page,false,()=>page.goto(base+dashboard));
+        const refreshed=await snapshot(page,false,()=>page.click('#opsDashboardRefresh'));
+        observation={normal:{direct,refreshed},error:{users:403},boundary:{limited}};
+      }else{
+        const initial=await snapshot(page,true,()=>page.goto(base+home));
+        assert(initial.channels>0 && initial.users>0);
+        const homeFiles=await layouts(page,dir,'home');
+        const preview=await monitor(page,context,runtime,localIcePort);
+        const after=await snapshot(page,true,()=>page.click('#opsHomeRefresh'));
+        assert.equal(after.sessions,0);
+        save('step-0',{initial,preview,after,homeFiles});
+        const direct=await snapshot(page,false,()=>page.locator(summary+' a[href="/ops/dashboard"]').click());
+        const files=await layouts(page,dir,'dashboard');
+        const recovery=await interruptions(page,base);
+        const links=await jumps(page,base);
+        save('step-1',{direct,files,recovery,links});
+        await snapshot(page,false,()=>page.goto(base+dashboard));
+        const logout=await context.request.post(base+'/logout',{headers:{Origin:base},maxRedirects:0});
+        assert.equal(logout.status(),302);
+        await Promise.all([page.waitForResponse(r=>pathname(r).startsWith(api) && r.status()===401),
+          page.waitForURL(url=>url.pathname==='/login'),page.click('#opsDashboardRefresh')]);
+        assert.equal(await page.locator(summary).count(),0);
+        observation={normal:{initial,preview,after,direct,links},error:{recovery,logout:401},boundary:{homeFiles,files}};
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+      const item=cases.find(c=>c.role===role);
+      results.push({...item,result:'PASS',oracleSha256:feature.files[item.oracle],...observation});
+    }catch(error){
+      const state=await page?.locator(summary).innerText({timeout:1000}).catch(()=>null);
+      save('failure',{role,message:error.message,stack:error.stack,state,errors,blocked});
+      await page?.screenshot({path:path.join(dir,'ops_dashboard-failure.png'),timeout:1500}).catch(()=>{});
+      throw error;
+    }finally{await context.close();}
+  }
+  return cases.map(item=>results.find(result=>result.id===item.id));
+}

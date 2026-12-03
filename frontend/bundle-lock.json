@@ -19,7 +19,10 @@
     "src/navigation.css": "fd7a4eb281faac22edc9e02ed879644d316d3498cfab01117df49fbfeee3acf5",
     "src/navigation.tsx": "86e5b4e0a3b464c54f4dca39a84d025f9c0d688ca6020d3b47ddf87cf2a254a5",
     "src/ops-live.tsx": "ecd49c10e8aac869c938611bf7bf89a5d80424ba73cc39aa041486ad93f85887",
-    "src/ops.tsx": "d8a228ea37df1a3b1d9182ba53c50c900412b17e0fbdbcb446bc91dd51fe6188",
+    "src/ops-summary-data.ts": "25694de45e94161232453a4822f099e20c33cc72f3f5b405aeee50cb40ccce8d",
+    "src/ops-summary.css": "68455efba8632b2e68cf88eb5f38d6c812f929706894973e7824fa86405cf8e6",
+    "src/ops-summary.tsx": "faca5bc7a85606ba813dbbe559c0169a1b23a47aadf7fb1de8ec85bf36da3ab4",
+    "src/ops.tsx": "8a20dd60d1a39075a36e94782adcd1f61264b36b9c2f158458a883c10affd0bb",
     "src/record-review-panel.tsx": "fc3112b46de31bad68d5fad6917ce47f9e16290ca77f7d0ab2beb41fafaa4d44",
     "src/record-review.ts": "9db75f7c83544a7f28b7c70d8e5f5c2cc0842d4e88c139eb4e7e63e245bada7b",
     "src/rule-frame.ts": "799ba26325021843a781b6f650a1ccf5a16a9ab7c1e3c723649af01c8ac5c1d1",
@@ -48,8 +51,8 @@
     "dist/client/.vite/manifest.json": "309145b318e43b9ede653aa453a7ecc515b8bdd5941932eb0586c6b6bebc5284",
     "dist/client/assets/client-FOzGpFjJ.css": "2db374fbbcbcf4db6be52d9e9567058d15b0d71e2bd1c439e4509ab37b226ebc",
     "dist/client/assets/client-jAPDqT_X.js": "a2a1de29b6b1fccc8e47e30e1850050ce56926d9ce8c8a566f7410a7b8205028",
-    "dist/ops/.vite/manifest.json": "8a113fcaf488bb15311096ec3540938cb0a702b6d521975655fe3d068e5b40ec",
-    "dist/ops/assets/ops-BSDV_PF_.css": "e1361aacefb4d555b8bb4dd1759ed79251bbc4854935493d93cf4763db5c0b23",
-    "dist/ops/assets/ops-jqKrKels.js": "1d049932039eefc690e1ae1ea6abafbfac85dd6e2f5525b4b1c025d77b753feb"
+    "dist/ops/.vite/manifest.json": "ae7ab1c9d46c8f730e8b880b99c4648a53c7ba31f7eaba2a4ed51d4b83f52583",
+    "dist/ops/assets/ops-CK59EWKU.css": "a90f7da5d121331e357daff57ae11cdab7e04bba5ea98fd9a35da59b101492e5",
+    "dist/ops/assets/ops-CoKniksw.js": "4477a4f2886221698fb4e19145567e0b437f45ad24ea036f9d6ceb8ea63d3225"
   }
 }

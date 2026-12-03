@@ -135,8 +135,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         const matching = runtime?.analysisMatching || {};
         return {
           sessions: numberValue(session.activeSessions),
-          streams: numberValue(session.registryActiveStreams || session.resourceActiveStreams),
-          taps: numberValue(session.activeAnalysisTaps || matching.activeTapCount),
+          streams: numberValue(session.registryActiveStreams ?? session.resourceActiveStreams),
+          taps: numberValue(session.activeAnalysisTaps ?? matching.activeTapCount),
           egress: numberValue(webrtc.egressSessions),
           publish: numberValue(webrtc.publishSessions),
           publishSources: Array.isArray(webrtc.publishSources) ? webrtc.publishSources.length : 0,
@@ -325,12 +325,12 @@ void AppendOpsShellScript(std::ostringstream& out,
               : dashboardSourceHealthStatusText(sourceHealth),
             evidence: degradedSources.length > 0
               ? degradedSources.slice(0, 2).map(item => `프레임 ${dashboardSourceHealthAge(item.lastFrameAgeMs)} / 메타데이터 ${dashboardSourceHealthAge(item.lastMetadataAgeMs)}`).join(' · ')
-              : '소스 상태가 정상 범위입니다.',
+              : healthItems.length ? '소스 상태가 정상 범위입니다.' : '소스 없음',
             log: sourceHealthLog.line,
             correlationId: firstDegradedSource?.sourceId ? `source-${firstDegradedSource.sourceId}` : sourceHealthLog.correlationId,
             action: degradedSources.length > 0
               ? '오프라인/지연 채널을 /ops/sources에서 재확인하고 입력, PublishedView, 구독 세션을 점검합니다.'
-              : '라이브 소스 상태가 정상 범위입니다.',
+              : healthItems.length ? '라이브 소스 상태가 정상 범위입니다.' : '소스 없음',
             actionHref: firstDegradedSource?.sourceId
               ? `/ops/sources#channel=${encodeURIComponent(firstDegradedSource.sourceId)}`
               : '/ops/dashboard',
@@ -2784,7 +2784,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           { text: warnCount > 0 ? `${warnCount}개 확인 필요` : '즉시 인시던트 없음', tone: warnCount > 0 ? 'warn' : '' },
           { text: filtersActive ? `필터 결과 ${items.length}/${orderedItems.length}` : `전체 ${items.length}` },
           { text: `EventRecord ${eventCount}` },
-          { text: sourceIssueCount > 0 ? `source health ${sourceIssueCount}` : 'source health 정상', tone: sourceIssueCount > 0 ? 'warn' : '' },
+          { text: sourceIssueCount > 0 ? `source health ${sourceIssueCount}` : dashboardSourceHealthItems(sourceHealth).length ? 'source health 정상' : 'source health 0', tone: sourceIssueCount > 0 ? 'warn' : '' },
           { text: ruleWarningCount > 0 ? `rule warning ${ruleWarningCount}` : 'rule warning 정상', tone: ruleWarningCount > 0 ? 'warn' : 'info' },
           { text: runtimeWarningCount > 0 ? `runtime status ${runtimeWarningCount}` : 'runtime status 정상', tone: runtimeWarningCount > 0 ? 'warn' : 'info' },
           { text: diagnosticLog?.available === false ? 'log tail 없음' : 'log tail' }
@@ -3310,185 +3310,176 @@ void AppendOpsShellScript(std::ostringstream& out,
         renderDashboardScenarioTimeline(timeline);
         renderDashboardTrackingIssues(issueReport);
       }
-      async function refreshLive() {
-        const [sources, views, catalog, runtime, events, users, diagnosticLog] = await Promise.all([
-          requestJson('/ops/api/sources'),
-          requestJson('/ops/api/views'),
-          requestJson('/ops/api/rules/catalog'),
-          requestJson('/ops/api/runtime/status'),
-          requestJson('/ops/api/events/status?limit=12').catch(error => ({ error: error.message, records: { records: [] } })),
-          requestJson('/ops/api/users').catch(error => ({ error: error.message, users: [] })),
-          requestJson('/ops/api/diagnostics/log-tail?limit=80').catch(error => ({ error: error.message, available: false, lines: [] }))
-        ]);
-        const sourceItems = Array.isArray(sources.sources) ? sources.sources : [];
-        const viewItems = Array.isArray(views.views) ? views.views : [];
-        const eventRuleItems = Array.isArray(catalog.rules) ? catalog.rules : [];
-        const vaRuleItems = Array.isArray(catalog.vaRules) ? catalog.vaRules : [];
-        const userItems = Array.isArray(users.users) ? users.users : [];
-        const counts = runtimeCounts(runtime);
-        const staleTapCount = counts.activeTaps.filter(tap => numberValue(tap.lastUsedAgeMs) > 5000).length;
-        setText('homeChannelCount', sourceItems.length);
-        setText('homeVaRuleCount', vaRuleItems.length);
-        setText('homeEventRuleCount', eventRuleItems.length);
-        setText('homeUserCount', users.error ? '권한 없음' : userItems.length);
-        setText('homeActiveSessions', counts.sessions);
-        setText('homeActiveStreams', counts.streams);
-        setText('homeAnalysisTaps', counts.taps);
-        setText('homeStaleTaps', staleTapCount);
-        renderBadges('homeConfigState', [
-          { text: `${sourceItems.length} 채널` },
-          { text: `${vaRuleItems.length} VA 룰` },
-          { text: users.error ? '사용자 비공개' : `${userItems.length} 사용자`, tone: users.error ? 'info' : '' }
-        ]);
-        setText('homeConfigText', users.error
-          ? '사용자 수는 현재 권한으로 숨김입니다.'
-          : '등록된 구성을 보여줍니다.');
-        renderBadges('homeRuntimeState', [
-          { text: staleTapCount > 0 ? '확인 필요' : '정상', tone: staleTapCount > 0 ? 'warn' : '' },
-          { text: counts.streams > 0 ? '활성' : '대기', tone: counts.streams > 0 ? '' : 'info' }
-        ]);
-        setText('homeRuntimeText', staleTapCount > 0
-          ? `지연 탭 ${staleTapCount}개`
-          : '지연 탭 없음');
-        renderRaw('opsHomeRaw', 'opsHomePretty', { sources, views, catalog, runtime, events, users });
-      }
-      async function refreshDashboard() {
-        const [runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth, catalog] = await Promise.all([
-          requestJson('/ops/api/runtime/status'),
-          applyPrincipalVisibility().catch(() => null),
-          requestJson('/ops/api/events/status?limit=5&includeArchives=1').catch(error => ({ error: error.message, records: { records: [] } })),
-          requestJson('/webrtc/config').catch(error => ({ error: error.message })),
-          requestJson('/ops/api/diagnostics/log-tail?limit=80').catch(error => ({ error: error.message, available: false, lines: [] })),
-          requestJson('/ops/api/source-health').catch(error => ({ error: error.message, sourceHealth: [], summary: {} })),
-          requestJson('/ops/api/rules/catalog').catch(error => ({ error: error.message, rules: [], vaRules: [], profiles: [] }))
-        ]);
-        const counts = runtimeCounts(runtime);
-        const sourceHealthCounts = dashboardSourceHealthCounts(sourceHealth);
-        const metadata = runtime?.webrtcHttp?.metadataDataChannel || {};
-        const sideChannel = runtime?.webrtcHttp?.metadataSideChannel || {};
-        setText('dashActiveSessions', counts.sessions);
-        setText('dashActiveStreams', counts.streams);
-        setText('dashActiveTaps', counts.taps);
-        setText('dashPublishSources', counts.publishSources);
-        renderBadges('dashHealthBadges', [
-          { text: counts.streams > 0 ? '스트림 활성' : '스트림 대기', tone: counts.streams > 0 ? '' : 'info' },
-          { text: counts.taps > 0 ? '분석 활성' : '분석 대기', tone: counts.taps > 0 ? '' : 'info' },
-          { text: counts.egress > 0 ? '송출 활성' : '송출 대기', tone: counts.egress > 0 ? '' : 'info' },
-          { text: `라이브 소스 ${sourceHealthCounts.live}/${sourceHealthCounts.total}`, tone: sourceHealthCounts.offline > 0 ? 'bad' : (sourceHealthCounts.stale > 0 ? 'warn' : 'info') }
-        ]);
-        const healthBadges = document.getElementById('dashHealthBadges');
-        if (healthBadges) {
-          healthBadges.dataset.eventSemanticPublishSourceCount = String(counts.publishSources);
-          healthBadges.dataset.eventSemanticSourceHealthCount = String(sourceHealthCounts.total);
+      // 요약과 기존 진단이 같은 응답을 사용한다. 각 요약 값은 다른 요청을 기다리지 않는다.
+      let dashboardDiagnostics = Promise.resolve();
+      function onDashboardRefresh(event) {
+        const { load, signal, ready, failed } = event.detail;
+        const host = event.currentTarget;
+        delete host.dataset.runtimeReady;
+        delete host.dataset.panelsReady;
+        delete host.dataset.eventsReady;
+        const output = document.getElementById('dashRootCauseActionOutput');
+        output.hidden = true;
+        output.replaceChildren();
+        const previous = dashboardDiagnostics;
+        async function refreshDashboard() {
+          const [runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth, catalog] = await Promise.all([
+            load('runtime', '/ops/api/runtime/status'),
+            applyPrincipalVisibility().catch(() => null),
+            load('events', '/ops/api/events/status?limit=5&includeArchives=1'),
+            requestJson('/webrtc/config', { signal }).catch(() => ({ error: 'unavailable' })),
+            requestJson('/ops/api/diagnostics/log-tail?limit=80', { signal }).catch(() => ({ error: 'unavailable', available: false, lines: [] })),
+            load('health', '/ops/api/source-health'),
+            requestJson('/ops/api/rules/catalog', { signal }).catch(() => null)
+          ]);
+          if (signal.aborted) return;
+          if (!runtime?.sessionManager) return failed();
+          // 이전 진단의 진행 중인 패널 쓰기가 끝난 뒤에만 새 진단을 공개한다.
+          await previous;
+          if (signal.aborted) return;
+          const counts = runtimeCounts(runtime);
+          const metadata = runtime?.webrtcHttp?.metadataDataChannel || {};
+          const sideChannel = runtime?.webrtcHttp?.metadataSideChannel || {};
+          renderBadges('dashRuntimeRows', [
+            { text: `송출 ${counts.egress}` },
+            { text: `발행 ${counts.publish}` },
+            { text: `재사용 그룹 ${runtime?.analysisMatching?.reuseGroupCount ?? 0}` }
+          ]);
+          setText('dashRuntimeText', `프로파일 ${runtime?.analysisMatching?.profileDocumentCount ?? 0} · 룰 ${runtime?.analysisMatching?.ruleDocumentCount ?? 0}`);
+          renderBadges('dashBackpressureRows', [
+            { text: `메타데이터 채널 ${Array.isArray(metadata.channels) ? metadata.channels.length : 0}` },
+            { text: `sse ${sideChannel.activeSseClients ?? 0}` },
+            { text: `ws ${sideChannel.activeWebSocketClients ?? 0}` }
+          ]);
+          setText('dashBackpressureText', 'DataChannel/SSE/WS 상태입니다.');
+          const debugKeys = Object.keys(counts.debugCounters);
+          renderBadges('dashCleanupRows', [
+            { text: `진단 항목 ${debugKeys.length}` },
+            { text: counts.debugCounters.cleanupRequests != null ? `정리 요청 ${counts.debugCounters.cleanupRequests}` : '정리 요청 미제공', tone: counts.debugCounters.cleanupRequests != null ? '' : 'info' },
+            { text: counts.debugCounters.cleanupCompleted != null ? `정리 완료 ${counts.debugCounters.cleanupCompleted}` : '정리 완료 미제공', tone: counts.debugCounters.cleanupCompleted != null ? '' : 'info' }
+          ]);
+          setText('dashCleanupText', debugKeys.length > 0 ? '정리 상태입니다.' : '정리 카운터 없음');
+          setText('dashEgressCount', counts.egress);
+          setText('dashPublishCount', counts.publish);
+          setText('dashReuseGroupCount', runtime?.analysisMatching?.reuseGroupCount ?? 0);
+          setText('dashMetadataChannelCount', Array.isArray(metadata.channels) ? metadata.channels.length : 0);
+          setText('dashSseClientCount', sideChannel.activeSseClients ?? 0);
+          setText('dashWsClientCount', sideChannel.activeWebSocketClients ?? 0);
+          setText('dashDetailText',
+            `프로파일 ${runtime?.analysisMatching?.profileDocumentCount ?? 0} · 룰 ${runtime?.analysisMatching?.ruleDocumentCount ?? 0} · 발행 ${counts.publish} · 송출 ${counts.egress}`);
+          host.dataset.runtimeReady = '';
+          // 조회 실패를 정상 룰이나 비어 있는 로그로 해석하지 않는다.
+          const catalogReady = ['rules', 'vaRules', 'profiles'].every(key =>
+            Array.isArray(catalog?.[key]) && catalog[key].every(item => item && typeof item === 'object' && !Array.isArray(item)));
+          if (sourceHealth && eventsStatus && principal && browserConfig && !browserConfig.error &&
+              !diagnosticLog?.error && Array.isArray(diagnosticLog?.lines) && catalogReady && !catalog.error) {
+            renderDashboardRuntimeTrend(runtime, sourceHealth, eventsStatus);
+            const rootCauseItems = renderDashboardRootCause(runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth);
+            renderDashboardIncidentTimeline(rootCauseItems, eventsStatus, diagnosticLog, sourceHealth, runtime, catalog);
+            ready();
+          } else {
+            failed();
+          }
+          if (signal.aborted) return;
+          await refreshV350OpsCommandWorkspace({
+            graphRoute: '/ops/api/live-operations/graph',
+            commandPlanRoute: '/ops/api/live-operations/command-plan',
+            stagedPlanRoute: '/ops/api/live-operations/staged-change-plan-impact-preview',
+            reviewRoute: '/ops/api/events/reviews'
+          }).catch(error => renderV350OpsCommandWorkspace({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV360OpsSimulationWorkspace({
+            inputPackRoute: '/ops/api/live-operations/simulation/input-pack',
+            runContractRoute: '/ops/api/live-operations/simulation/run-contract',
+            simulationRunLedgerRoute: '/ops/api/live-operations/simulation/run-ledger',
+            clientNoticePreviewRoute: '/ops/api/live-operations/simulation/client-notice-preview',
+            ruleVaWhatIfReplayRoute: '/ops/api/live-operations/simulation/rule-va-what-if-replay-pack',
+            simulationExportBundleRoute: '/ops/api/live-operations/simulation/export-bundle',
+            fieldEvidenceSimulationAdapterRoute: '/ops/api/live-operations/simulation/field-evidence-adapter',
+            vlmAssistedSimulationExplanationRoute: '/ops/api/live-operations/simulation/vlm-assisted-explanation',
+            dryRunRoute: '/ops/api/live-operations/simulation/command-plan-dry-run',
+            impactDiffRoute: '/ops/api/live-operations/simulation/impact-diff',
+            readinessRoute: '/ops/api/live-operations/simulation/safe-apply-readiness'
+          }).catch(error => renderV360OpsSimulationWorkspace({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV380OpsActionControlWorkspace({
+            capabilityRoute: '/ops/api/actions/capability-contract',
+            ledgerRoute: '/ops/api/actions/request-ledger',
+            approvalRoute: '/ops/api/actions/approval-decision-gate',
+            readinessRoute: '/ops/api/actions/readiness-preflight',
+            sourceRecheckRoute: '/ops/api/actions/source-recheck-pilot',
+            noticeRoute: '/ops/api/actions/client-notice-draft-queue',
+            rulePackageRoute: '/ops/api/actions/rule-draft-package'
+          }).catch(error => renderV380OpsActionControlWorkspace({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV380OutcomeObserverReconciliation({
+            outcomeObserverRoute: '/ops/api/actions/outcome-reconciliation'
+          }).catch(error => renderV380OutcomeObserverReconciliation({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV380ActionReceiptBundle({
+            receiptBundleRoute: '/ops/api/actions/receipt-bundle'
+          }).catch(error => renderV380ActionReceiptBundle({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV380FieldConnectorEvidencePackage({
+            fieldConnectorEvidenceRoute: '/ops/api/actions/field-connector-evidence-package'
+          }).catch(error => renderV380FieldConnectorEvidencePackage({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV380DefaultOffActionExplanation({
+            defaultOffActionExplanationRoute: '/ops/api/actions/default-off-explanation'
+          }).catch(error => renderV380DefaultOffActionExplanation({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV390ActionExecutionDeferralDecision({
+            actionExecutionDeferralRoute: '/ops/api/actions/execution-deferral-decision'
+          }).catch(error => renderV390ActionExecutionDeferralDecision({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV390FieldEvidenceBridgeDecision({
+            fieldEvidenceBridgeRoute: '/ops/api/field-evidence/bridge-decision'
+          }).catch(error => renderV390FieldEvidenceBridgeDecision({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV390ReidAssistDecision({
+            reidAssistDecisionRoute: '/ops/api/analysis/reid-assist-decision'
+          }).catch(error => renderV390ReidAssistDecision({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370RuleVaWhatIfBySite({
+            whatIfRoute: '/ops/api/site-operations/rule-va-what-if-by-site'
+          }).catch(error => renderV370RuleVaWhatIfBySite({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370FieldEvidenceAttachment({
+            fieldEvidenceAttachmentRoute: '/ops/api/site-operations/field-evidence-attachment'
+          }).catch(error => renderV370FieldEvidenceAttachment({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370LimitedSafeExecutionPilot({
+            limitedSafeExecutionPilotRoute: '/ops/api/site-operations/limited-safe-execution-pilot'
+          }).catch(error => renderV370LimitedSafeExecutionPilot({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370OutcomeReconciliation({
+            outcomeReconciliationRoute: '/ops/api/site-operations/outcome-reconciliation'
+          }).catch(error => renderV370OutcomeReconciliation({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370ExportHandoffBundle({
+            exportHandoffBundleRoute: '/ops/api/site-operations/export-handoff-bundle'
+          }).catch(error => renderV370ExportHandoffBundle({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370ClientNoticeBySiteViewGroup({
+            noticeRoute: '/ops/api/site-operations/client-notice-by-site-view-group'
+          }).catch(error => renderV370ClientNoticeBySiteViewGroup({ error: error.message }));
+          if (signal.aborted) return;
+          await refreshV370SiteOperationsWorkspace({
+            projectionRoute: '/ops/api/site-operations/source-registry-projection',
+            healthRoute: '/ops/api/site-operations/health-rollup',
+            impactRoute: '/ops/api/site-operations/impact-graph',
+            runbookRoute: '/ops/api/site-operations/runbook-instance-ledger',
+            approvalRoute: '/ops/api/site-operations/approval-ticket-workflow'
+          }).catch(error => renderV370SiteOperationsWorkspace({ error: error.message }));
+          if (signal.aborted) return;
+          if (eventsStatus) await refreshDashboardVaQuality(runtime, eventsStatus).catch(renderDashboardVaQualityError);
+          if (signal.aborted) return;
+          host.dataset.panelsReady = '';
+          if (eventsStatus) host.dataset.eventsReady = '';
+          renderRaw('opsDashboardRaw', 'opsDashboardPretty', runtime);
+          window.MediaServerUi?.translatePage?.();
         }
-        setText('dashHealthText', `세션 ${counts.sessions} · 스트림 ${counts.streams} · 분석 ${counts.taps} · ${dashboardSourceHealthStatusText(sourceHealth)}`);
-        renderDashboardRuntimeTrend(runtime, sourceHealth, eventsStatus);
-        renderBadges('dashRuntimeRows', [
-          { text: `송출 ${counts.egress}` },
-          { text: `발행 ${counts.publish}` },
-          { text: `재사용 그룹 ${runtime?.analysisMatching?.reuseGroupCount ?? 0}` }
-        ]);
-        setText('dashRuntimeText', `프로파일 ${runtime?.analysisMatching?.profileDocumentCount ?? 0} · 룰 ${runtime?.analysisMatching?.ruleDocumentCount ?? 0}`);
-        renderBadges('dashBackpressureRows', [
-          { text: `메타데이터 채널 ${Array.isArray(metadata.channels) ? metadata.channels.length : 0}` },
-          { text: `sse ${sideChannel.activeSseClients ?? 0}` },
-          { text: `ws ${sideChannel.activeWebSocketClients ?? 0}` }
-        ]);
-        setText('dashBackpressureText', 'DataChannel/SSE/WS 상태입니다.');
-        const debugKeys = Object.keys(counts.debugCounters);
-        renderBadges('dashCleanupRows', [
-          { text: `진단 항목 ${debugKeys.length}` },
-          { text: counts.debugCounters.cleanupRequests != null ? `정리 요청 ${counts.debugCounters.cleanupRequests}` : '정리 요청 미제공', tone: counts.debugCounters.cleanupRequests != null ? '' : 'info' },
-          { text: counts.debugCounters.cleanupCompleted != null ? `정리 완료 ${counts.debugCounters.cleanupCompleted}` : '정리 완료 미제공', tone: counts.debugCounters.cleanupCompleted != null ? '' : 'info' }
-        ]);
-        setText('dashCleanupText', debugKeys.length > 0 ? '정리 상태입니다.' : '정리 카운터 없음');
-        setText('dashEgressCount', counts.egress);
-        setText('dashPublishCount', counts.publish);
-        setText('dashReuseGroupCount', runtime?.analysisMatching?.reuseGroupCount ?? 0);
-        setText('dashMetadataChannelCount', Array.isArray(metadata.channels) ? metadata.channels.length : 0);
-        setText('dashSseClientCount', sideChannel.activeSseClients ?? 0);
-        setText('dashWsClientCount', sideChannel.activeWebSocketClients ?? 0);
-        setText('dashDetailText',
-          `프로파일 ${runtime?.analysisMatching?.profileDocumentCount ?? 0} · 룰 ${runtime?.analysisMatching?.ruleDocumentCount ?? 0} · 발행 ${counts.publish} · 송출 ${counts.egress}`);
-        const rootCauseItems = renderDashboardRootCause(runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth);
-        renderDashboardIncidentTimeline(rootCauseItems, eventsStatus, diagnosticLog, sourceHealth, runtime, catalog);
-        await refreshV350OpsCommandWorkspace({
-          graphRoute: '/ops/api/live-operations/graph',
-          commandPlanRoute: '/ops/api/live-operations/command-plan',
-          stagedPlanRoute: '/ops/api/live-operations/staged-change-plan-impact-preview',
-          reviewRoute: '/ops/api/events/reviews'
-        }).catch(error => renderV350OpsCommandWorkspace({ error: error.message }));
-        await refreshV360OpsSimulationWorkspace({
-          inputPackRoute: '/ops/api/live-operations/simulation/input-pack',
-          runContractRoute: '/ops/api/live-operations/simulation/run-contract',
-          simulationRunLedgerRoute: '/ops/api/live-operations/simulation/run-ledger',
-          clientNoticePreviewRoute: '/ops/api/live-operations/simulation/client-notice-preview',
-          ruleVaWhatIfReplayRoute: '/ops/api/live-operations/simulation/rule-va-what-if-replay-pack',
-          simulationExportBundleRoute: '/ops/api/live-operations/simulation/export-bundle',
-          fieldEvidenceSimulationAdapterRoute: '/ops/api/live-operations/simulation/field-evidence-adapter',
-          vlmAssistedSimulationExplanationRoute: '/ops/api/live-operations/simulation/vlm-assisted-explanation',
-          dryRunRoute: '/ops/api/live-operations/simulation/command-plan-dry-run',
-          impactDiffRoute: '/ops/api/live-operations/simulation/impact-diff',
-          readinessRoute: '/ops/api/live-operations/simulation/safe-apply-readiness'
-        }).catch(error => renderV360OpsSimulationWorkspace({ error: error.message }));
-        await refreshV380OpsActionControlWorkspace({
-          capabilityRoute: '/ops/api/actions/capability-contract',
-          ledgerRoute: '/ops/api/actions/request-ledger',
-          approvalRoute: '/ops/api/actions/approval-decision-gate',
-          readinessRoute: '/ops/api/actions/readiness-preflight',
-          sourceRecheckRoute: '/ops/api/actions/source-recheck-pilot',
-          noticeRoute: '/ops/api/actions/client-notice-draft-queue',
-          rulePackageRoute: '/ops/api/actions/rule-draft-package'
-        }).catch(error => renderV380OpsActionControlWorkspace({ error: error.message }));
-        await refreshV380OutcomeObserverReconciliation({
-          outcomeObserverRoute: '/ops/api/actions/outcome-reconciliation'
-        }).catch(error => renderV380OutcomeObserverReconciliation({ error: error.message }));
-        await refreshV380ActionReceiptBundle({
-          receiptBundleRoute: '/ops/api/actions/receipt-bundle'
-        }).catch(error => renderV380ActionReceiptBundle({ error: error.message }));
-        await refreshV380FieldConnectorEvidencePackage({
-          fieldConnectorEvidenceRoute: '/ops/api/actions/field-connector-evidence-package'
-        }).catch(error => renderV380FieldConnectorEvidencePackage({ error: error.message }));
-        await refreshV380DefaultOffActionExplanation({
-          defaultOffActionExplanationRoute: '/ops/api/actions/default-off-explanation'
-        }).catch(error => renderV380DefaultOffActionExplanation({ error: error.message }));
-        await refreshV390ActionExecutionDeferralDecision({
-          actionExecutionDeferralRoute: '/ops/api/actions/execution-deferral-decision'
-        }).catch(error => renderV390ActionExecutionDeferralDecision({ error: error.message }));
-        await refreshV390FieldEvidenceBridgeDecision({
-          fieldEvidenceBridgeRoute: '/ops/api/field-evidence/bridge-decision'
-        }).catch(error => renderV390FieldEvidenceBridgeDecision({ error: error.message }));
-        await refreshV390ReidAssistDecision({
-          reidAssistDecisionRoute: '/ops/api/analysis/reid-assist-decision'
-        }).catch(error => renderV390ReidAssistDecision({ error: error.message }));
-        await refreshV370RuleVaWhatIfBySite({
-          whatIfRoute: '/ops/api/site-operations/rule-va-what-if-by-site'
-        }).catch(error => renderV370RuleVaWhatIfBySite({ error: error.message }));
-        await refreshV370FieldEvidenceAttachment({
-          fieldEvidenceAttachmentRoute: '/ops/api/site-operations/field-evidence-attachment'
-        }).catch(error => renderV370FieldEvidenceAttachment({ error: error.message }));
-        await refreshV370LimitedSafeExecutionPilot({
-          limitedSafeExecutionPilotRoute: '/ops/api/site-operations/limited-safe-execution-pilot'
-        }).catch(error => renderV370LimitedSafeExecutionPilot({ error: error.message }));
-        await refreshV370OutcomeReconciliation({
-          outcomeReconciliationRoute: '/ops/api/site-operations/outcome-reconciliation'
-        }).catch(error => renderV370OutcomeReconciliation({ error: error.message }));
-        await refreshV370ExportHandoffBundle({
-          exportHandoffBundleRoute: '/ops/api/site-operations/export-handoff-bundle'
-        }).catch(error => renderV370ExportHandoffBundle({ error: error.message }));
-        await refreshV370ClientNoticeBySiteViewGroup({
-          noticeRoute: '/ops/api/site-operations/client-notice-by-site-view-group'
-        }).catch(error => renderV370ClientNoticeBySiteViewGroup({ error: error.message }));
-        await refreshV370SiteOperationsWorkspace({
-          projectionRoute: '/ops/api/site-operations/source-registry-projection',
-          healthRoute: '/ops/api/site-operations/health-rollup',
-          impactRoute: '/ops/api/site-operations/impact-graph',
-          runbookRoute: '/ops/api/site-operations/runbook-instance-ledger',
-          approvalRoute: '/ops/api/site-operations/approval-ticket-workflow'
-        }).catch(error => renderV370SiteOperationsWorkspace({ error: error.message }));
-        await refreshDashboardVaQuality(runtime, eventsStatus).catch(renderDashboardVaQualityError);
-        renderRaw('opsDashboardRaw', 'opsDashboardPretty', runtime);
-        window.MediaServerUi?.translatePage?.();
+        dashboardDiagnostics = Promise.all([previous, refreshDashboard().catch(failed)]).then(() => {});
       }
       let opsVlmSelectedOptionId = '';
       let opsVlmLastPayload = null;
@@ -10358,7 +10349,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         wireOpsRuleTableActions();
       }
       function wireOpsRefresh() {
-        document.getElementById('opsHomeRefresh')?.addEventListener('click', () => refreshLive().catch(error => setText('homeRuntimeText', error.message)));
         document.getElementById('opsRulesFilterInput')?.addEventListener('input', () => refreshRules().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsAddVaRuleBtn')?.addEventListener('click', () => selectOpsRulesMode('va-rule').catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsAddEventRuleBtn')?.addEventListener('click', () => selectOpsRulesMode('event-rule').catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
@@ -10440,7 +10430,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsRulesComposerEdit')?.addEventListener('click', () => editCurrentOpsRulesRecord().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsRulesComposerClose')?.addEventListener('click', () => closeOpsRulesEditor().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsRulesComposerSave')?.addEventListener('click', () => triggerOpsRulesSave().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
-        document.getElementById('opsDashboardRefresh')?.addEventListener('click', () => refreshDashboard().catch(error => setText('dashHealthText', error.message)));
         syncDashboardIncidentFilterFromHash();
         document.getElementById('dashIncidentTimelineSearch')?.addEventListener('input', () => handleDashboardIncidentFilterChange());
         document.getElementById('dashIncidentTimelineSource')?.addEventListener('change', () => handleDashboardIncidentFilterChange());
@@ -11495,7 +11484,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         });
         document.getElementById('opsRulesRefresh')?.addEventListener('click', () => refreshRules().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsRulesAuditRefresh')?.addEventListener('click', () => renderOpsAuditTrail('ops-rules-audit-list', 'rules'));
-        document.getElementById('opsDashboardPretty')?.addEventListener('change', () => refreshDashboard().catch(() => {}));
         document.getElementById('opsEventsPretty')?.addEventListener('change', () => refreshEvents().catch(() => {}));
       }
       // 녹화·검색·증거 및 이벤트 표가 같은 계정으로 열린 문서의 수명을 공유한다.
@@ -11614,7 +11602,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       wireOpsRulesNavLinks();
       wireOpsRulesShellClose();
       if (activeOpsPage === 'dashboard') {
-        refreshDashboard().catch(error => setText('dashHealthText', error.message));
+        document.querySelector('[data-vms-ops-summary]')?.addEventListener('vms-dashboard-load', onDashboardRefresh);
       } else if (activeOpsPage === 'events') {
         renderOpsAuditTrail('event-review-audit-list', 'events');
         refreshEvents().catch(error => setText('eventRecordSummary', error.message));
@@ -11702,8 +11690,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         window.addEventListener('pagehide', () => {
           stopOpsVaRulePreview({ keepalive: true }).catch(error => opsRulesEditorStatus(error.message, true));
         });
-      } else if (activeOpsPage === 'home') {
-        refreshLive().catch(error => setText('homeRuntimeText', error.message));
       } else if (activeOpsPage === 'vlm') {
         refreshOpsVlmInstallConnection().catch(error => setFeedback(document.getElementById('opsVlmStatus'), error.message, true, { collapseEmpty: true }));
       }

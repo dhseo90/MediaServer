@@ -1,0 +1,57 @@
+/* 파일 용도: 운영 요약 지표와 진단 이동을 화면 폭과 제품 테마에 맞춰 배치한다. */
+[data-vms-ops-summary], .vms-summary-grid > section { min-width: 0; }
+.vms-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  gap: var(--space-3);
+}
+.vms-summary-grid > section {
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.vms-summary h3, .vms-summary dd { margin: 0; }
+.vms-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: var(--space-3);
+  margin: 1rem 0 0;
+}
+.vms-summary dl > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 6px; }
+.vms-summary dt { font-size: .9rem; }
+.vms-summary dd { font-size: 1.55rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vms-summary dd.vms-missing { font-size: .94rem; }
+.vms-summary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.vms-summary-actions p { flex: 1 1 17rem; margin: 0; }
+.vms-summary-actions a, .vms-summary-actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+.vms-summary-actions a { color: var(--color-primary); font-weight: 650; }
+#ops-root-cause, #ops-incident-timeline { scroll-margin-top: 7rem; }
+#ops-root-cause:focus, #ops-incident-timeline:focus { outline: 2px solid var(--color-primary); }
+/* 새 판독이 준비될 때까지 이전 세대의 진단과 조작을 표시하지 않는다. */
+body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-runtime-ready]) ~ *,
+body.ops-shell [data-vms-ops-summary="dashboard"]:not(:has([data-diagnostics="ready"])) ~ * :is(.runtime-trend-card, #ops-root-cause, #ops-incident-timeline),
+body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-panels-ready]) ~ .ops-workspace-diagnostic-grid > .ops-workspace-wide,
+body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-events-ready]) ~ [data-testid="ops-va-quality-panel"],
+body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-events-ready]) ~ * [data-testid="ops-runtime-operations-console"] {
+  display: none;
+}
+body.ops-shell .ops-workspace-dashboard {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+body.ops-shell .ops-workspace-dashboard :where(section, article, .toolbar, .actions, input, select, pre) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .vms-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.ops-shell .ops-workspace-dashboard :is(.grid, .ops-workspace-diagnostic-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

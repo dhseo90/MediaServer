@@ -1,0 +1,26 @@
+[
+  {
+    "id": "VMS-OPS-DASHBOARD-SUMMARY",
+    "role": "admin",
+    "route": "/ops/home",
+    "control": "#opsHomeRefresh",
+    "action": "실제 구성·시청 중 상태와 반환을 대조하고 Dashboard의 빈 결과, 일부 조회 실패와 복구, 진단 이동과 접근 종료를 확인한다.",
+    "oracle": "test/vms/ops_dashboard_browser.mjs"
+  },
+  {
+    "id": "VMS-OPS-DASHBOARD-OPERATOR",
+    "role": "operator",
+    "route": "/ops/dashboard",
+    "control": "#opsDashboardRefresh",
+    "action": "운영자에게 허용된 요약과 제한된 항목의 구분, 직접 진입을 확인한다.",
+    "oracle": "test/vms/ops_dashboard_browser.mjs"
+  },
+  {
+    "id": "VMS-OPS-DASHBOARD-DENY",
+    "role": "viewer",
+    "route": "/ops/home",
+    "control": "GET /ops/dashboard",
+    "action": "운영 화면과 진단 API 직접 진입 거부를 확인한다.",
+    "oracle": "test/vms/ops_dashboard_browser.mjs"
+  }
+]

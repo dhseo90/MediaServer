@@ -7,6 +7,7 @@ import { mountScenarios } from './scenarios';
 import { mountRules } from './rules';
 import { mountTimeline } from './timeline';
 import { mountUsers } from './users';
+import { mountOpsSummary } from './ops-summary';
 import { mountOpsLive } from './ops-live';
 import { mountSearchWorkspace } from './search-workspace';
 import { mountNavigation } from './navigation';
@@ -18,6 +19,7 @@ function NavigationLabel({ ko, en }: { ko: string; en: string }) {
 
 mountSkipLink('ops');
 mountNavigation();
+mountOpsSummary();
 mountOpsLive();
 mountChannels();
 mountEvents();

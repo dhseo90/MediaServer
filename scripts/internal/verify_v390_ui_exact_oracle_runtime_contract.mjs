@@ -4418,6 +4418,17 @@ await check("EVT-048 binds a deterministic response-derived baseline to current 
       records: { records: [{ eventId: "evt-048-review4-fixture" }] },
     },
   ];
+  const zero = structuredClone(responses);
+  zero[0].sessionManager.registryActiveStreams = 0;
+  zero[0].sessionManager.activeAnalysisTaps = 0;
+  const idle = dashboardRuntimeTrendSample(zero);
+  assert(idle.streams === 0 && idle.taps === 0 && idle.loadScore === 8,
+    "explicit zero must survive nonzero secondary counters");
+  delete zero[0].sessionManager.registryActiveStreams;
+  delete zero[0].sessionManager.activeAnalysisTaps;
+  const fallback = dashboardRuntimeTrendSample(zero);
+  assert(fallback.streams === 99 && fallback.taps === 98 && fallback.loadScore === 205,
+    "missing primary counters must use the available secondary counters");
   const expected = dashboardRuntimeTrendSample(responses);
   assert(JSON.stringify(expected) === JSON.stringify({
     sessions: 2,
