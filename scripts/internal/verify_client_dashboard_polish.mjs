@@ -29,9 +29,18 @@ check("client dashboard script renders field summary", () => {
 
 check("client dashboard script renders comparison", () => {
   const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const workspace = readText("frontend/src/client-dashboard.tsx");
+  const editor = readText("frontend/src/client-presets.tsx");
+  for (const marker of ["readSummary(view, page, signal)", "slice(0, 5)", "renderer.renderDashboard"]) {
+    assert(workspace.includes(marker), "missing comparison read " + marker);
+  }
+  for (const id of ["clientDashboardPresetApply", "clientDashboardPresetReset", "clientDashboardPresetStatus"]) {
+    assert(editor.includes(id), "missing preset control " + id);
+  }
+  assert(!script.includes('<textarea id="clientDashboardPresetConfigInput"'), "raw preset editor remains");
   const required = [
     "renderDashboardCompare",
-    "loadClientDashboardCompare",
+    "data-compare-results",
     "clientDashboardCompareFilter",
     "clientDashboardCompareSort",
     "clientDashboardComparePriority",
@@ -51,8 +60,7 @@ check("client dashboard script renders comparison", () => {
     'id="clientDashboardCompareFilter"',
     'id="clientDashboardCompareSort"',
     'id="clientDashboardPresetConfigInput"',
-    "clientDashboardPresetApply",
-    "clientDashboardPresetReset",
+    "window.clientSummary =",
     "현장 요약",
     "채널 비교",
     "프리셋 설정",
@@ -88,10 +96,13 @@ check("client dashboard script renders copy controls", () => {
 
 check("client dashboard has loading empty error wording", () => {
   const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const workspace = readText("frontend/src/client-dashboard.tsx");
+  for (const marker of ["현장 상태 불러오는 중", "상태를 불러오지 못했습니다", "대시보드 채널이 없습니다",
+                        "이벤트 채널이 없습니다", "/client/request-access", "접근 요청"]) {
+    assert(workspace.includes(marker), "missing client state or recovery " + marker);
+  }
   const required = [
-    "현장 상태 불러오는 중",
-    "상태를 불러오지 못했습니다",
-    "현장 대시보드를 보려면",
+    "현재 이벤트 기록을 제공할 수 없습니다",
     "최근 이벤트 없음",
     "비교할 채널이 없습니다",
     "필터에 맞는 채널이 없습니다",
@@ -107,7 +118,7 @@ check("client live empty state is present", () => {
   const script = readText("src/ingress/product_ui_client_scripts.cpp");
   const required = [
     "Live view가 없습니다",
-    "할당된 PublishedView가 없습니다",
+    "라이브를 보려면 관리자에게 채널 접근 권한을 받아야 합니다.",
     "/client/request-access",
   ];
   for (const snippet of required) {

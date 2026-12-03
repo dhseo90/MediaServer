@@ -410,7 +410,12 @@
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -444,7 +449,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -3310,7 +3320,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -4797,7 +4808,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4831,7 +4847,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -6304,7 +6325,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -6371,7 +6393,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -6438,7 +6461,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -6785,7 +6809,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -6992,7 +7017,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -7059,7 +7085,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -7126,7 +7153,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -7192,7 +7220,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -7259,7 +7288,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -7326,7 +7356,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -11718,7 +11749,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -12378,7 +12410,8 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -12433,7 +12466,8 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -12491,7 +12525,8 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -12557,7 +12592,8 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -13211,7 +13247,8 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -14125,7 +14162,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -14160,7 +14202,13 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -14226,7 +14274,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -14261,7 +14314,13 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -14286,7 +14345,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -14321,7 +14385,13 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -14346,7 +14416,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14382,7 +14457,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14407,7 +14487,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -14438,7 +14523,13 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -14453,7 +14544,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_client_saved_views_layout_presets.mjs"
@@ -14487,7 +14583,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14511,7 +14612,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_client_saved_views_layout_presets.mjs"
@@ -14545,7 +14651,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14570,7 +14681,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14606,7 +14722,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14631,7 +14752,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14667,7 +14793,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14692,7 +14823,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14728,7 +14864,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14753,7 +14894,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14789,7 +14935,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14814,7 +14965,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14850,7 +15006,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14875,7 +15036,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v220_client_preview_redaction_review.mjs"
@@ -14909,7 +15075,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14934,7 +15105,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -14970,7 +15146,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -14995,7 +15176,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -15029,7 +15215,13 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -15054,7 +15246,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -15091,7 +15288,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15116,7 +15318,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -15151,7 +15358,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15176,7 +15388,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v250_client_safe_incident_digest.mjs"
@@ -15211,7 +15428,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15236,7 +15458,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v280_client_safe_followup_digest.mjs"
@@ -15271,7 +15498,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15296,7 +15528,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v310_client_safe_event_digest.mjs"
@@ -15331,7 +15568,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15399,7 +15641,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs"
@@ -15434,7 +15681,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15459,7 +15711,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v330_client_safe_source_status_digest.mjs"
@@ -15494,7 +15751,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15519,7 +15781,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs"
@@ -15554,7 +15821,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15622,7 +15894,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v350_client_impact_forecast.mjs"
@@ -15657,7 +15934,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -15682,7 +15964,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v350_client_safe_operations_notice.mjs"
@@ -15717,7 +16004,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -16043,7 +16335,12 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs"
@@ -16078,7 +16375,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -16525,7 +16827,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -16560,7 +16867,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -19195,7 +19507,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs"
@@ -19229,7 +19546,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -19252,7 +19574,12 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v330_client_safe_source_status_digest.mjs"
@@ -19286,7 +19613,12 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -19989,8 +20321,8 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -20030,7 +20362,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -20115,8 +20451,8 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -20170,7 +20506,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "uiCases": [
         {
@@ -20256,7 +20596,12 @@
       ],
       "consumers": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_route_boundaries.mjs"
@@ -20291,7 +20636,12 @@
       "changedPaths": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -20314,7 +20664,12 @@
       ],
       "consumers": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_route_boundaries.mjs"
@@ -20348,7 +20703,12 @@
       "changedPaths": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -20371,7 +20731,12 @@
       ],
       "consumers": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_route_boundaries.mjs"
@@ -20405,7 +20770,12 @@
       "changedPaths": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -24545,7 +24915,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -24612,7 +24983,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -24679,7 +25051,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -24745,7 +25118,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -24812,7 +25186,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -26752,7 +27127,12 @@
       ],
       "consumers": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs"
@@ -26786,7 +27166,12 @@
       "changedPaths": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -27620,8 +28005,8 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -27666,7 +28051,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -27732,8 +28121,8 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -27805,7 +28194,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "uiCases": [
         {
@@ -27898,7 +28291,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs"
@@ -27931,7 +28329,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -27953,7 +28356,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v330_client_safe_source_status_digest.mjs"
@@ -27986,7 +28394,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28008,7 +28421,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs"
@@ -28041,7 +28459,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28063,7 +28486,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v350_client_impact_forecast.mjs"
@@ -28096,7 +28524,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28118,7 +28551,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v350_client_safe_operations_notice.mjs"
@@ -28151,7 +28589,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28173,7 +28616,12 @@
         "src/ingress/product_ui_client_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs"
@@ -28206,7 +28654,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28401,7 +28854,12 @@
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/source_view_application_service.cpp"
+        "src/ingress/source_view_application_service.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -28434,7 +28892,13 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -28457,7 +28921,12 @@
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -28488,7 +28957,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -28503,7 +28977,12 @@
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/source_view_application_service.cpp"
+        "src/ingress/source_view_application_service.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -28536,7 +29015,13 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -28563,7 +29048,12 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -28602,7 +29092,13 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -28625,7 +29121,12 @@
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -28658,7 +29159,12 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_client_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -28681,7 +29187,12 @@
       ],
       "consumers": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
@@ -28721,7 +29232,12 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -30406,8 +30922,8 @@
         "frontend/src/ops-live.tsx",
         "frontend/src/ops.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -30438,7 +30954,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30513,8 +31033,8 @@
         "test/vms/bundle_browser.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -30561,7 +31081,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "uiCases": [
         {
@@ -30825,8 +31349,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -30864,7 +31388,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -30937,8 +31465,8 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -31000,7 +31528,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "uiCases": [
         {
@@ -31568,8 +32100,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -31597,7 +32129,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -31733,7 +32269,15 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -32237,7 +32781,8 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32317,7 +32862,8 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32346,7 +32892,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -32397,7 +32948,13 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32478,7 +33035,8 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32549,7 +33107,8 @@
         "frontend/src/ops.tsx",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32579,7 +33138,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -32624,7 +33188,13 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32654,7 +33224,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -32699,7 +33274,13 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [
         {
@@ -32870,7 +33451,12 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -32908,7 +33494,13 @@
         "frontend/src/ops.tsx",
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33026,8 +33618,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -33054,7 +33646,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33177,7 +33773,16 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_client_scripts.cpp"
       ],
       "uiCases": [
         {
@@ -33544,8 +34149,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -33569,7 +34174,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33661,7 +34270,15 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -33725,8 +34342,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -33748,7 +34365,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33854,7 +34475,15 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx"
       ],
       "uiCases": [
         {
@@ -33920,8 +34549,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -33941,7 +34570,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34030,7 +34663,17 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -34110,8 +34753,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -34128,7 +34771,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34263,7 +34910,17 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -34340,8 +34997,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -34355,7 +35012,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34475,7 +35136,17 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -34572,8 +35243,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -34600,7 +35271,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34722,7 +35397,17 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -34825,8 +35510,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -34851,7 +35536,11 @@
         "frontend/src/record-review.ts",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34965,7 +35654,17 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35097,8 +35796,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
@@ -35121,7 +35820,11 @@
         "src/ingress/webrtc_http_server.cpp",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35247,7 +35950,17 @@
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35337,8 +36050,8 @@
       "consumers": [
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-FOzGpFjJ.css",
-        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CoKniksw.js",
         "frontend/dist/ops/assets/ops-CK59EWKU.css",
@@ -35374,7 +36087,11 @@
         "frontend/src/evidence.tsx",
         "frontend/src/record-review-panel.tsx",
         "frontend/src/record-review.ts",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -35474,7 +36191,22 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/ops_dashboard_browser.mjs",
         "test/vms/ops_dashboard_cases.json",
-        "test/vms/ops_summary.test.mjs"
+        "test/vms/ops_summary.test.mjs",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35500,6 +36232,271 @@
           "control": "GET /ops/dashboard",
           "action": "운영 화면과 진단 API 직접 진입 거부를 확인한다.",
           "oracle": "test/vms/ops_dashboard_browser.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "VMS-CLIENT-DASHBOARD",
+      "sources": [
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_css.cpp",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/source_view_registry.cpp",
+        "src/core/stream_key.cpp",
+        "src/core/source_request_parser.cpp",
+        "src/analysis/analysis_session_service.cpp",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts",
+        "src/analysis/event_storage.cpp",
+        "src/application/media_server_application.cpp",
+        "src/ingress/product_ui_auth_internal.h",
+        "include/ingress/product_ui_auth_pages.h",
+        "include/ingress/product_ui_js.h",
+        "src/ingress/webrtc_http_server_detail.h",
+        "include/ingress/product_ui_assets.h",
+        "include/ingress/product_ui_components.h",
+        "include/ingress/product_ui_css.h",
+        "include/ingress/product_ui_page_scripts.h",
+        "src/ingress/product_ui_auth_pages.cpp",
+        "include/ingress/http_auth.h",
+        "src/ingress/http_auth.cpp",
+        "src/ingress/product_ui_assets.cpp",
+        "src/ingress/product_ui_components.cpp",
+        "src/ingress/product_ui_css.cpp",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/evidence.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/ops-summary-data.ts",
+        "frontend/src/ops-summary.css",
+        "frontend/src/ops-summary.tsx",
+        "frontend/src/record-review-panel.tsx",
+        "frontend/src/record-review.ts",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/search-query.ts",
+        "frontend/src/search-workspace.tsx",
+        "frontend/src/timeline-time.ts",
+        "frontend/src/timeline.css",
+        "frontend/src/timeline.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx"
+      ],
+      "consumers": [
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-CoKniksw.js",
+        "frontend/dist/ops/assets/ops-CK59EWKU.css",
+        "frontend/bundle-lock.json",
+        "scripts/internal/verify_client_live_workspace.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "docs/ui-guide.md",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.css",
+        "frontend/src/channels.tsx",
+        "frontend/src/users.css",
+        "frontend/src/users.tsx",
+        "scripts/internal/verify_ops_source_group_site_management.mjs",
+        "frontend/src/rule-frame.ts",
+        "frontend/src/rules.css",
+        "frontend/src/rules.tsx",
+        "frontend/src/scenarios.css",
+        "frontend/src/scenarios.tsx",
+        "frontend/src/timeline-time.ts",
+        "frontend/src/timeline.css",
+        "frontend/src/timeline.tsx",
+        "frontend/src/events.css",
+        "frontend/src/events.tsx",
+        "frontend/src/search-query.ts",
+        "frontend/src/search-workspace.tsx",
+        "frontend/src/evidence.css",
+        "frontend/src/evidence.tsx",
+        "frontend/src/record-review-panel.tsx",
+        "frontend/src/record-review.ts",
+        "frontend/src/ops-summary-data.ts",
+        "frontend/src/ops-summary.css",
+        "frontend/src/ops-summary.tsx",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/verify_client_dashboard_polish.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ui_copy_matrix.mjs"
+      ],
+      "fixtures": [
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/client_dashboard_cases.json"
+      ],
+      "oracles": [
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/verify_client_dashboard_polish.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ui_copy_matrix.mjs"
+      ],
+      "action": "viewer가 /client/dashboard에서 허용 채널을 비교하고 기존 이벤트와 라이브로 이동하거나 접근을 요청한다. 관리자는 Preview로 확인한다.",
+      "expect": {
+        "normal": "허용 뷰 상태와 최근 기록, 비교 설정, 직접 이벤트 선택과 돌아가기가 실제 응답과 일치한다.",
+        "error": "조회 실패·권한 소실·늦은 응답에서 과거 상세를 오인하지 않는다. viewer에게 운영 탐색·원본·진단을 표시하지 않는다.",
+        "boundary": "빈 목록과 제공 불가를 구분한다. 요청만으로 계정이나 권한이 생기지 않는다. Preview와 작은 폭·언어·테마를 확인한다."
+      },
+      "areas": [
+        "actual-ui",
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract",
+        "media",
+        "lifetime",
+        "resource"
+      ],
+      "changedPaths": [
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_client_dashboard_polish.mjs",
+        "scripts/internal/verify_client_source_dock_events.mjs",
+        "scripts/internal/verify_client_tile_info_overlay_health.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/verify_ui_copy_matrix.mjs",
+        "src/ingress/product_ui_js.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_browser.mjs"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-CLIENT-DASHBOARD-VIEWER",
+          "role": "viewer",
+          "route": "/client/dashboard",
+          "control": "#refresh",
+          "action": "허용 뷰의 상태와 저장 이벤트를 대조하고 비교 설정·상세·돌아가기·조회 실패와 복구·비노출을 확인한다.",
+          "oracle": "test/vms/client_dashboard_browser.mjs"
+        },
+        {
+          "id": "VMS-CLIENT-DASHBOARD-REQUEST",
+          "role": "viewer",
+          "route": "/client/request-access",
+          "control": "#request-form button[type=submit]",
+          "action": "빈 목록에서 접근 요청으로 이동하고 승인 대기 중 계정과 조회 범위가 늘지 않는지 확인한다.",
+          "oracle": "test/vms/client_dashboard_browser.mjs"
+        },
+        {
+          "id": "VMS-CLIENT-DASHBOARD-PREVIEW",
+          "role": "admin",
+          "route": "/client/dashboard",
+          "control": "#views .view",
+          "action": "관리자 미리보기와 복귀, 비교 일부 실패, 채널 변경 뒤 늦은 응답의 폐기와 로그아웃을 확인한다.",
+          "oracle": "test/vms/client_dashboard_browser.mjs"
         }
       ],
       "version": "v4.6.0",

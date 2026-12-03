@@ -233,20 +233,21 @@ void AppendClientShellScript(std::ostringstream& out) {
     }
     const clientEventSummaryText = (events = {}) => {
       const lines = ['이벤트 요약'];
+      if (events.provided === false) lines.push('이벤트 미제공');
       const counts = Array.isArray(events.countsByType) ? events.countsByType : [];
       if (counts.length > 0) {
         lines.push(`유형: ${counts.map(item => `${item.eventType || 'event'} ${display(item.count)}`).join(', ')}`);
-      } else {
+      } else if (events.provided !== false) {
         lines.push('유형: 최근 이벤트 없음');
       }
-      lines.push(`경고: ${events.warning ? '있음' : '없음'}`);
+      lines.push(`경고: ${events.provided === false ? '미제공' : events.warning ? '있음' : '없음'}`);
       const recent = Array.isArray(events.recent) ? events.recent.slice(0, 3) : [];
       if (recent.length > 0) {
         for (const item of recent) {
           const name = item.scenarioName || item.className || item.eventType || '이벤트';
           lines.push(`최근: ${name} / ${item.eventType || 'event'} / ${item.status || '미제공'} / ${formatTime(item.updateTime || item.startTime)}`);
         }
-      } else {
+      } else if (events.provided !== false) {
         lines.push('최근: 없음');
       }
       const digestItems = Array.isArray(events.incidentDigest?.digestItems) ? events.incidentDigest.digestItems.slice(0, 3) : [];
@@ -313,13 +314,27 @@ void AppendClientShellScript(std::ostringstream& out) {
         button.onclick = async () => {
           const mode = String(button.dataset.clientCopy || '');
           const activePayload = button.__clientCopyPayload || payload;
-          const copyText = mode === 'events' ? clientEventSummaryText(activePayload.events || {}) : clientStatusSummaryText(activePayload);
+          const summary = mode === 'events' ? clientEventSummaryText(activePayload.events || {}) : clientStatusSummaryText(activePayload);
+          const copyText = activePage === 'live' || currentLanguage() !== 'en' ? summary : summary.split('\n').map(line => {
+            const split = line.indexOf(': ');
+            if (split < 0) return clientDynamicText(line);
+            const label = line.slice(0, split);
+            const value = line.slice(split + 2);
+            const labels = {
+              '상태 요약': 'Status summary', '인시던트 근거': 'Incident details', '유형': 'Types', '최근': 'Recent',
+              '요약': 'Summary', '소스 상태 digest': 'Channel status', '정비 digest': 'Maintenance', '판정 digest': 'Resolution',
+              '영향 forecast': 'Impact forecast', '운영 notice': 'Operations notice'
+            };
+            return (labels[label] || clientDynamicText(label)) + ': ' + (label === '채널' ? value : clientDynamicText(value));
+          }).join('\n');
           button.disabled = true;
           try {
             await copyClientText(copyText);
+            if (!button.isConnected) return;
             clearClientClipboardFallback(root);
             showToast(mode === 'events' ? '이벤트 요약 복사 완료' : '상태 요약 복사 완료');
           } catch (error) {
+            if (!button.isConnected) return;
             if (error.message === '복사할 상태가 없습니다.') {
               showToast(error.message, true);
             } else {
@@ -606,7 +621,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       })[String(kind || '').toLowerCase()] || kind || '소스';
     const defaultTileRuleId = view => view?.defaultRuleId || (Array.isArray(view?.allowedRuleIds) ? view.allowedRuleIds[0] : '') || '';
     const requestedRuleIdForView = view =>
-      (requestedClientRuleId && String(view?.viewId || '') === String(selectedViewId || ''))
+      (activePage === 'live' && requestedClientRuleId && String(view?.viewId || '') === String(selectedViewId || ''))
         ? requestedClientRuleId
         : defaultTileRuleId(view);
     const allowedOverlayModes = view => {
@@ -631,44 +646,6 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      const limit = Number.isFinite(parsed) ? Math.floor(parsed) : 1;
 	      return Math.max(1, Math.min(maxLiveTiles, limit || 1));
 	    }
-	    function renderAssignedViews() {
-	      if (views.length === 0) {
-	        host.innerHTML = emptyState(
-          '할당된 PublishedView가 없습니다',
-          isPreviewMode
-            ? '미리보기에 표시할 채널이 없습니다. Ops에서 채널과 계정 권한을 확인하세요.'
-            : '이 계정에 허용된 채널이 없습니다. 관리자에게 채널 접근 권한을 요청하세요.',
-          isPreviewMode ? '/ops/sources' : '/client/request-access',
-          isPreviewMode ? '채널 관리' : '접근 요청'
-        );
-        return;
-      }
-      host.innerHTML = views.map(view => `
-        <button class="view${view.viewId === selectedViewId ? ' active' : ''}" type="button" data-view-id="${escapeHtml(view.viewId)}">
-          <h3>${escapeHtml(view.displayName || view.viewId)}</h3>
-	          <div class="meta">
-		            <span class="chip">${escapeHtml(sourceKindLabel(view.sourceKind, view))}</span>
-	            ${view.showDashboard ? '<span class="chip">대시보드</span>' : ''}
-	            <span class="chip">최대 ${viewMaxTiles(view)}개</span>
-	          </div>
-	        </button>
-	      `).join('');
-    }
-    function setActiveView(viewId) {
-      selectedViewId = viewId;
-      host.querySelectorAll('.view').forEach(node => {
-        node.classList.toggle('active', node.dataset.viewId === viewId);
-      });
-      if (activePage === 'live' && selectedLiveTile !== null) {
-        setTileView(selectedLiveTile, viewId);
-      } else {
-        loadDetail();
-      }
-    }
-    host.addEventListener('click', event => {
-      const button = event.target.closest('.view');
-      if (button) setActiveView(button.dataset.viewId);
-    });
     const dashboardFieldState = (health = {}, events = {}) => {
       const status = String(health.status || '');
       const metadataStatus = String(health.metadataStatus || '');
@@ -680,7 +657,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       }
       if (warningLevel === 'info' || status === 'connecting') return { text: '신호 확인 중', tone: 'info' };
       if (['stale', 'warning'].includes(metadataStatus)) return { text: '메타데이터 지연', tone: 'warn' };
-      if (status === 'unavailable') return { text: '신호 미제공', tone: 'bad' };
+      if (status !== 'live') return { text: '신호 미제공', tone: 'bad' };
       return { text: '정상 관제 중', tone: '' };
     };
     const clientIncidentStatusSummary = (dashboardPayload = {}) => {
@@ -696,7 +673,7 @@ void AppendClientShellScript(std::ostringstream& out) {
         return {
           label: '이벤트 미제공',
           tone: 'info',
-          detail: '이 view는 이벤트 요약 권한이 꺼져 있어 상태와 신호만 표시합니다.',
+          detail: '현재 이벤트 기록을 제공할 수 없습니다.',
           eventType: '',
           count: 0
         };
@@ -784,39 +761,41 @@ void AppendClientShellScript(std::ostringstream& out) {
       { key: 'entry', label: '출입', weight: 65, terms: ['enter', 'exit'] },
       { key: 'presence', label: '존재 감지', weight: 35, terms: ['presence'] }
     ];
-    const normalizeClientDashboardPresetList = (items, defaults) => {
+    const normalizeClientDashboardPresetList = (items, displayText) => {
       if (!Array.isArray(items)) return [];
       return items.map(item => ({
-        key: String(item?.key || '').trim(),
-        label: String(item?.label || '').trim(),
+        key: displayText(item?.key).trim(),
+        label: displayText(item?.label).trim(),
         weight: Number(item?.weight || 0),
-        terms: Array.isArray(item?.terms) ? item.terms.map(term => String(term || '').toLowerCase()).filter(Boolean) : []
+        terms: Array.isArray(item?.terms) ? item.terms.map(term => displayText(term).toLowerCase()).filter(Boolean) : []
       })).filter(item => item.key && item.label && item.terms.length > 0 && Number.isFinite(item.weight))
         .filter((item, index, list) => list.findIndex(candidate => candidate.key === item.key) === index);
     };
-    const loadClientDashboardPresetConfig = () => {
+    const loadClientDashboardPresetConfig = displayText => {
       try {
         const parsed = JSON.parse(localStorage.getItem(clientDashboardPresetConfigKey) || '{}');
         return {
-          placePresets: normalizeClientDashboardPresetList(parsed.placePresets, clientDashboardDefaultPlacePresets),
-          eventPresets: normalizeClientDashboardPresetList(parsed.eventPresets, clientDashboardDefaultEventPresets)
+          placePresets: normalizeClientDashboardPresetList(parsed.placePresets, displayText),
+          eventPresets: normalizeClientDashboardPresetList(parsed.eventPresets, displayText)
         };
       } catch {
         return { placePresets: [], eventPresets: [] };
       }
     };
-    let clientDashboardPresetConfig = loadClientDashboardPresetConfig();
+    let clientDashboardPresetConfig = { placePresets: [], eventPresets: [] };
     const clientDashboardPresetPolicy = () => ({
       placePresets: [...clientDashboardPresetConfig.placePresets, ...clientDashboardDefaultPlacePresets],
       eventPresets: [...clientDashboardPresetConfig.eventPresets, ...clientDashboardDefaultEventPresets]
     });
-    const clientDashboardPresetConfigText = () => JSON.stringify(clientDashboardPresetConfig, null, 2);
     const saveClientDashboardPresetConfig = config => {
-      clientDashboardPresetConfig = {
-        placePresets: normalizeClientDashboardPresetList(config.placePresets, clientDashboardDefaultPlacePresets),
-        eventPresets: normalizeClientDashboardPresetList(config.eventPresets, clientDashboardDefaultEventPresets)
-      };
-      localStorage.setItem(clientDashboardPresetConfigKey, JSON.stringify(clientDashboardPresetConfig));
+      if (!config) {
+        localStorage.removeItem(clientDashboardPresetConfigKey);
+        clientDashboardPresetConfig = { placePresets: [], eventPresets: [] };
+      } else {
+        localStorage.setItem(clientDashboardPresetConfigKey, JSON.stringify(config));
+        clientDashboardPresetConfig = config;
+      }
+      detail.querySelector('#clientDashboardPresetConfigInput')?.dispatchEvent(new Event('presets-changed'));
     };
     const clientDashboardPlacePreset = payload => {
       const view = payload?.view || {};
@@ -910,7 +889,7 @@ void AppendClientShellScript(std::ostringstream& out) {
                 <strong>${escapeHtml(item.view?.displayName || item.view?.viewId || '채널')}</strong>
                 <span class="chip warn">조회 실패</span>
               </div>
-              <p>${escapeHtml(item.error || '상태를 불러오지 못했습니다.')}</p>
+              <p>상태를 불러오지 못했습니다.</p>
               <p class="client-compare-preset">${escapeHtml(clientDashboardComparePreset(item))}</p>
             </article>`;
           }
@@ -922,7 +901,7 @@ void AppendClientShellScript(std::ostringstream& out) {
           const fieldState = dashboardFieldState(health, events);
           return `<article class="client-compare-card${fieldState.tone ? ` ${fieldState.tone}` : ''}">
             <div class="client-compare-head">
-              <strong>${escapeHtml(view.displayName || view.viewId || item.view?.viewId || '채널')}</strong>
+              <a href="#${escapeHtml(new URLSearchParams({view:view.viewId}).toString())}" data-i18n-skip>${escapeHtml(view.displayName || view.viewId)}</a>
               <span class="chip${fieldState.tone ? ` ${fieldState.tone}` : ''}">${escapeHtml(fieldState.text)}</span>
             </div>
             <p class="client-compare-preset">${escapeHtml(clientDashboardComparePreset(item))}</p>
@@ -939,34 +918,26 @@ void AppendClientShellScript(std::ostringstream& out) {
         }).join('')}
       </div>`;
     }
-    async function loadClientDashboardCompare() {
-      const dashboardViews = views.filter(view => view.showDashboard !== false).slice(0, 6);
-      if (dashboardViews.length === 0) return [];
-      return Promise.all(dashboardViews.map(async view => {
-        try {
-          const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`);
-          return { ok: true, view, payload };
-        } catch (error) {
-          return { ok: false, view, error: error.message || '상태 조회 실패' };
-        }
-      }));
-    }
-	    function renderDashboard(payload, compareItems = []) {
+    const clientViewLink = (page, view, event = '') => {
+      const params = new URLSearchParams({view});
+      if (event) params.set('event', event);
+      return escapeHtml('/client/' + page + '#' + params.toString());
+    };
+    function renderDashboard(detail, payload, assignedView) {
 	      const view = payload.view || {};
 	      const health = payload.health || {};
 	      const analysis = payload.analysis || {};
 	      const connection = payload.connection || {};
 	      const events = payload.events || {};
-	      const assignedView = viewById(view.viewId || selectedViewId) || viewById(selectedViewId) || {};
 	      const dashboardModes = allowedOverlayModes(assignedView);
 	      const dashboardModeText = (dashboardModes.length ? dashboardModes : ['raw']).map(overlayLabel).join(', ');
-	      const dashboardRuleId = tileRuleId(assignedView);
+	      const dashboardRuleId = defaultTileRuleId(assignedView);
         const fieldState = dashboardFieldState(health, events);
 	      detail.innerHTML = `
 	        <div class="client-dashboard-shell client-viewer-dashboard" data-testid="client-dashboard-shell" data-viewer-flow="status-events" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware">
 	        <div class="toolbar client-dashboard-head">
           <div>
-            <h2>${escapeHtml(view.displayName || view.viewId || '대시보드')}</h2>
+            <h2 data-i18n-skip>${escapeHtml(view.displayName || view.viewId || '대시보드')}</h2>
             <p>${escapeHtml(view.sourceDisplayName || '미제공')}</p>
           </div>
           <div class="meta">
@@ -977,6 +948,8 @@ void AppendClientShellScript(std::ostringstream& out) {
             ${events.warning ? '<span class="chip warn">경고</span>' : ''}
           </div>
           <div class="client-copy-actions">
+            <a class="ghost" href="${clientViewLink('live', view.viewId)}">라이브</a>
+            ${view.showEvents && assignedView.showEvents ? `<a class="ghost" href="${clientViewLink('events', view.viewId)}">최근 이벤트</a>` : ''}
             <button type="button" class="ghost" data-client-copy="status">상태 복사</button>
             <button type="button" class="ghost" data-client-copy="events">이벤트 복사</button>
           </div>
@@ -991,6 +964,11 @@ void AppendClientShellScript(std::ostringstream& out) {
           </div>
         </section>
         ${clientSafeStatusSummaryHtml(payload, { testId: 'client-dashboard-safe-summary', title: 'Viewer-safe event/status summary' })}
+        <section class="events client-viewer-events-summary">
+          <h3>이벤트 요약</h3>
+          ${renderEventCounts(events)}
+          ${events.provided ? renderEvents(events.recent, '', view.viewId) : ''}
+        </section>
         <div class="summary">
           <div class="metric"><span>연결 상태</span><strong>${escapeHtml(clientStatusLabel(health.connectionStatus))}</strong></div>
           <div class="metric"><span>영상 프레임</span><strong>${escapeHtml(clientStatusLabel(health.videoFrameStatus))}</strong></div>
@@ -1014,6 +992,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        </section>
         <section class="events client-dashboard-compare client-viewer-compare" data-testid="client-dashboard-compare">
           <h3>채널 비교</h3>
+          <p>선택 채널과 다른 채널을 최대 6개까지 비교합니다.</p>
           <div class="client-compare-toolbar">
             <label>필터
               <select id="clientDashboardCompareFilter" aria-label="필터">
@@ -1033,76 +1012,57 @@ void AppendClientShellScript(std::ostringstream& out) {
           </div>
           <details class="client-preset-config" data-testid="client-dashboard-preset-config">
             <summary>프리셋 설정</summary>
-            <textarea id="clientDashboardPresetConfigInput" rows="6">${escapeHtml(clientDashboardPresetConfigText())}</textarea>
-            <div class="actions">
-              <button id="clientDashboardPresetApply" class="button button-secondary button-compact" type="button">적용</button>
-              <button id="clientDashboardPresetReset" class="button button-secondary button-compact" type="button">초기화</button>
-              <span id="clientDashboardPresetStatus" class="ops-rule-note"></span>
-            </div>
+            <div id="clientDashboardPresetConfigInput"></div>
           </details>
-          ${renderDashboardCompare(compareItems)}
+          <div data-compare-results aria-live="polite"></div>
         </section>
-	        <section class="events client-viewer-events-summary">
-	          <h3>이벤트 요약</h3>
-          <div class="meta">
-            ${(events.countsByType || []).map(item => `<span class="chip">${escapeHtml(item.eventType || '이벤트')} ${escapeHtml(item.count)}</span>`).join('') || '<span class="chip info">이벤트 없음</span>'}
-          </div>
-          ${renderClientSafeSourceStatusDigest(events.sourceStatusDigest || {})}
-          ${renderClientSafeMaintenanceDigest(events.maintenanceDigest || {})}
-          ${renderClientOperationsNotice(events.clientOperationsNotice || {})}
-          ${renderClientActionNoticePreview(events.clientActionNoticePreview || {})}
-          ${renderClientImpactForecast(events.clientImpactForecast || {})}
-          ${renderClientSafeEventDigest(events.eventDigest || {})}
-          ${renderClientSafeResolutionDigest(events.resolutionDigest || {})}
-          ${renderClientSafeIncidentDigest(events.incidentDigest || {})}
-          ${renderClientSafeFollowUpDigest(events.followUpDigest || {})}
-          ${renderEvents(events.recent || [])}
-	        </section>
-	        </div>
-	      `;
-      const filterSelect = document.getElementById('clientDashboardCompareFilter');
-      const sortSelect = document.getElementById('clientDashboardCompareSort');
-      if (filterSelect) {
-        filterSelect.value = clientDashboardCompareFilter;
-        filterSelect.addEventListener('change', () => {
-          clientDashboardCompareFilter = filterSelect.value || 'all';
-          localStorage.setItem('mediaServerClientDashboardCompareFilter', clientDashboardCompareFilter);
-          renderDashboard(payload, compareItems);
-        });
-      }
-      if (sortSelect) {
-        sortSelect.value = clientDashboardCompareSort;
-        sortSelect.addEventListener('change', () => {
-          clientDashboardCompareSort = sortSelect.value || 'priority';
-          localStorage.setItem('mediaServerClientDashboardCompareSort', clientDashboardCompareSort);
-          renderDashboard(payload, compareItems);
-        });
-      }
-      const presetInput = document.getElementById('clientDashboardPresetConfigInput');
-      const presetStatus = document.getElementById('clientDashboardPresetStatus');
-      const setPresetStatus = message => {
-        const status = document.getElementById('clientDashboardPresetStatus');
-        if (status) status.textContent = message;
+        ${renderClientDigests(events)}
+        </div>
+      `;
+      const filter = detail.querySelector('#clientDashboardCompareFilter');
+      const sort = detail.querySelector('#clientDashboardCompareSort');
+      const results = detail.querySelector('[data-compare-results]');
+      let items = [];
+      const redraw = () => { results.innerHTML = renderDashboardCompare(items); };
+      filter.value = clientDashboardCompareFilter;
+      sort.value = clientDashboardCompareSort;
+      filter.onchange = () => {
+        clientDashboardCompareFilter = filter.value;
+        redraw();
+        localStorage.setItem('mediaServerClientDashboardCompareFilter', filter.value);
       };
-      document.getElementById('clientDashboardPresetApply')?.addEventListener('click', () => {
-        try {
-          saveClientDashboardPresetConfig(JSON.parse(presetInput?.value || '{}'));
-          renderDashboard(payload, compareItems);
-          setPresetStatus('저장됨');
-        } catch (error) {
-          if (presetStatus) presetStatus.textContent = `오류: ${error.message}`;
-        }
-      });
-      document.getElementById('clientDashboardPresetReset')?.addEventListener('click', () => {
-        localStorage.removeItem(clientDashboardPresetConfigKey);
-        clientDashboardPresetConfig = { placePresets: [], eventPresets: [] };
-        if (presetInput) presetInput.value = clientDashboardPresetConfigText();
-        renderDashboard(payload, compareItems);
-        setPresetStatus('초기화됨');
-      });
-      bindClientCopyButtons(payload);
+      sort.onchange = () => {
+        clientDashboardCompareSort = sort.value;
+        redraw();
+        localStorage.setItem('mediaServerClientDashboardCompareSort', sort.value);
+      };
+      detail.querySelector('#clientDashboardPresetConfigInput').addEventListener('presets-changed', redraw);
+      bindClientCopyButtons(payload, detail);
+      return function loadClientDashboardCompare(next) {
+        items = next;
+        redraw();
+      };
     }
-    function renderEvents(items, selectedEvent = '') {
+    function renderEventCounts(events) {
+      if (!events.provided) return '<p>현재 이벤트 기록을 제공할 수 없습니다.</p>';
+      return `<div class="meta">
+        ${events.countsByType.map(item => `<span class="chip">${escapeHtml(item.eventType || '이벤트')} ${escapeHtml(item.count)}</span>`).join('')}
+      </div>`;
+    }
+    function renderClientDigests(events) {
+      return `<section class="client-digests">
+        ${renderClientSafeSourceStatusDigest(events.sourceStatusDigest || {})}
+        ${renderClientSafeMaintenanceDigest(events.maintenanceDigest || {})}
+        ${renderClientOperationsNotice(events.clientOperationsNotice || {})}
+        ${renderClientActionNoticePreview(events.clientActionNoticePreview || {})}
+        ${renderClientImpactForecast(events.clientImpactForecast || {})}
+        ${renderClientSafeEventDigest(events.eventDigest || {})}
+        ${renderClientSafeResolutionDigest(events.resolutionDigest || {})}
+        ${renderClientSafeIncidentDigest(events.incidentDigest || {})}
+        ${renderClientSafeFollowUpDigest(events.followUpDigest || {})}
+      </section>`;
+    }
+    function renderEvents(items, selectedEvent = '', viewId = '') {
       if (!Array.isArray(items) || items.length === 0) {
         return emptyState('최근 이벤트 없음', '현재 현장 상태에서 표시할 이벤트가 없거나 이벤트 표시 권한이 꺼져 있습니다.');
       }
@@ -1114,46 +1074,37 @@ void AppendClientShellScript(std::ostringstream& out) {
           </div>
           <h3>${escapeHtml(item.scenarioName || item.className || item.eventId || '이벤트')}</h3>
           <p>${escapeHtml(formatTime(item.updateTime || item.startTime))}</p>
+          ${viewId && item.eventId ? `<a href="${clientViewLink('events', viewId, item.eventId)}">이벤트 상세</a>` : ''}
         </article>
       `).join('');
     }
-    function renderEventPage(payload) {
+    function renderEventPage(detail, payload) {
       const view = payload.view || {};
       const events = payload.events || {};
       const params = clientHashParams();
       const requested = params.get('view') === view.viewId ? params.get('event') || '' : '';
       const found = requested && (events.recent || []).some(item => item.eventId === requested);
-      const back = '/client/live#' + new URLSearchParams({view:view.viewId});
       detail.innerHTML = `
         <div class="client-viewer-events" data-viewer-flow="events-first" data-client-redaction-review="viewer-safe-no-locator-debug" data-admin-preview-review="preview-aware">
         <div class="toolbar client-events-head">
           <div>
-            <h2>${escapeHtml(view.displayName || view.viewId || '이벤트')}</h2>
-            <p>${events.provided ? '최근 이벤트' : '이 채널은 이벤트 표시가 꺼져 있거나 이벤트 권한이 없습니다.'}</p>
+            <h2 data-i18n-skip>${escapeHtml(view.displayName || view.viewId || '이벤트')}</h2>
+            <p>최근 이벤트</p>
           </div>
           <div class="meta">${events.warning ? '<span class="chip warn">경고</span>' : statusChip(events.warningBadge)}</div>
           <div class="client-copy-actions">
-            <a class="ghost" href="${escapeHtml(back)}">${clientUiText('라이브로 돌아가기', 'Return to live')}</a>
+            <a class="ghost" href="${clientViewLink('live', view.viewId)}">라이브로 돌아가기</a>
+            ${view.showDashboard ? `<a class="ghost" href="${clientViewLink('dashboard', view.viewId)}">대시보드</a>` : ''}
             <button type="button" class="ghost" data-client-copy="events">이벤트 복사</button>
           </div>
         </div>
-        <div class="meta">
-          ${(events.countsByType || []).map(item => `<span class="chip">${escapeHtml(item.eventType || '이벤트')} ${escapeHtml(item.count)}</span>`).join('') || '<span class="chip info">이벤트 없음</span>'}
-        </div>
-        ${renderClientSafeSourceStatusDigest(events.sourceStatusDigest || {})}
-        ${renderClientSafeMaintenanceDigest(events.maintenanceDigest || {})}
-        ${renderClientOperationsNotice(events.clientOperationsNotice || {})}
-        ${renderClientActionNoticePreview(events.clientActionNoticePreview || {})}
-        ${renderClientImpactForecast(events.clientImpactForecast || {})}
-        ${renderClientSafeEventDigest(events.eventDigest || {})}
-        ${renderClientSafeResolutionDigest(events.resolutionDigest || {})}
-        ${renderClientSafeIncidentDigest(events.incidentDigest || {})}
-        ${renderClientSafeFollowUpDigest(events.followUpDigest || {})}
-        <section class="events client-viewer-event-feed">${requested && !found ? emptyState('선택한 이벤트를 찾을 수 없습니다', '현재 채널의 최근 이벤트 목록을 확인하세요.') : ''}${renderEvents(events.recent || [], requested)}</section>
+        ${renderEventCounts(events)}
+        <section class="events client-viewer-event-feed">${requested && !found ? emptyState('선택한 이벤트를 찾을 수 없습니다', '현재 채널의 최근 이벤트 목록을 확인하세요.') : ''}${events.provided ? renderEvents(events.recent, requested) : ''}</section>
+        ${renderClientDigests(events)}
         </div>
       `;
       if (found) detail.querySelector('[data-client-event][aria-current="true"]')?.focus();
-      bindClientCopyButtons({ view, events });
+      bindClientCopyButtons({ view, events }, detail);
     }
 	    function defaultLiveViewIds() {
 	      const ids = [];
@@ -2716,47 +2667,8 @@ void AppendClientShellScript(std::ostringstream& out) {
         if (liveDetailRequest?.controller === controller) liveDetailRequest = null;
       }
     }
-    let detailRevision = 0;
-    async function loadDetail() {
-      const revision = ++detailRevision;
-      if (!selectedViewId) {
-        const title = activePage === 'events' ? '이벤트 채널이 없습니다' : '대시보드 채널이 없습니다';
-        const message = activePage === 'events'
-          ? '현장 이벤트를 보려면 이벤트 권한이 있는 채널이 필요합니다.'
-          : '현장 대시보드를 보려면 대시보드 권한이 있는 채널이 필요합니다.';
-        detail.innerHTML = emptyState(
-          title,
-          message,
-          isPreviewMode ? '/ops/sources' : '/client/request-access',
-          isPreviewMode ? '채널 관리' : '접근 요청'
-        );
-        return;
-      }
-      detail.innerHTML = `<div class="client-loading-state">${emptyState('현장 상태 불러오는 중', '선택한 채널의 영상, 메타데이터, 이벤트 상태를 조회하고 있습니다.')}</div>`;
-      try {
-        if (activePage === 'events') {
-          const payload = await requestJson(`/client/api/views/${encodeURIComponent(selectedViewId)}/events?limit=20`);
-          if (revision === detailRevision) renderEventPage(payload);
-        } else {
-          const [dashboardPayload, compareItems] = await Promise.all([
-            requestJson(`/client/api/views/${encodeURIComponent(selectedViewId)}/dashboard`),
-            loadClientDashboardCompare()
-          ]);
-          if (revision === detailRevision) renderDashboard(dashboardPayload, compareItems);
-        }
-      } catch (error) {
-        if (revision !== detailRevision) return;
-        detail.innerHTML = emptyState('상태를 불러오지 못했습니다', `네트워크, 권한, 채널 설정을 확인하세요. ${error.message || '미제공'}`);
-      }
-    }
-    refresh.addEventListener('click', () => {
-      if (activePage === 'live') {
-        refreshSelectedTileDetail();
-      } else {
-        loadDetail();
-      }
-    });
     if (activePage === 'live') {
+      refresh.addEventListener('click', () => refreshSelectedTileDetail());
       document.querySelectorAll('form[action="/logout"]').forEach(form => {
         if (form.dataset.liveLogoutCleanupBound === '1') return;
         form.dataset.liveLogoutCleanupBound = '1';
@@ -2836,9 +2748,12 @@ void AppendClientShellScript(std::ostringstream& out) {
         }
       });
     } else {
-      workspace?.classList.remove('live-workspace');
-      renderAssignedViews();
-      loadDetail();
+      window.clientSummary = {
+        renderDashboard, renderEventPage,
+        loadPresets: displayText => { clientDashboardPresetConfig = loadClientDashboardPresetConfig(displayText); },
+        presets: () => clientDashboardPresetConfig,
+        save: saveClientDashboardPresetConfig
+      };
     }
   </script>
 )CLIENTSCRIPT";

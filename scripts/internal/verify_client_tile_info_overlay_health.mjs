@@ -13,10 +13,10 @@ const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf
 const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const serverSh = fs.readFileSync("server.sh", "utf8");
-const clientLiveBlock = script.slice(
-  script.indexOf("function defaultLiveViewIds()"),
-  script.indexOf("async function loadDetail()"),
-);
+const liveStart = script.indexOf("function defaultLiveViewIds()");
+const liveEnd = script.indexOf("refresh.addEventListener('click', () => refreshSelectedTileDetail())", liveStart);
+if (liveStart < 0 || liveEnd <= liveStart) throw new Error("Client Live controller boundaries missing");
+const clientLiveBlock = script.slice(liveStart, liveEnd);
 const overlayBlock = script.slice(
   script.indexOf("function tileInfoOverlayVisible"),
   script.indexOf("function updateAllTileDom()"),

@@ -395,6 +395,7 @@ const suites = new Map([
   ['--channels', [channelId]],
   ['--rules', ['VMS-RULES']],
   ['--search', ['VMS-SEARCH', searchId]],
+  ['--client-dashboard', ['VMS-CLIENT-DASHBOARD']],
   ['--ops-dashboard', ['VMS-OPS-DASHBOARD']],
   ['--review', ['VMS-REVIEW']],
   ['--evidence', ['VMS-EVIDENCE']],
@@ -443,6 +444,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (usersRunner) usersRunner.validateUsersCases(features[0]);
   const shellRunner = runIds(option).includes(shellId) ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
+  const clientRunner = option === '--client-dashboard' ? await import('./client_dashboard_browser.mjs') : null;
+  if (clientRunner) clientRunner.validateClientCases(features[0]);
   const dashboardRunner = option === '--ops-dashboard' ? await import('./ops_dashboard_browser.mjs') : null;
   const liveRunner = runIds(option).includes(liveId) || channelRunner || rulesRunner || dashboardRunner ? await import('./live_browser.mjs') : null;
   if (dashboardRunner) dashboardRunner.validateDashboardCases(features[0]);
@@ -473,7 +476,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner || clientRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -494,7 +497,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner) && {observeShutdown:true}),
+      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner || clientRunner) && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -561,7 +564,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
-    if (reviewRunner) {
+    if (clientRunner) {
+      const cases = await clientRunner.checkClient(browser,handle,features[0],isolateContext,dir);
+      write(path.join(dir,'client_dashboard-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
+      addCases(features[0],cases,'test/vms/client_dashboard_browser.mjs');
+    } else if (reviewRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await reviewRunner.checkReview(browser,handle,features[0],isolateContext,recordingInput,dir);
       write(path.join(dir,'review-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});

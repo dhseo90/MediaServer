@@ -618,7 +618,7 @@ async function viewer(page, context, admin, base, test, cameras) {
   assert.equal(await current.evaluate(el => document.activeElement === el),true);
   assert((await current.innerText()).includes(first.event.scenarioName));
   const back = '/client/live#view=' + first.view;
-  const backLink = page.locator('.client-events-head a');
+  const backLink = page.locator('.client-events-head a[href^="/client/live"]');
   assert.equal(await backLink.getAttribute('href'),back);
   await backLink.press('Enter');
   await page.waitForURL(base + back);

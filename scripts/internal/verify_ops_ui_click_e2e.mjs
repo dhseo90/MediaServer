@@ -567,13 +567,19 @@ async function runOpsClickFlow(browser, context) {
   await setSelectValue(browser, "#clientDashboardCompareSort", "events", "클라이언트 비교 정렬");
   await clickSelector(browser, '[data-testid="client-dashboard-preset-config"] summary', "클라이언트 preset 설정");
   await assertVisible(browser, "#clientDashboardPresetConfigInput", "클라이언트 preset 설정 입력");
-  await setTextValue(browser, "#clientDashboardPresetConfigInput", JSON.stringify({
-    placePresets: [{ key: "road", label: "도로 운영", weight: 88, terms: ["road", "도로"] }],
-    eventPresets: [{ key: "line", label: "라인 감시", weight: 92, terms: ["line"] }]
-  }, null, 2), "클라이언트 preset JSON");
+  for (const [group, fields] of Object.entries({
+    placePresets: { key: "road", label: "도로 운영", weight: "88", terms: "road, 도로" },
+    eventPresets: { key: "line", label: "라인 감시", weight: "92", terms: "line" },
+  })) {
+    await clickSelector(browser, '[data-add-preset="' + group + '"]', "클라이언트 preset 추가");
+    for (const [name, value] of Object.entries(fields)) {
+      const selector = '[data-preset-group="' + group + '"] input[name="' + name + '"]';
+      await setTextValue(browser, selector, value, "클라이언트 preset " + name, true);
+    }
+  }
   await clickSelector(browser, "#clientDashboardPresetApply", "클라이언트 preset 적용");
   await assertText(browser, "#clientDashboardPresetStatus", "저장됨", "클라이언트 preset 저장 상태");
-  await clickSelector(browser, '[data-testid="client-dashboard-preset-config"] summary', "클라이언트 preset 설정 다시 열기");
+  await assertVisible(browser, "#clientDashboardPresetReset", "저장 후 설정 유지");
   await clickSelector(browser, "#clientDashboardPresetReset", "클라이언트 preset 초기화");
   await assertText(browser, "#clientDashboardPresetStatus", "초기화됨", "클라이언트 preset 초기화 상태");
   await clickSelector(browser, ".view", "클라이언트 대시보드 채널 선택");
@@ -3778,12 +3784,14 @@ async function setSelectValue(browser, selector, value, description) {
   }
 }
 
-async function setTextValue(browser, selector, value, description) {
+async function setTextValue(browser, selector, value, description, nativeInput = false) {
   const result = await browser.evaluate(`
     (() => {
       const node = document.querySelector(${JSON.stringify(selector)});
       if (!node) return { ok: false, message: 'missing text input' };
-      node.value = ${JSON.stringify(value)};
+      // 제어 입력에도 실제 편집처럼 변경 전후 값이 전달되게 한다.
+      if (${nativeInput}) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(node, ${JSON.stringify(value)});
+      else node.value = ${JSON.stringify(value)};
       node.dispatchEvent(new Event('input', { bubbles: true }));
       node.dispatchEvent(new Event('change', { bubbles: true }));
       return { ok: node.value === ${JSON.stringify(value)}, length: node.value.length };

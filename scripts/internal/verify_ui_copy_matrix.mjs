@@ -51,15 +51,19 @@ check("copy matrix document defines product states", () => {
 
 check("client empty loading error copy remains wired", () => {
   const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const dashboard = readText("frontend/src/client-dashboard.tsx");
+  for (const snippet of ["현장 상태 불러오는 중", "상태를 불러오지 못했습니다", "대시보드 채널이 없습니다",
+                         "이벤트 채널이 없습니다", "/client/request-access"]) {
+    assert(dashboard.includes(snippet), "missing client dashboard copy " + snippet);
+  }
   const required = [
     "emptyState",
     "Live view가 없습니다",
-    "할당된 PublishedView가 없습니다",
+    "라이브를 보려면 관리자에게 채널 접근 권한을 받아야 합니다.",
     "비교할 채널이 없습니다",
     "필터에 맞는 채널이 없습니다",
     "최근 이벤트 없음",
-    "현장 상태 불러오는 중",
-    "상태를 불러오지 못했습니다",
+    "현재 이벤트 기록을 제공할 수 없습니다",
     "/client/request-access",
   ];
   for (const snippet of required) {

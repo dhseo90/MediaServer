@@ -1,0 +1,26 @@
+[
+  {
+    "id": "VMS-CLIENT-DASHBOARD-VIEWER",
+    "role": "viewer",
+    "route": "/client/dashboard",
+    "control": "#refresh",
+    "action": "허용 뷰의 상태와 저장 이벤트를 대조하고 비교 설정·상세·돌아가기·조회 실패와 복구·비노출을 확인한다.",
+    "oracle": "test/vms/client_dashboard_browser.mjs"
+  },
+  {
+    "id": "VMS-CLIENT-DASHBOARD-REQUEST",
+    "role": "viewer",
+    "route": "/client/request-access",
+    "control": "#request-form button[type=submit]",
+    "action": "빈 목록에서 접근 요청으로 이동하고 승인 대기 중 계정과 조회 범위가 늘지 않는지 확인한다.",
+    "oracle": "test/vms/client_dashboard_browser.mjs"
+  },
+  {
+    "id": "VMS-CLIENT-DASHBOARD-PREVIEW",
+    "role": "admin",
+    "route": "/client/dashboard",
+    "control": "#views .view",
+    "action": "관리자 미리보기와 복귀, 비교 일부 실패, 채널 변경 뒤 늦은 응답의 폐기와 로그아웃을 확인한다.",
+    "oracle": "test/vms/client_dashboard_browser.mjs"
+  }
+]
