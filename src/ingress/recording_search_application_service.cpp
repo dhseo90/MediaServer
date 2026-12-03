@@ -77,9 +77,16 @@ ApplicationServiceResult Failure(const std::string& error){
     if(error=="search-event-evidence-incomplete")return Error(503,error);
     return Error(503,"recording-search-unavailable");
 }
-bool Parse(const Query& raw,bool seek,recording::RecordingSearchQuery* out){
+enum class RequestKind { Search, Seek, Evidence };
+bool Parse(const Query& raw,RequestKind kind,recording::RecordingSearchQuery* out){
     static const std::set<std::string> keys{"channelIds","startTimeMs","endTimeMs","object","track","event","zone","rule","behaviour","includeUnplaced","limit"};
-    for(const auto& entry:raw)if(!keys.count(entry.first)&&!(seek?(entry.first=="snapshotId"||entry.first=="hitId"):entry.first=="cursor"))return false;
+    const bool hit=kind!=RequestKind::Search;
+    for(const auto& entry:raw){
+        if(keys.count(entry.first))continue;
+        if(hit?(entry.first=="snapshotId"||entry.first=="hitId"):entry.first=="cursor")continue;
+        if(kind==RequestKind::Seek&&entry.first=="originalOnly"&&entry.second=="1")continue;
+        return false;
+    }
     recording::RecordingSearchQuery q;
     const auto list=[&](const char* key,std::vector<std::string>* values){
         const auto it=raw.find(key);if(it==raw.end())return true;if(it->second.empty()||it->second.size()>32*4097)return false;
@@ -94,8 +101,8 @@ bool Parse(const Query& raw,bool seek,recording::RecordingSearchQuery* out){
     if(!number("startTimeMs",&q.start_time_ms)||!number("endTimeMs",&q.end_time_ms))return false;
     if(raw.count("limit")){std::int64_t limit=0;if(!number("limit",&limit)||limit>200)return false;q.limit=static_cast<std::size_t>(limit);}
     if(raw.count("includeUnplaced")){const auto value=Get(raw,"includeUnplaced");if(value!="true"&&value!="false")return false;q.include_unplaced=value=="true";}
-    if(!seek&&raw.count("cursor")&&Get(raw,"cursor").empty())return false;
-    if(seek&&(Get(raw,"snapshotId").empty()||Get(raw,"hitId").empty()))return false;
+    if(!hit&&raw.count("cursor")&&Get(raw,"cursor").empty())return false;
+    if(hit&&(Get(raw,"snapshotId").empty()||Get(raw,"hitId").empty()))return false;
     return recording::NormalizeSearchQuery(q,out,nullptr);
 }
 bool Authorized(const recording::RecordingSearchQuery& q,const RecordingApplicationService::ChannelAuthorizer& authorize){
@@ -136,7 +143,7 @@ ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,co
     recording::SearchDiagnostic diagnostic(catalog_.SearchResidency().get());
     try {
         recording::SearchDiagnostic::Stage("parse");
-        recording::RecordingSearchQuery query;if(!Parse(raw,false,&query))return Error(400,"invalid-recording-search-query");
+        recording::RecordingSearchQuery query;if(!Parse(raw,RequestKind::Search,&query))return Error(400,"invalid-recording-search-query");
         if(principal.empty()||scope.empty()||!Authorized(query,authorize))return Error(403,"recording-channel-forbidden");
         if(!enabled_)return Error(503,"recording-search-unavailable");
         std::shared_ptr<SearchState> state;
@@ -253,7 +260,7 @@ ApplicationServiceResult RecordingApplicationService::Search(const Query& raw,co
 ApplicationServiceResult RecordingApplicationService::SearchSeek(const Query& raw,const std::string& principal,
     const std::string& scope,const ChannelAuthorizer& authorize) const {
     try {
-        recording::RecordingSearchQuery query;if(!Parse(raw,true,&query))return Error(400,"invalid-recording-search-query");
+        recording::RecordingSearchQuery query;if(!Parse(raw,RequestKind::Seek,&query))return Error(400,"invalid-recording-search-query");
         if(principal.empty()||scope.empty()||!Authorized(query,authorize))return Error(403,"recording-channel-forbidden");
         if(!enabled_)return Error(503,"recording-search-unavailable");
         std::shared_ptr<SearchState> state;
@@ -264,12 +271,16 @@ ApplicationServiceResult RecordingApplicationService::SearchSeek(const Query& ra
         }
         std::shared_ptr<const recording::RecordingSearchModel> model;std::size_t position=0;std::string error;
         if(!state->snapshots.ResolveHit(Get(raw,"snapshotId"),Get(raw,"hitId"),query,principal,scope,&model,&position,&error))return Failure(error);
-        const auto& d=model->documents()[position];std::string target=d.playback_segment_id.empty()?d.segment_id:d.playback_segment_id;
+        const auto& d=model->documents()[position];
+        const bool original_only=raw.count("originalOnly")!=0;
+        std::string target=original_only||d.playback_segment_id.empty()?d.segment_id:d.playback_segment_id;
         auto media=reader_.ResolveMedia(d.channel_id,target);
         if(!media&&target!=d.segment_id){target=d.segment_id;media=reader_.ResolveMedia(d.channel_id,target);}
         recording::SearchSeekTarget seek;bool located=false;recording::RecordingSearchReader search(catalog_,reader_);
         if(media&&d.media_pts){
-            if(target==d.segment_id)located=search.SourceSeek(d.channel_id,d.segment_id,*d.media_pts,d.time_base_num,d.time_base_den,&seek,&error);
+            // 명시한 원본은 현재 열린 핸들에서 V2 프레임 근거도 검증한다. 기본 요청의 탐색 범위는 유지한다.
+            if(target==d.segment_id)located=search.SourceSeek(d.channel_id,d.segment_id,*d.media_pts,d.time_base_num,d.time_base_den,
+                                                           &seek,&error,original_only?media.get():nullptr);
             else if(!d.playback_job_id.empty()){
                 const __int128 ns=static_cast<__int128>(*d.media_pts)*d.time_base_num*1000000000;
                 if(d.time_base_den>0&&ns%d.time_base_den==0&&ns/d.time_base_den>=0&&ns/d.time_base_den<=std::numeric_limits<std::int64_t>::max())
@@ -289,7 +300,7 @@ ApplicationServiceResult RecordingApplicationService::SearchEvidence(const Query
     const char* stage="search-query";
     try {
         recording::RecordingSearchQuery query;
-        if(!Parse(raw,true,&query))return Error(400,"invalid-recording-search-query");
+        if(!Parse(raw,RequestKind::Evidence,&query))return Error(400,"invalid-recording-search-query");
         if(principal.empty()||scope.empty()||!Authorized(query,authorize))return Error(403,"recording-channel-forbidden");
         if(!enabled_||!evidence_)return EvidenceUnavailable();
         stage="search-snapshot";

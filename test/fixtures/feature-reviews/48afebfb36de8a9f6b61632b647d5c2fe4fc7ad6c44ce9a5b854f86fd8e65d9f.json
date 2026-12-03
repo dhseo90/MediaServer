@@ -1,0 +1,25 @@
+{
+  "schema": "media-server.product-review-policy-source-successor.v1",
+  "decision": "approved",
+  "reviewer": "v460-independent-search-detail-review",
+  "base": "67a6f41c4acb81672099c1cb8225624ad10bc177",
+  "reviewedDiffSha256": "f3656d2411da0197bb27370926483d04f4b913b0f4efcb2138a526a2f4e1a973",
+  "predecessor": "a63c4f8349af469447b622c02b1f497544d5d4d7717865ad671f7d773b6bf715",
+  "normalizedTrustCode": "98afdea84cb4da52e4eff54c7de70918358d9e1b069b80f59a07abeddf3fd896",
+  "previous": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "7d89affd55b6fe6e6bae1392399bc6e613e3eb0238ba90b4aee44e01d5df197f"
+  },
+  "inputs": {
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "d36d6363df9c99736719e8cff8578e189a562ef2712cf5f734ede91f4b0b4924"
+  },
+  "ledgerOwners": {},
+  "observations": [
+    "Checked the predecessor chain, accumulated input bytes at the base and normalized verifier. Only the environment helper changes among these inputs. The diff digest covers git diff --full-index for that helper against tree 3fb3fc05c5b8909f8ccc1f550c3a369fbfbd7036.",
+    "The optional recording callback requires a real runtime. It runs after registration of the temporary directory and preparation of the published registry seed, before server startup and account setup. The callback receives the canonical owned directory and parsed sources. Existing callers omit it.",
+    "The focused caller checks the enabled input and fresh paths, prepares a recording using the product writer, and supplies the same storage directory to the owned server. A preparation exception reaches the existing startup failure and cleanup path. The fixture branch cannot invoke the callback.",
+    "Reviewed the combined browser runner. It retains evidence marked pending before cleanup. Receipt publication still requires successful runtime cleanup, matching candidate and build, and a clean supervised worker exit."
+  ],
+  "limitations": [
+    "Approval covers only the exact environment helper transition. UI corrections and final consumer bindings require separate review. This review ran no product, browser or acceptance checks. Runtime cleanup and playback remain to be observed."
+  ]
+}

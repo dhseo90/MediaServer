@@ -1,0 +1,69 @@
+/* 파일 용도: 검색 목록과 상세의 읽기 순서, 긴 식별자와 원본 영상 비율을 유지한다. */
+.search-legacy { display: none !important; }
+[data-search-results] { container-type: inline-size; min-width: 0; }
+.search-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-block: 1rem;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.search-review .search-hits {
+  display: grid;
+  gap: .5rem;
+  max-height: min(36vh, 22rem);
+  overflow: auto;
+  padding: 5px;
+  overscroll-behavior: contain;
+}
+.search-review .search-hits button {
+  display: grid;
+  justify-items: start;
+  gap: .25rem;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: .85rem 1rem;
+  text-align: start;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.search-review button { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+.search-review .search-hits button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  box-shadow: inset 4px 0 var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+}
+.search-review :is(button, h3):focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.search-review [data-search-detail] {
+  min-width: 0;
+  padding: clamp(12px, 2cqi, 24px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.search-review .search-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: .75rem; }
+.search-review .search-tools h3 { margin: 0 auto 0 0; scroll-margin-top: 8rem; }
+.search-review [data-search-detail] video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  object-fit: contain;
+  background: #101318;
+}
+.search-review dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  gap: .75rem;
+  padding-block: .65rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.search-review dt { font-weight: 650; }
+.search-review dd { margin: 0; font-variant-numeric: tabular-nums; }
+@container (min-width: 740px) {
+  .search-review { grid-template-columns: minmax(16rem, 34%) minmax(0, 1fr); }
+  .search-review .search-hits { max-height: 72vh; }
+}
+html:lang(en) .search-summary:lang(ko), html:not(:lang(en)) .search-summary:lang(en) { display: none; }

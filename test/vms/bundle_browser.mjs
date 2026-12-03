@@ -384,8 +384,9 @@ async function checkRole(browser, handle, test, definition, observations) {
 const shellId = 'VMS-SHELL';
 const authId = 'VMS-AUTH';
 const liveId = 'VMS-LIVE';
-const options = ['--shell','--auth','--live'];
-const runIds = option => option === '--live' ? [id, shellId, authId, liveId] : option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
+const searchId = 'VMS-SEARCH-DETAIL';
+const options = ['--shell','--auth','--live','--search-detail'];
+const runIds = option => option === '--search-detail' ? [id, shellId, authId, liveId, searchId] : option === '--live' ? [id, shellId, authId, liveId] : option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
 const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
 
 async function runBrowser(binary, commit, dir, invocationId, option) {
@@ -401,10 +402,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
+  const searchRunner = option === '--search-detail' ? await import('./search_detail_browser.mjs') : null;
   const shellRunner = option ? await import('./shell_browser.mjs') : null;
-  const authRunner = ['--auth','--live'].includes(option) ? await import('./auth_browser.mjs') : null;
-  const liveRunner = option === '--live' ? await import('./live_browser.mjs') : null;
+  const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
+  const liveRunner = ['--live','--search-detail'].includes(option) ? await import('./live_browser.mjs') : null;
   if (liveRunner) liveRunner.validateLiveCases(features[3]);
+  if (searchRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
   const build = verifiedBuild(binary, provenance);
@@ -418,7 +421,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
-  process.env.MEDIA_SERVER_RECORDING_ENABLED = '0';
+  process.env.MEDIA_SERVER_RECORDING_ENABLED = searchRunner ? '1' : '0';
+  let recordingInput;
   let localIce, handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
     try { await browser?.close(); }
@@ -440,6 +444,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   try {
     if (liveRunner) localIce = await liveRunner.openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
+      ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
+        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
+      }}),
       ...(localIce && {localIcePort:localIce.port}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
@@ -488,6 +495,16 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       // 종료 실패 시에도 역할별 관측을 보존한다. 영수증은 감독기 정리 확인 후에만 발급한다.
       write(path.join(dir, 'live-before-cleanup.json'), {source:provenance, cleanupPending:true, cases:liveCases});
       addCases(features[3], liveCases, 'test/vms/live_browser.mjs');
+    }
+    if (searchRunner) {
+      await browser.close();
+      browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
+        args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
+      assert.equal(browser.version(), dependency.browserVersion);
+      configuration.recordingInput = recordingInput;
+      const searchCases = await searchRunner.checkSearch(browser, handle, features[4], isolateContext, recordingInput, dir);
+      write(path.join(dir, 'search-before-cleanup.json'), {source:provenance, cleanupPending:true, cases:searchCases});
+      addCases(features[4], searchCases, 'test/vms/search_detail_browser.mjs');
     }
     for (const run of runs) {
       assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());

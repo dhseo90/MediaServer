@@ -18353,8 +18353,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "src/ingress/product_ui_auth_internal.h",
@@ -18364,7 +18364,10 @@
         "src/ingress/webrtc_egress_session.cpp",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
-        "frontend/src/ops-live.tsx"
+        "frontend/src/ops-live.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -18384,7 +18387,8 @@
         "scripts/internal/recording_ui_after_playback.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs"
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "fixtures": [
         "test/vms/bundle_cases.json",
@@ -18396,7 +18400,9 @@
         "VERSION",
         "test/vms/live_cases.json",
         "video/sample_h264.mp4",
-        "video/va_four_scene_sample.mp4"
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "oracles": [
         "test/vms/bundle_browser.mjs"
@@ -18448,8 +18454,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
         "test/vms/bundle_browser.mjs",
@@ -18465,7 +18471,13 @@
         "frontend/src/ops-live.tsx",
         "src/ingress/webrtc_egress_session.cpp",
         "test/vms/live_browser.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -25466,8 +25478,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
@@ -25482,7 +25494,10 @@
         "src/ingress/webrtc_egress_session.cpp",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
-        "frontend/src/ops-live.tsx"
+        "frontend/src/ops-live.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -25503,7 +25518,8 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
-        "test/vms/language.test.mjs"
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -25515,7 +25531,9 @@
         "VERSION",
         "test/vms/live_cases.json",
         "video/sample_h264.mp4",
-        "video/va_four_scene_sample.mp4"
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "oracles": [
         "test/vms/shell_browser.mjs",
@@ -25547,8 +25565,8 @@
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
         "frontend/src/navigation.tsx",
@@ -25583,7 +25601,13 @@
         "src/ingress/webrtc_egress_session.cpp",
         "test/vms/live_browser.mjs",
         "test/vms/live_cases.json",
-        "test/vms/language.test.mjs"
+        "test/vms/language.test.mjs",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -28125,9 +28149,12 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
-        "frontend/bundle-lock.json"
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/bundle-lock.json",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -28147,7 +28174,8 @@
         "scripts/internal/script_arg_utils.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs"
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28159,7 +28187,9 @@
         "VERSION",
         "test/vms/live_cases.json",
         "video/sample_h264.mp4",
-        "video/va_four_scene_sample.mp4"
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "oracles": [
         "test/vms/auth_browser.mjs"
@@ -28201,8 +28231,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -28211,7 +28241,13 @@
         "src/ingress/product_ui_server_pages.cpp",
         "src/ingress/webrtc_egress_session.cpp",
         "test/vms/live_browser.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -28477,15 +28513,18 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
         "scripts/internal/verify_client_tile_disconnect_contract.mjs",
         "scripts/internal/verify_client_tile_info_overlay_health.mjs",
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "docs/ui-guide.md"
+        "docs/ui-guide.md",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -28508,7 +28547,8 @@
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/live_ice.test.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/vms/language.test.mjs"
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28520,7 +28560,9 @@
         "VERSION",
         "test/vms/live_cases.json",
         "video/sample_h264.mp4",
-        "video/va_four_scene_sample.mp4"
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "oracles": [
         "test/vms/live_browser.mjs",
@@ -28557,8 +28599,8 @@
         "frontend/dist/client/assets/client-FOzGpFjJ.css",
         "frontend/dist/client/assets/client-jAPDqT_X.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-BJuvhEqS.js",
-        "frontend/dist/ops/assets/ops-FOzGpFjJ.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
         "frontend/src/live-workspace.css",
@@ -28580,7 +28622,13 @@
         "src/analysis/event_storage.cpp",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "src/ingress/product_ui_js.cpp",
-        "test/vms/language.test.mjs"
+        "test/vms/language.test.mjs",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -29103,6 +29151,167 @@
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
       "implemented": true
+    },
+    {
+      "id": "VMS-SEARCH-DETAIL",
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true,
+      "sources": [
+        "src/ingress/recording_search_application_service.cpp",
+        "src/ingress/visual_search_application_service.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "frontend/src/search-detail.tsx",
+        "frontend/.npmrc",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/scripts/notices.mjs",
+        "frontend/scripts/toolchain.mjs",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/navigation.css",
+        "frontend/src/navigation.tsx",
+        "frontend/src/ops-live.tsx",
+        "frontend/src/ops.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-playback.ts",
+        "frontend/src/skip-link.css",
+        "frontend/src/skip-link.tsx",
+        "frontend/tsconfig.json",
+        "frontend/verify_bundle.py",
+        "frontend/vite.config.ts",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "include/recording/recording_frame_proof.h",
+        "include/recording/recording_runtime_composition.h"
+      ],
+      "consumers": [
+        "frontend/src/ops.tsx",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/THIRD_PARTY_NOTICES.txt",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-FOzGpFjJ.css",
+        "frontend/dist/client/assets/client-jAPDqT_X.js",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/bundle-lock.json"
+      ],
+      "runners": [
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/recording_search_application_smoke.cpp",
+        "test/vms/shell_browser.mjs",
+        "frontend/verify_bundle.py",
+        "scripts/internal/official_run.py",
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/official_test_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "test/vms/auth_browser.mjs",
+        "server.sh",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_playback.test.mjs",
+        "scripts/internal/recording_search_ui_state.test.mjs",
+        "scripts/internal/visual_search_ui_state.test.mjs",
+        "scripts/internal/recording_archive_fixture.py",
+        "scripts/internal/recording_build_freshness.py",
+        "scripts/internal/official_test_environment.sh",
+        "scripts/internal/env_common.sh"
+      ],
+      "fixtures": [
+        "test/vms/search_detail_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/bundle_cases.json",
+        "scripts/internal/official_sdk_child.keys",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_cases.json",
+        "config/docs_ui_assets.json",
+        "VERSION",
+        "test/vms/live_cases.json",
+        "video/sample_h264.mp4",
+        "video/va_four_scene_sample.mp4",
+        "test/vms/search_detail_seed.cpp",
+        "scripts/internal/recording_media_test_fixture.h"
+      ],
+      "oracles": [
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/recording_search_application_smoke.cpp",
+        "test/vms/search_playback.test.mjs"
+      ],
+      "action": "운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다.",
+      "expect": {
+        "normal": "동일 질의·snapshot·hit의 원본을 다시 확인하고 검증 위치에서 한 프레임 이내로 이동한 뒤 실제 재생이 진행된다. 기존 파생 우선 기본값을 유지한다.",
+        "error": "seek 전용 originalOnly=1 외의 값과 목록·근거 요청의 해당 인자를 거부한다. 권한 거부·만료·원본 부재 때 다른 파일로 대체하지 않는다.",
+        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다."
+      },
+      "areas": [
+        "actual-ui",
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "media",
+        "lifetime",
+        "resource"
+      ],
+      "changedPaths": [
+        "src/ingress/recording_search_application_service.cpp",
+        "scripts/internal/recording_search_application_smoke.cpp",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-CA7CS4nA.css",
+        "frontend/dist/ops/assets/ops-eG0iIOBN.js",
+        "frontend/src/ops.tsx",
+        "frontend/src/search-detail.css",
+        "frontend/src/search-detail.tsx",
+        "frontend/src/search-playback.ts",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/search_playback.test.mjs"
+      ],
+      "uiCases": [
+        {
+          "id": "VMS-SEARCH-DETAIL-PLAY",
+          "role": "admin",
+          "route": "/ops/search",
+          "control": "#opsSearchSubmit",
+          "action": "구조화 검색의 두 결과를 키보드로 바꾸고 상세와 검증 위치·실제 원본 재생, 두 언어·테마와 화면 폭별 배치를 대조한다.",
+          "oracle": "test/vms/search_detail_browser.mjs"
+        },
+        {
+          "id": "VMS-SEARCH-DETAIL-DENY",
+          "role": "viewer",
+          "route": "/ops/search",
+          "control": "GET /ops/search",
+          "action": "운영 검색 화면과 결과·원본 요청의 거부 및 정보 비노출을 확인한다.",
+          "oracle": "test/vms/search_detail_browser.mjs"
+        }
+      ]
     }
   ]
 }

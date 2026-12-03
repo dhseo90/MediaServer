@@ -45,6 +45,7 @@ export async function startSelfContainedUiEnvironment({
   contractFixtureSecretValues = [],
   performLocalSetup,
   localIcePort,
+  prepareRecordingInput,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
   assert(rootDir && path.isAbsolute(rootDir), "self-contained UI rootDir must be absolute");
@@ -59,6 +60,8 @@ export async function startSelfContainedUiEnvironment({
 
   assert(performLocalSetup === undefined || (!fixtureMode && typeof performLocalSetup === "function"),
     "local UI setup requires a real owned runtime and a callback");
+  assert(prepareRecordingInput === undefined || (!fixtureMode && typeof prepareRecordingInput === "function"),
+    "recording input requires the owned product runtime");
   const state = createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPortAttempts });
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
@@ -78,6 +81,7 @@ export async function startSelfContainedUiEnvironment({
 
     const startRuntime = async () => {
       prepareRegistrySeed(state);
+      if (prepareRecordingInput) await prepareRecordingInput(fs.realpathSync(state.temporaryRoot), readJson(state.sourcesPath).sources);
       state.server = await startOwnedServerWithBoundedRetry(state);
       state.runtimeAcquired = true;
       return state.httpPort;

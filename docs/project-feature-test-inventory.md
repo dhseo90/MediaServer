@@ -6755,3 +6755,4 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `EVT-060` | v4.6.0 | change | 비대상 | V300-S02 frame bundle extraction sidecar의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
 | `SAFE-083` | v4.6.0 | change | 비대상 | V310-S02 encoded clip non-VMS boundary의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
 | `SAFE-084` | v4.6.0 | change | 비대상 | V300-S02 frame bundle boundary의 사건별 저장 및 종료 영향 | 연속 녹화·보관 API 확장 |
+| `VMS-SEARCH-DETAIL` | v4.6.0 | new | 필수 | 검색 결과 선택·상세·현재 권한으로 확인한 원본 재생과 선택 해제 | 임의 UTC 탐색, 검색 조건 전체 이관과 신규 증거 생성 |

@@ -10749,8 +10749,9 @@ void AppendOpsShellScript(std::ostringstream& out,
             wirePlayer(player, selectionVersion);
             say('Playback', '결과를 선택하면 검색 시점으로 이동합니다.');
           };
-          const read = async url => {
-            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+          let listing = null;
+          const read = async (url, signal) => {
+            const response = await fetch(url, { signal, credentials: 'same-origin', cache: 'no-store' });
             if (!response.ok) {
               const body = await response.json().catch(() => ({}));
               const error = new Error(response.status === 503 && body.error === 'search-event-evidence-incomplete' ?
@@ -10827,6 +10828,19 @@ void AppendOpsShellScript(std::ostringstream& out,
           };
           const render = () => {
             el('Rows').replaceChildren();
+            // 검색 화면은 조회 당시의 조건과 snapshot을 한 묶음으로 상세 화면에 전달한다.
+            if (window.location.pathname === '/ops/search') {
+              const params = new URLSearchParams(query || '');
+              params.set('snapshotId', snapshot);
+              el('Rows').searchBatch = { items: rows, params, actions: (item, hit) => {
+                if (!evidenceUi) return [];
+                const buttons = [evidenceUi.button('search', hit)];
+                if (item.kind === 'observation' && item.track) buttons.push(evidenceUi.button('search', hit, true));
+                return buttons;
+              }};
+              el('Rows').dispatchEvent(new Event('search-results'));
+              return;
+            }
             for (const item of rows) {
               const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary';
               button.dataset.hit = item.id; button.setAttribute('aria-pressed', 'false');
@@ -10838,7 +10852,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             }
           };
           const load = async next => {
-            const version = ++requestVersion; clearSelection(); rows = []; render(); say('Applied', ''); el('Next').disabled = true;
+            const version = ++requestVersion; listing?.abort(); clearSelection(); rows = []; render(); say('Applied', ''); el('Next').disabled = true;
             if (!next) {
               const channels = [...el('Channels').selectedOptions].map(option => option.value);
               const start = Date.parse(el('Start').value), end = Date.parse(el('End').value);
@@ -10854,7 +10868,8 @@ void AppendOpsShellScript(std::ostringstream& out,
             const params = new URLSearchParams(query); if (next && cursor) params.set('cursor', cursor);
             say('Status', '검색 중…'); el('Submit').disabled = true;
             try {
-              const data = await read('/ops/api/recordings/search?' + params);
+              if (window.location.pathname === '/ops/search') listing = new AbortController();
+              const data = await read('/ops/api/recordings/search?' + params, listing?.signal);
               if (version !== requestVersion) return;
               if (!Array.isArray(data.items) || typeof data.snapshotId !== 'string' || !Number.isSafeInteger(data.knownCount) || !Number.isSafeInteger(data.unplacedCount)) throw new Error('검색 응답이 올바르지 않습니다.');
               const q = data.appliedQuery;
@@ -10863,6 +10878,23 @@ void AppendOpsShellScript(std::ostringstream& out,
               say('Applied', `구조화 검색 · 카메라: ${q.channelIds.join(', ')}\nUTC: ${new Date(q.startTimeMs).toISOString()} 이상 ~ ${new Date(q.endTimeMs).toISOString()} 미만\n${filters} · 시간 미확인 포함: ${q.includeUnplaced ? '예' : '아니오'} · 페이지 한도: ${q.limit}\n사용한 조회 snapshot: ${data.snapshotId} · 집계는 이 조건의 전체 일치 자료, 화면은 현재 페이지입니다. 장면 유사도 조건은 적용하지 않습니다.`);
               rows = data.items; snapshot = data.snapshotId; cursor = data.nextCursor || ''; render(); el('Next').disabled = !cursor;
               say('Status', `시간 확인 ${data.knownCount}개 · 시간 미확인 ${data.unplacedCount}개 · 현재 페이지 ${rows.length}개${rows.length ? '' : ' · 일치하는 결과가 없습니다.'}`);
+              if (window.location.pathname === '/ops/search') {
+                // 식별자와 필터 값은 번역하지 않고 언어를 바꿔도 조회 당시 조건을 유지한다.
+                const bilingual = (name, english) => {
+                  const node = el(name);
+                  const labels = ['ko', 'en'].map(lang => {
+                    const span = document.createElement('span');
+                    span.lang = lang; span.dataset.i18nSkip = ''; span.className = 'search-summary';
+                    span.textContent = lang === 'ko' ? node.textContent : english;
+                    return span;
+                  });
+                  node.replaceChildren(...labels);
+                };
+                const active = ['object', 'track', 'event', 'zone', 'rule', 'behaviour']
+                  .map(key => key + ': ' + (q[key]?.join(', ') || 'none')).join(' · ');
+                bilingual('Applied', `Metadata search · Cameras: ${q.channelIds.join(', ')}\nUTC: ${new Date(q.startTimeMs).toISOString()} inclusive to ${new Date(q.endTimeMs).toISOString()} exclusive\n${active} · Include unknown times: ${q.includeUnplaced ? 'yes' : 'no'} · Page limit: ${q.limit}\nSnapshot: ${data.snapshotId} · Counts cover all matches. Only the current page is shown. Scene similarity filters do not apply.`);
+                bilingual('Status', `Known time ${data.knownCount} · Unknown time ${data.unplacedCount} · This page ${rows.length}${rows.length ? '' : ' · No matching results.'}`);
+              }
             } catch (error) { if (version === requestVersion) showSearchError('Status', error); }
             finally { if (version === requestVersion) el('Submit').disabled = false; }
           };
@@ -10882,7 +10914,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
           el('Form').addEventListener('submit', event => { event.preventDefault(); load(false); });
           const invalidateSearch = () => {
-            ++requestVersion; clearSelection(); cursor = ''; snapshot = ''; query = null; say('Applied', ''); rows = []; render(); el('Next').disabled = true; el('Submit').disabled = false;
+            ++requestVersion; listing?.abort(); clearSelection(); cursor = ''; snapshot = ''; query = null; say('Applied', ''); rows = []; render(); el('Next').disabled = true; el('Submit').disabled = false;
             say('Status', '조건이 변경됐습니다. 검색 버튼을 눌러 다시 조회하세요.');
           };
           el('Form').addEventListener('input', invalidateSearch);
@@ -10903,6 +10935,9 @@ void AppendOpsShellScript(std::ostringstream& out,
               if (version === channelVersion) say('Status', error.message);
             }
           };
+          window.addEventListener('search-access-denied', () => {
+            invalidateSearch(); el('Channels').replaceChildren(); refreshChannels();
+          });
           const showSearchError = (name, error) => {
             if (error.status === 401 || error.status === 403) {
               // 이전 권한으로 채운 결과와 선택기를 먼저 비우고 현재 허용 목록만 다시 받는다.
@@ -10919,8 +10954,9 @@ void AppendOpsShellScript(std::ostringstream& out,
           const el = name => document.getElementById('opsVisual' + name);
           const say = (name, text) => { el(name).textContent = text; };
           let revision = 0, statusRevision = 0, selection = 0, player = el('Player'), enabled = false, channelsLoaded = false, searching = false;
-          const read = async (path, params) => {
-            const response = await fetch('/ops/api/recordings/visual-search' + path + (params ? '?' + params : ''), { credentials: 'same-origin', cache: 'no-store' });
+          let listing = null;
+          const read = async (path, params, signal) => {
+            const response = await fetch('/ops/api/recordings/visual-search' + path + (params ? '?' + params : ''), { signal, credentials: 'same-origin', cache: 'no-store' });
             if (!response.ok) {
               const messages = {
                 'visual-text-token-limit': '장면 설명이 모델의 본문 63토큰 한도를 넘었습니다. 일부만 검색하지 않으므로 문장을 줄여 다시 입력하세요.',
@@ -10943,7 +10979,14 @@ void AppendOpsShellScript(std::ostringstream& out,
             const time = q.startTimeMs === null ? 'UTC 범위: 지정 안 함' : `UTC 범위: ${new Date(q.startTimeMs).toISOString()} 이상 ~ ${new Date(q.endTimeMs).toISOString()} 미만`;
             say('Applied', `적용 장면 설명: ${q.text}${q.text === q.encoderText ? '' : '\n인코더 입력 (Unicode 소문자 처리): ' + q.encoderText}\n본문 토큰: ${q.bodyTokens}/${q.maxBodyTokens} · 카메라: ${q.channelIds.join(', ')}\n${time} · 최소 유사도: ${q.threshold} · 최대 결과 수: ${q.limit}`);
           };
+          const publishResults = items => {
+            el('Rows').searchBatch = { items, params: new URLSearchParams(), actions: item =>
+              evidenceUi ? [evidenceUi.button('visual-search', { channelId: item.channelId, hitId: item.id })] : [] };
+            el('Rows').dispatchEvent(new Event('search-results'));
+          };
           const clearPlayer = () => {
+            listing?.abort();
+            if (window.location.pathname === '/ops/search') publishResults([]);
             ++selection; player.pause(); player.removeAttribute('src'); player.load();
             const previous = player; player = previous.cloneNode(false); previous.replaceWith(player);
             say('Playback', '결과를 선택하면 현재 원본의 해당 시점으로 이동합니다.');
@@ -10989,6 +11032,9 @@ void AppendOpsShellScript(std::ostringstream& out,
             } catch (error) { if (token === statusRevision && version === revision) { enabled = false; say('Coverage', '현재 상태 조회 실패: ' + error.message); } }
             finally { if (token === statusRevision) el('Submit').disabled = !enabled || searching; }
           };
+          window.addEventListener('search-access-denied', () => {
+            ++statusRevision; invalidate(); el('Channels').replaceChildren(); status();
+          });
           const select = async item => {
             clearPlayer(); const version = selection; say('Playback', '현재 원본과 재생 위치를 확인하는 중…');
             try {
@@ -11025,12 +11071,14 @@ void AppendOpsShellScript(std::ostringstream& out,
             }
             searching = true; el('Submit').disabled = true; say('Status', '장면을 검색하는 중…');
             try {
-              const data = await read('', params); if (version !== revision) return;
+              if (window.location.pathname === '/ops/search') listing = new AbortController();
+              const data = await read('', params, listing?.signal); if (version !== revision) return;
               if (!Array.isArray(data.items)) throw new Error('검색 응답을 읽지 못했습니다.');
               const used = indexText(data.index);
               applied(data.appliedQuery);
               say('UsedIndex', '이 검색이 사용한 색인: ' + used + '\n검색 시점: ' + refreshText(data.refreshAtSearch) + ` · 표본 간격 ${data.sampleSeconds}초 / 갱신 주기 ${data.scanSeconds}초 · 최종 top-k 반환 ${data.items.length}개`);
-              for (const item of data.items) {
+              if (window.location.pathname === '/ops/search') publishResults(data.items);
+              else for (const item of data.items) {
                 const button = document.createElement('button'); button.type = 'button'; button.className = 'button-secondary';
                 const stamp = typeof item.timeNs === 'string' && /^[0-9]+$/.test(item.timeNs) ? new Date(Number(BigInt(item.timeNs) / 1000000n)).toLocaleString() : '시간 미확인';
                 button.textContent = `${item.channelId} · ${stamp} · 유사도 ${Number(item.score).toFixed(3)}`;

@@ -1,0 +1,354 @@
+// 파일 용도: 소유한 검색 원본과 제품 응답, 선택한 영상 프레임·권한·반환을 실제 브라우저에서 대조한다.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const read = file => JSON.parse(fs.readFileSync(file));
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const cases = read(new URL('search_detail_cases.json', import.meta.url));
+const search = '/ops/api/recordings/search';
+const seek = search + '/seek';
+const rows = '[data-search-results="structured"] button[data-hit-id]';
+const detail = '[data-search-detail]';
+const play = detail + ' button[data-play-original]';
+const player = detail + ' video';
+const widths = [[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']];
+
+export function validateSearchCases(feature) {
+  assert.deepEqual(feature.definition.uiCases, cases);
+}
+
+// 후보의 SDK·컴파일 정의·아카이브로 같은 작성기를 연결한다. 서버 기동 전에만 빈 소유 경로를 사용한다.
+export function prepareRecordingInput(directory, sources, binary) {
+  assert.equal(process.env.MEDIA_SERVER_RECORDING_ENABLED, '1');
+  assert.equal(sources.filter(s => s.enabled && s.sourceId === '9001').length, 1);
+  const archive = path.join(path.dirname(binary), 'libmedia_server_runtime.a');
+  const source = path.join(root, 'test/vms/search_detail_seed.cpp');
+  const tool = path.join(directory, 'search-seed');
+  const storage = path.join(directory, 'recordings');
+  assert(!fs.existsSync(tool) && !fs.existsSync(storage));
+  const anchor = Math.floor(Date.now() / 60000) * 60000;
+  const env = {...process.env, CLANG_MODULE_CACHE_PATH:path.join(directory,'modules')};
+  execFileSync('python3', ['-B', path.join(root,'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool],
+    {cwd:directory, env, stdio:['ignore','inherit','inherit']});
+  const [command, args] = sdkChildCommand(tool, [storage, String(anchor)], env);
+  const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
+  assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
+  assert.match(result.sha256, /^[a-f0-9]{64}$/);
+  return {...result, anchor, sourceSha256:hash(fs.readFileSync(source)), toolSha256:hash(fs.readFileSync(tool)),
+    archiveSha256:hash(fs.readFileSync(archive))};
+}
+
+async function roleContext(browser, runtime, role, isolate) {
+  const context = await browser.newContext({storageState:read(runtime.roleStateMapPath).roles[role],
+    serviceWorkers:'block', timezoneId:'UTC', viewport:{width:1600,height:1000}});
+  try {
+    const blocked = await isolate(context, runtime.httpBase);
+    const who = await context.request.get(runtime.httpBase + '/auth/whoami', {maxRedirects:0});
+    assert.equal(who.status(), 200);
+    const principal = await who.json();
+    assert(principal.authenticated && principal.role === role);
+    const errors = [];
+    context.on('page', page => page.on('pageerror', error => errors.push(error.name)));
+    return {context, clean() { assert.deepEqual(blocked, []); assert.deepEqual(errors, []); }};
+  } catch (error) { await context.close(); throw error; }
+}
+
+async function submit(page, test, input) {
+  const local = ms => new Date(ms).toISOString().slice(0,16);
+  await page.locator('#opsSearchChannels').selectOption('9001');
+  await page.locator('#opsSearchStart').fill(local(input.anchor));
+  await page.locator('#opsSearchEnd').fill(local(input.anchor + 60000));
+  await page.locator('#opsSearchObject').fill('ball');
+  await page.locator('#opsSearchTrack').fill('track-ui');
+  const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === search),
+    page.locator(test.control).press('Enter')]);
+  assert.equal(response.status(), 200);
+  const data = await response.json();
+  assert.equal(data.knownCount, 2);
+  assert.deepEqual(data.items.map(x => x.observationId), ['search-frame-60','search-frame-30']);
+  assert(data.snapshotId && data.items.every(x => x.channelId === '9001' && x.segmentId === input.segment && x.playable));
+  const query = new URL(response.url()).searchParams;
+  for (const [key,value] of Object.entries({channelIds:'9001', startTimeMs:input.anchor, endTimeMs:input.anchor + 60000,
+    object:'ball', track:'track-ui'})) assert.equal(query.get(key), String(value));
+  await page.locator(rows).nth(1).waitFor();
+  assert.deepEqual(await page.locator(rows).evaluateAll(nodes => nodes.map(n => n.dataset.hitId)), data.items.map(x => x.id));
+  return {query, snapshot:data.snapshotId, items:data.items};
+}
+
+async function select(page, batch, index) {
+  const row = page.locator(rows).nth(index);
+  assert.equal(await row.getAttribute('data-hit-id'), batch.items[index].id);
+  await row.press('Enter');
+  await page.locator(detail + ' h3:focus').waitFor();
+  assert.equal(await row.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator(rows + '[aria-pressed="true"]').count(), 1);
+}
+
+async function released(element) {
+  await element.waitForElementState('hidden');
+  const result = await element.evaluate(v => ({removed:!v.isConnected, paused:v.paused, noSource:!v.hasAttribute('src') && !v.srcObject}));
+  assert.deepEqual(result, {removed:true, paused:true, noSource:true});
+  await element.dispose();
+  return result;
+}
+
+async function closeSelection(page, index) {
+  const video = await page.locator(player).elementHandle();
+  await page.locator(detail + ' button[data-close-detail]').press('Enter');
+  await page.locator(detail).waitFor({state:'detached'});
+  assert(await page.locator(rows).nth(index).evaluate(n => n === document.activeElement));
+  return released(video);
+}
+
+// 브라우저가 표시한 프레임 시각은 응답과 독립적인 입력 sample 번호에 대조한다.
+async function observeVideo(page) {
+  await page.addInitScript(() => {
+    const states = new WeakMap();
+    window.searchReadback = video => states.get(video);
+    document.addEventListener('loadedmetadata', event => {
+      const video = event.target;
+      if (!(video instanceof HTMLVideoElement) || !video.closest('[data-search-detail]')) return;
+      const state = {loaded:true, seeked:false, mediaTimes:[]};
+      states.set(video,state);
+      video.addEventListener('seeked', () => { state.seeked = true; }, {once:true});
+      function frame(_, metadata) {
+        state.mediaTimes.push(metadata.mediaTime);
+        if (video.isConnected && state.mediaTimes.length < 30) video.requestVideoFrameCallback(frame);
+      }
+      video.requestVideoFrameCallback(frame);
+    }, true);
+  });
+}
+
+async function exact(page, batch, index, input) {
+  const expected = index === 0 ? 2 : 1;
+  const media = '/ops/api/recordings/media/' + input.segment;
+  const [response, transfer] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === seek),
+    page.waitForResponse(r => new URL(r.url()).pathname === media && r.request().resourceType() === 'media'),
+    page.locator(play).press('Enter'),
+  ]);
+  const params = new URL(response.url()).searchParams;
+  const wanted = new URLSearchParams(batch.query);
+  wanted.delete('cursor');
+  wanted.set('snapshotId', batch.snapshot);
+  wanted.set('hitId', batch.items[index].id);
+  wanted.set('originalOnly', '1');
+  assert.deepEqual([...params].sort(), [...wanted].sort());
+  assert.equal(response.status(), 200);
+  const answer = await response.json();
+  assert(answer.playable && answer.seekAvailable && answer.hitId === batch.items[index].id && answer.playbackUrl === media);
+  assert.equal(answer.timeBasis, 'verified-native-file-presentation');
+  assert(Math.abs(answer.frameDurationSeconds - 1/30) < 0.00001 && Math.abs(answer.targetSeconds - expected) <= 1/30);
+  assert.equal(transfer.status(), 206);
+  assert.match(transfer.headers()['content-range'], /^bytes \d+-\d+\/\d+$/);
+  assert.equal(transfer.headers()['cache-control'], 'no-store');
+  await page.locator('[data-playback-state="exact"]').waitFor();
+  const video = page.locator(player);
+  await video.scrollIntoViewIfNeeded();
+  await page.waitForFunction(({selector,expected}) => {
+    const v = document.querySelector(selector), state = window.searchReadback(v);
+    return state?.loaded && state.seeked && state.mediaTimes.some(t => Math.abs(t-expected) <= 1/30) &&
+      v.readyState >= 2 && !v.seeking && !v.error && v.getVideoPlaybackQuality().totalVideoFrames > 0;
+  }, {selector:player, expected});
+  const before = await video.evaluate(v => ({url:v.currentSrc, time:v.currentTime, frames:v.getVideoPlaybackQuality().totalVideoFrames,
+    paused:v.paused, controls:v.controls, width:v.videoWidth, height:v.videoHeight, ...window.searchReadback(v)}));
+  assert.equal(before.url, new URL(media,page.url()).href);
+  assert(before.paused && before.controls && before.width === 640 && before.height === 360 && Math.abs(before.time-expected) <= 1/30);
+  await video.press('Space');
+  await page.waitForFunction(({selector,time,frames}) => {
+    const v = document.querySelector(selector);
+    return !v.paused && !v.error && v.currentTime >= time + 0.1 && v.getVideoPlaybackQuality().totalVideoFrames > frames;
+  }, {selector:player,time:before.time,frames:before.frames});
+  const advanced = await video.evaluate(v => v.currentTime);
+  return {sample:expected*30, before, advanced, range:transfer.headers()['content-range'], seekUrl:response.url()};
+}
+
+async function layout(page, batch, width, language, theme, index, dir) {
+  await page.setViewportSize({width,height:1000});
+  const header = page.locator('header.app-chrome');
+  await header.locator('.language-select').selectOption(language);
+  if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
+  await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang &&
+    document.documentElement.dataset.theme === mode, [language,theme]);
+  const selected = page.locator(rows + '[aria-pressed="true"]');
+  assert.equal(await selected.getAttribute('data-hit-id'), batch.items[index].id);
+  const heading = page.locator(detail + ' h3');
+  await heading.filter({hasText:language === 'en' ? 'Result details' : '결과 상세'}).waitFor();
+  assert.equal(await page.locator(play).innerText(),language === 'en' ? 'Play original' : '원본 재생');
+  const panel = page.locator(detail);
+  const text = await panel.innerText();
+  assert(text.includes('track-ui') && text.includes(batch.items[index].segmentId));
+  await heading.evaluate(n => n.scrollIntoView({block:'start'}));
+  const bounds = await panel.evaluate(n => {
+    const rect = node => {
+      const r = node.getBoundingClientRect();
+      return {left:r.left, right:r.right, top:r.top, bottom:r.bottom};
+    };
+    return {width:innerWidth, scroll:document.documentElement.scrollWidth, panel:rect(n),
+      video:rect(n.querySelector('video')), selected:rect(document.querySelector('[data-hit-id][aria-pressed="true"]'))};
+  });
+  assert(bounds.width === width && bounds.scroll <= width + 1);
+  for (const box of [bounds.panel,bounds.video,bounds.selected]) {
+    assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
+  }
+  const {panel:box,selected:button} = bounds;
+  if (width === 1600) assert(button.right <= box.left + 1, 'wide layout must show results beside detail');
+  else assert(button.right <= box.left + 1 || button.bottom <= box.top + 1);
+  assert(bounds.video.top >= 0 && bounds.video.bottom <= 1001, 'capture must include the player');
+  const file = 'search-' + width + '-' + language + '-' + theme + '.png';
+  const bytes = await page.screenshot({animations:'disabled'});
+  fs.writeFileSync(path.join(dir,file), bytes, {flag:'wx',mode:0o600});
+  return {width,language,theme,bounds,file,sha256:hash(bytes)};
+}
+
+// 첫 선택의 실제 응답을 보류한 동안 두 번째 결과로 이동한다. 취소된 요청은 브라우저에서 실패로 관측한다.
+async function supersede(page, batch) {
+  await select(page,batch,0);
+  const held = Promise.withResolvers(), release = Promise.withResolvers(), finished = Promise.withResolvers();
+  const match = url => url.pathname === seek && url.searchParams.get('hitId') === batch.items[0].id;
+  const media = [];
+  const observe = r => { if (r.resourceType() === 'media') media.push(new URL(r.url()).pathname); };
+  page.on('request',observe);
+  await page.route(match, async route => {
+    try {
+      const response = await route.fetch();
+      assert.equal(response.status(),200);
+      held.resolve();
+      await release.promise;
+      await route.fulfill({response});
+      finished.resolve();
+    } catch (error) { held.reject(error); finished.resolve(error); }
+  });
+  try {
+    await Promise.all([page.waitForRequest(r => match(new URL(r.url()))),page.locator(play).press('Enter')]);
+    await held.promise;
+    const cancelled = page.waitForEvent('requestfailed', r => match(new URL(r.url())));
+    await select(page,batch,1);
+    release.resolve();
+    const [request,error] = await Promise.all([cancelled,finished.promise]);
+    assert.match(request.failure()?.errorText || '', /ABORTED|CANCEL/i);
+    if (error && !/abort|cancel|closed|interception/i.test(error.message)) throw error;
+    assert.equal(await page.locator(player).count(),0);
+    assert.deepEqual(media,[]);
+    return {aborted:true, lateMediaRequests:media.length};
+  } finally {
+    release.resolve();
+    await page.unroute(match);
+    page.off('request',observe);
+  }
+}
+
+async function leavePlayingPage(page, base) {
+  // pagehide의 제품 종료 처리 뒤 기존 요소의 연결·재생 상태를 같은 출처의 다음 문서에서 읽는다.
+  await page.evaluate(selector => {
+    const video = document.querySelector(selector);
+    window.addEventListener('pagehide', () => {
+      sessionStorage.setItem('search-test-release', JSON.stringify({
+        paused:video.paused, noSource:!video.hasAttribute('src') && !video.srcObject,
+      }));
+    }, {once:true});
+  }, player);
+  await Promise.all([page.waitForURL(base + '/ops/home'),page.locator('nav.image-nav-tabs a[href="/ops/home"]').click()]);
+  const result = await page.evaluate(() => {
+    const value = sessionStorage.getItem('search-test-release');
+    sessionStorage.removeItem('search-test-release');
+    return JSON.parse(value);
+  });
+  assert.deepEqual(result,{paused:true,noSource:true});
+  return result;
+}
+
+async function deniedViewer(context, base, test, urls, input) {
+  const page = await context.newPage();
+  const response = await page.goto(base + test.route);
+  assert.equal(response.status(),403);
+  assert.equal(new URL(page.url()).pathname,test.route);
+  assert.equal(await page.locator('#opsSearchForm, [data-search-detail], video').count(),0);
+  const privateContent = /passwordHash|tokenHash|debugCounters|mediaRelpath|sourceUrl|rtsp:\/\/|search-frame-|track-ui/i;
+  const visible = await page.locator('body').innerText();
+  assert(!privateContent.test(visible) && !visible.includes(input.segment));
+  const statuses = [];
+  for (const url of urls) {
+    assert.equal(new URL(url).origin,base);
+    const result = await context.request.get(url,{maxRedirects:0});
+    assert.equal(result.status(),403);
+    const body = await result.text();
+    assert(!privateContent.test(body) && !body.includes(input.segment) && !body.includes('playbackUrl'));
+    statuses.push({path:new URL(url).pathname,status:result.status()});
+  }
+  return {normal:{role:'viewer',routeStatus:response.status()},error:statuses,boundary:{noPlayer:true,noSearchData:true}};
+}
+
+export async function checkSearch(browser, handle, feature, isolate, input, dir) {
+  const {runtime} = handle;
+  const base = runtime.httpBase;
+  assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const [test,denied] = cases;
+  const admin = await roleContext(browser,runtime,test.role,isolate);
+  try {
+    const {context} = admin;
+    const page = await context.newPage();
+    await observeVideo(page);
+    assert.equal((await page.goto(base + test.route)).status(),200);
+    const batch = await submit(page,test,input);
+    const stale = await supersede(page,batch);
+    const first = await exact(page,batch,1,input);
+    const media = await context.request.get(first.before.url,{maxRedirects:0});
+    assert.equal(media.status(),200);
+    assert.equal(hash(await media.body()),input.sha256);
+    const old = await page.locator(player).elementHandle();
+    await select(page,batch,0);
+    const switched = await released(old);
+    const second = await exact(page,batch,0,input);
+    assert.equal(first.before.url,second.before.url);
+    const captures = [];
+    for (const [width,language,theme] of widths) captures.push(await layout(page,batch,width,language,theme,0,dir));
+    const closed = await closeSelection(page,0);
+    await select(page,batch,1);
+    await exact(page,batch,1,input);
+    const edited = await page.locator(player).elementHandle();
+    await page.locator('#opsSearchTrack').fill('changed');
+    const filtered = await released(edited);
+    assert.equal(await page.locator(rows).count(),0);
+    const departing = await submit(page,test,input);
+    await select(page,departing,0);
+    await exact(page,departing,0,input);
+    const left = await leavePlayingPage(page,base);
+    const viewer = await roleContext(browser,runtime,denied.role,isolate);
+    let refusal;
+    try {
+      refusal = await deniedViewer(viewer.context,base,denied,[base + search + '?' + batch.query,first.seekUrl,first.before.url],input);
+      viewer.clean();
+    } finally { await viewer.context.close(); }
+
+    // 같은 브라우저에서 정상 로그아웃한 뒤 아직 열린 상세가 다음 요청에서 폐기되는지 확인한다.
+    assert.equal((await page.goto(base + test.route)).status(),200);
+    await page.locator('header.app-chrome .language-select').selectOption('en');
+    await page.locator('html[lang="en"]').waitFor();
+    const latest = await submit(page,test,input);
+    await page.locator('#opsSearchStatus').getByText('Known time 2 · Unknown time 0 · This page 2', {exact:true}).waitFor();
+    await select(page,latest,0);
+    const logout = await context.request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
+    assert.equal(logout.status(),302);
+    const [expired] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
+      page.locator(play).press('Enter')]);
+    assert.equal(expired.status(),401);
+    const notice = page.locator('body > [role="alert"]');
+    await notice.locator('a[href="/ops/search"]').filter({hasText:'Reopen with current permissions'}).waitFor();
+    assert.match(await notice.innerText(), /Access changed or could not be verified/);
+    assert.equal(await page.locator('#opsSearchForm, [data-search-detail], video').count(),0);
+    assert(!(await page.locator('body').innerText()).includes(input.segment));
+    admin.clean();
+    const result = (definition, observations) => ({...definition,result:'PASS',
+      oracleSha256:feature.files[definition.oracle],...observations});
+    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status()},
+      boundary:{stale,switched,closed,filtered,left,captures}}),result(denied,refusal)];
+  } finally { await admin.context.close(); }
+}

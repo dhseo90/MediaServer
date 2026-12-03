@@ -53,6 +53,15 @@ int main(int argc,char** argv){
         invalid=base;invalid["limit"]="0";check(request(invalid).status==400,"zero page limit rejected");
         Query seek=base;seek["snapshotId"]=snapshot;seek["hitId"]="not-a-member";
         check(app.SearchSeek(seek,"operator-a","scope-a",auth).status==410,"nonmember hit rejected");
+        invalid=base;invalid["originalOnly"]="1";
+        check(request(invalid).status==400,"original selection is not a search filter");
+        for(const auto* value:{"","0","true","01"}){
+            seek["originalOnly"]=value;
+            check(app.SearchSeek(seek,"operator-a","scope-a",auth).status==400,"invalid original selection rejected");
+        }
+        seek["originalOnly"]="1";
+        check(app.SearchSeek(seek,"operator-a","scope-a",auth).status==410,"original selection requires snapshot membership");
+        check(app.SearchEvidence(seek,"operator-a","scope-a",auth).status==400,"evidence rejects playback selection");
         bool event=false,original=false,seek_ok=false,fallback=false,redacted=true;
         // 각 hit 선택은 동일한 전체 페이지 snapshot을 사용한다.
         auto whole=base;whole["limit"]="200";auto full=request(whole);auto full_json=Json(full.body);
@@ -63,6 +72,33 @@ int main(int argc,char** argv){
             auto selected=whole;selected["snapshotId"]=Field(full_json,"snapshotId");selected["hitId"]=Field(item,"id");
             auto located=app.SearchSeek(selected,"operator-a","scope-a",auth);auto target=Json(located.body);
             seek_ok|=located.status==200&&Field(target,"seekAvailable")=="true"&&Field(target,"playbackUrl")==Field(item,"playbackUrl");
+            auto source=selected;source["originalOnly"]="1";
+            check(app.SearchSeek(source,"operator-b","scope-a",auth).status==403&&
+                  app.SearchSeek(source,"operator-a","scope-b",auth).status==403&&
+                  app.SearchSeek(source,"operator-a","scope-a",[](const auto&){return false;}).status==403,
+                  "original selection retains principal, scope and channel checks");
+            auto changed=source;changed["limit"]="1";
+            check(app.SearchSeek(changed,"operator-a","scope-a",auth).status==403,"original selection retains query binding");
+            const auto segment=Field(item,"segmentId");
+            auto resolved=app.SearchSeek(source,"operator-a","scope-a",auth);auto native=Json(resolved.body);
+            // PrepareMedia의 10fps 원본에는 검증 가능한 파일 시각이 없다.
+            check(resolved.status==200&&Field(native,"hitId")==Field(item,"id")&&Field(native,"playable")=="true"&&
+                  Field(native,"playbackUrl")=="/ops/api/recordings/media/"+segment&&
+                  Field(native,"playbackUrl")!=Field(item,"playbackUrl")&&
+                  Field(native,"seekAvailable")=="false"&&Field(native,"reason")=="seek-unavailable"&&
+                  Field(native,"targetSeconds")=="null"&&Field(native,"frameDurationSeconds")=="null",
+                  "same event hit selects only its original and never borrows derived timing");
+            const auto original_location=store.catalog.FindSegmentMediaLocation(segment);
+            if(!original_location)throw std::runtime_error("missing original location");
+            const auto file=original_location->first/original_location->second;
+            const auto held=file.string()+".held";
+            std::filesystem::rename(file,held);
+            auto missing=app.SearchSeek(source,"operator-a","scope-a",auth);
+            std::filesystem::rename(held,file);
+            auto unavailable=Json(missing.body);
+            check(missing.status==200&&Field(unavailable,"playable")=="false"&&Field(unavailable,"playbackUrl").empty()&&
+                  Field(unavailable,"seekAvailable")=="false"&&Field(unavailable,"reason")=="media-unavailable",
+                  "missing original does not substitute an available event clip");
             const auto url=Field(item,"playbackUrl");const auto id=url.substr(url.find_last_of('/')+1);
             const auto location=store.catalog.FindSegmentMediaLocation(id);if(!location)throw std::runtime_error("missing location");
             const auto path=location->first/location->second;const auto hidden=path.string()+".held";

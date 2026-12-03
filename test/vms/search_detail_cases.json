@@ -1,0 +1,18 @@
+[
+  {
+    "id": "VMS-SEARCH-DETAIL-PLAY",
+    "role": "admin",
+    "route": "/ops/search",
+    "control": "#opsSearchSubmit",
+    "action": "구조화 검색의 두 결과를 키보드로 바꾸고 상세와 검증 위치·실제 원본 재생, 두 언어·테마와 화면 폭별 배치를 대조한다.",
+    "oracle": "test/vms/search_detail_browser.mjs"
+  },
+  {
+    "id": "VMS-SEARCH-DETAIL-DENY",
+    "role": "viewer",
+    "route": "/ops/search",
+    "control": "GET /ops/search",
+    "action": "운영 검색 화면과 결과·원본 요청의 거부 및 정보 비노출을 확인한다.",
+    "oracle": "test/vms/search_detail_browser.mjs"
+  }
+]
