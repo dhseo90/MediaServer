@@ -1713,7 +1713,7 @@ const overrideControlSourceCatalog = new Map([
   }],
   ['[data-testid="ops-home-page"]', {
     file: "src/ingress/product_ui_server_pages.cpp",
-    anchor: '<section class="panel ops-workspace ops-workspace-home" data-ops-panel="home" data-testid="ops-home-page">',
+    anchor: '<section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-home" data-ops-panel="home" data-testid="ops-home-page">',
   }],
   ["#opsVaRuleRows > tr:first-child", {
     file: "src/ingress/product_ui_server_pages.cpp",
@@ -3362,7 +3362,7 @@ function buildCaseNativeWorkflow({
     surface: proof.requirement?.surface || "",
   };
   const readbackLocator = compactSourceLocator(proof.roles?.readback || semantic.callChain?.roles?.readback);
-  const stateLocator = distinctExpectedStateLocator(proof, readbackLocator);
+  const stateLocator = distinctExpectedStateLocator(caseId, proof, readbackLocator);
   const expectedProductState = {
     identity: sourceIdentity("product-state", stateLocator),
     expectedBehavior: semantic.stateOracle?.expectedBehavior || "",
@@ -3582,7 +3582,7 @@ function buildMutationCleanup({
 }) {
   const fixtureId = workflowFixtureId(caseId);
   const endpointPath = String(productAction.endpoint?.path || "");
-  const sourceViewState = ["SRC-008", "SRC-010", "SRC-019"].includes(caseId) || [
+  const sourceViewState = ["/ops/api/sources", "/ops/api/views"].includes(endpointPath) || [
     "/ops/api/sources/",
     "/ops/api/views/",
     "/ops/api/onvif/channels/",
@@ -3864,12 +3864,12 @@ function mutationProductAction(caseId, implementationItem, primaryControl) {
   if (caseId === "AUTH-038") {
     return endpoint("POST", "/ops/api/access-requests/{fixtureId}/reject");
   }
-  if (["SRC-001", "SRC-002", "SRC-003", "SRC-004", "SRC-005", "SRC-009"].includes(caseId)) {
-    return endpoint("PUT", "/ops/api/sources/{fixtureId}");
+  if (["SRC-001", "SRC-002", "SRC-003", "SRC-004", "SRC-005"].includes(caseId)) {
+    return endpoint("POST", "/ops/api/sources", [201]);
   }
-  if (["SRC-017", "SRC-018"].includes(caseId)) {
-    return endpoint("PUT", "/ops/api/views/{fixtureId}");
-  }
+  if (caseId === "SRC-017") return endpoint("POST", "/ops/api/views", [201]);
+  if (caseId === "SRC-009") return endpoint("PUT", "/ops/api/sources/{fixtureId}", [200]);
+  if (caseId === "SRC-018") return endpoint("PUT", "/ops/api/views/{fixtureId}", [200]);
   if (["RULE-004", "RULE-005", "RULE-008"].includes(caseId)) {
     return endpoint("PUT", "/lab/analysis/va-rules/{fixtureId}");
   }
@@ -4179,6 +4179,9 @@ function endpointOwnedActionInput(canonicalCase, productAction) {
 }
 
 function persistedMutationInputValues(caseId) {
+  // 기본 seed와 앞선 비활성 입력도 파일 중복 검사에 포함된다.
+  if (caseId === "SRC-001") return { file: "sample_h264_video_only.mp4" };
+  if (caseId === "SRC-017") return { file: "va_sports_sample.mp4" };
   if (caseId === "EVT-018") {
     return {
       deliveryKind: "webhook",
@@ -4366,14 +4369,15 @@ function persistedUiLifecycle(caseId, productAction, inputs) {
   let requestBinding = null;
   if (adapter === "channel-source-view-pair") {
     const atomicOnvif = ["UI-109", "SRC-066"].includes(caseId);
+    const creating = productAction.endpoint.method === "POST";
     requestBinding = {
       mode: atomicOnvif ? "atomic-pair" : "ordered-source-view-pair",
       expectedRequests: atomicOnvif
         ? [{ method: "PUT", pathTemplate: "/ops/api/onvif/channels/{fixtureId}" }]
-        : [
-            { method: "PUT", pathTemplate: "/ops/api/sources/{fixtureId}" },
-            { method: "PUT", pathTemplate: "/ops/api/views/{fixtureId}" },
-          ],
+        : ["sources", "views"].map(collection => ({
+            method: creating ? "POST" : "PUT",
+            pathTemplate: "/ops/api/" + collection + (creating ? "" : "/{fixtureId}"),
+          })),
     };
   }
   if (adapter === "alert-delivery-persist-test") {
@@ -4397,6 +4401,8 @@ function persistedUiLifecycle(caseId, productAction, inputs) {
     adapter,
     fixtureBinding: {
       fixtureId,
+      ...(adapter === "channel-source-view-pair" && productAction.endpoint.method === "POST"
+        ? { channelIdSource: "next-registry-id" } : {}),
       requestMethod: productAction.endpoint?.method || "",
       requestPathTemplate: productAction.endpoint?.path || "",
     },
@@ -4456,10 +4462,24 @@ function localActionType(selector) {
   return "activate";
 }
 
-function distinctExpectedStateLocator(proof, readbackLocator) {
+function distinctExpectedStateLocator(caseId, proof, readbackLocator) {
   const stateLocator = compactSourceLocator(proof.roles?.state);
   if (isIndependentSourceLocator(stateLocator, readbackLocator) && sourceLocatorAnchorExists(stateLocator)) {
     return stateLocator;
+  }
+
+  // 이관한 화면은 이전 함수 선언 대신 현재 표시 요소와 실제 요청 위치에 결속한다.
+  let anchor;
+  if (["UI-009", "UI-010", "UI-011", "UI-012", "UI-013", "SRC-030", "SAFE-015"].includes(caseId)) {
+    anchor = stateLocator.anchor.replace("<section class=", '<section id="vms-main-content" tabindex="-1" class=');
+  } else if (caseId === "UI-109") {
+    anchor = '? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}` : undefined';
+  } else if (caseId === "SAFE-021") {
+    anchor = "fetch(clientSessionUrl(tile), {method: 'DELETE', keepalive: true}).catch(() => {});";
+  }
+  if (anchor) {
+    const current = sourceLocatorFromAnchor(caseId, { file:stateLocator.file, anchor });
+    return { ...current, symbol:stateLocator.symbol };
   }
 
   const ownerLocator = compactSourceLocator(proof.roles?.owner);

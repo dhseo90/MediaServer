@@ -13,6 +13,8 @@ import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mj
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
+import {verifyProductShutdown} from './product_shutdown.mjs';
+
 const runner = 'test/vms/bundle_browser.mjs';
 const root = fs.realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const id = 'VMS-BUNDLE';
@@ -21,7 +23,6 @@ const mode = 'actual-product';
 const read = file => JSON.parse(fs.readFileSync(file));
 const hash = file => digest(fs.readFileSync(file));
 const write = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', {flag:'wx', mode:0o600});
-const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
 
 function candidate(commit) {
   assert.match(commit, /^[0-9a-f]{40}$/);
@@ -385,8 +386,16 @@ const shellId = 'VMS-SHELL';
 const authId = 'VMS-AUTH';
 const liveId = 'VMS-LIVE';
 const searchId = 'VMS-SEARCH-DETAIL';
-const options = ['--shell','--auth','--live','--search-detail'];
-const runIds = option => option === '--search-detail' ? [id, shellId, authId, liveId, searchId] : option === '--live' ? [id, shellId, authId, liveId] : option === '--auth' ? [id, shellId, authId] : option === '--shell' ? [id, shellId] : [id];
+const channelId = 'VMS-CHANNELS';
+const suites = new Map([
+  ['--shell', [id, shellId]],
+  ['--auth', [id, shellId, authId]],
+  ['--live', [id, shellId, authId, liveId]],
+  ['--search-detail', [id, shellId, authId, liveId, searchId]],
+  ['--channels', [channelId]],
+]);
+const options = [...suites.keys()];
+const runIds = option => suites.get(option) ?? [id];
 const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
 
 async function runBrowser(binary, commit, dir, invocationId, option) {
@@ -403,10 +412,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     return feature;
   });
   const searchRunner = option === '--search-detail' ? await import('./search_detail_browser.mjs') : null;
-  const shellRunner = option ? await import('./shell_browser.mjs') : null;
+  const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
+  const shellRunner = runIds(option).includes(shellId) ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
-  const liveRunner = ['--live','--search-detail'].includes(option) ? await import('./live_browser.mjs') : null;
-  if (liveRunner) liveRunner.validateLiveCases(features[3]);
+  const liveRunner = runIds(option).includes(liveId) || channelRunner ? await import('./live_browser.mjs') : null;
+  if (channelRunner) channelRunner.validateChannelCases(features[0]);
+  else if (liveRunner) liveRunner.validateLiveCases(features[3]);
   if (searchRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
@@ -431,7 +442,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (searchRunner) searchRunner.verifySearchShutdown(cleanup);
+          if (localIce) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -466,17 +477,20 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       playwrightVersion:dependency.moduleVersion, playwrightPackageSha256:dependency.modulePackageSha256,
       browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
-    browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
-      args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
-    assert.equal(browser.version(), dependency.browserVersion);
-    const bundle = features[0];
-    const cases = [];
-    for (const test of fixture) await checkRole(browser, handle, test, bundle.definition, cases);
-    runs.push({feature:bundle, cases, oracle:runner, samples:{
-      normal:cases.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
-      error:cases.map(r => ({id:r.id, denied:r.denied})),
-      boundary:cases.map(r => ({id:r.id, transfers:r.boundary})),
-    }});
+    if (!channelRunner) {
+      browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
+        args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
+      assert.equal(browser.version(), dependency.browserVersion);
+      const bundle = features[0];
+      const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
+      const cases = [];
+      for (const test of fixture) await checkRole(browser, handle, test, bundle.definition, cases);
+      runs.push({feature:bundle, cases, oracle:runner, samples:{
+        normal:cases.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
+        error:cases.map(r => ({id:r.id, denied:r.denied})),
+        boundary:cases.map(r => ({id:r.id, transfers:r.boundary})),
+      }});
+    }
     function addCases(feature, roleCases, oracle) {
       const samples = Object.fromEntries(['normal','error','boundary'].map(kind =>
         [kind, roleCases.map(row => ({id:row.id, observed:row[kind]}))]));
@@ -485,17 +499,20 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
     if (authRunner) addCases(features[2], await authRunner.checkAuth(browser, handle, features[2], isolateContext, setupObservations), 'test/vms/auth_browser.mjs');
     if (liveRunner) {
-      await browser.close();
+      await browser?.close();
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
         args:liveRunner.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
       configuration.localIcePort = localIce.port;
       configuration.networkBoundary = {scope:'test-traffic', hostNetworkIsolated:false,
         httpOrigin:runtime.httpBase, stun:'127.0.0.1', chromiumSandbox:true};
-      const liveCases = await liveRunner.checkLive(browser,handle,features[3],isolateContext,localIce.port);
+      const feature = channelRunner ? features[0] : features[3];
+      const check = channelRunner ? channelRunner.checkChannels : liveRunner.checkLive;
+      const name = channelRunner ? 'channels' : 'live';
+      const cases = await check(browser,handle,feature,isolateContext,localIce.port,dir);
       // 종료 실패 시에도 역할별 관측을 보존한다. 영수증은 감독기 정리 확인 후에만 발급한다.
-      write(path.join(dir, 'live-before-cleanup.json'), {source:provenance, cleanupPending:true, cases:liveCases});
-      addCases(features[3], liveCases, 'test/vms/live_browser.mjs');
+      write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
+      addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
     if (searchRunner) {
       await browser.close();

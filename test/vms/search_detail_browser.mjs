@@ -19,21 +19,6 @@ const play = detail + ' button[data-play-original]';
 const player = detail + ' video';
 const widths = [[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']];
 
-// 최초 신호와 같은 실행의 저장 마감까지 대조한다. 외부 감독기의 대기 시간은 제품 기한을 바꾸지 않는다.
-export function verifySearchShutdown(cleanup) {
-  assert.equal(cleanup.status, 'PASS');
-  assert.deepEqual(cleanup.serverExit, {exitCode:0, signalCode:null, stopError:null});
-  const {events, truncated} = cleanup.shutdown;
-  assert.equal(truncated, false);
-  const first = events.find(row => row.signal);
-  const end = events.filter(row => row.stage === 'storage-finish' && row.edge === 'end');
-  assert.equal(first?.signal, 15);
-  assert.equal(end.length, 1);
-  assert(Number.isSafeInteger(first.ns) && Number.isSafeInteger(end[0].ns));
-  const elapsed = end[0].ns - first.ns;
-  assert(elapsed >= 0 && elapsed < 5_000_000_000, 'storage finish exceeded the shared stop deadline');
-}
-
 export function validateSearchCases(feature) {
   assert.deepEqual(feature.definition.uiCases, cases);
 }

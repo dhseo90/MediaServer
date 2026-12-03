@@ -1,0 +1,10 @@
+[
+  {
+    "id": "VMS-CHANNELS-REGISTER",
+    "role": "admin",
+    "route": "/ops/sources",
+    "control": "#channel-save-selected",
+    "action": "파일 채널을 등록하고 부분 저장을 재조회해 누락된 공개 연결만 복구한 뒤 실제 시청, 세션 반환과 분석 설정 이동을 확인한다.",
+    "oracle": "test/vms/channels_browser.mjs"
+  }
+]

@@ -18,6 +18,8 @@ import {
   assertExpectedFixtureDigestBeforeBrowser,
   createV390UiCaseRuntime,
   exactOracleRuntimeBindings,
+  orderedChannelWrites,
+  confirmedChannelCreates,
 } from "./v390_ui_case_runtime.mjs";
 import {
   buildEndpointActionSemanticReadback,
@@ -3721,7 +3723,7 @@ async function executeWorkflowSetup(item, storageStatePath, roleStateMap, caseRu
       if (setup.persistedMutation) {
         assert(setup.beforeSnapshotRef && setup.fixtureId,
           `${item.caseId} persisted seed snapshot/fixture missing`);
-        assert(caseContext.prepared && caseContext.fixtureId === setup.fixtureId,
+        assert(caseContext.prepared && (caseContext.reviewedFixtureId || caseContext.fixtureId) === setup.fixtureId,
           `${item.caseId} persisted workflow seed owner mismatch`);
       }
     } else {
@@ -3736,9 +3738,14 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   const lifecycle = action.uiLifecycle;
   assert(lifecycle?.schema === "media-server.v390-ui-persisted-lifecycle.v1",
     `${item.caseId} persisted UI lifecycle schema missing`);
-  const fixtureId = String(input.actualValue?.id || "");
-  assert(fixtureId && lifecycle.fixtureBinding?.fixtureId === fixtureId,
+  const reviewedId = String(input.actualValue?.id || "");
+  assert(reviewedId && lifecycle.fixtureBinding?.fixtureId === reviewedId,
     `${item.caseId} persisted UI lifecycle fixture ID drift`);
+  const generated = lifecycle.fixtureBinding.channelIdSource === "next-registry-id";
+  assert(generated === Boolean(caseContext.reviewedFixtureId) &&
+    (!generated || (caseContext.reviewedFixtureId === reviewedId && /^[1-9]\d*$/.test(caseContext.fixtureId))),
+  `${item.caseId} generated channel fixture binding drift`);
+  const fixtureId = generated ? caseContext.fixtureId : reviewedId;
   assert(lifecycle.fixtureBinding.requestMethod === action.endpoint?.method &&
     lifecycle.fixtureBinding.requestPathTemplate === action.endpoint?.path,
   `${item.caseId} persisted UI lifecycle endpoint binding drift`);
@@ -3747,6 +3754,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     schema: lifecycle.schema,
     adapter: lifecycle.adapter,
     fixtureId,
+    ...(generated && { reviewedFixtureId:reviewedId }),
     operation,
     selector: action.selector,
     activationCount: 1,
@@ -3763,9 +3771,10 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       "UI-109": "onvif",
       "SRC-066": "onvif",
     })[item.caseId] || "file";
-    if (operation !== "create") {
-      await browser.waitForSelector(`[data-view-channel=${JSON.stringify(fixtureId)}]`);
-    }
+    // 격리 환경의 기본 채널이 화면에 표시되어야 새 폼에서 실제 목록을 기준으로 ID를 배정한다.
+    await browser.waitForSelector(operation === "create"
+      ? "#channels-body tr:first-child [data-view-channel]"
+      : `[data-view-channel=${JSON.stringify(fixtureId)}]`);
     await browser.evaluate(`(async () => {
       const value = ${JSON.stringify({
         caseId: item.caseId,
@@ -3774,7 +3783,6 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         kind,
         displayName: input.actualValue?.displayName || `REVIEW4 ${item.caseId}`,
         zone: input.actualValue?.zone || "",
-        file: input.actualValue?.file || "sample_h264.mp4",
         allowedRuleIds: input.actualValue?.allowedRuleIds || [],
         clientGroups: input.actualValue?.clientGroups || [],
       })};
@@ -3792,7 +3800,10 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         field.dispatchEvent(new Event('input', { bubbles: true }));
         field.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      set('channelId', value.fixtureId);
+      if (form.elements.channelId.value !== value.fixtureId ||
+          document.getElementById('channel-id-display')?.textContent.trim() !== value.fixtureId) {
+        throw new Error('channel form and displayed ID must match the registry fixture');
+      }
       set('displayName', value.displayName);
       set('kind', value.kind);
       if (value.caseId === 'SRC-009') set('zone', value.zone);
@@ -3800,7 +3811,6 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         set('allowedRuleIds', value.allowedRuleIds.join(','));
         set('clientGroups', value.clientGroups.join(','));
       }
-      if (value.kind === 'file') set('file', value.file);
       if (value.kind === 'rtsp') set('rtspUrl', 'rtsp://127.0.0.1:8554/' + value.fixtureId);
       if (value.kind === 'http') set('httpUrl', 'https://example.invalid/' + value.fixtureId + '/index.m3u8');
       if (value.kind === 'whep') set('whepUrl', 'https://example.invalid/whep/' + value.fixtureId);
@@ -3810,6 +3820,8 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       if (typeof updateKindFields === 'function') updateKindFields();
       return { fixtureId: form.elements.channelId.value, kind: form.elements.kind.value };
     })()`);
+    // 파일 목록은 폼이 열린 뒤 도착한다. 실제 옵션이 채워진 후 선택한다.
+    if (kind === "file") await browser.select("#channel-file-select", input.actualValue.file);
     return base;
   }
 
@@ -4237,35 +4249,7 @@ function assertPersistedRequestBinding(networkResponses, action, lifecycle, case
     };
   }
   if (lifecycle.requestBinding?.mode === "ordered-source-view-pair") {
-    const observed = lifecycle.requestBinding.expectedRequests.map(expected => {
-      const urlPath = expected.pathTemplate.replaceAll("{fixtureId}", encodeURIComponent(lifecycle.fixtureId));
-      const matches = networkResponses.map((entry, index) => ({ entry, index })).filter(({ entry }) => {
-        let pathname = "";
-        try { pathname = new URL(entry.url, "http://127.0.0.1").pathname; } catch { pathname = ""; }
-        return entry.phase === "response" && entry.correlationId === request.correlationId &&
-          entry.method === expected.method && pathname === urlPath && entry.status >= 200 && entry.status < 300;
-      });
-      assert(matches.length === 1,
-        `${caseId} source/view transaction did not uniquely bind ${expected.method} ${urlPath}: ${matches.length}`);
-      const requestStart = networkResponses.find(entry =>
-        entry.phase === "request-start" && entry.requestId === matches[0].entry.requestId);
-      const bodyIdentity = requestStart?.requestBody?.identity || {};
-      const expectedIdentity = urlPath.includes("/sources/")
-        ? bodyIdentity.sourceId
-        : bodyIdentity.viewId;
-      assert(expectedIdentity === lifecycle.fixtureId,
-        `${caseId} source/view request body identity drift for ${urlPath}`);
-      return {
-        method: expected.method,
-        urlPath,
-        status: matches[0].entry.status,
-        requestId: matches[0].entry.requestId,
-        responseIndex: matches[0].index,
-        requestBodyIdentity: structuredClone(bodyIdentity),
-      };
-    });
-    assert(observed[0].responseIndex < observed[1].responseIndex,
-      `${caseId} source/view transaction response order drift`);
+    const observed = orderedChannelWrites(networkResponses, lifecycle, request.correlationId);
     return {
       fixtureId: lifecycle.fixtureId,
       mode: lifecycle.requestBinding.mode,
@@ -4288,6 +4272,7 @@ function assertPersistedRequestBinding(networkResponses, action, lifecycle, case
     const requestStart = networkResponses.find(entry =>
       entry.phase === "request-start" && entry.requestId === matches[0].requestId);
     assert(requestStart?.requestBody?.sourceIdentity?.sourceId === lifecycle.fixtureId &&
+      requestStart?.requestBody?.publishedViewIdentity?.sourceId === lifecycle.fixtureId &&
       requestStart?.requestBody?.publishedViewIdentity?.viewId === lifecycle.fixtureId,
     `${caseId} atomic source/view request body identities are not bound to the fixture`);
   }
@@ -4706,7 +4691,10 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
     } else {
       throw new Error(`${item.caseId} unsupported case-native action: ${action.kind}`);
     }
-    if (localActionRequestEnvelopes) {
+    if (persistedLifecycle?.adapter === "channel-source-view-pair") {
+      await browser.waitForRequestActionResponses(requestActionContext);
+      await browser.waitForSelector('[data-channel-progress][data-state="confirmed"]');
+    } else if (localActionRequestEnvelopes) {
       await browser.waitForRequestActionResponses(requestActionContext);
     }
     await browser.waitForNetworkQuiet({
@@ -4728,6 +4716,10 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
     primaryFailure = error;
     throw error;
   } finally {
+    if (persistedLifecycle?.reviewedFixtureId) {
+      caseContext.ownedChannelCreates = confirmedChannelCreates(browser.networkEntries().slice(networkStart),
+        persistedLifecycle.fixtureId, action.semanticCompletion.correlationId);
+    }
     await endRequestActionOwnershipPreservingPrimary(
       browser,
       requestActionContext,

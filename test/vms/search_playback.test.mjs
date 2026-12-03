@@ -1,7 +1,7 @@
 // 파일 용도: 선택과 다른 파일, 늦은 미디어 이벤트와 검증되지 않은 위치를 성공에서 배제한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifySearchShutdown } from './search_detail_browser.mjs';
+import { verifyProductShutdown } from './product_shutdown.mjs';
 import { attachVideo, hitQuery, resolveTarget } from '../../frontend/src/search-playback.ts';
 
 const prefix = '/ops/api/recordings/media/';
@@ -81,14 +81,14 @@ test('첫 신호의 기한과 실제 종료를 함께 판정한다', () => {
     shutdown:{truncated:false, events:[{signal:15, ns:100}, {signal:15, ns:200},
       {stage:'storage-finish', edge:'end', ns:5_000_000_099}]},
   };
-  verifySearchShutdown(result);
+  verifyProductShutdown(result);
   for (const serverExit of [{exitCode:1}, {exitCode:null}, {signalCode:'SIGKILL'}, {stopError:'forced-termination'}]) {
-    assert.throws(() => verifySearchShutdown({...result, serverExit:{...result.serverExit,...serverExit}}));
+    assert.throws(() => verifyProductShutdown({...result, serverExit:{...result.serverExit,...serverExit}}));
   }
-  assert.throws(() => verifySearchShutdown({...result,status:'FAIL'}));
-  assert.throws(() => verifySearchShutdown({...result,shutdown:{...result.shutdown,truncated:true}}));
+  assert.throws(() => verifyProductShutdown({...result,status:'FAIL'}));
+  assert.throws(() => verifyProductShutdown({...result,shutdown:{...result.shutdown,truncated:true}}));
   result.shutdown.events[2].ns++;
-  assert.throws(() => verifySearchShutdown(result));
+  assert.throws(() => verifyProductShutdown(result));
   result.shutdown.events.pop();
-  assert.throws(() => verifySearchShutdown(result));
+  assert.throws(() => verifyProductShutdown(result));
 });

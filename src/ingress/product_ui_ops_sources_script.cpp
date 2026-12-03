@@ -65,6 +65,43 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     let initializedHashChannel = false;
     let pendingChannelDangerAction = '';
     let opsPrincipal = null;
+    const steps = document.querySelector('#channel-steps');
+    let selection = new AbortController();
+    let probeRequest;
+    function cancelProbe() {
+      probeRequest?.abort();
+      probeRequest = undefined;
+    }
+    let baseline = { source: null, view: null };
+    let pendingSave = null;
+    let saving = false;
+    let progress;
+    let refreshGeneration = 0;
+    const recoveryRequired = new Set();
+    function showProgress(value) {
+      progress = value;
+      steps.show?.(value);
+    }
+    steps.addEventListener('ready', () => showProgress(progress));
+    function selectPair(source = null, view = null) {
+      cancelProbe();
+      if (pendingSave?.pairedUrl && pendingSave.attempted.size && saving && progress?.state !== 'confirmed') {
+        recoveryRequired.add(pendingSave.target.source.sourceId);
+      }
+      selection.abort();
+      selection = new AbortController();
+      baseline = { source, view };
+      pendingSave = null;
+      saving = false;
+      channelForm.inert = false;
+      saveButton.disabled = false;
+      showProgress();
+    }
+    window.addEventListener('pagehide', () => {
+      selectPair();
+      refreshGeneration++;
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     const {
       escapeHtml,
       requestJson,
@@ -187,6 +224,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     function applySourceWriteAccessUi() {
       const writable = canWriteSources();
+      if (!writable) cancelProbe();
       const policy = document.getElementById('channelScopePolicy');
       if (policy) {
         policy.textContent = writable
@@ -200,6 +238,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         addButton.setAttribute('aria-disabled', writable ? 'false' : 'true');
         addButton.dataset.scopeBlocked = writable ? '' : 'source:write';
       }
+      if (pendingSave && writable) return;
       if (editorMode !== 'view') {
         setFormDisabled(!writable);
       } else {
@@ -393,7 +432,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     function openClientLiveForChannel(channelId) {
       const view = findChannelView(channelId);
-      const viewId = String(view?.viewId || view?.sourceId || channelId || '').trim();
+      const viewId = String(view?.viewId || '').trim();
       if (!viewId) {
         setStatus(`채널 #${channelId}에 연결된 PublishedView가 없습니다.`, true);
         return;
@@ -413,14 +452,10 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       return loadedViews.find(view => view.sourceId === id) || null;
     }
     const isNumericChannelId = value => /^[1-9]\d*$/.test(String(value || '').trim());
-    function nextChannelId(except = '') {
-      const used = new Set(channelRows(loadedSources, loadedViews)
-        .map(row => String(row.id || ''))
-        .filter(id => isNumericChannelId(id) && id !== String(except || '')));
-      const maxId = Array.from(used).reduce((max, id) => Math.max(max, Number(id)), 0);
-      let next = maxId + 1;
-      while (used.has(String(next))) next += 1;
-      return String(next);
+    function nextChannelId() {
+      const ids = [...loadedSources.map(row => row.sourceId), ...loadedViews.map(row => row.viewId)];
+      const maxId = ids.filter(isNumericChannelId).reduce((max, id) => BigInt(id) > max ? BigInt(id) : max, 0n);
+      return String(maxId + 1n);
     }
     function channelRows(sources, views) {
       const rows = sources.map(source => ({
@@ -905,7 +940,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         const actionsCellHtml = opsContextActionsHtml(
           `<button type="button" class="secondary" data-view-channel="${escapeHtml(row.id || '')}">상세</button>`,
           `<button type="button" class="secondary" data-clone-channel="${escapeHtml(row.id || '')}"${writeDisabled}>복제</button>
-          <button type="button" class="secondary" data-open-client-live="${escapeHtml(row.id || '')}" ${view?.enabled === false ? 'disabled' : ''}>라이브 보기</button>
+          <button type="button" class="secondary" data-open-client-live="${escapeHtml(row.id || '')}" ${!view.viewId || !enabled ? 'disabled' : ''}>라이브 보기</button>
           <button type="button" class="danger" data-delete-channel="${escapeHtml(row.id || '')}"${writeDisabled}>삭제</button>`,
           'channel-row-actions',
           '추가 작업'
@@ -975,15 +1010,19 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       return files.find(file => !sourceUsesFile(file, exceptSourceId)) || preferredValue || files[0] || '';
     }
     async function loadFileOptions(selected = '', options = {}) {
+      const { signal } = selection;
       const select = channelForm.elements.file;
       try {
-        const payload = await requestJson('/lab/files');
+        const payload = await requestJson('/lab/files', { signal });
+        if (signal.aborted) return;
         const files = Array.isArray(payload.files) ? payload.files : [];
         if (files.length === 0) return;
+        if (selected && options.exceptSourceId && !files.includes(selected)) files.unshift(selected);
         const previous = selected || select.value || payload.defaultFile || files[0];
         setSelectOptions(select, files);
-        select.value = preferredUnusedFile(files, previous, options.exceptSourceId || '');
+        select.value = selected && options.exceptSourceId ? selected : preferredUnusedFile(files, previous, options.exceptSourceId || '');
       } catch (error) {
+        if (signal.aborted) return;
         setStatus(`파일 목록 로드 실패: ${error.message}`, true);
       }
     }
@@ -1036,7 +1075,10 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       };
     }
     async function resetChannelForm(mode = 'new') {
+      selectPair();
+      const { signal } = selection;
       await ensureOpsPrincipalLoaded();
+      if (signal.aborted) return;
       if (!canWriteSources()) {
         setStatus('source:write scope가 필요합니다.', true);
         return;
@@ -1053,6 +1095,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       loadFileOptions();
       setOpsDetailPanelOpen(channelPanel, true);
       syncEditorChrome(mode, '');
+      const id = channelForm.elements.channelId.value;
+      showProgress({ state: 'draft', id, viewId: id });
       setOpsDetailPanelOpen(channelPanel, true, { scroll: true });
       channelForm.elements.displayName.focus();
     }
@@ -1060,9 +1104,20 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const source = findSource(id) || {};
       const view = findChannelView(id) || {};
       const isClone = mode === 'clone';
-      setGeneratedChannelId(isClone ? nextChannelId(id) : id);
+      if (isClone) selectPair();
+      else selectPair(findSource(id), findChannelView(id));
+      setGeneratedChannelId(isClone ? nextChannelId() : id);
+      const visibleId = channelForm.elements.channelId.value;
+      const linked = !isClone && !!view.viewId && !!source.sourceId;
+      showProgress({
+        state: recoveryRequired.has(visibleId) ? 'recovery' : (linked && mode === 'view' ? 'confirmed' : 'draft'),
+        id: visibleId, viewId: isClone ? visibleId : (view.viewId || id),
+        source: mode === 'view' && !!source.sourceId, view: mode === 'view' && linked,
+        active: source.enabled !== false && view.enabled !== false
+      });
       channelForm.elements.displayName.value = view.displayName || source.displayName || '';
-      channelForm.elements.kind.value = isOnvifSource(source) ? 'onvif' : (source.kind || 'file');
+      channelForm.elements.kind.value = isOnvifSource(source) ? 'onvif' : (['hls', 'youtube'].includes(source.kind) ? 'http' : source.kind || 'file');
+      setSelectOptions(channelForm.elements.file, source.file ? [source.file] : []);
       loadFileOptions(source.file || '', { exceptSourceId: isClone ? '' : id });
       channelForm.elements.onvifStreamUrl.value = onvifStreamUriForSource(source);
       channelForm.elements.rtspUrl.value = source.rtspUrl || '';
@@ -1085,8 +1140,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       );
       channelForm.elements.recordingRetentionDays.value = String(continuousMaxAgeMs / 86400000);
       channelForm.elements.recordingStoragePath.value = source.recording?.storagePath || '';
-      channelForm.elements.allowedRuleIds.value = Array.isArray(view.allowedRuleIds) ? view.allowedRuleIds.join(', ') : '';
-      channelForm.elements.clientGroups.value = Array.isArray(view.clientGroups) ? view.clientGroups.join(', ') : '';
+      channelForm.elements.allowedRuleIds.value = channelListText(view.allowedRuleIds);
+      channelForm.elements.clientGroups.value = channelListText(view.clientGroups);
       currentChannelEnabled = isClone ? false : (source.enabled !== false && view.enabled !== false);
       if (isClone && channelForm.elements.displayName.value) {
         channelForm.elements.displayName.value = `${channelForm.elements.displayName.value} 복제`;
@@ -1167,6 +1222,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       return next;
     }
     function applyOnvifDraftToChannelForm(payload) {
+      if (pendingSave || saving) return;
       const sourceDraft = payload?.sourceDraft || {};
       const viewDraft = payload?.publishedViewDraft || {};
       const channelId = String(channelForm.elements.channelId.value || currentChannelId || nextChannelId()).trim();
@@ -1192,6 +1248,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       showToast(`ONVIF probe draft 적용 완료: 채널 #${channelId}`);
     }
     async function applyOnvifProbeDraft() {
+      cancelProbe();
+      if (pendingSave || saving || !canWriteSources()) return;
       const fixtureText = String(onvifProbeDraftInput?.value || '').trim();
       if (!fixtureText) {
         setOnvifProbeDraftStatus('ONVIF probe fixture 입력이 필요합니다.', true);
@@ -1205,20 +1263,31 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         return;
       }
       renderOnvifProbeProfiles(fixture);
+      probeRequest = new AbortController();
+      const { signal } = probeRequest;
       try {
         const payload = await requestJson('/ops/api/onvif/import-draft', {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(fixtureWithSelectedProbeProfile(fixture))
         });
-        applyOnvifDraftToChannelForm(payload);
+        if (signal.aborted) return;
+        const principal = await requestJson('/auth/whoami', { signal });
+        if (signal.aborted) return;
+        opsPrincipal = principal;
+        applySourceWriteAccessUi();
+        if (canWriteSources()) applyOnvifDraftToChannelForm(payload);
       } catch (error) {
+        if (signal.aborted) return;
         setOnvifProbeDraftStatus(`Probe draft 적용 실패: ${error.message}`, true);
       }
     }
     function openChannel(id, mode = 'view') {
       if (!id) return;
       fillChannel(id, mode);
+      if (mode === 'view') steps.focus({ preventScroll: true });
+      else channelForm.elements.displayName.focus();
     }
     function validateChannelForm(form) {
       const data = formDataObject(form);
@@ -1243,6 +1312,18 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       }
       if (kind === 'onvif' && uriContainsAuthorityCredential(data.onvifStreamUrl)) {
         return 'ONVIF stream URI에는 username/password를 포함할 수 없습니다.';
+      }
+      try {
+        channelList(data.allowedRuleIds, baseline.view?.allowedRuleIds);
+        channelList(data.clientGroups, baseline.view?.clientGroups);
+      } catch {
+        return document.documentElement.lang.startsWith('en')
+          ? 'Use an array of names such as ["North Wing", "East"].'
+          : '이름 목록은 ["북쪽 건물", "동관"]처럼 입력하세요.';
+      }
+      if (!Number.isSafeInteger(Number(data.recordingQuotaBytes)) ||
+          !Number.isSafeInteger(retentionMs(data.recordingRetentionDays, currentRecordingPolicy?.continuousMaxAgeMs))) {
+        return document.documentElement.lang.startsWith('en') ? 'Check the recording limits.' : '녹화 한도와 보존 기간을 확인하세요.';
       }
       if (data.recordingEnabled && Number(data.recordingQuotaBytes || 0) <= 0) {
         return '상시녹화 사용 시 녹화 용량은 1 이상이어야 합니다.';
@@ -1273,11 +1354,33 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const authorityEnd = authorityEndValues.length ? Math.min(...authorityEndValues) : uri.length;
       return uri.slice(authorityStart, authorityEnd).includes('@');
     }
+    // 구분자가 포함된 기존 그룹과 룰 ID는 배열 표기로 편집해 항목 경계를 유지한다.
+    function channelListText(items = []) {
+      return items.some(item => /[\s,]/.test(item) || item.startsWith('['))
+        ? JSON.stringify(items) : items.join(', ');
+    }
+    function channelList(value, previous = []) {
+      const text = String(value || '').trim();
+      if (text === channelListText(previous)) return [...previous];
+      if (!text.startsWith('[')) return text.split(/[\s,]+/).filter(Boolean);
+      const items = JSON.parse(text);
+      if (!Array.isArray(items) || !items.every(item => typeof item === 'string' && item.trim())) {
+        throw new Error('Invalid list');
+      }
+      return items.map(item => item.trim());
+    }
+    function retentionMs(days, previous) {
+      const value = Number(days || 0);
+      if (value === previous / 86400000) return previous;
+      return Math.round(value * 86400000);
+    }
     function channelPayloadsFromFormData(data) {
       const channelId = data.channelId.trim();
       const formKind = data.kind || 'file';
       const onvifTransport = formKind === 'onvif' ? onvifTransportFromUri(data.onvifStreamUrl) : null;
-      const storedKind = formKind === 'onvif' ? (onvifTransport?.kind || 'rtsp') : formKind;
+      const originalKind = baseline.source?.kind;
+      const storedKind = formKind === 'onvif' ? (onvifTransport?.kind || 'rtsp')
+        : formKind === 'http' && ['hls', 'youtube'].includes(originalKind) ? originalKind : formKind;
       const sourcePayload = {
         sourceId: channelId,
         displayName: data.displayName,
@@ -1290,9 +1393,9 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         floor: (data.floor || '').trim(),
         zone: (data.zone || '').trim()
       };
-      const previousRecording = currentRecordingPolicy || findSource(channelId)?.recording || {};
+      const previousRecording = currentRecordingPolicy || {};
       const continuousMaxBytes = Number(data.recordingQuotaBytes || 0);
-      const continuousMaxAgeMs = Number(data.recordingRetentionDays || 0) * 86400000;
+      const continuousMaxAgeMs = retentionMs(data.recordingRetentionDays, previousRecording.continuousMaxAgeMs);
       sourcePayload.recording = {
         enabled: data.recordingEnabled === 'true' || data.recordingEnabled === 'on',
         continuousMaxBytes,
@@ -1314,67 +1417,178 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         displayName: data.displayName,
         sourceId: channelId,
         defaultRuleId: '',
-        allowedRuleIds: String(data.allowedRuleIds || '').split(/[\s,]+/).map(item => item.trim()).filter(Boolean),
+        allowedRuleIds: channelList(data.allowedRuleIds, baseline.view?.allowedRuleIds),
         allowedOverlayModes: ['raw', 'va-overlay', 'va-rule'],
         showDashboard: true,
         showEvents: true,
         showMetadataSummary: true,
-        clientGroups: String(data.clientGroups || '').split(/[\s,]+/).map(item => item.trim()).filter(Boolean),
+        clientGroups: channelList(data.clientGroups, baseline.view?.clientGroups),
         maxTiles: 1,
         enabled: currentChannelEnabled
       };
+      const { source, view } = baseline;
+      const name = data.displayName.trim();
+      sourcePayload.displayName = name;
+      viewPayload.displayName = name;
+      if (source) {
+        sourcePayload.enabled = source.enabled;
+        sourcePayload.tags = [...new Set([...(source.tags || []).filter(tag =>
+          formKind === 'onvif' || tag.toLowerCase() !== 'onvif'), ...sourcePayload.tags])];
+        if (sourcePayload.group === (source.group || source.ownerGroup || '')) sourcePayload.group = source.group || '';
+        sourcePayload.ownerGroup = source.ownerGroup || '';
+        // 서로 다른 이름으로 등록한 입력은 공개 표시명 편집으로 바꾸지 않는다.
+        if (view && source.displayName !== view.displayName) sourcePayload.displayName = source.displayName;
+      }
+      if (view) {
+        const allowedRuleIds = viewPayload.allowedRuleIds;
+        const defaultRuleId = allowedRuleIds.includes(view.defaultRuleId) ? view.defaultRuleId : '';
+        Object.assign(viewPayload, viewPayloadFromRecord(view, source, view.enabled), {
+          displayName: name, allowedRuleIds, defaultRuleId, clientGroups: viewPayload.clientGroups
+        });
+      }
       return { channelId, sourcePayload, viewPayload };
     }
     async function saveChannelSourceViewPair(channelId, sourcePayload, viewPayload) {
-      if (hasSourceTag(sourcePayload, 'onvif')) {
-        return requestJson(`/ops/api/onvif/channels/${encodeURIComponent(channelId)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: sourcePayload, publishedView: viewPayload })
-        });
+      const pairedUrl = hasSourceTag(sourcePayload, 'onvif')
+        ? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}` : undefined;
+      const action = editorMode === 'view' ? (sourcePayload.enabled ? 'enable' : 'disable')
+        : (baseline.source ? 'update' : 'create');
+      pendingSave = {
+        before: baseline, target: { source: sourcePayload, view: viewPayload },
+        pairedUrl, attempted: new Set(), action
+      };
+      await finishChannelSave();
+    }
+    async function finishChannelSave() {
+      if (saving || !pendingSave) return;
+      const plan = pendingSave;
+      const id = plan.target.source.sourceId;
+      const { signal } = selection;
+      if (!steps.reconcile) return setStatus('채널 편집기를 불러오지 못했습니다.', true);
+      if (recoveryRequired.has(id)) plan.blocked = 'recovery';
+      cancelProbe();
+      saving = true;
+      refreshGeneration++;
+      channelForm.inert = true;
+      saveButton.disabled = true;
+      editSelectedButton.hidden = true;
+      setStatus('');
+      try {
+        const { state, snapshot } = await steps.reconcile(plan, signal, showProgress);
+        if (signal.aborted) return;
+        if (snapshot) {
+          loadedSources = snapshot.sources;
+          loadedViews = snapshot.views;
+          renderChannels(loadedSources, loadedViews);
+        }
+        if (state === 'recovery') recoveryRequired.add(id);
+        if (state === 'denied') {
+          selection.abort();
+          saving = false;
+          opsPrincipal = null;
+          applySourceWriteAccessUi();
+          loadedSources = [];
+          loadedViews = [];
+          channelForm.reset();
+          setSelectOptions(channelForm.elements.file, []);
+          currentChannelId = '';
+          baseline = { source: null, view: null };
+          pendingSave = null;
+          currentRecordingPolicy = null;
+          renderChannels(loadedSources, loadedViews);
+        }
+        if (state !== 'confirmed') {
+          const retry = state === 'partial' || state === 'unknown';
+          saveButton.hidden = !retry;
+          saveButton.disabled = !retry;
+          steps.focus();
+          return;
+        }
+        const before = plan.before.source || plan.before.view ? plan.before : null;
+        fillChannel(id, 'view');
+        const current = selection.signal;
+        refreshDiagnostics(refreshGeneration);
+        const toggled = plan.action === 'enable' || plan.action === 'disable';
+        setStatus(plan.deleting ? '채널 삭제 완료' : toggled
+          ? `채널 #${id} 상태 변경 완료: ${plan.target.source.enabled ? '활성' : '비활성'}` : '채널 저장 완료');
+        steps.focus();
+        if (plan.deleting) setOpsDetailPanelOpen(channelPanel, false);
+        try {
+          const audit = await recordOpsAudit({ area: 'channels', action: plan.action, target: `channel:${id}`,
+            before, after: plan.deleting ? null : plan.target });
+          if (!current.aborted) {
+            if (audit?.persistenceError) setStatus('채널 저장 완료. 감사 기록을 확인하세요.', true);
+            renderOpsAuditTrail('channel-audit-list', 'channels');
+          }
+        } catch {
+          if (!current.aborted) setStatus('채널 저장 완료. 감사 기록을 확인하세요.', true);
+        }
+      } catch (error) {
+        if (!signal.aborted) {
+          setStatus(error.message, true);
+          saveButton.disabled = false;
+        }
+      } finally {
+        if (!signal.aborted) saving = false;
       }
-      await requestJson(`/ops/api/sources/${encodeURIComponent(channelId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sourcePayload)
-      });
-      return requestJson(`/ops/api/views/${encodeURIComponent(channelId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(viewPayload)
+    }
+    // 편집 준비와 진단 조회는 독립적이다. 늦은 진단 결과는 저장 상태를 덮지 않는다.
+    async function loadDiagnostics(generation) {
+      const [onboardingQuality, reliabilityTimeline, reliabilitySearchMetrics, backupRecoveryHandoff, stagingRestoreValidationHandoff, continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff, approvalGatedRecoveryChecklist, drillEvidenceExportCleanupManifest, fieldBridgeConditionGates] = await Promise.all([
+        requestJson('/ops/api/source-registry/onboarding-quality').catch(() => null),
+        requestJson('/ops/api/source-registry/reliability-timeline').catch(() => null),
+        requestJson('/ops/api/source-registry/reliability-search-metrics').catch(() => null),
+        requestJson('/ops/api/source-registry/backup-recovery-handoff').catch(() => null),
+        requestJson('/ops/api/source-registry/staging-restore-validation-handoff').catch(() => null),
+        requestJson('/ops/api/source-registry/continuity-drill/contract').catch(() => null),
+        requestJson('/ops/api/source-registry/recovery-candidate-package').catch(() => null),
+        requestJson('/ops/api/source-registry/source-health-replay-drift-diff').catch(() => null),
+        requestJson('/ops/api/source-registry/approval-gated-recovery-checklist').catch(() => null),
+        requestJson('/ops/api/source-registry/drill-evidence-export-cleanup-manifest').catch(() => null),
+        requestJson('/ops/api/source-registry/field-bridge-condition-gates').catch(() => null),
+      ]);
+      if (generation !== refreshGeneration) return;
+      // 실패한 진단 영역에는 이전 조회의 준비 판정을 남기지 않는다.
+      const unavailable = (status, ...lists) => {
+        if (status) status.textContent = '진단 자료를 불러오지 못했습니다.';
+        for (const list of lists) list?.replaceChildren();
+      };
+      if (onboardingQuality) renderOnboardingQualitySummary(onboardingQuality);
+      else unavailable(onboardingQualityStatus, onboardingQualityList);
+      if (reliabilityTimeline) renderReliabilityTimelineHealthHistory(reliabilityTimeline);
+      else unavailable(reliabilityTimelineStatus, reliabilityTimelineList);
+      if (reliabilitySearchMetrics) renderSourceReliabilitySearchMetrics(reliabilitySearchMetrics);
+      else unavailable(sourceReliabilitySearchStatus, sourceReliabilitySearchFilterList, sourceReliabilitySavedViewList, sourceReliabilitySearchResultList);
+      if (backupRecoveryHandoff) renderBackupRecoverySourceHandoff(backupRecoveryHandoff);
+      else unavailable(sourceBackupHandoffStatus, sourceBackupHandoffInputList, sourceRecoveryValidationPlanList);
+      if (stagingRestoreValidationHandoff) renderStagingRestoreValidationHandoff(stagingRestoreValidationHandoff);
+      else unavailable(sourceStagingRestoreValidationStatus, sourceStagingRestoreChecklistList, sourceStagingRestoreResultArtifactList);
+      if (continuityDrillContract && recoveryCandidatePackage && sourceHealthReplayDriftDiff) renderOpsContinuityDrillWorkspace(continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff);
+      else unavailable(sourceContinuityDrillStatus, sourceContinuityDrillPackageList, sourceContinuityDrillValidationList, sourceContinuityDrillDriftList);
+      if (approvalGatedRecoveryChecklist) renderApprovalGatedRecoveryChecklistAudit(approvalGatedRecoveryChecklist);
+      else unavailable(sourceRecoveryChecklistStatus, sourceRecoveryChecklistList, sourceRecoveryChecklistAuditList);
+      if (drillEvidenceExportCleanupManifest) renderDrillEvidenceExportCleanupManifest(drillEvidenceExportCleanupManifest);
+      else unavailable(sourceDrillEvidenceManifestStatus, sourceDrillEvidenceManifestList, sourceDrillEvidenceArtifactList, sourceDrillEvidenceCleanupList, sourceDrillEvidenceScanList);
+      if (fieldBridgeConditionGates) renderFieldBridgeConditionGates(fieldBridgeConditionGates);
+      else unavailable(sourceFieldBridgeGateStatus, sourceFieldBridgeGateList, sourceFieldBridgeBoundaryList);
+    }
+    function refreshDiagnostics(generation) {
+      loadDiagnostics(generation).catch(() => {
+        if (generation === refreshGeneration) onboardingQualityStatus.textContent = '진단 자료를 불러오지 못했습니다.';
       });
     }
     async function loadAll() {
-      const [sources, views, clientViews, onboardingQuality, reliabilityTimeline, reliabilitySearchMetrics, backupRecoveryHandoff, stagingRestoreValidationHandoff, continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff, approvalGatedRecoveryChecklist, drillEvidenceExportCleanupManifest, fieldBridgeConditionGates, principal] = await Promise.all([
+      const generation = ++refreshGeneration;
+      const [sources, views, principal] = await Promise.all([
         requestJson('/ops/api/sources'),
         requestJson('/ops/api/views'),
-        requestJson('/client/api/views'),
-        requestJson('/ops/api/source-registry/onboarding-quality'),
-        requestJson('/ops/api/source-registry/reliability-timeline'),
-        requestJson('/ops/api/source-registry/reliability-search-metrics'),
-        requestJson('/ops/api/source-registry/backup-recovery-handoff'),
-        requestJson('/ops/api/source-registry/staging-restore-validation-handoff'),
-        requestJson('/ops/api/source-registry/continuity-drill/contract'),
-        requestJson('/ops/api/source-registry/recovery-candidate-package'),
-        requestJson('/ops/api/source-registry/source-health-replay-drift-diff'),
-        requestJson('/ops/api/source-registry/approval-gated-recovery-checklist'),
-        requestJson('/ops/api/source-registry/drill-evidence-export-cleanup-manifest'),
-        requestJson('/ops/api/source-registry/field-bridge-condition-gates'),
         requestJson('/auth/whoami').catch(() => null)
       ]);
+      if (generation !== refreshGeneration || saving) return;
       opsPrincipal = principal;
       loadedSources = sources.sources || [];
       loadedViews = views.views || [];
       applySourceWriteAccessUi();
-      renderOnboardingQualitySummary(onboardingQuality);
-      renderReliabilityTimelineHealthHistory(reliabilityTimeline);
-      renderSourceReliabilitySearchMetrics(reliabilitySearchMetrics);
-      renderBackupRecoverySourceHandoff(backupRecoveryHandoff);
-      renderStagingRestoreValidationHandoff(stagingRestoreValidationHandoff);
-      renderOpsContinuityDrillWorkspace(continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff);
-      renderApprovalGatedRecoveryChecklistAudit(approvalGatedRecoveryChecklist);
-      renderDrillEvidenceExportCleanupManifest(drillEvidenceExportCleanupManifest);
-      renderFieldBridgeConditionGates(fieldBridgeConditionGates);
       renderChannels(loadedSources, loadedViews);
       renderOpsAuditTrail('channel-audit-list', 'channels');
       if (!initializedHashChannel) {
@@ -1385,6 +1599,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         }
       }
       setStatus('');
+      refreshDiagnostics(generation);
     }
     channelForm.addEventListener('submit', async event => {
       event.preventDefault();
@@ -1392,95 +1607,63 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         setStatus('source:write scope가 필요합니다.', true);
         return;
       }
+      if (saving) return;
+      if (pendingSave) return finishChannelSave();
+      if (editorMode === 'view') return;
       const form = event.currentTarget;
       const data = formDataObject(form);
       const validation = validateChannelForm(form);
       setChannelValidation(validation);
       if (validation) return;
       const { channelId, sourcePayload, viewPayload } = channelPayloadsFromFormData(data);
-      const beforeSource = findSource(channelId);
-      const beforeView = findChannelView(channelId);
-      try {
-        await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload);
-        await loadAll();
-        await recordOpsAudit({
-          area: 'channels',
-          action: beforeSource || beforeView ? 'update' : 'create',
-          target: `channel:${channelId}`,
-          before: beforeSource || beforeView ? { source: beforeSource || null, view: beforeView || null } : null,
-          after: { source: sourcePayload, view: viewPayload }
-        });
-        renderOpsAuditTrail('channel-audit-list', 'channels');
-        setStatus('채널 저장 완료');
-        fillChannel(channelId, 'view');
-      } catch (error) {
-        setStatus(error.message, true);
-      }
+      await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload);
     });
     async function toggleChannelEnabled(id) {
-      if (!id) return;
-      const source = findSource(id);
-      if (!source) {
-        setStatus(`채널 #${id} source를 찾을 수 없습니다.`, true);
+      if (!id || saving || !canWriteSources()) return;
+      if (pendingSave?.target.source.sourceId === id) {
+        if (['enable', 'disable'].includes(pendingSave.action)) return finishChannelSave();
+        steps.focus();
         return;
       }
-      const view = findChannelView(id) || { viewId: id, sourceId: source.sourceId };
+      const source = findSource(id);
+      if (!source) return;
+      const view = findChannelView(id) || { viewId: id, sourceId: id };
       const enabled = !(source.enabled !== false && view.enabled !== false);
-      const before = { source, view };
+      fillChannel(id, 'view');
       const nextSource = sourcePayloadFromRecord(source, enabled);
       const nextView = viewPayloadFromRecord(view, source, enabled);
-      try {
-        await saveChannelSourceViewPair(id, nextSource, nextView);
-        await loadAll();
-        await recordOpsAudit({
-          area: 'channels',
-          action: enabled ? 'enable' : 'disable',
-          target: `channel:${id}`,
-          before,
-          after: {
-            source: nextSource,
-            view: nextView
-          }
-        });
-        renderOpsAuditTrail('channel-audit-list', 'channels');
-        currentChannelEnabled = enabled;
-        setStatus(`채널 #${id} 상태 변경 완료: ${enabled ? '활성' : '비활성'}`);
-      } catch (error) {
-        setStatus(`채널 상태 변경 실패: ${error.message}`, true);
-      }
+      await saveChannelSourceViewPair(id, nextSource, nextView);
     }
     async function deleteChannel(id) {
       if (!id) id = channelForm.elements.channelId.value.trim();
-      if (!id) return;
+      if (!id || saving || !canWriteSources() || !findSource(id)) return;
       if (!confirmChannelDangerAction(`delete-channel:${id}`, `채널 #${id} 삭제 확인: 현재 API는 source/view를 비활성화합니다.`)) return;
-      const before = { source: findSource(id) || null, view: findChannelView(id) || null };
-      try {
-        const results = await Promise.allSettled([
-          requestJson(`/ops/api/views/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-          requestJson(`/ops/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' })
-        ]);
-        const failed = results.filter(result => result.status === 'rejected');
-        await loadAll();
-        if (failed.length === 0) {
-          await recordOpsAudit({ area: 'channels', action: 'delete', target: `channel:${id}`, before, after: null });
-          renderOpsAuditTrail('channel-audit-list', 'channels');
-        }
-        setStatus(failed.length ? `채널 삭제 일부 실패: ${failed[0].reason?.message || 'unknown'}` : '채널 삭제 완료', failed.length > 0);
-        if (currentChannelId === id) setOpsDetailPanelOpen(channelPanel, false);
-      } catch (error) {
-        setStatus(error.message, true);
-      }
+      fillChannel(id, 'view');
+      pendingSave = {
+        before: baseline, deleting: true, attempted: new Set(), action: 'delete',
+        target: { source: { ...baseline.source, enabled: false },
+          view: baseline.view && { ...baseline.view, enabled: false } }
+      };
+      await finishChannelSave();
     }
     document.querySelector('#add-channel').addEventListener('click', () => resetChannelForm('new').catch(error => setStatus(error.message, true)));
     closeChannelButton.addEventListener('click', () => {
+      const previous = currentChannelId;
+      const refresh = !!pendingSave;
+      selectPair();
       setOpsDetailPanelOpen(channelPanel, false);
-      document.querySelector('[data-ops-panel], .panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const trigger = Array.from(channelBody.querySelectorAll('[data-view-channel]')).find(button => button.dataset.viewChannel === previous);
+      (trigger || document.querySelector('#add-channel')).focus();
+      if (refresh) loadAll().catch(error => setStatus(error.message, true));
     });
     editSelectedButton.addEventListener('click', () => currentChannelId && fillChannel(currentChannelId, 'edit'));
     channelForm.elements.kind.addEventListener('change', updateKindFields);
+    channelForm.addEventListener('input', cancelProbe);
+    onvifProbeProfileSelect?.addEventListener('change', cancelProbe);
     onvifProbeDraftInput?.addEventListener('input', () => renderOnvifProbeProfiles(parseOnvifProbeFixtureInput()));
     onvifProbeDraftApplyButton?.addEventListener('click', applyOnvifProbeDraft);
     onvifProbeDraftClearButton?.addEventListener('click', () => {
+      cancelProbe();
       onvifProbeDraftInput.value = '';
       renderOnvifProbeProfiles(null);
       renderOnvifCredentialGate();

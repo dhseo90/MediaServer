@@ -4088,6 +4088,139 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
         </div>
       </div>
       <div class="ops-channels-main-grid">
+      <section class="section-card ops-channels-list-panel" data-channel-task="list">
+        <div class="toolbar">
+          <div>
+            <h3>채널 목록</h3>
+            <p>목록을 보고 상세/삭제를 진행합니다.</p>
+            <p id="channelScopePolicy" class="form-note" data-scope-contract="source-write-required" data-scope-state=")OPS" << (can_write_sources ? "source-write-allowed" : "source-write-blocked") << R"OPS(">)OPS"
+        << (can_write_sources
+                ? "source:write scope 확인됨. 채널 생성/수정/삭제를 수행할 수 있습니다."
+                : "읽기 전용 범위입니다. ops:read로 채널 조회만 가능하며 source:write가 필요한 생성/수정/삭제 UI는 잠깁니다.")
+        << R"OPS(</p>
+          </div>
+          <div class="actions">
+            <button id="add-channel" class="button-primary" type="button" aria-disabled=")OPS" << (can_write_sources ? "false" : "true") << "\"" << (can_write_sources ? "" : " disabled data-scope-blocked=\"source:write\"") << R"OPS(>채널 추가</button>
+	            )OPS" << RefreshIconButtonHtml("refresh", "button-secondary", "새로고침") << R"OPS(
+            <span id="status" class="status" aria-live="polite" hidden></span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="ops-data-table ops-responsive-table channel-table">
+            <colgroup>
+              <col class="channel-col-id" />
+              <col class="channel-col-name" />
+              <col class="channel-col-kind" />
+              <col class="channel-col-status" />
+              <col class="channel-col-input" />
+              <col class="channel-col-live-url" />
+              <col class="channel-col-va-url" />
+              <col class="channel-col-actions" />
+            </colgroup>
+)OPS";
+    AppendTableHead(out, {"ID", "이름", "종류", "상태", "입력", "라이브 URL", "VA URL", "작업"});
+    out << R"OPS(            <tbody id="channels-body"><tr><td colspan="8">로딩 중</td></tr></tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:12px;">RTSP/WHEP는 운영 확인용입니다. 브라우저 재생은 <code>/client/live</code>에서 확인합니다.</p>
+      </section>
+
+      <section id="channel-detail-panel" class="section-card ops-detail-panel ops-channels-detail-panel" data-channel-task="detail" hidden>
+        <div class="toolbar">
+          <div>
+            <div class="badge-row"><span id="channel-editor-mode" class="chip info">보기</span><span id="channel-editor-id" class="chip">-</span></div>
+            <h3 id="channel-editor-title">채널 상세</h3>
+            <p id="channel-editor-help">저장된 내용입니다.</p>
+          </div>
+          <div class="actions">
+            <button id="channel-edit-selected" class="button-secondary" type="button">수정</button>
+            <button id="channel-save-selected" class="button-primary" type="submit" form="channel-form">저장</button>
+            <button id="channel-close" class="button-secondary" type="button">닫기</button>
+          </div>
+        </div>
+        <div id="channel-steps" data-i18n-skip tabindex="-1"></div>
+          <form id="channel-form">
+          <div class="channel-editor-intro">
+            <p><strong>ONVIF 카메라</strong>는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. <strong>외부 WHEP</strong>는 URL 입력, <strong>Published WebRTC 소스</strong>는 저장된 <code>sourceId</code> 연결입니다.</p>
+          </div>
+          <div class="ops-channels-detail-grid" data-channel-task="published-view" data-scope-contract="view-read-scopes-unchanged">
+          <div class="row">
+            <div class="generated-id-control">
+              <span class="form-label">채널 ID</span>
+              <input name="channelId" type="hidden" required />
+              <span id="channel-id-display" class="generated-id-field" data-generated-id="channel">자동 배정</span>
+            </div>
+            <label>이름<input name="displayName" /></label>
+            <label>종류
+              <select name="kind">
+                <option value="file">파일</option>
+                <option value="onvif">ONVIF 카메라</option>
+                <option value="rtsp">RTSP pull</option>
+                <option value="whep">외부 WHEP pull</option>
+                <option value="webrtc">Published WebRTC 소스</option>
+                <option value="http">HTTP/HLS pull</option>
+              </select>
+            </label>
+          </div>
+          <div class="row" data-testid="source-group-site-management">
+            <label>사이트<input name="site" placeholder="예: 본사" /></label>
+            <label>그룹<input name="group" placeholder="예: 주차장" /></label>
+            <label>층<input name="floor" placeholder="예: B1" /></label>
+            <label>구역<input name="zone" placeholder="예: 출입구" /></label>
+          </div>
+          <div class="row" data-testid="published-view-rule-scope-management">
+            <label>허용 룰 ID<input name="allowedRuleIds" placeholder="쉼표 또는 공백으로 구분" /></label>
+            <label>클라이언트 그룹<input name="clientGroups" placeholder="쉼표 또는 공백으로 구분" /></label>
+          </div>
+          <div class="row" data-testid="recording-policy-management">
+            <label>상시녹화 사용<input name="recordingEnabled" type="checkbox" value="true" /></label>
+            <label>녹화 용량(byte)<input name="recordingQuotaBytes" type="number" min="0" value="10737418240" /></label>
+            <label>보존 일수<input name="recordingRetentionDays" type="number" min="0" step="any" value="7" /></label>
+            <label>저장 하위경로<input name="recordingStoragePath" placeholder="예: parking/b1" /></label>
+          </div>
+          </div>
+          <div class="ops-channels-input-grid" data-channel-task="inputs">
+          <label data-source-kind="file" data-channel-input-group="file">파일
+            <select name="file" id="channel-file-select" aria-label="파일">
+              <option value="sample_h264.mp4">sample_h264.mp4</option>
+            </select>
+          </label>
+          <label data-source-kind="onvif" data-channel-input-group="onvif">ONVIF 스트림 URI<input name="onvifStreamUrl" placeholder="rtsp://camera/live 또는 https://camera/live.m3u8" /></label>
+          <p data-source-kind="onvif" data-channel-input-group="onvif" class="hint">지원 제외: WS-Discovery 자동 검색, PTZ 제어, ONVIF Events/PullPoint, Profile G/Recording/Replay는 제공하지 않습니다. 운영자가 확인한 live URI 또는 probe fixture를 사용합니다.</p>
+          <div data-source-kind="onvif" data-channel-input-group="onvif" class="form-grid" data-testid="onvif-probe-draft-tool">
+            <div class="onvif-credential-gate" data-testid="onvif-credential-gate" data-credential-store="deferred-product-store" data-redaction="credential-reference-only" data-source-write-required="true">
+              <div class="badge-row">
+                <span class="chip info">source:write</span>
+                <span class="chip">reference-only</span>
+                <span class="chip warn">secret store off</span>
+              </div>
+              <p id="onvifCredentialGateStatus" class="hint" aria-live="polite">primaryStoreProvider: none / credentialRef redacted / URL credential reject</p>
+              <p id="onvifPersistDecisionStatus" class="hint" aria-live="polite">persistDecision: manual-form-save-handoff / importDraftNotSaved=true / oneShotPersist=false</p>
+            </div>
+            <label>ONVIF probe fixture
+              <textarea id="onvifProbeDraftInput" rows="5" spellcheck="false" autocomplete="off" placeholder="test/fixtures/onvif_probe_result_stub.json 내용을 붙여넣기"></textarea>
+            </label>
+            <label>ONVIF profile
+              <select id="onvifProbeProfileSelect" disabled>
+                <option value="">profile 후보 없음</option>
+              </select>
+            </label>
+            <div class="actions">
+              <button id="onvifProbeDraftApply" class="button-secondary" type="button">Probe draft 적용</button>
+              <button id="onvifProbeDraftClear" class="button-secondary" type="button">초기화</button>
+            </div>
+            <p id="onvifProbeDraftStatus" class="hint" aria-live="polite"></p>
+          </div>
+          <label data-source-kind="rtsp" data-channel-input-group="rtsp">RTSP URL<input name="rtspUrl" placeholder="rtsp://camera/live" /></label>
+          <label data-source-kind="whep" data-channel-input-group="whep">외부 WHEP URL<input name="whepUrl" placeholder="https://example.com/whep/stream" /></label>
+          <p data-source-kind="whep" data-channel-input-group="whep" class="hint">외부 WebRTC playback endpoint를 서버가 WHEP pull source로 연결합니다. URL 자체가 입력값입니다.</p>
+          <label data-source-kind="webrtc" data-channel-input-group="whip">발행 sourceId<input name="webrtcSourceId" placeholder="published-source-id" /></label>
+          <p data-source-kind="webrtc" data-channel-input-group="whip" class="hint">외부 URL을 넣는 항목이 아닙니다. 이 서버의 WHIP publish endpoint로 이미 등록된 sourceId를 연결합니다.</p>
+          <label data-source-kind="http" data-channel-input-group="http">HTTP/HLS URL<input name="httpUrl" /></label>
+          <p id="channel-validation" class="hint"></p>
+          </div>
+        </form>
+      </section>
       <section class="section-card ops-workspace-wide" data-channel-task="onboarding-quality" data-testid="source-onboarding-quality-summary">
         <div class="toolbar">
           <div>
@@ -4284,138 +4417,6 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
             <div id="source-field-bridge-boundary-list" class="source-field-bridge-gate-list"></div>
           </div>
         </div>
-      </section>
-      <section class="section-card ops-channels-list-panel" data-channel-task="list">
-        <div class="toolbar">
-          <div>
-            <h3>채널 목록</h3>
-            <p>목록을 보고 상세/삭제를 진행합니다.</p>
-            <p id="channelScopePolicy" class="form-note" data-scope-contract="source-write-required" data-scope-state=")OPS" << (can_write_sources ? "source-write-allowed" : "source-write-blocked") << R"OPS(">)OPS"
-        << (can_write_sources
-                ? "source:write scope 확인됨. 채널 생성/수정/삭제를 수행할 수 있습니다."
-                : "읽기 전용 범위입니다. ops:read로 채널 조회만 가능하며 source:write가 필요한 생성/수정/삭제 UI는 잠깁니다.")
-        << R"OPS(</p>
-          </div>
-          <div class="actions">
-            <button id="add-channel" class="button-primary" type="button" aria-disabled=")OPS" << (can_write_sources ? "false" : "true") << "\"" << (can_write_sources ? "" : " disabled data-scope-blocked=\"source:write\"") << R"OPS(>채널 추가</button>
-	            )OPS" << RefreshIconButtonHtml("refresh", "button-secondary", "새로고침") << R"OPS(
-            <span id="status" class="status" aria-live="polite" hidden></span>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="ops-data-table ops-responsive-table channel-table">
-            <colgroup>
-              <col class="channel-col-id" />
-              <col class="channel-col-name" />
-              <col class="channel-col-kind" />
-              <col class="channel-col-status" />
-              <col class="channel-col-input" />
-              <col class="channel-col-live-url" />
-              <col class="channel-col-va-url" />
-              <col class="channel-col-actions" />
-            </colgroup>
-)OPS";
-    AppendTableHead(out, {"ID", "이름", "종류", "상태", "입력", "라이브 URL", "VA URL", "작업"});
-    out << R"OPS(            <tbody id="channels-body"><tr><td colspan="8">로딩 중</td></tr></tbody>
-          </table>
-        </div>
-        <p class="hint" style="margin-top:12px;">RTSP/WHEP는 운영 확인용입니다. 브라우저 재생은 <code>/client/live</code>에서 확인합니다.</p>
-      </section>
-
-      <section id="channel-detail-panel" class="section-card ops-detail-panel ops-channels-detail-panel" data-channel-task="detail" hidden>
-        <div class="toolbar">
-          <div>
-            <div class="badge-row"><span id="channel-editor-mode" class="chip info">보기</span><span id="channel-editor-id" class="chip">-</span></div>
-            <h3 id="channel-editor-title">채널 상세</h3>
-            <p id="channel-editor-help">저장된 내용입니다.</p>
-          </div>
-          <div class="actions">
-            <button id="channel-edit-selected" class="button-secondary" type="button">수정</button>
-            <button id="channel-save-selected" class="button-primary" type="submit" form="channel-form">저장</button>
-            <button id="channel-close" class="button-secondary" type="button">닫기</button>
-          </div>
-        </div>
-          <form id="channel-form">
-          <div class="channel-editor-intro">
-            <p><strong>ONVIF 카메라</strong>는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. <strong>외부 WHEP</strong>는 URL 입력, <strong>Published WebRTC 소스</strong>는 저장된 <code>sourceId</code> 연결입니다.</p>
-          </div>
-          <div class="ops-channels-detail-grid" data-channel-task="published-view" data-scope-contract="view-read-scopes-unchanged">
-          <div class="row">
-            <div class="generated-id-control">
-              <span class="form-label">채널 ID</span>
-              <input name="channelId" type="hidden" required />
-              <span id="channel-id-display" class="generated-id-field" data-generated-id="channel">자동 배정</span>
-            </div>
-            <label>이름<input name="displayName" /></label>
-            <label>종류
-              <select name="kind">
-                <option value="file">파일</option>
-                <option value="onvif">ONVIF 카메라</option>
-                <option value="rtsp">RTSP pull</option>
-                <option value="whep">외부 WHEP pull</option>
-                <option value="webrtc">Published WebRTC 소스</option>
-                <option value="http">HTTP/HLS pull</option>
-              </select>
-            </label>
-          </div>
-          <div class="row" data-testid="source-group-site-management">
-            <label>사이트<input name="site" placeholder="예: 본사" /></label>
-            <label>그룹<input name="group" placeholder="예: 주차장" /></label>
-            <label>층<input name="floor" placeholder="예: B1" /></label>
-            <label>구역<input name="zone" placeholder="예: 출입구" /></label>
-          </div>
-          <div class="row" data-testid="published-view-rule-scope-management">
-            <label>허용 룰 ID<input name="allowedRuleIds" placeholder="쉼표 또는 공백으로 구분" /></label>
-            <label>클라이언트 그룹<input name="clientGroups" placeholder="쉼표 또는 공백으로 구분" /></label>
-          </div>
-          <div class="row" data-testid="recording-policy-management">
-            <label>상시녹화 사용<input name="recordingEnabled" type="checkbox" value="true" /></label>
-            <label>녹화 용량(byte)<input name="recordingQuotaBytes" type="number" min="1" value="10737418240" /></label>
-            <label>보존 일수<input name="recordingRetentionDays" type="number" min="1" value="7" /></label>
-            <label>저장 하위경로<input name="recordingStoragePath" placeholder="예: parking/b1" /></label>
-          </div>
-          </div>
-          <div class="ops-channels-input-grid" data-channel-task="inputs">
-          <label data-source-kind="file" data-channel-input-group="file">파일
-            <select name="file" id="channel-file-select" aria-label="파일">
-              <option value="sample_h264.mp4">sample_h264.mp4</option>
-            </select>
-          </label>
-          <label data-source-kind="onvif" data-channel-input-group="onvif">ONVIF 스트림 URI<input name="onvifStreamUrl" placeholder="rtsp://camera/live 또는 https://camera/live.m3u8" /></label>
-          <p data-source-kind="onvif" data-channel-input-group="onvif" class="hint">지원 제외: WS-Discovery 자동 검색, PTZ 제어, ONVIF Events/PullPoint, Profile G/Recording/Replay는 제공하지 않습니다. 운영자가 확인한 live URI 또는 probe fixture를 사용합니다.</p>
-          <div data-source-kind="onvif" data-channel-input-group="onvif" class="form-grid" data-testid="onvif-probe-draft-tool">
-            <div class="onvif-credential-gate" data-testid="onvif-credential-gate" data-credential-store="deferred-product-store" data-redaction="credential-reference-only" data-source-write-required="true">
-              <div class="badge-row">
-                <span class="chip info">source:write</span>
-                <span class="chip">reference-only</span>
-                <span class="chip warn">secret store off</span>
-              </div>
-              <p id="onvifCredentialGateStatus" class="hint" aria-live="polite">primaryStoreProvider: none / credentialRef redacted / URL credential reject</p>
-              <p id="onvifPersistDecisionStatus" class="hint" aria-live="polite">persistDecision: manual-form-save-handoff / importDraftNotSaved=true / oneShotPersist=false</p>
-            </div>
-            <label>ONVIF probe fixture
-              <textarea id="onvifProbeDraftInput" rows="5" spellcheck="false" autocomplete="off" placeholder="test/fixtures/onvif_probe_result_stub.json 내용을 붙여넣기"></textarea>
-            </label>
-            <label>ONVIF profile
-              <select id="onvifProbeProfileSelect" disabled>
-                <option value="">profile 후보 없음</option>
-              </select>
-            </label>
-            <div class="actions">
-              <button id="onvifProbeDraftApply" class="button-secondary" type="button">Probe draft 적용</button>
-              <button id="onvifProbeDraftClear" class="button-secondary" type="button">초기화</button>
-            </div>
-            <p id="onvifProbeDraftStatus" class="hint" aria-live="polite"></p>
-          </div>
-          <label data-source-kind="rtsp" data-channel-input-group="rtsp">RTSP URL<input name="rtspUrl" placeholder="rtsp://camera/live" /></label>
-          <label data-source-kind="whep" data-channel-input-group="whep">외부 WHEP URL<input name="whepUrl" placeholder="https://example.com/whep/stream" /></label>
-          <p data-source-kind="whep" data-channel-input-group="whep" class="hint">외부 WebRTC playback endpoint를 서버가 WHEP pull source로 연결합니다. URL 자체가 입력값입니다.</p>
-          <label data-source-kind="webrtc" data-channel-input-group="whip">발행 sourceId<input name="webrtcSourceId" placeholder="published-source-id" /></label>
-          <p data-source-kind="webrtc" data-channel-input-group="whip" class="hint">외부 URL을 넣는 항목이 아닙니다. 이 서버의 WHIP publish endpoint로 이미 등록된 sourceId를 연결합니다.</p>
-          <label data-source-kind="http" data-channel-input-group="http">HTTP/HLS URL<input name="httpUrl" /></label>
-          <p id="channel-validation" class="hint"></p>
-          </div>
-        </form>
       </section>
       </div>
       <section class="section-card ops-audit-panel ops-channels-audit-panel" data-channel-task="audit">

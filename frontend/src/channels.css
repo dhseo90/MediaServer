@@ -1,0 +1,48 @@
+/* 파일 용도: 채널 설정 진행과 이동 링크를 작은 화면에서도 읽을 수 있게 배치한다. */
+#channel-steps { scroll-margin-block-start: 7rem; }
+[data-channel-progress] {
+  padding: 1rem;
+  margin-block: .75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: .75rem;
+  background: var(--color-surface-raised);
+  overflow-wrap: anywhere;
+}
+[data-channel-progress] ol, .channel-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-channel-progress] li { min-width: 0; }
+[data-channel-progress] strong { margin-inline-start: .4em; }
+[data-channel-progress] p { margin: .5rem 0; }
+.channel-next a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.channel-next a:focus-visible, #channel-steps:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.ops-channels-workspace,
+.ops-channels-main-grid,
+.ops-channels-main-grid > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ops-channels-main-grid:has(#channel-detail-panel[hidden]) .ops-channels-list-panel {
+  grid-column: 1 / -1;
+}
+.ops-channels-detail-panel :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+#channel-steps button { margin: .25rem .5rem .25rem 0; }

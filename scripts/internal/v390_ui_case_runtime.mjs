@@ -1762,12 +1762,10 @@ export function createV390UiCaseRuntime({
         await cleanupTransientApiSeeds(item, context);
       }
       cleanupEventRecordFixtureArtifacts(context);
-      restoreStateFiles(context.snapshots);
       const failure = error instanceof Error ? error : new Error(String(error));
-      failure.runtimeCleanup = {
-        status: stateFilesEqual(context.snapshots) ? "PASS" : "FAIL",
-        source: "prepare-failure-file-snapshot-restore",
-      };
+      const generated = item.workflow.controlSequence?.some(action =>
+        action.uiLifecycle?.fixtureBinding?.channelIdSource === "next-registry-id");
+      failure.runtimeCleanup = restorePreparationFailure(context.snapshots, generated, descriptor?.registrySeedPayloadPaths);
       throw failure;
     }
   }
@@ -2296,7 +2294,8 @@ export function createV390UiCaseRuntime({
               `${item.caseId} unsupported runtime snapshot restore type: ${restoreType}`);
           }
         } finally {
-          restoreStateFiles(caseContext.snapshots);
+          // 소유가 불명확한 생성 실패에서는 파일 복원으로 다른 행을 덮어쓰지도 않는다.
+          if (!caseContext.reviewedFixtureId || caseContext.channelCleanupVerified) restoreStateFiles(caseContext.snapshots);
         }
         result = {
           status: "PASS",
@@ -5103,6 +5102,13 @@ export function createV390UiCaseRuntime({
     if (!endpoint) return;
     const fixtureInput = (item.workflow.inputs || []).find(input => input.kind === "reversible-fixture-record");
     const operation = fixtureInput?.actualValue?.operation || "write";
+    if (operation === "create" && ["/ops/api/sources", "/ops/api/views"].includes(endpoint.path)) {
+      // 원래 사례 키를 보존하고, 화면에 배정될 실제 ID로 사전 상태·요청·복구를 결속한다.
+      const sources = await requestEndpoint("GET", "/ops/api/sources", null, item, context, [200], { roleOverride:"operator" });
+      const views = await requestEndpoint("GET", "/ops/api/views", null, item, context, [200], { roleOverride:"operator" });
+      context.reviewedFixtureId = context.fixtureId;
+      context.fixtureId = nextRegistryChannelId(sources.json, views.json);
+    }
     const expanded = expandFixturePath(endpoint.path, context.fixtureId);
     context.beforeRecordEndpoint = expanded;
     context.mutationBaselineRecord = await readEndpointRecord(expanded, item, context);
@@ -5413,7 +5419,8 @@ export function createV390UiCaseRuntime({
   }
 
   async function seedSourceViewPair(item, context, value) {
-    const pair = buildOnvifPairPayload(item, context.fixtureId, value);
+    // 수정 전 이름을 목표와 구분해 양쪽 PUT과 실제 변경을 관측한다.
+    const pair = buildOnvifPairPayload(item, context.fixtureId, { ...value, displayName: "Before " + item.caseId });
     const onvif = ["UI-109", "SRC-066"].includes(item.caseId);
     if (onvif) {
       await requestEndpoint(
@@ -5474,6 +5481,15 @@ export function createV390UiCaseRuntime({
     assert(context.cleanupOriginalRecordCaptured,
       `${item.caseId} cleanup original source/view record was not captured`);
     if (context.cleanupOriginalRecord === null) {
+      if (context.reviewedFixtureId) {
+        const saved = await freshAuthoritativeReadback(context.beforeRecordEndpoint, item, context);
+        const input = item.workflow.inputs.find(value => value.kind === "reversible-fixture-record").actualValue;
+        requireChannelCleanupOwner(saved, item.caseId, context.fixtureId, input, context.ownedChannelCreates);
+        context.channelCleanupVerified = true;
+        if (saved?.publishedView) await requestEndpoint("DELETE", viewEndpoint, null, item, context, [200], { freshRole: true, roleOverride: "operator" });
+        if (saved?.source) await requestEndpoint("DELETE", sourceEndpoint, null, item, context, [200], { freshRole: true, roleOverride: "operator" });
+        return;
+      }
       await requestEndpoint("DELETE", viewEndpoint, null, item, context, [200, 404], { freshRole: true, roleOverride: "operator" });
       await requestEndpoint("DELETE", sourceEndpoint, null, item, context, [200, 404], { freshRole: true, roleOverride: "operator" });
       return;
@@ -5509,9 +5525,7 @@ export function createV390UiCaseRuntime({
       const viewResponse = await requestEndpoint(
         "GET", readback.secondaryEndpoint, null, item, context, [200], { freshRole, roleOverride: readback.role },
       );
-      const source = unwrapRecord(sourceResponse.json, readback.fixtureId, readback.matchFields);
-      const publishedView = unwrapRecord(viewResponse.json, readback.fixtureId, readback.matchFields);
-      return source === null && publishedView === null ? null : { source, publishedView };
+      return selectChannelPair(sourceResponse.json, viewResponse.json, readback.fixtureId);
     }
     const direct = await requestEndpoint(
       "GET",
@@ -5617,11 +5631,23 @@ export function createV390UiCaseRuntime({
     if (readback.mode === "source-view-pair" && endpointSpec.method !== "DELETE") {
       assert(observed?.source && observed?.publishedView,
         `${item.caseId} source/view mutation did not persist both transaction members`);
+      const input = item.workflow.inputs.find(value => value.kind === "reversible-fixture-record").actualValue;
+      const { source, publishedView } = observed;
+      assert(source.enabled && publishedView.enabled && source.displayName === input.displayName &&
+        publishedView.displayName === input.displayName && publishedView.sourceId === source.sourceId,
+      `${item.caseId} saved channel name, enabled state or association differs`);
+      const expected = expectedChannelInput(item.caseId, context.fixtureId, input);
+      assert(expected && source.kind === expected[0] && source[expected[1]] === expected[2],
+        `${item.caseId} saved input kind or locator differs`);
+      if (["UI-109", "SRC-066"].includes(item.caseId)) {
+        assert(source.tags.includes("onvif") && source.tags.includes("live"), "ONVIF pair lost its source tags");
+      }
     }
     assertReviewedMutationOutcome(item.caseId, observed);
     return {
       schema: "media-server.v390-ui-runtime-mutation-readback.v1",
       fixtureId: context.fixtureId,
+      ...(context.reviewedFixtureId && { reviewedFixtureId:context.reviewedFixtureId }),
       endpoint,
       method: endpointSpec.method,
       mode: readback.mode,
@@ -6869,6 +6895,22 @@ function restoreStateFiles(snapshots) {
   }
 }
 
+// 자동 ID를 준비하는 동안에는 두 저장소에 쓰지 않는다. 선점된 파일은 복원하지 않고 차이를 실패로 남긴다.
+export function restorePreparationFailure(snapshots, generated, registry) {
+  const source = generated ? "prepare-failure-registry-readback" : "prepare-failure-file-snapshot-restore";
+  let owned = snapshots;
+  if (generated) {
+    if (!registry?.sources || !registry?.views) return { status:"FAIL", source };
+    const protectedPaths = new Set([path.resolve(registry.sources), path.resolve(registry.views)]);
+    owned = snapshots.filter(row => !protectedPaths.has(row.path));
+    if (protectedPaths.size !== 2 || ![...protectedPaths].every(file => snapshots.some(row => row.path === file))) {
+      return { status:"FAIL", source };
+    }
+  }
+  restoreStateFiles(owned);
+  return { status:stateFilesEqual(snapshots) ? "PASS" : "FAIL", source };
+}
+
 function stateFilesEqual(snapshots) {
   return snapshots.every(snapshot => {
     return stateSnapshotEqual(snapshot);
@@ -7654,6 +7696,95 @@ function vlmObservationStoragePath(eventStoragePath) {
   return path.join(parsed.dir, `${parsed.name || "events"}.vlm-observations${parsed.ext || ".jsonl"}`);
 }
 
+function expectedChannelInput(caseId, id, input) {
+  return {
+    "SRC-001": ["file", "file", input.file],
+    "SRC-002": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "SRC-003": ["http", "httpUrl", "https://example.invalid/" + id + "/index.m3u8"],
+    "SRC-004": ["whep", "whepUrl", "https://example.invalid/whep/" + id],
+    "SRC-005": ["webrtc", "webrtcSourceId", "published-" + id],
+    "SRC-009": ["file", "file", input.file],
+    "SRC-017": ["file", "file", input.file],
+    "SRC-018": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "UI-109": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "SRC-066": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+  }[caseId];
+}
+
+// 정리 권한은 같은 조작에서 성공한 생성 응답과 현재 행이 모두 일치하는 단계에만 있다.
+export function confirmedChannelCreates(entries, id, correlationId) {
+  const owned = [];
+  for (const collection of ["sources", "views"]) {
+    const rows = entries.filter(entry => entry.method === "POST" &&
+      ["request-start", "response"].includes(entry.phase) &&
+      new URL(entry.url, "http://127.0.0.1").pathname === "/ops/api/" + collection);
+    const [start, end] = rows;
+    const identity = start?.requestBody?.identity;
+    if (rows.length === 2 && start.phase === "request-start" && end.phase === "response" &&
+        correlationId && start.correlationId === correlationId && end.correlationId === correlationId &&
+        start.requestId && end.requestId === start.requestId && end.status === 201 &&
+        identity?.sourceId === id && (collection === "sources" || identity.viewId === id)) owned.push(collection);
+  }
+  return owned;
+}
+
+export function requireChannelCleanupOwner(saved, caseId, id, input, owned = []) {
+  const expected = expectedChannelInput(caseId, id, input);
+  const source = saved?.source, view = saved?.publishedView;
+  assert(!source || (owned.includes("sources") && source.sourceId === id && source.displayName === input.displayName &&
+    expected && source.kind === expected[0] && source[expected[1]] === expected[2]), "unowned channel input");
+  assert(!view || (owned.includes("views") && view.viewId === id && view.sourceId === id &&
+    view.displayName === input.displayName), "unowned published view");
+}
+
+// 등록과 수정 모두 입력 응답 뒤에 공개 연결 요청이 시작되어야 한다.
+export function orderedChannelWrites(entries, lifecycle, correlationId) {
+  const { fixtureId, operation, requestBinding } = lifecycle;
+  const creating = operation === "create";
+  assert(creating || operation === "update", "unknown channel operation");
+  const writes = entries.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
+    ["request-start", "response"].includes(entry.phase) && ["POST", "PUT", "DELETE"].includes(entry.method) &&
+    /^\/ops\/api\/(sources|views|onvif\/channels)(\/|$)/.test(new URL(entry.url, "http://127.0.0.1").pathname));
+  assert(writes.length === 4 && requestBinding.expectedRequests.length === 2, "unexpected channel write count");
+  return requestBinding.expectedRequests.map((expected, index) => {
+    const collection = index === 0 ? "sources" : "views";
+    const method = creating ? "POST" : "PUT";
+    const urlPath = "/ops/api/" + collection + (creating ? "" : "/" + encodeURIComponent(fixtureId));
+    const start = writes[index * 2].entry;
+    const { entry:response, index:responseIndex } = writes[index * 2 + 1];
+    assert(expected.method === method && expected.pathTemplate.replaceAll("{fixtureId}", encodeURIComponent(fixtureId)) === urlPath &&
+      start.phase === "request-start" && response.phase === "response" && start.requestId && start.requestId === response.requestId &&
+      [start, response].every(entry => entry.method === method && entry.correlationId === correlationId &&
+        new URL(entry.url, "http://127.0.0.1").pathname === urlPath) && response.status === (creating ? 201 : 200),
+    "channel request order, ownership or status differs for " + collection);
+    assert(correlationId && (index === 0 || start.requestId !== writes[0].entry.requestId), "channel request ownership differs");
+    const identity = start.requestBody?.identity;
+    assert(identity?.sourceId === fixtureId && (index === 0 || identity.viewId === fixtureId),
+      "channel request body identity differs for " + collection);
+    return { method, urlPath, status:response.status, requestId:start.requestId, responseIndex,
+      requestBodyIdentity:structuredClone(identity) };
+  });
+}
+
+export function nextRegistryChannelId(sourceList, viewList) {
+  const ids = [...sourceList.sources.map(row => row.sourceId), ...viewList.views.map(row => row.viewId)];
+  let largest = 0n;
+  for (const id of ids) {
+    assert(typeof id === "string" && /^[1-9]\d*$/.test(id), "unexpected registry ID");
+    if (BigInt(id) > largest) largest = BigInt(id);
+  }
+  return String(largest + 1n);
+}
+
+export function selectChannelPair(sourceList, viewList, fixtureId) {
+  assert(Array.isArray(sourceList?.sources) && Array.isArray(viewList?.views), "channel registry lists missing");
+  const sources = sourceList.sources.filter(row => row.sourceId === fixtureId);
+  const views = viewList.views.filter(row => row.viewId === fixtureId);
+  assert(sources.length <= 1 && views.length <= 1, "duplicate channel fixture identity");
+  if (!sources.length && !views.length) return null;
+  return { source: sources[0] || null, publishedView: views[0] || null };
+}
+
 export function resolveAuthoritativeReadback(endpoint, fixtureId) {
   const value = String(endpoint || "");
   if (value === "/client/api/preferences/live-layout") {
@@ -7668,7 +7799,8 @@ export function resolveAuthoritativeReadback(endpoint, fixtureId) {
       role: "admin",
     };
   }
-  if (["/ops/api/sources/", "/ops/api/views/", "/ops/api/onvif/channels/"].some(prefix => value.startsWith(prefix))) {
+  if (["/ops/api/sources", "/ops/api/views"].includes(value) ||
+      ["/ops/api/sources/", "/ops/api/views/", "/ops/api/onvif/channels/"].some(prefix => value.startsWith(prefix))) {
     return {
       endpoint: "/ops/api/sources",
       secondaryEndpoint: "/ops/api/views",

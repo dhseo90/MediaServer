@@ -2,6 +2,7 @@
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
+import { throws } from "node:assert/strict";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -45,12 +46,18 @@ import {
   incidentMemorySearchSeedBinding,
   fixtureViewerScopes,
   formReadbackProfiles,
+  nextRegistryChannelId,
+  orderedChannelWrites,
+  confirmedChannelCreates,
+  requireChannelCleanupOwner,
+  restorePreparationFailure,
   requiresFixtureSafeIncidentDigest,
   resolveAuthoritativeReadback,
   runtimeFixturePlanFor,
   runAuthoritativeReadbackWithSnapshotRestore,
   seedExactAccessRequestFixture,
   seedEventRecordFixture,
+  selectChannelPair,
   selectEventReviewJoinedCleanupRecord,
   selectEventReviewJoinedReview,
   typedActiveResolutionFiltersFromRequest,
@@ -2071,6 +2078,95 @@ check("non-canonical implementation review metadata does not invalidate the exac
   });
   assert(verifierMetadataResult.caseCount === 424,
     "verifier-file assertion metadata invalidated the exact case projection");
+});
+
+check("generated channel preparation never restores a competing registry write", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "channel-prepare-"));
+  try {
+    const sources = path.join(dir, "sources"), views = path.join(dir, "views");
+    const snapshots = [sources, views].map(file => ({path:file, exists:false}));
+    assert(restorePreparationFailure(snapshots,true,{sources,views}).status === "PASS", "unchanged registry");
+    fs.writeFileSync(views, "occupied");
+    assert(restorePreparationFailure(snapshots,true,{sources,views}).status === "FAIL", "lost collision");
+    assert(restorePreparationFailure(snapshots,true,{}).status === "FAIL", "unknown ownership");
+    assert(fs.readFileSync(views,"utf8") === "occupied", "competing view overwritten");
+  } finally {
+    fs.rmSync(dir, {recursive:true,force:true});
+  }
+});
+
+check("channel creates and updates require ordered writes, exact status, linked IDs and two registry reads", () => {
+  assert(nextRegistryChannelId({sources:[]}, {views:[]}) === "1", "empty registry allocation");
+  assert(nextRegistryChannelId({sources:[{sourceId:"999"}]}, {views:[{viewId:"9007199254740993", enabled:false}]}) ===
+    "9007199254740994", "allocation must include disabled views and retain integer precision");
+  assert(nextRegistryChannelId({sources:[{sourceId:"1000"}]}, {views:[{viewId:"999"}]}) === "1001",
+    "allocation must include source-only records");
+  for (const caseId of ["SRC-008", "SRC-010", "SRC-019"]) {
+    const steps = manifest.cases.find(item => item.caseId === caseId).workflow.controlSequence;
+    assert(steps.some(step => step.kind === "execute-endpoint-action"), caseId + " endpoint readback lost");
+  }
+  for (const caseId of ["UI-109", "SRC-066"]) {
+    const steps = manifest.cases.find(item => item.caseId === caseId).workflow.controlSequence;
+    const action = steps.find(step => step.kind === "execute-persisted-action");
+    assert(action.uiLifecycle.requestBinding.mode === "atomic-pair" && action.endpoint.method === "PUT" &&
+      action.endpoint.path === "/ops/api/onvif/channels/{fixtureId}", caseId + " atomic ONVIF request lost");
+  }
+  const id = "391";
+  for (const caseId of ["SRC-001", "SRC-002", "SRC-003", "SRC-004", "SRC-005", "SRC-017", "SRC-009", "SRC-018"]) {
+    const creating = !["SRC-009", "SRC-018"].includes(caseId);
+    const method = creating ? "POST" : "PUT";
+    const status = creating ? 201 : 200;
+    const workflow = manifest.cases.find(item => item.caseId === caseId).workflow;
+    const action = workflow.controlSequence.find(item => item.kind === "execute-persisted-action");
+    assert(action.uiLifecycle.fixtureBinding.channelIdSource === (creating ? "next-registry-id" : undefined),
+      caseId + " generated ID binding drift");
+    const primary = ["SRC-017", "SRC-018"].includes(caseId) ? "views" : "sources";
+    assert(action.endpoint.method === method && action.endpoint.allowedStatuses.length === 1 &&
+      action.endpoint.allowedStatuses[0] === status &&
+      action.endpoint.path === "/ops/api/" + primary + (creating ? "" : "/{fixtureId}"),
+    caseId + " primary channel request drift");
+    const lifecycle = { fixtureId:id, operation:creating ? "create" : "update", requestBinding:action.uiLifecycle.requestBinding };
+    const entries = ["sources", "views"].flatMap(collection => {
+      const url = "/ops/api/" + collection + (creating ? "" : "/" + id);
+      const route = resolveAuthoritativeReadback(url, id);
+      assert(route.mode === "source-view-pair" && route.endpoint === "/ops/api/sources" &&
+        route.secondaryEndpoint === "/ops/api/views", caseId + " paired readback lost");
+      const common = { url, method, requestId:collection, correlationId:"owner" };
+      const identity = collection === "sources" ? { sourceId:id } : { sourceId:id, viewId:id };
+      return [{ ...common, phase:"request-start", requestBody:{ identity } }, { ...common, phase:"response", status }];
+    });
+    if (caseId === "SRC-001") {
+      const input = {displayName:"same", file:"expected.mp4"};
+      const source = {sourceId:id, displayName:"same", kind:"file", file:input.file};
+      const publishedView = {sourceId:id, viewId:id, displayName:"same"};
+      const partial = confirmedChannelCreates(entries.slice(0, 2), id, "owner");
+      const both = confirmedChannelCreates(entries, id, "owner");
+      requireChannelCleanupOwner({source}, caseId, id, input, partial);
+      requireChannelCleanupOwner({source,publishedView}, caseId, id, input, both);
+      throws(() => requireChannelCleanupOwner({source,publishedView}, caseId, id, input, partial), /unowned published/);
+      throws(() => requireChannelCleanupOwner({source:{...source,file:"other.mp4"}}, caseId, id, input, both), /unowned channel/);
+      throws(() => requireChannelCleanupOwner({source}, caseId, id, input,
+        confirmedChannelCreates(entries, id, "different")), /unowned channel/);
+      throws(() => requireChannelCleanupOwner({source}, caseId, id, input,
+        confirmedChannelCreates([entries[0], {...entries[1],status:409}], id, "owner")), /unowned channel/);
+    }
+    const observe = rows => orderedChannelWrites(rows, lifecycle, "owner");
+    assert(observe(entries).length === 2, caseId + " pair missing");
+    throws(() => observe(entries.map(entry => ({...entry, requestId:"same"}))), /ownership/);
+    throws(() => observe([...entries, ...entries.slice(2)]), /count/);
+    throws(() => observe([entries[0], entries[2], entries[1], entries[3]]), /order/);
+    for (const mutation of [{status:202}, {status:creating ? 200 : 201}, {correlationId:"other"}, {requestId:"other"}]) {
+      throws(() => observe([...entries.slice(0, 3), { ...entries[3], ...mutation }]), /order/);
+    }
+    entries[2].requestBody.identity.sourceId = "other";
+    throws(() => observe(entries), /identity/);
+  }
+  const sources = [{ sourceId:id }];
+  const views = [{ sourceId:id, viewId:"other" }, { sourceId:id, viewId:id }];
+  assert(selectChannelPair({sources}, {views}, id).publishedView === views[1], "view must match its own ID");
+  assert(selectChannelPair({sources}, {views:views.slice(0, 1)}, id).publishedView === null, "unrelated view selected");
+  throws(() => selectChannelPair({sources}, {}, id), /missing/);
+  throws(() => selectChannelPair({sources}, {views:[...views, views[1]]}, id), /duplicate/);
 });
 
 check("exact-case implementation projection drift and whole-file fallback are rejected", () => {

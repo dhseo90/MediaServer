@@ -470,7 +470,7 @@ async function denied(context, base, target, expected) {
   return {route:target, status:response.status()};
 }
 
-async function roleContext(browser, runtime, role, isolateContext) {
+export async function roleContext(browser, runtime, role, isolateContext) {
   const {roles} = read(runtime.roleStateMapPath);
   const context = await browser.newContext({storageState:roles[role], serviceWorkers:'block',
     viewport:{width:1600,height:900}, colorScheme:'light'});
@@ -695,6 +695,40 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
   return {normal:{viewIds,frames,events,previewFrames,previewEvents},error:[error],boundary:{afterClose,retired}};
 }
 
+async function observeLocalMedia(context, runtime, localIcePort, blocked) {
+  await observeNativePeers(context);
+  const flow = {sessions:new Map(), offers:new Map(), log:runtime.serverLogPath,
+    ice:{localCandidates:0, filteredHostCandidates:0, localEndMarkers:0, remoteEndMarkers:0}};
+  observedIce.set(context, flow);
+  await signalingGuard(context,runtime.httpBase,localIcePort,blocked,flow);
+  return flow;
+}
+
+// 채널을 등록한 화면에서 실제 미리보기 링크를 따라가 동일한 ICE·영상·종료 기준을 적용한다.
+export async function checkChannelPreview(page, runtime, localIcePort, blocked, camera, link) {
+  const context = page.context();
+  const admin = context.request;
+  const base = runtime.httpBase;
+  const flow = await observeLocalMedia(context, runtime, localIcePort, blocked);
+  const before = await resources(admin, base);
+  assert.deepEqual(before, {aliases:0, peers:0});
+  await link.click();
+  await page.waitForURL(base + '/client/live#view=' + camera.view);
+  assert.equal(await page.locator('body').getAttribute('data-client-preview'), 'true');
+  const selected = page.locator('[data-source-view="' + camera.view + '"][aria-selected="true"]');
+  await selected.waitFor();
+  const session = await observeStart(page, camera, () => selected.press('Enter'));
+  const frames = await playing(page, camera);
+  const source = await playingSource(admin, base, camera);
+  await page.locator('.account-menu .account-shortcut').click();
+  await page.waitForURL(base + '/ops/home');
+  const retired = await released(context, base, session);
+  const after = await resources(admin, base);
+  assert.deepEqual(after, before);
+  const subscriptions = await releasedSubscriptions(admin, base);
+  return {frames, source, retired, before, after, subscriptions, ice:flow.ice};
+}
+
 export async function checkLive(browser, handle, feature, isolateContext, localIcePort) {
   const {runtime} = handle;
   const base = runtime.httpBase;
@@ -708,11 +742,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       const cameras = fixtures(runtime, test.role);
       const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext);
       try {
-        await observeNativePeers(context);
-        const flow = {sessions:new Map(), offers:new Map(), log:runtime.serverLogPath,
-          ice:{localCandidates:0, filteredHostCandidates:0, localEndMarkers:0, remoteEndMarkers:0}};
-        observedIce.set(context, flow);
-        await signalingGuard(context,base,localIcePort,blocked,flow);
+        const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
         const before = await resources(admin.request, base);
         assert.deepEqual(before,{aliases:0,peers:0});
         const page = await context.newPage();

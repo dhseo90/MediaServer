@@ -873,6 +873,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
         <div class="toolbar">
           <div>
             <h3>먼저 준비할 항목</h3>
+            <p id="opsRulesChannelContext" hidden></p>
             <p id="opsRulesPrereqSummary">채널 분석 설정은 채널, 프로파일, 이벤트 템플릿을 준비한 뒤 만듭니다.</p>
           </div>
         </div>

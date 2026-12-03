@@ -8567,7 +8567,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         const form = document.getElementById('opsVaRuleForm');
         if (!form) return;
         const analysis = item?.analysis || {};
-        const channel = opsRulesFindChannelForVaRule(item);
+        const requested = detailMode === 'new' ? opsHashParams().get('channel') : '';
+        const channel = requested ? opsRulesFindChannelById(requested) : opsRulesFindChannelForVaRule(item);
         const templateMeta = opsVaRuleStartMeta(item);
         const templateRuleId = templateMeta.templateRuleId;
         setOpsGeneratedId('opsVaRuleIdInput', 'opsVaRuleIdDisplay', item?.id || '');
@@ -10110,6 +10111,14 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesViews = viewItems;
         opsRuleCategoryCatalog = Array.isArray(capabilities?.trackingCategories) ? capabilities.trackingCategories : [];
         opsRulesBuildChannels();
+        const context = document.getElementById('opsRulesChannelContext');
+        if (context) {
+          const channel = opsRulesFindChannelById(opsHashParams().get('channel') || '');
+          context.hidden = !channel;
+          context.textContent = channel ? '#' + channel.id + ' · ' + channel.displayName : '';
+          if (channel) context.dataset.rulesChannel = channel.id;
+          else delete context.dataset.rulesChannel;
+        }
         opsRulesValidationIssues = opsRulesBuildValidationIssues();
         opsRulesRenderValidationIssues(opsRulesValidationIssues);
         opsRulesRefreshCategorySelectors();

@@ -50,6 +50,10 @@ Client의 주요 메뉴는 라이브·대시보드이며 admin/operator의 미�
 녹화 조회는 추가로 채널별 `source:read:<channelId>`가 필요합니다.
 admin의 전체 권한과 제한된 operator의 권한은 같지 않습니다.
 
+채널을 추가하면 입력과 공개 뷰의 저장 결과가 각각 표시됩니다. 일부만 저장되거나 응답이 끊기면 **재조회 후 다시 저장**을 선택하세요. 이미 확인된 단계는 건너뜁니다. 다른 편집과 충돌하면 초안을 취소하고 최신 설정을 확인하세요. 동시 편집 시 조회 직후 다른 사용자가 저장할 수 있으므로 같은 채널의 수정은 순서대로 진행하는 편이 안전합니다. ONVIF 복구 미확인 경고가 나오면 관리자가 두 저장소를 확인한 뒤 다시 시도하세요.
+
+공백이나 쉼표가 들어간 그룹명과 룰 ID는 `["North Wing", "Dock, West"]`처럼 항목별로 따옴표를 붙인 배열로 편집합니다. 입력과 공개 뷰에 서로 다른 이름을 쓰는 기존 채널에서는 공개 뷰 이름을 편집합니다. 연결된 채널의 **실시간 영상 확인**에서 해당 공개 뷰를 선택해 재생합니다. **분석 설정**은 같은 채널을 새 분석 설정의 대상으로 전달합니다. 프로파일과 이벤트 템플릿 등 기존 준비 조건이 적용됩니다.
+
 Client에는 원본 source URL·ONVIF endpoint·Developer URL·raw diagnostic JSON·
 debug counter·BBox 진단·rule/profile editor·내부 session/token/hash를 노출하지 않습니다.
 `integrator`는 Client shell이 아니라 허용된 events/metadata API를 사용합니다.
