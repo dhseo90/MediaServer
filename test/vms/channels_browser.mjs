@@ -66,6 +66,42 @@ async function layout(page, control) {
   return result;
 }
 
+// 문서 폭만 맞아도 고정 열이 이름을 한 글자 폭으로 밀거나 작업 버튼을 가릴 수 있다.
+async function readableRow(page,id) {
+  const detail = page.locator('[data-view-channel="' + id + '"]');
+  await detail.evaluate(el => el.scrollIntoView({block:'center'}));
+  return detail.evaluate(button => {
+    const row = button.closest('tr');
+    const name = row.querySelector('.channel-name-stack strong');
+    const input = row.querySelector('.channel-input-stack');
+    const inputBox = input.getBoundingClientRect();
+    const cell = input.closest('td').getBoundingClientRect();
+    const box = name.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    const lines = range.getClientRects().length;
+    const action = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(action.x + action.width/2, action.y + action.height/2);
+    const table = row.closest('.table-wrap');
+    if (inputBox.width < 80 || inputBox.right > cell.right + 1 || input.scrollWidth > input.clientWidth + 1 ||
+        box.width < 100 || lines < 1 || lines > 2 || !button.contains(hit) ||
+        table.scrollWidth > table.clientWidth + 1 || action.left < 0 || action.right > innerWidth) {
+      throw Error('Channel row unreadable ' + JSON.stringify({width:innerWidth,input:inputBox.width,cell,name:box.width,lines,action,overflow:table.scrollWidth-table.clientWidth}));
+    }
+    return {inputWidth:inputBox.width,nameWidth:box.width,lines,actionWidth:action.width};
+  });
+}
+
+async function editorLanguage(page,english) {
+  const help = english ? 'Edit the settings, then save.' : '값을 바꾼 뒤 저장합니다.';
+  await page.waitForFunction(expected => document.querySelector('#channel-editor-help')?.textContent === expected,help);
+  const intro = await page.locator('.channel-editor-intro').innerText();
+  assert(english ? intro.includes('External WHEP takes a URL') && !/[가-힣]/.test(intro) : intro.includes('외부 WHEP'));
+  assert.equal(await page.locator('#channel-editor-mode').innerText(),english ? 'New channel' : '새 채널');
+  assert.equal(await page.locator('#channel-form [name=clientGroups]').getAttribute('placeholder'),
+    english ? 'Separate with commas or spaces' : '쉼표 또는 공백으로 구분');
+}
+
 // 첫 공개 연결만 서버에 도달하기 전에 차단한다. 제품의 목록 재조회와 독립 API 조회를 따로 센다.
 async function register(page, request, base, test, dir) {
   await page.goto(base + test.route);
@@ -78,6 +114,12 @@ async function register(page, request, base, test, dir) {
   const id = await form.locator('[name=channelId]').inputValue();
   assert.match(id, /^[1-9]\d*$/);
   assert.deepEqual(await records(request, base, id), {source:undefined, view:undefined});
+  await editorLanguage(page,true);
+  await appearance(page,390,'ko','light');
+  await editorLanguage(page,false);
+  await appearance(page,390,'en','dark');
+  await editorLanguage(page,true);
+  assert.equal(await form.locator('[name=displayName]').inputValue(),name);
   const mobile = await layout(page, save);
   const writes = [];
   const reads = new Set();
@@ -96,6 +138,11 @@ async function register(page, request, base, test, dir) {
       await route.abort('failed');
     } else await route.continue();
   });
+  await form.locator('[name=displayName]').fill('   ');
+  await save.click();
+  await page.waitForFunction(() => document.querySelector('#channel-validation')?.textContent === 'Enter a channel name.');
+  assert.deepEqual(writes, []);
+  await form.locator('[name=displayName]').fill(name);
   await save.focus();
   await save.press('Enter');
   const partial = await progress(page, 'partial');
@@ -178,7 +225,7 @@ async function distinctView(page, observer, base, previous) {
   });
   await page.goto(base + '/ops/sources#channel=' + id);
   await page.locator('#channel-edit-selected').click();
-  const displayName = 'Updated channel';
+  const displayName = '새 채널';
   await page.locator('#channel-form [name=displayName]').fill(displayName);
   await page.locator('#channel-save-selected').click();
   await progress(page,'confirmed');
@@ -186,6 +233,17 @@ async function distinctView(page, observer, base, previous) {
   const after = await records(observer,base,id,viewId);
   assert.deepEqual(after.source,{...before.source,recording:{...before.source.recording,revision:before.source.recording.revision + 1}});
   assert.deepEqual(after.view,{...before.view,displayName});
+  // 실제 저장한 이름이 번역 사전의 편집기 문구와 같아도 원문을 보존한다.
+  for (const language of ['en','ko','en']) {
+    await appearance(page,1180,language,'light');
+    const title = page.locator('#channel-editor-title');
+    await page.waitForFunction(expected => document.querySelector('#channel-editor-title')?.textContent === expected,
+      (language === 'en' ? 'Channel ' : '채널 ') + id);
+    assert(await title.isVisible());
+    const row = page.locator('tr').filter({has:page.locator('[data-view-channel="' + id + '"]')});
+    assert.equal(await row.locator('.channel-name-stack strong').innerText(),displayName);
+    assert.equal(await page.locator('#channel-form [name=displayName]').inputValue(),displayName);
+  }
   assert.equal((await records(observer,base,id)).view,undefined);
   assert.equal(await page.locator('[data-channel-watch]').count(),0);
   return {id,viewId,writes,enabled:[after.source.enabled,after.view.enabled],maxTiles:after.view.maxTiles};
@@ -253,9 +311,19 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       const bytes = fs.readFileSync(new URL('../../video/' + file, import.meta.url));
       const camera = {view:id, file, bytes:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex')};
       const widths = [];
-      for (const width of [320,760,1180,1600]) {
+      for (const width of [320,760,1040,1041,1180,1600]) {
         await appearance(page,width,'ko','light');
-        widths.push(await layout(page,page.locator('[data-channel-watch]')));
+        await page.locator('[data-channel-watch]').waitFor();
+        const row = await readableRow(page,id);
+        await page.screenshot({path:path.join(dir,'channel-list-' + width + '.png')});
+        const watch = page.locator('[data-channel-watch]');
+        await watch.evaluate(el => el.scrollIntoView({block:'center'}));
+        await watch.focus();
+        assert(await watch.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          return el === document.activeElement && el.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+        }));
+        widths.push({...await layout(page,watch),row});
         await page.screenshot({path:path.join(dir,'channel-' + width + '.png')});
       }
       const preview = await checkChannelPreview(page, runtime, localIcePort, admin.blocked, camera, page.locator('[data-channel-watch]'));

@@ -35,13 +35,14 @@ const char* LanguageSettingsJs() {
 }
 
 const char* LanguageControlsJs() {
-    return R"SCRIPT(      const translateText = (value, language = currentLanguage()) => {
+    return R"SCRIPT(      const translateText = (value, language = currentLanguage(), element = null) => {
         const raw = String(value ?? '');
         if (language !== 'en' || raw.trim() === '') return raw;
         const leading = raw.match(/^\s*/)?.[0] || '';
         const trailing = raw.match(/\s*$/)?.[0] || '';
         const core = raw.trim();
-        const translated = koToEn.get(core) || translatePattern(core);
+        const scope = element?.closest?.('[data-local-labels]');
+        const translated = scope?.translateLocalLabel?.(core, element) || koToEn.get(core) || translatePattern(core);
         return leading + translated + trailing;
       };
       const textNodeSources = new WeakMap();
@@ -54,29 +55,30 @@ const char* LanguageControlsJs() {
       const translateTextNode = (node, language) => {
         if (!shouldTranslateNode(node)) return;
         let source = textNodeSources.get(node);
-        const translatedSource = source ? translateText(source, 'en') : '';
+        const translatedSource = source ? translateText(source, 'en', node.parentElement) : '';
         if (!source || (node.data !== source && node.data !== translatedSource)) {
           source = node.data;
           textNodeSources.set(node, source);
         }
-        const next = translateText(source, language);
+        const next = translateText(source, language, node.parentElement);
         if (node.data !== next) node.data = next;
       };
       const translateElementAttrs = (el, language) => {
         if (!el || translationSkippedTags.has(el.tagName) || el.closest('[data-i18n-skip]')) return;
-        for (const attr of ['placeholder', 'title', 'aria-label']) {
+        for (const attr of ['placeholder', 'title', 'aria-label', 'data-label']) {
           if (!el.hasAttribute(attr)) continue;
+          if (attr === 'data-label' && !el.closest('.channel-table')) continue;
           const key = `${attr}:source`;
           const current = el.getAttribute(attr) || '';
           let state = attrSources.get(el) || {};
           let source = state[key];
-          const translatedSource = source ? translateText(source, 'en') : '';
+          const translatedSource = source ? translateText(source, 'en', el) : '';
           if (!source || (current !== source && current !== translatedSource)) {
             source = current;
             state = { ...state, [key]: source };
             attrSources.set(el, state);
           }
-          const next = translateText(source, language);
+          const next = translateText(source, language, el);
           if (current !== next) el.setAttribute(attr, next);
         }
       };

@@ -38,7 +38,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ops-channels-main-grid:has(#channel-detail-panel[hidden]) .ops-channels-list-panel {
+/* 여덟 열을 쓰는 목록은 상세를 열어도 전체 폭을 유지한다. */
+body.ops-shell .ops-channels-main-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ops-channels-main-grid .ops-channels-list-panel {
   grid-column: 1 / -1;
 }
 .ops-channels-detail-panel :is(input, select, textarea) {
@@ -46,3 +50,24 @@
   max-width: 100%;
 }
 #channel-steps button { margin: .25rem .5rem .25rem 0; }
+
+.channel-table .channel-col-id { width: 82px; }
+.channel-table .channel-id-cell .table-identity-pill { white-space: nowrap; }
+/* 카드에서 표로 바뀌는 폭에서도 입력 경로를 읽을 공간을 남긴다. */
+.channel-table .channel-col-name { width: 15%; }
+.channel-table .channel-col-kind { width: 10%; }
+.channel-table .channel-col-status { width: 10%; }
+.channel-table .channel-col-live-url,
+.channel-table .channel-col-va-url { width: 14%; }
+.channel-table .channel-col-actions { width: 15%; }
+@media (min-width: 1041px) and (max-width: 1280px) {
+  .channel-table .channel-stream-actions,
+  .channel-table .channel-row-actions { grid-template-columns: minmax(0, 1fr); }
+}
+.channel-table .channel-name-stack strong { word-break: normal; }
+body.ops-shell #channel-detail-panel,
+#channel-steps,
+#channel-save-selected,
+.channel-next a {
+  scroll-margin-block-start: 10rem;
+}

@@ -8,6 +8,55 @@ namespace ingress {
 
 void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stream_route_json, int rtsp_port) {
     out << R"OPSSOURCES(  <script>
+    // 채널 전용 문구는 편집기와 상태 표시에서만 번역한다. 다른 화면의 같은 이름은 그대로 둔다.
+    const channelLabels = new Map(Object.entries({
+      '새 채널': 'New channel',
+      '수정 중': 'Editing',
+      '채널 복제': 'Duplicate channel',
+      '복제본은 기본 비활성 상태로 저장됩니다.': 'Copies are disabled by default.',
+      '값을 바꾼 뒤 저장합니다.': 'Edit the settings, then save.',
+      '채널 저장 완료': 'Channel saved',
+      '채널 삭제 완료': 'Channel disabled',
+      '채널 이름이 필요합니다.': 'Enter a channel name.',
+      '진단 자료를 불러오지 못했습니다.': 'Diagnostics unavailable.',
+      '채널 저장 완료. 감사 기록을 확인하세요.': 'Channel saved. Check the audit log.',
+      '허용 룰 ID': 'Allowed rule IDs',
+      '클라이언트 그룹': 'Client groups',
+      '상시녹화 사용': 'Continuous recording',
+      '녹화 용량(byte)': 'Recording capacity (bytes)',
+      '보존 일수': 'Retention (days)',
+      '저장 하위경로': 'Storage subfolder',
+      '쉼표 또는 공백으로 구분': 'Separate with commas or spaces',
+      '예: 본사': 'e.g. Headquarters',
+      '예: 주차장': 'e.g. Parking',
+      '예: 1F': 'e.g. 1F',
+      '예: 출입구': 'e.g. Entrance',
+      '예: parking/b1': 'e.g. parking/b1',
+      '사이트': 'Site',
+      '그룹': 'Group',
+      '층': 'Floor',
+      '구역': 'Zone',
+      '자동 배정': 'Assigned automatically',
+      'rtsp://camera/live 또는 https://camera/live.m3u8': 'rtsp://camera/live or https://camera/live.m3u8',
+      '상시녹화 사용 시 녹화 용량은 1 이상이어야 합니다.': 'Continuous recording requires at least one byte of capacity.',
+      '저장 하위경로에는 ..을 사용할 수 없습니다.': 'The storage subfolder cannot contain ..',
+      '채널 편집기를 불러오지 못했습니다.': 'Could not load the channel editor.',
+    }));
+    const channelLabel = (text, element) => {
+      if (element.id === 'channel-editor-title' && /^채널 [0-9]+$/.test(text)) return text.replace('채널 ', 'Channel ');
+      if (element.id === 'status') {
+        const changed = /^채널 #([0-9]+) 상태 변경 완료: (활성|비활성)$/.exec(text);
+        if (changed) return `Channel #${changed[1]} ${changed[2] === '활성' ? 'enabled' : 'disabled'}`;
+      }
+      return element.matches('#status, #channel-validation, #channel-editor-mode, #channel-editor-title, #channel-editor-help, #channel-id-display, label, .form-label, input, textarea, .form-note, th, td')
+        ? channelLabels.get(text) : '';
+    };
+    const channelWorkspace = document.querySelector('.ops-channels-workspace');
+    if (channelWorkspace) {
+      channelWorkspace.translateLocalLabel = channelLabel;
+      channelWorkspace.setAttribute('data-local-labels', '');
+      window.MediaServerUi?.translatePage?.(channelWorkspace);
+    }
     const statusEl = document.querySelector('#status');
     const onboardingQualityStatus = document.querySelector('#source-onboarding-quality-status');
     const onboardingQualityList = document.querySelector('#source-onboarding-quality-list');
@@ -934,7 +983,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
           <button type="button" class="secondary" data-toggle-channel="${escapeHtml(row.id || '')}"${writeDisabled}>${enabled ? '비활성화' : '적용'}</button>
         `, 'ops-status-actions channel-status-actions');
         const inputCellHtml = `<div class="channel-input-stack">
-          <span class="token">${escapeHtml(inputText)}</span>
+          <span class="token"${source.sourceId ? ' data-i18n-skip' : ''}>${escapeHtml(inputText)}</span>
           ${source.sourceId ? '' : '<span class="channel-source-note">PublishedView 연결 전</span>'}
         </div>`;
         const actionsCellHtml = opsContextActionsHtml(
@@ -947,7 +996,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         );
         return opsTableRowHtml([
           tableCellHtml('ID', idCellHtml),
-          tableCellHtml('이름', `<div class="channel-name-stack"><strong>${escapeHtml(channelName)}</strong>${locationText ? `<span>${escapeHtml(locationText)}</span>` : ''}</div>`),
+          tableCellHtml('이름', `<div class="channel-name-stack" data-i18n-skip><strong>${escapeHtml(channelName)}</strong>${locationText ? `<span>${escapeHtml(locationText)}</span>` : ''}</div>`),
           tableCellHtml('종류', kindCellHtml),
           tableCellHtml('상태', statusCellHtml, 'table-cell-status'),
           tableCellHtml('입력', inputCellHtml),

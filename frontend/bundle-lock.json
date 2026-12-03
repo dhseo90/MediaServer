@@ -7,7 +7,7 @@
     "scripts/notices.mjs": "87b489ef84aa0496f9d2b4d16c3190087b499dceed0ed8c64d243915819fa96c",
     "scripts/toolchain.mjs": "7ce17920c1f41deaf579ea1311dcf1c0591e860e15b181dff58613907138233b",
     "src/channel-save.ts": "8ded40bd40fdcb751714ca79b2721a4e50130df4c11f3884614ed2eb2cb7e1e4",
-    "src/channels.css": "9119e6a6c99bd30ec3ae933f24b7bbcea5980107d3077c8631b36c7b44799dc7",
+    "src/channels.css": "4894045e5af3589e354340ce3b4f6318183d74341ed097c6815691c4fca9b92e",
     "src/channels.tsx": "291994aad175196cce852a4f2dee69e759bc00be3e3526b20967b99091f95d5e",
     "src/client.tsx": "6fcb6dd49c098f69707fcaf4332174ad886aa4b9d7dc1f40d74c19fb8b8c7740",
     "src/live-cameras.tsx": "2292425e1682612311fe2382b5d0c1c0d05689c8fc79245d611d42c24b285d71",
@@ -30,8 +30,8 @@
     "dist/client/.vite/manifest.json": "309145b318e43b9ede653aa453a7ecc515b8bdd5941932eb0586c6b6bebc5284",
     "dist/client/assets/client-FOzGpFjJ.css": "2db374fbbcbcf4db6be52d9e9567058d15b0d71e2bd1c439e4509ab37b226ebc",
     "dist/client/assets/client-jAPDqT_X.js": "a2a1de29b6b1fccc8e47e30e1850050ce56926d9ce8c8a566f7410a7b8205028",
-    "dist/ops/.vite/manifest.json": "9cd5129181b2542087496511378107040affc67c85377b19c4bf6c60de181733",
-    "dist/ops/assets/ops-BYzcbsot.css": "94308a115af6c7aed2925289c5d0b99e31a42ebf7b47a897ff172aa7f1a50000",
-    "dist/ops/assets/ops-BufV5OmZ.js": "e8aee7ddc36ce1d849dce4f08cc554e14c15672e884d28fabe4db1fafece1dd6"
+    "dist/ops/.vite/manifest.json": "aff016032b08c1f0e95f89558562d60c8252ca7e80da73a2b4d885fb36a89c03",
+    "dist/ops/assets/ops-BnlMpk4N.css": "24bcde0b64d9f79961f7884428ce1647fe428c1d0fe07037d10ff79596bb9778",
+    "dist/ops/assets/ops-PooFRwd2.js": "e8aee7ddc36ce1d849dce4f08cc554e14c15672e884d28fabe4db1fafece1dd6"
   }
 }

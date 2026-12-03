@@ -4141,7 +4141,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
         <div id="channel-steps" data-i18n-skip tabindex="-1"></div>
           <form id="channel-form">
           <div class="channel-editor-intro">
-            <p><strong>ONVIF 카메라</strong>는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. <strong>외부 WHEP</strong>는 URL 입력, <strong>Published WebRTC 소스</strong>는 저장된 <code>sourceId</code> 연결입니다.</p>
+            <p>ONVIF 카메라는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. 외부 WHEP는 URL 입력, Published WebRTC 소스는 저장된 sourceId 연결입니다.</p>
           </div>
           <div class="ops-channels-detail-grid" data-channel-task="published-view" data-scope-contract="view-read-scopes-unchanged">
           <div class="row">
