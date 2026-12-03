@@ -183,8 +183,9 @@ function Desk({host}:{host:Host}) {
   return <>
     <h3>{label('이벤트 상세','Event details')}</h3>
     <div className="event-line">
-      <label>{label('현재 페이지에서 찾기','Find on this page')}<input id="eventFilter" type="search" value={filter}
-        placeholder={label('채널, 이벤트, 시나리오','Channel, event or scenario')}
+      <label><span>{label('현재 페이지에서 찾기','Find on this page')}</span>
+        <small>{label('채널, 이벤트 또는 시나리오','Channel, event or scenario')}</small>
+        <input id="eventFilter" type="search" value={filter}
         onChange={e=>{select(null);search(e.target.value);}}/></label>
       <label>{label('저장 자료','Saved evidence')}<select id="eventEvidenceFilter" disabled={page.state!=='ready'}
         value={page.state==='ready'?page.evidence:''} onChange={e=>{

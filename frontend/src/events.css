@@ -2,6 +2,8 @@
 #eventDesk { min-width:0; overflow-wrap:anywhere; }
 #eventDesk .event-line { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; margin-block:.75rem; }
 #eventDesk label { display:grid; gap:.35rem; min-width:0; }
+#eventDesk label:has(#eventFilter) small { font-size: .875rem; line-height:1.5; }
+#eventDesk label:has(#eventFilter) { width:min(100%,19rem); grid-template-columns:minmax(0,1fr); }
 #eventDesk :is(input,select,button) { box-sizing:border-box; max-width:100%; min-width:0; min-height:2.5rem; }
 #eventDesk button { border:1px solid var(--color-border); border-radius:var(--radius-md); padding:.55rem .85rem; background:transparent; color:inherit; font:inherit; cursor:pointer; }
 #eventDesk button:disabled { opacity:.55; cursor:default; }

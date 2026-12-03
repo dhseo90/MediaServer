@@ -169,13 +169,37 @@ async function cancel(page) {
 async function layout(page,dir) {
   const captures = [];
   const header = page.locator('header.app-chrome');
-  for (const [width,lang,theme] of [[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light'],[1600,'en','dark']]) {
+  for (const [width,lang,theme] of [
+    [320,'ko','dark'],[320,'en','light'],[390,'ko','dark'],[390,'en','light'],
+    [760,'ko','light'],[760,'en','dark'],[1180,'ko','light'],[1180,'en','dark'],
+    [1600,'ko','light'],[1600,'en','dark'],
+  ]) {
     await page.setViewportSize({width,height:1000});
     await header.locator('.language-select').selectOption(lang);
     if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
     await page.waitForFunction(([lang,theme]) => document.documentElement.lang === lang &&
       document.documentElement.dataset.theme === theme,[lang,theme]);
     await page.locator('#eventSnapshot').filter({hasText:lang === 'ko' ? '사진' : 'Snapshot'}).waitFor();
+    const filter=page.locator('#eventFilter');
+    const hint=page.locator('label:has(#eventFilter) small');
+    assert.equal(await hint.innerText(),lang==='ko'?'채널, 이벤트 또는 시나리오':'Channel, event or scenario');
+    await filter.evaluate(n=>n.parentElement.scrollIntoView({block:'center'}));
+    await filter.click({trial:true});
+    const fit=await hint.evaluate(async node=>{
+      await document.fonts.ready;
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      const box=node.getBoundingClientRect();
+      const headerBottom=document.querySelector('header.app-chrome').getBoundingClientRect().bottom;
+      const lines=Array.from(range.getClientRects()).map(r=>r.toJSON());
+      return {width:box.width,lines,visible:lines.length>0 && lines.every(r=>r.width>0 && r.height>0 &&
+        r.left>=Math.max(0,box.left)-1 && r.right<=Math.min(innerWidth,box.right)+1 &&
+        r.top>=Math.max(headerBottom,box.top)-1 && r.bottom<=Math.min(innerHeight,box.bottom)+1)};
+    });
+    assert(fit.visible,JSON.stringify(fit));
+    const hintFile=['events-hint',width,lang,theme].join('-')+'.png';
+    const hintBytes=await page.locator('label:has(#eventFilter)').screenshot({animations:'disabled'});
+    write(path.join(dir,hintFile),hintBytes);
     await page.locator('.event-detail h4').evaluate(n => n.scrollIntoView({block:'start'}));
     const bounds = await page.locator('#eventDesk').evaluate(desk => {
       const box = selector => {
@@ -195,7 +219,7 @@ async function layout(page,dir) {
     const file = 'events-' + width + '-' + lang + '-' + theme + '.png';
     const bytes = await page.screenshot({animations:'disabled'});
     write(path.join(dir,file),bytes);
-    captures.push({file,sha256:hash(bytes),bounds});
+    captures.push({file,sha256:hash(bytes),bounds,hint:{file:hintFile,sha256:hash(hintBytes),fit}});
   }
   return captures;
 }
