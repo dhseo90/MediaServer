@@ -33,6 +33,9 @@
   #opsEvidenceSources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+#opsAReviewTarget dt { font-weight: 600; }
+#opsAReviewTarget dd { margin: .25rem 0 .75rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+#opsAReviewPanel #opsAReviewRelation { width: 100%; white-space: nowrap; }
 #opsAReviewPanel { min-width: 0; line-height: 1.5; }
 #opsAReviewPanel :is(label, .review-options, #opsAReviewRows) { display: grid; gap: .45rem; min-width: 0; }
 #opsAReviewPanel :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }

@@ -31,7 +31,7 @@ function original(storage,id,track) {
     assert.equal(m.observationSnapshots[index].state,state);
     return {index,ptsNs:String(f.ptsNs),state,png:f.pngSha256,segment:f.segmentId,source:f.mediaSha256};
   });
-  return {id,track,manifest:hash(manifest),frames,key:hash(id+JSON.stringify(m.analysisNamespace)+JSON.stringify(track))};
+  return {id,track,namespace:m.analysisNamespace,manifest:hash(manifest),frames,key:hash(id+JSON.stringify(m.analysisNamespace)+JSON.stringify(track))};
 }
 export function prepareRecordingInput(directory,sources,binary) {
   assert.equal(process.env.MEDIA_SERVER_RECORDING_ENABLED,'1');
@@ -65,7 +65,7 @@ async function open(page,base,route,p) {
   assert.equal(d.id,p.id);assert.equal(d.channelId,'9001');assert.equal(d.targetKey,p.key);assert.equal(d.targetLabel,p.track);
   assert.equal(d.frames.length,8);assert(d.canExecute);
   await page.locator(panel+'Question').waitFor();
-  assert.equal(await page.locator(panel+'Target').inputValue(),p.key);
+  assert.deepEqual(await page.locator(panel+'Target dd').allTextContents(),[p.track,p.namespace]);
   for(const f of p.frames){
     const actual=d.frames[f.index];
     assert.deepEqual([actual.index,actual.ptsNs,actual.observationState],[f.index,f.ptsNs,f.state]);
@@ -206,9 +206,19 @@ async function cancel(page,p) {
   } finally {release();await page.unroute(pattern,handler);}
 }
 
-async function capture(page,dir,saved) {
+// 컨테이너가 보이더라도 일부 줄은 잘릴 수 있다. 실제 텍스트의 각 줄과 양 끝을 검사한다.
+function visibleLines(el) {
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  const box=el.getBoundingClientRect(),lines=[...range.getClientRects()].filter(r=>r.width>0 && r.height>0);
+  return lines.length>0 && lines.every(r=>r.left>=Math.max(0,box.left)-1 && r.right<=Math.min(innerWidth,box.right)+1 &&
+    r.top>=Math.max(0,box.top)-1 && r.bottom<=Math.min(innerHeight,box.bottom)+1 &&
+    [r.left+1,(r.left+r.right)/2,r.right-1].every(x=>el.contains(document.elementFromPoint(x,(r.top+r.bottom)/2))));
+}
+
+async function capture(page,dir,saved,p) {
   const files=[];
-  for(const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]){
+  for(const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'ko','light'],[320,'en','dark']]){
     await page.setViewportSize({width,height:1000});
     const header=page.locator('header.app-chrome');
     await header.locator('.language-select').selectOption(language);
@@ -216,7 +226,7 @@ async function capture(page,dir,saved) {
     await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
     await page.locator(panel+'Result h5').filter({hasText:language==='en'?'Supported':'지지'}).waitFor();
     assert((await page.locator(panel+'Result').innerText()).includes(saved.question));
-    for(const [name,selector] of [['target',panel+'Panel h4'],['editor',panel+'Prepare'],['result',panel+'Result h5']]){
+    for(const [name,selector] of [['target',panel+'Target'],['relation',panel+'RelationText'],['editor',panel+'Prepare'],['result',panel+'Result h5']]){
       const control=page.locator(selector).first();
       await control.evaluate(async el=>{
         el.scrollIntoView({block:'center'});await document.fonts.ready;
@@ -227,9 +237,27 @@ async function capture(page,dir,saved) {
         return r.width>0 && r.height>0 && r.x>=-1 && r.right<=innerWidth+1 && p.scrollWidth<=p.clientWidth+1 &&
           el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
       }),name+' geometry '+width);
-      const file='review-'+width+'-'+name+'.png';
+      if(name==='target'){
+        const values=control.locator('dd');
+        assert.deepEqual(await values.allTextContents(),[p.track,p.namespace]);
+        for(const value of await values.all())assert(await value.evaluate(visibleLines),'clipped analysis target '+width);
+      }
+      if(name==='relation'){
+        const select=page.locator(panel+'Relation');
+        assert(await select.evaluate(el=>{
+          const css=getComputedStyle(el),ctx=document.createElement('canvas').getContext('2d');
+          ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+          const space=el.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-24;
+          return css.whiteSpace==='nowrap' && [...el.options].every(option=>ctx.measureText(option.text).width<=space);
+        }),'relation labels exceed available width '+width);
+        await select.selectOption('all-color');
+        await control.filter({hasText:language==='en'?'no color data':'색상 자료 없음'}).waitFor();
+        assert(await control.evaluate(visibleLines),'clipped relation '+width);
+      }
+      const file='review-'+width+'-'+language+'-'+name+'.png';
       const bytes=await page.screenshot({path:path.join(dir,file),animations:'disabled'});
       files.push({file,language,theme,sha256:hash(bytes)});
+      if(name==='relation')await page.locator(panel+'Relation').selectOption('endpoint-right');
     }
   }
   return files;
@@ -276,7 +304,7 @@ export async function checkReview(browser,handle,feature,isolate,input,dir) {
     await page.locator('[data-job-id="'+good.job+'"]').waitFor();
     const response=await click(page,'[data-review-id="'+good.id+'"]',reviews+'/'+good.id);
     assert.equal(hash(JSON.stringify(await response.json())),good.detail);
-    const files=await capture(page,dir,good);
+    const files=await capture(page,dir,good,input.normal);
     const refused=await deny(browser,runtime,isolate,input.normal,pack.frames[0].imageUrl,good);
     const logout=await admin.context.request.post(base+'/logout',{headers:{Origin:base},maxRedirects:0});
     assert.equal(logout.status(),302);

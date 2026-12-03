@@ -16,6 +16,15 @@ const relations: Labels = {
   'all-color': ['전체 샘플의 색상 (색상 자료 없음)', 'Color across samples (no color data)'],
   'continuous-motion': ['연속 이동 (미지원)', 'Continuous motion (unsupported)'],
 };
+// 선택 상자의 한 줄에는 짧은 이름을 쓰고 전체 의미와 제한은 바로 아래에 표시한다.
+const choices: Labels = {
+  'endpoint-right': ['오른쪽','Ends right'], 'endpoint-left': ['왼쪽','Ends left'],
+  'endpoint-same': ['양 끝 위치 같음','Endpoints match'], 'endpoint-different': ['양 끝 위치 다름','Endpoints differ'],
+  'all-same-position': ['모든 위치 같음','All positions match'],
+  'visibility-at': ['한 장 가시성','Visibility (one)'], 'all-visible': ['전체 가시성','Visibility (all)'],
+  'color-at': ['한 장 색상','Color (one)'], 'all-color': ['전체 색상','Color (all)'],
+  'continuous-motion': ['연속 이동 미지원','Motion (unsupported)'],
+};
 const colors: Labels = {
   red: ['빨강','Red'], blue: ['파랑','Blue'], green: ['초록','Green'], yellow: ['노랑','Yellow'],
   black: ['검정','Black'], white: ['흰색','White'], gray: ['회색','Gray'],
@@ -199,9 +208,11 @@ function Editor({ session, pack, en }: { session: RecordReviewSession; pack: Pac
         onChange={e => { session.edit(); setQuestion(e.target.value); }} /></label>
     <small id="opsAReviewBytes">{bytes} / 512 {en ? 'bytes · Use one line' : '바이트 · 한 줄로 입력하세요'}</small>
     <div className="review-options">
-      <label>{en ? 'Relation' : '검토 관계'}<select id="opsAReviewRelation" disabled={locked} value={claim.relation}
+      <label>{en ? 'Relation' : '검토 관계'}<select id="opsAReviewRelation" aria-describedby="opsAReviewRelationText" disabled={locked} value={claim.relation}
         onChange={e => edit({ relation: e.target.value, frames: e.target.value.endsWith('-at') ? [claim.frames[0] ?? 0] : claim.frames })}>
-        {options(relations,en)}</select></label>
+        {options(choices,en)}</select>
+        <small id="opsAReviewRelationText">{label(relations,claim.relation,en)}</small>
+      </label>
       {claim.relation.includes('color') && <label>{en ? 'Required color' : '요구 색상'}
         <select id="opsAReviewColor" disabled={locked} value={claim.requiredColor} onChange={e => edit({ requiredColor: e.target.value })}>{options(colors,en)}</select></label>}
       {claim.relation.includes('visib') && <label>{en ? 'Required visibility' : '요구 가시성'}
@@ -267,9 +278,10 @@ export function RecordReview({ selection, en }: { selection: ReviewSelection; en
     {selection.expected && <p>{en ? 'Selected search result' : '보존 요청한 검색 결과'} · {selection.expected.hit}
       {selection.expected.segment && ' · ' + (en ? 'Original segment ' : '원본 구간 ') + selection.expected.segment}</p>}
     {pack && <>
-      <label>{en ? 'Analysis target' : '패키지의 분석 대상'}<select id="opsAReviewTarget" disabled>
-        <option value={pack.targetKey}>{pack.targetLabel} · {pack.analysisNamespace}</option>
-      </select></label>
+      <dl id="opsAReviewTarget">
+        <dt>{en ? 'Analysis target' : '패키지의 분석 대상'}</dt><dd>{pack.targetLabel}</dd>
+        <dt>{en ? 'Analysis namespace' : '분석 이름공간'}</dt><dd>{pack.analysisNamespace}</dd>
+      </dl>
       <p>{en ? 'Compare recorded observations for this track. Choose the relation explicitly. The question is stored as context.'
         : '선택한 트랙의 분석 기록을 비교합니다. 질문은 원문으로 저장하며 비교할 관계는 직접 지정합니다.'}</p>
       {!!pack.frames.length && <details ref={frames} onToggle={e => { if (e.currentTarget.open) setOpened(true); }}>
