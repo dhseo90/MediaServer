@@ -221,6 +221,35 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.command("check", code=3, payload=json.dumps(host))["hold"], "usage")
         self.assertEqual(self.command("status")["unit"], "one")
 
+    def test_active_weekly_floor_change_keeps_history_and_exact_boundary(self):
+        self.command("init", "first", "second", "--window", "weekly", "--floor", "5")
+        host, _ = inputs()
+        now = host["observedAt"] = int(gate.time.time())
+        bucket = host["rateLimitsByLimitId"]["codex"]
+        bucket["secondary"] = dict(windowDurationMins=300, usedPercent=100, resetsAt=now)
+
+        def sample(used):
+            bucket["primary"].update(usedPercent=used, resetsAt=now + 300)
+            return json.dumps(host)
+
+        active = self.command("start", "first", payload=sample(0))
+        self.command("check", payload=sample(95), code=3)
+        self.command("resume", "--floor", "101", payload=sample(0), code=1)
+        self.assertEqual(self.command("status")["floor"], 5)
+        resumed = self.command("resume", "--floor", "50", payload=sample(49))
+        for key in ("unit", "phase", "base", "pending", "window"):
+            self.assertEqual(resumed[key], active[key])
+        self.assertNotIn("resumeHistory", resumed)
+        path, = (self.root / ".media_server.test/development-units").glob("*/current.json")
+        old = json.loads(path.read_text())["resumeHistory"][-1]["previous"]
+        self.assertEqual((old["hold"], old["floor"], old["last"]["windows"]["weekly"]["remaining"]),
+                         ("usage", 5, 5))
+        stopped = self.command("check", payload=sample(50), code=3)
+        self.assertEqual((stopped["hold"], stopped["phase"], stopped["floor"]), ("usage", "active", 50))
+        self.assertEqual(self.command("check", payload=sample(0), code=3), stopped)
+        self.assertEqual(self.command("resume", payload=sample(51), code=3)["hold"], "usage")
+        self.assertEqual(self.command("resume", payload=sample(0))["floor"], 50)
+
     def test_weekly_start_ignores_expired_short_window_only(self):
         self.command("init", "first", "--window", "weekly", "--floor", "5")
         host, _ = inputs()

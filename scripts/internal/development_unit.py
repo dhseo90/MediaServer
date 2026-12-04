@@ -186,6 +186,18 @@ def transition(state, args, observe, clock):
         state["hold"] = "user-stop"
         return
     if action == "resume":
+        floor = getattr(args, "floor", None)
+        if floor is not None:
+            percent(floor)
+        # 재개 직전의 중단 이유와 관측은 다음 관측이 덮어쓰지 않도록 비공개 상태에 남긴다.
+        if state["hold"] or floor is not None:
+            state.setdefault("resumeHistory", []).append({
+                "at": int(clock()), "previous": {key: state.get(key) for key in
+                    ("unit", "phase", "base", "hold", "floor", "window", "last")},
+                "nextFloor": state["floor"] if floor is None else floor,
+            })
+        if floor is not None:
+            state["floor"] = floor
         if args.resolved_unit is not None:
             require(state["phase"] == "blocked" and state["unit"] == args.resolved_unit,
                     "expected the currently blocked unit")
@@ -247,6 +259,7 @@ def arguments():
         command = sub.add_parser(name)
         command.add_argument("scope")
         if name == "resume":
+            command.add_argument("--floor", type=float, help="apply an explicitly revised remaining percentage")
             command.add_argument("--resolved-unit", metavar="UNIT",
                                  help="restore the currently blocked unit after its blocker is resolved")
         if name in ("start", "reviewed", "blocked", "defer", "retry", "published"):
@@ -288,7 +301,7 @@ def run():
                 out.flush()
                 os.fsync(out.fileno())
             os.replace(out.name, path)
-        summary = {k: v for k, v in state.items() if k != "last"}
+        summary = {k: v for k, v in state.items() if k not in ("last", "resumeHistory")}
         if state["last"]:
             summary["observation"] = {key: state["last"][key] for key in ("at", "source")}
         print(json.dumps(summary, ensure_ascii=False))
