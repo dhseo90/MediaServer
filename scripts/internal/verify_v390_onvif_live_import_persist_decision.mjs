@@ -140,12 +140,42 @@ check("Ops sources UI renders the manual persist handoff decision", () => {
     "importDraftNotSaved=true",
     "sourceWriteRequired=true",
     "/ops/api/onvif/channels/{channelId}",
-    "saveChannelSourceViewPair",
-    "publishedView: viewPayload",
   ]) {
     assertIncludes(files.opsSourcesScript, snippet, "v390 ONVIF live import persist decision UI script");
   }
-  assertIncludes(files.opsSourcesScript, "/ops/api/onvif/channels/", "v390 ONVIF paired channel route state");
+  const ui = files.opsSourcesScript;
+  const draft = extractBlock(ui, "function applyOnvifDraftToChannelForm(", "function openChannel(");
+  assertIncludes(draft, "channelForm.elements.kind.value = 'onvif'", "draft form");
+  assertIncludes(draft, "if (canWriteSources()) applyOnvifDraftToChannelForm(payload)", "draft handoff");
+  assert(!/saveChannelSourceViewPair\(|finishChannelSave\(|\.reconcile\(|\/ops\/api\/onvif\/channels\//.test(draft),
+    "applying an ONVIF draft must not persist the channel");
+  const payload = extractBlock(ui, "function channelPayloadsFromFormData(", "async function saveChannelSourceViewPair(");
+  assertIncludes(payload, "tags: formKind === 'onvif' ? ['onvif', 'live']", "manual source tags");
+  const submit = extractBlock(ui, "channelForm.addEventListener('submit'", "async function toggleChannelEnabled(");
+  assertIncludes(submit, "await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload)", "manual save");
+
+  // 폼은 저장 계획을 만들고 #channel-steps에 연결된 조정기가 한 요청으로 전송한다.
+  const save = extractBlock(ui, "async function saveChannelSourceViewPair(", "async function finishChannelSave(").replace(/\s+/g, " ");
+  assertIncludes(save, "const pairedUrl = hasSourceTag(sourcePayload, 'onvif') ? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}`", "paired route");
+  assertIncludes(save, "pendingSave = { before: baseline, target: { source: sourcePayload, view: viewPayload }, pairedUrl,", "paired plan");
+  assertIncludes(save, "await finishChannelSave()", "paired handoff");
+  const finish = extractBlock(ui, "async function finishChannelSave(", "async function loadDiagnostics(");
+  assertIncludes(finish, "const plan = pendingSave", "pending plan");
+  assertIncludes(finish, "await steps.reconcile(plan, signal, showProgress)", "paired handoff");
+  assertIncludes(ui, "const steps = document.querySelector('#channel-steps')", "channel host");
+  const entry = readText("frontend/src/ops.tsx");
+  assertIncludes(entry, "import { mountChannels } from './channels'", "Ops entry");
+  assertIncludes(entry, "mountChannels()", "Ops entry");
+  const channels = readText("frontend/src/channels.tsx");
+  assert(/import\s*\{[^}]*\breconcile\b[^}]*\}\s*from '\.\/channel-save'/.test(channels), "channel adapter must import reconcile");
+  assertIncludes(channels, "('#channel-steps')", "channel host");
+  assert(/Object\.assign\(host,\s*\{\s*reconcile,/.test(channels), "channel host must expose reconcile");
+  const transport = readText("frontend/src/channel-save.ts");
+  const reconcile = transport.indexOf("export async function reconcile(");
+  assert(reconcile >= 0, "channel save must export reconcile");
+  const paired = extractBlock(transport.slice(reconcile), "if (pairedUrl) {", "} else {");
+  assertIncludes(paired, "await request(pairedUrl, signal, 'PUT', { source: target.source, publishedView: target.view })",
+    "ONVIF paired request");
 });
 
 check("roadmap, stream verification, inventory, and release records map v3.9 Step 12", () => {

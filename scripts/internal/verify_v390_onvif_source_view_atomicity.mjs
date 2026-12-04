@@ -238,11 +238,33 @@ function verifySourceContract() {
     "/ops/api/onvif/channels/", "require_source_write_principal", "exactly one source and publishedView",
     "UpsertOnvifSourceView",
   ]) assert(server.includes(snippet), `paired route missing ${snippet}`);
-  for (const snippet of [
-    "saveChannelSourceViewPair", "/ops/api/onvif/channels/", "publishedView: viewPayload",
-    "await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload)",
-    "await saveChannelSourceViewPair(id, nextSource, nextView)",
-  ]) assert(ui.includes(snippet), `Ops sources paired save UI missing ${snippet}`);
+  // 명시적 저장과 활성화 전환은 동일한 계획을 거쳐 paired PUT으로 이어져야 한다.
+  const submit = ui.indexOf("channelForm.addEventListener('submit'");
+  const toggle = ui.indexOf("async function toggleChannelEnabled(", submit);
+  const remove = ui.indexOf("async function deleteChannel(", toggle);
+  assert(submit >= 0 && toggle > submit && remove > toggle, "channel save/toggle handlers missing");
+  assert(ui.slice(submit, toggle).includes("await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload)"),
+    "manual save must use paired handoff");
+  assert(ui.slice(toggle, remove).includes("await saveChannelSourceViewPair(id, nextSource, nextView)"),
+    "toggle must use paired handoff");
+  const save = ui.indexOf("async function saveChannelSourceViewPair(");
+  const finish = ui.indexOf("async function finishChannelSave(", save);
+  assert(save >= 0 && finish > save && submit > finish, "paired handoff missing");
+  const plan = ui.slice(save, finish).replace(/\s+/g, " ");
+  assert(plan.includes("const pairedUrl = hasSourceTag(sourcePayload, 'onvif') ? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}`"),
+    "ONVIF must select the channel-specific paired route");
+  assert(plan.includes("pendingSave = { before: baseline, target: { source: sourcePayload, view: viewPayload }, pairedUrl,")
+    && plan.includes("await finishChannelSave()"), "paired route and both payloads must travel together");
+  const handoff = ui.slice(finish, submit);
+  assert(handoff.includes("const plan = pendingSave") && handoff.includes("await steps.reconcile(plan, signal, showProgress)"),
+    "pending pair must reach the channel reconciler");
+  const transport = read("frontend/src/channel-save.ts");
+  const reconcile = transport.indexOf("export async function reconcile(");
+  const paired = transport.indexOf("if (pairedUrl) {", reconcile);
+  const separate = transport.indexOf("} else {", paired);
+  assert(reconcile >= 0 && paired > reconcile && separate > paired &&
+    transport.slice(paired, separate).includes("await request(pairedUrl, signal, 'PUT', { source: target.source, publishedView: target.view })"),
+    "ONVIF must PUT both targets together in the paired branch");
   const draftSource = read("src/ingress/onvif_live_import.cpp");
   assert(draftSource.includes("\\\"notSaved\\\":true"), "import draft no longer declares notSaved:true");
 }

@@ -10,8 +10,10 @@ import { fileURLToPath } from "node:url";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 import { validateCurrentGateDocumentation } from "./documentation_contract_lib.mjs";
-import { parseFeatureRows } from "./feature_implementation_manifest_lib.mjs";
-import { parseVerifiedReview4Dispatch, validateReview4ApprovalEnvelope, validateReview4TrustBindings } from "./feature_semantic_review4_trust_lib.mjs";
+import { execFileSync } from "node:child_process";
+import { currentRegistry, validateLedgerChanges } from "./current_feature_registry.mjs";
+import { validateProductReviewPolicy } from "./feature_semantic_evidence_lib.mjs";
+import { withProductReviewBaseline } from "./product_review_baseline.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, "../..");
@@ -44,30 +46,6 @@ const accountableHandle = "@dhseo90";
 const sourceRegionContractMode = rawArgs.includes("--source-region-contract");
 const productUiPageScriptsPath = "src/ingress/product_ui_page_scripts.cpp";
 const productUiServerPagesPath = "src/ingress/product_ui_server_pages.cpp";
-// v3.9.0 fixture 바이트는 보존한다. 현행 연결은 별도 대조한 파일에만 적용하며
-// 과거 owner 결정의 재승인이나 제품 실행 증거가 아니다.
-// 녹화 경로와 추론 입력 저장소가 변경됐다. Re-ID 준비 결정과 세션 미실행 경계는 별도로 검증한다.
-// 문서는 녹화 백업 한계를 추가했고 field 도구는 문서 입력만 현행화했다.
-const approvedSourceContracts = new Map([
-  ["src/ingress/webrtc_http_server_runtime.cpp", {
-    id: "OPS-174", verifier: "verify-ops-source-registry-api",
-    evidence: "productionRestorePerformed", action: "OpsV390StagingRestoreValidationHandoffJson",
-  }],
-  ["src/analysis/appearance_extractor.cpp", {
-    id: "LAB-125", verifier: "verify-v390-reid-readiness-consistency",
-    evidence: "model_backed_preflight_ready", action: "InspectAppearanceModelReadiness",
-  }],
-]);
-const validatedOwnerDigests = new Map();
-const reviewedCurrentFiles = Object.freeze({
-  "src/analysis/appearance_extractor.cpp": ["1763a3f69ecd35a49260a16431a0cb51d2c5b174be5d96224f1b33d856af42f4"],
-  "src/ingress/product_ui_ops_sources_script.cpp": ["c88ca801a345ccfb635a8ba755bc652adddb24b82b846be70d96718a15cb93b9", "4e3c965ad5a9c6cf42ca79693ea5ee8461617b95f048b4868e0a3e45b933fb04"],
-  "src/ingress/webrtc_http_server_runtime.cpp": ["de84c484cf6fe0abf53f3d5073e9e43eda9461003e76bc844fe692a7bfac170a"],
-  "src/ingress/webrtc_http_server.cpp": ["d7e1bf42f0aa28094f8c03692bdd17fc1d15040b3673923a1bc807c910c38d0f", "a814586e533d174a584661b975279bfb8fb3175e4994433513c6f5c410554d37"],
-  "docs/ops-backup-recovery.md": ["a81f3a07625caed9d11ab35e3c4b40e72dbff7e7e89128308c036a95d074b92b", "a1a797b03d1c909215296e6a12429a59b4b46ca6ccacf2c55b8f1cbf77ec303b"],
-  "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs": ["887a2c830da7849f1d1acd21a7ea59e7702cc60a028856784e14c195751dc7fb", "537615d05ae7a1ff7867f2b84c80af2a78012caebf62fa0db7bd4d661468184c"],
-  "src/analysis/analysis_manager.cpp": ["7e3e3068d5efa7791ae9b8f09a76395084d873430ff5337fe455f79f31de2936", "1025c88826e0bd1470ba855ced1456ca994fe0bebbfdc9b6c3fb0ad24368f7b9"],
-});
 const productUiSourceRegions = Object.freeze({
   "external-vlm-provider-call": Object.freeze({
     [productUiPageScriptsPath]: Object.freeze({
@@ -218,6 +196,32 @@ const expected = new Map([
     dependencyIds: ["model-bundle-license-approval", "privacy-retention-approval", "session-performance-field-evidence"],
   }],
 ]);
+
+// 과거 결정과 당시 파일 사이의 전이는 고정된 Git 원본에서 당시 검사와 반례로 확인한다.
+// 현행 경로는 같은 결정 원본, 현재의 독립 소스 검토 및 아래의 영역·기능 계약을 모두 만족해야 한다.
+const anchors = await withProductReviewBaseline(rootDir, "product", historical => {
+  const original = fs.readFileSync(path.join(historical,fixtureRelativePath));
+  assert(original.equals(fs.readFileSync(fixturePath)), "historical decision bytes differ");
+  const script = path.join(historical,"scripts/internal",targetScript);
+  for (const args of [[],["--source-region-contract"]]) {
+    execFileSync(process.execPath,[script,...args],{cwd:historical,stdio:["ignore","ignore","inherit"]});
+  }
+  const files = new Map();
+  for (const decision of JSON.parse(original).decisions) {
+    for (const anchor of decision.evidence.sourceAnchors) {
+      if (anchor.sourceRegion) continue;
+      const before = fs.readFileSync(path.join(historical,anchor.file));
+      const binding = {original:anchor.sourceFileSha256,baseline:sha256(before)};
+      const prior = files.get(anchor.file);
+      assert(!prior || prior.original === binding.original,"inconsistent historical file binding");
+      files.set(anchor.file,binding);
+    }
+  }
+  return files;
+});
+validateProductReviewPolicy(rootDir);
+validateLedgerChanges(rootDir);
+const reviewedFeatures = currentRegistry(rootDir);
 
 if (sourceRegionContractMode) {
   runSourceRegionContract();
@@ -542,7 +546,7 @@ function runSourceRegionContract() {
   assert(sourceAnchor, "contract fixture field source anchor missing");
 
   contractCheck(contractChecks, "과거 입력과 검토된 현행 파일의 이중 결속 및 변조 거부", () => {
-    for (const [file, [historicalDigest]] of Object.entries(reviewedCurrentFiles)) {
+    for (const [file, {original:historicalDigest}] of anchors) {
       const current = read(file);
       const binding = { file, sourceFileSha256: historicalDigest };
       validateCurrentFileBinding(binding, current);
@@ -652,50 +656,18 @@ function loadFixture() {
 }
 
 function validateCurrentFileBinding(anchor, source) {
-  const reviewed = reviewedCurrentFiles[anchor.file];
-  assert(anchor.sourceFileSha256 === (reviewed?.[0] ?? sha256(source)), `historical source digest drift at ${anchor.file}`);
-  if (reviewed) {
-    const contract = approvedSourceContracts.get(anchor.file);
-    const currentDigest = contract ? approvedSourceDigest(anchor.file, contract) : reviewed[1];
-    // 동결 후보 이후 추가된 변경은 기존 탭의 디코더 오류/드롭 집계다.
-    // 정확히 그 콜백만 되돌린 전체 바이트를 기존 심의 지문과 대조한다.
-    let checkedSource = source;
-    if (anchor.file === "src/analysis/analysis_manager.cpp" && sha256(source) !== currentDigest) {
-      const currentBlock = `            std::weak_ptr<AnalysisTap> frame_tap = tap;
-            config.report_frame_error = [frame_tap] {
-                if (auto owner = frame_tap.lock()) {
-                    std::lock_guard lock(owner->mu);
-                    ++owner->decoder_errors;
-                    ++owner->dropped_packets;
-                }
-            };
-            auto decoder_instance = CreateRawVideoDecoder(`;
-      const previousBlock = `            std::weak_ptr<AnalysisTap> frame_tap = tap;
-            auto decoder_instance = CreateRawVideoDecoder(`;
-      assert(source.split(currentBlock).length === 2, "reviewed decoder callback context mismatch");
-      checkedSource = source.replace(currentBlock, previousBlock);
-    }
-    assert(sha256(checkedSource) === currentDigest, `reviewed current source digest drift at ${anchor.file}`);
+  const binding = anchors.get(anchor.file);
+  assert(binding && anchor.sourceFileSha256 === binding.original, "historical source digest drift at " + anchor.file);
+  const file = path.join(rootDir,anchor.file);
+  const bytes = fs.readFileSync(file);
+  assert(fs.realpathSync(file) === file && bytes.equals(Buffer.from(source)), "current source differs at " + anchor.file);
+  const actual = sha256(bytes);
+  const owners = reviewedFeatures.filter(row => row.definition.changedPaths.includes(anchor.file));
+  assert(actual === binding.baseline || owners.length > 0,"missing current source owners at " + anchor.file);
+  for (const owner of owners) {
+    assert(owner.reviewed && owner.coverageComplete && owner.files[anchor.file] === actual,
+      "independent source binding missing at " + anchor.file + " for " + owner.id);
   }
-}
-
-function approvedSourceDigest(file, contract) {
-  if (validatedOwnerDigests.has(file)) return validatedOwnerDigests.get(file);
-  const audit = JSON.parse(read("test/fixtures/v390_review4_feature_semantic_source_audit.json"));
-  const approvals = JSON.parse(read("test/fixtures/v390_review4_feature_semantic_source_approvals.json"));
-  const rows = parseFeatureRows(read("docs/project-feature-test-inventory.md"));
-  const errors = validateReview4ApprovalEnvelope({ audit, approvals, rows, orderedIds: rows.map(row => row.id) });
-  assert(errors.length === 0, `reviewed source approval invalid for ${contract.id}: ${errors.join("; ")}`);
-  const item = audit.items.find(row => row.id === contract.id);
-  const binding = item?.trustBindings?.roles?.owner;
-  assert(item?.verifier?.command === contract.verifier && item.evidenceToken === contract.evidence &&
-    item.roles?.action?.symbol === contract.action && binding?.file === file &&
-    /^[a-f0-9]{64}$/.test(binding.trackedBlobSha256), `reviewed owner binding mismatch: ${contract.id}`);
-  // 등록 봉인과 실제 파일·심볼·dispatch를 모두 확인한 뒤 이 실행 안에서만 재사용한다.
-  const trustErrors = validateReview4TrustBindings(rootDir, item, parseVerifiedReview4Dispatch(rootDir));
-  assert(trustErrors.length === 0, `reviewed source trust invalid: ${trustErrors.join("; ")}`);
-  validatedOwnerDigests.set(file, binding.trackedBlobSha256);
-  return binding.trackedBlobSha256;
 }
 
 function expectRejected(fixture, label) {

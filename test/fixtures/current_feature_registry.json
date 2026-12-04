@@ -6253,7 +6253,9 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
@@ -6297,7 +6299,10 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs"
       ],
       "uiCases": [
         {
@@ -20505,7 +20510,12 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.tsx",
+        "src/ingress/product_ui_ops_sources_script.cpp",
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
@@ -20534,7 +20544,13 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.tsx",
+        "src/ingress/product_ui_ops_sources_script.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33341,7 +33357,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "test/vms/channel_save.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
@@ -33392,7 +33409,10 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs"
       ],
       "uiCases": [
         {
@@ -34498,7 +34518,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34638,7 +34660,9 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
       ],
       "uiCases": [
         {
@@ -38912,7 +38936,11 @@
         "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
         "scripts/internal/verify_va_tracking_events.sh",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "scripts/internal/verify_project_feature_test_inventory.mjs"
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -39040,7 +39068,11 @@
         "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
         "scripts/internal/verify_va_tracking_events.sh",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "scripts/internal/verify_project_feature_test_inventory.mjs"
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs"
       ],
       "uiCases": []
     },
@@ -39923,6 +39955,150 @@
       "changedPaths": [
         "scripts/internal/verify_project_feature_test_inventory.mjs",
         "VERSION",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-204",
+      "sources": [
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.tsx",
+        "src/ingress/product_ui_ops_sources_script.cpp",
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
+      ],
+      "action": "V390 ONVIF partial-save rollback boundary",
+      "expect": {
+        "normal": "ONVIF 수동 저장은 소스와 공개 연결을 한 요청에 결속한다.",
+        "error": "부분 저장을 성공으로 표시하지 않고 원자 복구 결과를 대조한다.",
+        "boundary": "한쪽만 확인한 뒤 재조회해도 쓰기를 중복하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "test/vms/channel_save.test.mjs",
+        "frontend/src/channel-save.ts",
+        "frontend/src/channels.tsx",
+        "src/ingress/product_ui_ops_sources_script.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-214",
+      "sources": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/product_review_baseline.mjs",
+        "test/fixtures/v390_deferred_product_owner_signoff.json"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "action": "V390 deferred owner decision false-PASS boundary",
+      "expect": {
+        "normal": "과거 소유자 결정 다섯 건의 출처와 비범위를 대조한다.",
+        "error": "담당 역할만 있거나 미실행을 합격으로 승격하는 변경을 거부한다.",
+        "boundary": "당시 승인과 현행 입력을 구별하고 변경된 소스는 독립 판정에 연결한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "OPS-181",
+      "sources": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/product_review_baseline.mjs",
+        "test/fixtures/v390_deferred_product_owner_signoff.json"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs"
+      ],
+      "action": "V390 deferred product owner sign-off gate",
+      "expect": {
+        "normal": "저장소 소유자와 결정별 근거·후속 의존성을 대조한다.",
+        "error": "원본·근거 영역·현재 소유 입력의 변경이나 누락을 거부한다.",
+        "boundary": "기존 결정은 현장·발행·장시간 실행을 승인하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
         "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [],

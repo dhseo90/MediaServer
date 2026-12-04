@@ -133,10 +133,37 @@ test('delete disables the actual linked view first and does not repeat it',async
   assert.deepEqual(writes,['DELETE /ops/api/views/19','DELETE /ops/api/sources/7','DELETE /ops/api/sources/7']);
 });
 
-test('paired save uses one operation and independent readback',async t => {
-  const {plan,run,writes} = setup(t);
+test('ONVIF form hands both records to one paired PUT and verifies independent readback',async t => {
+  const {hooks,controller,writes,states} = setup(t);
+  const code = readFileSync(new URL('../../src/ingress/product_ui_ops_sources_script.cpp',import.meta.url),'utf8');
+  const tags = code.slice(code.indexOf('const hasSourceTag ='),code.indexOf('const isOnvifSource ='));
+  const save = code.slice(code.indexOf('async function saveChannelSourceViewPair('),code.indexOf('async function finishChannelSave('));
+  const camera = {sourceId:'7',kind:'rtsp',rtspUrl:'rtsp://192.0.2.40/live',tags:['onvif','live'],
+    displayName:'Camera',enabled:true,recording:source.recording};
+  const bodies = [];
+  const readback = [];
+  hooks.write = (path,body) => { bodies.push(body); };
+  hooks.read = path => { if (writes.length) readback.push(path); };
+  // DOM을 다루는 finishChannelSave 대신 폼이 만든 계획을 실제 전송기에 전달한다.
+  const editor = {baseline:{source:null,view:null},editorMode:'new',pendingSave:null};
+  editor.finishChannelSave = () => reconcile(editor.pendingSave,controller.signal,p => states.push(p));
+  const submit = vm.runInNewContext(tags + save + '\nsaveChannelSourceViewPair',editor);
+  await submit('7',camera,view);
+  assert.deepEqual(writes,['PUT /ops/api/onvif/channels/7']);
+  assert.deepEqual(bodies,[{source:camera,publishedView:view}]);
+  assert.deepEqual(readback,['/auth/whoami','/ops/api/sources','/ops/api/views']);
+  assert.equal(states.at(-1).state,'confirmed');
+});
+
+test('one-sided paired readback requires recovery and never retries separate writes',async t => {
+  const {plan,db,hooks,run,writes} = setup(t);
   plan.pairedUrl = '/ops/api/onvif/channels/7';
-  assert.equal(await run(),'confirmed');
+  hooks.write = () => {
+    db.sources = [source];
+    return Response.json({ok:true});
+  };
+  assert.equal(await run(),'recovery');
+  assert.equal(await run(),'recovery');
   assert.deepEqual(writes,['PUT /ops/api/onvif/channels/7']);
 });
 
