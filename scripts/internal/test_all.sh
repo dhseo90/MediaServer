@@ -308,6 +308,8 @@ LOG_DIR="${ROOT_DIR}/.media_server.test/${TIMESTAMP}"
 mkdir -p "${LOG_DIR}"
 START_EPOCH="$(date +%s)"
 
+DURATION_DETAIL="${MEDIA_SERVER_LONGRUN_DETAIL:-0}"
+unset MEDIA_SERVER_LONGRUN_DETAIL
 PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
@@ -403,6 +405,9 @@ run_step() {
   set -e
 
   if [[ ${rc} -eq 0 ]]; then
+    if [[ "${DURATION_DETAIL}" == 1 ]]; then
+      python3 -B "${SCRIPT_DIR}/duration_observations.py" step "${id}" "${log_file}" || exit 1
+    fi
     PASS_COUNT=$((PASS_COUNT + 1))
     print_line "통과" "${title}"
     return 0
@@ -513,6 +518,12 @@ run_codec_filter() {
 }
 
 print_header
+
+# 장시간 부모의 전용 작업 폴더와 포트만 사용한다. 실패는 통합 단계로 그대로 전달한다.
+if [[ "${DURATION_DETAIL}" == 1 ]]; then
+  python3 -B "${SCRIPT_DIR}/duration_observations.py" "${TEST_HTTP_PORT}" \
+    "${MEDIA_SERVER_VERIFY_PREDEV_BUILD_DIR:-build-gst-onnx}" "${MEDIA_SERVER_PREDEV_OWNED_WORK:?}" || exit 1
+fi
 
 run_step \
   "static-scripts" \

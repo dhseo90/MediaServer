@@ -59,7 +59,7 @@ assertKnownOptions(rawArgs, ["h", "help", "recording-root-only", "v450-plan-only
 // 출시 범위만 고정: 실제 acceptance/장시간/모델은 실행하지 않는다.
 if(rawArgs.includes("--v450-plan-only")){
   testV450ReleaseRegistration(rootDir);
-  const registrationTests=spawnSync(process.execPath,['--test',path.join(scriptDir,'v450_release_checks.test.mjs'),path.join(scriptDir,'va_review_test_artifacts.test.mjs')],{cwd:rootDir,encoding:'utf8',timeout:10000});
+  const registrationTests=spawnSync(process.execPath,['--test',path.join(scriptDir,'v450_release_checks.test.mjs'),path.join(scriptDir,'va_review_test_artifacts.test.mjs'),path.join(scriptDir,'managed_api_observations.test.mjs')],{cwd:rootDir,encoding:'utf8',timeout:10000});
   assert(registrationTests.status===0,registrationTests.stdout+registrationTests.stderr);console.log(registrationTests.stdout.trim());
   const owned=fs.mkdtempSync(path.join(os.tmpdir(),"media-server-v450-plan-"));
   try{
@@ -514,7 +514,7 @@ check("acceptance first-failure summary report and root artifact share the suite
       `${suite} report reproduction command mismatch`);
   }
   for (const snippet of [
-    'ui: "./test_ui.sh"',
+    'ui: collecting ? "python3 -IB scripts/internal/official_run.py collect-ui ." : "./test_ui.sh"',
     '"server-30": "./test_server_30min.sh"',
     '"server-120": "./test_server_120min.sh"',
     'release: "./test_release.sh"',
@@ -1064,7 +1064,7 @@ check("actual-mode fixture executes the fixed stage order and conditional 120 de
 check("actual-mode fixture stops on first failure and still runs cleanup/report", () => {
   const runActualStart = files.bundle.indexOf("const summary = await runActualBundle()");
   const firstFailureClosure = files.bundle.indexOf("assertFirstFailureClosure(stages, failedStage)");
-  const nonZeroExit = files.bundle.indexOf('if (summary.result !== "PASS") process.exitCode = 1');
+  const nonZeroExit = files.bundle.indexOf('if (summary.result !== (collecting ? "COLLECTED" : "PASS")) process.exitCode = 1');
   assert(runActualStart >= 0 && firstFailureClosure > runActualStart && nonZeroExit > firstFailureClosure,
     "first-failure closure must run before the non-zero process result is assigned");
   assert(!files.bundle.slice(runActualStart, firstFailureClosure).includes("process.exit(1)"),
@@ -1249,12 +1249,13 @@ check("native exact manifest contract is a unique early feature gate in the comp
   const expectedIds = [
     ...names.map(name => name.replace(/^verify-/, "")),
     ...v450ReleaseCommands().map(spec => spec.id),
+    "ops-source-registry-api", "v390-review4-lab-core-api",
     "git-diff-check",
   ];
-  assert(expectedIds.length === 49 && new Set(expectedIds).size === expectedIds.length &&
+  assert(expectedIds.length === 51 && new Set(expectedIds).size === expectedIds.length &&
     featureStage?.command === `${expectedIds.length} current feature commands` &&
     JSON.stringify(featureStage.checks.map(check => check.id)) === JSON.stringify(expectedIds),
-  "release gate registration or order differs from the complete v4.5.0 set");
+  "release gate registration or order differs from the complete v4.6.0 set");
   assert(summary.failedStage === "feature-gates", "native manifest drift must fail in feature-gates");
   assert(summary.firstFailure?.testcaseId === "v390-ui-native-exact-cases-contract",
     "native manifest drift failed check ID mismatch");

@@ -993,7 +993,13 @@ function vaMeasurements(text) {
     events[match[1]] = count(Number(match[2]));
   }
   assert(Object.keys(events).length === 4, "missing VA event counters");
-  return {events, trackCount:count(Number(tracks[1])), listed:tracks[2] === "True",
+  const policy = oneMeasurement(text,
+    /^duration-tracking (none|lite|kalman-lite|bytetrack) (none|lite|kalman-lite|bytetrack) (off|assist) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/gm);
+  const [decodedFrames, uniqueTracks, totalTracks, activeTracks, lostTracks, reacquiredTracks, appearanceProfiles] =
+    policy.slice(4).map(value => count(Number(value)));
+  const tracking = {requested:policy[1], effective:policy[2], reid:policy[3], decodedFrames, uniqueTracks,
+    totalTracks, activeTracks, lostTracks, reacquiredTracks, appearanceProfiles};
+  return {events, tracking, trackCount:count(Number(tracks[1])), listed:tracks[2] === "True",
     analyzedPackets:count(Number(analysis[1])), averageAnalysisMs};
 }
 
@@ -1029,6 +1035,56 @@ function postMeasurements(root, name, text, sourceSha256) {
 }
 
 // 단계별 관측은 독립 판독 입력이다. 통합·마스킹 요약의 집계는 개별 기능 판정을 대신하지 않는다.
+// 전용 생산자가 쓴 파일만 받아 stdout 지문과 묶는다. codec 로그의 세션 ID는 복사하지 않는다.
+function integratedMeasurements(workDir, text, observed, sourceSha256) {
+  const input = measuredInput(workDir, "duration-observations/observed.json");
+  const expected = oneMeasurement(text, /^duration-observations-sha256=([0-9a-f]{64})$/gm)[1];
+  assert(input.sha256 === expected, "duration observation digest differs");
+  sourceSha256.duration = input.sha256;
+  const {assetProbe, eventClip} = JSON.parse(input.text);
+  assert(assetProbe?.loopbackPort === (fixtureMode ? 18000 : allocatedPorts.http) && assetProbe.samples?.length > 1 &&
+    eventClip?.events?.length === 42 && eventClip.counts?.stored === 42, "incomplete duration observations");
+  const assets = assetProbe.requests.filter(row => row.bodySha256);
+  assert(assets.length >= 12 && assets.length % 2 === 0 && assetProbe.samples.length === assets.length+1 &&
+    new Set(assets.map(row => row.route)).size === assets.length/2, "incomplete asset pairs");
+  for (const [i,row] of assets.entries()) {
+    const get = assets[i-i%2];
+    assert(row.method === (i%2 ? "HEAD" : "GET") && row.route === get.route && row.status === 200 &&
+      row.contentLength === get.contentLength && get.contentLength > 0 &&
+      row.readBytes === (i%2 ? 0 : get.contentLength) && /^[a-f0-9]{64}$/.test(row.bodySha256),
+      "invalid asset measurement");
+  }
+  for (const sample of assetProbe.samples) for (const key of ["lab","ops","health","post","storage"]) {
+    assert(sample[key] && Object.keys(sample[key]).length &&
+      JSON.stringify(sample[key]) === JSON.stringify(assetProbe.samples[0][key]), "missing or changed asset counter");
+  }
+  for (const [i,row] of eventClip.events.entries()) {
+    assert(row.event === "queued-"+i && row.frames?.length === 14 && row.webm?.bytes > 0 &&
+      /^[a-f0-9]{64}$/.test(row.webm.sha256) && row.frames.every(frame =>
+        frame.bytes > 0 && /^[a-f0-9]{64}$/.test(frame.sha256)), "invalid event media observations");
+  }
+  observed.assetProbe = assetProbe;
+  observed.eventClip = eventClip;
+  const steps = new Map();
+  for (const [,name,logSha256] of text.matchAll(/^duration-step=([a-z0-9_-]+) ([0-9a-f]{64})$/gm)) {
+    assert(!steps.has(name), "duplicate smoke step");
+    steps.set(name, {name, logSha256});
+  }
+  assert(steps.size === observed.pass && observed.pass > 0 && observed.fail === 0, "smoke step count differs");
+  for (const [,name,offers,skipped,routes] of text.matchAll(/^duration-codec=(codec-[a-z0-9_-]+) (\d+) (\d+) ([a-z0-9_=,/]*)$/gm)) {
+    const step = steps.get(name);
+    assert(step && !step.codec, "foreign or duplicate codec detail");
+    step.codec = {signalingOffers:count(Number(offers)), skipped:count(Number(skipped)), rtsp:[]};
+    for (const route of routes ? routes.split(",") : []) {
+      const fields = /^(\/[a-z0-9/]+)=(h264|hevc|none)\/(aac|opus|pcm_mulaw|pcm_alaw|none)$/.exec(route);
+      assert(fields, "invalid codec route");
+      step.codec.rtsp.push({route:fields[1], video:fields[2], audio:fields[3]});
+    }
+  }
+  observed.steps = [...steps.values()];
+  assert(observed.steps.every(step => !step.name.startsWith("codec-") || step.codec), "missing codec detail");
+}
+
 function preserveMeasurements(steps, workDir, eventRoot) {
   const directory = path.join(outputDir, "measurements");
   let created = false;
@@ -1052,7 +1108,13 @@ function preserveMeasurements(steps, workDir, eventRoot) {
         fail:count(Number(oneMeasurement(text, /^- 실패: (\d+)$/gm)[1])),
         skip:count(Number(oneMeasurement(text, /^- 건너뜀: (\d+)$/gm)[1])),
       };
-      if (step.name.endsWith("-redaction")) {
+      if (step.name === "integrated-smoke") {
+        integratedMeasurements(workDir, text, observed, sourceSha256);
+      } else if (step.name.endsWith("-redaction")) {
+        const overlay = oneMeasurement(text, /^duration-overlay ([0-9a-f]{64}) (\d+) (\d+) (\d+) (\d+)$/gm);
+        sourceSha256.live = overlay[1];
+        const [decodedFrames, analyzedPackets, detections, jpegBytes] = overlay.slice(2).map(value => count(Number(value)));
+        observed.overlay = {decodedFrames, analyzedPackets, detections, jpegBytes};
         observed.liveSeconds = count(Number(oneMeasurement(text, /^\[pass\] live-va-redaction \((\d+)s\)$/gm)[1]));
       }
     }
@@ -1494,8 +1556,20 @@ function longrunChildEnv() {
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   return {
     ...env,
-    ...(ownedWork ? {MEDIA_SERVER_PREDEV_OWNED_WORK:ownedWork.directory, MEDIA_SERVER_PREDEV_WORK_ID:`${ownedWork.dev}:${ownedWork.ino}`} : {}),
+    // 재시작 간 상태는 같은 감독 실행 안에서만 공유한다. 개발자의 기본 레지스트리와 감사를 건드리지 않는다.
+    ...(ownedWork ? {
+      MEDIA_SERVER_PREDEV_OWNED_WORK:ownedWork.directory,
+      MEDIA_SERVER_PREDEV_WORK_ID:`${ownedWork.dev}:${ownedWork.ino}`,
+      MEDIA_SERVER_SOURCE_REGISTRY:path.join(ownedWork.directory,"sources.json"),
+      MEDIA_SERVER_PUBLISHED_VIEWS:path.join(ownedWork.directory,"views.json"),
+      MEDIA_SERVER_ANALYSIS_REGISTRY:path.join(ownedWork.directory,"analysis.json"),
+      MEDIA_SERVER_AUTH_USERS_FILE:path.join(ownedWork.directory,"users.json"),
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH:path.join(ownedWork.directory,"events.jsonl"),
+      MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR:path.join(ownedWork.directory,"snapshots"),
+      MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR:path.join(ownedWork.directory,"clips"),
+    } : {}),
     MEDIA_SERVER_SKIP_LOCAL_ENV: "1",
+    MEDIA_SERVER_LONGRUN_DETAIL: "1",
     MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT: String(allocatedPorts.http),
     MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT: String(allocatedPorts.rtsp),
   };

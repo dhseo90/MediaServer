@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
-import { randomUUID } from "node:crypto";
+import { observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -28,12 +29,14 @@ assertKnownOptions(rawArgs, ["timeout-ms", "h", "help"]);
 
 const timeoutMs = numberOption(rawArgs, "timeout-ms", 20000);
 const runId = `ops-source-registry-api-${Date.now()}-${process.pid}`;
-const stateDir = path.join("/private/tmp", `media_server_${runId}`);
+const stateDir = fs.mkdtempSync(path.join("/tmp", `media_server_${runId}-`));
 const sourceFile = path.join(stateDir, "sources.json");
 const viewFile = path.join(stateDir, "views.json");
 const analysisFile = path.join(stateDir, "analysis.json");
 const usersFile = path.join(stateDir, "users.json");
 const eventFile = path.join(stateDir, "events.jsonl");
+const observeIncidents = process.env.MEDIA_SERVER_API_OBSERVATIONS === "1";
+const incidentSources = ["1", "900000", "999999"];
 const managedSourceIds = new Set(["1", "2", "3", "4", "5"]);
 const managedViewIds = new Set(["1", "2"]);
 const adminToken = `admin-${randomUUID()}`;
@@ -42,10 +45,11 @@ let httpPort = 0;
 let rtspPort = 0;
 let httpBase = "";
 let server = null;
+let output = Promise.resolve([]);
+let completed = false;
 const serverLogs = [];
 
 try {
-  fs.mkdirSync(stateDir, { recursive: true });
   // 제품은 registry가 완전히 비면 demo row를 seed한다. Disabled sentinel은 이 verifier의
   // throwaway registry를 bootstrap 경로와 격리하며, 아래 assertion은 현재 run 소유 row만
   // 집계한다.
@@ -70,19 +74,39 @@ try {
     maxTiles: 1,
     enabled: false,
   }] })}\n`);
+  if (observeIncidents) {
+    const now = Date.now();
+    const records = incidentSources.map((streamId, index) => ({
+      schema:"media-server.va.event-record.v1", eventId:"source-proof-" + streamId,
+      eventType:"intrusion-dwell", streamId, channelId:streamId, trackId:index + 1,
+      classId:0, className:"person", startTime:now-1000, updateTime:now, endTime:0,
+      status:"active", zoneId:"fixture", lineId:"", scenarioName:"fixture", scenarioPhase:"dwell",
+      confidence:0.9, snapshotPath:"", clipPath:"", preEventMs:0, postEventMs:0,
+      metadata:{schema:"media-server.va.event-record.metadata.v1"},
+    }));
+    fs.writeFileSync(eventFile, records.map(row => JSON.stringify(row) + "\n").join(""), {flag:"wx",mode:0o600});
+  }
   httpPort = await freePort();
   rtspPort = await freePort();
   while (rtspPort === httpPort) rtspPort = await freePort();
   httpBase = `http://127.0.0.1:${httpPort}`;
   server = startServer();
+  output = captureOwnedOutput(server,stateDir);
   await waitForServer();
   await runSourceRegistryContract();
-  console.log("[summary] ops-source-registry-api complete");
+  completed = true;
+} catch (error) {
+  console.error("source registry first failure", error);
+  throw error;
 } finally {
-  await stopServer();
-  fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  assert(!fs.existsSync(stateDir), "managed source registry state directory cleanup failed");
-  console.log("[pass] managed source registry server/port/temp cleanup");
+  await finishOwnedApi(server, [httpPort, rtspPort], 5000, output);
+  if (observeIncidents && !completed) console.error("retained failed source observations",stateDir);
+  else {
+    fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    assert(!fs.existsSync(stateDir), "managed source registry state directory cleanup failed");
+    console.log("[pass] managed source registry server/port/temp cleanup");
+  }
+  if (completed) console.log("[summary] ops-source-registry-api complete");
 }
 
 async function runSourceRegistryContract() {
@@ -230,9 +254,106 @@ async function runSourceRegistryContract() {
   }, 200);
   const bulkContractCommand = "verify-ops-channel-bulk";
   const bulkContractResult = spawnSync("./server.sh", [bulkContractCommand], { cwd: rootDir, encoding: "utf8" });
+  if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    console.log(JSON.stringify({command:bulkContractCommand, exit:bulkContractResult.status,
+      signal:bulkContractResult.signal, stdout:bulkContractResult.stdout, stderr:bulkContractResult.stderr}));
+  }
   const bulkContract = { command: bulkContractCommand, status: bulkContractResult.status };
   assertChannelBulkReadback(bulk, await opsJson("/ops/api/sources"), await opsJson("/ops/api/views"), bulkContract);
   await assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraft, sourceCountAfterDraft);
+  if (observeIncidents) await observeIncidentRecovery();
+}
+
+// 같은 사건을 두 번 읽는다. 파일 소스만 실제 탭으로 복구하고 비활성·미등록 대조군은 유지한다.
+async function observeIncidentRecovery() {
+  const hashes = () => [eventFile, sourceFile, viewFile].map(file =>
+    createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
+  const before = hashes();
+  const health = async () => (await opsJson("/ops/api/source-health")).sourceHealth;
+  const audit = async () => (await opsJson("/ops/api/audit?area=channels&action=source-health-state-change&target=source%3A1")).entries;
+  const offline = await incidentSample(await health(), false);
+  const previous = new Set((await audit()).map(row => row.id));
+  const tap = await requestJson("/lab/analysis/taps?file=sample_h264.mp4&va=1&detector=dummy&fps=4&maxQueue=1",
+    {method:"POST",headers:opsHeaders()}, 200);
+  assert(typeof tap.tapId === "string" && tap.tapId.length > 0, "SRC-036 managed file tap missing");
+  const route = "/lab/analysis/taps/" + encodeURIComponent(tap.tapId);
+  let live, changes;
+  try {
+    const deadline = Date.now() + timeoutMs;
+    // 첫 상태 조회 전에 프레임을 기다려 감사 기록의 출발점과 도착점을 고정한다.
+    while (true) {
+      const sample = (await opsJson(route)).tap;
+      if (sample?.tapId === tap.tapId && sample.decodedFrames > 0 && sample.hasLatestFrame === true) break;
+      if (Date.now() >= deadline) throw new Error("SRC-036 file tap did not decode");
+      await delay(100);
+    }
+    live = await incidentSample(await health(), true);
+    changes = (await audit()).filter(row => !previous.has(row.id));
+    assert(changes.length === 1 && changes[0].area === "channels" &&
+      changes[0].action === "source-health-state-change" && changes[0].target === "source:1" &&
+      changes[0].before?.status === "offline" && changes[0].before.reason === "no-subscriber" &&
+      changes[0].after?.status === "live" && changes[0].after.reason === "receiving",
+      "SRC-036 health transition audit differs");
+  } catch (error) {
+    console.error("incident observation first failure", error);
+    throw error;
+  } finally {
+    await requestJson(route, {method:"DELETE",headers:opsHeaders()}, 200);
+  }
+  assert(!(await opsJson("/lab/analysis/taps")).taps.some(item => item.tapId === tap.tapId),
+    "SRC-036 managed tap not released");
+  const after = hashes();
+  assert(before.every((hash,index) => hash === after[index]), "SRC-036/037 event or registry bytes changed");
+  const {action,target,before:from,after:to} = changes[0];
+  console.log(JSON.stringify({incidentRecovery:{offline,live,before,after,
+    audit:{action,target,from:[from.status,from.reason],to:[to.status,to.reason]}}}));
+}
+
+async function incidentSample(health, live) {
+  const workspace = (await opsJson("/ops/api/events/reviews")).unifiedResolutionWorkspace;
+  const summary = workspace.operatorRecheckRecoveryQueueSummary;
+  const correlation = workspace.incidentSourceCorrelationSummary;
+  const queued = live ? 2 : 3;
+  assert(workspace.resolutionQueue.length === 3 && correlation.itemCount === 3 &&
+    correlation.sourceRecheckRequired === queued && correlation.sourceClear === 3 - queued &&
+    summary.itemCount === 3 && summary.queuedForRecheck === queued && summary.retryCandidates === queued &&
+    summary.cleared === 3 - queued && summary.dryRunReady === 0 && summary.dryRunNotRun === queued,
+    "SRC-036/037 incident and failed-only queue totals differ");
+  const rows = incidentSources.map(sourceId => {
+    const eventId = "source-proof-" + sourceId;
+    const item = workspace.resolutionQueue.find(row => row.eventId === eventId);
+    const actual = health.find(row => row.sourceId === sourceId);
+    const missing = sourceId === "999999";
+    const clear = sourceId === "1" && live;
+    const status = missing ? "not-registered" : clear ? "live" : "offline";
+    const reason = missing ? "source-health-missing" : clear ? "receiving" : sourceId === "1" ? "no-subscriber" : "disabled";
+    assert(missing ? !actual : actual?.status === status && actual.reason === reason && !actual.warnings.length,
+      "SRC-036 isolated source state differs");
+    const r = item?.sourceReliability, c = item?.incidentSourceCorrelation, q = item?.operatorRecheckRecoveryQueue;
+    assert(item?.sourceId === sourceId && c?.schema === "media-server.ops.v330-incident-source-correlation.v1" &&
+      q?.schema === "media-server.ops.v330-operator-recheck-recovery-queue.v1" && [r,c,q].every(row => row?.sourceId === sourceId) &&
+      c.eventId === eventId && q.eventId === eventId && r.sourceHealthPresent === !missing &&
+      [r,c].every(row => row.sourceHealthStatus === status && row.sourceHealthReason === reason) &&
+      c.recentFailureContext === r.recentFailureContext && c.sourceHealthAuditLinked === true &&
+      c.sourceAuditRoute === "/ops/sources#auditArea=channels&auditPreset=source-health-state-change" &&
+      c.sourceCauseCategory === (missing ? "source-context-missing" : clear ? "source-clear" : "source-health-degraded") &&
+      c.sourceRecheckRequired === !clear, "SRC-036 incident/source reliability or audit link differs");
+    assert(q.failedOnlyRecheck === true && q.recheckStatus === (clear ? "not-required" : "required") &&
+      q.queueStatus === (clear ? "cleared" : "queued-operator-note-required") &&
+      q.retryCandidate === (clear ? "none" : missing ? "source-mapping-recheck" : "source-health-recheck") &&
+      q.retryCandidateAvailable === !clear && q.dryRunResultStatus === (clear ? "not-required" : "blocked-not-run") &&
+      q.recoveryQueueWritePerformed === false && q.persistentRecoveryQueueCreated === false &&
+      q.autoRecoveryApplied === false && q.externalRecoveryPerformed === false &&
+      [c,q].every(row => row.eventRecordWritePerformed === false && row.sourceRegistryWritePerformed === false &&
+        row.publishedViewWritePerformed === false && row.viewerClientExposureAdded === false &&
+        row.sourceUrlExposed === false && row.rawJsonExposed === false),
+      "SRC-037 failed-only selection or read-only boundary differs");
+    return {eventId:c.eventId, sourceId:c.sourceId, health:c.sourceHealthStatus, reason:c.sourceHealthReason,
+      present:r.sourceHealthPresent, cause:c.sourceCauseCategory, required:c.sourceRecheckRequired,
+      queue:q.queueStatus, retry:q.retryCandidate, available:q.retryCandidateAvailable, dryRun:q.dryRunResultStatus};
+  });
+  return {rows,queued:summary.queuedForRecheck,cleared:summary.cleared,retries:summary.retryCandidates,
+    recheckRequired:correlation.sourceRecheckRequired,sourceClear:correlation.sourceClear};
 }
 
 function assertSourceKindCreateReadback(created, listed, stored) {
@@ -422,6 +543,9 @@ async function assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraf
     "verify-v390-conditional-field-ai-decisions",
   ].map(command => {
     const result = spawnSync("./server.sh", [command], { cwd: rootDir, encoding: "utf8" });
+    if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+      console.log(JSON.stringify({command, exit:result.status, signal:result.signal, stdout:result.stdout, stderr:result.stderr}));
+    }
     return [command, { command, status: result.status }];
   }));
   const [
@@ -745,10 +869,13 @@ function startServer() {
       MEDIA_SERVER_AUTH_MODE: "token",
       MEDIA_SERVER_AUTH_ADMIN_TOKEN: adminToken,
       MEDIA_SERVER_AUTH_OPERATOR_TOKEN: operatorToken,
+      MEDIA_SERVER_RECORDING_STORAGE_ROOT: path.join(stateDir, "recordings"),
+      MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(stateDir,"snapshots"),
+      MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR: path.join(stateDir,"clips"),
       MEDIA_SERVER_SOURCE_REGISTRY: sourceFile,
       MEDIA_SERVER_PUBLISHED_VIEWS: viewFile,
       MEDIA_SERVER_ANALYSIS_REGISTRY: analysisFile,
-      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_ENABLED: "0",
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_ENABLED: observeIncidents ? "1" : "0",
       MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH: eventFile,
       MEDIA_SERVER_AUTH_USERS_FILE: usersFile,
       MEDIA_SERVER_LISTEN_ADDRESS: "127.0.0.1",
@@ -788,28 +915,6 @@ async function waitForServer() {
   throw new Error(`managed server readiness timeout: ${serverLogs.slice(-20).join(" | ")}`);
 }
 
-async function stopServer() {
-  if (!server || server.exitCode !== null || server.signalCode !== null) return;
-  const child = server;
-  let observedExit = false;
-  const exited = new Promise(resolve => {
-    child.once("exit", () => {
-      observedExit = true;
-      resolve(true);
-    });
-  });
-  child.kill("SIGTERM");
-  let terminated = await Promise.race([exited, delay(5000).then(() => false)]);
-  if (!terminated && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
-    terminated = await Promise.race([exited, delay(5000).then(() => false)]);
-  }
-  if (!(terminated || observedExit || child.exitCode !== null || child.signalCode !== null)) {
-    throw new Error("managed source registry server did not stop");
-  }
-  console.log("[pass] managed source registry server stop observed");
-}
-
 async function requestJson(urlPath, options = {}, expectedStatus = 200) {
   const text = await requestText(urlPath, options, expectedStatus);
   try { return JSON.parse(text); } catch { throw new Error(`${urlPath} returned non-JSON: ${text.slice(0, 220)}`); }
@@ -818,6 +923,7 @@ async function requestJson(urlPath, options = {}, expectedStatus = 200) {
 async function requestJsonWithStatus(urlPath, options = {}, expectedStatus = 200) {
   const response = await fetch(`${httpBase}${urlPath}`, options);
   const text = await response.text();
+  observeResponse(options.method || "GET", urlPath, response.status, text);
   if (response.status !== expectedStatus) {
     throw new Error(`${options.method || "GET"} ${urlPath} expected ${expectedStatus}, got ${response.status}: ${text.slice(0, 240)}`);
   }
@@ -844,6 +950,7 @@ async function requestJsonAllowStatuses(urlPath, options, allowedStatuses) {
     );
   }
   const text = await response.text();
+  observeResponse(options.method || "GET", urlPath, response.status, text);
   if (!allowedStatuses.has(response.status)) {
     throw new Error(
       `${options.method || "GET"} ${urlPath} expected one of ${[...allowedStatuses].join(",")}, ` +
@@ -873,6 +980,7 @@ async function requestText(urlPath, options = {}, expectedStatus = 200) {
     );
   }
   const text = await response.text();
+  observeResponse(options.method || "GET", urlPath, response.status, text);
   if (response.status !== expectedStatus) {
     throw new Error(`${options.method || "GET"} ${urlPath} expected ${expectedStatus}, got ${response.status}: ${text.slice(0, 240)}`);
   }

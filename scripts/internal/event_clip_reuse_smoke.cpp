@@ -2,6 +2,18 @@
 // 동작 요약: 제품과 같은 옵션으로 이 파일을 event_storage.cpp 대신 컴파일하고
 // 나머지 runtime을 링크한다. 인자로 아직 없는 전용 출력 디렉터리를 받는다.
 #include "analysis/snapshot_encoder.h"
+#include <gst/gst.h>
+#include <iostream>
+
+// 이 번역 단위의 WebM 파이프라인 생성 호출과 프레임 JPEG 호출만 센다.
+namespace {
+int webm_encodes = 0;
+int frame_encodes = 0;
+GstElement* ObservePipeline(const char* description, GError** error) {
+    ++webm_encodes;
+    return gst_parse_launch(description, error);
+}
+}
 
 // 같은 번역 단위에서 실제 JPEG 호출을 세고 한 번만 실패시켜 대체 인코더의 재시도를 확인한다.
 namespace analysis {
@@ -9,6 +21,7 @@ namespace {
 int snapshot_encodes = 0;
 bool fail_next_snapshot = false;
 bool ObserveJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, std::string* error) {
+    if (quality == 80) ++frame_encodes;
     if (quality == 85) {
         ++snapshot_encodes;
         if (fail_next_snapshot) {
@@ -21,9 +34,11 @@ bool ObserveJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, 
 }
 }
 }
+#define gst_parse_launch ObservePipeline
 #define EncodeJpeg ObserveJpeg
 #include "../../src/analysis/event_storage.cpp"
 #undef EncodeJpeg
+#undef gst_parse_launch
 
 #include <cstdlib>
 #include <stdexcept>
@@ -151,14 +166,18 @@ int main(int argc, char** argv) {
     const auto* original = previous.webm.data();
     const auto first = fs::path(path).parent_path();
     std::reverse(frames.begin(), frames.end());
-    Check(!previous.Matches(frames), "order mismatch accepted");
+    const bool reversed = previous.Matches(frames);
+    Check(!reversed, "order mismatch accepted");
     std::reverse(frames.begin(), frames.end());
     frames.back().sequence = NextSequence();
-    Check(!previous.Matches(frames), "different generation accepted");
+    const bool replaced = previous.Matches(frames);
+    Check(!replaced, "different generation accepted");
 
     // 재사용 시에도 경로 오류를 전파하고 다음 사건의 파일을 독립적으로 만든다.
     std::ofstream(fs::path(argv[1]) / "blocked.clip") << "occupied";
-    Check(!write("blocked") && !error.empty(), "write failure hidden");
+    error.clear();
+    const bool blocked = write("blocked");
+    Check(!blocked && !error.empty(), "write failure hidden");
     record.update_time_ms = 200;
     Check(write("second"), error);
     const auto second = fs::path(path).parent_path();
@@ -185,11 +204,17 @@ int main(int argc, char** argv) {
     frame.width = 32;
     RecordEventFrame("bad", "bad", frame);
     record.stream_id = record.channel_id = "bad";
-    Check(!write("mixed") && !error.empty() && previous.webm.empty(), "failed encoding retained");
+    error.clear();
+    const bool mixed = write("mixed");
+    const auto retained = previous.webm.size();
+    Check(!mixed && !error.empty() && !retained, "failed encoding retained");
     record.stream_id = record.channel_id = "fixture";
     Check(write("retry") && previous.sequences.size() == 3, "retry did not regenerate");
 
     for (int i = 4; i <= 14; ++i) add(100 * i, static_cast<unsigned char>(i));
+    const auto retry_bytes = previous.webm.size();
+    const int jpeg_before = frame_encodes;
+    const int webm_before = webm_encodes;
     // 종료는 미래 프레임 대기만 취소한다. 접수 순서와 개별 산출물을 모두 확인한다.
     for (int i = 0; i < 42; ++i) {
         record.event_id = "queued-" + std::to_string(i);
@@ -213,4 +238,17 @@ int main(int argc, char** argv) {
         Check(!Read(root/"snapshots"/(id+".snapshot.jpg")).empty(), "queued snapshot");
     }
     Check(!std::getline(records, line), "duplicate event");
+    Check(frame_encodes - jpeg_before == 14 && webm_encodes - webm_before == 1, "queued media re-encoded");
+    std::cout << "clip-observation={\"frameEncodes\":" << frame_encodes - jpeg_before
+              << ",\"webmEncodes\":" << webm_encodes - webm_before
+              << ",\"enqueued\":" << state.enqueued_count << ",\"stored\":" << state.stored_count
+              << ",\"queue\":" << state.queue_size << ",\"failed\":" << state.failed_count
+              << ",\"dropped\":" << state.dropped_count
+              << ",\"snapshotFailures\":" << state.snapshot_hook_failed_count
+              << ",\"clipFailures\":" << state.clip_hook_failed_count
+              << ",\"reversedMatch\":" << reversed << ",\"replacedMatch\":" << replaced
+              << ",\"blockedWrite\":" << blocked << ",\"mixedWrite\":" << mixed
+              << ",\"retainedAfterFailure\":" << retained << ",\"retryBytes\":" << retry_bytes
+              << ",\"limit\":" << ClipEncoding::kLimit << ",\"remainingAtLimit\":" << remaining
+              << "}" << std::endl;
 }

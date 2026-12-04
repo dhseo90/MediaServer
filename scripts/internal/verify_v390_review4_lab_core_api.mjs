@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { spawn } from "node:child_process";
+import { observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { promisify } from "node:util";
+import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -35,6 +37,9 @@ for (let index = 0; index < rawArgs.length; index += 1) {
   else if (value.startsWith("--file=")) fileToken = value.slice("--file=".length) || fileToken;
 }
 
+if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1" && externalServerRequested) {
+  throw new Error("acceptance observations require the owned loopback server");
+}
 const suffix = `${Date.now()}${process.pid}`.slice(-9);
 const profileId = `6${suffix.slice(-8)}`;
 const ruleId = `7${suffix.slice(-8)}`;
@@ -44,13 +49,35 @@ const reportPath = path.join("/tmp", `media_server_review4_lab_core_${process.pi
 const reportMarker = `review4-lab-report-${suffix}`;
 let tapId = "";
 let managedServer = null;
+let ownedPorts = [];
+let reportCreated = false;
+let ready = false;
+let completed = false;
+let output = Promise.resolve([]);
+let eventInput;
+const outsideReport = fs.mkdtempSync(path.join(os.tmpdir(), "unlisted-report-"));
+const unlisted = path.join(outsideReport, "unlisted.json");
 let managedWorkDir = "";
 const managedLogs = [];
 
 try {
-  fs.writeFileSync(reportPath, JSON.stringify({schema:"media-server.review4-lab-report.v1", marker:reportMarker}), {mode:0o600});
+  fs.writeFileSync(reportPath, JSON.stringify({schema:"media-server.review4-lab-report.v1", marker:reportMarker}), {mode:0o600,flag:"wx"});
+  reportCreated = true;
+  fs.writeFileSync(unlisted, JSON.stringify({marker:reportMarker}), {mode:0o600,flag:"wx"});
   const reportResolvedPath = fs.realpathSync(reportPath);
   await ensureServerReady();
+  ready = true;
+  if (managedServer && process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    // 같은 서버에서 변경 전 자산 요청과 이벤트 저장 관측을 얻고 정리 전에 원본을 로그에 결속한다.
+    const build = process.env.MEDIA_SERVER_BUILD_DIR || "build-gst-onnx";
+    const {stdout} = await promisify(execFile)("python3", ["-B", "scripts/internal/duration_observations.py",
+      String(ownedPorts[0]), build, managedWorkDir]);
+    const raw = fs.readFileSync(path.join(managedWorkDir, "duration-observations", "observed.json"));
+    const hash = crypto.createHash("sha256").update(raw).digest("hex");
+    assert(stdout.split(/\r?\n/).includes("duration-observations-sha256=" + hash), "observation digest differs");
+    console.log(JSON.stringify({durationObservations:JSON.parse(raw),sha256:hash}));
+    await observeCompaction(eventInput);
+  }
   const capabilitiesResponse = await request("GET", "/lab/analysis/capabilities", undefined, 200);
   const capabilities = capabilitiesResponse.json;
   const trackingCategoriesBytes = extractJsonArrayMember(capabilitiesResponse.text, "trackingCategories");
@@ -111,6 +138,14 @@ try {
   const tapListAfterCreate = (await request("GET", "/lab/analysis/taps", undefined, 200)).json;
   assert(Boolean(tapId) && tapListAfterCreate.taps.some(item => item?.tapId === tapId), "LAB-018 tap create/source/readback failed");
 
+  const listedTap = tapListAfterCreate.taps.find(item => item.tapId === tapId);
+  assert(createdTap.streamKey && listedTap.streamKey === createdTap.streamKey &&
+    createdTap.reuseKey && listedTap.reuseKey === createdTap.reuseKey && listedTap.refCount > 0,
+    "LAB-018 created tap source and analysis binding differs");
+  if (eventInput) console.log(JSON.stringify({tapId,refCount:listedTap.refCount,
+    streamSha256:crypto.createHash("sha256").update(listedTap.streamKey).digest("hex"),
+    reuseSha256:crypto.createHash("sha256").update(listedTap.reuseKey).digest("hex")}));
+
   const metadata = await waitForTapMetadata(tapId);
   assert(metadata.tapId === tapId && metadata.hasResult === true && Number.isFinite(Number(metadata.result?.pts)) && Array.isArray(metadata.result?.detections), "LAB-021 tap metadata authoritative readback failed");
 
@@ -146,7 +181,7 @@ try {
   assert(Array.isArray(labReports.reports) && labReports.reports.some(item => item?.path === reportResolvedPath && Number(item?.sizeBytes) > 0), "LAB-033 lab reports authoritative inventory readback failed");
 
   const reportContent = (await request("GET", `/lab/reports/content?path=${encodeURIComponent(reportPath)}`, undefined, 200)).json;
-  const rejectedReportPath = await request("GET", `/lab/reports/content?path=${encodeURIComponent("/etc/passwd")}`, undefined, 400);
+  const rejectedReportPath = await request("GET", `/lab/reports/content?path=${encodeURIComponent(unlisted)}`, undefined, 400);
   assert(reportContent.path === reportResolvedPath && String(reportContent.content || "").includes(reportMarker) && rejectedReportPath.status === 400, "LAB-034 lab report content/path guard readback failed");
 
   const dryRun = (await request("GET", "/ops/api/vlm/install-connection/dry-run?hardwareClass=local-standard&privacyMode=local-only&cloudOptIn=not-acknowledged&runtimeReadiness=ready", undefined, 200)).json;
@@ -165,6 +200,28 @@ try {
 
   const summaryReview = (await request("GET", "/ops/api/events/reviews?q=review4", undefined, 200)).json;
   assert(summaryReview.memorySearch?.vlmSummaryCandidateReview?.sourceCandidateReport?.schema === "media-server.vlm-summary-search-candidates.v1" && Array.isArray(summaryReview.memorySearch.vlmSummaryCandidateReview.sourceCandidateReport.candidates), "LAB-043 VLM summary search candidate HTTP readback failed");
+
+  if (eventInput) {
+    // 같은 출처의 두 사건에서 검색어만 바꿔 각 요약과 사건 ID의 대응 및 제외를 대조한다.
+    const readReview = async q => (await request("GET", "/ops/api/events/reviews?q="+q, undefined, 200))
+      .json.memorySearch.vlmSummaryCandidateReview;
+    const reviews = [summaryReview.memorySearch.vlmSummaryCandidateReview,
+      await readReview("orchard"),await readReview("unmatchedterm")];
+    for (const [index,review] of reviews.entries()) {
+      const report = review.sourceCandidateReport;
+      const expected = eventInput.rows[index] ? [eventInput.rows[index].eventId] : [];
+      const actual = report.candidates.map(item => item.eventId);
+      console.log(JSON.stringify({query:review.query,expected,actual,terms:report.queryTerms,contract:report.contract}));
+      assert(review.opsOnly === true && report.correlationKey === "eventId" && report.fileExists &&
+        report.searchMode === "sidecar-summary-token-candidate" && report.skippedCorruptLines === 0 &&
+        report.matchedCandidates === expected.length && JSON.stringify(actual) === JSON.stringify(expected) &&
+        ["runtimeVlmCallPerformed","cloudProviderApiCalled","autoRuleApplied","viewerClientExposureAdded",
+          "eventRecordSchemaChanged","eventPostPayloadChanged","rtspOrWebrtcMediaPathChanged",
+          "webrtcDataChannelSchemaChanged","sseMetadataSchemaChanged","wsMetadataSchemaChanged"]
+          .every(key => report.contract[key] === false && review.contract[key] === false),
+        "LAB-043 summary inclusion, exclusion or read-only contract differs");
+    }
+  }
 
   const suggestionWorkflow = (await request("GET", "/ops/api/vlm/rule-suggestion-drafts?limit=5", undefined, 200)).json;
   assert(suggestionWorkflow.sourceCandidateReport?.schema === "media-server.vlm-rule-suggestion-candidates.v1" && Array.isArray(suggestionWorkflow.sourceCandidateReport.candidates) && suggestionWorkflow.workflowContract?.ruleRegistryWritePerformed === false && suggestionWorkflow.workflowContract?.autoRuleApplied === false, "LAB-044 VLM rule suggestion candidate HTTP readback failed");
@@ -195,16 +252,89 @@ try {
   const profilesAfterDelete = (await request("GET", "/lab/analysis/profiles", undefined, 200)).json;
   assert(deletedProfile.status === 404 && !profilesAfterDelete.profiles.some(item => item?.id === profileId), "LAB-005 profile delete/cleanup readback failed");
 
-  console.log("[pass] V390 REVIEW4 LAB core API contracts");
+  completed = true;
+} catch (error) {
+  console.error("LAB first failure", error);
+  throw error;
 } finally {
-  if (tapId) await request("DELETE", `/lab/analysis/taps/${encodeURIComponent(tapId)}`, undefined, [200, 404], true);
-  await request("DELETE", `/ops/api/vlm/profiles/${encodeURIComponent(vlmProfileId)}`, undefined, [200, 404], true);
-  await request("DELETE", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, undefined, [200, 404], true);
-  await request("DELETE", `/lab/analysis/rules/${encodeURIComponent(ruleId)}`, undefined, [200, 404], true);
-  await request("DELETE", `/lab/analysis/profiles/${encodeURIComponent(profileId)}`, undefined, [200, 404], true);
-  await stopManagedServer();
-  fs.rmSync(reportPath, {force:true});
-  if (managedWorkDir) fs.rmSync(managedWorkDir, {recursive:true,force:true});
+  if (ready) {
+    if (tapId) await request("DELETE", `/lab/analysis/taps/${encodeURIComponent(tapId)}`, undefined, [200, 404], true);
+    await request("DELETE", `/ops/api/vlm/profiles/${encodeURIComponent(vlmProfileId)}`, undefined, [200, 404], true);
+    await request("DELETE", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, undefined, [200, 404], true);
+    await request("DELETE", `/lab/analysis/rules/${encodeURIComponent(ruleId)}`, undefined, [200, 404], true);
+    await request("DELETE", `/lab/analysis/profiles/${encodeURIComponent(profileId)}`, undefined, [200, 404], true);
+  }
+  await finishOwnedApi(managedServer, ownedPorts, 3000, output);
+  fs.rmSync(outsideReport, {recursive:true,force:true});
+  if (reportCreated) fs.rmSync(reportPath, {force:true});
+  if (!completed && eventInput) console.error("retained failed LAB observations",managedWorkDir);
+  else if (managedWorkDir) fs.rmSync(managedWorkDir, {recursive:true,force:true});
+  if (completed) console.log("[pass] V390 REVIEW4 LAB core API contracts");
+}
+
+// 두 합성 사건은 격리 서버의 입력이다. 압축·조회·삭제 결과는 실제 API와 디스크 양쪽에서 읽는다.
+function seedEvents(dir) {
+  const active = path.join(dir,"events.jsonl");
+  const snapshots = path.join(dir,"snapshots");
+  fs.mkdirSync(snapshots);
+  const now = Date.now();
+  const rows = [1,2].map(trackId => {
+    const eventId = "compaction-" + suffix + "-" + trackId;
+    const snapshotPath = path.join(snapshots,eventId + ".ppm");
+    fs.writeFileSync(snapshotPath,"P3\n1 1\n255\n255 0 0\n",{flag:"wx",mode:0o600});
+    return {schema:"media-server.va.event-record.v1",eventId,eventType:"intrusion-dwell",
+      streamId:"test",channelId:"test",trackId,classId:0,className:"person",startTime:now-3000,
+      updateTime:now,endTime:0,status:"active",zoneId:"zone-a",lineId:"",scenarioName:"test",
+      scenarioPhase:"dwell",confidence:0.92,snapshotPath,clipPath:"",preEventMs:0,postEventMs:0,
+      metadata:{schema:"media-server.va.event-record.metadata.v1"}};
+  });
+  fs.writeFileSync(active,rows.map(row => JSON.stringify(row) + "\n").join(""),{flag:"wx",mode:0o600});
+  const observations = rows.map(({eventId},index) => ({
+    schema:"media-server.vlm-observation.v1",eventId,observationId:"observation-"+index,
+    sourceId:"test",privacyMode:"local-only",summary:index ? "orchard" : "review4",
+  }));
+  fs.writeFileSync(path.join(dir,"events.vlm-observations.jsonl"),
+    observations.map(row => JSON.stringify(row)+"\n").join(""),{flag:"wx",mode:0o600});
+  return {active,rows};
+}
+
+async function observeCompaction({active,rows}) {
+  const base = "/lab/analysis/events/records";
+  const list = base + "/compactions";
+  const read = async route => (await request("GET",route,undefined,200)).json;
+  const sha = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  const originals = () => [active,...rows.map(row => row.snapshotPath)].map(sha);
+  const before = originals();
+  const policy = (await read("/lab/analysis/event-storage/status")).evidencePolicy.deletePolicy;
+  assert(policy.compactionDelete === true && policy.evidenceFileDelete === false &&
+    policy.evidenceFileDeletePermission === "blocked-for-all-roles","unexpected deletion policy");
+  const ids = rows.map(row => row.eventId);
+  const selected = ids[0];
+  const compact = (await request("POST",base+"/compact?eventId="+selected+"&limit=10",undefined,200)).json;
+  assert(compact.schema === "media-server.va.event-record-compaction.v1" && compact.retainedRecords === 1,
+    "compaction must retain only the selected event");
+  const file = fs.realpathSync(compact.compactedPath);
+  assert(file.startsWith(fs.realpathSync(managedWorkDir)+path.sep),"foreign compaction file");
+  const name = path.basename(file);
+  const listed = await read(list);
+  assert(listed.schema === "media-server.va.event-record-compacted-list.v1" &&
+    listed.files.length === 1 && listed.files[0].fileName === name,"compaction list differs");
+  const route = list+"/"+encodeURIComponent(name);
+  const text = (await request("GET",route,undefined,200)).text;
+  const records = text.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert(text === fs.readFileSync(file,"utf8") && records.length === 1 && records[0].eventId === selected,
+    "compaction disk and HTTP selection differ");
+  const compactSha256 = sha(file);
+  const removed = (await request("DELETE",route,undefined,200)).json;
+  const remaining = await read(list);
+  const retained = (await read(base+"?limit=10&evidence=any&includeArchives=1")).records.map(row => row.eventId);
+  const after = originals();
+  console.log(JSON.stringify({selected,ids,name,compactSha256,removed:removed.fileName,
+    remaining:remaining.files.map(item => item.fileName),retained,before,after,policy}));
+  assert(removed.schema === "media-server.va.event-record-compacted-delete.v1" &&
+    removed.deleted === true && removed.fileName === name && !fs.existsSync(file) &&
+    remaining.files.length === 0 && retained.length === ids.length && ids.every(id => retained.includes(id)) &&
+    before.every((hash,index) => hash === after[index]),"compaction removal or original preservation failed");
 }
 
 function profilePayload(id, fps) {
@@ -240,6 +370,7 @@ async function request(method, path, body, expectedStatus, bestEffort = false) {
   try {
     const response = await fetch(new URL(path, httpBase), {method, headers:body === undefined ? {} : {"Content-Type":"application/json"}, body:body === undefined ? undefined : JSON.stringify(body)});
     const bytes = new Uint8Array(await response.arrayBuffer());
+    if (managedServer) observeResponse(method, path, response.status, bytes);
     const text = new TextDecoder().decode(bytes);
     let json = {};
     try { json = JSON.parse(text); } catch {}
@@ -294,7 +425,11 @@ async function readSseMetadata(route) {
       for (const block of blocks) {
         const event = block.split(/\r?\n/).find(line => line.startsWith("event:"))?.slice(6).trim();
         const data = block.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
-        if (event === "metadata" && data) { await reader.cancel(); return JSON.parse(data); }
+        if (event === "metadata" && data) {
+          if (managedServer) observeResponse("SSE", route, response.status, data);
+          await reader.cancel();
+          return JSON.parse(data);
+        }
       }
     }
   } finally {
@@ -305,6 +440,9 @@ async function readSseMetadata(route) {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+  if (managedServer && process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    console.log(JSON.stringify({assertion:message,matched:true}));
+  }
 }
 
 function extractJsonArrayMember(text, key) {
@@ -344,6 +482,8 @@ async function ensureServerReady() {
   while (rtspPort === httpPort) rtspPort = await freePort();
   httpBase = `http://127.0.0.1:${httpPort}`;
   managedWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), "media-server-review4-lab-core-"));
+  ownedPorts = [httpPort, rtspPort];
+  if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") eventInput = seedEvents(managedWorkDir);
   managedServer = spawn("./server.sh", ["foreground"], {
     cwd: process.cwd(),
     env: {
@@ -360,7 +500,11 @@ async function ensureServerReady() {
       MEDIA_SERVER_SOURCE_REGISTRY:path.join(managedWorkDir,"sources.json"),
       MEDIA_SERVER_PUBLISHED_VIEWS:path.join(managedWorkDir,"views.json"),
       MEDIA_SERVER_AUTH_USERS_FILE:path.join(managedWorkDir,"users.json"),
-      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE:path.join(managedWorkDir,"events.jsonl"),
+      MEDIA_SERVER_RECORDING_STORAGE_ROOT:path.join(managedWorkDir,"recordings"),
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_ENABLED:eventInput ? "1" : "0",
+      MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR:path.join(managedWorkDir,"snapshots"),
+      MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR:path.join(managedWorkDir,"clips"),
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH:path.join(managedWorkDir,"events.jsonl"),
     },
     stdio:["ignore","pipe","pipe"],
   });
@@ -368,6 +512,7 @@ async function ensureServerReady() {
     for (const line of String(chunk || "").split(/\r?\n/)) if (line.trim()) managedLogs.push(line.slice(0,300));
     if (managedLogs.length > 120) managedLogs.splice(0,managedLogs.length-120);
   };
+  output = captureOwnedOutput(managedServer,managedWorkDir);
   managedServer.stdout.on("data",remember);
   managedServer.stderr.on("data",remember);
   const deadline=Date.now()+30000;
@@ -377,18 +522,6 @@ async function ensureServerReady() {
     await delay(100);
   }
   throw new Error(`managed server health timeout: ${managedLogs.slice(-20).join(" | ")}`);
-}
-
-async function stopManagedServer(){
-  if(!managedServer||managedServer.exitCode!==null)return;
-  const child=managedServer;
-  const exited=new Promise(resolve=>child.once("exit",resolve));
-  child.kill("SIGTERM");
-  if(!await Promise.race([exited.then(()=>true),delay(3000).then(()=>false)])){
-    child.kill("SIGKILL");
-    await Promise.race([exited,delay(3000)]);
-  }
-  managedServer=null;
 }
 
 function freePort(){

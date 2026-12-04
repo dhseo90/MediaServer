@@ -1,7 +1,7 @@
 import {recordReviewCleanup} from './va_review_test_artifacts.mjs';
 import { isolatedChromeArgs, browserEnvironment } from "./official_test_browser.mjs";
 import path from 'node:path';
-import {recorder} from '../../../ui-trace.mjs';
+import {recorder, reviewAccessSettled, setReviewViewport} from './va_review_ui_trace.mjs';
 // 파일 용도: 실제 Ops 변경 영역의 출시 제한·이력·A·늦은 capability 응답을 확인한다.
 import {resolvePlaywrightModule,resolveNativeBrowserExecutable} from './v390_ui_native_adapter.mjs';
 export async function verifyReleaseUi({base,repo,artifacts,packages,aInfo,cookies,report,check,started}){
@@ -23,7 +23,7 @@ export async function verifyReleaseUi({base,repo,artifacts,packages,aInfo,cookie
     const request=await ctx.request.post(base+'/ops/api/recordings/va-reviews',{data:{packageId:packages[0],question:'stale tab valid question',provider:'ollama'}});
     await ui(request.status()===409&&(await request.json()).error==='review-model-not-adopted','stale tab direct request rejected on server');
     for(const [width,theme] of [[1280,'light'],[390,'dark']]){
-      await page.setViewportSize({width,height:900});await page.evaluate(t=>{document.documentElement.dataset.theme=t;localStorage.setItem('media-server-theme',t);},theme);
+      await setReviewViewport(page,width,theme);
       const panel=page.locator('section[aria-label="영상 근거 검토"]');await panel.scrollIntoViewIfNeeded();
       const file=`54-model-${width}-${theme}-${started}.png`;report.browser.screenshots.push(await artifacts.screenshot(panel,file,{width,theme}));
       await ui(await panel.locator('#opsVaReviewExecute').isDisabled(),'responsive disabled '+width+' '+theme);
@@ -41,7 +41,8 @@ export async function verifyReleaseUi({base,repo,artifacts,packages,aInfo,cookie
       await page.selectOption('#opsEvidenceKind','A');await page.locator(`[data-package-id="${aInfo.missingId}"]`).click();await page.locator('#opsAReviewQuestion').waitFor();
     }finally{release();const error=routeStarted?await settled:null;await page.unroute(pattern,delayed);if(error)throw error;}
     await page.fill('#opsAReviewQuestion','선택 sample 위치 자료를 확인하고 싶습니다.');
-    await page.waitForTimeout(100);await ui(await page.locator('#opsVaReviewExecute').count()===0&&!await page.locator('#opsAReviewPrepare').isDisabled(),'late model response cannot replace A selection');
+    await page.locator('#opsAReviewPrepare:enabled').waitFor();
+    await ui(await page.locator('#opsVaReviewExecute').count()===0&&!await page.locator('#opsAReviewPrepare').isDisabled(),'late model response cannot replace A selection');
     await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.waitForFunction(()=>!document.getElementById('opsAReviewExecute').disabled);
     await page.click('#opsAReviewExecute');await page.locator('#opsAReviewResult h5').first().waitFor();
     const text=await page.locator('#opsAReviewResult').innerText();await ui(text.includes('자료')&&text.includes('서버 규칙'),'A confirm execute store result and server material guide');
@@ -51,9 +52,14 @@ export async function verifyReleaseUi({base,repo,artifacts,packages,aInfo,cookie
     await ui(await page.locator('#opsVaReviewExecute').isDisabled(),'communication failure never enables execution');fail=false;
     await page.click('#opsVaReviewRefresh');await page.locator('#opsVaReviewStatus').filter({hasText:'품질 미충족'}).waitFor();await page.unroute(pattern);
     await ui(await page.locator('#opsVaReviewRows button').count()===1,'error recovery retains history and release restriction');
-    for(const i of [1,2,3]){const role=await browser.newContext();await cookie(role,cookies[i]);const p=await role.newPage();activePage=p;await p.goto(base+'/ops/events');
+    for(const i of [1,2,3]){const role=await browser.newContext();await cookie(role,cookies[i]);const p=await role.newPage();activePage=p;const response=await p.goto(base+'/ops/events');
       if(i===1){await p.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await p.selectOption('#opsEvidenceChannel','1');await p.click('#opsEvidenceRefresh');await p.locator(`[data-package-id="${packages[0]}"]`).click();await p.locator('#opsVaReviewRows button').first().waitFor();await ui(await p.locator('#opsVaReviewExecute').isDisabled(),'read only history without execution');}
-      else await ui(await p.locator('#opsVaReviewRows button').count()===0,'unauthorized role/channel has no history '+i);await role.close();}
+      else {
+        const settled=await reviewAccessSettled(p,response,i===2);
+        await ui(settled && await p.locator('#opsVaReviewRows button').count()===0,'unauthorized role/channel has no history '+i);
+      }
+      await role.close();
+    }
     activePage=page;await ui(errors.length===0,'changed page no script errors');await ctx.close();report.scopedBrowserExecuted=true;
   }finally{
     await recordReviewCleanup(report,'browser',async()=>{

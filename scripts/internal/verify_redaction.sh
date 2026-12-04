@@ -249,6 +249,22 @@ run_step() {
   local duration=$((SECONDS - started_at))
   if [[ "${rc}" -eq 0 ]]; then
     PASS_COUNT=$((PASS_COUNT + 1))
+    if [[ "${MEDIA_SERVER_LONGRUN_DETAIL:-0}" == 1 && "${name}" == live-va-redaction ]]; then
+      # 하위 검사의 실제 디코드·분석·스냅샷 수치만 보존한다.
+      python3 - "${log_file}" <<'PY' || exit 1
+import hashlib
+from pathlib import Path
+import re
+import sys
+
+data = Path(sys.argv[1]).read_bytes()
+decoded, analyzed, detections = re.findall(rb"^decoded=(\d+) analyzed=(\d+) detections=(\d+) ", data, re.M)[0]
+jpeg, = re.findall(rb"^overlay_jpeg_bytes=(\d+)$", data, re.M)
+if len(re.findall(rb"^decoded=", data, re.M)) != 1 or data.splitlines().count(b"[pass] RTSP VA overlay decode ok") != 1:
+    raise ValueError("incomplete live redaction observations")
+print("duration-overlay", hashlib.sha256(data).hexdigest(), *map(int, (decoded, analyzed, detections, jpeg)))
+PY
+    fi
     append_step "${name}" "pass" "${command}" "${log_file}" "${duration}"
     echo "[pass] ${name} (${duration}s)"
     return 0

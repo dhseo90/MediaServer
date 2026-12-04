@@ -3070,7 +3070,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -3114,7 +3115,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3144,7 +3147,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3182,7 +3186,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3211,7 +3217,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3249,7 +3256,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3351,7 +3360,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3389,7 +3399,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3419,7 +3431,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3457,7 +3470,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3486,7 +3501,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3526,7 +3542,9 @@
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3555,7 +3573,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3590,7 +3609,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -3610,7 +3631,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3648,7 +3670,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3672,7 +3696,8 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3701,7 +3726,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -3722,7 +3749,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3760,7 +3788,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3790,7 +3820,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -3834,7 +3865,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3864,7 +3897,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -3908,7 +3942,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -3938,7 +3974,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -3976,7 +4013,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4006,7 +4045,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4044,7 +4084,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4138,7 +4180,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4177,7 +4220,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4204,7 +4249,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4242,7 +4288,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4271,7 +4319,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4310,7 +4359,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4339,7 +4390,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4374,7 +4426,9 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -4394,7 +4448,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4432,7 +4487,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4460,7 +4517,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4498,7 +4556,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4527,7 +4587,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -4572,7 +4633,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4595,7 +4658,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4628,7 +4692,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4653,7 +4719,8 @@
       ],
       "consumers": [
         "src/ingress/source_view_application_service.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4682,7 +4749,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -4698,7 +4767,8 @@
       ],
       "consumers": [
         "src/ingress/source_view_application_service.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4731,7 +4801,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4754,7 +4826,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4788,7 +4861,9 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4816,7 +4891,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4855,7 +4931,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4878,7 +4956,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4912,7 +4991,9 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4935,7 +5016,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -4969,7 +5051,9 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -4992,7 +5076,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5022,7 +5107,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5036,7 +5123,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5066,7 +5154,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5080,7 +5170,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5110,7 +5201,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5124,7 +5217,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5153,7 +5247,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5167,7 +5263,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5196,7 +5293,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5210,7 +5309,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5239,7 +5339,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5253,7 +5355,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5282,7 +5385,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5296,7 +5401,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5325,7 +5431,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5339,7 +5447,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5368,7 +5477,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5382,7 +5493,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5411,7 +5523,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5425,7 +5539,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5454,7 +5569,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5468,7 +5585,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5497,7 +5615,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5511,7 +5631,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5540,7 +5661,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5554,7 +5677,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5584,7 +5708,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5598,7 +5724,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5628,7 +5755,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5642,7 +5771,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5672,7 +5802,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5686,7 +5818,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5715,7 +5848,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5729,7 +5864,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5758,7 +5894,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5772,7 +5910,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5801,7 +5940,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5815,7 +5956,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5844,7 +5986,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5858,7 +6002,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5887,7 +6032,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5901,7 +6048,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5930,7 +6078,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5944,7 +6094,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -5973,7 +6124,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5987,7 +6140,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -6016,7 +6170,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -6030,7 +6186,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -6064,7 +6221,9 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -6166,7 +6325,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -6205,7 +6365,9 @@
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -6233,7 +6395,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -6271,7 +6434,9 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -17080,7 +17245,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17110,7 +17278,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17127,7 +17299,10 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17158,7 +17333,11 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17173,7 +17352,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17203,7 +17385,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17218,7 +17404,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17248,7 +17437,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17263,7 +17456,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17293,7 +17489,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17310,7 +17510,10 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17341,7 +17544,11 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17356,7 +17563,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17386,7 +17596,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17401,7 +17615,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17431,7 +17648,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17446,7 +17667,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17476,7 +17700,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17493,7 +17721,10 @@
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17524,7 +17755,11 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17539,7 +17774,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17569,7 +17807,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17584,7 +17826,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17614,7 +17859,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17629,7 +17878,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17659,7 +17911,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17704,7 +17960,8 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_redaction.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17717,7 +17974,10 @@
         "src/ingress/webrtc_http_server.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17747,7 +18007,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17805,7 +18069,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17835,7 +18102,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17848,7 +18119,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17878,7 +18152,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17891,7 +18169,10 @@
         "src/ingress/webrtc_http_server.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17920,7 +18201,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17933,7 +18218,10 @@
         "src/ingress/webrtc_http_server.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -17962,7 +18250,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17977,7 +18269,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18007,7 +18302,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18022,7 +18321,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18052,7 +18354,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18067,7 +18373,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18097,7 +18406,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18110,7 +18423,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18139,7 +18455,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18152,7 +18472,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18181,7 +18504,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18196,7 +18523,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18226,7 +18556,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18241,7 +18575,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18271,7 +18608,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18286,7 +18627,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18316,7 +18660,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18331,7 +18679,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18361,7 +18712,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18375,7 +18730,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18404,7 +18762,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18418,7 +18780,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18447,7 +18812,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18461,7 +18830,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18490,7 +18862,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18504,7 +18880,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18534,7 +18913,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18548,7 +18931,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18578,7 +18964,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18593,7 +18983,10 @@
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18623,7 +19016,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18637,7 +19034,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18667,7 +19067,11 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18681,7 +19085,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -18710,7 +19117,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -19957,7 +20368,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -19986,7 +20398,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20000,7 +20414,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -20029,7 +20444,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20217,7 +20634,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -20247,7 +20665,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20304,7 +20724,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs"
@@ -20333,7 +20754,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20653,7 +21076,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -25398,7 +25822,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_va_tracking_events.sh"
       ],
       "uiCases": [
         {
@@ -25464,7 +25889,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_va_tracking_events.sh"
       ],
       "uiCases": [
         {
@@ -25530,7 +25956,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_va_tracking_events.sh"
       ],
       "uiCases": [
         {
@@ -25596,7 +26023,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/verify_va_tracking_events.sh"
       ],
       "uiCases": [
         {
@@ -28497,7 +28925,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -31396,7 +31825,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -31851,7 +32281,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -32604,7 +33035,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -33056,7 +33488,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33109,7 +33542,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33137,7 +33572,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33190,7 +33626,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33224,7 +33662,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33281,7 +33720,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33310,7 +33751,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33363,7 +33805,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33391,7 +33835,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33435,7 +33880,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33470,7 +33917,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33521,7 +33969,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33556,7 +34006,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33607,7 +34058,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33664,7 +34117,8 @@
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
-        "frontend/bundle-lock.json"
+        "frontend/bundle-lock.json",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -33745,7 +34199,9 @@
         "src/ingress/event_storage_application_service.cpp",
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/recording_application_service.cpp",
-        "test/vms/client_dashboard_browser.mjs"
+        "test/vms/client_dashboard_browser.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -34180,7 +34636,9 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -34684,7 +35142,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -34897,7 +35356,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -35095,7 +35555,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -35350,7 +35811,9 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -35584,7 +36047,9 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -35853,7 +36318,9 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -36119,7 +36586,9 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -36425,7 +36894,9 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -36681,7 +37152,9 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -36960,7 +37433,9 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -37238,7 +37713,9 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": [
         {
@@ -38418,7 +38895,23 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
         "scripts/internal/recording_search_ui_state.test.mjs",
-        "src/ingress/product_ui_js.cpp"
+        "src/ingress/product_ui_js.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/managed_api_observations.test.mjs",
+        "scripts/internal/test_all.sh",
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/va_review_confirmed_http.mjs",
+        "scripts/internal/va_review_release_ui.mjs",
+        "scripts/internal/va_review_test_artifacts.test.mjs",
+        "scripts/internal/va_review_ui_trace.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_redaction.sh",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
+        "scripts/internal/verify_va_tracking_events.sh",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -38529,7 +39022,23 @@
         "test/vms/search_detail_cases.json",
         "test/vms/search_detail_seed.cpp",
         "scripts/internal/recording_search_ui_state.test.mjs",
-        "src/ingress/product_ui_js.cpp"
+        "src/ingress/product_ui_js.cpp",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/managed_api_observations.test.mjs",
+        "scripts/internal/test_all.sh",
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/va_review_confirmed_http.mjs",
+        "scripts/internal/va_review_release_ui.mjs",
+        "scripts/internal/va_review_test_artifacts.test.mjs",
+        "scripts/internal/va_review_ui_trace.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_redaction.sh",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
+        "scripts/internal/verify_va_tracking_events.sh",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
       ],
       "uiCases": []
     },
@@ -38625,7 +39134,8 @@
       ],
       "changedPaths": [
         "scripts/internal/official_run.py",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -38672,7 +39182,8 @@
       ],
       "changedPaths": [
         "scripts/internal/official_run.py",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -38781,7 +39292,9 @@
       ],
       "consumers": [
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
@@ -38817,7 +39330,9 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -38831,7 +39346,9 @@
         "scripts/internal/official_run.py"
       ],
       "consumers": [
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
@@ -38867,7 +39384,452 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SRC-036",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "V330 Step 5 Incident-to-Source Correlation source context",
+      "expect": {
+        "normal": "사건과 소스의 관계를 기존 신뢰도와 상태 변경 감사 기록으로 설명한다.",
+        "error": "원본 주소와 인증 자료를 응답이나 시청 화면에 노출하지 않는다.",
+        "boundary": "격리 탭으로 소스 상태를 바꿔 세 사건의 연결과 실제 상태 변경 감사를 대조한다. 조회 전후 소스 저장은 같다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "SRC-036",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-state · GET /ops/api/events/reviews → 200",
+          "oracle": "scripts/internal/verify_ops_source_registry_api.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SRC-037",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+      ],
+      "action": "V330 Step 6 Operator Recheck and Recovery source context",
+      "expect": {
+        "normal": "실패한 소스만 재확인 대상으로 표시하고 재시도 후보를 요약한다.",
+        "error": "성공한 소스를 실패 대상으로 추가하거나 내부 주소를 노출하지 않는다.",
+        "boundary": "탭 활성화 전후 대기 3→2와 해제 0→1, 비활성·누락의 재시도 차이를 확인한다. 조회는 대기열과 소스 설정을 쓰지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "SRC-037",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-state · GET /ops/api/events/reviews → 200",
+          "oracle": "scripts/internal/verify_ops_source_registry_api.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-018",
+      "sources": [
+        "src/ingress/analysis_session_lifecycle_application_adapter.cpp",
+        "src/analysis/analysis_session_service.cpp"
+      ],
+      "consumers": [
+        "src/ingress/analysis_session_lifecycle_application_adapter.cpp",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "action": "analysis tap 생성",
+      "expect": {
+        "normal": "생성한 탭의 ID와 소스 및 규칙 연결을 목록과 상세에서 대조한다.",
+        "error": "생성에 실패하거나 목록에 없는 탭을 활성 상태로 표시하지 않는다.",
+        "boundary": "같은 탭의 메타데이터와 진단이 선택한 입력에 대응한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-019",
+      "sources": [
+        "src/ingress/analysis_session_lifecycle_application_adapter.cpp",
+        "src/analysis/analysis_session_service.cpp"
+      ],
+      "consumers": [
+        "src/ingress/analysis_session_lifecycle_application_adapter.cpp",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "action": "analysis tap 삭제",
+      "expect": {
+        "normal": "삭제한 탭은 활성 목록에서 사라진다.",
+        "error": "삭제한 ID의 상세 조회는 404를 반환한다.",
+        "boundary": "탭 반환과 규칙 및 프로파일 삭제 결과를 분리해 확인한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-043",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "action": "VLM summary search candidates",
+      "expect": {
+        "normal": "요약 검색 후보의 스키마와 사건 ID 연결을 확인한다.",
+        "error": "제외한 후보는 사유와 함께 구분하고 유효한 결과로 세지 않는다.",
+        "boundary": "조회는 외부 제공자 호출이나 자동 규칙 적용을 유발하지 않고 공개 범위와 미디어 계약을 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/duration_observations.py",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-006",
+      "sources": [
+        "src/analysis/event_rule_engine.cpp"
+      ],
+      "consumers": [
+        "src/analysis/event_rule_engine.cpp",
+        "scripts/internal/verify_va_tracking_events.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_va_tracking_events.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_va_tracking_events.sh"
+      ],
+      "action": "기존 LineCrossing event type 유지",
+      "expect": {
+        "normal": "선 통과 사건의 기존 line-crossing 타입을 보존한다.",
+        "error": "통과가 없는 조건을 선 통과로 집계하지 않는다.",
+        "boundary": "같은 선의 양방향 결과와 방향별 건수를 대조하고 다른 사건 타입과 구별한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_va_tracking_events.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-152",
+      "sources": [
+        "scripts/internal/verify_v360_source_rule_impact_diff.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v360_source_rule_impact_diff.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "action": "V360 Step 5 impact diff no-apply boundary",
+      "expect": {
+        "normal": "소스 상태와 사건 위험 및 시청 영향의 차이를 읽기 전용으로 표시한다.",
+        "error": "차이 계산이 소스 상태를 저장하거나 규칙을 적용하지 않는다.",
+        "boundary": "후속 조치가 있어도 자동 적용과 외부 전송이 없다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-153",
+      "sources": [
+        "scripts/internal/verify_v360_safe_apply_readiness_gate.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v360_safe_apply_readiness_gate.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "action": "V360 Step 6 safe apply readiness no-auto-apply boundary",
+      "expect": {
+        "normal": "준비 여부와 차단 근거를 함께 표시한다.",
+        "error": "승인 또는 현장 확인이 필요한 항목과 미실행을 준비 완료로 표시하지 않는다.",
+        "boundary": "준비 상태에서도 실제 적용과 고객 통지 및 현장 실행은 없다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-168",
+      "sources": [
+        "scripts/internal/verify_v370_cross_site_safe_apply_readiness.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v370_cross_site_safe_apply_readiness.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "action": "V370 Step 7 cross-site safe apply no-apply boundary",
+      "expect": {
+        "normal": "사이트 간 적용 준비 상태와 차단 근거를 읽기 전용으로 표시한다.",
+        "error": "자료 누락이나 다른 사이트의 준비 결과를 해당 사이트의 승인으로 사용하지 않는다.",
+        "boundary": "여러 사이트를 비교해도 자동 적용이나 현장 전송이 없다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

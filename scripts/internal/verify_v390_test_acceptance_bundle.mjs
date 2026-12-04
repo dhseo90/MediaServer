@@ -1634,6 +1634,10 @@ function buildFeatureCommands() {
   return [
     ...serverCommands.map(name => ({ ...command("./server.sh", [name]), id: name.replace(/^verify-/, "") })),
     ...v450ReleaseCommands(),
+    // 독립 판독에 필요한 격리 제품 응답과 정상 종료를 같은 감독 실행의 로그에 보존한다.
+    ...["ops-source-registry-api", "v390-review4-lab-core-api"].map(id => ({
+      ...command("./server.sh", ["verify-" + id], {MEDIA_SERVER_API_OBSERVATIONS:"1"}), id,
+    })),
     { ...command("git", ["diff", "--check"]), id: "git-diff-check" },
   ];
 }

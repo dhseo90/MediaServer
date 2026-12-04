@@ -3,7 +3,7 @@ import {sdkChildEnvironment} from './official_sdk_child.mjs';
 import { isolatedChromeArgs, browserEnvironment } from "./official_test_browser.mjs";
 // 파일 용도: V450-A01 실제 제품 HTTP/Auth/worker/재시작의 격리 단기 검사.
 import fs from 'node:fs';
-import {recorder} from '../../../ui-trace.mjs';
+import {recorder, reviewAccessSettled, setReviewViewport} from './va_review_ui_trace.mjs';
 import {createReviewTestArtifacts,recordReviewCleanup} from './va_review_test_artifacts.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -175,10 +175,11 @@ try{
   await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck(executeCount===1,'duplicate click submits once');
   await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('지지')&&await page.locator('#opsAReviewResult script').count()===0,'supported result and input escaping');
   await page.locator('#opsAReviewResult button').first().click();await page.waitForFunction(n=>{const images=[...document.querySelectorAll('#opsAReviewPanel img')];return n>0&&images.length===n&&images.every(x=>x.complete&&x.naturalWidth>0);},packageInfo.frames.length);await uiCheck(true,'actual evidence PNG opened');
-  const shot=async(name,width,theme)=>{await page.setViewportSize({width,height:900});await page.evaluate(t=>{document.documentElement.dataset.theme=t;localStorage.setItem('media-server-theme',t);},theme);
+  const shot=async(name,width,theme)=>{await setReviewViewport(page,width,theme);
     await page.locator('#opsAReviewPanel').scrollIntoViewIfNeeded();const file='42-'+name+'-'+started+'.png';report.browser.screenshots.push(await artifacts.screenshot(page,file,{width,theme}));if(name==='desktop-light'||name==='mobile-dark'){const full=file.replace('.png','-panel.png');report.browser.screenshots.push(await artifacts.screenshot(page.locator('#opsAReviewPanel'),full,{width,theme,scope:'whole changed panel'}));}checkpoint();};
   await shot('desktop-light',1280,'light');await shot('mobile-dark',390,'dark');
   await uiEvidence.matrix(page,'#opsAReviewPanel','A-record-review');
+  await page.setViewportSize({width:390,height:900});
   await uiCheck(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow');
   const uiExecute=async(relation)=>{await page.selectOption('#opsAReviewRelation',relation);await page.fill('#opsAReviewQuestion','명시한 관계를 확인합니다.');await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.click('#opsAReviewExecute');await page.waitForFunction(()=>document.getElementById('opsAReviewStatus').textContent.includes('A 기록 검토가 완료'));await page.locator('#opsAReviewResult').filter({hasText:'명시한 관계를 확인합니다.'}).waitFor();};
   await uiExecute('continuous-motion');await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('미지원'),'unsupported shown separately');
@@ -221,21 +222,63 @@ try{
   await page.route('**/a-record-reviews/drafts',async route=>{const response=await route.fetch();selectionArrived();await selectedRelease;try{await route.fulfill({response});}catch{}});
   await page.click('#opsAReviewPrepare');await selectedArrival;await page.selectOption('#opsEvidenceKind','v1');releaseSelection();await page.unroute('**/a-record-reviews/drafts');await pause(100);
   await uiCheck(await page.locator('#opsAReviewPanel').count()===0,'late response ignored after package selection changes');await openA();await page.fill('#opsAReviewQuestion','취소 경합 검사');
-  // 실행 수명은 서버가 관리한다. 실제 GET 응답만 지연시켜 취소와 완료의 경합을 확인한다.
-  await page.route('**/a-record-reviews/jobs/*',async route=>{if(route.request().method()!=='GET'){await route.continue();return;}const response=await route.fetch();await pause(350);try{await route.fulfill({response});}catch{}});
-  await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');await page.click('#opsAReviewExecute');
-  const cancelButton=page.locator('#opsAReviewCancel');await page.waitForFunction(()=>!document.getElementById('opsAReviewCancel').disabled);
-  await cancelButton.click();await page.waitForFunction(()=>/취소|이미 저장|저장된 구조화|A 기록 검토가 완료/.test(document.getElementById('opsAReviewStatus').textContent));
-  report.browser.cancelOutcome=await page.locator('#opsAReviewStatus').innerText();await uiCheck(true,'actual cancel action respects publish race');
-  await page.unroute('**/a-record-reviews/jobs/*');
+  // 첫 조회를 보류해 실제 취소와 저장을 경합시킨다. 중간 안내는 종료 판정에 쓰지 않는다.
+  const jobPattern='**/a-record-reviews/jobs/*';
+  let releasePoll;
+  const holdPoll=new Promise(resolve=>{releasePoll=resolve;});
+  const holdGet=async route=>{
+    const request=route.request();
+    if(request.method()==='GET') await holdPoll;
+    // 취소가 이미 중단한 조회만 종료된 요청으로 처리한다.
+    try { await route.continue(); }
+    catch(error) {
+      if(request.method()!=='GET' || request.failure()?.errorText!=='net::ERR_ABORTED') throw error;
+    }
+  };
+  await page.route(jobPattern,holdGet);
+  try {
+    await page.click('#opsAReviewPrepare');
+    await page.click('#opsAReviewConfirm');
+    const [admission]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/execute')),
+      page.click('#opsAReviewExecute')
+    ]);
+    assert(admission.status()===202,'cancel race admission');
+    const accepted=await admission.json();
+    assert(accepted.packageId===packages[0] && /^vj-[a-f0-9]{32}-[1-9][0-9]*$/.test(accepted.id),'cancel race job');
+    const [deletion]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='DELETE' && r.url()===base+jobs+accepted.id),
+      page.click('#opsAReviewCancel')
+    ]);
+    assert(deletion.status()===200,'cancel race DELETE');
+    const reply=await deletion.json();
+    assert(reply.id===accepted.id && reply.packageId===packages[0],'cancel race response identity');
+    releasePoll();
+    const final=await waitJob(accepted.id);
+    await page.locator('#opsAReviewQuestion:enabled').waitFor();
+    const completed=final.state==='completed';
+    if(completed) await page.locator('[data-review-id="'+final.reviewId+'"]').waitFor();
+    report.browser.cancelOutcome=await page.locator('#opsAReviewStatus').innerText();
+    const matches=completed ? report.browser.cancelOutcome.includes('A 기록 검토가 완료') :
+      final.state==='cancelled' && final.reviewId==='' && report.browser.cancelOutcome.includes('검토가 취소됐습니다');
+    await uiCheck(final.id===accepted.id && final.packageId===packages[0] && matches,'actual cancel action respects publish race');
+  } finally {
+    releasePoll();
+    await page.unroute(jobPattern,holdGet);
+  }
   fs.renameSync(packPath,path.join(root,'held-package.evp'));await openA();await page.locator('#opsAReviewRows button').first().click();await page.locator('#opsAReviewResult h5').first().waitFor();await uiCheck((await page.locator('#opsAReviewResult').innerText()).includes('unavailable'),'missing evidence leaves structured result visible');fs.renameSync(path.join(root,'held-package.evp'),packPath);
   await openA();await page.fill('#opsAReviewQuestion','저장 오류 확인');await page.click('#opsAReviewPrepare');await page.click('#opsAReviewConfirm');
   const recordsPath=path.join(root,'recordings/va-reviews');fs.renameSync(recordsPath,recordsPath+'.held');fs.writeFileSync(recordsPath,'owned failure injection',{mode:0o600});
   try{await page.click('#opsAReviewExecute');await page.waitForFunction(()=>/오류|읽을 수 없|실패/.test(document.getElementById('opsAReviewStatus').textContent));await uiCheck(!(await page.locator('#opsAReviewStatus').innerText()).includes('근거 부족'),'storage error not insufficiency');}
   finally{fs.unlinkSync(recordsPath);fs.renameSync(recordsPath+'.held',recordsPath);}
-  for(const index of [1,2,3]){const ctx=await browser.newContext();await addCookie(ctx,cookies[index]);const p=await ctx.newPage();await p.goto(base+'/ops/events');
-    if(index===1){await p.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await p.selectOption('#opsEvidenceKind','A');await p.locator(`[data-package-id="${packages[0]}"]`).click();await p.fill('#opsAReviewQuestion','read only');await uiCheck(await p.locator('#opsAReviewPrepare').isDisabled(),'read-only browser cannot execute',p);}
-    else await uiCheck(await p.locator('#opsAReviewPanel').count()===0,'viewer/no-source browser no review data '+index,p);await ctx.close();}
+  for(const index of [1,2,3]){const ctx=await browser.newContext();await addCookie(ctx,cookies[index]);const p=await ctx.newPage();const response=await p.goto(base+'/ops/events');
+    if(index===1){await p.locator('#opsEvidenceChannel option[value="1"]').waitFor({state:'attached'});await p.selectOption('#opsEvidenceKind','A');await p.locator(`[data-package-id="${packages[0]}"]`).click();await p.locator('#opsAReviewRows button').first().waitFor();await p.fill('#opsAReviewQuestion','read only');await uiCheck(await p.locator('#opsAReviewPrepare').isDisabled(),'read-only browser cannot execute',p);}
+    else {
+      const settled=await reviewAccessSettled(p,response,index===2);
+      await uiCheck(settled && await p.locator('#opsAReviewPanel').count()===0,'viewer/no-source browser no review data '+index,p);
+    }
+    await ctx.close();
+  }
   await uiCheck(pageErrors.length===0,'no page script exceptions');await context.close();await browser.close();browser=null;
   report.scopedBrowserExecuted=true;report.actualUiPass=false;
   const pendingDraft=await draft();await action(pendingDraft,'confirm');

@@ -58,6 +58,10 @@ const files = {
   runner: readText("scripts/internal/verify_v390_server_longrun.mjs"),
 };
 
+check("duration detail rejects changed counters, incomplete assets and inconsistent codec counts", () => {
+  execFileSync("python3", ["-B", path.join(scriptDir, "test_duration_observations.py")], {cwd:rootDir});
+});
+
 check("server.sh and script inventory expose the R1 longrun runner commands", () => {
   assert(fs.existsSync(runnerPath), `missing runner script: ${runnerScript}`);
   for (const snippet of [
@@ -421,7 +425,8 @@ check("successful delegated measurements retain typed values and reject foreign 
   const sentinel = "private-field-must-never-be-copied";
   const statuses = {queueSize:0,maxQueueSize:2,enqueuedCount:9,sentCount:5,failedCount:1,
     droppedCount:3,suppressedCount:0,lastError:sentinel};
-  const va = "event_counts= {'presence': 5, '123': 5, 'enter': 3, 'exit': 2, 'line-crossing': 4}\n" +
+  const va = "duration-tracking lite lite off 24 3 3 2 1 0 0\n" +
+    "event_counts= {'presence': 5, '123': 5, 'enter': 3, 'exit': 2, 'line-crossing': 4}\n" +
     "snapshot_track_count= 2 listed= True\nanalyzed= 18 avgMs= 4.25\n";
   const hash = bytes => createHash("sha256").update(bytes).digest("hex");
   const writeOutput = (name, text) => {
@@ -430,8 +435,25 @@ check("successful delegated measurements retain typed values and reject foreign 
     fs.writeFileSync(step.stdoutFile, text + sentinel + "\n");
     return step.stdoutFile;
   };
-  writeOutput("integrated-smoke", counts);
-  writeOutput("soak-1-redaction", counts + "[pass] live-va-redaction (11s)\n");
+  const detailDir = path.join(inputs, "duration-observations");
+  fs.mkdirSync(detailDir);
+  const detail = path.join(detailDir, "observed.json");
+  const requests = Array.from({length:6},(_,i)=>["GET","HEAD"].map(method=>({
+    method,route:"/asset/"+i,status:200,contentLength:1,readBytes:method==="GET"?1:0,
+    bodySha256:hash(method==="GET"?"x":""),
+  }))).flat();
+  const sample = Object.fromEntries(["lab","ops","health","post","storage"].map(key=>[key,{count:0}]));
+  const media = {bytes:1,sha256:hash("x")};
+  const bytes = JSON.stringify({assetProbe:{loopbackPort:18000,requests,samples:Array(13).fill(sample)},
+    eventClip:{events:Array.from({length:42}, (_,index) => ({
+      event:"queued-"+index,webm:media,frames:Array(14).fill(media),
+    })), counts:{stored:42}}});
+  fs.writeFileSync(detail, bytes);
+  const smoke = counts + "duration-observations-sha256=" + hash(bytes) + "\n" +
+    ["status","diagnose","codec-file_local_h264_aac"].map(name => "duration-step=" + name + " " + hash(name) + "\n").join("") +
+    "duration-codec=codec-file_local_h264_aac 1 0 /default=h264/aac\n";
+  writeOutput("integrated-smoke", smoke);
+  writeOutput("soak-1-redaction", counts + "duration-overlay " + hash("live") + " 21 18 2 4096\n[pass] live-va-redaction (11s)\n");
   const vaPath = writeOutput("soak-1-va-events", va);
   for (const [index, mode] of ["schema","recovery","queue"].entries()) {
     const name = mode === "queue" ? "event-post-queue" : "soak-1-event-post-" + mode;
@@ -465,7 +487,10 @@ check("successful delegated measurements retain typed values and reject foreign 
     records[step.name] = record.observed;
   }
   assert(Object.keys(records).length === 6 && records["integrated-smoke"].skip === 2 &&
+    records["integrated-smoke"].steps[2].codec.rtsp[0].video === "h264" &&
+    records["integrated-smoke"].eventClip.events[41].event === "queued-41" &&
     records["soak-1-redaction"].liveSeconds === 11 && records["soak-1-va-events"].events.exit === 2 &&
+    records["soak-1-redaction"].overlay.jpegBytes === 4096 && records["soak-1-va-events"].tracking.uniqueTracks === 3 &&
     records["soak-1-va-events"].averageAnalysisMs === 4.25 &&
     records["soak-1-event-post-schema"].schemaSha256 === "a".repeat(64) &&
     records["soak-1-event-post-recovery"].flakyReceived === 4 &&
@@ -477,6 +502,12 @@ check("successful delegated measurements retain typed values and reject foreign 
     const result = runFixture("delegated-invalid-measurement-" + label,args);
     assert(result.status === "failed-as-expected" && result.stderr.includes(reason), "unexpected rejection: " + label);
   };
+  fs.appendFileSync(detail, " ");
+  reject("changed-duration", "duration observation digest differs");
+  fs.writeFileSync(detail, bytes);
+  writeOutput("integrated-smoke", smoke.replace("duration-codec=", "absent="));
+  reject("missing-codec", "missing codec detail");
+  writeOutput("integrated-smoke", smoke);
   fs.appendFileSync(vaPath,"analyzed= 99 avgMs= 1\n");
   reject("duplicate","missing or duplicate longrun measurement");
   fs.renameSync(vaPath,vaPath + ".original");

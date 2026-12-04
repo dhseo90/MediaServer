@@ -530,6 +530,14 @@ unique_tracks = {
     if isinstance(track, int) and track > 0
 }
 
+# 장시간 증거에는 실제 선택과 추적 건수만 전달한다. 규칙·객체 식별자는 제외한다.
+if os.environ.get("MEDIA_SERVER_LONGRUN_DETAIL") == "1":
+    policy = snapshot["trackingPolicy"]
+    state = snapshot["analyticsState"]["trackState"]
+    print("duration-tracking", policy["tracker"], policy["effectiveTracker"], policy["reid"],
+          snapshot["decodedFrames"], len(unique_tracks), state["totalTracks"], state["activeTracks"],
+          state["lostTracks"], state["reacquiredTracks"], state["appearanceProfiles"])
+
 print("event_counts=", dict(counts))
 print("event_tracks=", {k: sorted(v) for k, v in tracks_by_type.items()})
 print("rule_tracks=", {k: sorted(v) for k, v in tracks_by_rule.items()})

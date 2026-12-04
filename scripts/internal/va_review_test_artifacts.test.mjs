@@ -1,5 +1,7 @@
 // 파일 용도: V450-E03/U02 출력 격리·조기 소스 결속·실패 전파의 모델 없는 반례.
 import test from 'node:test';
+import {EventEmitter} from 'node:events';
+import {recorder, reviewAccessSettled} from './va_review_ui_trace.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -215,3 +217,80 @@ test('two bound HTTP observations resolve to one PNG within their parent run',()
   fs.appendFileSync(path.join(run,files[0]),'changed');
   for(const id of captures)assert.throws(()=>verifyReviewTestArtifacts(path.join(run,id),binding,repo,id),/hash mismatch/);
 }));
+
+test('review browser evidence reaches the artifact verifier with all ten viewport and theme pairs', () => asyncFixture(async root => {
+  const output = createReviewTestArtifacts(repo, env(root));
+  const detail = path.join(output.outputDir, 'browser-detail');
+  const evidence = recorder(detail, 'V450-U02/U03', output.detailScreenshot);
+  const context = Object.assign(new EventEmitter(), {
+    pages: () => [], exposeBinding() {}, addInitScript() {},
+  });
+  const browser = {version: () => 'fixture', newContext: async () => context};
+  await evidence.attachBrowser(browser);
+  await browser.newContext();
+  let width, theme = 'light', overflow = 0;
+  const panel = {
+    screenshot: async () => png,
+    scrollIntoViewIfNeeded() {},
+    evaluate: async () => ({documentWidth: width + overflow, viewport: width}),
+  };
+  const page = {
+    context: () => context,
+    screenshot: async () => png,
+    locator(selector) {
+      if (selector === '#opsAReviewPanel') return panel;
+      if (selector === 'html') return {getAttribute: () => theme};
+      if (selector === 'header.app-chrome #themeToggleBtn') {
+        return {click() { theme = theme === 'light' ? 'dark' : 'light'; }};
+      }
+      return {waitFor() { assert.equal(selector, 'html[data-theme="' + theme + '"]'); }};
+    },
+    setViewportSize(size) { width = size.width; },
+    evaluate() { return {viewport: {width}, theme}; },
+  };
+  await evidence.mark(page, 'review visible', true);
+  const matrix = await evidence.matrix(page, '#opsAReviewPanel', 'A-record-review');
+  const expected = [320, 390, 760, 1180, 1440].flatMap(size => [[size, 'light'], [size, 'dark']]);
+  assert.deepEqual(matrix.map(row => [row.width, row.theme]), expected);
+  context.emit('close');
+  await evidence.close();
+  success(output, {browser: {checks: ['review visible'], detailMatrix: 'A-record-review-matrix.json'}});
+  verifyReviewTestArtifacts(output.outputDir);
+  const read = name => JSON.parse(fs.readFileSync(path.join(detail, name), 'utf8'));
+  const {collection, checks} = read('browser-evidence.json');
+  assert.deepEqual(collection.checks, checks);
+  assert.deepEqual(checks.slice(1).map(row => [row.dom.viewport.width, row.dom.theme]), expected);
+  assert.equal(collection.contexts[0].listenersReady, true);
+  assert.equal(collection.contexts[0].closed, true);
+  assert.equal(read('console-events.json').runId, collection.runId);
+  assert.equal(read('network-events.json').runId, collection.runId);
+
+  const failed = createReviewTestArtifacts(repo, env(root, 'overflow'));
+  const other = recorder(path.join(failed.outputDir, 'browser-detail'), 'V450-U03', failed.detailScreenshot);
+  overflow = 2;
+  await assert.rejects(other.matrix(page, '#opsAReviewPanel', 'A-record-review'), /horizontal overflow/);
+  await other.close();
+}));
+
+test('review roles require the denied response or the completed empty camera list', async () => {
+  let ready = false, channels = 0;
+  const page = {
+    locator(selector) {
+      if (selector === '#opsEvidenceChannel option') return {count: () => channels};
+      assert.equal(selector, '#opsEvidenceStatus');
+      return {filter({hasText}) {
+        assert.equal(hasText, '조회 가능한 카메라가 없습니다.');
+        return {waitFor() { assert(ready, 'still loading'); }};
+      }};
+    },
+  };
+  const ok = {status: () => 200}, denied = {status: () => 403};
+  assert.equal(await reviewAccessSettled(page, denied, true), true);
+  assert.equal(await reviewAccessSettled(page, ok, true), false);
+  assert.equal(await reviewAccessSettled(page, denied, false), false);
+  await assert.rejects(reviewAccessSettled(page, ok, false), /still loading/);
+  ready = true;
+  assert.equal(await reviewAccessSettled(page, ok, false), true);
+  channels = 1;
+  assert.equal(await reviewAccessSettled(page, ok, false), false);
+});
