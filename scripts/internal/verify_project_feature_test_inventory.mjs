@@ -7,6 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
+import { currentRegistry } from "./current_feature_registry.mjs";
 import { validateS05Registration } from "./v410_s05_inventory.mjs";
 import { validateVerificationDocumentation } from "./documentation_contract_lib.mjs";
 import {
@@ -72,7 +73,14 @@ check("public docs index excludes internal feature inventory", () => {
 });
 
 check("feature inventory pins current release scope", () => {
-  requireText(inventory, `현재 release 목표 \`${currentTag}\``, `inventory does not pin ${currentTag}`);
+  // 최초 분류 본문은 원래 승인에 묶여 있다. 현행 목표는 변경 이력과 정의가 일치하는 승인 행에서 읽는다.
+  const rows = currentRegistry(rootDir);
+  const versions = [...new Set(rows.map(row => row.scope.version))];
+  const newest = versions.sort((a,b) => a.localeCompare(b,"en",{numeric:true})).at(-1);
+  assert(newest === currentTag && rows.some(row => row.definition.version === currentTag),
+    `inventory does not pin ${currentTag}`);
+  console.log(JSON.stringify({target:currentTag,registered:rows.length,
+    current:rows.filter(row => row.scope.version === currentTag).length}));
   requireText(inventory, "테스트 실행 결과 문서가 아닙니다", "inventory must reject execution-evidence wording");
   requireText(inventory, "현재 테스트가 존재한다는 증거가 아닙니다", "inventory must reject test-exists wording");
   requireText(inventory, "coverage 대조 전에는 `테스트 있음`, `UI 있음`, `완료`라고 보고하지 않습니다.", "inventory missing no-overclaim rule");
@@ -109,6 +117,7 @@ check("historical V280 source-of-truth keeps the 2.x runway boundary explicit", 
   const v280Runway = "`2.8.0`/`2.9.0`/`3.0.0` 경계 문서화 기준";
   const v280SourceTruthObserved = inventory.includes("V280-S00/S01") &&
     inventory.includes(v280SourceTruth) && inventory.includes(v280Runway);
+  console.log(JSON.stringify({v280SourceTruth,v280Runway,v280SourceTruthObserved}));
   assert(v280SourceTruthObserved,
     "V280-S00/S01 source 2.8.0, v2.7.0 published, 2.9.0/3.0.0 runway boundary missing");
 });
@@ -118,6 +127,7 @@ check("historical V290 source-of-truth keeps source, published, and roadmap dist
   const v290Roadmap = "v2.9.0 Final 2.x Closure & Compatibility Baseline";
   const v290SourceTruthObserved = inventory.includes("V290-S00") &&
     inventory.includes(v290SourceTruth) && inventory.includes(v290Roadmap);
+  console.log(JSON.stringify({v290SourceTruth,v290Roadmap,v290SourceTruthObserved}));
   assert(v290SourceTruthObserved,
     "V290-S00 source 2.9.0, v2.8.0 published, current roadmap boundary missing");
 });

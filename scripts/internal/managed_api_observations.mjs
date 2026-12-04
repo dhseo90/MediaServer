@@ -8,12 +8,12 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 // 실제 요청 본문, 인증 헤더, URL 인자, 파일명과 자유 형식 문자열은 남기지 않는다.
 // 배열 순서와 길이, 판정에 필요한 공개 식별자와 수치는 원래 응답에 결속한다.
-export function observeResponse(method, route, status, bytes) {
+export function observeResponse(method, route, status, bytes, {mime, role, request} = {}) {
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS !== '1') return;
-  const fields = /^(?:id|sourceId|viewId|profileId|ruleId|vaRuleId|tapId|eventId|schema|eventType|kind|status|role|mode|type|operation|result|tracker|effectiveTracker|reid|direction|evidenceFileDeletePermission)$/;
+  const fields = /^(?:id|sourceIds?|viewIds?|allowedRuleIds|allowedOverlayModes|overlayMode|profileId|ruleId|vaRuleId|tapId|eventId|schema|eventType|kind|status|role|mode|type|operation|result|tracker|effectiveTracker|reid|direction|evidenceFileDeletePermission|reason|resultSourceId|resultViewId|rollbackMode|rollbackSourceId|candidateType|sourceChangeCandidate|ruleChangeCandidate|readinessState|readinessStateCatalog|blockers|blockedReason|crossSiteImpact|affectedSourceIds|sourceHealthStatus|sourceHealthReason|queueStatus|retryCandidate|dryRunResultStatus)$/;
   function project(value, key = '') {
     if (typeof value === 'boolean') return value;
-    if (/password|secret|credential|token|cookie|authorization|sessionId|url|path|content|base64/i.test(key)) return undefined;
+    if (/password|secret|credential|token|cookie|authorization|sessionId|url|path|content|base64|locator|headers|filename|^file$|^sdp$|^candidate$/i.test(key)) return undefined;
     if (Array.isArray(value)) return value.map(item => project(item, key) ?? {omitted:true});
     if (value && typeof value === 'object') {
       return Object.fromEntries(Object.entries(value)
@@ -21,13 +21,99 @@ export function observeResponse(method, route, status, bytes) {
         .map(([name,item]) => [name,project(item,name)]));
     }
     if (typeof value !== 'string') return value;
+    if (/^(?:candidateId|planId|diffId|readinessId|auditTargets?|affectedClientRefs)$/.test(key) &&
+        /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/.test(value) && value.length <= 128) return value;
     if (fields.test(key) && /^[A-Za-z0-9_.-]{1,64}$/.test(value)) return value;
     return undefined;
   }
   let parsed;
   try { parsed = JSON.parse(Buffer.from(bytes).toString('utf8')); } catch { /* 이미지와 일반 텍스트는 길이와 지문만 기록한다. */ }
-  console.log(JSON.stringify({method,route:route.split('?')[0].replace(/(\/session\/)[^/]+/g,'$1[omitted]'),status,length:Buffer.byteLength(bytes),
+  let input = request;
+  if (typeof input === 'string' || Buffer.isBuffer(input)) {
+    try { input = JSON.parse(String(input)); } catch { input = undefined; }
+  }
+  const mediaType = mime?.split(';')[0].trim().toLowerCase();
+  console.log(JSON.stringify({method,route:route.split(/[?#]/)[0].replace(/(\/session\/)[^/]+/g,'$1[omitted]'),status,
+    role:['admin','operator','viewer','client','integrator','anonymous','development-off'].includes(role) ? role : undefined,
+    mime:/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mediaType) ? mediaType : undefined,
+    request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
+}
+
+// fetch는 HEAD 본문을 숨긴다. 소유한 loopback 연결에서 헤더 뒤 바이트까지 읽는다.
+async function bundleHead(target, headers) {
+  const lines = Array.from(new Headers(headers), ([name,value]) => name + ': ' + value);
+  const socket = net.createConnection({host:target.hostname,port:Number(target.port)});
+  socket.setTimeout(10000, () => socket.destroy(new Error('bundle HEAD timeout')));
+  const chunks = [];
+  let size = 0;
+  try {
+    socket.write(['HEAD ' + target.pathname + ' HTTP/1.1','Host: ' + target.host,'Connection: close',
+      ...lines,'',''].join('\r\n'));
+    for await (const chunk of socket) {
+      size += chunk.length;
+      if (size > 1024 * 1024) throw new Error('oversized bundle HEAD');
+      chunks.push(chunk);
+    }
+  } finally {
+    socket.destroy();
+  }
+  const wire = Buffer.concat(chunks);
+  const end = wire.indexOf('\r\n\r\n');
+  if (end < 0) throw new Error('incomplete bundle HEAD');
+  const [statusLine,...fields] = wire.subarray(0,end).toString('latin1').split('\r\n');
+  const status = /^HTTP\/1\.[01] (\d{3}) /.exec(statusLine);
+  if (!status) throw new Error('invalid bundle HEAD status');
+  const responseHeaders = new Headers();
+  for (const field of fields) {
+    const split = field.indexOf(':');
+    if (split < 1) throw new Error('invalid bundle HEAD header');
+    responseHeaders.append(field.slice(0,split), field.slice(split + 1));
+  }
+  return {status:Number(status[1]),headers:responseHeaders,bytes:wire.subarray(end + 4)};
+}
+
+// 같은 격리 서버에서 제품 상태를 읽는 두 시점 사이에 번들 자산만 요청한다.
+export async function observeBundleAssets(base, rootDir, {headers = {}, role = 'development-off'} = {}) {
+  const origin = new URL(base);
+  if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port) throw new Error('expected loopback bundle server');
+  const frontend = path.join(rootDir, 'frontend');
+  let count = 0;
+  for (const surface of ['ops', 'client']) {
+    const dir = path.join(frontend, 'dist', surface);
+    const entries = Object.values(JSON.parse(fs.readFileSync(path.join(dir, '.vite/manifest.json'), 'utf8')));
+    const [entry] = entries;
+    if (entries.length !== 1 || !entry.isEntry || entry.src !== 'src/' + surface + '.tsx' || !entry.css?.length) {
+      throw new Error('unexpected bundle manifest for ' + surface);
+    }
+    const assets = [entry.file, ...entry.css].map((name, index) => {
+      if (!/^assets\/[\w-]+-[\w-]+\.(css|js)$/.test(name) || !name.endsWith(index ? '.css' : '.js')) {
+        throw new Error('unexpected bundle asset for ' + surface);
+      }
+      return [path.join(dir, name), index ? 'text/css' : 'text/javascript'];
+    });
+    assets.push([path.join(frontend, 'THIRD_PARTY_NOTICES.txt'), 'text/plain']);
+    for (const [file, expectedMime] of assets) {
+      const route = '/' + surface + '/assets/vms/' + path.basename(file);
+      const expected = fs.readFileSync(file);
+      for (const method of ['GET', 'HEAD']) {
+        const target = new URL(route, origin);
+        const response = method === 'HEAD' ? await bundleHead(target, headers)
+          : await fetch(target, {headers, redirect:'error',signal:AbortSignal.timeout(10000)});
+        const bytes = method === 'HEAD' ? response.bytes : Buffer.from(await response.arrayBuffer());
+        const mime = response.headers.get('content-type');
+        observeResponse(method, route, response.status, bytes, {mime, role});
+        if (!expected.length || response.status !== 200 || mime?.split(';')[0] !== expectedMime ||
+            (method === 'GET' ? !bytes.equals(expected) : bytes.length !== 0) ||
+            response.headers.get('content-length') !== String(expected.length)) {
+          throw new Error(method + ' bundle response differs for ' + route);
+        }
+        console.log(JSON.stringify({bundleAsset:route,method,contentLength:expected.length,bodyBytes:bytes.length}));
+        count++;
+      }
+    }
+  }
+  return count;
 }
 
 // 최초 실패를 판독할 수 있도록 출력 두 개를 소유 경로에만 보관한다.

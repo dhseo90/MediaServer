@@ -999,7 +999,15 @@ function vaMeasurements(text) {
     policy.slice(4).map(value => count(Number(value)));
   const tracking = {requested:policy[1], effective:policy[2], reid:policy[3], decodedFrames, uniqueTracks,
     totalTracks, activeTracks, lostTracks, reacquiredTracks, appearanceProfiles};
-  return {events, tracking, trackCount:count(Number(tracks[1])), listed:tracks[2] === "True",
+  // 같은 표본 안에서 두 선의 방향별 합과 무통과 대조를 확인한다.
+  const values = oneMeasurement(text, /^duration-directions (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/gm)
+    .slice(1).map(value => count(Number(value)));
+  const split = i => ({any:values[i],forward:values[i+1],reverse:values[i+2]});
+  const directions = {left:split(0),right:split(3),edge:values[6]};
+  assert(directions.edge === 0 && decodedFrames > 0 &&
+    [directions.left,directions.right].every(row => row.forward > 0 && row.reverse > 0 && row.any === row.forward+row.reverse) &&
+    values.reduce((a,b) => a+b,0) === events["line-crossing"], "line direction totals differ");
+  return {events, tracking, directions, trackCount:count(Number(tracks[1])), listed:tracks[2] === "True",
     analyzedPackets:count(Number(analysis[1])), averageAnalysisMs};
 }
 
@@ -1058,7 +1066,33 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
     assert(sample[key] && Object.keys(sample[key]).length &&
       JSON.stringify(sample[key]) === JSON.stringify(assetProbe.samples[0][key]), "missing or changed asset counter");
   }
+  // 요약을 재판독할 때 저장 실패와 대표 선택, 디코딩 및 사건별 상대 시각이 빠진 자료를 거부한다.
+  const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  const absent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
+  assert(sha(eventClip.eventLogSha256) && JSON.stringify(eventClip.failureAbsent) === JSON.stringify(absent) &&
+    eventClip.counts.blockedWrite === 0 && eventClip.counts.mixedWrite === 0 && eventClip.counts.retainedAfterFailure === 0,
+    "missing failure observations");
+  function checkClip(e, trigger, frames, hash) {
+    assert(e?.triggerMs === trigger && e.selectedIndex === trigger/100-1 &&
+      e.relativeMs?.length === frames && e.relativeMs.every((ms,i) => ms === (i+1)*100-trigger) &&
+      e.phases?.pre === e.selectedIndex && e.phases.event === 1 && e.phases.post === frames-e.selectedIndex-1 &&
+      e.selectionReason === "event-frame-is-trigger-time-evidence" && e.cleanup?.partialOutputDeleted === true &&
+      e.media?.container === "webm" && e.media.codec === "vp8" && e.media.decodedFrames === frames &&
+      sha(hash) && e.mediaSha256 === hash && e.scope?.length === 2 &&
+      e.scope.every(x => x.continuousRecording === false && x.archiveApi === false) &&
+      e.privacy?.length === 2 && e.privacy.every(x => x.rawPromptStored === false && Object.values(x).every(v => v === false)) &&
+      ["manifest.json","frame-bundle-manifest.json","evidence-manifest.json","encoded/encoded-manifest.json"]
+        .every(name => sha(e.manifestDigests?.[name])), "invalid clip readback");
+  }
+  for (const [name,time,n] of [["first",100,2],["second",200,2],["third",200,3],["retry",200,3]]) {
+    const trial = eventClip.attempts?.[name];
+    assert(trial?.eventMs === time && trial.frames === n && trial.bytes > 0,"missing clip attempt");
+    checkClip(trial.evidence,time,n,trial.sha256);
+  }
   for (const [i,row] of eventClip.events.entries()) {
+    checkClip(row.evidence,200,14,row.webm?.sha256);
+    assert(row.eventMs === 200 && row.snapshot?.ptsMs === 200 && row.snapshot.bytes > 0 &&
+      sha(row.snapshot.sha256) && sha(row.snapshot.sidecarSha256),"invalid snapshot readback");
     assert(row.event === "queued-"+i && row.frames?.length === 14 && row.webm?.bytes > 0 &&
       /^[a-f0-9]{64}$/.test(row.webm.sha256) && row.frames.every(frame =>
         frame.bytes > 0 && /^[a-f0-9]{64}$/.test(frame.sha256)), "invalid event media observations");

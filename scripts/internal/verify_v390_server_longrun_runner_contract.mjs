@@ -426,7 +426,8 @@ check("successful delegated measurements retain typed values and reject foreign 
   const statuses = {queueSize:0,maxQueueSize:2,enqueuedCount:9,sentCount:5,failedCount:1,
     droppedCount:3,suppressedCount:0,lastError:sentinel};
   const va = "duration-tracking lite lite off 24 3 3 2 1 0 0\n" +
-    "event_counts= {'presence': 5, '123': 5, 'enter': 3, 'exit': 2, 'line-crossing': 4}\n" +
+    "duration-directions 2 1 1 2 1 1 0\n" +
+    "event_counts= {'presence': 5, '123': 5, 'enter': 3, 'exit': 2, 'line-crossing': 8}\n" +
     "snapshot_track_count= 2 listed= True\nanalyzed= 18 avgMs= 4.25\n";
   const hash = bytes => createHash("sha256").update(bytes).digest("hex");
   const writeOutput = (name, text) => {
@@ -444,10 +445,22 @@ check("successful delegated measurements retain typed values and reject foreign 
   }))).flat();
   const sample = Object.fromEntries(["lab","ops","health","post","storage"].map(key=>[key,{count:0}]));
   const media = {bytes:1,sha256:hash("x")};
+  const failureAbsent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
+  const clip = (triggerMs,n) => ({
+    triggerMs, selectedIndex:triggerMs/100-1, relativeMs:Array.from({length:n},(_,i)=>(i+1)*100-triggerMs),
+    phases:{pre:triggerMs/100-1,event:1,post:n-triggerMs/100}, selectionReason:"event-frame-is-trigger-time-evidence",
+    cleanup:{partialOutputDeleted:true},media:{container:"webm",codec:"vp8",decodedFrames:n},mediaSha256:media.sha256,
+    scope:Array(2).fill({continuousRecording:false,archiveApi:false}),privacy:Array(2).fill({rawPromptStored:false}),
+    manifestDigests:Object.fromEntries(["manifest.json","frame-bundle-manifest.json","evidence-manifest.json",
+      "encoded/encoded-manifest.json"].map(name=>[name,hash(name)])),
+  });
+  const attempts = Object.fromEntries([["first",100,2],["second",200,2],["third",200,3],["retry",200,3]]
+    .map(([name,eventMs,frames])=>[name,{...media,eventMs,frames,evidence:clip(eventMs,frames)}]));
   const bytes = JSON.stringify({assetProbe:{loopbackPort:18000,requests,samples:Array(13).fill(sample)},
-    eventClip:{events:Array.from({length:42}, (_,index) => ({
-      event:"queued-"+index,webm:media,frames:Array(14).fill(media),
-    })), counts:{stored:42}}});
+    eventClip:{attempts,failureAbsent,eventLogSha256:hash("events"),events:Array.from({length:42}, (_,index) => ({
+      event:"queued-"+index,eventMs:200,webm:media,frames:Array(14).fill(media),evidence:clip(200,14),
+      snapshot:{...media,ptsMs:200,sidecarSha256:hash("sidecar")},
+    })), counts:{stored:42,blockedWrite:0,mixedWrite:0,retainedAfterFailure:0}}});
   fs.writeFileSync(detail, bytes);
   const smoke = counts + "duration-observations-sha256=" + hash(bytes) + "\n" +
     ["status","diagnose","codec-file_local_h264_aac"].map(name => "duration-step=" + name + " " + hash(name) + "\n").join("") +
@@ -491,6 +504,7 @@ check("successful delegated measurements retain typed values and reject foreign 
     records["integrated-smoke"].eventClip.events[41].event === "queued-41" &&
     records["soak-1-redaction"].liveSeconds === 11 && records["soak-1-va-events"].events.exit === 2 &&
     records["soak-1-redaction"].overlay.jpegBytes === 4096 && records["soak-1-va-events"].tracking.uniqueTracks === 3 &&
+    records["soak-1-va-events"].directions.right.reverse === 1 && records["soak-1-va-events"].directions.edge === 0 &&
     records["soak-1-va-events"].averageAnalysisMs === 4.25 &&
     records["soak-1-event-post-schema"].schemaSha256 === "a".repeat(64) &&
     records["soak-1-event-post-recovery"].flakyReceived === 4 &&
@@ -502,12 +516,24 @@ check("successful delegated measurements retain typed values and reject foreign 
     const result = runFixture("delegated-invalid-measurement-" + label,args);
     assert(result.status === "failed-as-expected" && result.stderr.includes(reason), "unexpected rejection: " + label);
   };
+  const wrong = JSON.parse(bytes);
+  wrong.eventClip.events[41].evidence.selectedIndex = 0;
+  const altered = JSON.stringify(wrong);
+  fs.writeFileSync(detail,altered);
+  writeOutput("integrated-smoke",smoke.replace(hash(bytes),hash(altered)));
+  reject("wrong-trigger","invalid clip readback");
+  writeOutput("integrated-smoke",smoke);
+  fs.writeFileSync(detail,bytes);
   fs.appendFileSync(detail, " ");
   reject("changed-duration", "duration observation digest differs");
   fs.writeFileSync(detail, bytes);
   writeOutput("integrated-smoke", smoke.replace("duration-codec=", "absent="));
   reject("missing-codec", "missing codec detail");
   writeOutput("integrated-smoke", smoke);
+  const originalVa = fs.readFileSync(vaPath,"utf8");
+  fs.writeFileSync(vaPath,originalVa.replace("duration-directions 2 1 1 2 1 1 0","duration-directions 2 1 1 2 1 1 1"));
+  reject("edge-crossing","line direction totals differ");
+  fs.writeFileSync(vaPath,originalVa);
   fs.appendFileSync(vaPath,"analyzed= 99 avgMs= 1\n");
   reject("duplicate","missing or duplicate longrun measurement");
   fs.renameSync(vaPath,vaPath + ".original");

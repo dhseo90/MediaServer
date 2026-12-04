@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
-import { observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -40,6 +41,7 @@ const incidentSources = ["1", "900000", "999999"];
 const managedSourceIds = new Set(["1", "2", "3", "4", "5"]);
 const managedViewIds = new Set(["1", "2"]);
 const adminToken = `admin-${randomUUID()}`;
+const viewerToken = `viewer-${randomUUID()}`;
 const operatorToken = `operator-${randomUUID()}`;
 let httpPort = 0;
 let rtspPort = 0;
@@ -240,6 +242,7 @@ async function runSourceRegistryContract() {
   const sourceCountAfterDraft = (await opsJson("/ops/api/sources")).sources.length;
   assertOnvifDraftReadback(onvifDraft, onvifDraftText, sourceCountBeforeDraft, sourceCountAfterDraft);
 
+  const dryRunBefore = observeIncidents ? [readJson(sourceFile),readJson(viewFile)] : null;
   const bulk = await requestJson("/ops/api/channels/bulk", {
     method: "POST",
     headers: opsJsonHeaders(),
@@ -252,6 +255,11 @@ async function runSourceRegistryContract() {
       ],
     }),
   }, 200);
+  if (observeIncidents) {
+    requireSame([readJson(sourceFile),readJson(viewFile)],dryRunBefore,"bulk dry-run persistence");
+    requireSame(bulk.results.map(row => [row.sourceId,row.ok,row.retryable,row.message]),
+      [["1",true,false,"validated"],["",false,true,"sourceId is required"]],"bulk dry-run order and reasons");
+  }
   const bulkContractCommand = "verify-ops-channel-bulk";
   const bulkContractResult = spawnSync("./server.sh", [bulkContractCommand], { cwd: rootDir, encoding: "utf8" });
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
@@ -261,7 +269,253 @@ async function runSourceRegistryContract() {
   const bulkContract = { command: bulkContractCommand, status: bulkContractResult.status };
   assertChannelBulkReadback(bulk, await opsJson("/ops/api/sources"), await opsJson("/ops/api/views"), bulkContract);
   await assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraft, sourceCountAfterDraft);
-  if (observeIncidents) await observeIncidentRecovery();
+  if (observeIncidents) {
+    await observeIncidentRecovery();
+    await observeBulkRecovery();
+  }
+}
+
+function requireSame(actual, expected, label) {
+  // 원문에 위치·인증 정보가 포함될 수 있어 차이의 위치만 보고한다.
+  if (!isDeepStrictEqual(actual, expected)) throw new Error(label + " differs");
+}
+
+async function requireViewerDenial(route, options = {}) {
+  const response = await fetch(httpBase + route, {
+    ...options, redirect:"error", signal:AbortSignal.timeout(timeoutMs),
+    headers:{...viewerHeaders(), "Content-Type":"application/json"},
+  });
+  const mime = response.headers.get("content-type");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const error = route.startsWith("/lab/") ? "lab scope required" : "operator role and ops:read scope required";
+  // 거부 응답이 예상 밖의 내용을 담아도 본문이나 인증 자료를 실패 로그에 남기지 않는다.
+  console.log(JSON.stringify({viewerCheck:route.split("?")[0],status:response.status,length:bytes.length}));
+  requireSame([response.status,mime?.split(";")[0]],[403,"application/json"],route + " viewer denial");
+  let denied;
+  try { denied = JSON.parse(bytes.toString()); } catch { throw new Error("invalid denial JSON"); }
+  requireSame(denied,{error},route + " denial body");
+  observeResponse(options.method || "GET",route,response.status,bytes,{mime,role:"viewer",request:options.body});
+  console.log(JSON.stringify({viewerDenied:route.split("?")[0],error,fields:Object.keys(denied)}));
+}
+
+async function observeViewerScope(tapRoute) {
+  const visible = await requestJson("/client/api/views",{headers:viewerHeaders()});
+  requireSame(visible.views.map(row => row.viewId).sort(),["1","2"],"viewer positive control");
+  if (runtimeSourceMaterialExposed(visible) || runtimeSourceUrlExposed(visible) || runtimeCredentialMaterialExposed(visible)) {
+    throw new Error("private viewer material");
+  }
+  const routes = ["/lab/files","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
+    "/lab/analysis/rules","/lab/analysis/va-rules","/lab/analysis/taps","/lab/analysis/events/records",
+    "/lab/analysis/event-post/status","/lab/analysis/event-storage/status","/ops/api/vlm/profiles",
+    "/ops/api/vlm/install-connection/dry-run","/ops/api/vlm/rule-suggestion-drafts","/ops/api/events/reviews"];
+  for (const suffix of ["","/metadata","/metadata/stream","/bbox-diagnostics","/state-dump","/metrics-dump",
+    "/events","/snapshot.jpg","/overlay.jpg"]) routes.push(tapRoute + suffix);
+  const before = await effectSample();
+  for (const route of routes) await requireViewerDenial(route);
+  requireSame(await effectSample(),before,"viewer reads");
+  requireSame((await opsJson(tapRoute)).tap.hasLatestFrame,true,"live tap after viewer reads");
+}
+
+async function observeBulkRecovery() {
+  const route = "/ops/api/channels/bulk";
+  const initial = {sources:readJson(sourceFile).sources, views:readJson(viewFile).views};
+  const items = ["1","2"].map(sourceId => ({
+    sourceId, source:initial.sources.find(row => row.sourceId === sourceId),
+    view:initial.views.find(row => row.viewId === sourceId),
+  }));
+  async function readback(stage, disabled) {
+    const disk = {sources:readJson(sourceFile).sources, views:readJson(viewFile).views};
+    const sources = (await opsJson("/ops/api/sources")).sources;
+    const views = (await opsJson("/ops/api/views")).views;
+    const links = rows => rows.map(({sourceId,viewId,enabled}) => ({sourceId,viewId,enabled}));
+    for (const [key, rows] of Object.entries({sources,views})) {
+      const expected = links(initial[key]).map(row => disabled.includes(row.sourceId) ? {...row,enabled:false} : row);
+      requireSame(links(rows), expected, stage + " API " + key);
+      requireSame(links(disk[key]), expected, stage + " persisted " + key);
+      requireSame(disk[key].filter(row => !disabled.includes(row.sourceId)),
+        initial[key].filter(row => !disabled.includes(row.sourceId)), stage + " unaffected " + key);
+    }
+    const visible = (await clientJson("/client/api/views")).views.map(row => row.viewId).sort();
+    requireSame(visible, ["1","2"].filter(id => !disabled.includes(id)), stage + " client links");
+    console.log(JSON.stringify({bulkStage:stage,sources:links(disk.sources),views:links(disk.views),visible}));
+  }
+  async function submit(operation, batch, messages) {
+    const body = JSON.stringify({operation,dryRun:false,items:batch});
+    const result = await requestJson(route,{method:"POST",headers:opsJsonHeaders(),body});
+    const expected = batch.map(({sourceId}, index) => {
+      const message = messages[index];
+      const ok = message !== "source locator is missing";
+      return {sourceId,resultSourceId:sourceId,resultViewId:sourceId,ok,retryable:!ok,message,
+        rollbackMode:"restore",rollbackSourceId:sourceId,auditTarget:"channel:" + sourceId};
+    });
+    const failed = expected.filter(row => !row.ok).length;
+    requireSame(result.results, expected, operation + " ordered bulk outcomes");
+    requireSame(result.auditTargets, expected.map(row => row.auditTarget), operation + " audit targets");
+    requireSame([result.operation,result.dryRun,result.okCount,result.failCount,result.partialFailure],
+      [operation,false,batch.length-failed,failed,failed > 0 && failed < batch.length], operation + " totals");
+    console.log(JSON.stringify({bulkOperation:operation,results:result.results}));
+  }
+  await requireViewerDenial(route,{method:"POST",body:JSON.stringify({operation:"disable",dryRun:false,items})});
+  await readback("denied",[]);
+  await submit("disable",[items[0],{...items[1],source:{}}],["disabled","source locator is missing"]);
+  await readback("partial",["1"]);
+  await submit("disable",[items[1]],["disabled"]);
+  await readback("retry",["1","2"]);
+  await submit("rollback",items,["rollback-restored","rollback-restored"]);
+  await readback("restored",[]);
+}
+
+// 저장된 소스·뷰에서 후보 분모와 그룹을 재구성한다. 미실행과 승인 대기를 구별한다.
+function verifyReadiness(models) {
+  const live = name => models.get("/ops/api/live-operations/" + name);
+  const impact = live("simulation/impact-diff");
+  const local = live("simulation/safe-apply-readiness");
+  const cross = models.get("/ops/api/site-operations/cross-site-safe-apply-readiness");
+  const sources = readJson(sourceFile).sources;
+  const views = readJson(viewFile).views;
+  const states = {sourceRecheck:"approval-needed",recovery:"blocked",maintenance:"field-needed",
+    clientNotice:"ready",ruleFollowUp:"not-run"};
+  const count = sources.length * Object.keys(states).length;
+  const lists = [live("command-plan").commandPlanCandidates,live("simulation/command-plan-dry-run").commandPlanDryRunResults,
+    impact.sourceRuleImpactDiffs,local.safeApplyReadinessItems,cross.crossSiteSafeApplyReadinessItems];
+  for (const rows of lists) requireSame(rows.length,count,"candidate denominator");
+  const evidence = [];
+  for (const source of sources) {
+    const group = sources.filter(row => row.site === source.site).map(row => row.sourceId).sort();
+    const refs = views.filter(row => group.includes(row.sourceId)).map(row => "PublishedView:" + row.viewId).sort();
+    for (const [type,state] of Object.entries(states)) {
+      const label = source.sourceId + "/" + type;
+      const [plan,dry,diff,gate,site] = lists.map(rows => {
+        const matches = rows.filter(row => row.sourceId === source.sourceId && row.candidateType === type);
+        requireSame(matches.length,1,label + " membership");
+        return matches[0];
+      });
+      if (!plan.candidateId || !plan.blockedReason) throw new Error(label + " missing candidate or reason");
+      for (const row of [dry,diff,gate,site]) requireSame(row.candidateId,plan.candidateId,label + " linkage");
+      const health = ["sourceRecheck","recovery"].includes(type);
+      const risk = type === "ruleFollowUp";
+      const notice = type === "clientNotice";
+      requireSame([diff.sourceHealthDiff,diff.eventRiskDiff,diff.clientImpactDiff],[
+        health ? "sourceHealthDiff: simulated health may improve after operator action" : "sourceHealthDiff: no source health change",
+        risk ? "eventRiskDiff: simulated rule follow-up may reduce repeat event risk" : "eventRiskDiff: no EventRecord payload change",
+        notice ? "clientImpactDiff: viewer-safe notice candidate" : "clientImpactDiff: viewer-safe summary only",
+      ],label + " impact");
+      requireSame(dry.blockers,[plan.blockedReason],label + " dry run");
+      requireSame([dry.dryRunComputed,dry.sourceRecheckExecuted,dry.recoveryExecuted,dry.maintenanceStarted,
+        dry.clientNoticeSent,dry.ruleFollowUpApplied],[true,false,false,false,false,false],label + " dry run effects");
+      requireSame(diff.blockers,dry.blockers,label + " diff reasons");
+      const field = type === "maintenance";
+      const blockers = notice ? [] : [plan.blockedReason];
+      if (field) blockers.push("field-evidence-required");
+      if (risk) blockers.push("dry-run-not-run");
+      for (const row of [gate,site]) requireSame([row.readinessState,row.operatorApprovalRequired,row.fieldEvidenceRequired],
+        [state,!notice,field],label + " gate");
+      requireSame(gate.blockers,blockers,label + " local blockers");
+      const siteReasons = [...blockers];
+      if (!notice) siteReasons.push("operator-approval-required");
+      if (field) siteReasons.push("field-evidence-required");
+      requireSame(site.blockers,siteReasons,label + " site blockers");
+      requireSame([...site.affectedSourceIds].sort(),group,label + " site sources");
+      requireSame([...site.affectedClientRefs].sort(),refs,label + " site views");
+      requireSame(site.crossSiteReviewRequired,refs.length > 1 || field,label + " site review");
+      evidence.push({sourceId:source.sourceId,type,health:diff.sourceHealthDiff,risk:diff.eventRiskDiff,
+        client:diff.clientImpactDiff,state:gate.readinessState,blockers:gate.blockers,siteReasons:site.blockers});
+    }
+  }
+  const n = sources.length;
+  const summary = impact.sourceRuleImpactDiffSummary;
+  requireSame([summary.diffCount,summary.sourceHealthDiffCount,summary.eventRiskDiffCount,summary.clientImpactDiffCount,
+    summary.ruleChangeCandidateCount,summary.blockedCount],[count,2*n,n,count,n,count],"impact totals");
+  for (const [model,totals,rows] of [[local,local.safeApplyReadinessSummary,local.safeApplyReadinessItems],
+    [cross,cross.crossSiteSafeApplyReadinessSummary,cross.crossSiteSafeApplyReadinessItems]]) {
+    requireSame([...model.readinessStateCatalog].sort(),Object.values(states).sort(),"readiness catalog");
+    requireSame([totals.itemCount,totals.readyCount,totals.blockedCount,totals.approvalNeededCount,totals.fieldNeededCount,
+      totals.notRunCount,totals.blockerCount],[count,n,n,n,n,n,rows.reduce((sum,row) => sum + row.blockers.length,0)],"gate totals");
+  }
+  for (const model of [impact,local,cross]) {
+    const flags = ["automaticApplyPerformed","sourceRegistryWritePerformed","publishedViewWritePerformed",
+      "ruleRegistryWritePerformed","eventRecordWritePerformed","opsAuditWritePerformed"];
+    if (model === impact) {
+      requireSame(model.boundaries.diffOnly,true,"impact diff only");
+      flags.push("sourceHealthChangedPersisted","eventRiskChangedPersisted","clientImpactChangedPersisted","sourceChangeApplied","ruleFollowUpApplied");
+    } else flags.push("safeApplyPerformed","clientNoticeSent","fieldSmokeExecuted");
+    requireSame([model.boundaries.opsOnly,model.boundaries.readOnly],[true,true],"projection scope");
+    for (const flag of flags) requireSame(model.boundaries[flag],false,flag);
+    if (runtimeSourceMaterialExposed(model) || runtimeSourceUrlExposed(model) || runtimeCredentialMaterialExposed(model)) {
+      throw new Error("private projection material");
+    }
+  }
+  console.log(JSON.stringify({readinessCandidates:count,sourceCount:n,evidence}));
+}
+
+async function effectSample() {
+  const files = {};
+  for (const file of [sourceFile,viewFile,eventFile,analysisFile]) {
+    files[path.basename(file)] = fs.existsSync(file) ? createHash("sha256").update(fs.readFileSync(file)).digest("hex") : null;
+  }
+  const audit = await opsJson("/ops/api/audit?limit=200");
+  if (audit.hasMore || audit.entries.length !== audit.total) throw new Error("incomplete audit denominator");
+  const runtime = await opsJson("/ops/api/runtime/status");
+  const post = await opsJson("/lab/analysis/event-post/status");
+  const storage = await opsJson("/lab/analysis/event-storage/status");
+  const counts = (row, names) => Object.fromEntries(names.map(name => {
+    if (!Number.isSafeInteger(row[name]) || row[name] < 0) throw new Error("invalid effect counter " + name);
+    return [name,row[name]];
+  }));
+  const sample = {files,auditCount:audit.total,auditSha256:createHash("sha256").update(JSON.stringify(audit.entries)).digest("hex"),
+    sessions:counts(runtime.sessionManager,["activeSessions","resourceActiveSessions","activeAnalysisTaps"]),
+    activity:counts(runtime.debugCounters,["analysisTapCreatedCount","sharedStreamSubscriberAddedCount","rtspEgressSessionCreatedCount"]),
+    post:counts(post,["queueSize","enqueuedCount","sentCount","failedCount","droppedCount"]),
+    storage:counts(storage,["queueSize","enqueuedCount","storedCount","writeFailedCount","droppedCount"])};
+  console.log(JSON.stringify({effects:sample,monotonicNs:String(process.hrtime.bigint())}));
+  return sample;
+}
+
+async function compareBundleProjections(models, baseline) {
+  const additional = [
+    "source-registry/continuity-drill/contract","live-operations/simulation/client-notice-preview",
+    "live-operations/simulation/rule-va-what-if-replay-pack","site-operations/client-notice-by-site-view-group",
+    "site-operations/rule-va-what-if-by-site","actions/route-boundary","actions/capability-contract",
+    "actions/request-ledger","actions/approval-decision-gate","actions/readiness-preflight",
+    "actions/source-recheck-pilot","actions/client-notice-draft-queue","actions/rule-draft-package",
+    "actions/outcome-reconciliation","actions/receipt-bundle","actions/execution-deferral-decision",
+  ];
+  for (const suffix of additional) {
+    const route = "/ops/api/" + suffix;
+    models.set(route,await opsJson(route));
+  }
+  const identities = models.get("/ops/api/source-registry/snapshot").sourceIdentity;
+  const views = readJson(viewFile).views;
+  requireSame(identities.map(row => [row.sourceId,row.enabled,row.publishedViews.map(view => view.viewId).sort()]),
+    readJson(sourceFile).sources.map(row => [row.sourceId,row.enabled,
+      views.filter(view => view.sourceId === row.sourceId).map(view => view.viewId).sort()]),"stored registry links");
+  verifyReadiness(models);
+  for (const route of models.keys()) await requireViewerDenial(route);
+  const before = await effectSample();
+  requireSame(before,baseline,"projection and viewer read effects");
+  const assets = await observeBundleAssets(httpBase,rootDir,{headers:opsHeaders(),role:"admin"});
+  requireSame(await effectSample(),before,"bundle effects");
+  const after = new Map();
+  const changed = [];
+  for (const [route,original] of models) {
+    const current = await opsJson(route);
+    after.set(route,current);
+    // 생성·확인 시각만 정규화하고 필드 존재, null, 순서와 나머지 원본 값을 대조한다.
+    const normalize = value => JSON.stringify(value,function(key,item) {
+      const sampled = key === "generatedAt" || key === "checkedAt" || (key === "at" && this.type === "current-health");
+      return sampled && typeof item === "string" ? "[clock]" : item;
+    });
+    const left = normalize(original);
+    const right = normalize(current);
+    const previous = createHash("sha256").update(left).digest("hex");
+    const next = createHash("sha256").update(right).digest("hex");
+    console.log(JSON.stringify({comparedProjection:route,previous,next}));
+    if (left !== right) changed.push({route,fields:differences(JSON.parse(right),JSON.parse(left))});
+  }
+  if (changed.length) throw new Error("bundle projection drift " + JSON.stringify(changed));
+  verifyReadiness(after);
+  requireSame(await effectSample(),before,"projection readback effects");
+  console.log(JSON.stringify({bundleRequests:assets,comparedProjections:models.size,viewerDenials:models.size}));
 }
 
 // 같은 사건을 두 번 읽는다. 파일 소스만 실제 탭으로 복구하고 비활성·미등록 대조군은 유지한다.
@@ -288,6 +542,7 @@ async function observeIncidentRecovery() {
       await delay(100);
     }
     live = await incidentSample(await health(), true);
+    await observeViewerScope(route);
     changes = (await audit()).filter(row => !previous.has(row.id));
     assert(changes.length === 1 && changes[0].area === "channels" &&
       changes[0].action === "source-health-state-change" && changes[0].target === "source:1" &&
@@ -548,6 +803,13 @@ async function assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraf
     }
     return [command, { command, status: result.status }];
   }));
+  const projections = new Map();
+  const baseline = observeIncidents ? await effectSample() : null;
+  async function projection(route) {
+    const result = await opsJson(route);
+    if (observeIncidents) projections.set(route, result);
+    return result;
+  }
   const [
     clientEvents,
     clientMetadata,
@@ -593,40 +855,41 @@ async function assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraf
     requestText("/client/live", { headers: clientHeaders() }),
     clientJson("/client/api/views"),
     opsJson("/ops/api/events/reviews"),
-    opsJson("/ops/api/source-registry/snapshot"),
-    opsJson("/ops/api/source-registry/onboarding-quality"),
-    opsJson("/ops/api/source-registry/reliability-timeline"),
-    opsJson("/ops/api/source-registry/reliability-search-metrics"),
-    opsJson("/ops/api/source-registry/backup-recovery-handoff"),
-    opsJson("/ops/api/source-registry/recovery-candidate-package"),
-    opsJson("/ops/api/source-registry/source-health-replay-drift-diff"),
-    opsJson("/ops/api/source-registry/field-bridge-condition-gates"),
-    opsJson("/ops/api/live-operations/graph"),
-    opsJson("/ops/api/live-operations/command-plan"),
-    opsJson("/ops/api/live-operations/staged-change-plan-impact-preview"),
-    opsJson("/ops/api/live-operations/field-evidence-intake"),
-    opsJson("/ops/api/live-operations/vlm-assisted-explanation"),
-    opsJson("/ops/api/live-operations/simulation/input-pack"),
-    opsJson("/ops/api/live-operations/simulation/command-plan-dry-run"),
-    opsJson("/ops/api/live-operations/simulation/impact-diff"),
-    opsJson("/ops/api/live-operations/simulation/safe-apply-readiness"),
-    opsJson("/ops/api/live-operations/simulation/field-evidence-adapter"),
-    opsJson("/ops/api/live-operations/simulation/vlm-assisted-explanation"),
-    opsJson("/ops/api/site-operations/source-group-contract"),
-    opsJson("/ops/api/site-operations/source-registry-projection"),
-    opsJson("/ops/api/site-operations/health-rollup"),
-    opsJson("/ops/api/site-operations/impact-graph"),
-    opsJson("/ops/api/site-operations/simulation-input-pack"),
-    opsJson("/ops/api/site-operations/cross-site-safe-apply-readiness"),
-    opsJson("/ops/api/site-operations/field-evidence-attachment"),
-    opsJson("/ops/api/site-operations/limited-safe-execution-pilot"),
-    opsJson("/ops/api/site-operations/outcome-reconciliation"),
-    opsJson("/ops/api/actions/field-connector-evidence-package"),
-    opsJson("/ops/api/actions/default-off-explanation"),
-    opsJson("/ops/api/onvif/credential-provider-status"),
-    opsJson("/ops/api/source-registry/staging-restore-validation-handoff"),
-    opsJson("/ops/api/field-evidence/bridge-decision"),
+    projection("/ops/api/source-registry/snapshot"),
+    projection("/ops/api/source-registry/onboarding-quality"),
+    projection("/ops/api/source-registry/reliability-timeline"),
+    projection("/ops/api/source-registry/reliability-search-metrics"),
+    projection("/ops/api/source-registry/backup-recovery-handoff"),
+    projection("/ops/api/source-registry/recovery-candidate-package"),
+    projection("/ops/api/source-registry/source-health-replay-drift-diff"),
+    projection("/ops/api/source-registry/field-bridge-condition-gates"),
+    projection("/ops/api/live-operations/graph"),
+    projection("/ops/api/live-operations/command-plan"),
+    projection("/ops/api/live-operations/staged-change-plan-impact-preview"),
+    projection("/ops/api/live-operations/field-evidence-intake"),
+    projection("/ops/api/live-operations/vlm-assisted-explanation"),
+    projection("/ops/api/live-operations/simulation/input-pack"),
+    projection("/ops/api/live-operations/simulation/command-plan-dry-run"),
+    projection("/ops/api/live-operations/simulation/impact-diff"),
+    projection("/ops/api/live-operations/simulation/safe-apply-readiness"),
+    projection("/ops/api/live-operations/simulation/field-evidence-adapter"),
+    projection("/ops/api/live-operations/simulation/vlm-assisted-explanation"),
+    projection("/ops/api/site-operations/source-group-contract"),
+    projection("/ops/api/site-operations/source-registry-projection"),
+    projection("/ops/api/site-operations/health-rollup"),
+    projection("/ops/api/site-operations/impact-graph"),
+    projection("/ops/api/site-operations/simulation-input-pack"),
+    projection("/ops/api/site-operations/cross-site-safe-apply-readiness"),
+    projection("/ops/api/site-operations/field-evidence-attachment"),
+    projection("/ops/api/site-operations/limited-safe-execution-pilot"),
+    projection("/ops/api/site-operations/outcome-reconciliation"),
+    projection("/ops/api/actions/field-connector-evidence-package"),
+    projection("/ops/api/actions/default-off-explanation"),
+    projection("/ops/api/onvif/credential-provider-status"),
+    projection("/ops/api/source-registry/staging-restore-validation-handoff"),
+    projection("/ops/api/field-evidence/bridge-decision"),
   ]);
+  if (observeIncidents) await compareBundleProjections(projections,baseline);
   const sourceRegistryWritePerformed = fs.readFileSync(sourceFile, "utf8") !== sourceRegistryBefore;
   const publishedViewWritePerformed = fs.readFileSync(viewFile, "utf8") !== publishedViewRegistryBefore;
   assertRemainingV360V390SourceReadModels({
@@ -839,7 +1102,7 @@ function runtimeSourceUrlExposed(payload) {
 
 function runtimeCredentialMaterialExposed(payload) {
   const text = JSON.stringify(payload);
-  return [adminToken, operatorToken, "operator-entered-secret"].some(token => text.includes(token));
+  return [adminToken, operatorToken, viewerToken, "operator-entered-secret"].some(token => text.includes(token));
 }
 
 function viewFixture(viewId, sourceId, overrides = {}) {
@@ -868,6 +1131,7 @@ function startServer() {
       MEDIA_SERVER_SKIP_BUILD: "1",
       MEDIA_SERVER_AUTH_MODE: "token",
       MEDIA_SERVER_AUTH_ADMIN_TOKEN: adminToken,
+      ...(observeIncidents ? {MEDIA_SERVER_AUTH_VIEWER_TOKEN: viewerToken} : {}),
       MEDIA_SERVER_AUTH_OPERATOR_TOKEN: operatorToken,
       MEDIA_SERVER_RECORDING_STORAGE_ROOT: path.join(stateDir, "recordings"),
       MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(stateDir,"snapshots"),
@@ -923,7 +1187,7 @@ async function requestJson(urlPath, options = {}, expectedStatus = 200) {
 async function requestJsonWithStatus(urlPath, options = {}, expectedStatus = 200) {
   const response = await fetch(`${httpBase}${urlPath}`, options);
   const text = await response.text();
-  observeResponse(options.method || "GET", urlPath, response.status, text);
+  observeHttp(urlPath, options, response, text);
   if (response.status !== expectedStatus) {
     throw new Error(`${options.method || "GET"} ${urlPath} expected ${expectedStatus}, got ${response.status}: ${text.slice(0, 240)}`);
   }
@@ -941,6 +1205,7 @@ async function requestJsonAllowStatuses(urlPath, options, allowedStatuses) {
   } catch (error) {
     const recentLogs = serverLogs.slice(-20).join(" | ")
       .replaceAll(adminToken, "<redacted-admin-token>")
+      .replaceAll(viewerToken, "<redacted-viewer-token>")
       .replaceAll(operatorToken, "<redacted-operator-token>");
     throw new Error(
       `${options.method || "GET"} ${urlPath} transport failed during lifecycle race; ` +
@@ -950,7 +1215,7 @@ async function requestJsonAllowStatuses(urlPath, options, allowedStatuses) {
     );
   }
   const text = await response.text();
-  observeResponse(options.method || "GET", urlPath, response.status, text);
+  observeHttp(urlPath, options, response, text);
   if (!allowedStatuses.has(response.status)) {
     throw new Error(
       `${options.method || "GET"} ${urlPath} expected one of ${[...allowedStatuses].join(",")}, ` +
@@ -971,6 +1236,7 @@ async function requestText(urlPath, options = {}, expectedStatus = 200) {
   } catch (error) {
     const recentLogs = serverLogs.slice(-20).join(" | ")
       .replaceAll(adminToken, "<redacted-admin-token>")
+      .replaceAll(viewerToken, "<redacted-viewer-token>")
       .replaceAll(operatorToken, "<redacted-operator-token>");
     throw new Error(
       `${options.method || "GET"} ${urlPath} transport failed; ` +
@@ -980,11 +1246,21 @@ async function requestText(urlPath, options = {}, expectedStatus = 200) {
     );
   }
   const text = await response.text();
-  observeResponse(options.method || "GET", urlPath, response.status, text);
+  observeHttp(urlPath, options, response, text);
   if (response.status !== expectedStatus) {
     throw new Error(`${options.method || "GET"} ${urlPath} expected ${expectedStatus}, got ${response.status}: ${text.slice(0, 240)}`);
   }
   return text;
+}
+
+function viewerHeaders() { return {Authorization: `Bearer ${viewerToken}`}; }
+
+function observeHttp(route, options, response, text) {
+  const role = options.headers?.Authorization === viewerHeaders().Authorization ? "viewer"
+    : options.headers?.Authorization === opsHeaders().Authorization ? "admin" : "anonymous";
+  observeResponse(options.method || "GET", route, response.status, text, {
+    mime:response.headers.get("content-type"), role, request:options.body,
+  });
 }
 
 function opsJson(urlPath) { return requestJson(urlPath, { headers: opsHeaders() }); }

@@ -13,7 +13,11 @@ test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => 
   const output = t.mock.method(console,'log',() => {});
   const bytes = Buffer.from(JSON.stringify({items:[{sourceId:'2',enabled:false},{sourceId:'1'}],
     authorization:'PRIVATE',credentials:{id:'PRIVATE'},token:12,description:'PRIVATE'}));
-  const record = () => observeResponse('GET','/session/PRIVATE?path=PRIVATE',403,bytes);
+  const record = () => observeResponse('POST','/session/PRIVATE?path=PRIVATE',403,bytes,{
+    mime:'Application/JSON; boundary=PRIVATE',role:'development-off',
+    request:JSON.stringify({sourceIds:['2','1'],dryRun:true,file:'PRIVATE',url:'PRIVATE',
+      headers:{id:'PRIVATE'},description:'PRIVATE',credentials:{id:'PRIVATE'},candidate:'PRIVATE'}),
+  });
   delete process.env.MEDIA_SERVER_API_OBSERVATIONS;
   record();
   assert.equal(output.mock.callCount(),0);
@@ -24,6 +28,9 @@ test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => 
   const row = JSON.parse(text);
   assert.deepEqual(row.observed,{items:[{sourceId:'2',enabled:false},{sourceId:'1'}]});
   assert.equal(row.status,403);
+  assert.equal(row.mime,'application/json');
+  assert.equal(row.role,'development-off');
+  assert.deepEqual(row.request,{sourceIds:['2','1'],dryRun:true});
   assert.equal(row.length,bytes.length);
   assert.match(row.sha256,/^[a-f0-9]{64}$/);
 });

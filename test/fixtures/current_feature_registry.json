@@ -38911,7 +38911,8 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
         "scripts/internal/verify_va_tracking_events.sh",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -39038,7 +39039,8 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
         "scripts/internal/verify_va_tracking_events.sh",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
       ],
       "uiCases": []
     },
@@ -39830,6 +39832,98 @@
       "changedPaths": [
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-064",
+      "sources": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "VERSION",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "action": "V280-S00/S01 2.x runway and source-of-truth boundary",
+      "expect": {
+        "normal": "2.8.0 소스와 공개 v2.7.0, 2.9.0까지의 유지 범위를 구별한다.",
+        "error": "2.x와 3.0의 경계 또는 이전 공개 기준 누락을 거부한다.",
+        "boundary": "당시 분류와 현행 승인 표의 목표를 구별하고 3.0 구현이나 발행으로 판정하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "VERSION",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-071",
+      "sources": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "VERSION",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs"
+      ],
+      "action": "V290-S00 source-of-truth boundary",
+      "expect": {
+        "normal": "2.9.0 소스와 공개 v2.8.0 및 마지막 2.x 로드맵을 대조한다.",
+        "error": "출처·공개 기준·로드맵 누락을 거부한다.",
+        "boundary": "당시 분류와 현행 승인 표의 목표를 구별하고 발행이나 실제 인수로 판정하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_project_feature_test_inventory.mjs",
+        "VERSION",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

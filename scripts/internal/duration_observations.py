@@ -134,7 +134,109 @@ def probe(port):
     return {"loopbackPort": port, "requests": requests, "samples": samples}
 
 
-def queued_files(root):
+def decoded_clip(file, count):
+    # 같은 바이트는 한 번 판독한다. 컨테이너의 문서 유형과 실제 디코딩 프레임을 함께 확인한다.
+    with file.open("rb") as stream:
+        header = stream.read(64)
+    require(header.startswith(bytes.fromhex("1a45dfa3")) and
+            any(bytes.fromhex("4282") + bytes([132 + n]) + b"webm" + bytes(n) in header for n in range(5)),
+            "WebM document type differs")
+    run = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
+                          "stream=codec_name,nb_read_frames:format=format_name", "-of", "json", str(file)],
+                         capture_output=True, check=True, timeout=15)
+    data = read_json(run.stdout)
+    require(not run.stderr and "webm" in data["format"]["format_name"].split(",")
+            and data["streams"] == [{"codec_name": "vp8", "nb_read_frames": str(count)}], "decoded clip differs")
+    return {"container": "webm", "codec": "vp8", "decodedFrames": int(data["streams"][0]["nb_read_frames"])}
+
+
+def clip_evidence(directory, trigger, count, decoded):
+    # 저장 시각이 다른 사건도 각자의 원본·선택 근거와 상대 시각으로 판독한다.
+    event = directory.name.removesuffix(".clip")
+    files = ["manifest.json", "frame-bundle-manifest.json", "evidence-manifest.json", "encoded/encoded-manifest.json"]
+    record, bundle, evidence, encoded = [read_json((directory / f).read_bytes()) for f in files]
+    clip = record["encodedClip"]
+    links = encoded["evidenceLinks"]
+    artifacts = evidence["artifacts"]
+    webm = directory / "encoded/event-clip.webm"
+    require(all(x["eventId"] == event for x in (record, bundle, evidence, encoded))
+            and record["recorded"] is True and record["captureStatus"] == "recorded"
+            and record["timestampMs"] == trigger == bundle["captureWindow"]["eventMs"]
+            and record["captureWindow"] == bundle["captureWindow"] == encoded["captureWindow"]
+            and record["frameBundleManifest"] == links["frameBundleManifestStorageKey"]
+            == artifacts["frameBundle"]["manifestPath"] == str(directory / files[1])
+            and record["evidenceManifest"] == links["evidenceManifestStorageKey"] == str(directory / files[2])
+            and clip["manifestPath"] == str(directory / files[3]) and clip["mediaPath"] == str(webm)
+            and clip["status"] == encoded["status"] == "completed"
+            and clip["jobId"] == encoded["jobId"] and clip["byteSize"] == webm.stat().st_size
+            and clip["cleanupDeletedEntries"] == encoded["cleanup"]["deletedEntries"]
+            and encoded["cleanup"]["partialOutputDeleted"] is True, "clip evidence linkage differs")
+    for boundary in (clip, evidence["nonVmsBoundary"], encoded["nonVmsBoundary"]):
+        require(boundary["continuousRecording"] is False and boundary["archiveApi"] is False, "archive scope changed")
+    require(evidence["nonVmsBoundary"]["vmsNvrArchiveApi"] is False
+            and encoded["nonVmsBoundary"]["vmsArchiveApi"] is False
+            and encoded["nonVmsBoundary"]["boundedShortSegment"] is True, "clip scope changed")
+    for policy in (evidence["privacy"], encoded["privacy"]):
+        require(policy["rawPromptStored"] is False and all(value is False for value in policy.values()),
+                "clip privacy differs")
+    require(count == len(record["frames"]) == len(bundle["frames"]) == len(encoded["frameMap"]), "frame count differs")
+    offsets = []
+    phases = {"pre": 0, "event": 0, "post": 0}
+    for index, (row, frame, mapped) in enumerate(zip(record["frames"], bundle["frames"], encoded["frameMap"])):
+        pts = (index + 1) * 100
+        offset = pts - trigger
+        phase = "pre" if offset < 0 else "post" if offset > 0 else "event"
+        file = directory / f"frame-{index + 1:04d}.jpg"
+        ref = frame["frameRef"]
+        require(row["index"] == frame["index"] == mapped["frameIndex"] == mapped["encodedFrameIndex"] == index
+                and row["path"] == frame["path"] == mapped["sourceFrame"] == str(file) and file.is_file()
+                and row["ptsMs"] == ref["ptsMs"] == mapped["ptsMs"] == pts and frame["phase"] == phase
+                and ref["relativeToEventMs"] == mapped["relativeToEventMs"] == offset, "foreign frame or time")
+        phases[phase] += 1
+        offsets.append(offset)
+        if phase == "event":
+            for key in ("eventFrame", "representativeImage"):
+                selected = artifacts[key]
+                require(selected["path"] == str(file) and selected["frameRef"] == ref
+                        and selected["artifactId"] == links[key + "ArtifactId"], "foreign selected frame")
+    choice = artifacts["representativeImage"]
+    require(phases["event"] == 1 and bundle["phaseCounts"] == phases and choice["selected"] is True
+            and choice["sameAsEventFrame"] is True and choice["selectionReason"] == "event-frame-is-trigger-time-evidence",
+            "representative selection differs")
+    key = (file_digest(webm), count)
+    if key not in decoded:
+        decoded[key] = decoded_clip(webm, count)
+    return {"manifestDigests": {f: file_digest(directory / f) for f in files}, "triggerMs": trigger,
+            "relativeMs": offsets, "phases": phases, "selectedIndex": offsets.index(0),
+            "selectionReason": choice["selectionReason"], "cleanup": encoded["cleanup"],
+            "privacy": [evidence["privacy"], encoded["privacy"]], "scope": [evidence["nonVmsBoundary"],
+            encoded["nonVmsBoundary"]], "media": decoded[key], "mediaSha256": key[0]}
+
+
+def queue_sidecars(root, rows):
+    records = [read_json(line) for line in (root / "events.jsonl").read_bytes().splitlines()]
+    by_id = {r["eventId"]: r for r in records}
+    require(len(records) == len(by_id) == len(rows) == 42, "missing or duplicate event")
+    for row in rows:
+        event = row["event"]
+        record = by_id[event]
+        image = root / "snapshots" / (event + ".snapshot.jpg")
+        sidecar = image.with_suffix(".json")
+        snapshot = read_json(sidecar.read_bytes())
+        require(record["updateTime"] == snapshot["timestampMs"] == snapshot["framePtsMs"] == row["eventMs"]
+                and snapshot["eventId"] == event and snapshot["recorded"] is True
+                and record["snapshotPath"] == snapshot["mediaPath"] == str(image)
+                and snapshot["byteSize"] == image.stat().st_size > 0
+                and record["clipPath"] == str(root / "clips" / (event + ".clip") / "manifest.json"),
+                "event sidecar differs")
+        row["snapshot"] = {"ptsMs": snapshot["framePtsMs"], "bytes": snapshot["byteSize"],
+                           "sha256": file_digest(image), "sidecarSha256": file_digest(sidecar)}
+    return rows
+
+
+def queued_files(root, decoded=None):
+    if decoded is None:
+        decoded = {}
     # 각 사건의 자체 manifest와 실제 파일을 대조한다. 경로와 원문 대신 순서·크기·지문을 남긴다.
     identities = set()
     jobs = set()
@@ -184,8 +286,9 @@ def queued_files(root):
         require(len({frame["sequence"] for frame in frames}) == 14, "duplicate input sequence")
         if rows:
             require(row["webm"] == rows[0]["webm"] and frames == rows[0]["frames"], "reused media differs")
+        row["evidence"] = clip_evidence(directory, 200, 14, decoded)
         rows.append(row)
-    return rows
+    return queue_sidecars(root, rows)
 
 
 def file_digest(path):
@@ -212,6 +315,7 @@ def event_clip(build, work):
     counts = counters(read_json(line), "frameEncodes webmEncodes enqueued stored queue failed dropped snapshotFailures "
                       "clipFailures reversedMatch replacedMatch blockedWrite mixedWrite retainedAfterFailure retryBytes "
                       "limit remainingAtLimit")
+    decoded = {}
     attempts = {}
     for event in ("first", "second", "third", "retry"):
         directory = output / (event + ".clip")
@@ -221,8 +325,15 @@ def event_clip(build, work):
                 "retry artifact differs")
         attempts[event] = {"eventMs": manifest["captureWindow"]["eventMs"], "frames": len(manifest["frameMap"]),
                            "bytes": media.stat().st_size, "sha256": file_digest(media)}
-    return {"attempts": attempts, "sourceSha256": digest(source.read_bytes()), "binarySha256": file_digest(binary),
-            "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output)}
+        attempts[event]["evidence"] = clip_evidence(directory, 100 if event == "first" else 200,
+                                                   2 if event in ("first", "second") else 3, decoded)
+    # 혼합 크기 인코딩 실패에는 입력 프레임이 남을 수 있지만 성공 기록이나 재생 파일이 없어야 한다.
+    mixed = output / "mixed.clip"
+    absent = [name for name in ("manifest.json", "encoded/event-clip.webm", "encoded/encoded-manifest.json")
+              if not (mixed / name).exists()]
+    require(len(absent) == 3 and (output / "blocked.clip").is_file(), "failed clip published")
+    return {"failureAbsent": absent, "eventLogSha256": file_digest(output / "events.jsonl"), "attempts": attempts, "sourceSha256": digest(source.read_bytes()), "binarySha256": file_digest(binary),
+            "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output, decoded)}
 
 
 def step_detail(name, path):

@@ -332,6 +332,10 @@ create_line_rule "line-left-reverse" "reverse" "0.25"
 create_line_rule "line-right" "any" "0.75"
 create_line_rule "line-right-forward" "forward" "0.75"
 create_line_rule "line-right-reverse" "reverse" "0.75"
+# 정규화한 화면의 왼쪽 경계 밖으로 중심이 이동할 수 없는 선을 같은 관측의 음성 대조로 사용한다.
+if [[ "${MEDIA_SERVER_LONGRUN_DETAIL:-0}" == 1 ]]; then
+  create_line_rule "line-edge" "any" "0.0"
+fi
 
 next_rule_id
 enter_rule_id="${NEXT_RULE_ID}"
@@ -494,6 +498,8 @@ for line in events_file.read_text().splitlines():
         if rule_id not in rule_alias_by_id:
             continue
         event_type = event.get("type", "")
+        if rule_alias_by_id[rule_id].startswith("line-") and event_type != "line-crossing":
+            raise RuntimeError("unexpected event type for a line rule")
         obj = event.get("object") or {}
         action = event.get("action") or {}
         highlight = action.get("highlight") or {}
@@ -594,6 +600,13 @@ for side in ("left", "right"):
             f"line-{side} direction 분할 불일치: any={any_count}, "
             f"forward={forward_count}, reverse={reverse_count}"
         )
+if os.environ.get("MEDIA_SERVER_LONGRUN_DETAIL") == "1":
+    aliases = ["line-" + side + suffix for side in ("left", "right") for suffix in ("", "-forward", "-reverse")]
+    aliases.append("line-edge")
+    ids = [rule_id_by_alias[alias] for alias in aliases]
+    if len(set(ids)) != len(ids) or not all(ids) or rule_count("line-edge") != 0:
+        raise RuntimeError("line control or rule identity differs")
+    print("duration-directions", *(rule_count(alias) for alias in aliases))
 if directed_line_total <= 0:
     errors.append("forward/reverse line-crossing 이벤트가 없습니다")
 for event_type in ("enter", "exit", "line-crossing"):

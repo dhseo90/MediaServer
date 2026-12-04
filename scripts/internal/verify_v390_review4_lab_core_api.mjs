@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -211,7 +211,14 @@ try {
       const report = review.sourceCandidateReport;
       const expected = eventInput.rows[index] ? [eventInput.rows[index].eventId] : [];
       const actual = report.candidates.map(item => item.eventId);
-      console.log(JSON.stringify({query:review.query,expected,actual,terms:report.queryTerms,contract:report.contract}));
+      const inputs = fs.readFileSync(path.join(managedWorkDir,"events.vlm-observations.jsonl"),"utf8")
+        .trim().split(/\r?\n/).map(line => JSON.parse(line));
+      assert(inputs.length === 2 && inputs.every((item,i) => item.eventId === eventInput.rows[i].eventId &&
+        item.summary === ["review4","orchard"][i]) && review.query === ["review4","orchard","unmatchedterm"][index],
+        "LAB-043 source or query differs");
+      const candidates = inputs.map(item => ({eventId:item.eventId,exactTerm:item.summary === review.query,
+        included:actual.includes(item.eventId)}));
+      console.log(JSON.stringify({query:review.query,expected,actual,candidates,terms:report.queryTerms,contract:report.contract}));
       assert(review.opsOnly === true && report.correlationKey === "eventId" && report.fileExists &&
         report.searchMode === "sidecar-summary-token-candidate" && report.skippedCorruptLines === 0 &&
         report.matchedCandidates === expected.length && JSON.stringify(actual) === JSON.stringify(expected) &&
@@ -231,6 +238,7 @@ try {
   const tapListAfterDelete = (await request("GET", "/lab/analysis/taps", undefined, 200)).json;
   assert(deletedTapReadback.status === 404 && !tapListAfterDelete.taps.some(item => item?.tapId === tapId), "LAB-019 tap detach/cleanup readback failed");
   tapId = "";
+  if (eventInput) await observeSelectedTap();
 
   await request("DELETE", `/ops/api/vlm/profiles/${encodeURIComponent(vlmProfileId)}`, undefined, 200);
   const deletedVlmProfile = await request("GET", `/ops/api/vlm/profiles/${encodeURIComponent(vlmProfileId)}`, undefined, 404);
@@ -370,7 +378,8 @@ async function request(method, path, body, expectedStatus, bestEffort = false) {
   try {
     const response = await fetch(new URL(path, httpBase), {method, headers:body === undefined ? {} : {"Content-Type":"application/json"}, body:body === undefined ? undefined : JSON.stringify(body)});
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (managedServer) observeResponse(method, path, response.status, bytes);
+    if (managedServer) observeResponse(method, path, response.status, bytes,
+      {mime:response.headers.get("content-type"),role:"development-off",request:body});
     const text = new TextDecoder().decode(bytes);
     let json = {};
     try { json = JSON.parse(text); } catch {}
@@ -407,6 +416,66 @@ async function verifyGlobalAnalysisEndpoints() {
   assert(metrics.schema === "media-server.lab.analysis-metrics-dump.v1" && Array.isArray(metrics.metrics), "LAB-031 global metrics dump schema/readback failed");
 }
 
+// 기존 파일 탭을 반환한 뒤 저장한 규칙으로 새 탭을 만든다. 실패와 정적 읽기의 영향도 같은 서버에서 대조한다.
+async function observeSelectedTap() {
+  const base = "/lab/analysis/taps";
+  const read = async route => (await request("GET",route,undefined,200)).json;
+  const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+  const registry = () => digest(fs.readFileSync(path.join(managedWorkDir,"analysis.json")));
+  const original = registry();
+  const missing = "missing-" + suffix;
+  const rejected = await request("POST",base+"?vaRule="+missing,undefined,400);
+  const empty = await read(base);
+  assert(rejected.json.error === "vaRule not found: "+missing && empty.activeTaps === 0 && empty.taps.length === 0 &&
+    registry() === original,"LAB-018 failed creation changed state");
+  const selected = (await read("/lab/analysis/va-rules/"+vaRuleId)).vaRule;
+  assert(selected.id === vaRuleId && selected.source.file === fileToken && selected.analysis.profileId === profileId,
+    "LAB-018 selected rule input differs");
+  const created = (await request("POST",base+"?vaRule="+vaRuleId,undefined,200)).json;
+  tapId = created.tapId;
+  assert(typeof tapId === "string" && tapId.length > 0,"LAB-018 no selected tap");
+  const route = base+"/"+encodeURIComponent(tapId);
+  const metadata = await waitForTapMetadata(tapId);
+  assert(metadata.tapId === tapId && metadata.hasResult === true,"LAB-018 selected metadata absent");
+  const state = async () => {
+    const list = await read(base);
+    const {tap} = await read(route);
+    assert(list.activeTaps === 1 && list.taps.length === 1 && [list.taps[0],tap].every(item =>
+      item.tapId === tapId && item.streamKey === created.streamKey && item.reuseKey === created.reuseKey &&
+      item.refCount === 1 && item.profileSelection.ruleId === vaRuleId && item.profileSelection.priority === 20 &&
+      item.targetFps === 7),"LAB-018 selected rule or detail differs");
+    const runtime = await read("/lab/runtime/status");
+    const counts = {};
+    for (const [object,keys] of [[runtime.sessionManager,["activeSessions","resourceActiveSessions","resourceActiveStreams",
+      "registryActiveStreams","activeAnalysisTaps"]],[runtime.debugCounters,["rtspEgressSessionCreatedCount",
+      "rtspEgressSessionDestroyedCount","analysisTapCreatedCount","analysisTapAttachedCount","analysisTapDetachedCount"]],
+      [runtime.webrtcHttp,["egressSessions","publishSessions"]]]) {
+      for (const key of keys) {
+        assert(Number.isSafeInteger(object[key]) && object[key] >= 0,"missing runtime counter "+key);
+        counts[key] = object[key];
+      }
+    }
+    const documents = [];
+    for (const kind of ["profiles","rules","va-rules"]) {
+      documents.push(digest(JSON.stringify(await read("/lab/analysis/"+kind))));
+    }
+    return {tapId,vaRuleId,profileId,selection:tap.profileSelection,fps:tap.targetFps,refs:tap.refCount,
+      stream:digest(tap.streamKey),reuse:digest(tap.reuseKey),documents,registry:registry(),counts};
+  };
+  const before = await state();
+  const requests = await observeBundleAssets(httpBase,process.cwd());
+  const after = await state();
+  console.log(JSON.stringify({activeTapAssets:{before,requests,after}}));
+  assert(requests === 12 && before.registry === original && JSON.stringify(before) === JSON.stringify(after),
+    "LAB-020 asset request changed active state");
+  await request("DELETE",route,undefined,200);
+  await request("GET",route,undefined,404);
+  const returned = await read(base);
+  assert(returned.activeTaps === 0 && returned.taps.length === 0 && registry() === original,
+    "LAB-019 selected tap was not returned independently");
+  tapId = "";
+}
+
 async function readSseMetadata(route) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
@@ -416,6 +485,7 @@ async function readSseMetadata(route) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let first;
     while (true) {
       const {done,value} = await reader.read();
       if (done) break;
@@ -426,14 +496,26 @@ async function readSseMetadata(route) {
         const event = block.split(/\r?\n/).find(line => line.startsWith("event:"))?.slice(6).trim();
         const data = block.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
         if (event === "metadata" && data) {
-          if (managedServer) observeResponse("SSE", route, response.status, data);
+          if (managedServer) observeResponse("SSE", route, response.status, data,
+            {mime:response.headers.get("content-type"),role:"development-off"});
+          const sample = JSON.parse(data);
+          if (eventInput) {
+            assert(sample.schema === "media-server.va.runtime-metadata.v1" && Array.isArray(sample.tracks) &&
+              Array.isArray(sample.events) && Number.isSafeInteger(sample.frameId) && Number.isFinite(sample.pts),
+              "LAB-020 incomplete stream sample");
+            if (!first) { first = sample; continue; }
+            if (sample.frameId === first.frameId && sample.pts === first.pts) continue;
+            assert(sample.frameId > first.frameId && sample.pts > first.pts, "LAB-020 stream did not advance");
+            console.log(JSON.stringify({streamFrames:[first.frameId,sample.frameId],pts:[first.pts,sample.pts]}));
+          }
           await reader.cancel();
-          return JSON.parse(data);
+          return sample;
         }
       }
     }
   } finally {
     clearTimeout(timeout);
+    controller.abort();
   }
   throw new Error("LAB-020 metadata SSE event not observed");
 }

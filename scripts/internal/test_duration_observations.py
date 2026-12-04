@@ -84,6 +84,32 @@ class Observations(unittest.TestCase):
             with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
                 observations.step_detail("codec-file", path)
 
+    def test_decoded_media_requires_webm_vp8_and_every_frame(self):
+        with tempfile.TemporaryDirectory() as parent, patch.object(observations.subprocess, "run") as run:
+            file = Path(parent) / "clip.webm"
+            file.write_bytes(b"not webm")
+            with self.assertRaisesRegex(ValueError, "document type"):
+                observations.decoded_clip(file, 14)
+            run.assert_not_called()
+            file.write_bytes(bytes.fromhex("1a45dfa301000000000000104282857765626d00"))
+            for codec, frames, error in [("vp8", "14", b""), ("vp9", "14", b""),
+                                         ("vp8", "13", b""), ("vp8", "14", b"decode error")]:
+                run.return_value.stderr = error
+                run.return_value.stdout = json.dumps({"format": {"format_name": "matroska,webm"},
+                    "streams": [{"codec_name": codec, "nb_read_frames": frames}]}).encode()
+                if codec == "vp8" and frames == "14" and not error:
+                    self.assertEqual(observations.decoded_clip(file, 14)["decodedFrames"], 14)
+                else:
+                    with self.assertRaisesRegex(ValueError, "decoded clip"):
+                        observations.decoded_clip(file, 14)
+
+    def test_duplicate_sidecar_is_not_coverage(self):
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent)
+            (root / "events.jsonl").write_text(('{"eventId":"same"}\n') * 42)
+            with self.assertRaisesRegex(ValueError, "duplicate event"):
+                observations.queue_sidecars(root, [{}] * 42)
+
     def test_foreign_job_rejected_before_media_read(self):
         with tempfile.TemporaryDirectory() as parent:
             directory = Path(parent) / "clips/queued-0.clip"
