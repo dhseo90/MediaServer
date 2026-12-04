@@ -171,33 +171,50 @@ test('retiring access invalidates the snapshot and a pending recording selection
 });
 
 // 실제 문서 진입점에서 권한 회수·일반 쓰기 거부 및 모든 이전 media 수명을 구분한다.
-test('the events document retires every panel and its transport on a confirmed read denial',async()=>{
+test('access retirement clears media and offers the localized current path after a language change',async()=>{
   const begin=source.indexOf('function bindEventsAccess()');
   const end=source.indexOf("const requiresRecordingAccess = ",begin);
   assert.ok(begin>=0&&end>begin);
-  for (const route of ['/ops/events','/ops/search','/ops/recordings']) {
-    for (const reason of ['recording channel forbidden','recording-channel-forbidden']) {
+  const shared=fs.readFileSync(new URL('../../src/ingress/product_ui_js.cpp',import.meta.url),'utf8');
+  const ko=['접근 권한이 변경되었거나 확인할 수 없습니다.','현재 권한으로 다시 열기'];
+  const en=['Access changed or could not be verified.','Reopen with current permissions'];
+  // 공통 번역과 문서 폐기 시 즉시 표시하는 안내를 같은 기대값에 대조한다.
+  ko.forEach((label,i)=>assert(shared.includes(`'${label}': '${en[i]}'`)));
+  for (const route of ['/ops/events','/ops/search','/ops/recordings','/ops/vlm']) {
+    for (const [reason,lang] of [['recording channel forbidden','ko'],['recording-channel-forbidden','en'],
+      ['logout','ko'],['logout','en-US']]) {
       class Media extends Element {
         constructor(){super();this.src='/private-test-frame';this.setAttribute('poster','still');this.srcObject={};this.loads=0;}
         load(){this.loads++;}
       }
       const media=Array.from({length:4},()=>new Media()),doc=new EventTarget(),win=new EventTarget();
       const body=new Element();body.append(new Element());let retired=0,signal;
-      const loc=new URL(route,'https://example.invalid');loc.replace=()=>{};
-      Object.assign(doc,{documentElement:{lang:'ko'},getElementById:()=>null,body,querySelectorAll:()=>media,createElement:()=>new Element()});
+      const loc=new URL(route+'?selected=previous#detail','https://example.invalid');
+      const redirects=[];loc.replace=url=>redirects.push(url);
+      Object.assign(doc,{documentElement:{lang:lang==='ko'?'en':'ko'},getElementById:()=>null,body,querySelectorAll:()=>media,createElement:()=>new Element()});
       Object.assign(win,{location:loc,fetch:async(url,options)=>{
         if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
         if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
         if(url.endsWith('/status')){signal=options.signal;return Response.json({channels:[{channelId:'1'}]});}
-        return Response.json({error:reason},{status:403});
+        return Response.json({error:reason},{status:reason==='logout'?401:403});
       }});
       win.addEventListener('events-access-ended',()=>retired++);
       vm.runInNewContext(source.slice(begin,end)+'\nbindEventsAccess();',{window:win,document:doc,HTMLMediaElement:Media,HTMLImageElement:Element,Event,AbortController,AbortSignal,Request,URL,DOMException});
       await win.fetch('/ops/api/recordings/status');assert.equal((await win.fetch('/ops/api/write')).status,403);
+      doc.documentElement.lang=lang;
       assert.equal(retired,0);await assert.rejects(win.fetch('/ops/api/recordings/timeline'),{name:'AbortError'});
       assert.equal(retired,1);assert.equal(signal.aborted,true);assert.equal(body.children[0].attrs.role,'alert');
+      const [warning,label]=lang==='ko'?ko:en;
+      assert.equal(body.children.length,1);
+      const notice=body.children[0];
+      assert.equal(notice.textContent,warning+' ');
+      assert.equal(notice.children.length,1);
+      assert.equal(notice.children[0].href,route);
+      assert.equal(notice.children[0].textContent,label);
+      assert.deepEqual(redirects,reason==='logout'?[]:[route+'?access=changed']);
       for(const node of media){assert.ok(node.paused);assert.equal(node.src,'');assert.equal(node.srcObject,null);assert.equal(node.getAttribute('poster'),null);assert.equal(node.loads,1);}
       await assert.rejects(win.fetch('/ops/api/recordings/status'),{name:'AbortError'});
+      assert.equal(retired,1);
     }
   }
 });

@@ -353,14 +353,21 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
       page.locator(play).press('Enter')]);
     assert.equal(expired.status(),401);
     const notice = page.locator('body > [role="alert"]');
-    await notice.locator('a[href="/ops/search"]').filter({hasText:'Reopen with current permissions'}).waitFor();
-    assert.match(await notice.innerText(), /Access changed or could not be verified/);
+    // 링크가 없을 때와 표시 문구가 달라진 경우를 구분하고 실제 관측을 남긴다.
+    const reopen = notice.locator('a');
+    await reopen.waitFor({state:'visible'});
+    const recovery = {href:await reopen.getAttribute('href'), label:await reopen.innerText(),
+      warning:await notice.innerText(), language:await page.locator('html').getAttribute('lang')};
+    assert.equal(recovery.href, '/ops/search');
+    assert.equal(recovery.label, 'Reopen with current permissions');
+    assert.match(recovery.warning, /Access changed or could not be verified/);
+    assert.match(recovery.language, /^en(?:-|$)/);
     assert.equal(await page.locator('#opsSearchForm, [data-search-detail], video').count(),0);
     assert(!(await page.locator('body').innerText()).includes(input.segment));
     admin.clean();
     const result = (definition, observations) => ({...definition,result:'PASS',
       oracleSha256:feature.files[definition.oracle],...observations});
-    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status()},
+    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status(),recovery},
       boundary:{stale,switched,closed,filtered,left,captures}}),result(denied,refusal)];
   } finally { await admin.context.close(); }
 }

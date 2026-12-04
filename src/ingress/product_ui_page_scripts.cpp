@@ -11595,7 +11595,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           notice.textContent = english ? 'Access changed or could not be verified. ' : '접근 권한이 변경되었거나 확인할 수 없습니다. ';
           const link = document.createElement('a');
           link.href = window.location.pathname;
-          link.textContent = english ? 'Reopen with current access' : '현재 권한으로 다시 열기';
+          link.textContent = english ? 'Reopen with current permissions' : '현재 권한으로 다시 열기';
           notice.append(link);
           document.body.replaceChildren(notice);
           for (const node of media) {

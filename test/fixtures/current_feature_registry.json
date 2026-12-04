@@ -32514,7 +32514,7 @@
       "expect": {
         "normal": "동일 질의·snapshot·hit의 원본을 다시 확인하고 검증 위치에서 한 프레임 이내로 이동한 뒤 실제 재생이 진행된다. 기존 파생 우선 기본값을 유지한다.",
         "error": "seek 전용 originalOnly=1 외의 값과 목록·근거 요청의 해당 인자를 거부한다. 권한 거부·만료·원본 부재 때 다른 파일로 대체하지 않는다.",
-        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다. 좁은 화면에서도 제목과 닫기가 고정 헤더에 가리지 않는다. 첫 종료 신호부터 기존 5초 기한을 유지하고 실제 정상 exit와 반환을 확인한다. 연속 440건·15프레임에서 순서와 사건별 파일·근거를 보존하며 동일 불변 프레임의 품질 85 JPEG만 재사용한다. 프레임 변경·실패·fallback·합산 16MiB와 유휴 반환을 구분한다."
+        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다. 좁은 화면에서도 제목과 닫기가 고정 헤더에 가리지 않는다. 첫 종료 신호부터 기존 5초 기한을 유지하고 실제 정상 exit와 반환을 확인한다. 연속 440건·15프레임에서 순서와 사건별 파일·근거를 보존하며 동일 불변 프레임의 품질 85 JPEG만 재사용한다. 프레임 변경·실패·fallback·합산 16MiB와 유휴 반환을 구분한다. 로그아웃 후 기존 검색 내용을 지우고 현재 언어로 권한 안내와 검색 경로만 남긴다. 쿼리와 조각 식별자는 재진입 링크에 남기지 않는다."
       },
       "areas": [
         "actual-ui",
@@ -36118,7 +36118,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "uiCases": [
         {
@@ -36422,7 +36423,9 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "scripts/internal/recording_search_ui_state.test.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "uiCases": [
         {
@@ -36677,7 +36680,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "uiCases": [
         {
@@ -36955,7 +36959,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "uiCases": [
         {
@@ -37232,7 +37237,8 @@
         "VERSION",
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/search_detail_browser.mjs"
       ],
       "uiCases": [
         {
@@ -38410,7 +38416,9 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/recording_search_ui_state.test.mjs",
+        "src/ingress/product_ui_js.cpp"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -38519,7 +38527,9 @@
         "test/vms/rules_browser.mjs",
         "test/vms/search_detail_browser.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "scripts/internal/recording_search_ui_state.test.mjs",
+        "src/ingress/product_ui_js.cpp"
       ],
       "uiCases": []
     },
