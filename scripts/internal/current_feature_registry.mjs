@@ -65,6 +65,40 @@ function repositoryReader(root) {
 function inputSnapshot(root) {
   const sources = new Map(), trees = new Map(), comparisons = new Map(), reports = new Map();
   const git = repositoryReader(root);
+  const head=git('rev-parse','HEAD').toString().trim();
+  const ancestors=new Set(), hashes=new Map(), parents=new Map();
+  const definitions=new Map(), definitionBlobs=new Map(), publications=new Map();
+  function ancestor(base,end) {
+    const key=base+'/'+end;
+    if (ancestors.has(key)) return;
+    git('merge-base','--is-ancestor',base,end);
+    ancestors.add(key);
+  }
+  function blobHash(blob) {
+    if (!hashes.has(blob)) hashes.set(blob,digest(git('cat-file','blob',blob)));
+    return hashes.get(blob);
+  }
+  function parentOf(commit) {
+    if (!parents.has(commit)) parents.set(commit,git('rev-parse',commit+'^1').toString().trim());
+    return parents.get(commit);
+  }
+  function defs(commit) {
+    if (!definitions.has(commit)) {
+      const blob=trees.get(commit)?.get(definitionsFile)?.blob ??
+        git('rev-parse',commit+':'+definitionsFile).toString().trim();
+      if (!definitionBlobs.has(blob)) definitionBlobs.set(blob,JSON.parse(git('cat-file','blob',blob)).features);
+      definitions.set(commit,definitionBlobs.get(blob));
+    }
+    return definitions.get(commit);
+  }
+  function publishedDefinitions(commit) {
+    if (!publications.has(commit)) {
+      const decisions=JSON.parse(git('show',commit+':'+attestationsFile)).decisions;
+      const ids=new Set(decisions.map(row=>row.id));
+      publications.set(commit,defs(commit).filter(def=>ids.has(def.id)));
+    }
+    return publications.get(commit);
+  }
   let ledgerFiles;
   function originalLedger() {
     if (!ledgerFiles) {
@@ -118,11 +152,13 @@ function inputSnapshot(root) {
   }
   function assertCurrent() {
     const fresh = inputSnapshot(root);
+    assert.equal(fresh.head,head,'ledger history changed during validation');
     for (const [file,expected] of sources) {
       assert.deepEqual(fresh.source(file),expected,'registered input changed: '+file);
     }
   }
-  return {git,source,tree,comparisons,reports,originalLedger,reviewBytes,assertCurrent};
+  return {git,head,ancestor,blobHash,parentOf,defs,publishedDefinitions,priorReviews:new Map(),
+    source,tree,comparisons,reports,originalLedger,reviewBytes,assertCurrent};
 }
 export function splitInventory(text) {
   const parts = text.toString().split(marker);
@@ -205,14 +241,14 @@ function verifyReviewTarget(snapshot, target, scope, definition, files) {
   const {git,comparisons} = snapshot;
   const pair = target.base+'/'+target.candidate;
   if (!comparisons.has(pair)) {
-    git('merge-base','--is-ancestor',target.base,target.candidate);
-    git('merge-base','--is-ancestor',target.candidate,'HEAD');
+    snapshot.ancestor(target.base,target.candidate);
+    snapshot.ancestor(target.candidate,snapshot.head);
     const delta = git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',
       target.base,target.candidate,'--');
     assert(delta.length,'review diff is empty');
     comparisons.set(pair,{tree:git('rev-parse',target.candidate+'^{tree}').toString().trim(),diff:digest(delta),
       scopes:index(splitInventory(git('show',target.candidate+':'+inventoryFile)).scopes,'candidate scope'),
-      definitions:index(JSON.parse(git('show',target.candidate+':'+definitionsFile)).features,'candidate definition')});
+      definitions:index(snapshot.defs(target.candidate),'candidate definition')});
   }
   const compared = comparisons.get(pair);
   assert.equal(compared.tree,target.tree,'review tree differs');
@@ -372,7 +408,7 @@ function readRegistry(root,snapshot) {
     const originalFile=baseline.get(file), actual=snapshot.source(file);
     assert(actual?.blob===originalFile.blob && actual.mode===originalFile.mode,'historical approval artifact drift: '+file);
   }
-  const originalPaths=new Map(original.map(item=>[item.id,historicalPaths(item)]));
+  const originalPaths=snapshot.originalPaths ??= new Map(original.map(item=>[item.id,historicalPaths(item)]));
   const changed=new Set();
   for (const file of Object.keys(blobs)) {
     const before=baseline.get(file), current=snapshot.source(file);
@@ -467,6 +503,8 @@ export function validateLedgerChanges(root) {
     }
     assert(reviewed(file,actual?.hash ?? null),'unreviewed ledger input: '+file);
   }
+  reviewed.assertCurrent();
+  snapshot.assertCurrent();
 }
 // source.file과 좌표는 독립 검토한 observations 지문 아래에서만 해석한다.
 export function readMeasurement(readBytes, source) {
@@ -790,7 +828,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
 // 원장 단독 입력의 후속 변경도 기존 독립 기능 판정을 쓴다. 변경 직전 Git 부모가
 // 선행 바이트·모드와 필수 소비자를 정한다. 재검토 때도 같은 전이를 가리켜야 한다.
 function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
-  const {git,tree} = snapshot;
+  const {git,tree,head,defs,parentOf,ancestor} = snapshot;
   const original = snapshot.originalLedger()[file];
   if (!original || anchor.original !== original) return false;
   const baseline = tree(productBase).get(file);
@@ -798,19 +836,12 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
     const entry = tree(commit).get(file);
     if (!entry) return null;
     assert.equal(entry.mode,baseline.mode,'unreviewed ledger mode: '+file);
-    return digest(git('cat-file','blob',entry.blob));
+    return snapshot.blobHash(entry.blob);
   };
-  const changes = git('rev-list','--first-parent','--reverse',productBase+'..HEAD','--',file)
+  const changes = git('rev-list','--first-parent','--reverse',productBase+'..'+head,'--',file)
     .toString().trim().split('\n').filter(Boolean);
-  if (!changes.length || hashAt(productBase)!==original || hashAt('HEAD')!==actual) return false;
+  if (!changes.length || hashAt(productBase)!==original || hashAt(head)!==actual) return false;
   const uses = def => def.changedPaths.includes(file) || groups.some(group=>def[group].includes(file));
-  const at = (commit,path) => git('show',commit+':'+path);
-  const defs = commit => {
-    snapshot.priorDefinitions ??= new Map();
-    const blob=git('rev-parse',commit+':'+definitionsFile).toString().trim();
-    if (!snapshot.priorDefinitions.has(blob)) snapshot.priorDefinitions.set(blob,JSON.parse(at(commit,definitionsFile)).features);
-    return snapshot.priorDefinitions.get(blob);
-  };
   // 일시적인 편집 초안은 제외하고 게시된 판정에 들어간 소비자는 보존한다.
   const published = end => {
     snapshot.publishedOwners ??= new Map();
@@ -819,8 +850,7 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
       const revisions=git('rev-list','--first-parent',productBase+'..'+end,'--',attestationsFile)
         .toString().trim().split('\n').filter(Boolean);
       for (const rev of revisions) {
-        const ids=new Set(JSON.parse(at(rev,attestationsFile)).decisions.map(row=>row.id));
-        for (const def of defs(rev)) if (ids.has(def.id)) {
+        for (const def of snapshot.publishedDefinitions(rev)) {
           for (const path of def.changedPaths) {
             if (!owners.has(path)) owners.set(path,new Set());
             owners.get(path).add(def.id);
@@ -831,7 +861,7 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
     }
     return [...(snapshot.publishedOwners.get(end).get(file) || [])];
   };
-  if (published('HEAD').some(id=>!features.get(id)?.definition.changedPaths.includes(file))) return false;
+  if (published(head).some(id=>!features.get(id)?.definition.changedPaths.includes(file))) return false;
   let required = anchor.features;
   let start = 0;
   if (anchor.current) {
@@ -842,8 +872,8 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
     if (start===changes.length) return required; // 동결 입력 자체는 기존 추가 소비자 검사로 넘긴다.
   }
   for (let i=start;i<changes.length;i++) {
-    const change=changes[i], parent=git('rev-parse',change+'^1').toString().trim();
-    const last=i===changes.length-1, end=last?'HEAD':changes[i+1]+'^1';
+    const change=changes[i], parent=parentOf(change);
+    const last=i===changes.length-1, end=last?head:parentOf(changes[i+1]);
     const before=defs(parent).filter(uses).map(d=>d.id);
     const declared=(last?[...features.values()].map(f=>f.definition):defs(end)).filter(uses);
     const ids=declared.map(d=>d.id);
@@ -863,24 +893,24 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
       if (!f?.reviewed || !f.definition.changedPaths.includes(file) || f.files[file]!==hash ||
           link?.predecessor!==parent || !message(link.reason) || !unique(link.required) ||
           link.required.length!==required.length || !required.every(owner=>link.required.includes(owner))) return false;
-      git('merge-base','--is-ancestor',change,f.reviewTarget.candidate);
-      git('merge-base','--is-ancestor',f.reviewTarget.candidate,end);
+      ancestor(change,f.reviewTarget.candidate);
+      ancestor(f.reviewTarget.candidate,end);
       // 뒤 기능의 검토 범위가 변경 이후에 시작하면 그 전이를 실제로 다룬 게시 원문을 연결한다.
       if (link.sourceCommit===undefined) {
-        git('merge-base','--is-ancestor',f.reviewTarget.base,parent);
+        ancestor(f.reviewTarget.base,parent);
       } else {
         const commit=link.sourceCommit;
         if (!/^[0-9a-f]{40}$/.test(commit)) return false;
-        git('merge-base','--is-ancestor',commit,f.reviewTarget.base);
+        ancestor(commit,f.reviewTarget.base);
         const earlier=priorInputReviews(root,snapshot,commit,defs(commit).filter(uses));
         for (const owner of required) {
           const source=earlier.get(owner), evidence=source?.sharedInputs?.[file];
           if (!source?.reviewed || !source.definition.changedPaths.includes(file) || source.files[file]!==hash ||
               evidence?.predecessor!==parent || !message(evidence.reason) || !unique(evidence.required) ||
               evidence.required.length!==required.length || !required.every(key=>evidence.required.includes(key))) return false;
-          git('merge-base','--is-ancestor',source.reviewTarget.base,parent);
-          git('merge-base','--is-ancestor',change,source.reviewTarget.candidate);
-          git('merge-base','--is-ancestor',source.reviewTarget.candidate,commit);
+          ancestor(source.reviewTarget.base,parent);
+          ancestor(change,source.reviewTarget.candidate);
+          ancestor(source.reviewTarget.candidate,commit);
         }
       }
     }
@@ -891,28 +921,36 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
 
 // 직전 판정은 당시 Git 원본으로 읽는다. 현재 작업 트리의 파일이나 새 전달 원문으로 바꾸지 않는다.
 function priorInputReviews(root,snapshot,commit,definitions) {
-  const {git,tree}=snapshot;
-  const entries=tree(commit), hashes=snapshot.priorHashes ??= new Map();
-  const readAt=path=>git('show',commit+':'+path);
-  const historical={...snapshot,reports:new Map(),reviewBytes:readAt,source(path) {
-    const entry=entries.get(path);
-    if (!entry) return null;
-    assert(['100644','100755'].includes(entry.mode),'invalid prior input mode');
-    if (!hashes.has(entry.blob)) hashes.set(entry.blob,digest(git('cat-file','blob',entry.blob)));
-    return {...entry,hash:hashes.get(entry.blob)};
-  }};
-  const scopes=index(splitInventory(readAt(inventoryFile)).scopes,'prior scope');
-  const decisions=index(JSON.parse(readAt(attestationsFile)).decisions,'prior decision');
-  const originals=new Map(read(root,manifestFile).items.map(item=>[item.id,historicalPaths(item)]));
+  const {git,tree,priorReviews}=snapshot;
+  snapshot.originalPaths ??= new Map(JSON.parse(snapshot.reviewBytes(manifestFile)).items.map(item=>[item.id,historicalPaths(item)]));
+  if (!priorReviews.has(commit)) {
+    const entries=tree(commit);
+    const readAt=path=>git('show',commit+':'+path);
+    const historical={...snapshot,reports:new Map(),reviewBytes:readAt,source(path) {
+      const entry=entries.get(path);
+      if (!entry) return null;
+      assert(['100644','100755'].includes(entry.mode),'invalid prior input mode');
+      return {...entry,hash:snapshot.blobHash(entry.blob)};
+    }};
+    const scopes=index(splitInventory(readAt(inventoryFile)).scopes,'prior scope');
+    const decisions=index(JSON.parse(readAt(attestationsFile)).decisions,'prior decision');
+    priorReviews.set(commit,{historical,scopes,decisions,results:new Map()});
+  }
+  const {historical,scopes,decisions,results}=priorReviews.get(commit);
+  const entries=tree(commit);
   return new Map(definitions.map(def=>{
+    const key=digest(JSON.stringify(def));
+    if (results.has(key)) return [def.id,results.get(key)];
     const files=fileIdentity(historical,def);
     for (const replacement of def.replacements || []) {
       assert(!entries.has(replacement.from) && entries.has(replacement.to),'invalid prior replacement');
       files[replacement.from]=null;
     }
-    for (const path of originals.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
+    for (const path of snapshot.originalPaths.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
     const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
-    return [def.id,{definition:def,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs}];
+    const result={definition:def,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs};
+    results.set(key,result);
+    return [def.id,result];
   }));
 }
 
@@ -920,7 +958,7 @@ function priorInputReviews(root,snapshot,commit,definitions) {
 // 별도 독립 정책에서 고정한 입력 목록은 후보가 바꿀 수 없는 제품 착수 Git 객체에서 읽는다.
 export function createLegacyInputReviewer(root, independentOwners = () => []) {
   root=fs.realpathSync(root);
-  let features, owners, protectedFiles, sequenceSnapshot, registrySnapshot;
+  let features, owners, protectedFiles, registrySnapshot;
   function review(file,actualHash) {
     if (!/^(?:src|include|scripts\/internal|test\/fixtures)\//.test(file) ||
         (actualHash!==null && !hashPattern.test(actualHash))) return false;
@@ -956,8 +994,7 @@ export function createLegacyInputReviewer(root, independentOwners = () => []) {
       // 원장에만 있는 입력은 독립 소스 결정에서 선행 영향 집합을 확인해야 한다.
       let expected=independentOwners(file,actualHash);
       if (expected && !Array.isArray(expected)) {
-        sequenceSnapshot ??= inputSnapshot(root);
-        expected=reviewedInputSequence(root,sequenceSnapshot,features,file,actualHash,expected);
+        expected=reviewedInputSequence(root,registrySnapshot,features,file,actualHash,expected);
         if (typeof expected==='boolean') return expected;
       }
       if (!unique(expected) || !expected.length) return false;

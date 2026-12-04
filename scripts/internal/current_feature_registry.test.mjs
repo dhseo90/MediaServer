@@ -354,6 +354,11 @@ scenario('ledger-only-source',({root,registry,legacy,history})=>{
   store(root,[d,other],scopes,[reviews[0],extra]);
   assert.equal(legacy(root,original)(file,null),true);
   assert.equal(legacy(root,original)(file,'0'.repeat(64)),false);
+  const pinned=legacy(root,original);
+  assert.equal(pinned(file,null),true);
+  pinned.assertCurrent();
+  git(root,'commit','--allow-empty','-m','same working inputs, different history');
+  assert.throws(()=>pinned.assertCurrent(),/ledger history changed/);
   assert.equal(legacy(root)(file,null),false);
   write(root,file,'restored predecessor');
   assert.throws(()=>registry(root),/invalid predecessor replacement/);

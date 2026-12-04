@@ -59,14 +59,28 @@ assertKnownOptions(rawArgs, ["h", "help", "recording-root-only", "v450-plan-only
 // 출시 범위만 고정: 실제 acceptance/장시간/모델은 실행하지 않는다.
 if(rawArgs.includes("--v450-plan-only")){
   testV450ReleaseRegistration(rootDir);
-  const registrationTests=spawnSync(process.execPath,['--test',path.join(scriptDir,'v450_release_checks.test.mjs'),path.join(scriptDir,'va_review_test_artifacts.test.mjs'),path.join(scriptDir,'managed_api_observations.test.mjs')],{cwd:rootDir,encoding:'utf8',timeout:10000});
-  assert(registrationTests.status===0,registrationTests.stdout+registrationTests.stderr);console.log(registrationTests.stdout.trim());
   const owned=fs.mkdtempSync(path.join(os.tmpdir(),"media-server-v450-plan-"));
+  // 예상 실패도 실제 exit만 허용한다. 부모가 실패하면 원본과 자식 종료 사유를 함께 보존한다.
+  function checkedChild(name,command,args,timeout,expected) {
+    const start=performance.now();
+    const run=spawnSync(command,args,{cwd:rootDir,timeout});
+    const observed={name,timeout,elapsedMs:Math.round(performance.now()-start),expected,
+      status:run.status,signal:run.signal,error:run.error?.code ?? null,message:run.error?.message ?? null};
+    const save=(suffix,data)=>fs.writeFileSync(path.join(owned,name+suffix),data,{flag:"wx",mode:0o600});
+    save(".json",JSON.stringify(observed));
+    for(const stream of ["stdout","stderr"]) if(run[stream]) save("."+stream,run[stream]);
+    assert(!run.error && run.signal===null && run.status===expected,JSON.stringify(observed));
+    console.log("[registration]",JSON.stringify(observed));
+    return run.stdout.toString("utf8").trim();
+  }
   try{
+    console.log(checkedChild("registration",process.execPath,["--test",
+      ...["v450_release_checks","va_review_test_artifacts","managed_api_observations"]
+        .map(name=>path.join(scriptDir,name+".test.mjs"))],10000,0));
     const bundle=path.join(scriptDir,"verify_v390_test_acceptance_bundle.mjs");
     for(const [name,args] of [["plan",["--dry-run"]],["fail",["--fixture-fail-feature-command","v450-review-release"]]]){
-      const target=path.join(owned,name);const run=spawnSync(process.execPath,[bundle,"--output-dir",target,...args],{cwd:rootDir,encoding:"utf8",timeout:30000});
-      assert(run.status===(name==="plan"?0:1),`${name} exit ${run.status}: ${run.stderr}`);
+      const target=path.join(owned,name);
+      checkedChild(name,process.execPath,[bundle,"--output-dir",target,...args],30000,name==="plan"?0:1);
       const summary=JSON.parse(fs.readFileSync(path.join(target,"summary.json")));
       if(name==="plan"){
         for(const spec of v450ReleaseCommands())assert(summary.localReadiness.commands.some(c=>c.includes(spec.args.join(" "))),`missing release command ${spec.id}`);
@@ -91,10 +105,15 @@ if(rawArgs.includes("--v450-plan-only")){
     for(const mutant of [body.replace('status: result.exitCode === 0 ? "PASS" : "FAIL"','status: "PASS"'),body.replace('status: "not-run"','status: "PASS"')]){
       let rejected=false;try{await checkPropagation(mutant);}catch{rejected=true;}assert(rejected,'failure/not-run laundering mutant accepted');
     }
-    const quality=spawnSync("python3",[path.join(scriptDir,"verify_v450_quality_dispatch.py"),JSON.stringify(v450ExplicitModelExperiments)],{cwd:rootDir,encoding:"utf8",timeout:10000});
-    assert(quality.status===0,quality.stdout+quality.stderr);console.log(quality.stdout.trim());
-    console.log("[pass] current release dry-run, actual child exit7 propagation and fixture not-run; no product/longrun/model execution");
-  }finally{fs.rmSync(owned,{recursive:true});assert(!fs.existsSync(owned),"owned plan cleanup");}
+    console.log(checkedChild("quality","python3",[path.join(scriptDir,"verify_v450_quality_dispatch.py"),
+      JSON.stringify(v450ExplicitModelExperiments)],10000,0));
+  }catch(error){
+    console.error("[registration] retained failure evidence",owned);
+    throw error;
+  }
+  fs.rmSync(owned,{recursive:true});
+  assert(!fs.existsSync(owned),"owned plan cleanup");
+  console.log("[pass] current release dry-run, actual child exit7 propagation and fixture not-run; no product/longrun/model execution");
   process.exit(0);
 }
 
