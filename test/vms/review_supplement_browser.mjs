@@ -13,7 +13,8 @@ const correction = {correctedFeatureLabel:'local-correction', featureAliases:['l
 const incident = {incidentId:'incident:desk-both', incidentStatus:'in-progress',
   actionTarget:'operator-follow-up', note:'local-private-note'};
 const expected = {...incident,...correction};
-const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = file => digest(fs.readFileSync(file));
 const one = (items,match) => {
   const rows = items.filter(match);
   assert.equal(rows.length,1);
@@ -175,14 +176,112 @@ async function draft(page,base,model) {
 export async function prepareSupplement(directory,sources,binary) {
   const events = await import('./events_browser.mjs');
   const {seedVlmRuleSuggestionFixture} = await import('../../scripts/internal/v390_ui_case_runtime.mjs');
-  const input = events.prepareRecordingInput(directory,sources,binary);
+  const input = events.prepareRecordingInput(directory,sources,binary,{viewerStream:true});
   const file = path.join(directory,'events.vlm-observations.jsonl');
   assert(!fs.existsSync(file));
   seedVlmRuleSuggestionFixture(file,{eventId:id,sourceId:'9001'});
-  return {...input,observationSha256:hash(file)};
+  return {...input,syntheticEvent:true,observationSha256:hash(file)};
 }
 
-export async function observeSupplement(browser,handle,isolate,dir) {
+// 합성 사건의 독립 시간과 기존 녹화 seed를 기준으로 실제 두 바이트열과 원본 연결을 검증한다.
+export function verifyOriginal(input,result) {
+  fields(result,{channelId:'9001',incomplete:false,items:[{kind:'original',segmentId:input.segment}]});
+}
+
+async function mediaReadback(admin,input) {
+  const query = new URLSearchParams({eventId:id,channelId:'9001',updateTime:String(input.anchor+1000)});
+  const files = '/ops/api/recordings/event-files?'+query;
+  const original = await request(admin,files);
+  const result = await original.json();
+  verifyOriginal(input,result);
+  const assets = [];
+  for (const [kind,mime] of [['snapshot','image/jpeg'],['clip','video/webm']]) {
+    const route = '/ops/api/events/media?'+query+'&kind='+kind;
+    const response = await request(admin,route);
+    const bytes = await response.body();
+    const contentType = response.headers()['content-type'];
+    assert.equal(contentType.split(';')[0],mime);
+    const sha256 = digest(bytes);
+    assert.equal(sha256,input[kind]);
+    assets.push({route,status:response.status(),contentType,bytes:bytes.length,sha256});
+  }
+  return {syntheticEvent:input.syntheticEvent,files,status:original.status(),result,assets};
+}
+
+export function verifyViewerEvent(data,anchor) {
+  assert.equal(data.ok,true);
+  fields(data.view,{viewId:'9001',sourceId:'9001'});
+  fields(data.events,{provided:true,storageEnabled:true,error:''});
+  const event = one(data.events.recent,item => item.eventId === id);
+  fields(event,{eventType:'Intrusion',status:'ended',startTime:anchor,updateTime:anchor+1000,endTime:anchor+1000});
+  return event;
+}
+
+// 응답의 키와 값, 숨겨진 노드와 속성에서도 두 별칭 및 운영자 전용 자료를 검사한다.
+export function verifyViewerText(text,source) {
+  assert(source.file && source.canonicalSourceKey === 'file:'+source.file);
+  const privateValues = [incident.incidentId,incident.incidentStatus,incident.actionTarget,incident.note,
+    correction.correctedFeatureLabel,...correction.featureAliases,correction.reanalysisReason,
+    source.canonicalSourceKey,path.basename(source.file),'desk-both.snapshot.jpg','event-clip.webm','desk-both.clip'];
+  const normalized = text.replace(/%([0-9a-f]{2})/gi,(_,hex) => String.fromCharCode(parseInt(hex,16))).toLowerCase();
+  for (const value of privateValues) assert(!normalized.includes(value.toLowerCase()),'private viewer value');
+  assert(!/incidentId|incidentStatus|incidentWorkflow|actionTarget|correctedFeatureLabel|featureAliases|reanalysisRequested|reanalysisReason|canonicalSourceKey|passwordHash|tokenHash|rtsp:\/\/|"note"\s*:/i.test(normalized),'private viewer field');
+}
+
+// 거부 응답의 원문 지문과 실제 오류 문구를 함께 남긴다. HTML의 공통 스타일과 스크립트는 요약에서 제외한다.
+export function denialReadback(bytes,contentType,source) {
+  const text = bytes.toString();
+  verifyViewerText(text,source);
+  let reason;
+  if (contentType.includes('json')) {
+    const body = JSON.parse(text);
+    verifyViewerText(JSON.stringify(body),source);
+    reason = body.error;
+  } else {
+    assert.match(contentType,/text\/html/);
+    assert.match(text,/<h1>접근 거부<\/h1>/);
+    reason = text.match(/<h1>접근 거부<\/h1>\s*<p>([^<]+)<\/p>/)?.[1];
+  }
+  assert(typeof reason === 'string' && reason.trim().length>0);
+  return {contentType,reason,bytes:bytes.length,bodySha256:digest(bytes),privateMaterialFound:false};
+}
+
+async function viewerReadback(page,response,source,input,selected) {
+  assert.equal(response.status(),200);
+  const bytes = await response.body();
+  verifyViewerText(bytes.toString(),source);
+  const viewerData = JSON.parse(bytes);
+  verifyViewerText(JSON.stringify(viewerData),source);
+  const event = verifyViewerEvent(viewerData,input.anchor);
+  const card = page.locator('[data-client-event="desk-both"]');
+  await card.waitFor();
+  assert.equal(await card.count(),1);
+  const type = await card.locator('.meta .chip').first().innerText();
+  assert.equal(type,event.eventType);
+  const time = await card.locator('p').innerText();
+  const expectedTime = await page.evaluate(ms => new Intl.DateTimeFormat('ko-KR',{
+    timeZone:'UTC',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',
+  }).format(ms),input.anchor+1000);
+  assert.equal(time,expectedTime);
+  const current = await page.locator('[data-client-event][aria-current=true]').evaluateAll(nodes => nodes.map(n => n.dataset.clientEvent));
+  assert.deepEqual(current,selected ? [id] : []);
+  const focused = await card.evaluate(node => document.activeElement === node);
+  if (selected) assert(focused);
+  const viewerText = await page.locator('body').innerText();
+  verifyViewerText(viewerText,source);
+  const surface = await page.locator('body').evaluate(body => [body,...body.querySelectorAll('*')].map(node => ({
+    attributes:Array.from(node.attributes,a => [a.name,a.value]),
+    text:node.matches('script,style') ? [] : Array.from(node.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent),
+    value:node.matches('input,textarea,select') ? node.value : undefined,
+  })));
+  const serialized = JSON.stringify(surface);
+  verifyViewerText(serialized,source);
+  return {viewId:viewerData.view.viewId,route:page.url(),response:response.url(),status:response.status(),
+    responseSha256:digest(bytes),viewerData,viewerText,type,time,current,focused,
+    examinedNodes:surface.length,surfaceSha256:digest(serialized)};
+}
+
+export async function observeSupplement(browser,handle,isolate,dir,input) {
   const {runtime} = handle;
   const base = runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -193,7 +292,8 @@ export async function observeSupplement(browser,handle,isolate,dir) {
   const stores = () => Object.fromEntries([runtime.eventStoragePath,...['sources','views','analysis'].map(k => runtime.registrySeedPayloadPaths[k])].map(file => [path.basename(file),hash(file)]));
   const lines = name => fs.readFileSync(one(runtime.stateFiles,file => path.basename(file) === name),'utf8').trim().split('\n').map(JSON.parse);
   async function role(name) {
-    const context = await browser.newContext({storageState:roles[name],serviceWorkers:'block',locale:'ko-KR',viewport:{width:1600,height:1000}});
+    const context = await browser.newContext({storageState:roles[name],serviceWorkers:'block',locale:'ko-KR',
+      ...(name === 'viewer' && {timezoneId:'UTC'}),viewport:{width:1600,height:1000}});
     contexts.push(context);
     rejected.push(await isolate(context,base));
     const who = await context.request.get(base+'/auth/whoami',{maxRedirects:0});
@@ -229,6 +329,16 @@ export async function observeSupplement(browser,handle,isolate,dir) {
     }
     const initialResources = await resources();
     const before = stores();
+    assert.equal(input.syntheticEvent,true);
+    assert.equal(hash(runtime.eventStoragePath),input.eventsSha256);
+    const registry = JSON.parse(fs.readFileSync(runtime.registrySeedPayloadPaths.sources));
+    const seed = one(registry.sources,s => s.sourceId === '9001');
+    const stored = one(lines('events.jsonl'),event => event.eventId === id);
+    fields(stored,{sourceId:'9001',channelId:'9001',streamId:seed.canonicalSourceKey,updateTime:input.anchor+1000});
+    for (const file of [stored.snapshotPath.replace(/\.jpg$/,'.json'),stored.clipPath]) {
+      fields(JSON.parse(fs.readFileSync(file)),{eventId:id,channelId:stored.channelId,sourceId:stored.sourceId,
+        streamId:stored.streamId,timestampMs:stored.updateTime});
+    }
     const operator = await role('operator');
     await open(operator,base,'/ops/sources');
     await operator.getByTestId('ops-sources-page').waitFor();
@@ -279,26 +389,36 @@ export async function observeSupplement(browser,handle,isolate,dir) {
     const auditText = await visible(auditPanel,incident.incidentId);
     record('SAFE-041',{entry,auditText,incidentStatus:await control(admin,'incidentStatus').inputValue()});
     await capture(admin,'audit','#event-review-audit-list');
+    const media = await mediaReadback(admin,input);
+    record('admin-media',media);
     const viewer = await role('viewer');
     const viewId = runtime.auth.defaultViewId;
-    const [dashboard] = await Promise.all([
-      viewer.waitForResponse(r => new URL(r.url()).pathname === '/client/api/views/'+encodeURIComponent(viewId)+'/dashboard'),
+    assert.equal(viewId,'9001');
+    const api = base+'/client/api/views/'+encodeURIComponent(viewId);
+    const [dashboard,document] = await Promise.all([
+      viewer.waitForResponse(r => r.url() === api+'/dashboard' && r.request().method() === 'GET'),
       viewer.goto(base+'/client/dashboard#view='+encodeURIComponent(viewId)),
     ]);
-    assert.equal(dashboard.status(),200);
+    assert.equal(document.status(),200);
     assert.equal(new URL(viewer.url()).pathname,'/client/dashboard');
     await viewer.getByTestId('client-dashboard-shell').waitFor();
-    const privateText = /local-private-note|incident:desk-both|local-correction|local-reanalysis|incidentStatus|actionTarget|correctedFeatureLabel/i;
-    const viewerData = await dashboard.json();
-    assert.doesNotMatch(JSON.stringify(viewerData),privateText);
-    const viewerText = await viewer.locator('body').innerText();
-    assert.doesNotMatch(viewerText,privateText);
-    record('viewer-dashboard',{viewId,viewerData,viewerText});
+    const card = '[data-client-event="desk-both"]';
+    record('viewer-dashboard',await viewerReadback(viewer,dashboard,seed,input,false));
+    await capture(viewer,'viewer-dashboard',card);
+    const href = '/client/events#'+new URLSearchParams({view:viewId,event:id});
+    const [detail] = await Promise.all([
+      viewer.waitForResponse(r => r.url() === api+'/events?limit=20' && r.request().method() === 'GET'),
+      viewer.locator(card+' a[href="'+href+'"]').click(),
+    ]);
+    await viewer.waitForURL(base+href);
+    record('viewer-events',await viewerReadback(viewer,detail,seed,input,true));
+    await capture(viewer,'viewer-events',card+'[aria-current=true]');
     const denied = [];
-    for (const route of [reviews,audit,'/ops/events']) {
+    for (const route of [reviews,audit,'/ops/events',media.files,...media.assets.map(asset => asset.route)]) {
       const response = await request(viewer,route,403);
-      assert.doesNotMatch(await response.text(),privateText);
-      denied.push({route,status:response.status()});
+      const bytes = await response.body();
+      const contentType = response.headers()['content-type'];
+      denied.push({route,status:response.status(),...denialReadback(bytes,contentType,seed)});
     }
     const after = stores();
     assert.deepEqual(after,before);

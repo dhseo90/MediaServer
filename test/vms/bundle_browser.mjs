@@ -601,7 +601,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       addCases(features[1],detail,'test/vms/search_detail_browser.mjs');
     } else if (supplement) {
       configuration.recordingInput = recordingInput;
-      await supplement.observeSupplement(browser,handle,isolateContext,dir);
+      await supplement.observeSupplement(browser,handle,isolateContext,dir,recordingInput);
     } else if (eventsRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await eventsRunner.checkEvents(browser,handle,features[0],isolateContext,recordingInput,dir);
@@ -689,7 +689,13 @@ async function runOwned(binary, commit, destination, option) {
     // 원본과 소유 종료를 함께 고정한다. 기능별 독립 판독 전에는 영수증을 발행하지 않는다.
     const files = fs.readdirSync(dir).filter(name => name.startsWith('supplement-')).sort();
     for (const name of ['RULE-104','EVT-061','SAFE-041','SRC-032','VMS-CHANNELS-INTAKE-READBACK',
-      'correction-audit','boundary','catalog','viewer-dashboard']) assert(files.includes('supplement-'+name+'.json'));
+      'operator','admin','viewer','mutation','correction-audit','boundary','catalog','admin-media',
+      'viewer-dashboard','viewer-events']) assert(files.includes('supplement-'+name+'.json'));
+    for (const name of ['sources','correction','intake','draft','audit','viewer-dashboard','viewer-events']) {
+      const prefix = path.join(dir,'supplement-'+name);
+      const screen = read(prefix+'-screen.json');
+      assert.equal(screen.sha256,hash(prefix+'.png'),'screen bytes differ: '+name);
+    }
     const originals = [...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json'];
     write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',artifacts:originals.map(artifact)});
     return;

@@ -24,7 +24,7 @@ export function validateEventsCases(feature) {
 }
 
 // 서버 시작 전에만 합성 바이트와 동일한 행의 명세를 연결한다. 경로만 남은 행도 따로 둔다.
-export function prepareRecordingInput(directory,sources,binary) {
+export function prepareRecordingInput(directory,sources,binary,{viewerStream=false}={}) {
   const input = seedRecording(directory,sources,binary,'events');
   // 녹화 seed는 실경로를 요구하지만 저장 명세는 서버에 넘긴 루트 표기를 사용한다.
   const configured=path.join(os.tmpdir(),path.basename(directory));
@@ -34,6 +34,13 @@ export function prepareRecordingInput(directory,sources,binary) {
   const video = path.join(path.dirname(clipPath),'encoded/event-clip.webm');
   const updateTime = input.anchor + 1000;
   const common = {channelId:'9001',streamId:'9001'};
+  // 보완 관측의 합성 행과 두 hook만 viewer 조회용 스트림 키를 공유한다.
+  if (viewerStream) {
+    const source = sources.find(item => item.enabled && item.sourceId === common.channelId);
+    assert(source?.kind === 'file' && source.file && source.canonicalSourceKey === 'file:'+source.file);
+    common.sourceId = source.sourceId;
+    common.streamId = source.canonicalSourceKey;
+  }
   const hook = {...common,eventId:'desk-both',timestampMs:updateTime,recorded:true,captureStatus:'recorded'};
   const asset = (mediaPath,contentType) => ({mediaPath,contentType,byteSize:fs.statSync(mediaPath).size});
   write(snapshotPath.replace(/\.jpg$/,'.json'),JSON.stringify({...hook,schema:'media-server.va.event-snapshot-hook.v1',

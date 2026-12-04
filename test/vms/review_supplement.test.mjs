@@ -1,7 +1,56 @@
 // 파일 용도: 보완 관측에서 집계·비노출·초안 계약 위반을 거부하는지 오프라인으로 확인한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {verifyDraft,verifyIntake,correctionAudit,finishContexts} from './review_supplement_browser.mjs';
+import {verifyDraft,verifyIntake,correctionAudit,finishContexts,verifyOriginal,verifyViewerEvent,
+  verifyViewerText,denialReadback} from './review_supplement_browser.mjs';
+
+test('viewer must receive the reviewed event once with its original type and times',() => {
+  const anchor = 1800000000000;
+  const event = {eventId:'desk-both',eventType:'Intrusion',status:'ended',startTime:anchor,
+    updateTime:anchor+1000,endTime:anchor+1000};
+  const data = {ok:true,view:{viewId:'9001',sourceId:'9001'},
+    events:{provided:true,storageEnabled:true,error:'',recent:[event]}};
+  assert.deepEqual(verifyViewerEvent(data,anchor),event);
+  for (const recent of [[],[event,event],[{...event,eventId:'other'}],[{...event,eventType:'LineCrossing'}],
+    [{...event,updateTime:anchor}]]) {
+    assert.throws(() => verifyViewerEvent({...data,events:{...data.events,recent}},anchor));
+  }
+  assert.throws(() => verifyViewerEvent({...data,view:{viewId:'9001',sourceId:'9002'}},anchor));
+});
+
+test('viewer response, attribute and denial checks catch each private value independently',() => {
+  const source = {file:'camera.mp4',canonicalSourceKey:'file:camera.mp4'};
+  verifyViewerText('desk-both Intrusion operator note 숨김',source);
+  for (const value of ['local-one','local-two','local-private-note','incident:desk-both','operator-follow-up',
+    'in-progress','local-correction','local-reanalysis','reanalysisRequested','featureAliases','actionTarget',
+    'camera.mp4','file:camera.mp4','camera%2Emp4','desk-both.snapshot.jpg','event-clip.webm']) {
+    assert.throws(() => verifyViewerText(JSON.stringify({title:value}),source));
+  }
+});
+
+test('event-files binds exactly one complete original to the seeded segment and channel',() => {
+  const input = {segment:'seeded'};
+  const original = {kind:'original',segmentId:input.segment};
+  const result = {channelId:'9001',incomplete:false,items:[original]};
+  verifyOriginal(input,result);
+  for (const delta of [{channelId:'9002'},{incomplete:true},{items:[]},{items:[original,original]},
+    {items:[{...original,kind:'clip'}]},{items:[{...original,segmentId:'other'}]}]) {
+    assert.throws(() => verifyOriginal(input,{...result,...delta}));
+  }
+});
+
+test('denial evidence binds the checked body, including content outside the visible reason',() => {
+  const source = {file:'camera.mp4',canonicalSourceKey:'file:camera.mp4'};
+  const json = text => denialReadback(Buffer.from(text),'application/json',source);
+  const html = text => denialReadback(Buffer.from(text),'text/html; charset=utf-8',source);
+  const first = json('{"error":"forbidden"}');
+  assert.equal(first.reason,'forbidden');
+  assert.notEqual(first.bodySha256,json('{ "error":"forbidden" }').bodySha256);
+  assert.equal(html('<h1>접근 거부</h1><p>운영 화면</p>').reason,'운영 화면');
+  assert.throws(() => html('<h1>접근 거부</h1><p>운영 화면</p><i title="local-two"></i>'));
+  assert.throws(() => json('{"error":"forbidden","detail":"local-\\u006fne"}'));
+  assert.throws(() => json('{}'));
+});
 
 test('draft binds event and approval, and rejects registry writes or replay',() => {
   const item = {eventId:'desk-both',approvalState:'approval-required',validationState:'ready-for-approval',
