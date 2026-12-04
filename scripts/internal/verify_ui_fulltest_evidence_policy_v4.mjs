@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import { collectSourceProvenanceWithAllowedArtifacts } from "./evidence_integrity_lib.mjs";
-import { evaluateEvidence, sha256File, sha256Text, validatePolicy } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
+import { evaluateEvidence, measuredPrimaryAction, sha256File, sha256Text, validatePolicy } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import { censusQualificationReasons } from "./v390_ui_policy_v4_reason_census.mjs";
 import { validateUiPolicyDocumentation } from "./documentation_contract_lib.mjs";
 
@@ -452,15 +452,13 @@ function readClosedCollection(id) {
     const child=parentValidation.childSummaries[index], row=parentSummary.cases[index];
     assert(c.caseId===row.caseId && child.case.caseId===c.caseId && child.actualBrowserExecution===true);
     const item=raw.cases.find(entry=>entry.testId===c.caseId);
-    const {actionId,traceRef}=item.rawEvidence;
+    const {traceRef}=item.rawEvidence;
     const file=path.resolve(artifactRoot,traceRef.path);
     assert(file.startsWith(artifactRoot+path.sep));
     const trace=load(file);
     assert.equal(sha256File(file),traceRef.sha256);
-    const samples=trace.rawPrimaryObservations.filter(sample=>sample.action?.actionId===actionId);
-    assert.equal(samples.length,1);
-    return [c.caseId,{role:c.accountRole,route:c.screenRoute,actionId,
-      sha256:row.summarySha256,traceSha256:traceRef.sha256,observed:samples[0]}];
+    return [c.caseId,{...measuredPrimaryAction(c,item,trace),
+      sha256:row.summarySha256,traceSha256:traceRef.sha256}];
   }));
   assert.equal(children.size,424);
   assert.equal(run.collectionSdk,load(path.join(dir,"sdk.json")).digest);

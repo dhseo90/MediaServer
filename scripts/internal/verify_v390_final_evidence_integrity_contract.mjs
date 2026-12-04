@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
+import { measuredPrimaryAction } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import * as nativeExactCasesLib from "./v390_ui_native_exact_cases_lib.mjs";
 import { validatePublicReleaseEvidence } from "./public_release_evidence_lib.mjs";
 
@@ -254,6 +255,31 @@ check("actual verifier CLI validates complete attempted-424 failure binding befo
   fs.writeFileSync(fixture.summaryPath, `${JSON.stringify(fixture.summary, null, 2)}\n`, "utf8");
 });
 
+check("primary observation follows the measured role and route after navigation", () => {
+  const cases = JSON.parse(readText("test/fixtures/v390_ui_native_exact_cases.json")).cases;
+  for (const c of cases) {
+    const actionId = c.workflow.expectedResults[0].completion.actionId;
+    const item = {testId:c.caseId, observed:c.observedProjection, rawEvidence:{actionId}};
+    const trace = {observed:c.observedProjection, rawPrimaryObservations:[{action:{actionId}}]};
+    const actual = measuredPrimaryAction(c,item,trace);
+    assert(actual.role === c.workflow.primaryControl.accountRole && actual.route === c.workflow.primaryControl.route,
+      c.caseId+" primary action differs");
+    if (c.caseId !== "AUTH-033") continue;
+    assert(actual.role === "admin" && actual.route === "/ops/users", "invite creation requires the measured admin page");
+    for (const edit of [
+      t=>{t.observed.accountRole=c.accountRole;}, t=>{t.observed.screenRoute=c.screenRoute;},
+      t=>{t.observed.provenance.accountRole="requested";}, t=>{t.rawPrimaryObservations=[];},
+      t=>{t.rawPrimaryObservations.push(t.rawPrimaryObservations[0]);},
+    ]) {
+      const bad = structuredClone(trace);
+      edit(bad);
+      let rejected = false;
+      try { measuredPrimaryAction(c,item,bad); } catch { rejected = true; }
+      assert(rejected, "unmeasured or ambiguous primary action accepted");
+    }
+  }
+});
+
 // 실제 CLI가 종료 원본과 게시 이력을 통과해 독립 Policy 판독까지 도달해야 한다.
 // 합성 trace에는 실제 렌더링 근거가 없으므로 최종 적격은 항상 거부한다.
 check("closed UI review reopens 424 children and published history before rejecting synthetic Policy", async () => {
@@ -313,10 +339,11 @@ check("closed UI review reopens 424 children and published history before reject
   const nativeCases = JSON.parse(readText("test/fixtures/v390_ui_native_exact_cases.json")).cases;
   const cases = parent.cases.map(({ caseId, summaryPath }, index) => {
     const { actionId, correlationId } = nativeCases[index].workflow.expectedResults[0].completion;
+    const observed = nativeCases[index].observedProjection;
     const trace = save(path.join(path.dirname(summaryPath), "trace.json"), {
-      rawPrimaryObservations: [{ action: { actionId }, correlationId }],
+      observed, rawPrimaryObservations: [{ action: { actionId }, correlationId }],
     });
-    return { testId: caseId, rawEvidence: { actionId, correlationId,
+    return { testId: caseId, observed, rawEvidence: { actionId, correlationId,
       traceRef: { ...trace, caseId, correlationId, path: path.relative(parentRoot, trace.path) } } };
   });
   const policyRaw = save(path.join(parentRoot, "policy-v4-summary.json"), {

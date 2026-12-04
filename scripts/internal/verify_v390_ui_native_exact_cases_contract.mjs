@@ -2,7 +2,7 @@
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
-import { throws } from "node:assert/strict";
+import { deepEqual, rejects, throws } from "node:assert/strict";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -115,6 +115,58 @@ check("generated manifest validates against canonical exact ordered 424", () => 
   assert(result.unsupported === 0, `unsupported must be zero: ${result.unsupported}`);
   assert(result.positiveNative === 423, `positiveNative mismatch: ${result.positiveNative}`);
   assert(result.negativeRoute === 1, `negativeRoute mismatch: ${result.negativeRoute}`);
+});
+
+check("integration controls wait for the product readback before the next activation", async () => {
+  const start = runnerSource.indexOf("async function waitForIntegrationReady(");
+  const end = runnerSource.indexOf("function assertPersistedRequestBinding(", start);
+  const input = runnerSource.indexOf("function workflowInput(");
+  const inputEnd = runnerSource.indexOf("function resolveRuntimeInputValue(", input);
+  assert(start >= 0 && end > start && input >= 0 && inputEnd > input, "runner lifecycle functions missing");
+  const { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls } =
+    new Function("assert", `
+      ${runnerSource.slice(start, end)}
+      ${runnerSource.slice(input, inputEnd)}
+      return { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls };
+    `)(assert);
+  const cases = [
+    ["UI-023", "vlm", ["#opsVlmSaveProfile"]],
+    ["UI-029", "vlm", Array(2).fill('[data-delete-vlm-profile="ui-029-review4-fixture"]')],
+    ["EVT-018", "alerts", ["#alertDeliverySave", "#alertDeliveryTest"]],
+    ["EVT-038", "alerts", ["#alertDeliveryDryRun"]],
+  ];
+  for (const [caseId, host, selectors] of cases) {
+    const item = manifest.cases.find(row => row.caseId === caseId);
+    const action = item.actions.find(step => step.kind === "execute-persisted-action");
+    const ready = `[data-vms-integrations="${host}"][data-state="ready"]`;
+    const events = [];
+    const browser = {
+      waitForSelector(selector) { events.push(["wait", selector]); },
+      click(selector) { events.push(["click", selector]); },
+      fill(selector, value) { events.push(["fill", selector, value]); },
+      select() {},
+      snapshot() { return { exists: true, visible: true, disabled: false, checked: true }; },
+      waitForNetworkQuiet({ correlationId }) { events.push(["quiet", correlationId]); },
+    };
+    await waitForIntegrationReady(browser, item);
+    const lifecycle = await preparePersistedUiLifecycle(browser, item, action, null, {});
+    deepEqual(events[0], ["wait", ready]);
+    if (caseId === "UI-023") {
+      deepEqual(events.slice(1), [
+        ["click", '[data-vlm-option-id="local-qwen3-vl-8b"]'],
+        ["fill", "#opsVlmProfileId", "ui-023-review4-fixture"],
+      ]);
+    }
+    events.length = 0;
+    await activatePersistedControls(browser, item, action, lifecycle);
+    deepEqual(events, selectors.flatMap(selector => [
+      ["click", selector], ["wait", ready], ["quiet", action.semanticCompletion.correlationId],
+    ]));
+    events.length = 0;
+    browser.waitForSelector = () => { throw new Error("readback unavailable"); };
+    await rejects(activatePersistedControls(browser, item, action, lifecycle), /readback unavailable/);
+    deepEqual(events, [["click", selectors[0]]]);
+  }
 });
 
 check("event typed fixtures select one row and preserve request-derived identities", () => {
@@ -2469,6 +2521,17 @@ check("all cases declare native action, oracle seed, and artifact plan", () => {
   }
 });
 
+check("VLM install binds the approved request to the live response and abort boundary", () => {
+  const locator = manifest.cases.find(item => item.caseId === "UI-031").workflow.primaryControl.sourceLocator;
+  const source = fs.readFileSync(path.join(rootDir, locator.file), "utf8");
+  assertVlmInstallReadback(locator, source);
+  throws(() => assertVlmInstallReadback({ ...locator, anchor: "other" }, source), /historical action/);
+  for (const token of ["[payload, profiles", "dry-run?", "signal.throwIfAborted();",
+    "renderRaw('opsVlmRaw', 'opsVlmPretty', payload);"]) {
+    throws(() => assertVlmInstallReadback(locator, source.replaceAll(token, "other")), /current request/);
+  }
+});
+
 check("REVIEW4-56 requires exact typed product workflows for all 424 cases", () => {
   assert(manifest.schema === "media-server.v390-ui-native-exact-cases.v2", "REVIEW3-41 manifest schema v2 missing");
   const workflowIds = [];
@@ -2516,7 +2579,8 @@ check("REVIEW4-56 requires exact typed product workflows for all 424 cases", () 
         `${item.caseId} control not-applicable is forbidden for ${workflow.workflowClass}`);
       assert(typeof workflow.primaryControl.reason === "string" && workflow.primaryControl.reason.length > 0,
         `${item.caseId} control not-applicable reason missing`);
-      assertSourceLocator(workflow.primaryControl.sourceLocator, `${item.caseId} not-applicable action/state`);
+      assertSourceLocator(workflow.primaryControl.sourceLocator, `${item.caseId} not-applicable action/state`,
+        item.caseId === "UI-031" ? assertVlmInstallReadback : undefined);
       assertSourceLocator(workflow.primaryControl.readbackLocator, `${item.caseId} not-applicable readback`);
     }
     const endpointCount = workflow.productAction?.endpoint ? 1 : 0;
@@ -4237,7 +4301,32 @@ function locatorIdentity(value) {
   return `${value?.file || ""}#${value?.symbol || ""}#${value?.contextSha256 || ""}`;
 }
 
-function assertSourceLocator(locator, label) {
+// 승인 당시 요청과 현재 병렬 요청의 첫 결과가 같은 화면 상태를 만드는지 확인한다.
+function assertVlmInstallReadback(locator, source) {
+  const action = implementation.items.find(row => row.id === "UI-031").semanticEvidence.review4Proof.roles.action;
+  for (const field of ["file", "symbol", "anchor", "contextSha256"]) {
+    assert(locator[field] === action[field], `UI-031 historical action ${field} drift`);
+  }
+  const request = "`/ops/api/vlm/install-connection/dry-run?${params.toString()}`";
+  assert(action.anchor === `const payload = await requestJson(${request});`, "UI-031 historical request drift");
+  const start = `async function ${action.symbol}(signal, expected) {`;
+  const parts = source.split(start);
+  assert(parts.length === 2, "UI-031 unique refresh owner missing");
+  const block = parts[1].split("\n      }\n")[0];
+  const steps = [
+    `const [payload, profiles, evaluation, guard, runtime, who] = await Promise.all([\n          requestJson(${request}, {signal}),`,
+    "signal.throwIfAborted();",
+    "renderRaw('opsVlmRaw', 'opsVlmPretty', payload);",
+  ];
+  let previous = -1;
+  for (const step of steps) {
+    const index = block.indexOf(step);
+    assert(index > previous && index === block.lastIndexOf(step), "UI-031 current request/readback drift");
+    previous = index;
+  }
+}
+
+function assertSourceLocator(locator, label, currentAction) {
   assert(locator?.file && locator?.anchor, `${label} source locator file/anchor missing`);
   assert(!path.isAbsolute(locator.file) && !locator.file.split(/[\\/]/).includes(".."),
     `${label} source locator path must stay repository-relative`);
@@ -4246,7 +4335,8 @@ function assertSourceLocator(locator, label) {
     ? sourceCache.get(locator.file)
     : fs.readFileSync(path.join(rootDir, locator.file), "utf8");
   sourceCache.set(locator.file, source);
-  assert(source.includes(locator.anchor), `${label} source anchor missing from ${locator.file}`);
+  if (currentAction) currentAction(locator, source);
+  else assert(source.includes(locator.anchor), `${label} source anchor missing from ${locator.file}`);
   assert(/^[a-f0-9]{64}$/.test(locator.contextSha256 || ""), `${label} context digest missing`);
   assert(locator.anchorSha256 === sha256Text(locator.anchor), `${label} source anchor digest drift`);
   if (String(locator.symbol || "").startsWith("review4-primary-control:")) {

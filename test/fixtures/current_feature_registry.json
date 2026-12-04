@@ -38117,7 +38117,10 @@
         "scripts/internal/user_test_launcher_common.sh",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
-        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -38137,7 +38140,7 @@
       "expect": {
         "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다.",
         "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다."
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다."
       },
       "areas": [
         "stabilization",
@@ -38181,7 +38184,10 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
         "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "uiCases": []
     },
@@ -38325,6 +38331,100 @@
       "changedPaths": [
         "scripts/internal/official_run.py",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-202",
+      "sources": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+      ],
+      "action": "최초 진입 역할이나 요청값을 실제 조작으로 오인한 판정을 거부한다.",
+      "expect": {
+        "normal": "초대 생성은 최초 익명 진입 후 관리자 사용자 화면에서 조작한 관측에 연결한다.",
+        "error": "자식과 Policy 관측 불일치, 조작 누락·중복 또는 역할·경로가 잘못되면 거부한다.",
+        "boundary": "조작 위치 일치만으로 전체 UI 적격을 선언하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "OPS-169",
+      "sources": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+      ],
+      "action": "실제 주 조작의 계정과 화면을 원본 추적·Policy 행·현행 조작에 연결한다.",
+      "expect": {
+        "normal": "초대 생성은 최초 익명 진입 후 관리자 사용자 화면에서 조작한 관측에 연결한다.",
+        "error": "자식과 Policy 관측 불일치, 조작 누락·중복 또는 역할·경로가 잘못되면 거부한다.",
+        "boundary": "조작 위치 일치만으로 전체 UI 적격을 선언하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

@@ -2342,6 +2342,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     await executeWorkflowSetup(item, storageStatePath, roleStateMap, caseRuntime, caseContext, trace);
     assert(item.oracle.allowedStatuses.includes(browser.navigation.status),
       `${item.caseId} navigation status ${browser.navigation.status} not in ${item.oracle.allowedStatuses.join(",")}`);
+    await waitForIntegrationReady(browser, item);
     const initialSnapshot = await browser.snapshot("body");
     await attestInitialRouteSettlingContext(browser, item, runtimeState);
     if (item.workflow.primaryControl.applicability === "not-applicable") {
@@ -3733,6 +3734,33 @@ async function executeWorkflowSetup(item, storageStatePath, roleStateMap, caseRu
   }
 }
 
+async function waitForIntegrationReady(browser, item) {
+  // 최초 조회와 저장 후 재조회가 끝나야 같은 화면의 다음 조작을 받을 수 있다.
+  if (item.screenRoute === "/ops/vlm") {
+    await browser.waitForSelector('[data-vms-integrations="vlm"][data-state="ready"]');
+  } else if (item.screenRoute === "/ops/events" &&
+      ["#alertDeliveryTest", "#alertDeliveryDryRun"].includes(item.workflow.primaryControl.selector)) {
+    await browser.waitForSelector('[data-vms-integrations="alerts"][data-state="ready"]');
+  }
+}
+
+async function activatePersistedControls(browser, item, action, lifecycle) {
+  const selectors = Array.isArray(lifecycle.activationSelectors)
+    ? lifecycle.activationSelectors
+    : Array.from({ length: lifecycle.activationCount }, () => lifecycle.selector);
+  assert(selectors.length === lifecycle.activationCount,
+    `${item.caseId} persisted activation selector count drift`);
+  for (const selector of selectors) {
+    await browser.click(selector);
+    await waitForIntegrationReady(browser, item);
+    await browser.waitForNetworkQuiet({
+      correlationId: action.semanticCompletion.correlationId,
+      minimumObservationMs: 500,
+      quietMs: 200,
+    });
+  }
+}
+
 async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwner, caseContext) {
   const input = workflowInput(item, action.inputId, "reversible-fixture-record");
   const lifecycle = action.uiLifecycle;
@@ -4101,19 +4129,8 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   }
 
   if (lifecycle.adapter === "vlm-profile-save") {
-    await browser.evaluate(`(async () => {
-      if (typeof refreshOpsVlmInstallConnection !== 'function') throw new Error('product VLM lifecycle function is unavailable');
-      await refreshOpsVlmInstallConnection();
-      const candidate = Array.from(document.querySelectorAll('[data-vlm-option-id]')).find(button => !button.disabled);
-      if (!candidate) throw new Error('no product-valid VLM option is selectable');
-      candidate.click();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      const id = document.getElementById('opsVlmProfileId');
-      if (!id) throw new Error('VLM profile ID input is unavailable');
-      id.value = ${JSON.stringify(fixtureId)};
-      id.dataset.userEdited = '1';
-      return { fixtureId: id.value };
-    })()`);
+    await browser.click('[data-vlm-option-id="local-qwen3-vl-8b"]');
+    await browser.fill("#opsVlmProfileId", fixtureId);
     return base;
   }
 
@@ -4674,19 +4691,7 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
       workflowInput(item, action.inputId, "reversible-fixture-record");
       assert(Boolean(action.endpoint) !== Boolean(action.localAction),
         `${item.caseId} persisted action endpoint/local action must be exclusive`);
-      const activationSelectors = Array.isArray(persistedLifecycle.activationSelectors)
-        ? persistedLifecycle.activationSelectors
-        : Array.from({ length: persistedLifecycle.activationCount }, () => persistedLifecycle.selector);
-      assert(activationSelectors.length === persistedLifecycle.activationCount,
-        `${item.caseId} persisted activation selector count drift`);
-      for (const selector of activationSelectors) {
-        await browser.click(selector);
-        await browser.waitForNetworkQuiet({
-          correlationId: action.semanticCompletion.correlationId,
-          minimumObservationMs: 500,
-          quietMs: 200,
-        });
-      }
+      await activatePersistedControls(browser, item, action, persistedLifecycle);
       executedKind = "persisted-control";
     } else {
       throw new Error(`${item.caseId} unsupported case-native action: ${action.kind}`);

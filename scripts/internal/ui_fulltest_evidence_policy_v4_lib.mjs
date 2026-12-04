@@ -1,5 +1,6 @@
 // 파일 용도: UI fulltest Evidence Policy v4와 실행 evidence의 적격성을 검증한다.
 
+import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -1231,4 +1232,22 @@ function expectIncludes(values, expected, label, errors) {
 
 function expectExact(values, expected, label, errors) {
   expect(JSON.stringify(values) === JSON.stringify(expected), `${label} mismatch`, errors);
+}
+
+// 최초 진입 뒤 계정이나 화면을 바꾸는 동작은 실제 주 조작 시점의 관측으로 연결한다.
+// 이 함수는 조작 위치만 확인한다. 전체 Policy 판독과 독립 검토는 별도로 필요하다.
+export function measuredPrimaryAction(nativeCase, item, trace) {
+  const primary = nativeCase.workflow.primaryControl;
+  const expected = nativeCase.workflow.expectedResults[0].completion;
+  assert.equal(item.testId, nativeCase.caseId);
+  assert.equal(item.rawEvidence.actionId, expected.actionId);
+  assert.deepEqual(trace.observed, nativeCase.observedProjection, "primary observation differs from manifest");
+  assert.deepEqual(item.observed, trace.observed, "primary observation differs from Policy row");
+  const {accountRole:role, screenRoute:route, provenance} = trace.observed;
+  assert(role === primary.accountRole && route === primary.route &&
+    provenance.accountRole === "session-whoami" && provenance.screenRoute === "browser-location",
+    "primary role or route was not measured");
+  const samples = trace.rawPrimaryObservations.filter(row => row.action?.actionId === expected.actionId);
+  assert.equal(samples.length, 1, "expected one primary observation");
+  return {role, route, actionId:expected.actionId, observed:samples[0]};
 }
