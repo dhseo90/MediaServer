@@ -3,6 +3,7 @@ import { readWebRtcHttpServerBundle } from "./webrtc_http_server_source_bundle.m
 // 파일 용도: V390-REVIEW4-54 Analysis Registry failure atomicity와 crash recovery를 actual HTTP로 검증한다.
 
 import { spawn } from "node:child_process";
+import { observeServer, finishVerification } from "./v390_http_server_lifecycle.mjs";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -40,6 +41,7 @@ const serverLog = [];
 let serverProcess = null;
 let baseUrl = "";
 
+let primaryFailure;
 try {
   validateFixture();
   verifySourceContract();
@@ -64,11 +66,11 @@ try {
   console.log("== v3.9.0 Analysis Registry durable write ==");
   console.log(`- schema: ${fixture.schema}; mutations/success: ${fixture.mutationCases.length}/${fixture.mutationCases.length}`);
   console.log(`- failure/retry/crash: ${fixture.mutationCases.length * fixture.failureStages.length}/${fixture.mutationCases.length * fixture.retryableFailureStages.length}/${fixture.mutationCases.length * fixture.crashStages.length}`);
-  console.log(`- mode preserved/new: ${fixture.preservedMode}/${fixture.newTargetMode}; commitPoint: ${fixture.commitPoint}; HTTP 500=previous; restart rollback=true; retry once=true; artifacts=0; failures=0`);
-} finally {
-  await stopServer();
-  fs.rmSync(workDir, { recursive: true, force: true });
+} catch (error) {
+  primaryFailure = error;
 }
+await finishVerification(workDir, stopServer, primaryFailure);
+console.log(`- mode preserved/new: ${fixture.preservedMode}/${fixture.newTargetMode}; commitPoint: ${fixture.commitPoint}; HTTP 500=previous; restart rollback=true; retry once=true; artifacts=0; failures=0`);
 
 function validateFixture() {
   assert(fixture.schema === "media-server.v390-analysis-registry-failure-atomicity-fixtures.v3", "fixture schema mismatch");
@@ -120,7 +122,7 @@ async function createBaseline() {
   fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, baselinePath, "", "");
+  serverProcess = launchServer(ports, baselinePath, "", "");
   await waitForHealth();
   await expectSuccess("PUT", "/lab/analysis/profiles/601", profilePayload("601", "baseline"), 200);
   await expectSuccess("PUT", "/lab/analysis/rules/701", rulePayload("701", "baseline"), 200);
@@ -128,7 +130,6 @@ async function createBaseline() {
   await expectSuccess("PUT", "/ops/api/vlm/profiles/vlm-durable-base", vlmProfilePayload("vlm-durable-base", "baseline"), 200);
   const snapshot = await registrySnapshot();
   await stopServer();
-  serverProcess = null;
   assert(fs.existsSync(baselinePath), "baseline registry file missing");
   fs.chmodSync(baselinePath, Number.parseInt(fixture.preservedMode, 8));
   return { bytes: fs.readFileSync(baselinePath), snapshot };
@@ -141,7 +142,7 @@ async function runFailureStage(stage, cases, baseline) {
   writeBaseline(registryPath, baseline.bytes);
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, registryPath, stage, "");
+  serverProcess = launchServer(ports, registryPath, stage, "");
   await waitForHealth();
   for (const item of cases) {
     const caseId = `${item.id}-${stage}`;
@@ -166,16 +167,14 @@ async function runFailureStage(stage, cases, baseline) {
   }
   const beforeRestart = await registrySnapshot();
   await stopServer();
-  serverProcess = null;
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(beforeRestart), `${stage}: restart state changed`);
   assert(fileMode(registryPath) === fixture.preservedMode, `${stage}: restart mode drift`);
   await runFaultClearedRetry(stage, cases, registryPath, stageDir);
   await stopServer();
-  serverProcess = null;
   console.log(`[pass] ${stage}-restart-consistent`);
 }
 
@@ -185,7 +184,7 @@ async function runSuccessMatrix(cases, baseline) {
   writeBaseline(registryPath, baseline.bytes);
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, registryPath, "", "");
+  serverProcess = launchServer(ports, registryPath, "", "");
   await waitForHealth();
   for (const item of cases) {
     const before = await registrySnapshot();
@@ -202,16 +201,14 @@ async function runSuccessMatrix(cases, baseline) {
   }
   const beforeRestart = await registrySnapshot();
   await stopServer();
-  serverProcess = null;
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(beforeRestart),
     "success matrix restart state changed");
   assert(fileMode(registryPath) === fixture.preservedMode, "success matrix restart mode drift");
   await stopServer();
-  serverProcess = null;
   console.log("[pass] success-matrix-restart-consistent");
 }
 
@@ -222,7 +219,7 @@ async function runCrashCase(crash, item, baseline) {
   writeBaseline(registryPath, baseline.bytes);
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, registryPath,
+  serverProcess = launchServer(ports, registryPath,
     crash.stage === "during-rollback" ? "directory-flush" : "", crash.stage);
   await waitForHealth();
   const before = await registrySnapshot();
@@ -244,7 +241,7 @@ async function runCrashCase(crash, item, baseline) {
 
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   const afterRestart = await registrySnapshot();
   if (crash.expectedRestartState === "previous") {
@@ -256,7 +253,6 @@ async function runCrashCase(crash, item, baseline) {
   assert(findTransactionArtifacts(caseDir).length === 0, `${caseId}: transaction artifacts not recovered`);
   assert(fileMode(registryPath) === fixture.preservedMode, `${caseId}: restart mode drift`);
   await stopServer();
-  serverProcess = null;
   console.log(`[pass] ${caseId}`);
 }
 
@@ -270,16 +266,15 @@ function payloadFor(item, suffixTag) {
 }
 
 async function expectMutationCrash(item, crashStage) {
+  assert(serverProcess.exitCode === null && serverProcess.signalCode === null, `${item.id}: server exited before crash request`);
   try {
-    await request(item.method, item.route, payloadFor(item, crashStage));
-  } catch {
-    // 주입한 _exit는 HTTP response가 오기 전에 socket을 닫는다.
+    await request(item.method, item.route, payloadFor(item, crashStage), AbortSignal.timeout(10000));
+  } catch (error) {
+    // 주입 종료로 끊긴 연결의 원인을 먼저 남기고 실제 종료 코드와 복구 결과를 별도로 대조한다.
+    console.error("[crash-request]", error);
+    if (error.name === "TimeoutError") throw error;
   }
-  const child = serverProcess;
-  const exited = await waitForProcessExit(child, 10000);
-  assert(exited, `${item.id}-${crashStage}: server did not crash`);
-  assert(child.exitCode === 86, `${item.id}-${crashStage}: unexpected crash exit ${child.exitCode}`);
-  serverProcess = null;
+  await stopServer(crashStage);
 }
 
 function assertMutationApplied(before, after, item, message) {
@@ -391,6 +386,10 @@ async function expectSuccess(method, route, body, status) {
   assert(response.status === status, `${method} ${route}: expected ${status}, got ${response.status}: ${response.text}`);
 }
 
+function launchServer(...args) {
+  return observeServer(startServer(...args), workDir);
+}
+
 function startServer(ports, registryPath, faultStage, crashStage) {
   // 재시작은 같은 소유 저장소를 사용하며 외부 경로·symlink는 서버 실행 전에 거부한다.
   const recordingRoot = path.join(workDir, "recordings");
@@ -404,6 +403,13 @@ function startServer(ports, registryPath, faultStage, crashStage) {
     env: {
       ...process.env,
       MEDIA_SERVER_RECORDING_STORAGE_ROOT: recordingRoot,
+      MEDIA_SERVER_ENABLE_TEST_FAILURE_INJECTION: "0",
+      MEDIA_SERVER_TEST_REGISTRY_WRITE_FAILURES: "",
+      MEDIA_SERVER_TEST_ONVIF_SOURCE_VIEW_CRASH_AT: "",
+      MEDIA_SERVER_STATE_DIR: workDir,
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH: path.join(workDir, "events.jsonl"),
+      MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(workDir, "snapshots"),
+      MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR: path.join(workDir, "clips"),
       MEDIA_SERVER_SKIP_LOCAL_ENV: "1", MEDIA_SERVER_SKIP_BUILD: "1",
       MEDIA_SERVER_BUILD_DIR: process.env.MEDIA_SERVER_BUILD_DIR || path.join(rootDir, "build-gst-onnx"),
       MEDIA_SERVER_AUTH_MODE: "off", MEDIA_SERVER_LISTEN_ADDRESS: "127.0.0.1",
@@ -419,6 +425,7 @@ function startServer(ports, registryPath, faultStage, crashStage) {
   });
   child.stdout.on("data", rememberLog);
   child.stderr.on("data", rememberLog);
+  child.verificationPorts = ports;
   return child;
 }
 
@@ -433,16 +440,22 @@ function rememberLog(chunk) {
 async function waitForHealth() {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    if (serverProcess.exitCode !== null) throw new Error(`server exited early: ${serverLog.slice(-30).join(" | ")}`);
-    try { const response = await fetch(`${baseUrl}/health`); if (response.ok) return; } catch {}
+    if (!serverProcess.pid || serverProcess.exitCode !== null || serverProcess.signalCode !== null) throw new Error(`server exited early: ${serverLog.slice(-30).join(" | ")}`);
+    try {
+      const response = await fetch(`${baseUrl}/health`, {signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))});
+      if (response.ok) {
+        console.log("[lifecycle] " + JSON.stringify({phase: "health", pid: serverProcess.pid, status: response.status}));
+        return;
+      }
+    } catch {}
     await delay(100);
   }
   throw new Error(`server health timeout: ${serverLog.slice(-30).join(" | ")}`);
 }
 
-async function request(method, requestPath, body) {
+async function request(method, requestPath, body, signal) {
   const response = await fetch(`${baseUrl}${requestPath}`, {
-    method, headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    method, signal, headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
@@ -451,21 +464,10 @@ async function request(method, requestPath, body) {
   return { status: response.status, text, json };
 }
 
-async function stopServer() {
-  if (!serverProcess || serverProcess.exitCode !== null) return;
-  const child = serverProcess;
-  const exited = new Promise(resolve => child.once("exit", resolve));
-  child.kill("SIGTERM");
-  const terminated = await Promise.race([exited.then(() => true), delay(3000).then(() => false)]);
-  if (!terminated && child.exitCode === null) { child.kill("SIGKILL"); await Promise.race([exited, delay(3000)]); }
-}
-
-function waitForProcessExit(child, timeoutMs) {
-  if (!child || child.exitCode !== null) return Promise.resolve(true);
-  return Promise.race([
-    new Promise(resolve => child.once("exit", () => resolve(true))),
-    delay(timeoutMs).then(() => false),
-  ]);
+async function stopServer(crashStage) {
+  if (!serverProcess) return;
+  await serverProcess.finishVerification(crashStage);
+  serverProcess = null;
 }
 
 async function freePortPair() {
@@ -527,7 +529,7 @@ async function runMissingTargetMode() {
   assert(!fs.existsSync(registryPath), "missing-target mode case unexpectedly has a registry file");
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, registryPath, "", "");
+  serverProcess = launchServer(ports, registryPath, "", "");
   await waitForHealth();
   const response = await request("PUT", "/lab/analysis/profiles/601", profilePayload("601", "missing-target"));
   assert(response.status === 200, `missing-target mutation failed ${response.status}: ${response.text}`);
@@ -536,15 +538,13 @@ async function runMissingTargetMode() {
   assert(fileMode(registryPath) === fixture.newTargetMode, "missing-target registry mode is not 0640");
   assert(findTemporaryFiles(caseDir).length === 0, "missing-target mutation left a temporary file");
   await stopServer();
-  serverProcess = null;
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(snapshot), "missing-target restart state changed");
   assert(fileMode(registryPath) === fixture.newTargetMode, "missing-target restart mode drift");
   await stopServer();
-  serverProcess = null;
   console.log("[pass] missing-target-mode-0640-restart-consistent");
 }
 
@@ -586,10 +586,9 @@ async function runFaultClearedRetry(stage, cases, registryPath, stageDir) {
   }
   const afterRetry = await registrySnapshot();
   await stopServer();
-  serverProcess = null;
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(afterRetry), `${stage}: retry restart state changed`);
   assert(fileMode(registryPath) === fixture.preservedMode, `${stage}: retry restart mode drift`);
@@ -600,7 +599,7 @@ async function runMissingTargetFailureAndRetry() {
   const registryPath = path.join(caseDir, "analysis.json");
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports, registryPath, "directory-flush", "");
+  serverProcess = launchServer(ports, registryPath, "directory-flush", "");
   await waitForHealth();
   const before = await registrySnapshot();
   const failed = await request("PUT", "/lab/analysis/profiles/601", profilePayload("601", "missing-failure"));
@@ -611,10 +610,9 @@ async function runMissingTargetFailureAndRetry() {
   assert(findTemporaryFiles(caseDir).length === 0, "missing-target failure left a temporary file");
   assert(findTransactionArtifacts(caseDir).length === 0, "missing-target failure left a transaction artifact");
   await stopServer();
-  serverProcess = null;
   const retryPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${retryPorts.http}`;
-  serverProcess = startServer(retryPorts, registryPath, "", "");
+  serverProcess = launchServer(retryPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(before), "missing-target restart changed previous state");
   const retried = await request("PUT", "/lab/analysis/profiles/601", profilePayload("601", "missing-retry"));
@@ -624,15 +622,13 @@ async function runMissingTargetFailureAndRetry() {
     String(afterRetry.profiles[0].id) === "601", "missing-target retry was not applied exactly once");
   assert(fileMode(registryPath) === fixture.newTargetMode, "missing-target retry mode is not 0640");
   await stopServer();
-  serverProcess = null;
   const restartPorts = await freePortPair();
   baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-  serverProcess = startServer(restartPorts, registryPath, "", "");
+  serverProcess = launchServer(restartPorts, registryPath, "", "");
   await waitForHealth();
   assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(afterRetry), "missing-target retry restart changed state");
   assert(findTransactionArtifacts(caseDir).length === 0, "missing-target retry restart left transaction artifacts");
   await stopServer();
-  serverProcess = null;
   console.log("[pass] missing-target-directory-flush-rollback-retry");
 }
 
@@ -644,23 +640,21 @@ async function runModePreservationMatrix(baseline) {
     fs.chmodSync(registryPath, Number.parseInt(mode, 8));
     const ports = await freePortPair();
     baseUrl = `http://127.0.0.1:${ports.http}`;
-    serverProcess = startServer(ports, registryPath, "", "");
+    serverProcess = launchServer(ports, registryPath, "", "");
     await waitForHealth();
     const response = await request("PUT", "/lab/analysis/profiles/601", profilePayload("601", `mode-${mode}`));
     assert(response.status === 200, `mode ${mode}: update failed ${response.status}: ${response.text}`);
     const snapshot = await registrySnapshot();
     assert(fileMode(registryPath) === mode, `mode ${mode}: existing target mode changed`);
     await stopServer();
-    serverProcess = null;
     const restartPorts = await freePortPair();
     baseUrl = `http://127.0.0.1:${restartPorts.http}`;
-    serverProcess = startServer(restartPorts, registryPath, "", "");
+    serverProcess = launchServer(restartPorts, registryPath, "", "");
     await waitForHealth();
     assert(JSON.stringify(await registrySnapshot()) === JSON.stringify(snapshot), `mode ${mode}: restart state changed`);
     assert(fileMode(registryPath) === mode, `mode ${mode}: restart mode changed`);
     assert(findTransactionArtifacts(caseDir).length === 0, `mode ${mode}: transaction artifacts remain`);
     await stopServer();
-    serverProcess = null;
     console.log(`[pass] existing-target-mode-${mode}-preserved`);
   }
 }

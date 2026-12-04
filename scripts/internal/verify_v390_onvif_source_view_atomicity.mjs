@@ -4,6 +4,7 @@ import { readWebRtcHttpServerBundle } from "./webrtc_http_server_source_bundle.m
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { observeServer, finishVerification } from "./v390_http_server_lifecycle.mjs";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -45,6 +46,7 @@ const serverLog = [];
 let serverProcess = null;
 let baseUrl = "";
 
+let primaryFailure;
 try {
   validateFixture();
   verifySourceContract();
@@ -52,7 +54,7 @@ try {
   fs.mkdirSync(viewDir, { recursive: true });
   const ports = await freePortPair();
   baseUrl = `http://127.0.0.1:${ports.http}`;
-  serverProcess = startServer(ports);
+  serverProcess = launchServer(ports);
   await waitForHealth();
   await request("GET", "/ops/api/sources", undefined, 200);
   await request("GET", "/ops/api/views", undefined, 200);
@@ -75,7 +77,6 @@ try {
     "path viewId and body viewId must match", 400);
 
   await stopServer();
-  serverProcess = null;
   const sourceDocument = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
   const viewDocument = JSON.parse(fs.readFileSync(viewPath, "utf8"));
   sourceDocument.vendorRootExtension = { preserved: true, order: [3, 1, 2] };
@@ -89,7 +90,7 @@ try {
   const sourceSnapshot = fileSnapshot(sourcePath);
   const viewSnapshot = fileSnapshot(viewPath);
 
-  serverProcess = startServer(ports, "published view registry:before-replace");
+  serverProcess = launchServer(ports, "published view registry:before-replace");
   await waitForHealth();
   const apiBeforeFailure = await pairSnapshot();
   await assertSecondWriteRollback(apiBeforeFailure, sourceSnapshot, viewSnapshot);
@@ -186,8 +187,7 @@ try {
   console.log("[pass] concurrent-pair-no-mix");
 
   await stopServer();
-  serverProcess = null;
-  serverProcess = startServer(ports);
+  serverProcess = launchServer(ports);
   await waitForHealth();
   const restartSnapshot = await pairSnapshot();
   assert(JSON.stringify(restartSnapshot) === JSON.stringify(concurrentSnapshot),
@@ -208,11 +208,11 @@ try {
   console.log("- crashRecoveryStages: 4");
   console.log("- crashRecoveryModePreserved: true");
   console.log("- restartConsistency: true");
-  console.log("- failures: 0");
-} finally {
-  await stopServer();
-  fs.rmSync(workDir, { recursive: true, force: true });
+} catch (error) {
+  primaryFailure = error;
 }
+await finishVerification(workDir, stopServer, primaryFailure);
+console.log("- failures: 0");
 
 function validateFixture() {
   assert(fixture.schema === "media-server.v390-onvif-source-view-atomicity-fixtures.v2", "fixture schema mismatch");
@@ -349,10 +349,9 @@ async function assertSecondWriteRollback(apiBeforeFailure, sourceSnapshot, viewS
 
 async function assertCrashRecovery(ports, stage, committed, sourceSnapshot, viewSnapshot) {
   await stopServer();
-  serverProcess = null;
   restoreSnapshot(sourcePath, sourceSnapshot);
   restoreSnapshot(viewPath, viewSnapshot);
-  serverProcess = startServer(ports, "", stage);
+  serverProcess = launchServer(ports, "", stage);
   await waitForHealth();
   const before = await pairSnapshot();
   const suffix = `crash-${stage}`;
@@ -360,7 +359,7 @@ async function assertCrashRecovery(ports, stage, committed, sourceSnapshot, view
 
   const crashSourceSnapshot = fileSnapshot(sourcePath);
   const crashViewSnapshot = fileSnapshot(viewPath);
-  serverProcess = startServer(ports);
+  serverProcess = launchServer(ports);
   await waitForHealth();
   if (committed) {
     await assertPair(suffix);
@@ -452,9 +451,12 @@ function restoreSnapshot(filePath, snapshot) {
 
 async function restartServer(ports, failureInjection = "") {
   await stopServer();
-  serverProcess = null;
-  serverProcess = startServer(ports, failureInjection);
+  serverProcess = launchServer(ports, failureInjection);
   await waitForHealth();
+}
+
+function launchServer(...args) {
+  return observeServer(startServer(...args), workDir);
 }
 
 function startServer(ports, failureInjection = "", crashAt = "") {
@@ -470,6 +472,12 @@ function startServer(ports, failureInjection = "", crashAt = "") {
     env: {
       ...process.env,
       MEDIA_SERVER_RECORDING_STORAGE_ROOT: recordingRoot,
+      MEDIA_SERVER_ANALYSIS_REGISTRY_FAULT_STAGE: "",
+      MEDIA_SERVER_ANALYSIS_REGISTRY_CRASH_STAGE: "",
+      MEDIA_SERVER_STATE_DIR: workDir,
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH: path.join(workDir, "events.jsonl"),
+      MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(workDir, "snapshots"),
+      MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR: path.join(workDir, "clips"),
       MEDIA_SERVER_SKIP_LOCAL_ENV: "1",
       MEDIA_SERVER_SKIP_BUILD: "1",
       MEDIA_SERVER_BUILD_DIR: process.env.MEDIA_SERVER_BUILD_DIR || path.join(rootDir, "build-gst-onnx"),
@@ -490,6 +498,7 @@ function startServer(ports, failureInjection = "", crashAt = "") {
   });
   child.stdout.on("data", rememberLog);
   child.stderr.on("data", rememberLog);
+  child.verificationPorts = ports;
   return child;
 }
 
@@ -504,10 +513,13 @@ function rememberLog(chunk) {
 async function waitForHealth() {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    if (serverProcess.exitCode !== null) throw new Error(`server exited early: ${serverLog.join(" | ")}`);
+    if (!serverProcess.pid || serverProcess.exitCode !== null || serverProcess.signalCode !== null) throw new Error(`server exited early: ${serverLog.join(" | ")}`);
     try {
-      const response = await fetch(`${baseUrl}/health`);
-      if (response.ok) return;
+      const response = await fetch(`${baseUrl}/health`, {signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))});
+      if (response.ok) {
+        console.log("[lifecycle] " + JSON.stringify({phase: "health", pid: serverProcess.pid, status: response.status}));
+        return;
+      }
     } catch {}
     await delay(100);
   }
@@ -530,34 +542,26 @@ async function request(method, requestPath, body, expectedStatus) {
 
 async function requestExpectCrash(requestPath, body, stage) {
   const child = serverProcess;
-  assert(child && child.exitCode === null, `${stage}: server is not running before crash request`);
-  const exited = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
+  assert(child && child.exitCode === null && child.signalCode === null, `${stage}: server is not running before crash request`);
   try {
     await fetch(`${baseUrl}${requestPath}`, {
       method: "PUT",
+      signal: AbortSignal.timeout(10000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-  } catch {}
-  const result = await Promise.race([
-    exited,
-    delay(10000).then(() => ({ code: null, signal: "timeout" })),
-  ]);
-  assert(result.code === 86 && result.signal === null,
-    `${stage}: expected process exit 86, got code=${result.code} signal=${result.signal}`);
-  serverProcess = null;
+  } catch (error) {
+    // 주입 종료로 끊긴 연결의 원인을 먼저 남기고 실제 종료 코드와 복구 결과를 별도로 대조한다.
+    console.error("[crash-request]", error);
+    if (error.name === "TimeoutError") throw error;
+  }
+  await stopServer(stage);
 }
 
-async function stopServer() {
-  if (!serverProcess || serverProcess.exitCode !== null) return;
-  const child = serverProcess;
-  const exited = new Promise(resolve => child.once("exit", resolve));
-  child.kill("SIGTERM");
-  const terminated = await Promise.race([exited.then(() => true), delay(3000).then(() => false)]);
-  if (!terminated && child.exitCode === null) {
-    child.kill("SIGKILL");
-    await Promise.race([exited, delay(3000)]);
-  }
+async function stopServer(crashStage) {
+  if (!serverProcess) return;
+  await serverProcess.finishVerification(crashStage);
+  serverProcess = null;
 }
 
 async function freePortPair() {

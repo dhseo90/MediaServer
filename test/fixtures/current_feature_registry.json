@@ -6255,7 +6255,11 @@
         "frontend/src/channels.css",
         "frontend/src/ops.tsx",
         "test/vms/channel_save.test.mjs",
-        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
@@ -6302,7 +6306,10 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
-        "test/vms/channel_save.test.mjs"
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -20288,7 +20295,11 @@
         "src/ingress/webrtc_http_server.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_analysis_registry_durable_write.mjs"
@@ -20317,7 +20328,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20515,7 +20530,11 @@
         "frontend/src/channels.tsx",
         "src/ingress/product_ui_ops_sources_script.cpp",
         "test/vms/channel_save.test.mjs",
-        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
@@ -20550,7 +20569,10 @@
         "test/vms/channel_save.test.mjs",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
-        "src/ingress/product_ui_ops_sources_script.cpp"
+        "src/ingress/product_ui_ops_sources_script.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20786,7 +20808,11 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
@@ -20815,7 +20841,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20828,7 +20858,11 @@
         "src/ingress/webrtc_http_server.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_analysis_registry_durable_write.mjs"
@@ -20857,7 +20891,11 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33358,7 +33396,11 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
         "frontend/src/ops.tsx",
-        "test/vms/channel_save.test.mjs"
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
@@ -33412,7 +33454,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
-        "test/vms/channel_save.test.mjs"
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -34520,7 +34565,10 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
-        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34662,7 +34710,9 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
-        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs"
       ],
       "uiCases": [
         {
@@ -38940,7 +38990,12 @@
         "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
-        "test/vms/channel_save.test.mjs"
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/recording_process_cleanup.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -39072,7 +39127,11 @@
         "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
-        "test/vms/channel_save.test.mjs"
+        "test/vms/channel_save.test.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
       ],
       "uiCases": []
     },
@@ -39973,7 +40032,11 @@
         "frontend/src/channels.tsx",
         "src/ingress/product_ui_ops_sources_script.cpp",
         "test/vms/channel_save.test.mjs",
-        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs"
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs"
@@ -40007,7 +40070,10 @@
         "test/vms/channel_save.test.mjs",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
-        "src/ingress/product_ui_ops_sources_script.cpp"
+        "src/ingress/product_ui_ops_sources_script.cpp",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -40100,6 +40166,107 @@
       "changedPaths": [
         "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs",
         "scripts/internal/current_feature_registry.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-125",
+      "sources": [
+        "src/analysis/appearance_extractor.cpp"
+      ],
+      "consumers": [
+        "src/analysis/appearance_extractor.cpp",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_reid_readiness_consistency/cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+      ],
+      "action": "V390 Re-ID shared readiness evaluator matrix",
+      "expect": {
+        "normal": "두 C++ 구성과 실제 HTTP 사례의 준비 상태와 근거를 대조한다.",
+        "error": "파일·지문·출처 또는 런타임 조건이 없으면 준비되지 않은 이유를 반환한다.",
+        "boundary": "사전 판정과 실제 세션 로딩을 구별하고 API와 팩토리의 조건을 대조한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-210",
+      "sources": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_reid_readiness_consistency/cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+      ],
+      "action": "V390 Re-ID false-ready/privacy boundary",
+      "expect": {
+        "normal": "서버가 판정한 준비 상태와 허용한 요약만 반환한다.",
+        "error": "조건이 불완전하면 준비 성공과 실제 실행으로 승격하지 않는다.",
+        "boundary": "모델 원본과 경로 노출을 막고 각 서버 종료와 포트 반환을 확인한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/v390_http_server_lifecycle.mjs",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

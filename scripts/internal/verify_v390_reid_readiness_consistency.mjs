@@ -4,6 +4,7 @@ import { readWebRtcHttpServerBundle } from "./webrtc_http_server_source_bundle.m
 
 import { spawn, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
+import { observeServer, finishVerification } from "./v390_http_server_lifecycle.mjs";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -42,6 +43,7 @@ const provenance = "operator-secret-provenance-v390-add1-04";
 let serverProcess = null;
 let serverLog = [];
 
+let primaryFailure;
 try {
   validateFixture();
   verifySourceContract();
@@ -58,14 +60,13 @@ try {
     const ports = await freePortPair();
     const env = buildCaseEnv(item, ports);
     serverLog = [];
-    serverProcess = startServer(env);
+    serverProcess = launchServer(env);
     const baseUrl = `http://127.0.0.1:${ports.http}`;
     await waitForHealth(baseUrl);
     const response = await request(baseUrl, "/ops/api/analysis/reid-assist-decision");
     verifyCaseResponse(item, response);
-    console.log(`[pass] ${item.id}: ${item.reason}`);
     await stopServer();
-    serverProcess = null;
+    console.log(`[pass] ${item.id}: ${item.reason}`);
     await delay(150);
   }
 
@@ -76,11 +77,11 @@ try {
   console.log("- server-owned shared readiness: true");
   console.log("- preflight/session execution separated: true");
   console.log("- raw model material exposed: false");
-  console.log("- failures: 0");
-} finally {
-  await stopServer();
-  fs.rmSync(workDir, { recursive: true, force: true });
+} catch (error) {
+  primaryFailure = error;
 }
+await finishVerification(workDir, stopServer, primaryFailure);
+console.log("- failures: 0");
 
 function validateFixture() {
   assert(fixture.schema === "media-server.v390-reid-readiness-consistency-fixtures.v1", "fixture schema mismatch");
@@ -149,6 +150,15 @@ function verifySourceContract() {
 function buildCaseEnv(item, ports) {
   const env = {
     ...process.env,
+    MEDIA_SERVER_ANALYSIS_REGISTRY_FAULT_STAGE: "",
+    MEDIA_SERVER_ANALYSIS_REGISTRY_CRASH_STAGE: "",
+    MEDIA_SERVER_ENABLE_TEST_FAILURE_INJECTION: "0",
+    MEDIA_SERVER_TEST_REGISTRY_WRITE_FAILURES: "",
+    MEDIA_SERVER_TEST_ONVIF_SOURCE_VIEW_CRASH_AT: "",
+    MEDIA_SERVER_STATE_DIR: workDir,
+    MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH: path.join(workDir, "events.jsonl"),
+    MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(workDir, "snapshots"),
+    MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR: path.join(workDir, "clips"),
     MEDIA_SERVER_SKIP_LOCAL_ENV: "1",
     MEDIA_SERVER_SKIP_BUILD: "1",
     MEDIA_SERVER_BUILD_DIR: process.env.MEDIA_SERVER_BUILD_DIR || path.join(rootDir, "build-gst-onnx"),
@@ -183,6 +193,10 @@ function buildCaseEnv(item, ports) {
   return env;
 }
 
+function launchServer(...args) {
+  return observeServer(startServer(...args), workDir);
+}
+
 function startServer(env) {
   // 재시작은 같은 소유 저장소를 사용하며 외부 경로·symlink는 서버 실행 전에 거부한다.
   const recordingRoot = path.join(workDir, "recordings");
@@ -194,6 +208,7 @@ function startServer(env) {
   const child = spawn("./server.sh", ["foreground"], { cwd: rootDir, env: { ...env, MEDIA_SERVER_RECORDING_STORAGE_ROOT: recordingRoot }, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", rememberLog);
   child.stderr.on("data", rememberLog);
+  child.verificationPorts = {http: Number(env.MEDIA_SERVER_HTTP_LISTEN_PORT), rtsp: Number(env.MEDIA_SERVER_LISTEN_PORT)};
   return child;
 }
 
@@ -208,10 +223,13 @@ function rememberLog(chunk) {
 async function waitForHealth(baseUrl) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    if (serverProcess.exitCode !== null) throw new Error(`server exited early: ${serverLog.join(" | ")}`);
+    if (!serverProcess.pid || serverProcess.exitCode !== null || serverProcess.signalCode !== null) throw new Error(`server exited early: ${serverLog.join(" | ")}`);
     try {
-      const response = await fetch(`${baseUrl}/health`);
-      if (response.ok) return;
+      const response = await fetch(`${baseUrl}/health`, {signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))});
+      if (response.ok) {
+        console.log("[lifecycle] " + JSON.stringify({phase: "health", pid: serverProcess.pid, status: response.status}));
+        return;
+      }
     } catch {}
     await delay(100);
   }
@@ -263,16 +281,10 @@ function verifyCaseResponse(item, response) {
   }
 }
 
-async function stopServer() {
-  if (!serverProcess || serverProcess.exitCode !== null) return;
-  const child = serverProcess;
-  const exited = new Promise(resolve => child.once("exit", resolve));
-  serverProcess.kill("SIGTERM");
-  const terminated = await Promise.race([exited.then(() => true), delay(3000).then(() => false)]);
-  if (!terminated && child.exitCode === null) {
-    child.kill("SIGKILL");
-    await Promise.race([exited, delay(3000)]);
-  }
+async function stopServer(crashStage) {
+  if (!serverProcess) return;
+  await serverProcess.finishVerification(crashStage);
+  serverProcess = null;
 }
 
 async function freePortPair() {
