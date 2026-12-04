@@ -38408,7 +38408,9 @@
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
-        "frontend/bundle-lock.json"
+        "frontend/bundle-lock.json",
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -38434,7 +38436,7 @@
       "expect": {
         "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다.",
         "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다."
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다."
       },
       "areas": [
         "stabilization",
@@ -38486,7 +38488,38 @@
         "test/vms/review_supplement.test.mjs",
         "test/vms/review_supplement_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/events_browser.mjs"
+        "test/vms/events_browser.mjs",
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-D0qbeOLB.js",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-presets.tsx",
+        "frontend/src/client.tsx",
+        "packaging/frontend/embed_bundle.py",
+        "packaging/linux/Dockerfile",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "src/analysis/event_storage.cpp",
+        "src/ingress/event_storage_application_service.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/recording_application_service.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": []
     },
@@ -38724,6 +38757,107 @@
         "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
         "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
         "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-201",
+      "sources": [
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/official_run.py"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/verify_v390_server_longrun.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "action": "최초 실패와 정리 결과를 보존하고 누락되거나 변조된 관측을 거부한다.",
+      "expect": {
+        "normal": "성공한 실제 단계의 측정값과 반복 순서를 종료 후 원본에서 확인한다.",
+        "error": "최초 실패 뒤의 미실행을 유지하며 측정 누락·변조 또는 정리 실패는 거부한다.",
+        "boundary": "30분과 120분의 단조 시간과 반복 기록을 각각 확인하고 모의 실행을 제외한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "OPS-168",
+      "sources": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/official_run.py"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/verify_v390_server_longrun.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "action": "장시간 단계별 실측과 반복 순서를 종료 뒤 대조한다.",
+      "expect": {
+        "normal": "성공한 실제 단계의 측정값과 반복 순서를 종료 후 원본에서 확인한다.",
+        "error": "최초 실패 뒤의 미실행을 유지하며 측정 누락·변조 또는 정리 실패는 거부한다.",
+        "boundary": "30분과 120분의 단조 시간과 반복 기록을 각각 확인하고 모의 실행을 제외한다."
+      },
+      "areas": [
+        "stabilization",
+        "30min",
+        "120min"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

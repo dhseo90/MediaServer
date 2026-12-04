@@ -3,6 +3,7 @@
 import {activeInvocation, delegateOfficial, markRuntimeDispatch, registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import {delegatedAuthority} from "./validation_scope_lib.mjs";
 import net from "node:net";
 import path from "node:path";
@@ -407,7 +408,13 @@ function runFixturePhase(phaseId) {
 function runDelegatedFixturePhase() {
   const command = `fixture delegated summary ${options.fixturePredevSummary}`;
   const logPath = writePhaseLog("soak-case-loop", [command]);
-  projectDelegatedPhaseLedger(readPredevSummary(options.fixturePredevSummary), {
+  const summary = readPredevSummary(options.fixturePredevSummary);
+  if (summary?.measurementFixture === true) {
+    const inputs = path.join(path.dirname(fs.realpathSync(options.fixturePredevSummary)), "inputs");
+    preserveMeasurements(summary.steps, inputs, inputs);
+    writeJson(path.join(outputDir, "fixture-predev.json"), summary);
+  }
+  projectDelegatedPhaseLedger(summary, {
     command,
     logPath,
     summaryPath: options.fixturePredevSummary,
@@ -840,12 +847,19 @@ async function measureAndApplyCleanup() {
     });
   }
   const controllerNames = workDirContained ? fs.readdirSync(workDir).filter(name => /^server\.[a-zA-Z0-9]+$/.test(name)) : [];
-  const confirmed = controllerNames.length > 0 && controllerNames.every(name => {
+  // 임시 경로 반환 뒤에도 각 제품 프로세스의 정상 종료와 신호를 다시 판독한다.
+  const exits = [];
+  const confirmed = controllerNames.length > 0 && controllerNames.length === processes.length && controllerNames.every(name => {
     try {
       const control = path.join(workDir,name);
       if (!fs.lstatSync(control).isDirectory() || fs.realpathSync(control) !== control) return false;
-      const exit = JSON.parse(fs.readFileSync(path.join(control,"exit.json"),"utf8"));
-      return exit.groupAbsent === true && exit.errors?.length === 0 &&
+      const original = measuredInput(control, "exit.json");
+      const exit = JSON.parse(original.text);
+      const pid = JSON.parse(measuredInput(control, "pid.json").text);
+      if (pid !== exit.pid || exits.some(row => row.pid === pid)) return false;
+      exits.push({...exit, original:original.text, sourceSha256:original.sha256});
+      return exit.pgid === pid && exit.exitCode === 0 && Array.isArray(exit.signals) &&
+        exit.signals.every(signal => signal === "SIGTERM") && exit.groupAbsent === true && exit.errors?.length === 0 &&
         processes.some(row => row.pid === exit.pid && row.aliveAfter === false);
     } catch { return false; }
   });
@@ -869,6 +883,7 @@ async function measureAndApplyCleanup() {
   const measurement = {
     schema: "media-server.v390-cleanup-measurement.v1",
     processes,
+    exits,
     ports,
     artifacts: [{
       path: workDir,
@@ -929,9 +944,137 @@ async function measureAndApplyCleanup() {
   };
 }
 
+// 파일명과 관측 필드를 생산자별로 제한한다. 원문·자유 문자열은 정리 후 남기지 않는다.
+function measuredInput(root, relative) {
+  const file = path.join(root, relative);
+  assert(fs.realpathSync(file) === path.join(fs.realpathSync(root), relative), "foreign measurement input");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    assert(stat.isFile() && stat.uid === process.getuid() && stat.nlink === 1 && stat.size <= 8 * 1024 * 1024,
+      "unsafe or oversized measurement input");
+    const raw = fs.readFileSync(fd);
+    const after = fs.lstatSync(file);
+    assert(after.dev === stat.dev && after.ino === stat.ino && after.ctimeMs === stat.ctimeMs &&
+      raw.length === stat.size, "measurement input changed");
+    return {text:raw.toString("utf8"), sha256:createHash("sha256").update(raw).digest("hex")};
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function oneMeasurement(text, pattern) {
+  const matches = text.matchAll(pattern);
+  const first = matches.next().value;
+  assert(first && matches.next().done, "missing or duplicate longrun measurement " + pattern.source);
+  return first;
+}
+
+function count(value) {
+  assert(Number.isSafeInteger(value) && value >= 0, "invalid longrun counter");
+  return value;
+}
+
+// VA 생산자의 Python 사전 중 고정 이벤트 종류만 읽고 숫자 규칙 ID는 버린다.
+function vaMeasurements(text) {
+  const tracks = oneMeasurement(text, /^snapshot_track_count= (\d+) listed= (True|False)$/gm);
+  const analysis = oneMeasurement(text, /^analyzed= (\d+) avgMs= ([0-9.eE+-]+)$/gm);
+  const averageAnalysisMs = Number(analysis[2]);
+  assert(Number.isFinite(averageAnalysisMs) && averageAnalysisMs >= 0, "invalid analysis time");
+  const counts = oneMeasurement(text, /^event_counts= \{([^{}\r\n]+)\}$/gm)[1].split(", ");
+  const events = {};
+  for (const entry of counts) {
+    const match = /^'(presence|enter|exit|line-crossing)': (\d+)$/.exec(entry);
+    if (!match) {
+      assert(/^'\d+': \d+$/.test(entry), "unknown VA counter");
+      continue;
+    }
+    assert(!Object.hasOwn(events, match[1]), "duplicate VA counter");
+    events[match[1]] = count(Number(match[2]));
+  }
+  assert(Object.keys(events).length === 4, "missing VA event counters");
+  return {events, trackCount:count(Number(tracks[1])), listed:tracks[2] === "True",
+    analyzedPackets:count(Number(analysis[1])), averageAnalysisMs};
+}
+
+// Event POST의 기존 구조화 요약에서 전후 관측을 읽는다. 요청·주소·오류 원문은 복사하지 않는다.
+function postMeasurements(root, name, text, sourceSha256) {
+  const file = oneMeasurement(text, /^- summary: (.+)$/gm)[1];
+  const dir = path.basename(path.dirname(file));
+  assert(/^media_server_evtpost-\d+-\d+\.[A-Za-z0-9]+$/.test(dir) &&
+    file === path.join(root, dir, "summary.json"), "foreign Event POST summary");
+  const owner = measuredInput(root, path.join(dir, "case.txt"));
+  assert(owner.text === name + "\n", "foreign Event POST case");
+  const input = measuredInput(root, path.join(dir, "summary.json"));
+  sourceSha256.case = owner.sha256;
+  sourceSha256.summary = input.sha256;
+  let summary;
+  try { summary = JSON.parse(input.text); }
+  catch { throw Error("invalid Event POST summary"); }
+  const mode = name.split("-").at(-1);
+  assert(summary?.kind === "event-post" && summary.mode === mode && summary.fail === 0,
+    "Event POST summary differs");
+  const fields = ["queueSize","maxQueueSize","enqueuedCount","sentCount","failedCount","droppedCount","suppressedCount"];
+  const counters = status => Object.fromEntries(fields.map(key => [key,count(status?.[key])]));
+  const observed = {
+    before:counters(summary.statusBefore), after:counters(summary.statusAfter),
+    receivedCount:count(summary.receivedCount), skip:count(summary.skip),
+  };
+  if (mode === "schema") {
+    observed.schemaSha256 = oneMeasurement(text, /^frozen_schema_sha256= ([a-f0-9]{64})$/gm)[1];
+  } else if (mode === "recovery") {
+    observed.flakyReceived = count(Number(oneMeasurement(text, /^flaky_received= (\d+)$/gm)[1]));
+  }
+  return observed;
+}
+
+// 단계별 관측은 독립 판독 입력이다. 통합·마스킹 요약의 집계는 개별 기능 판정을 대신하지 않는다.
+function preserveMeasurements(steps, workDir, eventRoot) {
+  const directory = path.join(outputDir, "measurements");
+  let created = false;
+  for (const step of steps) {
+    assert(!Object.hasOwn(step, "measurements") && !Object.hasOwn(step, "measurementsSha256"),
+      "unexpected pre-existing measurement");
+    if (step.result !== "pass" ||
+        !/^(integrated-smoke|event-post-queue|soak-[1-9]\d*-(va-events|event-post-schema|event-post-recovery|redaction))$/.test(step.name)) continue;
+    const filename = step.name.replaceAll("-", "_") + ".stdout.log";
+    assert(step.stdoutFile === path.join(workDir, filename), "foreign step stdout");
+    const {text,sha256} = measuredInput(workDir, filename);
+    const sourceSha256 = {stdout:sha256};
+    let observed;
+    if (step.name.endsWith("-va-events")) {
+      observed = vaMeasurements(text);
+    } else if (step.name.includes("event-post-")) {
+      observed = postMeasurements(eventRoot, step.name, text, sourceSha256);
+    } else {
+      observed = {
+        pass:count(Number(oneMeasurement(text, /^- 통과: (\d+)$/gm)[1])),
+        fail:count(Number(oneMeasurement(text, /^- 실패: (\d+)$/gm)[1])),
+        skip:count(Number(oneMeasurement(text, /^- 건너뜀: (\d+)$/gm)[1])),
+      };
+      if (step.name.endsWith("-redaction")) {
+        observed.liveSeconds = count(Number(oneMeasurement(text, /^\[pass\] live-va-redaction \((\d+)s\)$/gm)[1]));
+      }
+    }
+    if (!created) {
+      fs.mkdirSync(directory, {mode:0o700});
+      created = true;
+    }
+    const record = {schema:"media-server.longrun-step-measurements.v1", invocationId:invocation?.id || null,
+      fixture:fixtureMode, step:step.name, sourceSha256, observed};
+    const data = JSON.stringify(record, null, 2) + "\n";
+    step.measurements = path.join(directory, step.name + ".json");
+    fs.writeFileSync(step.measurements, data, {flag:"wx", mode:0o600});
+    step.measurementsSha256 = createHash("sha256").update(data).digest("hex");
+  }
+}
+
 function preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir) {
   const failureDir = path.join(outputDir, "failure-artifacts");
-  for (const step of predevSummary.steps || []) {
+  // 실패 원본과 idle 표본을 먼저 확보한 뒤 성공 관측을 읽는다.
+  const steps = predevSummary.steps || [];
+  const temporaryPaths = [];
+  for (const step of steps) {
     for (const field of ["logFile", "stdoutFile", "stderrFile"]) {
       const sourcePath = String(step[field] || "");
       const idleLog = field === "logFile" && /^(?:soak-[1-9][0-9]*|main|queue)-runtime-idle$/.test(step.name);
@@ -954,10 +1097,14 @@ function preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir) {
         step[field] = targetPath;
         if (delegatedFailure?.name === step.name) delegatedFailure[field] = targetPath;
       } else if (workDir && path.resolve(sourcePath).startsWith(`${path.resolve(workDir)}${path.sep}`)) {
-        step[field] = "";
-        step.temporaryArtifactCleanup = "removed-after-summary-capture";
+        temporaryPaths.push({step, field});
       }
     }
+  }
+  preserveMeasurements(steps, workDir, outputDir);
+  for (const {step, field} of temporaryPaths) {
+    step[field] = "";
+    step.temporaryArtifactCleanup = "removed-after-summary-capture";
   }
   predevSummary.temporaryWorkDirCleanup = {
     path: workDir,
@@ -1339,6 +1486,9 @@ function buildAuthorizationEvidence() {
 
 function longrunChildEnv() {
   const env = { ...process.env };
+  // Event POST 자식의 요약과 case.txt는 이 실행의 전용 출력 아래에 둔다.
+  delete env.MEDIA_SERVER_VERIFY_EVENT_POST_SUMMARY_FILE;
+  env.MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT = outputDir;
   delete env.SSH_AUTH_SOCK;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;

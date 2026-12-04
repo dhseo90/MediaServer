@@ -388,6 +388,13 @@ check("closed UI review reopens 424 children and published history before reject
     publishProducer: false, resourceHold: false, firstFailure: null, summaryErrors: [], reportedCleanup: "PASS",
     cleanup: { groupAbsent: true, exitCode: 0, errors: [], signals: [], residualAtFinish: 0 } });
   const destination = path.join(workspace, "decision");
+  // 전체 영역은 종료된 수집과 필수 적격 판정이 함께 있어야 한다.
+  for (const args of [["--require-eligible"], ["--review-ui",id]]) {
+    const invalid = spawnSync(process.execPath, ["--preserve-symlinks-main",cli,"--require-current-areas",
+      ...args,"--output-dir",destination], options);
+    assert(invalid.status === 1 && invalid.stderr.includes("--require-current-areas requires") &&
+      !fs.existsSync(destination), "combined review accepted incomplete arguments");
+  }
   function reject(reason) {
     // CLI의 import.meta.url이 격리 저장소를 가리키게 한다.
     const result = spawnSync(process.execPath, ["--preserve-symlinks-main", cli, "--review-ui", id,

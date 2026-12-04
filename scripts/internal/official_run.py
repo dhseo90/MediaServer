@@ -296,6 +296,74 @@ def collection_complete(summary):
             and (summary.get('uiRetainedArtifactSecretIntegrity') or {}).get('status') == 'PASS')
 
 
+def area_evidence(run, summary):
+    """정리 후 남은 입력과 관측 원본을 같은 감독 결과에 고정한다."""
+    def digest(file, root):
+        file.relative_to(root)
+        if not file.is_absolute() or file.resolve(strict=True) != file:
+            raise ValueError('foreign-area-file')
+        if not stat.S_ISREG(file.lstat().st_mode):
+            raise ValueError('invalid-area-file')
+        with os.fdopen(os.open(file, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                raise ValueError('invalid-area-file')
+            value = hashlib.sha256()
+            for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                value.update(chunk)
+            return value.hexdigest()
+
+    binary = digest(run.root / 'build-gst-onnx/media_server', run.root)
+    sdk_file = run.directory / 'sdk.json'
+    digest(sdk_file, run.directory)
+    sdk = json.loads(sdk_file.read_bytes())['digest']
+    if not re.fullmatch('[0-9a-f]{64}', sdk):
+        raise ValueError('invalid-area-sdk')
+    files = {}
+
+    def retain(file):
+        file = Path(file)
+        files[file.relative_to(run.output).as_posix()] = digest(file, run.output)
+
+    if run.suite == 'stabilization':
+        if summary['uiBuildBinding']['buildSha256'] != binary:
+            raise ValueError('area-build-drift')
+        gates, = [stage for stage in summary['stages'] if stage['id'] == 'feature-gates']
+        for check in gates['checks']:
+            retain(check['logPath'])
+        config = [check['command'] for check in gates['checks']]
+    else:
+        predev = run.output / 'predev-summary.json'
+        retain(predev)
+        for step in json.loads(predev.read_bytes())['steps']:
+            name = step['name']
+            if step.get('result') != 'pass':
+                continue
+            if name.endswith('-runtime-idle'):
+                retain(step['logFile'])
+            elif re.fullmatch(r'integrated-smoke|event-post-queue|soak-[1-9][0-9]*-(va-events|event-post-schema|event-post-recovery|redaction)', name):
+                relative = 'measurements/' + name + '.json'
+                file = run.output / relative
+                if step.get('measurements') != str(file):
+                    raise ValueError('missing-step-measurements')
+                retain(file)
+                item = json.loads(file.read_bytes())
+                if (files[relative] != step.get('measurementsSha256') or
+                        item.get('schema') != 'media-server.longrun-step-measurements.v1' or
+                        item.get('fixture') is not False or item.get('invocationId') != run.id or
+                        item.get('step') != name or not item.get('observed') or
+                        not re.fullmatch('[0-9a-f]{64}', item['sourceSha256']['stdout'])):
+                    raise ValueError('invalid-step-measurements')
+        if not any(key.startswith('measurements/') for key in files):
+            raise ValueError('missing-step-measurements')
+        config = [summary['durationMinutes'], summary['ports'], summary['command']]
+    if not files:
+        raise ValueError('missing-area-measurements')
+    return dict(binary=binary, sdk=sdk, platform=sys.platform+'-'+os.uname().machine,
+                configuration=hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
+                files=files)
+
+
 def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
     first = None
     cleanup = {'groupAbsent':True, 'exitCode':None, 'signals':[], 'errors':[]}
@@ -341,8 +409,8 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
         if not isinstance(summary.get('cleanup'), dict):
             raise ValueError('summary-cleanup-invalid')
         bound = True
-        if run.purpose:
-            summary_digest = hashlib.sha256(raw).hexdigest()
+        # 일반 인수도 종료 후 판정에서 같은 실행 원본을 대조한다.
+        summary_digest = hashlib.sha256(raw).hexdigest()
         detail = summary.get('firstFailure') or summary.get('failure')
         if isinstance(detail, dict) and (first is None or first['stage'] == 'runner-exit'):
             first = dict(detail, exitCode=(first or {}).get('exitCode') or detail.get('exitCode') or 1)
@@ -353,10 +421,21 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
     except (OSError, ValueError, TypeError, AttributeError):
         errors.append('missing-invalid-or-foreign-summary')
     failure = bool(first or errors or cleanup['errors'] or not cleanup['groupAbsent'] or cleanup.get('residualAtFinish') or cleanup['signals'])
+    evidence = None
+    if not failure and run.suite in ('stabilization', 'server-30', 'server-120'):
+        try:
+            evidence = area_evidence(run, summary)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            reason = str(error) if re.fullmatch(r'[a-z-]+', str(error)) else type(error).__name__
+            errors.append('area-evidence-' + reason)
+            failure = True
     completed = 'COLLECTED' if run.purpose else 'PASS'
     record = {'id':run.id,'result':'FAIL' if failure else completed,'firstFailure':first,'summaryErrors':errors,'cleanup':cleanup}
+    if evidence:
+        record['areaEvidence'] = evidence
+    record['summarySha256'] = summary_digest
     if run.purpose:
-        record.update(purpose=run.purpose, summarySha256=summary_digest)
+        record.update(purpose=run.purpose)
     record['reportedCleanup'] = summary.get('cleanup',{}).get('status') if bound else None
     if errors and first is None:
         record['firstFailure'] = {'stage':'runner-summary','exitCode':1}

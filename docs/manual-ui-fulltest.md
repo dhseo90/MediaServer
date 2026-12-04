@@ -244,6 +244,12 @@ C02-restart는 현재 조건 오류 안내·이전 목록/재생 제거와 같�
 두 SHA·Tree를 함께 보존한다. 이 판정은 UI에만 적용한다. 안정화·장시간·플랫폼 배포와 릴리즈
 통합 조건은 별도로 남는다. 기존 실패 원본은 변경하지 않는다.
 
+공식 영역을 모두 판독할 때는 같은 명령에 `--require-current-areas`를 붙이고 새 출력 위치를 지정한다.
+종료 코드 0과 `review.currentAreas.passed`를 함께 확인한다. 같은 후보에서 수행한 안정화·30분·필요한
+120분 중 하나라도 빠지면 전체 판정은 실패한다. UI 단독 결과는 구분해 보존한다.
+[영역별 원본 대조](stream-verification.md#현행-기능-등록과-독립-판정)를 적용하며 플랫폼 인수,
+통합 CI, 발행 판단은 각 정책에서 확인한다.
+
 수집 실행을 인용하는 기능별 영수증에는 같은 실행의 identity·outcome·최종 요약 바이트를 연결한다.
 binary는 실제 빌드 지문, sdk·platform은 감독된 요약의 `collectionSdk`·`collectionPlatform`,
 configuration은 `uiEnvironment.runtimeDescriptor`를 키 정렬한 JSON의 SHA-256이다.

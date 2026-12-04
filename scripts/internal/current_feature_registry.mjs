@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
+import {validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -448,7 +449,151 @@ export function validateLedgerChanges(root) {
     assert(reviewed(file,actual?.hash ?? null),'unreviewed ledger input: '+file);
   }
 }
-export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection}={}) {
+// source.file과 좌표는 독립 검토한 observations 지문 아래에서만 해석한다.
+export function readMeasurement(readBytes, source) {
+  const raw = readBytes(source.file);
+  assert.equal(digest(raw), source.sha256, 'measurement bytes differ');
+  const text = new TextDecoder('utf-8', {fatal:true}).decode(raw);
+  let value;
+  if (source.lines !== undefined) {
+    assert.equal(source.path, undefined, 'ambiguous measurement');
+    assert(Array.isArray(source.lines) && source.lines.length === 2);
+    const [first, last] = source.lines;
+    const lines = text.split(/\r?\n/);
+    assert(Number.isSafeInteger(first) && Number.isSafeInteger(last) &&
+      first >= 1 && last >= first && last <= lines.length, 'invalid measurement lines');
+    value = lines.slice(first - 1, last).join('\n');
+  } else {
+    assert(Array.isArray(source.path) && source.path.length, 'missing measurement path');
+    value = JSON.parse(text);
+    for (const key of source.path) {
+      assert(value && typeof value === 'object' && Object.hasOwn(value, key), 'missing measurement');
+      if (Array.isArray(value)) assert(Number.isSafeInteger(key) && key >= 0);
+      else assert.equal(typeof key, 'string');
+      value = value[key];
+    }
+  }
+  assert(value !== null && (typeof value !== 'string' || value.trim()), 'empty measurement');
+  return value;
+}
+
+// runFiles는 감독 종료 시 봉인한 원본의 file → sha256이다.
+// 같은 파일을 여러 조건에서 읽을 수 있다. 각 조건에서 무엇을 확인했는지는 독립 검토한다.
+export function compareChecks(readBytes, runFiles, observations) {
+  for (const kind of ['normal', 'error', 'boundary']) {
+    const check = observations.checks[kind];
+    assert(Array.isArray(check.sources) && check.sources.length, 'missing sources: ' + kind);
+    const measured = check.sources.map(source => {
+      assert(runFiles.has(source.file) && runFiles.get(source.file) === source.sha256,
+        'unbound measurement: ' + kind);
+      return readMeasurement(readBytes, source);
+    });
+    assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
+  }
+}
+
+// 기존 currentReadiness의 후보·환경·검토·정리·실행 종류 검사는 호출자가 유지한다.
+export function compareArea(receipt, outcome, producer, predev) {
+  assert.match(receipt.summary.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(outcome.summarySha256, receipt.summary.sha256, 'unsealed supervisor summary');
+  assert.deepEqual(outcome.summaryErrors, []);
+  assert.equal(outcome.publishProducer, true);
+  assert.equal(outcome.cleanup.residualAtFinish,0);
+  if (receipt.area === 'stabilization') {
+    assert.equal(producer.firstFailure, null);
+    assert.deepEqual(producer.stages.map(stage => stage.id), ['preflight','build','feature-gates','cleanup']);
+    assert(producer.stages.every(stage => stage.status === 'PASS'));
+    const gates = producer.stages[2];
+    assert.equal(gates.sourceBinding.pass, true);
+    assert(gates.checks.length && gates.checks.every(check =>
+      check.status === 'PASS' && check.exitCode === 0 && check.logPath));
+    return;
+  }
+  assert(['30min','120min'].includes(receipt.area));
+  assert.equal(producer.exitCode, 0);
+  assert.equal(producer.failure, null);
+  assert.equal(producer.durationEvidence.requestedMinutes, Number.parseInt(receipt.area, 10));
+  const duration = buildMonotonicDurationEvidence({
+    requestedMinutes: Number.parseInt(receipt.area, 10),
+    fixtureMode: false,
+    runnerStartedNs: producer.durationEvidence.runnerStartedMonotonicNs,
+    runnerEndedNs: producer.durationEvidence.runnerEndedMonotonicNs,
+    delegated: predev.monotonicDuration,
+  });
+  assert(duration.eligibleRealDuration, 'insufficient measured duration');
+  assert.deepEqual(producer.durationEvidence, duration);
+  assert.deepEqual(producer.iterationEvidence.ledger, predev.soakIterationLedger);
+  assert.deepEqual(validateIterationLedger(predev.soakIterationLedger, predev.steps), []);
+  assert.deepEqual(producer.delegatedSteps, predev.steps.map(({name,result}) => ({name,result})));
+  assert.equal(producer.stopOnFirstFail,true);
+  assert.deepEqual(producer.phases.map(row=>row.id),
+    ['preflight','build','seed','start-server','integrated-smoke','soak-case-loop','runtime-idle','cleanup','report']);
+  assert(producer.phases.every(row=>row.status==='PASS' && row.exitCode===0),'incomplete phase');
+  if (receipt.area==='120min') {
+    assert.equal(producer.authorization.status,'approved');
+    assert.equal(producer.authorization.candidate,receipt.commit,'120 minute approval candidate differs');
+  }
+  const cleanup=producer.cleanup;
+  assert(cleanup.serverStopped && cleanup.portsClean && cleanup.temporaryArtifactsRemoved &&
+    cleanup.verificationSource==='pid-port-artifact-before-after-observation','unmeasured cleanup');
+  assert(cleanup.checks?.length && cleanup.checks.every(row=>row.status==='PASS'),'incomplete cleanup checks');
+  assert.deepEqual(validateCleanupMeasurement(cleanup.measurement),[]);
+  assert.deepEqual(cleanup.measurement.processes,predev.serverProcessLedger.processes);
+  compareProductExits(cleanup.measurement);
+}
+
+// 감독기 자체의 무신호 종료와 제품에 요청한 정상 종료를 구분한다.
+export function compareProductExits({processes,exits}) {
+  assert(processes.length && exits.length===processes.length,'missing product exit');
+  const pending=new Set(processes.map(row=>row.pid));
+  for (const exit of exits) {
+    const {original,sourceSha256,...fields}=exit;
+    assert.equal(digest(original),sourceSha256,'product exit bytes differ');
+    assert.deepEqual(JSON.parse(original),fields,'product exit fields differ');
+    assert(Number.isSafeInteger(exit.pid) && exit.pid>1 && pending.delete(exit.pid) &&
+      exit.pgid===exit.pid && exit.exitCode===0 && exit.groupAbsent===true && exit.errors?.length===0 &&
+      hashPattern.test(exit.sourceSha256),'invalid product exit');
+    assert(Array.isArray(exit.signals) && exit.signals.every(signal=>signal==='SIGTERM'),'forced product exit');
+  }
+  assert.equal(pending.size,0);
+}
+
+// 같은 영역은 한 실행만 허용한다. 지문을 확인한 바이트만 이번 판독 동안 공유한다.
+export function readOfficialArea(root, receipt, outcome, producer) {
+  const seal=outcome.areaEvidence;
+  for (const key of ['binary','sdk','platform','configuration']) {
+    assert.equal(seal[key],receipt[key],'official environment differs: '+key);
+  }
+  const dir=path.dirname(receipt.summary.file);
+  assert.equal(path.basename(receipt.summary.file),'summary.json');
+  const files=new Map(Object.entries(seal.files));
+  assert(files.size,'missing sealed files');
+  const originals=new Map();
+  for (const [file,sha] of files) {
+    assert(safeFile(file) && hashPattern.test(sha),'invalid sealed file');
+    const raw=bytes(root,path.join(dir,file));
+    assert.equal(digest(raw),sha,'sealed file differs: '+file);
+    originals.set(file,raw);
+  }
+  const predev=receipt.area==='stabilization' ? null : JSON.parse(originals.get('predev-summary.json'));
+  compareArea(receipt,outcome,producer,predev);
+  if (!predev) assert.equal(producer.uiBuildBinding.buildSha256,seal.binary,'stabilization build differs');
+  // 사전 요약의 요청값·단계명만 인용해서는 제품 관측이 되지 않는다.
+  files.delete('predev-summary.json');
+  return {files,read:file=>originals.get(file)};
+}
+
+// 다른 영역의 직접 관측은 독립 검토된 영수증을 모두 확인한 뒤 연결한다.
+// 이 연결은 해당 영역의 필수 실측이나 실행 중에만 확인할 수 있는 조건을 대신하지 않는다.
+export function compareSupplement(link, qualified) {
+  const target=qualified.get(link.id+'/'+link.area);
+  assert(target && target.sha256===link.observationsSha256,'unqualified supplemental observations');
+  assert(['normal','error','boundary'].includes(link.kind) && message(link.reason),
+    'missing supplemental condition or applicability');
+  assert.equal(link.observed,target.checks[link.kind].observed,'supplemental observation differs');
+}
+
+export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
   root=fs.realpathSync(root);
   const reasons=[];
   try {
@@ -460,6 +605,9 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   const snapshot=inputSnapshot(root);
   const runCommits=new Map();
   let boundCollection=false;
+  const officialAreas=new Map(), qualified=new Map(), supplements=[];
+  const summaries=new Map();
+  if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
   for (const f of features) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
@@ -501,12 +649,27 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
           assert(hashPattern.test(ref.sha256) && digest(data)===ref.sha256,'run artifact digest differs');
           return JSON.parse(data);
         };
-        const identity=artifact(r.identity), producer=artifact(r.summary), observations=artifact(r.observations);
+        // 424개 자식이 있는 공통 요약도 한 판독 안에서는 같은 경로·지문으로 한 번만 읽는다.
+        const summaryKey=JSON.stringify([evidenceBase,r.summary?.file,r.summary?.sha256]);
+        if (!summaries.has(summaryKey)) summaries.set(summaryKey,artifact(r.summary));
+        const identity=artifact(r.identity), producer=summaries.get(summaryKey), observations=artifact(r.observations);
         const focused = area==='actual-ui' && identity.suite==='feature-ui';
         const cleanup=focused ? outcome : outcome.cleanup;
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
         const collected = collection && area==='actual-ui' && !focused;
+        if (requireCampaign) {
+          assert(r.commit===collection.commit && r.tree===collection.tree,'campaign candidate differs');
+          if (area!=='actual-ui') {
+            const binding=[r.invocationId,r.identity,r.outcome,r.summary,r.binary,r.sdk,r.platform,r.configuration];
+            if (!officialAreas.has(area)) {
+              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer)});
+            }
+            const sealed=officialAreas.get(area);
+            assert.deepEqual(sealed.binding,binding,'mixed official runs for one area');
+            compareChecks(sealed.read,sealed.files,observations);
+          }
+        }
         if (collected) {
           assert(identity.suite==='ui' && identity.purpose==='collect-ui' && r.invocationId===collection.id &&
             r.commit===collection.commit && r.tree===collection.tree && r.identity.sha256===collection.identity &&
@@ -582,8 +745,24 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
               rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===f.files[c.oracle], 'UI action/oracle not qualified');
           }
         }
+        if (requireCampaign) {
+          const key=f.id+'/'+area;
+          qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks});
+          for (const kind of ['normal','error','boundary']) {
+            const links=observations.checks[kind].supplements ?? [];
+            assert(Array.isArray(links),'invalid supplements');
+            for (const link of links) {
+              assert(link.area!==area,'supplement must identify another area');
+              supplements.push({key,link});
+            }
+          }
+        }
       } catch (error) { reasons.push(f.id+'/'+area+':'+error.message.split('\n')[0]); }
     }
+  }
+  for (const {key,link} of supplements) {
+    try { compareSupplement(link,qualified); }
+    catch (error) { reasons.push(key+':'+error.message.split('\n')[0]); }
   }
   if (collection && !boundCollection) reasons.push('missing independently reviewed UI collection');
   return reasons;

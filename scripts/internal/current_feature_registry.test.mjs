@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -579,7 +579,7 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     copy(root,manifestFile);copy(root,policyFile);copy(root,'test/fixtures/feature_registration_base_blobs.json');
     const verifier='scripts/internal/current_feature_registry.mjs';
     copy(root,verifier);
-    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib']) {
+    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','v390_longrun_evidence_measurement_lib']) {
       copy(root,'scripts/internal/'+lib+'.mjs');
     }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');
@@ -602,5 +602,102 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
   } finally {
     if(previous===undefined)delete process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;else process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=previous;
     fs.rmSync(root,{recursive:true});assert(!fs.existsSync(root));
+  }
+});
+
+// 공식 종료 원본과 기능별 관측의 독립 대조를 검사한다.
+{
+  const raw = Buffer.from('{"cases":[{"focus":"main","denied":401,"count":0}]}');
+  const sha256 = digest(raw);
+  const files = new Map([['child.json',sha256]]);
+  const source = key => ({file:'child.json',sha256,path:['cases',0,key]});
+  const read = () => raw;
+
+  test('three independently selected measurements, including zero', () => {
+    const checks = {
+      normal:{sources:[source('focus')],observed:'["main"]'},
+      error:{sources:[source('denied')],observed:'[401]'},
+      boundary:{sources:[source('count')],observed:'[0]'},
+    };
+    compareChecks(read, files, {checks});
+    assert.throws(() => compareChecks(read, new Map(), {checks}), /unbound/);
+    assert.throws(() => compareChecks(() => Buffer.from('{}'), files, {checks}), /bytes differ/);
+    assert.throws(() => readMeasurement(read,source('missing')), /missing measurement/);
+    checks.error.sources = [source('count')];
+    assert.throws(() => compareChecks(read, files, {checks}), /measurement differs: error/);
+    delete checks.error.sources;
+    assert.throws(() => compareChecks(read, files, {checks}), /missing sources/);
+  });
+
+  test('bounded log readback', () => {
+    const log = Buffer.from('request\r\nresponse 403\r\ncleanup');
+    const ref = {file:'gate.log',sha256:digest(log),lines:[2,2]};
+    assert.equal(readMeasurement(() => log,ref),'response 403');
+    assert.throws(() => readMeasurement(() => log,{...ref,lines:[2,4]}), /invalid/);
+    assert.throws(() => readMeasurement(() => log,{...ref,path:['status']}), /ambiguous/);
+  });
+
+  test('supervisor seals summary, cleanup and all stages are required', () => {
+    const receipt = {area:'stabilization',summary:{sha256}};
+    const outcome = {summarySha256:sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0}};
+    const stages = ['preflight','build','feature-gates','cleanup'].map(id => ({id,status:'PASS'}));
+    Object.assign(stages[2],{sourceBinding:{pass:true},checks:[{status:'PASS',exitCode:0,logPath:'gate.log'}]});
+    const producer = {firstFailure:null,stages};
+    compareArea(receipt,outcome,producer);
+    const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'area-')));
+    try {
+      fs.writeFileSync(path.join(dir,'gate.log'),raw);
+      receipt.summary.file='summary.json';
+      Object.assign(receipt,{binary:sha256,sdk:sha256,configuration:sha256,platform:'test'});
+      producer.uiBuildBinding={buildSha256:sha256};
+      outcome.areaEvidence={binary:sha256,sdk:sha256,configuration:sha256,platform:'test',files:{'gate.log':sha256}};
+      assert.deepEqual(readOfficialArea(dir,receipt,outcome,producer).read('gate.log'),raw);
+      assert.throws(()=>readOfficialArea(dir,{...receipt,platform:'other'},outcome,producer),/environment/);
+      fs.writeFileSync(path.join(dir,'gate.log'),'changed');
+      assert.throws(()=>readOfficialArea(dir,receipt,outcome,producer),/sealed file differs/);
+    } finally {
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
+    assert.throws(() => compareArea(receipt,{...outcome,summarySha256:null},producer), /unsealed/);
+    assert.throws(() => compareArea(receipt,{...outcome,cleanup:{residualAtFinish:true}},producer));
+    stages[2].checks[0].exitCode = 1;
+    assert.throws(() => compareArea(receipt,outcome,producer));
+  });
+
+  test('claimed elapsed seconds cannot override a short monotonic interval', () => {
+    const receipt = {area:'30min',summary:{sha256}};
+    const outcome = {summarySha256:sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0}};
+    const producer = {exitCode:0,failure:null,durationEvidence:{
+      requestedMinutes:30,runnerStartedMonotonicNs:'1',runnerEndedMonotonicNs:'2',
+      eligibleRealDuration:true,runnerElapsedSeconds:1800,
+    }};
+    const monotonicDuration = {schema:'media-server.predev-monotonic-duration.v1',
+      clockSource:'bash-SECONDS-monotonic',startedSeconds:0,endedSeconds:1800,
+      elapsedSeconds:1800,durationSec:1800,requestedSoakSeconds:1800};
+    assert.throws(() => compareArea(receipt,outcome,producer,{monotonicDuration}), /insufficient/);
+  });
+}
+
+test('product shutdown retains each owned exit and rejects forced termination',()=>{
+  const processes=[{pid:42}];
+  const seal=record=>({...record,original:JSON.stringify(record),sourceSha256:digest(JSON.stringify(record))});
+  const fields={pid:42,pgid:42,exitCode:0,groupAbsent:true,errors:[],signals:['SIGTERM']};
+  const exit=seal(fields);
+  assert.throws(()=>compareProductExits({processes,exits:[{...exit,signals:[]}]}),/fields differ/);
+  compareProductExits({processes,exits:[exit]});
+  for (const change of [{signals:['SIGKILL']},{exitCode:1},{pgid:41},{groupAbsent:false}]) {
+    assert.throws(()=>compareProductExits({processes,exits:[seal({...fields,...change})]}));
+  }
+  assert.throws(()=>compareProductExits({processes,exits:[]}));
+});
+
+test('supplement refers to a qualified observation and states applicability',()=>{
+  const sha256=digest('observations');
+  const qualified=new Map([['UI-001/actual-ui',{sha256,checks:{normal:{observed:'redirect'}}}]]);
+  const link={id:'UI-001',area:'actual-ui',kind:'normal',observationsSha256:sha256,
+    observed:'redirect',reason:'same candidate and anonymous navigation'};
+  compareSupplement(link,qualified);
+  for (const change of [{id:'UI-002'},{observationsSha256:digest('other')},{reason:''},{observed:'different'}]) {
+    assert.throws(()=>compareSupplement({...link,...change},qualified));
   }
 });

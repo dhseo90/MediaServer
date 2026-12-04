@@ -85,9 +85,9 @@ def collection_offline(root):
             session.return_value.finish.return_value = {**ended, **cleanup}
             outcome = api.supervise(run, [], {})
         require(json.loads((run.directory / 'outcome.json').read_bytes()) == outcome, outcome)
+        require(outcome['summarySha256'] == hashlib.sha256(raw).hexdigest(), outcome)
         if run.purpose:
             require(outcome['purpose'] == 'collect-ui' and not outcome['publishProducer'], outcome)
-            require(outcome['summarySha256'] == hashlib.sha256(raw).hexdigest(), outcome)
         return outcome
 
     with api.Run(root, 'ui').acquire() as run:
@@ -150,6 +150,61 @@ fs.writeFileSync(identity, raw);
     require(run.active.exists(), 'cleanup failure lost hold')
 
 
+def area_offline(root):
+    """실제 제품을 시작하지 않고 종료 원본의 범위·지문과 누락 거부를 확인한다."""
+    from types import SimpleNamespace
+    base = root / 'area-sample'
+    output = base / 'result'
+    output.mkdir(parents=True)
+    binary = base / 'build-gst-onnx/media_server'
+    binary.parent.mkdir()
+    binary.write_bytes(b'build')
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    (base / 'sdk.json').write_text(json.dumps(dict(digest='a'*64)))
+    run = SimpleNamespace(root=base, directory=base, output=output, suite='stabilization', id='b'*32)
+    log = output / 'gate.log'
+    log.write_bytes(b'control')
+    summary = dict(uiBuildBinding=dict(buildSha256=digest), stages=[
+        dict(id='feature-gates', checks=[dict(logPath=str(log), command='check')])])
+    observed = api.area_evidence(run, summary)
+    require(observed['files'] == {'gate.log':hashlib.sha256(b'control').hexdigest()}, observed)
+    binary.write_bytes(b'other')
+    try:
+        api.area_evidence(run, summary)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('changed build accepted')
+    run.suite = 'server-30'
+    predev = output / 'predev-summary.json'
+    name = 'soak-1-va-events'
+    log = output / 'measurements' / (name + '.json')
+    log.parent.mkdir()
+    log.write_text(json.dumps(dict(schema='media-server.longrun-step-measurements.v1', invocationId=run.id,
+                                   fixture=False, step=name, sourceSha256=dict(stdout=digest), observed=dict(count=0))))
+    step = dict(name=name, result='pass', measurements=str(log),
+                measurementsSha256=hashlib.sha256(log.read_bytes()).hexdigest())
+    predev.write_text(json.dumps(dict(steps=[step])))
+    summary = dict(durationMinutes=30, ports={}, command='test')
+    observed = api.area_evidence(run, summary)
+    require(set(observed['files']) == {'measurements/'+name+'.json','predev-summary.json'}, observed)
+    log.write_bytes(log.read_bytes()+b' ')
+    try:
+        api.area_evidence(run, summary)
+    except ValueError as error:
+        require(str(error) == 'invalid-step-measurements', error)
+    else:
+        raise AssertionError('changed measurements accepted')
+    log.unlink()
+    log.symlink_to(binary)
+    try:
+        api.area_evidence(run, summary)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('foreign observation accepted')
+
+
 def offline():
     from unittest.mock import patch
     spec = importlib.util.spec_from_file_location('native_isolation', HERE / 'recording_native_isolation.py')
@@ -158,6 +213,7 @@ def offline():
     with tempfile.TemporaryDirectory(prefix='media-server-p03-', dir=Path('/tmp').resolve()) as private:
         root = Path(private)
         collection_offline(root)
+        area_offline(root)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
             child = native.environment(root)

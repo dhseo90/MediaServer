@@ -36,6 +36,7 @@ Options:
   --coverage-policy <path>  Current coverage policy used for partial-evidence counts.
   --output-dir <path>       Optional directory for evaluation.json and report.md.
   --require-eligible        Exit non-zero unless the supplied summary qualifies as full UI PASS.
+  --require-current-areas   With --review-ui, require all registered areas on the collection candidate.
   --review-ui <id>          Recheck a closed official UI collection against published independent decisions.
                             Requires a fresh --output-dir. Leaves the collection unchanged.
   -h, --help                Show help.
@@ -45,9 +46,12 @@ as ineligible. Policy validation PASS is separate from UI fulltest PASS.
 `);
 }
 
-assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "collect-ui", "review-ui", "h", "help"]);
+assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "collect-ui", "review-ui", "require-current-areas", "h", "help"]);
 
 const options = parseArgs(rawArgs);
+const allAreas = rawArgs.includes("--require-current-areas");
+assert(!allAreas || (options.review && options.requireEligible),
+  "--require-current-areas requires --review-ui and --require-eligible");
 const policyPath = resolveRoot(options.policy);
 const closed = rawArgs.includes("--review-ui") ? readClosedCollection(options.review) : null;
 const summaryPath = closed?.policySummaryPath ?? resolveRoot(options.summary);
@@ -240,6 +244,14 @@ if (closed) {
     policyEvaluation:result,canonicalCaseIds:input.canonicalCaseIds,collection:closed.binding});
   const {children,...provenance}=closed.binding;
   result.review = {...provenance,final};
+  // UI 판정과 나머지 영역의 결손을 구분한다. 이 결과로 발행을 승인하지 않는다.
+  if (allAreas) {
+    const features = currentRegistry(rootDir);
+    const reasons = currentReadiness(rootDir,features,{collection:closed.binding,requireCampaign:true});
+    const passed = final.uiFulltestPass && final.finalEvidenceEligible && !reasons.length;
+    result.review.currentAreas = {passed,features:features.length,reasons};
+    if (!passed) process.exitCode = 1;
+  }
   if (!final.uiFulltestPass || !final.finalEvidenceEligible) {
     evaluation.reasons.push(...final.reasons);
     evaluation.evidenceEligibility = "ineligible";

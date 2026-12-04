@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 server longrun runner의 stop-on-first-fail contract와 문서/dispatch 연결을 검증한다.
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { execFileSync } from "node:child_process";
@@ -408,6 +409,91 @@ if (historicalRoot) check("historical R1 records and original evidence markers",
   ]) {
     assertIncludes(evidence, snippet, "release evidence R1 runner");
   }
+});
+
+check("successful delegated measurements retain typed values and reject foreign or ambiguous inputs", () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_measurement_"));
+  temporaryOutputDirs.add(root);
+  const inputs = path.join(root, "inputs");
+  fs.mkdirSync(inputs);
+  const steps = canonicalDelegatedPassSteps(1, true);
+  const counts = "- 통과: 3\n- 실패: 0\n- 건너뜀: 2\n";
+  const sentinel = "private-field-must-never-be-copied";
+  const statuses = {queueSize:0,maxQueueSize:2,enqueuedCount:9,sentCount:5,failedCount:1,
+    droppedCount:3,suppressedCount:0,lastError:sentinel};
+  const va = "event_counts= {'presence': 5, '123': 5, 'enter': 3, 'exit': 2, 'line-crossing': 4}\n" +
+    "snapshot_track_count= 2 listed= True\nanalyzed= 18 avgMs= 4.25\n";
+  const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+  const writeOutput = (name, text) => {
+    const step = steps.find(item => item.name === name);
+    step.stdoutFile = path.join(inputs, name.replaceAll("-", "_") + ".stdout.log");
+    fs.writeFileSync(step.stdoutFile, text + sentinel + "\n");
+    return step.stdoutFile;
+  };
+  writeOutput("integrated-smoke", counts);
+  writeOutput("soak-1-redaction", counts + "[pass] live-va-redaction (11s)\n");
+  const vaPath = writeOutput("soak-1-va-events", va);
+  for (const [index, mode] of ["schema","recovery","queue"].entries()) {
+    const name = mode === "queue" ? "event-post-queue" : "soak-1-event-post-" + mode;
+    const dir = path.join(inputs,"media_server_evtpost-1-" + index + ".abcdef");
+    fs.mkdirSync(dir);
+    const file = path.join(dir,"summary.json");
+    writeJson(file,{kind:"event-post",mode,fail:0,skip:1,receivedCount:6,statusBefore:statuses,
+      statusAfter:{...statuses,sentCount:8},file:sentinel});
+    fs.writeFileSync(path.join(dir,"case.txt"),name + "\n");
+    writeOutput(name,"frozen_schema_sha256= " + "a".repeat(64) + "\nflaky_received= 4\n- summary: " + file + "\n");
+  }
+  const fixture = path.join(root,"fixture.json");
+  writeJson(fixture,{...readJson(writeDelegatedSummaryFixture("measurements","pass",steps)),measurementFixture:true});
+  const args = ["--fixture-predev-summary",fixture];
+  const run = runFixture("measurements",args);
+  const summary = readJson(path.join(run.outputDir,"fixture-predev.json"));
+  const records = {};
+  for (const step of summary.steps.filter(item => item.measurements)) {
+    assert(step.measurements === path.join(run.outputDir,"measurements",step.name + ".json"), "foreign output");
+    const raw = fs.readFileSync(step.measurements);
+    assert(hash(raw) === step.measurementsSha256 && !raw.includes(sentinel), "digest or private field mismatch");
+    const record = JSON.parse(raw);
+    assert(record.fixture && record.invocationId === null && record.step === step.name, "fixture identity differs");
+    assert(record.sourceSha256.stdout === hash(fs.readFileSync(step.stdoutFile)), "stdout digest differs");
+    if (step.name.includes("event-post-")) {
+      const summaryPath = /^- summary: (.+)$/m.exec(readTextAbsolute(step.stdoutFile))[1];
+      const casePath = path.join(path.dirname(summaryPath),"case.txt");
+      assert(record.sourceSha256.summary === hash(fs.readFileSync(summaryPath)) &&
+        record.sourceSha256.case === hash(fs.readFileSync(casePath)), "Event POST source digest differs");
+    }
+    records[step.name] = record.observed;
+  }
+  assert(Object.keys(records).length === 6 && records["integrated-smoke"].skip === 2 &&
+    records["soak-1-redaction"].liveSeconds === 11 && records["soak-1-va-events"].events.exit === 2 &&
+    records["soak-1-va-events"].averageAnalysisMs === 4.25 &&
+    records["soak-1-event-post-schema"].schemaSha256 === "a".repeat(64) &&
+    records["soak-1-event-post-recovery"].flakyReceived === 4 &&
+    records["event-post-queue"].before.queueSize === 0 && records["event-post-queue"].after.sentCount === 8,
+    "typed observations differ");
+  assert(readJson(run.summaryPath).realDurationEvidence === false, "fixture became real duration evidence");
+
+  const reject = (label,reason) => {
+    const result = runFixture("delegated-invalid-measurement-" + label,args);
+    assert(result.status === "failed-as-expected" && result.stderr.includes(reason), "unexpected rejection: " + label);
+  };
+  fs.appendFileSync(vaPath,"analyzed= 99 avgMs= 1\n");
+  reject("duplicate","missing or duplicate longrun measurement");
+  fs.renameSync(vaPath,vaPath + ".original");
+  fs.symlinkSync(vaPath + ".original",vaPath);
+  reject("link","foreign measurement input");
+  fs.unlinkSync(vaPath);
+  writeOutput("soak-1-va-events","[pass] command completed\n");
+  reject("missing","missing or duplicate longrun measurement");
+  writeOutput("soak-1-va-events",va);
+  const queue = path.join(inputs,"media_server_evtpost-1-2.abcdef");
+  const file = path.join(queue,"summary.json");
+  const invalid = readJson(file);
+  invalid.statusAfter.sentCount = "8";
+  writeJson(file,invalid);
+  reject("counter","invalid longrun counter");
+  fs.writeFileSync(path.join(queue,"case.txt"),"foreign\n");
+  reject("owner","foreign Event POST case");
 });
 
 finish();
