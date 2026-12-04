@@ -283,7 +283,15 @@ scenario('ledger-restoration-and-inheritance',({root,registry,legacy,history,val
   assert(!reviewed(original));
   assert.throws(()=>validateLedger(root));
 });
-scenario('ledger-only-source',({root,registry,legacy})=>{
+scenario('batch-head',({root,history})=>{
+  const bound = history(root);
+  bound.assertHead();
+  git(root,'commit','--allow-empty','-m','same files, different revision');
+  assert.throws(() => bound.assertHead(),/ledger history changed/);
+  history(root).assertHead();
+});
+
+scenario('ledger-only-source',({root,registry,legacy,history})=>{
   const file='src/recording/recording_read_service.cpp', destination='src/recording/current_reader.cpp';
   const d=proposed('TEST-READER'), other=proposed('TEST-READER-CONSUMER');
   for (const def of [d,other]) {
@@ -303,7 +311,33 @@ scenario('ledger-only-source',({root,registry,legacy})=>{
   const features=registry(root), scopes=features.map(f=>f.scope), reviews=features.map(f=>approve(root,f));
   store(root,[d,other],scopes,reviews);
   assert.equal(legacy(root)(file,null),false);
-  assert.equal(legacy(root,expected)(file,null),true);
+  // 한 묶음의 전이 판독을 재사용해도 원본·삭제·실행 모드와 HEAD는 계속 대조한다.
+  const review = legacy(root,expected);
+  assert.equal(review(file,null),true);
+  review.assertCurrent();
+  const target = path.join(root,destination);
+  const originalBytes = fs.readFileSync(target), mode = fs.statSync(target).mode;
+  fs.chmodSync(target,mode ^ 0o100);
+  assert.throws(() => review.assertCurrent(),/registered input changed/);
+  fs.chmodSync(target,mode);
+  write(root,file,"restored");
+  assert.throws(() => review.assertCurrent(),/registered input changed/);
+  fs.unlinkSync(path.join(root,file));
+  for (const input of [destination,definitionsFile,attestationsFile,inventoryFile]) {
+    const name = path.join(root,input), raw = fs.readFileSync(name);
+    const changed = Buffer.from(raw);
+    changed[0] ^= 1;
+    fs.writeFileSync(name,changed);
+    assert.throws(() => review.assertCurrent(),/registered input changed/);
+    fs.writeFileSync(name,raw);
+  }
+  fs.unlinkSync(target);
+  fs.symlinkSync(path.join(root,inventoryFile),target);
+  assert.throws(() => review.assertCurrent(),/foreign registered file/);
+  fs.unlinkSync(target);
+  fs.writeFileSync(target,originalBytes,{mode});
+  review.assertCurrent();
+
   assert.equal(legacy(root,expected)(file,'0'.repeat(64)),false);
   // 후속 소비자는 기존 독립 판정에 추가 근거가 있어야 한다. 필수 소유자를 대체하지 않는다.
   const original=()=>[d.id];

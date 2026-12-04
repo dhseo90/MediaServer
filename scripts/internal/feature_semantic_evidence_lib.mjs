@@ -553,7 +553,7 @@ export function matchesReleaseInventorySuccessor(content, expected) {
 // 원장 단독 파일의 영향 집합은 구현자가 제출한 기능 목록과 독립적으로 결속한다.
 export function ledgerInputReviewer(root) {
   let reviewedOwners;
-  return createLegacyInputReviewer(root, (file, actualHash) => {
+  const review = createLegacyInputReviewer(root, (file, actualHash) => {
     if (!Object.hasOwn(currentLedgerRegistration.files, file)) return [];
     if (!reviewedOwners) reviewedOwners = validateProductReviewPolicy(root).current.ledgerOwners ?? {};
     const impact = reviewedOwners[file];
@@ -562,6 +562,12 @@ export function ledgerInputReviewer(root) {
     if (impact.previous !== original || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
     return {original,current:impact.current,features:impact.features};
   });
+  const assertRegistry = review.assertCurrent;
+  review.assertCurrent = () => {
+    assertRegistry();
+    if (reviewedOwners) validateProductReviewPolicy(root);
+  };
+  return review;
 }
 
 // 한 묶음의 현행 변경 결정만 공유한다. 사용된 결정은 반환 직전 새 판독으로 재확인한다.
@@ -572,18 +578,24 @@ export function withLegacySourceReviews(root, validate) {
   const history = ledgerHistory(root);
   const used = new Map();
   const review = (file, hash) => {
+    // 같은 묶음의 같은 파일·해시에 성공한 이력만 재사용한다.
+    // 누락(null)도 하나의 입력이며 변경된 해시로 이전 결정을 덮어쓰지 않는다.
+    if (used.has(file)) return used.get(file) === hash;
     const approved = first(file, hash);
     if (approved) used.set(file, hash);
     return approved;
   };
-  batchReviewers.set(root,{review,history});
+  batchReviewers.set(root,{review,history,assertCurrent:first.assertCurrent});
   try {
     const result = validate();
+    // 마지막 행과 반환 사이의 변경도 실제 파일을 다시 열어 확인한다.
+    if (used.size) verifiedLedgerSnapshot(root, currentLedgerRegistration, null);
     requireCi296(ledgerHistory(root).head===history.head,"ledger history changed during validation");
     const finalRead = ledgerInputReviewer(root);
     for (const [file, hash] of used) {
       requireCi296(finalRead(file, hash), 'source review changed during validation: ' + file);
     }
+    history.assertHead();
     return result;
   } finally {
     batchReviewers.delete(root);
@@ -592,7 +604,9 @@ export function withLegacySourceReviews(root, validate) {
 
 // 변경·누락은 파싱 캐시가 있더라도 거절한다. 해시와 JSON 해석에 같은 바이트를 쓴다.
 function verifiedLedgerSnapshot(rootDir, pin, previous) {
-  const {review:reviewedInput,history} = batchReviewers.get(rootDir) ?? {review:ledgerInputReviewer(rootDir),history:ledgerHistory(rootDir)};
+  const batch = batchReviewers.get(rootDir);
+  const {review:reviewedInput,history} = batch ?? {review:ledgerInputReviewer(rootDir),history:ledgerHistory(rootDir)};
+  if (batch) history.assertHead();
   readLifecycleSourceReview(rootDir);
   const versions = new Map();
   const bytes = new Map();
@@ -616,6 +630,11 @@ function verifiedLedgerSnapshot(rootDir, pin, previous) {
     } finally { fs.closeSync(fd); }
   }
   for (const [file, version] of versions) requireCi296(ledgerVersion(rootDir, file) === version, "ledger input changed during validation: " + file);
+  // 원장 밖의 등록·검토 원문과 제품 입력도 현재 바이트·경로·모드로 대조한다.
+  if (batch) {
+    batch.assertCurrent();
+    history.assertHead();
+  }
   return { versionKey, bytes };
 }
 
@@ -694,7 +713,7 @@ const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
 const successorFile = 'test/fixtures/v460_product_review_successor.json';
 const firstSuccessorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
-const successorDigest = '64e24340e9181e585d2c50a4e5dffd8bebb4c1eea74f6738d3bcd6f075f1336c';
+const successorDigest = '635e514c2fdb3e5cfdb10c3fdd44555fd7ea0473d97b946fdee72b82f96ddd99';
 
 // 최초 반환 원본과 이후 내용 지문으로 저장한 독립 결정을 같은 선행 관계로 확인한다.
 export function validateProductReviewPolicy(rootDir) {
@@ -746,8 +765,8 @@ export function validateProductReviewPolicy(rootDir) {
   return {previous, current, steps, decisionFiles, inputs};
 }
 
-function matchesPolicyTransition(rootDir, file, expected, actual) {
-  const {previous, steps, inputs} = validateProductReviewPolicy(rootDir);
+function matchesPolicyTransition(rootDir, file, expected, actual, policy) {
+  const {previous, steps, inputs} = policy ?? validateProductReviewPolicy(rootDir);
   if (inputs[file] !== actual) return false;
   let hash = expected;
   for (const decision of [previous, ...steps]) {
@@ -756,25 +775,25 @@ function matchesPolicyTransition(rootDir, file, expected, actual) {
   return hash === actual;
 }
 // 역사 승인에 들어간 파일의 정확한 이전·현재 바이트만 새 독립 결정으로 연결한다.
-function matchesCiReview(rootDir,file,previous,actual) {
+function matchesCiReview(rootDir,file,previous,actual,policy) {
   if (!fs.existsSync(path.join(rootDir,ciReviewFile))) return false;
   const raw=readCi296BoundFile(rootDir,ciReviewFile);
   requireCi296(sha256(raw)===ciReviewDigest,"CI source independent review artifact drift");
   const review=JSON.parse(raw);
   const transition = review.transitions[file];
   if (transition?.previous!==previous) return false;
-  if (transition.current!==actual && !matchesPolicyTransition(rootDir,file,transition.current,actual)) return false;
+  if (transition.current!==actual && !matchesPolicyTransition(rootDir,file,transition.current,actual,policy)) return false;
   requireCi296(review.base==="d6d92c4f262e03ad8072f48b4f6f93303457fd97" && review.decision==="approve" &&
     review.predecessor===LIFECYCLE_SOURCE_REVIEW_SHA256 && review.registryDecision===registryReviewDigest,
     "CI source review predecessor differs");
   return Object.entries(review.inputs).every(([input,expected])=>{
     const observed = sha256(readCi296BoundFile(rootDir,input));
-    return observed===expected || matchesPolicyTransition(rootDir,input,expected,observed);
+    return observed===expected || matchesPolicyTransition(rootDir,input,expected,observed,policy);
   });
 }
-function matchesReviewedFile(rootDir,file,expected) {
+function matchesReviewedFile(rootDir,file,expected,policy) {
   const actual=sha256(readCi296BoundFile(rootDir,file));
-  return actual===expected || matchesCiReview(rootDir,file,expected,actual) || matchesPolicyTransition(rootDir,file,expected,actual);
+  return actual===expected || matchesCiReview(rootDir,file,expected,actual,policy) || matchesPolicyTransition(rootDir,file,expected,actual,policy);
 }
 const SEARCH_SCOPE_UI_SOURCE = "src/ingress/product_ui_page_scripts.cpp";
 
@@ -810,16 +829,19 @@ function readLifecycleSourceReview(rootDir) {
   }
   requireCi296(review.inputs && Object.keys(review.inputs).length > 0 &&
     review.reviewedInputDigest === sha256(stableStringify(review.inputs)), "lifecycle source input digest drift");
+  // 이 행의 모든 전이에 같은 독립 정책 원본을 적용하고 다음 행에서는 다시 읽는다.
+  let policy;
   for (const [file, digest] of Object.entries(review.inputs)) {
     const currentHash = sha256(readCi296BoundFile(rootDir, file));
-    let matches = currentHash === digest || matchesCiReview(rootDir,file,digest,currentHash) ||
-      matchesPolicyTransition(rootDir,file,digest,currentHash);
+    if (currentHash !== digest) policy ??= validateProductReviewPolicy(rootDir);
+    let matches = currentHash === digest || matchesCiReview(rootDir,file,digest,currentHash,policy) ||
+      matchesPolicyTransition(rootDir,file,digest,currentHash,policy);
     if (!matches && ["scripts/internal/validation_scope_lib.mjs","scripts/internal/verify_v460_lifecycle_source_successor_contract.mjs"].includes(file)) {
       const decisionBytes = readCi296BoundFile(rootDir, "test/fixtures/v460_feature_registry_source_review.json");
       const transition = JSON.parse(decisionBytes);
       matches = sha256(decisionBytes) === registryReviewDigest && transition.previousInputs[file] === digest &&
-        matchesReviewedFile(rootDir,file,transition.files[file]) && Object.entries(transition.files).every(([input,expected]) =>
-          matchesReviewedFile(rootDir,input,expected));
+        matchesReviewedFile(rootDir,file,transition.files[file],policy) && Object.entries(transition.files).every(([input,expected]) =>
+          matchesReviewedFile(rootDir,input,expected,policy));
     }
     requireCi296(/^[a-f0-9]{64}$/.test(digest) && matches, "lifecycle source input drift: " + file);
   }

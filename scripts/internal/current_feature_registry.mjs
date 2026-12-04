@@ -110,7 +110,19 @@ function inputSnapshot(root) {
     }
     return trees.get(commit);
   }
-  return {git,source,tree,comparisons,reports,originalLedger};
+  // 등록·판정 JSON도 검토에 사용한 바이트와 같은 source 신원에 묶는다.
+  function reviewBytes(file) {
+    const raw = bytes(root,file);
+    assert.equal(source(file)?.hash,digest(raw),'registered input changed: '+file);
+    return raw;
+  }
+  function assertCurrent() {
+    const fresh = inputSnapshot(root);
+    for (const [file,expected] of sources) {
+      assert.deepEqual(fresh.source(file),expected,'registered input changed: '+file);
+    }
+  }
+  return {git,source,tree,comparisons,reports,originalLedger,reviewBytes,assertCurrent};
 }
 export function splitInventory(text) {
   const parts = text.toString().split(marker);
@@ -330,25 +342,29 @@ export function historicalApprovalFiles(paths) {
 // 986개 역할을 제품 착수 Tree에 대조한다. 현행 표가 비어 있어도 배정 누락을 찾아야 한다.
 export function currentRegistry(root=projectRoot) {
   root=fs.realpathSync(root);
-  const text=bytes(root,inventoryFile).toString();
+  return readRegistry(root,inputSnapshot(root));
+}
+
+function readRegistry(root,snapshot) {
+  const text=snapshot.reviewBytes(inventoryFile).toString();
   const {historical,scopes}=splitInventory(text);
   assert(text!==historical && digest(historical)===legacyInventoryHash,'historical inventory bytes or approved scope missing');
   const scopeMap=index(scopes,'scope');
-  const snapshot=inputSnapshot(root);
-  const registry=read(root,definitionsFile), trust=read(root,attestationsFile);
+  const registry=JSON.parse(snapshot.reviewBytes(definitionsFile));
+  const trust=JSON.parse(snapshot.reviewBytes(attestationsFile));
   assert(registry.schema==='media-server.current-feature-registry.v1' && trust.schema==='media-server.current-feature-attestations.v2','feature registry schema');
   const defs=index(registry.features,'definition'), decisions=index(trust.decisions,'decision');
   requirePriorScopes(root,snapshot,scopeMap,Buffer.from(text),trust.decisions);
   for (const id of defs.keys()) assert(scopeMap.has(id),'outside approved scope '+id);
   for (const id of decisions.keys()) assert(defs.has(id),'orphan independent decision '+id);
-  const legacyBytes=bytes(root,manifestFile);
+  const legacyBytes=snapshot.reviewBytes(manifestFile);
   assert(digest(legacyBytes)===manifestHash,'historical implementation/approval bytes differ');
   const original=JSON.parse(legacyBytes).items;
   const reserved=new Set([...historical.matchAll(/^\| `?([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+)`? \|/gm)].map(m=>m[1]));
-  const exact=new Set(read(root,'test/fixtures/ui_fulltest_case_manifest_policy_v4.json').cases.map(c=>c.testId));
+  const exact=new Set(JSON.parse(snapshot.reviewBytes('test/fixtures/ui_fulltest_case_manifest_policy_v4.json')).cases.map(c=>c.testId));
   for (const existing of reserved) exact.add(existing);
   for (let n=27;n<=34;n++) exact.add('V410-S06-I'+n);
-  const baseBytes=bytes(root,baseIndex);
+  const baseBytes=snapshot.reviewBytes(baseIndex);
   assert(digest(baseBytes)===baseBlobsHash,'historical source index differs');
   const {blobs}=JSON.parse(baseBytes);
   const baseline=snapshot.tree(productBase);
@@ -422,7 +438,10 @@ export function ledgerHistory(root) {
   const changed=new Set(git('log','--first-parent','--format=','--name-only','--no-renames','-z',
     productBase+'..'+head,'--',...Object.keys(pin)).toString().split('\0'));
   let policy;
-  return {head,unchanged(file,hash,mode) {
+  function assertHead() {
+    assert.equal(git('rev-parse','HEAD').toString().trim(),head,'ledger history changed during validation');
+  }
+  return {head,assertHead,unchanged(file,hash,mode) {
     const before=baseline.get(file);
     assert(before && Object.hasOwn(pin,file),'missing ledger predecessor: '+file);
     if (mode!==before.mode) {
@@ -901,14 +920,15 @@ function priorInputReviews(root,snapshot,commit,definitions) {
 // 별도 독립 정책에서 고정한 입력 목록은 후보가 바꿀 수 없는 제품 착수 Git 객체에서 읽는다.
 export function createLegacyInputReviewer(root, independentOwners = () => []) {
   root=fs.realpathSync(root);
-  let features, owners, protectedFiles, sequenceSnapshot;
-  return (file,actualHash)=>{
+  let features, owners, protectedFiles, sequenceSnapshot, registrySnapshot;
+  function review(file,actualHash) {
     if (!/^(?:src|include|scripts\/internal|test\/fixtures)\//.test(file) ||
         (actualHash!==null && !hashPattern.test(actualHash))) return false;
     if (!features) {
-      features=new Map(currentRegistry(root).map(f=>[f.id,f]));
+      registrySnapshot=inputSnapshot(root);
+      features=new Map(readRegistry(root,registrySnapshot).map(f=>[f.id,f]));
       owners=new Map();
-      for (const item of read(root,manifestFile).items) {
+      for (const item of JSON.parse(registrySnapshot.reviewBytes(manifestFile)).items) {
         for (const role of historicalPaths(item)) {
           if (!owners.has(role)) owners.set(role,[]);
           owners.get(role).push(item.id);
@@ -961,7 +981,9 @@ export function createLegacyInputReviewer(root, independentOwners = () => []) {
       return f?.scope.kind==='change' && f.reviewed && f.definition.changedPaths.includes(file) &&
         Object.hasOwn(f.files,file) && f.files[file]===actualHash;
     });
-  };
+  }
+  review.assertCurrent = () => registrySnapshot?.assertCurrent();
+  return review;
 }
 export function reviewedLegacyInput(root,file,actualHash) {
   return createLegacyInputReviewer(root)(file,actualHash);
