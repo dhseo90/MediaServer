@@ -1,0 +1,508 @@
+{
+  "schema": "media-server.independent-feature-review.v2",
+  "origin": "separate-read-only-context",
+  "reviewer": "codex-plan-independent-5957b56349fa",
+  "target": {
+    "base": "0a617e6ae61f592b3febbb6384fb758ca9447a8a",
+    "candidate": "5957b56349fad8556262807a30e998238c1e5b06",
+    "tree": "f4e2fd158080a650a083e6bed1ebf628033fbaea",
+    "diffSha256": "bb12faccd027b4a2c0c60048c858efb2259087bfb2aa8b909870e704e0ad63a3"
+  },
+  "scope": "등록 이력 재사용과 계획 검사 종료 판독에 연결된 9개 기능의 소스 전이",
+  "receiptInputsSha256": {
+    "assign-5957b56349fa.json": "03518ea476397d7d556c3f15ed1660da69dc363615896b65b6aefaa744560666",
+    "inputs-5957b56349fa.json": "0355f2d7a413b253d5583a09d8d2c55044bc13f16dd698050688f7f15fca3fba",
+    "trust-17.json": "a0a2e440134b217e84b871ea90a7c888de0a040ffa87841f78f9d5e97eb30692",
+    "plan-registry-1.log": "5a88878c792ac323fdb4547ae06605e9a8b198212f1aa9aaae912e01c0923aba",
+    "plan-contract-1.log": "aa729a2ef6a52169e41bb34ee7b54abc473d0077d132626302dafa2f6a3f48af"
+  },
+  "limits": "앞선 두 시간 초과를 보존한다. 전달 로그의 등록 37건과 계획 계약 통과는 오프라인 관측이다. 검토자가 실행한 제품과 검사는 없으며 안정화·30분·120분·실제 UI 증거와 발행 승인은 부여하지 않는다.",
+  "features": [
+    {
+      "id": "VMS-ACCEPTANCE",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "81211529cd0b13ff7ca8b1d58cbefa9c0b1b62983b9dfc36350116d0d96276df",
+      "files": {
+        "VERSION": "656cd3a27fe3b73475a1fc9becaf4a4d06d25b482904d8dab14429787a23657d",
+        "CMakeLists.txt": "8e21c9d996ff432fdd5a719662dfdf66c2322133797e83b35433e6ab315fb772",
+        "packaging/linux/Dockerfile": "099fe78d2bccb22d3f367e6456cee5ec8cf950fa00d38590507cbc3b99101727",
+        "packaging/frontend/embed_bundle.py": "d9a6fe41d253a0feb73f145f07926f60052a4d3894991ae677d89415f9ba5089",
+        "src/ingress/product_ui_page_scripts.cpp": "9463afa281285dc94e40dfb47e4db3341f26ac19d3889d25ac4d334e5de55762",
+        "src/ingress/product_ui_server_pages.cpp": "e2ada8dbb3609bab2dec0ef798e4c2cf70402ffd60b050dd5de5958cf5dbfb22",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp": "5657d650f0b0caad2947adf7c515e94a82c62d8802eda9656ffdccd98084da36",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp": "2cad578a2bf6b8d7d66eaed1dc1d82ad83cf11a49eaba388bdbb3700f8552ae7",
+        "src/ingress/webrtc_http_server_runtime.cpp": "a67defa2235bf45b5155a8da83572d873a9b5f431e1e2d54781a3a865bef2d96",
+        "src/ingress/webrtc_http_server.cpp": "e1716850583b971babc89673f4aa254f8b35eb18dfeac68a904cb83733410fec",
+        "src/ingress/product_ui_client_scripts.cpp": "c216145f1c810b48f3b5c554d0f6032d73018ae061150e24e4f22a74e1dc6942",
+        "src/analysis/event_storage.cpp": "97be02a3ae037fbe08ebd16116f4fbf7d4b79ab4d669ea1db05227dab45b9d88",
+        "src/ingress/event_storage_application_service.cpp": "9f0fb8df23824a4e1ea9c45d4ff720751b12be11a812ca90f1213f47a833fd29",
+        "src/ingress/recording_application_service.cpp": "e52ea5367ef9a96d4d01e72e74bb256e94093bf70f0f2fa32a98e068398172e6",
+        "docs/release-policy.md": "5e8adcd4d4012bdadb94dc2eb7adb2c2f37d179586f15da0ce7c731d74a9d81d",
+        "README.md": "1c0bc90da885e7c1454051af859af075fd287cfa6e6ef2be3a60d87df40d011d",
+        "scripts/internal/official_run.py": "322e963797a1c662982accf8046f1793765751bfe30be6bb8668b3a04c7d3d9d",
+        "README.en.md": "4139226475182fb0c3db037c39f9a225a4052bcf1bf6f25c8690f8aaa293ef9d",
+        "config/docs_ui_assets.json": "62cb2afc1b8569bdc18c588012b9d6501ceba1feeec3e886fc44b1db32ce2cf6",
+        "docs/README.md": "d74ec5edf4db25d60629b310e4b23d531f472dad22cea8b3aba0cf4b2930d2eb",
+        "docs/assets/ui/README.md": "8302e63806ee78751aa2eda66c0a81b9172d4d7a0773dcb8ee826a9b7b229713",
+        "docs/en/README.md": "854fee6a30a8189ba31aeedbdea0b5b933535f9b1ccdae748e8801886164ceb0",
+        "docs/public-repo-final-review.md": "a800c253fbd30f36171ed967b71797f4857e07e8c026f6ee7f965b18e2e5b31c",
+        "docs/release-notes-v4.6.0.md": "3fa0f51fce219f0730285b5383320b1fe39d2c010ed5c34d39b77188f5131ad4",
+        "docs/versioning-policy.md": "98a375a748176380fd7693cbc560b9e54dd9614e30805d52958899f297ba2dc1",
+        "scripts/internal/verify_release_closeout_helper.mjs": "6dc33fdcc99b4bc24f51648824244889859a057d3f770e2fd3e2252d5975d56b",
+        "docs/manual-ui-fulltest.md": "faf77432c1aaafb5d4c25c74cf0f07363aaaafe2e6f17d3ba692ee80d783c859",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "scripts/internal/current_feature_registry.test.mjs": "29f81915810ba8410e7fb97f24f6a83f108124ffb1b0aa27a83e957b15df7847",
+        "scripts/internal/official_run_binding.mjs": "72e0122ce2a805d7992c3ba5f680d96aacfdea05a7acbc9706f490bcb9cc57ca",
+        "scripts/internal/official_run_lifecycle_test.py": "ccf11654914d9d0e504152681d807ca34066cc378647d1f85ae5078fbbd24f2c",
+        "scripts/internal/user_test_launcher_common.sh": "6c82091dcb27eb66317d9fea0adc4ae48074fee9db817662807b7aa027cf3a28",
+        "scripts/internal/v390_ui_native_exact_cases_lib.mjs": "94f606758950dacaedba271bb127d2fccbdcd17a593bd611161b3868c8a6c064",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs": "20a7ce2f298d69e235d4eb23d0892cc6d7a309cb8cf73c3fd23196583a86532e",
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs": "14a6bf9d69763c023a9f66c509b0f35e6f70b5ae6b37e1860a1bdb874f209c7d",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs": "8521dddea6e14ddef38bf5f5222314caf0cc2e605cbf3febbc85f8578516cac2",
+        "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs": "dc3e0c99e15e950f16ef76467cefa3eedde7c8f835eca21a0541dba1b8ccd95a",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs": "bac230deb32661dad821185bf21762fb6b575a112fef9806c2c230812caf37ef",
+        "test/vms/product_shutdown.mjs": "5cc7e0a64c2b6de8d66e879c18fb077a19974a3fbbed6a4f0a47f3ca2b79a0b1",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs": "556a6aa5c628a1655cdefe7b149b9af813be5ab31592ed4524e6ce6c62da4c3e",
+        "test/vms/events_browser.mjs": "042a257b07c0bf8ca840c371e72221ff16bac14dd610984cdf6210724283c3a5",
+        "test/vms/rules_browser.mjs": "7b1a8f22f799473efc0463448bf3e57679f470b2fe216e0ee2abe977360b95c2",
+        "test/vms/search_detail_browser.mjs": "6f82635f8d9a430c5d6c90fad76d9c765049ed1a1f32cebe4711c781499850d1",
+        "scripts/internal/v390_ui_case_runtime.mjs": "c193356d4a87450e4f272a59c0b4a34f4d6af17d6cdb36551a68cd83527be6fc",
+        "scripts/internal/v390_acceptance_ui_environment.mjs": "5d004cc18c2f19c3075575271ed247b45a3fffbebff4c78e62c5de5d11bc9cf4",
+        "test/vms/client_dashboard_browser.mjs": "9f696d7b3f25a8c7d7f0cdbbb361ba1798a95837d55af65d7ad95169e15491f7",
+        "frontend/src/client.tsx": "bc49cea52ad1741283b991e1a20eec03f78be68cff5dba80adccc777d3664a14",
+        "frontend/src/client-dashboard-data.ts": "9111634e31dc3186e9607ceb4cc51b460430b99fb97f748d09ea569e2c0ec70a",
+        "frontend/src/client-dashboard.css": "0df7f19dea3e07fe11fcad3650ac22573d3bc46f73252100823b1fb4f508dcb5",
+        "frontend/src/client-dashboard.tsx": "1a883298d83c4daf28d7a11f22298b3ff51b867b26613f8e936abbfe2032ceb9",
+        "frontend/src/client-presets.tsx": "2bb8236bb976ee963fdc646a836d40ad9fe4e41f805fd50dbb77f309000b07ae",
+        "frontend/dist/client/.vite/manifest.json": "13c7a7a91fa478d00e8e2107343bc74f6fdf489c9a38ffec5eccbe310920f0a4",
+        "frontend/dist/client/assets/client-DKyVu2rZ.css": "93f3528691cf3b09288e06f5e851da2f149568b0449947792418b10381b55f8f",
+        "frontend/dist/client/assets/client-D0qbeOLB.js": "0f5b38e398f3b47de04ddc95257977c76251ba9189ccc395fd14fa8b5ffefa88",
+        "frontend/bundle-lock.json": "3708d5d0975bf82b395203245fdbda0d2c816616224a0e96f6bf804653bcbb9d",
+        "scripts/internal/verify_v390_server_longrun.mjs": "e94e9ef9c713bca17c96b79180c08a6a0ce0bbbdc4e03a4a86f19e1ec132d493",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs": "af3c79ff3f3f9a247bb3a3301bd2419baba0fc5179d167e27cabaf34a4adfbb3",
+        "scripts/internal/recording_search_ui_state.test.mjs": "ff306a60e902a874546be447cdaabdb0f8bace073e575e39acd8cd46d2ea1359",
+        "src/ingress/product_ui_js.cpp": "72281faa08969fb90a109da3fbd1038acf5401ecf00826dd401b43f770bdbe2a",
+        "scripts/internal/duration_observations.py": "150864bffe09ca7164443a1d8a99fbcdf01a20f8bc515facf9c7a4f3cf11fb22",
+        "scripts/internal/event_clip_reuse_smoke.cpp": "74037117411838a1c8dc48861b563c7fbfe26b0b4f791d4072406e6db284b1e7",
+        "scripts/internal/managed_api_observations.mjs": "5372ed4ea407387ce74f24a12d1f0b24a15c8a67b36bf9000d0b131e725d2e76",
+        "scripts/internal/managed_api_observations.test.mjs": "6857209124a0db6cb645ab5187b077e10b80bcfef95b7c156e128f2f9b4a3ead",
+        "scripts/internal/test_all.sh": "c587a4f07b534f95ae567f48b2b79c445e397c9a2a3eab4d0dc0b5feaa829fc5",
+        "scripts/internal/test_duration_observations.py": "3285a457dc6400f3c7b0048b6ac7d092758f1674f17449d6ccb1c0f9a5fe661f",
+        "scripts/internal/va_review_confirmed_http.mjs": "a5850bca088c8747a2d64db97b90c434c85c1b048fca75f31e087acc30fe4ff0",
+        "scripts/internal/va_review_release_ui.mjs": "59913a286eef44e40d6078fb70cfff66dc48fd6a11612c7e352d88d0b49566fd",
+        "scripts/internal/va_review_test_artifacts.test.mjs": "57eb00e5395c1c6b0082222e16d7ceb3c2f6dde5cde90aae7ffa846c83b92b7b",
+        "scripts/internal/va_review_ui_trace.mjs": "a6c1b28267ba935d9544740644599196f8654267491c0cb9e5df4b531e11af7c",
+        "scripts/internal/verify_ops_source_registry_api.mjs": "46d715ceedfc039fd4587534082a99467ccc56fd02f034b7a16b7a38b2bcafcb",
+        "scripts/internal/verify_redaction.sh": "ed2ae37209cda6151d7ffd9fc74f3c9e85254ea25debfcea46fc9d961c64b108",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs": "730daf10d3e111ea83ea13745bf49b423269559a2997f3b0399dd5f6ff435dfb",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "4d762a05116fb06b97f07a611a1935871d1f85df46c944b93ab515d4e2430eeb",
+        "scripts/internal/verify_va_tracking_events.sh": "3612383c750308a35da2442d541091679528087bdcbe1e9d05c2ccbdee75f641",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json": "331197cbfcebbcef6b0513107be635a93a0259b9de95dc1a92e589f22ad7b023",
+        "scripts/internal/verify_project_feature_test_inventory.mjs": "40cb1b76f1f441b41dcbf558d574dbd4c0d87beef30ac02d39d1a6ac4167ccc2",
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs": "ea65d64ac761d18920a059245a983e35c0df02fe4c0fcb4fe7d0f41e7c644284",
+        "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs": "427261dab6484244a7cd95493196a474dd023cf38a2b4cfe4768af6a2f941074",
+        "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs": "25fb8a018f794ad1ce80a9e0a6e89d8c289e44a0662e32ccd7e27d33366d6512",
+        "test/vms/channel_save.test.mjs": "d4c57ff99651a89699b7959f63d97383d1e7dc9cb0e05a707458a84cfb22163f",
+        "scripts/internal/v390_http_server_lifecycle.mjs": "0eaa8cb7ac2252a16e8591e4cce578de9f49135b391d26fc4ef0aec863d4f4e8",
+        "scripts/internal/v390_http_server_lifecycle.test.mjs": "b1bade40ae5dc34675aebcf10c92df81cb81c1bcbe3d396d5b99dcccef8f8ce7",
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs": "76d014a173f973af61677020bb7c59654029b8ec341a6a8c2619c60fd956985a",
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs": "12bab499c35c64de430a08bc71d1be8d0f0c0afbf2cb4fb9894b9f02bf250af2",
+        "scripts/internal/recording_process_cleanup.mjs": "ecdd06b7b9628deffeca6f6079feb1eb9b1005dcee172452ebde70f90ff1edea",
+        "scripts/internal/verify_release_metadata_consistency.mjs": "474ef191a545274c3f37ad569fc9f1999c50e2c0ce92c8be46e1a22a2ce304ed",
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "8d7dc99d772ff841457f6a89af3f24efc64d15437036f3f7607dd689f9683073",
+        "test/vms/bundle_browser.mjs": "9c861ca2482915cda3873516b77a7cc75e5943a11ec7c70152831f8199026996",
+        "test/vms/review_supplement_browser.mjs": "85e82143c4fc480a9ddaacaea724e960c9a755344f94a0fd1cabaf05c599fd58",
+        "packaging/linux/debian-amd64.lock.json": "740df46d33d0f0d35c32c0c958e103ec08585d4c6d96027aaeb16af78998d949",
+        "test/vms/search_detail_seed.cpp": "d17acbfbe7af4698acdffbe889bc92f3d746da1cca429ef702ea7f45f1d2d93c",
+        "test/vms/events_cases.json": "0e4f233520f7ffab2ac44705db41c9b21c3be44ce7d2dfd11458736412cf8d5e",
+        "test/vms/search_detail_cases.json": "a789027ac5f26057e46a40795acd14b1697359e4854fb3684def3a82ac213fd3",
+        "scripts/internal/release_documentation_contract.mjs": "7ab0a62d202beba05e2b3295a3d2a1b0408cb859f0a8fbc507286c0a90d179bc",
+        "scripts/internal/v390_full_suite_eligibility_lib.mjs": "ae906423a18367cd892e9148edd81ee01d3d3b50eb0b612f2fb4ebf704f0df42",
+        "test/vms/review_supplement.test.mjs": "0236a99eae53c79c13140476e1fe0285eba868bfa786e918c0856288e186e2ad"
+      },
+      "expected": {
+        "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다.",
+        "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다.",
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/current_feature_registry.test.mjs",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "observations": {
+        "normal": "계획과 등록을 함께 대조했다. 과거 검토는 커밋과 정의별로 재사용하고 현재 파일과 HEAD를 다시 확인한다.",
+        "error": "종료 신호나 시간 초과는 기대 실패로 인정하지 않는다.",
+        "boundary": "플랫폼 배포와 실제 UI 종료 원본은 여전히 필요하다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154",
+        "scripts/internal/current_feature_registry.test.mjs:357",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs:67"
+      ],
+      "priorReview": "ae43ce677c2a034d351769420bf00c44c5da516bfc2f427c1af4fe75a8322bf7",
+      "sharedInputs": {
+        "scripts/internal/v390_ui_case_runtime.mjs": {
+          "required": [
+            "SAFE-015",
+            "SAFE-021",
+            "SRC-001",
+            "SRC-002",
+            "SRC-003",
+            "SRC-004",
+            "SRC-005",
+            "SRC-009",
+            "SRC-017",
+            "SRC-018",
+            "SRC-030",
+            "SRC-066",
+            "UI-009",
+            "UI-010",
+            "UI-011",
+            "UI-012",
+            "UI-013",
+            "UI-109",
+            "VMS-AUTH",
+            "VMS-BUNDLE",
+            "VMS-CHANNELS",
+            "VMS-LIVE",
+            "VMS-SEARCH-DETAIL",
+            "VMS-SHELL"
+          ],
+          "sourceCommit": "92f5a414b98b21286e257dc0fcd058bdba08098a",
+          "predecessor": "f970ed04dd3aee37d564c7cbe7c95cf444c0aa5b",
+          "reason": "VMS-ACCEPTANCE에서 실제 UI의 조작·요청·정리 경로를 소비한다. 이전 검토의 필수 소유자와 후보 바이트를 대조했다. 동결 입력과 일치한다."
+        },
+        "scripts/internal/v390_ui_native_exact_cases_lib.mjs": {
+          "required": [
+            "SAFE-015",
+            "SAFE-021",
+            "SRC-001",
+            "SRC-002",
+            "SRC-003",
+            "SRC-004",
+            "SRC-005",
+            "SRC-009",
+            "SRC-017",
+            "SRC-018",
+            "SRC-030",
+            "SRC-066",
+            "UI-009",
+            "UI-010",
+            "UI-011",
+            "UI-012",
+            "UI-013",
+            "UI-109"
+          ],
+          "predecessor": "3cf0a09df64211ac135a281ae3f03ae0d4172f8d",
+          "sourceCommit": "084d7641acd05aec631c38c9994cd5738151a9cf",
+          "reason": "VMS-ACCEPTANCE에서 실제 UI 사례의 요청·예상 상태 생성 경로를 소비한다. 이전 검토의 필수 소유자와 후보 바이트를 대조했다. 동결 이후의 변경은 그 전이를 검토한 게시 원문과 직전 부모에 연결한다."
+        },
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs": {
+          "required": [
+            "SAFE-015",
+            "SAFE-021",
+            "SRC-001",
+            "SRC-002",
+            "SRC-003",
+            "SRC-004",
+            "SRC-005",
+            "SRC-009",
+            "SRC-017",
+            "SRC-018",
+            "SRC-030",
+            "SRC-066",
+            "UI-009",
+            "UI-010",
+            "UI-011",
+            "UI-012",
+            "UI-013",
+            "UI-109"
+          ],
+          "predecessor": "96ae9d4c1f867c44350e2cf718ab1cbc4ebce15b",
+          "sourceCommit": "b556e35b152231f3269851626c43631138b150e3",
+          "reason": "VMS-ACCEPTANCE에서 실제 UI 사례의 실행과 증거 수집 경로를 소비한다. 이전 검토의 필수 소유자와 후보 바이트를 대조했다. 동결 이후의 변경은 그 전이를 검토한 게시 원문과 직전 부모에 연결한다."
+        }
+      }
+    },
+    {
+      "id": "SAFE-212",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "bb09287005cc4aae2fd584d354fe8e2f2cfa1c7612809d253f112cc79af072c7",
+      "files": {
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "8d7dc99d772ff841457f6a89af3f24efc64d15437036f3f7607dd689f9683073",
+        "scripts/internal/official_run.py": "322e963797a1c662982accf8046f1793765751bfe30be6bb8668b3a04c7d3d9d",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "4d762a05116fb06b97f07a611a1935871d1f85df46c944b93ab515d4e2430eeb",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "수집 결과는 독립 판정 전까지 미합격으로 남는다.",
+        "error": "누락·변조·미실행과 모의 자료를 합격으로 표시할 수 없다.",
+        "boundary": "UI 수집과 일반 인수의 결과를 분리하고 장시간 측정·실행 승인 조건을 유지한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "observations": {
+        "normal": "계획 요약에서 전 단계 미실행을 확인한다.",
+        "error": "실패와 미실행을 합격으로 바꾼 대역을 거부한다.",
+        "boundary": "수집 자체로 독립 적격이 생기지 않는다."
+      },
+      "findings": [],
+      "rationale": "기존 요약과 실패 전파 검사를 유지하며 자식의 실제 종료를 요구한다.",
+      "assertionLocations": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs:67"
+      ],
+      "priorReview": "fcb6049d5955f5fe90fadbab140bb68873b20874fe4026d2a588c397132e0a5a"
+    },
+    {
+      "id": "OPS-179",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "8d90dd4e0c2c2904fbc682d939a3a51ac2fc78326ee43e409b0e847f8dc57302",
+      "files": {
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs": "8d7dc99d772ff841457f6a89af3f24efc64d15437036f3f7607dd689f9683073",
+        "scripts/internal/official_run.py": "322e963797a1c662982accf8046f1793765751bfe30be6bb8668b3a04c7d3d9d",
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs": "4d762a05116fb06b97f07a611a1935871d1f85df46c944b93ab515d4e2430eeb",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "정상 종료 후 실행 원본과 감독기 정리가 같은 실행에 연결된다.",
+        "error": "첫 실패 후 일반 단계를 중단하고 정리 실패를 보존한다.",
+        "boundary": "UI 수집과 일반 인수의 결과를 분리하고 장시간 측정·실행 승인 조건을 유지한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs"
+      ],
+      "observations": {
+        "normal": "자식별 종료와 출력을 기록하고 성공 후 임시 경로 제거를 확인한다.",
+        "error": "종료 7 뒤 추가 실행을 거부하며 실패 자료를 남긴다.",
+        "boundary": "계획 경로 정리로 공식 감독기 정리를 증명하지 않는다."
+      },
+      "findings": [],
+      "rationale": "기존 요약과 실패 전파 검사를 유지하며 자식의 실제 종료를 요구한다.",
+      "assertionLocations": [
+        "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs:67"
+      ],
+      "priorReview": "fcb6049d5955f5fe90fadbab140bb68873b20874fe4026d2a588c397132e0a5a"
+    },
+    {
+      "id": "SAFE-201",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "cc7affe630e2bdf49948f550edd0654a35a147a9bac694814cbb9c9dabb018e7",
+      "files": {
+        "scripts/internal/verify_v390_server_longrun.mjs": "e94e9ef9c713bca17c96b79180c08a6a0ce0bbbdc4e03a4a86f19e1ec132d493",
+        "scripts/internal/official_run.py": "322e963797a1c662982accf8046f1793765751bfe30be6bb8668b3a04c7d3d9d",
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs": "af3c79ff3f3f9a247bb3a3301bd2419baba0fc5179d167e27cabaf34a4adfbb3",
+        "scripts/internal/duration_observations.py": "150864bffe09ca7164443a1d8a99fbcdf01a20f8bc515facf9c7a4f3cf11fb22",
+        "scripts/internal/event_clip_reuse_smoke.cpp": "74037117411838a1c8dc48861b563c7fbfe26b0b4f791d4072406e6db284b1e7",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "성공한 실제 단계의 측정값과 반복 순서를 종료 후 원본에서 확인한다.",
+        "error": "최초 실패 뒤의 미실행을 유지하며 측정 누락·변조 또는 정리 실패는 거부한다.",
+        "boundary": "30분과 120분의 단조 시간과 반복 기록을 각각 확인하고 모의 실행을 제외한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "실측 파일을 읽어 기록된 지문과 대조한다.",
+        "error": "관측 불일치와 필수 표본 누락 검사가 유지된다.",
+        "boundary": "이력 재사용으로 장시간 결과를 부여하지 않는다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "a1e36f2ed7a4d74ab522e9cf651617292e36d7d66b6046edd80bb631898c8859"
+    },
+    {
+      "id": "OPS-168",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "55c29363bcc7df2555076c4e04174c8f69425397c510fc35db5da8cc7fb278e9",
+      "files": {
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs": "af3c79ff3f3f9a247bb3a3301bd2419baba0fc5179d167e27cabaf34a4adfbb3",
+        "scripts/internal/official_run.py": "322e963797a1c662982accf8046f1793765751bfe30be6bb8668b3a04c7d3d9d",
+        "scripts/internal/duration_observations.py": "150864bffe09ca7164443a1d8a99fbcdf01a20f8bc515facf9c7a4f3cf11fb22",
+        "scripts/internal/event_clip_reuse_smoke.cpp": "74037117411838a1c8dc48861b563c7fbfe26b0b4f791d4072406e6db284b1e7",
+        "scripts/internal/verify_v390_server_longrun.mjs": "e94e9ef9c713bca17c96b79180c08a6a0ce0bbbdc4e03a4a86f19e1ec132d493",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "성공한 실제 단계의 측정값과 반복 순서를 종료 후 원본에서 확인한다.",
+        "error": "최초 실패 뒤의 미실행을 유지하며 측정 누락·변조 또는 정리 실패는 거부한다.",
+        "boundary": "30분과 120분의 단조 시간과 반복 기록을 각각 확인하고 모의 실행을 제외한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "종료 뒤 표본과 사건 기록을 다시 읽는 경로가 유지된다.",
+        "error": "자산 계수 변조와 저장 실패 근거 누락을 거부한다.",
+        "boundary": "두 시간 구간의 반복과 단조 시간은 각각 확인해야 한다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "a1e36f2ed7a4d74ab522e9cf651617292e36d7d66b6046edd80bb631898c8859"
+    },
+    {
+      "id": "SAFE-064",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "f809e9b7b7f951539ca07dc9c9da95fb23cdd883e6da6bcbbdf7989d8ed2dc87",
+      "files": {
+        "scripts/internal/verify_project_feature_test_inventory.mjs": "40cb1b76f1f441b41dcbf558d574dbd4c0d87beef30ac02d39d1a6ac4167ccc2",
+        "VERSION": "656cd3a27fe3b73475a1fc9becaf4a4d06d25b482904d8dab14429787a23657d",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "2.8.0 소스와 공개 v2.7.0, 2.9.0까지의 유지 범위를 구별한다.",
+        "error": "2.x와 3.0의 경계 또는 이전 공개 기준 누락을 거부한다.",
+        "boundary": "당시 분류와 현행 승인 표의 목표를 구별하고 3.0 구현이나 발행으로 판정하지 않는다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "2.8 소스와 공개 2.7을 함께 요구한다.",
+        "error": "2.9와 3.0 경계 문구 누락을 거부한다.",
+        "boundary": "등록 이력 재사용은 구현과 발행 범위를 바꾸지 않는다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "a1e36f2ed7a4d74ab522e9cf651617292e36d7d66b6046edd80bb631898c8859"
+    },
+    {
+      "id": "SAFE-071",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "0c55b9eba414216e17aa853ca67db43c723e5ee0e37e05326ee4425d42e80c8a",
+      "files": {
+        "scripts/internal/verify_project_feature_test_inventory.mjs": "40cb1b76f1f441b41dcbf558d574dbd4c0d87beef30ac02d39d1a6ac4167ccc2",
+        "VERSION": "656cd3a27fe3b73475a1fc9becaf4a4d06d25b482904d8dab14429787a23657d",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "2.9.0 소스와 공개 v2.8.0 및 마지막 2.x 로드맵을 대조한다.",
+        "error": "출처·공개 기준·로드맵 누락을 거부한다.",
+        "boundary": "당시 분류와 현행 승인 표의 목표를 구별하고 발행이나 실제 인수로 판정하지 않는다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "2.9 소스와 공개 2.8을 함께 확인한다.",
+        "error": "마지막 2.x 로드맵 누락을 거부한다.",
+        "boundary": "과거 분류와 후보 인수는 별개다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "a1e36f2ed7a4d74ab522e9cf651617292e36d7d66b6046edd80bb631898c8859"
+    },
+    {
+      "id": "SAFE-214",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "60badc2f32388fb8cae397f9e8c55aacaea7f8ea6eb31279745de310b0f36edd",
+      "files": {
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs": "ea65d64ac761d18920a059245a983e35c0df02fe4c0fcb4fe7d0f41e7c644284",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "scripts/internal/product_review_baseline.mjs": "0f2056c11d44e238887d50b638f5e33d13ffed99697407fd46e83a3cda7b588e",
+        "test/fixtures/v390_deferred_product_owner_signoff.json": "7cbd812941e5488e1bb9cd3d4604dcb14f1cb17b93022832e247b8c52d38485d",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "과거 소유자 결정 다섯 건의 출처와 비범위를 대조한다.",
+        "error": "담당 역할만 있거나 미실행을 합격으로 승격하는 변경을 거부한다.",
+        "boundary": "당시 승인과 현행 입력을 구별하고 변경된 소스는 독립 판정에 연결한다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "다섯 결정의 고정 원본과 현재 파일을 비교한다.",
+        "error": "역할만으로 원본 대조를 대체할 수 없다.",
+        "boundary": "선행 검토 재사용은 미실행을 승인하지 않는다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "1ceaacba99ac034295edd5f3473a61b094113292f369f035e477076063ea82e9"
+    },
+    {
+      "id": "OPS-181",
+      "implementer": "V460-VMS implementation",
+      "decision": "approved",
+      "definitionSha256": "4b712d4732569ee1ac9fc51bd528c9981db02f33ccab64fcb4c0315d0ecbda58",
+      "files": {
+        "scripts/internal/verify_v390_deferred_product_owner_signoff.mjs": "ea65d64ac761d18920a059245a983e35c0df02fe4c0fcb4fe7d0f41e7c644284",
+        "scripts/internal/current_feature_registry.mjs": "b5f48cb58f63dc979850b14e6b349737ef8f9fc58599b68c952db19ef2db3f3e",
+        "scripts/internal/product_review_baseline.mjs": "0f2056c11d44e238887d50b638f5e33d13ffed99697407fd46e83a3cda7b588e",
+        "test/fixtures/v390_deferred_product_owner_signoff.json": "7cbd812941e5488e1bb9cd3d4604dcb14f1cb17b93022832e247b8c52d38485d",
+        "test/fixtures/project_feature_implementation_evidence.json": "849b41f73e18ed2cc2f5115f61db919940b9b2c260db2381a89eada1924ddab8",
+        "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7"
+      },
+      "expected": {
+        "normal": "저장소 소유자와 결정별 근거·후속 의존성을 대조한다.",
+        "error": "원본·근거 영역·현재 소유 입력의 변경이나 누락을 거부한다.",
+        "boundary": "기존 결정은 현장·발행·장시간 실행을 승인하지 않는다."
+      },
+      "evidence": {},
+      "changedInputs": [
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "observations": {
+        "normal": "결정별 파일과 필수 근거 영역을 대조한다.",
+        "error": "영역 결속을 파일 전체 지문으로 대체하면 거부한다.",
+        "boundary": "기존 결정으로 현장 실행이나 발행을 승인하지 않는다."
+      },
+      "findings": [],
+      "rationale": "등록 판독기 안에서만 이력을 공유하고 게시된 소유자와 중간 전이 확인을 유지한다.",
+      "assertionLocations": [
+        "scripts/internal/current_feature_registry.mjs:154"
+      ],
+      "priorReview": "1ceaacba99ac034295edd5f3473a61b094113292f369f035e477076063ea82e9"
+    }
+  ],
+  "implementationContext": "v460-vms-main",
+  "reviewContext": "plan-independent",
+  "delivery": "acceptance-source-only-5957b56349fa"
+}
