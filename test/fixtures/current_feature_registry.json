@@ -26340,7 +26340,11 @@
     {
       "id": "RULE-104",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -26349,18 +26353,33 @@
         "frontend/src/rules.css",
         "frontend/src/rule-frame.ts",
         "frontend/src/scenarios.tsx",
-        "frontend/src/scenarios.css"
+        "frontend/src/scenarios.css",
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/official_run.py"
       ],
       "runners": [
-        "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
+        "scripts/internal/verify_v280_approval_gated_rule_draft.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "action": "approval-gated staged rule draft 후보",
       "expect": {
@@ -26387,7 +26406,24 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -33560,7 +33596,11 @@
     {
       "id": "SRC-032",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_ops_sources_script.cpp",
@@ -33571,20 +33611,35 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.tsx",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/official_run.py"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs"
+        "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "action": "채널 목록과 상태를 확인하고 이벤트 검토 화면의 입력 재확인 준비 상태와 대조한다.",
       "expect": {
@@ -33616,7 +33671,22 @@
         "src/ingress/product_ui_server_pages.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -37182,23 +37252,42 @@
     {
       "id": "EVT-061",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
         "scripts/internal/verify_v310_operator_feature_correction.mjs",
-        "server.sh"
+        "server.sh",
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/official_run.py"
       ],
       "runners": [
-        "scripts/internal/verify_v310_operator_feature_correction.mjs"
+        "scripts/internal/verify_v310_operator_feature_correction.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v310_operator_feature_correction.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "action": "V310-S06 operator feature correction state",
       "expect": {
@@ -37220,7 +37309,24 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -37899,23 +38005,42 @@
     {
       "id": "SAFE-041",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "server.sh"
+        "server.sh",
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/official_run.py"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "action": "V240-S02 EventRecord/Event POST incident workflow boundary",
       "expect": {
@@ -37937,7 +38062,24 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs",
+        "scripts/internal/official_run.py",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/events_cases.json",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -38094,7 +38236,12 @@
         "VERSION",
         "CMakeLists.txt",
         "packaging/linux/Dockerfile",
-        "packaging/frontend/embed_bundle.py"
+        "packaging/frontend/embed_bundle.py",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "docs/release-policy.md",
@@ -38120,21 +38267,34 @@
         "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
-        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
-        "packaging/linux/debian-amd64.lock.json"
+        "packaging/linux/debian-amd64.lock.json",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_cases.json",
+        "test/vms/search_detail_cases.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
         "scripts/internal/verify_release_metadata_consistency.mjs",
-        "scripts/internal/v390_full_suite_eligibility_lib.mjs"
+        "scripts/internal/v390_full_suite_eligibility_lib.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -38187,7 +38347,10 @@
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
-        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/review_supplement.test.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "uiCases": []
     },

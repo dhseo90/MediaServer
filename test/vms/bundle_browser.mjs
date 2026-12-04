@@ -401,6 +401,7 @@ const suites = new Map([
   ['--review', ['VMS-REVIEW']],
   ['--evidence', ['VMS-EVIDENCE']],
   ['--events', ['VMS-EVENTS']],
+  ['--review-supplement', []],
   ['--timeline', ['VMS-TIMELINE']],
   ['--scenarios', ['VMS-SCENARIOS']],
   ['--users', ['VMS-USERS']],
@@ -432,6 +433,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     workspaceRunner.validateWorkspaceCases(features[0]);
     detailRegression.validateSearchCases(features[1]);
   }
+  const supplement = option === '--review-supplement' ? await import('./review_supplement_browser.mjs') : null;
   const eventsRunner = option === '--events' ? await import('./events_browser.mjs') : null;
   if (eventsRunner) eventsRunner.validateEventsCases(features[0]);
   const timelineRunner = option === '--timeline' ? await import('./timeline_browser.mjs') : null;
@@ -469,7 +471,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
-  process.env.MEDIA_SERVER_RECORDING_ENABLED = searchRunner ? '1' : '0';
+  process.env.MEDIA_SERVER_RECORDING_ENABLED = (searchRunner || supplement) ? '1' : '0';
   let recordingInput;
   let localIce, handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
@@ -479,7 +481,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) verifyProductShutdown(cleanup);
+          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || supplement || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) verifyProductShutdown(cleanup);
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -496,11 +498,14 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
       localEvidence:Boolean(evidenceRunner || reviewRunner),
       localRecordReview:Boolean(reviewRunner),
+      ...(supplement && {prepareRecordingInput:async (directory,sources) => {
+        recordingInput = await supplement.prepareSupplement(directory,sources,binary);
+      }}),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) && {observeShutdown:true}),
+      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || supplement || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) && {observeShutdown:true}),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -594,6 +599,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       const detail = await detailRegression.checkSearch(browser,handle,features[1],isolateContext,recordingInput,dir);
       write(path.join(dir,'detail-before-cleanup.json'),{source:provenance,cleanupPending:true,cases:detail});
       addCases(features[1],detail,'test/vms/search_detail_browser.mjs');
+    } else if (supplement) {
+      configuration.recordingInput = recordingInput;
+      await supplement.observeSupplement(browser,handle,isolateContext,dir);
     } else if (eventsRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await eventsRunner.checkEvents(browser,handle,features[0],isolateContext,recordingInput,dir);
@@ -677,6 +685,15 @@ async function runOwned(binary, commit, destination, option) {
   assert(producer.id === invocationId && producer.pid === outcome.pid && producer.pgid === outcome.pgid && outcome.pgid === outcome.pid &&
     read(path.join(dir, 'pid.json')) === outcome.pid && outcome.exitCode === 0 && outcome.groupAbsent &&
     outcome.errors.length === 0 && outcome.signals.length === 0 && outcome.residualAtFinish === 0, 'owner cleanup incomplete');
+  if (option === '--review-supplement') {
+    // 원본과 소유 종료를 함께 고정한다. 기능별 독립 판독 전에는 영수증을 발행하지 않는다.
+    const files = fs.readdirSync(dir).filter(name => name.startsWith('supplement-')).sort();
+    for (const name of ['RULE-104','EVT-061','SAFE-041','SRC-032','VMS-CHANNELS-INTAKE-READBACK',
+      'correction-audit','boundary','catalog','viewer-dashboard']) assert(files.includes('supplement-'+name+'.json'));
+    const originals = [...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json'];
+    write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',artifacts:originals.map(artifact)});
+    return;
+  }
   for (const featureId of runIds(option)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
 }
 
