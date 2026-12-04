@@ -38350,7 +38350,8 @@
         "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement.test.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": []
     },
