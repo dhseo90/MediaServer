@@ -8708,6 +8708,76 @@
         "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
         "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "0a4bc214d94e33c16b3d5be849537d1eba1431aa7cf5168f2f0c42ea016d9b08",
+      "reviewer": "v460-independent-integration-review",
+      "implementationContext": "v460-u7-improvement-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-preacceptance-9bf662eea369594505eb4af8ef9a836bf5216946",
+      "target": {
+        "base": "f0c5e83d9b904ea9a11cb0321033249b0ae52734",
+        "tree": "9bf662eea369594505eb4af8ef9a836bf5216946",
+        "diffSha256": "afa9fab8bdedb47f20e9908adc5d4d603991a5d4989978ab06351341a05ca6dd",
+        "candidate": "e0ca68ef9e99e2799c0dca1317c510cb79b33920"
+      }
+    },
+    {
+      "id": "SAFE-212",
+      "review": "0a4bc214d94e33c16b3d5be849537d1eba1431aa7cf5168f2f0c42ea016d9b08",
+      "reviewer": "v460-independent-integration-review",
+      "implementationContext": "v460-u7-improvement-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-preacceptance-9bf662eea369594505eb4af8ef9a836bf5216946",
+      "target": {
+        "base": "f0c5e83d9b904ea9a11cb0321033249b0ae52734",
+        "tree": "9bf662eea369594505eb4af8ef9a836bf5216946",
+        "diffSha256": "afa9fab8bdedb47f20e9908adc5d4d603991a5d4989978ab06351341a05ca6dd",
+        "candidate": "e0ca68ef9e99e2799c0dca1317c510cb79b33920"
+      }
+    },
+    {
+      "id": "OPS-179",
+      "review": "0a4bc214d94e33c16b3d5be849537d1eba1431aa7cf5168f2f0c42ea016d9b08",
+      "reviewer": "v460-independent-integration-review",
+      "implementationContext": "v460-u7-improvement-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-preacceptance-9bf662eea369594505eb4af8ef9a836bf5216946",
+      "target": {
+        "base": "f0c5e83d9b904ea9a11cb0321033249b0ae52734",
+        "tree": "9bf662eea369594505eb4af8ef9a836bf5216946",
+        "diffSha256": "afa9fab8bdedb47f20e9908adc5d4d603991a5d4989978ab06351341a05ca6dd",
+        "candidate": "e0ca68ef9e99e2799c0dca1317c510cb79b33920"
+      }
+    },
+    {
+      "id": "SAFE-201",
+      "review": "0a4bc214d94e33c16b3d5be849537d1eba1431aa7cf5168f2f0c42ea016d9b08",
+      "reviewer": "v460-independent-integration-review",
+      "implementationContext": "v460-u7-improvement-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-preacceptance-9bf662eea369594505eb4af8ef9a836bf5216946",
+      "target": {
+        "base": "f0c5e83d9b904ea9a11cb0321033249b0ae52734",
+        "tree": "9bf662eea369594505eb4af8ef9a836bf5216946",
+        "diffSha256": "afa9fab8bdedb47f20e9908adc5d4d603991a5d4989978ab06351341a05ca6dd",
+        "candidate": "e0ca68ef9e99e2799c0dca1317c510cb79b33920"
+      }
+    },
+    {
+      "id": "OPS-168",
+      "review": "0a4bc214d94e33c16b3d5be849537d1eba1431aa7cf5168f2f0c42ea016d9b08",
+      "reviewer": "v460-independent-integration-review",
+      "implementationContext": "v460-u7-improvement-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-preacceptance-9bf662eea369594505eb4af8ef9a836bf5216946",
+      "target": {
+        "base": "f0c5e83d9b904ea9a11cb0321033249b0ae52734",
+        "tree": "9bf662eea369594505eb4af8ef9a836bf5216946",
+        "diffSha256": "afa9fab8bdedb47f20e9908adc5d4d603991a5d4989978ab06351341a05ca6dd",
+        "candidate": "e0ca68ef9e99e2799c0dca1317c510cb79b33920"
+      }
     }
   ]
 }
