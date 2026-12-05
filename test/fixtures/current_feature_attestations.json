@@ -8598,20 +8598,6 @@
       }
     },
     {
-      "id": "VMS-ACCEPTANCE",
-      "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
-      "reviewer": "v460-independent-integration-review",
-      "implementationContext": "v460-u7-improvement-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-preacceptance-2544fdeabc00b964275845b07739c45a622301ef",
-      "target": {
-        "base": "c26793eea56f9d69ea4bdca571adabecc7abc854",
-        "tree": "2544fdeabc00b964275845b07739c45a622301ef",
-        "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
-        "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
-      }
-    },
-    {
       "id": "EVT-061",
       "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
       "reviewer": "v460-independent-integration-review",
@@ -8641,62 +8627,6 @@
     },
     {
       "id": "SRC-032",
-      "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
-      "reviewer": "v460-independent-integration-review",
-      "implementationContext": "v460-u7-improvement-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-preacceptance-2544fdeabc00b964275845b07739c45a622301ef",
-      "target": {
-        "base": "c26793eea56f9d69ea4bdca571adabecc7abc854",
-        "tree": "2544fdeabc00b964275845b07739c45a622301ef",
-        "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
-        "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
-      }
-    },
-    {
-      "id": "SAFE-212",
-      "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
-      "reviewer": "v460-independent-integration-review",
-      "implementationContext": "v460-u7-improvement-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-preacceptance-2544fdeabc00b964275845b07739c45a622301ef",
-      "target": {
-        "base": "c26793eea56f9d69ea4bdca571adabecc7abc854",
-        "tree": "2544fdeabc00b964275845b07739c45a622301ef",
-        "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
-        "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
-      }
-    },
-    {
-      "id": "OPS-179",
-      "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
-      "reviewer": "v460-independent-integration-review",
-      "implementationContext": "v460-u7-improvement-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-preacceptance-2544fdeabc00b964275845b07739c45a622301ef",
-      "target": {
-        "base": "c26793eea56f9d69ea4bdca571adabecc7abc854",
-        "tree": "2544fdeabc00b964275845b07739c45a622301ef",
-        "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
-        "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
-      }
-    },
-    {
-      "id": "SAFE-201",
-      "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
-      "reviewer": "v460-independent-integration-review",
-      "implementationContext": "v460-u7-improvement-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-preacceptance-2544fdeabc00b964275845b07739c45a622301ef",
-      "target": {
-        "base": "c26793eea56f9d69ea4bdca571adabecc7abc854",
-        "tree": "2544fdeabc00b964275845b07739c45a622301ef",
-        "diffSha256": "0649b30b92d757d30b5f36d43e094850641dbd772dc6f7f97c27e6dfe85efe26",
-        "candidate": "11b162f5be9ed664d29a4fe6e9232bd300b13f5f"
-      }
-    },
-    {
-      "id": "OPS-168",
       "review": "df4136d98025449c0d26fc955ac2207d8a5b7bc30398422f4d0750a5a525e91d",
       "reviewer": "v460-independent-integration-review",
       "implementationContext": "v460-u7-improvement-main",

@@ -401,37 +401,67 @@ check("30-minute launcher delegates only the runner-owned 30-minute suite", () =
 });
 
 check("30-minute root launcher accepts a passing server summary without UI evidence", () => {
-  const fakeRoot = fixtureRoot("server-30-root-pass");
-  const fakeServer = path.join(fakeRoot, "server.sh");
-  fs.writeFileSync(fakeServer, `#!/usr/bin/env bash
-set -euo pipefail
-output_dir=""
-while [[ "$#" -gt 0 ]]; do
-  if [[ "$1" == "--output-dir" ]]; then output_dir="$2"; shift 2; continue; fi
-  shift
-done
-mkdir -p "$output_dir"
-cat >"$output_dir/summary.json" <<JSON
-{"invocationId":"$MEDIA_SERVER_OFFICIAL_RUN","schema":"media-server.v390-server-longrun.v2","result":"PASS","sourceProvenance":{"commitSha":"server-pass","branch":"main","worktreeClean":true},"phases":[{"id":"preflight","status":"PASS","exitCode":0},{"id":"integrated-smoke","status":"PASS","exitCode":0},{"id":"soak-case-loop","status":"PASS","exitCode":0},{"id":"runtime-idle","status":"PASS","exitCode":0}],"cleanup":{"status":"PASS"}}
-JSON
-exit 0
-`);
-  fs.chmodSync(fakeServer, 0o755);
-  const result = spawnSync("bash", ["-c",
-    'ROOT_DIR="$1"; source "$2"; media_server_run_user_test server-30',
-    "bash", fakeRoot, path.join(rootDir, "scripts/internal/user_test_launcher_common.sh")], {
-    cwd: rootDir,
-    env: { ...contractEnv(), ROOT_DIR: fakeRoot },
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  assert(result.status === 0, result.stderr || result.stdout);
-  const outputMatch = result.stdout.match(/^\[test\] outputDir=(.+)$/m);
-  assert(outputMatch, "30-minute root launcher output directory missing");
-  temporaryRoots.push(path.dirname(outputMatch[1]));
-  const compact = readJson(path.join(outputMatch[1], "test-run-summary.json"));
-  assert(compact.result === "pass" && compact.counts.pass === 4 && compact.counts.fail === 0,
-    "30-minute root launcher compact PASS mismatch");
+  // 같은 감독 경로에서 모의 요약만으로 합격할 수 없음을 확인한다.
+  // 격리 루트에만 합성 원본을 만들고 실행 불가능한 파일로 빌드 지문을 대조한다.
+  for (const variant of ["complete", "missing-build", "changed-measurement"]) {
+    const fakeRoot = fs.realpathSync(fixtureRoot("server-30-root-" + variant));
+    const binary = path.join(fakeRoot, "build-gst-onnx/media_server");
+    fs.mkdirSync(path.dirname(binary));
+    if (variant !== "missing-build") fs.writeFileSync(binary, "launcher contract fixture", {mode:0o600});
+    fs.writeFileSync(path.join(fakeRoot, "server.sh"), `#!/usr/bin/env node
+const fs = require("node:fs"), path = require("node:path");
+const hash = bytes => require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+const output = process.argv[process.argv.indexOf("--output-dir")+1];
+if (output !== process.env.MEDIA_SERVER_OFFICIAL_OUTPUT) throw Error("foreign fixture output");
+const invocationId = process.env.MEDIA_SERVER_OFFICIAL_RUN;
+const name = "integrated-smoke";
+const measurements = path.join(output,"measurements",name+".json");
+fs.mkdirSync(path.dirname(measurements));
+const sample = JSON.stringify({schema:"media-server.longrun-step-measurements.v1",invocationId,
+  fixture:false,contractFixture:true,step:name,sourceSha256:{stdout:hash("synthetic zero")},observed:{count:0}});
+fs.writeFileSync(measurements,sample + (${variant === "changed-measurement"} ? " " : ""));
+fs.writeFileSync(path.join(output,"predev-summary.json"),JSON.stringify({contractFixture:true,
+  steps:[{name,result:"pass",measurements,measurementsSha256:hash(sample)}]}));
+fs.writeFileSync(path.join(output,"summary.json"),JSON.stringify({
+  invocationId,schema:"media-server.v390-server-longrun.v2",contractFixture:true,result:"PASS",
+  durationMinutes:30,ports:{},command:"isolated launcher fixture",
+  sourceProvenance:{commitSha:"server-pass",branch:"main",worktreeClean:true},
+  phases:["preflight","integrated-smoke","soak-case-loop","runtime-idle"].map(id=>({id,status:"PASS",exitCode:0})),
+  cleanup:{status:"PASS"}
+}));
+`, {mode:0o755});
+    const result = spawnSync("bash", ["-c",
+      'ROOT_DIR="$1"; source "$2"; media_server_run_user_test server-30',
+      "bash", fakeRoot, path.join(rootDir, "scripts/internal/user_test_launcher_common.sh")], {
+      cwd: rootDir, env: {...contractEnv(), ROOT_DIR:fakeRoot, TMPDIR:fakeRoot},
+      encoding:"utf8", maxBuffer:4 * 1024 * 1024,
+    });
+    const output = result.stdout.match(/^\[test\] outputDir=(.+)$/m)?.[1];
+    assert(output && path.dirname(path.dirname(output)) === fakeRoot && path.basename(output) === "result",
+      result.stderr || result.stdout || "30-minute root launcher output directory missing");
+    const directory = path.dirname(output);
+    const outcome = readJson(path.join(directory,"outcome.json"));
+    const detail = JSON.stringify({variant,status:result.status,signal:result.signal,outcome});
+    assert(outcome.id === readJson(path.join(directory,"identity.json")).id &&
+      outcome.cleanup.groupAbsent && !outcome.cleanup.errors.length && !outcome.cleanup.signals.length, detail);
+    if (variant !== "complete") {
+      const reason = variant === "missing-build" ? "FileNotFoundError" : "invalid-step-measurements";
+      assert(result.status === 1 && outcome.result === "FAIL" && !outcome.areaEvidence &&
+        outcome.summaryErrors.includes("area-evidence-" + reason), detail);
+      continue;
+    }
+    assert(result.status === 0 && outcome.result === "PASS" && !outcome.firstFailure, detail);
+    const digest = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+    assert(outcome.areaEvidence?.binary === digest(binary) &&
+      outcome.areaEvidence.sdk === readJson(path.join(directory,"sdk.json")).digest &&
+      outcome.summarySha256 === digest(path.join(output,"summary.json")), detail);
+    for (const file of ["predev-summary.json","measurements/integrated-smoke.json"]) {
+      assert(outcome.areaEvidence.files[file] === digest(path.join(output,file)), detail);
+    }
+    const compact = readJson(path.join(output,"test-run-summary.json"));
+    assert(compact.result === "pass" && compact.counts.pass === 4 && compact.counts.fail === 0,
+      "30-minute root launcher compact PASS mismatch");
+  }
 });
 
 check("120-minute launcher invocation is recorded as direct user authorization", () => {
