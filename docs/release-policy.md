@@ -233,7 +233,7 @@ required Actions와 `Licensing and Artifact Guardrails`의 실제 결과를 확�
 
 원격 게시와 CI 상태는 별도로 기록한다. 불필요, 이연(경계명), 진행 중, 해당 SHA 성공, 실패, 대체·취소, 필수 미실행·미확인을 구분한다. 실패·취소·조회 불가면 해당 결과에 의존하는 작업만 보류한다. 동일하지 않은 후보의 성공을 승계하지 않는다. 일반 push와 매번 갱신되는 Draft PR을 통합 경계로 사용하지 않는다. 관계 검색과 제한된 교차 카메라 출현 후보의 v4.7 배치는 [로드맵](v410-v49-recording-search-roadmap.md)을 따른다. 실제 개발과 CI는 해당 단위의 승인을 적용한다.
 
-기본 브랜치에 수동 진입점이 등록되면 `gh workflow run preflight.yml --ref <branch> -f candidate_sha=<sha> -f candidate_tree=<tree>`로 한 번 실행한다. 등록 전 전환 경로는 사용자 승인 후보에 한해 원격 `ci-checkpoint/<sha>/<tree>`를 같은 SHA로 일반 생성한다. 양쪽 경로에서 첫 검사가 실제 checkout commit·tree를 대조한다. checkpoint 정리는 run과 후보의 원격 도달성을 확인한 뒤 별도 승인한다. 필수 PR job은 경로 필터 없이 실행한다. 독립 실행과 공식 RC에는 후속 push 취소 정책을 두지 않는다.
+기본 브랜치에 수동 진입점이 등록되면 `gh workflow run preflight.yml --ref <branch> -f candidate_sha=<sha> -f candidate_tree=<tree>`로 한 번 실행한다. 등록 전에는 승인된 CI 후보에 한해 원격 `ci-checkpoint/<sha>/<tree>`를 같은 SHA로 일반 생성한다. 양쪽 경로에서 첫 검사가 실제 checkout commit·tree를 대조한다. 종료 후 [임시 브랜치 정리](development-methodology.md#임시-브랜치-정리)를 적용한다. 필수 PR job은 경로 필터 없이 실행한다. 독립 실행과 공식 RC에는 후속 push 취소 정책을 두지 않는다.
 
 기능 checkpoint에서는 공통 정적 검사와 오프라인 계약을 실행한다. release closeout·UI visual 유지관리의 산출물 리허설은 PR·merge group·main에 두고, 공개용 제한 경로의 파일만 실패 또는 main·요청된 PR 증거에서 14일 보존한다. 수락된 release baseline의 기존 45일 기준은 별도로 적용한다. RC의 공개 업로드는 SHA와 단계 outcome만 담는다. 공식 원자료는 승인된 비공개 저장과 복원 확인이 필요하다. 외부 입력에 의한 self-hosted 실행은 승인 대상이 아니며 RC의 해당 job은 보호된 main의 수동 요청에만 배정한다. 공개 저장소 runner 그룹·허용 workflow 설정도 관리자가 별도로 확인한다.
 

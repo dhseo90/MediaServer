@@ -5,7 +5,7 @@
 
 ## 1. 개발 작업의 완료와 원격 반영
 
-승인 기능마다 통합 보정·사전검증·독립 검토·일반 commit·즉시 push·실제 원격 SHA/Tree 확인과 필수 실행 증거 연결을 마친다. 일반 revert도 게시한다. 사용자 변경을 임의 stash/reset/clean하지 않는다.
+승인 기능마다 통합 보정·사전검증·독립 검토·일반 commit·즉시 push·실제 원격 SHA/Tree 확인과 필수 실행 증거 연결을 마친다. 일반 revert도 게시한다. [임시 브랜치 정리](docs/development-methodology.md#임시-브랜치-정리)를 필수 마감에 포함한다. 사용자 변경을 임의 stash/reset/clean하지 않는다.
 
 ## 2. 범위와 승인
 
