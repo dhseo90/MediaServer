@@ -4,6 +4,15 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 ## v4.6.0 개발 상태
 
+### U7 선행 개선 최신 판정 (2026-12-05, 아래 과거 상태보다 우선)
+
+**미마감 · 중단.** [교정 1차](https://github.com/dhseo90/MediaServer/actions/runs/47489287413) 실패를 보존했다. [2차](https://github.com/dhseo90/MediaServer/actions/runs/47491439851)도 실패해 2/2를 소비했다. 검사 커밋은 `10cb2562ea920782530457b9608f0f67929eb7d2`, Tree는 `15a547570c41e098e31b3be51abcf8944a825c76`다. 생성부터 종료까지 218초, static-gates는 215초였다.
+
+- Feature inventory coverage에서 lifecycle successor 검사가 current_feature_registry.mjs의 productReview를 호출했다. 독립 판정에 결속된 release-policy.md 지문(5e8adcd4…)과 정리 정책 반영본(9ec5f7e5…)이 달라 exit 1로 종료됐다. 게시 전 검사와 검토가 이 전이 입력을 놓쳤다. 작업 단계 9개 성공, 1개 실패, 18개 생략이다. Inventory 잔여 검사와 UI launcher 등 생략 단계의 적용 여부는 실행별 단계 기록과 대조한다. 모의 결과를 인수로 승계하지 않는다.
+- 기존 10개와 이번 checkpoint를 정리했다. 개발 이력에서 커밋을 확인했고 실행별 원본 로그와 판정은 U7 비공개 simplify/close에 보존했다. 원격에는 main과 v4.6.0만 남았다.
+- 17/18, 집중 59회, 안정화 3/3 실패, 30분·120분·실제 UI 각 0회다. 수동 예외를 종료하고 주간 50% hold와 Goal 자동 진행 중단을 유지한다. 안정화 4차는 부적격이다.
+- 재개 시 정책 변경의 영향 범위와 검토 원본을 대조하고 적격 후속 결속을 복구한다. 게시할 정확한 입력으로 Inventory와 영향 소비자를 오프라인 확인한 뒤 별도 예산으로 교정 CI를 검증해야 한다. 공식 인수는 별도 승인 대상이다.
+
 작업 브랜치는 `v4.6.0`, Phase 0 개발 base는 `a569fcfb83a070590e2fcd3ed2275fc38f0dc57d`이다. 발행 기준은 [v4.5.0 노트](release-notes-v4.5.0.md)에 있다. 승인 순서는 P0-1 → P0-2 → P0-3이며 제품·공식 Runtime 예산은 각 0회다. 실행 예산과 추가 승인은 작업별 기록을 따른다. 두 번 연속 무진척 시 중단한다.
 
 | 작업 | 승인 범위와 마감 판정 |
