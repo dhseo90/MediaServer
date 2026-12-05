@@ -285,9 +285,17 @@ MacDog의 정상 주간 단독·순서가 바뀐 두 창, 초기화 전후, stal
 
 [현행 정의](../test/fixtures/current_feature_registry.json)의 같은 ID에 owner, 구현 상태, 실제 source·consumer·runner·fixture·oracle 경로, 동작과 정상·오류·경계의 독립 기대값을 기록한다. 검증 영역은 `stabilization`, `30min`, `120min`, `actual-ui` 중 필요한 영역을 선택한다. L0~L3 중 적용 수준, 영향과 변경 경로도 적는다. UI 대상은 exact ID·역할·route·control·action·completion oracle을 연결한다. 비UI 기능은 UI 목록을 비운다. 변경된 공유 입력은 영향받은 기존 기능에도 등록한다. 미구현 파일이 있으면 coverage 보고서에 누락으로 표시한다. 구현·검토 대기는 구현 evidence 명령과 최종 인수에서 확인한다.
 
-제품 검토는 로컬·원격 Codex 모두 구현자와 이력을 공유하지 않는 읽기 전용 검토 맥락에서 수행한다. Codex는 승인 범위, 독립 기대값, 커밋된 후보·base, 후보 Tree와 전체 변경을 전달한다. 고정 diff 지문은 저장소 루트에서 `git diff --raw --no-abbrev --no-renames --no-ext-diff --ignore-submodules=none -z BASE CANDIDATE --`의 원바이트 SHA-256이다. 검토자는 두 커밋의 실제 내용 diff·전이 소비자·입력 파일과 원자료를 열어 판정한다. 추가 수정은 새 검토 대상으로 전달한다. 제품 인수가 나중에 실행되면 해당 결과도 별도 맥락에서 확인한 뒤 영수증 지문을 포함한 갱신 결정을 받는다.
+제품 검토는 로컬·원격 Codex 모두 구현자와 이력을 공유하지 않는 읽기 전용 검토 맥락에서 수행한다. Codex는 승인 범위, 독립 기대값, 게시 후보 또는 동결한 staged Tree와 단일 부모 base, 후보 Tree와 전체 변경을 전달한다. 고정 diff 지문은 저장소 루트에서 `git diff --raw --no-abbrev --no-renames --no-ext-diff --ignore-submodules=none -z BASE CANDIDATE --`의 원바이트 SHA-256이다. 검토자는 두 Tree의 실제 내용 diff·전이 소비자·입력 파일과 원자료를 열어 판정한다. 추가 수정은 새 검토 대상으로 전달한다. 제품 인수가 나중에 실행되면 해당 결과도 별도 맥락에서 확인한 뒤 영수증 지문을 포함한 갱신 결정을 받는다.
 
 검토자가 반환한 공개 가능한 JSON 원문을 `test/fixtures/feature-reviews/<SHA-256>.json`에 보관한다. 호출자는 실제 도구의 배정·반환 이벤트를 비공개로 보존하고 별도 맥락·읽기 전용 배정·응답 출처·검토 대상을 대조한다. 공개 `delivery`와 두 context 참조는 원본에 대응하는 불투명 지문을 쓸 수 있다. [결정 목록](../test/fixtures/current_feature_attestations.json)의 기능별 행에는 이 전달에서 관측한 reviewer·implementationContext·reviewContext·delivery·target과 응답 지문을 넣는다. 원문 schema `media-server.independent-feature-review.v2`의 각 features 항목에 ID, 구현자, 범위·정의·파일 지문, 세 기대값과 검토 관측, 지적·해소 여부, 결정·근거와 영역별 실제 영수증 지문을 기록한다. 동일 후보의 묶음 검토도 기능별 판정과 실행 증거를 따로 적용한다. 실행 원문이나 검토 채팅 전체를 공개할 필요는 없다. 정확한 필드와 예시는 [검증기](../scripts/internal/current_feature_registry.mjs)와 [오프라인 계약](../scripts/internal/current_feature_registry.test.mjs)에 있다.
+
+역사 기능에 직접 연결되지 않은 공유 입력도 독립 소스 검토로 확정한 필수 소유자를 모두 유지한다. 같은 입력을 이후 기능이 추가로 사용하면 해당 기능의 기존 독립 검토 원본에 파일별 `sharedInputs`로 필수 소유자 전체(`required`)와 사용 근거(`reason`)를 기록한다. 모든 소유자의 변경 경로·현재 바이트·승인을 함께 검사한다. 추가 소비자 판정으로 선행 소유자나 신뢰 코드의 지문 결속을 대체할 수 없다.
+
+원장에만 등록된 입력을 처음 바꾸거나 동결 판정 이후 다시 바꿀 때는 같은 독립 검토의 `sharedInputs`에 변경 커밋의 첫 부모 SHA(`predecessor`), 필수 소비자와 근거를 결속한다. 최초에는 선행 소비자가 없으면 변경 시 등록한 소비자 전체가 필수다. 이후에는 동결 소유자와 직전 소비자를 유지한다. Git에서 변경 전후 바이트와 모드, 당시 정의와 게시된 독립 원문을 대조한다. 검토 기준이 변경보다 뒤라면 해당 전이를 직접 검토한 판정이 게시된 선행 커밋을 같은 항목의 `sourceCommit`으로 연결한다. 같은 바이트로 돌아오거나 실행 증거만 추가해도 중간 전이를 생략하지 않는다. 삭제·대체는 대응 경로를 함께 검토하며 별도 모드 변경이나 신뢰 코드 변경에는 해당 독립 소스 판정을 유지한다.
+
+후속 v3 원문은 공통 판단 common, 경로별 files, 공유 전이 transitions를 한 번 둔다. 기능별 정의 지문으로 고유 기대값과 적용 경로를 복원한다. 각 행은 전이 참조, 제품·검증·증거·기록 영향, 세 관측, 추가 관측 필요 여부, 지적과 승인·거부·보류를 따로 결정한다. 게시 전 target은 base·tree·diffSha256이다. 게시 후 reviewReceipts로 원문과 실제 후보를 연결하고 단일 부모·Tree·경로·모드·정의·diff를 다시 대조한다. 달라진 범위와 새 실행만 추가 판단한다.
+
+기존 실행 승계는 inherited에 원래 승인 게시 SHA, 동일 환경 지문과 실행·Oracle 동등성 근거를 명시한다. 동일 정의·범위·입력 바이트와 모드, 원래 승인 영수증과 실제 실행을 그대로 검증한다. 새 후보 실행으로 재표기하지 않는다. 공식 캠페인의 후보·실행 일치도 유지한다.
 
 출처 확인 불가·별도 검토자 부재는 보류다. 거부·보류·미검토·미실행은 최종 인수를 막는다. 개인키·사용자 서명은 요구하지 않는다. SHA-256은 바이트 무결성을 확인한다. 같은 저장소 쓰기 권한을 가진 구현자가 배정과 답변을 함께 위조하는 행위에 대해 검토자 신원을 암호학적으로 보증할 수 없다. 실제 채팅이나 작업 결과 없이 기록을 작성할 수 없다. 검증 호스트는 후보와 base 및 조상 Git 객체를 읽을 수 있어야 한다. 새 신뢰 정책·보안 보증 변경에는 별도 사용자 승인이 필요하다. v4.6.0 U1~U7의 승인된 제품 이관에 필요한 검증기 후속 변경은 현재 승인 범위다. 역사적 predecessor, 고정 diff의 별도 소스 검토, 변경 입력의 successor 및 지정 checkpoint를 유지한다.
 
@@ -483,6 +491,11 @@ manifest 검증은 정상 입력의 **전체 986개**를 먼저 검사한다. �
 | MANIFEST-SPLIT-02 | 누락·중복·hash 불일치·승인 사유 누락/중복·배열 손상 거부 |
 | MANIFEST-SPLIT-03 | 전체 검사와 집합+모든 항목 검사 합성 일치. 불완전 fixture의 실패 유지 |
 | MANIFEST-SPLIT-04 | 변경된 항목의 실제 오류 검출과 원본 입력 불변 |
+| MANIFEST-SPLIT-05 | 실제 진입점에서 누락·중복·오연결 조기 거부 |
+| MANIFEST-SPLIT-06 | 묶음 안의 HEAD·모드·바이트 변경 거부 |
+| MANIFEST-SPLIT-07 | 자식 실패·완료 누락 전파와 후속 미실행 |
+
+안정화의 연속된 세 Inventory 검사는 한 자식에서 같은 입력의 전체 판정을 공유한다. 각 로그와 종료 순서를 보존하고 최종 입력 대조가 실패하면 묶음 성공을 거부한다. 단독 명령도 동일한 판정 함수를 사용한다.
 
 296개 HTTP 관련 기능의 현행 source 승인은 `ci296_current_source_review_v1.json`의
 독립 검토로 한정한다. 기존 manifest·개별 proof·승인 원본과 OPS-174 별도 승인은 수정하지 않는다.

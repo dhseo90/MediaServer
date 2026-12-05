@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import { validateS05Registration } from "./v410_s05_inventory.mjs";
 import {
+  parseFeatureRows,
   loadImplementationManifest,
   validateImplementationManifest,
 } from "./feature_implementation_manifest_lib.mjs";
@@ -154,17 +155,19 @@ check("all feature IDs have exact coverage targets", () => {
 });
 
 check("negative missing-ID fixture fails", () => {
-  const broken = structuredClone(implementationManifest);
-  broken.items = broken.items.filter(item => item.id !== "UI-019");
-  const result = validateImplementationManifest({
-    rootDir,
-    inventoryText: inventory,
-    rows,
-    manifest: broken,
-  });
-  assert(!result.ok, "missing-ID fixture must fail");
-  assert(result.errors.some(error => error.includes("manifest missing feature ID UI-019")),
-    "missing-ID fixture must identify UI-019");
+  const original = implementationManifest.items;
+  const first = original[0];
+  const miswired = {...first, verifierEvidence:{...first.verifierEvidence, command:"verify-wrong-owner"}};
+  for (const [items, expected] of [
+    [original.filter(item => item.id !== "UI-019"), "manifest missing feature ID UI-019"],
+    [[first, first, ...original.slice(2)], "manifest contains duplicate feature IDs"],
+    [[miswired, ...original.slice(1)], first.id + " REVIEW4 verifier evidence compatibility binding drift"],
+  ]) {
+    const result = validateImplementationManifest({
+      rootDir, inventoryText:inventory, rows, manifest:{...implementationManifest, items},
+    });
+    assert(!result.ok && result.errors.includes(expected), "negative fixture must identify " + expected);
+  }
 });
 
 check("SAFE-200 canonical coverage wording truthfulness boundary", () => {
@@ -199,7 +202,7 @@ console.log(`- covered: ${report.summary.covered}`);
 console.log(`- missing: ${report.summary.missing}`);
 console.log(`- pass: ${pass}`);
 console.log(`- fail: ${fail}`);
-if (fail > 0) process.exit(1);
+if (fail > 0) process.exitCode = 1;
 
 function parseArgs(argsList) {
   const parsed = {};
@@ -294,23 +297,6 @@ function coverageTargets(row, item) {
     targets.push({ kind: "120-minute", command: item.longrunEvidence.soak120, approval: "required" });
   }
   return targets;
-}
-
-function parseFeatureRows(text) {
-  return text
-    .split(/\r?\n/)
-    .filter(line => /^\| (UI|AUTH|SRC|RULE|EVT|CLIENT|MEDIA|LAB|SAFE|OPS)-\d+ \|/.test(line))
-    .map(line => {
-      const cells = line.split("|").slice(1, -1).map(cell => cell.trim());
-      return {
-        id: cells[0] || "",
-        feature: cells[1] || "",
-        uiNeed: cells[2] || "",
-        testNeed: cells[3] || "",
-        area: cells[4] || "",
-        pass: cells[5] || "",
-      };
-    });
 }
 
 function hasArea(area, token) {

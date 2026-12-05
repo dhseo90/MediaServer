@@ -271,6 +271,38 @@ function verifyReviewTarget(snapshot, target, scope, definition, files) {
 function contextId(value) {
   return message(value) && value===value.trim() && !/\p{Cc}/u.test(value);
 }
+// 게시 전에는 부모·Tree·raw diff를 동결한다. 게시 뒤에는 단일 부모와 후보를 추가 대조한다.
+// 기존 수신 행을 유지하므로 과거 전이 조회도 같은 원본을 읽는다.
+const compactSchema='media-server.independent-feature-review.v3';
+export function reviewReceipts(raw,candidate) {
+  const report=JSON.parse(raw);
+  assert.equal(report.schema,compactSchema);
+  const {reviewer,implementationContext,reviewContext,delivery,target}=report;
+  return [...index(report.features,'review result').keys()].map(id=>({
+    id,review:digest(raw),reviewer,implementationContext,reviewContext,delivery,target:{...target,candidate},
+  }));
+}
+
+function expandDecision(report,item,def,files) {
+  assert(message(report.common) && item,'missing common judgment or feature');
+  assert(['product','verification','evidence','record'].includes(item.impact),'missing feature impact');
+  assert(item.additionalObservation===null || message(item.additionalObservation),'missing observation disposition');
+  assert(item.decision!=='approved' || item.additionalObservation===null,'pending observation');
+  // 정의 지문에 고유 기대값을 포함한다. 연결 집합은 실제 정의에서 복원하고 지문표와 대조한다.
+  const selected=Object.fromEntries(Object.keys(files).map(file=>{
+    assert(Object.hasOwn(report.files,file),'missing common input: '+file);
+    return [file,report.files[file]];
+  }));
+  const sharedInputs={};
+  keys(item.transitions ?? {},Object.keys(files));
+  for (const [file,id] of Object.entries(item.transitions ?? {})) {
+    assert(Number.isSafeInteger(id) && report.transitions?.[id]?.file===file,'invalid transition reference');
+    sharedInputs[file]=report.transitions[id].link;
+  }
+  for (const key of ['expected','files','sharedInputs']) assert(!Object.hasOwn(item,key),'ambiguous compact review');
+  return {...item,expected:def.expect,files:selected,sharedInputs};
+}
+
 function productReview(root, snapshot, def, scope, receipt, files) {
   if (!receipt) return {decision:'pending', evidence:{}};
   keys(receipt,['id','review','reviewer','implementationContext','reviewContext','delivery','target']);
@@ -283,25 +315,34 @@ function productReview(root, snapshot, def, scope, receipt, files) {
     snapshot.reports.set(receipt.review,{report,items:index(report.features,'review result')});
   }
   const {report,items} = snapshot.reports.get(receipt.review);
-  assert(report.schema==='media-server.independent-feature-review.v2' && report.origin==='separate-read-only-context' &&
+  const compact=report.schema===compactSchema;
+  assert((compact || report.schema==='media-server.independent-feature-review.v2') && report.origin==='separate-read-only-context' &&
     contextId(def.owner) && contextId(receipt.reviewer) && receipt.reviewer!==def.owner &&
     [receipt.implementationContext,receipt.reviewContext,receipt.delivery].every(contextId) &&
     receipt.implementationContext!==receipt.reviewContext, 'independent review context missing');
   for (const key of ['reviewer','implementationContext','reviewContext','delivery'])
     assert.equal(report[key],receipt[key],'review delivery provenance differs');
-  assert.deepEqual(report.target,receipt.target,'review dispatch target differs');
-  const item = items.get(def.id);
+  const {candidate,...frozen}=receipt.target;
+  assert.deepEqual(report.target,compact ? frozen : receipt.target,'review dispatch target differs');
+  const item=compact ? expandDecision(report,items.get(def.id),def,files) : items.get(def.id);
   assert(item && ['approved','rejected','held'].includes(item.decision) && message(item.rationale) &&
     item.implementer===def.owner && item.definitionSha256===digest(JSON.stringify({scope,definition:def})), 'feature decision or definition differs');
   assert.deepEqual(item.files,files,'reviewed inputs changed');
-  verifyReviewTarget(snapshot,report.target,scope,def,files);
+  verifyReviewTarget(snapshot,receipt.target,scope,def,files);
+  if (compact) {
+    const comparison=snapshot.comparisons.get(receipt.target.base+'/'+candidate);
+    comparison.parents ??= snapshot.git('show','-s','--format=%P',candidate).toString().trim();
+    assert.equal(comparison.parents,receipt.target.base,'review requires the frozen single parent');
+  }
   assert.deepEqual(item.expected,def.expect,'review expectations differ');
   for (const kind of ['normal','error','boundary']) assert(message(item.observations?.[kind]),'missing review observation');
   assert(Array.isArray(item.findings) && item.findings.every(f=>message(f.issue) && message(f.disposition) &&
     ['resolved','open'].includes(f.status) && (item.decision!=='approved' || f.status==='resolved')), 'unresolved review finding');
   keys(item.evidence,def.areas);
   for (const pin of Object.values(item.evidence)) assert(hashPattern.test(pin),'invalid evidence pin');
-  return {decision:item.decision,evidence:item.evidence,target:report.target,sharedInputs:item.sharedInputs};
+  const inherited=compact ? item.inherited ?? {} : {};
+  keys(inherited,Object.keys(item.evidence));
+  return {decision:item.decision,evidence:item.evidence,target:receipt.target,sharedInputs:item.sharedInputs,inherited};
 }
 // 버전 이력에서 이미 승인한 행은 세 파일을 같이 삭제하거나 다른 범위로 덮어써도 사라지지 않는다.
 // 모든 과거 행과 비교하되, 판정 없이 한 커밋에 잘못 적은 설명을 정확히
@@ -375,10 +416,37 @@ export function historicalApprovalFiles(paths) {
     return name.startsWith('v390_review4_') || name.startsWith('v450_review4_') || decisions.has(name);
   });
 }
+// 동기 판정 한 번에만 공유한다. 최종 재대조 전에는 판정을 외부에 게시하지 않는다.
+const activeSnapshots=new Map();
+function snapshotFor(root) {
+  return activeSnapshots.get(fs.realpathSync(root)) ?? inputSnapshot(root);
+}
+export function withRegistrySnapshot(root, callback) {
+  root=fs.realpathSync(root);
+  const outer=activeSnapshots.get(root);
+  const snapshot=outer ?? inputSnapshot(root);
+  activeSnapshots.set(root,snapshot);
+  try {
+    const check=()=>{
+      snapshot.ledgerReviewer?.assertCurrent();
+      snapshot.assertCurrent();
+    };
+    const result=callback(check);
+    assert(!result?.then,'registry snapshot requires synchronous validation');
+    if (!outer) check();
+    return result;
+  } finally {
+    if (!outer) activeSnapshots.delete(root);
+  }
+}
+function registered(root,snapshot) {
+  return snapshot.registry ??= readRegistry(root,snapshot);
+}
+
 // 986개 역할을 제품 착수 Tree에 대조한다. 현행 표가 비어 있어도 배정 누락을 찾아야 한다.
 export function currentRegistry(root=projectRoot) {
   root=fs.realpathSync(root);
-  return readRegistry(root,inputSnapshot(root));
+  return structuredClone(registered(root,snapshotFor(root)));
 }
 
 function readRegistry(root,snapshot) {
@@ -446,7 +514,7 @@ function readRegistry(root,snapshot) {
     }
     const review=productReview(root,snapshot,def,scope,decisions.get(scope.id),files);
     const coverageComplete=groups.every(group=>def[group].every(file=>snapshot.source(file)!==null));
-    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs});
+    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs,inherited:review.inherited});
   }
   for (const feature of out) {
     for (const other of out) {
@@ -468,7 +536,7 @@ function readRegistry(root,snapshot) {
 // 실제 증거는 별도로 승인한 원본 바이트와 후보 입력, 실제 실행·종료·정리·개별 oracle 판독에 결속한다.
 // 원래 바이트로 돌아온 경우도 변경 이력과 모드를 양쪽 검증 진입점에서 확인한다.
 export function ledgerHistory(root) {
-  const snapshot=inputSnapshot(root), {git}=snapshot;
+  const snapshot=snapshotFor(root), {git}=snapshot;
   const pin=snapshot.originalLedger(), baseline=snapshot.tree(productBase);
   const head=git('rev-parse','HEAD').toString().trim();
   const changed=new Set(git('log','--first-parent','--format=','--name-only','--no-renames','-z',
@@ -493,7 +561,10 @@ export function ledgerHistory(root) {
 
 export function validateLedgerChanges(root) {
   root=fs.realpathSync(root);
-  const snapshot=inputSnapshot(root), history=ledgerHistory(root), reviewed=ledgerInputReviewer(root);
+  if (!activeSnapshots.has(root)) return withRegistrySnapshot(root,()=>validateLedgerChanges(root));
+  const snapshot=snapshotFor(root);
+  if (snapshot.ledgerReviewer) return;
+  const history=ledgerHistory(root), reviewed=ledgerInputReviewer(root);
   for (const file of Object.keys(snapshot.originalLedger())) {
     const actual=snapshot.source(file);
     if (actual && history.unchanged(file,actual.hash,actual.mode)) continue;
@@ -503,8 +574,7 @@ export function validateLedgerChanges(root) {
     }
     assert(reviewed(file,actual?.hash ?? null),'unreviewed ledger input: '+file);
   }
-  reviewed.assertCurrent();
-  snapshot.assertCurrent();
+  snapshot.ledgerReviewer=reviewed;
 }
 // source.file과 좌표는 독립 검토한 observations 지문 아래에서만 해석한다.
 export function readMeasurement(readBytes, source) {
@@ -650,16 +720,25 @@ export function compareSupplement(link, qualified) {
   assert.equal(link.observed,target.checks[link.kind].observed,'supplemental observation differs');
 }
 
-export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
+export function currentReadiness(root, features, options) {
+  return readinessByArea(root,features,options).reasons;
+}
+
+// 전체 판독에서 UI에 적용되는 거부도 함께 모은다. 다른 영역의 실패는 UI 단독 판정을 바꾸지 않는다.
+export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
   root=fs.realpathSync(root);
-  const reasons=[];
+  const reasons=[], uiReasons=[];
+  function reject(reason,ui) {
+    reasons.push(reason);
+    if (ui) uiReasons.push(reason);
+  }
   try {
     validateLedgerChanges(root);
   } catch (error) {
-    reasons.push('current source ledger: '+error.message.split('\n')[0]);
-    return reasons;
+    reject('current source ledger: '+error.message.split('\n')[0],true);
+    return {reasons,uiReasons};
   }
-  const snapshot=inputSnapshot(root);
+  const snapshot=snapshotFor(root);
   const runCommits=new Map();
   let boundCollection=false;
   const officialAreas=new Map(), qualified=new Map(), supplements=[];
@@ -668,7 +747,7 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
   for (const f of features) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
-    if (!def.implemented || !f.reviewed) {reasons.push(f.id+':'+(def.implemented?'review-'+f.reviewDecision:'unimplemented'));continue;}
+    if (!def.implemented || !f.reviewed) {reject(f.id+':'+(def.implemented?'review-'+f.reviewDecision:'unimplemented'),required.includes('actual-ui'));continue;}
     for (const area of required) {
       try {
         assert(evidenceRoot && f.evidence[area],'not-run');
@@ -678,7 +757,21 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
         assert(r.id===f.id && r.area===area && r.schema==='media-server.current-feature-execution.v1' && r.mode==='actual-product' &&
           r.result==='PASS' && r.cleanup==='PASS' && !r.firstFailure && r.fixture===false && /^[a-f0-9]{32}$/.test(r.invocationId),'ineligible run');
         assert(/^[a-f0-9]{40}$/.test(r.commit) && /^[a-f0-9]{40}$/.test(r.tree),'source identity differs');
-        assert(r.commit===f.reviewTarget.candidate && r.tree===f.reviewTarget.tree,
+        let target=f.reviewTarget;
+        if (Object.hasOwn(f.inherited ?? {},area)) {
+          const link=f.inherited[area];
+          assert(message(link.equivalence),'missing execution and Oracle equivalence judgment');
+          assert.deepEqual(link.environment,[r.binary,r.sdk,r.configuration,r.platform],'inherited environment differs');
+          assert(/^[a-f0-9]{40}$/.test(link.publication),'invalid original publication');
+          snapshot.ancestor(link.publication,target.base);
+          const prior=priorInputReviews(root,snapshot,link.publication,[f.definition]).get(f.id);
+          assert(prior.reviewed && prior.evidence[area]===f.evidence[area],'unapproved original execution');
+          assert.deepEqual(prior.files,f.files,'inherited inputs differ');
+          assert.deepEqual(prior.scope,f.scope,'inherited scope differs');
+          assert.deepEqual(snapshot.defs(link.publication).find(d=>d.id===f.id),f.definition,'inherited contract differs');
+          target=prior.reviewTarget;
+        }
+        assert(r.commit===target.candidate && r.tree===target.tree,
           'execution differs from reviewed candidate');
         if (!runCommits.has(r.commit)) {
           snapshot.git('merge-base','--is-ancestor',r.commit,'HEAD');
@@ -810,19 +903,19 @@ export function currentReadiness(root, features, {uiOnly=false, evidenceRoot=pro
             assert(Array.isArray(links),'invalid supplements');
             for (const link of links) {
               assert(link.area!==area,'supplement must identify another area');
-              supplements.push({key,link});
+              supplements.push({key,link,area});
             }
           }
         }
-      } catch (error) { reasons.push(f.id+'/'+area+':'+error.message.split('\n')[0]); }
+      } catch (error) { reject(f.id+'/'+area+':'+error.message.split('\n')[0],area==='actual-ui'); }
     }
   }
-  for (const {key,link} of supplements) {
+  for (const {key,link,area} of supplements) {
     try { compareSupplement(link,qualified); }
-    catch (error) { reasons.push(key+':'+error.message.split('\n')[0]); }
+    catch (error) { reject(key+':'+error.message.split('\n')[0],area==='actual-ui'); }
   }
-  if (collection && !boundCollection) reasons.push('missing independently reviewed UI collection');
-  return reasons;
+  if (collection && !boundCollection) reject('missing independently reviewed UI collection',true);
+  return {reasons,uiReasons};
 }
 
 // 원장 단독 입력의 후속 변경도 기존 독립 기능 판정을 쓴다. 변경 직전 Git 부모가
@@ -948,7 +1041,7 @@ function priorInputReviews(root,snapshot,commit,definitions) {
     }
     for (const path of snapshot.originalPaths.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
     const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
-    const result={definition:def,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs};
+    const result={definition:def,scope:scopes.get(def.id),evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs};
     results.set(key,result);
     return [def.id,result];
   }));
@@ -963,8 +1056,8 @@ export function createLegacyInputReviewer(root, independentOwners = () => []) {
     if (!/^(?:src|include|scripts\/internal|test\/fixtures)\//.test(file) ||
         (actualHash!==null && !hashPattern.test(actualHash))) return false;
     if (!features) {
-      registrySnapshot=inputSnapshot(root);
-      features=new Map(readRegistry(root,registrySnapshot).map(f=>[f.id,f]));
+      registrySnapshot=snapshotFor(root);
+      features=new Map(registered(root,registrySnapshot).map(f=>[f.id,f]));
       owners=new Map();
       for (const item of JSON.parse(registrySnapshot.reviewBytes(manifestFile)).items) {
         for (const role of historicalPaths(item)) {

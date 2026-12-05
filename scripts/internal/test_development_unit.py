@@ -132,13 +132,16 @@ class Usage(unittest.TestCase):
         self.assertEqual(state["hold"], "deadline")
 
 
-class Lifecycle(unittest.TestCase):
+class GitFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name) / "checkout"
+        self.root = Path(tmp.name).resolve() / "checkout"
         self.root.mkdir()
+        self.launcher_tmp = self.root.parent / "launcher-tmp"
+        self.launcher_tmp.mkdir()
         self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        TMPDIR=str(self.launcher_tmp),
                         GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
                         GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
         self.git("init", "-qb", "work")
@@ -163,6 +166,8 @@ class Lifecycle(unittest.TestCase):
         if p.stdout:
             return json.loads(p.stdout.splitlines()[-1])
 
+
+class Lifecycle(GitFixture):
     def test_stop_finish_failure_and_explicit_resume(self):
         self.command("init", "first", "second")
         self.command("start", "first")
@@ -306,6 +311,361 @@ class Lifecycle(unittest.TestCase):
         self.command("resume", "--resolved-unit", "first", code=1)
         self.command("retry", "first")
         self.assertEqual(self.command("start", "first")["unit"], "first")
+
+    def test_unit_recovery_preserves_global_hold_and_pending_decision(self):
+        self.command("init", "only")
+        self.command("start", "only")
+        self.command("blocked", "only", "--reason", "technical")
+        self.command("stop")
+        self.assertEqual(self.command("unblock", "only")["hold"], "user-stop")
+        self.command("blocked", "only", "--reason", "decision")
+        self.command("unblock", "only", code=1)
+        self.command("blocked", "only", "--reason", "technical", code=1)
+        self.command("blocked", "only", "--reason", "verification", code=1)
+        self.command("blocked", "only")
+        self.command("defer", "only", code=1)
+        self.command("retry", "only", code=1)
+        self.git("commit", "--allow-empty", "-qm", "while waiting")
+        self.command("reviewed", "only", self.git("rev-parse", "HEAD"), code=1)
+        self.command("resume")
+        self.command("resume", "--resolved-unit", "only", code=1)
+        self.command("resume", "--resolved-unit", "only", "--decision", " ", code=1)
+        self.assertEqual(self.command("status")["blockReason"], "decision")
+        self.assertEqual(self.command("resume", "--resolved-unit", "only", "--decision", "owner message")["phase"], "active")
+
+
+class ExecutionLifecycle(GitFixture):
+    def setUp(self):
+        super().setUp()
+        self.private = self.root / ".media_server.test"
+        self.record = self.private / "acceptance/feature-run.json"
+        self.baseline = self.private / "correction-record.json"
+        self.scope = self.private / "scope.json"
+        self.record.parent.mkdir(parents=True)
+        self.head = self.git("rev-parse", "HEAD")
+        self.tree = self.git("rev-parse", "HEAD^{tree}")
+        self.prior = dict(area="stabilization", number=1, run="earlier", status="failed", ended="earlier",
+                          cleanup="returned", firstFailure="baseline failure")
+        self.record.write_text(json.dumps(dict(feature="acceptance", acceptanceRuns=[self.prior], officialExecutions=1)))
+        spent = dict.fromkeys(gate.EXECUTION_AREAS, 0)
+        spent["stabilization"] = 1
+        self.baseline.write_text(json.dumps(dict(work="run", executions=dict(spent, L2=59), processOwnership=[])))
+        self.baseline_bytes = self.baseline.read_bytes()
+        source = dict(head=self.head, base=self.head, inspectionCommit=self.head, tree=self.tree, ref="refs/heads/work")
+        self.scope.write_text(json.dumps(dict(schema="media-server.validation-scope.v1", release=source,
+                                              base=self.head, candidate=self.head, approval120=None)))
+
+    def seed(self, floor=None):
+        options = ("--floor", str(floor), "--window", "weekly") if floor is not None else ()
+        self.command("init", "acceptance", *options)
+        self.command("start", "acceptance", payload=self.sample(0))
+
+    def execute(self, action, *args, **options):
+        return self.command("execution-" + action, "acceptance", *args,
+                            "--record", str(self.record), "--baseline", str(self.baseline), **options)
+
+    def approve(self, cap=2, decision="owner-message-a", code=0, area="stabilization"):
+        return self.execute("approve", area, "--cap", str(cap), "--approval", decision,
+                            "--scope-file", str(self.scope), code=code)
+
+    def begin(self, run="attempt", code=0, payload="", area="stabilization"):
+        return self.execute("begin", area, run, "--plan", "diagnose current candidate",
+                            code=code, payload=payload)
+
+    def sample(self, used):
+        host, _ = inputs()
+        now = host["observedAt"] = int(gate.time.time())
+        host["rateLimitsByLimitId"]["codex"]["primary"].update(resetsAt=now + 300, usedPercent=used)
+        return json.dumps(host)
+
+    def supervisor_fixture(self, head=None, result="FAIL", suite="stabilization", duration=None, failure=None,
+                           invocation="a" * 32, pgid=None):
+        if suite in gate.LONGRUN_SUITES:
+            prefix = "media_server_v390_" + suite.replace("-", "_") + "_"
+            directory = Path(tempfile.mkdtemp(dir=self.launcher_tmp, prefix=prefix))
+            output = directory / "result"
+        else:
+            directory = self.private / "delegated" / invocation
+            directory.mkdir(mode=0o700, parents=True)
+            output = self.private / ("stabilization-output-" + invocation)
+        output.mkdir(mode=0o700)
+        (directory / "identity.json").write_text(json.dumps(dict(id=invocation, suite=suite, output=str(output))))
+        data = dict(invocationId=invocation, sourceProvenance=dict(commitSha=head or self.head, branch="work", worktreeClean=True))
+        if duration:
+            data["durationMinutes"] = duration
+        payload = json.dumps(data) if failure is None else failure
+        if payload:
+            (output / "summary.json").write_text(payload)
+        file = directory / "outcome.json"
+        file.write_text(json.dumps(dict(id=invocation, result=result,
+                                        cleanup=dict(groupAbsent=pgid is None, errors=[], pgid=pgid),
+                                        resourceHold=failure is not None,
+                                        summarySha256=gate.hashlib.sha256(payload.encode()).hexdigest() if failure is None else None,
+                                        summaryErrors=["missing-invalid-or-foreign-summary"] if failure is not None else [],
+                                        firstFailure=dict(stage="runner-exit", exitCode=17) if result == "FAIL" else None)))
+        return file
+
+    def test_approval_reservation_and_failure_remain_cumulative(self):
+        self.seed()
+        self.begin(code=1)
+        self.approve()
+        self.approve(cap=3, code=1)
+        first = self.begin()
+        self.assertEqual(first["areas"]["stabilization"], dict(cap=2, consumed=2, remaining=0))
+        self.assertEqual(first["ownedRun"], "attempt")
+        self.assertEqual(self.begin(code=4), first)
+        self.begin("different", code=1)
+        outcome = self.supervisor_fixture()
+        finish = ("stabilization", "attempt", "--cleanup", "returned", "--observed", "actual exit 17",
+                  "--evidence", str(outcome))
+        self.execute("finish", *finish, "--result", "collected", code=1)
+        ended = self.execute("finish", *finish, "--result", "failed")
+        self.assertEqual(self.execute("finish", *finish, "--result", "failed"), ended)
+        self.assertIsNone(ended["ownedRun"])
+        self.begin("different", code=1)
+        self.approve(cap=3, decision="owner-message-b")
+        self.assertEqual(self.begin("different")["areas"]["stabilization"]["consumed"], 3)
+        self.assertEqual(self.baseline.read_bytes(), self.baseline_bytes)
+        records = json.loads(self.record.read_text())
+        self.assertEqual(records["acceptanceRuns"][0], self.prior)
+        self.assertEqual(records["acceptanceRuns"][1]["invocation"], outcome.parent.name)
+
+    def test_scope_remote_and_usage_hold_fail_closed(self):
+        self.seed(floor=50)
+        self.approve()
+        self.scope.write_text(self.scope.read_text() + "\n")
+        self.begin(code=1, payload=self.sample(0))
+        self.scope.write_text(self.scope.read_text().removesuffix("\n"))
+        self.git("commit", "--allow-empty", "-qm", "different remote")
+        self.git("push", "-q")
+        self.git("reset", "--hard", self.head)
+        self.git("update-ref", "refs/remotes/origin/work", self.head)
+        self.begin(code=1, payload=self.sample(0))
+        self.git("push", "--force", "-q")
+        self.assertEqual(self.begin(code=3, payload=self.sample(50))["hold"], "usage")
+        self.assertEqual(self.begin(code=3, payload=self.sample(0))["areas"]["stabilization"]["consumed"], 1)
+        self.command("resume", payload=self.sample(0))
+        self.begin(payload=self.sample(0))
+
+    def test_collected_execution_requires_a_changed_tree_and_bound_new_approval(self):
+        self.seed()
+        self.approve(cap=3)
+        self.begin()
+        alternate = self.private / "alternate/acceptance" / self.record.name
+        alternate.parent.mkdir(parents=True)
+        alternate.write_bytes(self.record.read_bytes())
+        self.command("execution-status", "acceptance", "--record", str(alternate), "--baseline", str(self.baseline), code=1)
+        outcome = self.supervisor_fixture(result="PASS")
+        self.execute("finish", "stabilization", "attempt", "--result", "collected", "--cleanup", "returned",
+                     "--observed", "valid original collected", "--evidence", str(outcome))
+        self.begin("new", code=1)
+        (self.root / "candidate").write_text("changed fixture byte")
+        self.git("add", "candidate")
+        self.git("commit", "-qm", "new candidate")
+        self.git("push", "-q")
+        source = json.loads(self.scope.read_text())
+        source["candidate"] = self.git("rev-parse", "HEAD")
+        source["release"].update(head=source["candidate"], inspectionCommit=source["candidate"],
+                                 tree=self.git("rev-parse", "HEAD^{tree}"))
+        self.scope.write_text(json.dumps(source))
+        self.begin("new", code=1)
+        self.approve(cap=3, decision="owner-message-c")
+        self.assertEqual(self.begin("new")["run"]["head"], source["candidate"])
+
+    def test_protection_and_recovery_of_interrupted_reservation(self):
+        self.seed()
+        self.approve(cap=3)
+        with gate.locked(self.private / "official.lock"):
+            self.begin(code=1)
+        marker = self.private / "official-active.json"
+        marker.write_text("{}")
+        self.begin(code=1)
+        marker.unlink()
+        self.begin()
+        self.command("stop")
+        self.execute("finish", "stabilization", "attempt", "--result", "interrupted", "--cleanup", "unconfirmed",
+                     "--observed", "lost launch confirmation")
+        self.begin("another", code=1)
+        cleanup = self.private / "observation.log"
+        cleanup.write_text("fixture owner confirmed launch never happened")
+        args = ("stabilization", "attempt", "--result", "interrupted", "--cleanup", "returned", "--observed",
+                "confirmed unlaunched and resources returned", "--unlaunched", "--evidence", str(cleanup))
+        marker.write_text("{}")
+        self.execute("finish", *args, code=1)
+        marker.unlink()
+        self.execute("finish", *args)
+        record = json.loads(self.record.read_text())["acceptanceRuns"][-1]
+        self.assertEqual(record["cleanupHistory"][0]["cleanup"], "unconfirmed")
+        self.begin("another", code=3)
+        self.command("resume")
+        self.begin("another")
+
+    def test_failed_replace_and_legacy_counter_mismatch(self):
+        self.seed()
+        original = self.record.read_bytes()
+        with patch.object(gate.os, "replace", side_effect=OSError("fixture interrupted before replace")):
+            with self.assertRaises(OSError):
+                gate.save(self.record, {"invalid": True})
+        self.assertEqual(list(self.record.parent.iterdir()), [self.record])
+        self.assertEqual(self.record.read_bytes(), original)
+        data = json.loads(self.baseline_bytes)
+        data["executions"]["stabilization"] += 1
+        self.baseline.write_text(json.dumps(data))
+        self.approve(code=1)
+        self.assertEqual(self.record.read_bytes(), original)
+
+    def test_competing_reservations_charge_only_the_owner(self):
+        self.seed()
+        self.approve(cap=3)
+        command = [sys.executable, "-B", __file__, "--fixture", "execution-begin", "run", "acceptance", "stabilization"]
+        options = ["--plan", "diagnose current candidate", "--record", str(self.record), "--baseline", str(self.baseline)]
+        children = [subprocess.Popen([*command, run, *options], cwd=self.root, env=self.env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE) for run in ("first", "second")]
+        for child in children:
+            child.communicate(timeout=10)
+        self.assertEqual(sorted(child.returncode for child in children), [0, 1])
+        observed = self.execute("status")
+        self.assertIn(observed["ownedRun"], ("first", "second"))
+        self.assertEqual(observed["areas"]["stabilization"]["consumed"], 2)
+
+    def test_longrun_original_temporary_directories_and_negative_bindings(self):
+        self.seed()
+        scope = json.loads(self.scope.read_text())
+        scope["approval120"] = dict(minutes=120, base=self.head, releaseBase=self.head, candidate=self.head,
+                                    tree=self.tree, ref="refs/heads/work", scopeSha256="a" * 64)
+        self.scope.write_text(json.dumps(scope))
+        for duration in (30, 120):
+            with self.subTest(duration=duration):
+                area, suite = f"{duration}min", f"server-{duration}"
+                self.approve(area=area)
+                self.begin(run=area, area=area)
+                outcome = self.supervisor_fixture(result="PASS", suite=suite, duration=duration,
+                                                  invocation=("a" if duration == 30 else "b") * 32)
+                args = (area, area, "--result", "collected", "--cleanup", "returned", "--observed", "owner exit 0")
+                alias = self.private / "alias"
+                alias.symlink_to(outcome.parent)
+                self.execute("finish", *args, "--evidence", str(alias / outcome.name), code=1)
+                alias.unlink()
+                outcome.parent.chmod(0o755)
+                self.execute("finish", *args, "--evidence", str(outcome), code=1)
+                outcome.parent.chmod(0o700)
+                summary = outcome.parent / "result/summary.json"
+                raw = summary.read_bytes()
+                summary.write_bytes(raw + b"\n")
+                self.execute("finish", *args, "--evidence", str(outcome), code=1)
+                summary.write_bytes(raw)
+                self.assertIsNone(self.execute("finish", *args, "--evidence", str(outcome))["ownedRun"])
+
+    def test_failed_supervisor_proof_and_cleanup_recovery_freeze_original(self):
+        self.seed()
+        self.approve(cap=3)
+        self.begin()
+        outcome = self.supervisor_fixture(failure="{")
+        marker = self.private / "official-active.json"
+        marker.write_text(json.dumps(dict(id="b" * 32, suite="stabilization", directory=str(outcome.parent))))
+        args = ("stabilization", "attempt", "--result", "failed", "--observed", "runner failed, preserve raw result")
+        self.execute("finish", *args, "--cleanup", "unconfirmed", "--evidence", str(outcome), code=1)
+        marker.write_text(json.dumps(dict(id="a" * 32, suite="stabilization", directory=str(outcome.parent), owner=1 << 30)))
+        self.execute("finish", *args, "--cleanup", "unconfirmed", "--evidence", str(outcome))
+        stored = json.loads(self.record.read_text())["acceptanceRuns"][-1]
+        self.assertFalse(stored["evidence"]["sourceVerified"])
+        self.assertEqual(stored["evidence"]["firstFailure"]["exitCode"], 17)
+        self.assertEqual(stored["evidence"]["summarySha256"], gate.hashlib.sha256(b"{").hexdigest())
+        alternate = self.supervisor_fixture(failure="", invocation="b" * 32)
+        raw = self.private / "cleanup-observation.log"
+        raw.write_text("fixture group absent; port and scratch returned")
+        digest = gate.hashlib.sha256(raw.read_bytes()).hexdigest()
+        report = self.private / "cleanup-recovery.json"
+        archived = self.private / "original-supervisor-owner.json"
+        archived.write_bytes(marker.read_bytes())
+        marker_digest = gate.hashlib.sha256(archived.read_bytes()).hexdigest()
+        proof = dict(invocationId="a" * 32, outcomeSha256=stored["evidence"]["sha256"], groupAbsent=True,
+                     portsReturned=True, temporaryResourcesReturned=True, activeMarkerSha256=marker_digest,
+                     observations={raw.name: digest, archived.name: marker_digest})
+        report.write_text(json.dumps(proof))
+        recovery = (*args, "--cleanup", "returned", "--cleanup-proof", str(report))
+        with gate.locked(self.private / "official.lock"):
+            self.execute("finish", *recovery, "--evidence", str(outcome), code=1)
+        marker.unlink()
+        self.execute("finish", *recovery, "--evidence", str(alternate), code=1)
+        self.execute("finish", *args, "--cleanup", "unconfirmed", "--evidence", str(alternate), code=1)
+        raw.write_text("edited cleanup observation")
+        self.execute("finish", *recovery, "--evidence", str(outcome), code=1)
+        raw.write_text("fixture group absent; port and scratch returned")
+        self.execute("finish", *recovery, "--evidence", str(outcome))
+        finalized = json.loads(self.record.read_text())["acceptanceRuns"][-1]
+        self.assertEqual(finalized["evidence"], stored["evidence"])
+        self.assertEqual(finalized["cleanupHistory"][0]["cleanup"], "unconfirmed")
+        self.assertIsNotNone(finalized["cleanupProof"])
+
+    def test_exact_stale_marker_is_released_after_supervisor_exits(self):
+        self.seed()
+        self.approve()
+        self.begin()
+        outcome = self.supervisor_fixture(failure="")
+        marker = self.private / "official-active.json"
+        archived = self.private / "original-supervisor-owner.json"
+        report = self.private / "cleanup-recovery.json"
+        observations = self.private / "resource-observations.log"
+        observations.write_text("fixture resource cleanup verified")
+        args = ("stabilization", "attempt", "--result", "failed", "--observed", "missing producer summary",
+                "--evidence", str(outcome))
+        with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE) as owner:
+            marker.write_text(json.dumps(dict(id="a" * 32, suite="stabilization", directory=str(outcome.parent), owner=owner.pid)))
+            archived.write_bytes(marker.read_bytes())
+            marker_digest = gate.hashlib.sha256(archived.read_bytes()).hexdigest()
+            self.execute("finish", *args, "--cleanup", "unconfirmed")
+            report.write_text(json.dumps(dict(invocationId="a" * 32, outcomeSha256=gate.hashlib.sha256(outcome.read_bytes()).hexdigest(),
+                                              groupAbsent=True, portsReturned=True, temporaryResourcesReturned=True,
+                                              activeMarkerSha256=marker_digest, observations={archived.name: marker_digest,
+                                              observations.name: gate.hashlib.sha256(observations.read_bytes()).hexdigest()})))
+            try:
+                self.execute("finish", *args, "--cleanup", "returned", "--cleanup-proof", str(report), code=1)
+                self.assertTrue(marker.exists())
+            finally:
+                owner.communicate(timeout=5)
+        self.execute("finish", *args, "--cleanup", "returned", "--cleanup-proof", str(report))
+        self.assertFalse(marker.exists())
+        self.assertEqual(gate.hashlib.sha256(archived.read_bytes()).hexdigest(), marker_digest)
+
+    def test_missing_summary_cannot_clear_live_process_group_or_become_unlaunched(self):
+        self.seed()
+        self.approve()
+        self.begin()
+        outcome = self.supervisor_fixture(failure="", pgid=os.getpgrp())
+        claims = self.private / "claim.log"
+        claims.write_text("fixture claimed no start")
+        self.execute("finish", "stabilization", "attempt", "--result", "interrupted", "--cleanup", "returned",
+                     "--unlaunched", "--observed", "claimed unlaunched", "--evidence", str(claims), code=1)
+        args = ("stabilization", "attempt", "--result", "failed", "--observed", "missing producer summary",
+                "--evidence", str(outcome))
+        self.execute("finish", *args, "--cleanup", "unconfirmed")
+        recorded = json.loads(self.record.read_text())["acceptanceRuns"][-1]
+        self.assertIsNone(recorded["evidence"]["summarySha256"])
+        proof = self.private / "claimed-cleanup.json"
+        proof.write_text(json.dumps(dict(invocationId="a" * 32, outcomeSha256=recorded["evidence"]["sha256"],
+                                         groupAbsent=True, portsReturned=True, temporaryResourcesReturned=True,
+                                         observations={claims.name: gate.hashlib.sha256(claims.read_bytes()).hexdigest()})))
+        self.execute("finish", *args, "--cleanup", "returned", "--cleanup-proof", str(proof), code=1)
+        self.assertEqual(self.execute("status")["ownedRun"], "attempt")
+
+    def test_owned_execution_blocks_unit_exit_and_new_reservations(self):
+        self.command("init", "acceptance", "later")
+        self.command("start", "acceptance")
+        self.approve(cap=3)
+        self.begin()
+        self.command("blocked", "acceptance", "--reason", "technical")
+        self.command("defer", "acceptance", code=1)
+        self.command("start", "later", code=1)
+        self.command("reviewed", "acceptance", self.head, code=1)
+        self.command("unblock", "acceptance")
+        self.begin("another", code=1)
+        path, = (self.private / "development-units").glob("*/current.json")
+        state = json.loads(path.read_text())
+        state.update(phase="reviewed", reviewed=self.head)
+        path.write_text(json.dumps(state))
+        self.command("published", "acceptance", code=1)
+        self.assertEqual(self.command("status")["unit"], "acceptance")
 
 
 if __name__ == "__main__":

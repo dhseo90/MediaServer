@@ -179,6 +179,20 @@ export function validateSemanticItem({ rootDir, row, item }) {
   return errors;
 }
 
+export function review4EvidenceBindingErrors(item, proof) {
+  const errors = [];
+  if (item.sourceEvidence?.file !== proof.roles?.owner?.file ||
+      item.sourceEvidence?.anchor !== proof.roles?.owner?.anchor) {
+    errors.push(`${item.id} REVIEW4 source evidence compatibility binding drift`);
+  }
+  if (item.verifierEvidence?.file !== proof.roles?.readback?.file ||
+      item.verifierEvidence?.anchor !== proof.roles?.readback?.anchor ||
+      item.verifierEvidence?.command !== proof.verifier?.command) {
+    errors.push(`${item.id} REVIEW4 verifier evidence compatibility binding drift`);
+  }
+  return errors;
+}
+
 export function validateReview4AppliedManifest({ rows, manifest }) {
   const review4Items = (manifest?.items || []).filter(item => item.review?.approvalSource === REVIEW4_APPROVAL_SOURCE);
   if (review4Items.length === 0) return [];
@@ -272,15 +286,7 @@ function validateReview4AppliedItem({ rootDir, row, item, evidence, errors }) {
       }
     });
   }
-  if (item.sourceEvidence?.file !== proof.roles?.owner?.file ||
-      item.sourceEvidence?.anchor !== proof.roles?.owner?.anchor) {
-    errors.push(`${row.id} REVIEW4 source evidence compatibility binding drift`);
-  }
-  if (item.verifierEvidence?.file !== proof.roles?.readback?.file ||
-      item.verifierEvidence?.anchor !== proof.roles?.readback?.anchor ||
-      item.verifierEvidence?.command !== proof.verifier?.command) {
-    errors.push(`${row.id} REVIEW4 verifier evidence compatibility binding drift`);
-  }
+  errors.push(...review4EvidenceBindingErrors(item, proof));
   if (item.status !== SEMANTIC_REVIEW_STATUS ||
       item.review?.reviewer !== REVIEW4_APPROVAL_REVIEWER_SOURCE ||
       item.review?.sourceFlowDigest !== proof.sourceFlowDigest ||
@@ -585,11 +591,15 @@ export function withLegacySourceReviews(root, validate) {
     if (approved) used.set(file, hash);
     return approved;
   };
-  batchReviewers.set(root,{review,history,assertCurrent:first.assertCurrent});
+  const batch = {review,history,assertCurrent:first.assertCurrent};
+  batchReviewers.set(root,batch);
   try {
     const result = validate();
     // 마지막 행과 반환 사이의 변경도 실제 파일을 다시 열어 확인한다.
-    if (used.size) verifiedLedgerSnapshot(root, currentLedgerRegistration, null);
+    if (batch.ledger) {
+      const final = verifiedLedgerSnapshot(root, currentLedgerRegistration, batch.ledger);
+      requireCi296(final.versionKey === batch.ledger.versionKey, "ledger input changed during validation");
+    }
     requireCi296(ledgerHistory(root).head===history.head,"ledger history changed during validation");
     const finalRead = ledgerInputReviewer(root);
     for (const [file, hash] of used) {
@@ -648,7 +658,11 @@ function enrolledCurrentSource(rootDir, id, proof, currentItem) {
   if (!pin || pin.candidateDigest !== proof?.candidateDigest) return null;
   try {
     const previous = parsedLedgers.get(pin);
-    const { versionKey, bytes } = verifiedLedgerSnapshot(rootDir, pin, previous);
+    // 같은 동기 검사 안에서 승인 원장을 한 번 읽고 반환 전에 전체 바이트와 신원을 재대조한다.
+    const batch = batchReviewers.get(rootDir);
+    const snapshot = batch?.ledger ?? verifiedLedgerSnapshot(rootDir, pin, batch ? null : previous);
+    if (batch) batch.ledger = snapshot;
+    const { versionKey, bytes } = snapshot;
     let enrolled = previous?.rows;
     if (previous?.versionKey !== versionKey) {
       const read = name => JSON.parse(bytes.get("test/fixtures/" + name).toString("utf8"));
@@ -713,7 +727,7 @@ const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
 const successorFile = 'test/fixtures/v460_product_review_successor.json';
 const firstSuccessorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
-const successorDigest = 'a0a2e440134b217e84b871ea90a7c888de0a040ffa87841f78f9d5e97eb30692';
+const successorDigest = 'aab37753f1b9805df0354517d19d64fb87de2e0b1b5d5a366319dd7b9bee659a';
 
 // 최초 반환 원본과 이후 내용 지문으로 저장한 독립 결정을 같은 선행 관계로 확인한다.
 export function validateProductReviewPolicy(rootDir) {

@@ -46,6 +46,7 @@ export async function startSelfContainedUiEnvironment({
   performLocalSetup,
   localIcePort,
   observeShutdown = false,
+  preserveShutdown,
   localSceneIndex = false,
   localEvidence = false,
   localRecordReview = false,
@@ -86,6 +87,8 @@ export async function startSelfContainedUiEnvironment({
   state.localRecordReview = localRecordReview;
   state.localEvidence = localEvidence;
   state.observeShutdown = observeShutdown || localIcePort !== undefined;
+  assert(preserveShutdown === undefined || (state.observeShutdown && typeof preserveShutdown === "function"));
+  state.preserveShutdown = preserveShutdown;
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
     assert(Number.isInteger(localIcePort) && localIcePort > 0 && localIcePort <= 65535, "owned ICE port required");
@@ -110,7 +113,7 @@ export async function startSelfContainedUiEnvironment({
     };
     // 폼을 여는 브라우저는 실행 파일을 확인한 뒤 소유 HTTP 포트를 확정하고 그 포트만 허용한다.
     const dependency = await bootstrapPlaywrightDependency({
-      playwrightModulePath, chromePath, acquireHttpPort: performLocalSetup ? startRuntime : undefined
+      playwrightModulePath, chromePath, probeUi:Boolean(preserveShutdown), acquireHttpPort: performLocalSetup ? startRuntime : undefined
     });
     state.dependency = dependency.attestation;
     state.playwright = dependency.playwright;
@@ -306,7 +309,7 @@ export function ownedUiChromeArgs(httpPort) {
     "--proxy-bypass-list=<-loopback>;127.0.0.1:" + httpPort];
 }
 
-async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath, acquireHttpPort }) {
+async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath, acquireHttpPort, probeUi }) {
   const resolved = resolvePlaywrightModule({
     modulePath: playwrightModulePath,
     requireExplicit: Boolean(playwrightModulePath),
@@ -316,13 +319,33 @@ async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath,
   const browserExecutable = explicitExecutable || managedExecutable;
   assert(browserExecutable && fs.existsSync(browserExecutable),
     `native Playwright browser executable unavailable: ${browserExecutable || "missing"}`);
-  const browser = await resolved.playwright.chromium.launch({
+  const launch = args => resolved.playwright.chromium.launch({
     headless: true,
     chromiumSandbox: true,
-    args: acquireHttpPort ? ownedUiChromeArgs(await acquireHttpPort()) : isolatedChromeArgs(),
+    args,
     env: secretStrippedProcessEnv(),
     ...(explicitExecutable ? { executablePath: explicitExecutable } : {}),
   });
+  // 초기 설정 폼만 제품 포트에 묶인 두 번째 브라우저가 필요하다.
+  let browser;
+  if (probeUi) {
+    browser = await launch(isolatedChromeArgs());
+    try {
+      const context = await browser.newContext({serviceWorkers:"block"});
+      assert.equal(typeof context.routeWebSocket, "function");
+      const page = await context.newPage();
+      assert.equal(await page.locator("html").evaluate(el => el.tagName), "HTML");
+      await context.close();
+    } catch (error) {
+      await browser.close();
+      throw error;
+    }
+    if (acquireHttpPort) {
+      await browser.close();
+      browser = null;
+    }
+  }
+  browser ??= await launch(acquireHttpPort ? ownedUiChromeArgs(await acquireHttpPort()) : isolatedChromeArgs());
   const packagePath = path.join(resolved.modulePath, "package.json");
   return {
     playwright: resolved.playwright,
@@ -415,7 +438,8 @@ async function startOwnedServerWithBoundedRetry(state) {
       if (!stopped || record.stopError) {
         throw new Error(`self-contained UI retry child did not stop: pid=${record.child.pid}`);
       }
-      state.server = null;
+      // 마지막 실패의 PID·exit·신호를 정리 판독까지 유지한다.
+      if (attempt < state.maxPortAttempts || !state.preserveShutdown) state.server = null;
     }
   }
   throw new Error(`self-contained UI server failed after ${state.maxPortAttempts} bounded attempts: ${lastReason}`);
@@ -472,6 +496,7 @@ function spawnOwnedServer(state, attempt) {
     child.stderr.on("data", chunk => log.write(chunk));
   }
   const record = {child, log, attempt};
+  child.once("exit", () => { record.exitObservedAt = new Date().toISOString(); });
   child.once("error", () => { if (!child.pid) record.spawnFailed = true; });
   return record;
 }
@@ -863,7 +888,15 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
   // 강제 종료 때도 임시 로그 삭제 전에 이 실행의 종료 단계만 보존한다.
   const shutdown = state.observeShutdown && owned && state.server?.exited
     ? readShutdownTrace(state.serverLogPath, pid) : null;
+  const lifecycle = state.observeShutdown ? {
+    shutdown, exitObservedAt:state.server?.exitObservedAt ?? null,
+    stopRequestedAt:state.server?.stopRequestedAt ?? null,
+  } : {};
   bytesBefore = owned ? directoryBytes(state.temporaryRoot) : 0;
+  if (state.preserveShutdown) {
+    try { await state.preserveShutdown({pid,ports,serverExit,temporaryBytes:owned ? bytesBefore : null,...lifecycle}); }
+    catch { errors.push("shutdown-preservation-failed"); }
+  }
   if (owned && !state.browser && !aliveAfter && (!state.server || state.server.exited)) fs.rmSync(state.temporaryRoot, { recursive: true, force: true });
   const existsAfter = fs.existsSync(state.temporaryRoot);
   const bytesAfter = existsAfter && owned ? directoryBytes(state.temporaryRoot) : 0;
@@ -882,7 +915,7 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
       runtimeEvidence: false,
       fixtureMode: state.fixtureMode,
       verificationSource: "fixture-or-partial-filesystem-measurement-not-runtime-evidence",
-      serverExit,
+      serverExit, ...lifecycle,
       serversStopped: state.server ? !aliveAfter : true,
       portsClean: state.fixtureMode ? true : ports.every(item => item.listenerPidsAfter.length === 0 && item.bindableAfter),
       temporaryArtifactsRemoved: existedBefore && !existsAfter && bytesAfter === 0,
@@ -940,7 +973,7 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
     removedTemporaryArtifacts: existedBefore && !existsAfter ? [state.temporaryRoot] : [],
     measurement,
     serverExit,
-    ...(shutdown && {shutdown}),
+    ...lifecycle,
     checks,
   };
   return state.cleanupEvidence;
@@ -999,6 +1032,7 @@ function readShutdownTrace(file, pid) {
 async function stopOwnedChild(record) {
   if (!record?.child) return true;
   if (!record.stopPromise) record.stopPromise = (async () => {
+    if (record.child.exitCode === null && record.child.signalCode === null) record.stopRequestedAt = new Date().toISOString();
     try { await stopServer(record.child, {graceMs:10000, forceWaitMs:3000}); }
     catch (error) { record.stopError = error.code || "stop-unconfirmed"; }
     record.exited = record.child.exitCode !== null || record.child.signalCode !== null || record.spawnFailed === true;

@@ -11,12 +11,13 @@ import {
   validateReview4InventorySuccessor,
   matchesReleaseInventorySuccessor,
   validateSemanticItem,
+  review4EvidenceBindingErrors,
   withLegacySourceReviews,
   validateReview4AppliedManifest,
 } from "./feature_semantic_evidence_lib.mjs";
 import { serializeCompactJsonArtifact } from "./json_artifact_serialization_lib.mjs";
 
-import {currentRegistry,projectRoot} from './current_feature_registry.mjs';
+import {currentRegistry,projectRoot,withRegistrySnapshot} from './current_feature_registry.mjs';
 
 export const IMPLEMENTATION_MANIFEST_SCHEMA =
   "media-server.feature-implementation-evidence.v2";
@@ -139,12 +140,6 @@ export function validateImplementationManifestStructure({ rootDir, inventoryText
   if (manifest.items.length !== EXPECTED_FEATURE_ROWS) {
     errors.push(`manifest item count must stay ${EXPECTED_FEATURE_ROWS}, got ${manifest.items.length}`);
   }
-  if (manifest.inventorySha256 !== sha256(inventoryText) &&
-      !matchesReleaseInventorySuccessor(inventoryText, manifest.inventorySha256) &&
-      !validateReview4InventorySuccessor({ rootDir, inventoryText, rows, manifest })) {
-    errors.push("inventorySha256 drift; explicitly refresh and review the manifest");
-  }
-
   const rowIds = rows.map(row => row.id);
   const manifestIds = manifest.items.map(item => item?.id || "");
   const rowSet = new Set(rowIds);
@@ -163,6 +158,19 @@ export function validateImplementationManifestStructure({ rootDir, inventoryText
   if (new Set(reviewReasons).size !== manifest.items.length) {
     errors.push("bulk or duplicate semantic review reason detected");
   }
+  for (const item of manifest.items) {
+    const proof = item?.semanticEvidence?.review4Proof;
+    if (item?.review?.approvalSource === "review4-independent-source-audit" && proof) {
+      errors.push(...review4EvidenceBindingErrors(item, proof));
+    }
+  }
+  if (errors.length) return errors;
+  if (manifest.inventorySha256 !== sha256(inventoryText) &&
+      !matchesReleaseInventorySuccessor(inventoryText, manifest.inventorySha256) &&
+      !validateReview4InventorySuccessor({ rootDir, inventoryText, rows, manifest })) {
+    errors.push("inventorySha256 drift; explicitly refresh and review the manifest");
+  }
+
   return errors;
 }
 
@@ -274,9 +282,73 @@ export function validateImplementationManifestEntries({ rootDir, rows, items }) 
   return errors;
 }
 
-export function validateImplementationManifest({ rootDir, inventoryText, rows, manifest }) {
-  const errors = validateImplementationManifestStructure({ rootDir, inventoryText, rows, manifest });
-  if (!Array.isArray(manifest?.items)) return { ok: false, errors, summary: emptySummary(rows) };
+// 같은 자식 실행의 세 소비자만 동일 입력의 성공 결과를 공유한다.
+// 변경 반례도 이 진입점을 거치며 구조 오류는 Git·원장 판독 전에 거부한다.
+let inventoryBatch;
+export async function withInventoryBatch(rootDir, run) {
+  if (inventoryBatch) throw new Error("nested inventory batch");
+  const initial = inventoryIdentity(rootDir,true);
+  const assertCurrent = (final=false) => {
+    inventoryBatch.checkRegistry?.();
+    const observed = inventoryIdentity(rootDir,final);
+    if (observed.identity !== initial.identity || (final && observed.bytes !== initial.bytes)) throw new Error("inventory inputs changed during validation");
+  };
+  inventoryBatch = {rootDir, assertCurrent};
+  try {
+    const result = await run(assertCurrent);
+    assertCurrent(true);
+    return result;
+  } finally {
+    inventoryBatch = undefined;
+  }
+}
+
+// 경계에서는 index와 파일 신원을 확인하고 처음과 끝에서 실제 바이트도 비교한다.
+function inventoryIdentity(rootDir, full) {
+  const bytes = crypto.createHash("sha256");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  const git = (...args) => execFileSync("git", ["--no-replace-objects", ...args],
+    {cwd:rootDir, env, maxBuffer:64 * 1024 * 1024});
+  const index = git("ls-files", "--stage", "-z");
+  const hash = crypto.createHash("sha256").update(git("rev-parse", "HEAD", "HEAD^{tree}")).update(index);
+  for (const entry of index.toString().split("\0").filter(Boolean)) {
+    const file = path.join(rootDir, entry.slice(entry.indexOf("\t") + 1));
+    const stat = fs.lstatSync(file, {bigint: true, throwIfNoEntry: false});
+    if (!stat) { hash.update("missing\0"); continue; }
+    if (!stat.isFile() || fs.realpathSync(file) !== file) throw new Error("foreign inventory input " + file);
+    hash.update([stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join("/") + "\0");
+    if (full) bytes.update(crypto.createHash("sha256").update(fs.readFileSync(file)).digest());
+  }
+  return {identity:hash.digest("hex"),bytes:bytes.digest("hex")};
+}
+
+export function validateImplementationManifest(input) {
+  const {rootDir, inventoryText, rows, manifest} = input;
+  const errors = validateImplementationManifestStructure(input);
+  if (errors.length) return {ok:false, errors, current:[], summary:{...emptySummary(rows),
+    manifestRows:Array.isArray(manifest?.items) ? manifest.items.length : 0, errors:errors.length}};
+  const batch = inventoryBatch?.rootDir === rootDir ? inventoryBatch : undefined;
+  const key = batch && sha256(JSON.stringify([inventoryText, rows, manifest]));
+  if (batch?.result && batch.key === key) {
+    batch.assertCurrent();
+    return structuredClone(batch.result);
+  }
+  const validate = checkRegistry => {
+    if (batch) batch.checkRegistry = checkRegistry;
+    return validateCompleteManifest(input);
+  };
+  const result = manifest.review4ApprovalEnvelope || path.resolve(rootDir) === path.resolve(projectRoot)
+    ? withRegistrySnapshot(rootDir, validate) : validate();
+  if (batch && result.ok) {
+    batch.assertCurrent();
+    batch.key = key;
+    batch.result = structuredClone(result);
+  }
+  return result;
+}
+
+function validateCompleteManifest({ rootDir, rows, manifest }) {
+  const errors = [];
   let current = [];
   try {
     if (manifest.review4ApprovalEnvelope || path.resolve(rootDir) === path.resolve(projectRoot)) current = currentRegistry(rootDir);
@@ -290,8 +362,10 @@ export function validateImplementationManifest({ rootDir, inventoryText, rows, m
       if (JSON.stringify(item)!==JSON.stringify(originals.get(item.id))) errors.push(item.id+' historical proof differs');
     }
   }
-  errors.push(...withLegacySourceReviews(rootDir, () =>
-    validateImplementationManifestEntries({rootDir, rows, items: manifest.items.filter(item=>!changed.has(item.id))})));
+  const items = manifest.items.filter(item => !changed.has(item.id));
+  const validateEntries = () => validateImplementationManifestEntries({rootDir, rows, items});
+  const needsLedger = manifest.review4ApprovalEnvelope || items.some(item => item.semanticEvidence?.review4Proof);
+  errors.push(...(needsLedger ? withLegacySourceReviews(rootDir, validateEntries) : validateEntries()));
   if (manifest.review4ApprovalEnvelope) errors.push(...validateReview4AppliedManifest({rows,manifest}));
 
   return {

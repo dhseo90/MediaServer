@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -98,6 +98,50 @@ for (const [name,ui] of [['B',false],['C',true]]) scenario(name,({root,registry}
   const att=approve(root,pending);store(root,[def],[pending.scope],[att]);
   const [f]=registry(root);assert(f.reviewed && f.coverageComplete);assert.equal(f.definition.uiCases.length,ui?1:0);
   assert.deepEqual(f.evidence,{});
+});
+function compactReceipt(root,att,edit=()=>{}) {
+  const dir='test/fixtures/feature-reviews/';
+  const report=JSON.parse(fs.readFileSync(path.join(root,dir+att.review+'.json')));
+  report.schema='media-server.independent-feature-review.v3';
+  report.common='Shared source change reviewed once';
+  delete report.target.candidate;
+  const item=report.features[0];
+  report.files=item.files;
+  delete item.files;
+  delete item.expected;
+  Object.assign(item,{impact:'record',additionalObservation:null});
+  edit(report,item);
+  const raw=JSON.stringify(report);
+  write(root,dir+digest(raw)+'.json',raw);
+  return reviewReceipts(raw,att.target.candidate)[0];
+}
+scenario('compact',({root,registry,batch})=>{
+  const def=proposed('TEST-COMPACT');
+  store(root,[def]);
+  const [f]=registry(root);
+  const att=approve(root,f);
+  const bind=edit=>store(root,[def],[f.scope],[compactReceipt(root,att,edit)]);
+  for (const edit of [r=>{r.files={};},r=>{r.target.tree=r.target.base;},
+    (_,i)=>{i.additionalObservation='pending';},(_,i)=>{i.transitions={'product/owner':0};},
+    (_,i)=>{i.definitionSha256='0'.repeat(64);}]) {
+    bind(edit);
+    assert.throws(()=>registry(root));
+  }
+  bind((_,i)=>{i.decision='held';});
+  assert.equal(registry(root)[0].reviewDecision,'held');
+  // 동일 Tree와 raw diff를 가진 후손도 동결한 부모가 다르면 결속할 수 없다.
+  git(root,'commit','--allow-empty','-qm','Same tree with a different parent');
+  const moved=compactReceipt(root,att);
+  moved.target.candidate=git(root,'rev-parse','HEAD');
+  store(root,[def],[f.scope],[moved]);
+  assert.throws(()=>registry(root),/frozen single parent/);
+  bind();
+  assert.throws(()=>batch(root,()=>{
+    registry(root)[0].reviewed=false;
+    assert(registry(root)[0].reviewed);
+    fs.chmodSync(path.join(root,'product/owner'),0o755);
+  }),/input changed/);
+  assert.throws(()=>registry(root),/mode differs/);
 });
 scenario('batch',({root,registry})=>{
   const defs=[proposed('TEST-ONE'),proposed('TEST-TWO')];
@@ -500,7 +544,7 @@ scenario('H',({root,registry,readiness})=>{
   assert.match(readiness(root,registry(root),{evidenceRoot:path.join(root,'evidence')}).join(),/receipt digest differs/);
   write(root,'product/reader','altered consumer');assert.throws(()=>registry(root),/reviewed inputs changed/);
 });
-scenario('I',({root,registry,eligibility})=>{
+for (const inherit of [false,true]) scenario(inherit?'inherit':'I',({root,registry,eligibility,byArea})=>{
   const d=proposed('TEST-I',true);store(root,[d]);const f=registry(root)[0];
   git(root,'add',inventoryFile,definitionsFile,'product','tests');git(root,'commit','-qm','Synthetic focused candidate');
   const commit=git(root,'rev-parse','HEAD'),tree=git(root,'rev-parse','HEAD^{tree}'),invocationId='a'.repeat(32);
@@ -530,6 +574,26 @@ scenario('I',({root,registry,eligibility})=>{
     assert.equal(result.uiFulltestPass,state==='PASS',result.reasons.join());
     assert.equal(result.finalEvidenceEligible,state==='PASS',result.reasons.join());
     if (state==='PASS') {
+      const mixed=byArea(root,[...registry(root),{id:'OTHER',definition:{areas:['stabilization'],implemented:false}}]);
+      assert.deepEqual(mixed,{reasons:['OTHER:unimplemented'],uiReasons:[]});
+      if (inherit) {
+        git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+        git(root,'commit','-qm','Original decision');
+        const publication=git(root,'rev-parse','HEAD');
+        write(root,'note','record only');
+        git(root,'add','note');
+        const att=approve(root,f,{'actual-ui':pin.sha256},()=>{},publication);
+        const link={publication,equivalence:'Same product, environment and Oracle',
+          environment:[receipt.binary,receipt.sdk,receipt.configuration,receipt.platform]};
+        const bind=value=>store(root,[d],[f.scope],[compactReceipt(root,att,(_,i)=>{i.inherited={'actual-ui':value};})]);
+        bind(link);
+        assert.equal(evaluate().finalEvidenceEligible,true,evaluate().reasons.join());
+        bind({...link,environment:[]});
+        assert.match(evaluate().reasons.join(),/environment differs/);
+        bind({...link,publication:commit});
+        assert.equal(evaluate().finalEvidenceEligible,false);
+        return;
+      }
       // 수집 종료 후 같은 원본을 독립 검토한 경우만 별도 UI 판정에 사용한다.
       const purpose='collect-ui';
       const collectedIdentity=artifact('collected-id.json',{id:invocationId,suite:'ui',purpose});
@@ -635,9 +699,9 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     store(root,[]);
     for(const file of ['product/owner','product/reader','tests/runner','tests/fixture','tests/oracle'])write(root,file,'synthetic input '+file);
     process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=path.join(root,'evidence');
-    const {currentRegistry:registry,currentReadiness:readiness,createLegacyInputReviewer:legacy,ledgerHistory:history,validateLedgerChanges:validateLedger}=await import(pathToFileURL(path.join(root,verifier)));
+    const {readinessByArea:byArea,withRegistrySnapshot:batch,currentRegistry:registry,currentReadiness:readiness,createLegacyInputReviewer:legacy,ledgerHistory:history,validateLedgerChanges:validateLedger}=await import(pathToFileURL(path.join(root,verifier)));
     const {evaluateV390FullSuiteEligibility:eligibility}=await import(pathToFileURL(path.join(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs')));
-    await run({root,registry,readiness,eligibility,legacy,history,validateLedger});
+    await run({root,byArea,batch,registry,readiness,eligibility,legacy,history,validateLedger});
   } finally {
     if(previous===undefined)delete process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;else process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT=previous;
     fs.rmSync(root,{recursive:true});assert(!fs.existsSync(root));

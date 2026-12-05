@@ -1,4 +1,5 @@
 // 파일 용도: 소유한 A 기록 원본과 실제 명세·판정·취소 경합·권한 종료를 대조한다.
+import {selectPresentation,checkPresentation} from './ui_observation.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -219,23 +220,15 @@ function visibleLines(el) {
 async function capture(page,dir,saved,p) {
   const files=[];
   for(const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'ko','light'],[320,'en','dark']]){
-    await page.setViewportSize({width,height:1000});
-    const header=page.locator('header.app-chrome');
-    await header.locator('.language-select').selectOption(language);
-    if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
-    await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+    await selectPresentation(page,width,language,theme);
     await page.locator(panel+'Result h5').filter({hasText:language==='en'?'Supported':'지지'}).waitFor();
     assert((await page.locator(panel+'Result').innerText()).includes(saved.question));
     for(const [name,selector] of [['target',panel+'Target'],['relation',panel+'RelationText'],['editor',panel+'Prepare'],['result',panel+'Result h5']]){
       const control=page.locator(selector).first();
-      await control.evaluate(async el=>{
-        el.scrollIntoView({block:'center'});await document.fonts.ready;
-        for(let i=0;i<4;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
-      });
+      await checkPresentation(control,width,language,theme);
       assert(await control.evaluate(el=>{
-        const r=el.getBoundingClientRect(),p=el.closest('#opsAReviewPanel');
-        return r.width>0 && r.height>0 && r.x>=-1 && r.right<=innerWidth+1 && p.scrollWidth<=p.clientWidth+1 &&
-          el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        const p=el.closest('#opsAReviewPanel');
+        return p.scrollWidth<=p.clientWidth+1;
       }),name+' geometry '+width);
       if(name==='target'){
         const values=control.locator('dd');

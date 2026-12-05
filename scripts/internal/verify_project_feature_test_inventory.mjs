@@ -7,10 +7,10 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
-import { currentRegistry } from "./current_feature_registry.mjs";
 import { validateS05Registration } from "./v410_s05_inventory.mjs";
 import { validateVerificationDocumentation } from "./documentation_contract_lib.mjs";
 import {
+  parseFeatureRows,
   loadImplementationManifest,
   validateImplementationManifest,
 } from "./feature_implementation_manifest_lib.mjs";
@@ -74,7 +74,7 @@ check("public docs index excludes internal feature inventory", () => {
 
 check("feature inventory pins current release scope", () => {
   // 최초 분류 본문은 원래 승인에 묶여 있다. 현행 목표는 변경 이력과 정의가 일치하는 승인 행에서 읽는다.
-  const rows = currentRegistry(rootDir);
+  const rows = implementationValidation.current;
   const versions = [...new Set(rows.map(row => row.scope.version))];
   const newest = versions.sort((a,b) => a.localeCompare(b,"en",{numeric:true})).at(-1);
   assert(newest === currentTag && rows.some(row => row.definition.version === currentTag),
@@ -1311,23 +1311,6 @@ check("manual UI VA seed matrix covers required current release cases", () => {
 
 runChecks();
 
-function parseFeatureRows(text) {
-  return text
-    .split(/\r?\n/)
-    .filter(line => /^\| (UI|AUTH|SRC|RULE|EVT|CLIENT|MEDIA|LAB|SAFE|OPS)-\d+ \|/.test(line))
-    .map(line => {
-      const cells = line.split("|").slice(1, -1).map(cell => cell.trim());
-      return {
-        id: cells[0] || "",
-        feature: cells[1] || "",
-        uiNeed: cells[2] || "",
-        testNeed: cells[3] || "",
-        area: cells[4] || "",
-        pass: cells[5] || "",
-      };
-    });
-}
-
 function hasArea(area, token) {
   return splitAreas(area).includes(token);
 }
@@ -1401,5 +1384,5 @@ function runChecks() {
   console.log(`- seedFixture: ${seedFixturePath}`);
   console.log(`- pass: ${pass}`);
   console.log(`- fail: ${fail}`);
-  if (fail > 0) process.exit(1);
+  if (fail > 0) process.exitCode = 1;
 }

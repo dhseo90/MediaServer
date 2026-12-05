@@ -13,6 +13,8 @@ import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mj
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
+import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
+import {observationPlan, observeContext} from './ui_observation.mjs';
 import {verifyProductShutdown} from './product_shutdown.mjs';
 
 const runner = 'test/vms/bundle_browser.mjs';
@@ -260,7 +262,7 @@ async function passwordChangeBoundary(browser, runtime, role, route, assets) {
 }
 
 // 실제 탭은 소유 서버 외의 HTTP·WebSocket 연결을 전송 전에 차단한다.
-async function isolateContext(context, base) {
+async function restrictNetwork(context, base) {
   const rejected = [];
   await context.route(url => ['http:', 'https:'].includes(url.protocol) && url.origin !== base, async request => {
     rejected.push('http'); await request.abort();
@@ -271,7 +273,7 @@ async function isolateContext(context, base) {
   return rejected;
 }
 
-async function checkRole(browser, handle, test, definition, observations) {
+async function checkRole(browser, handle, test, definition, observations, isolateContext) {
   const {role, route, surface} = test;
   const {httpBase:base, roleStateMapPath} = handle.runtime;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -467,6 +469,22 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   }
   const identity = {id:invocationId, suite:'feature-ui', pid:process.pid, pgid, ...provenance};
   write(path.join(dir, 'identity.json'), identity);
+  const plans = features.map(feature => observationPlan(feature,
+    file => read(path.join(root,file)), file => hash(path.join(root,file))));
+  write(path.join(dir,'observation-plan.json'), {invocationId,option,plans});
+  const journal = path.join(dir,'browser-events.jsonl');
+  fs.writeFileSync(journal,'',{flag:'wx',mode:0o600});
+  let contexts = 0, observationError, snapshots = 0;
+  async function isolateContext(context, base) {
+    const number = ++contexts;
+    observeContext(context, row => {
+      try {
+        fs.appendFileSync(journal, JSON.stringify({at:new Date().toISOString(),context:number,...row}) + '\n');
+        if (row.event === 'dom' && row.state) snapshots++;
+      } catch (error) { observationError ??= error; }
+    });
+    return restrictNetwork(context,base);
+  }
   const runs = [];
   const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
@@ -481,7 +499,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         if (handle) {
           const cleanup = await stopSelfContainedUiEnvironment(handle);
           write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          if (localIce || usersRunner || scenarioRunner || timelineRunner || eventsRunner || supplement || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) verifyProductShutdown(cleanup);
+          verifyProductShutdown(cleanup);
+          assert(Number.isFinite(Date.parse(cleanup.stopRequestedAt)) && Number.isFinite(Date.parse(cleanup.exitObservedAt)));
           assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
         }
       } finally {
@@ -493,6 +512,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     }
   });
   try {
+    // 같은 격리 캐시·scanner로 한 버퍼를 실제 전달한다. 제품이나 외부 입력을 열지 않는다.
+    const [tool,args] = sdkChildCommand(path.join(build.prefix,'bin/gst-launch-1.0'),
+      ['-q','fakesrc','num-buffers=1','!','fakesink'],process.env);
+    execFileSync(tool,args,{cwd:root,env:secretStrippedProcessEnv(),timeout:15000});
+    write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,at:new Date().toISOString()});
     if (liveRunner) localIce = await liveRunner.openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
@@ -500,12 +524,16 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       localRecordReview:Boolean(reviewRunner),
       ...(supplement && {prepareRecordingInput:async (directory,sources) => {
         recordingInput = await supplement.prepareSupplement(directory,sources,binary);
+        write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
         recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
+        write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
-      ...((usersRunner || scenarioRunner || timelineRunner || eventsRunner || supplement || workspaceRunner || evidenceRunner || reviewRunner || clientRunner || integrationRunner) && {observeShutdown:true}),
+      // 같은 입력의 기동 실패를 내부에서 반복하지 않는다. 최초 실패를 소유 실행에 남긴다.
+      maxPortAttempts:1, observeShutdown:true,
+      preserveShutdown:row => write(path.join(dir,'shutdown-before-cleanup.json'),row),
       ...(authRunner && {performLocalSetup:async parameters => {
         assert(!setupObservations, 'fresh setup already observed');
         const {response, observations} = await authRunner.checkLocalSetup(parameters, isolateContext);
@@ -522,6 +550,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       registryInputs:Object.fromEntries(Object.entries(runtime.registrySeedPayloadPaths).map(([key, file]) => [key,hash(file)])),
       playwrightVersion:dependency.moduleVersion, playwrightPackageSha256:dependency.modulePackageSha256,
       browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
+    write(path.join(dir,'runtime-before-actions.json'),configuration);
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
     if (!channelRunner && !rulesRunner && !dashboardRunner) {
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
@@ -532,7 +561,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       const bundle = features[0];
       const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
       const cases = [];
-      for (const test of fixture) await checkRole(browser, handle, test, bundle.definition, cases);
+      for (const test of fixture) await checkRole(browser, handle, test, bundle.definition, cases, isolateContext);
       runs.push({feature:bundle, cases, oracle:runner, samples:{
         normal:cases.map(r => ({id:r.id, assets:r.assets, focus:r.focus, labels:r.labels})),
         error:cases.map(r => ({id:r.id, denied:r.denied})),
@@ -622,13 +651,23 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       write(path.join(dir, 'search-before-cleanup.json'), {source:provenance, cleanupPending:true, cases:searchCases});
       addCases(features[4], searchCases, 'test/vms/search_detail_browser.mjs');
     }
+    assert.deepEqual(runs.map(run => run.feature.id),features.map(feature => feature.id));
     for (const run of runs) {
       assert.deepEqual(run.cases.map(r => r.id).sort(), run.feature.definition.uiCases.map(c => c.id).sort());
       assert(run.feature.definition.oracles.includes(run.oracle) && run.feature.files[run.oracle] === hash(path.join(root, run.oracle)));
     }
   } catch (error) {
     failure = error;
-    if (error.cleanup) write(path.join(dir, 'startup-cleanup.json'), error.cleanup);
+    // 예외 본문에는 인증 응답이 섞일 수 있다. 원래 예외를 유지하고 정리 전 위치와 자원만 남긴다.
+    try {
+      const frames = [...String(error.stack ?? '').matchAll(/(?:test\/vms|scripts\/internal)\/[a-z0-9_]+\.mjs:\d+:\d+/g)].map(m => m[0]);
+      write(path.join(dir,'failure-before-cleanup.json'), {
+        at:new Date().toISOString(), invocationId, frames, contexts, snapshots,
+        code:['ERR_ASSERTION','ENOENT','EACCES','ETIMEDOUT','ECONNREFUSED'].includes(error.code) ? error.code : null,
+        runnerPid:process.pid, runnerResources:process.resourceUsage(),
+      });
+      if (error.cleanup) write(path.join(dir, 'startup-cleanup.json'), error.cleanup);
+    } catch { console.error('Failed to preserve failure metadata before cleanup'); }
   } finally {
     try { await close(); }
     catch (error) {
@@ -637,6 +676,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     }
   }
   if (failure) throw failure;
+  if (observationError) throw observationError;
+  assert(snapshots > 0, 'no browser DOM observation before cleanup');
+  configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json',
+    'runtime-before-actions.json',...(recordingInput ? ['recording-before-start.json'] : [])]
+    .map(file => [file,hash(path.join(dir,file))]));
   assert.deepEqual(candidate(commit), provenance);
   assert.deepEqual(verifiedBuild(binary, provenance), build);
   const retainedBuild = path.join(dir, buildReceipt);

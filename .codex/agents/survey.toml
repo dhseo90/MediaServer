@@ -1,0 +1,5 @@
+name = "survey"
+description = "일반 탐색과 문서 대조"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+developer_instructions = "읽기 전용으로 기존 결과에서 빠진 근거만 보고한다. 하위 위임과 게시를 금지한다."

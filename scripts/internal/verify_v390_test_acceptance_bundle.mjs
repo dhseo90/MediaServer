@@ -864,6 +864,34 @@ async function runSingleCommandStage(stageId, commandSpec, childSummaryPath = ""
   }
 }
 
+// 공개 명령·순서와 개별 실패 기록은 유지한다. 세 명령이 정확히 연속될 때만
+// 동일 자식의 메모리에서 현행 판독을 공유하며 이전 실행의 파일은 판정에 사용하지 않는다.
+async function runInventoryCommands(stageId, commands, first) {
+  const logs = commands.map((spec, offset) =>
+    path.join(runDir, `${stageId}-${String(first + offset + 1).padStart(2, "0")}-${spec.id}.log`));
+  const completed = [];
+  let invalid = false;
+  const worker = command(process.execPath, ["scripts/internal/inventory_gate_batch.mjs", ...logs]);
+  const result = await runCommand(worker, path.join(runDir, stageId + "-inventory-batch.log"), message => {
+    if (message?.index !== completed.length || completed.length >= commands.length ||
+        !Number.isSafeInteger(message.durationMs) || message.durationMs < 0) invalid = true;
+    else completed.push(message.durationMs);
+  });
+  const success = !invalid && result.exitCode === 0 && completed.length === commands.length;
+  const failed = success ? -1 : Math.min(completed.length, commands.length - 1);
+  return commands.slice(0, success ? commands.length : failed + 1).map((spec, index) => {
+    const logPath = logs[index];
+    const failure = index === failed;
+    if (failure) fs.appendFileSync(logPath, "\nInventory batch failed or incomplete\n" + result.tail.join("\n") + "\n");
+    const output = fs.readFileSync(logPath, "utf8");
+    process.stdout.write(output);
+    const durationMs = failure ? result.durationMs - completed.slice(0,index).reduce((a,b) => a+b,0) : completed[index];
+    return {id:spec.id, status:failure ? "FAIL" : "PASS", command:commandText(spec),
+      exitCode:failure ? result.exitCode || 1 : 0, durationMs, logPath, tail:tailLines(output),
+      runner:"scripts/internal/inventory_gate_batch.mjs"};
+  });
+}
+
 async function runCommandListStage(stageId, commands) {
   const startedAt = new Date().toISOString();
   const checks = [];
@@ -871,6 +899,21 @@ async function runCommandListStage(stageId, commands) {
     const spec = commands[index];
     if (failedStage) {
       checks.push({ id: spec.id, status: "not-run", command: commandText(spec), exitCode: null, logPath: "" });
+      continue;
+    }
+    const inventory = ["verify-feature-implementation-evidence", "verify-project-inventory", "verify-feature-inventory-coverage"];
+    if (inventory.every((name, offset) => {
+      const next = commands[index + offset];
+      return next?.file === "./server.sh" && next.args.length === 1 && next.args[0] === name &&
+        next.id === name.slice(7) && !Object.keys(next.env ?? {}).length;
+    })) {
+      const results = await runInventoryCommands(stageId, commands.slice(index, index + inventory.length), index);
+      checks.push(...results);
+      index += results.length - 1;
+      if (results.at(-1).status === "FAIL") {
+        failedStage = stageId;
+        failedCommand = results.at(-1).command;
+      }
       continue;
     }
     const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
@@ -921,7 +964,7 @@ function verifyFeatureSourceBinding() {
     `source binding changed before longrun: ${sourceProvenance.sourcePatchSha256} -> ${current.sourcePatchSha256}; paths=${current.unapprovedDirtyPaths.join(",")}`);
 }
 
-function runCommand(spec, logPath) {
+function runCommand(spec, logPath, onMessage) {
   return new Promise((resolve) => {
     const started = Date.now();
     const startedAt = new Date(started).toISOString();
@@ -931,8 +974,9 @@ function runCommand(spec, logPath) {
     const child = spawn(spec.file, spec.args, {
       cwd: rootDir,
       env: childProcessEnv(spec.env, spec.args.includes("--approved-scope-digest") || spec.args.includes("verify-v390-final-evidence-integrity")),
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: onMessage ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
     });
+    if (onMessage) child.on("message", onMessage);
     const collect = (chunk, output) => {
       const text = String(chunk);
       chunks.push(text);

@@ -1,4 +1,5 @@
 // 파일 용도: 운영 요약을 실제 응답·시청·진단 이동과 대조하고 독립 실패와 권한 종료를 관찰한다.
+import {selectPresentation,checkPresentation} from './ui_observation.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,24 +101,12 @@ async function monitor(page,context,runtime,port){
 }
 
 async function capture(page,dir,name,width,language,theme,anchor=summary){
-  await page.setViewportSize({width,height:1000});
-  const header=page.locator('header.app-chrome');
-  await header.locator('.language-select').selectOption(language);
-  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
-  await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+  await selectPresentation(page,width,language,theme);
   const target=page.locator(anchor).first();
-  await target.evaluate(async el=>{
-    el.scrollIntoView({block:'center'});await document.fonts.ready;
-    for(let i=0;i<4;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
-  });
+  await checkPresentation(target,width,language,theme);
   assert(await page.locator(summary).evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
     [...el.querySelectorAll('dt,dd,a,button')].every(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)),
     name+' clipped summary '+width);
-  assert(await target.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    return r.width>0 && r.height>0 && r.left>=-1 && r.right<=innerWidth+1 &&
-      el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-  }),name+' obscured '+width);
   const file='ops_dashboard-'+name+'-'+width+'-'+language+'.png';
   return {file,width,language,theme,sha256:hash(await page.screenshot({path:path.join(dir,file),animations:'disabled'}))};
 }

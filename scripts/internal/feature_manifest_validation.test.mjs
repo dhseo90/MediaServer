@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {execFileSync} from 'node:child_process';import {createHash} from 'node:crypto';
+import vm from 'node:vm';
+import {fileURLToPath} from 'node:url';
+import {execFileSync,spawn} from 'node:child_process';import {createHash} from 'node:crypto';
 import * as validation from './feature_implementation_manifest_lib.mjs';
 const inventoryText = '# 격리 검증 입력\n';
 function input() {
@@ -61,3 +63,100 @@ test('MANIFEST-SPLIT-04 변경된 항목의 실제 검사와 원본 불변', () 
   assert(errors.some(e => e.includes('OPS-1 sourceEvidence file is not tracked')));
   assert(errors.every(e => e.startsWith('OPS-1 ')));assert.equal(JSON.stringify(args), before);
 }));
+
+test('MANIFEST-SPLIT-05 정상 검사 진입점이 원장 접근 전 누락·중복·오연결을 구별', () => {
+  for (const [mutate, expected] of [
+    [items => items.pop(), ['manifest item count must stay 986, got 985', 'manifest missing feature ID OPS-986']],
+    [items => {items[1].id = items[0].id;}, ['manifest contains duplicate feature IDs', 'manifest missing feature ID OPS-2']],
+    [items => {
+      const item = items[0];
+      item.review.approvalSource = 'review4-independent-source-audit';
+      item.semanticEvidence = {review4Proof:{
+        roles:{owner:item.sourceEvidence, readback:item.verifierEvidence},
+        verifier:{command:'verify-other'},
+      }};
+    }, ['OPS-1 REVIEW4 verifier evidence compatibility binding drift']],
+  ]) {
+    const args = input();
+    mutate(args.manifest.items);
+    // 존재하지 않는 checkout을 지정해 비용이 큰 Git·원장 접근 여부도 검사한다.
+    const result = validation.validateImplementationManifest({...args, rootDir:'/missing-manifest-checkout'});
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.errors, expected);
+  }
+});
+
+test('MANIFEST-SPLIT-06 묶음 안의 바이트·모드·동일 Tree의 HEAD 변경과 반환 직전 변경을 거부', async () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'inventory-identity-'));
+  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
+    '-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null', ...args], {cwd:root});
+  try {
+    git('init','-q');
+    const file = path.join(root,'owner');
+    fs.writeFileSync(file,'original',{mode:0o600});
+    git('add','owner');
+    git('commit','-qm','initial');
+    for (const change of [
+      () => fs.writeFileSync(file,'modified'),
+      () => fs.chmodSync(file,0o700),
+      () => git('commit','--allow-empty','-qm','same tree'),
+    ]) {
+      await assert.rejects(validation.withInventoryBatch(root, check => {
+        check();
+        change();
+      }), /inventory inputs changed/);
+    }
+    await validation.withInventoryBatch(root, check => check());
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·후속 미실행·완료 통지 누락', async () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'inventory-child-'));
+  const source = fileURLToPath(new URL('.', import.meta.url));
+  const scripts = path.join(root,'scripts/internal');
+  const gates = [
+    ['verify-feature-implementation-evidence','verify_feature_implementation_evidence.mjs'],
+    ['verify-project-inventory','verify_project_feature_test_inventory.mjs'],
+    ['verify-feature-inventory-coverage','verify_feature_inventory_coverage.mjs'],
+  ];
+  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
+    '-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null', ...args], {cwd:root});
+  try {
+    fs.mkdirSync(scripts,{recursive:true});
+    for (const file of ['feature_implementation_manifest_lib.mjs','script_dispatch_parser.mjs']) {
+      fs.symlinkSync(path.join(source,file),path.join(scripts,file));
+    }
+    fs.copyFileSync(path.join(source,'inventory_gate_batch.mjs'),path.join(scripts,'inventory_gate_batch.mjs'));
+    fs.writeFileSync(path.join(root,'server.sh'),gates.map(([name,file]) =>
+      '  '+name+')\n    require_internal '+file+'\n    exec "${INTERNAL_DIR}/'+file+'" "$@"\n    ;;\n').join(''));
+    for (const [,file] of gates) fs.writeFileSync(path.join(scripts,file),'console.log("observed '+file+'");',{mode:0o700});
+    git('init','-q');
+    git('add','server.sh',...gates.map(([,file]) => 'scripts/internal/'+file));
+    git('commit','-qm','fixture');
+    const bundle = fs.readFileSync(path.join(source,'verify_v390_test_acceptance_bundle.mjs'),'utf8');
+    const body = bundle.slice(bundle.indexOf('async function runInventoryCommands('),bundle.indexOf('function childProcessEnv('));
+    for (const [name, action, expected] of [
+      ['complete','','PASS,PASS,PASS'],
+      ['failure','process.exitCode=7','PASS,FAIL,not-run'],
+      ['premature','process.exit(0)','PASS,FAIL,not-run'],
+    ]) {
+      fs.writeFileSync(path.join(scripts,gates[1][1]),'console.log("observed middle");'+action);
+      const runDir = path.join(root,name);
+      fs.mkdirSync(runDir);
+      const context = vm.createContext({fs,path,spawn,process,rootDir:root,runDir,stages:[],failedStage:'',failedCommand:'',
+        command:(file,args)=>({file,args}), commandText:spec=>spec.args.join(' '), childProcessEnv:()=>process.env,
+        makeStage:value=>value,tailLines:text=>text.split('\n')});
+      vm.runInContext(body,context);
+      await context.runCommandListStage('feature-gates',gates.map(([name])=>({file:'./server.sh',args:[name],id:name.slice(7)})));
+      const checks = context.stages[0].checks;
+      assert.equal(checks.map(check=>check.status).join(','),expected);
+      assert.match(fs.readFileSync(checks[0].logPath,'utf8'),/observed verify_feature_implementation/);
+      if (name === 'failure') assert.equal(checks[1].exitCode,7);
+      if (name !== 'complete') assert.equal(fs.existsSync(path.join(runDir,'feature-gates-03-feature-inventory-coverage.log')),false);
+    }
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});

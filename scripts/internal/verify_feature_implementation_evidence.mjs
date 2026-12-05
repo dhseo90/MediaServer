@@ -16,7 +16,6 @@ import {
   summarizeSemanticClosure,
   validateReview4AppliedManifest,
 } from "./feature_semantic_evidence_lib.mjs";
-import {withProductReviewBaseline} from "./product_review_baseline.mjs";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -74,12 +73,14 @@ const manifest = loadImplementationManifest(rootDir);
 const result = validateImplementationManifest({ rootDir, inventoryText, rows, manifest });
 const review4GlobalErrors = validateReview4AppliedManifest({ rows, manifest });
 // 최초 반례는 대상 feature의 원래 anchor와 호출 흐름에서 같은 실패를 재현한다.
-const negativeChecks = await withProductReviewBaseline(rootDir, 'policy', async historical => {
+const baselineValid = result.ok && review4GlobalErrors.length === 0;
+const negativeChecks = !baselineValid ? runNegativeFixtures({baselineValid}) :
+  await (await import("./product_review_baseline.mjs")).withProductReviewBaseline(rootDir, 'policy', async historical => {
   const validators = await import(pathToFileURL(path.join(historical, "scripts/internal/feature_implementation_manifest_lib.mjs")));
   const originalInventory = fs.readFileSync(path.join(historical, 'docs/project-feature-test-inventory.md'), 'utf8');
   return runNegativeFixtures({validators, rootDir: historical, inventoryText: originalInventory,
     rows: parseFeatureRows(originalInventory), manifest: loadImplementationManifest(historical),
-    baselineValid: result.ok && review4GlobalErrors.length === 0});
+    baselineValid});
 });
 
 const pending = (result.current || []).filter(f => !f.reviewed || !f.definition.implemented).map(f => f.id);
@@ -120,7 +121,7 @@ console.log(`- review4GlobalErrors: ${review4GlobalErrors.length}`);
 console.log(`- negativeFixtures: ${negativeChecks.filter(check => check.pass).length}/${negativeChecks.length}`);
 console.log("- executionEvidenceStatus: not-execution-evidence");
 
-if (pending.length || !result.ok || review4GlobalErrors.length > 0 || negativeChecks.some(check => !check.pass)) process.exit(1);
+if (pending.length || !result.ok || review4GlobalErrors.length > 0 || negativeChecks.some(check => !check.pass)) process.exitCode = 1;
 
 function runNegativeFixtures({ validators, rootDir, inventoryText, rows, manifest, baselineValid }) {
   const cases = [

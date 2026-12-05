@@ -1,10 +1,14 @@
 // 파일 용도: acceptance/final evidence가 Policy v4 exact full-suite 자격만 승격하도록 단일 판정을 제공한다.
 
-import {currentRegistry,currentReadiness,projectRoot} from './current_feature_registry.mjs';
+import {currentRegistry,currentReadiness,readinessByArea,withRegistrySnapshot,projectRoot} from './current_feature_registry.mjs';
 
 export const V390_EXACT_UI_CASE_COUNT = 424;
 
-export function evaluateV390FullSuiteEligibility({
+export function evaluateV390FullSuiteEligibility(options={}) {
+  return withRegistrySnapshot(options.registryRoot ?? projectRoot,()=>evaluate(options));
+}
+
+function evaluate({
   executionPassed,
   executionMode,
   policyEvaluation,
@@ -52,10 +56,13 @@ export function evaluateV390FullSuiteEligibility({
     "policy-source-summary-hash-missing", reasons);
 
   const features = currentRegistry(registryRoot);
-  const uiReasons = currentReadiness(registryRoot, features, {uiOnly:true,collection});
+  const uiOnly = executionMode === 'actual-ui-only';
+  // 수집 전용 원본의 별도 결속은 전체 인수에 전용할 수 없다.
+  const current = readinessByArea(registryRoot, features, {uiOnly,collection:uiOnly ? collection : undefined});
+  const uiReasons = collection && !uiOnly
+    ? currentReadiness(registryRoot, features, {uiOnly:true,collection}) : current.uiReasons;
   const uiEligible = reasons.length === 0 && uiReasons.length === 0;
-  const currentReasons = executionMode === 'actual-ui-only' ? uiReasons : currentReadiness(registryRoot, features);
-  reasons.push(...currentReasons);
+  reasons.push(...current.reasons);
   const eligible = reasons.length === 0;
   return {
     status: eligible ? "eligible" : "ineligible",

@@ -75,8 +75,8 @@ if(rawArgs.includes("--v450-plan-only")){
   }
   try{
     console.log(checkedChild("registration",process.execPath,["--test",
-      ...["v450_release_checks","va_review_test_artifacts","managed_api_observations"]
-        .map(name=>path.join(scriptDir,name+".test.mjs"))],10000,0));
+      ...["v450_release_checks.test.mjs","va_review_test_artifacts.test.mjs","managed_api_observations.test.mjs"]
+        .map(name=>path.join(scriptDir,name))],10000,0));
     const bundle=path.join(scriptDir,"verify_v390_test_acceptance_bundle.mjs");
     for(const [name,args] of [["plan",["--dry-run"]],["fail",["--fixture-fail-feature-command","v450-review-release"]]]){
       const target=path.join(owned,name);

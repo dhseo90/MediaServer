@@ -21002,7 +21002,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/search_detail_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/bundle_cases.json",
@@ -21131,7 +21132,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -26863,7 +26865,8 @@
       "runners": [
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26935,7 +26938,8 @@
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "test/vms/client_dashboard_browser.mjs"
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -28853,7 +28857,8 @@
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/language.test.mjs",
         "test/vms/search_detail_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -28980,7 +28985,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -31768,7 +31774,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/search_detail_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -31880,7 +31887,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -32214,7 +32222,8 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/vms/language.test.mjs",
         "test/vms/search_detail_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -32336,7 +32345,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -32972,7 +32982,8 @@
         "scripts/internal/recording_build_freshness.py",
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/env_common.sh",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -33090,7 +33101,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -34189,7 +34201,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34266,7 +34279,8 @@
         "src/ingress/recording_application_service.cpp",
         "test/vms/client_dashboard_browser.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -34595,7 +34609,8 @@
         "test/vms/search_detail_browser.mjs",
         "test/vms/channels_browser.mjs",
         "test/vms/channel_save.test.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/channels_cases.json",
@@ -34712,7 +34727,8 @@
         "scripts/internal/verify_v390_onvif_live_import_persist_decision.mjs",
         "scripts/internal/verify_v390_onvif_source_view_atomicity.mjs",
         "scripts/internal/v390_http_server_lifecycle.mjs",
-        "scripts/internal/v390_http_server_lifecycle.test.mjs"
+        "scripts/internal/v390_http_server_lifecycle.test.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -35127,7 +35143,8 @@
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/script_arg_utils.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -35217,7 +35234,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -35332,7 +35350,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/live_ice.test.mjs",
         "test/vms/rules.test.mjs",
-        "test/vms/rules_browser.mjs"
+        "test/vms/rules_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -35431,7 +35450,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -35545,7 +35565,8 @@
         "test/vms/scenarios_browser.mjs",
         "test/vms/scenarios.test.mjs",
         "test/vms/live_browser.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -35630,7 +35651,8 @@
         "config/docs_ui_assets.json",
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -35773,7 +35795,8 @@
         "scripts/internal/verify_recording_location_resolution.sh",
         "scripts/internal/recording_location_resolution_smoke.cpp",
         "scripts/internal/recording_search_seek_smoke.cpp",
-        "scripts/internal/recording_search_derived_seek_smoke.cpp"
+        "scripts/internal/recording_search_derived_seek_smoke.cpp",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -35887,7 +35910,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -36020,7 +36044,8 @@
         "scripts/internal/env_common.sh",
         "test/vms/product_shutdown.mjs",
         "test/vms/events_browser.mjs",
-        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -36123,7 +36148,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -36290,7 +36316,8 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/search_browser.mjs",
         "test/vms/search_query.test.mjs",
-        "scripts/internal/evidence_ui_state.test.mjs"
+        "scripts/internal/evidence_ui_state.test.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -36394,7 +36421,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -36567,7 +36595,8 @@
         "test/vms/search_query.test.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
         "test/vms/evidence_browser.mjs",
-        "scripts/internal/evidence_package_smoke.cpp"
+        "scripts/internal/evidence_package_smoke.cpp",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -36662,7 +36691,8 @@
         "scripts/internal/official_run_binding.mjs",
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -36866,7 +36896,8 @@
         "test/vms/review_browser.mjs",
         "scripts/internal/va_review_smoke.cpp",
         "scripts/internal/va_review_confirmed_checks.h",
-        "test/vms/record_review.test.mjs"
+        "test/vms/record_review.test.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -36970,7 +37001,8 @@
         "scripts/internal/recording_search_ui_state.test.mjs",
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -37135,7 +37167,8 @@
         "test/vms/ops_summary.test.mjs",
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -37228,7 +37261,9 @@
         "scripts/internal/official_run_binding.mjs",
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -37418,7 +37453,8 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
         "scripts/internal/verify_client_tile_info_overlay_health.mjs",
-        "scripts/internal/verify_ui_copy_matrix.mjs"
+        "scripts/internal/verify_ui_copy_matrix.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -37509,7 +37545,9 @@
         "scripts/internal/official_run_binding.mjs",
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -37704,7 +37742,8 @@
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -37789,7 +37828,10 @@
         "scripts/internal/official_run_binding.mjs",
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -37905,7 +37947,8 @@
       "runners": [
         "scripts/internal/verify_v310_operator_feature_correction.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37972,7 +38015,8 @@
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "test/vms/client_dashboard_browser.mjs"
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -38688,7 +38732,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -38755,7 +38800,8 @@
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "test/vms/client_dashboard_browser.mjs"
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "uiCases": [
         {
@@ -38995,13 +39041,28 @@
         "scripts/internal/v390_http_server_lifecycle.test.mjs",
         "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
         "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
-        "scripts/internal/recording_process_cleanup.mjs"
+        "scripts/internal/recording_process_cleanup.mjs",
+        "scripts/internal/development_unit.py",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/feature_implementation_manifest_lib.mjs",
+        "scripts/internal/feature_manifest_validation.test.mjs",
+        "scripts/internal/inventory_gate_batch.mjs",
+        "scripts/internal/official_sdk_child.keys",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh",
+        "scripts/internal/test_development_unit.py",
+        "scripts/internal/verify_feature_implementation_evidence.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/review_browser.mjs",
+        "test/vms/ui_observation.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -39021,7 +39082,7 @@
       "expect": {
         "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다.",
         "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다."
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다. 같은 후보의 검증과 독립 판단만 공유한다. 역할·Fixture·Oracle 불일치, 관측·정리 누락과 예산 초과를 거부한다. 실제 화면의 언어·테마·폭·가림과 응답을 구분하고 인증 자료를 기록하지 않는다."
       },
       "areas": [
         "stabilization",
@@ -39131,7 +39192,18 @@
         "scripts/internal/v390_http_server_lifecycle.mjs",
         "scripts/internal/v390_http_server_lifecycle.test.mjs",
         "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
-        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/development_unit.py",
+        "scripts/internal/feature_implementation_manifest_lib.mjs",
+        "scripts/internal/feature_manifest_validation.test.mjs",
+        "scripts/internal/inventory_gate_batch.mjs",
+        "scripts/internal/test_development_unit.py",
+        "scripts/internal/verify_feature_implementation_evidence.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/review_browser.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/ui_observation.test.mjs"
       ],
       "uiCases": []
     },
@@ -40267,6 +40339,52 @@
         "scripts/internal/v390_http_server_lifecycle.test.mjs",
         "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-200",
+      "sources": [
+        "scripts/internal/verify_feature_inventory_coverage.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_feature_inventory_coverage.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/inventory_gate_batch.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/feature_manifest_validation.test.mjs"
+      ],
+      "action": "기능별 검증 경로의 누락과 잘못된 연결을 거부하고 정의의 범위와 실제 실행을 구분한다.",
+      "expect": {
+        "normal": "동일 입력의 기능별 경로와 영역을 빠짐없이 연결한다.",
+        "error": "누락·중복·잘못된 명령 연결과 자식 실패를 거부한다.",
+        "boundary": "동일한 후보에서만 판정을 공유하며 정의 검사를 실제 실행으로 승격하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/feature_manifest_validation.test.mjs",
+        "scripts/internal/inventory_gate_batch.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

@@ -429,9 +429,22 @@ OpenAI의 [모델 가이드](https://developers.openai.com/api/docs/guides/lates
 | 인계와 매 착수 직전 | `status 작업ID`와 Backlog·현지 diff·실행 소유자를 대조한다. 최신 사용자 중단을 먼저 반영한 뒤 매번 `start 작업ID 단위A`의 exit 0에서만 착수한다. `unit`이 있으면 해당 단계부터 마무리한다. |
 | 진행 중 | 일반 중단 지시를 받으면 즉시 `stop 작업ID`, 사용량 경고와 시한·단계 전환 등 관측 시 `check 작업ID`를 실행한다. exit 3이면 후속 착수를 금지한다. 현재 단위의 처리 범위는 [공통 방법론](development-methodology.md)과 최신 실행 지시를 따른다. 개별 실행 중단 조건이 있으면 그 경계마다 전후에 확인하고 도달 시 안전한 종료·정리와 증거 보존만 한다. 즉시 취소·실제 서비스 거부 시 실행을 중지하고 자동 재시작하지 않는다. |
 | 마감 | 필수 검증이 실패하거나 검토가 보류되면 `blocked 작업ID 단위A`와 담당 기록에 최초 실패·미실행·재개 지점을 남긴다. 필수 검사와 검토가 성공한 Tree를 일반 commit으로 만든 후 같은 HEAD 전체 SHA로 `reviewed 작업ID 단위A SHA`를 기록한다. 이후 수정 시 다시 검증·검토한다. 일반 push 성공 후 `published 작업ID 단위A`가 기존 게시 확인기를 실행한다. 원격 불일치·조회 실패는 단위를 소비하지 않는다. |
+| 단위의 복구와 대기 | `blocked 작업ID 단위A --reason technical`은 해당 단위의 기술 장애, `verification`은 필수 검증·독립 판단 대기, `decision`은 사용자가 결정할 경계다. 일반 구현과 내부 교정은 승인된 단위에서 계속한다. 기술 장애와 검증 대기를 해소하면 `unblock 작업ID 단위A`로 단위를 복구한다. 사용자 결정 후에는 `resume 작업ID --resolved-unit 단위A --decision 사용자결정참조`를 사용한다. `unblock`은 실행 전체의 중단을 유지한다. |
 | 독립 항목과 재개 | 특정 단위만 막혔고 해당 근거를 보존했으면 `defer 작업ID 단위A`가 깨끗한 트리와 게시 상태를 확인한다. 다음 항목의 독립성과 기존 승인을 확인한 뒤 별도 `start`를 거친다. 해당 차단이 해소되면 `retry 작업ID 단위A`로 대기열에 복구한다. 실행 전체의 중단은 사용자의 명시적 재개 지시에서만 `resume 작업ID`로 재판정한다. 같은 작업의 잔여율 기준을 명시적으로 바꿔 재개할 때는 `resume 작업ID --floor 잔여퍼센트`를 쓴다. 이전 중단·관측은 비공개 이력에 남고 적용 창·시한·진행 단계·누적 예산은 유지된다. 독립된 새 승인 범위에만 새 작업 ID를 쓴다. 마지막 단위 게시 후에는 다음 설계 의제로 인계한다. |
 
-비공개 실행 상태는 원래 checkout의 Git 제외 디렉터리 `.media_server.test/development-units/` 아래에 브랜치별로 잠금·원자 교체해 저장한다. 작업 기록과 함께 현재 단계, 승인 목록, 적용 조건, 마지막 유효 관측과 후속 착수 금지 이유를 복구한다. 세션 교체나 창 초기화는 재개 지시가 아니다. 공개 Backlog에는 개인 사용률·계정·인증 원문을 올리지 않는다. 횟수·Runtime·시간·토큰 등 별도 실행 예산은 기존 담당 기록에서 계속 차감한다. 실행과 하위 작업 전체의 실제 토큰 집계가 없으면 토큰 상한 판정은 미지원이다.
+비공개 실행 상태는 원래 checkout의 Git 제외 디렉터리 `.media_server.test/development-units/` 아래에 브랜치별로 잠금·원자 교체해 저장한다. 작업 기록과 함께 현재 단계, 승인 목록, 적용 조건, 마지막 유효 관측과 후속 착수 금지 이유를 복구한다. 세션 교체나 창 초기화는 재개 지시가 아니다. 공개 Backlog에는 개인 사용률·계정·인증 원문을 올리지 않는다. 계획형 집중 검사와 CI는 기존 담당 기록에서 계속 차감한다. 실행과 하위 작업 전체의 실제 토큰 집계가 없으면 토큰 상한 판정은 미지원이다.
+
+**공식 인수와 플랫폼 예산.** `execution-*` 명령에는 `작업ID 단위`와 기존 비공개 `--record 기능실행JSON --baseline 누적기록JSON`을 준다. 현재 작업과 단위에 맞는 두 기록은 최초 승인 반영 시 결속한다. `execution-status`는 기존 누적 기록과 기능 실행 행을 대조하며 읽기만 한다. 과거 두 파일의 숫자가 다르면 원본 실행·소유 기록을 먼저 대조한다. 승인 상한과 신규 소비·종료는 기능 실행 JSON에 함께 저장한다. 기존 누적 기록의 공식 영역 숫자는 이전 실행의 기준으로 보존한다. Goal과 Backlog는 해당 기록과 재개 위치를 가리킨다.
+
+| 명령 | 적용 |
+| --- | --- |
+| `execution-approve 작업ID 단위 영역 --cap 총횟수 --approval 사용자결정참조 --scope-file 범위JSON` | 이미 받은 사용자의 실행 결정을 기록한다. 영역별 누적 상한은 명시 결정만 반영한다. 범위 JSON의 후보·Tree·branch·바이트 지문을 묶는다. 새 후보와 원자료 변경은 새 승인 범위를 사용한다. |
+| `execution-begin 작업ID 단위 영역 실행ID --plan 실행계획` | 기존 소유자·정리·상한, 범위 바이트, 깨끗한 HEAD와 실제 원격, 적용 중단 조건을 대조한다. exit 0에서 한 회를 예약하고 소비한다. exit 3은 중단, exit 4는 이미 기록한 실행 ID다. 같은 예약의 재호출은 상태만 반환한다. 예약 뒤 기존 감독기와 승인된 범위 JSON으로만 시작한다. |
+| `execution-finish 작업ID 단위 영역 실행ID --result 결과 --cleanup 정리 --observed 관측 --evidence 원본` | `collected`, `failed`, `interrupted`와 `returned`, `unconfirmed`를 기록한다. 공식 영역은 감독기 `outcome.json`, 호출 ID, suite, summary와 후보를 대조한다. 30분·120분 단독 런처는 예약과 같은 임시 루트의 원본을 종료 기록까지 보존한다. 플랫폼은 소유·자원 반환의 원본을 함께 결속한다. `--unlaunched`에는 소유권 미발생 원본과 예약 이후 감독기 흔적의 부재가 필요하다. |
+
+영역은 `cleanMacOS`, `cleanLinux`, `stabilization`, `30min`, `120min`, `actualUI`다. 종료 자료는 일반 인수의 독립 관측과 판정을 이어가며 `collected`는 자료 수집 상태다. 감독기 예약 전에 같은 checkout, 범위 JSON과 임시 루트를 정하고 실행 ID를 대조한다. 감독기는 직접 소유한 자식만 종료한다. 정리 미확인 실행을 보유한 동안 후속 예약·이연·게시 마감을 보류한다.
+
+감독기가 summary 누락·손상을 보고하면 실패와 원본 지문을 같은 실행에 고정한다. 실제 정리를 복구한 뒤 원래 `--evidence`와 `--cleanup-proof 정리JSON`으로 같은 실행을 갱신한다. 정리 JSON에 `invocationId`, `outcomeSha256`, `groupAbsent`, `portsReturned`, `temporaryResourcesReturned`와 `.media_server.test` 기준 원본 경로·SHA-256 쌍인 `observations`를 기록한다. 첫 기록에 active 표시가 있으면 그 원본 사본을 `observations`에 넣고 지문을 `activeMarkerSha256`으로 전달한다. 기존 호출과 지문, 소유 PID·그룹 부재를 확인한 후 기존 잠금 안에서 해당 표시를 회수한다. 표시가 먼저 반환된 뒤 중단되면 보존한 사본으로 같은 명령을 다시 실행한다. 최초 실패와 정리 미확인 이력은 보존한다.
 
 **사용량 입력.** 조건이 없는 실행은 입력 없이 호출한다. 조건이 있으면 Codex가 현재 작업 호스트의 공식 `get_usage_limits`를 읽는다. 응답 수신 시각(Unix 초)인 `observedAt`, `ordinaryUsageAllowed`, `rateLimitsByLimitId.codex`의 limitId·두 창(usedPercent/windowDurationMins/resetsAt)만 한 줄 JSON으로 만들어 해당 `start`·`check`·`resume` 프로세스의 표준입력에 전달한다. 구형 응답은 `rateLimits.limitId`가 codex인지 확인한다. 공식 응답에 `accountId`가 있으면 같은 비공개 입력에 포함한다. 판독기는 식별자의 지문만 보관하고 이전 유효 관측과 계정이 다르거나 식별이 사라지면 보류한다. 크레딧·초기화권 자료는 제외한다. 도구 호출 결과에서 자동 추출하고 사용자에게 숫자나 비밀번호를 묻지 않는다. 원격 호스트에서도 그 작업에 연결된 공식 조회를 사용한다. 관측 실패·불완전 응답은 같은 호스트에서 새로 한 번 조회하고, 계속 확인할 수 없으면 빈 입력으로 보류 사유를 저장한다. 다른 호스트 응답이나 오래된 결과에 현재 시각을 붙이지 않는다.
 
