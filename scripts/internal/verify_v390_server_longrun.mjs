@@ -233,6 +233,8 @@ if (exitCode !== 0) process.exit(exitCode);
 async function runPhases() {
   const delegatedProjectionMode = !options.fixturePass && Boolean(options.fixturePredevSummary);
   for (const phaseId of phaseIds) {
+    // 실제 위임도 soak 단계에서 idle 결과를 이미 투영한다. 실패 뒤 중복 미실행 행을 만들지 않는다.
+    if (phaseId === "runtime-idle" && phases.some(phase => phase.id === phaseId)) continue;
     if (delegatedProjectionMode && ["start-server", "integrated-smoke", "runtime-idle"].includes(phaseId)) {
       printProgress(phaseId, "delegated-pending");
       continue;
@@ -852,23 +854,36 @@ async function measureAndApplyCleanup() {
       bindableAfter: await canListen(port),
     });
   }
-  const controllerNames = workDirContained ? fs.readdirSync(workDir).filter(name => /^server\.[a-zA-Z0-9]+$/.test(name)) : [];
+  // 같은 경로의 일반 server.log만 제외한다. 링크나 알 수 없는 제어 항목은 반환 실패로 남긴다.
+  const controllerNames = workDirContained ? fs.readdirSync(workDir, {withFileTypes:true})
+    .filter(entry => entry.name.startsWith("server.") && !(entry.name === "server.log" && entry.isFile()))
+    .map(entry => entry.name) : [];
   // 임시 경로 반환 뒤에도 각 제품 프로세스의 정상 종료와 신호를 다시 판독한다.
   const exits = [];
-  const confirmed = controllerNames.length > 0 && controllerNames.length === processes.length && controllerNames.every(name => {
+  if (!controllerNames.length || controllerNames.length !== processes.length) {
+    artifactErrors.push(`controller-count-${controllerNames.length}-expected-${processes.length}`);
+  }
+  for (const name of controllerNames) {
     try {
       const control = path.join(workDir,name);
-      if (!fs.lstatSync(control).isDirectory() || fs.realpathSync(control) !== control) return false;
+      assert(/^server\.[a-zA-Z0-9]{6}$/.test(name) && fs.lstatSync(control).isDirectory() &&
+        fs.realpathSync(control) === control, "invalid controller directory");
       const original = measuredInput(control, "exit.json");
       const exit = JSON.parse(original.text);
       const pid = JSON.parse(measuredInput(control, "pid.json").text);
-      if (pid !== exit.pid || exits.some(row => row.pid === pid)) return false;
+      assert(Number.isSafeInteger(pid) && pid > 0 && pid === exit.pid && !exits.some(row => row.pid === pid),
+        "invalid or duplicate controller PID");
       exits.push({...exit, original:original.text, sourceSha256:original.sha256});
-      return exit.pgid === pid && exit.exitCode === 0 && Array.isArray(exit.signals) &&
-        exit.signals.every(signal => signal === "SIGTERM") && exit.groupAbsent === true && exit.errors?.length === 0 &&
-        processes.some(row => row.pid === exit.pid && row.aliveAfter === false);
-    } catch { return false; }
-  });
+      assert(exit.pgid === pid && exit.exitCode === 0 && Array.isArray(exit.signals) &&
+        exit.signals.every(signal => signal === "SIGTERM") && exit.groupAbsent === true &&
+        exit.residualAtFinish === 0 && Array.isArray(exit.errors) && exit.errors.length === 0 &&
+        processes.some(row => row.pid === pid && row.aliveBefore === true && row.aliveAfter === false),
+        "unconfirmed controller exit");
+    } catch (error) {
+      artifactErrors.push(`controller-${name}: ${error.message}`);
+    }
+  }
+  const confirmed = artifactErrors.length === 0;
   const returned = confirmed && portsStep?.result === "pass" &&
     processes.every(row => row.aliveAfter === false) && ports.every(row => row.bindableAfter && !row.listenerPidsAfter.length);
   if (!returned) artifactErrors.push("process-or-port-return-unconfirmed");

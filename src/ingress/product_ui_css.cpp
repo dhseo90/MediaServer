@@ -5624,6 +5624,12 @@ std::string ProductUiCss() {
         grid-template-columns: 1fr;
       }
     }
+    @media (max-width: 480px) {
+      /* 영상의 가로 공간을 확보해 영상과 실제 좌표 편집 영역을 함께 키운다. */
+      .ops-va-stage-settings {
+        padding-inline: var(--space-2);
+      }
+    }
     @media (max-width: 760px) {
       body.ops-shell [data-testid="ops-events-page"] :where(
         .grid,

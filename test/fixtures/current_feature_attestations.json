@@ -2382,20 +2382,6 @@
       }
     },
     {
-      "id": "UI-020",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
       "id": "UI-047",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
@@ -2565,20 +2551,6 @@
     },
     {
       "id": "MEDIA-019",
-      "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
-      "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "integrations-independent",
-      "delivery": "integrations-source-only-e8d618b6fbd0",
-      "target": {
-        "base": "a5358f99db91af4d88c5d5bb7910a380bf2da367",
-        "candidate": "e8d618b6fbd0e315d54fb13f57e192a30cd91924",
-        "tree": "7e7564348b1334c6ad83cdeb216c0f36287cf050",
-        "diffSha256": "db1103b21c18c1b7b7c295398999df41bb1f61c78dec5809e7bb580470885de6"
-      }
-    },
-    {
-      "id": "UI-021",
       "review": "8157d1408a51fd79365ab06e355ef39fd2bf82b0c16dacfcc31b299aa52195a3",
       "reviewer": "codex-integrations-independent-source-e8d618b6fbd0",
       "implementationContext": "v460-vms-main",
@@ -8248,35 +8220,7 @@
       }
     },
     {
-      "id": "VMS-SHELL",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
       "id": "SAFE-021",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-AUTH",
       "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
       "reviewer": "codex-independent-fail-collect",
       "implementationContext": "v460-fail-collect-main",
@@ -8333,160 +8277,6 @@
     },
     {
       "id": "VMS-USERS",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-RULES",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-SCENARIOS",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-TIMELINE",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-EVENTS",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-SEARCH",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-EVIDENCE",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-REVIEW",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-OPS-DASHBOARD",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-CLIENT-DASHBOARD",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-INTEGRATIONS",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
       "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
       "reviewer": "codex-independent-fail-collect",
       "implementationContext": "v460-fail-collect-main",
@@ -8669,34 +8459,6 @@
     },
     {
       "id": "OPS-169",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "SAFE-201",
-      "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
-      "reviewer": "codex-independent-fail-collect",
-      "implementationContext": "v460-fail-collect-main",
-      "reviewContext": "trust",
-      "delivery": "collect-independent-7e053dff3f2036ac77ddc1472802817ced2e1457",
-      "target": {
-        "base": "7fcc3e8d95cc616a63e6f9b7ae3024efdd15675f",
-        "tree": "7e053dff3f2036ac77ddc1472802817ced2e1457",
-        "diffSha256": "f8422b4808a385c133c4735420e513a5ab87437baea89820a1c1e24c6b04f36e",
-        "candidate": "a20f4f0f79cafe19fc57fa233a6e6b64b99db24e"
-      }
-    },
-    {
-      "id": "OPS-168",
       "review": "780944cbd6a84e624557680040c690cf7902c89e3b57965134dc5e1f94e57751",
       "reviewer": "codex-independent-fail-collect",
       "implementationContext": "v460-fail-collect-main",

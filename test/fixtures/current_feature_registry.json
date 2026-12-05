@@ -951,7 +951,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_server_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -28986,7 +28987,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -29057,7 +29059,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_js.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -31888,7 +31891,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -35451,7 +35455,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -35652,7 +35657,8 @@
         "scripts/internal/official_run.py",
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -35911,7 +35917,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -36149,7 +36156,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -36422,7 +36430,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -36692,7 +36701,8 @@
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -37002,7 +37012,8 @@
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -37263,7 +37274,8 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -37547,7 +37559,8 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
@@ -37831,7 +37844,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/ops_dashboard_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/product_ui_css.cpp"
       ],
       "uiCases": [
         {
