@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 stop-on-first-fail bundle로 실행한다.
+// 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 fail-collect bundle로 실행한다.
 
 import fs from "node:fs";
 import {activeInvocation, delegateOfficial, markRuntimeDispatch, evidenceRoot, invocationRoot} from "./official_run_binding.mjs";
 import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
-import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIdentity, verifyReviewTestArtifacts, sealReviewImages} from "./va_review_test_artifacts.mjs";
+import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIdentity, verifyReviewTestArtifacts, verifyFailedReviewCleanup, sealReviewImages} from "./va_review_test_artifacts.mjs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -68,8 +68,10 @@ const stageIds = [
   "report",
   "final-integrity",
 ];
-const canonicalUiCaseIds = readJson(path.join(rootDir, "test/fixtures/ui_fulltest_case_manifest_policy_v4.json"))
-  .cases.map(item => item.testId);
+function readCanonicalUiCaseIds() {
+  return readJson(path.join(rootDir, "test/fixtures/ui_fulltest_case_manifest_policy_v4.json"))
+    .cases.map(item => item.testId);
+}
 
 if (hasHelpFlag(rawArgs)) {
   printUsageAndExit(`v3.9.0 test acceptance bundle
@@ -98,7 +100,7 @@ Options:
   --validation-scope <file>    Approved release inputs; may also be supplied by MEDIA_SERVER_VALIDATION_SCOPE.
   --user-directed-120          Record an explicit validation scope user-directive trigger; combine with --run-120 to execute.
   --fixture-pass               Fast actual-mode orchestration fixture; not duration/UI evidence.
-  --fixture-fail-stage <id>    Fail one stage and record later ordinary stages as not-run.
+  --fixture-fail-stage <id>    Fail one stage and exercise dependent skips.
   --fixture-fail-feature-command <id>  Contract-only feature-gate failure fixture.
   --fixture-cleanup-fail       Make cleanup fail in fixture mode.
   --fixture-120-trigger        Contract-only cleanup/port change-scope trigger; not execution evidence.
@@ -111,7 +113,7 @@ Actual order:
   -> cleanup -> report materialization -> final integrity.
 
 Boundaries:
-  - First ordinary stage failure makes later ordinary stages not-run; cleanup/report always run.
+  - Collect independent failures, block unsafe or dependent work, and always finalize evidence.
   - UI automation is not Codex in-app manual UI fulltest evidence.
   - Current final actual mode requires a clean worktree; the approved validation scope decides whether 120 minutes is required.
   - --run-120 requests an approved stage. Both a scope trigger and matching approval are required.
@@ -174,6 +176,8 @@ const fixtureMode = options.fixturePass || options.fixtureFailStage !== "" ||
 const executionMode = options.dryRun
   ? "dry-run"
   : (fixtureMode ? "actual-fixture" : (options.suite === "ui" ? "actual-ui-only" : "actual"));
+let canonicalUiCaseIds = isolatedFixture ? readCanonicalUiCaseIds() : [];
+let uiAcquisitionStarted = false;
 const featureCommands = buildFeatureCommands().map(spec=>withV450ArtifactOutput(spec,{artifactRoot:outputDir,runDir}));
 const finalAcceptanceCommandSet = buildFinalAcceptanceCommandSet();
 const stages = [];
@@ -254,13 +258,13 @@ if (options.dryRun) {
   writeDryRun();
 } else if (options.suite === "stabilization") {
   for (const id of ["preflight", "build", "feature-gates", "cleanup"]) {
-    if (failedStage && id !== "cleanup") {
+    if (id !== "cleanup" && (stageStatus("preflight") === "FAIL" || stages.some(stage => stage.signal || stage.safetyStop))) {
       stages.push(notRunStage(id, `not run after ${failedStage} failure`));
       continue;
     }
     try {
       await runRealStage(id);
-      if (id === "feature-gates" && !failedStage) verifyFeatureSourceBinding();
+      if (id === "feature-gates") verifyFeatureSourceBinding();
     } catch (error) {
       recordFailure(id, id, error instanceof Error ? error.message : String(error), id === "cleanup");
     }
@@ -269,7 +273,7 @@ if (options.dryRun) {
   const passed = !failedStage && stageStatus("cleanup") === "PASS" && feature?.sourceBinding?.pass === true &&
     feature.checks.length === featureCommands.length && feature.checks.every(check => check.status === "PASS");
   writeJson(summaryPath, {suite: "stabilization", invocationId:invocation.id, cleanup:cleanupEvidence(), result: passed ? "PASS" : "FAIL", releaseVerified: false,
-    sourceProvenance, uiBuildBinding, runDir, stages, firstFailure: buildFirstFailure()});
+    sourceProvenance, uiBuildBinding, runDir, stages, stopOnFirstFail:false, failures:buildFailures(), firstFailure: buildFirstFailure()});
   if (!passed) process.exitCode = 1;
 } else {
   const summary = await runActualBundle();
@@ -280,35 +284,32 @@ if (options.dryRun) {
 async function runActualBundle() {
   let finalSummary = null;
   try {
-  for (const stageId of stageIds) {
-    const ordinary = !["ui-server-cleanup", "cleanup", "ui-final-integrity", "report", "final-integrity"].includes(stageId);
-    const skipForPreviousFailure = ordinary && failedStage !== "";
-    const skipForSuite = !stageSelectedForSuite(stageId);
-    const skipConditional120 = stageId === "server-longrun-120" && longrun120Decision?.executionDecision !== "run";
-    if (skipForPreviousFailure || skipForSuite || skipConditional120) {
-      const reason = skipForPreviousFailure
-        ? `not run after ${failedStage} failure`
-        : (skipForSuite
-          ? `not selected by ${options.suite} suite`
-          : `120-minute execution decision: ${longrun120Decision?.executionDecision || "not-evaluated"}`);
-      stages.push(notRunStage(stageId, reason));
-      printProgress(stageId, "not-run");
-      continue;
-    }
+    for (const stageId of stageIds) {
+      let reason;
+      try {
+        reason = stageBlockReason(stageId);
+      } catch (error) {
+        recordFailure(stageId, "validate prerequisites for " + stageId, error.message);
+        continue;
+      }
+      if (reason) {
+        stages.push(notRunStage(stageId, reason));
+        printProgress(stageId, "not-run");
+        continue;
+      }
 
-    printProgress(stageId, "test");
-    try {
-      if (fixtureMode) await runFixtureStage(stageId);
-      else await runRealStage(stageId);
-      if (stageId === "feature-gates" && !failedStage) verifyFeatureSourceBinding();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (error?.uiEnvironment) uiEnvironmentSummary = error.uiEnvironment;
-      if (error?.cleanup) uiEnvironmentCleanup = error.cleanup;
-      if (stageId === "cleanup") cleanupFailed = true;
-      recordFailure(stageId, `execute ${stageId}`, message, ["ui-server-cleanup", "cleanup"].includes(stageId));
+      printProgress(stageId, "test");
+      try {
+        if (fixtureMode) await runFixtureStage(stageId);
+        else await runRealStage(stageId);
+        if (stageId === "feature-gates" && !fixtureMode) verifyFeatureSourceBinding();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (error?.uiEnvironment) uiEnvironmentSummary = error.uiEnvironment;
+        if (error?.cleanup) uiEnvironmentCleanup = error.cleanup;
+        recordFailure(stageId, `execute ${stageId}`, message, ["ui-server-cleanup", "cleanup"].includes(stageId));
+      }
     }
-  }
     normalizeTextArtifacts(runDir);
   } finally {
     finalSummary = await finalizeRetainedArtifactSecretScanner();
@@ -318,30 +319,57 @@ async function runActualBundle() {
   return summary;
 }
 
+function stageBlockReason(id) {
+  if (!stageSelectedForSuite(id)) return 'not selected by ' + options.suite + ' suite';
+  if (["ui-server-cleanup", "cleanup", "ui-final-integrity", "report", "final-integrity"].includes(id)) return "";
+  if (stageStatus("preflight") === "FAIL") return "not run after preflight failure";
+  if (stages.some(stage => stage.signal || stage.safetyStop)) return "execution interrupted or unsafe";
+  if (["longrun-120-decision", "feature-gates", "build", "preflight"].includes(id)) return "";
+  if (stageStatus("build") === "FAIL") return "not run after build failure";
+  const feature = stages.find(stage => stage.id === "feature-gates");
+  if (feature && !fixtureMode && !feature.sourceBinding?.pass) return "feature source binding unverified";
+  if (feature?.runtimeBlock) return feature.runtimeBlock;
+  if (id === "ui-exact-424" && stageStatus("ui-environment-bootstrap") !== "PASS") return "requires UI bootstrap";
+  if (id === "ui-fulltest-qualification" && stageStatus("ui-exact-424") !== "PASS") return "requires completed UI evidence";
+  if (id === "server-longrun-120") {
+    if (stageStatus("longrun-120-decision") !== "PASS") return "requires valid 120-minute decision and approval";
+    if (longrun120Decision?.executionDecision !== "run") return "120-minute execution decision: " + longrun120Decision?.executionDecision;
+    if (stageStatus("ui-server-cleanup") === "FAIL") return "UI cleanup failed";
+  }
+  if (["ui-environment-bootstrap", "server-longrun-120"].includes(id)) {
+    const errors = validateChildCleanup();
+    if (errors.length) return "unsafe child cleanup: " + errors.join("; ");
+  }
+  return "";
+}
+
 function assertFirstFailureClosure(stageLedger, firstFailedStage) {
-  if (!firstFailedStage) return;
-  const failedIndex = stageIds.indexOf(firstFailedStage);
-  const laterOrdinaryStageIds = stageIds.slice(failedIndex + 1)
-    .filter((id) => !["ui-server-cleanup", "cleanup", "ui-final-integrity", "report", "final-integrity"].includes(id));
-  const laterStagesNotRun = laterOrdinaryStageIds.every((id) =>
-    stageLedger.some((stage) => stage.id === id && stage.status === "not-run" &&
-      stage.reason === `not run after ${firstFailedStage} failure`));
-  assert(laterStagesNotRun, `stages after ${firstFailedStage} failure must remain not-run`);
+  assert((stageLedger.find(stage => stage.status === "FAIL")?.id || "") === firstFailedStage,
+    "earliest failed stage changed");
+  for (const id of stageIds) {
+    const rows = stageLedger.filter(stage => stage.id === id);
+    assert(rows.length === 1, "missing or duplicate stage: " + id);
+    const stage = rows[0];
+    for (const item of [stage, ...(stage.checks || [])]) {
+      if (item.status === "not-run") assert(item.reason, "missing reason: " + item.id);
+    }
+  }
+}
+
+function validateUiInputs() {
+  const errors = validateCanonicalCaseInputs({
+    policy: readJson(path.join(rootDir, "test/fixtures/ui_fulltest_evidence_policy_v4.json")),
+    rootDir,
+  });
+  assert(!errors.length, "canonical UI inputs invalid: " + errors.join("; "));
+  canonicalUiCaseIds = readCanonicalUiCaseIds();
+  assertPolicyV4ArtifactRoot({ rootDir, outputDir: path.join(runDir, "ui-exact-424") });
 }
 
 async function runRealStage(stageId) {
   if (stageId === "preflight") {
-    const missing = [
-      "server.sh",
-      "scripts/internal/verify_v390_server_longrun.mjs",
-      "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-      "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
-      "scripts/internal/verify_v390_final_evidence_integrity.mjs",
-      "scripts/internal/v390_acceptance_ui_environment.mjs",
-      "test/fixtures/v390_ui_native_exact_cases.json",
-    ].filter(relativePath => !fs.existsSync(path.join(rootDir, relativePath)));
-    if (missing.length > 0) {
-      recordFailure(stageId, "preflight", `missing required files: ${missing.join(", ")}`);
+    if (!fs.existsSync(path.join(rootDir, "server.sh"))) {
+      recordFailure(stageId, "preflight", "missing required file: server.sh");
       return;
     }
     if (executionMode === "actual" && options.suite === "release" && outputDir !== canonicalReleaseOutputDir) {
@@ -352,20 +380,7 @@ async function runRealStage(stageId) {
       recordFailure(stageId, "preflight", `standalone UI output must use the repository-local test root: ${canonicalUiOutputDir}`);
       return;
     }
-    try {
-      const canonicalInputErrors = validateCanonicalCaseInputs({
-        policy: readJson(path.join(rootDir, "test/fixtures/ui_fulltest_evidence_policy_v4.json")),
-        rootDir,
-      });
-      if (canonicalInputErrors.length > 0) {
-        recordFailure(stageId, "preflight", `canonical UI inputs invalid: ${canonicalInputErrors.join("; ")}`);
-        return;
-      }
-      assertPolicyV4ArtifactRoot({ rootDir, outputDir: path.join(runDir, "ui-exact-424") });
-    } catch (error) {
-      recordFailure(stageId, "preflight", error instanceof Error ? error.message : String(error));
-      return;
-    }
+    if (executionMode === "actual-ui-only") validateUiInputs();
     if (!fixtureMode && sourceProvenance.sourceWorktreeClean !== true) {
       recordFailure(stageId, "preflight", "current final actual acceptance requires a clean worktree; commit approved changes before running");
       return;
@@ -375,7 +390,7 @@ async function runRealStage(stageId) {
       releaseScope = resolveValidationScope(rootDir, input, {official: true});
       approvedScopeDigest = scopeDigest(input);
       longrun120Decision = decide120(buildLongrun120Scope());
-      assert(longrun120Decision.valid && longrun120Decision.executionDecision !== "hold-awaiting-approval",
+      assert(longrun120Decision.valid,
         "release scope: " + longrun120Decision.executionDecision);
     }
     stages.push(passStage(stageId, "validate actual bundle inputs", {
@@ -398,24 +413,24 @@ async function runRealStage(stageId) {
   if (stageId === "build") {
     if (invocation) markRuntimeDispatch(invocation);
     await runSingleCommandStage(stageId, command("./server.sh", ["build"]));
-    if (!failedStage) {
+    if (stageStatus(stageId) === "PASS") {
       uiBuildBinding = attestUiBuildBinding();
       const buildStage = stages.findLast(item => item.id === stageId);
       assert(buildStage?.status === "PASS", "current UI build stage was not recorded as PASS");
       buildStage.details = { ...(buildStage.details || {}), uiBuildBinding };
-      buildStage.logPath = writeStageLog(stageId, [
+      fs.appendFileSync(buildStage.logPath, [
         `command=${buildStage.command}`,
         `sourceCommitSha=${uiBuildBinding.sourceCommitSha}`,
         `sourceWorktreeStatusSha256=${uiBuildBinding.sourceWorktreeStatusSha256}`,
         `buildPath=${uiBuildBinding.buildPath}`,
         `buildSha256=${uiBuildBinding.buildSha256}`,
-      ]);
+      ].join("\n") + "\n");
     }
     return;
   }
 
   if (stageId === "feature-gates") {
-    await runCommandListStage(stageId, featureCommands);
+    await runCommandListStage(stageId, featureCommands, stageStatus("build") !== "PASS", null, checkContinuationSource);
     return;
   }
 
@@ -428,7 +443,7 @@ async function runRealStage(stageId) {
       "--output-dir", childDir,
     ]), childSummaryPath);
     if (fs.existsSync(childSummaryPath)) longrun30Summary = readJson(childSummaryPath);
-    if (!failedStage) {
+    if (stageStatus(stageId) === "PASS") {
       const errors = validateLongrunSummary(longrun30Summary, 30, childDir);
       if (errors.length > 0) replaceStageWithValidationFailure(stageId, errors.join("; "));
     }
@@ -436,8 +451,10 @@ async function runRealStage(stageId) {
   }
 
   if (stageId === "ui-environment-bootstrap") {
+    if (options.suite === "release") validateUiInputs();
     assertCurrentUiBuildBinding();
     const startedAt = Date.now();
+    uiAcquisitionStarted = true;
     uiEnvironmentHandle = await startSelfContainedUiEnvironment({
       rootDir,
       runId,
@@ -470,6 +487,10 @@ async function runRealStage(stageId) {
       ],
       details: uiEnvironmentSummary,
     }));
+    if (stages.at(-1).checks.some(check => check.status !== "PASS")) {
+      replaceStageWithValidationFailure(stageId, "UI bootstrap ownership or dependency unverified");
+      stages.at(-1).safetyStop = true;
+    }
     return;
   }
   if (stageId === "ui-exact-424") {
@@ -490,19 +511,24 @@ async function runRealStage(stageId) {
     if (options.uiChromePath) args.push("--chrome-path", options.uiChromePath);
     await runSingleCommandStage(stageId, command("./server.sh", args, uiEnvironmentHandle.exactCaseEnv), childSummaryPath);
     const errors = [];
+    const interrupted = stages.at(-1).safetyStop;
+    stages.at(-1).safetyStop = true;
     try {
       if (fs.existsSync(childSummaryPath)) uiAutomationSummary = readJson(childSummaryPath);
       errors.push(...validateCanonicalParentAfterChildExit(uiAutomationSummary, childDir));
       const acceptanceSecretArtifactIntegrity = uiEnvironmentHandle.assertSecretsAbsentFromArtifacts(childDir);
-      if (acceptanceSecretArtifactIntegrity.status !== "PASS" ||
+      const invalidScan = acceptanceSecretArtifactIntegrity.status !== "PASS" ||
           acceptanceSecretArtifactIntegrity.verificationSource !== "exact-and-runtime-artifact-byte-scan-before-secret-release" ||
-          Number(acceptanceSecretArtifactIntegrity.scannedFiles) < 1 || Number(acceptanceSecretArtifactIntegrity.scannedBytes) < 1) {
+          Number(acceptanceSecretArtifactIntegrity.scannedFiles) < 1 || Number(acceptanceSecretArtifactIntegrity.scannedBytes) < 1;
+      if (invalidScan) {
         errors.push("exact/runtime secret artifact scan evidence mismatch");
       }
       if (uiAutomationSummary) uiEnvironmentHandle.assertSecretsAbsentFromArtifacts(childDir);
+      stages.at(-1).safetyStop = interrupted || invalidScan;
       if (errors.length === 0 && uiCanonicalParentValidation?.censusComplete === true) {
         if (uiCanonicalParentValidation.eligible === true) {
           const finalizer = readJson(uiAutomationSummary.suiteFinalizer.summaryPath);
+          stages.at(-1).safetyStop = true;
           const produced = producePolicyV4EvidenceFromCanonicalParent({
           canonicalParentSummary: uiAutomationSummary,
           canonicalParentValidation: uiCanonicalParentValidation,
@@ -526,6 +552,7 @@ async function runRealStage(stageId) {
           uiPolicyRawSummary = produced.summary;
           uiPolicyRawSummaryPath = produced.summaryPath;
           assertPostProducerSecretsAbsent(childDir);
+          stages.at(-1).safetyStop = interrupted;
         }
       }
     } catch (error) {
@@ -585,7 +612,7 @@ async function runRealStage(stageId) {
       {MEDIA_SERVER_VALIDATION_SCOPE: path.resolve(options.scopeFile)});
     await runSingleCommandStage(stageId, spec, childSummaryPath);
     if (fs.existsSync(childSummaryPath)) longrun120Summary = readJson(childSummaryPath);
-    if (!failedStage && !fixtureMode) {
+    if (stageStatus(stageId) === "PASS" && !fixtureMode) {
       const errors = validateLongrunSummary(longrun120Summary, 120, childDir);
       if (errors.length > 0) replaceStageWithValidationFailure(stageId, errors.join("; "));
     }
@@ -643,7 +670,7 @@ async function runRealStage(stageId) {
     if (result.exitCode !== 0) {
       Object.assign(stage, {
         status: "FAIL",
-        exitCode: result.exitCode,
+        exitCode: result.exitCode, actualExitCode: result.actualExitCode, signal: result.signal, error: result.error,
         startedAt: result.startedAt,
         endedAt: result.endedAt,
         durationMs: result.durationMs,
@@ -729,44 +756,12 @@ async function runFixtureStage(stageId) {
     throw new Error("contract child retained-secret scan unexpectedly passed");
   }
   if (stageId === "feature-gates") {
-    const startedAt = new Date().toISOString();
-    let priorFeatureFailure=false;
-    const checks = featureCommands.map((spec, index) => {
-      if(priorFeatureFailure)return {id:spec.id,status:"not-run",command:commandText(spec),exitCode:null,logPath:""};
+    await runCommandListStage(stageId, featureCommands, stageStatus("build") !== "PASS", async (spec, logPath) => {
       const failed = options.fixtureFailFeatureCommand === spec.id;
-      if(failed)priorFeatureFailure=true;
-      const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
-      fs.writeFileSync(logPath, failed
-        ? `fixture failure at feature check ${spec.id}\n`
-        : `fixture pass feature check ${spec.id}\n`, "utf8");
-      return {
-        id: spec.id,
-        status: failed ? "FAIL" : "PASS",
-        command: commandText(spec),
-        exitCode: failed ? 1 : 0,
-        durationMs: 0,
-        logPath,
-        tail: failed ? [`fixture failure at feature check ${spec.id}`] : [],
-      };
+      const message = "fixture " + (failed ? "failure at" : "pass") + " feature check " + spec.id;
+      fs.writeFileSync(logPath, message + "\n");
+      return {exitCode: failed ? 1 : 0, durationMs: 0, tail: [message]};
     });
-    const failedCheck = checks.find(item => item.status === "FAIL");
-    if (failedCheck) {
-      failedStage = stageId;
-      failedCommand = failedCheck.command;
-    }
-    stages.push(makeStage({
-      id: stageId,
-      status: failedCheck ? "FAIL" : "PASS",
-      command: `${featureCommands.length} current feature commands`,
-      exitCode: failedCheck ? 1 : 0,
-      startedAt,
-      endedAt: new Date().toISOString(),
-      durationMs: 0,
-      logPath: "",
-      summaryPath: "",
-      tail: [],
-      checks,
-    }));
     return;
   }
   if (stageId === "ui-server-cleanup") {
@@ -849,6 +844,8 @@ async function runSingleCommandStage(stageId, commandSpec, childSummaryPath = ""
     status: result.exitCode === 0 ? "PASS" : "FAIL",
     command: commandText(commandSpec),
     exitCode: result.exitCode,
+    actualExitCode: result.actualExitCode, signal: result.signal, error: result.error,
+    safetyStop: interruptedCommand(result),
     startedAt: result.startedAt,
     endedAt: result.endedAt,
     durationMs: result.durationMs,
@@ -859,8 +856,8 @@ async function runSingleCommandStage(stageId, commandSpec, childSummaryPath = ""
   });
   stages.push(stage);
   if (result.exitCode !== 0) {
-    failedStage = stageId;
-    failedCommand = stage.command;
+    failedStage ||= stageId;
+    failedCommand ||= stage.command;
   }
 }
 
@@ -888,21 +885,37 @@ async function runInventoryCommands(stageId, commands, first) {
     const durationMs = failure ? result.durationMs - completed.slice(0,index).reduce((a,b) => a+b,0) : completed[index];
     return {id:spec.id, status:failure ? "FAIL" : "PASS", command:commandText(spec),
       exitCode:failure ? result.exitCode || 1 : 0, durationMs, logPath, tail:tailLines(output),
+      actualExitCode:failure ? result.actualExitCode : null, signal:failure ? result.signal : null,
+      error:failure ? result.error : null, batchLogPath:path.join(runDir, stageId + "-inventory-batch.log"),
       runner:"scripts/internal/inventory_gate_batch.mjs"};
   });
 }
 
-async function runCommandListStage(stageId, commands) {
+async function runCommandListStage(stageId, commands, buildUnavailable = false, simulate = null, checkSource = null) {
   const startedAt = new Date().toISOString();
   const checks = [];
+  let runtimeBlock = "";
+  let safetyStop = "";
+  // 서버와 포트를 공유하는 검사만 정리 증명에 의존한다. 정적 검사와 격리된 컴파일은 계속한다.
+  const runtimeIds = new Set([
+    "v390-vlm-incident-rule-provenance", "v390-vlm-promotion-trust-boundary",
+    "v390-reid-readiness-consistency", "v390-onvif-source-view-atomicity",
+    "v390-analysis-registry-durable-write", "v450-A-http", "v450-release-http",
+    "ops-source-registry-api", "v390-review4-lab-core-api",
+  ]);
   for (let index = 0; index < commands.length; index += 1) {
     const spec = commands[index];
-    if (failedStage) {
-      checks.push({ id: spec.id, status: "not-run", command: commandText(spec), exitCode: null, logPath: "" });
+    const stateful = runtimeIds.has(spec.id) || Boolean(spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR);
+    const needsBuild = stateful || (spec.id.startsWith("v450-") &&
+      !["v450-A-ui-state", "v450-registration"].includes(spec.id));
+    const reason = safetyStop || (needsBuild && buildUnavailable && "requires successful build") ||
+      (stateful && runtimeBlock);
+    if (reason) {
+      checks.push({id: spec.id, status: "not-run", reason, command: commandText(spec), exitCode: null, logPath: ""});
       continue;
     }
     const inventory = ["verify-feature-implementation-evidence", "verify-project-inventory", "verify-feature-inventory-coverage"];
-    if (inventory.every((name, offset) => {
+    if (!simulate && inventory.every((name, offset) => {
       const next = commands[index + offset];
       return next?.file === "./server.sh" && next.args.length === 1 && next.args[0] === name &&
         next.id === name.slice(7) && !Object.keys(next.env ?? {}).length;
@@ -910,38 +923,61 @@ async function runCommandListStage(stageId, commands) {
       const results = await runInventoryCommands(stageId, commands.slice(index, index + inventory.length), index);
       checks.push(...results);
       index += results.length - 1;
-      if (results.at(-1).status === "FAIL") {
-        failedStage = stageId;
-        failedCommand = results.at(-1).command;
+      const failure = results.find(item => item.status === "FAIL");
+      if (failure) {
+        failedStage ||= stageId;
+        failedCommand ||= failure.command;
+        safetyStop = interruptedCommand(failure) ? "inventory interrupted by " + (failure.signal || failure.actualExitCode) : checkSource?.() || "";
       }
       continue;
     }
     const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
-    const result = await runCommand(spec, logPath);
-    if(result.exitCode===0&&spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR){
-      try{result.artifacts=verifyReviewTestArtifacts(spec.env.MEDIA_SERVER_TEST_OUTPUT_DIR, spec.env.MEDIA_SERVER_STABILIZATION_RUN, rootDir, spec.id);}
-      catch(error){result.exitCode=1;result.tail.push(`child artifact binding: ${error.message}`);}
+    let result;
+    try {
+      result = await (simulate || runCommand)(spec, logPath);
+    } catch (error) {
+      result = {exitCode: 1, actualExitCode: null, error: error.message, tail: [error.message]};
+      fs.appendFileSync(logPath, error.message + "\n");
+    }
+    if (interruptedCommand(result)) {
+      safetyStop = "interruption or resource limit at " + spec.id;
+    }
+    if (!simulate && spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR) {
+      const args = [spec.env.MEDIA_SERVER_TEST_OUTPUT_DIR, spec.env.MEDIA_SERVER_STABILIZATION_RUN, rootDir, spec.id];
+      try {
+        if (result.exitCode === 0) result.artifacts = verifyReviewTestArtifacts(...args);
+        else result.cleanup = verifyFailedReviewCleanup(...args, fs.readFileSync(logPath,"utf8"));
+      } catch (error) {
+        result.exitCode = 1;
+        if (error.interruption) {
+          result.interruption = error.interruption;
+          safetyStop = "review interrupted: " + error.interruption;
+        }
+        result.tail.push("child artifact binding: " + error.message);
+      }
+    }
+    if (result.exitCode !== 0) {
+      failedStage ||= stageId;
+      failedCommand ||= commandText(spec);
+      if (stateful && !simulate && !result.cleanup) runtimeBlock = "cleanup unverified after " + spec.id;
+      safetyStop ||= checkSource?.() || "";
     }
     checks.push({
       id: spec.id,
       status: result.exitCode === 0 ? "PASS" : "FAIL",
       command: commandText(spec),
-      exitCode: result.exitCode,
-      durationMs: result.durationMs,
       logPath,
-      tail: result.tail,
-      artifacts: result.artifacts,
+      ...result,
     });
-    if (result.exitCode !== 0) {
-      failedStage = stageId;
-      failedCommand = commandText(spec);
-    }
   }
+  const passed = checks.length === commands.length && checks.every(item => item.status === "PASS");
   stages.push(makeStage({
     id: stageId,
-    status: failedStage === stageId ? "FAIL" : "PASS",
-    command: `${commands.length} current feature commands`,
-    exitCode: failedStage === stageId ? 1 : 0,
+    status: passed ? "PASS" : "FAIL",
+    command: String(commands.length) + " current feature commands",
+    exitCode: passed ? 0 : 1,
+    runtimeBlock: safetyStop || runtimeBlock,
+    safetyStop,
     startedAt,
     endedAt: new Date().toISOString(),
     durationMs: checks.reduce((sum, item) => sum + Number(item.durationMs || 0), 0),
@@ -953,6 +989,21 @@ async function runCommandListStage(stageId, commands) {
 }
 
 // 최초 결속은 유지한다. feature 출력 이탈을 장시간/UI 시작 전에 잡되 최종 gate를 대체하지 않는다.
+function checkContinuationSource() {
+  try {
+    const current = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir);
+    if (current.commitSha === sourceProvenance.commitSha && current.branch === sourceProvenance.branch &&
+        current.sourcePatchSha256 === sourceProvenance.sourcePatchSha256) return "";
+    return "source changed after failure";
+  } catch (error) {
+    return "source identity unverified: " + error.message;
+  }
+}
+
+function interruptedCommand(result) {
+  return Boolean(result.signal || [130, 137, 143, 152, 153].includes(result.actualExitCode));
+}
+
 function verifyFeatureSourceBinding() {
   const current=collectSourceProvenanceWithAllowedArtifacts(rootDir,outputDir);
   const evidence={initial:sourceProvenance,current,pass:
@@ -985,21 +1036,23 @@ function runCommand(spec, logPath, onMessage) {
     };
     child.stdout.on("data", chunk => collect(chunk, process.stdout));
     child.stderr.on("data", chunk => collect(chunk, process.stderr));
-    const finish = (exitCode, extra = "") => {
+    const finish = (actualExitCode, signal, error) => {
+      const extra = error ? error.message + "\n" : "";
       if (settled) return;
       settled = true;
       if (extra) { chunks.push(extra); stream.write(extra); }
       const ended = Date.now();
       stream.end(() => resolve({
-        exitCode,
+        exitCode: actualExitCode ?? 1, actualExitCode, signal, error: error?.message || null,
         startedAt,
         endedAt: new Date(ended).toISOString(),
         durationMs: ended - started,
         tail: tailLines(chunks.join("")),
       }));
     };
-    child.on("error", error => finish(1, `${error instanceof Error ? error.message : String(error)}\n`));
-    child.on("close", code => finish(Number.isInteger(code) ? code : 1));
+    let spawnError;
+    child.on("error", error => { spawnError = error; });
+    child.on("close", (code, signal) => finish(spawnError ? null : code, signal, spawnError));
   });
 }
 
@@ -1014,12 +1067,17 @@ function childProcessEnv(overrides = {}, needsRemote = false) {
 function replaceStageWithValidationFailure(stageId, message) {
   const index = stages.findIndex(item => item.id === stageId);
   assert(index >= 0, `stage not found for validation failure: ${stageId}`);
-  stages[index] = { ...stages[index], status: "FAIL", exitCode: 1, validationError: message };
-  failedStage = stageId;
-  failedCommand = stages[index].command;
+  stages[index] = { ...stages[index], status: "FAIL", exitCode: stages[index].exitCode || 1, validationError: message };
+  failedStage ||= stageId;
+  failedCommand ||= stages[index].command;
 }
 
 function recordFailure(stageId, commandValue, message, cleanupFailure = false) {
+  if (cleanupFailure) cleanupFailed = true;
+  if (stages.some(stage => stage.id === stageId)) {
+    replaceStageWithValidationFailure(stageId, message);
+    return;
+  }
   const now = new Date().toISOString();
   stages.push(makeStage({
     id: stageId,
@@ -1034,12 +1092,12 @@ function recordFailure(stageId, commandValue, message, cleanupFailure = false) {
     tail: [message],
     checks: [],
   }));
-  if (!failedStage || cleanupFailure) failedStage = failedStage || stageId;
+  failedStage ||= stageId;
   failedCommand = failedCommand || commandValue;
 }
 
 function buildActualSummary() {
-  const executionPassed = failedStage === "" && !cleanupFailed;
+  const executionPassed = failedStage === "" && !cleanupFailed && !stages.some(stage => stage.status === "FAIL");
   const fullSuiteEligibility = collecting ? {
     status:"ineligible", uiFulltestPass:false, finalEvidenceEligible:false,
     reasons:["awaiting-supervisor-cleanup-and-independent-review"],
@@ -1071,7 +1129,7 @@ function buildActualSummary() {
       collectionPlatform:process.platform+"-"+process.arch,
       collectionSdk:readJson(path.join(invocation.directory,"sdk.json")).digest} : {}),
     result: !executionPassed ? "FAIL" : collecting ? "COLLECTING" : "PASS",
-    stopOnFirstFail: true,
+    stopOnFirstFail: false,
     failedStage,
     failedCommand,
     outputDir,
@@ -1084,6 +1142,7 @@ function buildActualSummary() {
     stages,
     executedCommands: buildExecutedCommandLedger(),
     firstFailure,
+    failures: buildFailures(),
     priorFirstFailure,
     localReadiness: stageStatus("feature-gates"),
     longrun30: childEvidence("server-longrun-30", longrun30Summary),
@@ -1152,7 +1211,7 @@ function writeDryRun() {
     suite: options.suite,
     dryRun: true,
     result: "PASS",
-    stopOnFirstFail: true,
+    stopOnFirstFail: false,
     evidenceBoundary: "dry-run does not execute build, feature gates, 30-minute, UI automation, 120-minute, published metadata, or release-action suites",
     outputDir,
     runDir,
@@ -1196,6 +1255,7 @@ function writeDryRun() {
     stages: stageIds.map(id => notRunStage(id, "not run by dry-run")),
     executedCommands: [],
     firstFailure: null,
+    failures: [],
     manualUiFulltest: { status: "not-run-by-this-command", passClaimed: false },
     publishedMetadata: { status: "not-run-by-dry-run" },
     releaseAction: { status: "not-run-by-dry-run" },
@@ -1251,7 +1311,7 @@ function buildLongrun120Scope() {
   }
   assert(scope, "approved release scope unavailable");
   assert(!options.userDirected120 || scope.userDirective, "user directive conflicts with approved scope");
-  // 실측 30분의 실패는 선행 단계에서 중단된다. 과거 관측의 leak/drift는 원본 receipt에서만 온다.
+  // 과거 관측의 leak/drift는 원본 receipt에서만 온다.
   return scope;
 }
 
@@ -1325,9 +1385,12 @@ function validateUiEnvironmentCleanupEvidence(cleanup) {
 
 function validateChildCleanup() {
   const errors = [];
+  const feature = stages.find(stage => stage.id === "feature-gates");
+  if (feature?.runtimeBlock) errors.push(feature.runtimeBlock);
+  if (stages.some(stage => stage.signal || stage.safetyStop)) errors.push("child safety or cleanup unverified");
   if (!fixtureMode && stageWasAttempted("server-longrun-30") && !longrun30Summary) errors.push("30-minute child cleanup summary missing");
-  if (!fixtureMode && stageWasAttempted("ui-environment-bootstrap") && !uiEnvironmentSummary) errors.push("self-contained UI environment summary missing");
-  if (!fixtureMode && stageWasAttempted("ui-environment-bootstrap") && !uiEnvironmentCleanup) errors.push("self-contained UI environment cleanup missing");
+  if (uiAcquisitionStarted && !uiEnvironmentSummary) errors.push("self-contained UI environment summary missing");
+  if (uiAcquisitionStarted && !uiEnvironmentCleanup) errors.push("self-contained UI environment cleanup missing");
   if (!fixtureMode && stageWasAttempted("server-longrun-120") && !longrun120Summary) errors.push("120-minute child cleanup summary missing");
   if (!fixtureMode && longrun30Summary && (longrun30Summary.cleanup?.status !== "PASS" || longrun30Summary.cleanup?.serverStopped !== true || longrun30Summary.cleanup?.portsClean !== true || longrun30Summary.cleanup?.temporaryArtifactsRemoved !== true)) errors.push("30-minute child cleanup failed");
   if (!fixtureMode) errors.push(...validateNativeExactCleanupContract({
@@ -1511,6 +1574,42 @@ function buildExecutedCommandLedger() {
   return ledger;
 }
 
+function canonicalFailureFields(stageId) {
+  const failure = uiAutomationSummary?.firstFailure;
+  if (stageId !== "ui-exact-424" || !failure ||
+      uiAutomationSummary.schema !== "media-server.v390-ui-canonical-parent.v1") return {};
+  return {
+    testcaseId: failure.caseId,
+    canonicalFailureBinding: {
+      schema: "media-server.v390-canonical-first-failure-binding.v1",
+      parentRunId: String(uiAutomationSummary.runBinding?.runId || ""),
+      failure: structuredClone(failure),
+      failureSha256: sha256Text(canonicalStableJson(failure)),
+    },
+  };
+}
+
+function buildFailures() {
+  const failures = [];
+  for (const stage of stages.filter(item => item.status === "FAIL")) {
+    const checks = (stage.checks || []).filter(item => item.status === "FAIL");
+    if (!checks.length || stage.validationError) checks.push(stage);
+    for (const item of checks) {
+      failures.push({
+        stage: stage.id, testcaseId: item.id, command: item.command || stage.command,
+        expected: "PASS", observed: item.validationError || item.tail || item.status,
+        exitCode: item.exitCode, actualExitCode: item.actualExitCode ?? null,
+        signal: item.signal ?? null, error: item.error ?? null,
+        startedAt: item.startedAt, endedAt: item.endedAt, durationMs: item.durationMs,
+        logPath: item.logPath, summaryPath: item.summaryPath, cleanup: item.cleanup,
+        ...(stage.id === "ui-exact-424" ? {cases: uiAutomationSummary?.failureCensus} : {}),
+        ...canonicalFailureFields(stage.id),
+      });
+    }
+  }
+  return failures;
+}
+
 function buildFirstFailure() {
   if (!failedStage) return null;
   const stage = stages.find(item => item.id === failedStage && item.status === "FAIL") || stages.find(item => item.status === "FAIL");
@@ -1520,27 +1619,19 @@ function buildFirstFailure() {
   const childCaseFailure = failedStage === "ui-exact-424"
     ? (uiAutomationSummary?.cases || []).find(item => item.status === "FAIL") || null
     : null;
-  const canonicalFailure = failedStage === "ui-exact-424" &&
-    uiAutomationSummary?.schema === "media-server.v390-ui-canonical-parent.v1"
-    ? uiAutomationSummary.firstFailure : null;
   return {
     stage: failedStage,
     testcaseId: childCaseFailure?.testId || childCaseFailure?.caseId || failedCheck?.id || failedStage,
     command: commandValue,
-    context: childCaseFailure?.reason || context,
-    error: childCaseFailure?.reason || context,
+    context: childCaseFailure?.reason || context || "expected PASS",
+    error: childCaseFailure?.reason || context || "expected PASS",
     exitCode: failedCheck?.exitCode ?? stage?.exitCode ?? 1,
+    actualExitCode: (failedCheck || stage)?.actualExitCode ?? null,
+    signal: (failedCheck || stage)?.signal ?? null,
     logPath: failedCheck?.logPath || stage?.logPath || "",
     stderrTail: failedCheck?.tail || stage?.tail || [],
     reproductionCommand: reproductionCommandForSuite(options.suite),
-    ...(canonicalFailure ? {
-      canonicalFailureBinding: {
-        schema: "media-server.v390-canonical-first-failure-binding.v1",
-        parentRunId: String(uiAutomationSummary?.runBinding?.runId || ""),
-        failure: structuredClone(canonicalFailure),
-        failureSha256: sha256Text(canonicalStableJson(canonicalFailure)),
-      },
-    } : {}),
+    ...canonicalFailureFields(failedStage),
   };
 }
 
@@ -2140,7 +2231,7 @@ function buildSecretScanFailureSummary() {
     dryRun: false,
     fixtureMode,
     result: "FAIL",
-    stopOnFirstFail: true,
+    stopOnFirstFail: false,
     failedStage: primaryStage,
     failedCommand: firstFailure.command,
     outputDir,
@@ -2160,6 +2251,8 @@ function buildSecretScanFailureSummary() {
     })),
     executedCommands: [],
     firstFailure,
+    failures: [...buildFailures().map(({stage, testcaseId, exitCode}) => ({stage, testcaseId, exitCode})),
+      {stage:"final-integrity", testcaseId:"retained-secret-scan", exitCode:1}],
     priorFirstFailure: null,
     actualBrowserExecution: false,
     uiAutomation: { status: "FAIL", summaryPath: "", reportPath: "", result: "FAIL" },
@@ -2328,6 +2421,9 @@ function renderReport(payload) {
     `exactUiCoverage: ${payload.uiAutomation?.coverage
       ? `${payload.uiAutomation.coverage.attempted} attempted / ${payload.uiAutomation.coverage.pass} PASS / ${payload.uiAutomation.coverage.fail} FAIL / ${payload.uiAutomation.coverage.notRun} not-run / ${payload.uiAutomation.coverage.unsupported} unsupported / ${payload.uiAutomation.coverage.target} total`
       : "not-run"}`,
+    "",
+    ...(payload.failures || []).map(item => "- FAIL " + item.stage + " / " + item.testcaseId +
+      " (exit " + item.exitCode + (item.signal ? ", " + item.signal : "") + ") " + (item.logPath || "")),
     "",
     "| stage | status | command | log/summary |",
     "| --- | --- | --- | --- |",

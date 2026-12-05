@@ -747,6 +747,10 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     Object.assign(stages[2],{sourceBinding:{pass:true},checks:[{status:'PASS',exitCode:0,logPath:'gate.log'}]});
     const producer = {firstFailure:null,stages};
     compareArea(receipt,outcome,producer);
+    for (const failures of [[{stage:'feature-gates'}], 'unknown']) {
+      assert.throws(()=>compareArea(receipt,{...outcome,failures},producer),/retained failures/);
+      assert.throws(()=>compareArea(receipt,outcome,{...producer,failures}),/retained failures/);
+    }
     const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'area-')));
     try {
       fs.writeFileSync(path.join(dir,'gate.log'),raw);

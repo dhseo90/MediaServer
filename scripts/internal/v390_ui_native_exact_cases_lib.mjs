@@ -436,8 +436,16 @@ function validateCanonicalBindings({
     requireValue(parentValidation?.censusComplete === true && parentValidation?.eligible === false,
       "final-failure-census-state-mismatch");
     const expectedFailure = parentSummary?.failureCensus?.[0];
-    const failureBinding = acceptanceSummary?.firstFailure?.canonicalFailureBinding;
-    requireValue(acceptanceSummary?.firstFailure?.testcaseId === expectedFailure?.caseId,
+    // 앞선 독립 영역의 최초 실패를 유지하면서 UI 자체의 첫 실패를 대조한다.
+    const first = acceptanceSummary?.firstFailure;
+    const earlier = first?.stage && first.stage !== "ui-exact-424";
+    const rows = Array.isArray(acceptanceSummary?.failures) ? acceptanceSummary.failures : [];
+    const uiRows = rows.filter(row => row?.stage === "ui-exact-424" && row.canonicalFailureBinding);
+    if (earlier) requireValue(acceptanceSummary.result === "FAIL" && rows[0]?.stage === first.stage &&
+      uiRows.length === 1, "final-independent-failure-order");
+    const uiFailure = earlier ? uiRows[0] : first;
+    const failureBinding = uiFailure?.canonicalFailureBinding;
+    requireValue(uiFailure?.testcaseId === expectedFailure?.caseId,
       "final-first-failure-case-mismatch");
     requireValue(failureBinding?.schema === "media-server.v390-canonical-first-failure-binding.v1" &&
       failureBinding?.parentRunId === parentSummary?.runBinding?.runId,

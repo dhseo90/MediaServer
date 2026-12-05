@@ -624,6 +624,8 @@ export function compareArea(receipt, outcome, producer, predev) {
   assert.match(receipt.summary.sha256, /^[a-f0-9]{64}$/);
   assert.equal(outcome.summarySha256, receipt.summary.sha256, 'unsealed supervisor summary');
   assert.deepEqual(outcome.summaryErrors, []);
+  assert.deepEqual(outcome.failures ?? [], [], 'supervisor retained failures');
+  assert.deepEqual(producer.failures ?? [], [], 'producer retained failures');
   assert.equal(outcome.publishProducer, true);
   assert.equal(outcome.cleanup.residualAtFinish,0);
   if (receipt.area === 'stabilization') {

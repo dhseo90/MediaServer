@@ -31,7 +31,7 @@ const check=(ok,id)=>{report.checks.push({id,status:ok?'PASS':'FAIL'});assert(ok
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const binary=path.join(repo,'build-gst-onnx/media_server');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
+const interrupted=signal=>{report.interruption=signal;failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
 process.once('SIGTERM',interrupted);process.once('SIGINT',interrupted);
 try{
   checkpoint();
@@ -80,7 +80,7 @@ try{
     for(let i=0;i<60;++i){assert(!failed&&child.exitCode===null&&!expired,'server startup');try{const r=await call('/health');await r.arrayBuffer();if(r.status===200)return;}catch{}await pause(100);}
     throw Error('readiness');
   };
-  timer=setTimeout(()=>{expired=true;child?.kill('SIGTERM');},Math.max(1,65000-(Date.now()-started)));
+  timer=setTimeout(()=>{report.interruption='deadline';failed=true;expired=true;report.failure??='deadline';try{checkpoint();}finally{child?.kill('SIGTERM');}},Math.max(1,65000-(Date.now()-started)));
   await start(true);
   const passwords=createUiAuthPasswords();secrets.push(...passwords);
   const auth=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'),async(url,options)=>call(new URL(url).pathname,options));

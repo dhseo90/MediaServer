@@ -66,7 +66,7 @@ no-device·loopback·fixture·문서 gate를 실장비/외부 서비스 성공�
    [기능별 테스트 정의](project-feature-test-inventory.md)의 ID, route/control/action,
    독립 기대값과 연결해 검증한다. Auth/Role/Scope·viewer 비노출,
    API/Event POST/WebRTC/SSE/WS 계약과 RTSP/WebRTC 미디어 수명 등 영향받는 불변 계약을 확인한다.
-2. 안정화, 30분, 120분, 실제 UI는 별개다. 안정화 실패 뒤 장시간/UI로 진행하지 않는다.
+2. 안정화, 30분, 120분, 실제 UI는 별개다. [공식 인수의 전체 수집과 재검증](development-methodology.md#공식-인수의-전체-수집과-재검증)에 따라 각 영역의 실행과 최종 자격을 따로 판정한다.
    30분과 실제 UI는 버전/릴리즈 완료의 필수 증거다. 미실행·FAIL·미확인은 blocker이며,
    이를 알고 강제 진행하라는 최신 명시 승인 없이는 릴리즈하지 않는다.
 3. 120분은 사용자 지시, 현재 필수 gate, 변경 기능의 직접 매핑, 미디어 경로·source worker·

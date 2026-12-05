@@ -416,6 +416,9 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
             first = dict(detail, exitCode=(first or {}).get('exitCode') or detail.get('exitCode') or 1)
         valid = (collection_complete(summary) if run.purpose else
                  summary.get('result') == 'PASS' and summary.get('purpose') is None)
+        # 수집 완료와 인수 합격은 별개다. 상위 결과가 잘못 성공이어도 실패 목록을 무시하지 않는다.
+        if summary.get('failures', []) != [] or detail is not None:
+            errors.append('runner-failures')
         if not valid or summary['cleanup'].get('status') != 'PASS':
             errors.append('runner-result-or-cleanup')
     except (OSError, ValueError, TypeError, AttributeError):
@@ -431,6 +434,8 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
             failure = True
     completed = 'COLLECTED' if run.purpose else 'PASS'
     record = {'id':run.id,'result':'FAIL' if failure else completed,'firstFailure':first,'summaryErrors':errors,'cleanup':cleanup}
+    if bound and isinstance(summary.get('failures'), list):
+        record['failures'] = summary['failures']
     if evidence:
         record['areaEvidence'] = evidence
     record['summarySha256'] = summary_digest
@@ -444,7 +449,7 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
     record['publishProducer'] = not run.purpose and bound and (not failure or summary.get('result') == 'FAIL')
     record['resourceHold'] = bool((bound and summary['cleanup'].get('status') == 'FAIL') or
                                   (owner and not bound and (run.directory / 'runtime-started').exists()))
-    if run.purpose and record['reportedCleanup'] != 'PASS' and (run.directory / 'runtime-started').exists():
+    if record['reportedCleanup'] != 'PASS' and (run.directory / 'runtime-started').exists():
         record['resourceHold'] = True
     run.publish(record)
     return record

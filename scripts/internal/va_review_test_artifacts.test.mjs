@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {spawn,spawnSync,execFileSync} from 'node:child_process';
-import {createReviewTestArtifacts,verifyReviewTestArtifacts,createStabilizationRoot,stabilizationArtifactRoot,stabilizationRunIdentity,recordReviewCleanup} from './va_review_test_artifacts.mjs';
+import {createReviewTestArtifacts,verifyReviewTestArtifacts,verifyFailedReviewCleanup,createStabilizationRoot,stabilizationArtifactRoot,stabilizationRunIdentity,recordReviewCleanup} from './va_review_test_artifacts.mjs';
 import {runReviewSeed} from './va_review_seed_process.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from './v450_release_checks.mjs';
 import {collectSourceProvenanceWithAllowedArtifacts as collect} from './evidence_integrity_lib.mjs';
@@ -128,7 +128,7 @@ test('same existing provenance detects outside PNG/JSON/product/test/fixture and
   const ctx=gate();assert.equal(ctx.failedStage,'feature-gates');assert.match(ctx.stages[0].message,new RegExp(file.replaceAll('.','\\.')));
   // 원 parent loop를 사용한다. feature만 이미 수행한 상태로 제한하며 후속 실제 명령은 호출하지 않는다.
   const loop=parentSource.slice(parentSource.indexOf('async function runActualBundle()'),parentSource.indexOf('function assertFirstFailureClosure('));
-  const calls=[];Object.assign(ctx,{stageIds:['server-longrun-30','ui-exact-424','server-longrun-120'],stageSelectedForSuite:()=>true,longrun120Decision:{executionDecision:'run'},notRunStage:(id,reason)=>({id,status:'not-run',reason}),printProgress:()=>{},normalizeTextArtifacts:()=>{},finalizeRetainedArtifactSecretScanner:async()=>({result:'FAIL'}),printSummary:()=>{},fixtureMode:false,runRealStage:async id=>calls.push(id),recordFailure:()=>{throw Error('unexpected');}});
+  const calls=[];Object.assign(ctx,{stageStatus:id=>ctx.stages.find(row=>row.id===id)?.status,stageIds:['server-longrun-30','ui-exact-424','server-longrun-120'],stageSelectedForSuite:()=>true,longrun120Decision:{executionDecision:'run'},notRunStage:(id,reason)=>({id,status:'not-run',reason}),printProgress:()=>{},normalizeTextArtifacts:()=>{},finalizeRetainedArtifactSecretScanner:async()=>({result:'FAIL'}),printSummary:()=>{},fixtureMode:false,runRealStage:async id=>calls.push(id),recordFailure:()=>{throw Error('unexpected');}});
   vm.runInContext(loop,ctx);await ctx.runActualBundle();assert.equal(calls.length,0);assert(ctx.stages.slice(1).every(x=>x.status==='not-run'));
   if(previous)fs.writeFileSync(target,previous);else fs.unlinkSync(target);
  }
@@ -138,11 +138,27 @@ test('parent rejects lost wrapper output and propagates actual signal exit; real
  const begin=parentSource.indexOf('async function runCommandListStage('),end=parentSource.indexOf('function childProcessEnv(');
  const ctx=vm.createContext({fs,path,Date,Number,Promise,spawn,process,runDir:root,rootDir:repo,failedStage:'',failedCommand:'',stages:[],commandText:s=>s.id,makeStage:x=>x,tailLines:s=>s.split(/\r?\n/).slice(-40),verifyReviewTestArtifacts,childProcessEnv:x=>({...process.env,...x})});vm.runInContext(parentSource.slice(begin,end),ctx);
  await ctx.runCommandListStage('feature-gates',[{id:'lost-output',file:process.execPath,args:['-e','process.exit(0)'],env:env(root,'missing')},{id:'after',file:process.execPath,args:['-e','process.exit(0)'],env:{}}]);
- assert.equal(ctx.stages[0].checks[0].status,'FAIL');assert.equal(ctx.stages[0].checks[1].status,'not-run');assert.match(ctx.stages[0].checks[0].tail.join(' '),/child artifact binding/);
+ assert.equal(ctx.stages[0].checks[0].status,'FAIL');assert.equal(ctx.stages[0].checks[1].status,'PASS');assert.match(ctx.stages[0].checks[0].tail.join(' '),/child artifact binding/);
  ctx.failedStage='';ctx.stages=[];await ctx.runCommandListStage('feature-gates',[{id:'signal',file:process.execPath,args:['-e',"process.kill(process.pid,'SIGTERM')"],env:{}}]);assert.equal(ctx.stages[0].status,'FAIL');assert.equal(ctx.stages[0].checks[0].exitCode,1);
 }));
+test('failed review may release the next runtime only with owned measured cleanup',()=>fixture(root=>{
+ const output=createReviewTestArtifacts(repo,env(root));
+ const port={closed:true,evidence:'ECONNREFUSED'};
+ const cleanup={http:port,rtsp:port,provider:port,udpClosed:true,browserClosed:true,rootAbsent:true,
+   process:{exited:true,forced:false,exitCode:0,signalCode:null}};
+ const verify=(log='[cleanup] owned temporary root absent')=>verifyFailedReviewCleanup(path.join(root,'check'),undefined,repo,'v450-A-http',log);
+ output.checkpoint({status:'FAIL',exit:1,cleanup,interruption:'SIGINT'});
+ assert.throws(()=>verify(),/interrupted/);
+ output.checkpoint({status:'FAIL',exit:1,cleanup});
+ assert.throws(()=>verify(''),/outer fixture/);
+ assert.equal(verify().status,'PASS');
+ for(const change of [{errors:[{}]},{http:null},{udpClosed:false},{browserClosed:false},{rootAbsent:false},{process:{exited:true,forced:true}}]){
+   output.checkpoint({status:'FAIL',exit:1,cleanup:{...cleanup,...change}});
+   assert.throws(verify);
+ }
+}));
 test('actual stage ordering wires early check once after feature-gates; final source policy remains',()=>{
- assert.match(parentSource,/else await runRealStage\(stageId\);\s*if \(stageId === "feature-gates" && !failedStage\) verifyFeatureSourceBinding\(\);/);
+ assert.match(parentSource,/else await runRealStage\(stageId\);\s*if \(stageId === "feature-gates" && !fixtureMode\) verifyFeatureSourceBinding\(\);/);
  assert.match(parentSource,/buildFeatureCommands\(\)\.map\(spec=>withV450ArtifactOutput/);
  assert.match(parentSource,/currentUiIntegritySource = collectSourceProvenanceWithAllowedArtifacts\(rootDir, outputDir\)/);
  for(const file of ['va_review_confirmed_http.mjs','va_review_http_checks.mjs','va_review_release_ui.mjs','va_review_material_http.mjs'])assert(!fs.readFileSync(path.join(repo,'scripts/internal',file),'utf8').includes('docs/release-artifacts/'),'fixed output remains '+file);
@@ -293,4 +309,31 @@ test('review roles require the denied response or the completed empty camera lis
   assert.equal(await reviewAccessSettled(page, ok, false), true);
   channels = 1;
   assert.equal(await reviewAccessSettled(page, ok, false), false);
+});
+
+test('HTTP 준비 관측은 연결·응답·본문 실패와 성공 시점을 분리하고 원문 비밀을 남기지 않는다',async()=>{
+ const source=fs.readFileSync(path.join(repo,'scripts/internal/va_review_confirmed_http.mjs'),'utf8');
+ const body=source.slice(source.indexOf('  const start=async(enabled)=>'),source.indexOf('  await start(true);'));
+ const child=Object.assign(new EventEmitter(),{pid:123,stdout:new EventEmitter(),stderr:new EventEmitter(),exitCode:null,signalCode:null});
+ const report={},saved=[];
+ let n=0;
+ const ctx=vm.createContext({report,Buffer,crypto:await import('node:crypto'),assert,repo,env:{},child,
+  diagnostics:'',failed:false,expired:false,spawn:()=>child,setTimeout:()=>0,started:Date.now(),
+  checkpoint:()=>saved.push(structuredClone(report)),pause:async()=>{},call:async route=>{
+   assert.equal(route,'/health');
+   if(++n===1)throw Object.assign(Error('private-value'),{cause:{code:'ECONNREFUSED'}});
+   if(n===2)return {status:503,arrayBuffer:async()=>Buffer.from('private-value')};
+   if(n===3)return {status:200,arrayBuffer:async()=>{throw Error('private-value')}};
+   child.stdout.emit('data',Buffer.from('webrtc http server started: yes'));
+   return {status:200,arrayBuffer:async()=>Buffer.from('{"status":"ok"}')};
+  }});
+ await vm.runInContext(body+';start(true)',ctx);
+ const {attempts,events}=report.readiness[0];
+ assert.equal(saved.length,4);assert.equal(attempts[0].error.cause,'ECONNREFUSED');
+ assert.equal(attempts[1].status,503);assert.equal(attempts[2].phase,'body');
+ assert.equal(attempts[3].standardBody,true);assert.equal(events.length,1);
+ assert(attempts.every(a=>a.endMs>=a.ms));assert(!JSON.stringify(saved).includes('private-value'));
+ ctx.call=async()=>({status:503,arrayBuffer:async()=>Buffer.alloc(0)});
+ await assert.rejects(vm.runInContext('start(false)',ctx),/readiness/);
+ assert.equal(report.readiness[1].attempts.length,60);
 });

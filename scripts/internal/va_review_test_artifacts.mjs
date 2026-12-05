@@ -178,7 +178,7 @@ export async function recordReviewCleanup(report, name, action) {
 }
 
 // 부모는 전달값 소실에 따른 독립 tmp fallback도 성공으로 수용하지 않는다.
-export function verifyReviewTestArtifacts(outputDir, binding, repo, expectedId, observations){
+function readReviewReport(outputDir, binding, repo, expectedId){
   if (binding !== undefined) {
     const root = path.dirname(path.dirname(path.dirname(outputDir)));
     checkStabilizationOutput(repo, root, outputDir, expectedId, binding);
@@ -191,7 +191,35 @@ export function verifyReviewTestArtifacts(outputDir, binding, repo, expectedId, 
   const reportBytes = binding === undefined ? fs.readFileSync(reportPath) : readOwnedFile(reportPath);
   const report=JSON.parse(reportBytes);
   assert.equal(report.artifactRoot,outputDir,'child output binding lost');
-  assert(report.status==='PASS'&&report.exit===0&&report.cleanup?.rootAbsent===true,'child failed or cleanup incomplete');
+  return {report, reportBytes};
+}
+
+// 실패한 검사의 결과와 다음 서버를 시작해도 되는지는 별도로 판정한다.
+export function verifyFailedReviewCleanup(outputDir, binding, repo, expectedId, wrapperLog) {
+  const {report, reportBytes} = readReviewReport(outputDir, binding, repo, expectedId);
+  const cleanup = report.cleanup;
+  if (report.interruption || /^interrupted /.test(report.failure || '')) {
+    throw Object.assign(new Error('review interrupted'), {interruption:report.interruption || report.failure});
+  }
+  const marker = expectedId === 'v450-A-http' ? '[cleanup] owned temporary root absent' : '[cleanup] removed=true';
+  assert(wrapperLog?.split(/\r?\n/).includes(marker), 'outer fixture cleanup unverified');
+  assert(report.status === 'FAIL' && report.exit === 1 && !cleanup?.failed && !cleanup?.errors?.length,
+    'failed child cleanup missing or failed');
+  assert(cleanup?.rootAbsent === true && cleanup.udpClosed === true, 'fixture or UDP cleanup missing');
+  assert(expectedId === 'v450-A-http' ? cleanup.browserClosed === true :
+    (!report.browser || report.browser.closed === true), 'browser cleanup missing');
+  for (const key of ['http', 'rtsp', 'provider']) {
+    assert(cleanup[key]?.closed === true && cleanup[key].evidence === 'ECONNREFUSED', key + ' still unverified');
+  }
+  const processes = [cleanup.firstProcess, cleanup.secondProcess, cleanup.process].filter(Boolean);
+  assert(processes.length && processes.every(item => item.exited === true && item.forced === false && item.exitCode === 0 && item.signalCode === null),
+    'server exit unverified');
+  return {...cleanup, status:'PASS', wrapperCleanup:marker, reportPath:path.join(outputDir,'report.json'), reportSha256:digest(reportBytes)};
+}
+
+export function verifyReviewTestArtifacts(outputDir, binding, repo, expectedId, observations){
+  const {report, reportBytes} = readReviewReport(outputDir, binding, repo, expectedId);
+  assert(report.status==='PASS' &&report.exit===0&&report.cleanup?.rootAbsent===true,'child failed or cleanup incomplete');
   const detailDigests = {};
   function verifyImage(item, location, detail = false) {
     const ref = item.file;

@@ -199,6 +199,12 @@ const summary = {
   cleanup,
   delegatedFailure,
   delegatedPhaseLedger,
+  // 연속 세션의 의존 단계는 재시작하지 않는다. 최초 원인과 정리 등 추가 실패를 함께 보존한다.
+  failures: [
+    ...(failure ? [failure] : []),
+    ...phases.filter(row=>row.status==='FAIL' && row.id!==failure?.phase),
+    ...(finalPredevSummary?.steps || []).filter(row=>row.result==='FAIL'),
+  ],
   delegatedFirstFailContractSatisfied: delegatedFailure?.firstFailContractSatisfied ?? true,
   failure,
   realDurationEvidence: !fixtureMode && result === "PASS" && durationEvidence.eligibleRealDuration && iterationEvidence.valid,

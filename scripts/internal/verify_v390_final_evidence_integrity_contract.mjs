@@ -210,6 +210,13 @@ check("canonical final integrity binds parent, Policy rows, cleanup, and first f
   failureInput.policySummaryPath = "";
   assert(nativeExactCasesLib.validateCanonicalFinalIntegrityBindings(failureInput).pass === true,
     "complete ordinary failure census did not materialize integrity PASS while UI remains FAIL");
+  const mixed = structuredClone(failureInput);
+  const prior = {stage:"feature-gates",testcaseId:"script-inventory"};
+  Object.assign(mixed.acceptanceSummary,{result:"FAIL",firstFailure:prior,
+    failures:[prior,{stage:"ui-exact-424",...failureInput.acceptanceSummary.firstFailure}]});
+  assert(nativeExactCasesLib.validateCanonicalFinalIntegrityBindings(mixed).pass,"independent UI failure lost");
+  mixed.acceptanceSummary.result="PASS";
+  assert(!nativeExactCasesLib.validateCanonicalFinalIntegrityBindings(mixed).pass,"mixed failure promoted");
   for (const [label, mutate] of [
     ["case", value => { value.testcaseId = ids[1]; }],
     ["class", value => { value.canonicalFailureBinding.failure.failureClass = "runner-abort"; }],
@@ -250,7 +257,7 @@ check("actual verifier CLI validates complete attempted-424 failure binding befo
     const rejected = runIntegrity(fixture.workspace, true);
     assert(rejected.status !== 0 &&
       rejected.stdout.includes("[fail] canonical parent, child census, Policy source, and cleanup form one run"),
-    `actual verifier accepted ${label} complete-failure binding drift`);
+    `missing rejection for ${label}: exit=${rejected.status} signal=${rejected.signal} ${rejected.error || ""} ${rejected.stdout.slice(-800)} ${rejected.stderr.slice(-800)}`);
   }
   fs.writeFileSync(fixture.summaryPath, `${JSON.stringify(fixture.summary, null, 2)}\n`, "utf8");
 });

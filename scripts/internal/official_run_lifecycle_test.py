@@ -40,7 +40,7 @@ if mode in ('timeout','interrupt','ignored'):
     time.sleep(60)
 if mode == 'partial':
     (output/'partial').write_text('original')
-    (output/'summary.json').write_text(json.dumps({'invocationId':id,'result':'FAIL','firstFailure':{'stage':'acquire-step-2','exitCode':17},'cleanup':{'status':'FAIL'}}))
+    (output/'summary.json').write_text(json.dumps({'invocationId':id,'result':'FAIL','firstFailure':{'stage':'acquire-step-2','exitCode':17},'failures':[{'stage':'acquire-step-2'},{'stage':'independent'}],'cleanup':{'status':'FAIL'}}))
     sys.exit(17)
 with socket.socket() as listener:
     listener.bind(('127.0.0.1',0))
@@ -123,6 +123,7 @@ fs.writeFileSync(identity, raw);
         require(outcome['result'] == 'COLLECTED' and not run.active.exists(), outcome)
     changes = [
         ({'result':'PASS'}, {}, 'FAIL'),
+        ({'failures':[{'stage':'independent'}]}, {}, 'FAIL'),
         ({'purpose':None}, {}, 'FAIL'),
         ({'fixtureMode':True}, {}, 'FAIL'),
         ({'actualBrowserExecution':False}, {}, 'FAIL'),
@@ -312,6 +313,7 @@ def main():
                 require(not cleanup['signals'] and not run.active.exists(), details)
                 details['portReturned'] = True
             if mode=='partial':
+                require([f['stage'] for f in record['failures']]==['acquire-step-2','independent'],details)
                 require(record['resourceHold'] and run.active.exists() and (run.output/'partial').read_text()=='original',details)
             if mode in ('ignored','timeout','interrupt'): require('SIGTERM' in cleanup['signals'], details)
             if mode=='ignored':

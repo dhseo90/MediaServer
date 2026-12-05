@@ -47,7 +47,7 @@ Checks:
   - external HTTP/PID/log/role-state/port/temp-root injection options are rejected
   - actual-mode fixture executes the fixed stage order
   - current final actual mode treats 120 minutes as AGENTS 7.6.2 conditional and rejects a dirty worktree before build
-  - first failure makes later stages not-run while cleanup/report still execute
+  - independent checks continue while the first failure and cleanup remain visible
   - conditional 120-minute and cleanup failure paths are explicit
   - dry-run summary separates local/static, 30-minute, UI automation, 120-minute, published, and release action evidence
   - docs and release evidence record R3 without running long/UI/publish actions
@@ -87,8 +87,9 @@ if(rawArgs.includes("--v450-plan-only")){
         assert(summary.stages.every(x=>x.status==="not-run"),"dry run executed a stage");
       }else{
         const checks=summary.stages.find(x=>x.id==="feature-gates").checks;const at=checks.findIndex(x=>x.id==="v450-review-release");
-        assert(at>=0&&checks[at].status==="FAIL"&&checks.slice(at+1).every(x=>x.status==="not-run"),"feature stop-on-first-failure");
-        for(const id of ["server-longrun-30","ui-exact-424","server-longrun-120"])assert(summary.stages.find(x=>x.id===id).status==="not-run",id+" must not run");
+        assert(at>=0 && checks[at].status==="FAIL" && checks.slice(at+1).every(x=>x.status==="PASS"),"independent feature checks");
+        for(const id of ["server-longrun-30","ui-exact-424"])assert(summary.stages.find(x=>x.id===id).status==="PASS",id+" fixture must run");
+        assert(summary.stages.find(x=>x.id==="server-longrun-120").status==="not-run","unselected 120");
       }
     }
     const source=fs.readFileSync(path.join(scriptDir,"verify_v390_test_acceptance_bundle.mjs"),"utf8");
@@ -98,8 +99,17 @@ if(rawArgs.includes("--v450-plan-only")){
       const context=vm.createContext({Date,Number,path,runDir:owned,failedStage:"",failedCommand:"",stages,
         commandText:spec=>spec.id,makeStage:x=>x,
         runCommand:async spec=>{observed.push(spec.id);const r=spawnSync(process.execPath,["-e",`process.exit(${spec.exit})`]);return {exitCode:r.status,durationMs:0,tail:[]};}});
-      vm.runInContext(code,context);await context.runCommandListStage("feature-gates",[{id:"child-fail",exit:7},{id:"must-not-run",exit:0}]);
-      assert(observed.join(",")==="child-fail"&&stages[0].status==="FAIL"&&stages[0].checks[0].status==="FAIL"&&stages[0].checks[0].exitCode===7&&stages[0].checks[1].status==="not-run","actual child exit propagation");
+      vm.runInContext(code,context);
+      await context.runCommandListStage("feature-gates",[
+        {id:"child-fail",exit:7},{id:"ops-source-registry-api",exit:8},
+        {id:"v390-review4-lab-core-api",exit:0},{id:"git-diff-check",exit:0},
+      ]);
+      const checks = stages[0].checks;
+      assert(observed.join(",")==="child-fail,ops-source-registry-api,git-diff-check","wrong continuation");
+      assert(stages[0].status==="FAIL" && context.failedCommand==="child-fail" &&
+        checks.map(item=>item.status).join(",")==="FAIL,FAIL,not-run,PASS" &&
+        checks[0].exitCode===7 && checks[1].exitCode===8 && checks[2].reason.includes("cleanup"),
+        "actual child exit, cleanup block or first failure lost");
     };
     await checkPropagation(body);
     for(const mutant of [body.replace('status: result.exitCode === 0 ? "PASS" : "FAIL"','status: "PASS"'),body.replace('status: "not-run"','status: "PASS"')]){
@@ -113,7 +123,7 @@ if(rawArgs.includes("--v450-plan-only")){
   }
   fs.rmSync(owned,{recursive:true});
   assert(!fs.existsSync(owned),"owned plan cleanup");
-  console.log("[pass] current release dry-run, actual child exit7 propagation and fixture not-run; no product/longrun/model execution");
+  console.log("[pass] current release dry-run, multiple child failures and dependency-aware continuation; no product/longrun/model execution");
   process.exit(0);
 }
 
@@ -348,7 +358,7 @@ check("ordinary canonical parent failure is strictly validated before Policy sta
     "complete ordinary failure census is not distinguished from malformed failure evidence");
   const closure = sourceBlock(files.bundle, "function assertFirstFailureClosure(",
     "async function runRealStage(");
-  assert(closure.includes('"ui-final-integrity"'),
+  assert(closure.includes("earliest failed stage changed") && closure.includes("missing reason"),
     "first-failure closure rejects the required failure-specific integrity stage");
 });
 
@@ -1010,7 +1020,7 @@ check("actual-mode fixture executes the fixed stage order and conditional 120 de
   assert(summary.executionMode === "actual-fixture", "fixture executionMode mismatch");
   assert(summary.dryRun === false, "fixture must not be dry-run");
   assert(summary.result === "PASS", "fixture pass result mismatch");
-  assert(summary.stopOnFirstFail === true, "fixture stopOnFirstFail missing");
+  assert(summary.stopOnFirstFail === false, "fixture stopOnFirstFail missing");
   assert(JSON.stringify(summary.stageOrder) === JSON.stringify([
     "preflight", "build", "feature-gates", "server-longrun-30", "ui-environment-bootstrap", "ui-exact-424", "ui-server-cleanup",
     "ui-fulltest-qualification", "longrun-120-decision", "server-longrun-120", "cleanup", "ui-final-integrity", "report", "final-integrity",
@@ -1080,7 +1090,40 @@ check("actual-mode fixture executes the fixed stage order and conditional 120 de
   fs.rmSync(outputDir, { recursive: true, force: true });
 });
 
-check("actual-mode fixture stops on first failure and still runs cleanup/report", () => {
+function assertIndependentFixtureStages(summary) {
+  for (const id of ["server-longrun-30", "ui-environment-bootstrap", "ui-exact-424", "ui-fulltest-qualification", "longrun-120-decision"]) {
+    assert(summary.stages.find(item => item.id === id)?.status === "PASS", id + " independent fixture skipped");
+  }
+  assert(summary.stages.find(item => item.id === "server-longrun-120")?.status === "not-run", "unselected 120 ran");
+  assert(summary.failures[0].testcaseId === summary.firstFailure.testcaseId, "first failure changed");
+}
+
+check("multiple independent failures survive cleanup and conditional execution", () => {
+  const outputDir = fixtureDir("multi-failure");
+  const result = runBundle(["--output-dir", outputDir, "--fixture-fail-feature-command", "code-comments",
+    "--fixture-fail-stage", "server-longrun-30", "--fixture-120-trigger", "--run-120", "--fixture-cleanup-fail"]);
+  const summary = readJson(path.join(outputDir, "summary.json"));
+  assert(result.status === 1 && summary.result === "FAIL" && !summary.finalEvidenceEligible, "failure promoted");
+  assert(summary.failures.map(row => row.testcaseId).join(",") ===
+    "code-comments,server-longrun-30,cleanup,final-integrity", "incomplete failure census");
+  assert(summary.firstFailure.testcaseId === "code-comments" &&
+    fs.readFileSync(summary.firstFailure.logPath, "utf8").includes("fixture failure"), "first output lost");
+  for (const id of ["ui-exact-424","server-longrun-120"]) {
+    assert(summary.stages.find(row => row.id === id).status === "PASS", id + " fixture skipped");
+  }
+});
+
+check("build failure blocks shared runtime and preserves independent checks", () => {
+  const outputDir = fixtureDir("build-dependency");
+  const result = runBundle(["--output-dir", outputDir, "--fixture-fail-stage", "build"]);
+  const summary = readJson(path.join(outputDir, "summary.json"));
+  const checks = summary.stages.find(row => row.id === "feature-gates").checks;
+  assert(result.status === 1 && summary.firstFailure.stage === "build", "build failure lost");
+  assert(checks.find(row => row.id === "v450-A-http").status === "not-run" &&
+    checks.find(row => row.id === "git-diff-check").status === "PASS", "build dependency mismatch");
+});
+
+check("actual-mode fixture collects failures and still runs cleanup/report", () => {
   const runActualStart = files.bundle.indexOf("const summary = await runActualBundle()");
   const firstFailureClosure = files.bundle.indexOf("assertFirstFailureClosure(stages, failedStage)");
   const nonZeroExit = files.bundle.indexOf('if (summary.result !== (collecting ? "COLLECTED" : "PASS")) process.exitCode = 1');
@@ -1098,9 +1141,7 @@ check("actual-mode fixture stops on first failure and still runs cleanup/report"
   assert(summary.firstFailure?.stage === "feature-gates", "firstFailure stage mismatch");
   assert(summary.firstFailure?.command === "fixture fail feature-gates", "firstFailure command mismatch");
   assert(summary.firstFailure?.context?.includes("fixture failure at feature-gates"), "firstFailure context missing");
-  for (const id of ["server-longrun-30", "ui-environment-bootstrap", "ui-exact-424", "ui-fulltest-qualification", "longrun-120-decision", "server-longrun-120", "ui-final-integrity"]) {
-    assert(summary.stages.find(item => item.id === id)?.status === "not-run", `${id} must be not-run after failure`);
-  }
+  assertIndependentFixtureStages(summary);
   assert(summary.stages.find(item => item.id === "final-integrity")?.status === "FAIL",
     "release final-integrity must run after an incomplete primary failure and fail closed");
   assert(summary.failedStage === "feature-gates",
@@ -1232,9 +1273,7 @@ check("code-comments is the first and unique feature gate, with a fail-closed us
   assert(summary.firstFailure?.reproductionCommand === "./test_release.sh", "failure reproduction must use the user command");
   assert(summary.stages.find(item => item.id === "feature-gates")?.checks?.find(item => item.status === "FAIL")?.id === "code-comments",
     "failed feature check ID must be code-comments");
-  for (const id of ["server-longrun-30", "ui-environment-bootstrap", "ui-exact-424", "ui-fulltest-qualification", "longrun-120-decision", "server-longrun-120"]) {
-    assert(summary.stages.find(item => item.id === id)?.status === "not-run", `${id} must be not-run after code-comments failure`);
-  }
+  assertIndependentFixtureStages(summary);
   assert(summary.stages.find(item => item.id === "final-integrity")?.status === "FAIL",
     "final-integrity must fail closed after incomplete code-comments failure evidence");
   fs.rmSync(outputDir, { recursive: true, force: true });
@@ -1280,10 +1319,7 @@ check("native exact manifest contract is a unique early feature gate in the comp
     "native manifest drift failed check ID mismatch");
   assert(summary.firstFailure?.reproductionCommand === "./test_release.sh",
     "native manifest drift reproduction must use the user launcher");
-  for (const id of ["server-longrun-30", "ui-environment-bootstrap", "ui-exact-424", "ui-fulltest-qualification", "longrun-120-decision", "server-longrun-120"]) {
-    assert(summary.stages.find(item => item.id === id)?.status === "not-run",
-      `${id} must be not-run after native manifest feature-gate failure`);
-  }
+  assertIndependentFixtureStages(summary);
   assert(summary.stages.find(item => item.id === "final-integrity")?.status === "FAIL",
     "final-integrity must fail closed after incomplete native manifest evidence");
   fs.rmSync(outputDir, { recursive: true, force: true });
@@ -1372,7 +1408,7 @@ check("docs and release evidence record R3 without overclaiming gated tests", ()
   checkCurrentRecordDocumentation();
 }, { publicUiPreflight: true });
 
-check("PF04 actual preflight rejects canonical drift before artifact setup or later stages", () => {
+check("PF04 UI preflight rejects canonical drift before UI artifact setup", () => {
   const source = readText("scripts/internal/verify_v390_test_acceptance_bundle.mjs");
   const start = source.indexOf('  if (stageId === "preflight") {');
   const end = source.indexOf('  if (stageId === "build") {', start);
@@ -1382,7 +1418,7 @@ check("PF04 actual preflight rejects canonical drift before artifact setup or la
     ["canonical-case-manifest-native-canonical-route-drift"]]) {
     const stages = [], failures = [];
     let validated = 0, artifacts = 0;
-    const context = vm.createContext({stageId: "preflight", rootDir: "/fixture", path,
+    const context = vm.createContext({stageId: "preflight", rootDir: "/fixture", path, assert, readCanonicalUiCaseIds: () => [],
       fs: {existsSync: () => true}, executionMode: "actual-ui-only", outputDir: "/fixture/output",
       canonicalUiOutputDir: "/fixture/output", canonicalReleaseOutputDir: "/fixture/release", runDir: "/fixture/output/run",
       readJson: () => ({}), validateCanonicalCaseInputs: () => { validated++; return errors; },
@@ -1390,12 +1426,20 @@ check("PF04 actual preflight rejects canonical drift before artifact setup or la
       fixtureMode: false, sourceProvenance: {sourceWorktreeClean: true}, stages,
       passStage: () => ({status: "PASS"}), featureCommands: [], inheritedSecretDisposition: "discarded",
       options: {run120: false}});
-    vm.runInContext(`(function(){${source.slice(start, end)}})()`, context);
+    const helper = sourceBlock(source, "function validateUiInputs()", "async function runRealStage(");
+    try {
+      vm.runInContext(helper + "(function(){" + source.slice(start, end) + "})()", context);
+    } catch (error) {
+      assert(error.message.includes("canonical UI inputs invalid"), error.message);
+      failures.push(error);
+    }
     assert(validated === 1, "canonical validation not called by actual preflight");
     assert(errors.length ? failures.length === 1 && stages.length === 0 && artifacts === 0
       : failures.length === 0 && stages.length === 1 && artifacts === 1,
     "canonical preflight allowed drift or rejected valid input");
   }
+  const bootstrap = sourceBlock(source, '  if (stageId === "ui-environment-bootstrap") {', '    assertCurrentUiBuildBinding();');
+  assert(bootstrap.includes('if (options.suite === "release") validateUiInputs();'), "release UI bypassed input validation");
   // 실제 사전검사 본문이 잘못된 경로를 입력 검증과 artifact 생성 전에 거부해야 한다.
   for (const [suite, mode, canonical] of [
     ["release", "actual", "/fixture/release"], ["ui", "actual-ui-only", "/fixture/ui"],

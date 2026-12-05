@@ -112,7 +112,7 @@ test('MANIFEST-SPLIT-06 묶음 안의 바이트·모드·동일 Tree의 HEAD 변
   }
 });
 
-test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·후속 미실행·완료 통지 누락', async () => {
+test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·독립 후속 실행·완료 통지 누락', async () => {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'inventory-child-'));
   const source = fileURLToPath(new URL('.', import.meta.url));
   const scripts = path.join(root,'scripts/internal');
@@ -129,9 +129,9 @@ test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·�
       fs.symlinkSync(path.join(source,file),path.join(scripts,file));
     }
     fs.copyFileSync(path.join(source,'inventory_gate_batch.mjs'),path.join(scripts,'inventory_gate_batch.mjs'));
-    fs.writeFileSync(path.join(root,'server.sh'),gates.map(([name,file]) =>
-      '  '+name+')\n    require_internal '+file+'\n    exec "${INTERNAL_DIR}/'+file+'" "$@"\n    ;;\n').join(''));
-    for (const [,file] of gates) fs.writeFileSync(path.join(scripts,file),'console.log("observed '+file+'");',{mode:0o700});
+    fs.writeFileSync(path.join(root,'server.sh'),'#!/bin/sh\nINTERNAL_DIR=scripts/internal\nrequire_internal(){ :; }\ncmd=$1; shift\ncase $cmd in\n'+gates.map(([name,file]) =>
+      '  '+name+')\n    require_internal '+file+'\n    exec "${INTERNAL_DIR}/'+file+'" "$@"\n    ;;\n').join('')+'esac\n',{mode:0o700});
+    for (const [,file] of gates) fs.writeFileSync(path.join(scripts,file),'#!/usr/bin/env node\nconsole.log("observed '+file+'");',{mode:0o700});
     git('init','-q');
     git('add','server.sh',...gates.map(([,file]) => 'scripts/internal/'+file));
     git('commit','-qm','fixture');
@@ -139,8 +139,9 @@ test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·�
     const body = bundle.slice(bundle.indexOf('async function runInventoryCommands('),bundle.indexOf('function childProcessEnv('));
     for (const [name, action, expected] of [
       ['complete','','PASS,PASS,PASS'],
-      ['failure','process.exitCode=7','PASS,FAIL,not-run'],
-      ['premature','process.exit(0)','PASS,FAIL,not-run'],
+      ['failure','process.exitCode=7','PASS,FAIL,PASS'],
+      ['limit','process.exit(137)','PASS,FAIL,not-run'],
+      ['premature','process.exit(0)','PASS,FAIL,PASS'],
     ]) {
       fs.writeFileSync(path.join(scripts,gates[1][1]),'console.log("observed middle");'+action);
       const runDir = path.join(root,name);
@@ -154,7 +155,8 @@ test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·�
       assert.equal(checks.map(check=>check.status).join(','),expected);
       assert.match(fs.readFileSync(checks[0].logPath,'utf8'),/observed verify_feature_implementation/);
       if (name === 'failure') assert.equal(checks[1].exitCode,7);
-      if (name !== 'complete') assert.equal(fs.existsSync(path.join(runDir,'feature-gates-03-feature-inventory-coverage.log')),false);
+      if(name==='limit'){assert.equal(checks[1].actualExitCode,137);assert.match(checks[2].reason,/interrupted/);continue;}
+      assert.match(fs.readFileSync(checks[2].logPath,'utf8'),/observed verify_feature_inventory_coverage/);
     }
   } finally {
     fs.rmSync(root,{recursive:true,force:true});

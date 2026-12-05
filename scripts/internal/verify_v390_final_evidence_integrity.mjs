@@ -173,6 +173,8 @@ check("acceptance summary and actual eligibility", () => {
   assert(summary.schema === "media-server.v390-test-acceptance-bundle.v1", "acceptance schema mismatch");
   assert(summary.executionMode === "actual" || options.allowFixture, `final evidence requires actual execution, got ${summary.executionMode}`);
   assert(summary.dryRun === false, "dry-run is not final evidence");
+  assert(summary.failures === undefined || (Array.isArray(summary.failures) && !summary.failures.length),
+    "retained failures prevent final acceptance");
   assert(summary.result === "PASS", `acceptance result is not PASS: ${summary.result}`);
   assert(summary.finalEvidenceEligible === fullSuiteEligibility.finalEvidenceEligible,
     "summary finalEvidenceEligible does not match independent full-suite evaluation");

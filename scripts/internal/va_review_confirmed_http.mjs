@@ -36,7 +36,7 @@ const check=(ok,id)=>{report.checks.push({id,status:ok?'PASS':'FAIL'});checkpoin
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const binary=path.join(repo,'build-gst-onnx/media_server');
 const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const interrupted=signal=>{failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
+const interrupted=signal=>{report.interruption=signal;failed=true;expired=true;report.status='FAIL';report.failure??='interrupted '+signal;try{checkpoint();}catch(e){console.error(e.message);}child?.kill('SIGTERM');};
 process.once('SIGTERM',interrupted);process.once('SIGINT',interrupted);
 try{
   uiEvidence=recorder(path.join(artifacts.outputDir,'browser-detail'),'V450-U02/U03',artifacts.detailScreenshot);
@@ -77,12 +77,47 @@ try{
   const start=async(enabled)=>{
     child=spawn('./server.sh',['foreground'],{cwd:repo,env:{...env,MEDIA_SERVER_VA_REVIEW_ENABLED:enabled?'1':'0'},stdio:['ignore','pipe','pipe']});
     report.pid=child.pid;
-    for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{diagnostics=(diagnostics+bytes.toString()).slice(-16384);});
-    child.on('error',()=>{failed=true;});
-    for(let i=0;i<60;++i){assert(!failed&&child.exitCode===null&&!expired,'server startup');try{const r=await call('/health');await r.arrayBuffer();if(r.status===200)return;}catch{}await pause(100);}
+    // 각 기동의 시점과 응답을 분리한다. 인증 자료나 임의 응답 본문은 기록하지 않는다.
+    let startupOutput='';
+    const processStarted=Date.now();
+    const probe={enabled,pid:child.pid,startedAtMs:processStarted,attempts:[],events:[]};
+    (report.readiness??=[]).push(probe);
+    const elapsed=()=>Date.now()-processStarted;
+    const code=value=>typeof value==='string' && /^[A-Za-z0-9_]{1,64}$/.test(value)?value:null;
+    const server=child;
+    for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{
+      diagnostics=(diagnostics+bytes.toString()).slice(-16384);
+      startupOutput=(startupOutput+bytes.toString()).slice(-16384);
+      for(const marker of ['gstreamer rtsp server started: yes','webrtc http server started: yes','running... (SIGINT/SIGTERM to stop)']){
+        if(startupOutput.includes(marker)&&!probe.events.some(e=>e.marker===marker))probe.events.push({marker,ms:elapsed()});
+      }
+    });
+    child.on('error',error=>{failed=true;probe.events.push({ms:elapsed(),spawnError:code(error.code)});});
+    child.once('exit',(exitCode,signal)=>probe.events.push({ms:elapsed(),exitCode,signal}));
+    for(let i=0;i<60;++i){
+      assert(!failed&&child.exitCode===null&&!expired,'server startup');
+      const attempt={number:i+1,ms:elapsed(),phase:'request'};
+      probe.attempts.push(attempt);
+      try{
+        const r=await call('/health');
+        attempt.status=r.status;attempt.phase='body';
+        const body=Buffer.from(await r.arrayBuffer());
+        attempt.bytes=body.length;
+        attempt.sha256=crypto.createHash('sha256').update(body).digest('hex');
+        attempt.standardBody=body.equals(Buffer.from('{"status":"ok"}'));
+        attempt.phase='complete';
+        if(r.status===200)return;
+      }catch(error){
+        attempt.error={name:code(error.name),code:code(error.code),cause:code(error.cause?.code),syscall:code(error.cause?.syscall)};
+      }finally{
+        Object.assign(attempt,{endMs:elapsed(),exitCode:server.exitCode,signal:server.signalCode});
+        checkpoint();
+      }
+      await pause(100);
+    }
     throw Error('readiness');
   };
-  timer=setTimeout(()=>{expired=true;child?.kill('SIGTERM');},Math.max(1,180000-(Date.now()-started)));
+  timer=setTimeout(()=>{report.interruption='deadline';failed=true;expired=true;report.failure??='deadline';try{checkpoint();}finally{child?.kill('SIGTERM');}},Math.max(1,180000-(Date.now()-started)));
   await start(true);
   const passwords=createUiAuthPasswords();secrets.push(...passwords);
   const auth=await bootstrapRecordingUiAuth(base,passwords, path.join(root,'data/users.json'),async(url,options)=>call(new URL(url).pathname,options));

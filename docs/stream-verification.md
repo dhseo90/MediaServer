@@ -589,7 +589,7 @@ preflight/gate/wrapper/rehearsal/field smoke/credential/no-device는 해당 영�
 | 120분 | 승인된 120분 명령의 실제 duration/자원·drift/summary/log | 안정화·30분·UI |
 | UI 풀테스트 | direct-browser 또는 7.6.3 적격 실제 실행의 control/action·상태·로그·시각 증거 | API-only·fixture·wrapper·replay·screenshot-only·coverage |
 
-안정화 실패 후 30분/120분/UI로 넘어가지 않는다. 개발·수정 요청의 관련 단기 검증과 재실행은 AGENTS의 승인된 같은 단계 수정 범위에 포함된다.
+[공식 인수의 전체 수집과 재검증](development-methodology.md#공식-인수의-전체-수집과-재검증)을 적용한다. 독립 영역은 자체 선행 조건과 승인으로 실행한다. 개발·수정 요청의 관련 단기 검증과 재실행은 AGENTS의 승인된 같은 단계 수정 범위에 포함된다.
 조사만 요청받은 경우와 장시간/UI/릴리즈 검증 묶음은 별도 명시 실행 승인이 필요하다.
 30분과 UI는 버전 로드맵/릴리즈 완료의 필수 evidence다. 미실행/FAIL/미확인 시 생략 가능한 조건부가 아니라 blocker이며
 이를 알고 강제 release 진행하라는 최신 명시 승인 전에는 릴리즈 불가다. 120분은 아래 테스트 필요성 판정으로 결정한다.
@@ -835,7 +835,7 @@ v3.9.0 Test Model Prep의 서버 longrun runner는 30분/120분을 새 테스트
 | --- | --- |
 | one command | 하나의 명령이 suite를 시작하고 command line을 summary/report에 남깁니다. |
 | fixed phase order | build/preflight/seed/start/integrated smoke/soak iteration/cleanup/report 같은 phase 순서가 고정됩니다. |
-| stop-on-first-fail | 첫 실패에서 suite와 delegated duration case loop를 즉시 중단하고 이후 phase/case는 `not-run`으로 남깁니다. |
+| stop-on-first-fail | 연속 측정의 필수 세션이 깨지면 해당 delegated duration loop를 중단하고 의존 phase/case는 `not-run`으로 남깁니다. |
 | delegated exact ledger | V390-REVIEW3-40 parent는 start/smoke/runtime fixed ID와 각 soak iteration의 `va-events`→`event-post-schema`→`event-post-recovery`→`redaction`→`runtime-idle`를 exact ID/order/uniqueness/count로 검증하며 partial·duplicate·reordered·unknown summary를 PASS로 투영하지 않습니다. |
 | exact case-native UI workflow | V390-REVIEW3-41의 workflow는 historical source claim으로 남습니다. REVIEW4-56 최초 분류 뒤 REVIEW4-58 handler 대조로 RULE-016/073/075를 persisted transaction으로 교정해 current exact 424는 read-only 287/form 15/persisted 35/actionable 40/hidden 45/negative 2입니다. Actual input, tracked control proof, endpoint/local action, 독립 state/readback/runtime-required step, inverse/no-op cleanup을 요구합니다. Runner plan compatibility는 모든 kind를 검증하며 runtime adapter 부재를 명시 실패시킵니다. REVIEW4-60까지 source readiness를 닫았지만 contract/plan-only를 actual UI PASS로 승격하지 않습니다. |
 | semantic completion oracle | V390-REVIEW3-42는 historical source claim으로 유지합니다. REVIEW4-58의 `media-server.v390-ui-action-completion.v2`가 exact primary action ID/correlation/exact selector에 unique concrete product request 또는 handler별 local transition/postcondition과 별도 fresh runtime readback을 결속합니다. V2 raw observation을 evaluator가 재계산해 initial navigation, wrong fixture/selector/request, duplicate request, manifest expected/observed self-comparison을 거부합니다. Contract/plan-only PASS는 actual exact 424 browser 실행이나 REVIEW4-59 visual/60 Policy independence PASS가 아닙니다. |
