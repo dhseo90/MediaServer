@@ -4,6 +4,14 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 ## v4.6.0 개발 상태
 
+### U7 공식 안정화 4차 실패 · 중단 (2026-12-05, 아래 이전 상태보다 우선)
+
+- 교정 Preflight 47493250539 이후 Backlog만 변경됐다. 공식 후보 `f0db1dfebedf63d901f6441cc2a85d092e0796e4`, Tree `afa535908e84f8d21c124aebd46e631cdab2e074`, 감독 실행 `334116f40c204783b7c39dbe84d2821f`. UTC 07:46:42.538부터 정리 종료 08:06:57.273까지 20분 14.735초다.
+- 사전검사와 빌드 통과. 51개 중 1~43번 통과, 44번 **v450-A-http 실패**, 45~51번 미실행. 3차 실패 지점 Script Inventory와 이어지는 36~43번까지 통과했다. 남은 항목은 v450-A-ui-state, v450-registration, v450-materials, v450-release-http, ops-source-registry-api, v390-review4-lab-core-api, git-diff-check다.
+- 최초 실패는 verify_va_review_confirmed.py --http가 호출한 va_review_confirmed_http.mjs의 첫 start(true) 준비 확인이다. 60회 안에 GET /health 응답 본문을 읽고 HTTP 200을 확인해야 하나 readiness 예외로 종료됐다. 본 검사 0건, 하위 보고 12.308초다. 서버 기동 메시지는 있으나 각 요청의 상태 코드·예외·시점이 기록되지 않아 응답 실패의 근본 원인은 미확정이다.
+- 감독 exit 1, Cleanup PASS. 서버 정상 종료, 강제 종료 없음, 포트·임시 경로 반환, 감독 그룹 잔존 0을 확인했다. 비공개 U7 stabilization-f0db-4-map.json에 원본 64개를 결속했다. 목록 SHA-256은 `e68afdaaa6681610d9b68be6838c270cf774fe3eef65e3787a3ccd7cfe9c0a8a`다. 3차 출력은 같은 U7 위치의 stabilization-8e93-3-original에 이전했다.
+- 선행 개선 완료와 개발 17/18, 집중 59회를 유지한다. 안정화 4/4 실패, 30분·120분·전체 실제 UI 각 0회다. 30분 진입 부적격이다. 수동 예외 종료 후 주간 50% hold와 Goal 자동 중단을 유지한다. 다음 승인 시 준비 요청별 응답·예외와 서버 준비 시점을 구별할 근거부터 확보한다. 안정화 재실행에는 추가 예산이 필요하다.
+
 ### U7 선행 개선 마감 (2026-12-05, 아래 과거 상태보다 우선)
 
 **선행 개선 완료. U7 공식 인수는 미완료다.** [교정 3차 Preflight](https://github.com/dhseo90/MediaServer/actions/runs/47493250539)가 게시 후보 `7ebd85604731568368fecb3c4ceb1f6ace872df5`, Tree `4ce8fda2f90846c373b6fe790d4a2121abc9b677`에서 통과했다. 생성부터 종료까지 492초, static-gates 489초다. 적용 단계 17개 성공, PR·병합 큐·main 등에 한정된 11개는 생략됐다. 교정 3/3을 소비했고 앞선 두 실패를 보존했다.
