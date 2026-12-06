@@ -2,6 +2,7 @@
 // 파일 용도: native Playwright adapter의 모듈 탐색, capability, fallback 거부, 실제 evidence 연결을 검증한다.
 
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 import os from "node:os";
@@ -1539,6 +1540,10 @@ check("canonical selector dialect audit leaves no Playwright selector path in na
     `${item.file}::${item.identifier}`));
   assert(unclassified.length === 0,
     `dynamic native selector owner is unclassified: ${unclassified.map(item => `${item.file}:${item.identifier}`).join(",")}`);
+  assert(nativeDialectOffsets("f(el.querySelector('button'),{known:visible.length})").length === 0 &&
+    nativeDialectOffsets("el.querySelector('a'); el.querySelectorAll('button:visible')").length === 1 &&
+    nativeDialectOffsets("el.querySelector('a' + ':has-text(x)')").length === 1,
+  "native selector argument boundary differs");
   const dialectNativeCalls = collectNativeSelectorDialectCalls();
   assert(dialectNativeCalls.length === 0,
     `Playwright selector dialect reaches a native DOM API: ${dialectNativeCalls.join(",")}`);
@@ -2481,8 +2486,8 @@ check("server dispatch and docs expose reproducible native commands", () => {
     readText("docs/development-backlog.md"),
     readText("docs/stream-verification.md"),
     readText("docs/project-feature-test-inventory.md"),
-    readText("docs/release-test-records.md"),
-    readText("docs/release-evidence-index.md"),
+    readText("docs/manual-ui-fulltest.md"),
+    readText("docs/release-policy.md"),
   ].join("\n");
   for (const command of ["verify-v390-ui-native-adapter", "verify-v390-ui-native-adapter-contract"]) {
     assert(serverSh.includes(command), `server.sh missing ${command}`);
@@ -2506,14 +2511,15 @@ check("historical action record consistency matches retained summary report and 
     assert(summary.actions.some(action => action.kind === kind && action.status === "PASS"), `missing PASS action ${kind}`);
   }
   assert(summary.finalState === "native-adapter:ready:typed", "native final state mismatch");
-  const artifactNames = { screenshotPath: "native-adapter.png" };
-  for (const [field, expectedName] of Object.entries(artifactNames)) {
-    assert(path.basename(String(summary[field] || "")) === expectedName,
-      `native artifact identity drifted ${field}`);
-    const artifactPath = path.join(path.dirname(summaryPath), expectedName);
-    assert(fs.existsSync(artifactPath), `native artifact missing ${field}`);
+  // 공개 PNG 정리 직전의 동일 실행을 판독한다. 현행 요약·보고서도 그 트리의 원본과 같아야 한다.
+  assert(path.basename(summary.screenshotPath) === "native-adapter.png", "historical screenshot identity drift");
+  const original = name => execFileSync("git", ["--no-replace-objects", "show",
+    "ee2471939883a32c52d67c9caf9491d45aae6b35:docs/release-artifacts/v3.9.0/ui-native-adapter-final/" + name],
+    {cwd:rootDir, maxBuffer:16 * 1024 * 1024});
+  for (const name of ["summary.json","report.md"]) {
+    assert(original(name).equals(fs.readFileSync(path.join(path.dirname(summaryPath),name))), "historical bytes differ: " + name);
   }
-  const screenshot = fs.readFileSync(path.join(path.dirname(summaryPath), artifactNames.screenshotPath));
+  const screenshot = original("native-adapter.png");
   assert(screenshot.length > 8 && screenshot.subarray(0, 8).equals(
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
   "native screenshot is not a PNG artifact");
@@ -2873,6 +2879,8 @@ function cssOnlyNativeSelectorOwners() {
     "v390_ui_exact_oracle_runtime.mjs::memorySelector",
     "v390_ui_exact_oracle_runtime.mjs::selector",
     "v390_ui_exact_oracle_runtime.mjs::tileSelector",
+    // 격리 DOM 모형의 자식 순회는 태그 동등 비교와 별표만 처리한다.
+    "evidence_ui_state.test.mjs::tag",
     "v390_ui_native_adapter.mjs::controlSelector",
     "v390_ui_native_adapter.mjs::liveSpec.modeControlsSelector",
     "v390_ui_native_adapter.mjs::liveSpec.modeSelector",
@@ -2943,15 +2951,23 @@ function collectDynamicNativeSelectorCalls() {
   return result;
 }
 
-function collectNativeSelectorDialectCalls() {
-  const result = [];
-  const pattern = /\.querySelector(?:All)?\(([^\n;]{0,300})\)/g;
-  for (const { file, source } of selectorAuditSources()) {
-    for (const match of source.matchAll(pattern)) {
-      if (playwrightSelectorDialect(match[1])) result.push(`${file}:${match.index}`);
-    }
+// 단일 문자열 인자가 끝난 뒤의 객체 속성(예: known:visible)은 선택자에 포함하지 않는다.
+// 복합식은 기존 보수적 검사를 유지하고 같은 줄의 다음 호출도 독립 검사한다.
+function nativeDialectOffsets(source) {
+  const pattern = /\.querySelector(?:All)?\(/g;
+  const offsets = [];
+  for (const match of source.matchAll(pattern)) {
+    const rest = source.slice(match.index + match[0].length, match.index + match[0].length + 301);
+    const literal = /^\s*("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')\s*\)/.exec(rest);
+    const argument = literal?.[1] ?? /^([^\n;]{0,300})\)/.exec(rest)?.[1];
+    if (playwrightSelectorDialect(argument)) offsets.push(match.index);
   }
-  return result;
+  return offsets;
+}
+
+function collectNativeSelectorDialectCalls() {
+  return selectorAuditSources().flatMap(({file,source}) =>
+    nativeDialectOffsets(source).map(index => file + ":" + index));
 }
 
 function fullAuthDisableResponse() {

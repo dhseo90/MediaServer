@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -544,8 +544,22 @@ scenario('H',({root,registry,readiness})=>{
   assert.match(readiness(root,registry(root),{evidenceRoot:path.join(root,'evidence')}).join(),/receipt digest differs/);
   write(root,'product/reader','altered consumer');assert.throws(()=>registry(root),/reviewed inputs changed/);
 });
-for (const inherit of [false,true]) scenario(inherit?'inherit':'I',({root,registry,eligibility,byArea})=>{
-  const d=proposed('TEST-I',true);store(root,[d]);const f=registry(root)[0];
+for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,eligibility,byArea})=>{
+  const inherit=mode==='inherit', bounded=mode==='bounded-ui';
+  const d=proposed('TEST-I',true);
+  const expected={...d.expect};
+  if (bounded) {
+    d.areas.push('stabilization','30min','120min');
+    expected.normal='three matching bounded samples';
+    d.normalByArea={'actual-ui':expected.normal};
+    for (const invalid of [{},{'actual-ui':' '},{'actual-ui':d.expect.error},{'30min':expected.normal},
+      {...d.normalByArea,'120min':expected.normal},{'actual-ui':expected}]) {
+      store(root,[{...d,normalByArea:invalid}]);
+      assert.throws(()=>registry(root),/unexpected record fields|invalid bounded UI expectation/);
+    }
+    for (const area of ['stabilization','30min','120min']) assert.deepEqual(expectationsForArea(d,area),d.expect);
+  }
+  store(root,[d]);const f=registry(root)[0];
   git(root,'add',inventoryFile,definitionsFile,'product','tests');git(root,'commit','-qm','Synthetic focused candidate');
   const commit=git(root,'rev-parse','HEAD'),tree=git(root,'rev-parse','HEAD^{tree}'),invocationId='a'.repeat(32);
   const artifact=(file,data)=>{
@@ -555,7 +569,7 @@ for (const inherit of [false,true]) scenario(inherit?'inherit':'I',({root,regist
   assert.equal(evaluate().uiFulltestPass,false);
   const identity=artifact('identity.json',{id:invocationId,suite:'feature-ui',pid:17});
   const outcome=artifact('exit.json',{pid:17,pgid:17,exitCode:0,groupAbsent:true,errors:[],signals:[]});
-  const checks=Object.fromEntries(Object.entries(d.expect).map(([k,v])=>[k,{result:'PASS',expected:v,observed:'synthetic observation '+k,
+  const checks=Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,{result:'PASS',expected:v,observed:'synthetic observation '+k,
     oracle:d.oracles[0],oracleSha256:f.files[d.oracles[0]]}]));
   // 격리된 합성 저장소에서만 적격 판정 알고리즘의 양성·음성 경계를 비교한다.
   for (const state of ['NOT_RUN','FAIL','PASS']) {
@@ -566,16 +580,35 @@ for (const inherit of [false,true]) scenario(inherit?'inherit':'I',({root,regist
       runner:d.runners[0],runnerSha256:f.files[d.runners[0]],ownerOutcomeSha256:outcome.sha256,observationsSha256:observations.sha256});
     const receipt={id:d.id,area:'actual-ui',schema:'media-server.current-feature-execution.v1',mode:'actual-product',fixture:false,result:'PASS',
       cleanup:'PASS',firstFailure:null,commit,tree,invocationId,files:f.files,binary:'a'.repeat(64),sdk:'b'.repeat(64),configuration:'c'.repeat(64),
-      platform:'synthetic-machine',expect:d.expect,outcomes:{normal:'PASS',error:'PASS',boundary:'PASS'},actualBrowserExecution:true,cases,
+      platform:'synthetic-machine',expect:expected,outcomes:{normal:'PASS',error:'PASS',boundary:'PASS'},actualBrowserExecution:true,cases,
       identity,outcome,summary,observations};
     const pin=artifact(d.id+'/actual-ui.json',receipt);
     store(root,[d],[f.scope],[approve(root,f,{'actual-ui':pin.sha256})]);
     const result=evaluate();assert.equal(result.qualifiedCaseCount,424);
     assert.equal(result.uiFulltestPass,state==='PASS',result.reasons.join());
-    assert.equal(result.finalEvidenceEligible,state==='PASS',result.reasons.join());
+    assert.equal(result.finalEvidenceEligible,state==='PASS' && !bounded,result.reasons.join());
+    if (state==='PASS' && bounded) {
+      assert.deepEqual(result.reasons,['stabilization','30min','120min'].map(area=>d.id+'/'+area+':not-run'));
+      const reject=(changed,reason)=>{
+        const bad=artifact(d.id+'/actual-ui.json',changed);
+        store(root,[d],[f.scope],[approve(root,f,{'actual-ui':bad.sha256})]);
+        const verdict=evaluate();
+        assert.equal(verdict.uiFulltestPass,false);
+        assert.match(verdict.reasons.join(),reason);
+      };
+      reject({...receipt,expect:d.expect},/execution oracle differs/);
+      const read=file=>JSON.parse(fs.readFileSync(path.join(root,'evidence',file)));
+      const measured=read(observations.file);
+      measured.checks.normal.expected=d.expect.normal;
+      const wrong=artifact('wrong.json',measured);
+      const producer=artifact('wrong-summary.json',{...read(summary.file),observationsSha256:wrong.sha256});
+      reject({...receipt,observations:wrong,summary:producer},/missing direct oracle normal/);
+      store(root,[d],[f.scope],[approve(root,f,{'actual-ui':pin.sha256})]);
+      artifact(d.id+'/actual-ui.json',receipt);
+    }
     if (state==='PASS') {
       const mixed=byArea(root,[...registry(root),{id:'OTHER',definition:{areas:['stabilization'],implemented:false}}]);
-      assert.deepEqual(mixed,{reasons:['OTHER:unimplemented'],uiReasons:[]});
+      assert.deepEqual(mixed,{reasons:[...result.reasons,'OTHER:unimplemented'],uiReasons:[]});
       if (inherit) {
         git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
         git(root,'commit','-qm','Original decision');
@@ -622,6 +655,12 @@ for (const inherit of [false,true]) scenario(inherit?'inherit':'I',({root,regist
       const post=collection=>eligibility({registryRoot:root,executionPassed:true,executionMode:'actual-ui-only',
         canonicalCaseIds:canonical,policyEvaluation:passingBaseline(),collection});
       assert.equal(post(binding).uiFulltestPass,true,post(binding).reasons.join());
+      if (bounded) {
+        // 종료한 UI 수집의 영수증을 인정해도 최종 인수에는 같은 후보의 장시간 원본이 필요하다.
+        const campaign=byArea(root,registry(root),{collection:binding,requireCampaign:true});
+        assert.deepEqual(campaign.uiReasons,[]);
+        assert.deepEqual(campaign.reasons,['stabilization','30min','120min'].map(area=>d.id+'/'+area+':not-run'));
+      }
       assert.equal(post(undefined).uiFulltestPass,false);
       for (const k of Object.keys(binding)) assert.equal(post({...binding,[k]:'foreign'}).uiFulltestPass,false,k);
       for (const key of Object.keys(child)) {

@@ -7,14 +7,14 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {currentRegistry, digest} from '../../scripts/internal/current_feature_registry.mjs';
+import {currentRegistry, digest, expectationsForArea} from '../../scripts/internal/current_feature_registry.mjs';
 import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
 import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mjs';
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
 import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
-import {observationPlan, observeContext} from './ui_observation.mjs';
+import {observationPlan, supplementalPlan, checkSupplementRows, observeContext} from './ui_observation.mjs';
 import {verifyProductShutdown} from './product_shutdown.mjs';
 
 const runner = 'test/vms/bundle_browser.mjs';
@@ -389,7 +389,12 @@ const authId = 'VMS-AUTH';
 const liveId = 'VMS-LIVE';
 const searchId = 'VMS-SEARCH-DETAIL';
 const channelId = 'VMS-CHANNELS';
+const sourceOracle = 'test/vms/source_effects_browser.mjs';
+const effectOracle = 'test/vms/rule_effects_browser.mjs';
 const suites = new Map([
+  ['--rule-effects', async () => (await import('./rule_effects_browser.mjs')).ruleEffectIds],
+  ...['--source-read','--source-media','--source-incident'].map(option =>
+    [option,async () => (await import('./source_effects_browser.mjs')).sourceEffectGroups[option]]),
   ['--shell', [id, shellId]],
   ['--auth', [id, shellId, authId]],
   ['--live', [id, shellId, authId, liveId]],
@@ -406,23 +411,29 @@ const suites = new Map([
   ['--review-supplement', []],
   ['--timeline', ['VMS-TIMELINE']],
   ['--scenarios', ['VMS-SCENARIOS']],
-  ['--users', ['VMS-USERS']],
+  ['--users', ['VMS-USERS','AUTH-025','AUTH-026','AUTH-027']],
 ]);
+// 권한 초기 상태를 먼저 읽고 시나리오를 저장한다. 로그아웃이 있는 연동 검사는 마지막이다.
+suites.set('--users-scenarios-integrations', ['--users','--scenarios','--integrations'].flatMap(option => suites.get(option)));
 const options = [...suites.keys()];
-const runIds = option => suites.get(option) ?? [id];
+async function runIds(option) {
+  if (option === undefined) return [id];
+  const suite = suites.get(option);
+  const ids = typeof suite === 'function' ? await suite() : suite;
+  assert(Array.isArray(ids) && new Set(ids).size === ids.length && (ids.length || option === '--review-supplement'),
+    'unknown or incomplete browser suite ' + option);
+  return ids;
+}
 const artifactName = (featureId, name) => featureId === id ? name : featureId + '-' + name;
 
-async function runBrowser(binary, commit, dir, invocationId, option) {
-  const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
-  assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
-  assert.equal(read(path.join(dir, 'pid.json')), process.pid, 'worker differs from supervisor child');
-  assert.match(invocationId, /^[a-f0-9]{32}$/);
-  assert.equal(path.basename(dir), invocationId);
-  const provenance = candidate(commit);
-  const registry = currentRegistry(root);
-  const features = runIds(option).map(featureId => {
+// 오프라인 판독과 소유 자식이 같은 등록 순서·의존성·검사 입력을 사용한다.
+export async function prepareBrowserSuite(option, registry) {
+  const ids = await runIds(option);
+  const effects = option === '--rule-effects' ? await import('./rule_effects_browser.mjs') : null;
+  const sources = option?.startsWith('--source-') ? await import('./source_effects_browser.mjs') : null;
+  const features = ids.map(featureId => {
     const feature = registry.find(item => item.id === featureId);
-    assert(feature?.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
+    assert(feature?.reviewed && feature.coverageComplete && feature.definition.runners.includes(runner), 'missing runnable feature ' + featureId);
     return feature;
   });
   const reviewRunner = option === '--review' ? await import('./review_browser.mjs') : null;
@@ -442,19 +453,31 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (timelineRunner) timelineRunner.validateTimelineCases(features[0]);
   const searchRunner = reviewRunner || evidenceRunner || workspaceRunner || eventsRunner || (timelineRunner || option === '--search-detail' ? await import('./search_detail_browser.mjs') : null);
   const rulesRunner = option === '--rules' ? await import('./rules_browser.mjs') : null;
+  const ruleReview = rulesRunner && registry.find(feature => feature.id === 'RULE-102');
+  if (rulesRunner) rulesRunner.validateRuleReview(ruleReview);
   const channelRunner = option === '--channels' ? await import('./channels_browser.mjs') : null;
-  const scenarioRunner = option === '--scenarios' ? await import('./scenarios_browser.mjs') : null;
-  if (scenarioRunner) scenarioRunner.validateScenarioCases(features[0]);
-  const usersRunner = option === '--users' ? await import('./users_browser.mjs') : null;
-  if (usersRunner) usersRunner.validateUsersCases(features[0]);
-  const shellRunner = runIds(option).includes(shellId) ? await import('./shell_browser.mjs') : null;
+  const scenarioFeature = features.find(feature => feature.id === 'VMS-SCENARIOS');
+  const assignedFeatures = features.filter(feature => feature.id.startsWith('AUTH-'));
+  const integrationFeature = features.find(feature => feature.id === 'VMS-INTEGRATIONS');
+  const scenarioRunner = scenarioFeature ? await import('./scenarios_browser.mjs') : null;
+  if (scenarioRunner) scenarioRunner.validateScenarioCases(scenarioFeature);
+  const usersRunner = ids.includes('VMS-USERS') ? await import('./users_browser.mjs') : null;
+  if (usersRunner) {
+    usersRunner.validateUsersCases(features[0]);
+    for (const feature of assignedFeatures) {
+      const [c] = feature.definition.uiCases;
+      assert(feature.definition.uiCases.length === 1 && c.id === feature.id &&
+        c.role === 'admin' && c.route === '/ops/users' && c.action === 'assert-product-state · GET /ops/users → 200');
+    }
+  }
+  const shellRunner = ids.includes(shellId) ? await import('./shell_browser.mjs') : null;
   const authRunner = ['--auth','--live','--search-detail'].includes(option) ? await import('./auth_browser.mjs') : null;
-  const integrationRunner = option === '--integrations' ? await import('./integrations_browser.mjs') : null;
-  if (integrationRunner) integrationRunner.validateIntegrationCases(features[0]);
+  const integrationRunner = integrationFeature ? await import('./integrations_browser.mjs') : null;
+  if (integrationRunner) integrationRunner.validateIntegrationCases(integrationFeature);
   const clientRunner = option === '--client-dashboard' ? await import('./client_dashboard_browser.mjs') : null;
   if (clientRunner) clientRunner.validateClientCases(features[0]);
   const dashboardRunner = option === '--ops-dashboard' ? await import('./ops_dashboard_browser.mjs') : null;
-  const liveRunner = runIds(option).includes(liveId) || channelRunner || rulesRunner || dashboardRunner ? await import('./live_browser.mjs') : null;
+  const liveRunner = ids.includes(liveId) || channelRunner || rulesRunner || dashboardRunner ? await import('./live_browser.mjs') : null;
   if (dashboardRunner) dashboardRunner.validateDashboardCases(features[0]);
   else if (rulesRunner) rulesRunner.validateRuleCases(features[0]);
   else if (channelRunner) channelRunner.validateChannelCases(features[0]);
@@ -462,6 +485,54 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (searchRunner && !reviewRunner && !evidenceRunner && !workspaceRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
+  if (sources) sources.validateSourceEffects(features);
+  if (effects) {
+    assert.equal(option, '--rule-effects');
+    effects.validateRuleEffects(features);
+  }
+  const plans = features.map(feature => {
+    const oracle = effects ? effectOracle : sources ? sourceOracle :
+      usersRunner && assignedFeatures.includes(feature) ? 'test/vms/users_browser.mjs' : null;
+    const fingerprint = file => hash(path.join(root,file));
+    return oracle ? supplementalPlan(feature,oracle,fingerprint)
+      : observationPlan(feature,file => read(path.join(root,file)),fingerprint);
+  });
+  if (rulesRunner) {
+    // 공식 주 조작과 같은 역할의 보조 관측이다. 독립 영수증을 중복 발행하지 않는다.
+    plans[0].reviewLoop = supplementalPlan(ruleReview,'test/vms/rules_browser.mjs',file => hash(path.join(root,file)));
+  }
+  if (supplement) {
+    // 이 모드는 종료 후 독립 판독으로 영수증을 만든다. 기동 전에는 다섯 조작의 원래 역할·경로를 고정한다.
+    const expected = [
+      ['RULE-104','operator','/ops/rules'],['EVT-061','operator','/ops/api/events/reviews'],
+      ['SAFE-041','admin','/ops/api/audit'],['SRC-032','operator','/ops/sources'],
+      ['VMS-CHANNELS-INTAKE-READBACK','operator','/ops/events'],
+    ];
+    for (const [id] of expected.slice(0,4)) {
+      const feature = registry.find(f => f.id === id);
+      assert(feature?.definition.runners.includes(runner));
+      plans.push(supplementalPlan(feature,'test/vms/review_supplement_browser.mjs',file => hash(path.join(root,file))));
+    }
+    assert.deepEqual(plans.flatMap(p => p.cases.map(c => [c.id,c.role,c.route])),expected);
+  }
+  return {ids, features, plans, scenarioFeature, assignedFeatures, integrationFeature, ruleReview, effects, sources, reviewRunner, evidenceRunner, workspaceRunner, detailRegression, supplement, eventsRunner, timelineRunner, searchRunner, rulesRunner, channelRunner, scenarioRunner, usersRunner, shellRunner, authRunner, integrationRunner, clientRunner, dashboardRunner, liveRunner};
+}
+
+async function runBrowser(binary, commit, dir, invocationId, option) {
+  const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
+  assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
+  assert.equal(read(path.join(dir, 'pid.json')), process.pid, 'worker differs from supervisor child');
+  assert.match(invocationId, /^[a-f0-9]{32}$/);
+  assert.equal(path.basename(dir), invocationId);
+  const provenance = candidate(commit);
+  const {ids, features, plans, scenarioFeature, assignedFeatures, integrationFeature, ruleReview, effects, sources, reviewRunner, evidenceRunner, workspaceRunner, detailRegression, supplement, eventsRunner, timelineRunner, searchRunner, rulesRunner, channelRunner, scenarioRunner, usersRunner, shellRunner, authRunner, integrationRunner, clientRunner, dashboardRunner, liveRunner} = await prepareBrowserSuite(option,currentRegistry(root));
+  if (ruleReview) {
+    const matrix = 'scripts/internal/verify_ops_rule_validation_matrix.mjs';
+    assert.equal(hash(matrix),ruleReview.files[matrix]);
+    const output = execFileSync(process.execPath,[matrix],{cwd:root,encoding:'utf8'});
+    write(path.join(dir,'rule-validation-matrix.json'),{...provenance,invocationId,
+      verifier:matrix,sha256:hash(matrix),exitCode:0,output});
+  }
   const build = verifiedBuild(binary, provenance);
   for (const key of ['MEDIA_SERVER_NATIVE_MEMORY_PREFIX', 'MEDIA_SERVER_ONNXRUNTIME_ROOT']) {
     if (process.env[key]) assert.equal(fs.realpathSync(process.env[key]), build.prefix);
@@ -469,8 +540,6 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   }
   const identity = {id:invocationId, suite:'feature-ui', pid:process.pid, pgid, ...provenance};
   write(path.join(dir, 'identity.json'), identity);
-  const plans = features.map(feature => observationPlan(feature,
-    file => read(path.join(root,file)), file => hash(path.join(root,file))));
   write(path.join(dir,'observation-plan.json'), {invocationId,option,plans});
   const journal = path.join(dir,'browser-events.jsonl');
   fs.writeFileSync(journal,'',{flag:'wx',mode:0o600});
@@ -486,6 +555,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     return restrictNetwork(context,base);
   }
   const runs = [];
+  const reviewScreens = [];
   const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
@@ -517,11 +587,16 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       ['-q','fakesrc','num-buffers=1','!','fakesink'],process.env);
     execFileSync(tool,args,{cwd:root,env:secretStrippedProcessEnv(),timeout:15000});
     write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,at:new Date().toISOString()});
-    if (liveRunner) localIce = await liveRunner.openLocalIce();
+    const media = option === '--source-media' ? await import('./live_browser.mjs') : null;
+    if (liveRunner || effects || media) localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
       localEvidence:Boolean(evidenceRunner || reviewRunner),
       localRecordReview:Boolean(reviewRunner),
+      ...(option === '--source-incident' && {prepareRecordingInput:async (directory,seed) => {
+        recordingInput = await sources.prepareIncidentSourceEffects(directory,seed);
+        write(path.join(dir,'recording-before-start.json'),recordingInput);
+      }}),
       ...(supplement && {prepareRecordingInput:async (directory,sources) => {
         recordingInput = await supplement.prepareSupplement(directory,sources,binary);
         write(path.join(dir,'recording-before-start.json'),recordingInput);
@@ -554,10 +629,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
     if (!channelRunner && !rulesRunner && !dashboardRunner) {
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
-        args:ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
+        args:media ? media.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)) : ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
     }
-    if (runIds(option).includes(id)) {
+    if (ids.includes(id)) {
       const bundle = features[0];
       const fixture = read(path.join(root, 'test/vms/bundle_cases.json'));
       const cases = [];
@@ -573,16 +648,31 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         [kind, roleCases.map(row => ({id:row.id, observed:row[kind]}))]));
       runs.push({feature, cases:roleCases, oracle, samples});
     }
-    if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
-    if (scenarioRunner) {
-      const cases = await scenarioRunner.checkScenarios(browser, handle, features[0], isolateContext, dir);
-      write(path.join(dir, 'scenarios-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
-      addCases(features[0], cases, 'test/vms/scenarios_browser.mjs');
+    if (effects || sources) {
+      const groups = effects ? await effects.checkRuleEffects(browser,handle,features,isolateContext,dir)
+        : await sources.checkSourceEffects(browser,handle,features,isolateContext,dir,
+          {localIcePort:localIce?.port,incidentInput:recordingInput});
+      assert.equal(groups.length,features.length);
+      for (const [i,feature] of features.entries()) {
+        checkSupplementRows(feature,groups[i]);
+        addCases(feature,groups[i],effects ? effectOracle : sourceOracle);
+      }
     }
+    if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
     if (usersRunner) {
+      const assigned = await usersRunner.checkAssignedAccess(browser,handle.runtime,assignedFeatures,isolateContext);
       const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir);
       write(path.join(dir, 'users-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(features[0], cases, 'test/vms/users_browser.mjs');
+      for (const [i,feature] of assignedFeatures.entries()) {
+        checkSupplementRows(feature,assigned[i]);
+        addCases(feature,assigned[i],'test/vms/users_browser.mjs');
+      }
+    }
+    if (scenarioRunner) {
+      const cases = await scenarioRunner.checkScenarios(browser, handle, scenarioFeature, isolateContext, dir);
+      write(path.join(dir, 'scenarios-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
+      addCases(scenarioFeature, cases, 'test/vms/scenarios_browser.mjs');
     }
     if (authRunner) addCases(features[2], await authRunner.checkAuth(browser, handle, features[2], isolateContext, setupObservations), 'test/vms/auth_browser.mjs');
     if (liveRunner) {
@@ -597,14 +687,20 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       const check = dashboardRunner ? dashboardRunner.checkDashboard : rulesRunner ? rulesRunner.checkRules : channelRunner ? channelRunner.checkChannels : liveRunner.checkLive;
       const name = dashboardRunner ? 'ops_dashboard' : rulesRunner ? 'rules' : channelRunner ? 'channels' : 'live';
       const cases = await check(browser,handle,feature,isolateContext,localIce.port,dir);
+      if (rulesRunner) {
+        const rows = await rulesRunner.checkRuleReview(browser,runtime,ruleReview,isolateContext,dir,cases[0].normal.ids);
+        checkSupplementRows(ruleReview,rows);
+        cases[0].boundary.ruleReviewLoop = rows[0];
+        reviewScreens.push(...rows[0].normal.screens.map(screen=>screen.file));
+      }
       // 종료 실패 시에도 역할별 관측을 보존한다. 영수증은 감독기 정리 확인 후에만 발급한다.
       write(path.join(dir, name + '-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(feature, cases, 'test/vms/' + name + '_browser.mjs');
     }
     if (integrationRunner) {
-      const cases = await integrationRunner.checkIntegrations(browser,handle,features[0],isolateContext,dir);
+      const cases = await integrationRunner.checkIntegrations(browser,handle,integrationFeature,isolateContext,dir);
       write(path.join(dir,'integrations-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
-      addCases(features[0],cases,'test/vms/integrations_browser.mjs');
+      addCases(integrationFeature,cases,'test/vms/integrations_browser.mjs');
     } else if (clientRunner) {
       const cases = await clientRunner.checkClient(browser,handle,features[0],isolateContext,dir);
       write(path.join(dir,'client_dashboard-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
@@ -679,7 +775,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (observationError) throw observationError;
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json',
-    'runtime-before-actions.json',...(recordingInput ? ['recording-before-start.json'] : [])]
+    'runtime-before-actions.json',...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
+    ...(effects ? ['rule-effects.jsonl'] : []),
+    ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
     .map(file => [file,hash(path.join(dir,file))]));
   assert.deepEqual(candidate(commit), provenance);
   assert.deepEqual(verifiedBuild(binary, provenance), build);
@@ -690,12 +788,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   for (const {feature, cases, oracle, samples} of runs) {
     const checks = {};
     for (const [kind, data] of Object.entries(samples)) {
-      checks[kind] = {result:'PASS', expected:feature.definition.expect[kind], observed:JSON.stringify(data),
+      checks[kind] = {result:'PASS', expected:expectationsForArea(feature.definition,area)[kind], observed:JSON.stringify(data),
         oracle, oracleSha256:feature.files[oracle]};
     }
     write(path.join(dir, artifactName(feature.id, 'observations.json')), {
       featureId:feature.id, invocationId, area, mode, fixture:false, result:'PASS', checks, cases});
-    write(path.join(dir, artifactName(feature.id, 'execution.json')), {files:feature.files, expect:feature.definition.expect,
+    write(path.join(dir, artifactName(feature.id, 'execution.json')), {files:feature.files, expect:expectationsForArea(feature.definition,area),
       binary:build.binary, sdk:build.sdk, platform:[os.platform(), os.release(), os.arch()].join(' '), ...provenance});
   }
 }
@@ -744,7 +842,7 @@ async function runOwned(binary, commit, destination, option) {
     write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',artifacts:originals.map(artifact)});
     return;
   }
-  for (const featureId of runIds(option)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
+  for (const featureId of await runIds(option)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);
 }
 
 function publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact) {
@@ -772,15 +870,18 @@ function publishReceipt(featureId, evidence, dir, invocationId, provenance, arti
   console.log('Receipt', result, hash(result));
 }
 
-const args = process.argv.slice(2);
-if (args[0] === '--build-candidate') {
-  assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
-  buildCandidate(...args.slice(1));
-} else if (args[0] === '--owned-worker') {
-  assert(args.length === 5 || (args.length === 6 && options.includes(args[5])));
-  await runBrowser(args[1], args[2], args[3], args[4], args[5]);
-} else {
-  const option = options.includes(args[0]) ? args.shift() : undefined;
-  assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
-  await runOwned(fs.realpathSync(args[0]), args[1], args[2], option);
+// 모듈로 계획만 읽을 때는 빌드나 소유 실행을 시작하지 않는다.
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args[0] === '--build-candidate') {
+    assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
+    buildCandidate(...args.slice(1));
+  } else if (args[0] === '--owned-worker') {
+    assert(args.length === 5 || (args.length === 6 && options.includes(args[5])));
+    await runBrowser(args[1], args[2], args[3], args[4], args[5]);
+  } else {
+    const option = options.includes(args[0]) ? args.shift() : undefined;
+    assert.equal(args.length, 3, 'supply product binary, published commit SHA, and a new private evidence directory');
+    await runOwned(fs.realpathSync(args[0]), args[1], args[2], option);
+  }
 }

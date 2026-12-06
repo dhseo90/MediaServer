@@ -2138,14 +2138,38 @@ async function observeRequest(
     return { status, body, contentType, source, requestCorrelationEvidence };
   };
   for (let index = 0; index < repeatCount; index += 1) {
-    samples.push(await observeOnce());
+    const startedMs = performance.now();
+    samples.push({...await observeOnce(), startedMs, finishedMs:performance.now()});
     if (index + 1 < repeatCount && repeatIntervalMs > 0) {
-      await new Promise(resolve => setTimeout(resolve, repeatIntervalMs));
+      // 타이머가 일찍 깨어나도 같은 단조 시계에서 등록 간격을 채운 뒤 다음 표본을 읽는다.
+      const due = samples.at(-1).finishedMs + repeatIntervalMs;
+      while (performance.now() < due) {
+        await new Promise(resolve => setTimeout(resolve, Math.ceil(due - performance.now())));
+      }
     }
   }
   const { status, body, contentType, source, requestCorrelationEvidence } = samples.at(-1);
-  assert(allowedStatuses.includes(status),
-    `${item.caseId} exact request status mismatch ${method} ${urlPath}: ${status}/${allowedStatuses.join(",")}`);
+  // 축약된 응답은 그 범위만 증명한다. 원문이나 비밀값 대신 검사 대상과 표본 지문을 남긴다.
+  const forbidden = request.forbiddenJsonKeys || [];
+  const inspectedSamples = samples.map((sample, index) => {
+    const label = item.caseId + " " + method + " " + urlPath + " sample " + (index + 1);
+    assert(allowedStatuses.includes(sample.status),
+      item.caseId + " exact request status mismatch " + label + ": " + sample.status + "/" + allowedStatuses.join(","));
+    for (const key of forbidden) {
+      assert(!containsForbiddenResponseMaterial(sample.body, String(key), sample.contentType),
+        item.caseId + " forbidden response material observed in " + label + ": " + key);
+    }
+    const inspected = { status: sample.status, source: sample.source, bodyDigest: sha256Digest(sample.body),
+      checkedKeys: [...forbidden], matchedKeys: [] };
+    if (item.caseId === "EVT-024" && urlPath === "/ops/api/runtime/status") {
+      const { ok, sessionManager } = sample.body || {};
+      const { activeSessions, activeAnalysisTaps } = sessionManager || {};
+      assert(ok === true && [activeSessions, activeAnalysisTaps].every(n => Number.isSafeInteger(n) && n >= 0),
+        label + " invalid bounded runtime sample");
+      inspected.runtime = { ok, activeSessions, activeAnalysisTaps, startedMs:sample.startedMs, finishedMs:sample.finishedMs };
+    }
+    return inspected;
+  });
   const incidentMemorySearchEvidence = (request.assertions || []).some(assertion =>
     assertion.path === "memorySearch.hits[].matchedTerms")
     ? validateIncidentMemorySearchResponseProjection({
@@ -2159,11 +2183,6 @@ async function observeRequest(
   const required = request.requiredJsonPaths || request.requiredBodyTokens || [];
   for (const token of required) {
     assertRequiredBodyToken(body, expand(String(token), bindings), item.caseId, `${method} ${urlPath}`);
-  }
-  const forbidden = request.forbiddenJsonKeys || [];
-  for (const key of forbidden) {
-    assert(!containsForbiddenResponseMaterial(body, String(key), contentType),
-      `${item.caseId} forbidden response material observed in ${method} ${urlPath}: ${key}`);
   }
   for (const pseudoField of request.requiredResponsePseudoFields || []) {
     assert(responsePseudoFieldValues({ body, contentType, status }, pseudoField).length > 0,
@@ -2211,7 +2230,9 @@ async function observeRequest(
       bodyDigest: sha256Digest(body),
       assertionEvidence,
       sampleCount: samples.length,
-      sampleDigests: samples.map(sample => sha256Digest(sample.body)),
+      ...(repeatCount > 1 ? {intervalMs:repeatIntervalMs} : {}),
+      sampleDigests: inspectedSamples.map(sample => sample.bodyDigest),
+      inspectedSamples,
       ...(incidentMemorySearchEvidence ? { incidentMemorySearchEvidence } : {}),
       ...(requestCorrelationEvidence ? { requestCorrelationEvidence } : {}),
     },
@@ -2716,6 +2737,25 @@ async function observeDom(
         runtimeTrendSamples: typeof dashboardRuntimeTrendSamples !== 'undefined'
           ? structuredClone(dashboardRuntimeTrendSamples)
           : null,
+        // 그래프와 형제 요소를 같은 렌더 상태에서 읽는다.
+        runtimeCard: nodes[0]?.id === 'dashRuntimeTrendSparkline' ? (() => {
+          const graph = nodes[0];
+          const card = graph.closest('[data-testid="ops-runtime-trend-card"]');
+          const visible = node => node?.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+            node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
+          const text = selector => {
+            const matches = card.querySelectorAll(selector);
+            return matches.length === 1 && visible(matches[0]) ? matches[0].innerText.trim() : null;
+          };
+          return {
+            text:card.innerText, scope:card.dataset.runtimeTrendScope, longrun:card.dataset.longrunEvidence,
+            delta:text('#dashRuntimeTrendText'), baseline:text('#dashRuntimeTrendBaseline'),
+            badges:Array.from(card.querySelectorAll('#dashRuntimeTrendBadges > *'),node=>visible(node)?node.innerText.trim():null),
+            bars:Array.from(graph.children,node=>({
+              visible:visible(node), label:node.getAttribute('aria-label'), title:node.title, height:node.style.height,
+            })),
+          };
+        })() : null,
         routeLocalIncidentTimeline: await (async () => {
           const container = document.querySelectorAll('#dashIncidentTimeline');
           const owner = container.length === 1 ? container[0] : null;
@@ -3390,6 +3430,71 @@ export function containsForbiddenResponseMaterial(value, needle, contentType) {
     htmlContainsForbiddenAttribute(value, needle);
 }
 
+// Rule 검토는 자격 증명을 발급하지 않는다. 발급 화면도 사용하는 일반 필드 판독과 구분한다.
+const ruleSecretKey = /^(?:(?:literal|current|new|confirm|temporary|plain(?:text)?)?password(?:hash|history)?|(?:plaintext)?credentials?(?:value)?|(?:unredacted|invite|session|access|refresh|auth)?token(?:hash)?|authorization|apikey|secret|genericpasssubstitution)$/i;
+
+function checkRuleField(key, value) {
+  const normalized = key.replace(/[-_ ]/g, "");
+  if (!ruleSecretKey.test(normalized)) return;
+  assert(!/^genericpasssubstitution$/i.test(normalized), "Rule review exposed restricted material");
+  const masked = value == null || value === false || (typeof value === "string" &&
+    /^(?:[*•]+|\[?(?:redacted|masked|hidden|omitted)\]?|비노출)?$/i.test(value.trim()));
+  assert(masked, "Rule review exposed restricted material");
+}
+
+function checkRuleText(text, script = false) {
+  const assignment = /(?:^|[^\w-])(?=(["']?)([\w-]+)\1\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`|([^\s,;)}\]<>"']+)))/g;
+  for (const match of text.matchAll(assignment)) {
+    const [,,key,double,single,template,bare] = match;
+    // JS에는 password: data.password 같은 정상적인 양식 바인딩이 있다.
+    if (script && (bare !== undefined || /['"]$/.test(match[0]))) continue;
+    const literal = double ?? single ?? template ?? bare;
+    if (script && key === "credentials" && ["same-origin","include","omit"].includes(literal)) continue;
+    checkRuleField(key,literal);
+  }
+  for (const match of text.matchAll(/\b(?:https?|rtsps?|wss?):\/\/[^/\s@]*:([^/\s@]+)@|\bBearer\s+([a-z0-9._~+/=-]+)/gi)) {
+    checkRuleField("credential",match[1] ?? match[2]);
+  }
+  assert(!/\$argon2(?:id|i|d)\$|\$2[aby]\$\d\d\$/.test(text), "Rule review exposed a password hash");
+}
+
+export function assertRuleResponseSafe(value, type) {
+  if (!/^text\/html\b/i.test(type)) {
+    if (typeof value === "string") checkRuleText(value);
+    else if (value && typeof value === "object") {
+      for (const [key,child] of Object.entries(value)) {
+        checkRuleField(key,child);
+        assertRuleResponseSafe(child,"application/json");
+      }
+    }
+    return;
+  }
+  for (const doc of htmlEmbeddedJsonDocuments(value)) assertRuleResponseSafe(doc,"application/json");
+  const markup = value.replace(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi, (_,body)=>{
+    checkRuleText(body,true);
+    return " ";
+  }).replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi," ");
+  const decode = text => text.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi,entity=>{
+    const name = entity.slice(1,-1).toLowerCase();
+    if (name.startsWith("#")) return String.fromCodePoint(Number(name.slice(1).replace(/^x/,"0x")));
+    return {quot:'"',apos:"'",amp:"&",lt:"<",gt:">"}[name];
+  });
+  const labelled = markup.replace(/<\/dt>(?=\s*<dd\b)|<\/th>(?=\s*<td\b)/gi,": ");
+  const visible = labelled.replace(/<[a-z][^>]*>/gi,tag=>{
+    const fields = {};
+    for (const [,name,double,single,bare] of tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      const key = name.toLowerCase();
+      const data = decode(double ?? single ?? bare);
+      fields[key] = data;
+      checkRuleField(key.replace(/^data-/,""),data);
+      checkRuleText(data);
+    }
+    for (const key of [fields.name,fields.id,fields.type]) if (key) checkRuleField(key,fields.value);
+    return " ";
+  });
+  checkRuleText(decode(visible.replace(/<\/[\w-]+\s*>/g," ")));
+}
+
 function containsForbiddenDomMaterial(observed, needle) {
   const token = String(needle || "");
   const text = String(observed?.text || "");
@@ -3687,7 +3792,8 @@ function evaluateRequestAssertions(assertions, context) {
           });
           return values.length === 1 ? values[0] : values;
         });
-        semanticPass = sampleValues.length === Number(context.request.repeat?.count || 1) &&
+        semanticPass = (context.caseId !== "EVT-024" || baselinePresent) &&
+          sampleValues.length === Number(context.request.repeat?.count || 1) &&
           sampleValues.length > 1 &&
           sampleValues.every(value => stableEqual(value, sampleValues[0])) &&
           (!baselinePresent || stableEqual(sampleValues[0], baseline));
@@ -3752,7 +3858,11 @@ function evaluateRequestAssertions(assertions, context) {
           baseline,
         });
       }
-      return { operator: assertion.operator, path: assertion.path || null, valueDigest: stableDigest(result.actual) };
+      const bounded = context.caseId === "EVT-024" && assertion.operator === "stable-across-bounded-samples";
+      if (bounded) assert(baselinePresent && Number.isSafeInteger(baseline) && baseline >= 0 && semanticPass,
+        "missing or inconsistent bounded runtime baseline");
+      return { operator: assertion.operator, path: assertion.path || null, valueDigest: stableDigest(result.actual),
+        ...(bounded ? {baseline} : {}) };
     }
     const operator = String(assertion.operator || "");
     const values = assertionValues(context.body, assertion.path, context.contentType, context.status);
@@ -4378,17 +4488,21 @@ function evaluateDomSemanticAssertions(
         sessions: Number(actual.sessions),
         taps: Number(actual.taps),
       } : null;
+      // 기준과 같은 세 표본을 요구하므로 그래프 중간의 이탈도 마지막 값으로 덮지 않는다.
+      const trend = samples.map(({ sessions, taps }) => ({ sessions, taps }));
       if (!actualProjection || !expected ||
+          (caseId === "EVT-024" && trend.some(point => !stableEqual(point, expected))) ||
           !stableEqual(actualProjection, expected)) {
         throwDirectEventDomSemanticFailure({
           caseId, selector, observed, operator, target,
-          actual: actualProjection,
+          actual: caseId === "EVT-024" ? trend : actualProjection,
           expected,
         });
       }
       return {
         operator,
         target,
+        ...(caseId === "EVT-024" ? { trend } : {}),
         responseValueDigest: sha256Digest({
           sessions: actualProjection.sessions,
           taps: actualProjection.taps,
@@ -4396,6 +4510,15 @@ function evaluateDomSemanticAssertions(
       };
     }
     if (operator === "does-not-claim-longrun-pass") {
+      if (caseId === "EVT-024") {
+        const card = observed.properties.runtimeCard;
+        const samples = observed.properties.runtimeTrendSamples;
+        assert(card?.scope === "page-session-only" && card.longrun === "not-provided" &&
+          card.delta && card.baseline && card.bars.length === samples.length && card.bars.every(bar=>bar.visible) &&
+          !/(?:30|120)\s*(?:분|min)|(?:통과|합격|\bpass(?:ed)?\b)/i.test(card.text),
+          "EVT-024 missing bounded display or unexpected long-run claim");
+        return {operator,target,card,samples,responseValueDigest:sha256Digest(card)};
+      }
       const pass = !/(30|120)\s*(분|minute).*pass/i.test(
         String(observed.text || ""));
       if (!pass) {

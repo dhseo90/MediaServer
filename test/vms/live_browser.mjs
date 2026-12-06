@@ -470,12 +470,21 @@ async function denied(context, base, target, expected) {
   return {route:target, status:response.status()};
 }
 
-export async function roleContext(browser, runtime, role, isolateContext) {
-  const {roles} = read(runtime.roleStateMapPath);
-  const context = await browser.newContext({storageState:roles[role], serviceWorkers:'block',
+export async function roleContext(browser, runtime, role, isolateContext, freshViewerPassword) {
+  // 로그아웃은 서버의 세션도 폐기한다. 후속 검색이 쓸 저장 쿠키를 복제하지 않는다.
+  const fresh = freshViewerPassword !== undefined;
+  if (fresh) assert(role==='viewer' && freshViewerPassword);
+  const state = fresh ? {} : {storageState:read(runtime.roleStateMapPath).roles[role]};
+  const context = await browser.newContext({...state, serviceWorkers:'block',
     viewport:{width:1600,height:900}, colorScheme:'light'});
   try {
     const blocked = await isolateContext(context, runtime.httpBase);
+    if (fresh) {
+      const login = await context.request.post(runtime.httpBase+'/login',{
+        form:{username:runtime.auth.usernames.viewer,password:freshViewerPassword},maxRedirects:0,
+      });
+      assert.equal(login.status(),302);
+    }
     const deletes = new Set();
     observedDeletes.set(context,deletes);
     context.on('request', request => {
@@ -485,6 +494,7 @@ export async function roleContext(browser, runtime, role, isolateContext) {
     const who = await context.request.get(runtime.httpBase + '/auth/whoami', {maxRedirects:0});
     const identity = await who.json();
     assert(who.status() === 200 && identity.authenticated && identity.role === role);
+    if (fresh) assert.equal(identity.username,runtime.auth.usernames.viewer);
     return {context, blocked, role:identity.role};
   } catch (error) { await context.close(); throw error; }
 }
@@ -607,6 +617,8 @@ async function viewer(page, context, admin, base, test, cameras) {
   assert.deepEqual(await resources(admin,base),{aliases:0,peers:0});
   errors.push({method:'POST',route:restrictedPath,status:forbidden.status()});
   const detailSession = await observeStart(page,first,() => source.press('Enter'));
+  assert(detailSession !== session,'reconnect reused the stopped alias');
+  const reconnect = await playing(page,first);
   const eventLink = page.locator('#liveDockEvents a.live-event-open');
   const detail = '/client/events#' + new URLSearchParams({view:first.view,event:first.event.eventId});
   await eventLink.and(page.locator('[href="' + detail + '"]')).press('Enter');
@@ -625,7 +637,36 @@ async function viewer(page, context, admin, base, test, cameras) {
   await page.locator('[data-source-view="' + first.view + '"][aria-selected="true"]').waitFor();
   const visible = await page.locator('body').innerText();
   for (const value of [first.file, second.file, 'rtsp://', '/lab/', 'debugCounters']) assert(!visible.includes(value));
-  return {normal:{frames,events,info,active,analysis,detail,back}, error:errors, boundary:{layouts,displays,ended,detailRelease,...cleanup}};
+  return {normal:{frames,events,info,active,analysis,detail,back,reconnect,distinctAlias:true}, error:errors, boundary:{layouts,displays,ended,detailRelease,...cleanup}};
+}
+
+// 기존 이탈·폴링 판독이 끝난 뒤 같은 viewer로 실제 재생 중 로그아웃한다.
+// 인증 소멸 뒤의 접근 거부만으로 세션 반환을 추정하지 않는다.
+async function logoutPlaying(page,context,admin,base,camera,control) {
+  const entry = await page.goto(base+'/client/live');
+  assert.equal(entry.status(),200);
+  const session = await observeStart(page,camera,()=>page.locator(control).press('Enter'));
+  const frames = await playing(page,camera);
+  const active = await resources(admin,base);
+  assert.deepEqual(active,{aliases:1,peers:1});
+  const [logout] = await Promise.all([
+    page.waitForResponse(r=>r.url()===base+'/logout' && r.request().method()==='POST'),
+    page.waitForURL(base+'/login'),
+    page.locator('form[action="/logout"][data-live-logout-cleanup-bound="1"] button[type="submit"]').click(),
+  ]);
+  assert.equal(logout.status(),302);
+  assert(observedDeletes.get(context)?.has(session),'logout did not request owned session deletion');
+  const who = await context.request.get(base+'/auth/whoami',{maxRedirects:0});
+  assert.equal(who.status(),401);
+  assert.equal((await who.json()).authenticated,false);
+  const returned = await eventually(async()=>{
+    const life = await lifecycleStatus(admin,base);
+    return [life.clientSessionAliases,life.httpEgressSessions,life.activeSessions,
+      life.resourceActiveSessions,life.activeAnalysisTaps].every(value=>value===0) &&
+      {aliases:life.clientSessionAliases,peers:life.httpEgressSessions};
+  },'viewer logout retained live resources');
+  return {frames,active,status:logout.status(),whoStatus:who.status(),authenticated:false,deleteRequested:true,returned,
+    subscriptions:await releasedSubscriptions(admin,base)};
 }
 
 async function monitor(page, context, admin, base, test, cameras, flow) {
@@ -740,7 +781,12 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
     assert.equal(config.status(), 200); assertLocalIceConfig(await config.json(), localIcePort);
     for (const test of cases) {
       const cameras = fixtures(runtime, test.role);
-      const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext);
+      let password;
+      if (test.role==='viewer') {
+        password = JSON.parse(handle.exactCaseEnv.MEDIA_SERVER_V390_UI_ROLE_SECRETS).roles.viewer;
+        assert(password);
+      }
+      const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext,password);
       try {
         const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
         const before = await resources(admin.request, base);
@@ -770,12 +816,22 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         assert.deepEqual(after,before);
         assert.deepEqual(blocked,[]); assert.deepEqual(errors,[]);
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
+        observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
+        if (role === 'viewer') {
+          observation.boundary.logout = await logoutPlaying(page,context,admin.request,base,cameras[0],test.control);
+          const retained = await roleContext(browser,runtime,'viewer',isolateContext);
+          try {
+            assert.deepEqual(retained.blocked,[]);
+            observation.boundary.logout.savedViewerAuthenticated = true;
+          } finally { await retained.context.close(); }
+          assert.deepEqual(blocked,[]);
+          assert.deepEqual(errors,[]);
+        }
         const log = fs.readFileSync(flow.log,'utf8');
         for (const offer of flow.offers.values()) {
           if (offer.confirmed) assert.deepEqual(serverPair(log, offer.key), offer.confirmed);
         }
         observation.boundary.iceSignaling = flow.ice;
-        observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         results.push({...test,role,result:'PASS',oracleSha256:feature.files[test.oracle],...observation});
       } finally { await context.close(); }
     }

@@ -128,6 +128,15 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     const account = page.locator('.auth-card [name="username"]');
     assert.equal(await account.inputValue(), username);
     assert(await account.evaluate(n => n.readOnly));
+    // 같은 최초 설정 화면에서 정책 표시와 약한 입력의 거부를 확인한다. 제출값은 남기지 않는다.
+    const panel = page.locator('form.auth-form-grid[data-testid="auth-setup-form"] [data-testid="auth-password-policy"]');
+    assert(await panel.isVisible());
+    const policy = await panel.innerText();
+    assert.match(policy,/kr-privacy/);
+    const weak = 'lowercaseonly';
+    const refusal = await submit(page, base, setup, {setupCode,password:weak,confirm:weak}, 400);
+    const weakPolicy = {policy,status:refusal.status(),feedback:await feedback(page,'alert',/문자 종류를 2종류 이상/),
+      stillRequired:await who(context,base,'','',true)};
     const wrongCode = await submit(page, base, setup, {setupCode:'unissued-vms-setup-code', password, confirm:password}, 403);
     const codeFeedback = await feedback(page, 'alert', /설정 코드를 확인하고 다시 입력하세요/);
     const stillRequired = await who(context, base, '', '', true);
@@ -141,7 +150,7 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     assert.deepEqual(faults, [], setup.id + ' uncaught page exception');
     assert.deepEqual(rejected, []);
     return {response, observations:{normal:{status:response.status(), landing:new URL(page.url()).pathname, after},
-      error, boundary:{before, wrongCode:wrongCode.status(), codeFeedback, stillRequired, reusedSetupLocation:closed.headers().location, geometry}}};
+      error:{...error,weakPolicy}, boundary:{before, wrongCode:wrongCode.status(), codeFeedback, stillRequired, reusedSetupLocation:closed.headers().location, geometry}}};
   } finally { await page.close(); }
 }
 

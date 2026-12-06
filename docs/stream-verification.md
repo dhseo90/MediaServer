@@ -285,6 +285,12 @@ MacDog의 정상 주간 단독·순서가 바뀐 두 창, 초기화 전후, stal
 
 [현행 정의](../test/fixtures/current_feature_registry.json)의 같은 ID에 owner, 구현 상태, 실제 source·consumer·runner·fixture·oracle 경로, 동작과 정상·오류·경계의 독립 기대값을 기록한다. 검증 영역은 `stabilization`, `30min`, `120min`, `actual-ui` 중 필요한 영역을 선택한다. L0~L3 중 적용 수준, 영향과 변경 경로도 적는다. UI 대상은 exact ID·역할·route·control·action·completion oracle을 연결한다. 비UI 기능은 UI 목록을 비운다. 변경된 공유 입력은 영향받은 기존 기능에도 등록한다. 미구현 파일이 있으면 coverage 보고서에 누락으로 표시한다. 구현·검토 대기는 구현 evidence 명령과 최종 인수에서 확인한다.
 
+장시간 검증과 실제 UI의 관측 시간이 다르면 정의의 `normalByArea.actual-ui`에 UI 정상 기대값을 등록한다. 영수증의 `expect`와 관측의 `checks.*.expected`는 모두 해당 영역의 기대값과 일치해야 한다. 오류·경계는 공통 `expect`를 사용한다. 검토 원문의 공통 기대값과 함께 전체 정의 지문으로 영역별 등록도 확인한다.
+
+RULE-102는 사용자가 승인한 동등한 실제 브라우저 검증을 적용한다. 과거 인앱 영수증과 `verify-rule-ui --in-app-evidence`는 당시 출처로 보존한다. 현행 공식 operator 조작과 같은 후보의 격리 Playwright 보조 관측을 함께 판독한다. 별도 역할 세션에서 생성 ID, 저장 전 정상·충돌·참조 누락·시나리오 영향, EventRecord 이동, Users·Sources 탐색과 권한 거부를 확인한다. 실제 엔진·버전, 화면 원본, 요청·응답 판독, 변경 전후 상태, 검증 행렬과 소유 종료를 영수증에 연결한다. 이 근거가 기존 조작과 권한 경계를 충족하는지 독립 검토한다. 검증 수단 변경은 이 기능의 현행 판정에 적용한다.
+
+EVT-024의 기존 장시간 기대값은 단기 화면 관측으로 입증할 수 없으므로 사용자 결정에 따라 판정을 분리한다. 실제 UI에서 250ms 간격의 3개 표본과 기준값, 세션·분석 탭 수의 안정성, 그래프 표본 수·변화량 일치, 장시간 통과 표시 부재를 확인한다. EVT-024의 안정화·30분 등록과 원래 drift 요구를 유지한다. UI 영수증은 장시간 근거로 사용할 수 없다. 최종 개발 인수에는 같은 후보의 적격 30분 증거와 120분 대상 기능의 적격 120분 증거가 모두 필요하다.
+
 제품 검토는 로컬·원격 Codex 모두 구현자와 이력을 공유하지 않는 읽기 전용 검토 맥락에서 수행한다. Codex는 승인 범위, 독립 기대값, 게시 후보 또는 동결한 staged Tree와 단일 부모 base, 후보 Tree와 전체 변경을 전달한다. 고정 diff 지문은 저장소 루트에서 `git diff --raw --no-abbrev --no-renames --no-ext-diff --ignore-submodules=none -z BASE CANDIDATE --`의 원바이트 SHA-256이다. 검토자는 두 Tree의 실제 내용 diff·전이 소비자·입력 파일과 원자료를 열어 판정한다. 추가 수정은 새 검토 대상으로 전달한다. 제품 인수가 나중에 실행되면 해당 결과도 별도 맥락에서 확인한 뒤 영수증 지문을 포함한 갱신 결정을 받는다.
 
 검토자가 반환한 공개 가능한 JSON 원문을 `test/fixtures/feature-reviews/<SHA-256>.json`에 보관한다. 호출자는 실제 도구의 배정·반환 이벤트를 비공개로 보존하고 별도 맥락·읽기 전용 배정·응답 출처·검토 대상을 대조한다. 공개 `delivery`와 두 context 참조는 원본에 대응하는 불투명 지문을 쓸 수 있다. [결정 목록](../test/fixtures/current_feature_attestations.json)의 기능별 행에는 이 전달에서 관측한 reviewer·implementationContext·reviewContext·delivery·target과 응답 지문을 넣는다. 원문 schema `media-server.independent-feature-review.v2`의 각 features 항목에 ID, 구현자, 범위·정의·파일 지문, 세 기대값과 검토 관측, 지적·해소 여부, 결정·근거와 영역별 실제 영수증 지문을 기록한다. 동일 후보의 묶음 검토도 기능별 판정과 실행 증거를 따로 적용한다. 실행 원문이나 검토 채팅 전체를 공개할 필요는 없다. 정확한 필드와 예시는 [검증기](../scripts/internal/current_feature_registry.mjs)와 [오프라인 계약](../scripts/internal/current_feature_registry.test.mjs)에 있다.

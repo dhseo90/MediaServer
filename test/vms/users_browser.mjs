@@ -126,6 +126,25 @@ async function capture(page, dir, name) {
   ]});
 }
 
+async function unassigned(page, guest, base, username, status) {
+  const rows = (await read(page, requests)).accessRequests.filter(row => row.username === username);
+  assert.equal(rows.length, 1);
+  assert(rows[0].status === status && !rows[0].inviteId);
+  const accounts = (await read(page, users)).users.filter(row => row.username === username).length;
+  const invitations = (await read(page, invites)).invites.filter(row => row.username === username).length;
+  assert.equal(accounts, 0);
+  assert.equal(invitations, 0);
+  const login = await guest.request.post(base + '/login', {
+    form:{username,password:resolveAcceptanceRoleSecrets().viewer},maxRedirects:0
+  });
+  assert.equal(login.status(), 401);
+  const {authenticated} = await read(guest, '/auth/whoami', 401);
+  assert.equal(authenticated, false);
+  const views = await guest.request.get(base + '/client/api/views', {maxRedirects:0});
+  assert.equal(views.status(), 401);
+  return {status:rows[0].status,accounts,invitations,login:login.status(),authenticated,views:views.status()};
+}
+
 async function checkAccess(page, guest, base, viewId, dir) {
   for (const username of [applicant,declined]) {
     await authForm(guest, base, '/client/request-access', {username,viewId,reason:'VMS access'}, 201);
@@ -135,7 +154,7 @@ async function checkAccess(page, guest, base, viewId, dir) {
   const requestId = name => pending.find(item => item.username === name && item.status === 'pending').requestId;
   const before = (await read(page, users)).users.filter(user => [applicant,declined].includes(user.username));
   assert.equal(before.length, 0);
-  assert.equal((await read(guest, '/auth/whoami', 401)).authenticated, false);
+  const pendingAccess = await unassigned(page, guest, base, applicant, 'pending');
   await page.setViewportSize({width:390,height:900});
   const header = page.locator('header.app-chrome[data-vms-shell=compact]');
   await header.locator('.language-select').selectOption('en');
@@ -149,6 +168,7 @@ async function checkAccess(page, guest, base, viewId, dir) {
   assert((await read(page, requests)).accessRequests.some(item => item.username === declined && item.status === 'pending'));
   await submit(page, reject, requests + '/' + requestId(declined) + '/reject', 200);
   await page.locator('[data-users-jump=requests][data-count="1"]').waitFor();
+  const rejectedAccess = await unassigned(page, guest, base, declined, 'rejected');
   const approve = page.locator('#access-requests-body tr').filter({hasText:applicant}).locator(access.control);
   await submit(page, approve, requests + '/' + requestId(applicant) + '/approve', 200);
   await page.locator('[data-users-jump=requests][data-count="0"]').waitFor();
@@ -156,6 +176,12 @@ async function checkAccess(page, guest, base, viewId, dir) {
   assert(decisions.some(item => item.username === declined && item.status === 'rejected' && !item.inviteId));
   const approved = decisions.find(item => item.username === applicant && item.status === 'approved');
   assert(approved?.inviteId);
+  const matching = (await read(page, invites)).invites.filter(item => item.username === applicant);
+  assert.equal(matching.length, 1);
+  const invitation = matching[0];
+  assert(invitation.inviteId === approved.inviteId && invitation.used === false);
+  assert(invitation.role === 'viewer' && invitation.viewId === viewId);
+  assert(invitation.scopes.includes('view:read:' + viewId));
   const waiting = (await read(page, users)).users.filter(user => [applicant,declined].includes(user.username));
   assert.equal(waiting.length, 0);
   const output = await page.locator('#request-invite-output').innerText();
@@ -188,9 +214,11 @@ async function checkAccess(page, guest, base, viewId, dir) {
   await page.setViewportSize({width:760,height:900});
   const tablet = await jump(page, 'users', 'Accounts');
   await capture(page,dir,'accounts');
-  return {normal:{approval:approved.status,role:principal.role,visibleViews:views.length,invites:issued.length},
-    error:{requestRetry,inviteRetry},
-    boundary:{pendingAccounts:before.length,accountsBeforeSetup:waiting.length,layouts:[mobile,narrow,tablet]}};
+  const approvedAccess = {status:approved.status,invitations:matching.length,role:invitation.role,
+    view:invitation.viewId,scopes:invitation.scopes,visible:views.map(view => view.viewId)};
+  return {normal:{approval:approved.status,role:principal.role,visibleViews:views.length,invites:issued.length,approvedAccess},
+    error:{requestRetry,inviteRetry,rejectedAccess},
+    boundary:{pendingAccess,pendingAccounts:before.length,accountsBeforeSetup:waiting.length,layouts:[mobile,narrow,tablet]}};
 }
 
 async function toggle(page, name, enable, status) {
@@ -246,6 +274,114 @@ async function checkRole(page, guest, admin, viewId, dir) {
     boundary:{authenticatedAfterDisable:revoked.authenticated,activeAdmins:(await activeAdmins()).length,desktop}};
 }
 
+// 같은 서버에서 각 권한을 새 세션으로 검사한다. 거부된 쓰기도 관리자가 별도로 재조회한다.
+async function checkWriteScopes(browser, admin, base, isolateContext) {
+  const catalog = '/ops/api/rules/catalog';
+  const owned = [];
+  const result = {};
+  const send = async (page, method, route, data) => {
+    const response = await page.request.fetch(base + route, {method,data,maxRedirects:0});
+    return response.status();
+  };
+  const records = async () => {
+    const {profiles,rules} = await read(admin,catalog);
+    return {profiles,rules,sources:(await read(admin,'/ops/api/sources')).sources,
+      views:(await read(admin,'/ops/api/views')).views};
+  };
+  const account = async name => (await read(admin,users)).users.find(row => row.username === name);
+  // 첫 계정이 만드는 소스를 나머지 두 계정의 유효한 view 입력에도 사용한다.
+  const sourceId = '9781';
+  const plans = [['source','9781',['ops:read','source:write']],['read','9782',['ops:read']],
+    ['rule','9783',['ops:read','rule:write']]];
+  const failures = [];
+  try {
+    for (const [kind,id,scopes] of plans) {
+      const username = 'vms_scope_' + kind;
+      assert(!await account(username));
+      const password = resolveAcceptanceRoleSecrets().operator;
+      const disable = users + '/' + username + '/disable';
+      owned.unshift(async () => {
+        if (!await account(username)) return;
+        assert.equal(await send(admin,'POST',disable),200);
+        assert.equal((await account(username)).enabled,false);
+      });
+      assert.equal(await send(admin,'POST',users,{username,password,displayName:'Scope '+kind,
+        role:'operator',scopes,enabled:true,mustChangePassword:false}),201);
+      const context = await browser.newContext({serviceWorkers:'block'});
+      try {
+        const blocked = await isolateContext(context,base);
+        const page = await context.newPage();
+        page.setDefaultTimeout(6000);
+        const login = await page.request.post(base+'/login',{form:{username,password},maxRedirects:0});
+        assert.equal(login.status(),302);
+        const navigation = await page.goto(base+'/ops/sources');
+        assert.equal(navigation.status(),200);
+        assert.equal(page.url(),base+'/ops/sources');
+        const add = page.locator('#add-channel');
+        await add.waitFor();
+        const locked = await add.isDisabled();
+        assert.equal(locked,kind !== 'source');
+        const principal = await read(page,'/auth/whoami');
+        assert(principal.username === username && principal.role === 'operator');
+        assert.deepEqual([...principal.scopes].sort(),scopes);
+        const reads = {};
+        for (const route of ['/ops/api/sources','/ops/api/views',catalog,users]) {
+          reads[route] = await send(page,'GET',route);
+          assert.equal(reads[route],route === users ? 403 : 200);
+        }
+        const writes = {};
+        const attempts = [
+          ['sources','/ops/api/sources',{sourceId:id,displayName:'Scope input',kind:'webrtc',
+            webrtcSourceId:'scope-'+id,enabled:false},'source'],
+          ['views','/ops/api/views',{sourceId,viewId:id,displayName:'Scope view',enabled:true,
+            allowedOverlayModes:['raw'],maxTiles:2},'source'],
+          ['profiles','/lab/analysis/profiles',{id,detector:'yolo',fps:6,maxQueue:1,confidence:0.25,
+            nms:0.45,inputWidth:640,inputHeight:640,trackingClasses:['person'],enabled:true},'rule'],
+          ['rules','/lab/analysis/rules',{id,enabled:true,ruleKind:'basic',analysis:{classes:['person']},
+            event:{type:'presence',minConfidence:0.25,minDurationMs:0,region:{type:'polygon',
+              points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}}},'rule']
+        ];
+        const before = await records();
+        const idField = {sources:'sourceId',views:'viewId',profiles:'id',rules:'id'};
+        for (const [key,route,data,writer] of attempts) {
+          const matches = row => String(row[idField[key]] ?? row.profileId) === id;
+          assert(!before[key].some(matches),key+' collision');
+          owned.unshift(async () => {
+            if (!(await records())[key].some(matches)) return;
+            assert.equal(await send(admin,'DELETE',route+'/'+id),200);
+            const remaining = (await records())[key].filter(matches);
+            assert(remaining.length === 0 || (writer === 'source' && remaining.every(row => row.enabled === false)));
+          });
+          const status = await send(page,'POST',route,data);
+          const rows = (await records())[key].filter(matches);
+          const allowed = writer === kind;
+          assert.equal(status,allowed ? 201 : 403,kind+' '+key);
+          assert.equal(rows.length,allowed ? 1 : 0);
+          writes[key] = {status,stored:rows.length};
+        }
+        const userWrite = await send(page,'POST',disable);
+        assert.equal(userWrite,403);
+        const enabled = (await account(username)).enabled;
+        assert.equal(enabled,true);
+        await page.close();
+        assert.deepEqual(blocked,[]);
+        result[kind] = {scopes:principal.scopes,route:navigation.status(),locked,reads,writes,userWrite,enabled};
+      } finally {
+        await context.close();
+      }
+    }
+  } catch (error) {
+    failures.push(error);
+  } finally {
+    for (const release of owned) {
+      try { await release(); } catch (error) { failures.push(error); }
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures,'Scope checks and cleanup');
+  return result;
+}
+
 export async function checkUsers(browser, {runtime}, feature, isolateContext, dir) {
   const base = runtime.httpBase;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -262,6 +398,7 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
     }
     const accessResult = await checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir);
     const roleResult = await checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir);
+    roleResult.normal.scopeChecks = await checkWriteScopes(browser,page,base,isolateContext);
     assert.deepEqual(faults, []);
     assert.deepEqual(blocked.flat(), []);
     return cases.map((test,index) => ({...test,result:'PASS',oracleSha256:feature.files[test.oracle],
@@ -269,4 +406,66 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
   } finally {
     await Promise.all([admin.close(),guest.close()]);
   }
+}
+
+// 관리자 진입과 별개로 같은 세대의 실제 주체마다 허용 경로와 거부 경로를 읽는다.
+export async function checkAssignedAccess(browser, runtime, features, isolateContext) {
+  const {roleContext} = await import('./live_browser.mjs');
+  const base = runtime.httpBase, view = runtime.auth.defaultViewId;
+  const prefix = '/client/api/views/'+encodeURIComponent(view);
+  const observations = {};
+  for (const role of ['admin','operator','viewer','integrator']) {
+    const {context,blocked} = await roleContext(browser,runtime,role,isolateContext);
+    const requests = [];
+    try {
+      const page = await context.newPage();
+      const visit = async (route,status) => {
+        const response = await page.goto(base+route);
+        assert.equal(response.url(),base+route);
+        assert.equal(response.status(),status,role+' '+route);
+        requests.push({route,status:response.status()});
+      };
+      const api = async (route,status) => {
+        const response = await context.request.get(base+route,{maxRedirects:0});
+        assert.equal(response.status(),status,role+' '+route);
+        requests.push({route,status:response.status()});
+        return response;
+      };
+      const observed = observations[role] = {role,requests};
+      if (role === 'admin') {
+        await visit('/ops/users',200);
+        await page.locator('#user-form').waitFor({state:'attached'});
+      } else if (role === 'operator') {
+        await visit('/ops/home',200);
+        await api('/ops/api/sources',200);
+        await api('/ops/api/users',403);
+      } else {
+        if (role === 'viewer') {
+          await visit('/client/live',200);
+          const channels = page.locator('[data-testid="client-live-source-tree"] [data-source-view]');
+          await channels.first().waitFor();
+          observed.visible = await channels.evaluateAll(nodes => nodes.map(n => n.dataset.sourceView));
+          assert.deepEqual(observed.visible,[view]);
+        } else {
+          await api(prefix+'/events?limit=1',200);
+          await api(prefix+'/dashboard',403);
+          await visit('/client',403);
+        }
+        const list = await (await api('/client/api/views',200)).json();
+        observed.liveViews = list.views.map(v => v.viewId);
+        assert.deepEqual(observed.liveViews,role === 'viewer' ? [view] : []);
+        await api('/ops/api/sources',403);
+        await api('/lab/runtime/status',403);
+      }
+    } finally {
+      await context.close();
+      assert.deepEqual(blocked,[]);
+    }
+  }
+  return features.map((feature,index) => {
+    const principal = observations[['operator','viewer','integrator'][index]];
+    const c = feature.definition.uiCases[0];
+    return [{...c,oracleSha256:feature.files[c.oracle],result:'PASS',normal:principal,
+      error:principal.requests.filter(r => r.status===403),boundary:{admin:observations.admin,role:principal.role}}];
+  });
 }

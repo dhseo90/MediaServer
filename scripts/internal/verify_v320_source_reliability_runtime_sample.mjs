@@ -4,46 +4,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
-const rawArgs = process.argv.slice(2);
-if (hasHelpFlag(rawArgs)) {
-  printUsageAndExit(`v3.2.0 Source Reliability runtime sample verification
-
-Usage:
-  ./server.sh verify-v320-source-reliability-runtime-sample [options]
-
-Options:
-  --http-base <url>     실행 중인 서버 HTTP base입니다. 기본 http://127.0.0.1:8081.
-  --timeout-ms <ms>     HTTP 대기 시간입니다. 기본 10000.
-  -h, --help            도움말 출력
-
-Checks:
-  - A throwaway EventRecord fixture appears in /ops/api/events/reviews
-  - The matching unifiedResolutionWorkspace item contains sourceReliability
-  - sourceReliability keeps Ops-only boundary flags and does not expose source URL/raw JSON/debug material
-  - The EventRecord fixture and snapshot/clip files are restored or removed after verification
-`);
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
 }
 
-assertKnownOptions(rawArgs, ["http-base", "timeout-ms", "h", "help"]);
-
-const args = parseArgs(rawArgs);
-const httpBase = String(args.httpBase || "http://127.0.0.1:8081").replace(/\/+$/, "");
-const timeoutMs = Number(args.timeoutMs || 10000);
-
-await requestJson("/health");
-const storageStatus = await requestJson("/lab/analysis/event-storage/status");
-if (storageStatus?.enabled !== true) {
-  throw new Error("EventRecord storage must be enabled for v3.2 Step 5 runtime sample verification");
+export function sourceReliabilityReviewRoute(eventId) {
+  return `/ops/api/events/reviews?eventId=${encodeURIComponent(eventId)}&limit=5&evidence=any&includeArchives=1`;
 }
 
-const fixture = seedSourceReliabilityEventRecordFixture(storageStatus);
-try {
-  const response = await requestJson(
-    `/ops/api/events/reviews?eventId=${encodeURIComponent(fixture.eventId)}&limit=5&evidence=any&includeArchives=1`,
-  );
+export function verifySourceReliabilityResponse(response, fixture) {
   const workspace = response?.unifiedResolutionWorkspace || {};
   assert(workspace.schema === "media-server.ops.v320-unified-events-workspace.v1", "workspace schema mismatch");
   assert(workspace.sourceReliabilityContextImplemented === true, "source reliability implementation flag missing");
@@ -79,30 +52,73 @@ try {
   assert(!responseText.includes("rtsp://internal.example"), "runtime sample leaked source URL fixture text");
   assert(!responseText.includes("fixture-token"), "runtime sample leaked token fixture text");
 
-  console.log("[pass] runtime health reachable");
-  console.log("[pass] EventRecord storage enabled");
-  console.log("[pass] fixture EventRecord appears in unified resolution workspace");
-  console.log("[pass] fixture item contains sourceReliability schema");
-  console.log("[pass] sourceReliability reads fixture sourceId");
-  console.log("[pass] sourceReliability keeps Ops-only boundary flags");
-  console.log("[pass] sourceReliability avoids source URL/raw JSON/debug/client exposure");
-  console.log("[pass] sourceReliability runtime response avoids fixture secret text");
-  console.log("");
-  console.log("== v3.2.0 source reliability runtime sample summary ==");
-  console.log(`- eventId: ${fixture.eventId}`);
-  console.log(`- sourceId: ${fixture.sourceId}`);
-  console.log(`- sourceHealthStatus: ${reliability.sourceHealthStatus}`);
-  console.log(`- sourceHealthReason: ${reliability.sourceHealthReason}`);
-  console.log(`- recentFailureContext: ${reliability.recentFailureContext}`);
-  console.log(`- operatorRecheckRoute: ${reliability.operatorRecheckRoute}`);
-  console.log("- sourceRegistryWritePerformed: false");
-  console.log("- sourceUrlExposed: false");
-  console.log("- rawJsonExposed: false");
-  console.log("- debugMaterialExposed: false");
-  console.log("- pass: 8");
-  console.log("- fail: 0");
-} finally {
-  cleanupSourceReliabilityEventRecordFixture(fixture);
+  return reliability;
+}
+
+async function main() {
+  const rawArgs = process.argv.slice(2);
+  if (hasHelpFlag(rawArgs)) {
+    printUsageAndExit(`v3.2.0 Source Reliability runtime sample verification
+
+Usage:
+  ./server.sh verify-v320-source-reliability-runtime-sample [options]
+
+Options:
+  --http-base <url>     실행 중인 서버 HTTP base입니다. 기본 http://127.0.0.1:8081.
+  --timeout-ms <ms>     HTTP 대기 시간입니다. 기본 10000.
+  -h, --help            도움말 출력
+
+Checks:
+  - A throwaway EventRecord fixture appears in /ops/api/events/reviews
+  - The matching unifiedResolutionWorkspace item contains sourceReliability
+  - sourceReliability keeps Ops-only boundary flags and does not expose source URL/raw JSON/debug material
+  - The EventRecord fixture and snapshot/clip files are restored or removed after verification
+`);
+  }
+
+  assertKnownOptions(rawArgs, ["http-base", "timeout-ms", "h", "help"]);
+
+  const args = parseArgs(rawArgs);
+  const httpBase = String(args.httpBase || "http://127.0.0.1:8081").replace(/\/+$/, "");
+  const timeoutMs = Number(args.timeoutMs || 10000);
+  const requestJson = route => fetchJson(httpBase, route, timeoutMs);
+
+  await requestJson("/health");
+  const storageStatus = await requestJson("/lab/analysis/event-storage/status");
+  if (storageStatus?.enabled !== true) {
+    throw new Error("EventRecord storage must be enabled for v3.2 Step 5 runtime sample verification");
+  }
+
+  const fixture = seedSourceReliabilityEventRecordFixture(storageStatus);
+  try {
+    const response = await requestJson(sourceReliabilityReviewRoute(fixture.eventId));
+    const reliability = verifySourceReliabilityResponse(response, fixture);
+
+    console.log("[pass] runtime health reachable");
+    console.log("[pass] EventRecord storage enabled");
+    console.log("[pass] fixture EventRecord appears in unified resolution workspace");
+    console.log("[pass] fixture item contains sourceReliability schema");
+    console.log("[pass] sourceReliability reads fixture sourceId");
+    console.log("[pass] sourceReliability keeps Ops-only boundary flags");
+    console.log("[pass] sourceReliability avoids source URL/raw JSON/debug/client exposure");
+    console.log("[pass] sourceReliability runtime response avoids fixture secret text");
+    console.log("");
+    console.log("== v3.2.0 source reliability runtime sample summary ==");
+    console.log(`- eventId: ${fixture.eventId}`);
+    console.log(`- sourceId: ${fixture.sourceId}`);
+    console.log(`- sourceHealthStatus: ${reliability.sourceHealthStatus}`);
+    console.log(`- sourceHealthReason: ${reliability.sourceHealthReason}`);
+    console.log(`- recentFailureContext: ${reliability.recentFailureContext}`);
+    console.log(`- operatorRecheckRoute: ${reliability.operatorRecheckRoute}`);
+    console.log("- sourceRegistryWritePerformed: false");
+    console.log("- sourceUrlExposed: false");
+    console.log("- rawJsonExposed: false");
+    console.log("- debugMaterialExposed: false");
+    console.log("- pass: 8");
+    console.log("- fail: 0");
+  } finally {
+    cleanupSourceReliabilityEventRecordFixture(fixture);
+  }
 }
 
 function parseArgs(argv) {
@@ -127,7 +143,7 @@ function parseArgs(argv) {
   return parsed;
 }
 
-async function requestJson(route) {
+async function fetchJson(httpBase, route, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

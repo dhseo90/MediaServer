@@ -2971,6 +2971,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       caseId: item.caseId,
       entries: browser.consoleEntries(),
     });
+    if (browser.responseInspection) trace.responseInspection = browser.responseInspection();
     writeJson(tracePath, trace);
     caseResult = {
       caseId: item.caseId,
@@ -3210,6 +3211,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
           caseId: item.caseId,
           entries: browser ? browser.consoleEntries() : [],
         });
+        if (browser?.responseInspection) trace.responseInspection = browser.responseInspection();
         writeJson(tracePath, trace);
       } catch (error) {
         cleanupFailure ||= error;

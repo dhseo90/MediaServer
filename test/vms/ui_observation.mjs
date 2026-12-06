@@ -25,6 +25,36 @@ export function observationPlan(feature, read, hash) {
   return {feature:feature.id, oracle, inputs, cases:uiCases.map(({id,role}) => ({id,role}))};
 }
 
+// 기존 등록 조작을 보충할 때도 원래 Oracle과 추가 판독기를 각자 결속한다.
+export function supplementalPlan(feature, oracle, hash) {
+  const {uiCases, runners, fixtures, oracles, areas} = feature.definition;
+  assert(feature.reviewed && feature.coverageComplete && areas.includes('actual-ui'));
+  assert(runners.includes(oracle) && oracles.includes(oracle));
+  assert(uiCases.length && new Set(uiCases.map(c => c.id)).size === uiCases.length);
+  for (const c of uiCases) {
+    assert(oracles.includes(c.oracle) && c.id && c.control && c.action && c.route.startsWith('/'));
+    assert(['admin','operator','viewer','anonymous'].includes(c.role));
+  }
+  const inputs = {};
+  for (const file of new Set([...runners,...fixtures,...oracles])) {
+    inputs[file] = hash(file);
+    assert.equal(inputs[file],feature.files[file],'supplement input drift: '+file);
+  }
+  return {feature:feature.id,oracle,inputs,cases:uiCases};
+}
+
+// 같은 ID만으로 역할이나 판독 경로가 다른 조작을 인정하지 않는다.
+export function checkSupplementRows(feature, rows) {
+  assert.deepEqual(rows.map(r => r.id),feature.definition.uiCases.map(c => c.id));
+  for (const [i,c] of feature.definition.uiCases.entries()) {
+    const row = rows[i];
+    for (const key of ['role','route','control','action']) assert.equal(row[key],c[key]);
+    assert.equal(row.oracleSha256,feature.files[c.oracle]);
+    assert.equal(row.result,'PASS');
+    for (const kind of ['normal','error','boundary']) assert(row[kind] && Object.keys(row[kind]).length);
+  }
+}
+
 // 자유 문자열·주소·본문·입력값은 내보내지 않는다. 실제 문구·대표 자료의 의미는 기능별 판독을 유지한다.
 export function visibleState() {
   const root = document.documentElement;

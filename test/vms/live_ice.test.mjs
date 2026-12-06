@@ -5,7 +5,38 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {readShutdownTrace} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
-import {confirmedPair, incomingEndpoints, serverPair} from './live_browser.mjs';
+import {confirmedPair, incomingEndpoints, roleContext, serverPair} from './live_browser.mjs';
+
+test('live logout consumes only the new viewer session and search can reuse the saved session', async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'live-role-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true}));
+  const runtime={httpBase:'http://127.0.0.1:1',roleStateMapPath:path.join(dir,'roles.json'),auth:{usernames:{viewer:'reader'}}};
+  fs.writeFileSync(runtime.roleStateMapPath,JSON.stringify({roles:{viewer:'saved'}}));
+  const active=new Set(['saved']);
+  const browser={newContext:async options=>{
+    let session=options.storageState;
+    return {on(){},close(){},logout(){active.delete(session);},request:{
+      async post(url,request) {
+        assert.equal(session,undefined);
+        assert.equal(url,runtime.httpBase+'/login');
+        assert.equal(request.form.username,'reader');
+        session='fresh';
+        active.add(session);
+        return {status:()=>302};
+      },
+      async get() {
+        assert(active.has(session));
+        return {status:()=>200,json:async()=>({authenticated:true,role:'viewer',username:'reader'})};
+      },
+    }};
+  }};
+  const isolate=async()=>[];
+  const live=await roleContext(browser,runtime,'viewer',isolate,'fixture');
+  live.context.logout();
+  assert.deepEqual([...active],['saved']);
+  const search=await roleContext(browser,runtime,'viewer',isolate);
+  await search.context.close();
+});
 
 const host = 'candidate:1 1 UDP 2013266431 127.0.0.1 53000 typ host';
 const item = (candidate, sdpMLineIndex = 0) => ({candidate, sdpMLineIndex});

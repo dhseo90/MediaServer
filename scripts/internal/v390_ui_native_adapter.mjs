@@ -3,6 +3,7 @@ import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
 import fs from "node:fs";
+import { containsForbiddenResponseMaterial } from "./v390_ui_exact_oracle_runtime.mjs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -1260,6 +1261,24 @@ export function legacyRequestEvidenceTuple(lifecycleClass, {
   });
 }
 
+// 등록된 제외 항목의 구조 판독만 지원한다. 문구·권한·시각 판단은 독립 검토에서 별도로 한다.
+export function registeredResponseFields(error) {
+  const match = /응답에서 제외(?: [(]|: |할 필드 )([^.]+)/u.exec(error || "");
+  return match ? [...new Set(match[1].split(")")[0].split(",").map(key => key.trim()).filter(Boolean))] : [];
+}
+
+// 원본은 브라우저 안의 응답에서만 읽고 값·헤더·주소를 기록하지 않는다.
+// 읽지 못한 응답에는 제외 성공을 부여할 수 없다.
+export async function inspectRegisteredResponse(response, fields) {
+  const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (type !== "text/html" && type !== "application/json" && !type.endsWith("+json")) return null;
+  const bytes = await response.body();
+  const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+  const body = type === "text/html" ? text : JSON.parse(text);
+  return {type, bytes:bytes.length, sha256:createHash("sha256").update(bytes).digest("hex"),
+    matches:fields.filter(key => containsForbiddenResponseMaterial(body,key,type))};
+}
+
 async function openNativePlaywrightPage(playwright, {
   httpBase,
   pagePath,
@@ -1289,6 +1308,9 @@ async function openNativePlaywrightPage(playwright, {
   const routeInjectedCorrelations = new WeakMap();
   const routeRequestOwnerships = new WeakMap();
   const correlationRouteFailures = [];
+  const definition = caseId && require("../../test/fixtures/current_feature_registry.json").features.find(f => f.id === caseId);
+  const fields = registeredResponseFields(definition?.expect.error);
+  const inspection = {fields, responses:[]};
   const pendingSafeResponseReads = new Set();
   const safeResponseReadFailures = [];
   let diagnosticMarkerProbe = null;
@@ -1900,6 +1922,16 @@ async function openNativePlaywrightPage(playwright, {
           ? urlTarget(new URL(location, response.url()).toString())
           : "";
       }
+    }
+    if (fields.length && ["document-navigation","application-fetch"].includes(requestKind)) {
+      const row = {requestId:entry.requestId, sequence:entry.caseRequestSequence, status:entry.status,
+        method:entry.method, kind:requestKind, state:"pending"};
+      inspection.responses.push(row);
+      const read = inspectRegisteredResponse(response,fields).then(result => {
+        row.state = result ? "inspected" : "unsupported";
+        if (result) row.observation = result;
+      }).catch(() => { row.state = "unavailable"; }).finally(() => pendingSafeResponseReads.delete(read));
+      pendingSafeResponseReads.add(read);
     }
     const clientLiveSessionProjection = captureClientLiveSessionResponseProjection({
       response,
@@ -3826,6 +3858,7 @@ async function openNativePlaywrightPage(playwright, {
       bindBrowserConsoleResponseMessages(consoleEntries, networkEntries),
       observedRuntimeSecrets,
     ),
+    responseInspection: () => structuredClone(inspection),
     networkEntries: () => sanitizeEvidenceValue(networkEntries.map(item => ({ ...item })), observedRuntimeSecrets),
     close: async () => {
       if (!closePromise) {

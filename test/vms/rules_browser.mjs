@@ -1,6 +1,9 @@
 // 파일 용도: 격리한 제품에서 실제 미리보기 좌표와 Rule·Profile 저장, 채널 연결 복구를 대조한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {digest, verifyRuleReview} from '../../scripts/internal/current_feature_registry.mjs';
+import {assertRuleResponseSafe} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
+export {verifyRuleReview};
 import path from 'node:path';
 import {
   eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
@@ -462,4 +465,214 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
   } finally {
     await context.close();
   }
+}
+
+const rulesPage = '[data-testid="ops-rules-page"]';
+const reviewPanel = '[data-testid="ops-rule-scenario-review-loop"]';
+const excluded = ['literalPassword','plaintextCredential','unredactedTokenHash','genericPassSubstitution'];
+
+export function validateRuleReview(feature) {
+  const {uiCases,expect} = feature.definition;
+  assert.equal(feature.id,'RULE-102');
+  assert.equal(uiCases.length,1);
+  const c = uiCases[0];
+  assert(c.id===feature.id && c.role==='operator' && c.route==='/ops/rules' && c.control===rulesPage);
+  assert.equal(c.oracle,'test/vms/rules_browser.mjs');
+  for (const token of [...excluded,...['POST','PUT','PATCH','DELETE'].map(m=>m+' /lab/analysis/')]) {
+    assert(expect.error.includes(token));
+  }
+}
+
+async function readReview(page) {
+  const panel = page.locator(reviewPanel);
+  const fields = {summary:'Summary',event:'EventTypeDetail',conflict:'ConflictDetail',missing:'MissingDetail',
+    preset:'PresetDetail',coverage:'CoverageDetail',conflicts:'ConflictChip',missingCount:'MissingChip'};
+  const result = {};
+  for (const [key,suffix] of Object.entries(fields)) {
+    const field = panel.locator('#opsRulesReview'+suffix);
+    await field.waitFor();
+    result[key] = (await field.innerText()).trim();
+    assert(result[key]);
+  }
+  const link = panel.locator('#opsRulesReviewEventRecordLink');
+  await link.waitFor();
+  result.href = await link.getAttribute('href');
+  return result;
+}
+
+async function checkReviewDisplay(page) {
+  const display = await page.evaluate(()=>({
+    text:document.body.innerText,
+    controls:Array.from(document.querySelectorAll('input,textarea,select'),node=>({
+      [node.name]:node.value,[node.id]:node.value,[node.type]:node.value,
+      [node.getAttribute('aria-label')]:node.value,[node.getAttribute('data-testid')]:node.value
+    }))
+  }));
+  assertRuleResponseSafe(display,'application/json');
+}
+
+async function reviewScreen(page,role,dir,screens,name,selector) {
+  const target = page.locator(selector);
+  await target.waitFor();
+  await target.evaluate(node=>{
+    if (node.id==='vms-main-content') window.scrollTo({top:0,behavior:'instant'});
+    else node.scrollIntoView({block:'center',behavior:'instant'});
+  });
+  const layout = await target.evaluate(node=>{
+    const box=node.getBoundingClientRect();
+    const x=(Math.max(0,box.left)+Math.min(innerWidth,box.right))/2;
+    const y=(Math.max(0,box.top)+Math.min(innerHeight,box.bottom))/2;
+    return {width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+      visible:box.width>0 && box.height>0 && node.contains(document.elementFromPoint(x,y))};
+  });
+  const file = 'rule-review-'+name+'.png';
+  await checkReviewDisplay(page);
+  const bytes = await page.screenshot({path:path.join(dir,file),animations:'disabled'});
+  screens.push({file,sha256:digest(bytes),role,route:new URL(page.url()).pathname,...layout});
+}
+
+// 검토 구간은 기존 관리자 저장·복구가 끝난 뒤 새 역할 컨텍스트에서 시작한다.
+// 응답 본문은 검사 후 지문만 남긴다. 읽지 못한 본문과 종료 중 발생한 요청도 누락하지 않는다.
+function reviewTraffic(context,role,base,error) {
+  const pending=[], failures=[];
+  const describe = r => {
+    const url = new URL(r.url());
+    if (url.origin!==base) failures.push('외부 요청');
+    return {role,method:r.method(),path:url.pathname};
+  };
+  context.on('page',page=>page.on('pageerror',err=>failures.push(err.name)));
+  context.on('request',r=>error.requests.push(describe(r)));
+  context.on('response',r=>{
+    const info = describe(r.request());
+    const type = r.headers()['content-type'] || '';
+    if (!/json|text\/html/i.test(type) && !r.request().isNavigationRequest()) return;
+    pending.push((async()=>{
+      assert(/json|text\/html/i.test(type),'검사할 수 없는 문서 형식');
+      const bytes = await r.body();
+      const text = bytes.toString('utf8');
+      const value = /json/i.test(type) ? JSON.parse(text) : text;
+      assertRuleResponseSafe(value,type);
+      error.responses.push({...info,status:r.status(),sha256:digest(bytes),excluded:[...excluded]});
+    })().catch(err=>failures.push(info.path+' '+err.name)));
+  });
+  return async () => {
+    for (let i=0;i<pending.length;i++) await pending[i];
+    assert.deepEqual(failures,[]);
+  };
+}
+
+async function registryHash(context,base) {
+  const data = await read(context.request,base+catalog);
+  assertRuleResponseSafe(data,'application/json');
+  return digest(JSON.stringify(['profiles','rules','vaRules'].map(key=>data[key])));
+}
+
+export async function checkRuleReview(browser,runtime,feature,isolateContext,dir,ids) {
+  validateRuleReview(feature);
+  assert.equal(browser.browserType().name(),'chromium');
+  const [test] = feature.definition.uiCases;
+  const base = runtime.httpBase;
+  assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const normal = {source:'playwright-chromium',browserVersion:browser.version(),ids,generated:[],navigation:[],screens:[],
+    interactions:['ops-rules-generated-id-displays','v240-s05-rule-scenario-review-loop']};
+  const error = {requests:[],responses:[],denied:[]};
+  const boundary = {control:test.control};
+  for (const requested of ['operator','viewer','admin']) {
+    const {context,role,blocked} = await roleContext(browser,runtime,requested,isolateContext);
+    const drain = reviewTraffic(context,role,base,error);
+    const screen = async (page,name,selector)=>{
+      await drain();
+      await reviewScreen(page,role,dir,normal.screens,name,selector);
+    };
+    try {
+      const page = await context.newPage();
+      if (role==='operator') {
+        error.before = await registryHash(context,base);
+        const nav = await page.goto(base+test.route+'#channel='+sourceId);
+        await page.locator(test.control).waitFor();
+        await appearance(page,1600,'ko','light');
+        Object.assign(boundary,{role,status:nav.status(),visible:await page.locator(test.control).isVisible()});
+        assert.equal(await page.locator('nav.image-nav-tabs a[href="/ops/users"]').count(),0);
+        for (const [kind,name] of [['Profile','profile'],['EventRule','event'],['VaRule','va']]) {
+          await page.locator('#opsAdd'+kind+'Btn').click();
+          await page.locator('#opsCreate'+kind+'Btn'+(kind==='VaRule'?'[aria-disabled="false"]':'')).click();
+          const input = page.locator('#ops'+kind+'IdInput');
+          const selector = '#ops'+kind+'IdDisplay';
+          const display = page.locator(selector);
+          await screen(page,name,selector);
+          normal.generated.push({kind,value:await input.inputValue(),type:await input.getAttribute('type'),
+            display:(await display.innerText()).trim(),visible:await display.isVisible()});
+        }
+        await page.locator('#opsAddVaRuleBtn').click();
+        await page.locator('[data-ops-rule-action="view-va"][data-ops-rule-id="'+ids.rule+'"]').click();
+        await page.locator('#opsRulesComposerEdit').click();
+        assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),ids.profile);
+        const template = page.locator('#opsVaRuleTemplateSeedSelect');
+        assert.equal(await template.inputValue(),ids.template);
+        await template.selectOption('');
+        await page.locator('#opsRulesComposerSave').click();
+        const saveError = await status(page,'error');
+        error.invalid = {...await readReview(page),saveError};
+        await screen(page,'invalid',reviewPanel);
+        await template.selectOption(ids.template);
+        await status(page,'idle');
+        normal.ready = await readReview(page);
+        await screen(page,'ready',reviewPanel);
+        await page.locator('#opsAddEventRuleBtn').click();
+        await page.locator('#opsCreateEventRuleBtn').click();
+        await page.locator('#opsEventRuleModeSelect').selectOption('scenario');
+        await page.locator('#opsEventRuleTypeSelect').selectOption('loitering');
+        await page.locator('#opsEventRulePresetSelect').selectOption('doorway');
+        normal.scenario = await readReview(page);
+        for (const [key,suffix] of Object.entries({presetId:'PresetSelect',dwell:'DwellInput',radius:'LoiteringRadiusInput',
+          points:'LoiteringPointsInput',cooldown:'CooldownInput'})) {
+          normal.scenario[key] = await page.locator('#opsEventRule'+suffix).inputValue();
+        }
+        await screen(page,'scenario',reviewPanel);
+        await drain();
+        await page.locator('#opsRulesReviewEventRecordLink').click();
+        await screen(page,'events','[data-testid="ops-events-page"]');
+        await drain();
+      }
+      if (role!=='admin') {
+        const route = role==='operator'?'/ops/users':'/ops/rules';
+        const denied = await page.goto(base+route);
+        await checkReviewDisplay(page);
+        assert.equal(page.url(),base+route);
+        const exposed = await page.locator('[data-testid="ops-users-page"],'+rulesPage+',#opsRulesDetailPanel').count()>0;
+        error.denied.push({role,path:route,status:denied.status(),exposed});
+      } else {
+        for (const [name,route] of [['admin','rules'],['users','users'],['return','rules'],['sources','sources']]) {
+          const dest = '/ops/'+route;
+          if (name==='admin') await page.goto(base+dest);
+          else {
+            await drain();
+            await page.locator('nav.image-nav-tabs a[href="'+dest+'"]').click();
+          }
+          await page.locator('nav.image-nav-tabs a[aria-current="page"][href="'+dest+'"]').waitFor();
+          await screen(page,name,'[data-testid="ops-'+route+'-page"]');
+          normal.navigation.push(new URL(page.url()).pathname);
+        }
+      }
+      await drain();
+      if (role==='operator') error.after = await registryHash(context,base);
+    } catch (cause) {
+      try {
+        await drain();
+        const page = context.pages().at(-1);
+        await checkReviewDisplay(page);
+        await page.screenshot({path:path.join(dir,'rule-review-failure.png'),timeout:1500});
+      } catch {
+        console.error('Rule 검토 실패 화면의 비노출 확인 또는 안전한 캡처에 실패해 생략했습니다.');
+      }
+      throw cause;
+    } finally {
+      await context.close();
+    }
+    await drain();
+    assert.deepEqual(blocked,[]);
+  }
+  const row = {...test,result:'PASS',oracleSha256:feature.files[test.oracle],normal,error,boundary};
+  verifyRuleReview(row,file=>fs.readFileSync(path.join(dir,file)));
+  return [row];
 }

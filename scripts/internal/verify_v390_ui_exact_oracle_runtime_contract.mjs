@@ -3157,6 +3157,14 @@ await check("EVT-001 actual response counts and DOM projections pass", async () 
 
 await check("EVT-024 executes all three bounded samples with authoritative baseline binding", async () => {
   const body = eventBody();
+  const first = {sessions:2,taps:1,streams:1,metadataClients:0,liveSources:1,sourceTotal:1,eventRecords:0,loadScore:4};
+  const middle = {...first};
+  const delta="세션 변동 없음 · 스트림 변동 없음 · 분석 변동 없음 · 메타데이터 변동 없음";
+  const baseline="baseline 2/1/1 · latest 2/1/1 · source 1/1 · EventRecord 0";
+  const badges=["sample 3/12","page-session-only","longrun evidence 아님"];
+  const card={scope:"page-session-only",longrun:"not-provided",delta,baseline,badges,
+    text:[...badges,delta,baseline].join("\n"),
+    bars:[1,2,3].map(i=>({visible:true,label:"sample "+i+" value 4",title:"sample "+i+": 4",height:"100%"}))};
   const browser = eventBrowser({
     body,
     domText: { "#dashRuntimeTrendSparkline": "bounded runtime samples 3" },
@@ -3166,11 +3174,8 @@ await check("EVT-024 executes all three bounded samples with authoritative basel
         visibleCount: 1,
         text: "bounded runtime samples 3",
         properties: {
-          runtimeTrendSamples: [
-            { sessions: 2, taps: 1 },
-            { sessions: 2, taps: 1 },
-            { sessions: 2, taps: 1 },
-          ],
+          runtimeTrendSamples: [first,middle,{...first}],
+          runtimeCard:card,
         },
       },
     },
@@ -3186,7 +3191,7 @@ await check("EVT-024 executes all three bounded samples with authoritative basel
     if (String(script).includes("dashboardRuntimeTrendSamples.length")) return 3;
     return evaluate(script);
   };
-  const result = await executeCatalogRuntimeOracle({
+  const run = () => executeCatalogRuntimeOracle({
     browser,
     item: exactItem("EVT-024", "/ops/dashboard"),
     actionId: "EVT-024:assert-visible-read-model",
@@ -3212,9 +3217,46 @@ await check("EVT-024 executes all three bounded samples with authoritative basel
       },
     },
   });
+  const result = await run();
+  const {verifyBoundedDashboard} = await import("./current_feature_registry.mjs");
+  verifyBoundedDashboard(result);
+  const display=r=>r.dom[0].semanticEvidence.find(e=>e.operator==="does-not-claim-longrun-pass").card;
+  for (const change of [
+    r=>display(r).bars.pop(),
+    r=>display(r).bars[1].visible=false,
+    r=>display(r).text+=" 30분 통과",
+    r=>display(r).baseline="baseline 0",
+    r=>display(r).delta="세션 +1",
+    r=>display(r).badges.pop(),
+    r => {delete r.responses[0].assertionEvidence.find(a => a.path === "sessionManager.activeSessions").baseline;},
+    r => {r.responses[0].inspectedSamples[1].runtime.activeSessions++;},
+    r => {const samples=r.responses[0].inspectedSamples;
+      samples[1].runtime.startedMs=samples[0].runtime.finishedMs+249;},
+    r => {r.dom[0].semanticEvidence = r.dom[0].semanticEvidence.filter(e => e.operator !== "does-not-claim-longrun-pass");},
+  ]) {
+    const bad = structuredClone(result);
+    change(bad);
+    let rejected = false;
+    try { verifyBoundedDashboard(bad); } catch { rejected = true; }
+    assert(rejected,"bounded review accepted incomplete evidence");
+  }
   assert(fetchCount === 3 && result.responses[0].sampleCount === 3 &&
     result.responses[0].sampleDigests.length === 3,
   "EVT-024 bounded repeat cardinality was not executed");
+  assert(result.responses[0].inspectedSamples.every((sample, index) =>
+    sample.bodyDigest === result.responses[0].sampleDigests[index] && sample.status === 200 &&
+    sample.runtime.ok && sample.runtime.activeSessions === 2 && sample.runtime.activeAnalysisTaps === 1),
+  "bounded observations must retain each measured sample");
+  // 마지막 응답이 정상이더라도 중간 실패가 가려지지 않아야 한다.
+  let count = 0;
+  browser.request = async args => {
+    const response = await request(args);
+    return ++count === 2 ? { ...response, json: { ...response.json, ok: false } } : response;
+  };
+  await expectReject(run, "sample 2 invalid bounded runtime sample");
+  browser.request = request;
+  middle.sessions += 1;
+  await expectReject(run, "delta-equals-observations");
 });
 
 await check("requested EVT binding scope is complete and excludes specialized mutation paths", async () => {

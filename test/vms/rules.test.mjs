@@ -4,6 +4,31 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { videoFrame } from '../../frontend/src/rule-frame.ts';
+import {assertRuleResponseSafe} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
+
+test('Rule review rejects credentials in nested responses, markup and displayed controls without logging values',()=>{
+  const json = value=>assertRuleResponseSafe(value,'application/json');
+  const html = value=>assertRuleResponseSafe(value,'text/html; charset=utf-8');
+  json({password:'****',credential:'[redacted]',tokenHash:'••••',passwordReset:true});
+  html('<input type="password" name="password" value=""><span>password: masked</span>');
+  html('<script>const fields = {password: data.password || "", token: undefined, credentials:"same-origin"};</script>');
+  const rejected = error=>/Rule review exposed/.test(error.message) && !error.message.includes('private-example');
+  for(const item of [{password:'private-example'},{passwordHistory:['private-example']},
+    {invite:{tokenHash:'private-example'}},{credentialValue:'private-example'},
+    'passwordHash=private-example','rtsp://user:private-example@camera/live','Bearer private-example',
+    {text:'credential: private-example'},{controls:[{password:'private-example'}]}]) {
+    assert.throws(()=>json({rows:[item]}),rejected);
+  }
+  for(const item of ['<script type="application/json">{"password":"private-example"}</script>',
+    '<script>window.config = {tokenHash:"private-example"}</script>',
+    '<span data-token-hash="private-example"></span>',
+    '<input value="private-example" type=password>',
+    '<p>password: <b>private-example</b></p>',
+    '<dl><dt>tokenHash</dt><dd>private-example</dd></dl>',
+    '<pre>{&quot;credential&quot;:&quot;private-example&quot;}</pre>']) {
+    assert.throws(()=>html(item),rejected);
+  }
+});
 
 const source = fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp', import.meta.url), 'utf8');
 function section(start, end) {
@@ -193,5 +218,97 @@ test('only a confirmed release and one complete zero sample qualify', async () =
   for (const key of Object.keys(sample)) {
     assert.throws(()=>ruleResourceCounts({...sample,[key]:undefined}));
     assert.throws(()=>verifyRuleRelease(200,{ok:true},ruleResourceCounts({...sample,[key]:1})));
+  }
+});
+
+// 판독기 반례용으로 생성한 화면은 실제 브라우저 관측이나 승인 근거에 넣지 않는다.
+test('review evidence binds independent role, draft, response and screen observations', async () => {
+  const {verifyRuleReview,digest} = await import('../../scripts/internal/current_feature_registry.mjs');
+  const {crc32,deflateSync} = await import('node:zlib');
+  const uint = n => { const bytes=Buffer.alloc(4); bytes.writeUInt32BE(n); return bytes; };
+  const chunk = (name,data) => {
+    const bytes=Buffer.concat([Buffer.from(name),data]);
+    return Buffer.concat([uint(data.length),bytes,uint(crc32(bytes))]);
+  };
+  const images = new Map();
+  const navigation=['/ops/rules','/ops/users','/ops/rules','/ops/sources'];
+  const screens=['profile','event','va','invalid','ready','scenario','events','admin','users','return','sources'].map((name,i)=>{
+    const file='rule-review-'+name+'.png';
+    const data=Buffer.alloc(1601*900);
+    data[1]=i;
+    const bytes=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),
+      chunk('IHDR',Buffer.concat([uint(1600),uint(900),Buffer.from([8,0,0,0,0])])),
+      chunk('IDAT',deflateSync(data)),chunk('IEND',Buffer.alloc(0))]);
+    images.set(file,bytes);
+    return {file,sha256:digest(bytes),role:i<7?'operator':'admin',route:i<6?'/ops/rules':i===6?'/ops/events':navigation[i-7],
+      width:1600,height:900,overflow:0,visible:true};
+  });
+  const review = type => {
+    const href='/ops/events#eventType='+type+'&from=ops-rules-review';
+    return {href,coverage:href+' verify-va-event-coverage-report',summary:'EventRecord coverage',
+      event:'저장 후 EventRecord eventType 후보는 '+type+'입니다.',conflicts:'0개',missingCount:'0개',conflict:'충돌이 없습니다'};
+  };
+  const control='[data-testid="ops-rules-page"]';
+  const normal={source:'playwright-chromium',browserVersion:'1.2.3',navigation,screens,
+    interactions:['ops-rules-generated-id-displays','v240-s05-rule-scenario-review-loop'],
+    ids:{profile:'1',template:'1',rule:'1'},generated:['Profile','EventRule','VaRule'].map(kind=>({
+      kind,value:'2',display:'2',visible:true,type:'hidden'})),
+    ready:{...review('line-crossing'),missing:'PublishedView 참조가 준비됐습니다',preset:'preset line 2점'},
+    scenario:{...review('loitering'),missing:'참조 누락이 없습니다',preset:'문 앞 정체 preset 15000ms 0.05 경로점 3',
+      presetId:'doorway',dwell:'15000',radius:'0.05',points:'3',cooldown:'8000'}};
+  const denied=[{role:'operator',path:'/ops/users',status:403,exposed:false},{role:'viewer',path:'/ops/rules',status:403,exposed:false}];
+  const responses=[...['/ops/rules','/ops/api/rules/catalog','/ops/events'].map(path=>({role:'operator',path,status:200})),
+    ...denied,...navigation.map(path=>({role:'admin',path,status:200}))].map(r=>({...r,method:'GET',sha256:digest(r.path),
+      excluded:['literalPassword','plaintextCredential','unredactedTokenHash','genericPassSubstitution']}));
+  const error={denied,responses,requests:responses.map(({role,method,path})=>({role,method,path})),before:digest('same'),after:digest('same'),
+    invalid:{conflicts:'1개',missingCount:'1개',conflict:'이벤트 템플릿 찾을 수 없습니다',missing:'이벤트 템플릿 reference 없음',
+      saveError:'이벤트 템플릿을 선택하세요'}};
+  const row={id:'RULE-102',result:'PASS',role:'operator',route:'/ops/rules',control,normal,error,
+    boundary:{role:'operator',status:200,visible:true,control}};
+  const check=value=>verifyRuleReview(value,name=>images.get(name));
+  check(row);
+  const {verifyRelatedUiAction}=await import('../../scripts/internal/current_feature_registry.mjs');
+  const verifier='scripts/internal/verify_ops_rule_validation_matrix.mjs';
+  const candidate={commit:'a'.repeat(40),tree:'b'.repeat(40)};
+  const matrix={...candidate,invocationId:'test',verifier,sha256:digest(verifier),exitCode:0,
+    output:'- fixtures: 13\n- pass: 5\n- fail: 0'};
+  const bytes=value=>Buffer.from(JSON.stringify(value));
+  images.set('rule-validation-matrix.json',bytes(matrix));
+  const observationInputs=Object.fromEntries([...images].map(([name,data])=>[name,digest(data)]));
+  const config=bytes({auth:'auto',playwrightVersion:'1.2.3',browserExecutableSha256:digest('chromium'),
+    browserVersion:normal.browserVersion,observationInputs});
+  images.set('configuration.json',config);
+  const registered={id:row.id,role:row.role,route:row.route,control,action:'review',oracle:'review.mjs'};
+  const action='VMS-RULES-EDIT';
+  const observed={id:action,result:'PASS',role:'admin',normal:{ids:normal.ids},
+    boundary:{ruleReviewLoop:{...row,...registered,oracleSha256:digest('oracle')}}};
+  const receipt={...candidate,id:'VMS-RULES',invocationId:'test',configuration:digest(config),observations:{file:'test.json'}};
+  const support={focused:true,receipt,observations:{cases:[observed]},sha256:digest(bytes(receipt))};
+  const related={file:'VMS-RULES/actual-ui.json',sha256:support.sha256,observations:receipt.observations,
+    action,valueSha256:digest(bytes(observed))};
+  const primary={collected:true,definition:{uiCases:[registered]},observations:{related:[related]},
+    receipt:{...candidate,files:{[verifier]:matrix.sha256,'review.mjs':digest('oracle')}}};
+  const read=file=>{
+    assert(file.startsWith('VMS-BUNDLE/test/'));
+    return images.get(file.slice('VMS-BUNDLE/test/'.length));
+  };
+  const verify=(other,reader=read)=>verifyRelatedUiAction(row.id,primary,other,reader);
+  verify(support);
+  assert.throws(()=>verify({...support,focused:false}));
+  assert.throws(()=>verify({...support,receipt:{...receipt,tree:'c'.repeat(40)}}));
+  assert.throws(()=>verify({...support,sha256:digest('other')}));
+  for (const name of ['configuration.json','rule-validation-matrix.json',screens[0].file]) {
+    assert.throws(()=>verify(support,file=>file.endsWith('/'+name)?Buffer.from('{}'):read(file)));
+  }
+  for (const change of [
+    r=>r.normal.source='iab',r=>r.normal.generated[0].display='1',r=>r.normal.scenario.dwell='1',
+    r=>r.normal.ready.href='/ops/events',r=>r.error.invalid.missingCount='0개',r=>r.error.after=digest('changed'),
+    r=>r.error.requests.push({role:'operator',method:'PUT',path:'/lab/analysis/rules/2'}),
+    r=>r.error.responses.pop(),r=>r.error.responses[0].excluded.pop(),r=>r.error.denied[0].exposed=true,
+    r=>r.normal.screens[0].sha256=digest('replacement'),r=>r.normal.screens.pop(),r=>r.normal.navigation.reverse(),
+  ]) {
+    const changed=structuredClone(row);
+    change(changed);
+    assert.throws(()=>check(changed),undefined,String(change));
   }
 });

@@ -5,6 +5,7 @@ import { extractCppFunctionBlock, extractNamedFunctionBlock } from "./source_blo
 
 
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -35,20 +36,27 @@ assertKnownOptions(rawArgs, ["h", "help"]);
 const command = "verify-v330-ops-backup-recovery-source-handoff";
 const schema = "media-server.ops.v330-backup-recovery-source-handoff.v1";
 const route = "/ops/api/source-registry/backup-recovery-handoff";
+// 중앙 기록 정리 직전의 두 역사 문서만 Git 원본에서 읽는다.
+// 현재 제품·운영 지침·등록·명령 검사는 계속 작업 후보를 사용한다.
+function historicalRecord(name) {
+  const revision = "8e37e2067c1879d8921fdde0968357e270ca1661";
+  return execFileSync("git", ["--no-replace-objects", "show", revision + ":docs/" + name],
+    {cwd:rootDir,encoding:"utf8",maxBuffer:32*1024*1024});
+}
 const files = {
   server: readWebRtcHttpServerBundle(readText),
   opsSourcesScript: readText("src/ingress/product_ui_ops_sources_script.cpp"),
   css: readText("src/ingress/product_ui_css.cpp"),
   clientScripts: readText("src/ingress/product_ui_client_scripts.cpp"),
   registry: readText("src/ingress/source_view_registry.cpp"),
-  backlog: readText("docs/development-backlog.md"),
+  backlog: historicalRecord("development-backlog.md"),
   backupRecovery: readText("docs/ops-backup-recovery.md"),
   streamVerification: readText("docs/stream-verification.md"),
   featureInventory: readText("docs/project-feature-test-inventory.md"),
   implementationEvidence: readJson("test/fixtures/project_feature_implementation_evidence.json"),
   projectInventoryVerifier: readText("scripts/internal/verify_project_feature_test_inventory.mjs"),
   scriptInventory: readText("scripts/internal/verify_script_inventory.mjs"),
-  releaseRecords: readText("docs/release-test-records.md"),
+  releaseRecords: historicalRecord("release-test-records.md"),
   serverSh: readText("server.sh"),
 };
 

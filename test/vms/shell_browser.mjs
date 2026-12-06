@@ -174,6 +174,46 @@ async function direct(session, base, route, status) {
   return {route,status:response.status(),location};
 }
 
+// 녹화 작업공간으로 이동하기 전에 운영 홈 자체의 요약·상태와 폭을 보존한다.
+async function measureOperatorHome(page, expected) {
+  const viewport = page.viewportSize();
+  const links = await menu(page,expected,'/ops/home');
+  const home = page.locator('.ops-workspace-home[data-testid="ops-home-page"]');
+  // 서버 초기 마크업은 React가 교체한다. 실제 표시된 요약 격자와 두 이동 동작을 함께 본다.
+  const grid = home.locator('.vms-summary-grid');
+  await grid.waitFor();
+  await page.waitForFunction(() => ['homeChannelCount','homeActiveSessions'].every(id =>
+    /^\d+$/.test(document.getElementById(id)?.textContent.trim() || '')));
+  const sizes = [];
+  try {
+    for (const width of [320,390,760,1180]) {
+      await page.setViewportSize({width,height:900});
+      await page.locator('header.app-chrome[data-vms-shell="'+(width<=860?'compact':'wide')+'"]').waitFor();
+      const state = await grid.evaluate(async node => {
+        await document.fonts.ready;
+        const root = document.documentElement;
+        const bounds = node.getBoundingClientRect();
+        return {viewport:root.clientWidth,documentWidth:root.scrollWidth,left:bounds.left,right:bounds.right,
+          gridWidth:node.clientWidth,contentWidth:node.scrollWidth,
+          config:document.getElementById('homeChannelCount').innerText.trim(),
+          runtime:document.getElementById('homeRuntimeText').innerText.trim(),
+          actions:[...node.parentElement.querySelectorAll('.vms-summary-actions a')].map(a => ({
+            route:a.pathname,visible:a.checkVisibility({visibilityProperty:true}) && a.getBoundingClientRect().width>0
+          }))};
+      });
+      assert.deepEqual(state.actions,['/ops/dashboard','/ops/events'].map(route => ({route,visible:true})));
+      assert(state.config && state.runtime && state.gridWidth>0 && state.left>=0 &&
+        state.right<=state.viewport && state.documentWidth<=state.viewport && state.contentWidth<=state.gridWidth,
+        'operator home layout '+width+' '+JSON.stringify(state));
+      sizes.push({width,...state});
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+    await page.locator('header.app-chrome[data-vms-shell="wide"]').waitFor();
+  }
+  return {links,sizes};
+}
+
 export function validateShellCases(feature) {
   assert.deepEqual(cases, feature.definition.uiCases, 'registered shell cases differ from their independent fixture');
 }
@@ -201,6 +241,7 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         await navigate(page, base, role === 'operator' ? '/ops/home' : route);
         const visits = [];
         const workspaces = [];
+        const home = role === 'operator' ? await measureOperatorHome(page, expected) : null;
         if (role === 'operator') {
           const recording = await enterWorkspace(page, nav + ' a[href="/ops/recordings"]', base, 'recordings');
           visits.push(recording.route);
@@ -253,7 +294,7 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         }
         assert.deepEqual(rejected, []);
         results.push({...test, role:principal.role, route:selected, result:'PASS', oracleSha256:feature.files[test.oracle],
-          normal:{links, visits, workspaces}, error:denied, boundary});
+          normal:{links, visits, workspaces,...(home && {home})}, error:denied, boundary});
       } finally { await context.close(); }
     }
   } finally { await anonymous.close(); }

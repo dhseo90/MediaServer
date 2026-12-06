@@ -204,13 +204,102 @@ function exactCases(def, baselineIds) {
     baselineIds.add(c.id);
   }
 }
+// 공식 주 조작에 붙이는 별도 Playwright 관측이다. 실제 화면 바이트와 역할별 읽기 구간을 함께 검증한다.
+export function verifyRuleReview(row, readArtifact) {
+  const {normal:n,error:e,boundary:b} = row;
+  const control = '[data-testid="ops-rules-page"]';
+  assert(row.id==='RULE-102' && row.result==='PASS' && row.role==='operator' && row.route==='/ops/rules' && row.control===control);
+  assert.deepEqual(b,{role:'operator',status:200,visible:true,control});
+  assert.equal(n.source,'playwright-chromium');
+  assert.match(n.browserVersion,/^\d+(\.\d+)+$/);
+  assert.deepEqual(n.interactions,['ops-rules-generated-id-displays','v240-s05-rule-scenario-review-loop']);
+  assert.deepEqual(n.navigation,['/ops/rules','/ops/users','/ops/rules','/ops/sources']);
+  assert.deepEqual(n.generated.map(g=>g.kind),['Profile','EventRule','VaRule']);
+  for (const [i,g] of n.generated.entries()) {
+    const saved=n.ids[['profile','template','rule'][i]];
+    assert.match(saved,/^[1-9]\d*$/);
+    assert.match(g.value,/^[1-9]\d*$/);
+    assert(g.value!==saved && g.display===g.value && g.type==='hidden' && g.visible===true);
+  }
+  for (const [review,type] of [[n.ready,'line-crossing'],[n.scenario,'loitering']]) {
+    assert.match(review.summary,/EventRecord coverage/);
+    assert.equal(review.event,'저장 후 EventRecord eventType 후보는 '+type+'입니다.');
+    assert.equal(review.conflicts,'0개');
+    assert.match(review.conflict,/충돌이 없습니다/);
+    assert.equal(review.missingCount,'0개');
+    assert.equal(review.href,'/ops/events#eventType='+type+'&from=ops-rules-review');
+    assert(review.coverage.includes(review.href) && review.coverage.includes('verify-va-event-coverage-report'));
+  }
+  assert.match(n.ready.missing,/PublishedView.*참조가 준비됐습니다/);
+  assert.match(n.ready.preset,/preset.*line 2점/);
+  assert.match(n.scenario.missing,/참조 누락이 없습니다/);
+  assert.match(n.scenario.preset,/문 앞 정체 preset.*15000ms.*0\.05.*경로점 3/);
+  for (const [k,v] of Object.entries({presetId:'doorway',dwell:'15000',radius:'0.05',points:'3',cooldown:'8000'})) {
+    assert.equal(n.scenario[k],v);
+  }
+  assert.equal(e.invalid.conflicts,'1개');
+  assert.equal(e.invalid.missingCount,'1개');
+  assert.match(e.invalid.conflict,/이벤트 템플릿 .*찾을 수 없습니다/);
+  assert.match(e.invalid.missing,/이벤트 템플릿 .*reference 없음/);
+  assert.match(e.invalid.saveError,/이벤트 템플릿을 선택하세요/);
+  assert.match(e.before,hashPattern);
+  assert.equal(e.after,e.before);
+  assert.deepEqual(e.denied,[{role:'operator',path:'/ops/users',status:403,exposed:false},
+    {role:'viewer',path:'/ops/rules',status:403,exposed:false}]);
+  const names=['profile','event','va','invalid','ready','scenario','events','admin','users','return','sources'];
+  assert.deepEqual(n.screens.map(s=>s.file),names.map(name=>'rule-review-'+name+'.png'));
+  const required=[...e.denied,{role:'operator',path:'/ops/api/rules/catalog',status:200}];
+  for (const [i,s] of n.screens.entries()) {
+    assert.equal(s.role,i<7?'operator':'admin');
+    assert.equal(s.route,i<6?'/ops/rules':i===6?'/ops/events':n.navigation[i-7]);
+    assert(s.visible===true && s.width===1600 && s.height===900 && Number.isInteger(s.overflow) && s.overflow>=0 && s.overflow<=1);
+    const bytes=readArtifact(s.file);
+    assert(Buffer.isBuffer(bytes) && bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a');
+    assert(bytes.toString('ascii',12,16)==='IHDR' && bytes.includes(Buffer.from('IDAT')) &&
+      bytes.subarray(-12).toString('hex')==='0000000049454e44ae426082');
+    assert(bytes.readUInt32BE(16)===s.width && bytes.readUInt32BE(20)===s.height);
+    assert.equal(digest(bytes),s.sha256);
+    required.push({role:s.role,path:s.route,status:200});
+  }
+  assert(new Set(n.screens.slice(0,7).map(s=>s.sha256)).size===7);
+  for (const r of e.requests) {
+    assert(['admin','operator','viewer'].includes(r.role) && message(r.method) && r.path.startsWith('/'));
+    assert.equal(new URL(r.path,'http://localhost').pathname,r.path);
+    assert(/^[A-Z]+$/.test(r.method));
+    assert(!(/^\/lab\/analysis\//.test(r.path) && !['GET','HEAD','OPTIONS'].includes(r.method)));
+  }
+  for (const r of e.responses) {
+    assert(e.requests.some(q=>q.role===r.role && q.method===r.method && q.path===r.path));
+    assert.match(r.sha256,hashPattern);
+    assert.deepEqual(r.excluded,['literalPassword','plaintextCredential','unredactedTokenHash','genericPassSubstitution']);
+  }
+  for (const r of required) {
+    const sameRoute=q=>q.role===r.role && q.method==='GET' && q.path===r.path;
+    const responses=e.responses.filter(sameRoute);
+    assert(responses.length && responses.length===e.requests.filter(sameRoute).length &&
+      responses.every(q=>q.status===r.status),'검토 응답 불일치 '+r.role+' '+r.path);
+  }
+  assert.deepEqual(e.requests.filter(r=>r.role==='admin' && n.navigation.includes(r.path)).map(r=>r.path),n.navigation);
+}
+
+export function expectationsForArea(def, area) {
+  assert(def.areas.includes(area),def.id+' unregistered execution area');
+  if (!def.normalByArea || !Object.hasOwn(def.normalByArea,area)) return def.expect;
+  return {...def.expect,normal:def.normalByArea[area]};
+}
 function validateDefinition(snapshot, def, scope, baselineIds, predecessorPaths) {
-  keys(def,['id','version','owner','implemented','sources','consumers','runners','fixtures','oracles','action','expect','areas','levels','impacts','changedPaths','uiCases','replacements']);
+  keys(def,['id','version','owner','implemented','sources','consumers','runners','fixtures','oracles','action','expect','normalByArea','areas','levels','impacts','changedPaths','uiCases','replacements']);
   assert(def.version===scope.version && message(def.owner) && typeof def.implemented==='boolean' && message(def.action), def.id+' incomplete definition');
   keys(def.expect,['normal','error','boundary']);
   assert(['normal','error','boundary'].every(k=>message(def.expect[k])) && new Set(Object.values(def.expect)).size===3, def.id+' independent expected outcomes missing');
   assert(unique(def.areas) && def.areas.length && def.areas.every(a=>areas.includes(a)) && unique(def.levels) && def.levels.includes('L0') &&
     def.levels.every(l=>['L0','L1','L2','L3'].includes(l)) && (!def.areas.length || def.levels.includes('L3')), def.id+' validation levels or domains differ');
+  if (Object.hasOwn(def,'normalByArea')) {
+    keys(def.normalByArea,['actual-ui']);
+    const normal=def.normalByArea['actual-ui'];
+    assert(def.areas.includes('actual-ui') && def.areas.some(area=>area==='30min' || area==='120min') &&
+      message(normal) && !Object.values(def.expect).includes(normal),def.id+' invalid bounded UI expectation');
+  }
   assert(unique(def.impacts) && def.impacts.every(i=>['media','resource','lifetime','ui','contract','documentation'].includes(i)), def.id+' invalid impact');
   assert(def.areas.includes('120min')===scope.longrun120 && (scope.longrun120 || !def.impacts.some(i=>['media','resource','lifetime'].includes(i))), def.id+' required duration omitted');
   const active = new Set(groups.flatMap(group=>def[group]));
@@ -726,6 +815,175 @@ export function currentReadiness(root, features, options) {
   return readinessByArea(root,features,options).reasons;
 }
 
+// 공식 주 조작 외에 같은 후보의 별도 실행에서 확인해야 하는 효과와 그 원본 위치다.
+// 종료 후 단기 원본의 기준·각 표본·화면 변화량을 다시 대조한다. 장시간 판정에는 사용하지 않는다.
+export function verifyBoundedDashboard(oracle) {
+  assert.equal(oracle.caseId,"EVT-024");
+  const only = rows => { assert.equal(rows.length,1,"EVT-024 ambiguous or missing observation"); return rows[0]; };
+  const response = only(oracle.responses.filter(r => r.method === "GET" && r.urlPath === "/ops/api/runtime/status"));
+  assert.equal(response.intervalMs,250);
+  assert.equal(response.sampleCount,3);
+  assert.equal(response.inspectedSamples.length,3);
+  assert.equal(response.sampleDigests.length,3);
+  const baseline = name => {
+    const check = only(response.assertionEvidence.filter(a =>
+      a.operator === "stable-across-bounded-samples" && a.path === "sessionManager."+name));
+    assert(Number.isSafeInteger(check.baseline) && check.baseline >= 0);
+    return check.baseline;
+  };
+  const sessions = baseline("activeSessions"), taps = baseline("activeAnalysisTaps");
+  let end = 0;
+  for (const [i,sample] of response.inspectedSamples.entries()) {
+    assert.equal(sample.status,200);
+    assert.equal(sample.source,"fresh-browser-fetch");
+    assert.match(sample.bodyDigest,/^[a-f0-9]{64}$/);
+    assert.equal(sample.bodyDigest,response.sampleDigests[i]);
+    const value = sample.runtime;
+    assert(Number.isFinite(value.startedMs) && value.startedMs >= (i ? end + response.intervalMs : 0) &&
+      Number.isFinite(value.finishedMs) && value.finishedMs >= value.startedMs);
+    end = value.finishedMs;
+    assert(value.ok === true && value.activeSessions === sessions && value.activeAnalysisTaps === taps);
+  }
+  assert.equal(response.bodyDigest,response.sampleDigests[2]);
+  const graph = only(oracle.dom.filter(d => d.selector === "#dashRuntimeTrendSparkline"));
+  assert.equal(graph.visibleCount,1);
+  const evidence = operator => only(graph.semanticEvidence.filter(e => e.operator === operator));
+  evidence("sample-count-equals-observations");
+  const display = evidence("does-not-claim-longrun-pass");
+  assert.equal(display.target,"30/120");
+  const {card,samples} = display;
+  assert.equal(card.scope,"page-session-only");
+  assert.equal(card.longrun,"not-provided");
+  assert.doesNotMatch(card.text,/(?:30|120)\s*(?:분|min)|통과|합격|\bpass(?:ed)?\b/i);
+  assert.equal(samples.length,3);
+  for (const sample of samples) {
+    assert(sample.sessions===sessions && sample.taps===taps);
+    for (const key of ["streams","metadataClients","liveSources","sourceTotal","eventRecords"]) {
+      assert(Number.isSafeInteger(sample[key]) && sample[key]>=0);
+    }
+    assert.equal(sample.loadScore,sessions+taps+sample.streams+sample.metadataClients+sample.eventRecords);
+  }
+  const peak=Math.max(1,...samples.map(s=>s.loadScore));
+  assert.deepEqual(card.bars,samples.map(({loadScore},index)=>({
+    visible:true,label:`sample ${index+1} value ${loadScore}`,title:`sample ${index+1}: ${loadScore}`,
+    height:Math.max(12,Math.round(100*loadScore/peak))+"%",
+  })));
+  assert.deepEqual(card.badges.slice(0,2),["sample 3/12","page-session-only"]);
+  assert(card.badges.length===3 && ["longrun evidence 아님","Not long-run evidence"].includes(card.badges[2]));
+  const first=samples[0], last=samples[2];
+  const counts=s=>[s.sessions,s.streams,s.taps].join("/");
+  assert.equal(card.baseline,`baseline ${counts(first)} · latest ${counts(last)} · source ${last.liveSources}/${last.sourceTotal} · EventRecord ${last.eventRecords}`);
+  const fields=[["sessions","세션","session"],["streams","스트림","stream"],["taps","분석","analysis"],["metadataClients","메타데이터","metadata"]];
+  const parts=card.delta.split(" · ");
+  assert.equal(parts.length,fields.length);
+  for (const [i,[key,label,english]] of fields.entries()) {
+    const delta=last[key]-first[key];
+    if (delta===0) assert([label+" 변동 없음","No "+english+" change"].includes(parts[i]));
+    else assert.equal(parts[i],label+" "+(delta>0?"+":"")+delta);
+  }
+  for (const text of [...card.badges,card.delta,card.baseline]) assert(card.text.includes(text));
+  assert.deepEqual(evidence("delta-equals-observations").trend,Array.from({length:3},()=>({sessions,taps})));
+}
+
+export const relatedUiActions = new Map([
+  ['AUTH-028',['VMS-USERS','VMS-USERS-ROLE']],
+  ['AUTH-029',['VMS-USERS','VMS-USERS-ROLE']],
+  ['AUTH-037',['VMS-USERS','VMS-USERS-ACCESS']],
+  ['AUTH-038',['VMS-USERS','VMS-USERS-ACCESS']],
+  ['AUTH-039',['VMS-USERS','VMS-USERS-ACCESS']],
+  ['UI-002',['VMS-AUTH','VMS-AUTH-SETUP']],
+  ['UI-009',['VMS-SHELL','VMS-SHELL-OPERATOR']],
+  ['CLIENT-005',['VMS-LIVE','VMS-LIVE-VIEWER']],
+  ['SAFE-106',['SRC-036','SRC-036']],
+  ['EVT-066',['SRC-036','SRC-036']],
+  ['RULE-102',['VMS-RULES','VMS-RULES-EDIT']],
+]);
+
+// 별도 실행의 승인된 영수증과 관측 바이트를 대조한다. 주 조작의 역할·화면 검사는 별도로 적용한다.
+export function verifyRelatedUiAction(id, primary, support, readFile) {
+  const [feature,action] = relatedUiActions.get(id);
+  assert(primary.collected && support?.focused,'missing official action or qualified supporting run');
+  const {receipt,observations,sha256} = support;
+  assert.equal(receipt.id,feature);
+  assert.equal(receipt.commit,primary.receipt.commit);
+  assert.equal(receipt.tree,primary.receipt.tree);
+  const rows = observations.cases.filter(row => row.id===action);
+  assert.equal(rows.length,1);
+  const row = rows[0];
+  assert.equal(row.result,'PASS');
+  assert.deepEqual(primary.observations.related,[{
+    file:feature+'/actual-ui.json',sha256,observations:receipt.observations,
+    action,valueSha256:digest(JSON.stringify(row)),
+  }],'supporting receipt or observation differs');
+  if (id==='AUTH-028' || id==='AUTH-029') {
+    for (const kind of id==='AUTH-028'?['read']:['source','rule']) {
+      const sample=row.normal.scopeChecks[kind];
+      const scopes=kind==='read'?['ops:read']:['ops:read',kind+':write'];
+      assert.deepEqual([...sample.scopes].sort(),scopes);
+      assert(sample.route===200 && sample.locked===(kind!=='source') && sample.userWrite===403 && sample.enabled===true);
+      assert.deepEqual(sample.reads,{'/ops/api/sources':200,'/ops/api/views':200,
+        '/ops/api/rules/catalog':200,'/ops/api/users':403});
+      for (const [key,writer] of Object.entries({sources:'source',views:'source',profiles:'rule',rules:'rule'})) {
+        assert.deepEqual(sample.writes[key],kind===writer?{status:201,stored:1}:{status:403,stored:0});
+      }
+    }
+  } else if (id==='AUTH-037') {
+    const access=row.normal.approvedAccess;
+    assert(access.status==='approved' && access.invitations===1 && access.role==='viewer' && message(access.view));
+    assert(access.scopes.includes('view:read:'+access.view));
+    assert.deepEqual(access.visible,[access.view]);
+  } else if (id==='AUTH-038' || id==='AUTH-039') {
+    const pending=id==='AUTH-039';
+    assert.deepEqual(pending?row.boundary.pendingAccess:row.error.rejectedAccess,{
+      status:pending?'pending':'rejected',accounts:0,invitations:0,login:401,authenticated:false,views:401,
+    });
+  } else if (id==='UI-002') {
+    assert(row.role==='anonymous' && row.error.weakPolicy.status===400 && row.normal.status===302);
+  } else if (id==='UI-009') {
+    assert.equal(row.role,'operator');
+    assert.deepEqual(row.normal.home.sizes.map(sample=>sample.width),[320,390,760,1180]);
+  } else if (id==='CLIENT-005') {
+    const logout=row.boundary.logout;
+    assert(row.role==='viewer' && row.normal.distinctAlias && logout.whoStatus===401 && logout.deleteRequested &&
+      logout.savedViewerAuthenticated===true);
+    assert.deepEqual(logout.returned,{aliases:0,peers:0});
+  } else if (id==='SAFE-106' || id==='EVT-066') {
+    const sample=row.boundary.sourceReliability;
+    assert(sample.role==='admin' && sample.implemented===true && sample.reliability.sourceId===sample.sourceId &&
+      sample.reliability.sourceRegistryWritePerformed===false);
+  } else {
+    assert.equal(id,'RULE-102');
+    assert.equal(row.role,'admin');
+    const review=row.boundary.ruleReviewLoop;
+    const registered=primary.definition.uiCases.find(item=>item.id===id);
+    for (const key of ['id','role','route','control','action']) assert.equal(review[key],registered[key]);
+    assert.equal(review.oracleSha256,primary.receipt.files[registered.oracle]);
+    const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
+    const configBytes=readFile(prefix+'configuration.json');
+    assert.equal(digest(configBytes),receipt.configuration);
+    const config=JSON.parse(configBytes);
+    assert(config.auth==='auto' && message(config.playwrightVersion) && hashPattern.test(config.browserExecutableSha256));
+    assert.equal(review.normal.browserVersion,config.browserVersion);
+    assert.deepEqual(review.normal.ids,row.normal.ids);
+    const raw=readFile(prefix+'rule-validation-matrix.json');
+    assert.equal(digest(raw),config.observationInputs['rule-validation-matrix.json']);
+    const matrix=JSON.parse(raw);
+    assert.equal(matrix.invocationId,receipt.invocationId);
+    assert.equal(matrix.commit,receipt.commit);
+    assert.equal(matrix.tree,receipt.tree);
+    assert.equal(matrix.verifier,'scripts/internal/verify_ops_rule_validation_matrix.mjs');
+    assert.equal(matrix.sha256,primary.receipt.files[matrix.verifier]);
+    assert(hashPattern.test(matrix.sha256) && matrix.exitCode===0);
+    assert.match(matrix.output,/^- fixtures: 13$/m);
+    assert.match(matrix.output,/^- pass: 5$/m);
+    assert.match(matrix.output,/^- fail: 0$/m);
+    for (const screen of review.normal.screens) {
+      assert.equal(config.observationInputs[screen.file],screen.sha256);
+    }
+    verifyRuleReview(review,name=>readFile(prefix+name));
+  }
+}
+
 // 전체 판독에서 UI에 적용되는 거부도 함께 모은다. 다른 영역의 실패는 UI 단독 판정을 바꾸지 않는다.
 export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
   root=fs.realpathSync(root);
@@ -745,6 +1003,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   let boundCollection=false;
   const officialAreas=new Map(), qualified=new Map(), supplements=[];
   const summaries=new Map();
+  const reviewedUi=new Map();
   if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
   for (const f of features) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
@@ -810,6 +1069,16 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
         const collected = collection && area==='actual-ui' && !focused;
+        if (area==='actual-ui' && f.id==='EVT-024') {
+          assert(collected,'official bounded dashboard observation required');
+          const observed=collection.children?.get(f.id)?.observed;
+          const oracle=observed?.semanticReadback?.observation?.actual?.exactRuntimeOracle;
+          assert(oracle,'missing bounded dashboard observations');
+          verifyBoundedDashboard(oracle);
+        }
+        if (area==='actual-ui' && relatedUiActions.has(f.id)) {
+          assert(collected,'official collection and supporting action required');
+        }
         if (requireCampaign) {
           assert(r.commit===collection.commit && r.tree===collection.tree,'campaign candidate differs');
           if (area!=='actual-ui') {
@@ -881,12 +1150,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         } else assert(producer.suite==='stabilization' && producer.releaseVerified===false,'wrong stabilization result');
         assert(observations.featureId===f.id && observations.invocationId===r.invocationId && observations.mode==='actual-product' &&
           observations.fixture===false && observations.area===area && observations.result==='PASS','unbound feature observations');
+        const expected=expectationsForArea(def,area);
         for (const kind of ['normal','error','boundary']) {
           const sample=observations.checks?.[kind];
-          assert(sample?.result==='PASS' && sample.expected===def.expect[kind] && message(sample.observed) &&
+          assert(sample?.result==='PASS' && sample.expected===expected[kind] && message(sample.observed) &&
             def.oracles.includes(sample.oracle) && sample.oracleSha256===f.files[sample.oracle], 'missing direct oracle '+kind);
         }
-        assert.deepEqual(r.expect,def.expect,'execution oracle differs');
+        assert.deepEqual(r.expect,expected,'execution oracle differs');
         assert.deepEqual(r.outcomes,{normal:'PASS',error:'PASS',boundary:'PASS'},'oracle readback incomplete');
         if (area==='actual-ui') {
           assert.deepEqual(observations.cases,r.cases,'UI observations differ');
@@ -896,6 +1166,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             assert(rows.length===1 && rows[0].result==='PASS' && rows[0].role===c.role && rows[0].route===c.route &&
               rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===f.files[c.oracle], 'UI action/oracle not qualified');
           }
+          if (collection) reviewedUi.set(f.id,{definition:def,receipt:r,observations,focused,collected,sha256:f.evidence[area]});
         }
         if (requireCampaign) {
           const key=f.id+'/'+area;
@@ -911,6 +1182,12 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         }
       } catch (error) { reject(f.id+'/'+area+':'+error.message.split('\n')[0],area==='actual-ui'); }
     }
+  }
+  for (const [id,[feature]] of relatedUiActions) {
+    if (!reviewedUi.has(id)) continue;
+    try {
+      verifyRelatedUiAction(id,reviewedUi.get(id),reviewedUi.get(feature),file=>bytes(fs.realpathSync(evidenceRoot),file));
+    } catch (error) { reject(id+'/actual-ui:'+error.message.split('\n')[0],true); }
   }
   for (const {key,link,area} of supplements) {
     try { compareSupplement(link,qualified); }
