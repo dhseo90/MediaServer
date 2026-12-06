@@ -1368,9 +1368,70 @@ export function buildEvt004TimelineOwnershipEvidence({
   };
 }
 
+// 같은 임시 루트와 서버 프로세스 세대 안에서만 전달한다. 세션 원문은 남기지 않는다.
+const runtimeKeys = ["activeSessions", "resourceActiveStreams", "registryActiveStreams", "activeAnalysisTaps"];
+function checkedRuntime(value) {
+  assert(runtimeKeys.every(key => Number.isSafeInteger(value?.[key]) && value[key] >= 0),
+    "EVT runtime counters missing or invalid");
+  return Object.fromEntries(runtimeKeys.map(key => [key, value[key]]));
+}
+
+function runtimeGeneration(descriptor) {
+  const { runId, serverPid, temporaryRoot, httpBase } = descriptor;
+  assert(runId && Number.isSafeInteger(serverPid) && serverPid > 0, "EVT server identity missing");
+  const start = execFileSync("ps", ["-p", String(serverPid), "-o", "lstart="], { encoding: "utf8" }).trim();
+  assert(start, "EVT server generation missing");
+  return sha256Text(stableJson({ runId, serverPid, start, temporaryRoot, httpBase }));
+}
+
+// 현재 상태 API는 기존 스트림의 개별 신원을 제공하지 않는다. 혼합 여부를 증명할 수 없으면 생성 전에 멈춘다.
+export function requireIdentifiableBaseline(value) {
+  const baseline = checkedRuntime(value);
+  assert(!Object.values(baseline).some(Boolean), "EVT existing runtime identities unavailable");
+  return baseline;
+}
+
+export function bindEvtSession(record, generation, key) {
+  assert(key && record?.generation === generation && /^[a-f0-9]{64}$/.test(generation) &&
+    record.owner === "EVT-001" && /^[a-f0-9]{64}$/.test(record.sessionDigest) &&
+    record.created === 200 && [200, 404].includes(record.deleted) && record.absent === 404,
+    "EVT session ownership evidence missing or mismatched");
+  const baseline = requireIdentifiableBaseline(record.baseline), active = checkedRuntime(record.active);
+  assert(active.activeSessions === baseline.activeSessions + 1 &&
+    ["resourceActiveStreams", "registryActiveStreams", "activeAnalysisTaps"].every(k =>
+      active[k] >= baseline[k] && active[k] <= baseline[k] + 1), "EVT session contribution ambiguous");
+  return crypto.createHmac("sha256", key).update(stableJson(record)).digest("hex");
+}
+
+export async function waitForEvtReturn(record, first, observe, now = () => performance.now(),
+  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), samples = []) {
+  const deadline = now() + 15000;
+  let current = first, previous = record.active;
+  for (;;) {
+    const counts = checkedRuntime(current.json?.sourceLifecycle || current.json?.sessionManager);
+    const elapsedMs = now() - (deadline - 15000);
+    samples.push({ elapsedMs, counts });
+    assert(elapsedMs <= 15000, "EVT owned runtime return deadline exceeded");
+    assert(counts.activeSessions === record.baseline.activeSessions &&
+      counts.activeAnalysisTaps === record.baseline.activeAnalysisTaps &&
+      runtimeKeys.every(k => counts[k] >= record.baseline[k] && counts[k] <= previous[k]),
+      "EVT runtime outside owned range");
+    if (runtimeKeys.every(k => counts[k] === record.baseline[k])) return current;
+    const remaining = deadline - now();
+    assert(remaining > 0, "EVT owned runtime did not return to baseline");
+    await pause(Math.min(100, remaining));
+    previous = counts;
+    const budget = Math.floor(deadline - now());
+    assert(budget > 0, "EVT owned runtime did not return to baseline");
+    current = await observe(AbortSignal.timeout(budget));
+  }
+}
+
 export function createV390UiCaseRuntime({
   rootDir,
   httpBase,
+  parentRunId = "",
+  isolatedDiagnostic = false,
   runtimeDescriptorPath = "",
   roleStateMapPath = "",
   roleSecretsJson = process.env.MEDIA_SERVER_V390_UI_ROLE_SECRETS || "",
@@ -1391,7 +1452,14 @@ export function createV390UiCaseRuntime({
   delete process.env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   const runtimeSecrets = new Map();
   const activeCases = new Map();
-  const acceptanceOwnedRuntimeResidues = [];
+  // 실행 전용 디렉터리에 한 번만 기록한다. 다른 세대나 불완전한 전달은 복원 근거가 아니다.
+  const sessionPath = descriptor && path.join(descriptor.temporaryRoot, "evt-session-return.json");
+  let pendingReceipt;
+  function sealSession(record) {
+    assert(parentRunId && record?.parentRunId === parentRunId && record.pid === descriptor.serverPid &&
+      record.rootDigest === sha256Text(path.resolve(descriptor.temporaryRoot)), "EVT session parent or server mismatch");
+    return bindEvtSession(record, runtimeGeneration(descriptor), roleSecrets.roles.operator);
+  }
 
   async function prepareCase(item) {
     assert(!activeCases.has(item.caseId), `${item.caseId} case runtime already active`);
@@ -2112,10 +2180,11 @@ export function createV390UiCaseRuntime({
   async function cleanupTransientApiSeeds(item, context) {
     const cleanupEntries = [...context.transientApiCleanup].map(entry => typeof entry === "string" ? { endpoint: entry } : entry);
     for (const { endpoint, roleOverride = "operator" } of [...cleanupEntries].reverse()) {
-      await requestEndpoint("DELETE", endpoint, null, item, context, [200, 404], {
+      const deletion = await requestEndpoint("DELETE", endpoint, null, item, context, [200, 404], {
         freshRole: true,
         roleOverride,
       });
+      if (context.sessionReturn?.sessionDigest === sha256Text(endpoint)) context.sessionReturn.deleted = deletion.status;
     }
     context.transientApiCleanup = [];
     for (const entry of cleanupEntries) {
@@ -2134,6 +2203,7 @@ export function createV390UiCaseRuntime({
         freshRole: true,
         roleOverride: "operator",
       });
+      if (context.sessionReturn?.sessionDigest === sha256Text(endpoint)) context.sessionReturn.absent = readback.status;
       if (sourceViewSoftDelete) {
         const records = Array.isArray(readback.json?.[collectionRecordsKey])
           ? readback.json[collectionRecordsKey]
@@ -2432,51 +2502,90 @@ export function createV390UiCaseRuntime({
         source: "test-owned-transient-api-delete-and-file-snapshot-restore",
       });
     }
-    if (item.caseId === "EVT-004" && caseContext.evt004TimelineIsolationEvidence) {
-      const runtime = await requestEndpoint(
-        "GET", "/ops/api/runtime/status", null, item, caseContext, [200],
-        { freshRole: true, roleOverride: "operator" },
-      );
-      const observedIdentity = evt004RuntimeStateIdentity(evt004RuntimeState(runtime.json));
-      // 최초 복원과 대체 복원의 실제 카운터를 각각 남긴다. 불일치는 계속 실패다.
-      (caseContext.timelineRestoreObservations ??= []).push({
-        expected: JSON.parse(caseContext.evt004TimelineTargetStateIdentity),
-        observed: JSON.parse(observedIdentity),
-      });
-      assert(observedIdentity === caseContext.evt004TimelineTargetStateIdentity,
-        "EVT-004 post-cleanup runtime state identity differs from the isolated baseline");
-      caseContext.cleanupResults.push({
-        cleanupId: `${item.caseId}:timeline-residue-state-identity`,
-        status: "PASS",
-        source: "acceptance-owned-runtime-residue-scoped-isolation",
-        readback: {
-          ownedKindCounts: structuredClone(
-            caseContext.evt004TimelineIsolationEvidence.ownedKindCounts),
-          nonOwnedKindCounts: structuredClone(
-            caseContext.evt004TimelineIsolationEvidence.nonOwnedKindCounts),
-          removedIdentityDigest:
-            caseContext.evt004TimelineIsolationEvidence.removedIdentityDigest,
-          restoredIdentityDigest:
-            caseContext.evt004TimelineIsolationEvidence.restoredIdentityDigest,
-          postCleanupStateIdentityDigest: crypto.createHash("sha256")
-            .update(observedIdentity).digest("hex"),
-          finalStateRestored: true,
-        },
-      });
+    let returnFailure;
+    if (item.caseId === "EVT-004") {
+      try {
+        assert(caseContext.timelineReturnRequired && caseContext.evt004TimelineIsolationEvidence?.pass &&
+          (caseContext.isolatedDiagnostic || caseContext.sessionReceipt?.seal === sealSession(caseContext.sessionReceipt.record)),
+        "EVT session return evidence incomplete");
+        const runtime = await requestEndpoint(
+          "GET", "/ops/api/runtime/status", null, item, caseContext, [200],
+          { freshRole: true, roleOverride: "operator" },
+        );
+        const observedIdentity = evt004RuntimeStateIdentity(evt004RuntimeState(runtime.json));
+        // 최초 복원과 대체 복원의 실제 카운터를 각각 남긴다. 불일치는 계속 실패다.
+        (caseContext.timelineRestoreObservations ??= []).push({
+          expected: JSON.parse(caseContext.evt004TimelineTargetStateIdentity),
+          observed: JSON.parse(observedIdentity),
+        });
+        assert(observedIdentity === caseContext.evt004TimelineTargetStateIdentity,
+          "EVT-004 post-cleanup runtime state identity differs from the isolated baseline");
+        caseContext.cleanupResults.push({
+          cleanupId: `${item.caseId}:timeline-residue-state-identity`,
+          status: "PASS",
+          source: "acceptance-owned-runtime-residue-scoped-isolation",
+          readback: {
+            ownedKindCounts: structuredClone(
+              caseContext.evt004TimelineIsolationEvidence.ownedKindCounts),
+            nonOwnedKindCounts: structuredClone(
+              caseContext.evt004TimelineIsolationEvidence.nonOwnedKindCounts),
+            removedIdentityDigest:
+              caseContext.evt004TimelineIsolationEvidence.removedIdentityDigest,
+            restoredIdentityDigest:
+              caseContext.evt004TimelineIsolationEvidence.restoredIdentityDigest,
+            receipt: caseContext.sessionReceipt,
+            samples: caseContext.drainSamples,
+            beforeDrain: caseContext.beforeDrain,
+            afterDrain: caseContext.afterDrain,
+            final: JSON.parse(observedIdentity),
+            postCleanupStateIdentityDigest: crypto.createHash("sha256")
+              .update(observedIdentity).digest("hex"),
+            finalStateRestored: true,
+          },
+        });
+      } catch (error) {
+        returnFailure = error;
+      }
     }
-    const unexpectedStateChange = !stateFilesEqual(caseContext.snapshots);
-    if (unexpectedStateChange) restoreStateFiles(caseContext.snapshots);
-    const finalStateRestored = stateFilesEqual(caseContext.snapshots);
-    caseContext.cleanupResults.push({
-      cleanupId: `${item.caseId}:authoritative-state-boundary`,
-      status: unexpectedStateChange ? "FAIL" : "PASS",
-      source: "acceptance-owned-state-file-byte-readback",
-      unexpectedStateChange,
-      finalStateRestored,
-    });
-    assert(finalStateRestored, `${item.caseId} authoritative state cleanup restoration failed`);
-    assert(!unexpectedStateChange,
-      `${item.caseId} cleanup/readback left authoritative state changed`);
+    try {
+      const unexpectedStateChange = !stateFilesEqual(caseContext.snapshots);
+      if (unexpectedStateChange) restoreStateFiles(caseContext.snapshots);
+      const finalStateRestored = stateFilesEqual(caseContext.snapshots);
+      caseContext.cleanupResults.push({
+        cleanupId: `${item.caseId}:authoritative-state-boundary`,
+        status: unexpectedStateChange ? "FAIL" : "PASS",
+        source: "acceptance-owned-state-file-byte-readback",
+        unexpectedStateChange,
+        finalStateRestored,
+      });
+      if (item.caseId === "EVT-004") {
+        // 경로나 인증 파일 원문을 공개하지 않고 생성 전과 최종 재판독을 독립 비교한다.
+        const fingerprint = snapshots => crypto.createHmac("sha256", roleSecrets.roles.operator)
+          .update(stableJson(snapshots.map(({ path, exists, bytes }) => ({ path, exists, bytes })))).digest("hex");
+        const paths = caseContext.snapshots.map(snapshot => snapshot.path);
+        const files = { count: paths.length, includesRootLog: paths.includes(path.resolve(rootDir, ".media_server.log")),
+          expected: fingerprint(caseContext.snapshots), observed: fingerprint(snapshotStateFiles(paths)),
+          unexpectedStateChange, finalStateRestored };
+        (caseContext.fileReturnObservations ??= []).push(files);
+        caseContext.cleanupResults.at(-1).files = files;
+
+        assert(files.count > 0 && files.includesRootLog, "EVT file restoration evidence missing");
+        assert(files.expected === files.observed, "EVT file restoration fingerprint differs");
+      }
+      assert(finalStateRestored, `${item.caseId} authoritative state cleanup restoration failed`);
+      assert(!unexpectedStateChange,
+        `${item.caseId} cleanup/readback left authoritative state changed`);
+    } catch (error) {
+      if (item.caseId === "EVT-004") caseContext.fileReturnFailed = true;
+      throw returnFailure || error;
+    }
+    if (returnFailure) throw returnFailure;
+    if (item.caseId === "EVT-001") {
+      const record = caseContext.sessionReturn;
+      const receipt = { record, seal: sealSession(record) };
+      pendingReceipt = receipt;
+      caseContext.cleanupResults.push({ cleanupId: "EVT-001:session-return", status: "PASS", receipt });
+    }
     activeCases.delete(item.caseId);
     if (browser) await browser.setCorrelationId(`${item.caseId}:cleanup-complete`);
     return caseContext.cleanupResults;
@@ -2997,17 +3106,15 @@ export function createV390UiCaseRuntime({
     assertSecretsAbsentFromArtifacts,
     assertRetainedSecretsAbsentFromSerializedValue,
     removeTaintedArtifacts,
+    publishSessionReturn() {
+      assert(pendingReceipt, "EVT session receipt missing");
+      fs.writeFileSync(sessionPath, JSON.stringify(pendingReceipt), { flag: "wx", mode: 0o600 });
+    },
     releaseSecrets,
   };
 
   function evt004RuntimeState(runtime = {}) {
-    const lifecycle = runtime?.sourceLifecycle || runtime?.sessionManager || {};
-    return {
-      activeSessions: Number(lifecycle.activeSessions || 0),
-      resourceActiveStreams: Number(lifecycle.resourceActiveStreams || 0),
-      registryActiveStreams: Number(lifecycle.registryActiveStreams || 0),
-      activeAnalysisTaps: Number(lifecycle.activeAnalysisTaps || 0),
-    };
+    return checkedRuntime(runtime?.sourceLifecycle || runtime?.sessionManager);
   }
 
   function evt004RuntimeStateIdentity(state = {}) {
@@ -3065,14 +3172,13 @@ export function createV390UiCaseRuntime({
       (runtimeState.resourceActiveStreams > 0 ||
         runtimeState.registryActiveStreams > 0 ||
         runtimeState.activeAnalysisTaps > 0);
-    const runtimeOwner = acceptanceOwnedRuntimeResidues.find(value =>
-      value.ownerCaseId === "EVT-001");
+    // 상태 합계만으로 기존 자원을 시험 소유로 분류하지 않는다.
     if (stalledRuntime) {
       rootCandidates.push({
         stableIdentity: `root-cause:runtime-stalled:${evt004RuntimeStateIdentity(runtimeState)}`,
-        owned: Boolean(runtimeOwner),
-        ownerLabel: runtimeOwner?.ownerLabel || "unowned-runtime-state",
-        firstCreatorCase: runtimeOwner?.ownerCaseId || "baseline-server-start",
+        owned: false,
+        ownerLabel: "unowned-runtime-state",
+        firstCreatorCase: "baseline-server-start",
         originRoute: "/ops/api/runtime/status",
         originService: "RuntimeStatusJson",
         backingOwner: "SessionManager/StreamRegistry",
@@ -3116,37 +3222,38 @@ export function createV390UiCaseRuntime({
   }
 
   async function isolateEvt004TimelineResidue(item, context) {
-    const runtimeBefore = await requestEndpoint(
-      "GET", "/ops/api/runtime/status", null, item, context, [200],
-      { freshRole: true, roleOverride: "operator" },
-    );
-    const before = await evt004TimelineCandidates(item, context, runtimeBefore.json);
-    const ownedRuntime = acceptanceOwnedRuntimeResidues.find(value =>
-      value.ownerCaseId === "EVT-001" &&
-      before.rootCandidates.some(candidate =>
-        candidate.owned && candidate.firstCreatorCase === value.ownerCaseId));
-    let runtimeAfter = runtimeBefore;
-    if (ownedRuntime) {
-      const targetIdentity = evt004RuntimeStateIdentity(ownedRuntime.baselineState);
-      const deadline = Date.now() + 15000;
-      while (evt004RuntimeStateIdentity(evt004RuntimeState(runtimeAfter.json)) !==
-        targetIdentity && Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        runtimeAfter = await requestEndpoint(
-          "GET", "/ops/api/runtime/status", null, item, context, [200],
-          { freshRole: true, roleOverride: "operator" },
-        );
-      }
-      assert(evt004RuntimeStateIdentity(evt004RuntimeState(runtimeAfter.json)) ===
-        targetIdentity,
-      "EVT-004 acceptance-owned EVT-001 runtime residue did not drain to its pre-session baseline");
+    const pollState = await freshRoleStorageState("operator", "EVT-004-return");
+    const readRuntime = signal => requestEndpoint("GET", "/ops/api/runtime/status", null, item, context,
+      [200], { pollState, signal, roleOverride: "operator" });
+    const runtimeBefore = await readRuntime();
+    context.timelineReturnRequired = true;
+    let runtimeAfter;
+    if (isolatedDiagnostic && !fs.existsSync(sessionPath)) {
+      // 명시적으로 선행 생성자를 선택하지 않은 진단만 허용한다. 공식 소유 증거를 만들지 않는다.
+      context.isolatedDiagnostic = true;
+      context.beforeDrain = requireIdentifiableBaseline(evt004RuntimeState(runtimeBefore.json));
+      context.afterDrain = context.beforeDrain;
+      context.evt004TimelineTargetStateIdentity = evt004RuntimeStateIdentity(context.beforeDrain);
+      runtimeAfter = runtimeBefore;
+    } else {
+      assert(fs.existsSync(sessionPath), "EVT session handoff missing");
+      assert(fs.lstatSync(sessionPath).isFile(), "EVT session handoff missing");
+      const { record, seal } = readJson(sessionPath);
+      assert(seal === sealSession(record), "EVT session handoff invalid");
+      context.evt004TimelineTargetStateIdentity = evt004RuntimeStateIdentity(record.baseline);
+      context.sessionReceipt = { record, seal };
+      context.beforeDrain = evt004RuntimeState(runtimeBefore.json);
+      // 생성자가 이미 삭제와 부재를 확인했다. 소비자는 삭제하지 않고 기존 한도 안에서 반환만 관측한다.
+      context.drainSamples = [];
+      runtimeAfter = await waitForEvtReturn(record, runtimeBefore, readRuntime, undefined, undefined, context.drainSamples);
+      context.afterDrain = evt004RuntimeState(runtimeAfter.json);
     }
-    const after = await evt004TimelineCandidates(item, context, runtimeAfter.json);
+    const baselineCandidates = await evt004TimelineCandidates(item, context, runtimeAfter.json);
     const marker = String(context?.catalogBindings?.logMarker || "");
     const evidence = buildEvt004TimelineOwnershipEvidence({
-      rootCandidates: before.rootCandidates,
-      sourceCandidates: before.sourceCandidates,
-      ruleCandidates: before.ruleCandidates,
+      rootCandidates: baselineCandidates.rootCandidates,
+      sourceCandidates: baselineCandidates.sourceCandidates,
+      ruleCandidates: baselineCandidates.ruleCandidates,
       logCandidates: [{
         stableIdentity: `log-tail:${crypto.createHash("sha256").update(marker).digest("hex")}`,
         owned: false,
@@ -3157,12 +3264,11 @@ export function createV390UiCaseRuntime({
         backingOwner: "acceptance-owned product root log snapshot",
         marker: true,
       }],
-      stateIdentityBefore: evt004RuntimeStateIdentity(ownedRuntime?.baselineState || after.runtimeState),
-      stateIdentityAfter: evt004RuntimeStateIdentity(after.runtimeState),
+      stateIdentityBefore: context.evt004TimelineTargetStateIdentity,
+      stateIdentityAfter: evt004RuntimeStateIdentity(baselineCandidates.runtimeState),
     });
     context.evt004TimelineIsolationEvidence = evidence;
-    context.evt004TimelineTargetStateIdentity =
-      evt004RuntimeStateIdentity(ownedRuntime?.baselineState || after.runtimeState);
+
     assert(evidence.pass,
       `EVT-004 timeline residue isolation failed: ${evidence.failureCode}`);
     return evidence;
@@ -4843,6 +4949,7 @@ export function createV390UiCaseRuntime({
         [200],
         { roleOverride: "operator" },
       );
+      if (item.caseId === "EVT-001") requireIdentifiableBaseline(evt004RuntimeState(runtimeBefore.json));
       const created = await requestEndpoint(
         "POST",
         `/client/api/views/${encodeURIComponent(viewId)}/webrtc/session`,
@@ -4859,14 +4966,15 @@ export function createV390UiCaseRuntime({
         endpoint: `/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(sessionId)}`,
         roleOverride: "viewer",
       });
-      acceptanceOwnedRuntimeResidues.push({
-        ownerCaseId: item.caseId,
-        ownerLabel: `${item.caseId}:viewer-${overlayMode}-session`,
-        sessionId,
-        cleanupEndpoint:
-          `/client/api/views/${encodeURIComponent(viewId)}/webrtc/session/${encodeURIComponent(sessionId)}`,
-        baselineState: evt004RuntimeState(runtimeBefore.json),
-      });
+      if (item.caseId === "EVT-001") {
+        context.sessionReturn = {
+          owner: item.caseId, generation: runtimeGeneration(descriptor), parentRunId,
+          pid: descriptor.serverPid, rootDigest: sha256Text(path.resolve(descriptor.temporaryRoot)),
+          stateFileCount: descriptor.stateFiles.length,
+          sessionDigest: sha256Text(context.transientApiCleanup.at(-1).endpoint),
+          baseline: evt004RuntimeState(runtimeBefore.json), created: created.status,
+        };
+      }
       const runtime = await requestEndpoint(
         "GET",
         "/ops/api/runtime/status",
@@ -4876,6 +4984,7 @@ export function createV390UiCaseRuntime({
         [200],
         { roleOverride: "operator" },
       );
+      if (context.sessionReturn) context.sessionReturn.active = evt004RuntimeState(runtime.json);
       assert(Number(runtime.json?.sessionManager?.activeSessions || 0) >= 1,
         `${item.caseId} runtime session seed is absent from authoritative runtime status`);
       if (overlayMode === "va-overlay") {
@@ -6128,16 +6237,16 @@ export function createV390UiCaseRuntime({
     item,
     context,
     allowedStatuses,
-    { freshRole = false, roleOverride = "" } = {},
+    { freshRole = false, roleOverride = "", pollState = "", signal } = {},
   ) {
     const role = roleOverride || actionRoleFor(item) || item.accountRole;
-    const statePath = freshRole
+    const statePath = pollState || (freshRole
       ? await freshRoleStorageState(role, `${item.caseId}-fresh-authoritative-readback`)
       : context.actionRoleStatePaths[role] || context.primaryRoleStatePath ||
-        await freshRoleStorageState(role, `${item.caseId}-api`);
+        await freshRoleStorageState(role, `${item.caseId}-api`));
     const cookie = statePath ? cookieHeaderFromStorageState(statePath) : "";
     const response = await fetch(`${httpBase}${endpoint}`, {
-      method,
+      method, signal,
       redirect: "manual",
       headers: {
         ...(cookie ? { Cookie: cookie } : {}),

@@ -39096,7 +39096,8 @@
         "scripts/internal/v390_ui_policy_v4_independent_qualifier.mjs",
         "scripts/internal/verify_v390_ui_completion_oracle_contract.mjs",
         "scripts/internal/verify_v390_ui_native_adapter_contract.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -39256,7 +39257,8 @@
         "scripts/internal/v390_ui_policy_v4_independent_qualifier.mjs",
         "scripts/internal/verify_v390_ui_completion_oracle_contract.mjs",
         "scripts/internal/verify_v390_ui_native_adapter_contract.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
       ],
       "uiCases": []
     },
@@ -39452,7 +39454,8 @@
       "changedPaths": [
         "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
         "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
-        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -39499,7 +39502,8 @@
       "changedPaths": [
         "scripts/internal/ui_fulltest_evidence_policy_v4_lib.mjs",
         "scripts/internal/verify_ui_fulltest_evidence_policy_v4.mjs",
-        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs"
+        "scripts/internal/verify_v390_final_evidence_integrity_contract.mjs",
+        "scripts/internal/verify_ui_fulltest_evidence_policy_v4_contract.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

@@ -131,6 +131,14 @@ try {
     assert(result.uiFulltestPass === true, "exact 424 closure should satisfy contract algorithm");
   });
 
+  check("full closure rejects a replayed EVT pair under another parent", () => {
+    const candidate = fullCandidate();
+    candidate.contractEvtOwner.runId = "other";
+    const result = evaluate(candidate, tempRoot);
+    assert(!result.uiFulltestPass && result.reasons.includes("evt-session-or-file-return-evidence-invalid"),
+      "foreign EVT ownership accepted");
+  });
+
   check("arbitrary synthetic 424 IDs are rejected by canonical case binding", () => {
     const candidate = fullCandidate();
     candidate.cases.forEach((item, index) => {
@@ -775,6 +783,7 @@ function makeCandidate(tempRoot, policyValue, count, scopeKind) {
   return {
     schema: "media-server.ui-automation-evidence.v4",
     contractFixture: true,
+    contractEvtOwner: { runId: "offline", pid: 1, runtimeRootSha256: "a".repeat(64) },
     fixture: false,
     scopeKind,
     executionKind: "actual-native-visible-dom",
@@ -1029,6 +1038,32 @@ function makeRawTrace(nativeCase) {
       dispatch: "playwright-native",
     });
   }
+  // 합성 계약에서도 초기 요청 쌍과 두 자식의 복원 근거를 실제 판독 경로에 전달한다.
+  const prerequisite = {};
+  if (nativeCase.caseId === "UI-026") {
+    const start = { phase: "request-start", method: "GET", url: "/ops/api/vlm/install-connection/dry-run",
+      sameOrigin: true, caseRequestIdentity: "UI-026:request-1", caseRequestSequence: 1 };
+    prerequisite.prerequisiteResponses = [start, { ...start, phase: "response", status: 200,
+      requestIdentitySource: "playwright-response-request", responseRequestObjectObserved: true }];
+    Object.assign(actions[0], prerequisite);
+  }
+  const cleanup = [];
+  if (["EVT-001", "EVT-004"].includes(nativeCase.caseId)) {
+    const hash = "a".repeat(64);
+    const baseline = { activeSessions: 0, activeAnalysisTaps: 0, registryActiveStreams: 0, resourceActiveStreams: 0 };
+    const receipt = { seal: hash, record: { owner: "EVT-001", generation: hash, sessionDigest: hash,
+      parentRunId: "offline", pid: 1, rootDigest: hash, stateFileCount: 1, created: 200, deleted: 200, absent: 404,
+      baseline, active: { ...baseline, activeSessions: 1 } } };
+    const files = { count: 2, includesRootLog: true, expected: hash, observed: hash,
+      unexpectedStateChange: false, finalStateRestored: true };
+    cleanup.push({ cleanupId: nativeCase.caseId + ":authoritative-state-boundary", status: "PASS",
+      unexpectedStateChange: false, finalStateRestored: true, files });
+    cleanup.push(nativeCase.caseId === "EVT-001"
+      ? { cleanupId: "EVT-001:session-return", status: "PASS", receipt }
+      : { cleanupId: "EVT-004:timeline-residue-state-identity", status: "PASS", readback: {
+        receipt, beforeDrain: baseline, afterDrain: baseline, final: baseline, finalStateRestored: true,
+        samples: [{ elapsedMs: 0, counts: baseline }] } });
+  }
   return {
     schema: "media-server.v390-ui-native-interaction-trace.v2",
     caseId: nativeCase.caseId,
@@ -1062,8 +1097,9 @@ function makeRawTrace(nativeCase) {
       accountRole: nativeCase.accountRole,
       source: "browser-auth-whoami",
     },
-    actions,
+    actions, cleanup,
     rawPrimaryObservations: [{
+      ...prerequisite,
       schema: "media-server.v390-ui-raw-primary-observation.v1",
       action: {
         actionId: expected.actionId,

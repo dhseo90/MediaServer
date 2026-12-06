@@ -90,6 +90,74 @@ export function validatePolicy(policy) {
   return errors;
 }
 
+// 자식이 각각 남긴 원 관측으로 생성 전 상태와 반환을 대조한다. 조작 성공만으로 복원을 인정하지 않는다.
+export function verifyEvtReturns(producer, consumer, owner) {
+  const one = (trace, suffix) => {
+    const rows = trace.cleanup.filter(row => row.cleanupId === trace.caseId + ":" + suffix);
+    assert.equal(rows.length, 1);
+    assert(rows[0].status === "PASS" && !rows[0].fallbackAfterFailure);
+    return rows[0];
+  };
+  assert.equal(producer.caseId, "EVT-001");
+  assert.equal(consumer.caseId, "EVT-004");
+  const receipt = one(producer, "session-return").receipt;
+  const returned = one(consumer, "timeline-residue-state-identity").readback;
+  assert.deepEqual(returned.receipt, receipt);
+  const { record, seal } = receipt;
+  assert(owner?.runId && record.parentRunId === owner.runId && record.pid === owner.pid &&
+    record.rootDigest === owner.runtimeRootSha256 && /^[a-f0-9]{64}$/.test(record.rootDigest));
+  assert([seal, record.generation, record.sessionDigest].every(v => /^[a-f0-9]{64}$/.test(v)));
+  assert(record.owner === producer.caseId && record.created === 200 &&
+    [200, 404].includes(record.deleted) && record.absent === 404);
+  for (const key of ["activeSessions", "activeAnalysisTaps", "resourceActiveStreams", "registryActiveStreams"]) {
+    const counts = [record.baseline[key], returned.beforeDrain[key], record.active[key]];
+    assert(counts.every(n => Number.isSafeInteger(n) && n >= 0));
+    // 집계만으로 기존 자원 신원을 확인할 수 없는 혼합 실행은 생성 단계와 동일하게 거부한다.
+    assert(counts[0] === 0, "unidentified pre-existing runtime");
+    assert(counts[0] <= counts[1] && counts[1] <= counts[2] && counts[2] <= counts[0] + 1);
+  }
+  assert.equal(record.active.activeSessions, record.baseline.activeSessions + 1);
+  assert(Array.isArray(returned.samples) && returned.samples.length);
+  assert.deepEqual(returned.samples[0].counts, returned.beforeDrain);
+  assert.deepEqual(returned.samples.at(-1).counts, returned.afterDrain);
+  let previous = record.active, elapsed = 0;
+  for (const sample of returned.samples) {
+    assert(Number.isFinite(sample.elapsedMs) && sample.elapsedMs >= elapsed && sample.elapsedMs <= 15000);
+    assert(sample.counts.activeSessions === record.baseline.activeSessions &&
+      sample.counts.activeAnalysisTaps === record.baseline.activeAnalysisTaps);
+    for (const k of ["registryActiveStreams", "resourceActiveStreams"]) {
+      assert(Number.isSafeInteger(sample.counts[k]) && sample.counts[k] >= record.baseline[k] &&
+        sample.counts[k] <= previous[k]);
+    }
+    previous = sample.counts;
+    elapsed = sample.elapsedMs;
+  }
+  assert.deepEqual(returned.afterDrain, record.baseline);
+  assert.deepEqual(returned.final, record.baseline);
+  assert.equal(returned.finalStateRestored, true);
+  for (const trace of [producer, consumer]) {
+    const boundary = one(trace, "authoritative-state-boundary");
+    assert(boundary.finalStateRestored === true && boundary.unexpectedStateChange === false);
+    if (trace === consumer) {
+      assert(Number.isSafeInteger(boundary.files?.count) && boundary.files.count > 1 && boundary.files.count === record.stateFileCount + 1 &&
+        boundary.files.includesRootLog === true && /^[a-f0-9]{64}$/.test(boundary.files.expected) &&
+        boundary.files.expected === boundary.files.observed &&
+        boundary.files.finalStateRestored === true && boundary.files.unexpectedStateChange === false);
+    }
+  }
+}
+
+function readEvtChildTrace(item) {
+  const input = readJsonFile(item.policyInputRef.path).result;
+  assert.deepEqual(input.cleanupAttestation, item.cleanupAttestation);
+  assert(input.cleanupAttestation.pass && input.cleanupAttestation.caseRuntimeRestored);
+  const expected = path.join(path.dirname(item.policyInputRef.path), "traces", item.caseId + ".trace.json");
+  assert.equal(input.tracePath, expected);
+  assert.equal(fs.realpathSync(expected), expected);
+  assert.equal(sha256File(expected), input.traceSha256);
+  return input.traceSha256;
+}
+
 export function evaluateEvidence(policy, summary, options = {}) {
   const reasons = [];
   const rootDir = path.resolve(options.rootDir || process.cwd());
@@ -113,9 +181,10 @@ export function evaluateEvidence(policy, summary, options = {}) {
     currentSource: options.currentSource,
   });
   const canonicalBinding = loadCanonicalCaseBinding(policy, summary, rootDir, reasons);
+  const evtOriginals = { hashes: new Map() }, evtCopies = new Map();
   if (!contractMode) {
     validateCanonicalParentPolicyBinding(summary, rootDir, reasons, canonicalBinding.orderedTestIds,
-      options.expectedVerificationBranch ?? options.currentSource?.gitBranch);
+      options.expectedVerificationBranch ?? options.currentSource?.gitBranch, evtOriginals);
   }
   validateAdapter(policy, summary, reasons);
   const cases = Array.isArray(summary.cases) ? summary.cases : [];
@@ -127,6 +196,7 @@ export function evaluateEvidence(policy, summary, options = {}) {
   for (const item of cases) {
     const caseReasons = validateCase(policy, item, summary, rootDir, {
       verifyArtifacts,
+      evtCopies,
       canonicalCase: canonicalBinding.byTestId.get(item?.testId),
       nativeCase: canonicalBinding.nativeByTestId.get(item?.testId),
     });
@@ -136,6 +206,22 @@ export function evaluateEvidence(policy, summary, options = {}) {
     else reasons.push(...caseReasons.map(reason => `${item?.testId || "unknown-case"}:${reason}`));
   }
 
+  if (summary.scopeKind === "full-suite" || caseIds.has("EVT-004")) {
+    try {
+      assert.deepEqual([...evtCopies.keys()], ["EVT-001", "EVT-004"]);
+      if (!contractMode) {
+        for (const [id, copy] of evtCopies) assert.equal(copy.hash, evtOriginals.hashes.get(id));
+      }
+      verifyEvtReturns(evtCopies.get("EVT-001").trace, evtCopies.get("EVT-004").trace,
+        contractMode ? summary.contractEvtOwner : evtOriginals.owner);
+    } catch {
+      reasons.push("evt-session-or-file-return-evidence-invalid");
+      for (const id of ["EVT-001", "EVT-004"]) {
+        const index = eligibleCaseIds.indexOf(id);
+        if (index >= 0) eligibleCaseIds.splice(index, 1);
+      }
+    }
+  }
   const coverage = summary.coverage || {};
   const obligationIds = Array.isArray(coverage.obligationIds) ? coverage.obligationIds : [];
   const coverageCounts = {
@@ -215,7 +301,7 @@ export function evaluateEvidence(policy, summary, options = {}) {
 }
 
 function validateCanonicalParentPolicyBinding(summary, rootDir, reasons, canonicalCaseIds,
-    expectedVerificationBranch) {
+    expectedVerificationBranch, evtOriginals) {
   const binding = summary?.canonicalParentBinding;
   if (!binding || typeof binding !== "object") {
     reasons.push("canonical-parent-binding-missing");
@@ -274,6 +360,15 @@ function validateCanonicalParentPolicyBinding(summary, rootDir, reasons, canonic
         expectedManifestSha256: summary.sourceBinding?.nativeExactManifestStableSha256,
         expectedBuildSha256: summary.sourceBinding?.buildSha256,
       });
+      if (strictValidation.eligible) {
+        const { initial, final } = parent.runtimeOwnership;
+        assert(initial.pid === final.pid && initial.runtimeRootSha256 === final.runtimeRootSha256);
+        evtOriginals.owner = { runId: parent.runBinding.runId, pid: initial.pid,
+          runtimeRootSha256: initial.runtimeRootSha256 };
+        for (const item of parent.cases.filter(row => ["EVT-001", "EVT-004"].includes(row.caseId))) {
+          evtOriginals.hashes.set(item.caseId, readEvtChildTrace(item));
+        }
+      }
       if (strictValidation.censusComplete !== true || strictValidation.eligible !== true) {
         reasons.push("canonical-parent-binding-strict-validation-failed");
         reasons.push(...strictValidation.reasons.map(reason =>
@@ -759,7 +854,7 @@ function validateCleanup(summary, reasons) {
   }
 }
 
-function validateCase(policy, item, summary, rootDir, { verifyArtifacts, canonicalCase, nativeCase }) {
+function validateCase(policy, item, summary, rootDir, { verifyArtifacts, canonicalCase, nativeCase, evtCopies }) {
   const reasons = [];
   let tracePayload = null;
   if (!item?.testId) reasons.push("test-id-missing");
@@ -791,6 +886,9 @@ function validateCase(policy, item, summary, rootDir, { verifyArtifacts, canonic
   if (traceRef && !sameArtifactReference(raw.traceRef, item?.artifacts?.trace)) reasons.push("raw-trace-ref-artifact-mismatch");
   if (traceRef && canonicalCase && nativeCase) {
     tracePayload = readJsonFile(traceRef.path);
+    if (["EVT-001", "EVT-004"].includes(item.testId)) {
+      evtCopies.set(item.testId, { trace: tracePayload, hash: sha256File(traceRef.path) });
+    }
     const qualification = qualifyRawCase({
       trace: tracePayload,
       requested: item.requested,

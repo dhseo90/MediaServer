@@ -2,6 +2,8 @@
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
+import { bindEvtSession, waitForEvtReturn, requireIdentifiableBaseline } from "./v390_ui_case_runtime.mjs";
+import { verifyEvtReturns } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import { deepEqual, rejects, throws } from "node:assert/strict";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -108,6 +110,66 @@ const sourceCache = new Map();
 const checks = [];
 const temporaryDirs = [];
 process.on("exit", () => temporaryDirs.forEach(directory => fs.rmSync(directory, { recursive: true, force: true })));
+
+check("EVT cross-child return preserves existing streams and rejects stale or incomplete evidence", async () => {
+  const generation = "a".repeat(64), key = "offline-only";
+  const counts = (streams, sessions = 0) => ({ activeSessions: sessions, activeAnalysisTaps: sessions,
+    registryActiveStreams: streams, resourceActiveStreams: streams });
+  const response = value => ({ json: { sourceLifecycle: value } });
+  for (const existing of [0, 2]) {
+    const baseline = counts(existing), transient = counts(existing + 1);
+    if (existing) throws(() => requireIdentifiableBaseline(baseline));
+    else deepEqual(requireIdentifiableBaseline(baseline), baseline);
+    const owner = { runId: "offline", pid: 10, runtimeRootSha256: generation };
+    const record = { parentRunId: owner.runId, pid: owner.pid, rootDigest: generation, stateFileCount: 1,
+      owner: "EVT-001", generation, sessionDigest: "b".repeat(64), baseline,
+      active: counts(existing + 1, 1), created: 200, deleted: 200, absent: 404 };
+    if (existing) {
+      throws(() => bindEvtSession(record, generation, key));
+      deepEqual(await waitForEvtReturn(record, response(transient), async () => response(baseline),
+        () => 0, async () => {}), response(baseline));
+      continue;
+    }
+    const receipt = { record, seal: bindEvtSession(record, generation, key) };
+    const copy = JSON.parse(JSON.stringify(receipt));
+    deepEqual(bindEvtSession(copy.record, generation, key), receipt.seal);
+    throws(() => bindEvtSession(record, "c".repeat(64), key));
+    throws(() => bindEvtSession(undefined, generation, key));
+    throws(() => bindEvtSession({ ...record, absent: undefined }, generation, key));
+    assert(bindEvtSession({ ...record, sessionDigest: "d".repeat(64) }, generation, key) !== receipt.seal,
+      "changed ownership retained its seal");
+    let clock = 8800;
+    const now = () => clock, pause = async ms => { clock += ms; };
+    const observe = async () => response(clock < 10000 ? transient : baseline);
+    deepEqual(await waitForEvtReturn(record, await observe(), observe, now, pause), response(baseline));
+    deepEqual(clock, 10000);
+    await waitForEvtReturn(record, response(baseline), () => { throw new Error("already returned"); }, now, pause);
+    await rejects(waitForEvtReturn(record, response(transient), async () => response(transient), now, pause), /did not return/);
+    await rejects(waitForEvtReturn(record, response({}), observe, now, pause), /counters/);
+    await rejects(waitForEvtReturn(record, response(counts(existing + 2)), observe, now, pause), /outside/);
+    await rejects(waitForEvtReturn(record, response(counts(existing, 1)), observe, now, pause), /outside/);
+    const partial = { ...transient, registryActiveStreams: existing };
+    await rejects(waitForEvtReturn(record, response(partial), async () => response(transient), now, pause), /outside/);
+    const boundary = id => ({ cleanupId: id + ":authoritative-state-boundary", status: "PASS",
+      finalStateRestored: true, unexpectedStateChange: false });
+    const producer = { caseId: "EVT-001", cleanup: [boundary("EVT-001"),
+      { cleanupId: "EVT-001:session-return", status: "PASS", receipt }] };
+    const consumer = { caseId: "EVT-004", cleanup: [{ ...boundary("EVT-004"), files: { count: 2,
+      includesRootLog: true, expected: generation, observed: generation, finalStateRestored: true,
+      unexpectedStateChange: false } }, { cleanupId: "EVT-004:timeline-residue-state-identity", status: "PASS",
+      readback: { receipt: copy, samples: [{ elapsedMs: 0, counts: transient }, { elapsedMs: 1200, counts: baseline }], beforeDrain: transient, afterDrain: baseline, final: baseline, finalStateRestored: true } }] };
+    verifyEvtReturns(producer, consumer, owner);
+    throws(() => verifyEvtReturns(producer, consumer, { ...owner, runId: "old" }));
+    throws(() => verifyEvtReturns(producer, consumer, { ...owner, pid: 11 }));
+    for (const corrupt of [rows => { rows[1].readback.samples[1].elapsedMs = 15001; }, rows => rows.pop(), rows => rows.push(rows[0]), rows => delete rows[0].files,
+      rows => { rows[0].files.observed = "e".repeat(64); }, rows => { rows[0].fallbackAfterFailure = true; },
+      rows => { rows[1].readback.final = transient; }, rows => { rows[1].readback.receipt.seal = "f".repeat(64); }]) {
+      const changed = structuredClone(consumer);
+      corrupt(changed.cleanup);
+      throws(() => verifyEvtReturns(producer, changed, owner));
+    }
+  }
+});
 
 check("generated manifest validates against canonical exact ordered 424", () => {
   const result = validateNativeExactManifest({ manifest, canonical, implementation });

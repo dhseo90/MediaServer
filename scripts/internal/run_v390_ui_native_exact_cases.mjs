@@ -480,6 +480,8 @@ try {
   caseRuntime = createV390UiCaseRuntime({
     rootDir,
     httpBase: options.httpBase,
+    parentRunId: diagnosticChild ? `diagnostic:${options.diagnosticRunId}` : options.parentRunId,
+    isolatedDiagnostic: diagnosticChild && !diagnosticSelectionContract.selectedIds.includes("EVT-001"),
     runtimeDescriptorPath: options.runtimeDescriptor,
     roleStateMapPath: options.roleStateMap,
   });
@@ -664,6 +666,7 @@ caseRuntimeSecretScanComplete = true;
 caseRuntime.releaseSecrets();
 printSummary(summary, summaryPath);
 if (captureErrors.length > 0 || (diagnosticChild && summary.result !== "PASS")) process.exit(1);
+if (diagnosticChild && diagnosticSelection.item.caseId === "EVT-001") caseRuntime.publishSessionReturn();
 
 async function runCanonicalExactParent() {
   let selectedCases = Object.freeze([...manifest.cases]);
@@ -1713,6 +1716,11 @@ function caseChildFailureClassForCode(code) {
 function caseFailureSite(stage, error) {
   const message = String(error?.message || "");
   const reasons = [
+    ["return-timeout", "EVT owned runtime"],
+    ["return-range", "EVT runtime outside owned range"],
+    ["return-evidence", "EVT session"],
+    ["return-counters", "EVT runtime counters"],
+    ["file-evidence", "EVT file restoration"],
     ["timeline-identity", "EVT-004 post-cleanup runtime state identity differs"],
     ["state-return", "authoritative state cleanup restoration failed"],
     ["unexpected-state", "cleanup/readback left authoritative state changed"],
@@ -2089,6 +2097,9 @@ function finalizeCaseChildAttempt({
 
   try {
     writeCaseChildSummaryAtomic(summaryPath, serialized);
+    if (item.caseId === "EVT-001" && childSummary.result === "PASS" && !contractFixtureMode) {
+      caseRuntimeHandle.publishSessionReturn();
+    }
   } catch {
     console.error(caseChildInfraFatalMarker);
     return caseChildInfraFatalExitCode;
@@ -2236,6 +2247,8 @@ function projectCasePolicyInput({ item, result, runId }) {
       visualExpectedCase: result?.visualExpectedCase ? structuredClone(result.visualExpectedCase) : null,
       screenshotPath: String(result?.screenshotPath || ""),
       tracePath: String(result?.tracePath || ""),
+      ...(["EVT-001", "EVT-004"].includes(item.caseId) && result?.status === "PASS"
+        ? { traceSha256: sha256File(result.tracePath) } : {}),
       browserConsolePath: String(result?.browserConsolePath || ""),
       cleanupAttestation: result?.cleanupAttestation ? structuredClone(result.cleanupAttestation) : null,
       requestLifecycleEvaluation: result?.requestLifecycleEvaluation
@@ -3178,6 +3191,13 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
         lifecycleFinalizationFailure || requestLifecycleFailure) {
       trace.failureLifecycleEvidence = structuredClone(failureLifecycleEvidence);
       // 원문 오류·경로·요청 값은 내보내지 않고 최초 예외와 복원 예외의 위치를 분리한다.
+      if (item.caseId === "EVT-004") {
+        trace.fileReturnObservations = structuredClone(caseContext?.fileReturnObservations || []);
+        trace.fileReturnFailed = Boolean(caseContext?.fileReturnFailed);
+        trace.drainSamples = structuredClone(caseContext?.drainSamples || []);
+        trace.beforeDrain = caseContext?.beforeDrain || null;
+        trace.afterDrain = caseContext?.afterDrain || null;
+      }
       if (caseContext?.timelineRestoreObservations) {
         trace.timelineRestoreObservations = structuredClone(caseContext.timelineRestoreObservations);
       }
