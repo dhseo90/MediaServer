@@ -76,6 +76,11 @@ export function qualifyRawCase({ trace, requested, observed, canonicalCase, nati
 
   const request = qualifyRequest(value, expected, nativeCase, reasons);
   qualifyReadback(value, expected, nativeCase, reasons);
+  if (expected.localTransition?.prerequisiteRequests &&
+      !qualifyPrerequisites(nativeCase.caseId, expected.localTransition.prerequisiteRequests,
+        value.prerequisiteResponses, primaryIndexes[0]?.action.prerequisiteResponses)) {
+    reasons.push("raw-primary-prerequisite-invalid");
+  }
   qualifyLocalTransition(value, expected, reasons);
   if (nativeCase?.disposition === "negative-route") qualifyNegativeNavigation(value, expected, reasons);
 
@@ -364,6 +369,21 @@ function materializeReadbackExpectation(expectation, nativeCase, reasons) {
     ...structuredClone(expectation),
     postconditions: materializeComposedClientPostconditions(expectation.postconditions, tileIndexes[0]),
   };
+}
+
+// 종료 후 정제된 요청 쌍을 독립 판독한다. 클릭 이후 응답으로 누락을 대체하지 않는다.
+export function qualifyPrerequisites(caseId, requirements, raw, actionRows) {
+  if (!Array.isArray(raw) || raw.length !== requirements.length * 2 || !same(raw, actionRows)) return false;
+  return requirements.every((request, index) => {
+    const start = raw[index * 2], response = raw[index * 2 + 1];
+    return start?.phase === "request-start" && response?.phase === "response" &&
+      Number.isSafeInteger(start.caseRequestSequence) && start.caseRequestSequence > 0 &&
+      [start, response].every(row => row.sameOrigin === true && row.method === request.method &&
+        row.url === request.urlPath && row.caseRequestSequence === start.caseRequestSequence &&
+        row.caseRequestIdentity === `${caseId}:request-${start.caseRequestSequence}`) &&
+      response.requestIdentitySource === "playwright-response-request" &&
+      response.responseRequestObjectObserved === true && request.allowedStatuses.includes(response.status);
+  });
 }
 
 function qualifyLocalTransition(value, expected, reasons) {

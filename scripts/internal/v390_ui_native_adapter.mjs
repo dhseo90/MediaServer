@@ -4350,7 +4350,7 @@ function endpointOwnedSafeResponseProjection({ kind, pathname, payload }) {
 }
 
 function assertEndpointResponseSensitiveBoundary(kind, value) {
-  const allowedDiscardValidators = endpointResponseAllowedDiscardValidators(kind);
+  const allowedDiscardValidators = endpointResponseAllowedDiscardValidators(kind, value);
   const findings = [];
   const visit = (candidate, segments = []) => {
     if (Array.isArray(candidate)) {
@@ -4365,6 +4365,7 @@ function assertEndpointResponseSensitiveBoundary(kind, value) {
       const sensitiveKey = leaf && /password|token|credential|secret|(?:^|_)(?:url|uri)$|(?:url|uri)$/i.test(key);
       const sensitiveValue = typeof item === "string" && /^(?:rtsp|rtsps|http|https|whep):\/\//i.test(item);
       const allowedDrop = (sensitiveKey || sensitiveValue) &&
+        !next.some(segment => segment.includes(".")) &&
         allowedDiscardValidators.get(fieldPath)?.(item) === true;
       if ((sensitiveKey || sensitiveValue) && !allowedDrop) findings.push(fieldPath);
       visit(item, next);
@@ -4379,7 +4380,18 @@ function assertEndpointResponseSensitiveBoundary(kind, value) {
   }
 }
 
-function endpointResponseAllowedDiscardValidators(kind) {
+function endpointResponseAllowedDiscardValidators(kind, value) {
+  // 채널 생성 Fixture의 종류·숫자 ID와 정확히 같은 주소만 버린다. 증거에는 ID와 활성 여부만 남긴다.
+  if (kind === "source-create") {
+    const id = value?.source?.sourceId;
+    if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) return new Map();
+    switch (value.source.kind) {
+      case "rtsp": return new Map([["source.rtspUrl", url => url === `rtsp://127.0.0.1:8554/${id}`]]);
+      case "http": return new Map([["source.httpUrl", url => url === `https://example.invalid/${id}/index.m3u8`]]);
+      case "whep": return new Map([["source.whepUrl", url => url === `https://example.invalid/whep/${id}`]]);
+      default: return new Map();
+    }
+  }
   if (kind === "auth-user-disable") {
     return new Map([
       ["user.mustChangePassword", value => typeof value === "boolean"],

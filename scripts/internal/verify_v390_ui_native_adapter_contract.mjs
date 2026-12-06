@@ -69,13 +69,6 @@ const authProductSource = readText("src/ingress/http_auth.cpp");
 const registryProductSource = readText("src/ingress/source_view_registry.cpp");
 const onvifProductSource = readText("src/ingress/onvif_live_import.cpp");
 const serverSh = readText("server.sh");
-const docs = [
-  readText("docs/development-backlog.md"),
-  readText("docs/stream-verification.md"),
-  readText("docs/project-feature-test-inventory.md"),
-  readText("docs/release-test-records.md"),
-  readText("docs/release-evidence-index.md"),
-].join("\n");
 const checks = [];
 // PATH-01/02 사전 명세: diagnostic path만 생략하며 부모 민감자료 거부와 authoritative 판정은 유지한다.
 for (const [label, pathname, omitted] of [
@@ -2321,7 +2314,26 @@ check("endpoint-owned non-success responses fail before success-shape projection
   }
 });
 
-check("endpoint-owned sensitive response fields fail closed with redacted field-path diagnostics", async () => {
+check("LD-channel creation discards only the exact kind and generated ID fixture URL", async () => {
+  for (const [kind, key, url] of [["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/7"],
+    ["http", "httpUrl", "https://example.invalid/7/index.m3u8"],
+    ["whep", "whepUrl", "https://example.invalid/whep/7"]]) {
+    const source = { sourceId: "7", kind, enabled: true, [key]: url };
+    const observe = payload => captureListenerProjection({ method: "POST", pathname: "/ops/api/sources",
+      status: 201, payload: { ok: true, ...payload } });
+    const good = await observe({ source });
+    assert(!good.failures.length && JSON.stringify(good.entry.safeResponseBody) ===
+      JSON.stringify({ ok: true, source: { sourceId: "7", enabled: true } }), "channel projection");
+    for (const payload of [{ source: { ...source, sourceId: "8" } }, { source: { ...source, kind: "file" } },
+      { source: { ...source, [key]: url + "?token=private" } }, { source, ["source." + key]: url },
+      { source: { ...source, token: "private" } }]) {
+      const bad = await observe(payload);
+      assert(bad.failures.length && !bad.entry.safeResponseBody, "unexpected channel response accepted");
+    }
+  }
+});
+
+check("LD-endpoint-owned sensitive response fields fail closed with redacted field-path diagnostics", async () => {
   const forbiddenValue = "contract-secret-value-that-must-not-appear";
   const cases = [
     ["auth-user-disable", "POST", "/ops/api/users/auth-020-fixture/disable", 200,
@@ -2465,6 +2477,13 @@ check("UI runner selects native Playwright and rejects CDP promotion", () => {
 });
 
 check("server dispatch and docs expose reproducible native commands", () => {
+  const docs = [
+    readText("docs/development-backlog.md"),
+    readText("docs/stream-verification.md"),
+    readText("docs/project-feature-test-inventory.md"),
+    readText("docs/release-test-records.md"),
+    readText("docs/release-evidence-index.md"),
+  ].join("\n");
   for (const command of ["verify-v390-ui-native-adapter", "verify-v390-ui-native-adapter-contract"]) {
     assert(serverSh.includes(command), `server.sh missing ${command}`);
     assert(docs.includes(command), `docs missing ${command}`);

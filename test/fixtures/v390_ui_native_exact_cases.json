@@ -5,7 +5,7 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "f7765ca626c4b7e0b2afd278927d0331f983ee8eeb5cf10392c3242568cf3052",
+    "implementationProjectionSha256": "784f020e76732f899cd403451233b239e8b16060904a1def96046bdb8f8c9a7c",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
     "runtimeOracleCatalogSha256": "c81ac042f246340555e735c32edb139655393af0c79f5791a69c1598eef606fc",
     "selection": "canonical-exact-ordered-test-id"
@@ -16251,7 +16251,7 @@
               "target": "[data-vlm-option-id=\"local-qwen3-vl-4b\"]",
               "effect": "local 후보 선택 버튼이 단일 선택 상태를 반영하고 model download, runtime install, profile 저장 없이 dry-run 상태만 갱신",
               "property": null,
-              "requiredRequests": [
+              "prerequisiteRequests": [
                 {
                   "sequence": 1,
                   "method": "GET",
@@ -16591,7 +16591,7 @@
                 "target": "[data-vlm-option-id=\"local-qwen3-vl-4b\"]",
                 "effect": "local 후보 선택 버튼이 단일 선택 상태를 반영하고 model download, runtime install, profile 저장 없이 dry-run 상태만 갱신",
                 "property": null,
-                "requiredRequests": [
+                "prerequisiteRequests": [
                   {
                     "sequence": 1,
                     "method": "GET",
@@ -16763,7 +16763,7 @@
                 "target": "[data-vlm-option-id=\"local-qwen3-vl-4b\"]",
                 "effect": "local 후보 선택 버튼이 단일 선택 상태를 반영하고 model download, runtime install, profile 저장 없이 dry-run 상태만 갱신",
                 "property": null,
-                "requiredRequests": [
+                "prerequisiteRequests": [
                   {
                     "sequence": 1,
                     "method": "GET",

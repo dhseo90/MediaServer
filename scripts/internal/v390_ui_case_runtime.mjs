@@ -2438,6 +2438,11 @@ export function createV390UiCaseRuntime({
         { freshRole: true, roleOverride: "operator" },
       );
       const observedIdentity = evt004RuntimeStateIdentity(evt004RuntimeState(runtime.json));
+      // 최초 복원과 대체 복원의 실제 카운터를 각각 남긴다. 불일치는 계속 실패다.
+      (caseContext.timelineRestoreObservations ??= []).push({
+        expected: JSON.parse(caseContext.evt004TimelineTargetStateIdentity),
+        observed: JSON.parse(observedIdentity),
+      });
       assert(observedIdentity === caseContext.evt004TimelineTargetStateIdentity,
         "EVT-004 post-cleanup runtime state identity differs from the isolated baseline");
       caseContext.cleanupResults.push({

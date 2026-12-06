@@ -8,6 +8,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import {
+  prerequisiteResponses,
   allowedCompletionSources,
   buildEndpointActionSemanticReadback,
   buildNavigationTrustEvidence,
@@ -16,6 +17,7 @@ import {
   domSnapshotDigest,
   evaluateCompletionOracle,
 } from "./v390_ui_completion_oracle_lib.mjs";
+import { qualifyPrerequisites } from "./v390_ui_policy_v4_independent_qualifier.mjs";
 import { buildNativeExactManifest } from "./v390_ui_native_exact_cases_lib.mjs";
 import { exactRuntimeOracleFor } from "./v390_ui_exact_oracle_catalog.mjs";
 
@@ -27,6 +29,27 @@ const legacyRunnerSource = readText("scripts/internal/verify_v390_ui_automation.
 const adapterSource = readText("scripts/internal/v390_ui_native_adapter.mjs");
 const completionOracleSource = readText("scripts/internal/v390_ui_completion_oracle_lib.mjs");
 const checks = [];
+
+check("UI-026 requires the case-owned initial dry run before the local click", () => {
+  const path = "/ops/api/vlm/install-connection/dry-run";
+  const requirements = [{ method: "GET", urlPath: path, allowedStatuses: [200] }];
+  const entry = { phase: "response", method: "GET", url: path + "?private=discard", status: 200,
+    sameOrigin: true, responseRequestObjectObserved: true, requestIdentitySource: "playwright-response-request",
+    caseRequestSequence: 1, caseRequestIdentity: "UI-026:request-1" };
+  const start = { ...entry, phase: "request-start" };
+  const proof = prerequisiteResponses([start, entry], requirements, "UI-026");
+  const qualify = (rows, copy = rows) => qualifyPrerequisites("UI-026", requirements, rows, copy);
+  assert(proof[0].url === path && qualify(proof) && !qualify(proof, []) && !qualify(undefined), "initial proof");
+  for (const entries of [[], [...proof, ...proof], [...proof].reverse(),
+    proof.map(row => ({ ...row, caseRequestIdentity: "UI-025:request-1" })),
+    ...[{ status: 500 }, { sameOrigin: false }, { method: "POST" },
+      { url: path + "/other" }, { caseRequestIdentity: "" }, { responseRequestObjectObserved: false },
+      { requestIdentitySource: "fixture" }].map(change => [proof[0], { ...proof[1], ...change }])]) {
+    let rejected = false;
+    try { prerequisiteResponses(entries, requirements, "UI-026"); } catch { rejected = true; }
+    assert(rejected && !qualify(entries), "invalid initial response accepted");
+  }
+});
 
 check("application fetch request correlation evidence distinguishes fail-closed boundaries", () => {
   const expected = {

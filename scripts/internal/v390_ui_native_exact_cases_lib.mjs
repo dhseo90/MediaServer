@@ -2051,7 +2051,8 @@ const readModelControls = new Set([
 
 const localCompletionContracts = new Map([
   ["UI-026", {
-    requiredRequests: [
+    // 후보 목록은 화면 진입 때 읽는다. 선택 클릭은 로컬 전이와 쓰기 금지로 판정한다.
+    prerequisiteRequests: [
       { sequence: 1, method: "GET", urlPath: "/ops/api/vlm/install-connection/dry-run", allowedStatuses: [200] },
     ],
     postconditions: [

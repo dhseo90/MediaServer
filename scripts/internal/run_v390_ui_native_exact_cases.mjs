@@ -30,6 +30,7 @@ import {
   domSnapshotDigest,
   evaluateCompletionOracle,
   materializeComposedClientPostconditions,
+  prerequisiteResponses,
 } from "./v390_ui_completion_oracle_lib.mjs";
 import {
   createNativeExactCaseChildSummary,
@@ -1709,6 +1710,22 @@ function caseChildFailureClassForCode(code) {
   return "case-execution-failure";
 }
 
+function caseFailureSite(stage, error) {
+  const message = String(error?.message || "");
+  const reasons = [
+    ["timeline-identity", "EVT-004 post-cleanup runtime state identity differs"],
+    ["state-return", "authoritative state cleanup restoration failed"],
+    ["unexpected-state", "cleanup/readback left authoritative state changed"],
+    ["projection", "endpoint response projection failed"],
+    ["response-timeout", "action response barrier timeout"],
+  ];
+  const reason = reasons.find(([, marker]) => message.includes(marker))?.[0] || "unclassified";
+  const sites = [...String(error?.stack || "").matchAll(
+    /\/scripts\/internal\/(v390_ui_case_runtime|v390_ui_native_adapter|run_v390_ui_native_exact_cases)\.mjs:(\d+):(\d+)/g,
+  )].slice(0, 4).map(([, module, line, column]) => ({ module, line: Number(line), column: Number(column) }));
+  return { stage, reason, sites };
+}
+
 function genericCaseChildFailureMessage(code, phase) {
   return `case child failure ${code} at ${phase}`;
 }
@@ -3160,6 +3177,13 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     if (primaryFailure || cleanupFailure || browserCloseFailure ||
         lifecycleFinalizationFailure || requestLifecycleFailure) {
       trace.failureLifecycleEvidence = structuredClone(failureLifecycleEvidence);
+      // 원문 오류·경로·요청 값은 내보내지 않고 최초 예외와 복원 예외의 위치를 분리한다.
+      if (caseContext?.timelineRestoreObservations) {
+        trace.timelineRestoreObservations = structuredClone(caseContext.timelineRestoreObservations);
+      }
+      trace.failureSites = Object.entries({ primaryFailure, cleanupFailure, browserCloseFailure,
+        lifecycleFinalizationFailure, requestLifecycleFailure }).filter(([, error]) => error)
+        .map(([stage, error]) => caseFailureSite(stage, error));
       try {
         writeJson(consolePath, {
           schema: "media-server.v390-ui-native-browser-console.v1",
@@ -4577,7 +4601,10 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
   for (const condition of postconditions) {
     beforePostconditionSnapshots[condition.selector] = await browser.snapshot(condition.selector);
   }
-  const networkStart = browser.networkEntries().length;
+  const beforeRequests = browser.networkEntries();
+  const prerequisites = action.semanticCompletion.localTransition?.prerequisiteRequests;
+  const prerequisiteEvidence = prerequisites ? prerequisiteResponses(beforeRequests, prerequisites, item.caseId) : null;
+  const networkStart = beforeRequests.length;
   const localActionRequestEnvelopes = !composedClientPlan &&
       action.kind === "activate-control" &&
       Array.isArray(action.semanticCompletion.localTransition?.requiredRequests) &&
@@ -4755,6 +4782,7 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
   );
   const actionEvidence = {
     ...completionAction,
+    ...(prerequisiteEvidence ? { prerequisiteResponses: prerequisiteEvidence } : {}),
     controlSelector: action.semanticCompletion.controlSelector || snapshotSelector,
     executedControlSelector: snapshotSelector,
     executedKind,
@@ -5789,6 +5817,8 @@ function makeRawPrimaryObservation({
 }) {
   return {
     schema: "media-server.v390-ui-raw-primary-observation.v1",
+    ...(actionEvidence.prerequisiteResponses
+      ? { prerequisiteResponses: structuredClone(actionEvidence.prerequisiteResponses) } : {}),
     action: {
       actionId: actionEvidence.actionId,
       actionKind: actionEvidence.actionKind || actionEvidence.kind,

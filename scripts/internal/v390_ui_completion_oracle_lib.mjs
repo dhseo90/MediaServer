@@ -1042,7 +1042,39 @@ function validateLocalTransition(before, after, action) {
   return "";
 }
 
+// 클릭 이전의 동일 케이스 응답만 별도로 결속한다. 클릭이 만든 요청으로 재분류하지 않는다.
+export function prerequisiteResponses(entries, requirements, caseId) {
+  return requirements.flatMap(request => {
+    const matches = entries.filter(entry => ["request-start", "response"].includes(entry.phase) &&
+      entry.method === request.method && requestPathname(entry.url) === request.urlPath);
+    const [start, response] = matches;
+    if (matches.length !== 2 || start.phase !== "request-start" || response.phase !== "response" ||
+        !Number.isSafeInteger(start.caseRequestSequence) || start.caseRequestSequence < 1 ||
+        start.caseRequestIdentity !== `${caseId}:request-${start.caseRequestSequence}` ||
+        start.caseRequestIdentity !== response.caseRequestIdentity ||
+        start.caseRequestSequence !== response.caseRequestSequence ||
+        !request.allowedStatuses.includes(response.status) || start.sameOrigin !== true ||
+        response.sameOrigin !== true || response.responseRequestObjectObserved !== true ||
+        response.requestIdentitySource !== "playwright-response-request") {
+      throw new Error("local prerequisite response missing or ambiguous");
+    }
+    const project = entry => ({ phase: entry.phase, method: entry.method, url: request.urlPath,
+      sameOrigin: entry.sameOrigin, caseRequestIdentity: entry.caseRequestIdentity,
+      caseRequestSequence: entry.caseRequestSequence });
+    return [project(start), { ...project(response), status: response.status,
+      responseRequestObjectObserved: response.responseRequestObjectObserved,
+      requestIdentitySource: response.requestIdentitySource }];
+  });
+}
+
 function validateLocalNetworkContract(entries, expected, action) {
+  if (expected.prerequisiteRequests) {
+    try {
+      prerequisiteResponses(action.prerequisiteResponses || [], expected.prerequisiteRequests, action.actionId.split(":")[0]);
+    } catch {
+      return { matches: [], reason: "local-prerequisite-response-invalid" };
+    }
+  }
   const values = Array.isArray(entries) ? entries : [];
   for (const forbidden of expected.forbiddenRequests || []) {
     const found = values.some(entry => {
