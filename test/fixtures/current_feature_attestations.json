@@ -7420,6 +7420,1392 @@
         "diffSha256": "b5b39ee27709197626df81ce0dee1d26c69e03071439ff99cbcddafab20d3f92",
         "candidate": "7c9375005ea6310490805e0a4b51b57241de2988"
       }
+    },
+    {
+      "id": "UI-002",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-009",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-010",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-011",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-012",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-013",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-074",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-028",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-029",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-037",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-038",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-039",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-001",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-009",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-014",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-017",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-018",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-030",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-065",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-066",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-067",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-068",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-077",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-111",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "EVT-024",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "CLIENT-005",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-015",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-BUNDLE",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-035",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-036",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-037",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-038",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-039",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-041",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-042",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-043",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-044",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-045",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-046",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-047",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-048",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-049",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-050",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-051",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-052",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-053",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-102",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "RULE-104",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "EVT-048",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-SHELL",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-021",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-106",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-122",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-AUTH",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-LIVE",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-SEARCH-DETAIL",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-CHANNELS",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-025",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-026",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "AUTH-027",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-USERS",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-RULES",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-SCENARIOS",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-TIMELINE",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-EVENTS",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-SEARCH",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-EVIDENCE",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-REVIEW",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-OPS-DASHBOARD",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-CLIENT-DASHBOARD",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-INTEGRATIONS",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "EVT-061",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-041",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-076",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-078",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-079",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-108",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-109",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "UI-112",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-002",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-003",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-004",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-005",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-007",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-021",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-022",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-032",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-129",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-201",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "OPS-168",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-036",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SRC-037",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-064",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-071",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "SAFE-214",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "OPS-181",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "EVT-066",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
+    },
+    {
+      "id": "OPS-089",
+      "review": "53764cdca761212d4a573428882437249759b21edd483ce3d28de95a44637961",
+      "reviewer": "codex-independent-equivalence-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "source_ui",
+      "delivery": "equivalence-source-2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+      "target": {
+        "base": "19c6fb5c10c2f1bac59095676038c46b1e0b8c91",
+        "tree": "2ec2beb56c80f6a0ec9c6be43af050257431cfa1",
+        "diffSha256": "9cc79d0a32fcd48ad90e3efbddbd3945fe3d2ddee3d842681049a1c21ab7b740",
+        "candidate": "ae5bba9c3e3f60f9dd1bcf378192b419b74197e7"
+      }
     }
   ]
 }
