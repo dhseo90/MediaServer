@@ -39072,7 +39072,8 @@
         "test/vms/ui_observation.test.mjs",
         "scripts/internal/va_review_http_checks.mjs",
         "scripts/internal/va_review_test_artifacts.mjs",
-        "scripts/internal/verify_v390_final_evidence_integrity.mjs"
+        "scripts/internal/verify_v390_final_evidence_integrity.mjs",
+        "scripts/internal/verify_v390_ui_canonical_parent_isolation_contract.mjs"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -39225,7 +39226,8 @@
         "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
         "scripts/internal/va_review_http_checks.mjs",
         "scripts/internal/va_review_test_artifacts.mjs",
-        "scripts/internal/verify_v390_final_evidence_integrity.mjs"
+        "scripts/internal/verify_v390_final_evidence_integrity.mjs",
+        "scripts/internal/verify_v390_ui_canonical_parent_isolation_contract.mjs"
       ],
       "uiCases": []
     },

@@ -327,7 +327,11 @@ function stageBlockReason(id) {
   if (["longrun-120-decision", "feature-gates", "build", "preflight"].includes(id)) return "";
   if (stageStatus("build") === "FAIL") return "not run after build failure";
   const feature = stages.find(stage => stage.id === "feature-gates");
-  if (feature && !fixtureMode && !feature.sourceBinding?.pass) return "feature source binding unverified";
+  // UI 단독 실행에도 제외 행이 있다. 선택된 게이트의 결속 누락은 그 자리에서 기록한다.
+  if (!fixtureMode && stageSelectedForSuite("feature-gates") && feature?.sourceBinding?.pass !== true) {
+    if (feature?.status === "FAIL") return "feature source binding unverified";
+    throw new Error("feature source binding unverified");
+  }
   if (feature?.runtimeBlock) return feature.runtimeBlock;
   if (id === "ui-exact-424" && stageStatus("ui-environment-bootstrap") !== "PASS") return "requires UI bootstrap";
   if (id === "ui-fulltest-qualification" && stageStatus("ui-exact-424") !== "PASS") return "requires completed UI evidence";
@@ -524,7 +528,7 @@ async function runRealStage(stageId) {
         errors.push("exact/runtime secret artifact scan evidence mismatch");
       }
       if (uiAutomationSummary) uiEnvironmentHandle.assertSecretsAbsentFromArtifacts(childDir);
-      stages.at(-1).safetyStop = interrupted || invalidScan;
+      stages.at(-1).safetyStop = interrupted || invalidScan || uiCanonicalParentValidation?.censusComplete !== true;
       if (errors.length === 0 && uiCanonicalParentValidation?.censusComplete === true) {
         if (uiCanonicalParentValidation.eligible === true) {
           const finalizer = readJson(uiAutomationSummary.suiteFinalizer.summaryPath);
@@ -1906,9 +1910,12 @@ function attestUiBuildBinding({ fixtureMode: fixtureBinding = false } = {}) {
 
 function assertCurrentUiBuildBinding() {
   assert(uiBuildBinding, "UI environment requires a completed current-source build binding");
-  assert(uiBuildBinding.sourceCommitSha === sourceProvenance.commitSha,
+  const current = collectSourceProvenanceWithAllowedArtifacts(rootDir, outputDir);
+  assert(current.branch === sourceProvenance.branch && current.sourcePatchSha256 === sourceProvenance.sourcePatchSha256,
+    "UI source changed after preflight");
+  assert(uiBuildBinding.sourceCommitSha === current.commitSha,
     "UI build binding source commit drifted before environment bootstrap");
-  assert(uiBuildBinding.sourceWorktreeStatusSha256 === sourceProvenance.worktreeStatusSha256,
+  assert(uiBuildBinding.sourceWorktreeStatusSha256 === current.worktreeStatusSha256,
     "UI build binding source worktree drifted before environment bootstrap");
   const resolvedBuildPath = uiBuildBinding.fixtureMode === true
     ? path.join(rootDir, "test/fixtures/v390_ui_native_exact_cases.json")

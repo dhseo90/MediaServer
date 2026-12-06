@@ -300,6 +300,16 @@ try {
     assertExactOnce(result, 3);
   });
 
+  await check("unreturned child preserves its failure and blocks shared runtime reuse", async () => {
+    const result = await runFixture({
+      ids: canonicalIds.slice(0, 2), outcomes: ["FAIL_CLEANUP_FALSE", "PASS"],
+    });
+    assertCounts(result.summary, {selected:2, attempted:1, pass:0, fail:1, notRun:1, unsupported:0, runnerAbort:1});
+    assert(result.summary.firstFailure?.caseId === canonicalIds[0] &&
+      result.summary.infraFatal?.phase === "child-cleanup", "lost failure or cleanup barrier");
+    assertExactOnce(result, 1);
+  });
+
   await check("ordinary failure projection is safe and cleanup-bound", async () => {
     const result = await runFixture({ ids: canonicalIds.slice(0, 1), outcomes: ["FAIL"] });
     const row = result.summary.failureCensus[0];
@@ -559,7 +569,7 @@ function childProcessResult(context, outcome, override = {}) {
     "PASS_CLEANUP_FALSE", "PASS_CENSUS_NON_ARRAY", "FILE_CONTENT_MISMATCH",
     "UNSUPPORTED_SHAPE",
   ]);
-  const status = outcome === "EXIT_ZERO_FAIL" || outcome.startsWith("FAIL_CENSUS_") ? "FAIL"
+  const status = outcome === "EXIT_ZERO_FAIL" || outcome.startsWith("FAIL_") ? "FAIL"
     : (outcome === "EXIT_ONE_PASS" || specialPass.has(outcome) ? "PASS" : outcome);
   const summary = ["MISSING", "MALFORMED"].includes(outcome)
     ? (outcome === "MISSING" ? null : { schema: "wrong" })
@@ -572,7 +582,7 @@ function childProcessResult(context, outcome, override = {}) {
   if (outcome === "CLEANUP_MISMATCH" && summary) {
     summary.case.cleanupAttestation.cleanupEntryCount = 0;
   }
-  if (outcome === "PASS_CLEANUP_FALSE" && summary) {
+  if (["PASS_CLEANUP_FALSE", "FAIL_CLEANUP_FALSE"].includes(outcome) && summary) {
     summary.case.cleanupAttestation.pass = false;
     summary.case.cleanupAttestation.caseRuntimeRestored = false;
     summary.case.cleanupAttestation.failureCode = "CASE_RUNTIME_CLEANUP_FAILED";

@@ -681,6 +681,13 @@ export async function runCanonicalParentOrchestration({
           }));
         }
         nextCaseIndex = index + 1;
+        // 실패 행은 먼저 보존한다. 복구나 브라우저 반환이 불확실하면 같은 환경을 재사용할 수 없다.
+        const cleanup = result.cleanupAttestation;
+        if (!cleanup.pass || !cleanup.caseRuntimeRestored || !cleanup.browserContextClosed) {
+          setInfra({code:"PORT_RUNTIME_CONTAMINATION", phase:"child-cleanup", caseId:item.caseId,
+            detailCode:cleanup.failureCode || "CASE_RUNTIME_CLEANUP_FAILED"});
+          break;
+        }
       } catch {
         setInfra({ code: "SUMMARY_WRITE_FAILED", phase: "child-process", caseId: item.caseId });
         break;

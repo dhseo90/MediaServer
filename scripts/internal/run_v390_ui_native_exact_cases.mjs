@@ -700,13 +700,22 @@ async function runCanonicalExactParent() {
       inspectRuntime,
       spawnChild: runCanonicalCaseChild,
     });
-    if (aggregate.result === "PASS") {
-      const finalizer = await runCanonicalSuiteFinalizerProcess(aggregate.runBinding.runId);
+    // 일반 조작 실패 뒤에도 독립 시각 검사를 수집한다. 인프라 중단과 축소 모의 실행은 제외한다.
+    if (aggregate.result === "PASS" || (!options.contractCanonicalParentFixture &&
+        aggregate.executionStatus === "canonical-parent-complete-failure-census")) {
+      const runId = aggregate.runBinding.runId;
+      let finalizer;
+      try {
+        finalizer = await runCanonicalSuiteFinalizerProcess(runId);
+      } catch (error) {
+        console.error("suite finalizer failed", error.name);
+        finalizer = {status:"FAIL", runId, automaticRetryCount:0};
+      }
       aggregate = {
         ...aggregate,
         result: finalizer.status === "PASS" ? aggregate.result : "FAIL",
-        executionStatus: finalizer.status === "PASS"
-          ? aggregate.executionStatus : "canonical-parent-suite-finalizer-failed",
+        executionStatus: finalizer.status !== "PASS"
+          ? "canonical-parent-suite-finalizer-failed" : aggregate.executionStatus,
         suiteFinalizer: finalizer,
       };
     }

@@ -298,6 +298,44 @@ process.on("exit", () => {
   for (const outputDir of temporaryOutputDirs) fs.rmSync(outputDir, { recursive: true, force: true });
 });
 
+check("real UI selection skips only excluded feature bindings and rechecks live source and binary", () => {
+  const source = fs.readFileSync(path.join(scriptDir, "verify_v390_test_acceptance_bundle.mjs"), "utf8");
+  const initial = {commitSha:"a", branch:"branch", sourcePatchSha256:"patch", worktreeStatusSha256:"clean"};
+  const current = {...initial};
+  const feature = {id:"feature-gates", status:"not-run"};
+  const options = {suite:"ui", uiBuildPath:fileURLToPath(import.meta.url)};
+  const binding = {sourceCommitSha:"a", sourceWorktreeStatusSha256:"clean", buildPath:options.uiBuildPath, buildSha256:"binary"};
+  const context = vm.createContext({
+    options, stages:[feature], fixtureMode:false, stageStatus:()=>"PASS", validateChildCleanup:()=>[],
+    rootDir, outputDir:rootDir, sourceProvenance:initial, uiBuildBinding:binding,
+    collectSourceProvenanceWithAllowedArtifacts:()=>current, sha256File:()=>"binary", fs, path, assert,
+  });
+  for (const name of ["stageSelectedForSuite","stageBlockReason","assertCurrentUiBuildBinding"]) {
+    const start = source.indexOf("function " + name + "(");
+    assert(start >= 0, name);
+    vm.runInContext(source.slice(start, source.indexOf("\n}", start) + 2), context);
+  }
+  const bootstrap = () => context.stageBlockReason("ui-environment-bootstrap");
+  const rejects = (run, message) => {
+    try { run(); } catch (error) { assert(error.message.includes(message), error.message); return; }
+    throw new Error("accepted invalid prerequisite: " + message);
+  };
+  assert(bootstrap() === "", "excluded feature stage blocked UI");
+  context.assertCurrentUiBuildBinding();
+  current.sourcePatchSha256 = "changed";
+  rejects(context.assertCurrentUiBuildBinding, "source changed");
+  Object.assign(current, initial);
+  binding.buildSha256 = "changed";
+  rejects(context.assertCurrentUiBuildBinding, "build output changed");
+  options.suite = "release";
+  rejects(bootstrap, "feature source binding");
+  feature.status = "FAIL";
+  assert(bootstrap() === "feature source binding unverified", "lost failed binding");
+  feature.status = "PASS";
+  feature.sourceBinding = {pass:true};
+  assert(bootstrap() === "", "verified release binding blocked");
+});
+
 check("acceptance public archive contract is summary and hash based", () => {
   const base = {
     schema: "media-server.public-release-evidence.v1",
