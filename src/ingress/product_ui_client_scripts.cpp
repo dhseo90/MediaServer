@@ -2043,7 +2043,8 @@ void AppendClientShellScript(std::ostringstream& out) {
 	        const next = Math.min(maxLiveTiles, Math.max(1, Number(event.target.value || 4)));
 	        const removed = liveTiles.slice(next, liveTileCount);
 	        liveTileCount = next;
-	        const stopped = removed.map(tile => stopLiveTile(tile.index));
+	        // 아래 렌더가 상세 패널을 교체한 뒤 최종 선택을 한 번 조회한다.
+	        const stopped = removed.map(tile => stopLiveTile(tile.index, { deferDetailRefresh: true }));
 	        if (selectedLiveTile !== null && selectedLiveTile >= liveTileCount) {
 	          selectedLiveTile = liveTileCount > 0 ? 0 : null;
 	        }
@@ -2536,7 +2537,7 @@ void AppendClientShellScript(std::ostringstream& out) {
 	      tile.eventCount = null;
 	      tile.lastMetadataAt = 0;
 	      updateVisibleLiveTileControls();
-	      refreshSelectedTileDetail();
+	      if (!options.deferDetailRefresh) refreshSelectedTileDetail();
       if (sessionId) await cleanupClientLiveSession(ownedView, sessionId);
     }
     async function disconnectLiveTile(index) {
@@ -2585,10 +2586,15 @@ void AppendClientShellScript(std::ostringstream& out) {
     }
     async function refreshSelectedTileDetail() {
       if (activePage !== 'live' || liveEnded) return;
-      const container = document.querySelector('#liveSelectedDetail');
+      let container = document.querySelector('#liveSelectedDetail');
       const tile = selectedLiveTile === null ? null : liveTiles[selectedLiveTile];
       const view = tileView(tile);
-      if (view && liveDetailRequest?.tile === tile && liveDetailRequest.view === view && liveDetailRequest.container === container) return;
+      // 그리드만 다시 그리면 같은 선택의 진행 중인 응답을 새 패널에 표시한다.
+      if (container && view && view.showDashboard !== false && liveDetailRequest?.tile === tile &&
+          liveDetailRequest.view === view && !liveDetailRequest.controller.signal.aborted) {
+        liveDetailRequest.container = container;
+        return;
+      }
       liveDetailRequest?.controller.abort();
       liveDetailRequest = null;
       if (!container || !tile || !view) {
@@ -2617,9 +2623,11 @@ void AppendClientShellScript(std::ostringstream& out) {
         return;
       }
       const controller = new AbortController();
-      liveDetailRequest = {controller, tile, view, container};
+      const request = {controller, tile, view, container};
+      liveDetailRequest = request;
       try {
         const payload = await requestJson(`/client/api/views/${encodeURIComponent(view.viewId)}/dashboard`, {signal:controller.signal});
+        container = request.container;
         if (controller.signal.aborted || !container.isConnected) return;
         const health = payload.health || {};
         const analysis = payload.analysis || {};
@@ -2661,6 +2669,7 @@ void AppendClientShellScript(std::ostringstream& out) {
         if (liveCopyActions) bindClientCopyButtons(payload, liveCopyActions);
         updateTileDom(tile);
       } catch (error) {
+        container = request.container;
         if (controller.signal.aborted || !container.isConnected) return;
         container.innerHTML = `<div class="empty"><p>${escapeHtml(error.message || '미제공')}</p></div>`;
       } finally {

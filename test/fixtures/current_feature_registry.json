@@ -37290,7 +37290,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs"
       ],
       "uiCases": [
         {
@@ -37576,7 +37577,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs"
       ],
       "uiCases": [
         {
@@ -37862,7 +37864,9 @@
         "test/vms/ops_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/verify_client_tile_disconnect_contract.mjs",
+        "src/ingress/product_ui_client_scripts.cpp"
       ],
       "uiCases": [
         {

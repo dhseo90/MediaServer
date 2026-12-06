@@ -3,6 +3,8 @@
 
 import fs from "node:fs";
 import process from "node:process";
+import assert from "node:assert/strict";
+import vm from "node:vm";
 
 import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
@@ -66,6 +68,75 @@ check(
     uiSmoke.includes("타일 ${tile.index + 1} 연결 해제") &&
     i18n.includes("'연결 해제': 'Disconnect'"),
 );
+
+// 실제 그리드 변경 핸들러와 상세 조회를 실행하고 응답 순서와 DOM 교체만 제어한다.
+async function checkGridRequestOwnership() {
+  const section = (start, end) => {
+    const from = script.indexOf(start);
+    const to = script.indexOf(end, from + start.length);
+    assert.ok(from >= 0 && to > from, start);
+    return script.slice(from, to);
+  };
+  const calls = [], stopped = [], panels = [];
+  const redraw = () => {
+    if (panels.length) panels.at(-1).isConnected = false;
+    panels.push({ isConnected: true, innerHTML: "" });
+  };
+  redraw();
+  const noop = () => {};
+  const tiles = [0, 1, 2, 3].map(index => ({ index, viewId: String(index), sessionId: String(index) }));
+  const context = vm.createContext({
+    AbortController, activePage: "live", liveEnded: false, liveDetailRequest: null,
+    selectedLiveTile: 0, liveTileCount: 4, maxLiveTiles: 9, liveTiles: tiles, tileView: tile => tile,
+    document: {
+      querySelector: selector => selector === "#liveSelectedDetail" ? panels.at(-1) : null,
+      getElementById: () => null,
+    },
+    localStorage: { setItem: noop }, markLivePreferenceDirty: noop, updateVisibleLiveTileControls: noop,
+    cleanupClientLiveSession: (view, session) => stopped.push([view, session]),
+    renderLiveMonitor: () => { redraw(); context.pending = context.refreshSelectedTileDetail(); },
+    requestJson: (url, { signal }) => new Promise((resolve, reject) => calls.push({ url, signal, resolve, reject })),
+    updateTileDom: noop, bindClientCopyButtons: noop, clientSafeStatusSummaryHtml: data => data.marker,
+    ...Object.fromEntries("escapeHtml defaultOverlayModeForView overlayLabel statusChip tileStatusClass clientDynamicText liveTileConnectionLabel clientStatusLabel clientHealthSummaryLabel display ms".split(" ").map(key => [key, String])),
+  });
+  const handler = section("document.querySelector('#liveGridSize')?.addEventListener('change', ", "await Promise.all(stopped);");
+  vm.runInContext([
+    section("async function stopLiveTile(", "async function disconnectLiveTile("),
+    section("async function refreshSelectedTileDetail()", "if (activePage === 'live') {"),
+    "this.resize = " + handler.slice(handler.indexOf("async event")) + "await Promise.all(stopped); }",
+  ].join("\n"), context);
+  const resize = value => context.resize({ target: { value } });
+  await resize(1);
+  assert.deepEqual(stopped, [["1", "1"], ["2", "2"], ["3", "3"]]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/client/api/views/0/dashboard");
+  const first = context.pending;
+  await resize(4);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].signal.aborted, false);
+  calls[0].resolve({ marker: "current-panel" });
+  await first;
+  assert.match(panels.at(-1).innerHTML, /current-panel/);
+  assert.ok(panels.slice(0, -1).every(panel => !panel.innerHTML));
+
+  context.selectedLiveTile = 3;
+  const obsolete = context.refreshSelectedTileDetail();
+  await resize(1);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].signal.aborted, true);
+  assert.equal(calls[2].signal.aborted, false);
+  const replacement = context.pending;
+  calls[1].resolve({ marker: "obsolete" });
+  await obsolete;
+  assert.equal(panels.at(-1).innerHTML, "");
+  await resize(2);
+  calls[2].reject(new Error("network failure"));
+  await replacement;
+  assert.match(panels.at(-1).innerHTML, /network failure/);
+  assert.equal(context.liveDetailRequest, null);
+}
+
+await checkGridRequestOwnership();
 
 if (args.browserSmoke) {
   await runBrowserDisconnectSmoke();
