@@ -112,13 +112,12 @@ export async function startSelfContainedUiEnvironment({
       return state.httpPort;
     };
     // 폼을 여는 브라우저는 실행 파일을 확인한 뒤 소유 HTTP 포트를 확정하고 그 포트만 허용한다.
-    const dependency = await bootstrapPlaywrightDependency({
+    const dependency = await bootstrapPlaywrightDependency(state, {
       playwrightModulePath, chromePath, probeUi:Boolean(preserveShutdown), acquireHttpPort: performLocalSetup ? startRuntime : undefined
     });
     state.dependency = dependency.attestation;
     state.playwright = dependency.playwright;
     state.browserExecutable = dependency.browserExecutable;
-    state.browser = dependency.browser;
     if (!state.runtimeAcquired) await startRuntime();
     await bootstrapAuthAndStorageStates(state, performLocalSetup);
     await state.browser.close();
@@ -133,6 +132,9 @@ export async function startSelfContainedUiEnvironment({
     const cleanup = await cleanupState(state, {requireRuntimeMeasurement:false}).catch(() =>
       ({status:"FAIL", serversStopped:false, portsClean:false, temporaryArtifactsRemoved:false, errors:["cleanup-observation-failed"]}));
     const wrapped = new Error(reason);
+    // 원문에 포함될 수 있는 인증 자료는 복사하지 않고 최초 실패 위치만 보존한다.
+    const frames = String(error?.stack ?? "").match(/(?:scripts\/internal|test\/vms)\/[a-z0-9_]+\.mjs:\d+:\d+/g);
+    if (frames) wrapped.stack = [wrapped.toString(), ...frames.map(frame => "    at " + frame)].join("\n");
     wrapped.uiEnvironment = buildEnvironmentAttestation(state, "FAIL", reason);
     wrapped.cleanup = cleanup;
     throw wrapped;
@@ -309,7 +311,7 @@ export function ownedUiChromeArgs(httpPort) {
     "--proxy-bypass-list=<-loopback>;127.0.0.1:" + httpPort];
 }
 
-async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath, acquireHttpPort, probeUi }) {
+async function bootstrapPlaywrightDependency(state, { playwrightModulePath, chromePath, acquireHttpPort, probeUi }) {
   const resolved = resolvePlaywrightModule({
     modulePath: playwrightModulePath,
     requireExplicit: Boolean(playwrightModulePath),
@@ -327,29 +329,24 @@ async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath,
     ...(explicitExecutable ? { executablePath: explicitExecutable } : {}),
   });
   // 초기 설정 폼만 제품 포트에 묶인 두 번째 브라우저가 필요하다.
-  let browser;
+  // 기동 직후부터 바깥 정리 경로가 브라우저를 소유한다. 준비나 지문 판독 실패도 같은 경로로 반환한다.
   if (probeUi) {
-    browser = await launch(isolatedChromeArgs());
-    try {
-      const context = await browser.newContext({serviceWorkers:"block"});
-      assert.equal(typeof context.routeWebSocket, "function");
-      const page = await context.newPage();
-      assert.equal(await page.locator("html").evaluate(el => el.tagName), "HTML");
-      await context.close();
-    } catch (error) {
-      await browser.close();
-      throw error;
-    }
+    state.browser = await launch(isolatedChromeArgs());
+    const context = await state.browser.newContext({serviceWorkers:"block"});
+    assert(typeof context.routeWebSocket === "function", "Playwright context lacks routeWebSocket");
+    const page = await context.newPage();
+    const tag = await page.locator("html").evaluate(el => el.tagName);
+    assert(tag === "HTML", "Playwright probe did not resolve the HTML root");
+    await context.close();
     if (acquireHttpPort) {
-      await browser.close();
-      browser = null;
+      await state.browser.close();
+      state.browser = null;
     }
   }
-  browser ??= await launch(acquireHttpPort ? ownedUiChromeArgs(await acquireHttpPort()) : isolatedChromeArgs());
+  state.browser ??= await launch(acquireHttpPort ? ownedUiChromeArgs(await acquireHttpPort()) : isolatedChromeArgs());
   const packagePath = path.join(resolved.modulePath, "package.json");
   return {
     playwright: resolved.playwright,
-    browser,
     browserExecutable: fs.realpathSync(browserExecutable),
     attestation: {
       status: "dependency-bootstrap-attestation",
@@ -359,7 +356,7 @@ async function bootstrapPlaywrightDependency({ playwrightModulePath, chromePath,
       moduleVersion: resolved.moduleVersion,
       modulePackageSha256: sha256File(packagePath),
       browserExecutable: fs.realpathSync(browserExecutable),
-      browserVersion: browser.version(),
+      browserVersion: state.browser.version(),
       browserLaunchVerified: true,
       fallbackUsed: false,
       resolutionAttempts: resolved.attempts.map(item => ({
@@ -599,6 +596,7 @@ async function bootstrapAuthAndStorageStates(state, performLocalSetup) {
       assert(body?.user?.role === role && body?.user?.username === usernames[role], `${role} create readback mismatch`);
       assert(!/(?:passwordHash|passwordHistory|tokenHash)/.test(JSON.stringify(body)), `${role} create response leaked auth material`);
     }
+    state.rolesSeeded = true;
   } finally {
     await adminContext.close();
   }
@@ -614,6 +612,7 @@ async function bootstrapAuthAndStorageStates(state, performLocalSetup) {
     }
   }
   writeRoleStateMap(state);
+  state.storageStatesGenerated = true;
   const usersMode = fs.statSync(state.usersPath).mode & 0o777;
   assert(usersMode === 0o600, `auth users file mode must be 0600, observed ${usersMode.toString(8)}`);
 }
@@ -730,10 +729,10 @@ function buildEnvironmentAttestation(state, result, failureReason = "") {
         : (state.roleSecretsGenerated ? "generated-held-for-exact-child" : "not-generated")),
     secretSerialization: false,
     ownership: {
-      serverStartedByAcceptance: true,
-      portsAllocatedByAcceptance: true,
-      rolesSeededByAcceptance: true,
-      storageStatesGeneratedByAcceptance: true,
+      serverStartedByAcceptance: state.fixtureMode || Boolean(state.server?.child?.pid || state.attempts.some(a => a.pid)),
+      portsAllocatedByAcceptance: state.fixtureMode || Boolean(state.httpPort && state.rtspPort),
+      rolesSeededByAcceptance: state.fixtureMode || state.rolesSeeded === true,
+      storageStatesGeneratedByAcceptance: state.fixtureMode || state.storageStatesGenerated === true,
       boundary: "self-contained-pid-port-artifact-ownership",
     },
     runtimeDescriptor: buildRuntimeDescriptor(state),

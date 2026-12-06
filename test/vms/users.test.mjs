@@ -3,8 +3,85 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import os from 'node:os';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {startSelfContainedUiEnvironment} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 
 const source = fs.readFileSync(new URL('../../src/ingress/product_ui_ops_users_script.cpp', import.meta.url), 'utf8');
+
+// 실제 모듈의 지역 함수와 브라우저 준비 분기를 실행한다. 정상 준비 뒤에는 없는 빌드에서 멈춘다.
+test('owned browser bootstrap checks both capabilities and returns ownership on every startup error', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ui-probe-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const chromePath = path.join(dir,'index.cjs');
+  fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({main:'index.cjs',version:'offline'}));
+  fs.writeFileSync(chromePath,'module.exports = {};');
+  const dependency = createRequire(import.meta.url)(dir);
+  for (const [fault,expected] of [
+    ['none',/acceptance UI build does not exist/],
+    ['socket',/lacks routeWebSocket/],
+    ['root',/did not resolve the HTML root/],
+    ['version',/version unavailable/],
+    ['close',/did not resolve the HTML root/],
+  ]) {
+    const calls = [];
+    const context = {
+      routeWebSocket:fault==='socket'?undefined:()=>{},
+      async newPage() {
+        calls.push('page');
+        return {locator(selector) {
+          assert.equal(selector,'html');
+          return {evaluate:fn=>fn({tagName:['root','close'].includes(fault)?'BODY':'HTML'})};
+        }};
+      },
+      async close() { calls.push('context-close'); },
+    };
+    dependency.chromium = {
+      executablePath:()=>chromePath,
+      async launch(options) {
+        assert.equal(options.chromiumSandbox,true);
+        return {
+          async newContext(options) {
+            assert.equal(options.serviceWorkers,'block');
+            return context;
+          },
+          version() {
+            if (fault==='version') throw Error('version unavailable');
+            return 'offline';
+          },
+          async close() {
+            calls.push('browser-close');
+            if (fault==='close') throw Error('close unavailable');
+          },
+        };
+      },
+    };
+    await assert.rejects(startSelfContainedUiEnvironment({
+      rootDir:dir,runId:'offline-'+fault,buildPath:'missing',playwrightModulePath:dir,chromePath,
+      observeShutdown:true,preserveShutdown:row=>assert.equal(row.pid,0),
+    }),error=>{
+      assert.match(error.message,expected);
+      assert.match(error.stack,/v390_acceptance_ui_environment\.mjs:\d+:\d+/);
+      assert.equal(error.uiEnvironment.ownership.serverStartedByAcceptance,false);
+      assert.equal(error.cleanup.runtimeEvidence,false);
+      const root=error.uiEnvironment.runtimeDescriptor.temporaryRoot;
+      assert.equal(error.cleanup.status,fault==='close'?'FAIL':'PASS');
+      assert.equal(fs.existsSync(root),fault==='close');
+      if (fault==='close') {
+        assert(error.cleanup.checks.some(c=>c.check==='browser-close-unconfirmed' && c.status==='FAIL'));
+        // 종료 실패를 흉내 낸 대역에는 실제 프로세스가 없다. 이 호출의 임시 디렉터리만 회수한다.
+        assert.equal(path.dirname(root),path.resolve(os.tmpdir()));
+        assert(path.basename(root).startsWith('media_server_v390_ui-'));
+        fs.rmSync(root,{recursive:true});
+      }
+      return true;
+    });
+    const expectedCalls = fault==='socket'?[]:['page'];
+    if (['none','version'].includes(fault)) expectedCalls.push('context-close');
+    assert.deepEqual(calls,[...expectedCalls,'browser-close']);
+  }
+});
 function controller() {
   const calls = [];
   const dataset = {};

@@ -563,23 +563,35 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   let recordingInput;
   let localIce, handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
-    try { await browser?.close(); }
-    finally {
+    // 반환 순서를 지키면서 앞선 오류와 독립 자원의 반환 결과를 모두 남긴다.
+    const failures = [];
+    const results = {};
+    async function release(name, action) {
       try {
-        if (handle) {
-          const cleanup = await stopSelfContainedUiEnvironment(handle);
-          write(path.join(dir, 'environment-cleanup.json'), cleanup);
-          verifyProductShutdown(cleanup);
-          assert(Number.isFinite(Date.parse(cleanup.stopRequestedAt)) && Number.isFinite(Date.parse(cleanup.exitObservedAt)));
-          assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
-        }
-      } finally {
-        if (localIce) await localIce.close();
-        assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
-        fs.rmSync(cache, {recursive:true});
-        assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
+        await action();
+        results[name] = 'PASS';
+      } catch (error) {
+        failures.push(error);
+        results[name] = 'FAIL';
       }
     }
+    if (browser) await release('browser',()=>browser.close());
+    if (handle) await release('environment',async()=>{
+      const cleanup = await stopSelfContainedUiEnvironment(handle);
+      write(path.join(dir, 'environment-cleanup.json'), cleanup);
+      verifyProductShutdown(cleanup);
+      assert(Number.isFinite(Date.parse(cleanup.stopRequestedAt)) && Number.isFinite(Date.parse(cleanup.exitObservedAt)));
+      assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
+    });
+    if (localIce) await release('ice',()=>localIce.close());
+    await release('cache',()=>{
+      assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
+      fs.rmSync(cache, {recursive:true});
+      assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
+    });
+    write(path.join(dir,'worker-cleanup.json'),results);
+    if (failures.length) throw new AggregateError(failures,'Owned cleanup failed: '+Object.keys(results)
+      .filter(name=>results[name]==='FAIL').join(', '));
   });
   try {
     // 같은 격리 캐시·scanner로 한 버퍼를 실제 전달한다. 제품이나 외부 입력을 열지 않는다.
@@ -774,7 +786,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   if (failure) throw failure;
   if (observationError) throw observationError;
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
-  configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json',
+  configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
     'runtime-before-actions.json',...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
     ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
@@ -838,7 +850,7 @@ async function runOwned(binary, commit, destination, option) {
       const screen = read(prefix+'-screen.json');
       assert.equal(screen.sha256,hash(prefix+'.png'),'screen bytes differ: '+name);
     }
-    const originals = [...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json'];
+    const originals = [...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json','worker-cleanup.json'];
     write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',artifacts:originals.map(artifact)});
     return;
   }
