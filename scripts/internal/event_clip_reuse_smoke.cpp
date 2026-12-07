@@ -3,14 +3,28 @@
 // 나머지 runtime을 링크한다. 인자로 아직 없는 전용 출력 디렉터리를 받는다.
 #include "analysis/snapshot_encoder.h"
 #include <gst/gst.h>
+#include <gst/app/gstappsrc.h>
+#include <cstring>
 #include <iostream>
 
 // 이 번역 단위의 WebM 파이프라인 생성 호출과 프레임 JPEG 호출만 센다.
 namespace {
 int webm_encodes = 0;
 int frame_encodes = 0;
+int raw_inputs = 0;
+bool fail_next_mux = false;
+GstFlowReturn ObservePush(GstAppSrc* source, GstBuffer* buffer) {
+    auto* caps = gst_app_src_get_caps(source);
+    if (gst_structure_has_name(gst_caps_get_structure(caps, 0), "video/x-raw")) ++raw_inputs;
+    gst_caps_unref(caps);
+    return gst_app_src_push_buffer(source, buffer);
+}
 GstElement* ObservePipeline(const char* description, GError** error) {
-    ++webm_encodes;
+    if (std::strstr(description, "vp8enc")) ++webm_encodes;
+    if (fail_next_mux && !std::strstr(description, "vp8enc")) {
+        fail_next_mux = false;
+        return nullptr;
+    }
     return gst_parse_launch(description, error);
 }
 }
@@ -34,11 +48,13 @@ bool ObserveJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, 
 }
 }
 }
+#define gst_app_src_push_buffer ObservePush
 #define gst_parse_launch ObservePipeline
 #define EncodeJpeg ObserveJpeg
 #include "../../src/analysis/event_storage.cpp"
 #undef EncodeJpeg
 #undef gst_parse_launch
+#undef gst_app_src_push_buffer
 
 #include <cstdlib>
 #include <stdexcept>
@@ -54,12 +70,29 @@ std::string Read(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
+// 별도 디코더에서 각 단색 원본의 밝기와 10 FPS 재생 시각을 순서대로 대조한다.
+void CheckPlayback(const std::filesystem::path& file, const std::vector<int>& levels) {
+    const auto bytes = Read(file);
+    std::size_t index = 0;
+    auto inspect = [&](GstSample* sample, const GstMapInfo& map) {
+        if (index >= levels.size() || map.size < 32 * 32) return false;
+        if (GST_BUFFER_PTS(gst_sample_get_buffer(sample)) != index * 100 * GST_MSECOND) return false;
+        // 제한 범위 휘도와 손실 인코딩의 반올림을 허용한다.
+        if (std::abs(int(map.data[0]) - levels[index]) > 18) return false;
+        ++index;
+        return true;
+    };
+    std::string error;
+    const analysis::ClipInputs input{{reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size()}};
+    const bool ok = analysis::RunClipPipeline(
+        "matroskademux ! vp8dec ! videoconvert ! video/x-raw,format=GRAY8",
+        "video/webm", 10, input, inspect, &error);
+    Check(ok && index == levels.size(), "decoded order, count or PTS differs " + error);
+}
+
 void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMediaHookOptions& options) {
     using namespace analysis;
     namespace fs = std::filesystem;
-    std::size_t available = ClipEncoding::kLimit - previous.webm.capacity();
-    for (const auto& image : previous.images) available -= image.data.capacity();
-    Check(previous.snapshot_limit == available, "clip capacities missing from snapshot budget");
     EventRecord event;
     event.stream_id = event.channel_id = "proof";
     event.update_time_ms = 100;
@@ -84,9 +117,11 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     };
     add("first-generation", 25);
     const int before = snapshot_encodes;
+    const auto sequence = RecorderFrameBuffer().ClosestFrame(event)->sequence;
+    auto snapshot = [&] { return previous.Find(EncodingKind::Snapshot, {sequence}); };
     fail_next_snapshot = true;
-    Check(write("fallback") && fs::path(path).extension() == ".ppm" && !previous.snapshot, "fallback retained");
-    Check(write("original") && fs::path(path).extension() == ".jpg" && previous.snapshot, "JPEG retry missing");
+    Check(write("fallback") && fs::path(path).extension() == ".ppm" && !snapshot(), "fallback retained");
+    Check(write("original") && fs::path(path).extension() == ".jpg" && snapshot(), "JPEG retry missing");
     const fs::path original(path);
     fs::create_directory(original.parent_path() / "blocked.snapshot.jpg");
     Check(!write("blocked") && !error.empty(), "snapshot write error hidden");
@@ -100,19 +135,7 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     add("second-generation", 215);
     Check(write("changed") && snapshot_encodes == before + 3 && Read(original) != Read(path),
           "same timestamp reused a different source frame");
-    auto image = std::move(previous.snapshot->second);
-    const auto bytes = image.data.capacity();
-    Check(bytes > 0 && bytes <= available, "snapshot allocation outside combined budget");
-    ClipEncoding boundary;
-    boundary.snapshot_limit = bytes;
-    boundary.RetainSnapshot(1, std::move(image));
-    Check(boundary.snapshot.has_value(), "exact remaining capacity refused");
-    image = std::move(boundary.snapshot->second);
-    boundary.snapshot_limit = bytes - 1;
-    boundary.RetainSnapshot(2, std::move(image));
-    Check(!boundary.snapshot, "oversized snapshot retained");
-    previous.snapshot.reset();
-    Check(write("restored") && previous.snapshot, "snapshot retry missing");
+    Check(snapshot() && !previous.Find(EncodingKind::Frame, {sequence}), "JPEG qualities mixed");
 }
 }
 
@@ -150,27 +173,47 @@ int main(int argc, char** argv) {
     add(200, 220);
     auto frames = RecorderFrameBuffer().FramesForClip(record, options);
     Check(frames.size() == 2, "expected both frames");
-    std::size_t remaining = ClipEncoding::kLimit;
-    Check(!ClipEncoding::Reserve(remaining + 1, remaining) &&
-          ClipEncoding::Reserve(remaining - 1, remaining) && remaining == 1 &&
-          ClipEncoding::Reserve(1, remaining) && !ClipEncoding::Reserve(1, remaining), "retention bound");
+    ClipEncoding boundary;
+    auto insert = [&](std::uint64_t id, std::size_t size) {
+        auto entry = std::make_shared<MediaEncoding>();
+        entry->kind = EncodingKind::Frame;
+        entry->sequences = {id};
+        entry->media.data.resize(size);
+        boundary.Retain(entry);
+    };
+    insert(1, ClipEncoding::kLimit + 1);
+    Check(boundary.Empty(), "oversized image retained");
+    insert(2, ClipEncoding::kLimit - 1);
+    const auto remaining = boundary.Remaining();
+    insert(3, 1);
+    Check(remaining == 1 && !boundary.Remaining(), "exact capacity refused");
+    Check(boundary.Find(EncodingKind::Frame, {2}) != nullptr, "missing retained image");
+    insert(4, 1);
+    Check(!boundary.Find(EncodingKind::Frame, {3}) && boundary.Find(EncodingKind::Frame, {2}) &&
+          !boundary.Remaining(), "wrong eviction order or byte accounting");
+    boundary = {};
     ClipEncoding previous;
     std::string path, error;
     auto write = [&](const char* id) {
         record.event_id = id;
         return WriteClipMedia(previous, record, options, &path, &error);
     };
+    auto cached = [&]() {
+        std::vector<std::uint64_t> sequences;
+        for (const auto& item : frames) sequences.push_back(item.sequence);
+        return previous.Find(EncodingKind::Webm, sequences);
+    };
     Check(write("first"), error);
-    Check(previous.Matches(frames), "missing reusable encoding");
+    Check(cached() != nullptr, "missing reusable encoding");
     CheckSnapshots(previous, options);
-    const auto* original = previous.webm.data();
+    const auto original = cached();
     const auto first = fs::path(path).parent_path();
     std::reverse(frames.begin(), frames.end());
-    const bool reversed = previous.Matches(frames);
+    const bool reversed = cached() != nullptr;
     Check(!reversed, "order mismatch accepted");
     std::reverse(frames.begin(), frames.end());
     frames.back().sequence = NextSequence();
-    const bool replaced = previous.Matches(frames);
+    const bool replaced = cached() != nullptr;
     Check(!replaced, "different generation accepted");
 
     // 재사용 시에도 경로 오류를 전파하고 다음 사건의 파일을 독립적으로 만든다.
@@ -181,7 +224,7 @@ int main(int argc, char** argv) {
     record.update_time_ms = 200;
     Check(write("second"), error);
     const auto second = fs::path(path).parent_path();
-    Check(previous.webm.data() == original && first != second, "expected reuse and separate paths");
+    Check(previous.Find(EncodingKind::Webm, original->sequences) == original && first != second, "expected reuse and separate paths");
     for (const auto& file : {"frame-0001.jpg", "frame-0002.jpg", "encoded/event-clip.webm"}) {
         Check(!Read(first/file).empty() && Read(first/file) == Read(second/file), "media changed");
         Check(!fs::equivalent(first/file, second/file), "shared mutable artifact");
@@ -193,9 +236,30 @@ int main(int argc, char** argv) {
           "stale event identity or phase");
     add(300, 90);
     Check(write("third"), error);
-    Check(previous.sequences.size() == 3 && !previous.snapshot, "changed selection reused");
+    frames = RecorderFrameBuffer().FramesForClip(record, options);
+    Check(frames.size() == 3 && cached() && frame_encodes == 3 && raw_inputs == 3,
+          "overlapping window re-encoded old frames");
+    Check(!previous.Find(EncodingKind::Keyframe, {frames[0].sequence}, 11), "FPS mismatch reused");
     Check(Read(first/"encoded/event-clip.webm") != Read(fs::path(path).parent_path()/"encoded/event-clip.webm"),
           "changed clip bytes missing");
+    CheckPlayback(fs::path(path).parent_path()/"encoded/event-clip.webm", {20, 220, 90});
+
+    // 첫 창을 다시 요청하고, 앞 장이 빠진 창에서는 캐시된 두 키프레임을 새 시각으로 묶는다.
+    options.post_event_ms = 0;
+    Check(write("return") && Read(first/"encoded/event-clip.webm") ==
+          Read(fs::path(path).parent_path()/"encoded/event-clip.webm") && raw_inputs == 3,
+          "interleaved clip missed");
+    options.post_event_ms = 200;
+    options.pre_event_ms = 0;
+    Check(write("shift") && raw_inputs == 3 && frame_encodes == 3, "shifted clip re-encoded");
+    CheckPlayback(fs::path(path).parent_path()/"encoded/event-clip.webm", {220, 90});
+    options.pre_event_ms = 200;
+    // 재포장 실패 시 원래 전체 창 경로로 재시도한다.
+    previous = {};
+    fail_next_mux = true;
+    Check(write("fallback-clip") && !fail_next_mux && raw_inputs == 9, "full encoder fallback missing");
+    CheckPlayback(fs::path(path).parent_path()/"encoded/event-clip.webm", {20, 220, 90});
+    previous = {};
 
     // 서로 다른 크기를 한 WebM에 넣으면 실패한다. 실패 뒤 정상 입력을 다시 인코딩한다.
     frame.width = 16;
@@ -206,13 +270,15 @@ int main(int argc, char** argv) {
     record.stream_id = record.channel_id = "bad";
     error.clear();
     const bool mixed = write("mixed");
-    const auto retained = previous.webm.size();
+    frames = RecorderFrameBuffer().FramesForClip(record, options);
+    const auto retained = cached() ? cached()->media.data.size() : 0;
     Check(!mixed && !error.empty() && !retained, "failed encoding retained");
     record.stream_id = record.channel_id = "fixture";
-    Check(write("retry") && previous.sequences.size() == 3, "retry did not regenerate");
+    frames = RecorderFrameBuffer().FramesForClip(record, options);
+    Check(write("retry") && cached() && frames.size() == 3, "retry did not regenerate");
 
     for (int i = 4; i <= 14; ++i) add(100 * i, static_cast<unsigned char>(i));
-    const auto retry_bytes = previous.webm.size();
+    const auto retry_bytes = cached()->media.data.size();
     const int jpeg_before = frame_encodes;
     const int webm_before = webm_encodes;
     // 종료는 미래 프레임 대기만 취소한다. 접수 순서와 개별 산출물을 모두 확인한다.

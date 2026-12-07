@@ -6,6 +6,7 @@
 #include "analysis/snapshot_encoder.h"
 #include "analysis/event_snapshot_proof.h"
 #include "core/analysis_runtime_port.h"
+#include "recording/shutdown_diagnostic.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsink.h>
@@ -20,14 +21,17 @@
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <sys/stat.h>
 #include <thread>
 #include <utility>
 #include <unordered_map>
@@ -1159,7 +1163,7 @@ struct BufferedEventFrame {
     std::uint64_t sequence{0};
 };
 
-struct EncodedRecorderFrame {
+struct EncodedMedia {
     std::string extension;
     std::string content_type;
     std::vector<unsigned char> data;
@@ -1172,7 +1176,7 @@ constexpr std::size_t kMaxBufferedFramesPerStream = 180;
 constexpr std::size_t kMaxClipOutputFrames = 120;
 
 bool EncodePortablePixmap(const RawVideoFrame& frame,
-                          EncodedRecorderFrame* output,
+                          EncodedMedia* output,
                           std::string* error_message) {
     if (output == nullptr) {
         if (error_message != nullptr) {
@@ -1243,7 +1247,7 @@ bool EncodePortablePixmap(const RawVideoFrame& frame,
 
 bool EncodeRecorderFrame(const RawVideoFrame& frame,
                          int quality,
-                         EncodedRecorderFrame* output,
+                         EncodedMedia* output,
                          std::string* error_message) {
     if (output == nullptr) {
         if (error_message != nullptr) {
@@ -1251,7 +1255,7 @@ bool EncodeRecorderFrame(const RawVideoFrame& frame,
         }
         return false;
     }
-    *output = EncodedRecorderFrame{};
+    *output = EncodedMedia{};
     EncodedImage jpeg;
     std::string jpeg_error;
     if (EncodeJpeg(frame, quality, &jpeg, &jpeg_error)) {
@@ -1377,6 +1381,7 @@ bool WriteBinaryFile(const std::filesystem::path& path,
         return false;
     }
     output.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    output.close();
     if (!output.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write recorder media output";
@@ -1403,6 +1408,72 @@ struct EncodedClipResult {
     int duration_ms{0};
     std::uint64_t cleanup_deleted_entries{0};
 };
+
+// 단조 sequence가 불변 픽셀·형식·시각을 식별한다. JPEG 품질과 VP8 FPS를 구분하고
+// 완성 WebM은 전체 순서가 같은 경우에만 쓴다. 사건 경로·증명·시각은 매번 새로 만든다.
+enum class EncodingKind { Snapshot, Frame, Keyframe, Webm };
+
+struct MediaEncoding {
+    EncodingKind kind;
+    std::vector<std::uint64_t> sequences;
+    int fps{0};
+    int duration_ms{0};
+    EncodedMedia media;
+    std::string caps;
+};
+
+class ClipEncoding {
+public:
+    static constexpr std::size_t kLimit = 16 * 1024 * 1024;
+
+    std::shared_ptr<const MediaEncoding> Find(EncodingKind kind,
+                                             const std::vector<std::uint64_t>& sequences,
+                                             int fps = 0) {
+        for (auto it = recent_.begin(); it != recent_.end(); ++it) {
+            const auto& entry = **it;
+            if (entry.kind == kind && entry.sequences == sequences &&
+                (kind != EncodingKind::Keyframe || entry.fps == fps)) {
+                recent_.splice(recent_.begin(), recent_, it);
+                return recent_.front();
+            }
+        }
+        return {};
+    }
+
+    // 단일 저장 작업자가 보유하는 모든 인코딩 버퍼의 할당 용량을 합산한다.
+    // 작은 프레임도 항목 수를 제한하고 유휴 시에는 전부 반환한다.
+    void Retain(std::shared_ptr<const MediaEncoding> entry) {
+        const auto bytes = entry->media.data.capacity();
+        if (entry->media.fallback_encoder || entry->media.data.empty() || bytes > kLimit) return;
+        while (recent_.size() >= 512 || bytes > kLimit - retained_) {
+            retained_ -= recent_.back()->media.data.capacity();
+            recent_.pop_back();
+        }
+        retained_ += bytes;
+        recent_.push_front(std::move(entry));
+    }
+
+    bool Empty() const { return recent_.empty(); }
+    std::size_t Remaining() const { return kLimit - retained_; }
+
+private:
+    std::list<std::shared_ptr<const MediaEncoding>> recent_;
+    std::size_t retained_{0};
+};
+
+std::shared_ptr<const MediaEncoding> RecorderImage(ClipEncoding& cache,
+                                                    const BufferedEventFrame& frame,
+                                                    EncodingKind kind,
+                                                    std::string* error_message) {
+    if (auto hit = cache.Find(kind, {frame.sequence})) return hit;
+    auto entry = std::make_shared<MediaEncoding>();
+    entry->kind = kind;
+    entry->sequences.push_back(frame.sequence);
+    const int quality = kind == EncodingKind::Snapshot ? 85 : 80;
+    if (!EncodeRecorderFrame(*frame.frame, quality, &entry->media, error_message)) return {};
+    cache.Retain(entry);
+    return entry;
+}
 
 int EstimateClipFps(const std::vector<std::pair<BufferedEventFrame, std::filesystem::path>>& frames) {
     if (frames.size() < 2U) {
@@ -1434,9 +1505,236 @@ std::string GstRawFrameFormat(PixelFormat format) {
     return {};
 }
 
+struct ClipInput {
+    const unsigned char* data;
+    std::size_t size;
+};
+using ClipInputs = std::vector<ClipInput>;
+
+template <typename Consume>
+bool RunClipPipeline(const std::string& stages, const std::string& input_caps, int local_fps,
+                     const ClipInputs& frames, Consume consume,
+                     std::string* error_message) {
+    const std::string launch =
+        "appsrc name=src is-live=false format=time block=true do-timestamp=false ! " +
+        stages + " ! appsink name=sink emit-signals=false sync=false drop=false";
+    GError* pipeline_error = nullptr;
+    GstElement* pipeline = gst_parse_launch(launch.c_str(), &pipeline_error);
+    if (pipeline == nullptr || pipeline_error != nullptr) {
+        if (pipeline) gst_object_unref(pipeline);
+        if (error_message != nullptr) {
+            *error_message = pipeline_error != nullptr ? pipeline_error->message
+                                                       : "failed to create WebM encoder pipeline";
+        }
+        if (pipeline_error != nullptr) {
+            g_error_free(pipeline_error);
+        }
+        return false;
+    }
+
+    GstElement* appsrc = gst_bin_get_by_name(GST_BIN(pipeline), "src");
+    GstElement* appsink = gst_bin_get_by_name(GST_BIN(pipeline), "sink");
+    GstBus* bus = gst_element_get_bus(pipeline);
+    if (appsrc == nullptr || appsink == nullptr || bus == nullptr) {
+        if (bus != nullptr) {
+            gst_object_unref(bus);
+        }
+        if (appsrc != nullptr) {
+            gst_object_unref(appsrc);
+        }
+        if (appsink != nullptr) {
+            gst_object_unref(appsink);
+        }
+        gst_object_unref(pipeline);
+        if (error_message != nullptr) {
+            *error_message = "WebM encoder pipeline missing appsrc/appsink/bus";
+        }
+        return false;
+    }
+
+    GstCaps* caps = gst_caps_from_string(input_caps.c_str());
+    gst_app_src_set_caps(GST_APP_SRC(appsrc), caps);
+    gst_caps_unref(caps);
+    gst_app_src_set_stream_type(GST_APP_SRC(appsrc), GST_APP_STREAM_TYPE_STREAM);
+    gst_app_src_set_duration(
+        GST_APP_SRC(appsrc),
+        static_cast<GstClockTime>(frames.size() * 1000 / local_fps) * static_cast<GstClockTime>(GST_MSECOND));
+
+    bool ok = true;
+    std::string local_error;
+    if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+        ok = false;
+        local_error = "failed to start WebM encoder pipeline";
+    }
+
+    const GstClockTime frame_duration =
+        static_cast<GstClockTime>(GST_SECOND / static_cast<guint64>(std::max(1, local_fps)));
+    for (std::size_t index = 0; ok && index < frames.size(); ++index) {
+        const auto& bytes = frames[index];
+        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, bytes.size, nullptr);
+        if (buffer == nullptr) {
+            ok = false;
+            local_error = "failed to allocate WebM input frame";
+            break;
+        }
+        gst_buffer_fill(buffer, 0, bytes.data, bytes.size);
+        GST_BUFFER_PTS(buffer) = static_cast<GstClockTime>(index) * frame_duration;
+        GST_BUFFER_DTS(buffer) = GST_BUFFER_PTS(buffer);
+        GST_BUFFER_DURATION(buffer) = frame_duration;
+        const GstFlowReturn flow = gst_app_src_push_buffer(GST_APP_SRC(appsrc), buffer);
+        if (flow != GST_FLOW_OK) {
+            ok = false;
+            local_error = "failed to push WebM input frame";
+        }
+    }
+    if (ok) {
+        const GstFlowReturn eos_flow = gst_app_src_end_of_stream(GST_APP_SRC(appsrc));
+        if (eos_flow != GST_FLOW_OK) {
+            ok = false;
+            local_error = "failed to finish WebM input stream";
+        }
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (ok && std::chrono::steady_clock::now() < deadline) {
+        bool pulled_sample = false;
+        while (GstSample* sample =
+                   gst_app_sink_try_pull_sample(GST_APP_SINK(appsink), 200 * GST_MSECOND)) {
+            pulled_sample = true;
+            GstBuffer* out_buffer = gst_sample_get_buffer(sample);
+            GstMapInfo map;
+            if (out_buffer == nullptr || gst_buffer_map(out_buffer, &map, GST_MAP_READ) != TRUE) {
+                ok = false;
+                local_error = "failed to map WebM encoder output";
+                gst_sample_unref(sample);
+                break;
+            }
+            ok = consume(sample, map);
+            if (!ok) local_error = "invalid WebM encoder sample";
+            gst_buffer_unmap(out_buffer, &map);
+            gst_sample_unref(sample);
+            if (!ok) break;
+        }
+        if (!ok) {
+            break;
+        }
+        GstMessage* message = gst_bus_pop_filtered(bus, static_cast<GstMessageType>(GST_MESSAGE_ERROR | GST_MESSAGE_EOS));
+        if (message != nullptr) {
+            if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
+                GError* err = nullptr;
+                gchar* debug = nullptr;
+                gst_message_parse_error(message, &err, &debug);
+                ok = false;
+                local_error = err != nullptr ? err->message : "WebM encoder pipeline error";
+                if (debug != nullptr && local_error.find(debug) == std::string::npos) {
+                    local_error += ": ";
+                    local_error += debug;
+                }
+                if (err != nullptr) {
+                    g_error_free(err);
+                }
+                if (debug != nullptr) {
+                    g_free(debug);
+                }
+            }
+            const bool saw_eos = GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS;
+            gst_message_unref(message);
+            if (saw_eos) {
+                break;
+            }
+        }
+        if (!pulled_sample && gst_app_sink_is_eos(GST_APP_SINK(appsink))) {
+            break;
+        }
+    }
+    if (ok && std::chrono::steady_clock::now() >= deadline && !gst_app_sink_is_eos(GST_APP_SINK(appsink))) {
+        ok = false;
+        local_error = "timed out waiting for WebM encoder output";
+    }
+
+    gst_element_set_state(pipeline, GST_STATE_NULL);
+    gst_object_unref(bus);
+    gst_object_unref(appsrc);
+    gst_object_unref(appsink);
+    gst_object_unref(pipeline);
+
+    if (!ok) {
+        if (error_message != nullptr) {
+            *error_message = std::move(local_error);
+        }
+        return false;
+    }
+    return true;
+}
+
+// 독립 표시 가능한 VP8 키프레임만 다른 창으로 옮긴다. 순서와 입력 시각이 맞고
+// 크기·협상 형식이 일치해야 한다. 조건이 다르면 원래 전체 창 인코더로 돌아간다.
+bool IndependentKeyframe(GstBuffer* buffer, const GstMapInfo& map, GstClockTime pts,
+                         int width, int height) {
+    const auto* data = map.data;
+    return GST_BUFFER_PTS(buffer) == pts && !GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT) &&
+        map.size >= 10 && (data[0] & 0x11) == 0x10 &&
+        data[3] == 0x9d && data[4] == 0x01 && data[5] == 0x2a &&
+        (data[6] | ((data[7] & 0x3f) << 8)) == width &&
+        (data[8] | ((data[9] & 0x3f) << 8)) == height;
+}
+
+using ClipFrames = std::vector<std::pair<BufferedEventFrame, std::filesystem::path>>;
+
+bool MuxKeyframes(const ClipFrames& frames, ClipEncoding& cache, int fps, int width, int height,
+                  const std::string& encoder, const std::string& raw_caps, std::size_t raw_size,
+                  std::vector<unsigned char>& output) {
+    std::vector<std::shared_ptr<const MediaEncoding>> packets;
+    std::vector<std::size_t> missing;
+    ClipInputs raw;
+    for (const auto& item : frames) {
+        auto packet = cache.Find(EncodingKind::Keyframe, {item.first.sequence}, fps);
+        if (!packet) {
+            missing.push_back(packets.size());
+            raw.push_back({item.first.frame->data.data(), raw_size});
+        }
+        packets.push_back(std::move(packet));
+    }
+    std::size_t received = 0;
+    auto collect = [&](GstSample* sample, const GstMapInfo& map) {
+        const auto pts = received * (GST_SECOND / fps);
+        GstCaps* caps = gst_sample_get_caps(sample);
+        if (!caps || received >= missing.size() ||
+            !IndependentKeyframe(gst_sample_get_buffer(sample), map, pts, width, height)) return false;
+        const auto index = missing[received++];
+        auto packet = std::make_shared<MediaEncoding>();
+        packet->kind = EncodingKind::Keyframe;
+        packet->sequences.push_back(frames[index].first.sequence);
+        packet->fps = fps;
+        gchar* description = gst_caps_to_string(caps);
+        packet->caps = description;
+        g_free(description);
+        packet->media.data.assign(map.data, map.data + map.size);
+        packets[index] = std::move(packet);
+        return true;
+    };
+    if (!raw.empty() && (!RunClipPipeline(encoder, raw_caps, fps, raw, collect, nullptr) ||
+                         received != missing.size())) return false;
+
+    ClipInputs ordered;
+    for (const auto& packet : packets) {
+        if (packet->caps != packets.front()->caps) return false;
+        ordered.push_back({packet->media.data.data(), packet->media.data.size()});
+    }
+    auto append = [&](GstSample*, const GstMapInfo& map) {
+        output.insert(output.end(), map.data, map.data + map.size);
+        return true;
+    };
+    if (!RunClipPipeline("webmmux streamable=true", packets.front()->caps, fps, ordered,
+                         append, nullptr) || output.empty()) return false;
+    for (const auto index : missing) cache.Retain(packets[index]);
+    return true;
+}
+
 #endif
 
 bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesystem::path>>& frames,
+                   ClipEncoding& cache,
                    std::vector<unsigned char>* output,
                    int* fps,
                    int* duration_ms,
@@ -1488,174 +1786,28 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
     gst_init(nullptr, nullptr);
     const int encoded_width = std::max(16, width + (width % 2));
     const int encoded_height = std::max(16, height + (height % 2));
-    const std::string launch =
-        "appsrc name=src is-live=false format=time block=true do-timestamp=false "
-        "! videoconvert ! videoscale ! video/x-raw,format=I420,width=" +
+    const auto dimensions = ",width=(int)" + std::to_string(width) +
+        ",height=(int)" + std::to_string(height) +
+        ",framerate=(fraction)" + std::to_string(local_fps) + "/1";
+    const auto raw_caps = "video/x-raw,format=(string)" + gst_format + dimensions;
+    const auto encoder = "videoconvert ! videoscale ! video/x-raw,format=I420,width=" +
         std::to_string(encoded_width) + ",height=" + std::to_string(encoded_height) +
-        ",framerate=" + std::to_string(local_fps) + "/1 "
-        "! vp8enc deadline=1 keyframe-max-dist=1 "
-        "! webmmux streamable=true "
-        "! appsink name=sink emit-signals=false sync=false drop=false";
-
-    GError* pipeline_error = nullptr;
-    GstElement* pipeline = gst_parse_launch(launch.c_str(), &pipeline_error);
-    if (pipeline == nullptr) {
-        if (error_message != nullptr) {
-            *error_message = pipeline_error != nullptr ? pipeline_error->message
-                                                       : "failed to create WebM encoder pipeline";
-        }
-        if (pipeline_error != nullptr) {
-            g_error_free(pipeline_error);
-        }
-        return false;
-    }
-
-    GstElement* appsrc = gst_bin_get_by_name(GST_BIN(pipeline), "src");
-    GstElement* appsink = gst_bin_get_by_name(GST_BIN(pipeline), "sink");
-    GstBus* bus = gst_element_get_bus(pipeline);
-    if (appsrc == nullptr || appsink == nullptr || bus == nullptr) {
-        if (bus != nullptr) {
-            gst_object_unref(bus);
-        }
-        if (appsrc != nullptr) {
-            gst_object_unref(appsrc);
-        }
-        if (appsink != nullptr) {
-            gst_object_unref(appsink);
-        }
-        gst_object_unref(pipeline);
-        if (error_message != nullptr) {
-            *error_message = "WebM encoder pipeline missing appsrc/appsink/bus";
-        }
-        return false;
-    }
-
-    GstCaps* caps = gst_caps_new_simple("video/x-raw",
-                                        "format",
-                                        G_TYPE_STRING,
-                                        gst_format.c_str(),
-                                        "width",
-                                        G_TYPE_INT,
-                                        width,
-                                        "height",
-                                        G_TYPE_INT,
-                                        height,
-                                        "framerate",
-                                        GST_TYPE_FRACTION,
-                                        local_fps,
-                                        1,
-                                        nullptr);
-    gst_app_src_set_caps(GST_APP_SRC(appsrc), caps);
-    gst_caps_unref(caps);
-    gst_app_src_set_stream_type(GST_APP_SRC(appsrc), GST_APP_STREAM_TYPE_STREAM);
-    gst_app_src_set_duration(
-        GST_APP_SRC(appsrc),
-        static_cast<GstClockTime>(local_duration_ms) * static_cast<GstClockTime>(GST_MSECOND));
-
-    bool ok = true;
-    std::string local_error;
-    if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
-        ok = false;
-        local_error = "failed to start WebM encoder pipeline";
-    }
-
-    const GstClockTime frame_duration =
-        static_cast<GstClockTime>(GST_SECOND / static_cast<guint64>(std::max(1, local_fps)));
-    for (std::size_t index = 0; ok && index < frames.size(); ++index) {
-        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, expected_bytes, nullptr);
-        if (buffer == nullptr) {
-            ok = false;
-            local_error = "failed to allocate WebM input frame";
-            break;
-        }
-        gst_buffer_fill(buffer, 0, frames[index].first.frame->data.data(), expected_bytes);
-        GST_BUFFER_PTS(buffer) = static_cast<GstClockTime>(index) * frame_duration;
-        GST_BUFFER_DTS(buffer) = GST_BUFFER_PTS(buffer);
-        GST_BUFFER_DURATION(buffer) = frame_duration;
-        const GstFlowReturn flow = gst_app_src_push_buffer(GST_APP_SRC(appsrc), buffer);
-        if (flow != GST_FLOW_OK) {
-            ok = false;
-            local_error = "failed to push WebM input frame";
-        }
-    }
-    if (ok) {
-        const GstFlowReturn eos_flow = gst_app_src_end_of_stream(GST_APP_SRC(appsrc));
-        if (eos_flow != GST_FLOW_OK) {
-            ok = false;
-            local_error = "failed to finish WebM input stream";
-        }
-    }
-
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (ok && std::chrono::steady_clock::now() < deadline) {
-        bool pulled_sample = false;
-        while (GstSample* sample =
-                   gst_app_sink_try_pull_sample(GST_APP_SINK(appsink), 200 * GST_MSECOND)) {
-            pulled_sample = true;
-            GstBuffer* out_buffer = gst_sample_get_buffer(sample);
-            GstMapInfo map;
-            if (out_buffer == nullptr || gst_buffer_map(out_buffer, &map, GST_MAP_READ) != TRUE) {
-                ok = false;
-                local_error = "failed to map WebM encoder output";
-                gst_sample_unref(sample);
-                break;
-            }
+        ",framerate=" + std::to_string(local_fps) + "/1 ! vp8enc deadline=1 keyframe-max-dist=1";
+    if (!MuxKeyframes(frames, cache, local_fps, encoded_width, encoded_height,
+                      encoder, raw_caps, expected_bytes, *output)) {
+        output->clear();
+        ClipInputs raw;
+        for (const auto& frame : frames) raw.push_back({frame.first.frame->data.data(), expected_bytes});
+        auto append = [&](GstSample*, const GstMapInfo& map) {
             output->insert(output->end(), map.data, map.data + map.size);
-            gst_buffer_unmap(out_buffer, &map);
-            gst_sample_unref(sample);
+            return true;
+        };
+        if (!RunClipPipeline(encoder + " ! webmmux streamable=true", raw_caps, local_fps,
+                             raw, append, error_message)) return false;
+        if (output->empty()) {
+            if (error_message) *error_message = "WebM encoder produced no output";
+            return false;
         }
-        if (!ok) {
-            break;
-        }
-        GstMessage* message = gst_bus_pop_filtered(bus, static_cast<GstMessageType>(GST_MESSAGE_ERROR | GST_MESSAGE_EOS));
-        if (message != nullptr) {
-            if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
-                GError* err = nullptr;
-                gchar* debug = nullptr;
-                gst_message_parse_error(message, &err, &debug);
-                ok = false;
-                local_error = err != nullptr ? err->message : "WebM encoder pipeline error";
-                if (debug != nullptr && local_error.find(debug) == std::string::npos) {
-                    local_error += ": ";
-                    local_error += debug;
-                }
-                if (err != nullptr) {
-                    g_error_free(err);
-                }
-                if (debug != nullptr) {
-                    g_free(debug);
-                }
-            }
-            const bool saw_eos = GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS;
-            gst_message_unref(message);
-            if (saw_eos) {
-                break;
-            }
-        }
-        if (!pulled_sample && gst_app_sink_is_eos(GST_APP_SINK(appsink))) {
-            break;
-        }
-    }
-    if (ok && output->empty()) {
-        ok = false;
-        local_error = "WebM encoder produced no output";
-    }
-    if (ok && std::chrono::steady_clock::now() >= deadline && !gst_app_sink_is_eos(GST_APP_SINK(appsink))) {
-        ok = false;
-        local_error = "timed out waiting for WebM encoder output";
-    }
-
-    gst_element_set_state(pipeline, GST_STATE_NULL);
-    gst_object_unref(bus);
-    gst_object_unref(appsrc);
-    gst_object_unref(appsink);
-    gst_object_unref(pipeline);
-
-    if (!ok) {
-        if (error_message != nullptr) {
-            *error_message = std::move(local_error);
-        }
-        return false;
     }
     if (fps != nullptr) {
         *fps = local_fps;
@@ -1668,6 +1820,7 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
     }
     return true;
 #else
+    (void)cache;
     (void)local_fps;
     (void)local_duration_ms;
     if (error_message != nullptr) {
@@ -1876,6 +2029,7 @@ bool WriteEncodedClipManifest(const EventRecord& record,
              << "\"encoderPipelineStep\":\"V310-S02\""
              << "}"
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write encoded clip manifest";
@@ -1888,45 +2042,6 @@ bool WriteEncodedClipManifest(const EventRecord& record,
     return true;
 }
 
-// 단일 저장 worker가 연속 처리하는 마지막 클립과 스냅샷의 인코딩을 보관한다.
-// 전역 단조 sequence는 불변 픽셀·형식·시각을 함께 식별한다. 순서까지 같아야
-// 고정 품질 80 이미지와 동일 FPS의 WebM을 재사용할 수 있다. 사건 정보는 매번 쓴다.
-struct ClipEncoding {
-    static constexpr std::size_t kLimit = 16 * 1024 * 1024;
-    std::vector<std::uint64_t> sequences;
-    std::vector<EncodedRecorderFrame> images;
-    std::vector<unsigned char> webm;
-    int fps{0};
-    int duration_ms{0};
-    // 클립을 빼고 남은 용량에 품질 85 JPEG 한 장만 둔다. 원본 선택과 사건별 증명은 매번 수행한다.
-    std::size_t snapshot_limit{kLimit};
-    std::optional<std::pair<std::uint64_t, EncodedRecorderFrame>> snapshot;
-
-    void RetainSnapshot(std::uint64_t sequence, EncodedRecorderFrame&& image) {
-        snapshot.reset();
-        if (!image.fallback_encoder && image.data.capacity() <= snapshot_limit) {
-            snapshot.emplace(sequence, std::move(image));
-        }
-    }
-
-    // 예산은 보유하는 인코딩 버퍼의 할당 용량으로 계산한다.
-    static bool Reserve(std::size_t bytes, std::size_t& remaining) {
-        if (bytes > remaining) return false;
-        remaining -= bytes;
-        return true;
-    }
-
-    bool Matches(const std::vector<BufferedEventFrame>& frames) const {
-        if (webm.empty() || sequences.size() != frames.size() || images.size() != frames.size()) {
-            return false;
-        }
-        for (std::size_t i = 0; i < frames.size(); ++i) {
-            if (sequences[i] != frames[i].sequence) return false;
-        }
-        return true;
-    }
-};
-
 bool EncodeEventClipArtifact(const EventRecord& record,
                              const EventMediaHookOptions& options,
                              const std::filesystem::path& evidence_manifest_path,
@@ -1934,7 +2049,6 @@ bool EncodeEventClipArtifact(const EventRecord& record,
                              const std::vector<std::pair<BufferedEventFrame, std::filesystem::path>>& frames,
                              std::size_t event_frame_index,
                              ClipEncoding& encoding,
-                             bool reuse,
                              EncodedClipResult* result,
                              std::string* error_message) {
     if (result == nullptr) {
@@ -1958,13 +2072,21 @@ bool EncodeEventClipArtifact(const EventRecord& record,
         return false;
     }
 
-    if (!reuse && !BuildWebmClip(frames, &encoding.webm, &encoding.fps,
-                                 &encoding.duration_ms, error_message)) {
-        return false;
+    std::vector<std::uint64_t> sequences;
+    for (const auto& frame : frames) sequences.push_back(frame.first.sequence);
+    auto clip = encoding.Find(EncodingKind::Webm, sequences);
+    if (!clip) {
+        auto fresh = std::make_shared<MediaEncoding>();
+        fresh->kind = EncodingKind::Webm;
+        fresh->sequences = std::move(sequences);
+        if (!BuildWebmClip(frames, encoding, &fresh->media.data, &fresh->fps,
+                           &fresh->duration_ms, error_message)) return false;
+        encoding.Retain(fresh);
+        clip = std::move(fresh);
     }
-    const auto& webm = encoding.webm;
-    result->fps = encoding.fps;
-    result->duration_ms = encoding.duration_ms;
+    const auto& webm = clip->media.data;
+    result->fps = clip->fps;
+    result->duration_ms = clip->duration_ms;
     const std::filesystem::path media_path = encoded_dir / "event-clip.webm";
     if (!WriteBinaryFile(media_path, webm, error_message)) {
         return false;
@@ -2102,6 +2224,7 @@ bool WriteFrameBundleManifest(
     }
     manifest << "]"
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write frame bundle manifest";
@@ -2209,6 +2332,7 @@ bool WriteEvidenceManifest(
              << "\"encodedClipPlayback\":false"
              << "}"
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write event evidence manifest";
@@ -2424,6 +2548,7 @@ bool WriteHookMarker(const EventRecord& record,
            << "\"scenarioPhase\":\"" << JsonEscape(record.scenario_phase) << "\","
            << "\"note\":\"recorder manifest only; media bytes are not captured by this file hook\""
            << "}\n";
+    output.close();
     if (!output.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write " + kind + " hook marker";
@@ -2464,12 +2589,9 @@ bool WriteSnapshotMedia(ClipEncoding& previous,
     if (!frame.has_value()) {
         return WriteHookMarker(record, options, "snapshot", snapshot_path, error_message);
     }
-    const bool reuse = previous.snapshot && previous.snapshot->first == frame->sequence;
-    EncodedRecorderFrame fresh;
-    if (!reuse && !EncodeRecorderFrame(*frame->frame, 85, &fresh, error_message)) {
-        return false;
-    }
-    const auto& encoded = reuse ? previous.snapshot->second : fresh;
+    const auto image = RecorderImage(previous, *frame, EncodingKind::Snapshot, error_message);
+    if (!image) return false;
+    const auto& encoded = image->media;
     const std::filesystem::path dir(options.directory.empty() ? "." : options.directory);
     const std::string token = SanitizePathToken(record.event_id) + ".snapshot";
     const std::filesystem::path media_path = dir / (token + encoded.extension);
@@ -2519,6 +2641,7 @@ bool WriteSnapshotMedia(ClipEncoding& previous,
              << "\"scenarioName\":\"" << JsonEscape(record.scenario_name) << "\","
              << "\"scenarioPhase\":\"" << JsonEscape(record.scenario_phase) << "\""
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write snapshot recorder manifest";
@@ -2528,7 +2651,6 @@ bool WriteSnapshotMedia(ClipEncoding& previous,
     if (snapshot_path != nullptr) {
         *snapshot_path = media_path.string();
     }
-    if (!reuse) previous.RetainSnapshot(frame->sequence, std::move(fresh));
     if (error_message != nullptr) {
         error_message->clear();
     }
@@ -2556,7 +2678,7 @@ bool WriteBboxCropMedia(const EventRecord& record,
     if (!crop.has_value()) {
         return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
     }
-    EncodedRecorderFrame encoded;
+    EncodedMedia encoded;
     if (!EncodeRecorderFrame(*crop, 85, &encoded, error_message)) {
         return false;
     }
@@ -2608,6 +2730,7 @@ bool WriteBboxCropMedia(const EventRecord& record,
              << "\"credentialMaterialExposed\":false"
              << "}"
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write bbox crop recorder manifest";
@@ -2649,18 +2772,12 @@ bool WriteClipMedia(ClipEncoding& previous,
     }
     std::vector<std::pair<BufferedEventFrame, std::filesystem::path>> written_frames;
     written_frames.reserve(frames.size());
-    const bool reuse = previous.Matches(frames);
-    if (!reuse) previous = {};
-    ClipEncoding fresh;
-    bool retain = !reuse;
     bool used_fallback = false;
     std::string last_fallback_reason;
     for (std::size_t index = 0; index < frames.size(); ++index) {
-        EncodedRecorderFrame image;
-        if (!reuse && !EncodeRecorderFrame(*frames[index].frame, 80, &image, error_message)) {
-            return false;
-        }
-        const auto& encoded = reuse ? previous.images[index] : image;
+        const auto image = RecorderImage(previous, frames[index], EncodingKind::Frame, error_message);
+        if (!image) return false;
+        const auto& encoded = image->media;
         used_fallback = used_fallback || encoded.fallback_encoder;
         if (!encoded.fallback_reason.empty()) {
             last_fallback_reason = encoded.fallback_reason;
@@ -2673,14 +2790,6 @@ bool WriteClipMedia(ClipEncoding& previous,
             return false;
         }
         written_frames.push_back({frames[index], frame_path});
-        if (retain && (image.fallback_encoder || !ClipEncoding::Reserve(image.data.capacity(), fresh.snapshot_limit))) {
-            retain = false;
-            fresh = {};
-        }
-        if (retain) {
-            fresh.sequences.push_back(frames[index].sequence);
-            fresh.images.push_back(std::move(image));
-        }
     }
 
     auto closest_frame_index = [&]() {
@@ -2723,8 +2832,7 @@ bool WriteClipMedia(ClipEncoding& previous,
                                  frame_bundle_manifest_path,
                                  written_frames,
                                  event_frame_index,
-                                 reuse ? previous : fresh,
-                                 reuse,
+                                 previous,
                                  &encoded_clip,
                                  error_message)) {
         return false;
@@ -2822,13 +2930,13 @@ bool WriteClipMedia(ClipEncoding& previous,
              << "\"scenarioName\":\"" << JsonEscape(record.scenario_name) << "\","
              << "\"scenarioPhase\":\"" << JsonEscape(record.scenario_phase) << "\""
              << "}\n";
+    manifest.close();
     if (!manifest.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write clip recorder manifest";
         }
         return false;
     }
-    if (retain && ClipEncoding::Reserve(fresh.webm.capacity(), fresh.snapshot_limit)) previous = std::move(fresh);
     if (clip_path != nullptr) {
         *clip_path = manifest_path.string();
     }
@@ -2868,6 +2976,7 @@ class EventStorageDispatcher {
 public:
     ~EventStorageDispatcher() {
         Stop();
+        if (trace_fd_ >= 0) ::close(trace_fd_);
     }
 
     struct QueuedEvent {
@@ -2898,11 +3007,14 @@ public:
         }
         std::lock_guard lock(mu_);
         if (queue_.size() >= config.analysis_event_storage_max_queue) {
-            queue_.pop_front();
             ++dropped_count_;
+            auto dropped = std::move(queue_.front());
+            queue_.pop_front();
+            TraceLocked("drop", &dropped.record);
         }
         queue_.push_back({std::move(result), std::move(record)});
         ++enqueued_count_;
+        TraceLocked("accepted", &queue_.back().record);
         StartWorkerLocked();
         cv_.notify_one();
     }
@@ -2954,6 +3066,7 @@ public:
                 return;
             }
             stop_ = true;
+            TraceLocked("stop");
             cv_.notify_all();
         }
         // 분석 source가 먼저 닫힌 종료 경로에서는 미래 post-event 프레임이 더 이상
@@ -2962,9 +3075,53 @@ public:
         if (worker_.joinable()) {
             worker_.join();
         }
+        std::lock_guard lock(mu_);
+        TraceLocked("returned");
     }
 
 private:
+    // 격리 종료 진단에서만 접수 순서와 최종 파일을 대조한다. 사용자 지정 문자열은 기록하지 않는다.
+    static int OpenTrace() {
+        const char* trace = std::getenv("MEDIA_SERVER_EVENT_STORAGE_TRACE");
+        const char* path = std::getenv("MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH");
+        if (!trace || std::strcmp(trace, "1") != 0 || !recording::shutdown_probe::Enabled() ||
+            !path || path[0] != '/') return -1;
+        const int fd = ::open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) return -1;
+        struct stat info{};
+        if (::fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_uid == ::geteuid() &&
+            (info.st_mode & 0777) == 0600 && info.st_nlink == 1) return fd;
+        ::close(fd);
+        return -1;
+    }
+
+    void TraceLocked(const char* edge, const EventRecord* record = nullptr) {
+        if (trace_fd_ < 0) return;
+        const char* id = "";
+        if (record) {
+            const auto& value = record->event_id;
+            const auto split = value.find('_', 4);
+            const bool generated = value.size() <= 45 && value.compare(0, 4, "evt_") == 0 &&
+                split != std::string::npos && split > 4 && split + 1 < value.size() &&
+                value.find_first_not_of("0123456789", 4) == split &&
+                value.find_first_not_of("0123456789", split + 1) == std::string::npos;
+            id = generated ? value.c_str() : "unsupported";
+        }
+        char line[512];
+        const int length = std::snprintf(line, sizeof(line),
+            "[event-storage] {\"sequence\":%llu,\"mediaFailures\":%llu,\"fileFailures\":%llu,\"ns\":%llu,\"edge\":\"%s\",\"id\":\"%s\",\"queue\":%zu,"
+            "\"accepted\":%llu,\"stored\":%llu,\"failed\":%llu,\"dropped\":%llu,\"stopping\":%s}\n",
+            ++trace_sequence_, static_cast<unsigned long long>(snapshot_hook_failed_count_ + clip_hook_failed_count_),
+            static_cast<unsigned long long>(rotation_failed_count_ + retention_failed_count_),
+            recording::shutdown_probe::Now(), edge, id, queue_.size(),
+            static_cast<unsigned long long>(enqueued_count_), static_cast<unsigned long long>(stored_count_),
+            static_cast<unsigned long long>(failed_count_), static_cast<unsigned long long>(dropped_count_),
+            stop_ ? "true" : "false");
+        if (length > 0 && static_cast<std::size_t>(length) < sizeof(line)) {
+            (void)::write(trace_fd_, line, static_cast<std::size_t>(length));
+        }
+    }
+
     void StartWorkerLocked() {
         if (worker_started_) {
             return;
@@ -2979,7 +3136,7 @@ private:
             QueuedEvent item;
             {
                 std::unique_lock lock(mu_);
-                if (queue_.empty() && (!previous.webm.empty() || previous.snapshot)) {
+                if (queue_.empty() && !previous.Empty()) {
                     // 생산자 잠금 밖에서 인코딩 메모리를 반환한다. 아래 조건식이
                     // 잠금을 놓은 동안 들어온 사건과 종료 요청도 다시 확인한다.
                     lock.unlock();
@@ -2992,6 +3149,7 @@ private:
                 }
                 item = std::move(queue_.front());
                 queue_.pop_front();
+                TraceLocked("dequeue", &item.record);
             }
 
             ApplyMediaHooks(item.result, &item.record, previous);
@@ -3032,11 +3190,13 @@ private:
                 }
                 std::lock_guard lock(mu_);
                 ++stored_count_;
+                TraceLocked("stored", &item.record);
                 continue;
             }
             {
                 std::lock_guard lock(mu_);
                 ++failed_count_;
+                TraceLocked("failed", &item.record);
                 last_error_ = TrimForLog(error_message.empty() ? "failed to store event record" : error_message);
             }
             std::cerr << "[event-storage] failed path=" << core::GetAnalysisRuntimeConfig().analysis_event_storage_path
@@ -3187,6 +3347,9 @@ private:
     mutable std::mutex mu_;
     mutable std::mutex recovery_mu_;
     std::condition_variable cv_;
+    // 누락된 관측은 연속 순번과 종료 행 대조에서 검출한다.
+    unsigned long long trace_sequence_{0};
+    const int trace_fd_{OpenTrace()};
     std::deque<QueuedEvent> queue_;
     std::thread worker_;
     bool worker_started_{false};
@@ -3270,6 +3433,7 @@ bool FileEventStorage::Store(const EventRecord& record, std::string* error_messa
         output << "\n";
     }
     output << EventRecordJson(record) << "\n";
+    output.close();
     if (!output.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to write event record";

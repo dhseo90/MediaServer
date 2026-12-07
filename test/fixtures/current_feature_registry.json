@@ -37167,7 +37167,8 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -37442,7 +37443,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -37757,7 +37759,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -38024,7 +38027,8 @@
         "scripts/internal/verify_client_tile_disconnect_contract.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -38314,7 +38318,8 @@
         "scripts/internal/verify_client_tile_disconnect_contract.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -38608,7 +38613,8 @@
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -39858,7 +39864,8 @@
         "scripts/internal/verify_v330_ops_backup_recovery_source_handoff.mjs",
         "test/vms/rules.test.mjs",
         "test/vms/users.test.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/ingress/product_ui_ops_sources_script.cpp"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -40034,7 +40041,8 @@
         "scripts/internal/verify_v330_ops_backup_recovery_source_handoff.mjs",
         "test/vms/rules.test.mjs",
         "test/vms/users.test.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "src/ingress/product_ui_ops_sources_script.cpp"
       ],
       "uiCases": []
     },

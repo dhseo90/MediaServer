@@ -1,5 +1,6 @@
 // 파일 용도: operator 읽기와 명시 저장 구간을 분리하고 실제 탭 정책 및 저장된 EventRecord를 대조한다.
 import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,9 +223,14 @@ async function track(n,api,log) {
   } finally {await api('DELETE',session);log({id:id(n),sessionDeleteAccepted:true});}
 }
 
-export function eventMatches(n,row) {
+function eventRule(n) {
   // 재진입 사건은 출발 규칙과 구별되는 도착 영역의 식별자를 사용한다.
   const type=types[n-41], rule=n<48?key(n):type+(n===51?':rule:':':')+key(n===49?42:n);
+  return rule;
+}
+
+export function eventMatches(n,row) {
+  const type=types[n-41], rule=eventRule(n);
   if(row.schema!=='media-server.va.event-record.v1' || row.eventType!==type || !row.eventId || !row.streamId || !Number.isInteger(row.trackId) || row.trackId<=0) return false;
   const actual=row.metadata?.ruleId||row.metadata?.eventRuleId||row.ruleId;
   if(n>=48 && row.scenarioPhase!=='confirmed') return false;
@@ -244,51 +250,109 @@ export function directionPartition(found) {
   assert.deepEqual(any,keys(44));
 }
 
-// replay 결과나 메모리 내 이벤트는 최종 이력으로 인정하지 않는다.
+// 반환된 행 수만큼만 전진한다. 마지막 페이지의 nextOffset은 현재 위치다.
+export async function storedEvents(fetchPage) {
+  const rows=new Map();
+  for (;;) {
+    const page=await fetchPage(rows.size);
+    assert.equal(page.offset,rows.size);
+    assert.equal(page.skippedCorruptLines,0);
+    assert.equal(page.partialLineCount,0);
+    for (const row of page.records) {
+      assert(row.eventId && !rows.has(row.eventId),'missing or duplicate EventRecord identity');
+      assert(Number.isFinite(row.startTime) && Number.isFinite(row.updateTime));
+      rows.set(row.eventId,row);
+    }
+    if (!page.hasMore) {
+      assert.equal(page.truncated,false);
+      assert.equal(page.matchedRecords,rows.size);
+      return rows;
+    }
+    assert(page.records.length && page.nextOffset===rows.size,'invalid EventRecord cursor');
+  }
+}
+
+export function storageReturned(start,end) {
+  assert(end.enabled);
+  for (const field of ['failedCount','droppedCount','rotationFailedCount','retentionFailedCount']) {
+    assert(Number.isSafeInteger(end[field]));
+    assert.equal(end[field],start[field]);
+  }
+  for (const hook of ['snapshotHook','clipHook']) {
+    assert(start[hook].enabled && end[hook].enabled);
+    assert.equal(end[hook].failedCount,0);
+  }
+  return end.queueSize===0 && end.enqueuedCount===end.storedCount+end.failedCount+end.droppedCount &&
+    end.storedCount>start.storedCount;
+}
+
+// dispatch 응답에는 저장 ID가 없다. 격리 세대에서 새로 확정된 행만 규칙·유형·트랙과 대조한다.
 async function records(api,log) {
-  const ids=numbers.slice(5), found=new Map(), distinct=new Map(), observed=new Set();
+  const ids=numbers.slice(5), found=new Map(), observed=new Set();
   const signature=(rule,type,track)=>JSON.stringify([String(rule),type,track]);
   const status=()=>api('GET',lab+'event-storage/status');
+  const page=offset=>api('GET',lab+'events/records?includeArchives=1&limit=500&offset='+offset);
   const start=await status();
-  assert.equal(start.enabled,true);
-  const query=lab+'events/records?includeArchives=1&limit=500';
-  const old=(await api('GET',query)).records;
-  assert(!old.some(row=>ids.some(n=>eventMatches(n,row))));
+  assert(start.enabled && start.queueSize===0 && start.enqueuedCount===start.storedCount);
+  const old=await storedEvents(page);
+  for (const row of old.values()) assert(!ids.some(n=>eventMatches(n,row)));
   const tap=await api('POST',lab+'taps?file='+encodeURIComponent(motion)+'&va=1&fps=8&maxQueue=1&trackIds=1&trackTrails=1');
   assert.match(tap.tapId,/^[a-zA-Z0-9_-]+$/);
   const endpoint=lab+'taps/'+tap.tapId;
+  const first=new Map();
+  const matches=(n,row)=>eventMatches(n,row) &&
+    observed.has(signature(eventRule(n),row.eventType,row.trackId));
+  let offset=0;
   try {
-    await eventually(async()=>{
+    // 기존 부하와 36초 저장 관측 한도를 유지한다. 활성 파일은 추가된 행부터 읽고
+    // 종료 후에는 고정된 전체 이력에서 같은 사건과 방향별 분할을 다시 확인한다.
+    const priorDiagnosticAdmissions=2942;
+    const deadline=performance.now()+36000;
+    do {
       const dispatched=await api('GET',endpoint+'/events?dispatch=1');
-      for(const e of dispatched.events) {
+      for (const e of dispatched.events) {
         const sample=signature(e.ruleId,e.type,e.object.trackId);
-        if(!observed.has(sample)) log({tap:tap.tapId,dispatched:sample});
+        if (!observed.has(sample)) log({tap:tap.tapId,dispatched:sample});
         observed.add(sample);
       }
-      const fresh=(await api('GET',query)).records;
-      for(const r of fresh) if(ids.some(n=>eventMatches(n,r))) distinct.set(r.eventId,r);
-      const rows=[...distinct.values()];
-      for(const n of ids) {
-        const matches=rows.filter(row=>eventMatches(n,row) && observed.has(signature(
-          row.metadata?.ruleId||row.metadata?.eventRuleId||row.ruleId,row.eventType,row.trackId)));
-        if(!matches.length) continue;
-        if(!found.has(n)) log({id:id(n),firstRecord:matches[0]});
-        found.set(n,{tap:tap.tapId,records:matches});
+      const current=await page(offset);
+      assert.equal(current.offset,offset);
+      for (const row of current.records) {
+        for (const n of ids) {
+          if (!first.has(n) && matches(n,row)) {
+            first.set(n,row);
+            log({id:id(n),firstRecord:row});
+          }
+        }
       }
-      return found.size===ids.length;
-    },'실제 EventRecord 누락',36000);
+      offset+=current.records.length;
+      if (first.size===ids.length && current.storage.enqueuedCount-start.enqueuedCount>=priorDiagnosticAdmissions) break;
+      await delay(100);
+    } while (performance.now()<deadline);
+    log({observed:[...first.keys()],missing:ids.filter(n=>!first.has(n))});
+    assert.equal(first.size,ids.length,'실제 EventRecord 누락');
   } catch(error) {
     log({dispatchFailure:error.stack});
     throw error;
   } finally {
-    log({observed:[...found.keys()],missing:ids.filter(n=>!found.has(n))});
     await api('DELETE',endpoint);
   }
-  const end=await eventually(async()=>{const s=await status();return s.queueSize===0 && s;},'EventRecord queue');
-  assert(end.enabled && end.storedCount>start.storedCount);
-  for(const field of ['failedCount','droppedCount']) assert.equal(end[field],start[field]);
-  directionPartition(found);
+  const end=await eventually(async()=>{
+    const current=await status();
+    return storageReturned(start,current) && current;
+  },'EventRecord queue');
   log({storage:{start,end}});
+  const all=await storedEvents(page);
+  for (const id of old.keys()) assert(all.delete(id),'baseline EventRecord disappeared');
+  assert.equal(all.size,end.storedCount-start.storedCount,'stored EventRecord count differs');
+  for (const n of ids) {
+    const sample=first.get(n);
+    assert.deepEqual(all.get(sample.eventId),sample,'stored EventRecord changed');
+    const records=[...all.values()].filter(row=>matches(n,row));
+    assert(records.length);
+    found.set(n,{tap:tap.tapId,records});
+  }
+  directionPartition(found);
   return found;
 }
 

@@ -1615,9 +1615,9 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       if (continuityDrillContract && recoveryCandidatePackage && sourceHealthReplayDriftDiff) renderOpsContinuityDrillWorkspace(continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff);
       else unavailable(sourceContinuityDrillStatus, sourceContinuityDrillPackageList, sourceContinuityDrillValidationList, sourceContinuityDrillDriftList);
       if (approvalGatedRecoveryChecklist) renderApprovalGatedRecoveryChecklistAudit(approvalGatedRecoveryChecklist);
-      else unavailable(sourceRecoveryChecklistStatus, sourceRecoveryChecklistList, sourceRecoveryChecklistAuditList);
+      else unavailable(sourceRecoveryChecklistStatus, sourceRecoveryChecklistList);
       if (drillEvidenceExportCleanupManifest) renderDrillEvidenceExportCleanupManifest(drillEvidenceExportCleanupManifest);
-      else unavailable(sourceDrillEvidenceManifestStatus, sourceDrillEvidenceManifestList, sourceDrillEvidenceArtifactList, sourceDrillEvidenceCleanupList, sourceDrillEvidenceScanList);
+      else unavailable(sourceDrillEvidenceManifestStatus, sourceDrillEvidenceArtifactList, sourceDrillEvidenceCleanupList, sourceDrillEvidenceScanList);
       if (fieldBridgeConditionGates) renderFieldBridgeConditionGates(fieldBridgeConditionGates);
       else unavailable(sourceFieldBridgeGateStatus, sourceFieldBridgeGateList, sourceFieldBridgeBoundaryList);
     }

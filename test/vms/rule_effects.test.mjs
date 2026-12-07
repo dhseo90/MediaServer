@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ruleEffectIds,verifyRead,scan,template,checkSaved,selectPolicy,eventMatches,directionPartition} from './rule_effects_browser.mjs';
+import {ruleEffectIds,verifyRead,scan,template,checkSaved,selectPolicy,eventMatches,directionPartition,storedEvents,storageReturned} from './rule_effects_browser.mjs';
 
 test('등록 순서와 독립 읽기 전 구간의 쓰기 금지',()=>{
   const definitions=JSON.parse(fs.readFileSync(new URL('../fixtures/current_feature_registry.json',import.meta.url))).features;
@@ -66,4 +66,24 @@ test('방향별 이력은 같은 스트림·트랙·시점의 양방향 이력�
     rows.set(47,{records:[other]});
     assert.throws(()=>directionPartition(rows));
   }
+});
+
+test('500행 다음 사건, 중복 ID, 페이지 누락과 처리 중인 마지막 사건을 구별한다',async()=>{
+  const rows=Array.from({length:501},(_,n)=>({eventId:'evt_'+n,startTime:n,updateTime:n+1}));
+  const page=offset=>({offset,records:rows.slice(offset,offset+500),nextOffset:500,
+    matchedRecords:501,hasMore:offset===0,truncated:offset===0,skippedCorruptLines:0,partialLineCount:0});
+  assert.deepEqual((await storedEvents(page)).get('evt_500'),rows[500]);
+  for (const bad of [{nextOffset:0},{partialLineCount:1},{skippedCorruptLines:1},{offset:1}]) {
+    await assert.rejects(storedEvents(offset=>({...page(offset),...bad})));
+  }
+  await assert.rejects(storedEvents(offset=>offset?{...page(offset),records:[rows[0]]}:page(offset)));
+  await assert.rejects(storedEvents(offset=>offset?{...page(offset),records:[]}:page(offset)));
+  const start={enabled:true,storedCount:0,failedCount:0,droppedCount:0,queueSize:0,enqueuedCount:0,rotationFailedCount:0,retentionFailedCount:0,
+    snapshotHook:{enabled:true,failedCount:0},clipHook:{enabled:true,failedCount:0}};
+  const end={...start,storedCount:501,enqueuedCount:501};
+  assert(storageReturned(start,end));
+  for (const hook of ['snapshotHook','clipHook']) assert.throws(()=>storageReturned(start,{...end,[hook]:{enabled:true,failedCount:1}}));
+  assert(!storageReturned(start,{...end,storedCount:500}));
+  assert(!storageReturned(start,{...end,queueSize:1}));
+  for (const field of ['failedCount','droppedCount','rotationFailedCount','retentionFailedCount']) assert.throws(()=>storageReturned(start,{...end,[field]:1}));
 });

@@ -412,17 +412,23 @@ export function prepareIncidentSourceEffects(directory,sources) {
   assert(sources.every(s=>s.sourceId!==disabledId && s.sourceId!==missingId));
   const eventPath = path.join(directory,'events.jsonl');
   assert(fs.lstatSync(eventPath).isFile() && fs.statSync(eventPath).size===0);
+  // evidence=any 조회에도 같은 사건이 포함되도록 격리된 표본 이미지를 실제로 저장한다.
+  const snapshots=path.join(directory,'snapshots');
+  fs.mkdirSync(snapshots,{recursive:true,mode:0o700});
+  assert.equal(fs.realpathSync(snapshots),snapshots);
+  const snapshot=path.join(snapshots,'source-effects-'+seed.live+'.ppm');
+  fs.writeFileSync(snapshot,'P3\n2 1\n255\n255 0 0 0 0 255\n',{flag:'wx',mode:0o600});
   const now=Date.now();
   const records=Object.values(seed).map((source,index)=>({
     schema:'media-server.va.event-record.v1',eventId:'source-effects-'+source,eventType:'intrusion-dwell',
     streamId:source,channelId:source,trackId:index+1,classId:0,className:'person',startTime:now-1000,
     updateTime:now,endTime:0,status:'active',zoneId:'source-fixture',lineId:'',scenarioName:'fixture',scenarioPhase:'dwell',
-    confidence:0.9,snapshotPath:'',clipPath:'',preEventMs:0,postEventMs:0,
+    confidence:0.9,snapshotPath:source===seed.live?snapshot:'',clipPath:'',preEventMs:0,postEventMs:0,
     metadata:{schema:'media-server.va.event-record.metadata.v1'}
   }));
   const bytes=records.map(item=>JSON.stringify(item)+'\n').join('');
   fs.writeFileSync(eventPath,bytes,{flag:'r+',mode:0o600});
-  return {path:eventPath,sha256:digest(bytes),sources:seed,file};
+  return {path:eventPath,sha256:digest(bytes),sources:seed,file,snapshot,snapshotSha256:digest(fs.readFileSync(snapshot))};
 }
 
 export function verifyIncidentSample(workspace,health,sources,live) {
@@ -477,6 +483,7 @@ export async function observeSourceReliability(get,seed) {
   assert.equal(storage.body.activePath,seed.path);
   const sourceId=seed.sources.live;
   const eventId='source-effects-'+sourceId;
+  assert.equal(digest(fs.readFileSync(seed.snapshot)),seed.snapshotSha256);
   const route=sourceReliabilityReviewRoute(eventId);
   const response=await get('GET',route);
   const reliability=verifySourceReliabilityResponse(response.body,{eventId,sourceId});
@@ -485,7 +492,7 @@ export async function observeSourceReliability(get,seed) {
   objectFields(reliability,{sourceHealthPresent:true,sourceHealthStatus:'offline',sourceHealthReason:'no-subscriber'});
   assertDiagnosticRedaction(workspace);
   assert.equal(digest(fs.readFileSync(seed.path)),seed.sha256);
-  return {supplementaryFor:'SAFE-106',role:'admin',eventId,sourceId,seedSha256:seed.sha256,
+  return {supplementaryFor:'SAFE-106',role:'admin',eventId,sourceId,seedSha256:seed.sha256,snapshotSha256:seed.snapshotSha256,
     healthSha256:health.sha256,storageSha256:storage.sha256,storageEnabled:storage.body.enabled,
     route,status:response.status,sha256:response.sha256,schema:workspace.schema,
     implemented:workspace.sourceReliabilityContextImplemented,summary:workspace.sourceReliabilitySummary,reliability};
@@ -999,8 +1006,27 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
   }
   try {
     const a=await createInput(page,base,admin,owned,'rtsp',rtsp,async({id,save,requests})=>{
-      await page.route(base+viewRoute,router=>router.abort('failed'),{times:1});
-      await save.click();await waitProgress(page,'partial');
+      // 저장 전 조회와 다른 채널의 요청은 원래 격리 경로로 전달한다.
+      let interrupted = 0;
+      const interruptView = route => {
+        const request = route.request();
+        if (request.method() !== 'POST' || request.postDataJSON()?.viewId !== id || interrupted) {
+          return route.fallback();
+        }
+        interrupted++;
+        return route.abort('failed');
+      };
+      const beforeSave = requests.length;
+      await page.route(base+viewRoute,interruptView);
+      try {
+        await save.click();
+        await waitProgress(page,'partial');
+        assert.equal(interrupted,1);
+        assert.deepEqual(mutations(requests.slice(beforeSave)).map(r=>r.method+' '+r.route),
+          ['POST '+sourceRoute,'POST '+viewRoute]);
+      } finally {
+        await page.unroute(base+viewRoute,interruptView);
+      }
       const partial=await readPair(admin,id);
       assert.equal(partial.source.rtspUrl,rtsp);
       assert.equal(partial.view,undefined);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import {assertDiagnosticRedaction,loopbackWhepPath,observeSourceReliability,prepareIncidentSourceEffects,
   sourceEffectGroups,sourceEffectIds,validateSourceEffects,verifyFieldGates,verifyIncidentSample} from './source_effects_browser.mjs';
 
@@ -58,6 +59,10 @@ test('incident setup binds exactly three cases and never overwrites an existing 
     const rows=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);
     assert.deepEqual(rows.map(r=>r.channelId),Object.values(setup.sources));
     assert.equal(new Set(rows.map(r=>r.eventId)).size,3);
+    const attached=rows.filter(row=>row.snapshotPath || row.clipPath);
+    assert.deepEqual(attached.map(row=>row.eventId),['source-effects-1']);
+    assert.equal(attached[0].snapshotPath,setup.snapshot);
+    assert.match(fs.readFileSync(setup.snapshot,'utf8'),/^P3/);
     assert.throws(()=>prepareIncidentSourceEffects(root,sources));
     assert.throws(()=>verifyIncidentSample({operatorRecheckRecoveryQueueSummary:{
       itemCount:3,queuedForRecheck:3,retryCandidates:3,cleared:0,dryRunReady:0,dryRunNotRun:3
@@ -145,4 +150,22 @@ test('incident readback checks actual queue identities, flags and recheck kind',
       assert.throws(()=>verifyIncidentSample(changed,health,ids,live));
     }
   }
+});
+
+test('진단 요청 실패 시 이전 성공을 지우고 같은 세대의 뒤쪽 영역도 갱신한다',async()=>{
+  const source=fs.readFileSync(new URL('../../src/ingress/product_ui_ops_sources_script.cpp',import.meta.url),'utf8');
+  const body=source.slice(source.indexOf('async function loadDiagnostics('),source.indexOf('function refreshDiagnostics('));
+  const context={refreshGeneration:2,requestJson:async()=>{throw Error('503')}};
+  for (const [,name] of source.matchAll(/const (\w+) = document.querySelector/g)) {
+    context[name]={textContent:'ready',replaceChildren(){this.cleared=true;}};
+  }
+  vm.runInNewContext(body,context);
+  await context.loadDiagnostics(1);
+  assert.equal(context.sourceRecoveryChecklistStatus.textContent,'ready');
+  await context.loadDiagnostics(2);
+  for (const key of ['sourceRecoveryChecklistStatus','sourceDrillEvidenceManifestStatus','sourceFieldBridgeGateStatus']) {
+    assert.equal(context[key].textContent,'진단 자료를 불러오지 못했습니다.');
+  }
+  for (const key of ['sourceRecoveryChecklistList','sourceDrillEvidenceArtifactList','sourceDrillEvidenceCleanupList',
+    'sourceDrillEvidenceScanList','sourceFieldBridgeGateList']) assert(context[key].cleared,key);
 });
