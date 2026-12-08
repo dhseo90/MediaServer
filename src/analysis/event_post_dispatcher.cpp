@@ -6,14 +6,15 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <ctime>
 #include <deque>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
-#include <unordered_map>
 
 #include "core/analysis_runtime_port.h"
 
@@ -149,6 +150,92 @@ std::string BuildPayload(const AnalysisResult& result,
     return out.str();
 }
 
+// 벽시계는 payload에만 사용한다. 접수와 만료는 dispatcher 잠금 안에서 직렬화한다.
+using CooldownTime = std::chrono::time_point<std::chrono::steady_clock, std::chrono::milliseconds>;
+
+CooldownTime CooldownNow() {
+    return std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now());
+}
+
+class PostCooldowns {
+    using Deadlines = std::multimap<CooldownTime, std::string>;
+    struct Entry {
+        CooldownTime accepted;
+        Deadlines::iterator deadline;
+    };
+
+public:
+    PostCooldowns() = default;
+    PostCooldowns(const PostCooldowns&) = delete;
+    PostCooldowns& operator=(const PostCooldowns&) = delete;
+
+    // 각 키에 만료 항목도 하나만 둔다. 억제된 요청은 어느 시각도 갱신하지 않는다.
+    bool Accept(const std::string& key, std::chrono::milliseconds duration, CooldownTime now) {
+        Expire(now);
+        auto current = keys_.find(key);
+        if (current != keys_.end() && now - current->second.accepted < duration) {
+            ++suppressed_;
+            Trace();
+            return false;
+        }
+        // steady_clock을 먼저 64비트 이상 밀리초로 변환하므로 int 최대 기간도 더할 수 있다.
+        auto deadline = deadlines_.emplace(now + duration, key);
+        if (current != keys_.end()) {
+            deadlines_.erase(current->second.deadline);
+            current->second = {now, deadline};
+        } else {
+            try {
+                keys_.emplace(key, Entry{now, deadline});
+            } catch (...) {
+                deadlines_.erase(deadline);
+                throw;
+            }
+        }
+        Trace();
+        return true;
+    }
+
+    void Expire(CooldownTime now) {
+        const auto before = keys_.size();
+        while (!deadlines_.empty() && deadlines_.begin()->first <= now) {
+            keys_.erase(deadlines_.begin()->second);
+            deadlines_.erase(deadlines_.begin());
+            ++expired_;
+        }
+        if (before != keys_.size()) {
+            Trace();
+        }
+    }
+
+    std::uint64_t Suppressed() const { return suppressed_; }
+    void Clear() {
+        keys_.clear();
+        deadlines_.clear();
+        Trace();
+    }
+
+    bool Empty() const { return deadlines_.empty(); }
+    CooldownTime Next() const { return deadlines_.begin()->first; }
+
+private:
+    void Trace() const {
+        static const bool enabled = [] {
+            const char* value = std::getenv("MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION");
+            return value && std::string(value) == "1";
+        }();
+        if (enabled) {
+            std::clog << "[post-cooldown] active=" << keys_.size()
+                      << " deadlines=" << deadlines_.size() << " expired=" << expired_
+                      << " suppressed=" << suppressed_ << std::endl;
+        }
+    }
+
+    Deadlines deadlines_;
+    std::map<std::string, Entry> keys_;
+    std::uint64_t expired_{0};
+    std::uint64_t suppressed_{0};
+};
+
 class EventPostDispatcher {
 public:
     ~EventPostDispatcher() {
@@ -161,16 +248,13 @@ public:
             return;
         }
 
-        const std::uint64_t now = NowMs();
         std::lock_guard lock(mu_);
-        const auto last_it = last_enqueued_ms_by_key_.find(request.dedupe_key);
-        if (last_it != last_enqueued_ms_by_key_.end() &&
-            request.cooldown_ms > 0 &&
-            now < last_it->second + static_cast<std::uint64_t>(request.cooldown_ms)) {
-            ++suppressed_count_;
+        if (stop_) {
             return;
         }
-        last_enqueued_ms_by_key_[request.dedupe_key] = now;
+        if (!cooldowns_.Accept(request.dedupe_key, std::chrono::milliseconds(request.cooldown_ms), CooldownNow())) {
+            return;
+        }
 
         if (queue_.size() >= config.analysis_event_post_max_queue) {
             queue_.pop_front();
@@ -193,7 +277,7 @@ public:
         snapshot.sent_count = sent_count_;
         snapshot.failed_count = failed_count_;
         snapshot.dropped_count = dropped_count_;
-        snapshot.suppressed_count = suppressed_count_;
+        snapshot.suppressed_count = cooldowns_.Suppressed();
         snapshot.last_error = last_error_;
         return snapshot;
     }
@@ -202,6 +286,7 @@ public:
         {
             std::lock_guard lock(mu_);
             stop_ = true;
+            cooldowns_.Clear();
             cv_.notify_all();
         }
         if (worker_.joinable()) {
@@ -223,7 +308,17 @@ private:
             EventPostRequest request;
             {
                 std::unique_lock lock(mu_);
-                cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
+                cooldowns_.Expire(CooldownNow());
+                while (!stop_ && queue_.empty()) {
+                    if (cooldowns_.Empty()) {
+                        cv_.wait(lock);
+                    } else {
+                        // 잠금을 놓는 동안 갱신될 수 있으므로 시각을 복사한다.
+                        const auto deadline = cooldowns_.Next();
+                        cv_.wait_until(lock, deadline);
+                    }
+                    cooldowns_.Expire(CooldownNow());
+                }
                 if (stop_ && queue_.empty()) {
                     return;
                 }
@@ -269,7 +364,7 @@ private:
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::deque<EventPostRequest> queue_;
-    std::unordered_map<std::string, std::uint64_t> last_enqueued_ms_by_key_;
+    PostCooldowns cooldowns_;
     std::thread worker_;
     bool worker_started_{false};
     bool stop_{false};
@@ -277,7 +372,6 @@ private:
     std::uint64_t sent_count_{0};
     std::uint64_t failed_count_{0};
     std::uint64_t dropped_count_{0};
-    std::uint64_t suppressed_count_{0};
     std::string last_error_;
 };
 

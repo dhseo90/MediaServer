@@ -486,6 +486,21 @@ git diff --check
 
 Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확인했다. macOS의 Rust 공급 입력은 아래 순서로 복원한다.
 
+#### v4.6.0 GStreamer 1.28.1 수명 패치
+
+동결 릴리즈를 복원할 때 해당 릴리즈의 조립기와 입력 지문을 사용한다. v4.6.0은 별도 소스 사본과 빈 설치 prefix를 사용한다. [패치 SHA-256](source-archive-inputs.json)의 `upstreamPatches`와 파일을 대조한다. 아래 명령은 기존 플랫폼별 공급·프로젝트 패치를 적용한 뒤, `install-media-sdk.sh` 전에 실행한다. `GST`는 단일 GStreamer 소스 루트이며 `REPO`는 제품 checkout의 절대 경로다. 조립기가 적용 결과를 역방향 검사한다.
+
+```bash
+patches="$REPO/packaging/native-memory/patches"
+git -C "$GST/subprojects/gstreamer" apply "$patches/gstreamer-1.28.1-lifetime.patch"
+git -C "$GST/subprojects/gst-plugins-base" apply "$patches/gst-plugins-base-1.28.1-lifetime.patch"
+if [[ "$(uname -s)" == Darwin ]]; then
+    git -C "$GST/subprojects/gst-plugins-bad" apply "$patches/gst-plugins-bad-1.28.1-lifetime.patch"
+fi
+```
+
+공통 패치는 로그 컨텍스트와 RTSP 연결의 생성·최종 파괴에 mutex 초기화와 정리를 짝짓는다. 연결 재사용 중의 close에서는 잠금을 유지한다. AppleMedia는 macOS 형식 목록을 caps에 복사한 뒤 임시 배열을 반환한다. macOS는 아래 조립 프로필의 도구·옵션과 의존성 잠금을 유지한다. 재사용할 오프라인 소스와 캐시는 소유 사본에서 확인하고 이전 prefix 접근을 차단한다. Linux 사설 프로필은 공통 패치를 포함해 새로 조립하고 tar·이미지 지문과 실제 잠금 구현을 확인한다. 각 플랫폼에서 패치 후 소스, 조립 명령, 설치 파일·링크 목록, scanner·플러그인·제품의 실제 로딩과 제품 SDK 결속을 해당 후보에 기록한다.
+
 #### macOS GStreamer Rust 공급 입력 복원
 
 1. [복원 manifest](../packaging/native-memory/restore-inputs.json)의 `macosRustInputs`를 사용한다. 보관자에게 `reconstruction.privateRecord`의 읽기 권한을 받아 두 아카이브를 새 전용 경로에 복사한다. GStreamer 소스는 `releaseSource.url`에서도 재취득할 수 있다. `wc -c`와 `shasum -a 256`으로 전체 바이트를 확인한다. 소스는 `sourceArchiveSha256`의 원래 SHA를, Rust 재구성본은 별도 `reconstruction.sha256`을 적용한다. 과거 Rust 묶음의 지문은 `historicalBundle.name`으로 조회한다.

@@ -52,6 +52,7 @@ case "$(uname -s)" in
         [[ -n "${MACOSX_DEPLOYMENT_TARGET:-}" && "$(uname -m)" = arm64 ]]
         platform=(-DCMAKE_OSX_SYSROOT="$SDKROOT" -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" -DCMAKE_OSX_ARCHITECTURES=arm64 -Donnxruntime_USE_COREML=ON)
         git -C "$gst/subprojects/moltenvk" apply --reverse --check "$here/patches/moltenvk-1.4.341.0-install.patch"
+        git -C "$gst/subprojects/gst-plugins-bad" apply --reverse --check "$here/patches/gst-plugins-bad-1.28.1-lifetime.patch"
         # Meson subproject의 다운로드 전 검사를 그대로 사용하되 오프라인 입력을 먼저 확인한다.
         python3 -B - "$gst/subprojects/moltenvk/vulkansdk-macos-1.4.341.0.zip" <<'PY'
 import hashlib,sys
@@ -73,6 +74,8 @@ git -C "$gst/subprojects/gst-plugins-bad" apply --reverse --check "$here/patches
 git -C "$gst/subprojects/gst-plugins-good" apply --reverse --check "$here/patches/gst-plugins-good-1.28.1.patch"
 git -C "$nice" apply --reverse --check "$here/patches/libnice-gstreamer-0.1.23.patch"
 git -C "$gst/subprojects/gstreamer" apply --reverse --check "$here/patches/gstreamer-1.28.1.patch"
+git -C "$gst/subprojects/gstreamer" apply --reverse --check "$here/patches/gstreamer-1.28.1-lifetime.patch"
+git -C "$gst/subprojects/gst-plugins-base" apply --reverse --check "$here/patches/gst-plugins-base-1.28.1-lifetime.patch"
 git -C "$gst/subprojects/gst-libav" apply --reverse --check "$here/patches/gst-libav-1.28.1.patch"
 [[ "${CARGO_NET_OFFLINE:-}" = true && "${SKIA_BINARIES_URL:-}" = file://* ]]
 # 원래 profile 옵션은 유지하고 prefix·libdir·도구 및 설치 검색 경로는 이 조립 단계가 소유한다.

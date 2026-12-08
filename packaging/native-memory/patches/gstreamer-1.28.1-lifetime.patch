@@ -1,0 +1,14 @@
+--- a/gst/gstinfo.c
++++ b/gst/gstinfo.c
+@@ -2782,4 +2782,5 @@
+   }
+   g_mutex_unlock (&ctx->lock);
++  g_mutex_clear (&ctx->lock);
+
+   g_free (ctx);
+@@ -2943,4 +2944,5 @@
+
+   ctx = g_new0 (GstLogContext, 1);
++  g_mutex_init (&ctx->lock);
+   ctx->hash_flags = builder->hash_flags;
+   ctx->flags = builder->flags;

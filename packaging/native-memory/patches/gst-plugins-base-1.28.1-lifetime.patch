@@ -1,0 +1,19 @@
+--- a/gst-libs/gst/rtsp/gstrtspconnection.c
++++ b/gst-libs/gst/rtsp/gstrtspconnection.c
+@@ -422,4 +422,5 @@
+   newconn->cancellable = g_cancellable_new ();
+   g_mutex_init (&newconn->cancellable_mutex);
++  g_mutex_init (&newconn->socket_use_mutex);
+   newconn->client = g_socket_client_new ();
+
+@@ -533,5 +534,4 @@
+   newconn->read_socket_used = FALSE;
+   newconn->write_socket_used = FALSE;
+-  g_mutex_init (&newconn->socket_use_mutex);
+   newconn->input_stream = g_io_stream_get_input_stream (stream);
+   newconn->output_stream = g_io_stream_get_output_stream (stream);
+@@ -3151,3 +3151,4 @@
+   }
+   g_array_free (conn->extra_http_headers, TRUE);
++  g_mutex_clear (&conn->socket_use_mutex);
+   g_free (conn);

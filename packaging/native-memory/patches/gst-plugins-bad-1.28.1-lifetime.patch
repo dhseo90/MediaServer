@@ -1,0 +1,18 @@
+--- a/sys/applemedia/vtutil.c
++++ b/sys/applemedia/vtutil.c
+@@ -146,5 +146,6 @@
+   caps = gst_caps_make_writable (caps);
+   s = gst_caps_get_structure (caps, 0);
+-  gst_structure_get_list (s, "format", &arr);
++  if (!gst_structure_get_list (s, "format", &arr))
++    return caps;
+
+   g_value_init (&val, G_TYPE_STRING);
+@@ -158,4 +159,7 @@
+
+   gst_structure_set_list (s, "format", arr);
++  G_GNUC_BEGIN_IGNORE_DEPRECATIONS;
++  g_value_array_free (arr);
++  G_GNUC_END_IGNORE_DEPRECATIONS;
+   return caps;
+ }

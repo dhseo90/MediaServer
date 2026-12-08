@@ -2,6 +2,7 @@
 // 파일 용도: REVIEW4-64 Slice 21 Event POST projection/status의 dependency-free application 경계를 검증한다.
 
 import crypto from "node:crypto";
+import {reviewedLegacyInput} from "./current_feature_registry.mjs";
 import {assertCurrentSourceGraph, assertBoundaryOwners} from "./structure_dependency_policy_lib.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -216,9 +217,105 @@ int main(){ingress::EventPostDispatchRequest q;q.source={.source_key="source",.p
   } finally { fs.rmSync(temp, {recursive:true,force:true}); }
 });
 
-check("rollback dispatcher, status bytes, and three call-site orderings are exact", () => {
+check("real dispatcher expires accepted keys, drains failures and preserves concurrent suppression", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "post-expiry-"));
+  try {
+    // stream_key의 미사용 미디어 SDK 의존성만 격리하고 실제 dispatcher와 설정 타입을 컴파일한다.
+    fs.mkdirSync(path.join(temp, "core"));
+    fs.writeFileSync(path.join(temp, "core/stream_key.h"), "#pragma once\n");
+    const harness = path.join(temp, "expiry.cpp");
+    fs.writeFileSync(harness, `#include <cassert>
+#include <climits>
+#include <fstream>
+#include "analysis/event_post_dispatcher.cpp"
+
+namespace core {
+const AnalysisRuntimeConfig& GetAnalysisRuntimeConfig() {
+    static const auto config = [] {
+        AnalysisRuntimeConfig c;
+        c.analysis_event_post_enabled = true;
+        c.analysis_event_post_cooldown_ms = 500;
+        return c;
+    }();
+    return config;
+}
+CommandResult RunAnalysisCommandCapture(const std::vector<std::string>&, int) {
+    static int calls = 0;
+    CommandResult result;
+    result.exit_code = calls++ == 0 ? 1 : 0;
+    return result;
+}
+}
+
+int main(int, char** argv) {
+    using namespace analysis;
+    using namespace std::chrono_literals;
+    const CooldownTime start{std::chrono::milliseconds{INT_MAX}};
+    PostCooldowns keys;
+    assert(keys.Accept("a", 2s, start));
+    assert(!keys.Accept("a", 10s, start + 1999ms));
+    assert(keys.Next() == start + 2s);
+    assert(keys.Accept("a", 10s, start + 2s));
+    assert(keys.Accept("a", 500ms, start + 2500ms));
+    keys.Expire(start + 3s);
+    assert(keys.Empty());
+    const auto longest = std::chrono::milliseconds{INT_MAX};
+    assert(keys.Accept("long", longest, start + 3s));
+    for (int i = 0; i < 10000; ++i) {
+        assert(keys.Accept(std::to_string(i), 2s, start + 3s));
+    }
+    keys.Expire(start + 5s);
+    assert(keys.Next() == start + 3s + longest);
+    keys.Expire(start + 3s + longest);
+    assert(keys.Empty());
+
+    std::ofstream trace(argv[1]);
+    auto* original = std::clog.rdbuf(trace.rdbuf());
+    EventPostDispatcher dispatcher;
+    EventPostRequest request{"http://localhost/", "{}", "same", 500};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i) {
+        threads.emplace_back([&] { dispatcher.Enqueue(request); });
+    }
+    for (auto& thread : threads) thread.join();
+    assert(dispatcher.Snapshot().suppressed_count == 7);
+    // 다음 접수가 만료를 대신 처리할 수 없도록 유휴 worker의 직접 관측을 기다린다.
+    const auto limit = std::chrono::steady_clock::now() + 5s;
+    for (;;) {
+        std::ifstream input(argv[1]);
+        std::string line;
+        bool expired = false;
+        while (std::getline(input, line)) {
+            if (line == "[post-cooldown] active=0 deadlines=0 expired=1 suppressed=7") expired = true;
+        }
+        if (expired) break;
+        assert(std::chrono::steady_clock::now() < limit);
+        std::this_thread::sleep_for(10ms);
+    }
+    dispatcher.Enqueue(request);
+    dispatcher.Stop();
+    std::clog.rdbuf(original);
+    const auto status = dispatcher.Snapshot();
+    assert(status.enqueued_count == 2 && status.failed_count == 1);
+    assert(status.sent_count == 1 && status.queue_size == 0);
+}
+`);
+    const binary = path.join(temp, "expiry");
+    execFileSync(process.env.CXX || "c++", ["-std=c++17", "-pthread", "-I"+temp,
+      "-I"+path.join(root,"src"), "-I"+path.join(root,"include"), harness, "-o", binary]);
+    execFileSync(binary, [path.join(temp, "worker.log")], {
+      env: {...process.env, MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION:"1"},
+      timeout:15000, stdio:["ignore","ignore","pipe"], maxBuffer:4*1024*1024
+    });
+  } finally { fs.rmSync(temp, {recursive:true,force:true}); }
+});
+
+check("reviewed dispatcher successor preserves payload, status and three call-site orderings", () => {
   const beforeDispatcher = execFileSync("git", ["show", `${rollback}:${dispatcherPath}`], {cwd:root,encoding:"utf8"});
-  assert(sha256(read(dispatcherPath)) === sha256(beforeDispatcher), "canonical dispatcher bytes changed");
+  const dispatcher = read(dispatcherPath);
+  for (const signature of ["std::string DedupeKey(", "std::string BuildPayload(", "void DispatchEventPosts("]) {
+    assert(functionBlock(dispatcher, signature) === functionBlock(beforeDispatcher, signature), signature+" drift");
+  }
   const beforeRuntime = execFileSync("git", ["show", `${successor}:${runtimePath}`], {cwd:root,encoding:"utf8"});
   const beforeIncidents = execFileSync("git", ["show", `${successor}:${incidentsPath}`], {cwd:root,encoding:"utf8"});
   const restoreCodec = text => text.replaceAll("ImageCodecEncodedImage", "analysis::EncodedImage")
@@ -393,6 +490,8 @@ check("rollback dispatcher, status bytes, and three call-site orderings are exac
     try { assertStatusParity(mutation(afterStatus)); } catch { rejected = true; }
     assert(rejected, `status parity mutation escaped: ${name}`);
   }
+  assert(sha256(dispatcher) === sha256(beforeDispatcher) ||
+    reviewedLegacyInput(root, dispatcherPath, sha256(dispatcher)), "dispatcher successor lacks independent binding");
   // 후속 continuation slice는 무관한 incident-search 함수를 바꿀 수 있다. 위 exact status byte와
   // 세 Record→Post→metadata ordering은 계속 Slice 21 oracle이다.
 });
