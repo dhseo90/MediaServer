@@ -776,8 +776,105 @@ export function compareProductExits({processes,exits}) {
   assert.equal(pending.size,0);
 }
 
+// 감독기 밖의 단일 예약 원본과 실행 전에 복사한 승인·범위 바이트를 함께 판독한다.
+export function compareLongrunApproval(identity, claimBytes, scopeBytes, candidate) {
+  assert.equal(identity.suite,'server-120');
+  assert.equal(identity.approvalSha256,digest(claimBytes),'120 minute approval seal differs');
+  assert.equal(identity.scopeSha256,digest(scopeBytes),'120 minute scope seal differs');
+  const claim=JSON.parse(claimBytes), scope=JSON.parse(scopeBytes);
+  const {approval,reservation}=claim;
+  assert.equal(claim.invocationId,identity.id,'120 minute invocation differs');
+  assert(message(claim.unit) && message(approval.decision) && approval.decision===reservation.approval &&
+    message(reservation.run) && message(reservation.plan) && reservation.status==='reserved' &&
+    Number.isSafeInteger(reservation.number) && reservation.number>0 && Number.isSafeInteger(approval.cap) &&
+    reservation.number<=approval.cap && Date.parse(approval.at)<=Date.parse(reservation.started),
+    'invalid 120 minute approval or reservation');
+  assert.equal(scope.schema,'media-server.validation-scope.v1');
+  assert.equal(scope.candidate,candidate,'120 minute scope candidate differs');
+  const {tree,ref,head,inspectionCommit,base:releaseBase}=scope.release;
+  assert(head===candidate && inspectionCommit===candidate && /^refs\/heads\/.+/.test(ref) &&
+    [candidate,tree,releaseBase,scope.base].every(value=>/^[a-f0-9]{40}$/.test(value)),'invalid 120 minute source');
+  assert.deepEqual(scope.approval120,{minutes:120,base:scope.base,candidate,tree,ref,releaseBase,
+    scopeSha256:digest(JSON.stringify({...scope,approval120:null}))},'120 minute scope approval differs');
+  for (const item of [approval,reservation]) {
+    assert(item.area==='120min' && item.head===candidate && item.tree===tree && item.ref===ref &&
+      item.scopeSha256===identity.scopeSha256,'120 minute reservation differs');
+  }
+  return {candidate,tree,scopeDigest:digest(JSON.stringify(scope)),
+    approvalSha256:identity.approvalSha256,scopeSha256:identity.scopeSha256};
+}
+
+// execution-finish는 감독 원본을 먼저 확정한다. 이후 생성하는 기능 영수증은 그 종료 지문을 바꿀 수 없다.
+function compareLongrunCompletion(privateRoot,claim,receipt,producer) {
+  const feature=read(privateRoot,claim.featureFile);
+  const {reservation,approval,invocationId}=claim;
+  assert.equal(feature.feature,claim.unit,'foreign 120 minute ledger');
+  const decisions=feature.executionApprovals.filter(item=>item.area==='120min' && item.decision===approval.decision);
+  assert.deepEqual(decisions,[approval],'original 120 minute decision differs');
+  const matches=feature.acceptanceRuns.filter(row=>row.run===reservation.run || row.invocation===invocationId ||
+    (row.area==='120min' && row.number===reservation.number));
+  assert.equal(matches.length,1,'missing or duplicate 120 minute completion');
+  const [row]=matches;
+  for (const [key,value] of Object.entries(reservation)) {
+    if (key!=='status') assert.deepEqual(row[key],value,'120 minute reservation changed: '+key);
+  }
+  assert(row.invocation===invocationId && row.status==='collected' && row.cleanup==='returned' &&
+    !row.resourceHold && !row.firstFailure && feature.ownedRun!==row.run &&
+    Date.parse(producer.runStartedAt)<=Date.parse(producer.runEndedAt) &&
+    Date.parse(producer.runEndedAt)<=Date.parse(row.ended),'120 minute execution not closed');
+  const proof=row.evidence;
+  assert(proof.invocation===invocationId && proof.status==='collected' && proof.cleanup==='returned' &&
+    proof.sourceVerified===true && proof.firstFailure===null,'ineligible 120 minute completion');
+  assert.equal(proof.identitySha256,receipt.identity.sha256,'completed identity differs');
+  assert.equal(proof.summarySha256,receipt.summary.sha256,'completed summary differs');
+  assert.equal(proof.sha256,receipt.outcome.sha256,'completed outcome differs');
+}
+
+function compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,privateRoot) {
+  const identityBytes=bytes(root,receipt.identity.file);
+  assert.equal(digest(identityBytes),receipt.identity.sha256);
+  const identity=JSON.parse(identityBytes);
+  assert.equal(identity.id,receipt.invocationId);
+  const claim=bytes(root,receipt.approval.file);
+  assert.notEqual(receipt.approval.file,path.join(path.dirname(receipt.summary.file),'approval-120.json'));
+  assert.equal(digest(claim),receipt.approval.sha256);
+  assert(claim.equals(originals.get('approval-120.json')),'independent approval differs');
+  const approved=compareLongrunApproval(identity,claim,originals.get('scope-120.json'),receipt.commit);
+  const {work,unit,approval,reservation}=JSON.parse(claim);
+  assert(message(work),'missing approved work');
+  const branch=approval.ref.slice('refs/heads/'.length);
+  const key=digest(JSON.stringify([work,unit,reservation.run]));
+  const original=path.join('development-units',digest(branch),'approval-120-'+key+'.json');
+  assert.equal(identity.approvalFile,original,'foreign approval path');
+  assert(bytes(privateRoot,original).equals(claim),'original reservation differs');
+  compareLongrunCompletion(privateRoot,JSON.parse(claim),receipt,producer);
+  for (const [ref,record] of [[receipt.outcome,outcome],[receipt.summary,producer]]) {
+    const raw=bytes(root,ref.file);
+    assert.equal(digest(raw),ref.sha256,'completed 120 minute artifact changed');
+    assert.deepEqual(JSON.parse(raw),record,'foreign 120 minute artifact');
+  }
+  const auth=producer.authorization;
+  assert(['direct-user-entrypoint-120','explicit-120-minute-commit'].includes(auth.source));
+  for (const [key,value] of Object.entries(approved)) assert.equal(auth[key],value,'120 minute authority differs: '+key);
+  assert.equal(auth.tree,receipt.tree);
+  assert.equal(producer.sourceProvenance.commitSha,receipt.commit);
+  assert.equal(producer.sourceProvenance.worktreeClean,true);
+  assert.equal(producer.sourceProvenance.branch,branch);
+  assert(Date.parse(reservation.started)<=Date.parse(producer.runStartedAt));
+  assert.equal(identity.output,producer.outputDir);
+  const dispatch=originals.get('dispatch-120.json');
+  assert.equal(digest(dispatch),producer.dispatchSha256,'120 minute dispatch seal differs');
+  assert.equal(receipt.configuration,producer.dispatchSha256,'120 minute configuration differs');
+  assert.match(runner,hashPattern);
+  const {settingsSha256,...observed}=JSON.parse(dispatch);
+  assert.match(settingsSha256,hashPattern);
+  assert.deepEqual(observed,{invocationId:receipt.invocationId,authorization:auth,
+    command:producer.command,ports:producer.ports,runner,binary:receipt.binary,sdk:receipt.sdk},
+    '120 minute dispatch identity differs');
+}
+
 // 같은 영역은 한 실행만 허용한다. 지문을 확인한 바이트만 이번 판독 동안 공유한다.
-export function readOfficialArea(root, receipt, outcome, producer) {
+export function readOfficialArea(root, receipt, outcome, producer, runner, privateRoot) {
   const seal=outcome.areaEvidence;
   for (const key of ['binary','sdk','platform','configuration']) {
     assert.equal(seal[key],receipt[key],'official environment differs: '+key);
@@ -795,6 +892,10 @@ export function readOfficialArea(root, receipt, outcome, producer) {
   }
   const predev=receipt.area==='stabilization' ? null : JSON.parse(originals.get('predev-summary.json'));
   compareArea(receipt,outcome,producer,predev);
+  if (receipt.area==='120min') {
+    compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,privateRoot);
+    for (const file of ['approval-120.json','scope-120.json','dispatch-120.json']) files.delete(file);
+  }
   if (!predev) assert.equal(producer.uiBuildBinding.buildSha256,seal.binary,'stabilization build differs');
   // 사전 요약의 요청값·단계명만 인용해서는 제품 관측이 되지 않는다.
   files.delete('predev-summary.json');
@@ -1079,12 +1180,15 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         if (area==='actual-ui' && relatedUiActions.has(f.id)) {
           assert(collected,'official collection and supporting action required');
         }
-        if (requireCampaign) {
-          assert(r.commit===collection.commit && r.tree===collection.tree,'campaign candidate differs');
+        if (requireCampaign || area==='120min') {
+          if (requireCampaign) assert(r.commit===collection.commit && r.tree===collection.tree,'campaign candidate differs');
           if (area!=='actual-ui') {
-            const binding=[r.invocationId,r.identity,r.outcome,r.summary,r.binary,r.sdk,r.platform,r.configuration];
+            const binding=[r.invocationId,r.identity,r.outcome,r.summary,r.binary,r.sdk,r.platform,r.configuration,r.approval];
             if (!officialAreas.has(area)) {
-              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer)});
+              const runner=area==='120min' ? digest(snapshot.git('show',r.commit+':scripts/internal/verify_v390_server_longrun.mjs')) : undefined;
+              const primary=area==='120min' ? snapshot.git('worktree','list','--porcelain','-z').toString()
+                .split('\0',1)[0].slice('worktree '.length) : root;
+              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer,runner,path.join(primary,'.media_server.test'))});
             }
             const sealed=officialAreas.get(area);
             assert.deepEqual(sealed.binding,binding,'mixed official runs for one area');

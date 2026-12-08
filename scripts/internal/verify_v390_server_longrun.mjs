@@ -4,7 +4,8 @@ import {activeInvocation, delegateOfficial, markRuntimeDispatch, registerDirecto
 
 import fs from "node:fs";
 import { createHash } from "node:crypto";
-import {delegatedAuthority} from "./validation_scope_lib.mjs";
+import {delegatedAuthority, approvedReservation, longrunDispatch} from "./validation_scope_lib.mjs";
+import {deepStrictEqual} from "node:assert";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
@@ -79,6 +80,8 @@ const reportPath = path.join(outputDir, "report.md");
 const runId = `v390-server-longrun-${new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14)}-${process.pid}`;
 const fixtureMode = options.fixturePass || options.fixtureFailPhase !== "" || options.fixturePredevSummary !== "";
 const authorization = buildAuthorizationEvidence();
+const commandLine = `./server.sh verify-v390-server-longrun ${rawArgs.join(" ")}`;
+let dispatchSha256;
 let invocation = null;
 let ownedWork = null;
 if (!fixtureMode) {
@@ -91,6 +94,9 @@ if (!fixtureMode) {
     const parent = !options.userLauncher && invocation.suite === "release" && invocation.root !== outputDir &&
       path.basename(outputDir) === `server-longrun-${options.durationMinutes}`;
     assert(direct || parent, "longrun authority differs from acquired invocation");
+    if (direct && options.durationMinutes === 120 && (options.userLauncher || process.env.MEDIA_SERVER_VALIDATION_SCOPE)) {
+      Object.assign(authorization, approvedReservation(rootDir,invocation,authorization.candidate));
+    }
     markRuntimeDispatch(invocation);
   }
   if (!invocation || outputDir !== invocation.root) {
@@ -104,6 +110,7 @@ const allocatedPorts = fixtureMode
 process.env.MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT = String(allocatedPorts.http);
 process.env.MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT = String(allocatedPorts.rtsp);
 const runStartedAt = new Date().toISOString();
+const ports = {...allocatedPorts, allocation:"runner-owned-ephemeral-loopback"};
 const runStartedMonotonicNs = process.hrtime.bigint();
 const phases = [];
 let failedPhase = "";
@@ -172,7 +179,7 @@ const summary = {
   schema: "media-server.v390-server-longrun.v2",
   runId,
   invocationId: invocation?.id || null,
-  command: `./server.sh verify-v390-server-longrun ${rawArgs.join(" ")}`,
+  command: commandLine,
   sourceProvenance: collectSourceProvenance(rootDir),
   durationMinutes: options.durationMinutes,
   runStartedAt,
@@ -187,12 +194,9 @@ const summary = {
   failedPhase,
   failedCase,
   exitCode,
-  ports: {
-    http: allocatedPorts.http,
-    rtsp: allocatedPorts.rtsp,
-    allocation: "runner-owned-ephemeral-loopback",
-  },
+  ports,
   authorization,
+  dispatchSha256,
   outputDir,
   summaryPath,
   reportPath,
@@ -452,6 +456,11 @@ async function runRealPhase(phaseId) {
   } else if (phaseId === "integrated-smoke") {
     printProgress(phaseId, "delegated-pending");
   } else if (phaseId === "soak-case-loop") {
+    if (authorization.approvalSha256) {
+      const bytes = JSON.stringify(dispatchIdentity());
+      fs.writeFileSync(path.join(outputDir,"dispatch-120.json"),bytes,{flag:"wx",mode:0o600});
+      dispatchSha256 = createHash("sha256").update(bytes).digest("hex");
+    }
     ownedWork = registerDirectory(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_predev-")));
     predevSummaryPath = path.join(outputDir, "predev-summary.json");
     await runCommandPhase(phaseId, [
@@ -510,6 +519,11 @@ async function runRealPhase(phaseId) {
       }));
     }
   } else if (phaseId === "report") {
+    if (dispatchSha256) {
+      const bytes = fs.readFileSync(path.join(outputDir,"dispatch-120.json"));
+      assert(createHash("sha256").update(bytes).digest("hex") === dispatchSha256,"120-minute dispatch changed");
+      deepStrictEqual(JSON.parse(bytes),dispatchIdentity(),"120-minute execution identity changed");
+    }
     phases.push(passPhase(phaseId, "report phase", [`summaryPath=${summaryPath}`, `reportPath=${reportPath}`]));
   }
 }
@@ -1594,11 +1608,20 @@ function buildAuthorizationEvidence() {
   }
   if (options.userLauncher === "test_server_120min") {
     return {status:"approved", source:"direct-user-entrypoint-120", userLauncher:"./test_server_120min.sh",
-      approvalBoundary:"invoking-test-server-120min-is-explicit-120-minute-authorization"};
+      candidate:execFileSync("git",["rev-parse","HEAD"],{cwd:rootDir,encoding:"utf8"}).trim(),
+      approvalBoundary:fixtureMode ? "offline-contract" : "reserved-120-minute-approval"};
   }
   assert(fixtureMode, "explicit 120-minute authorization required before runtime");
   return {status:"fixture-only", source:"offline-contract"};
 
+}
+
+function dispatchIdentity() {
+  const env = longrunChildEnv();
+  const settings = ["MEDIA_SERVER_SKIP_LOCAL_ENV","MEDIA_SERVER_LONGRUN_DETAIL","MEDIA_SERVER_GST_PLUGIN_PROFILE",
+    "MEDIA_SERVER_ONNXRUNTIME_ROOT","MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT","MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT",
+    "PKG_CONFIG_PATH","PATH"].map(key => [key,env[key] || ""]);
+  return longrunDispatch(rootDir,activeInvocation(rootDir,outputDir),authorization,commandLine,ports,settings);
 }
 
 function longrunChildEnv() {

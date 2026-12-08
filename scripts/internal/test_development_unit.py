@@ -9,9 +9,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import development_unit as gate
+import official_run
 
 NOW = 2000000000
 ROOT = Path(__file__).resolve().parents[2]
@@ -554,7 +556,166 @@ class ExecutionLifecycle(GitFixture):
                 summary.write_bytes(raw + b"\n")
                 self.execute("finish", *args, "--evidence", str(outcome), code=1)
                 summary.write_bytes(raw)
+                if duration == 120:
+                    self.execute("finish", *args, "--evidence", str(outcome), code=1)
+                    self.bind_longrun(outcome)
                 self.assertIsNone(self.execute("finish", *args, "--evidence", str(outcome))["ownedRun"])
+
+    def test_historical_return_and_blocked_120_require_evidence_new_tree_and_remaining_capacity(self):
+        self.seed()
+        directory = self.record.parent
+        invocation = "c" * 32
+
+        def retain(name, data):
+            file = directory / name
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(json.dumps(data))
+            return gate.hashlib.sha256(file.read_bytes()).hexdigest()
+
+        originals = {}
+        for name, data in (("identity.json", dict(id=invocation, suite="server-30")),
+                           ("outcome.json", dict(id=invocation, result="FAIL", resourceHold=True))):
+            file = "prior-original/" + name
+            originals[str((directory / file).relative_to(self.root))] = retain(file, data)
+        marker = retain("marker.json", dict(id=invocation, suite="server-30"))
+        recovery = dict(activeHold=False, marker="marker.json", sha256=marker, reason="offline return review")
+        failed = dict(area="30min", number=1, run="prior", status="failed", ended="earlier", cleanup="unconfirmed",
+                      resourceHold=True, independentReview="fixture reviewer", invocation=invocation,
+                      originalMap="map.json", mapSha256=retain("map.json", originals), subsequentRecovery=recovery)
+        blocked = dict(area="120min", number=1, run="blocked", status="runner-pass-evidence-blocked",
+                       ended="earlier", cleanup="PASS", resourceHold=False, tree=self.tree)
+        feature = json.loads(self.record.read_bytes())
+        feature["acceptanceRuns"].extend([failed, blocked])
+        feature["officialExecutions"] = 3
+        self.record.write_text(json.dumps(feature))
+        baseline = json.loads(self.baseline.read_bytes())
+        baseline["executions"].update({"30min": 1, "120min": 1})
+        self.baseline.write_text(json.dumps(baseline))
+        scope = json.loads(self.scope.read_bytes())
+        scope["approval120"] = dict(minutes=120, base=self.head, releaseBase=self.head, candidate=self.head,
+                                    tree=self.tree, ref="refs/heads/work", scopeSha256="a" * 64)
+        self.scope.write_text(json.dumps(scope))
+        self.approve(area="120min")
+        self.begin(area="120min", code=1)
+        feature = json.loads(self.record.read_bytes())
+        feature["acceptanceRuns"][-1]["tree"] = "b" * 40
+        self.record.write_text(json.dumps(feature))
+        self.approve(area="120min", cap=1, decision="consumed")
+        self.begin(area="120min", code=1)
+        self.approve(area="120min", cap=2, decision="new decision")
+        retain("marker.json", dict(id="d" * 32, suite="server-30"))
+        self.begin(area="120min", code=1)
+        retain("marker.json", dict(id=invocation, suite="server-30"))
+        self.begin(area="120min")
+        rows = json.loads(self.record.read_bytes())["acceptanceRuns"]
+        self.assertEqual(rows[:-1], feature["acceptanceRuns"])
+        self.assertEqual(rows[-1]["number"], 2)
+
+    def test_direct_120_missing_scope_or_reservation_never_launches(self):
+        outcomes = []
+        run = SimpleNamespace(root=self.root, area=self.private, output=self.private / "unused",
+                              directory=self.private, requested=None, suite="server-120", purpose=None,
+                              id="a"*32, publish=outcomes.append)
+        with patch.object(official_run, "OwnedSession") as launch:
+            for env in ({}, {"MEDIA_SERVER_VALIDATION_SCOPE": str(self.scope)}):
+                result = official_run.supervise(run, ["offline"], env)
+                self.assertEqual(result["result"], "FAIL")
+                self.assertEqual(result["firstFailure"]["stage"], "startup-or-observation")
+            launch.assert_not_called()
+        self.assertEqual(len(outcomes), 2)
+
+    def test_scoped_120_rejects_linked_checkout_and_foreign_output_before_acquisition(self):
+        linked = self.root.parent / "linked"
+        self.git("worktree", "add", "-qb", "linked", str(linked))
+        alias = self.private / "alias"
+        alias.symlink_to(self.root.parent, target_is_directory=True)
+        script = Path(official_run.__file__).resolve()
+        for root, output, reason in (
+                (linked, linked / ".media_server.test/result", "primary checkout"),
+                (self.root, self.root.parent / "foreign", "output must be under"),
+                (self.root, alias / "foreign", "output must be under")):
+            command = [sys.executable, "-IB", str(script), "delegate", str(root), "server-120", str(output)]
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True,
+                                    env=dict(self.env, MEDIA_SERVER_VALIDATION_SCOPE=str(self.scope)))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+            self.assertFalse(output.exists())
+            self.assertFalse((root / ".media_server.test/official-active.json").exists())
+        with self.assertRaisesRegex(ValueError, "primary checkout"):
+            official_run.bind_longrun_approval(SimpleNamespace(root=linked), self.scope)
+        official_run.check_longrun_location(self.root, self.private / "new-result")
+
+    def test_scoped_120_output_is_acceptable_to_finish_before_claim(self):
+        self.seed()
+        scope = json.loads(self.scope.read_text())
+        scope["approval120"] = dict(minutes=120, base=self.head, releaseBase=self.head, candidate=self.head,
+                                    tree=self.tree, ref="refs/heads/work", scopeSha256="a" * 64)
+        self.scope.write_text(json.dumps(scope))
+        self.approve(area="120min")
+        self.begin(area="120min")
+        invocation = "b" * 32
+        directory = self.private / "delegated" / invocation
+        directory.mkdir(mode=0o700, parents=True)
+        output = self.root.parent / "foreign"
+        output.mkdir(mode=0o700)
+        run = SimpleNamespace(root=self.root, area=self.private, directory=directory, output=output,
+                              identity={}, id=invocation, suite="server-120")
+        with self.assertRaisesRegex(ValueError, "foreign 120-minute output"):
+            official_run.bind_longrun_approval(run, self.scope)
+        run.output = self.private / "new-result"
+        run.output.mkdir(mode=0o700)
+        official_run.bind_longrun_approval(run, self.scope)
+        self.assertEqual(json.loads(run.claim.read_bytes())["featureFile"], str(self.record.relative_to(self.private)))
+        with self.assertRaises(FileExistsError):
+            official_run.bind_longrun_approval(run, self.scope)
+
+    def bind_longrun(self, outcome):
+        directory = outcome.parent
+        identity = json.loads((directory / "identity.json").read_bytes())
+        run = SimpleNamespace(root=self.root, area=self.private, directory=directory, output=directory / "result",
+                              identity=identity, id=identity["id"], suite="server-120")
+        with self.assertRaises(FileNotFoundError):
+            official_run.bind_longrun_approval(run, self.private / "missing.json")
+        official_run.bind_longrun_approval(run, self.scope)
+        with self.assertRaises(FileExistsError):
+            official_run.bind_longrun_approval(run, self.scope)
+        sha = lambda raw: gate.hashlib.sha256(raw).hexdigest()
+        sdk = sha(b"offline SDK")
+        (directory / "sdk.json").write_text(json.dumps(dict(digest=sdk)))
+        binary = self.root / "build-gst-onnx/media_server"
+        runner = self.root / "scripts/internal/verify_v390_server_longrun.mjs"
+        for file in (binary, runner):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"offline fixture")
+        auth = dict(status="approved", candidate=self.head, tree=self.tree,
+                    scopeSha256=identity["scopeSha256"], approvalSha256=identity["approvalSha256"])
+        dispatch = dict(invocationId=run.id, authorization=auth, command="offline", ports={},
+                        sdk=sdk, settingsSha256=sha(b"offline"), binary=sha(binary.read_bytes()), runner=sha(runner.read_bytes()))
+        file = run.output / "dispatch-120.json"
+        file.write_text(json.dumps(dispatch))
+        summary = run.output / "summary.json"
+        data = dict(json.loads(summary.read_bytes()), authorization=auth, command="offline", ports={},
+                    dispatchSha256=sha(file.read_bytes()))
+        summary.write_text(json.dumps(data))
+        measurement = run.output / "measurements/integrated-smoke.json"
+        measurement.parent.mkdir()
+        measurement.write_text(json.dumps(dict(schema="media-server.longrun-step-measurements.v1",
+            fixture=False, invocationId=run.id, step="integrated-smoke", observed=["offline fixture"],
+            sourceSha256=dict(stdout=sha(b"offline")))))
+        step = dict(name="integrated-smoke", result="pass", measurements=str(measurement),
+                    measurementsSha256=sha(measurement.read_bytes()))
+        (run.output / "predev-summary.json").write_text(json.dumps(dict(steps=[step])))
+        evidence = official_run.area_evidence(run, data)
+        with self.assertRaises(ValueError):
+            official_run.area_evidence(run, dict(data, authorization=dict(auth, candidate="0"*40)))
+        for original in (run.claim, self.scope, binary, runner, file):
+            raw = original.read_bytes()
+            original.write_bytes(raw+b" ")
+            with self.assertRaises(ValueError):
+                official_run.area_evidence(run, data)
+            original.write_bytes(raw)
+        outcome.write_text(json.dumps(dict(json.loads(outcome.read_bytes()), areaEvidence=evidence,
+                                           summarySha256=sha(summary.read_bytes()))))
 
     def test_failed_supervisor_proof_and_cleanup_recovery_freeze_original(self):
         self.seed()

@@ -266,6 +266,49 @@ def published_head(source, branch):
             "execution requires the clean published checkout and approved Tree")
 
 
+def reserve_longrun_identity(root, scope_file, invocation, supervisor, output):
+    """공식 lock을 소유한 감독기가 활성 예약을 한 번만 실행 Identity에 연결한다."""
+    branch = git("branch", "--show-current")
+    directory = root / "development-units" / hashlib.sha256(branch.encode()).hexdigest()
+    state, _ = read_record(owned_file(directory / "current.json", root))
+    unit = state["unit"]
+    paths = state["executionRecords"][unit]
+    feature, _ = read_record(owned_file(root / paths["feature"], root))
+    baseline, _ = read_record(owned_file(root / paths["baseline"], root))
+    require(state["phase"] == "active" and not state["hold"] and not feature.get("hold")
+            and not feature.get("resourceHold") and not baseline["processOwnership"]
+            and feature["feature"] == unit and baseline["work"] == state["scope"], "inactive 120-minute unit")
+    count = execution_counts(feature, baseline)["120min"]
+    row, = [item for item in feature["acceptanceRuns"] if item["run"] == feature["ownedRun"]]
+    evidence_root, expected_output = supervisor_directory(supervisor / "outcome.json", root, row)
+    require(output.resolve(strict=True) == output and output.is_relative_to(evidence_root)
+            and (expected_output is None or output == expected_output), "foreign 120-minute output")
+    owned_directory(output)
+    require(all(execution_returned(root, (root / paths["feature"]).parent, old)
+                for old in feature["acceptanceRuns"] if old is not row), "previous execution still owned")
+    approval = [item for item in feature["executionApprovals"] if item["area"] == "120min"][-1]
+    source = approved_scope(root, branch, scope_file, "120min")
+    require(row["area"] == "120min" and row["status"] == "reserved" and not row.get("ended")
+            and row["number"] == count <= whole_count(approval["cap"])
+            and row["approval"] == approval["decision"] and row["approval"].strip() and row["plan"].strip()
+            and datetime.fromisoformat(approval["at"]) <= datetime.fromisoformat(row["started"]) <= datetime.now(timezone.utc)
+            and owned_file(scope_file, root) == root / approval["scopeFile"]
+            and all(row[key] == approval[key] == value for key, value in source.items()),
+            "120-minute reservation differs")
+    published_head(source, branch)
+    record = dict(invocationId=invocation, work=state["scope"], unit=unit, featureFile=paths["feature"],
+                  approval=approval, reservation=row)
+    # 결과 디렉터리와 별도로 보존한다. 중단 후 같은 예약의 재사용도 거부한다.
+    key = hashlib.sha256(json.dumps([state["scope"], unit, row["run"]], ensure_ascii=False,
+                                    separators=(",", ":")).encode()).hexdigest()
+    claim = directory / ("approval-120-" + key + ".json")
+    with claim.open("x", encoding="utf8") as handle:
+        json.dump(record, handle, ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return claim
+
+
 def execution_counts(feature, baseline):
     previous = {area: whole_count(baseline["executions"][area]) for area in EXECUTION_AREAS}
     totals = dict.fromkeys(EXECUTION_AREAS, 0)
@@ -360,6 +403,23 @@ def execution_evidence(path, root, row, rows):
         if status == "collected":
             require(source.get("sourceWorktreeClean", source.get("worktreeClean")) is True,
                     "collected evidence requires a clean source")
+            if suite == "server-120":
+                claim, seal = read_record(owned_file(root / identity["approvalFile"], root))
+                authority = producer["authorization"]
+                files = evidence["areaEvidence"]["files"]
+                reservation = claim["reservation"]
+                require(claim["invocationId"] == invocation and reservation["status"] == "reserved"
+                        and all(reservation[key] == row[key] for key in
+                                ("area", "run", "number", "started", "plan", "approval", "head", "tree", "scopeSha256", "ref"))
+                        and authority["status"] == "approved" and authority["candidate"] == row["head"]
+                        and authority["tree"] == row["tree"]
+                        and seal == identity["approvalSha256"] == authority["approvalSha256"] == files["approval-120.json"]
+                        and row["scopeSha256"] == identity["scopeSha256"] == authority["scopeSha256"] == files["scope-120.json"]
+                        and producer["dispatchSha256"] == files["dispatch-120.json"] == evidence["areaEvidence"]["configuration"],
+                        "120-minute reservation or seal differs")
+                for name in ("approval-120.json", "scope-120.json", "dispatch-120.json"):
+                    require(read_record(owned_file(output / name, evidence_root))[1] == files[name],
+                            "120-minute original differs")
     return {"path": str(file), "sha256": digest, "invocation": invocation, "identitySha256": identity_digest,
             "summarySha256": summary_digest, "sourceVerified": expected_digest is not None,
             "firstFailure": first, "processGroup": cleanup.get("pgid"), "status": status, "activeMarkerSha256": marker_digest,
@@ -426,6 +486,38 @@ def unlaunched_evidence(path, root, row):
     return {"path": str(file.relative_to(root)), "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
 
 
+def execution_returned(root, directory, row):
+    if not row.get("ended"):
+        return False
+    if row.get("cleanup") == "returned":
+        return not row.get("resourceHold")
+    if "approval" in row:
+        return False
+    # 이전 원장의 정리 판정과 이후 소유 자원 반환을 각각 보존한다.
+    if row.get("cleanup") == "PASS":
+        return row.get("resourceHold") is False
+    recovery = row.get("subsequentRecovery") or {}
+    if (row.get("resourceHold") is not True or recovery.get("activeHold") is not False
+            or not row.get("independentReview") or not (recovery.get("observed") or recovery.get("reason"))):
+        return False
+    marker, marker_hash = read_record(owned_file(directory / recovery["marker"], root))
+    originals, map_hash = read_record(owned_file(directory / row["originalMap"], root))
+    require(marker_hash == recovery.get("sha256") and map_hash == row["mapSha256"]
+            and marker["id"] == row["invocation"] and marker["suite"] == OFFICIAL_SUITES[row["area"]],
+            "historical return evidence differs")
+    for name in ("identity.json", "outcome.json"):
+        file = owned_file(directory / (row["run"] + "-original") / name, root)
+        original, digest = read_record(file)
+        require(originals[str(file.relative_to(root.parent))] == digest and original["id"] == marker["id"],
+                "historical invocation differs")
+        if name == "identity.json":
+            require(original["suite"] == marker["suite"], "historical suite differs")
+        else:
+            require(original["result"] == "FAIL" and original["resourceHold"] is True,
+                    "historical failure or hold differs")
+    return True
+
+
 def execution_transition(feature, counts, args, state, root, branch, observe, clock):
     approvals = feature.get("executionApprovals", [])
     rows = feature.get("acceptanceRuns", [])
@@ -451,12 +543,14 @@ def execution_transition(feature, counts, args, state, root, branch, observe, cl
                     "run ID already used")
             return False
         require(approval and counts[args.area] < approval["cap"], "explicit approval and remaining capacity required")
-        require(not feature.get("hold") and not feature.get("ownedRun")
-                and all(old.get("ended") and old.get("cleanup") == "returned" for old in rows),
+        require(not feature.get("hold") and not feature.get("resourceHold") and not feature.get("ownedRun")
+                and all(execution_returned(root, args.record.resolve().parent, old) for old in rows),
                 "previous execution or feature hold must be resolved")
         previous = next((old for old in reversed(rows) if old["area"] == args.area), None)
         require(not previous or previous["status"] in ("failed", "interrupted")
-                or (previous["status"] == "collected" and previous.get("tree") != approval["tree"]
+                or ((previous["status"] == "collected" or ("approval" not in previous and
+                     previous["status"] in ("passed", "FAIL", "runner-pass-evidence-blocked")))
+                    and previous.get("tree") != approval["tree"]
                     and previous.get("approval") != approval["decision"]),
                 "collected execution requires a changed Tree and a new user approval")
         if state["hold"]:
@@ -528,8 +622,9 @@ def require_released_units(state, root, exclude=None):
     for unit, paths in state.get("executionRecords", {}).items():
         if unit == exclude:
             continue
-        feature, _ = read_record(owned_file(root / paths["feature"], root))
-        require(not feature.get("ownedRun") and all(row.get("ended") and row.get("cleanup") == "returned"
+        path = owned_file(root / paths["feature"], root)
+        feature, _ = read_record(path)
+        require(not feature.get("ownedRun") and all(execution_returned(root, path.parent, row)
                     for row in feature.get("acceptanceRuns", [])), "owned execution requires confirmed cleanup")
 
 

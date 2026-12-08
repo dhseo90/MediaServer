@@ -17,6 +17,7 @@
 #include "analysis/category_tokens.h"
 
 #if MEDIA_SERVER_USE_PANGOCAIRO
+#include <memory>
 #include <cairo.h>
 #include <pango/pangocairo.h>
 #endif
@@ -751,17 +752,48 @@ PangoFontDescription* CreateOverlayFont(int frame_width) {
     return desc;
 }
 
-TextSize MeasurePangoText(const std::string& text, int frame_width) {
-    cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
-    cairo_t* cr = cairo_create(surface);
+// 측정과 그리기는 같은 글꼴 설정을 쓰되 레이아웃과 Cairo 상태는 호출마다 분리한다.
+void LayoutOverlayText(cairo_t* cr, const std::string& text, int frame_width, TextSize* measurement) {
+#if defined(__APPLE__)
+    // 단명 스레드마다 기본 맵을 만들면 종료 뒤에도 CoreText 할당이 누적된다.
+    // 동시 사용자 수만큼만 맵을 만들고 독점 사용한다. 렌더링 동안 큐 잠금을 잡지 않는다.
+    static const std::unique_ptr<GAsyncQueue, decltype(&g_async_queue_unref)> available(
+        g_async_queue_new_full(g_object_unref), g_async_queue_unref);
+    auto* map = static_cast<PangoFontMap*>(g_async_queue_try_pop(available.get()));
+    if (!map) map = pango_cairo_font_map_new();
+    PangoLayout* layout;
+    if (map) {
+        PangoContext* context = pango_font_map_create_context(map);
+        pango_cairo_update_context(cr, context);
+        layout = pango_layout_new(context);
+        g_object_unref(context);
+    } else {
+        // 지정한 백엔드를 생성할 수 없을 때는 기존 Cairo 기본 경로의 처리를 따른다.
+        layout = pango_cairo_create_layout(cr);
+    }
+#else
     PangoLayout* layout = pango_cairo_create_layout(cr);
+#endif
     PangoFontDescription* font = CreateOverlayFont(frame_width);
     pango_layout_set_font_description(layout, font);
     pango_layout_set_text(layout, text.c_str(), -1);
-    TextSize size;
-    pango_layout_get_pixel_size(layout, &size.width, &size.height);
+    if (measurement) {
+        pango_layout_get_pixel_size(layout, &measurement->width, &measurement->height);
+    } else {
+        pango_cairo_show_layout(cr, layout);
+    }
     pango_font_description_free(font);
     g_object_unref(layout);
+#if defined(__APPLE__)
+    if (map) g_async_queue_push(available.get(), map);
+#endif
+}
+
+TextSize MeasurePangoText(const std::string& text, int frame_width) {
+    cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
+    cairo_t* cr = cairo_create(surface);
+    TextSize size;
+    LayoutOverlayText(cr, text, frame_width, &size);
     cairo_destroy(cr);
     cairo_surface_destroy(surface);
     return size;
@@ -781,11 +813,7 @@ void DrawPangoText(RawVideoFrame* frame, int x, int y, const std::string& text, 
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_set_source_rgba(cr, color.r / 255.0, color.g / 255.0, color.b / 255.0, 1.0);
 
-    PangoLayout* layout = pango_cairo_create_layout(cr);
-    PangoFontDescription* font = CreateOverlayFont(frame->width);
-    pango_layout_set_font_description(layout, font);
-    pango_layout_set_text(layout, text.c_str(), -1);
-    pango_cairo_show_layout(cr, layout);
+    LayoutOverlayText(cr, text, frame->width, nullptr);
     cairo_surface_flush(surface);
 
     unsigned char* data = cairo_image_surface_get_data(surface);
@@ -810,8 +838,6 @@ void DrawPangoText(RawVideoFrame* frame, int x, int y, const std::string& text, 
         }
     }
 
-    pango_font_description_free(font);
-    g_object_unref(layout);
     cairo_destroy(cr);
     cairo_surface_destroy(surface);
 }

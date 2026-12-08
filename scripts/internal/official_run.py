@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import select
 import signal
 import stat
@@ -296,6 +297,40 @@ def collection_complete(summary):
             and (summary.get('uiRetainedArtifactSecretIntegrity') or {}).get('status') == 'PASS')
 
 
+def check_longrun_location(root, requested):
+    # 예약·잠금·종료 원장은 주 checkout이 소유한다. 연결 worktree의 사본으로 같은 예약을 쓸 수 없다.
+    root = Path(root).resolve(strict=True)
+    worktrees = subprocess.check_output(['git', 'worktree', 'list', '--porcelain', '-z'], cwd=root,
+                                       env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')})
+    primary = Path(os.fsdecode(worktrees.split(b'\0', 1)[0]).removeprefix('worktree '))
+    if primary != root:
+        raise ValueError('120-minute reservation requires the primary checkout')
+    if requested is not None and (not requested.is_relative_to(root / '.media_server.test')
+                                  or requested.resolve() != requested):
+        raise ValueError('120-minute output must be under the primary .media_server.test')
+
+
+def bind_longrun_approval(run, scope):
+    # 격리 Python에서도 감독기와 같은 checkout의 예약 검사를 사용한다.
+    check_longrun_location(run.root, None)
+    unit = runpy.run_path(str(Path(__file__).with_name('development_unit.py')))
+    previous = Path.cwd()
+    try:
+        os.chdir(run.root)
+        run.claim = unit['reserve_longrun_identity'](run.area, scope, run.id, run.directory, run.output)
+    finally:
+        os.chdir(previous)
+    run.scope = scope
+    run.identity['approvalFile'] = str(run.claim.relative_to(run.area))
+    for key, source, name in [('approvalSha256', run.claim, 'approval-120.json'),
+                              ('scopeSha256', scope, 'scope-120.json')]:
+        raw = source.read_bytes()
+        with (run.output / name).open('xb') as target:
+            target.write(raw)
+        run.identity[key] = hashlib.sha256(raw).hexdigest()
+    json_write(run.directory / 'identity.json', run.identity)
+
+
 def area_evidence(run, summary):
     """정리 후 남은 입력과 관측 원본을 같은 감독 결과에 고정한다."""
     def digest(file, root):
@@ -357,10 +392,33 @@ def area_evidence(run, summary):
         if not any(key.startswith('measurements/') for key in files):
             raise ValueError('missing-step-measurements')
         config = [summary['durationMinutes'], summary['ports'], summary['command']]
+        if run.suite == 'server-120':
+            auth = summary['authorization']
+            source = summary['sourceProvenance']
+            if (auth['status'] != 'approved' or auth['candidate'] != source['commitSha']
+                    or summary['durationMinutes'] != 120):
+                raise ValueError('longrun-candidate-drift')
+            if 'approvalSha256' in run.identity:
+                for key, original, name in [('approvalSha256', run.claim, 'approval-120.json'),
+                                            ('scopeSha256', run.scope, 'scope-120.json')]:
+                    retain(run.output / name)
+                    if not (files[name] == run.identity[key] == auth[key] == digest(original, run.area)):
+                        raise ValueError('longrun-approval-drift')
+                retain(run.output / 'dispatch-120.json')
+                dispatch = json.loads((run.output / 'dispatch-120.json').read_bytes())
+                if (not source['worktreeClean'] or dispatch['invocationId'] != run.id
+                        or dispatch['authorization'] != auth or dispatch['binary'] != binary
+                        or dispatch['sdk'] != sdk or dispatch['command'] != summary['command']
+                        or not re.fullmatch('[0-9a-f]{64}', dispatch['settingsSha256'])
+                        or dispatch['ports'] != summary['ports']
+                        or dispatch['runner'] != digest(run.root / 'scripts/internal/verify_v390_server_longrun.mjs', run.root)
+                        or files['dispatch-120.json'] != summary['dispatchSha256']):
+                    raise ValueError('longrun-dispatch-drift')
+                config = files['dispatch-120.json']
     if not files:
         raise ValueError('missing-area-measurements')
     return dict(binary=binary, sdk=sdk, platform=sys.platform+'-'+os.uname().machine,
-                configuration=hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
+                configuration=config if isinstance(config, str) else hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
                 files=files)
 
 
@@ -371,6 +429,10 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
     previous_parent = os.getppid()
     start = time.monotonic()
     try:
+        if run.suite == 'server-120' and (not run.requested or 'MEDIA_SERVER_VALIDATION_SCOPE' in env):
+            if not env.get('MEDIA_SERVER_VALIDATION_SCOPE'):
+                raise ValueError('120-minute approval scope required')
+            bind_longrun_approval(run, Path(env['MEDIA_SERVER_VALIDATION_SCOPE']).absolute())
         owner = OwnedSession(command, env=dict(env, MEDIA_SERVER_OFFICIAL_RUN=run.id,
                              MEDIA_SERVER_OFFICIAL_OUTPUT=str(run.output), MEDIA_SERVER_OFFICIAL_DIRECTORY=str(run.directory)), cwd=run.root)
         while not owner.exited():
@@ -383,6 +445,8 @@ def supervise(run, command, env, *, timeout=None, grace=12, interrupt=None):
             time.sleep(0.1)
     except Exception as error:
         first = {'stage':'startup-or-observation','code':type(error).__name__,'exitCode':1}
+        if run.suite == 'server-120' and owner is None:
+            print('[test] 120-minute approval or startup failed:', error, file=sys.stderr)
     finally:
         if owner:
             cleanup = owner.finish(stop=first is not None, grace=grace)
@@ -546,6 +610,8 @@ def main():
     budget = int(os.environ.get('MEDIA_SERVER_OFFICIAL_TIMEOUT_SECONDS','18000'))
     if not 1 <= budget <= 18000:
         raise ValueError('invalid-official-timeout')
+    if suite == 'server-120' and (not requested or 'MEDIA_SERVER_VALIDATION_SCOPE' in os.environ):
+        check_longrun_location(root, requested)
     with Run(root, suite, requested, purpose=purpose).acquire() as run:
         command = ['/bin/bash','-c','set -euo pipefail; ROOT_DIR="$1"; source "$2"; media_server_user_test_body "$3" "$4"',
                    'official-run', str(run.root), shell, suite, purpose or '']

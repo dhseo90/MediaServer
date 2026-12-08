@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 변경 구간·공식 후보·이전 실측의 입력을 대조한다. 제품과 검증 명령은 실행하지 않는다.
-import {definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
+import {compareLongrunApproval,definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -202,6 +202,36 @@ export function delegatedAuthority(root, file, expectedDigest) {
   need(scope.approval120, 'delegated 120-minute approval missing');
   need(evaluateLongrun120Decision({scope, runRequested:true}).executionDecision === 'run', 'scope has no 120-minute trigger');
   return {status:'approved', source:'bound-release-scope', candidate:scope.source.headCommit, scopeDigest:expectedDigest};
+}
+
+// 독립 실행은 감독기가 미리 봉인한 예약과 동일한 승인 범위를 사용한다.
+export function approvedReservation(root, owner, candidate) {
+  const identity = JSON.parse(fs.readFileSync(path.join(owner.directory,'identity.json')));
+  need(identity.id === owner.id && identity.output === owner.root, '120-minute owner differs');
+  const approved = compareLongrunApproval(identity,fs.readFileSync(path.join(owner.root,'approval-120.json')),
+    fs.readFileSync(path.join(owner.root,'scope-120.json')),candidate);
+  const file = process.env.MEDIA_SERVER_VALIDATION_SCOPE;
+  delegatedAuthority(root,file,approved.scopeDigest);
+  need(git(root,'symbolic-ref','HEAD').trim() === readValidationScope(file).release.ref,
+    '120-minute checkout branch changed');
+  need(createHash('sha256').update(fs.readFileSync(file)).digest('hex') === approved.scopeSha256,
+    '120-minute scope bytes changed');
+  return approved;
+}
+
+export function longrunDispatch(root, owner, authorization, command, ports, settings) {
+  const approved = approvedReservation(root,owner,authorization.candidate);
+  need(authorization.status === 'approved' && Object.entries(approved).every(([key,value]) => authorization[key] === value),
+    '120-minute authority changed');
+  const hashFile = file => createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex');
+  const script = 'scripts/internal/verify_v390_server_longrun.mjs';
+  const runner = hashFile(script);
+  need(createHash('sha256').update(git(root,'show',approved.candidate+':'+script)).digest('hex') === runner,
+    '120-minute runner differs from candidate');
+  return {invocationId:owner.id,authorization,command,ports,
+    settingsSha256:scopeDigest(settings),
+    runner,binary:hashFile('build-gst-onnx/media_server'),
+    sdk:JSON.parse(fs.readFileSync(path.join(owner.directory,'sdk.json'))).digest};
 }
 
 // 최종 판정은 저장된 요약만 신뢰하지 않고 원격·측정 원본과 하위 실행의 승인 결속을 다시 읽는다.

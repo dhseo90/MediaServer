@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {assessEvidence, delegatedAuthority, resolveValidationScope, scopeDigest, verifyRecordedLongrun120} from './validation_scope_lib.mjs';
-import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
+import {approvedReservation, longrunDispatch, assessEvidence, delegatedAuthority, resolveValidationScope, scopeDigest, verifyRecordedLongrun120} from './validation_scope_lib.mjs';
+import {readOfficialArea} from './current_feature_registry.mjs';
+import {buildMonotonicDurationEvidence,evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(scripts, '../..');
@@ -57,6 +58,7 @@ function fixture(t) {
     git(root, 'commit', '-m', message);
     return git(root, 'rev-parse', 'HEAD');
   }
+  write(root,'scripts/internal/verify_v390_server_longrun.mjs','offline runner');
   const initial = snapshot('Initial synthetic inputs');
   write(root, ui, 'role contract change\n');
   const second = snapshot('Synthetic role change');
@@ -227,4 +229,137 @@ test('F approved release fixture dispatch reaches the lower authority check with
   const scope = resolveValidationScope(f.root,noRun,{official:true});
   verifyRecordedLongrun120(f.root,noRun,{scopeDigest:scopeDigest(noRun),scope,decision:decide(scope),
     executionDecision:'not-required',status:'not-run'},() => assert.fail('unexpected child read'));
+});
+
+test('independent 120-minute reservation, dispatch and final area readback agree on one offline fixture', t => {
+  const f = fixture(t);
+  const scope = authorize({...workScope(f.second,f.third,[f.auth,f.resource]),release:f.release,releaseGate:true});
+  const direct = runner(f,'direct','verify_v390_server_longrun.mjs',
+    ['--duration-minutes','120','--user-launcher','test_server_120min','--fixture-pass'],scope,{protectRuntime:true});
+  assert.equal(direct.status,0,direct.stderr);
+  assert.equal(direct.summary.authorization.candidate,f.third);
+  assert.equal(direct.summary.realDurationEvidence,false);
+  const invocationId = '1'.repeat(32);
+  const owner = {id:invocationId,directory:f.directory,root:path.join(f.directory,'result')};
+  const scopeBytes = JSON.stringify(scope);
+  const scopeFile = write(f.directory,'scope.json',scopeBytes);
+  const previous = process.env.MEDIA_SERVER_VALIDATION_SCOPE;
+  process.env.MEDIA_SERVER_VALIDATION_SCOPE = scopeFile;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MEDIA_SERVER_VALIDATION_SCOPE;
+    else process.env.MEDIA_SERVER_VALIDATION_SCOPE = previous;
+  });
+  const source = {area:'120min',head:f.third,tree:f.release.tree,ref:f.release.ref,scopeSha256:hash(scopeBytes)};
+  const claim = {invocationId,work:'fixture',unit:'offline',featureFile:'offline/feature-run.json',
+    approval:{...source,decision:'synthetic decision',at:'2026-01-01T00:00:00Z',cap:1},
+    reservation:{...source,run:'offline',plan:'synthetic',approval:'synthetic decision',number:1,
+      started:'2026-01-01T00:01:00Z',status:'reserved'}};
+  const approval = writeReceipt(f.directory,'independent.json',claim);
+  const key = hash(JSON.stringify([claim.work,claim.unit,claim.reservation.run]));
+  const approvalFile = path.join('development-units',hash('fixture'),'approval-120-'+key+'.json');
+  const privateRoot = path.join(fs.realpathSync(f.directory),'primary');
+  const originalApproval = write(privateRoot,approvalFile,JSON.stringify(claim));
+  const identity = writeReceipt(f.directory,'identity.json',{id:invocationId,suite:'server-120',output:owner.root,
+    approvalFile,approvalSha256:approval.sha256,scopeSha256:source.scopeSha256});
+  const files = {};
+  function retain(file,record) {
+    files[file] = writeReceipt(owner.root,file,record).sha256;
+  }
+  retain('scope-120.json',scope);
+  const approve = candidate => approvedReservation(f.root,owner,candidate);
+  assert.throws(() => approve(f.third),/ENOENT/);
+  retain('approval-120.json',claim);
+  assert.throws(() => approve(f.initial),/candidate differs/);
+  const authorization = {status:'approved',source:'direct-user-entrypoint-120',...approve(f.third)};
+  assert.equal(authorization.candidate,f.third);
+  const command = 'offline fixture', ports = {http:18000,rtsp:19000};
+  const dispatch = (settings=[]) => longrunDispatch(f.root,owner,authorization,command,ports,settings);
+  assert.throws(dispatch,/ENOENT/);
+  write(f.root,'.git/info/exclude','build-gst-onnx/\n');
+  const binary = write(f.root,'build-gst-onnx/media_server','offline build');
+  writeReceipt(f.directory,'sdk.json',{digest:hash('offline SDK')});
+  const start = dispatch();
+  assert.notDeepEqual(dispatch([['PATH','changed']]),start);
+  retain('dispatch-120.json',start);
+  fs.writeFileSync(scopeFile,scopeBytes+' ');
+  assert.throws(dispatch,/scope bytes changed/);
+  fs.writeFileSync(scopeFile,scopeBytes);
+  fs.writeFileSync(binary,'changed build');
+  assert.notDeepEqual(dispatch(),start);
+  fs.writeFileSync(binary,'offline build');
+  assert.deepEqual(dispatch(),start);
+
+  // 합성 시간·단계·종료 자료는 격리된 판독기에만 전달한다.
+  const monotonicDuration = {schema:'media-server.predev-monotonic-duration.v1',clockSource:'bash-SECONDS-monotonic',
+    startedSeconds:0,endedSeconds:7200,elapsedSeconds:7200,durationSec:7200,requestedSoakSeconds:7200};
+  const steps = ['va-events','event-post-schema','event-post-recovery','redaction','runtime-idle']
+    .map(name=>({name:'soak-1-'+name,result:'pass'}));
+  const ledger = {schema:'media-server.predev-soak-iteration-ledger.v1',source:'explicit-step-ledger-not-max-inference',
+    observedIterations:1,iterations:[{iteration:1,cases:steps.map(({name,result})=>({caseId:name,result}))}]};
+  const processes = [{pid:42,commandIdentity:'media_server',aliveBefore:true,aliveAfter:false,ownedPorts:[18000]}];
+  const exit = {pid:42,pgid:42,exitCode:0,groupAbsent:true,errors:[],signals:['SIGTERM']};
+  const original = JSON.stringify(exit);
+  const measurement = {schema:'media-server.v390-cleanup-measurement.v1',processes,
+    exits:[{...exit,original,sourceSha256:hash(original)}],
+    ports:[{port:18000,listenerPidsBefore:[42],listenerPidsAfter:[],bindableAfter:true}],
+    artifacts:[{path:'/tmp/media_server_predev-offline',contained:true,existedBefore:true,existsAfter:false,
+      bytesBefore:1,bytesAfter:0,removedBytes:1}]};
+  retain('predev-summary.json',{monotonicDuration,steps,soakIterationLedger:ledger,serverProcessLedger:{processes}});
+  const producer = {authorization,command,ports,invocationId,outputDir:owner.root,
+    runStartedAt:'2026-01-01T00:02:00Z',runEndedAt:'2026-01-01T02:02:00Z',
+    sourceProvenance:{commitSha:f.third,branch:'fixture',worktreeClean:true},dispatchSha256:files['dispatch-120.json'],
+    exitCode:0,failure:null,stopOnFirstFail:true,delegatedSteps:steps,iterationEvidence:{ledger},
+    durationEvidence:buildMonotonicDurationEvidence({requestedMinutes:120,fixtureMode:false,runnerStartedNs:'0',
+      runnerEndedNs:'7200000000000',delegated:monotonicDuration}),
+    phases:['preflight','build','seed','start-server','integrated-smoke','soak-case-loop','runtime-idle','cleanup','report']
+      .map(id=>({id,status:'PASS',exitCode:0})),
+    cleanup:{serverStopped:true,portsClean:true,temporaryArtifactsRemoved:true,checks:[{status:'PASS'}],
+      verificationSource:'pid-port-artifact-before-after-observation',measurement}};
+  const environment = {binary:start.binary,sdk:start.sdk,platform:'offline',configuration:producer.dispatchSha256};
+  const summary = writeReceipt(f.directory,'result/summary.json',producer);
+  const receipt = {area:'120min',invocationId,identity,approval,summary,commit:f.third,tree:f.release.tree,...environment};
+  const outcome = {summarySha256:summary.sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0},
+    areaEvidence:{files,...environment}};
+  receipt.outcome=writeReceipt(f.directory,'outcome.json',outcome);
+  const evidence={invocation:invocationId,status:'collected',cleanup:'returned',sourceVerified:true,firstFailure:null,
+    identitySha256:identity.sha256,summarySha256:summary.sha256,sha256:receipt.outcome.sha256};
+  const closed={...claim.reservation,status:'collected',cleanup:'returned',ended:'2026-01-01T02:03:00Z',
+    invocation:invocationId,evidence};
+  const writeLedger=(rows,extra={})=>writeReceipt(privateRoot,claim.featureFile,{feature:claim.unit,
+    executionApprovals:[claim.approval],acceptanceRuns:rows,ownedRun:null,...extra});
+  const read = (r=receipt,p=producer,o=outcome) => readOfficialArea(fs.realpathSync(f.directory),r,o,p,start.runner,privateRoot);
+  assert.throws(()=>read(),/ENOENT/);
+  for (const rows of [[claim.reservation],[closed,closed],[{...closed,status:'failed'}],[{...closed,ended:null}],
+    [{...closed,cleanup:'unconfirmed'}],[{...closed,evidence:{...evidence,firstFailure:{stage:'failed'}}}],
+    ...['identitySha256','summarySha256','sha256'].map(key=>[{...closed,evidence:{...evidence,[key]:hash('other')}}])]) {
+    writeLedger(rows);
+    assert.throws(()=>read());
+  }
+  writeLedger([closed],{executionApprovals:[]});
+  assert.throws(()=>read(),/decision differs/);
+  writeLedger([closed]);
+  assert.equal(read().files.has('approval-120.json'),false);
+  // 결과와 영수증을 함께 다시 봉인해도 독립 종료 행과 달라진다.
+  const altered={...producer,runEndedAt:'2026-01-01T02:02:01Z'};
+  const replacement=writeReceipt(f.directory,'altered/summary.json',altered);
+  const rewritten={...outcome,summarySha256:replacement.sha256};
+  const rewrittenReceipt={...receipt,summary:replacement,outcome:writeReceipt(f.directory,'altered-outcome.json',rewritten)};
+  for (const file of Object.keys(files)) fs.copyFileSync(path.join(owner.root,file),
+    path.join(f.directory,'altered',file));
+  assert.throws(()=>read(rewrittenReceipt,altered,rewritten),/completed summary differs/);
+  assert.throws(()=>read({...receipt,approval:undefined}));
+  assert.throws(()=>read({...receipt,tree:f.initial}));
+  assert.throws(()=>read(receipt,{...producer,authorization:{...authorization,candidate:undefined}}),/candidate differs/);
+  assert.throws(()=>read(receipt,{...producer,ports:{http:1}}),/foreign 120 minute artifact/);
+  fs.appendFileSync(originalApproval,' ');
+  assert.throws(()=>read(),/original reservation differs/);
+  fs.writeFileSync(originalApproval,JSON.stringify(claim));
+  for (const file of ['independent.json','identity.json','outcome.json','result/summary.json',
+    ...Object.keys(files).map(name=>'result/'+name)]) {
+    const target = path.join(f.directory,file);
+    const raw = fs.readFileSync(target);
+    fs.appendFileSync(target,' ');
+    assert.throws(()=>read());
+    fs.writeFileSync(target,raw);
+  }
 });

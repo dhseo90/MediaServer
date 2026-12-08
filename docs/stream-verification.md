@@ -274,10 +274,34 @@ MacDog의 정상 주간 단독·순서가 바뀐 두 창, 초기화 전후, stal
 `observationsSha256`, `observed`와 적용 근거 `reason`을 기록한다. 검토자는 바이너리·SDK·구성 차이와
 관측 시점을 대조한다. 같은 후보에서 별도로 적격 판정된 원본만 연결한다. 해당 영역 실측은 계속 필요하며
 실행 중에 확인해야 하는 동작은 다른 시점의 관측으로 충족할 수 없다. 장시간 실행은 제품별 종료 원문과
-지문, 신호·그룹 반환도 확인한다. 이 판정에 쓰는 독립 120분 실행은 필요성과 승인 범위를 후보에 결속하고
-`verify-v390-server-longrun --duration-minutes 120 --approved-commit "$candidate" --output-dir "$new_dir"`로
-실행한다. 승인된 실제 후보 SHA와 비어 있는 새 경로를 지정하고 감독기가 경로를 생성하게 한다.
+지문, 신호·그룹 반환도 확인한다. 독립 120분 인수는 [개발 단위의 실행 예약](development-guide.md)에 따라
+`execution-approve`와 `execution-begin`으로 승인 참조, 누적 상한과 실행 계획을 기록한다.
+예약에 쓴 범위 JSON의 절대 경로를 `MEDIA_SERVER_VALIDATION_SCOPE`로 지정하고 `./test_server_120min.sh`를 실행한다.
+같은 환경에서 `verify-v390-server-longrun --duration-minutes 120 --approved-commit "$candidate" --output-dir "$new_dir"`도 지원한다.
+독립 인수 예약과 실행은 주 checkout에서 한다. 명시 출력에는 주 checkout의 `.media_server.test` 아래
+실제 부모 디렉터리와 아직 존재하지 않는 하위 경로를 지정한다. 감독기가 경로를 생성한다.
 원본은 비공개로 유지하며 공개 판정에는 정제한 근거와 지문만 남긴다.
+
+SAFE-201·SAFE-212·OPS-168·OPS-179의 승인 검사에서는 감독기가 실행 전에 브랜치별 개발 상태에서
+활성 예약과 사용자 결정 참조를 대조하고, 해당 디렉터리에 예약당 한 번만 `approval-120-*.json`을 만든다.
+이 독립 원본을 결과와 별도로 보존하고 각 기능의 120분 영수증 `approval`에 파일과 SHA-256을 연결한다.
+판독 시 영수증의 사본을 주 checkout의 `.media_server.test/development-units` 아래 예약 원본과 대조한다.
+연결 worktree의 판독도 주 checkout을 사용한다. 다른 저장소로 옮겨 판독할 때는 독립 검토한 예약 원본과
+종료 원장을 각각 감독 Identity의 `approvalFile`, 예약 원본의 `featureFile` 상대 경로로 함께 이관하고
+기존 검토 지문을 대조한다.
+감독 Identity에는 승인·범위 원본 지문을 넣는다. 실행기는 브랜치와 원격 후보·Tree·범위 승인을 대조하고
+`authorization.candidate`를 기록한다. 제품 기동 전에 실제 빌드·SDK·실행기·명령·포트·승인을
+`dispatch-120.json`에 기록하고 이 파일의 지문을 구성으로 사용한다. 종료 후 재대조하고 감독 결과에
+요약·승인·범위·구성·측정 원본을 봉인한다. 먼저 `execution-finish`로 주 원장에 감독 결과와 반환을
+기록한 뒤 기능 영수증을 만든다. 최종 판독은 같은 예약의 단일 종료 행에서 수집 완료와 자원 반환,
+Identity·요약·감독 결과 지문을 확인한다. 이어서 독립 원본, 승인 시점·한도, 후보·실행·환경과
+실측을 대조한다. 사용자 결정의 실제 내용과 승인 권한은 독립 검토에서 확인한다.
+기존 원장의 소비 횟수와 첫 실패는 유지한다. 과거 미반환은 후속 독립 반환 판정, 해소 표식과 원본 지문,
+실행 ID를 확인한 뒤에만 다음 예약에 반영한다. 이전 적격 보류에서 재예약하려면 변경된 Tree와 새 승인이 필요하다.
+`test_development_unit.py`와 `validation_scope.test.mjs`에서 격리 원격·합성 자료로 정상 연결,
+승인 누락·재사용·후보 불일치·사후 변경, 연결 worktree 기동·외부 출력, 종료 행 누락·실패·중복,
+영수증과 결과를 함께 다시 해시한 자료의 거부를 확인한다. 영향 범위는 독립 120분 인수의 실행과 판독이다.
+안정화·30분·실제 UI와 공식 120분 실측에는 각각 해당 실행 증거가 필요하다.
 
 기능 등록의 기대 집합은 [Inventory 마지막 표](project-feature-test-inventory.md#현행-기능-등록-승인-범위)에 사용자가 승인한 ID·버전·범위·비범위와 120분 필요성을 적어 정한다. 신규 항목은 `new`, 기존 항목의 계약이나 소비자 변경은 `change`를 쓴다. 새 ID는 기존 기능·추가 대상과 중복할 수 없다. 표 위의 986행, REVIEW4 envelope와 과거 승인 자료는 발급 당시 바이트를 유지한다. 기존 역할의 기초 파일은 P0-3 커밋의 Git blob으로 대조한다. 296개 고유 파일의 경로와 OID만 [복원 색인](../test/fixtures/feature_registration_base_blobs.json)에 둔다.
 
@@ -335,7 +359,7 @@ P0-3 도구 계약은 기존 SAFE-201·SAFE-212·OPS-168·OPS-179에 연결한�
 
 개별 주장에 Source·Binary·SDK·모델·설정·플랫폼·Runner·Fixture·Oracle 및 소비자 경로를 결속한다. identity 키는 `source, binary, sdk, model, configuration, platform, runner, fixture, oracle`이다. 플랫폼 식별자 이외에는 SHA-256을 쓰며 해당되지 않는 binary/sdk/model/configuration에는 `not-applicable`을 명시할 수 있다. 기존 실측 commit부터 후보까지의 차이로 유지·부분 무효·전체 무효를 구분한다. 증거 바이트·결속이 부족하면 판정 불가이며, 명시 선택한 승계가 불가능하면 차단한다. `inherit`에는 유지된 `runId/claimId`만 허용한다. 원본 FAIL·NOT_RUN과 실제 미실행 gate는 그대로 남긴다.
 
-필요하지만 미승인이면 `hold-awaiting-approval`로 종료하고 120분을 실행하지 않는다. 범위 누락·충돌은 사전검사 실패다. 충분한 입력으로 필요성이 없음을 확인한 경우에만 `not-required`다. `--auto-run-120`과 `--run-120` 자체는 승인 자료가 아니다. 독립 120분 전용 런처 `./test_server_120min.sh`는 그 실행 자체가 명시적인 120분 요청이며, RC 수동 workflow는 선택한 120분 입력과 정확한 checkout SHA를 함께 전달한다. 두 경로의 결과는 공식 release acceptance의 승인 receipt를 대체하지 않는다.
+필요하지만 미승인이면 `hold-awaiting-approval`로 종료하고 120분을 실행하지 않는다. 범위 누락·충돌은 사전검사 실패다. 충분한 입력으로 필요성이 없음을 확인한 경우에만 `not-required`다. `--auto-run-120`과 `--run-120` 자체는 승인 자료가 아니다. 독립 120분 전용 런처는 위의 예약과 범위가 필요하다. RC 수동 workflow는 선택한 120분 입력과 정확한 checkout SHA를 함께 전달한다. 범위 없는 단독 SHA 승인은 해당 실행에만 적용한다. release의 위임 승인은 release 하위 실행에 적용한다.
 
 최종 evidence 무결성 검사 `./server.sh verify-v390-final-evidence-integrity`는 공식 PASS에서 승인 입력·원격 SHA·검사 Tree를 다시 읽고 필요성, 120분 하위 결과와 승인 digest를 대조한다. 필수 단계 누락, 측정된 cleanup 실패, 중복 스크린샷 또는 placeholder video가 남으면 최종 증거로 쓸 수 없다.
 
@@ -1698,7 +1722,7 @@ checkpoint commit 뒤 새 source에서 사용자 명령을 다시 실행해야 �
 64번의 WebRTC media application boundary와 cleanup/port lifecycle 변경은 AGENTS 7.6.2의
 120분 직접 trigger이므로 현재 cut의 release launcher는 안정화, 30분, exact 424 Policy v4 UI 뒤 120분을
 자동 선택합니다. 다른 cut에서 다섯 변경 영역/upstream signal이 없으면 120분을 `not-required`로 기록하고
-cleanup/final integrity로 계속합니다. `test_server_120min.sh` 직접 호출은 그 자체를 120분 승인으로 기록합니다.
+cleanup/final integrity로 계속합니다. `test_server_120min.sh` 직접 호출 전에 독립 120분 예약과 범위 환경 변수를 준비합니다.
 사용자는 output path, port, browser path, 120 option, credential을 제공하지 않습니다.
 시작 worktree는 clean이어야 하며 Slice 32 뒤 이동한 986 feature
 source-flow와 독립 approval이 current source에 다시 결속되어야 합니다.

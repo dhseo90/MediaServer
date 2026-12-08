@@ -6,7 +6,6 @@
 #include "analysis/snapshot_encoder.h"
 #include "analysis/event_snapshot_proof.h"
 #include "core/analysis_runtime_port.h"
-#include "recording/shutdown_diagnostic.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include <gst/app/gstappsink.h>
@@ -29,6 +28,10 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <fcntl.h>
@@ -3280,7 +3283,9 @@ private:
     static int OpenTrace() {
         const char* trace = std::getenv("MEDIA_SERVER_EVENT_STORAGE_TRACE");
         const char* path = std::getenv("MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH");
-        if (!trace || std::strcmp(trace, "1") != 0 || !recording::shutdown_probe::Enabled() ||
+        const char* probe = std::getenv("MEDIA_SERVER_SHUTDOWN_PROBE");
+        if (!trace || std::strcmp(trace, "1") != 0 ||
+            !probe || (std::strcmp(probe, "1") != 0 && std::strcmp(probe, "stop") != 0) ||
             !path || path[0] != '/') return -1;
         const int fd = ::open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
         if (fd < 0) return -1;
@@ -3303,13 +3308,17 @@ private:
                 value.find_first_not_of("0123456789", split + 1) == std::string::npos;
             id = generated ? value.c_str() : "unsupported";
         }
+        // 종료 단계와 같은 단조 시계로 기록하되 녹화 모듈의 상태에 의존하지 않는다.
+        timespec stamp{};
+        clock_gettime(CLOCK_MONOTONIC, &stamp);
+        const auto ns = static_cast<unsigned long long>(stamp.tv_sec) * 1000000000ULL + stamp.tv_nsec;
         char line[512];
         const int length = std::snprintf(line, sizeof(line),
             "[event-storage] {\"sequence\":%llu,\"mediaFailures\":%llu,\"fileFailures\":%llu,\"ns\":%llu,\"edge\":\"%s\",\"id\":\"%s\",\"queue\":%zu,"
             "\"accepted\":%llu,\"stored\":%llu,\"failed\":%llu,\"dropped\":%llu,\"frameFiles\":%zu,\"frameBytes\":%zu,\"frameHits\":%zu,\"clones\":%zu,\"stopping\":%s}\n",
             ++trace_sequence_, static_cast<unsigned long long>(snapshot_hook_failed_count_ + clip_hook_failed_count_),
             static_cast<unsigned long long>(rotation_failed_count_ + retention_failed_count_),
-            recording::shutdown_probe::Now(), edge, id, queue_.size(),
+            ns, edge, id, queue_.size(),
             static_cast<unsigned long long>(enqueued_count_), static_cast<unsigned long long>(stored_count_),
             static_cast<unsigned long long>(failed_count_), static_cast<unsigned long long>(dropped_count_),
             cache ? cache->frames.Count() : 0, cache ? cache->frames.Bytes() : 0,
