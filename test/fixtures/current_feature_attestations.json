@@ -8792,6 +8792,48 @@
         "diffSha256": "1b7693de5928034217d1a1a4b53347f452c74a014c212ce166209968f1bde913",
         "candidate": "e4c256878319a02a7db22cb086efdc83579ed492"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "c01687be39bcae6dbf133029fa5d822ed4c73158bccc9313175941a674cf3dde",
+      "reviewer": "codex-independent-expiry-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "expiryreview",
+      "delivery": "expiry-source-1f075c22ad43cb684d83d98405dc54b88850d7f8",
+      "target": {
+        "base": "32375019f5d9bbd15a376bd3af0eef50094a0d07",
+        "tree": "1f075c22ad43cb684d83d98405dc54b88850d7f8",
+        "diffSha256": "e49135e177f6e57ccc3fd267ec7180f5821d254fab468be1512f305ff360940a",
+        "candidate": "b95518a28d48f78bf0a1078bd083f23910df9404"
+      }
+    },
+    {
+      "id": "SAFE-001",
+      "review": "c01687be39bcae6dbf133029fa5d822ed4c73158bccc9313175941a674cf3dde",
+      "reviewer": "codex-independent-expiry-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "expiryreview",
+      "delivery": "expiry-source-1f075c22ad43cb684d83d98405dc54b88850d7f8",
+      "target": {
+        "base": "32375019f5d9bbd15a376bd3af0eef50094a0d07",
+        "tree": "1f075c22ad43cb684d83d98405dc54b88850d7f8",
+        "diffSha256": "e49135e177f6e57ccc3fd267ec7180f5821d254fab468be1512f305ff360940a",
+        "candidate": "b95518a28d48f78bf0a1078bd083f23910df9404"
+      }
+    },
+    {
+      "id": "SAFE-014",
+      "review": "c01687be39bcae6dbf133029fa5d822ed4c73158bccc9313175941a674cf3dde",
+      "reviewer": "codex-independent-expiry-source",
+      "implementationContext": "v460-vms-main",
+      "reviewContext": "expiryreview",
+      "delivery": "expiry-source-1f075c22ad43cb684d83d98405dc54b88850d7f8",
+      "target": {
+        "base": "32375019f5d9bbd15a376bd3af0eef50094a0d07",
+        "tree": "1f075c22ad43cb684d83d98405dc54b88850d7f8",
+        "diffSha256": "e49135e177f6e57ccc3fd267ec7180f5821d254fab468be1512f305ff360940a",
+        "candidate": "b95518a28d48f78bf0a1078bd083f23910df9404"
+      }
     }
   ]
 }
