@@ -135,7 +135,7 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     add("second-generation", 215);
     Check(write("changed") && snapshot_encodes == before + 3 && Read(original) != Read(path),
           "same timestamp reused a different source frame");
-    Check(snapshot() && !previous.Find(EncodingKind::Frame, {sequence}), "JPEG qualities mixed");
+    Check(snapshot() && !previous.frames.Find(sequence), "JPEG qualities mixed");
 }
 }
 
@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     ClipEncoding boundary;
     auto insert = [&](std::uint64_t id, std::size_t size) {
         auto entry = std::make_shared<MediaEncoding>();
-        entry->kind = EncodingKind::Frame;
+        entry->kind = EncodingKind::Snapshot;
         entry->sequences = {id};
         entry->media.data.resize(size);
         boundary.Retain(entry);
@@ -187,9 +187,9 @@ int main(int argc, char** argv) {
     const auto remaining = boundary.Remaining();
     insert(3, 1);
     Check(remaining == 1 && !boundary.Remaining(), "exact capacity refused");
-    Check(boundary.Find(EncodingKind::Frame, {2}) != nullptr, "missing retained image");
+    Check(boundary.Find(EncodingKind::Snapshot, {2}) != nullptr, "missing retained image");
     insert(4, 1);
-    Check(!boundary.Find(EncodingKind::Frame, {3}) && boundary.Find(EncodingKind::Frame, {2}) &&
+    Check(!boundary.Find(EncodingKind::Snapshot, {3}) && boundary.Find(EncodingKind::Snapshot, {2}) &&
           !boundary.Remaining(), "wrong eviction order or byte accounting");
     boundary = {};
     ClipEncoding previous;
@@ -229,6 +229,39 @@ int main(int argc, char** argv) {
         Check(!Read(first/file).empty() && Read(first/file) == Read(second/file), "media changed");
         Check(!fs::equivalent(first/file, second/file), "shared mutable artifact");
     }
+    // 원래 사건을 수정하거나 지워도 형제와 다음 사건은 같은 바이트를 얻는다.
+    const auto jpeg = Read(second/"frame-0001.jpg");
+    const auto* source = previous.frames.Find(frames.front().sequence);
+    Check(source && previous.frames.Count() == 2 && previous.frame_hits == 2, "frame reuse missing");
+    bool cloned = true;
+    const auto copy = root/"copy.jpg";
+    Check(source->file.Publish(copy, cloned, false) && !cloned && Read(copy) == jpeg, "copy fallback");
+    std::ofstream(first/"frame-0001.jpg", std::ios::trunc) << "changed";
+    Check(Read(second/"frame-0001.jpg") == jpeg, "sibling modified");
+    fs::remove(first/"frame-0001.jpg");
+    fs::remove(copy);
+    fs::create_symlink(second/"frame-0001.jpg", copy);
+    Check(!source->file.Publish(copy, cloned) && Read(second/"frame-0001.jpg") == jpeg, "followed symlink");
+    Check(!FrameFile::WriteDirect(copy, {0}) && Read(second/"frame-0001.jpg") == jpeg, "direct symlink");
+    fs::remove(copy);
+    fs::create_hard_link(second/"frame-0001.jpg", copy);
+    Check(!FrameFile::WriteDirect(copy, {0}) && !source->file.Publish(copy, cloned) &&
+          Read(second/"frame-0001.jpg") == jpeg, "shared inode overwritten");
+    fs::remove(copy);
+    Check(source->file.Publish(first/"frame-0001.jpg", cloned) && Read(first/"frame-0001.jpg") == jpeg,
+          "lost original after deletion");
+    // 기존 16 MiB 메모리 상한보다 큰 창도 서로 다른 파일로 보존한다.
+    FrameFiles large;
+    EncodedMedia image;
+    image.extension = ".jpg";
+    image.data.assign(350000, 42);
+    const auto limit = FrameFiles::Limit();
+    for (unsigned n = 0; n < limit; ++n) Check(large.Save(n, root, image), "large frame cache");
+    Check(large.Bytes() == limit * image.data.size() && large.Find(0), "window evicted");
+    Check(large.Save(limit, root, image), "frame cap");
+    Check(large.Count() == limit && !large.Find(1) && large.Find(0), "frame LRU");
+    large = {};
+    Check(!large.Count() && !large.Bytes(), "frame release");
     const auto manifest = Read(second/"frame-bundle-manifest.json");
     Check(manifest.find("\"eventId\":\"second\"") != std::string::npos &&
           manifest.find("\"eventMs\":200") != std::string::npos &&

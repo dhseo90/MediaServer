@@ -14,6 +14,16 @@
 #include <gst/gst.h>
 #endif
 
+#include <cerrno>
+#include <sys/resource.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/clonefile.h>
+#elif defined(__linux__)
+#include <linux/fs.h>
+#include <sys/ioctl.h>
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -1411,7 +1421,7 @@ struct EncodedClipResult {
 
 // 단조 sequence가 불변 픽셀·형식·시각을 식별한다. JPEG 품질과 VP8 FPS를 구분하고
 // 완성 WebM은 전체 순서가 같은 경우에만 쓴다. 사건 경로·증명·시각은 매번 새로 만든다.
-enum class EncodingKind { Snapshot, Frame, Keyframe, Webm };
+enum class EncodingKind { Snapshot, Keyframe, Webm };
 
 struct MediaEncoding {
     EncodingKind kind;
@@ -1422,8 +1432,177 @@ struct MediaEncoding {
     std::string caps;
 };
 
+// 원본 순번은 불변 프레임 하나를 가리킨다. 외부에서 수정·삭제할 수 있는 사건 파일을
+// 다음 사건의 입력으로 읽지 않는다. 이름을 먼저 제거한 파일만 저장 작업자가 보유한다.
+class FrameFile {
+public:
+    FrameFile() = default;
+    FrameFile(const FrameFile&) = delete;
+    FrameFile& operator=(const FrameFile&) = delete;
+    ~FrameFile() { if (fd_ >= 0) ::close(fd_); }
+
+    bool Prepare(const std::filesystem::path& directory, const std::vector<unsigned char>& bytes) {
+        // 새 파일의 권한은 기존 매체 쓰기와 같은 umask를 따른다. 비공개 디렉터리에서
+        // 이름을 없앤 후에만 내용을 쓴다. 생성 실패 시 일반 인코딩 출력으로 돌아간다.
+        auto scratch = (directory / ".frame-XXXXXX").string();
+        if (!::mkdtemp(scratch.data())) return false;
+        const auto path = scratch + "/image";
+        fd_ = ::open(path.c_str(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0666);
+        const bool removed = fd_ >= 0 && ::unlink(path.c_str()) == 0;
+        const bool cleared = ::rmdir(scratch.c_str()) == 0;
+        struct stat info{};
+        if (!removed || !cleared || ::fstat(fd_, &info) || info.st_nlink != 0) return false;
+        // 현재도 후속 매체·목록·JSONL 파일을 열 여유가 있을 때만 캐시한다.
+        int spare[8];
+        int count = 0;
+        while (count < 8) {
+            const int copy = ::fcntl(fd_, F_DUPFD_CLOEXEC, 0);
+            if (copy < 0) break;
+            spare[count++] = copy;
+        }
+        for (int n = 0; n < count; ++n) ::close(spare[n]);
+        if (count != 8 || !WriteAll(fd_, bytes.data(), bytes.size())) return false;
+        size_ = bytes.size();
+        return true;
+    }
+
+    // 새 inode만 만든다. 복제를 지원하지 않는 볼륨에서는 같은 바이트를 복사한다.
+    bool Publish(const std::filesystem::path& path, bool& cloned, bool allow_clone = true) const {
+        cloned = false;
+#ifdef __APPLE__
+        if (allow_clone && ::fclonefileat(fd_, AT_FDCWD, path.c_str(), CLONE_NOOWNERCOPY) == 0) {
+            cloned = true;
+            return true;
+        }
+#endif
+        const int output = OpenOutput(path);
+        if (output < 0) return false;
+#ifdef __linux__
+        cloned = allow_clone && ::ioctl(output, FICLONE, fd_) == 0;
+#endif
+        const bool written = cloned || CopyTo(output);
+        const bool closed = ::close(output) == 0;
+        return written && closed;
+    }
+
+    static bool WriteDirect(const std::filesystem::path& path, const std::vector<unsigned char>& bytes) {
+        const int output = OpenOutput(path);
+        if (output < 0) return false;
+        const bool written = WriteAll(output, bytes.data(), bytes.size());
+        return ::close(output) == 0 && written;
+    }
+
+    std::size_t Size() const { return size_; }
+
+private:
+    static int OpenOutput(const std::filesystem::path& path) {
+        int output = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (output < 0 && errno == EEXIST) {
+            // 같은 사건을 다시 쓰는 기존 경로도 단일 소유 일반 파일에 한정한다.
+            output = ::open(path.c_str(), O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+            if (output < 0) return -1;
+            struct stat info{};
+            if (::fstat(output, &info) || !S_ISREG(info.st_mode) || info.st_nlink != 1 ||
+                info.st_uid != ::geteuid() || ::ftruncate(output, 0)) {
+                ::close(output);
+                return -1;
+            }
+        }
+        if (output < 0) return -1;
+        return output;
+    }
+
+    static bool WriteAll(int fd, const unsigned char* bytes, std::size_t remaining) {
+        while (remaining) {
+            const auto count = ::write(fd, bytes, remaining);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) return false;
+            bytes += count;
+            remaining -= static_cast<std::size_t>(count);
+        }
+        return true;
+    }
+
+    bool CopyTo(int output) const {
+        unsigned char block[65536];
+        std::size_t offset = 0;
+        while (offset < size_) {
+            const auto count = ::pread(fd_, block, std::min(sizeof(block), size_ - offset), offset);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0 || !WriteAll(output, block, static_cast<std::size_t>(count))) return false;
+            offset += static_cast<std::size_t>(count);
+        }
+        return true;
+    }
+
+    int fd_{-1};
+    std::size_t size_{0};
+};
+
+// JPEG 창 하나가 메모리 캐시를 순환 축출하지 않도록 파일과 VP8 버퍼의 예산을 분리한다.
+// 대기열이 비거나 작업자가 끝나면 열린 파일도 모두 반환된다.
+class FrameFiles {
+public:
+    struct Entry {
+        std::uint64_t sequence;
+        std::string extension;
+        FrameFile file;
+    };
+
+    const Entry* Find(std::uint64_t sequence) {
+        for (auto it = files_.begin(); it != files_.end(); ++it) {
+            if (it->sequence != sequence) continue;
+            files_.splice(files_.begin(), files_, it);
+            return &files_.front();
+        }
+        return nullptr;
+    }
+
+    const Entry* Save(std::uint64_t sequence, const std::filesystem::path& dir, const EncodedMedia& media) {
+        const auto bytes = media.data.size();
+        if (media.fallback_encoder || !bytes || bytes > kBytes) return nullptr;
+        const auto limit = Limit();
+        if (!limit) return nullptr;
+        while (files_.size() >= limit || bytes > kBytes - retained_) {
+            retained_ -= files_.back().file.Size();
+            files_.pop_back();
+        }
+        auto& entry = files_.emplace_front();
+        entry.sequence = sequence;
+        entry.extension = media.extension;
+        if (!entry.file.Prepare(dir, media.data)) {
+            files_.clear();
+            retained_ = 0;
+            return nullptr;
+        }
+        retained_ += bytes;
+        return &entry;
+    }
+
+    static std::size_t Limit() {
+        // 낮은 FD 상한에서는 저장 작업자가 프로세스 한도의 1/8까지만 보유한다.
+        static const auto limit = [] {
+            struct rlimit value{};
+            return ::getrlimit(RLIMIT_NOFILE, &value) == 0
+                ? std::min<std::size_t>(kMaxClipOutputFrames, value.rlim_cur / 8) : std::size_t{0};
+        }();
+        return limit;
+    }
+
+    static constexpr std::size_t kBytes = 64 * 1024 * 1024;
+    std::size_t Count() const { return files_.size(); }
+    std::size_t Bytes() const { return retained_; }
+
+private:
+    std::list<Entry> files_;
+    std::size_t retained_{0};
+};
+
 class ClipEncoding {
 public:
+    FrameFiles frames;
+    std::size_t frame_hits{0};
+    std::size_t frame_clones{0};
     static constexpr std::size_t kLimit = 16 * 1024 * 1024;
 
     std::shared_ptr<const MediaEncoding> Find(EncodingKind kind,
@@ -1453,7 +1632,7 @@ public:
         recent_.push_front(std::move(entry));
     }
 
-    bool Empty() const { return recent_.empty(); }
+    bool Empty() const { return recent_.empty() && frames.Count() == 0; }
     std::size_t Remaining() const { return kLimit - retained_; }
 
 private:
@@ -1461,16 +1640,14 @@ private:
     std::size_t retained_{0};
 };
 
-std::shared_ptr<const MediaEncoding> RecorderImage(ClipEncoding& cache,
-                                                    const BufferedEventFrame& frame,
-                                                    EncodingKind kind,
-                                                    std::string* error_message) {
-    if (auto hit = cache.Find(kind, {frame.sequence})) return hit;
+std::shared_ptr<const MediaEncoding> SnapshotImage(ClipEncoding& cache,
+                                                   const BufferedEventFrame& frame,
+                                                   std::string* error_message) {
+    if (auto hit = cache.Find(EncodingKind::Snapshot, {frame.sequence})) return hit;
     auto entry = std::make_shared<MediaEncoding>();
-    entry->kind = kind;
+    entry->kind = EncodingKind::Snapshot;
     entry->sequences.push_back(frame.sequence);
-    const int quality = kind == EncodingKind::Snapshot ? 85 : 80;
-    if (!EncodeRecorderFrame(*frame.frame, quality, &entry->media, error_message)) return {};
+    if (!EncodeRecorderFrame(*frame.frame, 85, &entry->media, error_message)) return {};
     cache.Retain(entry);
     return entry;
 }
@@ -2589,7 +2766,7 @@ bool WriteSnapshotMedia(ClipEncoding& previous,
     if (!frame.has_value()) {
         return WriteHookMarker(record, options, "snapshot", snapshot_path, error_message);
     }
-    const auto image = RecorderImage(previous, *frame, EncodingKind::Snapshot, error_message);
+    const auto image = SnapshotImage(previous, *frame, error_message);
     if (!image) return false;
     const auto& encoded = image->media;
     const std::filesystem::path dir(options.directory.empty() ? "." : options.directory);
@@ -2774,19 +2951,38 @@ bool WriteClipMedia(ClipEncoding& previous,
     written_frames.reserve(frames.size());
     bool used_fallback = false;
     std::string last_fallback_reason;
+    std::size_t window_bytes = 0;
     for (std::size_t index = 0; index < frames.size(); ++index) {
-        const auto image = RecorderImage(previous, frames[index], EncodingKind::Frame, error_message);
-        if (!image) return false;
-        const auto& encoded = image->media;
-        used_fallback = used_fallback || encoded.fallback_encoder;
-        if (!encoded.fallback_reason.empty()) {
-            last_fallback_reason = encoded.fallback_reason;
+        const auto& frame = frames[index];
+        const auto* cached = previous.frames.Find(frame.sequence);
+        EncodedMedia encoded;
+        if (cached) {
+            ++previous.frame_hits;
+        } else {
+            if (!EncodeRecorderFrame(*frame.frame, 80, &encoded, error_message)) return false;
+            used_fallback = used_fallback || encoded.fallback_encoder;
+            if (!encoded.fallback_reason.empty()) last_fallback_reason = encoded.fallback_reason;
+            // FD나 바이트 예산보다 큰 창은 앞부분만 재사용한다. 뒤쪽을 순차 삽입하면
+            // 다음 사건에서 같은 창을 읽는 동안 선두부터 다시 전부 축출된다.
+            if (index < FrameFiles::Limit() && window_bytes <= FrameFiles::kBytes &&
+                encoded.data.size() <= FrameFiles::kBytes - window_bytes) {
+                cached = previous.frames.Save(frame.sequence, clip_dir, encoded);
+            }
         }
         std::ostringstream name;
         name << "frame-" << std::setw(4) << std::setfill('0') << (index + 1)
-             << encoded.extension;
+             << (cached ? cached->extension : encoded.extension);
         const std::filesystem::path frame_path = clip_dir / name.str();
-        if (!WriteBinaryFile(frame_path, encoded.data, error_message)) {
+        if (cached) {
+            bool cloned = false;
+            if (!cached->file.Publish(frame_path, cloned)) {
+                if (error_message) *error_message = "failed to publish event frame";
+                return false;
+            }
+            window_bytes += cached->file.Size();
+            if (cloned) ++previous.frame_clones;
+        } else if (!FrameFile::WriteDirect(frame_path, encoded.data)) {
+            if (error_message) *error_message = "failed to write event frame";
             return false;
         }
         written_frames.push_back({frames[index], frame_path});
@@ -3095,7 +3291,7 @@ private:
         return -1;
     }
 
-    void TraceLocked(const char* edge, const EventRecord* record = nullptr) {
+    void TraceLocked(const char* edge, const EventRecord* record = nullptr, const ClipEncoding* cache = nullptr) {
         if (trace_fd_ < 0) return;
         const char* id = "";
         if (record) {
@@ -3110,12 +3306,14 @@ private:
         char line[512];
         const int length = std::snprintf(line, sizeof(line),
             "[event-storage] {\"sequence\":%llu,\"mediaFailures\":%llu,\"fileFailures\":%llu,\"ns\":%llu,\"edge\":\"%s\",\"id\":\"%s\",\"queue\":%zu,"
-            "\"accepted\":%llu,\"stored\":%llu,\"failed\":%llu,\"dropped\":%llu,\"stopping\":%s}\n",
+            "\"accepted\":%llu,\"stored\":%llu,\"failed\":%llu,\"dropped\":%llu,\"frameFiles\":%zu,\"frameBytes\":%zu,\"frameHits\":%zu,\"clones\":%zu,\"stopping\":%s}\n",
             ++trace_sequence_, static_cast<unsigned long long>(snapshot_hook_failed_count_ + clip_hook_failed_count_),
             static_cast<unsigned long long>(rotation_failed_count_ + retention_failed_count_),
             recording::shutdown_probe::Now(), edge, id, queue_.size(),
             static_cast<unsigned long long>(enqueued_count_), static_cast<unsigned long long>(stored_count_),
             static_cast<unsigned long long>(failed_count_), static_cast<unsigned long long>(dropped_count_),
+            cache ? cache->frames.Count() : 0, cache ? cache->frames.Bytes() : 0,
+            cache ? cache->frame_hits : 0, cache ? cache->frame_clones : 0,
             stop_ ? "true" : "false");
         if (length > 0 && static_cast<std::size_t>(length) < sizeof(line)) {
             (void)::write(trace_fd_, line, static_cast<std::size_t>(length));
@@ -3190,9 +3388,10 @@ private:
                 }
                 std::lock_guard lock(mu_);
                 ++stored_count_;
-                TraceLocked("stored", &item.record);
+                TraceLocked("stored", &item.record, &previous);
                 continue;
             }
+            previous.frames = {};
             {
                 std::lock_guard lock(mu_);
                 ++failed_count_;
@@ -3268,6 +3467,7 @@ private:
             clip_hook.CaptureClip(*record, clip_options, &clip_path, &error_message)) {
             record->clip_path = clip_path;
         } else if (!bridge_result.derived_clip_ready && !bridge_result.derived_job_managed && clip_options.enabled) {
+            previous.frames = {};
             std::lock_guard lock(mu_);
             ++clip_hook_failed_count_;
             last_clip_error_ = TrimForLog(error_message);
