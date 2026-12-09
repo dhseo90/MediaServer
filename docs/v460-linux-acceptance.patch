@@ -1,0 +1,667 @@
+--- a/linux-platform-recovery/stage.py
++++ b/linux-platform-recovery/stage.py
+@@ -23,4 +23,9 @@
+ docker = ["docker", "--context", "desktop-linux"]
+ sdk = "5d9b6b9bf4f07d2450bddff059f36993dfc5b3eca9a74e0db28a51775084a7a4"
++if not __debug__:
++    raise RuntimeError("checks required")
++kit=here.parent/'linux-storage-recovery/kit'
++sys.path.insert(0,str(kit))
++import fixture
+ stage, sha, tree, run = sys.argv[1:]
+ assert re.fullmatch("[a-z0-9-]{1,40}", run)
+@@ -54,5 +59,5 @@
+     assert platform.system() == "Darwin" and platform.machine() == "arm64"
+     return dict(sha=sha, tree=tree, repo=str(repo), tools={
+-        p.name:digest(p) for p in here.iterdir() if p.suffix in (".py",".sh")
++        p.name:digest(p) for p in [*here.iterdir(),kit/'fixture.py'] if p.suffix in (".py",".sh")
+     })
+
+@@ -109,12 +114,26 @@
+ def builder():
+     name = read("inputs.json")["builder"]
+-    assert not out(*docker,"ps","-q")
+-    owner=out(*docker,"buildx","inspect","desktop-linux")
+-    assert "Driver:        docker" in owner and "linux/amd64" in owner
+-    save("worker.json",owner)
++    # The dedicated worker must be provisioned separately within the approved privilege boundary.
++    worker="buildx_buildkit_"+name+"0"
++    info=json.loads(out(*docker,"inspect",worker))[0]
++    assert info["Name"]=="/"+worker and info["State"]["Running"]
++    assert info["Config"]["Image"].endswith("@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe")
++    assert len(info["Mounts"])==1 and info["Mounts"][0]["Type"]=="volume"
++    assert info["Mounts"][0]["Destination"]=="/var/lib/buildkit"
++    assert out(*docker,"ps","--format","{{.Names}}")==worker
++    owner=out(*docker,"buildx","inspect",name)
++    assert "docker-container" in owner and "linux/amd64" in owner
++    limits=out(*docker,"exec",worker,"cat","/sys/fs/cgroup/cpu.max","/sys/fs/cgroup/memory.max","/sys/fs/cgroup/memory.swap.max")
++    save("worker.json",dict(id=info["Id"],image=info["Image"],mounts=info["Mounts"],limits=limits,inspect=owner))
++    empty=out(*docker,"buildx","du","--builder",name)
++    save("initial-cache.json",empty)
++    assert re.search(r"(?m)^Total:\s*0B$",empty) and len(empty.splitlines())==3
++    probe=root/"limits-context"
++    probe.mkdir()
++    logged("limits.log",docker+["buildx","build","--builder",name,"--platform","linux/amd64","--network","none","--no-cache","--resource","memory=6g","--resource","memory-swap=6g","--progress","plain","--output","type=cacheonly","-f",old/"Dockerfile",probe],240,stdin=sp.DEVNULL)
+     locked = str(here.parent/"linux-sdk/vendor/debian/dists")
+     empty_context = root/"signature-context"
+     empty_context.mkdir()
+-    logged("signature-output.log",docker+["buildx","build","--builder","desktop-linux","--platform","linux/amd64",
++    logged("signature-output.log",docker+["buildx","build","--builder",name,"--platform","linux/amd64",
+         "--network","none","--no-cache","--resource","memory=6g","--resource","memory-swap=6g",
+         "--progress","plain","--output","type=oci,dest="+str(root/"signature.oci.tar"),"--build-context","locked="+locked,"-f",old/"Signature.Dockerfile",empty_context],
+@@ -127,5 +146,5 @@
+     name = data["builder"]
+     worker = "buildx_buildkit_"+name+"0"
+-    assert not out(*docker,"ps","-q")
++    assert out(*docker,"ps","--format","{{.Names}}")==worker and out(*docker,"inspect","--format","{{.Id}}",worker)==read("worker.json")["id"]
+     assert digest(here.parent/"linux-sdk/vendor/native-sdk.tar") == sdk
+     assert digest(root/"source.tar") == data["archive"]
+@@ -170,4 +189,8 @@
+ def deploy():
+     image = read("linux-load.end")["observed"]["image"]
++    accepted=read("accepted.json")
++    assert accepted["buildSource"]==sha and image in (accepted["oci"],accepted["config"])
++    assert accepted["containerResidual"]==0 and accepted["factories"]>0
++    assert read("oci.json")["tar"]==read("linux-build.end")["observed"]["oci"]
+     media = root/"video"
+     media.mkdir()
+@@ -181,4 +204,5 @@
+             "--network","none","--init","--read-only","--cap-drop","ALL","--security-opt","no-new-privileges",
+             "--memory","6g","--memory-swap","6g","--cpus","1","--pids-limit","128","--log-driver","none",
++            "--mount","type=bind,readonly,src="+str(kit)+",dst=/kit",
+             "--mount","type=bind,readonly,src="+str(media)+",dst=/opt/mediaserver/video"]
+     for d in ("/var/lib/mediaserver","/var/tmp/mediaserver","/tmp"):
+@@ -199,9 +223,26 @@
+     for number in (signal.SIGTERM,signal.SIGHUP):
+         signal.signal(number,interrupt)
++    import threading
++    attached=None
++    drained=[]
++    def collect():
++        with (root/'product.log').open('x') as log:
++            fixture.product_log(attached.stdout,log)
++        drained.append(True)
+     try:
+         assert state()["Status"] == "created"
+-        out(*docker,"start",cid)
++        attached=sp.Popen(docker+["start","-a",cid],stdout=sp.PIPE,stderr=sp.STDOUT)
++        reader=threading.Thread(target=collect,daemon=True)
++        reader.start()
++        deadline=time.monotonic()+10
++        while not state()["Running"]:
++            if attached.poll() is not None or time.monotonic()>=deadline:
++                raise RuntimeError("deployment start failed")
++            time.sleep(.1)
+         with (here/"journey.sh").open("rb") as script:
+             logged("journey.log",docker+["exec","-i",cid,"sh","-s","--",*assets()],160,stdin=script)
++    except BaseException:
++        save("first-error.json",json.loads(fixture.safe_exception()))
++        raise
+     finally:
+         if state()["Running"]:
+@@ -209,9 +250,14 @@
+         final = state()
+         save("stopped.json",final)
++        if attached is not None:
++            code=attached.wait(timeout=10)
++            reader.join(timeout=2)
++            save("attached.json",dict(exit=code,drained=bool(drained)))
++            assert code==0 and drained
+         assert final["Status"] == "exited" and final["Pid"] == 0 and not final["OOMKilled"] and final["ExitCode"] == 0
+     return dict(cid=cid,journey=digest(root/"journey.log"))
+
+ def stop_worker():
+-    raise RuntimeError("never stop or prune the shared Docker builder")
++    raise RuntimeError("return only the separately provisioned worker by verified owner ID")
+
+ steps = {"mac-build":(None,native),"mac-live":("mac-build",native),"linux-inputs":(None,inputs),
+--- a/linux-platform-recovery/journey.sh
++++ b/linux-platform-recovery/journey.sh
+@@ -10,32 +10,65 @@
+ test "$binary" = "$(sed -n 2p /usr/local/bin/media_server.native-sdk)"
+ echo "binary $binary"
++phase=readiness
++response=0
++trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "failed stage=$phase exit=$rc"; if test "$response" = 1; then fixture headers; fixture error; fi; fi' EXIT
++fixture() {
++    PYTHONHOME=/kit/usr LD_LIBRARY_PATH=/kit/usr/lib/x86_64-linux-gnu /kit/usr/bin/python3.13 -B /kit/fixture.py "$@" 2>/dev/null
++}
+ base=http://127.0.0.1:8080
+-timeout 45 sh -c 'until curl -fsS --max-time 2 http://127.0.0.1:8080/setup -o /dev/null 2>/dev/null; do sleep 1; done'
++phase="GET /setup readiness expected=200"
++actual=$(timeout 45 sh -c '
++    while :; do
++        status=$(curl -s --max-time 2 -D headers -o body -w "%{http_code}" http://127.0.0.1:8080/setup) && { echo "$status"; exit 0; }
++        rc=$?
++        test "$rc" = 7 || exit "$rc"
++        sleep 1
++    done
++')
++echo "$phase actual=$actual"
++response=1
++test "$actual" = 200
+ request() {
++    response=0
+     route=$1
+     expected=$2
+     shift 2
+-    actual=$(curl -sS --max-time 10 --cookie jar --cookie-jar jar -D headers -o body -w '%{http_code}' "$@" "$base$route")
++    method=GET
++    if test "$#" -gt 0; then method=POST; fi
++    phase="$method $route expected=$expected"
++    echo "request $phase"
++    actual=$(curl -sS --max-time 10 --cookie jar --cookie-jar jar -D headers -o body -w '%{http_code}' "$@" "$base$route") || {
++        rc=$?
++        echo "transport exit=$rc observed=$actual"
++        return "$rc"
++    }
++    phase="$phase actual=$actual response-contract"
+     echo "$route expected=$expected observed=$actual bytes=$(wc -c <body)"
++    response=1
+     test "$actual" = "$expected"
+ }
+ request /setup 200
++phase="GET /setup missing auth-setup-form"
+ grep -q auth-setup-form body
+-pw=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+-printf 'username=admin&password=Aa9%%21%s' "$pw" >login
+-cp login setup
+-printf '&confirm=Aa9%%21%s&setupCode=' "$pw" >>setup
+-tr -d '\r\n' </var/lib/mediaserver/users.json.setup-code >>setup
++response=0
++phase=setup-input
++fixture forms /var/lib/mediaserver/users.json.setup-code
+ request /setup 302 --data-binary @setup
++phase="$method $route expected=$expected actual=$actual check=^location: /login[[:space:]]*$"
+ grep -iq '^location: /login[[:space:]]*$' headers
+ request /ops/search 302
+ request "$1" 401
+ request /login 302 --data-binary @login
++phase="$method $route expected=$expected actual=$actual check=^location: /ops/home[[:space:]]*$"
+ grep -iq '^location: /ops/home[[:space:]]*$' headers
+ request /auth/whoami 200
++fixture who
++phase="$method $route expected=$expected actual=$actual check=role[[:space:]]*:[[:space:]]*admin"
+ grep -Eq '"role"[[:space:]]*:[[:space:]]*"admin"' body
+ for page in /ops/home /ops/dashboard /ops/sources /ops/recordings /ops/search /client/live /client/dashboard; do
+     request "$page" 200
++    phase="$method $route expected=$expected actual=$actual check=<html"
+     grep -iq '<html' body
++    phase="$method $route expected=$expected actual=$actual check=^content-type: text/html"
+     grep -iq '^content-type: text/html' headers
+ done
+@@ -43,9 +76,14 @@
+ while test "$#" -gt 0; do
+     request "$1" 200
++    phase="$method $route expected MIME=$2"
+     grep -iq "^content-type: $2" headers
++    phase="$method $route expected=$expected actual=$actual check=^x-content-type-options: nosniff"
+     grep -iq '^x-content-type-options: nosniff' headers
++    phase="$method $route expected=$expected actual=$actual check=cache-control-no-store"
+     grep -i '^cache-control:' headers | grep -qi no-store
++    phase="$method $route expected=$expected actual=$actual check=cache-control-private"
+     grep -i '^cache-control:' headers | grep -qi private
+     measured=$(sha256sum body | cut -d' ' -f1)
++    phase="$phase asset expected=$3 observed=$measured"
+     test "$measured" = "$3"
+     echo "mime=$2 sha256=$measured private no-store nosniff"
+@@ -57,7 +95,11 @@
+ done
+ request /ops/api/recordings/status 200
++phase="$method $route expected=$expected actual=$actual check=^content-type: application/json"
+ grep -iq '^content-type: application/json' headers
+ request /client/api/views 200
++phase="$method $route expected=$expected actual=$actual check=^content-type: application/json"
+ grep -iq '^content-type: application/json' headers
++response=0
++phase=rtsp
+ cd /opt/mediaserver
+ # The input is a dedicated copy of the approved test clip, mounted read-only.
+@@ -67,2 +109,4 @@
+ wc -c decoded.raw
+ sha256sum decoded.raw
++phase=sdk-mapping
++fixture mapped
+--- a/linux-platform-recovery/linux_build.py
++++ b/linux-platform-recovery/linux_build.py
+@@ -12,5 +12,5 @@
+ allocated=lambda:raw.stat().st_blocks*512
+ container='buildx_buildkit_'+builder+'0'; gib=2**30
+-assert out(*docker,'ps','--format','{{.Names}}').splitlines()==[]
++assert out(*docker,'ps','--format','{{.Names}}')==container
+ assert not out(*docker,'image','ls','--filter','reference='+tag,'-q')
+ guest=int(out(*docker,'run','--rm','--pull=never','--read-only','--cap-drop','ALL','--network','none','30128782ec2a','df','-Pk','/').splitlines()[-1].split()[3])*1024
+@@ -20,8 +20,8 @@
+ arch=root/'image.oci.tar'
+ assert not arch.exists()
+-args=docker+['buildx','build','--builder','desktop-linux','--platform','linux/amd64','--network','none','--resource','memory=6g','--resource','memory-swap=6g','--no-cache','--build-context','vendor='+data['vendor'],'-f',str(root/'source/packaging/linux/Dockerfile'),'--build-arg','BUILD_JOBS=1','--build-arg','MEDIA_SDK_PROFILE=native','--build-arg','NATIVE_SDK_SHA256='+data['sdk'],'--build-arg','PRODUCT_SOURCE_SHA='+data['source'],'--progress','plain','--metadata-file',str(root/'metadata.json'),'--output','type=oci,dest='+str(arch),'--tag',tag,str(root/'source')]
++args=docker+['buildx','build','--builder',builder,'--platform','linux/amd64','--network','none','--resource','memory=6g','--resource','memory-swap=6g','--no-cache','--build-context','vendor='+data['vendor'],'-f',str(root/'source/packaging/linux/Dockerfile'),'--build-arg','BUILD_JOBS=1','--build-arg','MEDIA_SDK_PROFILE=native','--build-arg','NATIVE_SDK_SHA256='+data['sdk'],'--build-arg','PRODUCT_SOURCE_SHA='+data['source'],'--progress','plain','--metadata-file',str(root/'metadata.json'),'--output','type=oci,dest='+str(arch),'--tag',tag,str(root/'source')]
+ def interrupted(signum, frame): raise InterruptedError(signum)
+ for number in (signal.SIGTERM, signal.SIGHUP): signal.signal(number, interrupted)
+-begin=time.monotonic(); initial=minimum=free(); allocated0=peak=allocated(); reason=None
++sampled=0;begin=time.monotonic(); initial=minimum=free(); allocated0=peak=allocated(); reason=None
+ save('build-start.json',dict(args=args,tag=tag,guest=guest,host=initial,reserve=reserve,worker=(root/'worker.json').read_text(),maxSeconds=2400,minFree=39*gib,startTime=time.time()))
+ with (root/'build.log').open('xb') as log:
+@@ -31,4 +31,10 @@
+             minimum=min(minimum,free()); peak=max(peak,allocated())
+             if pressure()!=1 or minimum<39*gib or time.monotonic()-begin>2400: raise RuntimeError('host pressure/disk/time guard')
++            if not (root/'usage.jsonl').exists() or time.monotonic()-sampled>=15:
++                sampled=time.monotonic()
++                fields=['memory.current','memory.peak','memory.events','cpu.stat','io.stat']
++                usage=out(*docker,'exec',container,'cat',*['/sys/fs/cgroup/'+field for field in fields])
++                with (root/'usage.jsonl').open('a') as f:
++                    print(json.dumps(dict(elapsed=sampled-begin,cgroup=usage,free=free(),raw=allocated())),file=f)
+             time.sleep(3)
+     except BaseException as error:
+--- a/linux-platform-recovery/accept.py
++++ b/linux-platform-recovery/accept.py
+@@ -18,8 +18,12 @@
+     return json.loads(raw)
+ def out(args):return subprocess.check_output(args,text=True,timeout=180)
+-inv=json.loads((past/'sdk-files.json').read_bytes());scan=json.loads((past/'scanner-plugins.json').read_bytes());factories=scan['elements']
++evidence=Path(__file__).resolve().parent.parent
++inv=json.loads((evidence/'linux-sdk/sdk-files.json').read_bytes())
++for key,value in json.loads((evidence/'linux-plan-review.json').read_bytes())['changedLibraries'].items():
++    inv[key]['sha256']=value
++scan=json.loads((past/'scanner-plugins.json').read_bytes());factories=scan['elements']
+ def verify_inputs():
+     typelibs={}
+-    with tarfile.open(root/'vendor/native-sdk.tar') as sdk:
++    with tarfile.open(Path(data['vendor'])/'native-sdk.tar') as sdk:
+         for k in inv:
+             if not k.startswith('lib/mediaserver-girepository/') or not k.endswith('.typelib'):continue
+@@ -100,6 +104,6 @@
+ with arch.open('rb') as f: archive_sha=sha(f)
+ save('oci.json',dict(layoutIndex='sha256:'+hashlib.sha256(index_bytes).hexdigest(),exported=top,manifest=manifest,config=config,layers=layers,previousLayers=old_layers,diffIDs=cfg['rootfs']['diff_ids'],previousDiffIDs=old_cfg['rootfs']['diff_ids'],blobs=len(seen),tar=archive_sha,size=arch.stat().st_size,source=data['source'],sdk=data['sdk']))
+-subprocess.run(dk+['image','load','-i',str(arch)],check=True,timeout=300)
+ local=json.loads(out(dk+['image','inspect','--platform','linux/amd64',tag]))[0]
++assert local['Id'] in (config,top) and meta['containerimage.config.digest']==config
+ assert local['RootFS']['Layers']==cfg['rootfs']['diff_ids'] and local['Config']['Labels']==conf['Labels'] and local['Architecture']=='amd64' and local['Os']=='linux'
+ name='ms-v460-image-readback-'+tag.rsplit('-',1)[-1]
+@@ -124,8 +128,3 @@
+ assert all(p.startswith(prefix+'/lib/pkgconfig/') for k,p in pcs.items() if k.startswith(('gstreamer','libav','ms-native','libonnx')))
+ assert not out(dk+['ps','-aq','--filter','name=^/'+name+'$']).strip()
+-from fscompare import compare
+-delta=compare(root,prev/'linux-amd64.docker.tar',old_layers,layers)
+-delta['changedConfigKeys']=[k for k in sorted(set(cfg)|set(old_cfg)) if cfg.get(k)!=old_cfg.get(k)]
+-delta['changedDeploymentKeys']=[k for k in sorted(set(conf)|set(old_cfg['config'])) if conf.get(k)!=old_cfg['config'].get(k)]
+-save('comparison.json',delta)
+ save('accepted.json',dict(seconds=time.monotonic()-start,ELF=lines[1],sdkBinding=lines[2],compileMemoryPeak=int(lines[3]),typelibs=len(gi),factories=len(factories),scanner=scan['sha256'],pcCount=len(pcs),pc=pcs,installedSDKFiles=sum(v['kind']=='file' for v in inv.values()),tag=tag,platform='emulated linux/amd64',buildSource=data['head'],oci=top,config=config,manifest=manifest,containerResidual=0))
+--- a/linux-storage-recovery/kit/storage.py
++++ b/linux-storage-recovery/kit/storage.py
+@@ -1,2 +1,3 @@
++import fixture
+ import collections,errno,fcntl,hashlib,http.client,http.cookies,json,os,secrets,shutil,signal,socket,stat,subprocess,sys,time,traceback,urllib.parse
+ from pathlib import Path as P
+@@ -56,12 +57,15 @@
+   for k,v in r.getheaders():
+    if k.lower()=='set-cookie':cookies.update({n:m.value for n,m in http.cookies.SimpleCookie(v).items()})
+-  append('http.jsonl',dict(ns=now(),method=method,path=path,status=r.status,bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
++  ok=(r.status==302 and r.getheader('Location')==redirect) if redirect else 200<=r.status<300
++  append('http.jsonl',dict(ns=now(),method=method,path=path,status=r.status,location=fixture.location(r.getheader('Location')),expected=redirect and '302 '+redirect or '2xx',bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest(),**({} if ok else fixture.failure(raw))))
+   if redirect:
+    assert r.status==302 and r.getheader('Location')==redirect,(path,r.status)
+    return
+   if not 200<=r.status<300:
+-   (out/'first-response.bin').write_bytes(raw)
+    raise RuntimeError((method,path,r.status))
+   return json.loads(raw) if raw and path!='/setup' else {}
++ except BaseException:
++  append('request-errors.jsonl',dict(method=method,path=path,expected=redirect and '302 '+redirect or '2xx',exception=fixture.safe_exception()))
++  raise
+  finally:c.close()
+ def load(child):
+@@ -71,7 +75,6 @@
+   try:request('GET','/setup');break
+   except ConnectionRefusedError:time.sleep(.2)
+- pw='Aa9!'+secrets.token_hex(24)
+- login=dict(username='admin',password=pw)
+- request('POST','/setup',dict(**login,confirm=pw,setupCode=(state/'users.json.setup-code').read_text().strip()),True,'/login')
++ login=fixture.login_fields()
++ request('POST','/setup',fixture.setup_fields(login,state/'users.json.setup-code'),True,'/login')
+  request('POST','/login',login,True,'/ops/home')
+  who=request('GET','/auth/whoami')
+@@ -127,10 +130,17 @@
+  signal.signal(signal.SIGALRM,interrupt)
+  signal.alarm(160)
+- with (out/'server.log').open('xb') as log:
+-  p=subprocess.Popen(['/usr/local/bin/media_server'],cwd='/opt/mediaserver',env=env,stdout=log,stderr=subprocess.STDOUT)
++ with (out/'server.log').open('x') as log:
++  import threading
++  drained=[]
++  def collect():
++   fixture.product_log(p.stdout,log)
++   drained.append(True)
++  p=subprocess.Popen(['/usr/local/bin/media_server'],cwd='/opt/mediaserver',env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
++  reader=threading.Thread(target=collect,daemon=True)
+   try:
++   reader.start()
+    load(p)
+   except BaseException:
+-   (out/'first-load-error').write_text(traceback.format_exc());raise
++   (out/'first-load-error').write_text(fixture.safe_exception());raise
+   finally:
+    signal.alarm(0)
+@@ -147,5 +157,6 @@
+    listeners=[s for n in ['tcp','tcp6'] for s in P('/proc/net/'+n).read_text().splitlines()[1:] if s.split()[3]=='0A']
+    dump('listeners.json',listeners)
+-   assert active and not forced and p.returncode==0 and end-t<=10_000_000_000 and not listeners
++   reader.join(timeout=2)
++   assert drained and active and not forced and p.returncode==0 and end-t<=10_000_000_000 and not listeners
+ def reconcile(trace,records,load,stages,exit,kind):
+  assert trace and [r['sequence'] for r in trace]==list(range(1,len(trace)+1))
+@@ -240,7 +251,7 @@
+   latency=statistics.median((b-a)/1e9 for a,b in zip(accepted,stored))
+   dump('trace-summary.json',dict(**result,elapsed=elapsed,window=before,storedPerSecond=before['stored']/elapsed,acceptedPerSecond=before['accepted']/elapsed,medianLatencySeconds=latency))
+- except Exception:errors.append(traceback.format_exc())
++ except Exception:errors.append(fixture.safe_exception())
+  try:dump('files-summary.json',artifacts(records,kind))
+- except Exception:errors.append(traceback.format_exc())
++ except Exception:errors.append(fixture.safe_exception())
+  dump('verification-errors.json',errors)
+  if errors:raise RuntimeError(errors)
+@@ -249,4 +260,5 @@
+  try:{'run':run,'verify':verify}[mode](kind,token,*rest)
+  except BaseException:
+-  if out.is_dir():(out/(mode+'-error.txt')).write_text(traceback.format_exc())
+-  raise
++  if out.is_dir():(out/(mode+'-error.txt')).write_text(fixture.safe_exception())
++  print(fixture.safe_exception(),file=sys.stderr)
++  sys.exit(1)
+--- /dev/null
++++ b/linux-storage-recovery/kit/fixture.py
+@@ -0,0 +1,166 @@
++"""Private Linux acceptance inputs and secret-free diagnostic identifiers."""
++import hashlib
++import json
++import re
++import secrets
++import sys
++import urllib.parse
++from pathlib import Path
++
++# Each pair has 8 * 64 choices. The separator breaks every run of digits,
++# keyboard letters, repeated characters and the admin username. 24 pairs give 216 bits.
++LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
++SEPARATORS = '!@$%&*+?'
++
++def login_fields():
++    password = 'Aa9#' + ''.join(secrets.choice(SEPARATORS) + secrets.choice(LETTERS)
++                               for _ in range(24))
++    pattern = r'Aa9#(?:[!@$%&*+?][A-Za-z0-9_\-]){24}'
++    if not re.fullmatch(pattern, password) or 'admin' in password.lower():
++        raise ValueError('invalid generated admin credential')
++    return dict(username='admin', password=password)
++
++def setup_fields(login, path):
++    code = Path(path).read_text().strip()
++    if not code:
++        raise ValueError('missing bootstrap code')
++    return dict(**login, confirm=login['password'], setupCode=code)
++
++MESSAGES = {
++    '설정 코드를 확인하고 다시 입력하세요.':'setup-code',
++    '최초 setup username은 admin이어야 합니다.':'username',
++    '비밀번호 확인이 일치하지 않습니다.':'confirmation',
++    '비밀번호 길이가 정책 기준보다 짧습니다.':'length',
++    '비밀번호에 username을 포함할 수 없습니다.':'contains-username',
++    '같은 문자를 3회 이상 연속 사용할 수 없습니다.':'repeat',
++    '4자리 이상 연속된 숫자 배열을 사용할 수 없습니다.':'sequence',
++    '키보드 배열과 같은 예측 가능한 패턴을 사용할 수 없습니다.':'keyboard',
++    '흔한 비밀번호는 사용할 수 없습니다.':'common',
++    '로그인 정보가 올바르지 않습니다.':'credentials',
++    '로그인 실패가 반복되어 계정이 잠시 잠겼습니다.':'locked',
++    'safe password hashing is unavailable':'hash-unavailable',
++    'local setup authorization expired':'expired',
++    'local setup credential cleanup required':'credential-cleanup',
++    'atomic first setup is unavailable':'atomic-setup',
++    'setup authorization required':'setup-authorization',
++    'chmod auth users':'chmod-users',
++    'chmod temporary auth':'chmod-temp',
++    'inspect auth users':'inspect-users',
++    'open temporary auth':'open-temp',
++    'open unique temporary auth':'unique-temp',
++    'remove temporary auth':'remove-temp',
++    'replace auth users':'replace-users',
++    'write auth users':'write-users',
++    'Permission denied':'permission',
++    'No space left on device':'disk-full',
++    'Read-only file system':'read-only',
++    'recording unavailable':'recording-unavailable',
++    'random':'random-source',
++    'session':'session',
++    'login requires MEDIA_SERVER_AUTH_MODE=session':'auth-mode',
++}
++
++def failure(raw):
++    text = raw.decode('utf8', 'replace')
++    alert = re.search(r'<div [^>]*data-testid="auth-message"[^>]*>(.*?)</div>', text, re.S)
++    message = alert.group(1) if alert else ''
++    shape='auth-alert' if alert else 'other'
++    keys=[]
++    if not message:
++        try:
++            obj = json.loads(text)
++            shape='json-'+type(obj).__name__
++            if isinstance(obj,dict):
++                keys=sorted(set(obj)&{'error','code','message','reason','status','detail'})
++            if isinstance(obj, dict) and isinstance(obj.get('error'), str):
++                message = obj['error']
++        except ValueError:
++            pass
++    return dict(shape=shape,keys=keys,errors=[v for k,v in MESSAGES.items() if k in message] or ['unknown-response'],
++                errorDigest=hashlib.sha256((message or text).encode()).hexdigest())
++
++def location(value):
++    return value if value in ('/login','/setup','/ops/home','/password/change','/client/live') else ('other' if value else 'missing')
++
++def mapped():
++    matches = []
++    for p in Path('/proc').glob('[0-9]*/maps'):
++        try:
++            if any(line.endswith(' /usr/local/bin/media_server') for line in p.read_text().splitlines()):
++                matches.append(p)
++        except (FileNotFoundError, ProcessLookupError, PermissionError):
++            continue
++    if len(matches) != 1:
++        raise RuntimeError('expected one server')
++    print('mapped pid',matches[0].parent.name)
++    paths = {s.split()[-1] for s in matches[0].with_name('maps').read_text().splitlines()}
++    for lib, expected in {
++        'libgstreamer-1.0.so.0.2801.0':'d9af2bb80fcf657c3bc58a89aea43411682d168bda587ffeb93ae76a5af5e680',
++        'libgstrtsp-1.0.so.0.2801.0':'eb774d191b456812e1b03cad611f0859ef0019e817891de00dfc8b27e45f30e3',
++    }.items():
++        target = '/opt/mediaserver-sdk/lib/' + lib
++        if {p for p in paths if Path(p).name.startswith(lib.split('.so')[0]+'.so')} != {target}:
++            raise RuntimeError('SDK mapping mismatch '+lib)
++        actual = hashlib.sha256(Path(target).read_bytes()).hexdigest()
++        if actual != expected:
++            raise RuntimeError('SDK bytes mismatch '+lib)
++        print(target,actual)
++    print(json.dumps(sorted(p for p in paths if p.startswith('/') and '.so' in p)))
++
++def main():
++    action = sys.argv[1]
++    if action == 'forms':
++        login = login_fields()
++        for name, fields in [('setup',setup_fields(login,sys.argv[2])),('login',login)]:
++            with open(name,'x') as f:
++                f.write(urllib.parse.urlencode(fields))
++    elif action == 'headers':
++        from email.parser import BytesParser
++        headers=BytesParser().parsebytes(Path('headers').read_bytes().split(b'\n',1)[1])
++        mime=headers.get_content_type()
++        print(json.dumps(dict(location=location(headers.get('Location')),
++              mime=mime if mime in ('text/html','text/css','text/javascript','application/json','text/plain') else 'other',
++              private='private' in headers.get('Cache-Control','').lower(),
++              noStore='no-store' in headers.get('Cache-Control','').lower(),
++              nosniff=headers.get('X-Content-Type-Options','').lower()=='nosniff')))
++    elif action == 'error':
++        print(json.dumps(failure(Path('body').read_bytes())))
++    elif action == 'who':
++        user = json.loads(Path('body').read_bytes())
++        if user.get('authenticated') is not True or user.get('username') != 'admin' or user.get('role') != 'admin':
++            raise RuntimeError('admin identity mismatch')
++    elif action == 'mapped':
++        mapped()
++    else:
++        raise ValueError('unknown action')
++
++def safe_exception():
++    import traceback
++    exc = sys.exc_info()[1]
++    return json.dumps(dict(error=type(exc).__name__, errno=getattr(exc,'errno',None),
++                           frames=[(Path(f.filename).name,f.name,f.lineno)
++                                   for f in traceback.extract_tb(exc.__traceback__)]))
++
++def product_log(stream, dest):
++    # Keep shutdown markers and diagnostic categories. Untrusted free text can contain credentials.
++    for raw in iter(stream.readline,b''):
++        line=raw.decode('utf8','replace').strip()
++        if line.startswith('[shutdown] '):
++            try:
++                row=json.loads(line[11:])
++                stage,edge=row['stage'],row['edge']
++                if re.fullmatch('[a-z-]{1,64}',stage) and edge in ('begin','end'):
++                    fields={k:row[k] for k in ('ns','thread','id','value','beginNs') if type(row.get(k)) is int}
++                    print('[shutdown] '+json.dumps(dict(stage=stage,edge=edge,**fields)),file=dest,flush=True)
++                    continue
++            except (ValueError,KeyError,TypeError):
++                pass
++        tags=re.findall(r'\b(error|failed|warning|exception|denied|invalid|bind|listen|shutdown|setup|login|RTSP|HTTP|OOM|timeout|permission|missing|unavailable|refused)\b',line,re.I)
++        print(json.dumps(dict(tags=tags,sha256=hashlib.sha256(raw).hexdigest())),file=dest,flush=True)
++
++if __name__ == '__main__':
++    try:
++        main()
++    except Exception:
++        print(safe_exception(),flush=True)
++        sys.exit(1)
+--- /dev/null
++++ b/recovery-check.py
+@@ -0,0 +1,125 @@
++from pathlib import Path as P
++import sys,subprocess as sp,tempfile,json,io,urllib.parse,os,hashlib
++from unittest.mock import patch
++p=P.cwd()
++repo=p.parents[3]
++kit=p/'linux-storage-recovery/kit'
++sys.path.insert(0,str(kit))
++import fixture as f,storage as s
++src=(repo/'src/ingress/http_auth.cpp').read_text()
++def function(prefix):
++ start=src.index(prefix)
++ return src[start:src.index('\n}',start)+2]
++cpp='''
++#include <algorithm>
++#include <array>
++#include <string>
++#include <sstream>
++#include <iostream>
++#include <vector>
++#include <cctype>
++struct WebRtcHttpRuntimeConfig {std::string auth_password_policy;int auth_password_min_length=0,auth_password_history_count=0;};
++struct UserRecord {};
++bool PasswordWasUsedBefore(const std::string&,const UserRecord&){std::abort();}
++struct PasswordPolicyResult {bool ok;std::vector<std::string> errors;std::string message;};
++'''+'\n'.join(map(function,['std::string ToLower(','void AddPolicyError(','int PasswordCharacterClassCount(','bool ContainsRepeatedCharacterRun(','bool ContainsSequentialNumberRun(','bool ContainsKeyboardPattern(','bool IsCommonPassword(','PasswordPolicyResult ValidatePasswordPolicy(']))+'''
++int main(){std::string v;while(std::getline(std::cin,v)){
++for(auto policy:{"kr-privacy","strict","custom"})
++std::cout<<ValidatePasswordPolicy({policy},"admin",v,v,nullptr).ok;
++std::cout<<"\\n";}}
++'''
++with tempfile.TemporaryDirectory(dir=p) as temp:
++ t=P(temp);os.chdir(t)
++ P('policy.cc').write_text(cpp)
++ sp.run(['clang++','-std=c++17','policy.cc','-o','policy'],check=True)
++ passwords=[f.login_fields()['password'] for _ in range(10000)]
++ for sep in f.SEPARATORS:
++  for char in f.LETTERS:
++   with patch.object(f.secrets,'choice',side_effect=lambda alphabet:sep if alphabet==f.SEPARATORS else char):
++    passwords.append(f.login_fields()['password'])
++ bad=['Aa9!abbbCdeFG','Aa9!1234bcDe','Aa9!4321bcDe','Aa9!qwerBcDe','Aa9!adminBcDe','short']
++ result=sp.check_output(['./policy'],input='\n'.join(passwords+bad)+'\n',text=True).splitlines()
++ assert result==['111']*len(passwords)+['000']*len(bad)
++ print('actual bootstrap policy',len(passwords),'valid,',len(bad),'rejected across three modes')
++ code='test+code&%='
++ P('code').write_text(code+'\n')
++ sp.run([sys.executable,'-B',kit/'fixture.py','forms','code'],check=True)
++ parse=lambda name:dict(urllib.parse.parse_qsl(P(name).read_text()))
++ a=parse('login');assert parse('setup')==dict(**a,confirm=a['password'],setupCode=code)
++ raw=('<div class="message auth-message error" data-testid="auth-message" role="alert">같은 문자를 3회 이상 연속 사용할 수 없습니다.</div>'+code).encode()
++ assert f.failure(raw)['errors']==['repeat']
++ log=io.StringIO()
++ f.product_log(io.BytesIO(b'[shutdown] {"stage":"main-stop","edge":"end"}\nAuthorization: '+code.encode()+b'\n'),log)
++ assert code not in log.getvalue() and 'main-stop' in log.getvalue()
++ s.out=t
++ from unittest.mock import MagicMock
++ c=MagicMock();r=c.getresponse.return_value
++ r.getheaders.return_value=[('Set-Cookie','session='+a['password'].encode().hex())]
++ with patch.object(s.http.client,'HTTPConnection',return_value=c):
++  r.status=302;r.getheader.return_value='/login';r.read.return_value=b''
++  s.request('POST','/setup',parse('setup'),True,'/login')
++  assert urllib.parse.parse_qs(c.request.call_args.args[2])['setupCode']==[code]
++  r.getheader.return_value='/ops/home';s.request('POST','/login',a,True,'/ops/home')
++  assert c.request.call_args.args[3]['Cookie'].startswith('session=')
++  r.status=400;r.read.return_value=raw
++  try:s.request('POST','/setup',parse('setup'),True,'/login')
++  except AssertionError:pass
++  else:raise AssertionError('400 accepted')
++  assert 'repeat' in P('http.jsonl').read_text()
++  for path in t.glob('*.jsonl'):
++   assert all(secret not in path.read_text() for secret in [code,a['password'],a['password'].encode().hex()])
++ print('form roundtrip, session, HTTP failure, shutdown and redaction PASS')
++os.chdir(p)
++with tempfile.TemporaryDirectory(dir=p) as tmp:
++ t=P(tmp)
++ # Replace container boundaries only. Run the actual request, redirect and asset checks.
++ script=(p/'linux-platform-recovery/journey.sh').read_text()
++ script=script.replace('/var/tmp/mediaserver',tmp).replace('/var/lib/mediaserver/users.json.setup-code',tmp+'/code').replace('/opt/mediaserver',tmp).replace('/usr/local/bin/media_server',tmp+'/binary').replace('/usr/share/doc/mediaserver/native-sdk-readback',tmp+'/stamp')
++ script=script.replace('PYTHONHOME=/kit/usr LD_LIBRARY_PATH=/kit/usr/lib/x86_64-linux-gnu /kit/usr/bin/python3.13 -B /kit/fixture.py',sys.executable+' -B '+str(kit/'fixture.py'))
++ script=script.replace('fixture mapped','echo mapping-boundary')
++ (t/'code').write_text('secret+code&')
++ (t/'binary').write_bytes(b'asset')
++ h=hashlib.sha256(b'asset').hexdigest()
++ for n in ['stamp','binary.native-sdk']:(t/n).write_text('prefix\n'+h+'\n')
++ for n,body in {'id':'echo 10001','dpkg':'echo amd64','timeout':'shift; exec "$@"','gst-launch-1.0':'echo decoded >decoded.raw','curl':r'''exec python3 fake.py "$@"'''}.items():
++  file=t/n;file.write_text('#!/bin/sh\n'+body+'\n');file.chmod(0o700)
++ (t/'fake.py').write_text(r'''
++import sys,os,json,urllib.parse as u,pathlib
++P=pathlib.Path
++if '-w' not in sys.argv:sys.exit()
++path=u.urlsplit(sys.argv[-1]).path
++mime='text/html';loc='/login';status=200;body='<html auth-setup-form>'
++if '--data-binary' in sys.argv:
++ fields=dict(u.parse_qsl(P(sys.argv[sys.argv.index('--data-binary')+1][1:]).read_text()))
++ assert fields['username']=='admin' and fields['password']==dict(u.parse_qsl(P('login').read_text()))['password']
++ status=302
++ if path=='/setup':
++  assert fields['setupCode']==P('code').read_text() and fields['confirm']==fields['password']
++  if os.getenv('DENY')=='redirect':loc='/setup'
++  if os.getenv('DENY')=='setup':
++   status=400;body='<div data-testid="auth-message">같은 문자를 3회 이상 연속 사용할 수 없습니다.</div>'+fields['password']
++ else:loc='/ops/home';P('session').touch()
++elif path=='/setup' and os.getenv('DENY')=='ready':status=503;body=json.dumps(dict(error='recording unavailable'))
++elif path=='/auth/whoami':body=json.dumps(dict(authenticated=True,username='admin',role='admin'))
++elif path=='/ops/search' and not P('session').exists():status=302
++elif '/assets/' in path:
++ status=401 if not P('session').exists() else 404 if 'previous' in path or 'manifest' in path else 200
++ mime='text/javascript';body='asset'
++elif '/api/' in path:mime='application/json'
++P('headers').write_text('HTTP/1.1 200 OK\nlocation: '+loc+'\ncontent-type: '+mime+'\nx-content-type-options: nosniff\ncache-control: private, no-store\n')
++P('body').write_text(body)
++print(status,end='')
++''')
++ for deny in ["ready","setup","redirect",""]:
++  if (t/"session").exists():(t/"session").unlink()
++  env=dict(os.environ,PATH=str(t)+':'+os.environ['PATH'])
++  env['DENY']=deny
++  args=sum(([f'/ops/assets/vms/{i}.js','text/javascript',h] for i in range(6)),[])
++  result=sp.run(['sh','-s','--',*args],input=script,text=True,cwd=t,env=env,stdout=sp.PIPE,stderr=sp.STDOUT)
++  assert (result.returncode!=0)==bool(deny),result.stdout[-400:]
++  assert dict(ready='recording-unavailable',setup='repeat',redirect='/setup',success='mapping-boundary')[deny or 'success'] in result.stdout
++  if deny=='ready':continue
++  assert dict(urllib.parse.parse_qsl((t/'login').read_text()))['password'] not in result.stdout
++  if deny:
++   for name in ['login','setup']:(t/name).unlink()
++ print('deployment shell success and 400 propagation PASS, simulated external operations')
