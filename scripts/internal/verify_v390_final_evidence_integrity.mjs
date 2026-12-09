@@ -23,6 +23,7 @@ import {
   validateCanonicalParentAcceptanceSummary,
 } from "./v390_ui_native_exact_cases_lib.mjs";
 import {
+  verifyStorageEvidence,
   validateCleanupMeasurement,
   validateIterationLedger,
   validateMonotonicDurationEvidence,
@@ -472,7 +473,11 @@ function readChild(filePath, label) {
   assert(filePath, `${label} summary path missing`);
   const resolved = path.isAbsolute(filePath) ? filePath : path.resolve(path.dirname(summaryPath), filePath);
   const contained = requireContainedFile(outputReal, resolved, `${label} summary`);
-  return JSON.parse(fs.readFileSync(contained, "utf8"));
+  const child = JSON.parse(fs.readFileSync(contained, "utf8"));
+  if (label === "30-minute" || label === "120-minute") {
+    verifyStorageEvidence(path.join(path.dirname(contained),"storage"), child.storageEvidence);
+  }
+  return child;
 }
 
 function validateLongrunChild(child, durationMinutes, label) {

@@ -2,6 +2,220 @@
 
 import path from "node:path";
 import os from "node:os";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {createHash} from "node:crypto";
+
+// 큰 힙 그래프와 서버 로그는 한 번에 메모리에 올리지 않는다.
+function storageDigest(root, name) {
+  assert(/^[\w.-]+$/.test(name) && ![".", ".."].includes(name), "invalid storage filename");
+  const file = path.join(root, name);
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    assert(stat.isFile() && stat.nlink === 1 && stat.uid === process.getuid(), "foreign storage artifact");
+    const hash = createHash("sha256");
+    const buffer = Buffer.allocUnsafe(65536);
+    let size;
+    while ((size = fs.readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, size));
+    const after = fs.lstatSync(file);
+    assert(after.dev === stat.dev && after.ino === stat.ino && after.ctimeMs === stat.ctimeMs, "changed storage artifact");
+    return hash.digest("hex");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// 감독기가 봉인한 요약과 같은 실행 디렉터리의 원본을 최종 캠페인에서 한 번 대조한다.
+export function verifyStorageEvidence(root, evidence) {
+  assert.equal(fs.realpathSync(root), root);
+  assert(evidence?.stored > 0 && evidence.generations?.length === 2 && evidence.recoveryFixtures > 0,
+    "missing longrun storage qualification");
+  for (const name of ["trace","events.jsonl","product-256.log","product-2.log","idle-1.json","final.json",
+    "storage-256.json","storage-2.json","post-256.json","post-2.json"]) {
+    assert(Object.hasOwn(evidence.hashes, name), "missing storage evidence " + name);
+  }
+  assert(Number.isSafeInteger(evidence.cycles) && evidence.cycles > 0, "missing observation cycles");
+  for (const name of observationFiles(evidence.cycles, evidence.detailed, evidence.platform)) {
+    assert(Object.hasOwn(evidence.hashes, name), "missing observation " + name);
+  }
+  assert.deepEqual(fs.readdirSync(root).sort(), Object.keys(evidence.hashes).sort());
+  for (const [name, hash] of Object.entries(evidence.hashes)) {
+    assert.equal(storageDigest(root, name), hash, "changed storage evidence " + name);
+  }
+}
+
+// 종료한 두 서버의 원본을 순서대로 읽는다. 마지막 줄 잘림과 회복 시험 외 손상도 실패다.
+async function readStorageLines(root, name, hashes, visit) {
+  const file = path.join(root, name);
+  const stat = fs.lstatSync(file);
+  assert(stat.isFile() && stat.nlink === 1 && stat.uid === process.getuid(), "foreign storage input");
+  const hash = createHash("sha256");
+  let tail = Buffer.alloc(0);
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  for await (const chunk of fs.createReadStream(file, {flags:fs.constants.O_NOFOLLOW | fs.constants.O_RDONLY})) {
+    hash.update(chunk);
+    const data = Buffer.concat([tail, chunk]);
+    let start = 0;
+    for (let end = data.indexOf(10); end !== -1; end = data.indexOf(10, start)) {
+      visit(decoder.decode(data.subarray(start, end)));
+      start = end + 1;
+    }
+    tail = data.subarray(start);
+    assert(tail.length < 8 * 1024 * 1024, "oversized storage line");
+  }
+  assert.equal(tail.length, 0, "partial storage line");
+  const after = fs.lstatSync(file);
+  assert(after.dev === stat.dev && after.ino === stat.ino && after.ctimeMs === stat.ctimeMs, "storage input changed");
+  hashes[name] = hash.digest("hex");
+}
+
+// 복구 응답과 관측 자료는 소유한 일반 파일만 읽고 읽은 바이트를 그대로 결속한다.
+function readOwned(root, name, hashes) {
+  const fd = fs.openSync(path.join(root,name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    assert(stat.isFile() && stat.nlink === 1 && stat.uid === process.getuid(), "foreign observation");
+    const data = fs.readFileSync(fd);
+    assert.equal(fs.fstatSync(fd).ctimeMs, stat.ctimeMs);
+    hashes[name] = createHash("sha256").update(data).digest("hex");
+    return data;
+  } finally { fs.closeSync(fd); }
+}
+
+// 메모리 그래프는 관측한 플랫폼에서 요구한다. 소비자가 실행되는 OS와 구분한다.
+function observationFiles(cycles, detailed, platform) {
+  const labels = Array.from({length:cycles}, (_, i) => "idle-" + (i+1)).concat("final");
+  assert(["darwin","linux"].includes(platform) && detailed.includes("idle-1") && detailed.includes("final"));
+  assert(detailed.every(label => labels.includes(label)));
+  const files = labels.map(label => label+".json");
+  if (platform === "darwin") {
+    for (const label of detailed) {
+      for (const ext of ["fd","threads","vm","heap","live","graph","memgraph"]) files.push(label+"."+ext);
+    }
+  }
+  return files;
+}
+
+// 접수·처리·저장·파일의 일대일 대응을 확인한다. POST 전송 ID는 별도 생성된다.
+export async function reconcileStorage(root, requiredCases) {
+  const hashes = {};
+  const accepted = [];
+  const seen = new Set();
+  const generations = [];
+  let sequence = 0, start = 0, stored = 0, busy = false, stopping = false, peakQueue = 0;
+  await readStorageLines(root, "trace", hashes, line => {
+    assert(line.startsWith("[event-storage] "), "invalid storage trace");
+    const row = JSON.parse(line.slice("[event-storage] ".length));
+    assert.equal(row.sequence, ++sequence, "missing storage trace");
+    for (const key of ["failed","dropped","mediaFailures","fileFailures"]) assert.equal(row[key], 0, key);
+    switch (row.edge) {
+      case "accepted":
+        assert(!stopping && /^evt_\d+_\d+$/.test(row.id) && !seen.has(row.id), "invalid or repeated acceptance");
+        seen.add(row.id);
+        accepted.push(row.id);
+        break;
+      case "dequeue":
+        assert(!busy && row.id === accepted[stored], "storage dequeue order");
+        busy = true;
+        break;
+      case "stored":
+        assert(busy && row.id === accepted[stored], "storage completion order");
+        stored++;
+        busy = false;
+        break;
+      case "stop":
+        assert(!stopping, "duplicate storage stop");
+        stopping = true;
+        break;
+      case "returned":
+        assert(stopping && !busy && stored === accepted.length && stored > start, "incomplete storage return");
+        break;
+      default: throw Error("unexpected storage edge " + row.edge);
+    }
+    assert.equal(row.stopping, stopping);
+    assert.equal(row.accepted, accepted.length - start);
+    assert.equal(row.stored, stored - start);
+    assert.equal(row.queue, accepted.length - stored - Number(busy));
+    peakQueue = Math.max(peakQueue, row.queue);
+    if (row.edge === "returned") {
+      generations.push({stored:stored-start, peakQueue});
+      start = stored;
+      sequence = peakQueue = 0;
+      stopping = false;
+    }
+  });
+  assert(generations.length === 2 && sequence === 0, "missing storage generation return");
+
+  const remaining = new Set(requiredCases);
+  assert(remaining.size && remaining.size === requiredCases.length, "invalid recovery plan");
+  const fixtures = new Set();
+  let index = 0;
+  let suffix = [];
+  await readStorageLines(root, "events.jsonl", hashes, line => {
+    if (suffix.length) {
+      assert.equal(line, suffix.shift(), "changed recovery fixture");
+      return;
+    }
+    const record = JSON.parse(line);
+    assert.equal(record.schema, "media-server.va.event-record.v1");
+    const id = record.eventId;
+    if (/^event-storage-recovery-evtpost-\d+-\d+$/.test(id)) {
+      assert(!fixtures.has(id) && record.eventType === "verify-recovery", "unexpected recovery record");
+      fixtures.add(id);
+      const records = JSON.parse(readOwned(root,id+".records.json",hashes));
+      const status = JSON.parse(readOwned(root,id+".status.json",hashes));
+      assert(records.records.some(row => row.eventId === id) && status.lastRecoveryStatus === "recovered",
+        "recovery result missing");
+      for (const observed of [records,status]) {
+        assert.equal(observed.skippedCorruptLines, 2 * fixtures.size, "unexpected corrupt line count");
+        assert.equal(observed.partialLineCount, 1, "unexpected partial line count");
+      }
+      const payload = readOwned(root,id,hashes);
+      const name = readOwned(root,id+".case",hashes).toString("utf8");
+      if (name.startsWith("soak-")) assert(remaining.delete(name), "unexpected recovery case");
+      suffix = ['{"schema":"media-server.va.event-record.v1","eventId":"corrupt",broken}',
+                '{"schema":"media-server.va.event-record.v1","eventId":"partial"'];
+      assert(payload.equals(Buffer.from([line, ...suffix].join("\n"))), "recovery bytes differ");
+      return;
+    }
+    assert(index < stored && id === accepted[index], "missing, reordered or foreign stored event");
+    index++;
+  });
+  assert(!suffix.length && !remaining.size && index === stored, "incomplete storage or recovery evidence");
+  assert.equal(fs.readdirSync(root).filter(name => /^event-storage-recovery-/.test(name)).length,
+    4 * fixtures.size, "unmatched recovery input");
+  const cycles = requiredCases.length;
+  const detailed = [];
+  let pid, sent = 0, queued = 0, time = 0;
+  for (let i=1; i<=cycles+1; i++) {
+    const label = i<=cycles ? "idle-"+i : "final";
+    const sample = JSON.parse(readOwned(root,label+".json",hashes));
+    pid ??= sample.pid;
+    assert(Number.isSafeInteger(pid) && pid>0 && sample.pid===pid && sample.monotonicNs>time, "changed observation generation");
+    time = sample.monotonicNs;
+    if (sample.detailed) detailed.push(label);
+    const storage = sample["event-storage"], post = sample["event-post"];
+    assert(storage.enabled && post.enabled && post.maxQueueSize===256);
+    assert(storage.enqueuedCount<=generations[0].stored && storage.enqueuedCount>=queued && post.sentCount>=sent);
+    if (i<=cycles) assert(storage.enqueuedCount>queued && post.sentCount>sent, "no new storage or POST activity");
+    if (label==="final") {
+      assert.equal(storage.queueSize,0);
+      assert.equal(storage.enqueuedCount,generations[0].stored);
+      assert.equal(storage.storedCount,storage.enqueuedCount);
+    }
+    queued = storage.enqueuedCount;
+    sent = post.sentCount;
+  }
+  for (const name of [...observationFiles(cycles,detailed,process.platform),"product-256.log","product-2.log",
+    "storage-256.json","storage-2.json","post-256.json","post-2.json"]) {
+    assert(fs.lstatSync(path.join(root,name)).size>0, "empty observation "+name);
+  }
+  for (const name of fs.readdirSync(root)) {
+    if (!Object.hasOwn(hashes, name)) hashes[name] = storageDigest(root, name);
+  }
+  return {pid, generations, stored, cycles, detailed, platform:process.platform, recoveryFixtures:fixtures.size, hashes};
+}
 
 const soakSuffixes = ["va-events", "event-post-schema", "event-post-recovery", "redaction", "runtime-idle"];
 const highRiskChangeAreas = new Set([

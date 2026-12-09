@@ -305,7 +305,16 @@ test('independent 120-minute reservation, dispatch and final area readback agree
     artifacts:[{path:'/tmp/media_server_predev-offline',contained:true,existedBefore:true,existsAfter:false,
       bytesBefore:1,bytesAfter:0,removedBytes:1}]};
   retain('predev-summary.json',{monotonicDuration,steps,soakIterationLedger:ledger,serverProcessLedger:{processes}});
-  const producer = {authorization,command,ports,invocationId,outputDir:owner.root,
+  // 승인 판독의 합성 파일도 요약과 같은 경로·바이트에 결속한다.
+  const hashes = {};
+  for (const file of ['trace','events.jsonl','product-256.log','product-2.log','idle-1.json','final.json',
+    'storage-256.json','storage-2.json','post-256.json','post-2.json']) {
+    write(f.directory,'result/storage/'+file,'offline '+file);
+    hashes[file]=hash('offline '+file);
+  }
+  const storageEvidence={stored:2,generations:[{stored:1},{stored:1}],recoveryFixtures:1,
+    cycles:1,detailed:['idle-1','final'],platform:'linux',hashes};
+  const producer = {storageEvidence,authorization,command,ports,invocationId,outputDir:owner.root,
     runStartedAt:'2026-01-01T00:02:00Z',runEndedAt:'2026-01-01T02:02:00Z',
     sourceProvenance:{commitSha:f.third,branch:'fixture',worktreeClean:true},dispatchSha256:files['dispatch-120.json'],
     exitCode:0,failure:null,stopOnFirstFail:true,delegatedSteps:steps,iterationEvidence:{ledger},
@@ -339,6 +348,10 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   assert.throws(()=>read(),/decision differs/);
   writeLedger([closed]);
   assert.equal(read().files.has('approval-120.json'),false);
+  const trace = path.join(owner.root,'storage/trace');
+  fs.appendFileSync(trace,' ');
+  assert.throws(()=>read(),/changed storage evidence/);
+  fs.writeFileSync(trace,'offline trace');
   // 결과와 영수증을 함께 다시 봉인해도 독립 종료 행과 달라진다.
   const altered={...producer,runEndedAt:'2026-01-01T02:02:01Z'};
   const replacement=writeReceipt(f.directory,'altered/summary.json',altered);

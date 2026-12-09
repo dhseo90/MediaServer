@@ -16,6 +16,7 @@ import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg
 import { collectSourceProvenance, scanArtifactTree } from "./evidence_integrity_lib.mjs";
 import {
   buildMonotonicDurationEvidence,
+  reconcileStorage,
   validateCleanupMeasurement,
   validateIterationLedger,
 } from "./v390_longrun_evidence_measurement_lib.mjs";
@@ -120,6 +121,7 @@ let delegatedFailure = null;
 let delegatedPhaseLedger = null;
 let failure = null;
 let predevSummaryPath = "";
+let storageEvidence = null;
 let cleanup = {
   status: "pending",
   verificationSource: "predev-summary-filesystem-and-port-observation",
@@ -185,6 +187,7 @@ const summary = {
   runStartedAt,
   runEndedAt,
   durationEvidence,
+  storageEvidence,
   iterationEvidence,
   delegatedSteps: Array.isArray(finalPredevSummary?.steps)
     ? finalPredevSummary.steps.map(step => ({ name: step?.name, result: step?.result }))
@@ -456,12 +459,14 @@ async function runRealPhase(phaseId) {
   } else if (phaseId === "integrated-smoke") {
     printProgress(phaseId, "delegated-pending");
   } else if (phaseId === "soak-case-loop") {
+    ownedWork = registerDirectory(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_predev-")));
+    fs.mkdirSync(path.join(outputDir, "storage"), {mode:0o700});
+    fs.writeFileSync(path.join(outputDir, "storage/trace"), "", {flag:"wx", mode:0o600});
     if (authorization.approvalSha256) {
       const bytes = JSON.stringify(dispatchIdentity());
       fs.writeFileSync(path.join(outputDir,"dispatch-120.json"),bytes,{flag:"wx",mode:0o600});
       dispatchSha256 = createHash("sha256").update(bytes).digest("hex");
     }
-    ownedWork = registerDirectory(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_predev-")));
     predevSummaryPath = path.join(outputDir, "predev-summary.json");
     await runCommandPhase(phaseId, [
       "./server.sh",
@@ -519,6 +524,7 @@ async function runRealPhase(phaseId) {
       }));
     }
   } else if (phaseId === "report") {
+
     if (dispatchSha256) {
       const bytes = fs.readFileSync(path.join(outputDir,"dispatch-120.json"));
       assert(createHash("sha256").update(bytes).digest("hex") === dispatchSha256,"120-minute dispatch changed");
@@ -907,6 +913,19 @@ async function measureAndApplyCleanup() {
         // 판독할 수 없는 최초 원자료를 보존한다.
         artifactErrors.push("owned-raw-workdir-retained");
       } else {
+        for (const name of ["events.jsonl", "product-256.log", "product-2.log"]) {
+          const source = path.join(workDir, name);
+          const stat = fs.lstatSync(source, {throwIfNoEntry:false});
+          if (!stat) continue;
+          assert(stat.isFile() && stat.uid === process.getuid() && stat.nlink === 1, "unsafe storage evidence");
+          fs.copyFileSync(source, path.join(outputDir, "storage", name), fs.constants.COPYFILE_EXCL);
+        }
+        // 판독 실패 시 원본 작업 디렉터리와 첫 실패를 그대로 남긴다.
+        if (!failedPhase) {
+          const recovery = predevSummary.steps.filter(step => /^soak-\d+-event-post-recovery$/.test(step.name));
+          storageEvidence = await reconcileStorage(path.join(outputDir, "storage"), recovery.map(step => step.name));
+          assert(processes.length === 2 && storageEvidence.pid === processes[0].pid, "storage generation PID mismatch");
+        }
         preserveFailureAndSanitizeTemporaryPaths(predevSummary, workDir);
         assert(ownsDirectory(ownedWork), "work directory ownership changed");
         fs.rmSync(workDir, {recursive:true});
@@ -1620,7 +1639,9 @@ function dispatchIdentity() {
   const env = longrunChildEnv();
   const settings = ["MEDIA_SERVER_SKIP_LOCAL_ENV","MEDIA_SERVER_LONGRUN_DETAIL","MEDIA_SERVER_GST_PLUGIN_PROFILE",
     "MEDIA_SERVER_ONNXRUNTIME_ROOT","MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT","MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT",
+    "MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH","MEDIA_SERVER_LONGRUN_STORAGE_ROOT",
     "PKG_CONFIG_PATH","PATH"].map(key => [key,env[key] || ""]);
+  settings.push(["predevSha256", createHash("sha256").update(fs.readFileSync(path.join(scriptDir, "verify_predev_stability.sh"))).digest("hex")]);
   return longrunDispatch(rootDir,activeInvocation(rootDir,outputDir),authorization,commandLine,ports,settings);
 }
 
@@ -1642,7 +1663,9 @@ function longrunChildEnv() {
       MEDIA_SERVER_PUBLISHED_VIEWS:path.join(ownedWork.directory,"views.json"),
       MEDIA_SERVER_ANALYSIS_REGISTRY:path.join(ownedWork.directory,"analysis.json"),
       MEDIA_SERVER_AUTH_USERS_FILE:path.join(ownedWork.directory,"users.json"),
-      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH:path.join(ownedWork.directory,"events.jsonl"),
+      // recovery는 /tmp 아래의 감독 실행 소유 파일만 사용한다. macOS의 실제 경로도 대조한다.
+      MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH:path.join("/tmp",path.basename(ownedWork.directory),"events.jsonl"),
+      MEDIA_SERVER_LONGRUN_STORAGE_ROOT:path.join(outputDir,"storage"),
       MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR:path.join(ownedWork.directory,"snapshots"),
       MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR:path.join(ownedWork.directory,"clips"),
     } : {}),

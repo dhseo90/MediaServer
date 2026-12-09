@@ -496,9 +496,25 @@ start_server() {
     return 1
   fi
   SERVER_CONTROL="$(mktemp -d "${WORK_DIR}/server.XXXXXX")"
+  if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+    SERVER_LOG="${WORK_DIR}/product-${queue_size}.log"
+  fi
   log_info "server 시작: rtsp=${RTSP_PORT} http=${HTTP_PORT} eventPostQueue=${queue_size} authMode=${AUTH_MODE}"
   (
     cd "${ROOT_DIR}"
+    local -a launch=(./scripts/internal/run_server_foreground.sh)
+    if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+      export MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_ENABLED=1
+      export MEDIA_SERVER_EVENT_STORAGE_TRACE=1 MEDIA_SERVER_SHUTDOWN_PROBE=stop
+      export MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH="${MEDIA_SERVER_LONGRUN_STORAGE_ROOT}/trace"
+      export MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION=1 MEDIA_SERVER_VERIFY_MEMORY_COMPACT=0
+      # 5초 간격 1,600개 한도에 통합 smoke 시간도 포함된다. 120분은 외부 힙과 실제 저장·POST 원본을 쓴다.
+      export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=0
+      if [[ "${SOAK_MINUTES}" == 30 ]]; then export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=1; fi
+      if [[ "${OSTYPE}" == darwin* ]]; then
+        launch=(env MallocStackLogging=lite "MallocStackLoggingDirectory=${SERVER_CONTROL}" "${launch[@]}")
+      fi
+    fi
     MEDIA_SERVER_BUILD_DIR="${BUILD_DIR}" \
     MEDIA_SERVER_SKIP_BUILD=1 \
     MEDIA_SERVER_RECORDING_STORAGE_ROOT="${recording_root}" \
@@ -510,13 +526,19 @@ start_server() {
     MEDIA_SERVER_AUTH_MODE="${AUTH_MODE}" \
     MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED=1 \
     MEDIA_SERVER_ANALYSIS_EVENT_POST_MAX_QUEUE="${queue_size}" \
-      exec python3 -IB "${SCRIPT_DIR}/official_run.py" owned-command "${SERVER_CONTROL}" ./scripts/internal/run_server_foreground.sh
+      exec python3 -IB "${SCRIPT_DIR}/official_run.py" owned-command "${SERVER_CONTROL}" "${launch[@]}"
   ) >"${SERVER_LOG}" 2>&1 &
   SERVER_OWNER="$!"
   local startup_limit=$((SECONDS + 5))
   while [[ ! -f "${SERVER_CONTROL}/pid.json" && "${SECONDS}" -lt "${startup_limit}" ]] && kill -0 "${SERVER_OWNER}" 2>/dev/null; do sleep 0.05; done
   SERVER_PID="$(cat "${SERVER_CONTROL}/pid.json" 2>/dev/null || true)"
   if wait_for_health; then
+    if ! verify_longrun_services "${queue_size}"; then
+      mark_first_failure "server-start-queue-${queue_size}"
+      FAIL_COUNT=$((FAIL_COUNT + 1))
+      append_step "server-start-queue-${queue_size}" "fail" "storage and POST readiness" "${SERVER_LOG}" 0 "service configuration mismatch"
+      return 1
+    fi
     PASS_COUNT=$((PASS_COUNT + 1))
     append_step "server-start-queue-${queue_size}" "pass" "run_server_foreground" "${SERVER_LOG}" 0
     echo "[pass] server 시작 pid=${SERVER_PID}"
@@ -534,6 +556,27 @@ start_server() {
     "MEDIA_SERVER_LISTEN_PORT=${RTSP_PORT} MEDIA_SERVER_HTTP_LISTEN_PORT=${HTTP_PORT} ./scripts/internal/run_server_foreground.sh"
   tail -n 120 "${SERVER_LOG}" || true
   return 1
+}
+
+# 각 서버 세대에서 실제 적용된 저장 경로와 POST 큐를 시작 전에 대조한다.
+verify_longrun_services() {
+  local queue="$1" root="${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}"
+  [[ -n "${root}" ]] || return 0
+  curl -fsS --max-time 3 "${HTTP_BASE}/lab/analysis/event-storage/status" > "${root}/storage-${queue}.json" || return 1
+  curl -fsS --max-time 3 "${HTTP_BASE}/lab/analysis/event-post/status" > "${root}/post-${queue}.json" || return 1
+  python3 -IB - "${root}" "${queue}" "${WORK_DIR}" <<'PY'
+import json
+import pathlib
+import sys
+
+root, queue, work = sys.argv[1:]
+storage = json.loads((pathlib.Path(root) / f"storage-{queue}.json").read_text())
+post = json.loads((pathlib.Path(root) / f"post-{queue}.json").read_text())
+if (storage["enabled"] is not True or post["enabled"] is not True
+        or post["maxQueueSize"] != int(queue)
+        or pathlib.Path(storage["activePath"]).resolve() != pathlib.Path(work) / "events.jsonl"):
+    raise SystemExit("longrun storage or POST configuration mismatch")
+PY
 }
 
 # runtime status가 idle 상태인지 확인한다.
@@ -693,9 +736,50 @@ run_ordered_case_sequence() {
   return 0
 }
 
+# 같은 세대의 idle 관측만 비교한다. 큰 힙 관측은 첫 반환·15분 간격·최종 반환으로 제한한다.
+observe_longrun_return() {
+  local root="${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" label="$1" detailed="$2"
+  [[ -n "${root}" ]] || return 0
+  python3 -IB - "${root}" "${label}" "${detailed}" "${SERVER_PID}" "${HTTP_BASE}" <<'PY'
+import json, os, pathlib, shutil, subprocess, sys, time, urllib.request
+
+root, label, detailed, pid, base = sys.argv[1:]
+root = pathlib.Path(root)
+def owned():
+    if os.getpgid(int(pid)) != int(pid) or shutil.disk_usage(root).free < 24 * 1024**3:
+        raise RuntimeError("lost product ownership or disk reserve")
+
+owned()
+sample = dict(pid=int(pid), monotonicNs=time.monotonic_ns(), detailed=detailed=="1")
+for service in ("event-storage", "event-post"):
+    with urllib.request.urlopen(base + "/lab/analysis/" + service + "/status", timeout=3) as response:
+        sample[service] = json.load(response)
+with (root / (label + ".json")).open("x") as output:
+    json.dump(sample, output)
+storage = sample["event-storage"]
+if (not storage["enabled"] or not sample["event-post"]["enabled"]
+        or any(storage[key] for key in ("failedCount", "droppedCount", "writeFailedCount"))):
+    raise RuntimeError("storage or POST disabled, or storage loss")
+if detailed == "1" and sys.platform == "darwin":
+    commands = {
+        "fd": ["lsof", "-nP", "-p", pid],
+        "threads": ["ps", "-M", "-p", pid],
+        "vm": ["vmmap", "-summary", pid],
+        "heap": ["heap", "-s", "--noContent", pid],
+        "live": ["malloc_history", pid, "-allBySize"],
+        "graph": ["leaks", "--noContent", "--outputGraph=" + str(root / (label + ".memgraph")), pid],
+    }
+    for name, args in commands.items():
+        owned()
+        with (root / (label + "." + name)).open("xb") as output:
+            subprocess.run(args, stdout=output, stderr=subprocess.STDOUT, timeout=45, check=True)
+PY
+}
+
 # 지정 시간 동안 VA event, event POST schema/recovery를 반복 실행한다.
 run_soak_loop() {
   local deadline=$((SECONDS + SOAK_MINUTES * 60))
+  local next_sample=0 sample_start detailed
   local iteration=1
   if [[ "${SOAK_MINUTES}" -eq 0 ]]; then
     echo "[skip] soak loop: --soak-minutes 0"
@@ -742,8 +826,28 @@ run_soak_loop() {
         return 1
       fi
     fi
+    if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+      sample_start=${SECONDS}
+      detailed=0
+      if (( SECONDS >= next_sample )); then detailed=1; fi
+      if ! observe_longrun_return "idle-${iteration}" "${detailed}"; then
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+        mark_first_failure "soak-${iteration}-observation"
+        append_step "soak-${iteration}-observation" "fail" "storage and memory observation" "" 0
+        return 1
+      fi
+      # 관측 비용을 필수 부하 시간에서 제외한다. 외부 감독 상한은 그대로 적용한다.
+      deadline=$((deadline + SECONDS - sample_start))
+      if [[ "${detailed}" == 1 ]]; then next_sample=$((SECONDS + 900)); fi
+    fi
     iteration=$((iteration + 1))
   done
+  if ! observe_longrun_return final 1; then
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    mark_first_failure "final-observation"
+    append_step "final-observation" "fail" "storage and memory observation" "" 0
+    return 1
+  fi
 }
 
 # 전체 predev summary JSON을 생성한다.

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
-import {validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
+import {validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -896,6 +896,7 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
     compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,privateRoot);
     for (const file of ['approval-120.json','scope-120.json','dispatch-120.json']) files.delete(file);
   }
+  if (predev) verifyStorageEvidence(path.join(root,dir,"storage"),producer.storageEvidence);
   if (!predev) assert.equal(producer.uiBuildBinding.buildSha256,seal.binary,'stabilization build differs');
   // 사전 요약의 요청값·단계명만 인용해서는 제품 관측이 되지 않는다.
   files.delete('predev-summary.json');

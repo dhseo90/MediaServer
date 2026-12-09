@@ -621,11 +621,13 @@ validate_event_storage_recovery_policy() {
   # EventStorage가 검증용 /tmp 경로로 켜진 경우에만 JSON Lines corrupt/partial skip 정책을 확인한다.
   local storage_status enabled storage_path
   if ! storage_status="$(event_storage_status 2>/dev/null)"; then
+    if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then return 1; fi
     log_skip "EventStorage status endpoint 확인 실패로 recovery policy 검증 건너뜀"
     return
   fi
   enabled="$(json_field "${storage_status}" "enabled")"
   if [[ "${enabled}" != "True" && "${enabled}" != "true" ]]; then
+    if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then return 1; fi
     log_skip "EventStorage 비활성 상태라 recovery policy 검증 건너뜀"
     return
   fi
@@ -634,6 +636,7 @@ validate_event_storage_recovery_policy() {
     /tmp/media_server_*)
       ;;
     *)
+      if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then return 1; fi
       log_skip "EventStorage path가 검증용 /tmp/media_server_* 경로가 아니어서 파일 변조 검증 건너뜀: ${storage_path}"
       return
       ;;
@@ -641,27 +644,57 @@ validate_event_storage_recovery_policy() {
 
   for _ in $(seq 1 20); do
     storage_status="$(event_storage_status)"
-    if [[ "$(json_field "${storage_status}" "queueSize")" == "0" ]]; then
+    if [[ "$(json_field "${storage_status}" "queueSize")" == "0" ]] &&
+       [[ -z "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ||
+          "$(json_field "${storage_status}" "enqueuedCount")" == "$(json_field "${storage_status}" "storedCount")" ]]; then
       break
     fi
     sleep 0.2
   done
 
   local event_id="event-storage-recovery-${RUN_ID}"
-  python3 - "${storage_path}" "${event_id}" <<'PY'
+  local file_identity
+  file_identity="$(python3 - "${storage_path}" "${event_id}" "${storage_status}" <<'PY'
 import json
+import os
 import pathlib
 import sys
 
 path = pathlib.Path(sys.argv[1])
 event_id = sys.argv[2]
-path.parent.mkdir(parents=True, exist_ok=True)
-if path.exists() and path.stat().st_size > 0:
-    with path.open("rb+") as handle:
-        handle.seek(-1, 2)
-        if handle.read(1) != b"\n":
-            handle.seek(0, 2)
-            handle.write(b"\n")
+root = os.environ.get("MEDIA_SERVER_LONGRUN_STORAGE_ROOT")
+if root:
+    status = json.loads(sys.argv[3])
+    if (status["queueSize"] or status["enqueuedCount"] != status["storedCount"]
+            or status["failedCount"] or status["droppedCount"]):
+        raise SystemExit("storage did not drain before recovery")
+    work = pathlib.Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"])
+    stat = work.stat()
+    if (f"{stat.st_dev}:{stat.st_ino}" != os.environ["MEDIA_SERVER_PREDEV_WORK_ID"]
+            or path.resolve() != work / "events.jsonl" or path.is_symlink()
+            or path.stat().st_nlink != 1 or not path.is_file()):
+        raise SystemExit("foreign recovery storage")
+    directory = os.open(work, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    owner = os.fstat(directory)
+    if (owner.st_dev, owner.st_ino) != (stat.st_dev, stat.st_ino) or owner.st_uid != os.getuid():
+        raise SystemExit("changed recovery directory")
+    fd = os.open("events.jsonl", os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    os.close(directory)
+    current = os.fstat(fd)
+    if (not os.path.samestat(current,path.stat()) or current.st_uid != os.getuid()
+            or current.st_nlink != 1 or not current.st_size):
+        raise SystemExit("changed recovery file")
+    handle = os.fdopen(fd,"a+b")
+    print(f"{current.st_dev}:{current.st_ino}")
+else:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("a+b")
+if handle.tell() > 0:
+    handle.seek(-1,2)
+    if handle.read(1) != b"\n":
+        if root:
+            raise SystemExit("unexpected partial product record before recovery")
+        handle.write(b"\n")
 
 record = {
     "schema": "media-server.va.event-record.v1",
@@ -687,16 +720,27 @@ record = {
     "postEventMs": 0,
     "metadata": {},
 }
-with path.open("ab") as handle:
-    handle.write(json.dumps(record, separators=(",", ":")).encode("utf-8") + b"\n")
-    handle.write(b'{"schema":"media-server.va.event-record.v1","eventId":"corrupt",broken}\n')
-    handle.write(b'{"schema":"media-server.va.event-record.v1","eventId":"partial"')
+payload = (json.dumps(record, separators=(",", ":")).encode("utf-8") + b"\n"
+           b'{"schema":"media-server.va.event-record.v1","eventId":"corrupt",broken}\n'
+           b'{"schema":"media-server.va.event-record.v1","eventId":"partial"')
+if root:
+    with (pathlib.Path(root) / event_id).open("xb") as evidence:
+        evidence.write(payload)
+    with (pathlib.Path(root) / (event_id + ".case")).open("x") as evidence:
+        evidence.write(os.environ.get("MEDIA_SERVER_VERIFY_EVENT_POST_CASE", "standalone"))
+with handle:
+    handle.write(payload)
 PY
+)" || return 1
 
   local encoded_event_id records_json status_json
   encoded_event_id="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "${event_id}")"
   records_json="$(curl -fsS "${HTTP_BASE}/lab/analysis/events/records?eventId=${encoded_event_id}&limit=10")"
   status_json="$(event_storage_status)"
+  if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+    printf '%s\n' "${records_json}" > "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT}/${event_id}.records.json"
+    printf '%s\n' "${status_json}" > "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT}/${event_id}.status.json"
+  fi
   python3 - "${records_json}" "${status_json}" "${event_id}" <<'PY'
 import json
 import sys
@@ -721,6 +765,25 @@ if status_payload.get("lastRecoveryStatus") != "recovered":
 print("event_storage_recovery_records=", records_payload)
 print("event_storage_recovery_status=", status_payload)
 PY
+  # partial 관측을 끝낸 뒤에만 줄을 닫는다. 다른 쓰기가 끼어들면 원본을 그대로 보존한다.
+  if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+    python3 - "${storage_path}" "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT}/${event_id}" "${file_identity}" <<'PY'
+import os
+import pathlib
+import sys
+
+payload = pathlib.Path(sys.argv[2]).read_bytes()
+with os.fdopen(os.open(sys.argv[1], os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW), "a+b") as stream:
+    current = os.fstat(stream.fileno())
+    if (f"{current.st_dev}:{current.st_ino}" != sys.argv[3]
+            or current.st_uid != os.getuid() or current.st_nlink != 1):
+        raise SystemExit("changed recovery file before closing partial line")
+    stream.seek(-len(payload), 2)
+    if stream.read() != payload:
+        raise SystemExit("recovery suffix changed during observation")
+    stream.write(b"\n")
+PY
+  fi
   log_pass "EventStorage corrupt JSON Lines skip 검증"
   log_pass "EventStorage partial JSON Lines count 검증"
   log_pass "EventStorage recovery status 검증"

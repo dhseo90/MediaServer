@@ -38,6 +38,7 @@ import {
 import {
   classifyLongrun120ChangedAreas,
   evaluateLongrun120Decision,
+  verifyStorageEvidence,
   validateCleanupMeasurement,
   validateIterationLedger,
   validateMonotonicDurationEvidence,
@@ -1272,8 +1273,12 @@ function writeDryRun() {
   if (summary.result !== "PASS") process.exit(1);
 }
 
-function validateLongrunSummary(payload, durationMinutes, childDir) {
+function validateLongrunSummary(payload, durationMinutes, childDir, historical = false) {
   const errors = [];
+  if (!historical) {
+    try { verifyStorageEvidence(path.join(childDir, "storage"), payload?.storageEvidence); }
+    catch (error) { errors.push("longrun storage evidence: " + error.message); }
+  }
   if (invocation && payload?.invocationId !== invocation.id) errors.push("child invocation differs");
   if (payload?.schema !== "media-server.v390-server-longrun.v2") errors.push("longrun schema mismatch");
   if (payload?.result !== "PASS") errors.push("longrun result is not PASS");
@@ -1706,7 +1711,7 @@ function readPreservedLongrun30Evidence() {
   const full = path.join(rootDir, relative);
   if (!fs.existsSync(full)) return { status: "missing-existing-evidence", summaryPath: relative };
   const payload = readJson(full);
-  const valid = validateLongrunSummary(payload, 30, path.dirname(full)).length === 0;
+  const valid = validateLongrunSummary(payload, 30, path.dirname(full), true).length === 0;
   return { status: valid ? "pass-existing-evidence" : "invalid-existing-evidence", summaryPath: relative, result: payload.result || "", durationMinutes: payload.durationMinutes ?? null, realDurationEvidence: payload.realDurationEvidence === true };
 }
 

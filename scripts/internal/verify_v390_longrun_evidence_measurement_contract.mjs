@@ -2,6 +2,8 @@
 // 파일 용도: REVIEW4-61 duration·iteration·120분 판정·cleanup 실측의 false-PASS 경계를 검증한다.
 
 import fs from "node:fs";
+import os from "node:os";
+import strict from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +11,8 @@ import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg
 
 import {
   buildMonotonicDurationEvidence,
+  reconcileStorage,
+  verifyStorageEvidence,
   evaluateLongrun120Decision,
   validateCleanupMeasurement,
   validateIterationLedger,
@@ -173,10 +177,62 @@ check("runner acceptance and docs consume REVIEW4-61 measurement schemas", () =>
   }
 });
 
+check("storage binds both generations and only the exact recovery bytes", async () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "longrun-storage-"));
+  try {
+    const write = (name, data) => fs.writeFileSync(path.join(root, name), data);
+    const schema = "media-server.va.event-record.v1";
+    const fixture = "event-storage-recovery-evtpost-1-2";
+    const cases = ["soak-1-event-post-recovery"];
+    const payload = [JSON.stringify({schema,eventId:fixture,eventType:"verify-recovery"}),
+      `{"schema":"${schema}","eventId":"corrupt",broken}`,
+      `{"schema":"${schema}","eventId":"partial"`].join("\n");
+    write(fixture, payload);
+    write(fixture + ".case", cases[0]);
+    const counts = {skippedCorruptLines:2,partialLineCount:1};
+    write(fixture + ".records.json", JSON.stringify({...counts,records:[{eventId:fixture}]}));
+    write(fixture + ".status.json", JSON.stringify({...counts,lastRecoveryStatus:"recovered"}));
+    for (const name of ["product-256.log","product-2.log","idle-1.json","final.json",
+      "storage-256.json","storage-2.json","post-256.json","post-2.json"]) write(name, "offline");
+    for (const label of ["idle-1","final"]) {
+      write(label+".json",JSON.stringify({pid:1,monotonicNs:label==="final"?2:1,detailed:true,
+        "event-storage":{enabled:true,enqueuedCount:1,storedCount:1,queueSize:0},"event-post":{enabled:true,maxQueueSize:256,sentCount:1}}));
+      if (process.platform==="darwin") {
+        for (const ext of ["fd","threads","vm","heap","live","graph","memgraph"]) write(label+"."+ext,"offline");
+      }
+    }
+    const ids = ["evt_1_1","evt_2_1"];
+    const trace = ids.flatMap(id => ["accepted","dequeue","stop","stored","returned"].map((edge,i) =>
+      "[event-storage] " + JSON.stringify({sequence:i+1,edge,id,accepted:1,stored:Number(i>=3),
+        stopping:i>=2,queue:Number(i===0),failed:0,dropped:0,mediaFailures:0,fileFailures:0}))).join("\n")+"\n";
+    const [first,last] = ids.map(eventId => JSON.stringify({schema,eventId})+"\n");
+    const records = first + payload + "\n" + last;
+    write("trace", trace);
+    write("events.jsonl", records);
+    const evidence = await reconcileStorage(root, cases);
+    strict.equal(evidence.stored, 2);
+    verifyStorageEvidence(root, evidence);
+    for (const invalid of [first+last, records+last, records.slice(0,-1), records.replace("broken","other"),
+      records.replace(ids[1],ids[0]), records+"broken\n"]) {
+      write("events.jsonl", invalid);
+      await strict.rejects(reconcileStorage(root,cases));
+    }
+    write("events.jsonl",records);
+    for (const invalid of [trace.replace('"dropped":0','"dropped":1'),trace.replace('"sequence":2','"sequence":4'),
+      trace.replace('"edge":"stored"','"edge":"failed"'),trace.trimEnd().split("\n").slice(0,-1).join("\n")+"\n"]) {
+      write("trace",invalid);
+      await strict.rejects(reconcileStorage(root,cases));
+    }
+    strict.throws(() => verifyStorageEvidence(root,evidence));
+  } finally {
+    fs.rmSync(root,{recursive:true});
+  }
+});
+
 let pass = 0;
 let fail = 0;
 for (const item of checks) {
-  try { item.fn(); pass += 1; console.log(`[pass] ${item.name}`); }
+  try { await item.fn(); pass += 1; console.log(`[pass] ${item.name}`); }
   catch (error) { fail += 1; console.log(`[fail] ${item.name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 console.log("\n== V390-REVIEW4-61 longrun evidence measurement contract ==");

@@ -50,6 +50,9 @@ ${report ? '' : 'refresh_summary_report() { :; }'}
   // 제품 함수 본문은 변경하지 않고 main 직전 느린 외부 경계만 대체한다.
   const script = inject ? source.replace(/\nmain "\$@"\s*$/, () => `${hooks}\nmain "$@"\n`) : source;
   fs.writeFileSync(path.join(dir, 'scripts/internal/verify_predev_stability.sh'), script);
+  // 서버가 없는 argv 시험에서는 호스트 SDK 설정과 절전 방지 경계만 격리한다.
+  fs.writeFileSync(path.join(dir, 'scripts/internal/official_test_environment.sh'),
+    'media_server_test_environment() { :; }\n');
   fs.writeFileSync(path.join(dir, 'server.sh'), `#!/usr/bin/env bash
 set -eu
 if [[ "$1" == test ]]; then
@@ -202,6 +205,7 @@ function verifyRecordingStorageEnv() {
   fs.copyFileSync(path.join(repo, 'include/stdafx.h'), path.join(dir, 'include/stdafx.h'));
   fs.writeFileSync(path.join(dir, 'scripts/internal/env_common.sh'), `
 media_server_apply_homebrew_gst_env() { :; }
+media_server_check_native_binary() { [[ "$2" == "$ROOT_DIR/capture-server" ]]; }
 media_server_read_const_charp() { :; }
 media_server_resolve_project_path() { printf '%s' "$2"; }
 `);
@@ -213,6 +217,7 @@ printf '%s\\n' "$MEDIA_SERVER_RECORDING_STORAGE_ROOT" >>"$ROOT_DIR/captured-root
   const run = () => spawnSync('bash', ['-c', `
 set -eu
 export ROOT_DIR="$1"; WORK_DIR="$ROOT_DIR/work"; SERVER_LOG="$ROOT_DIR/server.log"
+SCRIPT_DIR="$2/scripts/internal"
 RTSP_PORT=19554; HTTP_PORT=19080; AUTH_MODE=off; BUILD_DIR=unused
 RTSP_LISTEN_ADDRESS=127.0.0.1; HTTP_LISTEN_ADDRESS=127.0.0.1
 PASS_COUNT=0; FAIL_COUNT=0
@@ -220,11 +225,11 @@ ensure_start_ports_free() { return 0; }
 log_info() { :; }
 append_step() { printf '%s\\n' "$*" >>"$ROOT_DIR/steps"; }
 mark_first_failure() { printf '%s\\n' "$1" >>"$ROOT_DIR/failures"; }
-wait_for_health() { wait "$SERVER_PID"; }
+wait_for_health() { wait "$SERVER_OWNER"; }
 ${body}
 start_server 256
 start_server 2
-`, 'fixture', dir], { encoding: 'utf8', timeout: 5000,
+`, 'fixture', dir, repo], { encoding: 'utf8', timeout: 5000,
     env: { PATH: process.env.PATH, MEDIA_SERVER_RECORDING_STORAGE_ROOT: protectedRoot,
       MEDIA_SERVER_VERIFY_PREDEV_SKIP_LOCAL_ENV: '0', MEDIA_SERVER_SKIP_ENV_CHECK: '1',
       MEDIA_SERVER_BIN_PATH: path.join(dir, 'capture-server') } });
