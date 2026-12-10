@@ -1,0 +1,212 @@
+diff --git a/mount.py b/mount.py
+--- a/mount.py
++++ b/mount.py
+@@ -22,5 +22,5 @@
+ def helper(d,token,capacity):
+  name='ms-storage-'+token
+- cid=cmd('create',*security(),'--platform','linux/arm64','--cap-add','SYS_ADMIN','--device','/dev/loop7:/dev/loop7:rw','--memory','512m','--memory-swap','512m','--pids-limit','32','--label','ms.storage='+token,'--name',name+'-helper','--mount',f'type=bind,src={ROOT.parent}/fs-tools,dst=/tools,readonly',BASE,'sleep','infinity')
++ cid=cmd('create',*security(),'--platform','linux/arm64','--user','0:10001','--cap-add','SYS_ADMIN','--device','/dev/loop7:/dev/loop7:rw','--memory','512m','--memory-swap','512m','--pids-limit','32','--label','ms.storage='+token,'--name',name+'-helper','--mount',f'type=bind,src={ROOT.parent}/fs-tools,dst=/tools,readonly',BASE,'sleep','infinity')
+  save(d/'helper.json',dict(id=cid,name=name,token=token,capacity=capacity))
+  cmd('start',cid)
+@@ -33,5 +33,10 @@
+  test ! -e "$sys/loop/backing_file"
+  test ! -e "$img"
+- for f in /tools/*.deb; do dpkg-deb -x "$f" /tmp/pkg; done
++ mkdir /tmp/pkg
++ for f in /tools/*.deb; do
++   dpkg-deb --fsys-tarfile "$f" >/tmp/pkg.tar
++   tar --no-same-owner -xf /tmp/pkg.tar -C /tmp/pkg
++   unlink /tmp/pkg.tar
++ done
+  truncate -s "$2" "$img"
+  LD_LIBRARY_PATH=/tmp/pkg/usr/lib/aarch64-linux-gnu /tmp/pkg/usr/sbin/mkfs.btrfs "$img"
+@@ -42,5 +47,6 @@
+  echo "$1" >/tmp/owned/.owner
+  chmod 0444 /tmp/owned/.owner
+- chmod 1733 /tmp/owned
++ chgrp 10001 /tmp/owned
++ chmod 1770 /tmp/owned
+  umount /tmp/owned
+  blkid "$dev"
+diff --git a/run.py b/run.py
+--- a/run.py
++++ b/run.py
+@@ -54,5 +54,5 @@
+     assert len(body)==row['bytes'] and hashlib.sha256(body).hexdigest()==key
+     seen.add(key)
+-  names=['trace-summary.json','files-summary.json','exit.json','listeners.json','fs.json','window.json']
++  names=['trace-summary.json','files-summary.json','exit.json','listeners.json','fs.json','window.json','observations.json','inputs-read.json']
+   summary={k:json.loads(raw(k)) for k in names}
+   assert summary['files-summary.json']['files']==n
+@@ -64,4 +64,5 @@
+  p.add_argument('--binary',required=True)
+  p.add_argument('--source',required=True)
++ p.add_argument('--preflight',action='store_true')
+  a=p.parse_args()
+  assert re.fullmatch('sha256:[0-9a-f]{64}',a.image) and re.fullmatch('[0-9a-f]{64}',a.binary)
+@@ -77,9 +78,9 @@
+  for path,h in pins.items():assert digest(ROOT/path)==h,path
+  token=secrets.token_hex(12);name='ms-storage-'+token
+- d=ROOT/('actual-'+a.kind);d.mkdir(mode=0o700)
+- save(d/'plan.json',dict(token=token,kind=a.kind,image=a.image,binary=a.binary,source=a.source,sdk=sdk,inputs=pins,productSeconds=180,termSeconds=10,verifySeconds=2400,exportSeconds=2400,limit='one product launch only'))
++ d=ROOT/(('check-' if a.preflight else 'actual-')+a.kind);d.mkdir(mode=0o700)
++ save(d/'plan.json',dict(token=token,kind=a.kind,image=a.image,binary=a.binary,source=a.source,sdk=sdk,inputs=pins,productSeconds=180,termSeconds=10,verifySeconds=2400,exportSeconds=2400,limit='no product' if a.preflight else 'one product launch only'))
+  standard=[*security(),'--platform','linux/amd64','--read-only','--user','10001:10001','--memory','6g','--memory-swap','6g','--cpus','1','--init','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,noexec,size=128m']
+  tools=['--mount',f'type=bind,src={ROOT}/kit,dst=/kit,readonly','-e','PYTHONHOME=/kit/usr','-e','LD_LIBRARY_PATH=/kit/usr/lib/x86_64-linux-gnu','--entrypoint','/kit/usr/bin/python3.13']
+- media=sum((['--mount',f'type=bind,src={inputs}/{n},dst=/opt/mediaserver/{n},readonly'] for n in ['models','video']),[])
++ media=sum((['--mount',f'type=bind,src={ROOT if n=="models" else inputs}/{n},dst=/opt/mediaserver/{n},readonly'] for n in ['models','video']),[])
+  complete=False;started=False
+  failures=[]
+@@ -90,4 +91,15 @@
+    save(d/'volume.json',volume(name,token))
+   writable=mount(name) if a.kind=='cow' else ['--mount','type=volume,source='+name+',target=/var/lib/mediaserver']
++  checks=[*standard,*writable,*media,*tools,a.image,'-B','/kit/storage.py']
++  if a.preflight:
++   execute(d,token,'check',[*checks,'check',a.kind,token,a.binary],180)
++   complete=True
++   return
++  for k in ('cow','copy'):
++   previous=ROOT/('check-'+k)
++   plan=json.loads((previous/'plan.json').read_text())
++   assert [plan[q] for q in ('inputs','image','binary','source','sdk')]==[pins,a.image,a.binary,a.source,sdk]
++   assert json.loads((previous/'check-exit.json').read_text())['code']==0
++   assert not json.loads((previous/'cleanup.json').read_text())['retainedForEvidence']
+   try:
+    started=True
+diff --git a/kit/storage.py b/kit/storage.py
+--- a/kit/storage.py
++++ b/kit/storage.py
+@@ -103,5 +103,12 @@
+    append('resources.jsonl',dict(ns=now(),pid=child.pid,fields=snapshot,free=shutil.disk_usage(base).free))
+   assert shutil.disk_usage(base).free>=4<<30,'storage reserve'
+-  t=now();events=request('GET',route)['events'];dispatch=now()-t
++  t=now();response=request('GET',route);dispatch=now()-t
++  events=response['events'];result=response['result'] or {}
++  detections=result.get('detections',[])
++  counts=collections.Counter((d['classId'],d['label']) for d in detections)
++  append('dispatch.jsonl',dict(ns=t,pts=result.get('pts'),hasResult=response['hasResult'],active=response['activeRuleCount'],
++   matched=response['matchedDetectionCount'],labels=[[i,label,n] for (i,label),n in counts.items()],
++   sample=[{k:d[k] for k in ('classId','label','score','trackId')} for d in detections[:3]],
++   events=[[e['ruleId'],e['type'],e['object']['trackId']] for e in events]))
+   page=request('GET',query);s=page['storage']
+   append('load.jsonl',dict(ns=now(),elapsedNs=now()-start,dispatchNs=dispatch,events=[[e['ruleId'],e['type'],e['object']['trackId']] for e in events],storage=s,rows=len(page['records'])))
+@@ -109,5 +116,40 @@
+   time.sleep(.100)
+  dump('window.json',dict(start=start,end=now()))
+-def run(kind,token,binary):
++def inputs(kind,env,check):
++ import resource
++ if kind=='cow':
++  st=base.stat()
++  assert (st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode))==(0,10001,0o1770)
++ paths={}
++ for directory in [state,out,*(state/n for n in ('clips','snapshots','recordings','tmp'))]:
++  fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
++  try:
++   for name in directory.parts[1:]:
++    nxt=os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
++    os.close(fd);fd=nxt
++   st=os.fstat(fd)
++   assert st.st_uid==10001 and st.st_dev==base.stat().st_dev
++   paths[str(directory)]=[st.st_uid,st.st_gid,oct(stat.S_IMODE(st.st_mode))]
++   with (directory/'access-test').open('xb') as f:f.write(b'ok')
++   assert (directory/'access-test').read_bytes()==b'ok'
++   os.unlink('access-test',dir_fd=fd)
++  finally:os.close(fd)
++ root=P('/opt/mediaserver')
++ pins=json.loads((kit/'read-pins.json').read_bytes())
++ for path,h in pins.items():
++  f=root/path
++  assert f.resolve(strict=True)==f and digest(f)==h,path
++ labels=(root/'models/coco.names').read_text().splitlines()
++ assert len(labels)==80 and labels[0]=='person'
++ rules=json.loads((kit/'rules.json').read_bytes())
++ assert list(rules)==[lab+'rules/'+str(i) for i in range(875041,875054)]
++ assert all(k==lab+'rules/'+v['id'] and v['enabled'] and v['analysis']['classes']==['person'] for k,v in rules.items())
++ plugins=['jpegenc','videoconvert','appsrc','appsink','vp8enc','webmmux']
++ if check:
++  for plugin in plugins:
++   subprocess.run(['gst-inspect-1.0',plugin],cwd=root,env=env,stdout=subprocess.DEVNULL,check=True,timeout=20)
++ return dict(paths=paths,pins=pins,person=labels.index('person'),rules=list(rules),fd=resource.getrlimit(resource.RLIMIT_NOFILE),pluginsChecked=plugins if check else [],free=shutil.disk_usage(base).free)
++
++def run(kind,token,binary,check=False):
+  os.umask(0o077)
+  line=security(kind,token)
+@@ -126,4 +168,9 @@
+  dump('options.json',{k:str(v) for k,v in options.items()})
+  env.update({'MEDIA_SERVER_'+k:str(v) for k,v in options.items()})
++ report=inputs(kind,env,check)
++ dump('inputs-read.json',report)
++ if check:
++  print(json.dumps(dict(inputs=report,fs=json.loads((out/'fs.json').read_text()),options=json.loads((out/'options.json').read_text()))),flush=True)
++  return
+  def interrupt(*args):raise TimeoutError('supervisor stop')
+  signal.signal(signal.SIGTERM,interrupt)
+@@ -237,6 +284,23 @@
+ def verify(kind,token):
+  security(kind,token)
+- records=rows('final.jsonl')
+  errors=[]
++ records=[]
++ try:records=rows('final.jsonl')
++ except Exception:errors.append(fixture.safe_exception())
++ try:
++  ds=rows('dispatch.jsonl') if (out/'dispatch.jsonl').exists() else []
++  types=['presence','enter','exit']+['line-crossing']*4+['intrusion-dwell','re-entry','wrong-direction','intrusion-after-line-crossing','loitering','zone-occupancy']
++  counts=collections.Counter((e[0],e[1]) for d in ds for e in d['events'])
++  target={}
++  for n,typ in enumerate(types,875041):
++   rule=str(n) if n<875048 else typ+(':rule:' if n==875051 else ':')+str(875042 if n==875049 else n)
++   target[str(n)]=dict(rule=rule,type=typ,count=counts[rule,typ])
++  person=sum(n for d in ds for i,label,n in d['labels'] if i==0 and label=='person')
++  trace=rows('trace.log','[event-storage] ')
++  dump('observations.json',dict(samples=len(ds),person=person,targets=target,events=sum(counts.values()),records=len(records),
++   last=trace[-1] if trace else None,shutdown=rows('server.log','[shutdown] ')))
++  assert person and any(d['matched'] for d in ds) and any(v['count'] for v in target.values()),'no target detection or event'
++  assert [d['events'] for d in ds]==[d['events'] for d in rows('load.jsonl')]
++ except Exception:errors.append(fixture.safe_exception())
+  try:
+   result=reconcile(rows('trace.log','[event-storage] '),records,rows('load.jsonl'),rows('server.log','[shutdown] '),json.loads((out/'exit.json').read_text()),kind)
+@@ -258,5 +322,5 @@
+ if __name__=='__main__':
+  mode,kind,token,*rest=sys.argv[1:]
+- try:{'run':run,'verify':verify}[mode](kind,token,*rest)
++ try:{'check':lambda *args:run(*args,check=True),'run':run,'verify':verify}[mode](kind,token,*rest)
+  except BaseException:
+   if out.is_dir():(out/(mode+'-error.txt')).write_text(fixture.safe_exception())
+diff --git a/kit/read-pins.json b/kit/read-pins.json
+new file mode 100644
+--- /dev/null
++++ b/kit/read-pins.json
+@@ -0,0 +1,5 @@
++{
++  "models/yolo11n.onnx": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
++  "models/coco.names": "bd17f1ee35d5f3c862a4894605855abbb9dda4b0621fdb0ac4c2c8c7bb7e730a",
++  "video/imports/va_tracking_event_1280x720_30fps_h264.mp4": "02d046c3df9acd44b2dd5d2fd50db46b6b1f8c3b3b5b44c3dd710bdc50cff2fa"
++}
+diff --git a/inputs.json b/inputs.json
+--- a/inputs.json
++++ b/inputs.json
+@@ -11,5 +11,5 @@
+   "kit/rules.json": "d1e10271448a90859cac710dccb0d196c56e1ae07ccafa3fe5ba168fcd08d1ef",
+   "kit/sources.json": "f8545793628f15cdfeee005dbc79ae3a8b8162f7ba2eb509445464308dba7abd",
+-  "kit/storage.py": "80200aadae7fb739bcd41e943e509243e96d0c1a945bc8b5f3a20e47864b215e",
++  "kit/storage.py": "dab389fb501ae0cd2bca03d9ba0175ec6400f67bd3ba98b64f896a8d6ae9549e",
+   "kit/usr/bin/python3.13": "ecf651f545bcef039d29503acf695a38903b7e8e9867a1ce0994ff6924e0274b",
+   "kit/usr/lib/binfmt.d/python3.13.conf": "10f7fd39c493a458d54cc84ed3711a2510d853c2f6396384a6a40e2dab1a60d2",
+@@ -703,7 +703,10 @@
+   "kit/usr/share/man/man1/python3.13.1.gz": "c9743f9abca770c496d1422c61d9347b681e2a006e35119c8820d34a3c242f96",
+   "kit/views.json": "34a9cdb974c2ae45df63d67c5fc68fdf14bb50dc2de69133da2d26c464819c73",
+-  "mount.py": "493bdac2507a05a3c2db1f696b96727fa796eb98d652cbf81df055c551dbad06",
++  "mount.py": "b99c09989a6b571e08e4baf8363ddeb80f5837bef2aab27c1c7ea8c3a36486ab",
+   "offline.py": "6e30f88d83ee4bbaec0355575d45447c2f9d4434baeb1f1e601123c00c5db268",
+-  "run.py": "0375ee31fdc47a7a8b27f3cd5a4b443b6c646a428ab53f4270bfaa09ee538cbc",
+-  "tool-inputs.json": "66ecfb909c17375288a2586db7d03c651c69adc76d9d1d2b06e8d3ecaaac97d9"
+-}
++  "run.py": "d20e8297e8efdec4e5812895bac745a3c03c289daa6025f9db174739139ab486",
++  "tool-inputs.json": "66ecfb909c17375288a2586db7d03c651c69adc76d9d1d2b06e8d3ecaaac97d9",
++  "models/yolo11n.onnx": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
++  "models/coco.names": "bd17f1ee35d5f3c862a4894605855abbb9dda4b0621fdb0ac4c2c8c7bb7e730a",
++  "kit/read-pins.json": "efa3356c7207b9d16751f1bc490186d3a3054e9cca7c9bbe1cadf60073beb4dc"
++}
+\ No newline at end of file
