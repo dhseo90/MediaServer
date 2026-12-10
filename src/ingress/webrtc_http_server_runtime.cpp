@@ -58,6 +58,12 @@ HttpResponse OpsEventMedia(const WebRtcHttpRuntimeConfig& config, const auth::Pr
     const auto& root = clip ? config.analysis_event_clip_dir : config.analysis_event_snapshot_dir;
     if (!raw || !ReadStoredEventMedia(root, *raw, query.at("updateTime"), clip, response.body))
         return JsonResponse(404, "Not Found", "{\"error\":\"event media unavailable\"}");
+    if (clip) {
+        const auto timeline = ReadStoredClipTimeline(root, ParseStringField(*raw, "clipPath").value_or(""),
+            query.at("eventId"), channel->second, ParseInt64Field(*raw, "updateTime"), true);
+        if (timeline && timeline->media == response.body)
+            response.headers["X-Event-Clip-Pts-Ms"] = std::to_string(timeline->event_ms);
+    }
     response.content_type = clip ? "video/webm" : "image/jpeg";
     return response;
 }

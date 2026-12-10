@@ -5,6 +5,7 @@
 #include <gst/gst.h>
 #include <gst/app/gstappsrc.h>
 #include <cstring>
+#include <sys/wait.h>
 #include <iostream>
 
 // 이 번역 단위의 WebM 파이프라인 생성 호출과 프레임 JPEG 호출만 센다.
@@ -90,6 +91,185 @@ void CheckPlayback(const std::filesystem::path& file, const std::vector<int>& le
     Check(ok && index == levels.size(), "decoded order, count or PTS differs " + error);
 }
 
+// 접수 시점의 창을 유지하고 새 세대 또는 역행 뒤에는 이전 창을 더 채우지 않는다.
+void CheckFrameLifetime() {
+    using namespace analysis;
+    EventRecord marker;
+    marker.snapshot_path = "absent.snapshot.json";
+    marker.clip_path = "absent.clip.json";
+    marker.bbox_crop_path = "absent.bbox-crop.json";
+    const auto refs = BuildVlmEvidenceRefsJson(marker);
+    Check(refs.find("\"available\":true") == std::string::npos &&
+          refs.find(marker.clip_path) != std::string::npos, "marker presented as media or lost");
+    ParsedEventRecordLine parsed;
+    parsed.snapshot_path = marker.snapshot_path;
+    parsed.clip_path = marker.clip_path;
+    EventRecordQueryOptions query;
+    query.evidence = "any";
+    Check(!EventRecordMatchesQuery(parsed, query), "marker matched evidence query");
+    query.evidence = "missing";
+    Check(EventRecordMatchesQuery(parsed, query), "marker hidden from missing query");
+    EventFrameBuffer buffer;
+    RawVideoFrame frame;
+    frame.width = frame.height = 2;
+    frame.format = PixelFormat::RGB;
+    frame.data.assign(12, 1);
+    auto add = [&](int ms, const char* generation) {
+        frame.pts = ms * 1000000LL;
+        frame.source_association = {SourceAssociationQuality::TimestampMatch,
+            OriginalSampleIdentity{generation, 1, 1, "video", static_cast<std::uint64_t>(frame.pts)}};
+        return buffer.Record("epochs", "epochs", frame);
+    };
+    EventRecord event;
+    event.stream_id = event.channel_id = "epochs";
+    event.update_time_ms = 500;
+    AnalysisResult result;
+    frame.pts = 500000900;
+    result.observation_namespace = "tap-a";
+    result.event_frame_epoch = buffer.Record("epochs", "epochs", frame, "tap-a");
+    auto original = buffer.Capture(event, result, 100, 5000, 5000);
+    buffer.Record("epochs", "epochs", frame, "tap-b");
+    Check(!original->sealed && original->frames.size() == 1, "parallel tap entered capture");
+    frame.pts -= 1;
+    const auto rewind = buffer.Record("epochs", "epochs", frame, "tap-a");
+    Check(original->sealed && rewind != result.event_frame_epoch, "sub-ms rewind mixed epochs");
+    result.event_frame_epoch = rewind;
+    auto ending = buffer.Capture(event, result, 100, 5000, 5000);
+    buffer.End("tap-a");
+    Check(ending->sealed && ending->frames.size() == 1, "tap stop lost accepted window");
+    result.observation_namespace = "tap-c";
+    result.event_frame_epoch = buffer.Record("epochs", "epochs", frame, "tap-c");
+    Check(buffer.Capture(event, result, 100, 0, 0)->frames.size() == 1, "restart reused old tap");
+    result.observation_namespace.clear();
+    result.event_frame_epoch = add(500, "a");
+    auto first = buffer.Capture(event, result, 100, 5000, 5000);
+    add(600, "a");
+    const auto changed = add(600, "b");
+    Check(first->sealed && changed != result.event_frame_epoch, "generation did not seal");
+    Check(FrameStreamEpochId(event, changed) != FrameStreamEpochId(event, result.event_frame_epoch),
+          "persisted FrameRef reused a prior generation");
+    result.event_frame_epoch = changed;
+    auto second = buffer.Capture(event, result, 100, 5000, 5000);
+    const auto loop = add(400, "b");
+    Check(second->sealed && loop != changed, "PTS reversal did not seal");
+    for (int i = 0; i < 220; ++i) add(700+i, "b");
+    StorageCosts costs;
+    auto saved = buffer.Finish(*first, costs);
+    Check(saved.size() == 2 && saved.front().timestamp_ms == 500 && saved.back().timestamp_ms == 600,
+          "original window lost or contaminated");
+    saved = buffer.Finish(*second, costs);
+    Check(saved.size() == 1 && saved.front().epoch == changed, "reversed PTS mixed epochs");
+    result.event_frame_epoch = loop;
+    event.update_time_ms = 10000;
+    auto missing = buffer.Capture(event, result, 100, 100, 0);
+    Check(buffer.Finish(*missing, costs).empty(), "out-of-window nearest frame substituted");
+    event.update_time_ms = 900;
+    auto waiting = buffer.Capture(event, result, 100, 5000, 5000);
+    buffer.CancelPostEventWaits();
+    Check(waiting->sealed && !buffer.Finish(*waiting, costs).empty(), "stop discarded accepted frames");
+}
+
+// 원장 연결 전 강제 중단을 별도 오프라인 자식에서 주입한다. 재시작과 같은 새
+// 게시자가 이전 임시 파일을 채택하거나 이미 존재하는 최종 경로를 덮어쓰면 실패다.
+void CheckPublication(const std::filesystem::path& root) {
+    using namespace analysis;
+    namespace fs = std::filesystem;
+    EventMediaHookOptions options;
+    options.enabled = true;
+    options.directory = (root / "publication").string();
+    const auto final = fs::path(options.directory) / "proof.snapshot.json";
+    const auto child = ::fork();
+    Check(child >= 0, "fork publication");
+    if (!child) {
+        MediaPublication staging(options.directory);
+        std::string error;
+        if (!staging.Begin(&error)) ::_exit(2);
+        std::ofstream(MediaPublication::Output(final)) << "partial";
+        ::_exit(73);
+    }
+    int status{};
+    Check(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 73,
+          "interruption not observed");
+    Check(!fs::exists(final), "interrupted final name exposed");
+    const auto residue = fs::directory_iterator(options.directory)->path() / final.filename();
+    Check(Read(residue) == "partial", "interruption evidence missing");
+    std::string error;
+    auto prepare = [&](PendingMedia& pending, bool success) {
+        return PrepareMedia(pending, options, &error, [&] {
+            std::ofstream(MediaPublication::Output(final)) << "complete";
+            return success;
+        });
+    };
+    PendingMedia pending;
+    Check(!prepare(pending, false) && pending.empty() && !fs::exists(final), "failed write published");
+    Check(prepare(pending, true) && !fs::exists(final) && pending.back()->Commit(&error), "publish complete");
+    pending.clear();
+    Check(prepare(pending, true) && !pending.back()->Commit(&error) && Read(final) == "complete",
+          "unlinked prior publication replaced");
+    pending.clear();
+    fs::remove(final);
+    fs::create_symlink(residue, final);
+    Check(prepare(pending, true) && !pending.back()->Commit(&error) && Read(residue) == "partial",
+          "foreign symlink modified");
+    pending.clear();
+    fs::path replaced;
+    {
+        MediaPublication staging(options.directory);
+        Check(staging.Begin(&error), "create staging for ownership race");
+        replaced = MediaPublication::Output(final).parent_path();
+        staging.EndWrite();
+        fs::rename(replaced, replaced.string() + "-moved");
+        fs::create_directory(replaced);
+        std::ofstream(replaced / "foreign") << "keep";
+        Check(!staging.Commit(&error), "published replacement staging");
+    }
+    Check(Read(replaced / "foreign") == "keep", "cleaned replacement staging");
+
+}
+
+// 6fps에서는 간격을 정수 ms로 먼저 자르면 두 번째 프레임부터 어긋난다.
+// 독립 디코더가 실제로 읽은 PTS와 사건 대표 프레임 매핑을 함께 검사한다.
+void CheckFractionalPlayback(const std::filesystem::path& root) {
+    using namespace analysis;
+    RawVideoFrame frame;
+    frame.width = frame.height = 32;
+    frame.format = PixelFormat::RGB;
+    frame.data.assign(32 * 32 * 3, 55);
+    for (int ms : {0, 167, 333, 500}) {
+        frame.pts = ms * 1000000LL;
+        RecordEventFrame("fractional", "fractional", frame);
+    }
+    EventRecord record;
+    record.stream_id = record.channel_id = "fractional";
+    record.event_id = "fractional";
+    record.update_time_ms = 333;
+    EventMediaHookOptions options;
+    options.enabled = true;
+    options.directory = root.string();
+    options.pre_event_ms = options.post_event_ms = 500;
+    options.clip_buffer_ms = 0;
+    ClipEncoding cache;
+    std::string path, error;
+    Check(WriteClipMedia(cache, record, options, &path, &error), "fractional clip");
+    auto dir = std::filesystem::path(path).parent_path() / "encoded";
+    const auto manifest = Read(dir / "encoded-manifest.json");
+    Check(manifest.find("\"eventClipPtsMs\":333,") != std::string::npos, "event PTS mismatch");
+    const auto bytes = Read(dir / "event-clip.webm");
+    ClipInputs input{{reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size()}};
+    const std::vector<GstClockTime> expected{0, 167, 333, 500};
+    std::size_t n = 0, cursor = 0;
+    auto inspect = [&](GstSample* sample, const GstMapInfo&) {
+        if (n >= expected.size()) return false;
+        const auto pts = expected[n++];
+        cursor = manifest.find("\"clipPtsMs\":" + std::to_string(pts) + ",", cursor);
+        if (cursor == std::string::npos) return false;
+        ++cursor;
+        return GST_BUFFER_PTS(gst_sample_get_buffer(sample)) == pts * GST_MSECOND;
+    };
+    Check(RunClipPipeline("matroskademux ! vp8dec ! videoconvert ! video/x-raw,format=GRAY8",
+                          "video/webm", 6, input, inspect, &error) && n == expected.size(), "decoded WebM PTS mismatch");
+}
+
 void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMediaHookOptions& options) {
     using namespace analysis;
     namespace fs = std::filesystem;
@@ -153,6 +333,8 @@ int main(int argc, char** argv) {
     configure("MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_HOOK_ENABLED", "1");
     configure("MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR", root/"snapshots");
     configure("MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR", root/"clips");
+    CheckFrameLifetime();
+    CheckPublication(root);
     EventMediaHookOptions options;
     options.clip_buffer_ms = 0;
     options.enabled = true;
@@ -312,6 +494,7 @@ int main(int argc, char** argv) {
 
     for (int i = 4; i <= 14; ++i) add(100 * i, static_cast<unsigned char>(i));
     const auto retry_bytes = cached()->media.data.size();
+    CheckFractionalPlayback(root);
     const int jpeg_before = frame_encodes;
     const int webm_before = webm_encodes;
     // 종료는 미래 프레임 대기만 취소한다. 접수 순서와 개별 산출물을 모두 확인한다.
@@ -319,7 +502,9 @@ int main(int argc, char** argv) {
         record.event_id = "queued-" + std::to_string(i);
         Dispatcher().Enqueue({}, record);
     }
+    std::thread other_stop(StopEventStorage);
     StopEventStorage();
+    other_stop.join();
     const auto state = GetEventStorageSnapshot();
     Check(state.enqueued_count == 42 && state.stored_count == 42 && !state.queue_size &&
           !state.failed_count && !state.dropped_count && !state.snapshot_hook_failed_count &&

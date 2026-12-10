@@ -162,7 +162,7 @@ function assertTransportContract(incidents, runtime, transport) {
 check("application header is standard-only with exact DTO/default manifests", () => {
   const header = read(headerPath);
   const includes = [...header.matchAll(/^\s*#\s*include\s*([<"][^>"]+[>"])/gm)].map(item => item[1]);
-  assert(JSON.stringify(includes) === JSON.stringify(["<cstddef>", "<cstdint>", "<memory>", "<optional>", "<string>", "<vector>"]), "application header include set drift");
+  assert(JSON.stringify(includes) === JSON.stringify(["<cstddef>", "<cstdint>", "<memory>", "<optional>", "<string>", "<utility>", "<vector>"]), "application header include set drift");
   assert(!/^\s*#\s*include\s*"/m.test(header) && !/\b(?:analysis|core|domain|media|detail|internal)::/.test(header), "internal namespace/type leaked into application contract");
   assert(!/\bvoid\s*\*|\bstd::(?:any|variant|function)\b|reinterpret_cast|typeid\s*\(/.test(header), "unsafe type erasure leaked into application contract");
   for (const [name, fields] of Object.entries(dtoManifests)) {
@@ -257,7 +257,7 @@ enum class SourceAssociationQuality { TimestampMatch, Nearest, Ambiguous, Unavai
 struct OriginalSampleIdentity { std::string source_generation; std::uint64_t generation_order{},ordinal{}; std::string track_id; std::uint64_t pts_ns{}; };
 struct SourceAssociation { SourceAssociationQuality quality{SourceAssociationQuality::Unavailable}; std::optional<OriginalSampleIdentity> original; };
 struct AnalysisObservationContext { std::string source_id,channel_id,stream_epoch_id; std::string locator_reason{"missing-provenance"}; };
-struct AnalysisResult { std::string source_key,profile_key; Context context; std::int64_t pts{}; std::uint64_t frame_id{}; AnalysisObservationContext observation_context; std::string observation_namespace; SourceAssociation source_association; std::shared_ptr<const DecodedIntervalSnapshot> decoded_intervals; };
+struct AnalysisResult { std::string source_key,profile_key; Context context; std::int64_t pts{}; std::uint64_t frame_id{}; AnalysisObservationContext observation_context; std::string observation_namespace; SourceAssociation source_association; std::shared_ptr<const DecodedIntervalSnapshot> decoded_intervals; std::uint64_t event_frame_epoch{}; };
 struct AnalysisEvent { std::string event_id,rule_id,event_type; std::uint64_t track_id{}; int class_id{-1}; std::string label; float score{}; Box box; std::string highlight_color{"#ff0000"}; int highlight_duration_ms{1200}; bool highlight_enabled{true},post_enabled{false}; std::string post_url,status; std::int64_t start_time_ms{},update_time_ms{},end_time_ms{}; std::string zone_id,line_id,scenario_name,scenario_phase,metadata_json; };
 struct EventStorageSnapshot { bool enabled{}; std::string path,active_path; std::uint64_t active_file_size_bytes{},archived_file_count{},total_archive_bytes{}; std::size_t queue_size{},max_queue_size{}; std::uint64_t enqueued_count{},stored_count{},failed_count{},write_failed_count{},dropped_count{},skipped_corrupt_lines{},partial_line_count{},last_recovery_time_ms{}; std::string last_recovery_status{"not-run"}; std::uint64_t rotated_count{},rotation_failed_count{},retention_deleted_count{},retention_deleted_bytes{},retention_failed_count{}; bool snapshot_hook_enabled{},clip_hook_enabled{}; std::string snapshot_dir,clip_dir; int pre_event_ms{},post_event_ms{},clip_buffer_ms{}; std::uint64_t snapshot_hook_failed_count{},clip_hook_failed_count{}; std::string last_snapshot_error,last_clip_error,last_error; };
 struct EventSearchFact {
@@ -283,6 +283,8 @@ void DispatchEventRecords(const AnalysisResult&,const std::vector<AnalysisEvent>
 #include "analysis/event_storage.h"
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <fstream>
 namespace analysis {
 std::vector<std::string> calls; AnalysisResult dispatch_result; std::vector<AnalysisEvent> dispatch_events; EventStorageSnapshot snapshot; EventRecordQueryOptions query_options; EventRecordQueryResult query_result; EventRecordCompactionResult compact_result; EventRecordCompactedFileListResult list_result; EventRecordCompactedFileInfo file_result; EventRecordCompactedFileCleanupResult cleanup_result; bool succeed=true; std::size_t keep=0;
 void DispatchEventRecords(const AnalysisResult&r,const std::vector<AnalysisEvent>&e){calls.push_back("dispatch");dispatch_result=r;dispatch_events=e;} EventStorageSnapshot GetEventStorageSnapshot(){calls.push_back("observe");return snapshot;}
@@ -291,6 +293,57 @@ bool QueryEventRecords(const EventRecordQueryOptions&o,EventRecordQueryResult*r,
 using namespace ingress;
 bool Q(const analysis::EventRecordQueryOptions&o){return o.event_id=="id"&&o.event_type=="type"&&o.stream_id=="stream"&&o.channel_id=="channel"&&o.has_track_id&&o.track_id==9&&o.status=="status"&&o.zone_id=="zone"&&o.line_id=="line"&&o.scenario_name=="scenario"&&o.scenario_phase=="phase"&&o.evidence=="evidence"&&o.has_start_time_ms&&o.start_time_ms==10&&o.has_end_time_ms&&o.end_time_ms==20&&o.offset==3&&o.limit==4&&o.include_archives&&o.exact_update_time_ms==15&&!o.search_facts_only;}
 int main(){
+ // 3fps에서 세 번째 프레임의 실제 시각은 667ms다. 과거 매니페스트는 666ms를 썼다.
+ namespace fs = std::filesystem;
+ const auto root = fs::current_path();
+ const auto dir = root / "one.clip";
+ fs::create_directories(dir / "encoded");
+ const auto hook = dir / "manifest.json";
+ const auto manifest = dir / "encoded/encoded-manifest.json";
+ const auto media = dir / "encoded/event-clip.webm";
+ const std::string payload = std::string({char(26),char(69),char(223),char(163)}) + std::string(119,'x');
+ std::ofstream(media,std::ios::binary) << payload;
+ std::ofstream(hook) << R"({"schema":"media-server.va.event-clip-hook.v1","recorded":true,"captureStatus":"recorded","eventId":"one","channelId":"c","streamId":"s","timestampMs":20,"encodedClip":{"status":"completed","contentType":"video/webm","frameCount":3,"byteSize":123,"manifestPath":")" << manifest.string() << R"(","mediaPath":")" << media.string() << R"("}})";
+ auto writeMapping = [&](bool legacy, int stamp) {
+   std::ofstream file(manifest);
+   file << R"({"schema":"media-server.encoded-event-clip-contract.v1","status":"completed","eventId":"one","channelId":"c","streamId":"s","streamEpochId":"g","captureWindow":{"startMs":0,"eventMs":20,"endMs":30},"clip":{"manifestStorageKey":")" << manifest.string() << R"(","storageKey":")" << media.string() << R"(","byteSize":123,"frameCount":3,"durationMs":1000},"output":{"fps":3,"durationMs":1000},"ptsMapping":{)";
+   if (!legacy) file << R"("clock":"webm-millisecond-rounded","fps":3,)";
+   file << R"("timescale":1000,"eventSourcePtsMs":20,"eventClipPtsMs":)" << stamp
+        << R"(,"frames":[{"phase":"pre","frameRef":{"streamEpochId":"g","ptsMs":0},"clipPtsMs":0},{"phase":"pre","frameRef":{"streamEpochId":"g","ptsMs":10},"clipPtsMs":333},{"phase":"event","frameRef":{"streamEpochId":"g","ptsMs":20},"clipPtsMs":)" << stamp << "}]}}";
+ };
+ for (bool legacyClock : {false,true}) {
+   writeMapping(legacyClock,legacyClock?666:667);
+   const auto mapped=ReadStoredClipTimeline(root.string(),hook.string(),"one","c",20);
+   if(!mapped || mapped->event_ms!=667 || mapped->frames.size()!=3 || mapped->frames[2].second!=667) return 91;
+   if(ReadStoredClipTimeline(root.string(),hook.string(),"one","other",20) ||
+      ReadStoredClipTimeline(root.string(),hook.string(),"one","c",21)) return 92;
+   writeMapping(legacyClock,999);
+   if(ReadStoredClipTimeline(root.string(),hook.string(),"one")) return 93;
+ }
+ for(const auto& mismatch : std::vector<std::pair<std::string,std::string>>{
+     {R"("streamEpochId":"g")",R"("streamEpochId":"other")"},
+     {R"("startMs":0)",R"("startMs":1)"},
+     {R"("ptsMs":20)",R"("ptsMs":30)"},
+     {"event-clip.webm","other.webm"}}) {
+   writeMapping(false,667);
+   std::ifstream input(manifest);
+   std::string contents((std::istreambuf_iterator<char>(input)),{});
+   contents.replace(contents.find(mismatch.first),mismatch.first.size(),mismatch.second);
+   std::ofstream(manifest) << contents;
+   if(ReadStoredClipTimeline(root.string(),hook.string(),"one")) return 95;
+ }
+ writeMapping(false,667);
+ const auto exported=ReadStoredClipTimeline(root.string(),hook.string(),"one","c",20,true);
+ if(!exported || exported->media!=payload || exported->encoded_manifest.empty() || exported->hook_manifest.empty()) return 96;
+ fs::rename(media,dir/"saved");
+ if(ReadStoredClipTimeline(root.string(),hook.string(),"one")) return 97;
+ fs::create_symlink(dir/"saved",media);
+ if(ReadStoredClipTimeline(root.string(),hook.string(),"one")) return 98;
+ fs::remove(media);
+ fs::rename(dir/"saved",media);
+ fs::rename(manifest,dir/"original");
+ fs::create_symlink(dir/"original",manifest);
+ if(ReadStoredClipTimeline(root.string(),hook.string(),"one")) return 94;
  const auto nested=ReadStoredAlertRetry(R"({"label":"retryPolicy","retryPolicy":{"maxAttempts":2,"backoffMs":750,"bounded":true}})");
  if(nested.max_attempts!=2 || nested.backoff_ms!=750) return 81;
  const auto legacy=ReadStoredAlertRetry(R"({"retryMax":0,"retryBackoffMs":250})");
@@ -321,7 +374,7 @@ int main(){
   const binary = path.join(temp, name, name);
   const runCompile = spawnSync(process.env.CXX || "c++", ["-std=c++17", `-I${path.join(temp,name,"include")}`, `-I${path.join(root,"include")}`, sourceFile, path.join(root,"src/domain/strict_json.cpp"), harnessFile, "-o", binary], {encoding:"utf8"});
   assert(runCompile.status === 0, `${name} compile exit=${runCompile.status} stdout=${runCompile.stdout.trim()} stderr=${runCompile.stderr.trim()}`);
-  return spawnSync(binary, [], {encoding:"utf8"});
+  return spawnSync(binary, [], {cwd:path.dirname(binary),encoding:"utf8"});
 }
 
 check("compiled fake canonical matrix preserves all fields failure/null outputs and lifecycle order", () => {

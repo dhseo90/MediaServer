@@ -690,6 +690,7 @@ void AnalysisManager::AnalysisWorkerLoop(const std::weak_ptr<AnalysisTap>& weak_
                 try { tap->observer->OnStopped(tap->observation_namespace + "-r" +
                     std::to_string(tap->observation_generation), "pts-rollback"); } catch (...) {}
             }
+            EndEventFrames(tap->observation_namespace + "-r" + std::to_string(tap->observation_generation));
             ++tap->observation_generation;
             tap->observation_minimum_sequence=queued_frame.decoded_sequence;
             if (tap->tracker != nullptr) {
@@ -729,7 +730,8 @@ void AnalysisManager::AnalysisWorkerLoop(const std::weak_ptr<AnalysisTap>& weak_
         result.context = tap->context;
         result.debug_state_requested = tap->profile.enable_debug_state;
         result.debug_state_log_enabled = tap->profile.enable_debug_state;
-        RecordEventFrame(result.source_key, result.source_key, frame);
+        result.event_frame_epoch = RecordEventFrame(result.source_key, result.source_key, frame,
+                                                     result.observation_namespace);
 
         std::optional<AnalysisResult> observed_result;
         if (tap->observer) observed_result = result;
@@ -1024,6 +1026,7 @@ void AnalysisManager::StopTapRuntime(const std::shared_ptr<AnalysisTap>& tap) {
     if (tap->frame_worker.joinable()) {
         tap->frame_worker.join();
     }
+    EndEventFrames(tap->observation_namespace + "-r" + std::to_string(tap->observation_generation));
     if (tap->admission_failed) {
         std::lock_guard lock(tap->mu);
         std::fprintf(stderr,"[packet-admission-analysis] id=%s failed=1 gap=1 sampled=%zu analyzed=%zu selectedUncompleted=%zu queueCancelled=%zu stale=%zu samplingExcluded=%zu joined=1\n",

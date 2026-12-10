@@ -71,7 +71,7 @@
   "currentGraph": {
     "path": "test/fixtures/v390_structure_stabilization_current_graph.json",
     "schema": "media-server.v390-structure-stabilization-current-graph.v1",
-    "sha256": "bd8f3f73b19819f624cbadbe5e9903dd92d34f5d1bb6ed89d952836359b06bf1",
+    "sha256": "72309bbbe7caaa93baede956719af0903bc851ce6af83a774c1b2da2a81e85b0",
     "metrics": {
       "productionFiles": 434,
       "cppSources": 180,

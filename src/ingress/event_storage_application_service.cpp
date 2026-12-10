@@ -318,6 +318,7 @@ bool EventMediaNumber(const StrictJsonObjectDocument& doc, const char* key, cons
 // 저장기가 같은 이름을 갱신하므로 열린 파일의 크기와 수정 시각이 읽는 동안 유지되어야 한다.
 struct EventMediaFile {
     std::string bytes;
+    std::uint64_t size{};
     timespec modified{};
 };
 
@@ -330,7 +331,7 @@ timespec EventMediaModified(const struct stat& info) {
 }
 
 bool ReadEventMediaFile(const std::filesystem::path& root, const std::filesystem::path& relative,
-                        std::size_t limit, EventMediaFile& file) {
+                        std::size_t limit, EventMediaFile& file, bool signature_only = false) {
     int fd = ::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) return false;
     for (const auto& component : relative) {
@@ -347,7 +348,8 @@ bool ReadEventMediaFile(const std::filesystem::path& root, const std::filesystem
     struct stat before{}, after{};
     if (::fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_nlink != 1 ||
         before.st_size <= 0 || static_cast<std::uint64_t>(before.st_size) > limit) return false;
-    file.bytes.resize(static_cast<std::size_t>(before.st_size));
+    file.size = static_cast<std::uint64_t>(before.st_size);
+    file.bytes.resize(signature_only ? std::min<std::size_t>(4, file.size) : file.size);
     if (std::fread(file.bytes.data(), 1, file.bytes.size(), input.get()) != file.bytes.size() ||
         ::fstat(fd, &after) || after.st_nlink != 1 || before.st_size != after.st_size) return false;
     file.modified = EventMediaModified(before);
@@ -364,6 +366,142 @@ bool StoredEventMatches(const std::string& json, const std::string& event,
            StrictJsonStringField(record,"eventId")==event &&
            StrictJsonStringField(record,"channelId")==channel &&
            EventMediaNumber(record,"updateTime",update);
+}
+
+// 시각 필드는 정수 전체가 유효할 때만 받아들인다.
+static std::optional<std::int64_t> ClipInteger(const StrictJsonObjectDocument& doc, const char* key) {
+    const auto* field = doc.Find(key);
+    if (!field || field->type != StrictJsonType::Number) return std::nullopt;
+    std::int64_t value{};
+    const auto* end = field->raw.data() + field->raw.size();
+    const auto parsed = std::from_chars(field->raw.data(), end, value);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) return std::nullopt;
+    return value;
+}
+
+std::optional<StoredClipTimeline> ReadStoredClipTimeline(
+    const std::string& root, const std::string& path, const std::string& event_id,
+    const std::string& channel, std::optional<std::int64_t> update, bool include_files) {
+    namespace fs = std::filesystem;
+    if (root.empty() || path.empty() || event_id.empty() || path.find(char(0)) != std::string::npos)
+        return std::nullopt;
+    std::error_code ec;
+    const auto base = fs::absolute(root, ec).lexically_normal();
+    if (ec) return std::nullopt;
+    const auto relative = fs::absolute(path, ec).lexically_normal().lexically_relative(base);
+    const auto dir = relative.parent_path();
+    if (ec || dir.has_parent_path() || dir.extension() != ".clip" || relative.filename() != "manifest.json")
+        return std::nullopt;
+    EventMediaFile hook_file, encoded_file;
+    StrictJsonObjectDocument hook, encoded, clip, mapping, output;
+    if (!ReadEventMediaFile(base, relative, 4U << 20, hook_file) ||
+        !ParseStrictJsonObjectDocument(hook_file.bytes, &hook, nullptr) ||
+        StrictJsonStringField(hook, "schema") != "media-server.va.event-clip-hook.v1" ||
+        StrictJsonStringField(hook, "eventId") != event_id ||
+        StrictJsonStringField(hook, "captureStatus") != "recorded" ||
+        StrictJsonBoolField(hook, "recorded") != true ||
+        (!channel.empty() && StrictJsonStringField(hook, "channelId") != channel) ||
+        (update && ClipInteger(hook, "timestampMs") != update)) return std::nullopt;
+    if (!ReadEventMediaFile(base, dir / "encoded" / "encoded-manifest.json", 4U << 20, encoded_file) ||
+        !ParseStrictJsonObjectDocument(encoded_file.bytes, &encoded, nullptr) ||
+        StrictJsonStringField(encoded, "schema") != "media-server.encoded-event-clip-contract.v1" ||
+        StrictJsonStringField(encoded, "status") != "completed" ||
+        StrictJsonStringField(encoded, "eventId") != event_id ||
+        StrictJsonStringField(encoded, "channelId") != StrictJsonStringField(hook, "channelId") ||
+        StrictJsonStringField(encoded, "streamId") != StrictJsonStringField(hook, "streamId"))
+        return std::nullopt;
+    const auto clip_json = StrictJsonObjectField(encoded, "clip");
+    const auto mapping_json = StrictJsonObjectField(encoded, "ptsMapping");
+    if (!clip_json || !mapping_json || !ParseStrictJsonObjectDocument(*clip_json, &clip, nullptr))
+        return std::nullopt;
+    const auto output_json = StrictJsonObjectField(encoded, "output");
+    if (!output_json || !ParseStrictJsonObjectDocument(*output_json, &output, nullptr)) return std::nullopt;
+    const auto count = ClipInteger(clip, "frameCount").value_or(0);
+    const auto duration = ClipInteger(clip, "durationMs").value_or(0);
+    if (count < 1 || count > 120 || duration <= 0) return std::nullopt;
+    // 서로 다른 사건 또는 파일을 가리키는 두 매니페스트를 합쳐 이동 위치를 만들지 않는다.
+    StrictJsonObjectDocument asset;
+    const auto asset_json = StrictJsonObjectField(hook, "encodedClip");
+    if (!asset_json || !ParseStrictJsonObjectDocument(*asset_json, &asset, nullptr) ||
+        StrictJsonStringField(asset, "status") != "completed" ||
+        StrictJsonStringField(asset, "contentType") != "video/webm" ||
+        ClipInteger(asset, "frameCount") != count || ClipInteger(asset, "byteSize").value_or(0) <= 0 ||
+        ClipInteger(asset, "byteSize") != ClipInteger(clip, "byteSize")) return std::nullopt;
+    const auto matches = [&](const char* field, const char* key, const char* name) {
+        const auto value = StrictJsonStringField(asset, field);
+        return value && !value->empty() && value->find(char(0)) == std::string::npos &&
+               value == StrictJsonStringField(clip, key) &&
+               fs::absolute(*value, ec).lexically_normal() == base / dir / "encoded" / name && !ec;
+    };
+    if (!matches("manifestPath", "manifestStorageKey", "encoded-manifest.json") ||
+        !matches("mediaPath", "storageKey", "event-clip.webm")) return std::nullopt;
+    const auto epoch = StrictJsonStringField(encoded, "streamEpochId");
+    const auto window_json = StrictJsonObjectField(encoded, "captureWindow");
+    StrictJsonObjectDocument window;
+    if (!epoch || epoch->empty() || !window_json ||
+        !ParseStrictJsonObjectDocument(*window_json, &window, nullptr)) return std::nullopt;
+    const auto start = ClipInteger(window, "startMs");
+    const auto event = ClipInteger(window, "eventMs");
+    const auto end = ClipInteger(window, "endMs");
+    if (!start || !event || !end || *start < 0 || *event < *start || *event > *end ||
+        event != ClipInteger(hook, "timestampMs")) return std::nullopt;
+    StoredClipTimeline result;
+    std::optional<std::size_t> event_index;
+    std::size_t closest = 0;
+    const auto distance = [&](std::int64_t pts) { return pts > *event ? pts - *event : *event - pts; };
+    const auto collect = [&](const StrictJsonObjectDocument& frame) {
+        StrictJsonObjectDocument ref;
+        const auto raw = StrictJsonObjectField(frame, "frameRef");
+        if (!raw || !ParseStrictJsonObjectDocument(*raw, &ref, nullptr)) return false;
+        const auto source = ClipInteger(ref, "ptsMs");
+        const auto media = ClipInteger(frame, "clipPtsMs");
+        if (!source || !media || *source < *start || *source > *end || result.frames.size() >= 120 ||
+            StrictJsonStringField(ref, "streamEpochId") != epoch) return false;
+        if (!result.frames.empty() && *source < result.frames.back().first) return false;
+        if (!result.frames.empty() && distance(*source) < distance(result.frames[closest].first))
+            closest = result.frames.size();
+        const auto phase = StrictJsonStringField(frame, "phase");
+        if (phase == "event") {
+            if (event_index) return false;
+            event_index = result.frames.size();
+        } else if (phase != (event_index ? "post" : "pre")) return false;
+        result.frames.emplace_back(*source, *media);
+        return true;
+    };
+    if (!ParseStrictJsonObjectDocumentObjectArray(*mapping_json, "frames", &mapping, collect, nullptr) ||
+        !event_index || *event_index != closest || result.frames.size() != static_cast<std::size_t>(count) ||
+        ClipInteger(mapping, "timescale") != 1000 ||
+        ClipInteger(mapping, "eventSourcePtsMs") != ClipInteger(hook, "timestampMs") ||
+        ClipInteger(mapping, "eventClipPtsMs") != result.frames[*event_index].second) return std::nullopt;
+    const bool legacy = !mapping.Find("clock") && !mapping.Find("fps");
+    // 이전 writer도 output에 실제 fps를 기록했다. 잘린 간격은 원본 검증에만 사용한다.
+    const auto fps = ClipInteger(output, "fps").value_or(0);
+    if (fps < 1 || fps > 30 || ClipInteger(output, "durationMs") != duration ||
+        !ClipInteger(hook, "timestampMs") || !StrictJsonStringField(hook, "channelId") ||
+        !StrictJsonStringField(hook, "streamId")) return std::nullopt;
+    if (!legacy && (StrictJsonStringField(mapping, "clock") != "webm-millisecond-rounded" ||
+                    ClipInteger(mapping, "fps") != fps)) return std::nullopt;
+    for (std::int64_t i = 0; i < count; ++i) {
+        auto& stamp = result.frames[i].second;
+        const auto actual = (i * (1000000000LL / fps) + 500000) / 1000000;
+        if (stamp != (legacy ? i * (1000 / fps) : actual)) return std::nullopt;
+        stamp = actual;
+    }
+    result.event_ms = result.frames[*event_index].second;
+    // 목록 조회는 헤더만 읽는다. 내보내기는 같은 파일 기술자에서 검증한 바이트를 쓴다.
+    EventMediaFile media;
+    if (!ReadEventMediaFile(base, dir / "encoded/event-clip.webm", 64U << 20, media, !include_files) ||
+        media.size != static_cast<std::uint64_t>(*ClipInteger(asset, "byteSize")) ||
+        media.bytes.compare(0, 4, "\x1a\x45\xdf\xa3") != 0 ||
+        media.modified.tv_sec > hook_file.modified.tv_sec ||
+        (media.modified.tv_sec == hook_file.modified.tv_sec &&
+         media.modified.tv_nsec > hook_file.modified.tv_nsec)) return std::nullopt;
+    if (include_files) {
+        result.hook_manifest = std::move(hook_file.bytes);
+        result.encoded_manifest = std::move(encoded_file.bytes);
+        result.media = std::move(media.bytes);
+    }
+    return result;
 }
 
 bool ReadStoredEventMedia(const std::string& root, const std::string& json,

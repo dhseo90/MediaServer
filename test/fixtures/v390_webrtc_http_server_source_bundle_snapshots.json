@@ -98,31 +98,31 @@
   "current": {
     "sourceBaselineCommit": "72c74f4f71bcb3e212082139077aaf8ed3d478fd",
     "generatedFrom": "working-tree-six-file-source",
-    "bundleSha256": "09514a23ca3c80876cb3462392d774b24daecb39bab8932f812a4da08a920af6",
+    "bundleSha256": "de421b045983c63f897da9e3842e07ff5da27a149e4f22d3f0f9c139e69e786b",
     "logicalOffsets": [
-      752837,
-      757910,
-      454165,
-      454546
+      756288,
+      761361,
+      457611,
+      457992
     ],
     "metrics": {
       "fileCount": 6,
-      "totalBytes": 2276602,
-      "totalLines": 47286,
+      "totalBytes": 2316814,
+      "totalLines": 47780,
       "largestFileLines": 10150,
       "files": [
         {
           "id": "transport-main",
           "file": "src/ingress/webrtc_http_server.cpp",
-          "sha256": "898129213076b73ff4f0a2c80a888bd6c38cab85b525133443ff931855ffe531",
-          "bytes": 341616,
-          "lines": 7785
+          "sha256": "e1716850583b971babc89673f4aa254f8b35eb18dfeac68a904cb83733410fec",
+          "bytes": 344239,
+          "lines": 7821
         },
         {
           "id": "ops-foundation",
           "file": "src/ingress/webrtc_http_server_ops_foundation.cpp",
-          "sha256": "9d50fbae07a2255a7fb2d4204851f4f84b48193e9da7285b21aa4f4f62dd8a60",
-          "bytes": 350219,
+          "sha256": "2cad578a2bf6b8d7d66eaed1dc1d82ad83cf11a49eaba388bdbb3700f8552ae7",
+          "bytes": 350224,
           "lines": 7962
         },
         {
@@ -135,29 +135,29 @@
         {
           "id": "ops-incidents",
           "file": "src/ingress/webrtc_http_server_ops_incidents.cpp",
-          "sha256": "c2fb3315035211f2a2149bba0fad1e5e904f2b51e45159b2f11432efe1fb0dac",
-          "bytes": 385067,
-          "lines": 8083
+          "sha256": "bafe1b47b9ebaad687fca02fe5be3a6996674682f2b83c378ddb22379831f91e",
+          "bytes": 389640,
+          "lines": 8148
         },
         {
           "id": "transport-runtime",
           "file": "src/ingress/webrtc_http_server_runtime.cpp",
-          "sha256": "15d3aaca9d4a786bfa8f872daa177700f9fa9734dbbbf8cadf7b233804624f50",
-          "bytes": 335956,
-          "lines": 5286
+          "sha256": "b25e165655bb58452bdcedc0f1e5b852f11b16ddd651b43bd617acb0563ad503",
+          "bytes": 367357,
+          "lines": 5658
         },
         {
           "id": "private-detail",
           "file": "src/ingress/webrtc_http_server_detail.h",
-          "sha256": "b34c878b5bf331eb764fe8aeaef7ce1d27ff4eef4a484d284ee90d3431393002",
-          "bytes": 353818,
-          "lines": 8020
+          "sha256": "223738f27027689c9f4f14bfd4f1143859a1a6f3f8ee410e6c4dac98ee4b0b10",
+          "bytes": 355428,
+          "lines": 8041
         }
       ]
     },
     "graphBinding": {
       "path": "test/fixtures/v390_structure_stabilization_current_graph.json",
-      "sha256": "4b67993f747b11f6d750744444859cb2726c62655e431837b60ea5ff300b7e22"
+      "sha256": "72309bbbe7caaa93baede956719af0903bc851ce6af83a774c1b2da2a81e85b0"
     },
     "physicalSplitBinding": {
       "definitionCount": 1198,

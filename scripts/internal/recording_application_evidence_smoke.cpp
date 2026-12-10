@@ -29,6 +29,7 @@ struct BridgeSpy final : analysis::EventRecordingBridge {
 };
 int main(){
     analysis::AnalysisResult original;original.source_key="fixture-source";original.pts=1000;original.frame_id=7;
+    original.event_frame_epoch=81;
     original.observation_context.source_id="1";original.observation_context.channel_id="1";original.observation_namespace="fixture-namespace";
     original.observation_context.stream_epoch_id="fixture-epoch";original.observation_context.locator_reason="confirmed";
     original.source_association.quality=analysis::SourceAssociationQuality::TimestampMatch;
@@ -36,7 +37,7 @@ int main(){
     auto snapshot=std::make_shared<analysis::DecodedIntervalSnapshot>();snapshot->analysis_namespace=original.observation_namespace;original.decoded_intervals=snapshot;
     const auto dto=ingress::analysis_session_application_mapping::FromCanonicalResult(original);
     const auto restored=ingress::analysis_session_application_mapping::ToCanonicalResult(dto);
-    const bool ok=restored.observation_namespace==original.observation_namespace&&restored.observation_context.channel_id=="1"&&restored.decoded_intervals==snapshot;
+    const bool ok=restored.event_frame_epoch==81&&restored.observation_namespace==original.observation_namespace&&restored.observation_context.channel_id=="1"&&restored.decoded_intervals==snapshot;
     std::cout<<(ok?"[pass] ":"[fail] ")<<"EV01 canonical application 왕복 같은 녹화 증거\n";
     int passed=ok?1:0,failed=ok?0:1;
     auto check=[&](bool value,const char* title){value?++passed:++failed;std::cout<<(value?"[pass] ":"[fail] ")<<title<<'\n';};
@@ -65,18 +66,18 @@ int main(){
     auto request=ingress::webrtc_http_server_detail::ProjectEventStorageDispatchRequest(original,{event});
     unsigned before=spy->calls;
     ingress::DispatchEventRecordsForApplication(request);
-    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.decoded_intervals==snapshot&&spy->observed.frame_id==7,
+    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.event_frame_epoch==81&&spy->observed.decoded_intervals==snapshot&&spy->observed.frame_id==7,
          "EV03 canonical projection 실제 storage bridge 입력 증거");}
     ingress::EventRuleApplicationEvent app_event;app_event.event_id="fixture-two";app_event.rule_id="fixture-rule";
     app_event.event_type="presence";app_event.status="active";app_event.track_id=2;app_event.start_time_ms=1;app_event.update_time_ms=1;
     before=spy->calls;
     ingress::DispatchEventRecordsForApplication(ingress::webrtc_http_server_detail::ProjectEventStorageDispatchRequest(dto,{app_event}));
-    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.frame_id==7&&spy->observed.decoded_intervals==snapshot&&spy->observed.observation_namespace=="fixture-namespace",
+    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.frame_id==7&&spy->observed.event_frame_epoch==81&&spy->observed.decoded_intervals==snapshot&&spy->observed.observation_namespace=="fixture-namespace",
          "EV03 application projection 실제 storage bridge 입력 증거");}
     request.source.frame_id=8;request.events.front().event_id="fixture-conflict";request.events.front().track_id=3;
     before=spy->calls;
     ingress::DispatchEventRecordsForApplication(request);
-    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.frame_id==8&&!spy->observed.decoded_intervals&&spy->observed.observation_namespace.empty(),
+    {std::lock_guard<std::mutex> lock(spy->mutex);check(spy->calls==before+1&&spy->observed.source_key=="fixture-source"&&spy->observed.pts==1000&&spy->observed.frame_id==8&&spy->observed.event_frame_epoch==0&&!spy->observed.decoded_intervals&&spy->observed.observation_namespace.empty(),
          "EV04 dispatch frame 충돌 증거 복원 거부");}
     analysis::StopEventStorage();analysis::SetEventRecordingBridge({});
     for(int mutation=0;mutation<3;++mutation){

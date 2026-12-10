@@ -3785,7 +3785,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -12609,7 +12610,8 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -12880,7 +12882,8 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -12948,7 +12951,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -13008,7 +13012,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -13071,7 +13076,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -13123,7 +13129,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -13166,7 +13173,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -13448,7 +13456,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -13594,7 +13603,8 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -13902,7 +13912,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -16032,7 +16043,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17344,7 +17356,8 @@
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18880,7 +18893,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18930,7 +18944,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18980,7 +18995,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -19235,7 +19251,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20717,7 +20734,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -21038,7 +21056,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
@@ -21171,7 +21189,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "packaging/linux/Dockerfile",
         "packaging/linux/Dockerfile.dockerignore",
@@ -22716,7 +22734,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -27362,7 +27381,8 @@
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -27481,7 +27501,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27542,7 +27563,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -27612,7 +27634,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -27682,7 +27705,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -27822,7 +27846,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28164,7 +28189,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28234,7 +28260,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28304,7 +28331,8 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28470,7 +28498,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28527,7 +28556,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28584,7 +28614,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28641,7 +28672,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28756,7 +28788,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28813,7 +28846,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28870,7 +28904,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -28927,7 +28962,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -29208,7 +29244,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/recording_playback_status.test.mjs",
@@ -29327,7 +29363,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/navigation.css",
@@ -30564,7 +30600,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -30735,7 +30772,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -30792,7 +30830,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -30849,7 +30888,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -30961,7 +31001,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31131,7 +31172,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31188,7 +31230,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31245,7 +31288,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31302,7 +31346,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31646,7 +31691,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31702,7 +31748,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -31758,7 +31805,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -32151,7 +32199,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "frontend/src/search-detail.css",
@@ -32265,7 +32313,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
@@ -32591,7 +32639,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
@@ -32710,7 +32758,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/client.tsx",
         "frontend/src/live-cameras.tsx",
@@ -33356,7 +33404,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -33474,7 +33522,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
         "frontend/src/search-detail.tsx",
@@ -34937,7 +34985,8 @@
         "test/vms/client_dashboard_browser.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -35220,7 +35269,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -35334,7 +35383,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
@@ -35820,7 +35869,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/rule-frame.ts",
@@ -35906,7 +35955,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/ops.tsx",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
@@ -36025,7 +36074,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -36128,7 +36177,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/ops.tsx",
         "frontend/src/rule-frame.ts",
         "frontend/src/rules.css",
@@ -36252,7 +36301,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/webrtc_http_server.cpp",
@@ -36340,7 +36389,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/ops.tsx",
         "frontend/src/scenarios.css",
         "frontend/src/scenarios.tsx",
@@ -36468,7 +36517,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server_runtime.cpp",
@@ -36587,7 +36636,7 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/ops.tsx",
         "frontend/src/timeline-time.ts",
@@ -36729,7 +36778,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "src/ingress/webrtc_http_server.cpp",
         "frontend/src/search-query.ts",
@@ -36836,7 +36885,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/events.css",
         "frontend/src/events.tsx",
         "frontend/src/ops.tsx",
@@ -36991,7 +37040,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -37115,7 +37164,7 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/ops.tsx",
         "frontend/src/search-detail.css",
@@ -37168,7 +37217,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -37275,7 +37325,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -37402,7 +37452,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/evidence.css",
         "frontend/src/evidence.tsx",
         "frontend/src/ops.tsx",
@@ -37444,7 +37494,8 @@
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -37580,7 +37631,7 @@
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/bundle-lock.json",
         "frontend/src/channel-save.ts",
         "frontend/src/channels.css",
@@ -37711,7 +37762,7 @@
         "src/ingress/recording_search_application_service.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/evidence.css",
         "frontend/src/evidence.tsx",
@@ -37760,7 +37811,8 @@
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx"
       ],
       "uiCases": [
         {
@@ -37853,7 +37905,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
@@ -37984,7 +38036,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/src/ops-summary-data.ts",
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
@@ -38028,7 +38080,9 @@
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "uiCases": [
         {
@@ -38145,7 +38199,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
@@ -38298,7 +38352,7 @@
         "test/vms/client_dashboard_cases.json",
         "test/vms/live_browser.mjs",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
@@ -38319,7 +38373,9 @@
         "test/vms/auth_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "uiCases": [
         {
@@ -38434,7 +38490,7 @@
         "frontend/dist/client/assets/client-DKyVu2rZ.css",
         "frontend/dist/client/assets/client-D0qbeOLB.js",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_client_live_workspace.mjs",
@@ -38576,7 +38632,7 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/ops/.vite/manifest.json",
-        "frontend/dist/ops/assets/ops-97zixun6.js",
+        "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "frontend/dist/ops/assets/ops-CZyHaVwG.css",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
@@ -38614,7 +38670,9 @@
         "test/vms/shell_browser.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "frontend/src/events.tsx",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "uiCases": [
         {
@@ -38799,7 +38857,8 @@
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -39584,7 +39643,8 @@
         "src/ingress/recording_application_service.cpp",
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -39752,7 +39812,13 @@
         "src/analysis/event_storage.cpp",
         "src/ingress/event_storage_application_service.cpp",
         "src/ingress/recording_application_service.cpp",
-        "src/analysis/overlay_renderer.cpp"
+        "src/analysis/overlay_renderer.cpp",
+        "frontend/src/events.tsx",
+        "include/analysis/analysis_types.h",
+        "include/analysis/event_storage.h",
+        "include/ingress/event_storage_application_service.h",
+        "src/analysis/analysis_manager.cpp",
+        "src/ingress/recording_evidence_application_mapping.h"
       ],
       "consumers": [
         "docs/release-policy.md",
@@ -39890,14 +39956,20 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/verify_v390_user_test_launchers_contract.mjs"
+        "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
+        "scripts/internal/recording_application_evidence_smoke.cpp",
+        "scripts/internal/verify_v390_analysis_session_read_application_boundary.mjs",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
         "packaging/linux/debian-amd64.lock.json",
         "test/vms/search_detail_seed.cpp",
         "test/vms/events_cases.json",
-        "test/vms/search_detail_cases.json"
+        "test/vms/search_detail_cases.json",
+        "test/fixtures/v390_structure_stabilization_current_graph.json",
+        "test/fixtures/v390_structure_stabilization_execution.json",
+        "test/fixtures/v390_webrtc_http_server_source_bundle_snapshots.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -39911,7 +39983,7 @@
       "expect": {
         "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다. 분석 스냅샷과 실시간 오버레이에서 한글·영문 크기와 RGB/BGR 화소를 유지한다. 동일 부하의 요청 스레드를 반복 교체해도 글꼴 맵 생성과 관련 생존 할당이 요청마다 누적되지 않아야 한다.",
         "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다. 독립 120분 인수에서 사전 승인 후보·범위·단일 예약과 실제 실행·종료 원본의 결속이 빠지거나 달라지면 거부한다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다. 같은 후보의 검증과 독립 판단만 공유한다. 역할·Fixture·Oracle 불일치, 관측·정리 누락과 예산 초과를 거부한다. 실제 화면의 언어·테마·폭·가림과 응답을 구분하고 인증 자료를 기록하지 않는다. 격리 런처는 정상 영역 지문을 대조하며 빌드 누락·측정 변조 시 하위 요약 성공에도 감독 실패를 보존한다. 최초 실패와 독립 후속 결과를 함께 보존하고 의존 차단·안전 중단·조건부 제외를 구별한다. 필수 실패나 부분 검증을 공식 합격으로 승격하지 않는다. 동시 호출은 맵을 독점 사용하고 레이아웃 반환 뒤 재사용한다. 잘린 문자열과 빈 입력, 유휴 복귀·종료를 대조한다. 단기 진단은 공식 장시간 판정에서 제외한다. 패치 SDK의 빌드와 실제 로딩을 대조하고 이전 설치본 혼합, 반복 누수, 미확인 종료는 거부한다. 두 서버의 접수·저장 순서, recovery 주입 바이트, POST와 저장 동시 관측 및 반환 원본을 대조한다."
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다. 같은 후보의 검증과 독립 판단만 공유한다. 역할·Fixture·Oracle 불일치, 관측·정리 누락과 예산 초과를 거부한다. 실제 화면의 언어·테마·폭·가림과 응답을 구분하고 인증 자료를 기록하지 않는다. 격리 런처는 정상 영역 지문을 대조하며 빌드 누락·측정 변조 시 하위 요약 성공에도 감독 실패를 보존한다. 최초 실패와 독립 후속 결과를 함께 보존하고 의존 차단·안전 중단·조건부 제외를 구별한다. 필수 실패나 부분 검증을 공식 합격으로 승격하지 않는다. 동시 호출은 맵을 독점 사용하고 레이아웃 반환 뒤 재사용한다. 잘린 문자열과 빈 입력, 유휴 복귀·종료를 대조한다. 단기 진단은 공식 장시간 판정에서 제외한다. 패치 SDK의 빌드와 실제 로딩을 대조하고 이전 설치본 혼합, 반복 누수, 미확인 종료는 거부한다. 두 서버의 접수·저장 순서, recovery 주입 바이트, POST와 저장 동시 관측 및 반환 원본을 대조한다. 저장 접수부터 세대별 프레임을 보존하고 실제 WebM 시각과 대표 프레임·이동·내보내기를 대조한다. 미완료 게시, 누락, 중복, 범위 위반은 실패다. 적체에서 최초 종료 요청 후 5초 미만 정상 반환을 확인한다."
       },
       "areas": [
         "stabilization",
@@ -40078,7 +40150,20 @@
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_event_post_dispatch.sh",
         "scripts/internal/verify_predev_stability.sh",
-        "scripts/internal/verify_v390_longrun_evidence_measurement_contract.mjs"
+        "scripts/internal/verify_v390_longrun_evidence_measurement_contract.mjs",
+        "frontend/src/events.tsx",
+        "include/analysis/analysis_types.h",
+        "include/analysis/event_storage.h",
+        "include/ingress/event_storage_application_service.h",
+        "scripts/internal/recording_application_evidence_smoke.cpp",
+        "scripts/internal/verify_v390_analysis_session_read_application_boundary.mjs",
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
+        "src/analysis/analysis_manager.cpp",
+        "src/ingress/recording_evidence_application_mapping.h",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_structure_stabilization_current_graph.json",
+        "test/fixtures/v390_structure_stabilization_execution.json",
+        "test/fixtures/v390_webrtc_http_server_source_bundle_snapshots.json"
       ],
       "uiCases": []
     },
@@ -40540,7 +40625,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -40617,7 +40703,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -40775,7 +40862,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -41396,7 +41484,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
       ],
       "uiCases": [
         {
@@ -41552,6 +41641,2257 @@
         "scripts/internal/verify_event_post_dispatch.sh"
       ],
       "uiCases": []
+    },
+    {
+      "id": "EVT-041",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+      ],
+      "action": "Ops incident memory search view model · /ops/api/events/reviews · OpsIncidentMemorySearchViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `media-server.ops.incident-memory-search-view.v1` `memorySearch`가 `q`, rule/source/status/time filter, matched terms, highlight fragments를 제공하되 model/provider dependency와 client/viewer exposure를 만들지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentMemorySearchViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-041",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentMemorySearchViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-042",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "action": "Ops incident timeline graph view model · /ops/api/events/reviews · OpsIncidentTimelineGraphViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `media-server.ops.incident-timeline-graph.v1` `timelineGraph`가 source-state/event-record/operator-action/alert-dry-run/close-state node와 edge를 제공하되 EventRecord/Event POST payload와 client/viewer exposure를 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentTimelineGraphViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-042",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentTimelineGraphViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-043",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "action": "Ops explainable incident brief view model · /ops/api/events/reviews · OpsExplainableIncidentBriefViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `media-server.ops.explainable-incident-brief.v1` `incidentBrief`가 action/object/context/environment slot과 provider enrichment default-off 상태를 제공하되 EventRecord/Event POST payload와 client/viewer exposure를 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsExplainableIncidentBriefViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-043",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsExplainableIncidentBriefViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-044",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "action": "Ops similar incident lookup view model · /ops/api/events/reviews · OpsSimilarIncidentLookupViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `media-server.ops.similar-incident-lookup.v1` `similarIncidents`가 rule/scenario/source/status/action target 기반 deterministic score와 explanation terms를 제공하되 EventRecord/Event POST payload와 client/viewer exposure를 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsSimilarIncidentLookupViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-044",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsSimilarIncidentLookupViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-045",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "action": "Redacted incident evidence bundle export · /lab/analysis/events/evidence/bundle-token · BuildReleaseSafeIncidentEvidenceBundleManifest",
+      "expect": {
+        "normal": " `/lab/analysis/events/evidence/bundle-token`과 `/lab/analysis/events/evidence/bundle`이 `releaseSafe=1` token binding과 `media-server.v250.redacted-incident-evidence-bundle.v1` manifest-only export를 제공하되 기존 raw evidence bundle mode를 release-safe PASS로 대체하지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/lab/analysis/events/evidence/bundle-token에서 BuildReleaseSafeIncidentEvidenceBundleManifest 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-046",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "action": "Ops VLM summary candidate review view model · /ops/api/events/reviews · OpsIncidentMemorySearchViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `memorySearch.vlmSummaryCandidateReview`가 기존 `media-server.vlm-summary-search-candidates.v1`를 `sourceCandidateReport`로 감싸고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentMemorySearchViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-046",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentMemorySearchViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v260_incident_memory_productization.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-047",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "action": "Ops incident-to-rule suggestion review view model · /ops/api/events/reviews · OpsEventReviewInboxItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` item의 `incidentRuleSuggestionReview`가 matching sidecar `ruleSuggestion`과 기존 candidate report를 Ops-only wrapper로 감싸고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsEventReviewInboxItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-047",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsEventReviewInboxItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-050",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "action": "Ops incident triage board view model · /ops/api/events/reviews · OpsIncidentTriageBoardViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `incidentTriageBoard`가 기존 EventRecord/review/VLM candidate 상태를 Ops-only board card로 요약하고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentTriageBoardViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-050",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentTriageBoardViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v270_incident_triage_board.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-051",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "action": "Ops incident decision scorecard view model · /ops/api/events/reviews · OpsIncidentDecisionScorecardViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `incidentDecisionScorecard`가 EventRecord/source health/similar/VLM/review age 근거를 deterministic priority reason으로 요약하고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentDecisionScorecardViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-051",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentDecisionScorecardViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-052",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "action": "Ops operational action pack view model · /ops/api/events/reviews · OpsOperationalActionPackViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `operationalActionPack`이 release-safe bundle/rule draft/alert dry-run/source health recheck 수동 workflow link를 요약하고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsOperationalActionPackViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-052",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsOperationalActionPackViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v270_operational_action_pack.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-053",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "action": "Ops rule what-if preview view model · /ops/api/events/reviews · OpsRuleWhatIfPreviewViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `ruleWhatIfPreview`가 selected incident/EventRecord와 matching rule suggestion 후보의 condition preview/draft comparison/manual draft route를 요약하고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsRuleWhatIfPreviewViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-053",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsRuleWhatIfPreviewViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-054",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "action": "Ops operator outcome memory view model · /ops/api/events/reviews · OpsOperatorOutcomeMemoryViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `operatorOutcomeMemory`가 기존 review state의 accept/dismiss/review-needed 결과와 audit action reference를 deterministic history hint로 요약하고 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsOperatorOutcomeMemoryViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-054",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsOperatorOutcomeMemoryViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-055",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "action": "Ops incident action readiness queue view model · /ops/api/events/reviews · OpsIncidentActionReadinessQueueViewJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews`가 follow-up 후보를 ready/blocked/field-smoke-needed/not-run으로 요약하되 EventRecord/Event POST/WebRTC/SSE/WS/media path/client viewer 노출을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentActionReadinessQueueViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-055",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsIncidentActionReadinessQueueViewJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-064",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_unified_ops_events_workspace.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_unified_ops_events_workspace.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_unified_ops_events_workspace.mjs"
+      ],
+      "action": "V320 Step 3 unified resolution workspace view model · /ops/api/events/reviews · OpsV320UnifiedOpsEventsWorkspaceJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace`가 기존 EventRecord와 Ops review resolution state를 resolution queue/detail/timeline view model로 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedOpsEventsWorkspaceJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-064",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedOpsEventsWorkspaceJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v320_unified_ops_events_workspace.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-065",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_evidence_quality_layer.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_evidence_quality_layer.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_evidence_quality_layer.mjs"
+      ],
+      "action": "V320 Step 4 evidence quality view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.evidenceQuality`가 EventRecord evidence refs와 Ops review state만 읽어 evidence completeness, confidence, replay coverage hint를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-065",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v320_evidence_quality_layer.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-067",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_ai_review_quality_context.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_ai_review_quality_context.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_ai_review_quality_context.mjs"
+      ],
+      "action": "V320 Step 6 AI review quality view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.aiReviewQuality`가 기존 Ops review state와 EventRecord evidence/source context만 읽어 correction/review signal, uncertainty reason, quality badge를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-067",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v320_ai_review_quality_context.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-068",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "action": "V320 Step 7 operator resolution flow view model · /ops/api/events/reviews · OpsV320OperatorResolutionFlowInfoFor",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` write path와 응답의 `unifiedResolutionWorkspace.operatorResolutionFlow`가 기존 Ops review JSONL과 audit log만 사용해 assignment target, note presence, close/reopen availability, audit actions를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320OperatorResolutionFlowInfoFor 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-068",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "[data-event-review-save]",
+          "action": "OpsV320OperatorResolutionFlowInfoFor · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-069",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_action_readiness_checklist.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_action_readiness_checklist.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_action_readiness_checklist.mjs"
+      ],
+      "action": "V320 Step 8 action readiness checklist view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.actionReadinessChecklist`가 기존 EventRecord evidence refs, source reliability, AI review quality, operator resolution flow만 읽어 rule draft/evidence bundle/notification readiness와 blocker를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-069",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v320_action_readiness_checklist.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-070",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_resolution_search_metrics.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_resolution_search_metrics.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_resolution_search_metrics.mjs"
+      ],
+      "action": "V320 Step 10 resolution search metrics view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.resolutionSearchMetrics`가 기존 EventRecord, Ops review, v3.2 context만 읽어 active filters, saved view matches, 운영 metric summary를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-070",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/events",
+          "oracle": "scripts/internal/verify_v320_resolution_search_metrics.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-071",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v330_incident_source_correlation_layer.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v330_incident_source_correlation_layer.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v330_incident_source_correlation_layer.mjs"
+      ],
+      "action": "V330 Step 5 incident source correlation view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.incidentSourceCorrelation`이 기존 resolution detail, sourceReliability, source health audit handoff만 읽어 source cause/closure impact/correlation signal을 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-071",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v330_incident_source_correlation_layer.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-072",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs"
+      ],
+      "action": "V330 Step 6 operator recheck recovery queue view model · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.operatorRecheckRecoveryQueue`가 기존 resolution detail, sourceReliability, incidentSourceCorrelation, operator note 상태만 읽어 failed-only recheck/retry candidate/recovery checklist/dry-run status/operator note link를 요약하고 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-072",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/events",
+          "oracle": "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "EVT-075",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v350_incident_to_command_handoff.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v350_incident_to_command_handoff.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v350_incident_to_command_handoff.mjs"
+      ],
+      "action": "V350 Step 4 EventRecord to command handoff projection · /ops/api/events/reviews · OpsV320UnifiedResolutionWorkspaceItemJson",
+      "expect": {
+        "normal": " `verify-v350-incident-to-command-handoff`가 `/ops/api/events/reviews` selected detail에 source cause, continuity drill candidate, command plan draft를 read-only handoff로 연결하고 EventRecord write, Ops audit write, client/viewer exposure를 만들지 않음을 확인",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsV320UnifiedResolutionWorkspaceItemJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "EVT-075",
+          "role": "operator",
+          "route": "/ops/events",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews",
+          "oracle": "scripts/internal/verify_v350_incident_to_command_handoff.mjs"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-061",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
+      ],
+      "action": "VLM rule suggestion draft workflow API/fixture · /ops/rules · OpsVlmRuleSuggestionDraftWorkflowJson",
+      "expect": {
+        "normal": " `media-server.vlm-rule-suggestion-draft-workflow.v1` API와 fixture가 V200-S13 후보를 `/ops/rules` draft-only/manual-save contract로 감싸고 sourceCandidateReport, excluded auto-apply count, no runtime/provider/schema/media side-effect를 보존",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/rules에서 OpsVlmRuleSuggestionDraftWorkflowJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-065",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_incident_timeline_graph.mjs"
+      ],
+      "action": "Incident timeline graph fixture linkage · OpsIncidentTimelineGraphViewJson · OpsIncidentTimelineGraphViewJson",
+      "expect": {
+        "normal": " `verify-v250-incident-timeline-graph`가 source-state → event-record → operator-action → alert-dry-run → close-state node/edge와 `auditLinkage`를 fixture/static guard로 검증하고 Event POST/WebRTC/SSE/WS/media path schema를 변경하지 않음",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsIncidentTimelineGraphViewJson에서 OpsIncidentTimelineGraphViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-066",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+      ],
+      "action": "Explainable incident brief fixture guard · OpsExplainableIncidentBriefViewJson · OpsExplainableIncidentBriefViewJson",
+      "expect": {
+        "normal": " `verify-v250-explainable-incident-brief`가 action/object/context/environment slot, VLM default-off, no provider dependency, no Event POST/WebRTC/SSE/WS/media path schema change를 fixture/static guard로 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsExplainableIncidentBriefViewJson에서 OpsExplainableIncidentBriefViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-067",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+      ],
+      "action": "Similar incident deterministic scoring fixture · OpsSimilarIncidentLookupViewJson · OpsSimilarIncidentLookupViewJson",
+      "expect": {
+        "normal": " `verify-v250-similar-incident-lookup`이 rule/scenario/source/status/action target score weights, deterministic ordering, no provider dependency, no Event POST/WebRTC/SSE/WS/media path schema change를 fixture/static guard로 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsSimilarIncidentLookupViewJson에서 OpsSimilarIncidentLookupViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-068",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v250_redacted_incident_evidence_bundle.mjs"
+      ],
+      "action": "Release-safe incident evidence bundle fixture · BuildReleaseSafeIncidentEvidenceBundleManifest · BuildReleaseSafeIncidentEvidenceBundleManifest",
+      "expect": {
+        "normal": " `verify-v250-redacted-incident-evidence-bundle`이 release-safe manifest schema, token releaseSafe binding, raw evidence file exclusion, searchResults/timelineSummary redaction policy를 fixture/static guard로 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "BuildReleaseSafeIncidentEvidenceBundleManifest에서 BuildReleaseSafeIncidentEvidenceBundleManifest 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-069",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v260_incident_memory_productization.mjs"
+      ],
+      "action": "V260-S01 VLM summary productization fixture/static guard · /ops/events · OpsVlmSummaryCandidateReviewJson",
+      "expect": {
+        "normal": " `verify-v260-incident-memory-productization`이 VLM summary candidate wrapper schema, sourceCandidateReport 보존, `/ops/events` UI marker, command/docs/inventory wiring, client/provider/auto-rule 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/events에서 OpsVlmSummaryCandidateReviewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-070",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v260_rule_suggestion_review.mjs"
+      ],
+      "action": "V260-S02 rule suggestion review static guard · /ops/events · OpsIncidentRuleSuggestionReviewJson",
+      "expect": {
+        "normal": " `verify-v260-rule-suggestion-review`이 incident-to-rule wrapper schema, matching ruleSuggestion 보존, `/ops/events` UI marker, `/ops/rules` draft-only 링크, command/docs/inventory wiring, client/provider/auto-rule 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/events에서 OpsIncidentRuleSuggestionReviewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-074",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_incident_triage_board.mjs"
+      ],
+      "action": "V270-S01 incident triage board static guard · OpsIncidentTriageBoardViewJson · OpsIncidentTriageBoardViewJson",
+      "expect": {
+        "normal": " `verify-v270-incident-triage-board`가 triage board wrapper schema, lane/filter/sort UI marker, priority/review/source/rule/scenario/similar/VLM 기준, command/docs/inventory wiring, client/provider/auto-action 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsIncidentTriageBoardViewJson에서 OpsIncidentTriageBoardViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-075",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
+      ],
+      "action": "V270-S02 incident decision scorecard static guard · OpsIncidentDecisionScorecardViewJson · OpsIncidentDecisionScorecardViewJson",
+      "expect": {
+        "normal": " `verify-v270-incident-decision-scorecard`가 decision scorecard wrapper schema, deterministic priority reason chips, EventRecord/source health/similar/VLM/review age 근거, command/docs/inventory wiring, raw/provider/schema/media 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsIncidentDecisionScorecardViewJson에서 OpsIncidentDecisionScorecardViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-076",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_operational_action_pack.mjs"
+      ],
+      "action": "V270-S03 operational action pack static guard · OpsOperationalActionPackViewJson · OpsOperationalActionPackViewJson",
+      "expect": {
+        "normal": " `verify-v270-operational-action-pack`이 action pack wrapper schema, release-safe bundle/rule draft/alert dry-run/source health recheck 연결, command/docs/inventory wiring, external delivery/auto rule/schema/media 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsOperationalActionPackViewJson에서 OpsOperationalActionPackViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-077",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_rule_what_if_preview.mjs"
+      ],
+      "action": "V270-S04 rule what-if preview static guard · /ops/rules · OpsRuleWhatIfPreviewViewJson",
+      "expect": {
+        "normal": " `verify-v270-rule-what-if-preview`가 rule what-if preview wrapper schema, selected incident/rule suggestion condition preview, `/ops/rules` draft-only link, command/docs/inventory wiring, full replay/auto apply/schema/media 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/rules에서 OpsRuleWhatIfPreviewViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-078",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v270_operator_outcome_memory.mjs"
+      ],
+      "action": "V270-S05 operator outcome memory static guard · OpsOperatorOutcomeMemoryViewJson · OpsOperatorOutcomeMemoryViewJson",
+      "expect": {
+        "normal": " `verify-v270-operator-outcome-memory`이 operator outcome memory wrapper schema, review state/audit action 기반 deterministic history hint, command/docs/inventory wiring, persistent write/client/schema/media 비범위를 정적 검증함",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "OpsOperatorOutcomeMemoryViewJson에서 OpsOperatorOutcomeMemoryViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-079",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
+      ],
+      "action": "V280-S02 incident action readiness queue static guard · /ops/api/events/reviews · OpsIncidentActionReadinessQueueViewJson",
+      "expect": {
+        "normal": " `verify-v280-incident-action-readiness-queue`가 `/ops/api/events/reviews`의 `incidentActionReadinessQueue`, ready/blocked/not-run status, command/docs/inventory wiring, external delivery/auto write/schema/media 비범위를 정적 검증",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsIncidentActionReadinessQueueViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-080",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v280_approval_gated_rule_draft.mjs"
+      ],
+      "action": "V280-S03 approval-gated rule draft static guard · /ops/api/events/reviews · OpsApprovalGatedRuleDraftReadinessViewJson",
+      "expect": {
+        "normal": " `verify-v280-approval-gated-rule-draft`가 `/ops/api/events/reviews`의 `approvalGatedRuleDraftReadiness`, approval state, staged draft, validation summary, auto save/auto apply/full replay/schema/media 비범위를 정적 검증",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsApprovalGatedRuleDraftReadinessViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-081",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs"
+      ],
+      "action": "V280-S04 evidence intake field readiness static guard · /ops/api/events/reviews · OpsEvidenceIntakeFieldReadinessViewJson",
+      "expect": {
+        "normal": " `verify-v280-evidence-intake-field-readiness`가 `/ops/api/events/reviews`의 `evidenceIntakeFieldReadiness`, redacted intake, source health recheck, field smoke precondition, credential/source/raw redaction, endpoint/credential 미실행 경계를 정적 검증",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsEvidenceIntakeFieldReadinessViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-082",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v280_runtime_evidence_window.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v280_runtime_evidence_window.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v280_runtime_evidence_window.mjs"
+      ],
+      "action": "V280-S05 runtime evidence window static guard · /ops/api/events/reviews · OpsRuntimeEvidenceWindowViewJson",
+      "expect": {
+        "normal": " `verify-v280-runtime-evidence-window`가 `/ops/api/events/reviews`의 `runtimeEvidenceWindow`, bounded runtime/source/event evidence, no longrun substitute, no persistent archive, command/docs/inventory wiring을 정적 검증",
+        "error": "입력 또는 근거가 빠진 결과를 확정하거나 요청 없이 설정·미디어·외부 전송 상태를 바꾸면 실패다.",
+        "boundary": "/ops/api/events/reviews에서 OpsRuntimeEvidenceWindowViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-002",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/va_metadata_application_service.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
+      ],
+      "action": "WebRTC DataChannel schema 유지 · WebRtcVaMetadataMessageJson · SerializeWebRtcVaMetadataForApplication",
+      "expect": {
+        "normal": " 기존 client metadata consumer 호환과 freeze baseline 유지",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "WebRtcVaMetadataMessageJson에서 SerializeWebRtcVaMetadataForApplication 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-030",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "action": "VLM 자동 rule/profile 적용 금지 · OpsVlmRuleSuggestionDraftWorkflowJson · OpsVlmRuleSuggestionDraftWorkflowJson",
+      "expect": {
+        "normal": " rule suggestion 후보가 있어도 Rule/Profile registry write, auto apply, viewer/client suggestion 노출이 발생하지 않음",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "OpsVlmRuleSuggestionDraftWorkflowJson에서 OpsVlmRuleSuggestionDraftWorkflowJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-043",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "action": "V250-S01 incident projection redaction boundary · OpsIncidentMemorySearchViewJson · OpsIncidentMemorySearchViewJson",
+      "expect": {
+        "normal": " projection JSON/searchable text가 source URL, Developer URL, raw JSON/debugCounters/BBox diagnostics, auth material, model/provider internals를 저장하지 않고 EventRecord/Event POST/WebRTC/SSE/WS/media path schema를 변경하지 않음",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "OpsIncidentMemorySearchViewJson에서 OpsIncidentMemorySearchViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-044",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "action": "V250-S02 incident memory index dependency boundary · OpsIncidentMemorySearchViewJson · OpsIncidentMemorySearchViewJson",
+      "expect": {
+        "normal": " local incident memory index가 external embedding/model/provider credential/runtime call을 만들지 않고 EventRecord/Event POST/WebRTC/SSE/WS/media path schema를 변경하지 않으며 SQLite unavailable 시 JSONL+BM25 fallback으로 제한됨",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "OpsIncidentMemorySearchViewJson에서 OpsIncidentMemorySearchViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-067",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_auth_workflow.sh",
+        "src/ingress/http_auth.cpp"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "action": "V280-S04 evidence intake field readiness boundary · OpsEvidenceIntakeFieldReadinessViewJson · OpsEvidenceIntakeFieldReadinessViewJson",
+      "expect": {
+        "normal": " evidence intake와 field readiness는 redacted 준비 상태만 표시하고 endpoint/credential 없는 field PASS, credential/source/raw/debug/provider material 노출, Event POST/WebRTC/SSE/WS/media path 변경을 만들지 않음",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "OpsEvidenceIntakeFieldReadinessViewJson에서 OpsEvidenceIntakeFieldReadinessViewJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/fixtures/v390_ui_native_exact_cases.json"
+      ],
+      "uiCases": [
+        {
+          "id": "SAFE-067",
+          "role": "operator",
+          "route": "/ops",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "OpsEvidenceIntakeFieldReadinessViewJson · /ops",
+          "oracle": "scripts/internal/verify_auth_routes.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-097",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v310_scoped_integrator_search_api.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v310_scoped_integrator_search_api.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v310_scoped_integrator_search_api.mjs"
+      ],
+      "action": "V310-S05 scoped integrator search redaction boundary · IntegratorScopedEventSearchJson · IntegratorScopedEventSearchJson",
+      "expect": {
+        "normal": " `verify-v310-scoped-integrator-search-api`가 integrator-only search API에서 Event POST/WebRTC DataChannel/SSE/WS metadata schema, RTSP/WebRTC media path, Rule/Profile payload, source URL/raw JSON/debug/provider/feature provenance/internal evidence/encoded clip path 노출을 변경하지 않음을 확인하되 UI 풀테스트 직접 조작, 30분/120분, cleanup execution, vector search, published metadata PASS로 대체하지 않음",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "IntegratorScopedEventSearchJson에서 IntegratorScopedEventSearchJson 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "OPS-075",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+      ],
+      "action": "V320 Step 7 Operator Resolution Flow 게이트 · /ops/events · OpsV320OperatorResolutionFlowInfoFor",
+      "expect": {
+        "normal": " `verify-v320-operator-resolution-flow`가 `/ops/events` operator resolution UI, `unifiedResolutionWorkspace.operatorResolutionFlow` view model, nested write payload, `operator-resolution-flow-update` audit, CSS, ops smoke, 현행 기능 정의/검증 안내/server dispatch 연결을 확인하되 Action Readiness Checklist, Client-safe Resolution Digest, Resolution Search & Metrics, UI 풀테스트 직접 조작, 30분/120분, published metadata PASS로 대체하지 않음",
+        "error": "다른 사건·채널의 결과가 섞이거나 권한 범위 밖의 원본·인증 자료가 노출되면 실패다.",
+        "boundary": "/ops/events에서 OpsV320OperatorResolutionFlowInfoFor 경로와 기존 판독 결과를 대조한다. 저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
     }
   ]
 }

@@ -1005,9 +1005,9 @@ std::string OpsVlmEventReviewJson(const std::string& event_json) {
     const std::string event_type =
         event_record_present ? Trim(ParseStringField(event_json, "eventType").value_or("")) : std::string();
     const std::string snapshot_path =
-        event_record_present ? Trim(ParseStringField(event_json, "snapshotPath").value_or("")) : std::string();
+        event_record_present ? OpsV300EvidenceRefPath(event_json, "snapshotPath") : std::string();
     const std::string clip_path =
-        event_record_present ? Trim(ParseStringField(event_json, "clipPath").value_or("")) : std::string();
+        event_record_present ? OpsV300EvidenceRefPath(event_json, "clipPath") : std::string();
     const auto metadata = event_record_present ? ExtractObjectField(event_json, "metadata") : std::nullopt;
     const bool vlm_evidence_refs_present =
         metadata.has_value() && metadata->find("\"vlmEvidenceRefs\"") != std::string::npos;
@@ -1423,8 +1423,8 @@ std::string OpsIncidentTriageBoardCardJson(const std::string& event_json,
     const std::string review_state = review.review_status.empty() ? "new" : review.review_status;
     const std::string rule_review = OpsIncidentRuleSuggestionReviewJson(event_json);
     const std::string vlm_candidate_status = OpsIncidentTriageBoardVlmCandidateStatus(rule_review);
-    const bool has_snapshot = !Trim(ParseStringField(event_json, "snapshotPath").value_or("")).empty();
-    const bool has_clip = !Trim(ParseStringField(event_json, "clipPath").value_or("")).empty();
+    const bool has_snapshot = !OpsV300EvidenceRefPath(event_json, "snapshotPath").empty();
+    const bool has_clip = !OpsV300EvidenceRefPath(event_json, "clipPath").empty();
     int score = 20;
     std::vector<std::string> reasons;
     if (lane == "needs-triage") {
@@ -1585,8 +1585,8 @@ std::string OpsIncidentDecisionScorecardJson(const std::string& event_json,
     const int event_record_score =
         (event_status == "unknown" ? 0 : 15) +
         (event_time_ms > 0 ? 5 : 0) +
-        (Trim(ParseStringField(event_json, "snapshotPath").value_or("")).empty() ? 0 : 5) +
-        (Trim(ParseStringField(event_json, "clipPath").value_or("")).empty() ? 0 : 5);
+        (OpsV300EvidenceRefPath(event_json, "snapshotPath").empty() ? 0 : 5) +
+        (OpsV300EvidenceRefPath(event_json, "clipPath").empty() ? 0 : 5);
     const int source_health_score = source_health_status == "live"
                                         ? 0
                                         : (source_health_status == "connecting"
@@ -1752,8 +1752,8 @@ std::string OpsOperationalActionPackActionsJson(const std::string& event_json,
                                      ? Trim(ParseStringField(event_json, "eventId").value_or(""))
                                      : review.event_id;
     const std::string source_id = OpsIncidentTriageBoardSourceId(event_json);
-    const std::string snapshot_path = Trim(ParseStringField(event_json, "snapshotPath").value_or(""));
-    const std::string clip_path = Trim(ParseStringField(event_json, "clipPath").value_or(""));
+    const std::string snapshot_path = OpsV300EvidenceRefPath(event_json, "snapshotPath");
+    const std::string clip_path = OpsV300EvidenceRefPath(event_json, "clipPath");
     const bool evidence_available = !snapshot_path.empty() || !clip_path.empty();
     std::ostringstream bundle_payload;
     bundle_payload << "{";
@@ -1935,8 +1935,8 @@ std::string OpsIncidentActionReadinessQueueItemJson(const std::string& event_jso
     const std::string incident_status = review.incident_status.empty() ? "new" : review.incident_status;
     const std::string review_status = review.review_status.empty() ? "new" : review.review_status;
     const std::string action_target = review.action_target.empty() ? "operator-follow-up" : review.action_target;
-    const std::string snapshot_path = Trim(ParseStringField(event_json, "snapshotPath").value_or(""));
-    const std::string clip_path = Trim(ParseStringField(event_json, "clipPath").value_or(""));
+    const std::string snapshot_path = OpsV300EvidenceRefPath(event_json, "snapshotPath");
+    const std::string clip_path = OpsV300EvidenceRefPath(event_json, "clipPath");
     const bool evidence_available = !snapshot_path.empty() || !clip_path.empty();
 
     std::vector<std::string> blockers;
@@ -2125,8 +2125,8 @@ std::string OpsEvidenceIntakeFieldReadinessItemJson(const std::string& event_jso
     const std::string scenario = OpsIncidentTriageBoardScenario(event_json);
     const std::string incident_status = review.incident_status.empty() ? "new" : review.incident_status;
     const std::string action_target = review.action_target.empty() ? "operator-follow-up" : review.action_target;
-    const std::string snapshot_path = Trim(ParseStringField(event_json, "snapshotPath").value_or(""));
-    const std::string clip_path = Trim(ParseStringField(event_json, "clipPath").value_or(""));
+    const std::string snapshot_path = OpsV300EvidenceRefPath(event_json, "snapshotPath");
+    const std::string clip_path = OpsV300EvidenceRefPath(event_json, "clipPath");
     const bool evidence_available = !snapshot_path.empty() || !clip_path.empty();
     const bool endpoint_credential_required =
         incident_status == "in-progress" || action_target == "alert" ||
@@ -2332,8 +2332,8 @@ std::string OpsRuntimeEvidenceWindowPacketJson(const std::string& event_json,
     const std::int64_t window_end_ms = event_time_ms + kRuntimeEvidenceWindowMs;
     const bool event_record_present = !Trim(event_json).empty();
     const bool source_present = !source_id.empty();
-    const bool snapshot_present = !Trim(ParseStringField(event_json, "snapshotPath").value_or("")).empty();
-    const bool clip_present = !Trim(ParseStringField(event_json, "clipPath").value_or("")).empty();
+    const bool snapshot_present = !OpsV300EvidenceRefPath(event_json, "snapshotPath").empty();
+    const bool clip_present = !OpsV300EvidenceRefPath(event_json, "clipPath").empty();
 
     std::ostringstream out;
     out << "{"
@@ -3308,14 +3308,16 @@ std::string OpsV300NestedRefPath(const std::string& object_json, const std::stri
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 30853 function
 std::string OpsV300EvidenceRefPath(const std::string& event_json, const std::string& key) {
-    const std::string direct = OpsV300NestedRefPath(event_json, key);
-    if (!direct.empty()) {
-        return direct;
+    auto path = OpsV300NestedRefPath(event_json, key);
+    if (path.empty()) {
+        if (const auto refs = ExtractObjectField(event_json, "vlmEvidenceRefs"))
+            path = OpsV300NestedRefPath(*refs, key);
     }
-    if (const auto refs = ExtractObjectField(event_json, "vlmEvidenceRefs"); refs.has_value()) {
-        return OpsV300NestedRefPath(*refs, key);
-    }
-    return "";
+    const std::filesystem::path file(path);
+    const auto suffix = file.stem().extension();
+    if (file.extension() == ".json" && (suffix == ".snapshot" || suffix == ".bbox-crop" || suffix == ".clip"))
+        return {};
+    return path;
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 30864 function
@@ -5364,8 +5366,6 @@ std::string OpsV310ReplayTimelineItemJson(const std::string& event_json,
     const std::string evidence_manifest = OpsV300EvidenceRefPath(event_json, "evidenceManifest");
     const std::string frame_bundle = OpsV300EvidenceRefPath(event_json, "frameBundleManifest");
     const std::string clip_manifest = OpsV300EvidenceRefPath(event_json, "clipPath");
-    const std::string encoded_manifest = OpsV310EncodedManifestPath(clip_manifest);
-    const std::string encoded_media = OpsV310EncodedMediaPath(clip_manifest);
     const std::int64_t start_ms = ParseInt64Field(event_json, "startTime").value_or(0);
     const std::int64_t event_ms = ParseInt64Field(event_json, "updateTime").value_or(start_ms);
     const std::int64_t end_ms = ParseInt64Field(event_json, "endTime").value_or(event_ms);
@@ -5374,6 +5374,10 @@ std::string OpsV310ReplayTimelineItemJson(const std::string& event_json,
     const std::int64_t post_event_ms =
         std::max<std::int64_t>(0, ParseInt64Field(event_json, "postEventMs").value_or(end_ms - event_ms));
 
+    const auto timeline = ReadStoredClipTimeline(GetWebRtcHttpRuntimeConfig().analysis_event_clip_dir,
+        clip_manifest, event_id, ParseStringField(event_json, "channelId").value_or(""), event_ms);
+    const auto encoded_manifest = timeline ? OpsV310EncodedManifestPath(clip_manifest) : "";
+    const auto encoded_media = timeline ? OpsV310EncodedMediaPath(clip_manifest) : "";
     std::ostringstream out;
     out << "{"
         << "\"eventId\":\"" << JsonEscape(event_id) << "\","
@@ -5384,13 +5388,13 @@ std::string OpsV310ReplayTimelineItemJson(const std::string& event_json,
                                                       event_frame.empty() ? "missing" : "present",
                                                       event_frame,
                                                       "EventRecord snapshotPath",
-                                                      true)
+                                                      !event_frame.empty())
         << ",\"representativeImage\":"
         << OpsV310ArtifactJson("representativeImage",
                                representative_image.empty() ? "missing" : "selected",
                                representative_image,
                                "EvidenceManifest representativeImage",
-                               true)
+                               !representative_image.empty())
         << ",\"frameBundle\":"
         << OpsV310ArtifactJson("frameBundle",
                                frame_bundle.empty() ? "missing" : "present",
@@ -5414,8 +5418,8 @@ std::string OpsV310ReplayTimelineItemJson(const std::string& event_json,
         << "\"startMs\":" << std::max<std::int64_t>(0, event_ms - pre_event_ms) << ","
         << "\"eventMs\":" << event_ms << ","
         << "\"endMs\":" << (event_ms + post_event_ms) << ","
-        << "\"eventClipPtsMs\":" << pre_event_ms << ","
-        << "\"sourceFrameRefBasis\":\"EventRecord/vlmEvidenceRefs\""
+        << "\"eventClipPtsMs\":" << (timeline ? std::to_string(timeline->event_ms) : "null") << ","
+        << "\"sourceFrameRefBasis\":\"" << (timeline ? "encoded-manifest" : "unavailable") << "\""
         << "},"
         << "\"timelinePoints\":"
         << OpsV310ReplayTimelinePointsJson(event_frame,
@@ -7039,6 +7043,9 @@ bool IsSafeEventEvidencePath(const std::filesystem::path& raw_path,
     if (ec || resolved.empty() || !std::filesystem::is_regular_file(resolved, ec) || ec) {
         return false;
     }
+    for (const auto& component : resolved) {
+        if (component.string().rfind(".event-pending-", 0) == 0) return false;
+    }
     const std::string detected_content_type = EventEvidenceContentType(resolved);
     if (detected_content_type.empty()) {
         return false;
@@ -7574,20 +7581,33 @@ bool BuildEventEvidenceBundleZip(const std::unordered_map<std::string, std::stri
     std::string zip;
     std::vector<ZipCentralDirectoryEntry> entries;
     if (!release_safe_requested) {
+        std::string bound_record;
         if (!event_id.empty()) {
             EventStorageApplicationQueryOptions options;
             options.event_id = event_id;
-            options.limit = 1;
+            options.limit = 2;
             options.include_archives = true;
             EventStorageApplicationQueryResult result;
             std::string query_error;
-            if (QueryEventRecordsForApplication(options, &result, &query_error) && !result.records_json.empty()) {
-                if (!AppendZipEntry(&zip, &entries, "event-record.json", result.records_json.front(), error_message)) {
+            if (QueryEventRecordsForApplication(options, &result, &query_error) && result.records_json.size() == 1) {
+                bound_record = result.records_json.front();
+                if (!AppendZipEntry(&zip, &entries, "event-record.json", bound_record, error_message)) {
                     return false;
                 }
             }
         }
 
+        const auto matches_record = [&](const char* key, const std::filesystem::path& requested) {
+            if (requested.empty()) return true;
+            const auto stored = ParseStringField(bound_record, key).value_or("");
+            std::error_code ec;
+            return !stored.empty() && std::filesystem::canonical(stored, ec) == requested && !ec;
+        };
+        if (!bound_record.empty() && (!matches_record("snapshotPath", snapshot_path) ||
+                                     !matches_record("clipPath", clip_path))) {
+            if (error_message) *error_message = "evidence path differs from event record";
+            return false;
+        }
         if (!snapshot_path.empty() &&
             !AppendEvidenceFileToZip(&zip,
                                      &entries,
@@ -7598,19 +7618,58 @@ bool BuildEventEvidenceBundleZip(const std::unordered_map<std::string, std::stri
         }
 
         if (!clip_path.empty()) {
+            // 원본 매니페스트를 그대로 보존하고 이전 기록에도 실제 재생 위치를 함께 제공한다.
             const std::string clip_root = "evidence/clip/" + clip_path.parent_path().filename().string();
-            if (!AppendEvidenceFileToZip(&zip,
+            const auto channel = ParseStringField(bound_record, "channelId").value_or("");
+            const auto update = ParseInt64Field(bound_record, "updateTime");
+            const auto stored = ParseStringField(bound_record, "clipPath").value_or("");
+            std::optional<StoredClipTimeline> timeline;
+            if (!channel.empty() && update && !stored.empty() &&
+                StoredEventMatches(bound_record, event_id, channel, std::to_string(*update))) {
+                timeline = ReadStoredClipTimeline(GetWebRtcHttpRuntimeConfig().analysis_event_clip_dir,
+                                                  stored, event_id, channel, update, true);
+            }
+            if (!timeline && !event_id.empty() && clip_path.filename() == "manifest.json" &&
+                clip_path.parent_path().extension() == ".clip") {
+                // 초기 프레임 묶음에는 별도 인코딩이나 원장 행이 없을 수 있다.
+                std::string legacy;
+                if (!ReadBinaryFile(clip_path, &legacy, error_message) ||
+                    ParseStringField(legacy, "schema") != "media-server.va.event-clip-hook.v1" ||
+                    ParseStringField(legacy, "eventId") != event_id || ExtractObjectField(legacy, "encodedClip")) {
+                    if (error_message) *error_message = "clip does not match event evidence";
+                    return false;
+                }
+            }
+            if (timeline) {
+                if (!AppendZipEntry(&zip, &entries, clip_root + "/manifest.json", timeline->hook_manifest, error_message) ||
+                    !AppendZipEntry(&zip, &entries, clip_root + "/encoded/encoded-manifest.json", timeline->encoded_manifest, error_message) ||
+                    !AppendZipEntry(&zip, &entries, clip_root + "/encoded/event-clip.webm", timeline->media, error_message))
+                    return false;
+                std::ostringstream mapping;
+                mapping << R"({"timescale":1000,"eventClipPtsMs":)" << timeline->event_ms << R"(,"frames":[)";
+                for (std::size_t i = 0; i < timeline->frames.size(); ++i) {
+                    const auto& [source, media] = timeline->frames[i];
+                    if (i) mapping << ',';
+                    mapping << R"({"sourcePtsMs":)" << source << R"(,"clipPtsMs":)" << media << '}';
+                }
+                mapping << "]}";
+                if (!AppendZipEntry(&zip, &entries, "evidence/clip/pts-mapping.json", mapping.str(), error_message))
+                    return false;
+            }
+            if (!timeline && !AppendEvidenceFileToZip(&zip,
                                          &entries,
                                          clip_path,
                                          clip_root + "/" + clip_path.filename().string(),
                                          error_message)) {
                 return false;
             }
-            if (std::filesystem::is_regular_file(clip_path)) {
+            // 루트의 미기록 표식에는 같은 디렉터리의 다른 사건 파일을 붙이지 않는다.
+            if (clip_path.filename() == "manifest.json" && clip_path.parent_path().extension() == ".clip" &&
+                std::filesystem::is_regular_file(clip_path)) {
                 std::error_code ec;
                 std::vector<std::filesystem::path> clip_files;
                 for (const auto& entry : std::filesystem::directory_iterator(clip_path.parent_path(), ec)) {
-                    if (ec || !entry.is_regular_file()) {
+                    if (ec || entry.is_symlink() || !entry.is_regular_file()) {
                         continue;
                     }
                     const auto candidate = entry.path();

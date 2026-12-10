@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ingress {
@@ -214,6 +215,16 @@ StoredAlertRetryFields ReadStoredAlertRetry(const std::string& json);
 // 현재 조회한 저장 행과 실제 writer의 manifest가 같은 갱신을 가리킬 때만 자료를 반환한다.
 bool StoredEventMatches(const std::string& json, const std::string& event,
                         const std::string& channel, const std::string& update);
+// 동일 사건의 원본 시각과 WebM 재생 시각을 프레임 순서대로 연결한다.
+struct StoredClipTimeline {
+    std::int64_t event_ms{};
+    std::vector<std::pair<std::int64_t, std::int64_t>> frames;
+    std::string hook_manifest, encoded_manifest, media;
+};
+std::optional<StoredClipTimeline> ReadStoredClipTimeline(
+    const std::string& root, const std::string& path, const std::string& event_id,
+    const std::string& channel = {}, std::optional<std::int64_t> update = std::nullopt,
+    bool include_files = false);
 bool ReadStoredEventMedia(const std::string& root, const std::string& json,
                           const std::string& update, bool clip, std::string& bytes);
 }  // namespace ingress

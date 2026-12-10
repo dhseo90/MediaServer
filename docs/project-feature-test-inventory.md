@@ -6840,3 +6840,48 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `OPS-089` | v4.6.0 | change | 비대상 | 백업 인계 검사에서 과거 기록과 현행 입력을 구분 | 기존 기능과 검증 영역을 유지하며 제품 동작 변경은 제외 |
 | `SAFE-001` | v4.6.0 | change | 비대상 | 중복 억제 변경 후 Event POST payload와 키 구성의 호환성을 검증한다. | payload 변경과 전송 보장 확대 제외 |
 | `SAFE-014` | v4.6.0 | change | 필수 | Event POST 접수별 만료와 비동기 전송·미디어 비차단을 검증한다. | payload 변경과 전송 보장 확대 제외 |
+| `EVT-041` | v4.6.0 | change | 비대상 | Ops incident memory search view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-042` | v4.6.0 | change | 비대상 | Ops incident timeline graph view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-043` | v4.6.0 | change | 비대상 | Ops explainable incident brief view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-044` | v4.6.0 | change | 비대상 | Ops similar incident lookup view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-045` | v4.6.0 | change | 비대상 | Redacted incident evidence bundle export | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-046` | v4.6.0 | change | 비대상 | Ops VLM summary candidate review view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-047` | v4.6.0 | change | 비대상 | Ops incident-to-rule suggestion review view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-050` | v4.6.0 | change | 비대상 | Ops incident triage board view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-051` | v4.6.0 | change | 비대상 | Ops incident decision scorecard view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-052` | v4.6.0 | change | 비대상 | Ops operational action pack view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-053` | v4.6.0 | change | 비대상 | Ops rule what-if preview view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-054` | v4.6.0 | change | 비대상 | Ops operator outcome memory view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-055` | v4.6.0 | change | 비대상 | Ops incident action readiness queue view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-064` | v4.6.0 | change | 비대상 | V320 Step 3 unified resolution workspace view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-065` | v4.6.0 | change | 비대상 | V320 Step 4 evidence quality view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-067` | v4.6.0 | change | 비대상 | V320 Step 6 AI review quality view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-068` | v4.6.0 | change | 비대상 | V320 Step 7 operator resolution flow view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-069` | v4.6.0 | change | 비대상 | V320 Step 8 action readiness checklist view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-070` | v4.6.0 | change | 비대상 | V320 Step 10 resolution search metrics view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-071` | v4.6.0 | change | 비대상 | V330 Step 5 incident source correlation view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-072` | v4.6.0 | change | 비대상 | V330 Step 6 operator recheck recovery queue view model | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `EVT-075` | v4.6.0 | change | 비대상 | V350 Step 4 EventRecord to command handoff projection | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-061` | v4.6.0 | change | 비대상 | VLM rule suggestion draft workflow API/fixture | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-065` | v4.6.0 | change | 비대상 | Incident timeline graph fixture linkage | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-066` | v4.6.0 | change | 비대상 | Explainable incident brief fixture guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-067` | v4.6.0 | change | 비대상 | Similar incident deterministic scoring fixture | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-068` | v4.6.0 | change | 비대상 | Release-safe incident evidence bundle fixture | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-069` | v4.6.0 | change | 비대상 | V260-S01 VLM summary productization fixture/static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-070` | v4.6.0 | change | 비대상 | V260-S02 rule suggestion review static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-074` | v4.6.0 | change | 비대상 | V270-S01 incident triage board static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-075` | v4.6.0 | change | 비대상 | V270-S02 incident decision scorecard static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-076` | v4.6.0 | change | 비대상 | V270-S03 operational action pack static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-077` | v4.6.0 | change | 비대상 | V270-S04 rule what-if preview static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-078` | v4.6.0 | change | 비대상 | V270-S05 operator outcome memory static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-079` | v4.6.0 | change | 비대상 | V280-S02 incident action readiness queue static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-080` | v4.6.0 | change | 비대상 | V280-S03 approval-gated rule draft static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-081` | v4.6.0 | change | 비대상 | V280-S04 evidence intake field readiness static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `LAB-082` | v4.6.0 | change | 비대상 | V280-S05 runtime evidence window static guard | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-002` | v4.6.0 | change | 비대상 | WebRTC DataChannel schema 유지 | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-030` | v4.6.0 | change | 비대상 | VLM 자동 rule/profile 적용 금지 | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-043` | v4.6.0 | change | 비대상 | V250-S01 incident projection redaction boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-044` | v4.6.0 | change | 비대상 | V250-S02 incident memory index dependency boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-067` | v4.6.0 | change | 비대상 | V280-S04 evidence intake field readiness boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-097` | v4.6.0 | change | 비대상 | V310-S05 scoped integrator search redaction boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `OPS-075` | v4.6.0 | change | 비대상 | V320 Step 7 Operator Resolution Flow 게이트 | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |

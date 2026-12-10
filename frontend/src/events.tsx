@@ -12,7 +12,7 @@ type Page = {state:'loading'|'error'|'closed'} | {state:'ready';items:Row[];revi
 type Host = HTMLElement & {page?:Page};
 type FileItem = {kind:'original'|'clip';segmentId:string};
 type State = 'loading'|'ready'|'missing'|'error'|'denied';
-type Preview = {url:string;image:boolean;channel:string;owner:AbortController};
+type Preview = {eventMs?:number;url:string;image:boolean;channel:string;owner:AbortController};
 type Label = (ko:string,en:string)=>string;
 const byId = (id:string) => document.getElementById(id);
 const keyOf = (row:Row) => JSON.stringify([row.eventId,row.channelId,row.updateTime]);
@@ -106,7 +106,10 @@ function Detail({row,review,label,close}:{row:Row;review?:Review;label:Label;clo
       if (current.signal.aborted) return;
       if (!bytes.size || bytes.type!==(asset==='snapshot'?'image/jpeg':'video/webm')) throw Error();
       blob.current=URL.createObjectURL(bytes);
-      show({url:blob.current,image:asset==='snapshot',channel:row.channelId,owner:current});
+      const stamp = asset === 'clip' ? r.headers.get('X-Event-Clip-Pts-Ms') : null;
+      const eventMs = stamp && /^[0-9]+$/.test(stamp) && Number.isSafeInteger(Number(stamp))
+        ? Number(stamp) : undefined;
+      show({url:blob.current,image:asset==='snapshot',channel:row.channelId,owner:current,eventMs});
     } catch { fail(current,'error'); }
   }
   function jump() {
@@ -150,6 +153,14 @@ function Detail({row,review,label,close}:{row:Row;review?:Review;label:Label;clo
     <div id="eventPreview">{preview && (preview.image
       ? <img src={preview.url} alt={label('선택한 이벤트 사진','Selected event snapshot')} onLoad={loaded} onError={failed}/>
       : <video key={preview.url} ref={video} src={preview.url} controls playsInline preload="auto" onLoadedData={loaded} onError={failed}/>)}</div>
+    {preview?.eventMs !== undefined && <button type="button" disabled={message !== 'ready'}
+      onClick={() => {
+        const player = video.current;
+        if (!player || owner.current !== preview.owner || preview.eventMs === undefined) return;
+        const target = preview.eventMs / 1000;
+        if (target >= player.duration) return failed();
+        try { player.currentTime = target; } catch { failed(); }
+      }}>{label('사건 시점으로 이동','Go to event')} · {(preview.eventMs / 1000).toFixed(3)}s</button>}
     <h5>{label('이벤트 검토','Event review')}</h5>
     {review?<div className="event-line"><span>{review.review?.reviewStatus || 'new'} · {review.review?.classification || 'unclassified'}</span>
       <button id="eventReviewJump" onClick={jump}>{label('검토 및 메모 편집','Edit review and notes')}</button></div>:

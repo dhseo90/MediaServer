@@ -456,6 +456,8 @@ struct AnalysisResult {
     bool metrics_report_requested{false};
     std::optional<AnalysisDebugState> debug_state;
     std::optional<AnalysisMetricsReport> metrics_report;
+    // 저장 버퍼의 내부 세대 식별자. 공개 payload에는 포함하지 않는다.
+    std::uint64_t event_frame_epoch{0};
 };
 
 class AnalysisResultObserver {

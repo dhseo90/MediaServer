@@ -13,6 +13,7 @@ struct RecordingEvidenceCarrier {
     std::string observation_namespace;
     analysis::SourceAssociation source_association;
     std::shared_ptr<const analysis::DecodedIntervalSnapshot> decoded_intervals;
+    std::uint64_t event_frame_epoch{0};
 };
 
 inline bool RecordingEvidenceMatches(const RecordingEvidenceCarrier& evidence,
@@ -27,7 +28,7 @@ inline std::shared_ptr<const RecordingEvidenceCarrier> CaptureRecordingEvidence(
     // snapshot이 없는 history 결과도 그대로 전달하며 최신 증거를 조회하지 않는다.
     return std::make_shared<const RecordingEvidenceCarrier>(RecordingEvidenceCarrier{
         result.source_key, result.pts, result.frame_id, result.observation_context,
-        result.observation_namespace, result.source_association, result.decoded_intervals});
+        result.observation_namespace, result.source_association, result.decoded_intervals, result.event_frame_epoch});
 }
 
 inline std::shared_ptr<const RecordingEvidenceCarrier> CaptureRecordingEvidence(
@@ -48,6 +49,7 @@ inline void RestoreRecordingEvidence(
     result.observation_namespace = evidence->observation_namespace;
     result.source_association = evidence->source_association;
     result.decoded_intervals = evidence->decoded_intervals;
+    result.event_frame_epoch = evidence->event_frame_epoch;
 }
 
 }  // namespace ingress

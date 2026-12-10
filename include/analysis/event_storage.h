@@ -263,9 +263,10 @@ bool DeleteCompactedEventRecordFile(const std::string& file_name,
 bool CleanupCompactedEventRecordFiles(std::size_t keep_newest,
                                       EventRecordCompactedFileCleanupResult* result,
                                       std::string* error_message);
-void RecordEventFrame(const std::string& stream_id,
+std::uint64_t RecordEventFrame(const std::string& stream_id,
                       const std::string& channel_id,
-                      const RawVideoFrame& frame);
+                      const RawVideoFrame& frame, const std::string& observation_namespace = {});
+void EndEventFrames(const std::string& observation_namespace);
 void SetEventRecordingBridge(std::shared_ptr<EventRecordingBridge> bridge);
 using EventObservationObserver = std::function<void(const AnalysisResult&,const EventRecord&,const AnalysisEvent&)>;
 void SetEventObservationObserver(EventObservationObserver observer);

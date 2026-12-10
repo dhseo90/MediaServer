@@ -249,8 +249,12 @@ function assertTransportContract(transport, composition, serverHeader, detail, s
   assert(exactCount(transport, /\.AttachAnalysisTap\(/g) === 0 &&
     exactCount(transport, /\.DetachAnalysisTapRef\(/g) === 0 &&
     exactCount(transport, /analysis_session_lifecycle\.Attach\(/g) === 4 &&
-    exactCount(transport, /analysis_session_lifecycle\.Detach\(/g) === 1 &&
-    exactCount(transport, /DetachAnalysisTapAndReleaseRuntimes\(/g) === 13,
+    exactCount(transport, /analysis_session_lifecycle\.Detach\(/g) === 0 &&
+    exactCount(transport, /analysis_session_lifecycle\.ReleaseTap\(/g) === 1 &&
+    ordered(server, ["analysis_session_lifecycle.ReleaseTap(tap_id, removed, discard_idle)",
+      "if (removed) ReleaseTapEventRuleApplicationRuntimes(tap_id)", "return ok;"]) &&
+    exactCount(runtime, /DetachAnalysisTapAndReleaseRuntimes\(/g) === 7 &&
+    exactCount(transport, /DetachAnalysisTapAndReleaseRuntimes\(/g) === 9,
   "application lifecycle attach/detach delegation drift");
   assert(!transport.includes("analysis::AnalysisSessionService") &&
     transport.includes("AnalysisSessionLifecycleApplicationService& analysis_session_lifecycle"),
@@ -311,7 +315,7 @@ function transformedCanonicalStructs() {
   definitions = definitions.replace("struct Track {", "struct Track {\n    using TrailPoint = TrackTrailPoint;");
   definitions = definitions.replace("ImageCodecFrame frame;", "RawVideoFrame frame;");
   definitions = definitions.replace("std::shared_ptr<const RecordingEvidenceCarrier> recording_evidence;",
-    "AnalysisObservationContext observation_context; std::string observation_namespace; SourceAssociation source_association; std::shared_ptr<const DecodedIntervalSnapshot> decoded_intervals;");
+    "AnalysisObservationContext observation_context; std::string observation_namespace; SourceAssociation source_association; std::shared_ptr<const DecodedIntervalSnapshot> decoded_intervals; std::uint64_t event_frame_epoch{};");
   return definitions;
 }
 
