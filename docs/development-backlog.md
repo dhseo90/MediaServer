@@ -4,6 +4,18 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 ## v4.6.0 개발 상태
 
+### U7 Linux 재현 빌드·배포 통과, 저장 인수 실패
+
+- 개발 **17/18**. 실행 후보 `010909c478ff899a5ccaa02e4ff00def4106b602`, Tree `82d5347726ee1eb14d52e006b11864f251a804ba`. macOS 제품·SDK·배포 입력이 같아 이전 통과를 승계한다. 범위 소비자에서 631기능·466파일과 120분 필수 매핑 20건을 확인했다. 공통 후보 확정과 120분 독립 봉인은 보류한다.
+- **빈 빌더 PASS**. 승인된 BuildKit 0.34.2 작업자 한 개만 Docker Desktop arm64 VM에서 특권으로 실행했다. 이미지 digest `sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe`. bridge, 전용 캐시 볼륨 하나, 호스트 bind·소켓·네임스페이스 공유 없음. Buildx가 데몬에 network.host 허용 옵션을 붙였다. 빌드 단계는 network=none으로 실행했고 추가 권한을 요청하지 않았다. 작업자·빌더·전용 볼륨 반환을 확인했다.
+- 초기 캐시 0B, amd64 에뮬레이션, CPU 1개, 메모리 6GiB, 추가 swap 0. 재현 빌드 733.32초, 사용량 49표본, 작업자 최고 6GiB, OOM 0, 호스트 최소 여유 207,243,546,624바이트. OCI manifest `sha256:d332bf5592d990a5d1aa6eee40a4f73a71141fe800d5d505315db02aa6db1f9f`. 이전과 제품 ELF·SDK tar 지문이 같다. OCI 원본을 보존했다.
+- **배포 PASS**. 최초 설정과 로그인 각 302, 관리자 확인 200, 화면·자산·API·RTSP 디코딩 및 패치 라이브러리 두 개의 실제 매핑·바이트 확인. 배포 서버 exit 0. 과거 설정 실패 원인은 추정으로 유지한다.
+- **Btrfs 저장 FAIL**. 환경 복제 성공 후 제품이 설정 응답 전에 exit 1. 로그 세 줄의 지문이 일치했고 최초 제품 오류는 `recording catalog open failed: managed runtime probe root rejected`다. root 소유 01733 마운트는 제품 UID 10001의 [상위 디렉터리 읽기](../src/recording/recording_journal.cpp)를 막았다. 같은 권한의 격리 반례에서 EACCES를 확인했다. 실제 syscall errno는 미기록이다. 접수·제품 복제·적체 종료는 미실행이다.
+- **일반 복사 저장 FAIL**. 독립 ext4 볼륨의 상위 경로 접근과 FICLONE 미지원(errno 95)을 확인한 뒤 실행했다. 36.004초·333회 조회, 발생·접수·저장 모두 0. 종료 검증에서 final.jsonl이 없었다. 두 저장 Fixture 모두 [기본 라벨 파일](../include/core/analysis_runtime_defaults.h) models/coco.names를 누락했다. [검출기](../src/analysis/yolo_onnx_detector.cpp)의 class_0과 숫자 0은 13개 활성 [규칙](../src/analysis/event_rule_engine.cpp)의 person 조건과 맞지 않는다. 실제 검출별 라벨·점수는 미관측이라 추가 원인은 열려 있다. 빈 Queue에서 저장 Worker와 main 종료 표식, 0.181초·exit 0을 확인했다. 제품 복사·사건별 독립성·저장 무결성·적체 종료는 미입증이다.
+- 두 실행 모두 SIGKILL 없이 종료됐다. 비공개 VMS-ACCEPTANCE의 `fs-preflight.qjYbf2QY` 아래 linux-platform-recovery/linux-010909c47-inputs와 linux-storage-recovery/actual-cow·actual-copy에 최초 실패와 반환 기록을 보존했다. Btrfs 희소 원본 전체 해시와 일반 볼륨 반출본을 대조했다. loop·마운트·보조 컨테이너·제품 컨테이너·전용 볼륨·임시 이미지 이름 반환을 확인했다.
+- 재현 빌드 1/1, 추가 배포 1/1(누적 3회), 플랫폼 저장 CoW·일반 복사 각 1/1 소비. 집중 91회, 안정화 5회, 30분 2회, 120분 1회, 공식 UI 3회. 후속 공식 인수·녹화·검색·시각 행렬·통합 CI는 미실행이다.
+- 재개에는 두 저장 Fixture 통합 보정 및 각 경로 추가 1회 승인이 필요하다. 마운트 소유권·최소 접근권, 모델·라벨·영상·유효 규칙 결속, 실제 검출과 저장 전파 관측을 사전에 확인한다. 보존 OCI와 배포 증거의 승계 범위를 대조한다. 이후 결과 게시 HEAD와 원 실행 후보를 구분한다.
+
 ### U7 Linux 재개 · 실행기 보정과 전용 빌더 조건
 
 - 기준 `a743e76679471e350123f4ba492b8ebb43df517b`, 개발 **17/18**. Linux 재현 빌드와 배포를 각각 추가 1회 승인받았다. 현재 두 예산은 미소비다. 이전 배포 FAIL과 HTTP 400의 직접 원인 미확정 기록을 유지한다. 집중 91회, Linux 배포 누적 2회, 진행 중 실행과 자원 보류 없음.
