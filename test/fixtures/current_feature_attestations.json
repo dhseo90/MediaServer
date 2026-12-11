@@ -9228,20 +9228,6 @@
       }
     },
     {
-      "id": "VMS-ACCEPTANCE",
-      "review": "e2f49dfcaa667ac4cd0633cc2c4523f005e61cf4f8d9b1b562185988d5ad3b6c",
-      "reviewer": "codex-sealed-build-independent",
-      "implementationContext": "v460-u7-sealed-build-main",
-      "reviewContext": "v460-u7-sealed-build-independent",
-      "delivery": "sealed-build-nine-source-bcf3088a6a1f1723e4b3e9c636133282a840b514",
-      "target": {
-        "base": "27de9c437810cad4dd77ac7c81255ec7e9ca2e0c",
-        "tree": "bcf3088a6a1f1723e4b3e9c636133282a840b514",
-        "diffSha256": "514d87443fc55e73ad7490d2e8aff79b03a205eef6a87ab57876c9211a25a7b0",
-        "candidate": "3cb6a0aa8383d796b37c5a59123bdff3e52e034e"
-      }
-    },
-    {
       "id": "VMS-AUTH",
       "review": "e2f49dfcaa667ac4cd0633cc2c4523f005e61cf4f8d9b1b562185988d5ad3b6c",
       "reviewer": "codex-sealed-build-independent",
