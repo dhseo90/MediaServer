@@ -9464,6 +9464,20 @@
         "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
         "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "a807b39e30ea19b80d098fcd2e06d63f9de485f95a51df71412f71f24b7296f9",
+      "reviewer": "codex-full-profile-policy-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-policy-pointer-4212d93d33303baf3e833c687d12cabe6e3ffca2",
+      "target": {
+        "base": "399ce188d5433c8450eba264a4fcae6182430325",
+        "tree": "4212d93d33303baf3e833c687d12cabe6e3ffca2",
+        "diffSha256": "3e08c3252dd7c8036f795d98626d383411ccd1af95da2e61e9d7a44244d2acee",
+        "candidate": "c2f07d01fcbbeda2f8456cc733013d3da06c4a2f"
+      }
     }
   ]
 }
