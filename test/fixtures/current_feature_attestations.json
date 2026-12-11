@@ -9408,6 +9408,76 @@
         "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
         "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "e0f35b3add10596a7af9e706583b2b577bf0dcb5ca9172ebb5b9b00ea477d663",
+      "reviewer": "codex-full-profile-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-eight-source-9584e669a4c3965112bb902c7d69772e85704ade",
+      "target": {
+        "base": "ca86ad4fb03a0401e72c66fb19f4cf4f1fbfb5cf",
+        "tree": "9584e669a4c3965112bb902c7d69772e85704ade",
+        "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
+        "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
+      }
+    },
+    {
+      "id": "SAFE-212",
+      "review": "e0f35b3add10596a7af9e706583b2b577bf0dcb5ca9172ebb5b9b00ea477d663",
+      "reviewer": "codex-full-profile-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-eight-source-9584e669a4c3965112bb902c7d69772e85704ade",
+      "target": {
+        "base": "ca86ad4fb03a0401e72c66fb19f4cf4f1fbfb5cf",
+        "tree": "9584e669a4c3965112bb902c7d69772e85704ade",
+        "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
+        "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
+      }
+    },
+    {
+      "id": "OPS-179",
+      "review": "e0f35b3add10596a7af9e706583b2b577bf0dcb5ca9172ebb5b9b00ea477d663",
+      "reviewer": "codex-full-profile-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-eight-source-9584e669a4c3965112bb902c7d69772e85704ade",
+      "target": {
+        "base": "ca86ad4fb03a0401e72c66fb19f4cf4f1fbfb5cf",
+        "tree": "9584e669a4c3965112bb902c7d69772e85704ade",
+        "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
+        "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
+      }
+    },
+    {
+      "id": "SAFE-201",
+      "review": "e0f35b3add10596a7af9e706583b2b577bf0dcb5ca9172ebb5b9b00ea477d663",
+      "reviewer": "codex-full-profile-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-eight-source-9584e669a4c3965112bb902c7d69772e85704ade",
+      "target": {
+        "base": "ca86ad4fb03a0401e72c66fb19f4cf4f1fbfb5cf",
+        "tree": "9584e669a4c3965112bb902c7d69772e85704ade",
+        "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
+        "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
+      }
+    },
+    {
+      "id": "OPS-168",
+      "review": "e0f35b3add10596a7af9e706583b2b577bf0dcb5ca9172ebb5b9b00ea477d663",
+      "reviewer": "codex-full-profile-independent",
+      "implementationContext": "v460-u7-full-profile-main",
+      "reviewContext": "v460-u7-full-profile-independent",
+      "delivery": "full-profile-eight-source-9584e669a4c3965112bb902c7d69772e85704ade",
+      "target": {
+        "base": "ca86ad4fb03a0401e72c66fb19f4cf4f1fbfb5cf",
+        "tree": "9584e669a4c3965112bb902c7d69772e85704ade",
+        "diffSha256": "fde94ce7666757e10c4784fa467be66f2f9823822a391a609f2647512c62de24",
+        "candidate": "aa0fe7b7a36db4c0206a8d37fb9d55b241167b26"
+      }
     }
   ]
 }
