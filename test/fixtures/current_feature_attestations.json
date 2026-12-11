@@ -9464,6 +9464,20 @@
         "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
         "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "a65f56973aa9b552ed6f53d69b52ce12a4ed84f040ff22e65f244c89efe8ae4d",
+      "reviewer": "codex-resource-verdict-independent",
+      "implementationContext": "v460-u7-resource-contract-main",
+      "reviewContext": "u7-resource-verdict-independent",
+      "delivery": "resource-contract-source-476616fbb50e90d6bc92963685941a74b554ff73",
+      "target": {
+        "base": "92088d0da19ba750d19d9412127cfdec2296906d",
+        "tree": "476616fbb50e90d6bc92963685941a74b554ff73",
+        "diffSha256": "79e6cebd16cfff9c42118a546c0655ba993dd9ad796e69e2b795c98a3aa5a20c",
+        "candidate": "343f2b4ef533145685063fc8c353e6964aa5dadc"
+      }
     }
   ]
 }
