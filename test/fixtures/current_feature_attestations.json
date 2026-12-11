@@ -9464,6 +9464,20 @@
         "diffSha256": "bc05bb6b414adfff557163cae197ee9ed94b6ccd58be25fa1b2cf9fdea9ad0da",
         "candidate": "ef18dbd2bf5d9c8d8f782783d76095cd1184a1c9"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "d96fc0991737359f22efc9dd9dd7d5376852ca004dd424c837d7802288837132",
+      "reviewer": "codex-longrun-review",
+      "implementationContext": "v460-u7-longrun-main",
+      "reviewContext": "v460-longrun-review",
+      "delivery": "longrun-policy-eeae66d2613ce5bec4fd54958fbc25d94d8be6ee",
+      "target": {
+        "base": "ae71c2e042f5c65c00bdc30134170d48a0a6b010",
+        "tree": "eeae66d2613ce5bec4fd54958fbc25d94d8be6ee",
+        "diffSha256": "fc4e0dc85c0969be10ba6ef435f7ef8d708efc1cd951d0547930bc3c39039a14",
+        "candidate": "3e2d36c726be741659ec18843ece3c9caac74174"
+      }
     }
   ]
 }
