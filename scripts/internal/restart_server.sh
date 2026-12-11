@@ -3,6 +3,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+source "${SCRIPT_DIR}/env_common.sh"
+media_server_prepare_product_launcher "${ROOT_DIR}" detached || exit 1
 
 "${SCRIPT_DIR}/stop_server.sh" || true
 if "${SCRIPT_DIR}/start_server.sh"; then

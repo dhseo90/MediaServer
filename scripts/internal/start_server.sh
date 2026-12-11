@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 source "${SCRIPT_DIR}/env_common.sh"
+media_server_prepare_product_launcher "${ROOT_DIR}" detached || exit 1
 
 ENV_FILE="${SCRIPTS_DIR}/.media_server.env"
 if [[ -f "${ENV_FILE}" && "${MEDIA_SERVER_SKIP_LOCAL_ENV:-0}" != "1" ]]; then
@@ -218,11 +219,15 @@ check_already_running_on_candidates() {
 }
 
 if is_recorded_server_alive; then
+  if media_server_official_product_active "${ROOT_DIR}"; then
+    echo "[start] official detached instance already running; restart via its owned state" >&2
+    exit 1
+  fi
   print_existing_server
   exit 0
 fi
 rm -f "${PLIST_FILE}"
-if check_already_running_on_candidates; then
+if ! media_server_official_product_active "${ROOT_DIR}" && check_already_running_on_candidates; then
   exit 0
 fi
 
@@ -269,7 +274,7 @@ if [[ "${MEDIA_SERVER_SKIP_BUILD}" != "1" ]]; then
   media_server_configure_build "${ROOT_DIR}" "${BUILD_DIR}" "${CMAKE_ARGS[@]}" || exit 1
 
   echo "[2/3] build"
-  cmake --build "${BUILD_DIR}"
+  media_server_compile_product "${ROOT_DIR}" "${BUILD_DIR}"
 else
   echo "[2/3] build skipped: MEDIA_SERVER_SKIP_BUILD=1"
 fi

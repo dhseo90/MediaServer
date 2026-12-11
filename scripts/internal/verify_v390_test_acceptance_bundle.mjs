@@ -418,7 +418,10 @@ async function runRealStage(stageId) {
 
   if (stageId === "build") {
     if (invocation) markRuntimeDispatch(invocation);
-    await runSingleCommandStage(stageId, command("./server.sh", officialMacBuild ? ["build", "--official-full-profile"] : ["build"]));
+    const build = officialMacBuild
+      ? command("python3", ["-IB", path.join(rootDir, "test/vms/official_build_owner.py"), "produce"])
+      : command("./server.sh", ["build"]);
+    await runSingleCommandStage(stageId, build);
     if (stageStatus(stageId) === "PASS") {
       try {
         const officialProduct = officialMacBuild ? verifyOfficialBuildProfile() : undefined;
@@ -640,6 +643,14 @@ async function runRealStage(stageId) {
 
   if (stageId === "cleanup") {
     const errors = validateChildCleanup();
+    if (officialMacBuild && stageStatus("build") === "PASS") {
+      try {
+        execFileSync("python3", ["-IB", path.join(rootDir, "test/vms/official_build_owner.py"),
+          options.suite === "stabilization" ? "consume" : "final"], {stdio:"pipe"});
+      } catch (error) {
+        errors.push(error.message);
+      }
+    }
     const measuredCleanup = cleanupEvidence();
     if (sharedReviewRun && !failedStage) {
       const feature = stages.find(stage => stage.id === "feature-gates");

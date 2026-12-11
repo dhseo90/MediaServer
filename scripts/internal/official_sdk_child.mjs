@@ -33,7 +33,10 @@ export function sdkChildEnvironment(parent = process.env, {inheritPackagePath = 
 
 // 직접 실행한 제품·미디어 도구도 같은 scanner와 격리 캐시를 설정한 뒤 exec한다.
 export function sdkChildCommand(executable, args, env, product = false) {
-  return env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX
+  const marker = path.join(path.dirname(launcher), "../../.media_server.test/official-active.json");
+  const officialProduct = product && process.platform === "darwin" &&
+    (fs.lstatSync(marker, {throwIfNoEntry:false}) || process.env.MEDIA_SERVER_OFFICIAL_RUN);
+  return env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX || officialProduct
     ? ['/bin/bash', [launcher, product ? '--private-product-child' : '--private-media-child', executable, ...args]]
     : [executable, args];
 }

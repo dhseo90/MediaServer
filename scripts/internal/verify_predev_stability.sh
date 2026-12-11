@@ -991,6 +991,12 @@ trap cleanup EXIT
 # predev 안정화 검증을 순서대로 실행한다.
 main() {
   parse_args "$@"
+  source "${SCRIPT_DIR}/env_common.sh"
+  if media_server_official_product_active "${ROOT_DIR}"; then
+    media_server_prepare_product_launcher "${ROOT_DIR}" consume || return 1
+    BUILD_DIR="${MEDIA_SERVER_BUILD_DIR}"
+    SKIP_BUILD=1
+  fi
   if [[ "${FIXTURE_FIRST_FAIL}" == "1" || "${FIXTURE_CUMULATIVE_FAIL}" == "1" ]]; then
     run_failure_contract_fixture
     return $?

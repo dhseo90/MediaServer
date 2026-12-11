@@ -62,7 +62,12 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     source "$(dirname "${BASH_SOURCE[0]}")/env_common.sh"
     media_server_apply_private_gst_env || exit 1
     if [[ "$mode" == --private-product-child ]]; then
-      media_server_check_native_binary "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)" "$1" || exit 1
+      root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+      if media_server_official_product_active "${root}"; then
+        [[ "$1" == "${root}/build-gst-onnx/media_server" ]] || exit 1
+        media_server_prepare_product_launcher "${root}" consume || exit 1
+      fi
+      media_server_check_native_binary "${root}" "$1" || exit 1
     fi
   else
     media_server_test_environment

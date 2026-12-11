@@ -181,9 +181,58 @@ media_server_apply_private_gst_env() {
   media_server_publish_gst_paths "${scanner}" "${extra}" "${roots[@]}"
 }
 
+# 자식이 환경을 재구성해도 checkout의 활성 실행 표식으로 공식 경로를 식별한다.
+media_server_official_product_active() {
+  local marker="$1/.media_server.test/official-active.json"
+  [[ -e "${marker}" || -L "${marker}" || -n "${MEDIA_SERVER_OFFICIAL_RUN:-}${MEDIA_SERVER_OFFICIAL_DIRECTORY:-}${MEDIA_SERVER_OFFICIAL_OUTPUT:-}" ]] &&
+    [[ "$(uname -s)" == Darwin ]]
+}
+
+media_server_official_product_check() {
+  local root="$1"
+  shift
+  python3 -IB "${root}/test/vms/official_build_owner.py" "$@"
+}
+
+media_server_prepare_product_launcher() {
+  local root="$1" action="$2"
+  shift 2
+  if media_server_official_product_active "${root}"; then
+    if [[ "${action}" == detached ]]; then
+      local state
+      state="$(media_server_official_product_check "${root}" detached)" || return 1
+      export MEDIA_SERVER_STATE_DIR="${state}" MEDIA_SERVER_START_MODE=nohup
+      local run_dir
+      run_dir="$(basename "$(dirname "${state}")")"
+      export MEDIA_SERVER_LAUNCHD_LABEL="com.dhseo.mediaserver.official.${run_dir//_/-}"
+    else
+      media_server_official_product_check "${root}" "${action}" "$@" || return 1
+    fi
+    export MEDIA_SERVER_SKIP_LOCAL_ENV=1
+    if [[ "${action}" == consume || "${action}" == detached ]]; then
+      export MEDIA_SERVER_SKIP_BUILD=1 MEDIA_SERVER_BUILD_DIR="${root}/build-gst-onnx"
+      export MEDIA_SERVER_BIN_PATH="${MEDIA_SERVER_BUILD_DIR}/media_server"
+    fi
+  fi
+}
+
+media_server_compile_product() {
+  local root="$1" dir="$2"
+  if media_server_official_product_active "${root}"; then
+    media_server_official_product_check "${root}" compile "${dir}" || return 1
+  fi
+  cmake --build "${dir}"
+}
+
 media_server_configure_build() {
   local source="$1" dir="$2" cache="$2/CMakeCache.txt"
   shift 2
+  local root
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)" || return 1
+  if media_server_official_product_active "${root}"; then
+    media_server_official_product_check "${root}" configure "${dir}" || return 1
+    [[ "${source}" == "${root}" ]] || return 1
+  fi
   if cmake -S "${source}" -B "${dir}" "-DMEDIA_SERVER_NATIVE_MEMORY_PREFIX=${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}" "$@"; then
     return 0
   fi

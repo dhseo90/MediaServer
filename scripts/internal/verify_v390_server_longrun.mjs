@@ -445,8 +445,10 @@ async function runRealPhase(phaseId) {
       `outputDir=${outputDir}`,
     ]));
   } else if (phaseId === "build") {
-    const profile = invocation && process.platform === "darwin" ? ["--official-full-profile"] : [];
-    await runCommandPhase(phaseId, ["./server.sh", "build", ...profile]);
+    const build = invocation && process.platform === "darwin"
+      ? ["python3", "-IB", path.join(rootDir, "test/vms/official_build_owner.py"), "produce"]
+      : ["./server.sh", "build"];
+    await runCommandPhase(phaseId, build);
   } else if (phaseId === "seed") {
     const seedPath = path.join(outputDir, "seed.json");
     writeJson(seedPath, {
@@ -495,6 +497,9 @@ async function runRealPhase(phaseId) {
     printProgress(phaseId, "delegated-pending");
   } else if (phaseId === "cleanup") {
     cleanup = await measureAndApplyCleanup();
+    if (invocation && process.platform === "darwin" && phases.some(p => p.id === "build" && p.status === "PASS")) {
+      execFileSync("python3", ["-IB", path.join(rootDir, "test/vms/official_build_owner.py"), "final"], {stdio:"pipe"});
+    }
     if (cleanup.status === "PASS") {
       phases.push(passPhase(phaseId, "measured cleanup phase", cleanup.checks.map(item => `${item.check}=${item.status}`)));
     } else {

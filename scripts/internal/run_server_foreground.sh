@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 source "${SCRIPT_DIR}/env_common.sh"
+media_server_prepare_product_launcher "${ROOT_DIR}" consume || exit 1
 
 ENV_FILE="${SCRIPTS_DIR}/.media_server.env"
 if [[ -f "${ENV_FILE}" && "${MEDIA_SERVER_SKIP_LOCAL_ENV:-0}" != "1" ]]; then
@@ -59,7 +60,7 @@ if [[ "${MEDIA_SERVER_SKIP_BUILD:-0}" != "1" ]]; then
   media_server_configure_build "${ROOT_DIR}" "${BUILD_DIR}" "${CMAKE_ARGS[@]}" || exit 1
 
   echo "[2/2] build"
-  cmake --build "${BUILD_DIR}"
+  media_server_compile_product "${ROOT_DIR}" "${BUILD_DIR}"
 fi
 
 media_server_check_native_binary "${ROOT_DIR}" "${MEDIA_SERVER_BIN}" || exit 1

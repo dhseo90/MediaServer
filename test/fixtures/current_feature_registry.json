@@ -40047,7 +40047,14 @@
         "scripts/internal/verify_recording_frame_correlation.sh",
         "scripts/internal/verify_v390_structure_stabilization_execution.mjs",
         "scripts/internal/verify_v390_webrtc_http_server_source_bundle.mjs",
-        "scripts/internal/build_server.sh"
+        "scripts/internal/build_server.sh",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_test_environment.sh",
+        "scripts/internal/restart_server.sh",
+        "scripts/internal/run_server_foreground.sh",
+        "scripts/internal/start_server.sh",
+        "scripts/internal/verify_predev_stability.sh",
+        "scripts/internal/verify_v390_server_longrun.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40071,7 +40078,9 @@
         "test/vms/linux_cgroup_consumer.patch",
         "test/vms/linux_cgroup_observation.py",
         "test/vms/official_build_profile.py",
-        "test/vms/official_build_profile_test.py"
+        "test/vms/official_build_profile_test.py",
+        "test/vms/official_build_owner.py",
+        "test/vms/official_build_owner_test.py"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -40274,7 +40283,15 @@
         "test/vms/linux_cgroup_observation_test.py",
         "scripts/internal/build_server.sh",
         "test/vms/official_build_profile.py",
-        "test/vms/official_build_profile_test.py"
+        "test/vms/official_build_profile_test.py",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_test_environment.sh",
+        "scripts/internal/restart_server.sh",
+        "scripts/internal/run_server_foreground.sh",
+        "scripts/internal/start_server.sh",
+        "test/vms/official_build_owner.py",
+        "test/vms/official_build_owner_test.py",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": []
     },
