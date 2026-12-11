@@ -798,11 +798,15 @@ check("lower runners expose automatic UI suite and conditional 120 source contra
   ]) assertIncludes(bundleSource, snippet, "acceptance bundle source");
   for (const snippet of [
     '"user-launcher"',
-    "allocatePortPair()",
-    'allocation: "runner-owned-ephemeral-loopback"',
     'source:"direct-user-entrypoint-120"',
     "env: longrunChildEnv()",
   ]) assertIncludes(longrunSource, snippet, "longrun source");
+  // 실제 포트 쌍과 할당 출처를 함께 검사한다. 속성 사이 공백은 실행 계약에 포함되지 않는다.
+  assert(/await\s+allocatePortPair\(\)/.test(longrunSource), "missing ephemeral port allocation");
+  assert(/const\s+ports\s*=\s*\{\s*\.\.\.allocatedPorts\s*,\s*allocation\s*:\s*"runner-owned-ephemeral-loopback"\s*,?\s*\}/.test(longrunSource),
+    "longrun ports must retain the runner-owned loopback allocation");
+  assertIncludes(longrunSource, 'probe.listen(0, "127.0.0.1",', "longrun loopback binding");
+  assertIncludes(longrunSource, "allocateEphemeralPort(new Set([http]))", "distinct RTSP port");
 });
 
 let pass = 0;
