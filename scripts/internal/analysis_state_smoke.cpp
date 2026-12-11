@@ -24,6 +24,9 @@
 #include "analysis/wrong_direction_scenario.h"
 #include "analysis/zone_occupancy_scenario.h"
 #include "app_config.h"
+#include "jpeg_layout_observation.h"
+
+#include <array>
 
 #include <chrono>
 #include <cmath>
@@ -32,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -3080,98 +3084,147 @@ void VerifyVaMetadataSubscriptionFilter() {
     Pass("VaMetadata subscription filters by scenario");
 }
 
-// 공통 HTTP 어댑터와 실제 JPEG 디코더를 왕복해 행 패딩과 색상·좌표를 확인한다.
-void VerifyJpegLayouts() {
+// 원본 행·평면과 기준 RGB를 보존해 동일 JPEG의 다른 디코더 결과와 대조한다.
+template<class Allocator>
+void SaveJpegLayoutBytes(const std::filesystem::path& path, const std::vector<unsigned char, Allocator>& data) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(data.data()), data.size());
+    out.close();
+    Expect(out.good(), "write JPEG matrix evidence: " + path.string());
+}
+
+void VerifyJpegCase(ingress::ImageCodecPixelFormat format, int width,
+                    const std::filesystem::path& dir, bool observe_pads) {
     using namespace ingress;
-    std::string directory = (std::filesystem::temp_directory_path() / "analysis-jpeg-XXXXXX").string();
-    Expect(::mkdtemp(directory.data()) != nullptr, "create private JPEG fixture directory");
-    struct Cleanup {
-        std::filesystem::path path;
-        ~Cleanup() { std::error_code ignored; std::filesystem::remove_all(path, ignored); }
-    } cleanup{directory};
-    for (const auto format : {ImageCodecPixelFormat::RGB, ImageCodecPixelFormat::BGR,
-                              ImageCodecPixelFormat::Gray8, ImageCodecPixelFormat::I420}) {
-        for (const int width : {1, 32, 33, 34, 35}) {
-            ImageCodecFrame frame;
-            frame.width = width;
-            frame.height = width == 1 ? 1 : 19;
-            frame.format = format;
-            const int pixels = width * frame.height;
-            const bool color = format == ImageCodecPixelFormat::RGB || format == ImageCodecPixelFormat::BGR;
-            const bool planar = format == ImageCodecPixelFormat::I420;
-            frame.data.resize(color ? pixels * 3 : pixels +
-                (planar ? 2 * ((width + 1) / 2) * ((frame.height + 1) / 2) : 0));
-            // 평면별 홀수 끝 행과 열에 서로 다른 색차를 넣어 U/V 순서와 행 복사를 확인한다.
-            const int chroma_width = (width + 1) / 2;
-            if (planar) {
-                const int chroma_height = (frame.height + 1) / 2;
-                const int plane_size = chroma_width * chroma_height;
-                for (int y = 0; y < chroma_height; ++y) {
-                    for (int x = 0; x < chroma_width; ++x) {
-                        const int k = y * chroma_width + x;
-                        frame.data[pixels + k] = 100 + 4*y + x/6;
-                        frame.data[pixels + plane_size + k] = 163 - 5*y - x/6;
-                    }
-                }
-            }
-            for (int y = 0; y < frame.height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    const int i = y * width + x;
-                    const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
-                    if (color) {
-                        const bool rgb = format == ImageCodecPixelFormat::RGB;
-                        frame.data[3*i + (rgb ? 0 : 2)] = value + 45;
-                        frame.data[3*i + 1] = value;
-                        frame.data[3*i + (rgb ? 2 : 0)] = value - 25;
-                    } else frame.data[i] = value;
-                }
-            }
-            std::string error;
-            ImageCodecEncodedImage jpeg;
-            const bool encoded = EncodeJpegForApplication(frame, 95, &jpeg, &error);
-            Expect(encoded && jpeg.content_type == "image/jpeg" && jpeg.data.size() > 4 &&
-                   jpeg.data[0] == 0xff && jpeg.data[1] == 0xd8, "JPEG input layout: " + error);
-            const auto path = cleanup.path /
-                ("codec-" + std::to_string(static_cast<int>(format)) + "-" + std::to_string(width) + ".jpg");
-            { std::ofstream out(path, std::ios::binary);
-              out.write(reinterpret_cast<const char*>(jpeg.data.data()), jpeg.data.size());
-              Expect(out.good(), "write JPEG fixture"); }
-            ImageCodecFrame image;
-            const bool decoded = DecodeImageForApplication(path, &image, &error);
-            Expect(decoded && image.width == width && image.height == frame.height &&
-                   image.format == ImageCodecPixelFormat::RGB && image.data.size() == 3U*pixels,
-                   "decoded JPEG geometry: " + error);
-            for (int y = 0; y < frame.height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    const int i = 3*(y*width+x);
-                    const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
-                    const int u = planar ? 100 + 4*(y/2) + (x/2)/6 - 128 : 0;
-                    const int v = planar ? 163 - 5*(y/2) - (x/2)/6 - 128 : 0;
-                    // BT.601 색차와 JPEG 반올림 및 영상 범위 변환의 오차를 허용한다.
-                    const int tolerance = color ? 12 : 18;
-                    const int red = value + (color ? 45 : std::lround(1.402*v));
-                    const int green = value + std::lround(-0.344136*u - 0.714136*v);
-                    const int blue = value + (color ? -25 : std::lround(1.772*u));
-                    Expect(std::abs(int(image.data[i]) - red) <= tolerance &&
-                           std::abs(int(image.data[i+1]) - green) <= tolerance &&
-                           std::abs(int(image.data[i+2]) - blue) <= tolerance,
-                           "decoded JPEG pixel mismatch at " + path.filename().string());
-                }
+    ImageCodecFrame frame;
+    frame.width = width;
+    frame.height = width == 1 ? 1 : 19;
+    frame.format = format;
+    const int pixels = width * frame.height;
+    const bool color = format == ImageCodecPixelFormat::RGB || format == ImageCodecPixelFormat::BGR;
+    const bool planar = format == ImageCodecPixelFormat::I420;
+    frame.data.resize(color ? pixels * 3 : pixels +
+        (planar ? 2 * ((width + 1) / 2) * ((frame.height + 1) / 2) : 0));
+    // 평면별 홀수 끝 행과 열에 서로 다른 색차를 넣어 U/V 순서와 행 복사를 확인한다.
+    const int chroma_width = (width + 1) / 2;
+    if (planar) {
+        const int chroma_height = (frame.height + 1) / 2;
+        const int plane_size = chroma_width * chroma_height;
+        for (int y = 0; y < chroma_height; ++y) {
+            for (int x = 0; x < chroma_width; ++x) {
+                const int k = y * chroma_width + x;
+                frame.data[pixels + k] = 100 + 4*y + x/6;
+                frame.data[pixels + plane_size + k] = 163 - 5*y - x/6;
             }
         }
     }
-    ingress::ImageCodecFrame invalid;
-    invalid.format = ingress::ImageCodecPixelFormat::RGB;
-    invalid.width = invalid.height = std::numeric_limits<int>::max();
-    invalid.data.resize(1);
+    for (int y = 0; y < frame.height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int i = y * width + x;
+            const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
+            if (color) {
+                const bool rgb = format == ImageCodecPixelFormat::RGB;
+                frame.data[3*i + (rgb ? 0 : 2)] = value + 45;
+                frame.data[3*i + 1] = value;
+                frame.data[3*i + (rgb ? 2 : 0)] = value - 25;
+            } else frame.data[i] = value;
+        }
+    }
+
+    SaveJpegLayoutBytes(dir / "input.bin", frame.data);
+    std::vector<unsigned char> expected;
+    for (int y = 0; y < frame.height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
+            const int u = planar ? 100 + 4*(y/2) + (x/2)/6 - 128 : 0;
+            const int v = planar ? 163 - 5*(y/2) - (x/2)/6 - 128 : 0;
+            // BT.601 색차와 JPEG 반올림 및 영상 범위 변환의 오차를 허용한다.
+            const int red = value + (color ? 45 : std::lround(1.402*v));
+            const int green = value + std::lround(-0.344136*u - 0.714136*v);
+            const int blue = value + (color ? -25 : std::lround(1.772*u));
+            for (int c : {red, green, blue}) expected.push_back(static_cast<unsigned char>(c));
+        }
+    }
+    SaveJpegLayoutBytes(dir / "expected.rgb", expected);
+    auto observation = observe_pads ? std::make_unique<jpeg_layout_test::Observation>(dir) : nullptr;
     std::string error;
-    ingress::ImageCodecEncodedImage image;
-    Expect(!ingress::EncodeJpegForApplication(invalid, 85, &image, &error) && !error.empty() &&
-           image.data.empty(), "reject overflowing or truncated JPEG input");
-    invalid.width = 0;
-    Expect(!ingress::EncodeJpegForApplication(invalid, 85, &image, &error), "reject zero JPEG width");
+    ImageCodecEncodedImage jpeg;
+    const bool encoded = EncodeJpegForApplication(frame, 95, &jpeg, &error);
+    SaveJpegLayoutBytes(dir / "image.jpg", jpeg.data);
+    Expect(encoded && jpeg.content_type == "image/jpeg" && jpeg.data.size() > 4 &&
+           jpeg.data[0] == 0xff && jpeg.data[1] == 0xd8, "JPEG encode: " + error);
+    ImageCodecFrame image;
+    const bool decoded = DecodeImageForApplication(dir / "image.jpg", &image, &error);
+    SaveJpegLayoutBytes(dir / "product.rgb", image.data);
+    Expect(decoded && image.width == width && image.height == frame.height &&
+           image.format == ImageCodecPixelFormat::RGB && image.data.size() == expected.size(),
+           "JPEG decode geometry: " + error);
+    const unsigned tolerance = color ? 12 : 18;
+    std::array<unsigned, 256> histogram{};
+    std::size_t first = expected.size();
+    unsigned maximum = 0;
+    for (std::size_t k = 0; k < expected.size(); ++k) {
+        const unsigned difference = std::abs(int(image.data[k]) - int(expected[k]));
+        ++histogram[difference];
+        maximum = std::max(maximum, difference);
+        if (difference > tolerance && first == expected.size()) first = k;
+    }
+    std::ofstream report(dir / "comparison.txt");
+    report << "width " << width << " height " << image.height << " tolerance " << tolerance
+           << " maximum " << maximum << "\nhistogram";
+    for (auto count : histogram) report << " " << count;
+    report << "\n";
+    if (first != expected.size()) {
+        std::ostringstream reason;
+        reason << "JPEG pixel at x=" << first/3%width << " y=" << first/3/width << " channel="
+               << "RGB"[first%3] << " expected=" << int(expected[first]) << " actual="
+               << int(image.data[first]) << " error=" << std::abs(int(expected[first])-int(image.data[first]));
+        report << reason.str() << "\n";
+        throw std::runtime_error(reason.str());
+    }
+}
+
+void RunJpegLayouts(bool retain) {
+    using namespace ingress;
+    std::string name = (std::filesystem::temp_directory_path() / "analysis-jpeg-XXXXXX").string();
+    Expect(::mkdtemp(name.data()) != nullptr, "create private JPEG fixture directory");
+    const std::filesystem::path directory(name);
+    std::cout << "[jpeg-directory] " << directory.string() << std::endl;
+    unsigned failures = 0;
+    for (auto format : {ImageCodecPixelFormat::RGB, ImageCodecPixelFormat::BGR,
+                        ImageCodecPixelFormat::Gray8, ImageCodecPixelFormat::I420}) {
+        for (int width : {1, 32, 33, 34, 35}) {
+            const auto label = std::to_string(static_cast<int>(format)) + "-" + std::to_string(width);
+            const auto dir = directory / label;
+            try {
+                Expect(std::filesystem::create_directory(dir), "create JPEG case directory");
+                VerifyJpegCase(format, width, dir, retain);
+                std::cout << "[jpeg] " << label << " PASS\n";
+            } catch (const std::exception& ex) {
+                ++failures;
+                std::cerr << "[jpeg] " << label << " FAIL " << ex.what() << "\n";
+            }
+        }
+    }
+    ImageCodecFrame invalid;
+    invalid.format = ImageCodecPixelFormat::RGB;
+    invalid.height = std::numeric_limits<int>::max();
+    invalid.data.resize(1);
+    for (int width : {invalid.height, 0}) {
+        invalid.width = width;
+        std::string error;
+        ImageCodecEncodedImage image;
+        const bool rejected = !EncodeJpegForApplication(invalid, 85, &image, &error) &&
+                              !error.empty() && image.data.empty();
+        if (!rejected) ++failures;
+        std::cout << "[jpeg] invalid-" << width << (rejected ? " PASS " : " FAIL ") << error << "\n";
+    }
+    Expect(failures == 0, "JPEG matrix failed cases=" + std::to_string(failures) + " evidence=" + name);
+    if (!retain) std::filesystem::remove_all(directory);
     Pass("JPEG decoded pixels match packed RGB BGR GRAY8 and I420 including odd planes");
 }
+
+void VerifyJpegLayouts() { RunJpegLayouts(false); }
 
 void VerifyRuleTrackingPolicyProfileContract() {
     AnalysisProfile disabled;
@@ -3190,7 +3243,12 @@ void VerifyRuleTrackingPolicyProfileContract() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--jpeg-layouts-only") {
+        try { RunJpegLayouts(true); return EXIT_SUCCESS; }
+        catch (const std::exception& ex) { std::cerr << "[fail] " << ex.what() << "\n"; return EXIT_FAILURE; }
+    }
+    if (argc != 1) return EXIT_FAILURE;
     try {
         ConfigureEventStorageSmokeEnv();
         VerifyObjectTrackerAssociationScoring();

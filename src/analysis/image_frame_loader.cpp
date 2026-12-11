@@ -59,6 +59,29 @@ void OnDecodePadAdded(GstElement*, GstPad* pad, gpointer convert) {
     gst_object_unref(sink_pad);
 }
 
+// 정지 JPEG는 검증된 jpegdec를 첫 디코더로 시도한다. 파서와 다른 이미지의
+// 자동 선택 순서 및 해당 디코더를 사용할 수 없을 때의 후보는 유지한다.
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+GValueArray* PreferStillJpegDecoder(GstElement*, GstPad*, GstCaps* caps,
+                                    GValueArray* factories, gpointer) {
+    if (!caps || !factories || gst_caps_get_size(caps) != 1 ||
+        !gst_structure_has_name(gst_caps_get_structure(caps, 0), "image/jpeg")) return nullptr;
+    guint first_decoder = factories->n_values;
+    for (guint i = 0; i < factories->n_values; ++i) {
+        const GValue* value = g_value_array_get_nth(factories, i);
+        auto* factory = GST_ELEMENT_FACTORY(g_value_get_object(value));
+        if (!gst_element_factory_list_is_type(factory, GST_ELEMENT_FACTORY_TYPE_DECODER)) continue;
+        if (first_decoder == factories->n_values) first_decoder = i;
+        if (g_strcmp0(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), "jpegdec") != 0) continue;
+        if (first_decoder == i) return nullptr;
+        auto* ordered = g_value_array_copy(factories);
+        g_value_array_remove(ordered, i);
+        return g_value_array_insert(ordered, first_decoder, value);
+    }
+    return nullptr;
+}
+G_GNUC_END_IGNORE_DEPRECATIONS
+
 #endif
 
 }  // namespace
@@ -120,6 +143,7 @@ bool DecodeImageFileToRawFrame(const std::filesystem::path& image_path,
         local_error = "failed to link image decode pipeline";
     }
 
+    g_signal_connect(decodebin, "autoplug-sort", G_CALLBACK(PreferStillJpegDecoder), nullptr);
     g_signal_connect_data(decodebin, "pad-added", G_CALLBACK(OnDecodePadAdded), gst_object_ref(convert),
                           [](gpointer element, GClosure*) { gst_object_unref(element); }, G_CONNECT_DEFAULT);
 
@@ -133,7 +157,18 @@ bool DecodeImageFileToRawFrame(const std::filesystem::path& image_path,
         sample.reset(gst_app_sink_try_pull_sample(GST_APP_SINK(appsink), 5 * GST_SECOND));
         if (sample == nullptr) {
             ok = false;
-            local_error = "timed out waiting for decoded image frame";
+            GstBus* bus = gst_element_get_bus(pipeline);
+            if (auto* message = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR)) {
+                GError* cause = nullptr;
+                gst_message_parse_error(message, &cause, nullptr);
+                local_error = cause ? cause->message : "image decode pipeline error";
+                g_clear_error(&cause);
+                gst_message_unref(message);
+            } else {
+                local_error = gst_app_sink_is_eos(GST_APP_SINK(appsink)) ?
+                    "image decode reached EOS without a frame" : "timed out waiting for decoded image frame";
+            }
+            gst_object_unref(bus);
         }
     }
 
