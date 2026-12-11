@@ -9464,6 +9464,20 @@
         "diffSha256": "514d87443fc55e73ad7490d2e8aff79b03a205eef6a87ab57876c9211a25a7b0",
         "candidate": "3cb6a0aa8383d796b37c5a59123bdff3e52e034e"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "19e71ccd6c85c73a7a786fda83a7cf465925f218de9199e8ba862a3667d5ce2f",
+      "reviewer": "codex-sealed-policy-independent",
+      "implementationContext": "v460-u7-sealed-policy-main",
+      "reviewContext": "v460-u7-sealed-policy-independent",
+      "delivery": "sealed-build-nine-policy-26f9550d1c6965f3976ac4ec237bbe4d2b66aa7b",
+      "target": {
+        "base": "2eb2e9f417048a903c4514d49f7d195f3ccded41",
+        "tree": "26f9550d1c6965f3976ac4ec237bbe4d2b66aa7b",
+        "diffSha256": "472e51e972e9f9a96bc6b7f8b4fc8d5e5f7cc9762e0cb7eff86a6c0988335319",
+        "candidate": "343b44fed7717ab739f28ba518f566e87de629f2"
+      }
     }
   ]
 }
