@@ -9352,6 +9352,132 @@
         "diffSha256": "dfea4242b935eeb1e08679f46f7b2d3b4d54ca61f114fe658bc1b381e9bd7208",
         "candidate": "f496d7fc047fabd17283c6b6d19751714c54bbab"
       }
+    },
+    {
+      "id": "EVT-059",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "EVT-060",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "LAB-014",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "LAB-026",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "LAB-027",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "SAFE-083",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "SAFE-084",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "SAFE-094",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "003c9caec567dc54037a7ae3d3a067595c51311b0bdb00f24e9d4982a7b80c09",
+      "reviewer": "codex-u7-jpeg-independent",
+      "implementationContext": "v460-u7-jpeg-matrix-main",
+      "reviewContext": "u7-jpeg-acceptance-independent",
+      "delivery": "independent-source-fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+      "target": {
+        "base": "cd74161cbccf2c49ecf6e796b0ae69d8661ba0ad",
+        "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
+        "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
+        "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
+      }
     }
   ]
 }
