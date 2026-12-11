@@ -310,7 +310,7 @@ check("real UI selection skips only excluded feature bindings and rechecks live 
     rootDir, outputDir:rootDir, sourceProvenance:initial, uiBuildBinding:binding,
     collectSourceProvenanceWithAllowedArtifacts:()=>current, sha256File:()=>"binary", fs, path, assert,
   });
-  for (const name of ["stageSelectedForSuite","stageBlockReason","assertCurrentUiBuildBinding"]) {
+  for (const name of ["stageSelectedForSuite","stageBlockReason","attestUiBuildBinding","assertCurrentUiBuildBinding"]) {
     const start = source.indexOf("function " + name + "(");
     assert(start >= 0, name);
     vm.runInContext(source.slice(start, source.indexOf("\n}", start) + 2), context);
@@ -321,6 +321,11 @@ check("real UI selection skips only excluded feature bindings and rechecks live 
     throw new Error("accepted invalid prerequisite: " + message);
   };
   assert(bootstrap() === "", "excluded feature stage blocked UI");
+  const officialProduct = {path:options.uiBuildPath, sha256:"binary"};
+  assert(context.attestUiBuildBinding({officialProduct}).buildPath === officialProduct.path, "official UI product");
+  for (const other of [{...officialProduct, path:path.join(scriptDir, script)}, {...officialProduct, sha256:"other"}]) {
+    rejects(() => context.attestUiBuildBinding({officialProduct:other}), "differs from verified Full Profile");
+  }
   context.assertCurrentUiBuildBinding();
   current.sourcePatchSha256 = "changed";
   rejects(context.assertCurrentUiBuildBinding, "source changed");

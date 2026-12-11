@@ -9,7 +9,7 @@ import {createStabilizationRoot, stabilizationArtifactRoot, stabilizationRunIden
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
@@ -157,6 +157,7 @@ if (!isolatedFixture && options.suite === "stabilization" && !process.env.MEDIA_
   delegateOfficial(rootDir, "stabilization", outputDir, rawArgs);
 }
 const invocation = !isolatedFixture && process.env.MEDIA_SERVER_OFFICIAL_RUN ? activeInvocation(rootDir,outputDir) : null;
+const officialMacBuild = Boolean(invocation) && process.platform === "darwin";
 const collecting = invocation?.purpose === "collect-ui";
 if (collecting) assert(options.suite === "ui", "collection requires the official UI suite");
 const canonicalReleaseOutputDir = invocation?.suite === "release" && invocationRoot(releaseCurrent,outputDir) ? outputDir : releaseCurrent;
@@ -417,12 +418,21 @@ async function runRealStage(stageId) {
 
   if (stageId === "build") {
     if (invocation) markRuntimeDispatch(invocation);
-    await runSingleCommandStage(stageId, command("./server.sh", ["build"]));
+    await runSingleCommandStage(stageId, command("./server.sh", officialMacBuild ? ["build", "--official-full-profile"] : ["build"]));
     if (stageStatus(stageId) === "PASS") {
-      uiBuildBinding = attestUiBuildBinding();
+      try {
+        const officialProduct = officialMacBuild ? verifyOfficialBuildProfile() : undefined;
+        uiBuildBinding = attestUiBuildBinding({officialProduct});
+      } catch (error) {
+        replaceStageWithValidationFailure(stageId, error.message);
+        return;
+      }
       const buildStage = stages.findLast(item => item.id === stageId);
       assert(buildStage?.status === "PASS", "current UI build stage was not recorded as PASS");
       buildStage.details = { ...(buildStage.details || {}), uiBuildBinding };
+      if (officialMacBuild) {
+        buildStage.details.officialBuildProfileSha256 = sha256File(path.join(rootDir, "build-gst-onnx", "official-build-profile.json"));
+      }
       fs.appendFileSync(buildStage.logPath, [
         `command=${buildStage.command}`,
         `sourceCommitSha=${uiBuildBinding.sourceCommitSha}`,
@@ -435,6 +445,10 @@ async function runRealStage(stageId) {
   }
 
   if (stageId === "feature-gates") {
+    if (officialMacBuild && (stageStatus("build") !== "PASS" || !uiBuildBinding)) {
+      stages.push(notRunStage(stageId, "requires verified official Full Profile build"));
+      return;
+    }
     await runCommandListStage(stageId, featureCommands, stageStatus("build") !== "PASS", null, checkContinuationSource);
     return;
   }
@@ -1009,6 +1023,14 @@ function interruptedCommand(result) {
   return Boolean(result.signal || [130, 137, 143, 152, 153].includes(result.actualExitCode));
 }
 
+// 완료된 빌드와 실제 검사를 같은 제품, archive, SDK에 결속한다.
+function verifyOfficialBuildProfile() {
+  execFileSync("python3", ["-IB", path.join(rootDir, "test/vms/official_build_profile.py"),
+    "consume", "--root", rootDir, "--build", path.join(rootDir, "build-gst-onnx"),
+    "--prefix", process.env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX], {stdio:"pipe"});
+  return readJson(path.join(rootDir, "build-gst-onnx", "official-build-profile.json")).products.media_server;
+}
+
 function verifyFeatureSourceBinding() {
   const current=collectSourceProvenanceWithAllowedArtifacts(rootDir,outputDir);
   const evidence={initial:sourceProvenance,current,pass:
@@ -1016,6 +1038,18 @@ function verifyFeatureSourceBinding() {
     current.sourcePatchSha256===sourceProvenance.sourcePatchSha256};
   const file=path.join(runDir,"feature-source-binding.json");writeJson(file,evidence);
   const stage=stages.find(item=>item.id==="feature-gates");stage.sourceBinding={pass:evidence.pass,evidencePath:file};
+  const profile = stages.find(item => item.id === "build" && item.status === "PASS")?.details?.officialBuildProfileSha256;
+  if (profile && stage.status !== "not-run") {
+    try {
+      verifyOfficialBuildProfile();
+      assert(sha256File(path.join(rootDir, "build-gst-onnx", "official-build-profile.json")) === profile,
+        "official build profile receipt changed during feature checks");
+    } catch (error) {
+      stage.runtimeBlock = "official build identity changed during feature checks";
+      replaceStageWithValidationFailure("feature-gates", error.message);
+      return;
+    }
+  }
   if(!evidence.pass)replaceStageWithValidationFailure("feature-gates",
     `source binding changed before longrun: ${sourceProvenance.sourcePatchSha256} -> ${current.sourcePatchSha256}; paths=${current.unapprovedDirtyPaths.join(",")}`);
 }
@@ -1795,7 +1829,7 @@ function buildFinalAcceptanceCommandSet() {
   ];
   return [
     { id: "actual-bundle", command: "./test_release.sh", status: "user-no-option-actual-execution" },
-    { id: "build", command: "./server.sh build", status: "executed-by-actual-bundle" },
+    { id: "build", command: officialMacBuild ? "./server.sh build --official-full-profile" : "./server.sh build", status: "executed-by-actual-bundle" },
     { id: "feature-gates", command: `${featureCommands.length} current feature commands`, status: "executed-by-actual-bundle" },
     { id: "server-longrun-30", command: "./server.sh verify-v390-server-longrun --duration-minutes 30 --output-dir <run>/server-longrun-30", status: "executed-by-actual-bundle" },
     { id: "ui-environment-bootstrap", command: "create acceptance-owned temp root/server/auth roles/storage-state/runtime descriptor with dependency-bootstrap-attestation", status: "executed-by-actual-bundle" },
@@ -1892,7 +1926,7 @@ function stageSelectedForSuite(stageId) {
   ].includes(stageId);
 }
 
-function attestUiBuildBinding({ fixtureMode: fixtureBinding = false } = {}) {
+function attestUiBuildBinding({ fixtureMode: fixtureBinding = false, officialProduct } = {}) {
   const resolvedBuildPath = fixtureBinding
     ? path.join(rootDir, "test/fixtures/v390_ui_native_exact_cases.json")
     : path.resolve(rootDir, options.uiBuildPath);
@@ -1900,12 +1934,17 @@ function attestUiBuildBinding({ fixtureMode: fixtureBinding = false } = {}) {
   const metadata = fs.statSync(resolvedBuildPath);
   assert(metadata.isFile(), `UI build output is not a regular file: ${resolvedBuildPath}`);
   assert(metadata.size > 0, `UI build output is empty: ${resolvedBuildPath}`);
+  const buildSha256 = sha256File(resolvedBuildPath);
+  if (officialProduct) {
+    assert(resolvedBuildPath === officialProduct.path && fs.realpathSync(resolvedBuildPath) === officialProduct.path &&
+      buildSha256 === officialProduct.sha256, "UI consumer differs from verified Full Profile product");
+  }
   return {
     schema: "media-server.v390-ui-build-source-binding.v1",
     sourceCommitSha: sourceProvenance.commitSha,
     sourceWorktreeStatusSha256: sourceProvenance.worktreeStatusSha256,
     buildPath: resolvedBuildPath,
-    buildSha256: sha256File(resolvedBuildPath),
+    buildSha256,
     buildBytes: metadata.size,
     bindingKind: fixtureBinding
       ? "tracked-fixture-fingerprint"

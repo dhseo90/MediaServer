@@ -3082,34 +3082,6 @@
       }
     },
     {
-      "id": "SAFE-212",
-      "review": "7fcec316607a0b73dd117c092f11803500a1b6826eedbfcecfab1ac9f3a3473b",
-      "reviewer": "codex-independent-acceptance-source",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "acceptreview",
-      "delivery": "acceptance-source-088bbeef4c9e96869e397669d7f9fcf47c5e4f80",
-      "target": {
-        "base": "362818b150200e1aa627c879e4f5c0f19976eb87",
-        "tree": "088bbeef4c9e96869e397669d7f9fcf47c5e4f80",
-        "diffSha256": "8bc540528a2cefb02ac38777922affe3c9ebaf2bd0b985b837a6952c425acf2b",
-        "candidate": "9fb9524d6f24baaa21310ca269721c4ca7ab2c21"
-      }
-    },
-    {
-      "id": "OPS-179",
-      "review": "7fcec316607a0b73dd117c092f11803500a1b6826eedbfcecfab1ac9f3a3473b",
-      "reviewer": "codex-independent-acceptance-source",
-      "implementationContext": "v460-vms-main",
-      "reviewContext": "acceptreview",
-      "delivery": "acceptance-source-088bbeef4c9e96869e397669d7f9fcf47c5e4f80",
-      "target": {
-        "base": "362818b150200e1aa627c879e4f5c0f19976eb87",
-        "tree": "088bbeef4c9e96869e397669d7f9fcf47c5e4f80",
-        "diffSha256": "8bc540528a2cefb02ac38777922affe3c9ebaf2bd0b985b837a6952c425acf2b",
-        "candidate": "9fb9524d6f24baaa21310ca269721c4ca7ab2c21"
-      }
-    },
-    {
       "id": "SAFE-064",
       "review": "7fcec316607a0b73dd117c092f11803500a1b6826eedbfcecfab1ac9f3a3473b",
       "reviewer": "codex-independent-acceptance-source",
@@ -9088,20 +9060,6 @@
       }
     },
     {
-      "id": "OPS-168",
-      "review": "8ad1f77dd99020e4d90200ab067e1f22afa89a39064dfc70de0f733405b02337",
-      "reviewer": "codex-u7-final-storage-independent",
-      "implementationContext": "v460-u7-final-storage-main",
-      "reviewContext": "u7-final-storage-independent",
-      "delivery": "independent-source-5f132c468609e808c4960609b8ee95ddc7fe12e2",
-      "target": {
-        "base": "e39cc56472eea8a868abbf554b57f7b8798a0d43",
-        "tree": "5f132c468609e808c4960609b8ee95ddc7fe12e2",
-        "diffSha256": "dfea4242b935eeb1e08679f46f7b2d3b4d54ca61f114fe658bc1b381e9bd7208",
-        "candidate": "f496d7fc047fabd17283c6b6d19751714c54bbab"
-      }
-    },
-    {
       "id": "RULE-104",
       "review": "8ad1f77dd99020e4d90200ab067e1f22afa89a39064dfc70de0f733405b02337",
       "reviewer": "codex-u7-final-storage-independent",
@@ -9117,20 +9075,6 @@
     },
     {
       "id": "SAFE-041",
-      "review": "8ad1f77dd99020e4d90200ab067e1f22afa89a39064dfc70de0f733405b02337",
-      "reviewer": "codex-u7-final-storage-independent",
-      "implementationContext": "v460-u7-final-storage-main",
-      "reviewContext": "u7-final-storage-independent",
-      "delivery": "independent-source-5f132c468609e808c4960609b8ee95ddc7fe12e2",
-      "target": {
-        "base": "e39cc56472eea8a868abbf554b57f7b8798a0d43",
-        "tree": "5f132c468609e808c4960609b8ee95ddc7fe12e2",
-        "diffSha256": "dfea4242b935eeb1e08679f46f7b2d3b4d54ca61f114fe658bc1b381e9bd7208",
-        "candidate": "f496d7fc047fabd17283c6b6d19751714c54bbab"
-      }
-    },
-    {
-      "id": "SAFE-201",
       "review": "8ad1f77dd99020e4d90200ab067e1f22afa89a39064dfc70de0f733405b02337",
       "reviewer": "codex-u7-final-storage-independent",
       "implementationContext": "v460-u7-final-storage-main",
@@ -9463,20 +9407,6 @@
         "tree": "fd56afbc8a06fd23546f4e2d16fc46d99e061a87",
         "diffSha256": "6bc847902823c215fa3b9ddbe36634a7cb354d5588661764c0d03860ab053f1e",
         "candidate": "51c66800d596d96614d13ab6c25cf2364c1217d0"
-      }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
-      "review": "62542146661c81356dd3cb4537e23eab1f54469862dfbb5859d4fd29d6c6d710",
-      "reviewer": "codex-peak-independent",
-      "implementationContext": "v460-u7-peak-correction-main",
-      "reviewContext": "v460-u7-peak-independent",
-      "delivery": "peak-correction-source-5b407e101377b0217e8416819a23c54d694215d1",
-      "target": {
-        "base": "518318182d2e542aa2ff099c5a7b3b07087c5ee5",
-        "tree": "5b407e101377b0217e8416819a23c54d694215d1",
-        "diffSha256": "4cbead9b9c025953aa884c676a8d20f8bb22996843b1938e8d9b5b4e3198f0ea",
-        "candidate": "ab488909a34d3fa431aeacf6e892df9950fa7040"
       }
     }
   ]

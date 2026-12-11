@@ -445,7 +445,8 @@ async function runRealPhase(phaseId) {
       `outputDir=${outputDir}`,
     ]));
   } else if (phaseId === "build") {
-    await runCommandPhase(phaseId, ["./server.sh", "build"]);
+    const profile = invocation && process.platform === "darwin" ? ["--official-full-profile"] : [];
+    await runCommandPhase(phaseId, ["./server.sh", "build", ...profile]);
   } else if (phaseId === "seed") {
     const seedPath = path.join(outputDir, "seed.json");
     writeJson(seedPath, {
