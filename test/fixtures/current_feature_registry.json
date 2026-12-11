@@ -21299,7 +21299,8 @@
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -29492,7 +29493,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -32417,7 +32419,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -32877,7 +32880,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/auth_browser.mjs"
+        "test/vms/auth_browser.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -33668,7 +33672,10 @@
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -35530,7 +35537,8 @@
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -36083,7 +36091,8 @@
         "scripts/internal/official_run_binding.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -36308,7 +36317,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -36511,7 +36521,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -36774,7 +36785,10 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -37016,7 +37030,10 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "test/vms/live_ice.test.mjs"
+        "test/vms/live_ice.test.mjs",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -37295,7 +37312,10 @@
         "test/vms/auth_browser.mjs",
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
-        "frontend/src/events.tsx"
+        "frontend/src/events.tsx",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -37572,7 +37592,10 @@
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
-        "frontend/src/events.tsx"
+        "frontend/src/events.tsx",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -37889,7 +37912,10 @@
         "test/vms/shell_browser.mjs",
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
-        "frontend/src/events.tsx"
+        "frontend/src/events.tsx",
+        "scripts/internal/env_common.sh",
+        "scripts/internal/official_sdk_child.mjs",
+        "scripts/internal/official_test_environment.sh"
       ],
       "uiCases": [
         {
@@ -38159,7 +38185,8 @@
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -38452,7 +38479,8 @@
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
@@ -38749,7 +38777,8 @@
         "test/vms/live_ice.test.mjs",
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/official_sdk_child.mjs"
       ],
       "uiCases": [
         {
