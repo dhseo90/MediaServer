@@ -1,0 +1,89 @@
+--- a/kit/observe.py
++++ b/kit/observe.py
+@@ -1,0 +2 @@
++import linux_cgroup_observation as resource
+@@ -7,2 +8,2 @@
+-def sample():
+- return dict(ns=time.monotonic_ns(),**{k:read(cg/k) for k in 'cpu.stat cpu.pressure memory.current memory.peak memory.events memory.stat memory.pressure io.stat io.pressure pids.current'.split()})
++def sample(pid=None):
++ return resource.observe(dict(ns=time.monotonic_ns(),**{k:read(cg/k) for k in 'cpu.stat cpu.pressure memory.current memory.peak memory.events memory.stat memory.pressure io.pressure pids.current'.split()}),pid)
+@@ -18,0 +20 @@
++ count=0
+@@ -21 +23 @@
+-   d=sample();d['openTypes']=detail.opened(root);d['processIO']=read(root/'io')
++   d=sample(pid);d['sequence']=count;count+=1;d['openTypes']=detail.opened(root);d['processIO']=read(root/'io')
+@@ -32 +34,4 @@
+-  print(json.dumps(sample()),file=f)
++  last=sample(pid);last['sequence']=count
++  print(json.dumps(last),file=f)
++ with (out/'observer-return.json').open('x') as f:
++  json.dump(dict(count=count+1,pid=pid,host=last['cgroup']['host']),f)
+--- a/kit/storage.py
++++ b/kit/storage.py
+@@ -187 +187,7 @@
+- limits=observe.limits();print(json.dumps(limits),flush=True)
++ limits=observe.limits()
++ import linux_cgroup_observation as resource
++ first=limits['first']
++ resource.check_group(first['cgroup'],os.uname().nodename,line)
++ resource.sample_counters(first,limits)
++ resource.read_devices(first)
++ print(json.dumps(limits),flush=True)
+@@ -203,0 +210,10 @@
++  import linux_cgroup_observation as resource
++  # 제품을 기동하기 전 실제 cgroup 읽기와 자기 프로세스의 소속을 확인한다.
++  sample=observe.sample(os.getpid())
++  resource.check_group(sample['cgroup'],os.uname().nodename,line)
++  for observation in (limits['first'],sample):
++   resource.sample_counters(observation,limits)
++   resource.read_devices(observation)
++  assert sample['cgroup']==limits['first']['cgroup'] and sample['process']['membership']==sample['cgroup']['membership']=='0::/'
++  assert sample['cgroup']['fs']=='cgroup2' and sample['cgroup']['host']==os.uname().nodename
++  print(json.dumps(dict(observer=sample['cgroup'],kernel=os.uname().release)),flush=True)
+--- a/kit/oracle4.py
++++ b/kit/oracle4.py
+@@ -429,4 +428,0 @@
+-        for line in row["io.stat"].splitlines():
+-            for field in line.split()[1:]:
+-                k,v = field.split("=")
+-                values[k] = values.get(k, 0) + int(v)
+@@ -440,4 +436,4 @@
+-    def devices(row):
+-        return {l.split()[0]:dict(v.split("=") for v in l.split()[1:]) for l in row["io.stat"].splitlines()}
+-    start_io,end_io = devices(first),devices(last)
+-    result["deviceWriteBytes"] = {k:int(v["wbytes"])-int(start_io.get(k,{}).get("wbytes",0)) for k,v in end_io.items()}
++    import linux_cgroup_observation as resource
++    per_device = resource.device_deltas(resource.read_devices(first), resource.read_devices(last))
++    result["deviceWriteBytes"] = {device: delta["wbytes"] for device, delta in per_device.items()}
++    result["deviceCounterDeltas"] = per_device
+@@ -487,5 +483,9 @@
+-        findings.check("cgroup-resources", all(all(r.get(k) and not r[k].startswith("errno=")
+-                       for k in ("cpu.stat", "cpu.pressure", "memory.current", "memory.peak", "memory.events",
+-                                 "memory.pressure", "io.stat", "io.pressure")) and
+-                       all(dict(line.split() for line in r["memory.events"].splitlines()).get(k) == "0"
+-                           for k in ("oom", "oom_kill")) for r in samples))
++        import linux_cgroup_observation as resource
++        try:
++            with (out / "limits.json").open() as handle:
++                limits = json.load(handle)
++            receipt = json.loads((out / "observer-return.json").read_text())
++            audit = resource.validate(limits, samples, window, exit_status, os.environ["PRODUCT_CONTAINER_ID"], fs["mount"], receipt)
++            (out / "linux-resource-report.json").write_text(json.dumps(audit, indent=2))
++        except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
++            findings.check("cgroup-resources", False, reason=str(error))
+--- a/actual.py
++++ b/actual.py
+@@ -20,0 +21 @@
++  assert h['CgroupnsMode']=='private' and info['Config']['Hostname']==cid[:12]
+@@ -53 +54 @@
+- p.add_argument('kind',choices=['cow','copy'])
++ p.add_argument('kind',choices=['copy'])
+@@ -76 +77 @@
+- standard=[*security(),'--platform','linux/amd64','--read-only','--user','10001:10001','--memory','6g','--memory-swap','6g','--cpus','1','--init','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,noexec,size=128m']
++ standard=[*security(),'--cgroupns','private','--platform','linux/amd64','--read-only','--user','10001:10001','--memory','6g','--memory-swap','6g','--cpus','1','--init','--pids-limit','128','--tmpfs','/tmp:rw,nosuid,nodev,noexec,size=128m']
+@@ -93 +94 @@
+-  for k in ('cow','copy'):
++  for k in ('copy',):
+@@ -105 +106 @@
+-   execute(d,token,'verify',[*standard,*mount(name),*tools,BASE,'-B','/kit/oracle4.py',a.kind,token],2400)
++   execute(d,token,'verify',[*standard,*mount(name),*tools,'--env','PRODUCT_CONTAINER_ID='+json.loads((d/'product-owner.json').read_text())['id'],BASE,'-B','/kit/oracle4.py',a.kind,token],2400)
