@@ -9464,6 +9464,20 @@
         "diffSha256": "dfea4242b935eeb1e08679f46f7b2d3b4d54ca61f114fe658bc1b381e9bd7208",
         "candidate": "f496d7fc047fabd17283c6b6d19751714c54bbab"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "94e8d1d774e9d062df2c270862f173fc4d7589107d164fe2a3153c695461d1f8",
+      "reviewer": "codex-u7-final-storage-independent",
+      "implementationContext": "v460-u7-final-storage-main",
+      "reviewContext": "u7-final-storage-independent",
+      "delivery": "independent-vms-policy-5ffbc23544cd4985b3540cde6b529d500f6d001a",
+      "target": {
+        "base": "cad26544260a8fc9ee3afd46363896d10784754b",
+        "tree": "5ffbc23544cd4985b3540cde6b529d500f6d001a",
+        "diffSha256": "ba5a237d810ed0333e0d1da5357a0ee2a353c950c2e88a9fef8259fd11dcaaa1",
+        "candidate": "2a97c6dcad9c500b95334eb82dc228018cf15367"
+      }
     }
   ]
 }
