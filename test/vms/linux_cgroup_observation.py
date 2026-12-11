@@ -133,11 +133,12 @@ def pressure(raw):
 
 def sample_counters(row, limits):
     cpu = kv(row["cpu.stat"], ("usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec"))
-    events = kv(row["memory.events"], ("oom", "oom_kill"))
+    events = kv(row["memory.events"], ("max", "oom", "oom_kill"))
     require(events["oom"] == events["oom_kill"] == 0, "OOM")
     require(cpu["nr_throttled"] <= cpu["nr_periods"], "invalid throttling")
-    require(integer(row["memory.current"]) <= integer(row["memory.peak"]) <= int(limits["memory.max"]) and
-            integer(row["pids.current"]) <= int(limits["pids.max"]), "resource ceiling")
+    # current를 먼저 읽고 누적 최고값을 읽는다. memory.max는 limits에서 실제 설정을 검사한다.
+    require(integer(row["memory.current"]) <= integer(row["memory.peak"]), "inconsistent memory measurement")
+    require(integer(row["pids.current"]) <= int(limits["pids.max"]), "PID ceiling")
     kv(row["memory.stat"], ("anon", "file", "file_dirty", "file_writeback", "kernel", "slab"))
     cumulative = {"memory.peak": integer(row["memory.peak"]), **cpu, **{"memory."+k: v for k, v in events.items()}}
     for key in PSI:
@@ -187,8 +188,15 @@ def validate_measurements(limits, samples, window, exit_status, reader=read_devi
         require(all(cumulative[k] >= v for k, v in counters.items()), "resource counter reset")
         counters = cumulative
     require(valid_before, "no observed device baseline")
+    limit = int(limits["memory.max"])
+    peak = max(integer(r["memory.peak"]) for r in samples)
     return dict(samples=len(samples), comparison=len(inside), initialEmptyReads=empty,
-                lastDevices=sorted(previous), peakMemory=max(int(r["memory.peak"]) for r in samples))
+                lastDevices=sorted(previous), peakMemory=peak, memoryMax=limit,
+                sampledCurrentMax=max(integer(r["memory.current"]) for r in samples),
+                peakExcessBytes=max(0, peak-limit),
+                peakReadingsAboveMax=sum(integer(r["memory.peak"]) > limit for r in samples),
+                memoryEventsMax=counters["memory.max"],
+                memoryPressureTotalUsec=pressure(samples[-1]["memory.pressure"]))
 
 
 def check_group(group, hostname, mount):

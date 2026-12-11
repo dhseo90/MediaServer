@@ -27,7 +27,7 @@ def io(row, payload):
 def sample(ns, last=False):
     row = {"ns": ns, "cgroup": copy.deepcopy(GROUP), "process": {"absent": 8} if last else
            {"pid": 8, "start": 1, "membership": "0::/"}, "memory.current": "4096", "memory.peak": "8192",
-           "memory.events": "oom 0\noom_kill 0", "pids.current": "4",
+           "memory.events": "max 0\noom 0\noom_kill 0", "pids.current": "4",
            "memory.stat": "anon 12\nfile 20\nfile_dirty 5\nfile_writeback 1\nkernel 4\nslab 3",
            "cpu.stat": "usage_usec 500\nuser_usec 450\nsystem_usec 50\nnr_periods 4\nnr_throttled 1\nthrottled_usec 15"}
     for field in resource.PSI:
@@ -55,6 +55,20 @@ class ResourceContract(unittest.TestCase):
     def test_success(self):
         report = self.audit()
         self.assertEqual((report["samples"], report["comparison"], report["initialEmptyReads"]), (8,4,2))
+
+    def test_kernel_peak_above_configured_limit(self):
+        limit = int(self.limits["memory.max"])
+        for excess in (1, 2**20):
+            with self.subTest(excess=excess):
+                for row in self.rows[3:]:
+                    row.update({"memory.peak": str(limit + excess),
+                                "memory.events": "max 7\noom 0\noom_kill 0"})
+                report = self.audit()
+                self.assertEqual(report["memoryMax"], limit)
+                self.assertEqual(report["peakMemory"], limit + excess)
+                self.assertEqual(report["peakExcessBytes"], excess)
+                self.assertEqual(report["peakReadingsAboveMax"], len(self.rows[3:]))
+                self.assertEqual(report["memoryEventsMax"], 7)
 
     def test_read_errors(self):
         for number in (errno.EIO, errno.EACCES, errno.ENOENT, errno.EPERM):
@@ -107,11 +121,15 @@ class ResourceContract(unittest.TestCase):
             "pid reuse": lambda: self.rows[1]["process"].update(start=12),
             "process gone early": lambda: self.rows[3].update(process={"absent":8}),
             "no exit witness": lambda: self.rows[-1].update(process=self.rows[1]["process"]),
-            "OOM": lambda: self.rows[4].update({"memory.events":"oom 1\noom_kill 0"}),
-            "OOM kill": lambda: self.rows[4].update({"memory.events":"oom 1\noom_kill 1"}),
+            "OOM": lambda: self.rows[4].update({"memory.events":"max 0\noom 1\noom_kill 0"}),
+            "OOM kill": lambda: self.rows[4].update({"memory.events":"max 0\noom 1\noom_kill 1"}),
             "PID ceiling": lambda: self.rows[2].update({"pids.current":"129"}),
             "peak reset": lambda: self.rows[3].update({"memory.peak":"4096"}),
-            "memory ceiling": lambda: self.rows[2].update({"memory.peak":str((6<<30)+1)}),
+            "memory limit changed": lambda: self.limits.update({"memory.max":str(7<<30)}),
+            "memory limit removed": lambda: self.limits.update({"memory.max":"max"}),
+            "inconsistent memory": lambda: self.rows[2].update({"memory.current":"8193"}),
+            "missing memory event": lambda: self.rows[2].update({"memory.events":"oom 0\noom_kill 0"}),
+            "memory event reset": lambda: self.rows[1].update({"memory.events":"max 2\noom 0\noom_kill 0"}),
             "throttle reset": lambda: self.rows[2].update({"cpu.stat":self.rows[2]["cpu.stat"].replace("usec 15","usec 0")}),
             "throttle missing": lambda: self.rows[2].update({"cpu.stat":"usage_usec 500"}),
             "missing pressure": lambda: self.rows[2].update({"io.pressure":""}),
