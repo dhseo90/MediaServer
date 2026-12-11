@@ -9464,20 +9464,6 @@
         "diffSha256": "bc05bb6b414adfff557163cae197ee9ed94b6ccd58be25fa1b2cf9fdea9ad0da",
         "candidate": "ef18dbd2bf5d9c8d8f782783d76095cd1184a1c9"
       }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
-      "review": "0f34c4c387176e0812e998b65e26c7e9bc9b8c7faf3b8fc9ef64a9cf96323a89",
-      "reviewer": "codex-longrun-review",
-      "implementationContext": "v460-u7-longrun-main",
-      "reviewContext": "v460-longrun-review",
-      "delivery": "longrun-launcher-5ec8c07c567bd0ebb9737b8cc9213ce6b20eb4af",
-      "target": {
-        "base": "4683cd0c0a2307f6c5bf0e20b968f46d4d3b80fd",
-        "tree": "5ec8c07c567bd0ebb9737b8cc9213ce6b20eb4af",
-        "diffSha256": "bc05bb6b414adfff557163cae197ee9ed94b6ccd58be25fa1b2cf9fdea9ad0da",
-        "candidate": "ef18dbd2bf5d9c8d8f782783d76095cd1184a1c9"
-      }
     }
   ]
 }
