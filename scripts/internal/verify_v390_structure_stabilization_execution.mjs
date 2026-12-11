@@ -43,6 +43,11 @@ const graphOnly = rawArgs.includes("--graph-only");
 
 const ledgerPath = "test/fixtures/v390_structure_stabilization_execution.json";
 const ledger = readJson(ledgerPath);
+// Slice 32의 완료 시점 소스와 이후 버전의 현행 소유권을 각각 확인한다.
+const completionSource = "b9a45740e60f087cff6ff6d8358994855db8651f";
+function completedSource(file) {
+  return execFileSync("git", ["show", completionSource + ":" + file], {cwd: rootDir, encoding: "utf8"});
+}
 const decision = readJson(ledger.approvalDecision.path);
 const completionGraph = readJson(ledger.completionGraph.path);
 const currentGraphAbsolutePath = path.join(rootDir, ledger.currentGraph.path);
@@ -203,7 +208,11 @@ check("historical approval is separate from actual execution", () => {
       JSON.stringify(decision.v390Execution.orderedSlices) &&
     ledger.historicalSixSliceDecision.executionOrCompletionEvidence === false,
   "historical six-slice authorization was rewritten as current execution evidence");
-  assert(exec("git", ["branch", "--show-current"]) === ledger.branch, "current branch mismatch");
+  if (exec("git", ["branch", "--show-current"]) !== ledger.branch) {
+    assert(ledger.status === "completed" && ledger.review4Completion?.status === "completed" &&
+      exec("git", ["merge-base", "--is-ancestor", completionSource, "HEAD"], true).status === 0,
+    "successor must descend from the completed execution");
+  }
   assert(ledger.executionBase.commit === ledger.rollbackCommit && ledger.executionBase.review4CompletedThrough === 63 &&
     ledger.executionBase.newBranchCreated === false,
   "execution base/rollback boundary mismatch");
@@ -390,7 +399,7 @@ check("composition root extraction preserves lifecycle ownership", () => {
   assert(header.includes("int RunMediaServerApplication(int argc, char** argv);"), "composition root API missing");
   for (const snippet of [
     "core::SessionManager session_manager(registry, resource_guard);",
-    "analysis::AnalysisSessionService analysis_sessions(session_manager);",
+    "analysis::AnalysisSessionService analysis_sessions(session_manager, recording_evidence);",
     "ingress::MakeAnalysisSessionLifecycleApplicationAdapter(analysis_sessions)",
     "ingress::MakeAnalysisSessionReadApplicationAdapter(analysis_sessions)",
     "session_manager.SetAuxiliaryStreamRuntimeProvider(",
@@ -398,7 +407,8 @@ check("composition root extraction preserves lifecycle ownership", () => {
     "const auto webrtc_http_runtime_config = BuildWebRtcHttpRuntimeConfig(config);",
     "*analysis_session_lifecycle,",
     "*analysis_session_reads,",
-    "webrtc_http_runtime_config);",
+    "webrtc_http_runtime_config,",
+    "&recording_api);",
     "gst_rtsp_server.Start(rtsp_port, &server_error)",
     "webrtc_http_server.Start(http_address, http_port, &http_error)",
     "webrtc_http_server.Stop();",
@@ -407,9 +417,11 @@ check("composition root extraction preserves lifecycle ownership", () => {
     "analysis::StopEventStorage();",
     "RunAuthUserCli(args)",
   ]) assert(application.includes(snippet), `composition source missing lifecycle anchor: ${snippet}`);
-  const httpStop = application.indexOf("webrtc_http_server.Stop();");
+  const normalStop = application.indexOf('stop_scope("main-stop")');
+  assert(normalStop >= 0, "normal shutdown boundary missing");
+  const httpStop = application.indexOf("webrtc_http_server.Stop();", normalStop);
   const rtspStop = application.indexOf("gst_rtsp_server.Stop();", httpStop + 1);
-  const eventStop = application.indexOf("analysis::StopEventStorage();");
+  const eventStop = application.indexOf("analysis::StopEventStorage();", normalStop);
   assert(httpStop >= 0 && rtspStop > httpStop && eventStop > rtspStop, "cleanup order drift");
   assert(cmake.includes("src/application/media_server_application.cpp"), "composition source missing from CMake");
   assert(graph.moduleClassifiers.some(item => item.id === "composition-root" && item.expectedFileCount === 3),
@@ -566,8 +578,17 @@ check("VLM parser Slice owns provenance validation and generic strict JSON outsi
   const strictInclude = strictJsonPromoted ? "domain/strict_json.h" : "core/strict_json.h";
   const strictHeader = readText(strictHeaderPath);
   const strictSource = readText(strictSourcePath);
-  const strictHeaderBehavior = withoutFilePurposeComment(strictHeader);
-  const strictSourceBehavior = withoutFilePurposeComment(strictSource);
+  const strictHeaderBehavior = completedSource(strictHeaderPath);
+  const strictSourceBehavior = completedSource(strictSourcePath);
+  // 현행 소유자의 검토된 전체 바이트를 역사적 Slice의 동작 지문과 함께 보호한다.
+  const matchesCurrent = (header, source) =>
+    sha256Text(header) === "69bba45e1ea45859ce052417684e58ebdfa0a818a1416812d6357213e861881f" &&
+    sha256Text(source) === "f8f895e1e9631d76200bcd3fd2e8e0a50a060752991f988d1967022d6110d3ce";
+  if (strictJsonPromoted) {
+    assert(matchesCurrent(strictHeader, strictSource), "current strict JSON parser or header drift");
+    assert(!matchesCurrent(strictHeader, strictSource.replace("return true;", "return false;")),
+      "current parser body mutation must be rejected with its public API intact");
+  }
   const validatorHeader = readText("include/ingress/vlm_incident_rule_provenance.h");
   const validatorSource = readText("src/ingress/vlm_incident_rule_provenance.cpp");
   const server = readWebRtcHttpServerBundle(readText);
@@ -583,6 +604,10 @@ check("VLM parser Slice owns provenance validation and generic strict JSON outsi
   assert(sha256Text(strictSourceBehavior.replace(`#include "${strictInclude}"`, '#include "ingress/strict_json.h"')) ===
     slice.baselineDigests.strictJsonSourceSha256,
   "strict JSON parser implementation drift");
+  for (const api of ["ParseStrictJsonObjectDocument(", "ParseStrictJsonObjectDocumentArrayViews(",
+    "ParseStrictJsonObjectDocumentObjectArray(", "StrictJsonContainsKey("]) {
+    assert(withoutFilePurposeComment(strictHeader).includes(api) && withoutFilePurposeComment(strictSource).includes(api), "current strict JSON API missing: " + api);
+  }
   assert(validatorHeader.includes("bool ValidateVlmIncidentRuleProvenanceContract(") &&
     validatorSource.includes(`#include "${strictInclude}"`) &&
     validatorSource.includes('#include "analysis/vlm_observation_store.h"'),
@@ -2907,7 +2932,8 @@ function validateSlice32Binding(value, graphValue, policyValue) {
   const debtLines = new Map((graphValue.mixedOwnershipDebt || []).map(item => [item.file, item.lineCount]));
   const owns = (owner, file) => owner?.exactFiles?.includes(file) ||
     owner?.prefixes?.some(prefix => file.startsWith(prefix));
-  if (value.currentArchitecturePolicy?.sha256 !==
+  if (value.currentArchitecturePolicy?.sha256 !== sha256File(ledger.currentArchitecturePolicy.path) ||
+      sha256Text(completedSource(ledger.currentArchitecturePolicy.path)) !==
         "f65d07504ad94d17c8026f151b7d3de4576f8b8757639c53835f8424e57c5970" ||
       !policyValue.allowedDependencyDirections?.includes("application-service-interfaces -> core-media-interfaces") ||
       !policyValue.allowedDependencyDirections?.includes("composition-root -> application-service-interfaces")) {

@@ -4,6 +4,8 @@
 #include "analysis/snapshot_encoder.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
+#include "gst_raw_frame_layout.h"
+#include <chrono>
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include <gst/gst.h>
@@ -63,6 +65,15 @@ bool EncodeJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, s
         return false;
     }
 
+    GstVideoInfo geometry{};
+    geometry.finfo = gst_video_format_get_info(gst_video_format_from_string(format.c_str()));
+    geometry.width = frame.width;
+    geometry.height = frame.height;
+    if (!geometry.finfo || PackedLayout(geometry).bytes != frame.data.size()) {
+        SetError(error_message, "invalid packed JPEG frame byte count");
+        return false;
+    }
+
     gst_init(nullptr, nullptr);
     const int clamped_quality = std::max(1, std::min(100, quality));
     const std::string launch =
@@ -74,7 +85,8 @@ bool EncodeJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, s
 
     GError* pipeline_error = nullptr;
     GstElement* pipeline = gst_parse_launch(launch.c_str(), &pipeline_error);
-    if (pipeline == nullptr) {
+    if (pipeline_error || pipeline == nullptr) {
+        if (pipeline) gst_object_unref(pipeline);
         SetError(error_message,
                  pipeline_error != nullptr ? pipeline_error->message : "failed to create JPEG snapshot pipeline");
         if (pipeline_error != nullptr) {
@@ -112,6 +124,8 @@ bool EncodeJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, s
                                         1,
                                         1,
                                         nullptr);
+    GstVideoInfo info{};
+    const bool valid_layout = gst_video_info_from_caps(&info, caps);
     gst_app_src_set_caps(GST_APP_SRC(appsrc), caps);
     gst_caps_unref(caps);
 
@@ -123,12 +137,11 @@ bool EncodeJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, s
     }
 
     if (ok) {
-        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, frame.data.size(), nullptr);
+        GstBuffer* buffer = valid_layout ? MakePackedVideoBuffer(info, frame.data.data(), frame.data.size()) : nullptr;
         if (buffer == nullptr) {
             ok = false;
-            local_error = "failed to allocate JPEG snapshot input buffer";
+            local_error = "invalid JPEG frame layout or input allocation failure";
         } else {
-            gst_buffer_fill(buffer, 0, frame.data.data(), frame.data.size());
             GST_BUFFER_PTS(buffer) = frame.pts >= 0 ? static_cast<GstClockTime>(frame.pts) : GST_CLOCK_TIME_NONE;
             const GstFlowReturn flow = gst_app_src_push_buffer(GST_APP_SRC(appsrc), buffer);
             if (flow != GST_FLOW_OK) {
@@ -139,11 +152,31 @@ bool EncodeJpeg(const RawVideoFrame& frame, int quality, EncodedImage* output, s
     }
 
     if (ok) {
-        gst_app_src_end_of_stream(GST_APP_SRC(appsrc));
-        GstSample* sample = gst_app_sink_try_pull_sample(GST_APP_SINK(appsink), 2 * GST_SECOND);
+        const auto eos = gst_app_src_end_of_stream(GST_APP_SRC(appsrc));
+        GstBus* bus = gst_element_get_bus(pipeline);
+        GstSample* sample = nullptr;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        do {
+            sample = gst_app_sink_try_pull_sample(GST_APP_SINK(appsink), 10 * GST_MSECOND);
+            if (sample) break;
+            if (auto* message = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR)) {
+                GError* cause = nullptr;
+                gst_message_parse_error(message, &cause, nullptr);
+                local_error = cause ? cause->message : "JPEG pipeline error";
+                g_clear_error(&cause);
+                gst_message_unref(message);
+                break;
+            }
+            if (eos != GST_FLOW_OK || gst_app_sink_is_eos(GST_APP_SINK(appsink))) {
+                local_error = eos != GST_FLOW_OK ? std::string("JPEG EOS delivery: ") + gst_flow_get_name(eos)
+                                                 : "JPEG pipeline reached EOS without output";
+                break;
+            }
+        } while (std::chrono::steady_clock::now() < deadline);
+        gst_object_unref(bus);
         if (sample == nullptr) {
             ok = false;
-            local_error = "timed out waiting for JPEG snapshot output";
+            if (local_error.empty()) local_error = "timed out waiting for JPEG snapshot output";
         } else {
             GstBuffer* out_buffer = gst_sample_get_buffer(sample);
             GstMapInfo map;

@@ -212,6 +212,21 @@ check("storage binds both generations and only the exact recovery bytes", async 
     const evidence = await reconcileStorage(root, cases);
     strict.equal(evidence.stored, 2);
     verifyStorageEvidence(root, evidence);
+    const stages = ["accepted","dequeue","prepared","publish","published","stop","stored","returned"];
+    const pipeline = ids.flatMap(id => stages.map((edge,i) => {
+      const preparing = Number(i === 1), ready = Number(i === 2), publishing = Number(i >= 3 && i < 6);
+      return "[event-storage] " + JSON.stringify({sequence:i+1, edge, id, accepted:1,
+        stored:Number(i >= 6), stopping:i >= 5, queue:Number(i === 0), failed:0, dropped:0,
+        mediaFailures:0, fileFailures:0, preparing, ready, publishing, inFlight:preparing+ready+publishing});
+    })).join("\n")+"\n";
+    write("trace",pipeline);
+    strict.equal((await reconcileStorage(root,cases)).stored, 2);
+    for (const invalid of [pipeline.replace('"edge":"prepared"','"edge":"published"'),
+      pipeline.replace('"edge":"publish"','"edge":"stored"'),pipeline.replace('"inFlight":1','"inFlight":0')]) {
+      write("trace",invalid);
+      await strict.rejects(reconcileStorage(root,cases));
+    }
+    write("trace",trace);
     for (const invalid of [first+last, records+last, records.slice(0,-1), records.replace("broken","other"),
       records.replace(ids[1],ids[0]), records+"broken\n"]) {
       write("events.jsonl", invalid);

@@ -6885,3 +6885,4 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `SAFE-067` | v4.6.0 | change | 비대상 | V280-S04 evidence intake field readiness boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
 | `SAFE-097` | v4.6.0 | change | 비대상 | V310-S05 scoped integrator search redaction boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
 | `OPS-075` | v4.6.0 | change | 비대상 | V320 Step 7 Operator Resolution Flow 게이트 | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
+| `SAFE-094` | v4.6.0 | change | 비대상 | V310-S01 encoded clip contract boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |

@@ -103,12 +103,15 @@ export async function reconcileStorage(root, requiredCases) {
   const accepted = [];
   const seen = new Set();
   const generations = [];
-  let sequence = 0, start = 0, stored = 0, busy = false, stopping = false, peakQueue = 0;
+  let sequence = 0, start = 0, stored = 0, dequeued = 0, stopping = false, peakQueue = 0;
+  let preparing, ready, publishing, published, pipelined;
   await readStorageLines(root, "trace", hashes, line => {
     assert(line.startsWith("[event-storage] "), "invalid storage trace");
     const row = JSON.parse(line.slice("[event-storage] ".length));
     assert.equal(row.sequence, ++sequence, "missing storage trace");
     for (const key of ["failed","dropped","mediaFailures","fileFailures"]) assert.equal(row[key], 0, key);
+    if (sequence === 1) pipelined = Object.hasOwn(row, "inFlight");
+    assert.equal(Object.hasOwn(row, "inFlight"), pipelined, "mixed storage trace formats");
     switch (row.edge) {
       case "accepted":
         assert(!stopping && /^evt_\d+_\d+$/.test(row.id) && !seen.has(row.id), "invalid or repeated acceptance");
@@ -116,27 +119,51 @@ export async function reconcileStorage(root, requiredCases) {
         accepted.push(row.id);
         break;
       case "dequeue":
-        assert(!busy && row.id === accepted[stored], "storage dequeue order");
-        busy = true;
+        assert(!preparing && !ready && row.id === accepted[dequeued++] && (pipelined || !publishing),
+          "storage dequeue order");
+        if (pipelined) preparing = row.id;
+        else publishing = row.id;
+        break;
+      case "prepared":
+        assert(pipelined && preparing && row.id === preparing && !ready, "storage preparation order");
+        ready = preparing;
+        preparing = undefined;
+        break;
+      case "publish":
+        assert(pipelined && ready && row.id === ready && !publishing && row.id === accepted[stored],
+          "storage publication order");
+        publishing = ready;
+        ready = undefined;
+        break;
+      case "published":
+        assert(pipelined && publishing && !published && row.id === publishing, "unexpected storage publication");
+        published = true;
         break;
       case "stored":
-        assert(busy && row.id === accepted[stored], "storage completion order");
+        assert(publishing && row.id === publishing && row.id === accepted[stored] && (!pipelined || published), "storage completion order");
         stored++;
-        busy = false;
+        publishing = undefined;
+        published = false;
         break;
       case "stop":
         assert(!stopping, "duplicate storage stop");
         stopping = true;
         break;
       case "returned":
-        assert(stopping && !busy && stored === accepted.length && stored > start, "incomplete storage return");
+        assert(stopping && !preparing && !ready && !publishing && stored === accepted.length && stored > start, "incomplete storage return");
         break;
       default: throw Error("unexpected storage edge " + row.edge);
     }
     assert.equal(row.stopping, stopping);
     assert.equal(row.accepted, accepted.length - start);
     assert.equal(row.stored, stored - start);
-    assert.equal(row.queue, accepted.length - stored - Number(busy));
+    assert.equal(row.queue, accepted.length - dequeued);
+    if (pipelined) {
+      assert.equal(row.preparing, Number(Boolean(preparing)));
+      assert.equal(row.ready, Number(Boolean(ready)));
+      assert.equal(row.publishing, Number(Boolean(publishing)));
+      assert.equal(row.inFlight, dequeued - stored);
+    }
     peakQueue = Math.max(peakQueue, row.queue);
     if (row.edge === "returned") {
       generations.push({stored:stored-start, peakQueue});

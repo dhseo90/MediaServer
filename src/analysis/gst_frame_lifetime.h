@@ -8,20 +8,6 @@
 
 namespace analysis::decoder_lifetime {
 
-class SampleMapping {
-public:
-    explicit SampleMapping(GstBuffer* buffer) : buffer_(buffer) {
-        if (!gst_buffer_map(buffer, &map_, GST_MAP_READ)) buffer_ = nullptr;
-    }
-    ~SampleMapping() { if (buffer_) gst_buffer_unmap(buffer_, &map_); }
-    SampleMapping(const SampleMapping&) = delete;
-    SampleMapping& operator=(const SampleMapping&) = delete;
-    const GstMapInfo* get() const { return buffer_ ? &map_ : nullptr; }
-private:
-    GstBuffer* buffer_;
-    GstMapInfo map_ = GST_MAP_INFO_INIT;
-};
-
 struct DecoderRetirement {
     GstElement* pipeline{};
     DecoderRetirement* next{};

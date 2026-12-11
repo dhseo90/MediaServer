@@ -5,6 +5,9 @@
 #include <gst/gst.h>
 #include <gst/app/gstappsrc.h>
 #include <cstring>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <sys/wait.h>
 #include <iostream>
 
@@ -14,6 +17,7 @@ int webm_encodes = 0;
 int frame_encodes = 0;
 int raw_inputs = 0;
 bool fail_next_mux = false;
+std::atomic<bool> hold_publish{false};
 GstFlowReturn ObservePush(GstAppSrc* source, GstBuffer* buffer) {
     auto* caps = gst_app_src_get_caps(source);
     if (gst_structure_has_name(gst_caps_get_structure(caps, 0), "video/x-raw")) ++raw_inputs;
@@ -21,7 +25,12 @@ GstFlowReturn ObservePush(GstAppSrc* source, GstBuffer* buffer) {
     return gst_app_src_push_buffer(source, buffer);
 }
 GstElement* ObservePipeline(const char* description, GError** error) {
-    if (std::strstr(description, "vp8enc")) ++webm_encodes;
+    if (std::strstr(description, "vp8enc")) {
+        ++webm_encodes;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (hold_publish && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     if (fail_next_mux && !std::strstr(description, "vp8enc")) {
         fail_next_mux = false;
         return nullptr;
@@ -232,9 +241,10 @@ void CheckPublication(const std::filesystem::path& root) {
 void CheckFractionalPlayback(const std::filesystem::path& root) {
     using namespace analysis;
     RawVideoFrame frame;
-    frame.width = frame.height = 32;
+    frame.width = 31;
+    frame.height = 32;
     frame.format = PixelFormat::RGB;
-    frame.data.assign(32 * 32 * 3, 55);
+    frame.data.assign(frame.width * frame.height * 3, 55);
     for (int ms : {0, 167, 333, 500}) {
         frame.pts = ms * 1000000LL;
         RecordEventFrame("fractional", "fractional", frame);
@@ -317,6 +327,124 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
           "same timestamp reused a different source frame");
     Check(snapshot() && !previous.frames.Find(sequence), "JPEG qualities mixed");
 }
+// 같은 불변 프레임의 실제 픽셀 영역만 재사용하고 fallback은 다음 호출에서 재시도한다.
+void CheckCropCache(const std::filesystem::path& root) {
+    using namespace analysis;
+    namespace fs = std::filesystem;
+    RawVideoFrame frame;
+    frame.width = 16;
+    frame.height = 8;
+    frame.format = PixelFormat::RGB;
+    frame.data.resize(16 * 8 * 3);
+    for (std::size_t i = 0; i < frame.data.size(); ++i) frame.data[i] = static_cast<unsigned char>(i);
+    auto source = std::make_shared<const RawVideoFrame>(frame);
+    BufferedEventFrame chosen{source, 0, 1, 1};
+    EventRecord event;
+    event.bbox_available = true;
+    event.bbox = RectF{0, 0, 6.f / 16, 1};
+    const auto area = SelectCrop(chosen, event.bbox);
+    Check(area && area->width == 7 && area->height == 8, "crop rectangle rounded");
+    const auto crop = CropFrameToBbox(frame, *area);
+    for (int y = 0; y < crop.height; ++y)
+        Check(std::equal(crop.data.begin() + y * 21, crop.data.begin() + (y+1)*21,
+                         frame.data.begin() + y * 48), "packed crop row differs");
+    EventMediaHookOptions options;
+    options.enabled = true;
+    options.directory = (root/"crop-cache").string();
+    ClipEncoding cache;
+    cache.selected = {chosen};
+    std::string path, error;
+    auto write = [&](const char* id) {
+        event.event_id = id;
+        Check(WriteBboxCropMedia(cache, event, options, &path, &error), error);
+        return fs::path(path);
+    };
+    fail_next_snapshot = true;
+    Check(write("fallback").extension() == ".ppm" && cache.costs.crop_fallbacks == 1, "crop fallback");
+    auto original = write("retry");
+    Check(original.extension() == ".jpg", "odd crop JPEG unavailable");
+    event.bbox.x = .001f;
+    auto same = write("same-pixels");
+    Check(Read(original) == Read(same) && !fs::equivalent(original, same) && cache.costs.crop_hits == 1,
+          "crop reused different bytes or same inode");
+    event.bbox.x = 1.f / 16;
+    write("shifted");
+    cache.selected->front().epoch = 2;
+    write("new-epoch");
+    cache.selected->front().sequence = 2;
+    write("new-frame");
+    Check(cache.costs.crop_encodes == 5 && cache.costs.crop_hits == 1, "stale crop rectangle or frame");
+}
+
+// 첫 사건의 clip 준비를 지연시켜 다음 사건의 임시 준비, 게시 순서, 실패 후 인출을 확인한다.
+// 독립 저장소 객체로 JSONL 오류 뒤의 재조회도 검사한다. 보존할 42건의 원장은 따로 둔다.
+void CheckPipelineRecovery(const std::filesystem::path& root, analysis::EventRecord record) {
+    using namespace analysis;
+    namespace fs = std::filesystem;
+    const auto ledger = root/"events.jsonl";
+    const auto cases = root/"pipeline-recovery";
+    Check(fs::create_directory(cases), "fresh recovery root");
+    fs::rename(ledger, cases/"original.jsonl");
+    const auto trace = cases/"trace.log";
+    std::ofstream(trace).close();
+    Check(::chmod(trace.c_str(), 0600) == 0 && setenv("MEDIA_SERVER_EVENT_STORAGE_TRACE", "1", 1) == 0 &&
+          setenv("MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH", trace.c_str(), 1) == 0 &&
+          setenv("MEDIA_SERVER_SHUTDOWN_PROBE", "stop", 1) == 0, "trace precondition");
+    const auto collision = root/"snapshots/evt_700_1.snapshot.json";
+    std::ofstream(collision) << "preserve";
+    EventStorageDispatcher pipeline;
+    hold_publish = true;
+    record.event_id = "evt_700_1";
+    pipeline.Enqueue({}, record);
+    record.event_id = "evt_700_2";
+    pipeline.Enqueue({}, record);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    const std::string ready = "\"edge\":\"prepared\",\"id\":\"evt_700_2\"";
+    while (Read(trace).find(ready) == std::string::npos && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const auto observed = Read(trace);
+    const auto before = pipeline.Snapshot(false);
+    const bool invisible = !fs::exists(ledger) && !fs::exists(root/"snapshots/evt_700_2.snapshot.jpg") &&
+                           !fs::exists(root/"clips/evt_700_2.clip");
+    hold_publish = false;
+    pipeline.Stop();
+    const auto end = pipeline.Snapshot(false);
+    Check(observed.find(ready) != std::string::npos && observed.find("\"inFlight\":2") != std::string::npos &&
+          before.queue_size == 1 && !before.stored_count && invisible, "prepared event hidden from backlog or published early");
+    Check(end.stored_count == 2 && end.snapshot_hook_failed_count == 1 && end.clip_hook_failed_count == 1 &&
+          !end.queue_size && !end.failed_count && !end.dropped_count && Read(collision) == "preserve", "publication collision not isolated");
+    std::ifstream rows(ledger);
+    std::string first, second;
+    Check(std::getline(rows, first) && std::getline(rows, second) &&
+          first.find("evt_700_1") != std::string::npos && first.find("\"snapshotPath\":\"\"") != std::string::npos &&
+          second.find("evt_700_2.snapshot.jpg") != std::string::npos && fs::exists(root/"clips/evt_700_2.clip/manifest.json"),
+          "ordered recovery row mismatch");
+    rows.close();
+    fs::rename(ledger, cases/"collision.jsonl");
+    Check(fs::create_directory(ledger), "install ledger failure");
+    {
+        EventStorageDispatcher failed;
+        record.event_id = "evt_700_3";
+        failed.Enqueue({}, record);
+        failed.Stop();
+        const auto state = failed.Snapshot(false);
+        Check(state.failed_count == 1 && !state.stored_count && !state.queue_size &&
+              !state.last_error.empty() && fs::exists(root/"clips/evt_700_3.clip/manifest.json"),
+              "unlinked completed files lost or reported as stored");
+    }
+    fs::rename(ledger, cases/"blocked-ledger");
+    fs::rename(cases/"original.jsonl", ledger);
+    EventRecordQueryOptions lookup;
+    lookup.event_id = "evt_700_3";
+    EventRecordQueryResult result;
+    std::string error;
+    Check(QueryEventRecords(lookup, &result, &error) && result.records_json.empty(),
+          "orphan adopted on recovered ledger read");
+    lookup.event_id = "queued-41";
+    Check(QueryEventRecords(lookup, &result, &error) && result.records_json.size() == 1 &&
+          fs::exists(root/"snapshots/queued-41.snapshot.jpg"), "prior event lost on recovery");
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -335,6 +463,7 @@ int main(int argc, char** argv) {
     configure("MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR", root/"clips");
     CheckFrameLifetime();
     CheckPublication(root);
+    CheckCropCache(root);
     EventMediaHookOptions options;
     options.clip_buffer_ms = 0;
     options.enabled = true;
@@ -535,4 +664,5 @@ int main(int argc, char** argv) {
               << ",\"retainedAfterFailure\":" << retained << ",\"retryBytes\":" << retry_bytes
               << ",\"limit\":" << ClipEncoding::kLimit << ",\"remainingAtLimit\":" << remaining
               << "}" << std::endl;
+    CheckPipelineRecovery(root, record);
 }

@@ -11,7 +11,7 @@
     ".cpp",
     ".h"
   ],
-  "expectedProductionFiles": 434,
+  "expectedProductionFiles": 435,
   "expectedCppFiles": 180,
   "moduleClassifiers": [
     {
@@ -350,7 +350,7 @@
         "include/ingress/analysis_overlay_probe.h",
         "src/ingress/analysis_overlay_probe.cpp"
       ],
-      "expectedFileCount": 82,
+      "expectedFileCount": 83,
       "expectedCppCount": 39
     },
     {
@@ -422,7 +422,7 @@
       "expectedCppCount": 16
     }
   ],
-  "expectedFileOwnershipSha256": "360d592a196ad03fd0ef1dc64b77e712489ceedd9d5b5df6cb9c7bf5482eb644",
+  "expectedFileOwnershipSha256": "320cfe2fdaee750661f27e5c6cf09d00d02265767541f5773f1aadd4de51c206",
   "cmake": {
     "file": "CMakeLists.txt",
     "targets": [

@@ -5,6 +5,7 @@
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include "gst_frame_lifetime.h"
+#include "gst_raw_frame_layout.h"
 #include <string_view>
 #include <gst/app/gstappsink.h>
 #include <gst/gst.h>
@@ -151,9 +152,7 @@ bool DecodeImageFileToRawFrame(const std::filesystem::path& image_path,
         GstBuffer* buffer = gst_sample_get_buffer(sample.get());
         if (buffer != nullptr) {
             frame.pts = GST_BUFFER_PTS_IS_VALID(buffer) ? static_cast<std::int64_t>(GST_BUFFER_PTS(buffer)) : 0;
-            SampleMapping mapping(buffer);
-            if (const auto* map = mapping.get(); map && map->size)
-                frame.data.assign(map->data, map->data + map->size);
+            CopyPackedVideoSample(sample.get(), frame);
         }
 
         if (frame.width <= 0 || frame.height <= 0 || frame.format != PixelFormat::RGB || frame.data.empty()) {

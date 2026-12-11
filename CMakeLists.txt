@@ -17,7 +17,7 @@ set(MEDIA_SERVER_ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime installation root"
 set(MEDIA_SERVER_NATIVE_MEMORY_PREFIX "$ENV{MEDIA_SERVER_NATIVE_MEMORY_PREFIX}" CACHE PATH "Isolated native memory SDK installation")
 find_package(PkgConfig QUIET)
 set(media_server_gst_packages gstreamer-1.0 gstreamer-rtsp-server-1.0 gstreamer-pbutils-1.0
-    gstreamer-app-1.0 gstreamer-webrtc-1.0 gstreamer-sdp-1.0)
+    gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-webrtc-1.0 gstreamer-sdp-1.0)
 if(MEDIA_SERVER_NATIVE_MEMORY_PREFIX)
     include(packaging/native-memory/configure.cmake)
 endif()

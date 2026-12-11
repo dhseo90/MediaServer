@@ -10,7 +10,7 @@ cleanup(){ node -e 'const f=require("fs"),p=require("path"),r=process.argv[1];if
 trap cleanup EXIT
 source "$script_dir/env_common.sh"
 media_server_apply_homebrew_gst_env
-read -r -a gst_flags <<<"$(pkg-config --cflags --libs gstreamer-1.0 gstreamer-app-1.0)"
+read -r -a gst_flags <<<"$(pkg-config --cflags --libs gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread -DMEDIA_SERVER_USE_GSTREAMER=1 -I"$repo/include" \
  "$script_dir/recording_frame_correlation_smoke.cpp" "$repo/src/analysis/raw_video_decoder.cpp" "${gst_flags[@]}" -o "$run/test"
 "$run/test"

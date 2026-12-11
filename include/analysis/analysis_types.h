@@ -47,6 +47,7 @@ struct RawVideoFrame {
     std::string track_id;
     int width{0};
     int height{0};
+    // 행 패딩이 없는 byte 배열이다. I420은 Y, U, V 순서이며 chroma 크기를 올림한다.
     PixelFormat format{PixelFormat::Unknown};
     std::int64_t pts{0};
 #ifdef MEDIA_SERVER_NATIVE_MEMORY

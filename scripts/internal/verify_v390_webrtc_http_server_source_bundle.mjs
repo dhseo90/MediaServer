@@ -53,6 +53,19 @@ const expectedConsumerCount = 170;
 const expectedExpressionCount = 188;
 const expectedConsumerSha = "1e13a798e01c601114df0287bc552e3681531e3021e81c57307ee99ae458ee1c";
 const currentOwnerRebindings = new Map([
+  ["scripts/internal/verify_ops_rule_conflict_ui.mjs", {
+    removedBundleReads: 1,
+    owner: "src/ingress/product_ui_server_pages.cpp",
+    tokens: ["void AppendOpsRulesPage(std::ostringstream& out)", 'data-testid="ops-rules-validation-panel"',
+      'id="opsRulesValidationSummary"', 'id="opsRulesValidationList"'],
+  }],
+  ["scripts/internal/verify_ops_scenario_builder_ui.mjs", {
+    removedBundleReads: 1,
+    helperImports: 0,
+    owner: "src/ingress/product_ui_server_pages.cpp",
+    tokens: ["void AppendOpsRulesPage(std::ostringstream& out)", 'data-testid="ops-scenario-builder"',
+      'data-scenario-builder-contract="ui-only-no-engine-change"', 'data-scenario-builder-action="apply-event-template"'],
+  }],
   ["scripts/internal/verify_ops_rule_validation_matrix.mjs", {
     removedBundleReads: 1,
     owner: "src/ingress/product_ui_server_pages.cpp",

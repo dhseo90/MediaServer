@@ -157,7 +157,7 @@
     },
     "graphBinding": {
       "path": "test/fixtures/v390_structure_stabilization_current_graph.json",
-      "sha256": "72309bbbe7caaa93baede956719af0903bc851ce6af83a774c1b2da2a81e85b0"
+      "sha256": "4967434eb998a19397b23b1cf76872fc1a0685d13c6a74acedd6b2c75d47a1d7"
     },
     "physicalSplitBinding": {
       "definitionCount": 1198,

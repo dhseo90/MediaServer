@@ -12,13 +12,13 @@ source "${SCRIPT_DIR}/env_common.sh"
 media_server_apply_homebrew_gst_env
 
 if ! command -v pkg-config >/dev/null 2>&1 ||
-   ! pkg-config --exists gstreamer-1.0 gstreamer-app-1.0 >/dev/null 2>&1; then
+   ! pkg-config --exists gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0 >/dev/null 2>&1; then
   echo "[fail] verify-analysis-state requires GStreamer appsrc/appsink dev packages for V310-S02 WebM clip encoding"
   exit 1
 fi
 
-read -r -a GST_CFLAGS <<<"$(pkg-config --cflags gstreamer-1.0 gstreamer-app-1.0)"
-read -r -a GST_LIBS <<<"$(pkg-config --libs gstreamer-1.0 gstreamer-app-1.0)"
+read -r -a GST_CFLAGS <<<"$(pkg-config --cflags gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)"
+read -r -a GST_LIBS <<<"$(pkg-config --libs gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)"
 
 mkdir -p "${BUILD_DIR}"
 
@@ -40,6 +40,8 @@ echo "[verify] build analysis state smoke: ${BUILD_DIR}"
   "${ROOT_DIR}/src/analysis/re_entry_scenario.cpp" \
   "${ROOT_DIR}/src/analysis/scenario_engine.cpp" \
   "${ROOT_DIR}/src/analysis/scene_context_builder.cpp" \
+  "${ROOT_DIR}/src/ingress/image_codec_application_service.cpp" \
+  "${ROOT_DIR}/src/analysis/image_frame_loader.cpp" \
   "${ROOT_DIR}/src/analysis/snapshot_encoder.cpp" \
   "${ROOT_DIR}/src/analysis/event_snapshot_proof.cpp" \
   "${ROOT_DIR}/src/domain/strict_json.cpp" \

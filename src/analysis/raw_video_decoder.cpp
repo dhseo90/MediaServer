@@ -6,6 +6,7 @@
 
 #if MEDIA_SERVER_USE_GSTREAMER
 #include "gst_frame_lifetime.h"
+#include "gst_raw_frame_layout.h"
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include "media/gstreamer_packet_payload.h"
@@ -531,10 +532,7 @@ private:
                 frame.source_association=timestamp_history_.Resolve(observed_pts);
                 frame.source_duration_ns=timestamp_history_.ResolveDuration(observed_pts);
             }
-            SampleMapping mapping(buffer);
-            if (const auto* map = mapping.get(); map && map->size) {
-                frame.data.assign(map->data, map->data + map->size);
-            }
+            CopyPackedVideoSample(sample, frame);
         }
 
         return frame;

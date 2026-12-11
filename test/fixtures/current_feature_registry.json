@@ -18053,14 +18053,21 @@
       "id": "LAB-014",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/image_frame_loader.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h",
+        "include/analysis/analysis_types.h"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/image_codec_application_service.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_redaction.sh"
+        "scripts/internal/verify_redaction.sh",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -18072,7 +18079,7 @@
       "expect": {
         "normal": "image endpoint response/redaction 확인",
         "error": "analysis image endpoint — lab 권한이 없는 계정에 해당 진단·편집 결과를 제공하지 않는다.",
-        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다."
+        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다. 파일 디코딩 후 실제 행과 원래 차원을 보존하고 snapshot·overlay JPEG의 픽셀과 오류를 판독한다."
       },
       "areas": [
         "stabilization"
@@ -18088,7 +18095,13 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_redaction.sh"
+        "scripts/internal/verify_redaction.sh",
+        "include/analysis/analysis_types.h",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/image_frame_loader.cpp",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18547,16 +18560,23 @@
     {
       "id": "LAB-026",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp",
+        "include/analysis/analysis_types.h"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "src/ingress/image_codec_application_service.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -18568,7 +18588,7 @@
       "expect": {
         "normal": "jpg response/content-type 확인",
         "error": "tap snapshot jpg — lab 권한이 없는 계정에 해당 진단·편집 결과를 제공하지 않는다.",
-        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다."
+        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다. 선택한 탭의 프레임과 crop·overlay JPEG에서 패딩이 화소로 보이지 않고 경계 오류를 전달해야 한다."
       },
       "areas": [
         "stabilization"
@@ -18586,7 +18606,13 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "include/analysis/analysis_types.h",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18596,16 +18622,23 @@
     {
       "id": "LAB-027",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp",
+        "include/analysis/analysis_types.h"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "src/ingress/image_codec_application_service.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -18617,7 +18650,7 @@
       "expect": {
         "normal": "overlay response/content-type 확인",
         "error": "tap overlay jpg — lab 권한이 없는 계정에 해당 진단·편집 결과를 제공하지 않는다.",
-        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다."
+        "boundary": "권한이 있는 계정의 자산 조회만으로 profile·rule·tap 상태와 미디어 세션 수가 달라지지 않는다. 선택한 탭의 프레임과 crop·overlay JPEG에서 패딩이 화소로 보이지 않고 경계 오류를 전달해야 한다."
       },
       "areas": [
         "stabilization"
@@ -18635,7 +18668,13 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "include/analysis/analysis_types.h",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33162,14 +33201,17 @@
     {
       "id": "EVT-059",
       "sources": [
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h"
       ],
       "consumers": [
         "server.sh"
       ],
       "runners": [
         "scripts/internal/verify_v310_event_clip_contract.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -33183,7 +33225,7 @@
       "expect": {
         "normal": "같은 14프레임을 순서대로 공유한 42사건에서 성공한 JPEG·WebM 인코딩을 재사용하고 사건별 독립 파일·작업 ID·시각·frameMap·크기를 대조한다.",
         "error": "인코딩 실패를 재사용하지 않는다. 재사용 중에도 사건별 쓰기 실패를 보고하며 다음 정상 요청은 저장한다.",
-        "boundary": "프레임 교체·순서·인코딩 입력 차이를 구분하고 보유 상한과 교체 후 재생성을 확인한다. 종료 때 접수분을 모두 처리한다."
+        "boundary": "프레임 교체·순서·인코딩 입력 차이를 구분하고 보유 상한과 교체 후 재생성을 확인한다. 종료 때 접수분을 모두 처리한다. 세대·대표 프레임·실제 WebM 시각을 대조하고 다른 사건의 미완료 경로를 근거로 채택하지 않는다."
       },
       "areas": [
         "stabilization",
@@ -33204,7 +33246,10 @@
       ],
       "changedPaths": [
         "src/analysis/event_storage.cpp",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33214,14 +33259,17 @@
     {
       "id": "EVT-060",
       "sources": [
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h"
       ],
       "consumers": [
         "server.sh"
       ],
       "runners": [
         "scripts/internal/verify_v300_event_evidence_contract.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -33235,7 +33283,7 @@
       "expect": {
         "normal": "사건별 manifest와 sidecar의 트리거·대표 이미지·전후 프레임 참조가 입력과 일치한다.",
         "error": "저장하지 못한 파일을 성공한 참조로 기록하면 실패다.",
-        "boundary": "동일 영상에서도 사건 기준 상대 시각과 경로를 각각 계산한다."
+        "boundary": "동일 영상에서도 사건 기준 상대 시각과 경로를 각각 계산한다. 세대·대표 프레임·실제 WebM 시각을 대조하고 다른 사건의 미완료 경로를 근거로 채택하지 않는다."
       },
       "areas": [
         "stabilization"
@@ -33251,7 +33299,10 @@
       ],
       "changedPaths": [
         "src/analysis/event_storage.cpp",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33261,7 +33312,9 @@
     {
       "id": "SAFE-083",
       "sources": [
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h"
       ],
       "consumers": [
         "server.sh"
@@ -33284,7 +33337,7 @@
       "expect": {
         "normal": "짧은 사건 클립의 WebM/VP8 파일과 상태·정리 기록이 일치한다.",
         "error": "부분 실패가 성공으로 기록되면 실패다.",
-        "boundary": "연속 녹화와 보관 API 플래그는 모두 false다."
+        "boundary": "연속 녹화와 보관 API 플래그는 모두 false다. 세대·대표 프레임·실제 WebM 시각을 대조하고 다른 사건의 미완료 경로를 근거로 채택하지 않는다."
       },
       "areas": [
         "stabilization"
@@ -33300,7 +33353,11 @@
       ],
       "changedPaths": [
         "src/analysis/event_storage.cpp",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33310,7 +33367,9 @@
     {
       "id": "SAFE-084",
       "sources": [
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h"
       ],
       "consumers": [
         "server.sh"
@@ -33333,7 +33392,7 @@
       "expect": {
         "normal": "사건 프레임과 선택 상태를 해당 묶음에서 읽는다.",
         "error": "다른 사건의 참조 혼입이나 원문 프롬프트 보존은 실패다.",
-        "boundary": "프레임 묶음에는 기존 증거 범위와 대표 이미지 선택 기준을 유지한다."
+        "boundary": "프레임 묶음에는 기존 증거 범위와 대표 이미지 선택 기준을 유지한다. 세대·대표 프레임·실제 WebM 시각을 대조하고 다른 사건의 미완료 경로를 근거로 채택하지 않는다."
       },
       "areas": [
         "stabilization"
@@ -33349,7 +33408,11 @@
       ],
       "changedPaths": [
         "src/analysis/event_storage.cpp",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -33496,7 +33559,7 @@
       "expect": {
         "normal": "동일 질의·snapshot·hit의 원본을 다시 확인하고 검증 위치에서 한 프레임 이내로 이동한 뒤 실제 재생이 진행된다. 기존 파생 우선 기본값을 유지한다.",
         "error": "seek 전용 originalOnly=1 외의 값과 목록·근거 요청의 해당 인자를 거부한다. 권한 거부·만료·원본 부재 때 다른 파일로 대체하지 않는다.",
-        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다. 좁은 화면에서도 제목과 닫기가 고정 헤더에 가리지 않는다. 첫 종료 신호부터 기존 5초 기한을 유지하고 실제 정상 exit와 반환을 확인한다. 연속 440건·15프레임에서 순서와 사건별 파일·근거를 보존하며 동일 불변 프레임의 품질 85 JPEG만 재사용한다. 프레임 변경·실패·fallback·합산 16MiB와 유휴 반환을 구분한다. 로그아웃 후 기존 검색 내용을 지우고 현재 언어로 권한 안내와 검색 경로만 남긴다. 쿼리와 조각 식별자는 재진입 링크에 남기지 않는다."
+        "boundary": "선택 변경·조건 수정·이탈 때 요청과 재생을 반환하고 늦은 응답을 버린다. 위치 미확인은 파일 시작과 구분한다. 두 언어·테마, 좁은 화면과 넓은 화면의 선택·초점을 유지한다. 좁은 화면에서도 제목과 닫기가 고정 헤더에 가리지 않는다. 첫 종료 신호부터 기존 5초 기한을 유지하고 실제 정상 exit와 반환을 확인한다. 연속 440건·15프레임에서 순서와 사건별 파일·근거를 보존하며 동일 불변 프레임의 품질 85 JPEG만 재사용한다. 프레임 변경·실패·fallback·합산 16MiB와 유휴 반환을 구분한다. 로그아웃 후 기존 검색 내용을 지우고 현재 언어로 권한 안내와 검색 경로만 남긴다. 쿼리와 조각 식별자는 재진입 링크에 남기지 않는다. FIFO 원장 밖 임시 파일과 고아 자료는 검색·재생·내보내기 대상에서 제외하고 완료된 JPEG·기존 PPM의 연결을 보존한다."
       },
       "areas": [
         "actual-ui",
@@ -36857,7 +36920,7 @@
       "expect": {
         "normal": "실제 저장 행과 미디어를 대조하고 사진·클립과 정확히 연결된 원본을 디코드한다. 검토 저장을 다시 읽는다.",
         "error": "기본 운영자의 원본·사진 접근은 거부한다. 자료 누락·불일치에는 대체 재생하지 않는다. 해당 채널 읽기를 명시한 운영자는 사진을 열고 계정 비활성화 시 화면과 미디어를 모두 반환한다.",
-        "boundary": "같은 이벤트의 갱신 시각, 선택 전환·늦은 응답·자원 반환, viewer 거부와 화면 폭을 확인한다. 기존 검색·녹화·이벤트 저장 계약을 유지한다. 두 언어의 검색 안내가 각 폭에서 잘리지 않아야 한다."
+        "boundary": "같은 이벤트의 갱신 시각, 선택 전환·늦은 응답·자원 반환, viewer 거부와 화면 폭을 확인한다. 기존 검색·녹화·이벤트 저장 계약을 유지한다. 두 언어의 검색 안내가 각 폭에서 잘리지 않아야 한다. FIFO 원장 밖 임시 파일과 고아 자료는 검색·재생·내보내기 대상에서 제외하고 완료된 JPEG·기존 PPM의 연결을 보존한다."
       },
       "areas": [
         "actual-ui",
@@ -37137,7 +37200,7 @@
       "expect": {
         "normal": "9001 합성 원본의 track-pages 21개를 시각 내림차순 20+1개로 조회하고 실제 색인과 두 경로의 원본 프레임을 대조한다.",
         "error": "잘못된 범위와 조회 실패를 알리고 이전 결과와 재생을 정리한다. 취소 및 재조회에서 늦은 응답을 표시하지 않는다.",
-        "boundary": "다음 페이지의 스냅샷, 이전 이동, 카메라와 반열린 시간 범위, 색인 상태·적용 조건, 좁은 폭과 언어 전환을 대조한다. 기존 상세·권한·증거 계약을 유지한다. 각 폭에서 즉시 화면과 안정 뒤 화면을 보존하고 선택 행·상세 제목의 가림과 실제 글자 표시를 대조한다."
+        "boundary": "다음 페이지의 스냅샷, 이전 이동, 카메라와 반열린 시간 범위, 색인 상태·적용 조건, 좁은 폭과 언어 전환을 대조한다. 기존 상세·권한·증거 계약을 유지한다. 각 폭에서 즉시 화면과 안정 뒤 화면을 보존하고 선택 행·상세 제목의 가림과 실제 글자 표시를 대조한다. FIFO 원장 밖 임시 파일과 고아 자료는 검색·재생·내보내기 대상에서 제외하고 완료된 JPEG·기존 PPM의 연결을 보존한다."
       },
       "areas": [
         "actual-ui",
@@ -37420,7 +37483,7 @@
       "expect": {
         "normal": "9001 합성 원본의 서로 다른 두 검색 결과에서 생성한 패키지를 재조회한다. 선택 ID·원본 해시·프레임 위치·PNG와 실제 디코드 픽셀을 대조한다.",
         "error": "생성 실패나 권한 종료 시 거짓 성공 또는 이전 자료를 표시하지 않는다. viewer의 목록·상세·자료 요청을 거부한다.",
-        "boundary": "보존 당시 참조와 현재 상태를 구분하고 선택 교체·재진입·한국어와 영어·좁은 폭을 확인한다. A 검토와 기존 원본 저장 계약을 유지한다."
+        "boundary": "보존 당시 참조와 현재 상태를 구분하고 선택 교체·재진입·한국어와 영어·좁은 폭을 확인한다. A 검토와 기존 원본 저장 계약을 유지한다. FIFO 원장 밖 임시 파일과 고아 자료는 검색·재생·내보내기 대상에서 제외하고 완료된 JPEG·기존 PPM의 연결을 보존한다."
       },
       "areas": [
         "actual-ui",
@@ -37731,7 +37794,7 @@
       "expect": {
         "normal": "합성 track-77 양 끝 표본과 보존 PNG를 대조한다. 오른쪽 관계는 supported이며 동일 질문·대상·결과 ID가 재진입 뒤에도 유지된다.",
         "error": "권한 종료 시 이전 결과를 제거하고 viewer 요청을 거부한다. 변경한 명세나 늦은 응답으로 실행하지 않는다.",
-        "boundary": "관측이 없는 track-999는 insufficient다. 접수 응답 전 화면을 떠나도 현재 소유자·패키지의 보유 작업을 복구한다. 취소와 완료 경합은 실제 서버의 최종 상태와 대조한다. 두 언어와 좁은 폭에서 근거를 확인한다. 좁은 폭에서도 분석 대상과 이름공간 전체, 선택한 관계를 읽을 수 있어야 한다."
+        "boundary": "관측이 없는 track-999는 insufficient다. 접수 응답 전 화면을 떠나도 현재 소유자·패키지의 보유 작업을 복구한다. 취소와 완료 경합은 실제 서버의 최종 상태와 대조한다. 두 언어와 좁은 폭에서 근거를 확인한다. 좁은 폭에서도 분석 대상과 이름공간 전체, 선택한 관계를 읽을 수 있어야 한다. FIFO 원장 밖 임시 파일과 고아 자료는 검색·재생·내보내기 대상에서 제외하고 완료된 JPEG·기존 PPM의 연결을 보존한다."
       },
       "areas": [
         "actual-ui",
@@ -39818,7 +39881,12 @@
         "include/analysis/event_storage.h",
         "include/ingress/event_storage_application_service.h",
         "src/analysis/analysis_manager.cpp",
-        "src/ingress/recording_evidence_application_mapping.h"
+        "src/ingress/recording_evidence_application_mapping.h",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/image_frame_loader.cpp",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "consumers": [
         "docs/release-policy.md",
@@ -39959,7 +40027,12 @@
         "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
         "scripts/internal/recording_application_evidence_smoke.cpp",
         "scripts/internal/verify_v390_analysis_session_read_application_boundary.mjs",
-        "scripts/internal/verify_v390_event_storage_application_boundary.mjs"
+        "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "scripts/internal/verify_recording_frame_correlation.sh",
+        "scripts/internal/verify_v390_structure_stabilization_execution.mjs",
+        "scripts/internal/verify_v390_webrtc_http_server_source_bundle.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -39983,7 +40056,7 @@
       "expect": {
         "normal": "VERSION·CMake·releaseTarget이 4.6.0 후보로 일치한다. verify-release-metadata와 양쪽 새 빌드에서 동일 번들, 기동과 대표 조작을 확인한다. 감독기 소유 실제 UI의 424개 원본·정리와 현행 기능별 검토를 종료 후 다시 대조한다. 분석 스냅샷과 실시간 오버레이에서 한글·영문 크기와 RGB/BGR 화소를 유지한다. 동일 부하의 요청 스레드를 반복 교체해도 글꼴 맵 생성과 관련 생존 할당이 요청마다 누적되지 않아야 한다.",
         "error": "버전 불일치, 서명·승인 커밋·첨부 조건 위반 대역, 누락된 자산이나 실행·정리 증거는 합격하지 않는다. 부분 수집·다른 실행·변조·강제 종료·검토 누락·실패는 최종 적격을 차단한다. 독립 120분 인수에서 사전 승인 후보·범위·단일 예약과 실제 실행·종료 원본의 결속이 빠지거나 달라지면 거부한다.",
-        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다. 같은 후보의 검증과 독립 판단만 공유한다. 역할·Fixture·Oracle 불일치, 관측·정리 누락과 예산 초과를 거부한다. 실제 화면의 언어·테마·폭·가림과 응답을 구분하고 인증 자료를 기록하지 않는다. 격리 런처는 정상 영역 지문을 대조하며 빌드 누락·측정 변조 시 하위 요약 성공에도 감독 실패를 보존한다. 최초 실패와 독립 후속 결과를 함께 보존하고 의존 차단·안전 중단·조건부 제외를 구별한다. 필수 실패나 부분 검증을 공식 합격으로 승격하지 않는다. 동시 호출은 맵을 독점 사용하고 레이아웃 반환 뒤 재사용한다. 잘린 문자열과 빈 입력, 유휴 복귀·종료를 대조한다. 단기 진단은 공식 장시간 판정에서 제외한다. 패치 SDK의 빌드와 실제 로딩을 대조하고 이전 설치본 혼합, 반복 누수, 미확인 종료는 거부한다. 두 서버의 접수·저장 순서, recovery 주입 바이트, POST와 저장 동시 관측 및 반환 원본을 대조한다. 저장 접수부터 세대별 프레임을 보존하고 실제 WebM 시각과 대표 프레임·이동·내보내기를 대조한다. 미완료 게시, 누락, 중복, 범위 위반은 실패다. 적체에서 최초 종료 요청 후 5초 미만 정상 반환을 확인한다."
+        "boundary": "미발행 후보와 기존 공개 관측, macOS arm64와 에뮬레이션한 Linux amd64를 구분한다. 30분과 필요한 120분은 각각 측정하며 실제 UI의 역할·조작과 결과는 각 등록 ID에서 대조한다. 수집 완료만으로 제품·공식 UI 합격이나 최신 적격 게시를 허용하지 않는다. 최초 진입과 실제 조작 역할·경로가 다르면 검증된 관측과 주 조작 계약을 함께 확인한다. 로컬 VLM 선택·저장과 재조회가 끝나기 전에는 완료로 판정하지 않는다. 공식 영역별 원본 지문·실측 좌표·종료와 독립 판정을 대조한다. 누락·변조·실행 혼합은 거부하고 UI 단독 판정과 구분한다. 같은 후보의 검증과 독립 판단만 공유한다. 역할·Fixture·Oracle 불일치, 관측·정리 누락과 예산 초과를 거부한다. 실제 화면의 언어·테마·폭·가림과 응답을 구분하고 인증 자료를 기록하지 않는다. 격리 런처는 정상 영역 지문을 대조하며 빌드 누락·측정 변조 시 하위 요약 성공에도 감독 실패를 보존한다. 최초 실패와 독립 후속 결과를 함께 보존하고 의존 차단·안전 중단·조건부 제외를 구별한다. 필수 실패나 부분 검증을 공식 합격으로 승격하지 않는다. 동시 호출은 맵을 독점 사용하고 레이아웃 반환 뒤 재사용한다. 잘린 문자열과 빈 입력, 유휴 복귀·종료를 대조한다. 단기 진단은 공식 장시간 판정에서 제외한다. 패치 SDK의 빌드와 실제 로딩을 대조하고 이전 설치본 혼합, 반복 누수, 미확인 종료는 거부한다. 두 서버의 접수·저장 순서, recovery 주입 바이트, POST와 저장 동시 관측 및 반환 원본을 대조한다. 저장 접수부터 세대별 프레임을 보존하고 실제 WebM 시각과 대표 프레임·이동·내보내기를 대조한다. 미완료 게시, 누락, 중복, 범위 위반은 실패다. 적체에서 최초 종료 요청 후 5초 미만 정상 반환을 확인한다. 준비·게시 중인 사건까지 세어 최초 요청부터 전수 FIFO 확정과 5초 미만 정상 반환을 확인한다. 동일 프레임·crop에 실제 JPEG를 재사용하고 중단·원장 쓰기 실패 후 임시 및 고아 자료를 보호한다."
       },
       "areas": [
         "stabilization",
@@ -40163,7 +40236,17 @@
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "test/fixtures/v390_structure_stabilization_current_graph.json",
         "test/fixtures/v390_structure_stabilization_execution.json",
-        "test/fixtures/v390_webrtc_http_server_source_bundle_snapshots.json"
+        "test/fixtures/v390_webrtc_http_server_source_bundle_snapshots.json",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/verify_analysis_state_smoke.sh",
+        "scripts/internal/verify_recording_frame_correlation.sh",
+        "scripts/internal/verify_v390_structure_stabilization_execution.mjs",
+        "scripts/internal/verify_v390_webrtc_http_server_source_bundle.mjs",
+        "src/analysis/gst_frame_lifetime.h",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/image_frame_loader.cpp",
+        "src/analysis/raw_video_decoder.cpp",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": []
     },
@@ -43887,6 +43970,58 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-094",
+      "sources": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/snapshot_encoder.cpp",
+        "src/analysis/gst_raw_frame_layout.h"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v310_event_clip_contract.mjs"
+      ],
+      "action": "V310-S01 encoded clip contract boundary · canonical-safe-094-boundary · canonical-safe-094-boundary",
+      "expect": {
+        "normal": " `verify-v310-event-clip-contract`가 EncodedClipManifest, MP4/WebM format, FrameRef/PTS mapping, evidence links, 7일 retention, raw prompt/response non-retention, identity feature 금지, non-VMS boundary를 확인하되 encoder generation, replay UI, cleanup execution, client digest, scoped API, UI 풀테스트, 30분/120분, published metadata PASS로 대체하지 않음",
+        "error": "기존 소비자의 필드·권한·수명 계약을 깨거나 비공개 원본이 새로 노출되면 실패다.",
+        "boundary": "canonical-safe-094-boundary에서 canonical-safe-094-boundary 경로와 기존 판독 결과를 대조한다. 미완료 시간 구간과 JSONL에 없는 자료를 완료 근거로 사용하지 않는다. 세대·대표 프레임·실제 WebM 시각을 대조하고 다른 사건의 미완료 경로를 근거로 채택하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/gst_raw_frame_layout.h",
+        "src/analysis/snapshot_encoder.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",

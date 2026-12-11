@@ -212,10 +212,12 @@ check("recording link is durably admitted before the bounded storage queue can d
   const assertAdmission = source => {
     assert(source.includes("if (!config.analysis_event_storage_enabled && !recording_bridge)"),
       "JSONL 비활성만으로 recording bridge 접수를 생략하면 안 됨");
-    assert(ordered(source, ["EventRecordingBridgeSnapshot()", "TryResolve(", "std::lock_guard lock(mu_)", "queue_.size()", "queue_.pop_front()", "queue_.push_back"]),
+    assert(ordered(source, ["EventRecordingBridgeSnapshot()", "TryResolve(", "std::lock_guard lock(mu_)", "BacklogLocked() >= config.analysis_event_storage_max_queue", "queue_.pop_front()", "queue_.push_back"]),
       "recording bridge durable admission must precede bounded queue eviction");
   };
   assertAdmission(enqueue);
+  assertRejected("prepared backlog omitted from admission", () => assertAdmission(
+    replaceExact(enqueue, "BacklogLocked() >=", "queue_.size() >=", "backlog admission mutation")));
   assertRejected("JSONL disabled recording bridge 우회 거부", () => assertAdmission(
     replaceExact(enqueue, "if (!config.analysis_event_storage_enabled && !recording_bridge)",
       "if (!config.analysis_event_storage_enabled)", "disabled guard mutation")));

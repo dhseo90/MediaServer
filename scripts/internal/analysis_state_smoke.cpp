@@ -3,6 +3,7 @@
 // Appearance hook, cleanup 정책을 mock metadata로 직접 검증한다.
 #include "analysis/appearance_extractor.h"
 #include "analysis/event_manager.h"
+#include "ingress/image_codec_application_service.h"
 #include "analysis/event_feature_search_index.h"
 #include "analysis/event_retention_cleanup.h"
 #include "analysis/event_storage.h"
@@ -30,11 +31,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
+#include <unistd.h>
 
 namespace {
 
@@ -3077,6 +3080,99 @@ void VerifyVaMetadataSubscriptionFilter() {
     Pass("VaMetadata subscription filters by scenario");
 }
 
+// 공통 HTTP 어댑터와 실제 JPEG 디코더를 왕복해 행 패딩과 색상·좌표를 확인한다.
+void VerifyJpegLayouts() {
+    using namespace ingress;
+    std::string directory = (std::filesystem::temp_directory_path() / "analysis-jpeg-XXXXXX").string();
+    Expect(::mkdtemp(directory.data()) != nullptr, "create private JPEG fixture directory");
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code ignored; std::filesystem::remove_all(path, ignored); }
+    } cleanup{directory};
+    for (const auto format : {ImageCodecPixelFormat::RGB, ImageCodecPixelFormat::BGR,
+                              ImageCodecPixelFormat::Gray8, ImageCodecPixelFormat::I420}) {
+        for (const int width : {1, 32, 33, 34, 35}) {
+            ImageCodecFrame frame;
+            frame.width = width;
+            frame.height = width == 1 ? 1 : 19;
+            frame.format = format;
+            const int pixels = width * frame.height;
+            const bool color = format == ImageCodecPixelFormat::RGB || format == ImageCodecPixelFormat::BGR;
+            const bool planar = format == ImageCodecPixelFormat::I420;
+            frame.data.resize(color ? pixels * 3 : pixels +
+                (planar ? 2 * ((width + 1) / 2) * ((frame.height + 1) / 2) : 0));
+            // 평면별 홀수 끝 행과 열에 서로 다른 색차를 넣어 U/V 순서와 행 복사를 확인한다.
+            const int chroma_width = (width + 1) / 2;
+            if (planar) {
+                const int chroma_height = (frame.height + 1) / 2;
+                const int plane_size = chroma_width * chroma_height;
+                for (int y = 0; y < chroma_height; ++y) {
+                    for (int x = 0; x < chroma_width; ++x) {
+                        const int k = y * chroma_width + x;
+                        frame.data[pixels + k] = 100 + 4*y + x/6;
+                        frame.data[pixels + plane_size + k] = 163 - 5*y - x/6;
+                    }
+                }
+            }
+            for (int y = 0; y < frame.height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    const int i = y * width + x;
+                    const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
+                    if (color) {
+                        const bool rgb = format == ImageCodecPixelFormat::RGB;
+                        frame.data[3*i + (rgb ? 0 : 2)] = value + 45;
+                        frame.data[3*i + 1] = value;
+                        frame.data[3*i + (rgb ? 2 : 0)] = value - 25;
+                    } else frame.data[i] = value;
+                }
+            }
+            std::string error;
+            ImageCodecEncodedImage jpeg;
+            const bool encoded = EncodeJpegForApplication(frame, 95, &jpeg, &error);
+            Expect(encoded && jpeg.content_type == "image/jpeg" && jpeg.data.size() > 4 &&
+                   jpeg.data[0] == 0xff && jpeg.data[1] == 0xd8, "JPEG input layout: " + error);
+            const auto path = cleanup.path /
+                ("codec-" + std::to_string(static_cast<int>(format)) + "-" + std::to_string(width) + ".jpg");
+            { std::ofstream out(path, std::ios::binary);
+              out.write(reinterpret_cast<const char*>(jpeg.data.data()), jpeg.data.size());
+              Expect(out.good(), "write JPEG fixture"); }
+            ImageCodecFrame image;
+            const bool decoded = DecodeImageForApplication(path, &image, &error);
+            Expect(decoded && image.width == width && image.height == frame.height &&
+                   image.format == ImageCodecPixelFormat::RGB && image.data.size() == 3U*pixels,
+                   "decoded JPEG geometry: " + error);
+            for (int y = 0; y < frame.height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    const int i = 3*(y*width+x);
+                    const int value = planar ? 108 + y + x/2 : 56 + 3*y + x;
+                    const int u = planar ? 100 + 4*(y/2) + (x/2)/6 - 128 : 0;
+                    const int v = planar ? 163 - 5*(y/2) - (x/2)/6 - 128 : 0;
+                    // BT.601 색차와 JPEG 반올림 및 영상 범위 변환의 오차를 허용한다.
+                    const int tolerance = color ? 12 : 18;
+                    const int red = value + (color ? 45 : std::lround(1.402*v));
+                    const int green = value + std::lround(-0.344136*u - 0.714136*v);
+                    const int blue = value + (color ? -25 : std::lround(1.772*u));
+                    Expect(std::abs(int(image.data[i]) - red) <= tolerance &&
+                           std::abs(int(image.data[i+1]) - green) <= tolerance &&
+                           std::abs(int(image.data[i+2]) - blue) <= tolerance,
+                           "decoded JPEG pixel mismatch at " + path.filename().string());
+                }
+            }
+        }
+    }
+    ingress::ImageCodecFrame invalid;
+    invalid.format = ingress::ImageCodecPixelFormat::RGB;
+    invalid.width = invalid.height = std::numeric_limits<int>::max();
+    invalid.data.resize(1);
+    std::string error;
+    ingress::ImageCodecEncodedImage image;
+    Expect(!ingress::EncodeJpegForApplication(invalid, 85, &image, &error) && !error.empty() &&
+           image.data.empty(), "reject overflowing or truncated JPEG input");
+    invalid.width = 0;
+    Expect(!ingress::EncodeJpegForApplication(invalid, 85, &image, &error), "reject zero JPEG width");
+    Pass("JPEG decoded pixels match packed RGB BGR GRAY8 and I420 including odd planes");
+}
+
 void VerifyRuleTrackingPolicyProfileContract() {
     AnalysisProfile disabled;
     disabled.enable_tracking = false;
@@ -3115,13 +3211,16 @@ int main() {
         VerifyV300FeatureSearchIndex();
         VerifyV310OptionalVectorSearch();
         VerifyV300RetentionPinCleanup();
-        VerifyEventRecorderMediaHooks();
-        VerifyVaRuntimeMetadataBuilder();
-        VerifyVaMetadataSubscriptionFilter();
-        VerifyRuleTrackingPolicyProfileContract();
+        unsigned failures = 0;
+        for (const auto check : {VerifyEventRecorderMediaHooks, VerifyVaRuntimeMetadataBuilder,
+                                 VerifyVaMetadataSubscriptionFilter, VerifyRuleTrackingPolicyProfileContract,
+                                 VerifyJpegLayouts}) {
+            try { check(); }
+            catch (const std::exception& ex) { ++failures; std::cerr << "[fail] " << ex.what() << "\n"; }
+        }
         StopEventStorage();
-        std::cout << "[summary] pass=" << g_pass_count << " fail=0\n";
-        return EXIT_SUCCESS;
+        std::cout << "[summary] pass=" << g_pass_count << " fail=" << failures << "\n";
+        return failures ? EXIT_FAILURE : EXIT_SUCCESS;
     } catch (const std::exception& ex) {
         StopEventStorage();
         std::cerr << "[fail] " << ex.what() << "\n";

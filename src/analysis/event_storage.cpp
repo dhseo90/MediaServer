@@ -8,6 +8,7 @@
 #include "core/analysis_runtime_port.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
+#include "gst_raw_frame_layout.h"
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include <gst/gst.h>
@@ -51,6 +52,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <unordered_map>
 
@@ -567,22 +569,49 @@ bool EnsureParentDirectory(const std::filesystem::path& path, std::string* error
 }
 
 bool EventStorageFileNeedsLeadingNewline(const std::filesystem::path& path) {
-    std::error_code ec;
-    if (path.empty() || !std::filesystem::exists(path, ec) || ec) {
-        return false;
-    }
-    const auto size = std::filesystem::file_size(path, ec);
-    if (ec || size == 0) {
-        return false;
-    }
     std::ifstream input(path, std::ios::binary);
-    if (!input.good()) {
-        return false;
-    }
-    input.seekg(static_cast<std::streamoff>(size - 1));
+    if (!input.good()) return false;
+    input.seekg(-1, std::ios::end);
     char last = '\0';
     input.get(last);
     return input.good() && last != '\n';
+}
+
+bool AppendRecordLine(const std::filesystem::path& path, const std::string& line, std::string* error_message) {
+    const std::filesystem::path parent = path.parent_path();
+    std::error_code ec;
+    if (!parent.empty()) {
+        std::filesystem::create_directories(parent, ec);
+        if (ec) {
+            if (error_message != nullptr) {
+                *error_message = ec.message();
+            }
+            return false;
+        }
+    }
+
+    std::ofstream output(path, std::ios::out | std::ios::app);
+    if (!output.good()) {
+        if (error_message != nullptr) {
+            *error_message = "failed to open event storage file";
+        }
+        return false;
+    }
+    if (EventStorageFileNeedsLeadingNewline(path)) {
+        output << "\n";
+    }
+    output << line << "\n";
+    output.close();
+    if (!output.good()) {
+        if (error_message != nullptr) {
+            *error_message = "failed to write event record";
+        }
+        return false;
+    }
+    if (error_message != nullptr) {
+        error_message->clear();
+    }
+    return true;
 }
 
 bool IsEventStorageArchivePath(const std::filesystem::path& active_path,
@@ -1193,6 +1222,8 @@ using StorageClock = std::chrono::steady_clock;
 struct StorageCosts {
     std::uint64_t wait{}, encode{}, publish{}, copy{}, clone{}, epoch{};
     std::size_t selected{}, buffered{};
+    std::size_t snapshot_encodes{}, snapshot_hits{}, crop_encodes{}, crop_hits{}, crop_fallbacks{};
+    std::size_t frame_encodes{}, webm_encodes{};
     std::int64_t first{-1}, last{-1};
 };
 
@@ -1327,10 +1358,10 @@ int ClampPixelIndex(float normalized, int max_value) {
     if (max_value <= 0) {
         return 0;
     }
-    const float clamped = std::clamp(normalized, 0.0F, 1.0F);
-    return std::clamp(static_cast<int>(std::floor(clamped * static_cast<float>(max_value))),
-                      0,
-                      max_value - 1);
+    if (!(normalized > 0)) return 0;
+    if (normalized >= 1) return max_value - 1;
+    const double pixel = std::floor(normalized * static_cast<float>(max_value));
+    return static_cast<int>(std::min<double>(pixel, max_value - 1));
 }
 
 int PixelChannelCount(PixelFormat format) {
@@ -1343,39 +1374,39 @@ int PixelChannelCount(PixelFormat format) {
     return 0;
 }
 
-std::optional<RawVideoFrame> CropFrameToBbox(const RawVideoFrame& frame,
-                                             const RectF& bbox,
-                                             std::string* error_message) {
+// 프레임의 단조 순번과 세대에 실제 픽셀 사각형, 포맷, 품질을 결합한다.
+// 정규화 좌표가 달라도 선택된 영역이 같으면 동일한 인코딩 입력이다.
+struct CropKey {
+    std::uint64_t epoch{}, sequence{};
+    int x{}, y{}, width{}, height{};
+    PixelFormat format{};
+    int quality{85};
+    bool operator==(const CropKey& other) const {
+        return std::tie(epoch, sequence, x, y, width, height, format, quality) ==
+               std::tie(other.epoch, other.sequence, other.x, other.y, other.width, other.height,
+                        other.format, other.quality);
+    }
+};
+
+std::optional<CropKey> SelectCrop(const BufferedEventFrame& source, const RectF& bbox) {
+    const auto& frame = *source.frame;
+    const auto channels = PixelChannelCount(frame.format);
+    if (channels == 0 || frame.width <= 0 || frame.height <= 0 ||
+        static_cast<std::size_t>(frame.width) > frame.data.size() / channels / frame.height ||
+        !std::isfinite(bbox.x) || !std::isfinite(bbox.y) ||
+        !std::isfinite(bbox.width) || !std::isfinite(bbox.height)) return {};
+    CropKey area{source.epoch, source.sequence};
+    area.format = frame.format;
+    area.x = ClampPixelIndex(bbox.x, frame.width);
+    area.y = ClampPixelIndex(bbox.y, frame.height);
+    area.width = std::max(1, ClampPixelIndex(bbox.x + bbox.width, frame.width) - area.x + 1);
+    area.height = std::max(1, ClampPixelIndex(bbox.y + bbox.height, frame.height) - area.y + 1);
+    return area;
+}
+
+RawVideoFrame CropFrameToBbox(const RawVideoFrame& frame, const CropKey& area) {
     const int channels = PixelChannelCount(frame.format);
-    if (channels <= 0) {
-        if (error_message != nullptr) {
-            *error_message = "bbox crop supports RGB/BGR/Gray8 recorder frames only";
-        }
-        return std::nullopt;
-    }
-    if (frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
-        if (error_message != nullptr) {
-            *error_message = "missing raw frame data for bbox crop";
-        }
-        return std::nullopt;
-    }
-    const std::size_t expected_size =
-        static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height) *
-        static_cast<std::size_t>(channels);
-    if (frame.data.size() < expected_size) {
-        if (error_message != nullptr) {
-            *error_message = "raw frame data is smaller than expected for bbox crop";
-        }
-        return std::nullopt;
-    }
-
-    const int x0 = ClampPixelIndex(bbox.x, frame.width);
-    const int y0 = ClampPixelIndex(bbox.y, frame.height);
-    const int x1 = std::max(x0 + 1, ClampPixelIndex(bbox.x + bbox.width, frame.width) + 1);
-    const int y1 = std::max(y0 + 1, ClampPixelIndex(bbox.y + bbox.height, frame.height) + 1);
-    const int crop_width = std::clamp(x1 - x0, 1, frame.width - x0);
-    const int crop_height = std::clamp(y1 - y0, 1, frame.height - y0);
-
+    const int x0 = area.x, y0 = area.y, crop_width = area.width, crop_height = area.height;
     RawVideoFrame crop;
     crop.source_key = frame.source_key;
     crop.track_id = frame.track_id;
@@ -1402,9 +1433,6 @@ std::optional<RawVideoFrame> CropFrameToBbox(const RawVideoFrame& frame,
                   crop.data.begin() + static_cast<std::ptrdiff_t>(target_offset));
     }
 
-    if (error_message != nullptr) {
-        error_message->clear();
-    }
     return crop;
 }
 
@@ -1444,6 +1472,10 @@ public:
     }
 
     void EndWrite() { active_ = nullptr; }
+
+    static std::optional<dev_t> OutputDevice() {
+        return active_ ? std::optional<dev_t>(active_->identity_.st_dev) : std::nullopt;
+    }
 
     bool Commit(std::string* error) {
         if (!OwnsStaging()) {
@@ -1559,7 +1591,7 @@ struct EncodedClipResult {
 
 // 단조 sequence가 불변 픽셀·형식·시각을 식별한다. JPEG 품질과 VP8 FPS를 구분하고
 // 완성 WebM은 전체 순서가 같은 경우에만 쓴다. 사건 경로·증명·시각은 매번 새로 만든다.
-enum class EncodingKind { Snapshot, Keyframe, Webm };
+enum class EncodingKind { Snapshot, Crop, Keyframe, Webm };
 
 struct MediaEncoding {
     EncodingKind kind;
@@ -1567,6 +1599,7 @@ struct MediaEncoding {
     int fps{0};
     int duration_ms{0};
     EncodedMedia media;
+    std::optional<CropKey> crop;
     std::string caps;
 };
 
@@ -1600,12 +1633,14 @@ public:
         }
         for (int n = 0; n < count; ++n) ::close(spare[n]);
         if (count != 8 || !WriteAll(fd_, bytes.data(), bytes.size())) return false;
+        device_ = info.st_dev;
         size_ = bytes.size();
         return true;
     }
 
     // 새 inode만 만든다. 복제를 지원하지 않는 볼륨에서는 같은 바이트를 복사한다.
-    bool Publish(const std::filesystem::path& path, bool& cloned, bool allow_clone = true) const {
+    bool Publish(const std::filesystem::path& path, bool& cloned, bool allow_clone = true,
+                 std::optional<dev_t> output_device = {}) const {
         cloned = false;
 #ifdef __APPLE__
         if (allow_clone && ::fclonefileat(fd_, AT_FDCWD, path.c_str(), CLONE_NOOWNERCOPY) == 0) {
@@ -1616,7 +1651,14 @@ public:
         const int output = OpenOutput(path);
         if (output < 0) return false;
 #ifdef __linux__
-        cloned = allow_clone && ::ioctl(output, FICLONE, fd_) == 0;
+        // 이 불변 원본과 동일한 전용 staging 장치에서 복제가 지원되지 않는 경우만 기억한다.
+        const bool same_device = output_device && *output_device == device_;
+        if (allow_clone && (!same_device || !clone_unsupported_.load(std::memory_order_relaxed))) {
+            cloned = ::ioctl(output, FICLONE, fd_) == 0;
+            if (!cloned && same_device && (errno == EOPNOTSUPP || errno == ENOTTY)) {
+                clone_unsupported_.store(true, std::memory_order_relaxed);
+            }
+        }
 #endif
         const bool written = cloned || CopyTo(output);
         const bool closed = ::close(output) == 0;
@@ -1684,6 +1726,8 @@ private:
     }
 
     int fd_{-1};
+    dev_t device_{};
+    mutable std::atomic<bool> clone_unsupported_{false};
     std::size_t size_{0};
 };
 
@@ -1757,12 +1801,17 @@ public:
     std::size_t frame_clones{0};
     static constexpr std::size_t kLimit = 16 * 1024 * 1024;
 
+    ClipEncoding() = default;
+    explicit ClipEncoding(std::size_t bytes) : limit_(bytes), entries_(512 * bytes / kLimit) {}
+    void Release() { *this = ClipEncoding(limit_); }
+
     std::shared_ptr<const MediaEncoding> Find(EncodingKind kind,
                                              const std::vector<std::uint64_t>& sequences,
-                                             int fps = 0) {
+                                             int fps = 0,
+                                             const std::optional<CropKey>& crop = {}) {
         for (auto it = recent_.begin(); it != recent_.end(); ++it) {
             const auto& entry = **it;
-            if (entry.kind == kind && entry.sequences == sequences &&
+            if (entry.kind == kind && entry.sequences == sequences && entry.crop == crop &&
                 (kind != EncodingKind::Keyframe || entry.fps == fps)) {
                 recent_.splice(recent_.begin(), recent_, it);
                 return recent_.front();
@@ -1775,8 +1824,8 @@ public:
     // 작은 프레임도 항목 수를 제한하고 유휴 시에는 전부 반환한다.
     void Retain(std::shared_ptr<const MediaEncoding> entry) {
         const auto bytes = entry->media.data.capacity();
-        if (entry->media.fallback_encoder || entry->media.data.empty() || bytes > kLimit) return;
-        while (recent_.size() >= 512 || bytes > kLimit - retained_) {
+        if (entry->media.fallback_encoder || entry->media.data.empty() || bytes > limit_) return;
+        while (recent_.size() >= entries_ || bytes > limit_ - retained_) {
             retained_ -= recent_.back()->media.data.capacity();
             recent_.pop_back();
         }
@@ -1785,9 +1834,10 @@ public:
     }
 
     bool Empty() const { return recent_.empty() && frames.Count() == 0; }
-    std::size_t Remaining() const { return kLimit - retained_; }
+    std::size_t Remaining() const { return limit_ - retained_; }
 
 private:
+    std::size_t limit_{kLimit}, entries_{512};
     std::list<std::shared_ptr<const MediaEncoding>> recent_;
     std::size_t retained_{0};
 };
@@ -1795,7 +1845,11 @@ private:
 std::shared_ptr<const MediaEncoding> SnapshotImage(ClipEncoding& cache,
                                                    const BufferedEventFrame& frame,
                                                    std::string* error_message) {
-    if (auto hit = cache.Find(EncodingKind::Snapshot, {frame.sequence})) return hit;
+    if (auto hit = cache.Find(EncodingKind::Snapshot, {frame.sequence})) {
+        ++cache.costs.snapshot_hits;
+        return hit;
+    }
+    ++cache.costs.snapshot_encodes;
     auto entry = std::make_shared<MediaEncoding>();
     entry->kind = EncodingKind::Snapshot;
     entry->sequences.push_back(frame.sequence);
@@ -1883,16 +1937,21 @@ bool RunClipPipeline(const std::string& stages, const std::string& input_caps, i
     }
 
     GstCaps* caps = gst_caps_from_string(input_caps.c_str());
-    gst_app_src_set_caps(GST_APP_SRC(appsrc), caps);
-    gst_caps_unref(caps);
+    const bool raw = input_caps.compare(0, 12, "video/x-raw,") == 0;
+    GstVideoInfo layout{};
+    const bool valid_caps = caps && (!raw || gst_video_info_from_caps(&layout, caps));
+    if (caps) {
+        gst_app_src_set_caps(GST_APP_SRC(appsrc), caps);
+        gst_caps_unref(caps);
+    }
     gst_app_src_set_stream_type(GST_APP_SRC(appsrc), GST_APP_STREAM_TYPE_STREAM);
     gst_app_src_set_duration(
         GST_APP_SRC(appsrc),
         static_cast<GstClockTime>(frames.size() * 1000 / local_fps) * static_cast<GstClockTime>(GST_MSECOND));
 
-    bool ok = true;
-    std::string local_error;
-    if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+    bool ok = valid_caps;
+    std::string local_error = valid_caps ? "" : "invalid WebM input caps";
+    if (ok && gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         ok = false;
         local_error = "failed to start WebM encoder pipeline";
     }
@@ -1901,13 +1960,14 @@ bool RunClipPipeline(const std::string& stages, const std::string& input_caps, i
         static_cast<GstClockTime>(GST_SECOND / static_cast<guint64>(std::max(1, local_fps)));
     for (std::size_t index = 0; ok && index < frames.size(); ++index) {
         const auto& bytes = frames[index];
-        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, bytes.size, nullptr);
+        GstBuffer* buffer = raw ? MakePackedVideoBuffer(layout, bytes.data, bytes.size)
+                                : gst_buffer_new_allocate(nullptr, bytes.size, nullptr);
         if (buffer == nullptr) {
             ok = false;
             local_error = "failed to allocate WebM input frame";
             break;
         }
-        gst_buffer_fill(buffer, 0, bytes.data, bytes.size);
+        if (!raw) gst_buffer_fill(buffer, 0, bytes.data, bytes.size);
         GST_BUFFER_PTS(buffer) = static_cast<GstClockTime>(index) * frame_duration;
         GST_BUFFER_DTS(buffer) = GST_BUFFER_PTS(buffer);
         GST_BUFFER_DURATION(buffer) = frame_duration;
@@ -2080,7 +2140,9 @@ bool BuildWebmClip(const std::vector<std::pair<BufferedEventFrame, std::filesyst
     const int height = frames.front().first.frame->height;
     const PixelFormat format = frames.front().first.frame->format;
     const int channels = PixelChannelCount(format);
-    if (width <= 0 || height <= 0 || channels <= 0) {
+    if (width <= 0 || height <= 0 || channels <= 0 || width == std::numeric_limits<int>::max() ||
+        height == std::numeric_limits<int>::max() ||
+        static_cast<std::size_t>(width) > std::numeric_limits<std::size_t>::max() / channels / height) {
         if (error_message != nullptr) {
             *error_message = "encoded clip frame dimensions or format are invalid";
         }
@@ -2412,6 +2474,7 @@ bool EncodeEventClipArtifact(const EventRecord& record,
         fresh->kind = EncodingKind::Webm;
         fresh->sequences = std::move(sequences);
         Measure encode{encoding.costs.encode};
+        ++encoding.costs.webm_encodes;
         if (!BuildWebmClip(frames, encoding, &fresh->media.data, &fresh->fps,
                            &fresh->duration_ms, error_message)) return false;
         encoding.Retain(fresh);
@@ -3099,15 +3162,25 @@ bool WriteBboxCropMedia(ClipEncoding& previous, const EventRecord& record,
     if (!frame.has_value()) {
         return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
     }
-    const auto crop = CropFrameToBbox(*frame->frame, record.bbox, error_message);
-    if (!crop.has_value()) {
-        return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
-    }
-    EncodedMedia encoded;
-    {
+    const auto crop = SelectCrop(*frame, record.bbox);
+    if (!crop) return WriteHookMarker(record, options, "bbox-crop", crop_path, error_message);
+    auto entry = previous.Find(EncodingKind::Crop, {frame->sequence}, 0, crop);
+    if (entry) {
+        ++previous.costs.crop_hits;
+    } else {
+        auto fresh = std::make_shared<MediaEncoding>();
+        fresh->kind = EncodingKind::Crop;
+        fresh->sequences = {frame->sequence};
+        fresh->crop = crop;
         Measure crop_encode{previous.costs.encode};
-        if (!EncodeRecorderFrame(*crop, 85, &encoded, error_message)) return false;
+        ++previous.costs.crop_encodes;
+        if (!EncodeRecorderFrame(CropFrameToBbox(*frame->frame, *crop), crop->quality, &fresh->media, error_message))
+            return false;
+        if (fresh->media.fallback_encoder) ++previous.costs.crop_fallbacks;
+        previous.Retain(fresh);
+        entry = std::move(fresh);
     }
+    const auto& encoded = entry->media;
     const std::filesystem::path dir(options.directory.empty() ? "." : options.directory);
     const std::string token = SanitizePathToken(record.event_id) + ".bbox-crop";
     const std::filesystem::path media_path = dir / (token + encoded.extension);
@@ -3192,11 +3265,12 @@ public:
     ~FrameWriters() { Stop(); }
 
     std::future<Result> Submit(const FrameFile& file, std::filesystem::path path) {
-        Task task([&file, path = std::move(path)] {
+        const auto device = MediaPublication::OutputDevice();
+        Task task([&file, path = std::move(path), device] {
             Result result;
             {
                 Measure elapsed{result.elapsed};
-                result.ok = file.Publish(path, result.cloned);
+                result.ok = file.Publish(path, result.cloned, true, device);
             }
             return result;
         });
@@ -3233,7 +3307,7 @@ private:
             task();
         }
     }
-    std::thread workers_[3];
+    std::thread workers_[2];
     std::mutex mu_;
     std::condition_variable cv_;
     std::deque<Task> tasks_;
@@ -3309,6 +3383,7 @@ bool WriteClipMedia(ClipEncoding& previous,
             ++previous.frame_hits;
         } else {
             Measure encode{previous.costs.encode};
+            ++previous.costs.frame_encodes;
             if (!EncodeRecorderFrame(*frame.frame, 80, &encoded, error_message)) return false;
             used_fallback = used_fallback || encoded.fallback_encoder;
             if (!encoded.fallback_reason.empty()) last_fallback_reason = encoded.fallback_reason;
@@ -3534,6 +3609,13 @@ public:
         std::shared_ptr<CaptureWindow> window;
     };
 
+    struct PreparedEvent {
+        QueuedEvent item;
+        PendingMedia media;
+        std::vector<BufferedEventFrame> frames;
+        StorageCosts costs;
+    };
+
     void Enqueue(AnalysisResult result, EventRecord record) {
         const auto& config = core::GetAnalysisRuntimeConfig();
         const auto recording_bridge = EventRecordingBridgeSnapshot();
@@ -3563,8 +3645,13 @@ public:
             TraceLocked("drop", &record);
             return;
         }
-        if (queue_.size() >= config.analysis_event_storage_max_queue) {
+        if (BacklogLocked() >= config.analysis_event_storage_max_queue) {
             ++dropped_count_;
+            // 이미 인출한 사건은 취소할 수 없다. 제거할 대기 사건이 없으면 신규 접수의 포화를 기록한다.
+            if (queue_.empty()) {
+                TraceLocked("drop", &record);
+                return;
+            }
             auto dropped = std::move(queue_.front());
             queue_.pop_front();
             TraceLocked("drop", &dropped.record);
@@ -3576,7 +3663,7 @@ public:
         ++enqueued_count_;
         TraceLocked("accepted", &queue_.back().record);
         StartWorkerLocked();
-        cv_.notify_one();
+        cv_.notify_all();
     }
 
     EventStorageSnapshot Snapshot(bool scan_files = true) const {
@@ -3587,7 +3674,7 @@ public:
             snapshot.enabled = config.analysis_event_storage_enabled;
             snapshot.path = config.analysis_event_storage_path;
             snapshot.active_path = config.analysis_event_storage_path;
-            snapshot.queue_size = queue_.size();
+            snapshot.queue_size = BacklogLocked();
             snapshot.max_queue_size = config.analysis_event_storage_max_queue;
             snapshot.enqueued_count = enqueued_count_;
             snapshot.stored_count = stored_count_;
@@ -3641,6 +3728,16 @@ public:
     }
 
 private:
+    std::size_t InFlightLocked() const {
+        return static_cast<unsigned>(preparing_) + static_cast<unsigned>(ready_.has_value()) +
+               static_cast<unsigned>(publishing_);
+    }
+
+    // 기존 queueSize는 현재 한 건 뒤의 적체다. 다음 사건을 먼저 준비해도 적체에서 빼지 않는다.
+    std::size_t BacklogLocked() const {
+        return queue_.size() + (InFlightLocked() > 1 ? 1U : 0U);
+    }
+
     // 격리 종료 진단에서만 접수 순서와 최종 파일을 대조한다. 사용자 지정 문자열은 기록하지 않는다.
     static int OpenTrace() {
         const char* trace = std::getenv("MEDIA_SERVER_EVENT_STORAGE_TRACE");
@@ -3675,12 +3772,14 @@ private:
         clock_gettime(CLOCK_MONOTONIC, &stamp);
         const auto ns = static_cast<unsigned long long>(stamp.tv_sec) * 1000000000ULL + stamp.tv_nsec;
         const auto costs = cache ? cache->costs : StorageCosts{};
-        char line[1024];
+        char line[1536];
         const int length = std::snprintf(line, sizeof(line),
             "[event-storage] {\"sequence\":%llu,\"mediaFailures\":%llu,\"fileFailures\":%llu,\"ns\":%llu,\"edge\":\"%s\",\"id\":\"%s\",\"queue\":%zu,"
             "\"accepted\":%llu,\"stored\":%llu,\"failed\":%llu,\"dropped\":%llu,\"frameFiles\":%zu,\"frameBytes\":%zu,\"frameHits\":%zu,\"clones\":%zu,\"stopping\":%s,"
             "\"waitNs\":%llu,\"encodeNs\":%llu,\"publishNs\":%llu,\"copyNs\":%llu,\"cloneNs\":%llu,\"epoch\":%llu,"
-            "\"selectedFrames\":%zu,\"bufferFrames\":%zu,\"firstPtsMs\":%lld,\"lastPtsMs\":%lld}\n",
+            "\"preparing\":%d,\"ready\":%d,\"publishing\":%d,\"inFlight\":%zu,"
+            "\"snapshotEncodes\":%zu,\"snapshotHits\":%zu,\"cropEncodes\":%zu,\"cropHits\":%zu,\"cropFallbacks\":%zu,"
+            "\"frameEncodes\":%zu,\"webmEncodes\":%zu,\"selectedFrames\":%zu,\"bufferFrames\":%zu,\"firstPtsMs\":%lld,\"lastPtsMs\":%lld}\n",
             ++trace_sequence_, static_cast<unsigned long long>(snapshot_hook_failed_count_ + clip_hook_failed_count_),
             static_cast<unsigned long long>(rotation_failed_count_ + retention_failed_count_),
             ns, edge, id, queue_.size(),
@@ -3692,6 +3791,9 @@ private:
             static_cast<unsigned long long>(costs.wait), static_cast<unsigned long long>(costs.encode),
             static_cast<unsigned long long>(costs.publish), static_cast<unsigned long long>(costs.copy),
             static_cast<unsigned long long>(costs.clone), static_cast<unsigned long long>(costs.epoch),
+            preparing_, ready_.has_value(), publishing_, InFlightLocked(),
+            costs.snapshot_encodes, costs.snapshot_hits, costs.crop_encodes, costs.crop_hits,
+            costs.crop_fallbacks, costs.frame_encodes, costs.webm_encodes,
             costs.selected, costs.buffered, static_cast<long long>(costs.first), static_cast<long long>(costs.last));
         if (length > 0 && static_cast<std::size_t>(length) < sizeof(line)) {
             (void)::write(trace_fd_, line, static_cast<std::size_t>(length));
@@ -3706,93 +3808,165 @@ private:
         worker_ = std::thread([this] { WorkerLoop(); });
     }
 
+    // 한 준비자가 snapshot/crop을 비공개 경로에 만들고 한 게시자가 clip과 원장을 FIFO로 마친다.
+    // 이미지 4 MiB와 clip 12 MiB를 독립 소유해 합산 16 MiB를 지킨다. frame FD 캐시는 게시자 전용이다.
+    static constexpr std::size_t kImageBudget = ClipEncoding::kLimit / 4;
     void WorkerLoop() {
-        ClipEncoding previous;
-        while (true) {
-            QueuedEvent item;
-            {
-                std::unique_lock lock(mu_);
-                if (queue_.empty() && !previous.Empty()) {
-                    // 생산자 잠금 밖에서 인코딩 메모리를 반환한다. 아래 조건식이
-                    // 잠금을 놓은 동안 들어온 사건과 종료 요청도 다시 확인한다.
-                    lock.unlock();
-                    previous = {};
-                    lock.lock();
-                }
-                cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
-                if (stop_ && queue_.empty()) {
-                    return;
-                }
-                item = std::move(queue_.front());
-                queue_.pop_front();
-                TraceLocked("dequeue", &item.record);
-            }
-
-            previous.costs = {};
-            previous.selected = RecorderFrameBuffer().Finish(*item.window, previous.costs);
-            if (item.window->capacity_failure) {
+        ClipEncoding images(kImageBudget);
+        ClipEncoding clips(ClipEncoding::kLimit - kImageBudget);
+        std::thread publisher;
+        try {
+            publisher = std::thread([this, &clips] {
+                while (auto prepared = TakeReady(clips)) PublishOne(*prepared, clips);
+            });
+        } catch (const std::system_error&) {
+            // 스레드를 확보하지 못해도 같은 준비·게시 단계를 현재 작업자에서 순차로 수행한다.
+        }
+        while (auto item = TakeQueued(images)) {
+            PreparedEvent prepared;
+            prepared.item = std::move(*item);
+            images.costs = {};
+            images.selected = RecorderFrameBuffer().Finish(*prepared.item.window, images.costs);
+            if (prepared.item.window->capacity_failure) {
                 std::lock_guard lock(mu_);
                 ++clip_hook_failed_count_;
                 last_clip_error_ = "event frame byte limit reached";
             }
-            ApplyMediaHooks(item.result, &item.record, previous);
-            previous.selected.reset();
-            const auto& config = core::GetAnalysisRuntimeConfig();
-            if (!config.analysis_event_storage_enabled) {
-                continue;
-            }
-            const std::uint64_t next_record_bytes =
-                static_cast<std::uint64_t>(EventRecordJson(item.record).size() + 1);
-            bool rotated = false;
-            std::string rotation_error;
-            if (RotateActiveEventStorageIfNeeded(next_record_bytes, &rotated, &rotation_error)) {
-                if (rotated) {
-                    std::lock_guard lock(mu_);
-                    ++rotated_count_;
-                }
-            } else {
-                std::lock_guard lock(mu_);
-                ++rotation_failed_count_;
-                last_error_ = TrimForLog(rotation_error.empty() ? "failed to rotate event storage"
-                                                                : rotation_error);
-            }
-            FileEventStorage storage(core::GetAnalysisRuntimeConfig().analysis_event_storage_path);
-            std::string error_message;
-            if (storage.Store(item.record, &error_message)) {
-                if (rotated) {
-                    const RetentionResult retention = ApplyEventStorageRetention();
-                    if (retention.deleted_count > 0 || retention.deleted_bytes > 0 ||
-                        retention.failed_count > 0) {
-                        std::lock_guard lock(mu_);
-                        retention_deleted_count_ += retention.deleted_count;
-                        retention_deleted_bytes_ += retention.deleted_bytes;
-                        retention_failed_count_ += retention.failed_count;
-                        if (!retention.last_error.empty()) {
-                            last_error_ = TrimForLog(retention.last_error);
-                        }
-                    }
-                }
-                std::lock_guard lock(mu_);
-                ++stored_count_;
-                TraceLocked("stored", &item.record, &previous);
-                continue;
-            }
-            previous.frames = {};
+            PrepareImages(prepared, images);
+            prepared.frames = std::move(*images.selected);
+            images.selected.reset();
+            prepared.costs = images.costs;
+            prepared.item.window.reset();
             {
                 std::lock_guard lock(mu_);
-                ++failed_count_;
-                TraceLocked("failed", &item.record);
-                last_error_ = TrimForLog(error_message.empty() ? "failed to store event record" : error_message);
+                preparing_ = false;
+                ready_.emplace(std::move(prepared));
+                TraceLocked("prepared", &ready_->item.record, &images);
+                cv_.notify_all();
             }
-            std::cerr << "[event-storage] failed path=" << core::GetAnalysisRuntimeConfig().analysis_event_storage_path
-                      << " error=" << error_message << "\n";
+            if (!publisher.joinable()) {
+                auto current = TakeReady(clips);
+                PublishOne(*current, clips);
+            }
         }
+        {
+            std::lock_guard lock(mu_);
+            preparation_done_ = true;
+            cv_.notify_all();
+        }
+        if (publisher.joinable()) publisher.join();
     }
 
-    void ApplyMediaHooks(const AnalysisResult& result, EventRecord* record, ClipEncoding& previous) {
-        if (record == nullptr) {
+    std::optional<QueuedEvent> TakeQueued(ClipEncoding& images) {
+        std::unique_lock lock(mu_);
+        const bool allow_lookahead = core::GetAnalysisRuntimeConfig().analysis_event_storage_max_queue > 1;
+        while (ready_ || (!allow_lookahead && publishing_) || queue_.empty()) {
+            if (stop_ && queue_.empty()) return {};
+            if (queue_.empty() && !InFlightLocked() && !images.Empty()) {
+                lock.unlock();
+                images.Release();
+                lock.lock();
+                continue;
+            }
+            cv_.wait(lock);
+        }
+        auto item = std::move(queue_.front());
+        queue_.pop_front();
+        preparing_ = true;
+        TraceLocked("dequeue", &item.record);
+        return item;
+    }
+
+    std::optional<PreparedEvent> TakeReady(ClipEncoding& clips) {
+        std::unique_lock lock(mu_);
+        while (!ready_) {
+            if (preparation_done_) return {};
+            if (queue_.empty() && !InFlightLocked() && !clips.Empty()) {
+                lock.unlock();
+                clips.Release();
+                lock.lock();
+                continue;
+            }
+            cv_.wait(lock);
+        }
+        auto result = std::move(ready_);
+        ready_.reset();
+        publishing_ = true;
+        TraceLocked("publish", &result->item.record);
+        cv_.notify_all();
+        return result;
+    }
+
+    void PublishOne(PreparedEvent& prepared, ClipEncoding& previous) {
+        auto& item = prepared.item;
+        previous.costs = prepared.costs;
+        previous.selected = std::move(prepared.frames);
+        FinishMediaHooks(prepared, previous);
+        previous.selected.reset();
+        const auto& config = core::GetAnalysisRuntimeConfig();
+        {
+            std::lock_guard lock(mu_);
+            TraceLocked("published", &item.record, &previous);
+            if (!config.analysis_event_storage_enabled) {
+                publishing_ = false;
+                TraceLocked("bridge-only", &item.record);
+                cv_.notify_all();
+                return;
+            }
+        }
+        const auto line = EventRecordJson(item.record);
+        const auto next_record_bytes = static_cast<std::uint64_t>(line.size() + 1);
+        bool rotated = false;
+        std::string rotation_error;
+        if (RotateActiveEventStorageIfNeeded(next_record_bytes, &rotated, &rotation_error)) {
+            if (rotated) {
+                std::lock_guard lock(mu_);
+                ++rotated_count_;
+            }
+        } else {
+            std::lock_guard lock(mu_);
+            ++rotation_failed_count_;
+            last_error_ = TrimForLog(rotation_error.empty() ? "failed to rotate event storage"
+                                                            : rotation_error);
+        }
+        std::string error_message;
+        if (AppendRecordLine(config.analysis_event_storage_path, line, &error_message)) {
+            if (rotated) {
+                const RetentionResult retention = ApplyEventStorageRetention();
+                if (retention.deleted_count > 0 || retention.deleted_bytes > 0 ||
+                    retention.failed_count > 0) {
+                    std::lock_guard lock(mu_);
+                    retention_deleted_count_ += retention.deleted_count;
+                    retention_deleted_bytes_ += retention.deleted_bytes;
+                    retention_failed_count_ += retention.failed_count;
+                    if (!retention.last_error.empty()) {
+                        last_error_ = TrimForLog(retention.last_error);
+                    }
+                }
+            }
+            std::lock_guard lock(mu_);
+            ++stored_count_;
+            publishing_ = false;
+            TraceLocked("stored", &item.record, &previous);
+            cv_.notify_all();
             return;
         }
+        previous.frames = {};
+        {
+            std::lock_guard lock(mu_);
+            ++failed_count_;
+            publishing_ = false;
+            cv_.notify_all();
+            TraceLocked("failed", &item.record);
+            last_error_ = TrimForLog(error_message.empty() ? "failed to store event record" : error_message);
+        }
+        std::cerr << "[event-storage] failed path=" << core::GetAnalysisRuntimeConfig().analysis_event_storage_path
+                  << " error=" << error_message << "\n";
+    }
+
+    void PrepareImages(PreparedEvent& prepared, ClipEncoding& previous) {
+        auto* record = &prepared.item.record;
+        const auto& result = prepared.item.result;
         const auto& config = core::GetAnalysisRuntimeConfig();
         Measure publication{previous.costs.publish};
         record->pre_event_ms = config.analysis_event_pre_event_ms;
@@ -3804,7 +3978,7 @@ private:
         snapshot_options.pre_event_ms = config.analysis_event_pre_event_ms;
         snapshot_options.post_event_ms = config.analysis_event_post_event_ms;
         snapshot_options.clip_buffer_ms = config.analysis_event_clip_buffer_ms;
-        PendingMedia pending;
+        auto& pending = prepared.media;
         FileEventSnapshotHook file_snapshot_hook(pending, previous, &result);
         NoOpEventSnapshotHook noop_snapshot_hook;
         EventSnapshotHook& snapshot_hook =
@@ -3830,7 +4004,15 @@ private:
             ++snapshot_hook_failed_count_;
             last_snapshot_error_ = TrimForLog(error_message);
         }
+    }
 
+    void FinishMediaHooks(PreparedEvent& prepared, ClipEncoding& previous) {
+        const auto& config = core::GetAnalysisRuntimeConfig();
+        const auto& result = prepared.item.result;
+        auto* record = &prepared.item.record;
+        auto& pending = prepared.media;
+        std::string error_message;
+        Measure publication{previous.costs.publish};
         EventMediaHookOptions clip_options;
         clip_options.enabled = config.analysis_event_clip_hook_enabled;
         clip_options.directory = config.analysis_event_clip_dir;
@@ -3870,7 +4052,7 @@ private:
             record->bbox_crop_path.clear();
             if (!bridge_result.derived_clip_ready) record->clip_path.clear();
             std::lock_guard lock(mu_);
-            if (snapshot_options.enabled) {
+            if (config.analysis_event_snapshot_hook_enabled) {
                 ++snapshot_hook_failed_count_;
                 last_snapshot_error_ = TrimForLog(error_message);
             }
@@ -3961,6 +4143,8 @@ private:
     unsigned long long trace_sequence_{0};
     const int trace_fd_{OpenTrace()};
     std::deque<QueuedEvent> queue_;
+    std::optional<PreparedEvent> ready_;
+    bool preparing_{false}, publishing_{false}, preparation_done_{false};
     std::thread worker_;
     bool worker_started_{false};
     bool stop_{false};
@@ -4019,41 +4203,7 @@ bool NoOpEventClipHook::CaptureClip(const EventRecord& /*record*/,
 FileEventStorage::FileEventStorage(std::string path) : path_(std::move(path)) {}
 
 bool FileEventStorage::Store(const EventRecord& record, std::string* error_message) {
-    const std::filesystem::path path(path_);
-    const std::filesystem::path parent = path.parent_path();
-    std::error_code ec;
-    if (!parent.empty()) {
-        std::filesystem::create_directories(parent, ec);
-        if (ec) {
-            if (error_message != nullptr) {
-                *error_message = ec.message();
-            }
-            return false;
-        }
-    }
-
-    std::ofstream output(path, std::ios::out | std::ios::app);
-    if (!output.good()) {
-        if (error_message != nullptr) {
-            *error_message = "failed to open event storage file";
-        }
-        return false;
-    }
-    if (EventStorageFileNeedsLeadingNewline(path)) {
-        output << "\n";
-    }
-    output << EventRecordJson(record) << "\n";
-    output.close();
-    if (!output.good()) {
-        if (error_message != nullptr) {
-            *error_message = "failed to write event record";
-        }
-        return false;
-    }
-    if (error_message != nullptr) {
-        error_message->clear();
-    }
-    return true;
+    return AppendRecordLine(path_, EventRecordJson(record), error_message);
 }
 
 void DispatchEventRecords(const AnalysisResult& result, const std::vector<AnalysisEvent>& events) {
