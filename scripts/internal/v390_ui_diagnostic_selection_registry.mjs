@@ -12,6 +12,7 @@ export const diagnosticSelectionModes = Object.freeze({
   eventRecordOwnerImpactSweep: "event-record-owner-impact-sweep",
   eventRecordOptionalTemplateClosureSweep: "event-record-optional-template-closure-sweep",
   remainingActualCensusSweep: "remaining-actual-census-sweep",
+  startupImpact: "v460-startup-impact",
   integratedImpact: "v460-integrated-impact",
 });
 
@@ -71,6 +72,14 @@ export const diagnosticSelectionModeRegistry = Object.freeze([
     selectionKind: "immutable-remaining-actual-census",
     expectedCount: 133,
     expectedStartCaseId: "EVT-007",
+  }),
+  Object.freeze({
+    mode: diagnosticSelectionModes.startupImpact,
+    artifactSchema: "media-server.v460-ui-startup-impact.v1",
+    selectionKind: "immutable-startup-impact",
+    expectedCount: 17,
+    expectedStartCaseId: "UI-001",
+    idsSha256: "76bc10e158cf045cff5a91d5d23850d001dbed0fea71d4367ef23e501570a981",
   }),
   Object.freeze({
     mode: diagnosticSelectionModes.integratedImpact,

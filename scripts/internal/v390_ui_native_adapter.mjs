@@ -1239,6 +1239,232 @@ const legacyRequestEvidenceTuples = Object.freeze({
   "independent-readback": Object.freeze(["page", "page", "independent-readback", "independent-readback"]),
 });
 
+// 등록된 제외 항목의 구조 판독만 지원한다. 문구·권한·시각 판단은 독립 검토에서 별도로 한다.
+export function registeredResponseFields(error) {
+  const match = /응답에서 제외(?: [(]|: |할 필드 )([^.]+)/u.exec(error || "");
+  return match ? [...new Set(match[1].split(")")[0].split(",").map(key => key.trim()).filter(Boolean))] : [];
+}
+
+// JSON.parse가 같은 키의 앞 값을 가리기 전에 객체별 키 중복을 거부한다.
+function uniqueResponseJson(text) {
+  const body = JSON.parse(text);
+  const levels = [];
+  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/gu)) {
+    if (token === "{") levels.push(new Set());
+    else if (token === "}") levels.pop();
+    else if (token.endsWith(":")) {
+      const key = JSON.parse(token.slice(0,-1));
+      if (levels.at(-1).has(key)) throw new Error("ambiguous response field");
+      levels.at(-1).add(key);
+    }
+  }
+  return body;
+}
+
+// 예외는 성공한 운영자 GET의 정확한 직렬화 위치에만 적용한다.
+// 나머지 객체와 오류 본문은 기존 금지 필드 판독기에 그대로 전달한다.
+function scopedField(body, route, sourcesPath) {
+  if (route === "/ops/api/runtime/status" && body?.ok === true && body.debugCounters) {
+    const entries = Object.entries(body.debugCounters);
+    if (entries.some(([,v]) => Number.isFinite(v)) && entries.every(([k,v]) =>
+        k === "analysisTapReuseKey" ? typeof v === "string" && !/[\r\n]|:\/\/|password|tokenHash/i.test(v)
+          : counterNames.has(k) && Number.isFinite(v))) {
+      const {debugCounters,...rest} = body;
+      return ["debugCounters",rest];
+    }
+  }
+  if (route === "/ops/api/sources" && sourcesPath && body?.status === "registry" &&
+      body.storagePath === sourcesPath && Array.isArray(body.sources)) {
+    const {storagePath,...rest} = body;
+    rest.sources = body.sources.map(source => {
+      const value = source?.recording?.storagePath;
+      if (typeof value !== "string" || path.isAbsolute(value) || value.includes("..") ||
+          /[\\:\x00-\x1f]/u.test(value)) return source;
+      const {storagePath,...recording} = source.recording;
+      return {...source,recording};
+    });
+    return ["storagePath",rest];
+  }
+  return [];
+}
+
+// 허용할 키 집합은 실제 SnapshotJson 직렬화와 오프라인에서 대조한다.
+const counterNames = new Set([
+  "rtspMediaConfiguredCount",
+  "rtspMediaUnpreparedCount",
+  "rtspEgressSessionCreatedCount",
+  "rtspEgressSessionStartedCount",
+  "rtspEgressSessionStoppedCount",
+  "rtspEgressSessionDestroyedCount",
+  "rtspAppsrcPushOkCount",
+  "rtspAppsrcPushFailCount",
+  "rtspAppsrcFlowErrorCount",
+  "rtspAppsrcFlowFlushingCount",
+  "rtspAppsrcFlowEosCount",
+  "rtspAppsrcFlowErrorReturnCount",
+  "rtspAppsrcFlowNotLinkedCount",
+  "rtspAppsrcFlowNotNegotiatedCount",
+  "rtspAppsrcFlowOtherErrorCount",
+  "rtspAppsrcFlowErrorAfterStopCount",
+  "rtspAppsrcFlowErrorDuringActiveCount",
+  "rtspAppsrcFlowErrorDuringStoppingCount",
+  "rtspAppsrcLastFlowReturn",
+  "rtspAppsrcLastFlowReturnPhase",
+  "rtspPendingQueuePeak",
+  "rtspPendingQueueSizeAtStop",
+  "rtspPendingQueueSizeAtDestroy",
+  "rtspPendingQueueFlushedCount",
+  "rtspPendingQueueDroppedCount",
+  "appsrcPushAfterStopCount",
+  "rtspPipelineNullTransitionCount",
+  "busWatchCreatedCount",
+  "busWatchDestroyedCount",
+  "appsrcEosSentCount",
+  "appsrcClearedCount",
+  "overlayProbeAttachedCount",
+  "overlayProbeRemovedCount",
+  "sharedStreamSubscriberAddedCount",
+  "sharedStreamSubscriberRemovedCount",
+  "analysisTapAttachedCount",
+  "analysisTapDetachedCount",
+  "analysisTapCreatedCount",
+  "analysisTapReusedCount",
+  "analysisTapRejectedCount",
+  "analysisTapRefCount",
+  "analysisTapReuseKey",
+  "metadataJsonBuildCount",
+  "metadataJsonBytesTotal",
+  "metadataJsonBytesMax"
+]);
+
+// 본문과 쿠키는 저장하지 않는다. 판독 중의 세션 지문도 실행 원본에 남기지 않는다.
+export async function inspectRegisteredResponse(response, fields, context = {}) {
+  const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const plain = type === "text/plain" && context.negative;
+  if (!plain && type !== "text/html" && type !== "application/json" && !type.endsWith("+json")) return null;
+  const bytes = await response.body();
+  if (!bytes.length) throw new Error("empty required response");
+  const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+  const json = !plain && type !== "text/html";
+  const body = json ? uniqueResponseJson(text) : text;
+  if (json && context.route === "/auth/whoami" && body.authenticated === true &&
+      body.role === "operator" && Array.isArray(body.scopes) && body.scopes.includes("ops:read")) {
+    context.identify();
+  }
+  const [field,rest] = json ? scopedField(body,context.route,context.sourcesPath) : [];
+  const matches = fields.filter(key => plain ? text.toLowerCase().includes(key.toLowerCase())
+    : containsForbiddenResponseMaterial(body,key,type));
+  if (field && matches.includes(field) && !containsForbiddenResponseMaterial(rest,field,type)) {
+    context.authorize(field);
+  }
+  return {type, bytes:bytes.length, sha256:createHash("sha256").update(bytes).digest("hex"), matches};
+}
+
+// 앱이 오류 응답을 읽지 않으면 Chromium의 요청 종료 통지가 지연될 수 있다.
+// 동일 출처의 유한 JSON 오류 응답 복사본만 소비한다.
+// 요청을 다시 보내거나 원본 스트림과 반환값을 바꾸지 않는다.
+export function observeErrorResponseConsumption() {
+  const fetchOriginal = window.fetch;
+  window.fetch = function (...args) {
+    const operation = Reflect.apply(fetchOriginal, this, args);
+    operation.then(response => {
+      if (response.status >= 400 && response.url && new URL(response.url).origin === location.origin &&
+          /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(response.headers.get("content-type") || "")) {
+        return response.clone().arrayBuffer().then(() => undefined);
+      }
+    }).catch(() => {});
+    return operation;
+  };
+}
+
+// Playwright가 요청 종료를 통지한 뒤에만 본문을 읽는다.
+// 본문 판독 대기와 실제 조작 완료 근거는 분리한다.
+export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseId} = {}) {
+  const operators = new Set();
+  const grants = new Map();
+  const targets = new Set();
+  const responses = [];
+  const active = new Map();
+  const finish = (request, state) => {
+    const item = active.get(request);
+    if (!item) return;
+    item.row.state = state;
+    active.delete(request);
+  };
+  return {
+    responses,
+    observe(request, response, row) {
+      const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
+      row.terminal = "pending";
+      responses.push(row);
+      const bodyless = row.method === "HEAD" || [204,205,304].includes(row.status);
+      const redirect = [301,302,303,307,308].includes(row.status);
+      const inspect = type === "text/html" || type === "application/json" || type.endsWith("+json");
+      row.state = bodyless ? "bodyless" : redirect ? "redirect" :
+        type === "text/event-stream" ? "stream" : inspect ? "awaiting-finish" : "unsupported";
+      row.required = !bodyless && !redirect && (inspect || [401,403].includes(row.status));
+      const url = httpBase && new URL(response.url());
+      const local = url && url.origin === httpBase && row.method === "GET" && !url.search;
+      const route = local && row.status === 200 && role === "operator" ? url.pathname : "";
+      const negative = local && caseId === "SAFE-016" && url.pathname === "/__v390-undefined-route__";
+      if (negative) {
+        targets.add(row);
+        row.required = true;
+        if (type === "text/plain") row.state = "awaiting-finish";
+      }
+      // headerValue는 Request.headers()에서 생략되는 실제 cookie 헤더까지 확인한다.
+      const session = ["/auth/whoami","/ops/api/runtime/status","/ops/api/sources"].includes(route)
+        ? request.headerValue("cookie").then(header => {
+          const values = (header || "").split(/;\s*/).filter(v => /^media_server_session=.+/.test(v));
+          return values.length === 1 ? createHash("sha256").update(values[0]).digest("hex") : null;
+        }).catch(() => null) : null;
+      active.set(request,{response,row,route,negative,session});
+    },
+    terminal(request, outcome) {
+      const item = active.get(request);
+      if (!item || item.row.terminal !== "pending") return;
+      const {row,response} = item;
+      row.terminal = outcome;
+      if (outcome !== "finished") return finish(request,"cancelled");
+      if (row.state !== "awaiting-finish") return finish(request,row.state);
+      row.state = "reading";
+      const read = session => inspectRegisteredResponse(response,fields,{
+        negative:item.negative, route:item.route, sourcesPath,
+        identify:() => { if (session) operators.add(session); },
+        authorize:field => { if (session) grants.set(row,{session,field,route:item.route}); },
+      });
+      return (item.session ? item.session.then(read) : read(null)).then(observation => {
+        if (active.get(request) !== item) return;
+        row.observation = observation;
+        finish(request,"inspected");
+      }, () => finish(request,"unavailable"));
+    },
+    ready() {
+      return !responses.some(row => row.required && ["awaiting-finish","reading"].includes(row.state));
+    },
+    verify() {
+      if (caseId === "SAFE-016" && (!targets.size || [...targets].some(row => row.status !== 404))) {
+        throw new Error("missing negative route response");
+      }
+      for (const [row,{session,field,route}] of grants) {
+        if (row.state !== "inspected" || !operators.has(session)) continue;
+        row.observation.matches = row.observation.matches.filter(key => key !== field);
+        row.observation.scoped = {role:"operator",scope:"ops:read",route,field};
+      }
+      if (responses.some(row => row.required && (row.terminal !== "finished" ||
+          row.state !== "inspected" || !row.observation || row.observation.matches.length))) {
+        throw new Error("registered response body evidence incomplete");
+      }
+    },
+    close() {
+      for (const [request,{row}] of active) {
+        if (row.terminal === "pending") row.terminal = "page-closed";
+        finish(request,"unavailable");
+      }
+    },
+  };
+}
+
 export function legacyRequestEvidenceTuple(lifecycleClass, {
   actionInvocationId = "",
   navigationInvocationId = "",
@@ -1261,99 +1487,35 @@ export function legacyRequestEvidenceTuple(lifecycleClass, {
   });
 }
 
-// 등록된 제외 항목의 구조 판독만 지원한다. 문구·권한·시각 판단은 독립 검토에서 별도로 한다.
-export function registeredResponseFields(error) {
-  const match = /응답에서 제외(?: [(]|: |할 필드 )([^.]+)/u.exec(error || "");
-  return match ? [...new Set(match[1].split(")")[0].split(",").map(key => key.trim()).filter(Boolean))] : [];
+async function openNativePlaywrightPage(playwright, options) {
+  return acquireNativePage(owner => createNativePage(playwright,options,owner));
 }
 
-// 원본은 브라우저 안의 응답에서만 읽고 값·헤더·주소를 기록하지 않는다.
-// 읽지 못한 응답에는 제외 성공을 부여할 수 없다.
-export async function inspectRegisteredResponse(response, fields) {
-  const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
-  if (type !== "text/html" && type !== "application/json" && !type.endsWith("+json")) return null;
-  const bytes = await response.body();
-  const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
-  const body = type === "text/html" ? text : JSON.parse(text);
-  return {type, bytes:bytes.length, sha256:createHash("sha256").update(bytes).digest("hex"),
-    matches:fields.filter(key => containsForbiddenResponseMaterial(body,key,type))};
+// 새 context나 첫 이동이 실패해도 이미 소유한 자원을 모두 반환한다.
+// 기동 자체가 예외로 끝나면 자원 획득 전 실패로 추정하지 않는다.
+export async function acquireNativePage(create) {
+  const owner = {};
+  try {
+    return await create(owner);
+  } catch (primary) {
+    const state = {launched:Boolean(owner.browser),contextCreated:Boolean(owner.context),
+      closeAttempted:false,contextClosed:false,browserClosed:false};
+    for (const key of ["context","browser"]) {
+      if (!owner[key]) continue;
+      state.closeAttempted = true;
+      try {
+        await owner[key].close();
+        state[key+"Closed"] = true;
+      } catch { /* 다른 자원의 반환 시도를 계속하고 아래에서 미확인을 전파한다. */ }
+    }
+    owner.audit?.close();
+    const failure = primary instanceof Error ? primary : new Error("browser open failed",{cause:primary});
+    failure.openCleanup = state;
+    throw failure;
+  }
 }
 
-// 앱이 오류 응답을 읽지 않으면 Chromium의 요청 종료 통지가 지연될 수 있다.
-// 동일 출처의 유한 JSON 오류 응답 복사본만 소비한다.
-// 요청을 다시 보내거나 원본 스트림과 반환값을 바꾸지 않는다.
-export function observeErrorResponseConsumption() {
-  const fetchOriginal = window.fetch;
-  window.fetch = function (...args) {
-    const operation = Reflect.apply(fetchOriginal, this, args);
-    operation.then(response => {
-      if (response.status >= 400 && response.url && new URL(response.url).origin === location.origin &&
-          /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(response.headers.get("content-type") || "")) {
-        return response.clone().arrayBuffer().then(() => undefined);
-      }
-    }).catch(() => {});
-    return operation;
-  };
-}
-
-// Playwright가 요청 종료를 통지한 뒤에만 본문을 읽는다.
-// 본문 판독 대기와 실제 조작 완료 근거는 분리한다.
-export function registeredResponseAudit(fields) {
-  const responses = [];
-  const active = new Map();
-  const finish = (request, state) => {
-    const item = active.get(request);
-    if (!item) return;
-    item.row.state = state;
-    active.delete(request);
-  };
-  return {
-    responses,
-    observe(request, response, row) {
-      const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
-      row.terminal = "pending";
-      responses.push(row);
-      const bodyless = row.method === "HEAD" || [204,205,304].includes(row.status);
-      const redirect = [301,302,303,307,308].includes(row.status);
-      const inspect = type === "text/html" || type === "application/json" || type.endsWith("+json");
-      row.state = bodyless ? "bodyless" : redirect ? "redirect" :
-        type === "text/event-stream" ? "stream" : inspect ? "awaiting-finish" : "unsupported";
-      row.required = !bodyless && !redirect && (inspect || [401,403].includes(row.status));
-      active.set(request,{response,row});
-    },
-    terminal(request, outcome) {
-      const item = active.get(request);
-      if (!item || item.row.terminal !== "pending") return;
-      const {row,response} = item;
-      row.terminal = outcome;
-      if (outcome !== "finished") return finish(request,"cancelled");
-      if (row.state !== "awaiting-finish") return finish(request,row.state);
-      row.state = "reading";
-      return inspectRegisteredResponse(response,fields).then(observation => {
-        if (active.get(request) !== item) return;
-        row.observation = observation;
-        finish(request,"inspected");
-      }, () => finish(request,"unavailable"));
-    },
-    ready() {
-      return !responses.some(row => row.required && ["awaiting-finish","reading"].includes(row.state));
-    },
-    verify() {
-      if (responses.some(row => row.required && (row.terminal !== "finished" ||
-          row.state !== "inspected" || !row.observation || row.observation.matches.length))) {
-        throw new Error("registered response body evidence incomplete");
-      }
-    },
-    close() {
-      for (const [request,{row}] of active) {
-        if (row.terminal === "pending") row.terminal = "page-closed";
-        finish(request,"unavailable");
-      }
-    },
-  };
-}
-
-async function openNativePlaywrightPage(playwright, {
+async function createNativePage(playwright, {
   httpBase,
   pagePath,
   timeoutMs,
@@ -1361,12 +1523,13 @@ async function openNativePlaywrightPage(playwright, {
   height = 844,
   executablePath = "",
   storageStatePath = "",
+  sourcesPath = "",
   colorScheme = "light",
   caseId = "",
   navigationCorrelationId = "",
   navigationInvocationId = "",
   onRuntimeSecret = null,
-}) {
+}, owner) {
   const consoleEntries = [];
   const networkEntries = [];
   const requestIdentityRegistry = createCaseOwnedRequestIdentityRegistry({
@@ -1384,7 +1547,8 @@ async function openNativePlaywrightPage(playwright, {
   const correlationRouteFailures = [];
   const definition = caseId && require("../../test/fixtures/current_feature_registry.json").features.find(f => f.id === caseId);
   const fields = registeredResponseFields(definition?.expect.error);
-  const audit = registeredResponseAudit(fields);
+  const role = definition?.uiCases?.find(item => item.id === caseId)?.role;
+  const audit = registeredResponseAudit(fields,{httpBase,role,sourcesPath,caseId});
   const inspection = {fields, responses:audit.responses};
   const pendingSafeResponseReads = new Set();
   const safeResponseReadFailures = [];
@@ -1550,11 +1714,14 @@ async function openNativePlaywrightPage(playwright, {
     env: secretStrippedBrowserEnv(),
     ...(executablePath ? { executablePath } : {}),
   });
+  owner.audit = audit;
+  owner.browser = browser;
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme,
     ...(storageStatePath ? { storageState: storageStatePath } : {}),
   });
+  owner.context = context;
   await context.route("**/*", async route => {
     const request = route.request();
     const headers = { ...request.headers() };
@@ -2575,6 +2742,12 @@ async function openNativePlaywrightPage(playwright, {
       kind = "explicit-navigation",
       lifecycleScope = "operation",
     } = {}) => {
+      // 최종 HTML이 반환되기 전에 같은 문서의 네트워크 세션을 닫지 않는다.
+      if (fields.length && ["form-readback-source-navigation","form-readback-restore-navigation"].includes(kind)) {
+        const deadline = Date.now() + timeoutMs;
+        while (!audit.ready() && Date.now() < deadline) await page.waitForTimeout(10);
+        audit.verify();
+      }
       // 독립 readback 보조 이동만 기다리며 사용자 이동과 요청 캡처 수명은 변경하지 않는다.
       const pendingRequestSnapshot = kind === "catalog-source-navigation" || kind === "catalog-restore-navigation"
         ? await waitForPendingRequestSnapshot({ seal: false }) : null;

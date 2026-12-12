@@ -684,7 +684,10 @@ export async function runCanonicalParentOrchestration({
         nextCaseIndex = index + 1;
         // 실패 행은 먼저 보존한다. 복구나 브라우저 반환이 불확실하면 같은 환경을 재사용할 수 없다.
         const cleanup = result.cleanupAttestation;
-        if (!cleanup.pass || !cleanup.caseRuntimeRestored || !cleanup.browserContextClosed) {
+        const neverOpened = result.status === "FAIL" && child.summary.actualBrowserExecution === false &&
+          cleanup.primaryFailurePreserved && cleanup.browserCloseAttempted === false &&
+          cleanup.browserContextClosed === false;
+        if (!cleanup.pass || !cleanup.caseRuntimeRestored || (!cleanup.browserContextClosed && !neverOpened)) {
           setInfra({code:"PORT_RUNTIME_CONTAMINATION", phase:"child-cleanup", caseId:item.caseId,
             detailCode:cleanup.failureCode || "CASE_RUNTIME_CLEANUP_FAILED"});
           break;
@@ -845,7 +848,7 @@ export function validateCanonicalParentChildSummary({
       (cleanup.pass ? cleanup.failureCode !== "" : !String(cleanup.failureCode || ""))) {
     errors.push("child-cleanup-attestation-missing");
   }
-  if (status === "PASS" && cleanup?.pass !== true) {
+  if (status === "PASS" && (cleanup?.pass !== true || !cleanup.browserContextClosed)) {
     errors.push("child-pass-cleanup-mismatch");
   }
   const childFailureCensus = summary?.case?.failureCensus;

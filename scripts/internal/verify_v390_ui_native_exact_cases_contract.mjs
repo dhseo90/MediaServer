@@ -1994,7 +1994,7 @@ check("EVT-023/026 expected digest binds one materialized EventRecord identity b
     caseRuntimeRestored: true,
   });
   assert(attestation.pass === true && attestation.caseRuntimeRestored === true &&
-    attestation.browserContextClosed === true,
+    attestation.browserCloseAttempted === false && attestation.browserContextClosed === false,
   "pre-browser expected-digest failure does not retain a passing cleanup attestation");
   assert(runnerSource.indexOf("caseContext = await caseRuntime.prepareCase(item);") <
     runnerSource.indexOf("assertExpectedFixtureDigestBeforeBrowser(item, caseContext)") &&

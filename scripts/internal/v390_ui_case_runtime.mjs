@@ -851,6 +851,13 @@ export function buildEventReviewNoteDigestEvidence({
   });
 }
 
+export function reviewSeedReadbackPath(eventId, owner) {
+  assert(owner?.kind === "event-record" && owner.identity === eventId &&
+    ["archive","primary","related"].includes(owner.role), "review readback owner mismatch");
+  return "/ops/api/events/reviews/" + encodeURIComponent(eventId) +
+    (owner.role === "archive" ? "?includeArchives=1" : "?includeArchives=0");
+}
+
 export function validateEventReviewSeedWriteReceipt({
   caseId = "",
   eventId = "",
@@ -3854,7 +3861,7 @@ export function createV390UiCaseRuntime({
         );
         const storageReadback = await requestEndpoint(
           "GET",
-          `/ops/api/events/reviews/${encodeURIComponent(eventId)}`,
+          reviewSeedReadbackPath(eventId, fixtureOwners[index]),
           null,
           item,
           context,
@@ -3993,7 +4000,8 @@ export function createV390UiCaseRuntime({
         const active = ids(await compare("includeArchives=0&evidence=snapshot"));
         const filtered = ids(readback);
         const [current, archive] = familyExpectedRecords.map(row => row.eventId);
-        assert([negative,current,archive].every(id => all.includes(id)) && !filtered.includes(negative) &&
+        assert([negative,current,archive].every(id => all.filter(x => x === id).length === 1) &&
+          [current,archive].every(id => filtered.filter(x => x === id).length === 1) && !filtered.includes(negative) &&
           active.includes(current) && !active.includes(archive) && !active.includes(negative),
         "EVT-007 active, archive or uncaptured membership mismatch");
       }

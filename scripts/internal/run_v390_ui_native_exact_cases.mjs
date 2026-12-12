@@ -1785,7 +1785,7 @@ function caseChildFinalCleanupAttestation(base, primaryFailure, cleanupFailure, 
     caseRuntimeRestoreAttempted: base?.caseRuntimeRestoreAttempted !== false,
     caseRuntimeRestored: pass && base?.caseRuntimeRestored !== false,
     browserCloseAttempted: Boolean(base?.browserCloseAttempted),
-    browserContextClosed: base?.browserContextClosed !== false,
+    browserContextClosed: base?.browserContextClosed === true,
     cleanupEntryCount: Number(base?.cleanupEntryCount ?? 0),
     failureCode: pass
       ? ""
@@ -2371,6 +2371,9 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       width: item.viewport.width,
       height: item.viewport.height,
       storageStatePath,
+      sourcesPath: options.runtimeDescriptor
+        ? JSON.parse(fs.readFileSync(resolveRootOrAbsolute(options.runtimeDescriptor), "utf8")).registrySeedPayloadPaths?.sources
+        : "",
       colorScheme: item.theme,
       caseId: item.caseId,
       navigationCorrelationId: "",
@@ -3050,6 +3053,15 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     };
   } catch (error) {
     primaryFailure = error;
+    if (executionPhase === "browser-open" && !browser) {
+      const opened = error?.openCleanup;
+      trace.browserOpenCleanup = opened ? structuredClone(opened) : null;
+      browserContextCreated = opened?.contextCreated === true;
+      browserCloseAttempted = opened?.closeAttempted === true;
+      if (!opened?.browserClosed || (browserContextCreated && !opened.contextClosed)) {
+        browserCloseFailure = new Error("browser startup cleanup unconfirmed");
+      }
+    }
     if (error?.postActionLifecycleEvidence) {
       trace.postActionLifecycleEvidence = structuredClone(error.postActionLifecycleEvidence);
     }
@@ -3111,6 +3123,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
         runtimeState.set("__caseRuntimeRestored", true);
       },
       closeBrowser: async () => {
+        if (!browser && browserCloseFailure) throw browserCloseFailure;
         if (!browser) return null;
         browserCloseAttempted = true;
         try {

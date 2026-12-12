@@ -2615,7 +2615,7 @@ check("dashboard marker response projection keeps only digests and fails closed"
 });
 
 // 실제 메서드 본문을 실행하되 브라우저·시계·요청 저장소만 격리 대역으로 제공한다.
-function navigationSettlingHarness({ waitFailure = false } = {}) {
+function navigationSettlingHarness({ waitFailure = false, audit = nativeAdapterModule.registeredResponseAudit([]) } = {}) {
   const start = adapterSource.indexOf("    navigate: async (");
   const end = adapterSource.indexOf("    setCorrelationId:", start);
   assert(start >= 0 && end > start, "navigate source boundary missing");
@@ -2624,12 +2624,14 @@ function navigationSettlingHarness({ waitFailure = false } = {}) {
   const gate = new Promise(resolve => { release = resolve; });
   const navigate = new Function("waitForPendingRequestSnapshot", "documentNavigationLedger",
     "networkEntries", "performNavigation", "buildNavigationEvidence", "urlTarget", "httpBase",
+    "fields","audit","timeoutMs","page",
     `return ({${adapterSource.slice(start, end)}}).navigate;`)(
     async options => { calls.push({kind: "wait", options}); await gate;
       if (waitFailure) throw new Error("pending request snapshot timeout");
       return {unresolvedRequestCount: 0}; },
     [], [], async () => { calls.push({kind: "goto"}); return {invocationId: "test"}; },
-    value => value, value => value, "http://fixture.invalid");
+    value => value, value => value, "http://fixture.invalid",
+    ["password"],audit,30000,{waitForTimeout:async()=>gate});
   return {navigate, calls, release};
 }
 
@@ -2674,11 +2676,29 @@ function pendingSnapshotHarness() {
   const h = {pending, entries, reads, failures, tick: () => {}, get seals() { return seals; }, get now() { return now; }};
   h.wait = new Function("pendingRequests", "networkEntries", "pendingSafeResponseReads",
     "safeResponseReadFailures", "sealRequestCaptureBoundary", "formatSafeResponseReadFailure",
-    "page", "Date", "timeoutMs", `${adapterSource.slice(start, end)}return waitForPendingRequestSnapshot;`)(
+    "page", "Date", "timeoutMs", "audit", `${adapterSource.slice(start, end)}return waitForPendingRequestSnapshot;`)(
     pending, entries, reads, failures, () => { seals++; }, () => "safe response read failure",
-    {waitForTimeout: async ms => { now += ms; h.tick(now); }}, {now: () => now}, 30000);
+    {waitForTimeout: async ms => { now += ms; h.tick(now); }}, {now: () => now}, 30000,nativeAdapterModule.registeredResponseAudit([]));
   return h;
 }
+check("NAV07 form readback waits for the original HTML and rejects a lost response", async () => {
+  for (const kind of ["form-readback-source-navigation","form-readback-restore-navigation"]) {
+    for (const lost of [true,false]) {
+      const audit = nativeAdapterModule.registeredResponseAudit(["password"]);
+      const request = {};
+      audit.observe(request,{headers:()=>({"content-type":"text/html"}),body:async()=>Buffer.from("<html></html>")},
+        {method:"GET",status:200});
+      const h = navigationSettlingHarness({audit});
+      const running = h.navigate("/login",{kind});
+      assert(h.calls.length === 0,"form moved before the original response");
+      await audit.terminal(request,lost ? "failed" : "finished");
+      h.release();
+      let rejected = false;
+      try { await running; } catch { rejected = true; }
+      assert(rejected === lost && h.calls.length === (lost ? 0 : 1),"redirect response lost or substituted");
+    }
+  }
+});
 check("NAV04 missing response and unfinished safe body remain failures", async () => {
   for (const mode of ["missing-response", "pending-body", "failed-body"]) {
     const h = pendingSnapshotHarness(); h.pending.set("a", {requestId: "a"});

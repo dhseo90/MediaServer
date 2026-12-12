@@ -1,0 +1,22 @@
+{
+  "schema": "media-server.v460-ui-startup-impact.v1",
+  "caseIds": [
+    "UI-001",
+    "UI-008",
+    "UI-009",
+    "AUTH-006",
+    "AUTH-007",
+    "AUTH-035",
+    "AUTH-036",
+    "AUTH-037",
+    "EVT-007",
+    "EVT-020",
+    "EVT-023",
+    "EVT-026",
+    "EVT-048",
+    "EVT-049",
+    "SAFE-016",
+    "SAFE-017",
+    "SAFE-018"
+  ]
+}

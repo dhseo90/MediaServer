@@ -670,7 +670,7 @@ function selectedDiagnosticCases({
     selected.forEach(assertDiagnosticRuntimeBinding);
     return selected;
   }
-  if (selectionMode === diagnosticSelectionModes.integratedImpact) {
+  if ([diagnosticSelectionModes.integratedImpact, diagnosticSelectionModes.startupImpact].includes(selectionMode)) {
     assert(!caseId, "integrated impact selection cannot receive --case-id");
     const artifact = readJson(selectionArtifact);
     const selected = manifestCases.filter(item => artifact.caseIds.includes(item.caseId));
@@ -1281,7 +1281,7 @@ function sha256File(filePath) {
 
 function buildCurrentSourceBoundBinary() {
   const buildPath = resolveRootOrAbsolute(options.buildPath);
-  if (selectionMode === diagnosticSelectionModes.integratedImpact) {
+  if ([diagnosticSelectionModes.integratedImpact, diagnosticSelectionModes.startupImpact].includes(selectionMode)) {
     const before = currentGitWorktreeStatus();
     assert(!before && sourceCommit === currentGitCommit(), "integrated candidate drift");
     const tree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd:rootDir, encoding:"utf8" });

@@ -547,11 +547,12 @@ export function buildCaseCleanupAttestation({
   caseRuntimeRestored,
   cleanupEntries = [],
 }) {
-  const browserContextClosed = browserContextCreated !== true ||
-    (browserCloseAttempted === true && !browserCloseFailure);
+  const browserContextClosed = browserContextCreated === true &&
+    browserCloseAttempted === true && !browserCloseFailure;
+  const neverOpened = browserContextCreated === false && browserCloseAttempted === false;
   const pass = !cleanupFailure &&
     !browserCloseFailure &&
-    browserContextClosed &&
+    (browserContextClosed || neverOpened) &&
     caseRuntimeRestored === true;
   return {
     schema: "media-server.v390-ui-case-cleanup-attestation.v1",
@@ -877,7 +878,10 @@ export function classifyDiagnosticCaseDisposition({
   const lifecyclePass = contaminated !== true &&
     cleanupAttestation?.pass === true &&
     cleanupAttestation?.caseRuntimeRestored === true &&
-    cleanupAttestation?.browserContextClosed === true;
+    (cleanupAttestation?.browserContextClosed === true ||
+      (childSummary?.case?.status === "FAIL" && childSummary?.actualBrowserExecution === false &&
+        cleanupAttestation.primaryFailurePreserved && cleanupAttestation.browserCloseAttempted === false &&
+        cleanupAttestation.browserContextClosed === false));
   const provenance = childOutcome?.failureProvenance;
   const primaryFailureEvidence = childOutcome?.primaryFailureEvidence;
   const primaryStructuredEvidence = primaryFailureEvidence?.structuredEvidence;

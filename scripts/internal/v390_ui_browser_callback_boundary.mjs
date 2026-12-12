@@ -505,6 +505,12 @@ const callbackImplementations = Object.freeze({
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ username: argument.username, password: argument.password }),
       });
+      // 이동 전에 같은 fetch의 최종 응답을 끝까지 소비한다. 다른 요청으로 대체하지 않는다.
+      if (response.ok && (!response.redirected || new URL(response.url).origin !== location.origin ||
+          !/^text\/html(?:;|$)/i.test(response.headers.get("content-type") || "") ||
+          !(await response.arrayBuffer()).byteLength)) {
+        throw new Error("runtime.login incomplete redirect body");
+      }
       return {
         schema: "media-server.v390-ui-browser-callback-result.v1",
         callbackId: "runtime.login",
@@ -524,6 +530,12 @@ const callbackImplementations = Object.freeze({
       const response = await fetch("/logout", {
         method: "POST", credentials: "same-origin", redirect: "follow",
       });
+      // 이동 전에 같은 fetch의 최종 응답을 끝까지 소비한다. 다른 요청으로 대체하지 않는다.
+      if (response.ok && (!response.redirected || new URL(response.url).origin !== location.origin ||
+          !/^text\/html(?:;|$)/i.test(response.headers.get("content-type") || "") ||
+          !(await response.arrayBuffer()).byteLength)) {
+        throw new Error("runtime.logout incomplete redirect body");
+      }
       return {
         schema: "media-server.v390-ui-browser-callback-result.v1",
         callbackId: "runtime.logout",

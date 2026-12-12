@@ -15,7 +15,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -48,7 +51,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_js.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -78,7 +84,8 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_bootstrap.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -114,7 +121,8 @@
         "test/vms/auth_browser.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -437,7 +445,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -474,7 +485,10 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -506,7 +520,9 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -546,7 +562,9 @@
         "test/vms/shell_browser.mjs",
         "test/vms/ui_observation.mjs",
         "frontend/src/ops-summary.tsx",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -1611,7 +1629,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_bootstrap.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -1643,7 +1664,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -2274,7 +2298,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/users_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2312,7 +2337,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -2344,7 +2370,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/users_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2382,7 +2409,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -2683,7 +2711,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2715,7 +2746,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -2744,7 +2778,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2776,7 +2813,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -2809,7 +2849,11 @@
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
         "test/vms/bundle_browser.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2846,7 +2890,11 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
         "test/vms/users_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -2878,7 +2926,8 @@
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
         "test/vms/bundle_browser.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2915,7 +2964,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
         "test/vms/users_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -2949,7 +2999,8 @@
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
         "test/vms/bundle_browser.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2988,7 +3039,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
         "test/vms/users_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -10612,7 +10664,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -10659,7 +10712,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -13078,7 +13132,9 @@
       "runners": [
         "scripts/internal/verify_ops_event_records_scope.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -13123,7 +13179,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -13849,7 +13907,9 @@
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -13894,7 +13954,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -14748,7 +14810,8 @@
         "test/vms/ui_observation.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -14790,7 +14853,8 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -19787,7 +19851,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -19818,7 +19885,10 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -21224,7 +21294,8 @@
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/search_detail_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/bundle_cases.json",
@@ -21356,7 +21427,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -25735,7 +25807,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -25782,7 +25855,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -25820,7 +25894,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -25867,7 +25942,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -25905,7 +25981,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -25952,7 +26029,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -25990,7 +26068,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26036,7 +26115,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26074,7 +26154,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26121,7 +26202,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26159,7 +26241,8 @@
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26205,7 +26288,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26243,7 +26327,8 @@
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26289,7 +26374,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26327,7 +26413,8 @@
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26373,7 +26460,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26411,7 +26499,8 @@
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26457,7 +26546,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26495,7 +26585,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26540,7 +26631,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26578,7 +26670,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26623,7 +26716,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26661,7 +26755,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26706,7 +26801,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26744,7 +26840,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26789,7 +26886,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26827,7 +26925,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26872,7 +26971,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26910,7 +27010,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -26955,7 +27056,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -26993,7 +27095,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27038,7 +27141,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -27076,7 +27180,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27121,7 +27226,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -27159,7 +27265,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/rule_effects_browser.mjs"
+        "test/vms/rule_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27204,7 +27311,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -27239,7 +27347,8 @@
       "runners": [
         "scripts/internal/verify_ops_rules_embed_smoke.mjs",
         "test/vms/rules_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27283,7 +27392,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/rules_browser.mjs",
         "test/vms/rules_cases.json",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -27411,7 +27521,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27486,7 +27597,8 @@
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -27632,7 +27744,9 @@
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27676,7 +27790,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -27711,7 +27827,9 @@
       "runners": [
         "scripts/internal/verify_v250_explainable_incident_brief.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27755,7 +27873,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -28130,7 +28250,9 @@
       "runners": [
         "scripts/internal/verify_v260_runtime_dashboard_trends.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -28177,7 +28299,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -28212,7 +28336,9 @@
       "runners": [
         "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -28255,7 +28381,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "uiCases": [
         {
@@ -29453,7 +29581,8 @@
         "test/vms/language.test.mjs",
         "test/vms/search_detail_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -29584,7 +29713,8 @@
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -30074,7 +30204,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_bootstrap.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30105,7 +30238,10 @@
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -30523,7 +30659,10 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30559,7 +30698,10 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -31634,7 +31776,8 @@
         "test/vms/source_effects_browser.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v320_source_reliability_context.mjs"
+        "scripts/internal/verify_v320_source_reliability_context.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -31668,7 +31811,8 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -32402,7 +32546,8 @@
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/search_detail_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -32518,7 +32663,8 @@
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -32853,7 +32999,8 @@
         "test/vms/language.test.mjs",
         "test/vms/search_detail_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -32979,7 +33126,8 @@
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -33648,7 +33796,8 @@
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/env_common.sh",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -33773,7 +33922,8 @@
         "test/vms/live_ice.test.mjs",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -33815,7 +33965,8 @@
       "runners": [
         "scripts/internal/verify_v340_approval_gated_recovery_checklist_audit.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -33862,7 +34013,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -33899,7 +34051,8 @@
       "runners": [
         "scripts/internal/verify_v340_drill_evidence_export_cleanup_manifest.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -33946,7 +34099,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -33983,7 +34137,8 @@
       "runners": [
         "scripts/internal/verify_v340_field_bridge_condition_gates.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34030,7 +34185,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34067,7 +34223,8 @@
       "runners": [
         "scripts/internal/verify_v390_onvif_credential_provider_status.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34114,7 +34271,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34162,7 +34320,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34221,7 +34380,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34258,7 +34418,8 @@
       "runners": [
         "scripts/internal/verify_v390_backup_recovery_handoff_validation.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34305,7 +34466,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34350,7 +34512,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34408,7 +34571,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34452,7 +34616,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34509,7 +34674,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34558,7 +34724,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34620,7 +34787,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34665,7 +34833,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34722,7 +34891,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34762,7 +34932,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34814,7 +34985,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34861,7 +35033,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34920,7 +35093,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -34967,7 +35141,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35026,7 +35201,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35092,7 +35268,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35172,7 +35349,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35345,7 +35523,8 @@
       "runners": [
         "scripts/internal/verify_v340_ops_continuity_drill_workspace_ui.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35392,7 +35571,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35518,7 +35698,8 @@
         "test/vms/channels_browser.mjs",
         "test/vms/channel_save.test.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/channels_cases.json",
@@ -35640,7 +35821,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
         "test/vms/live_ice.test.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35801,7 +35983,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/users_browser.mjs"
+        "test/vms/users_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35843,7 +36026,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35879,7 +36063,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/users_browser.mjs"
+        "test/vms/users_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35921,7 +36106,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -35957,7 +36143,8 @@
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/bundle_browser.mjs",
-        "test/vms/users_browser.mjs"
+        "test/vms/users_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35999,7 +36186,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -36101,7 +36289,8 @@
         "scripts/internal/script_arg_utils.mjs",
         "scripts/internal/verify_local_ice_guard.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -36194,7 +36383,8 @@
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -36313,7 +36503,8 @@
         "test/vms/live_ice.test.mjs",
         "test/vms/rules.test.mjs",
         "test/vms/rules_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -36420,7 +36611,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "test/vms/live_ice.test.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -36535,7 +36727,8 @@
         "test/vms/scenarios.test.mjs",
         "test/vms/live_browser.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -36624,7 +36817,8 @@
         "test/vms/ui_observation.mjs",
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -36768,7 +36962,8 @@
         "scripts/internal/recording_location_resolution_smoke.cpp",
         "scripts/internal/recording_search_seek_smoke.cpp",
         "scripts/internal/recording_search_derived_seek_smoke.cpp",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -36890,7 +37085,8 @@
         "test/vms/live_ice.test.mjs",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -37024,7 +37220,8 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/events_browser.mjs",
         "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -37135,7 +37332,8 @@
         "test/vms/live_ice.test.mjs",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -37303,7 +37501,8 @@
         "test/vms/search_browser.mjs",
         "test/vms/search_query.test.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -37417,7 +37616,8 @@
         "frontend/src/events.tsx",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -37591,7 +37791,8 @@
         "scripts/internal/evidence_ui_state.test.mjs",
         "test/vms/evidence_browser.mjs",
         "scripts/internal/evidence_package_smoke.cpp",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -37697,7 +37898,8 @@
         "frontend/src/events.tsx",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -37902,7 +38104,8 @@
         "scripts/internal/va_review_smoke.cpp",
         "scripts/internal/va_review_confirmed_checks.h",
         "test/vms/record_review.test.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -38017,7 +38220,8 @@
         "frontend/src/events.tsx",
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
-        "scripts/internal/official_test_environment.sh"
+        "scripts/internal/official_test_environment.sh",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -38183,7 +38387,8 @@
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -38288,7 +38493,8 @@
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -38479,7 +38685,8 @@
         "scripts/internal/verify_client_source_dock_events.mjs",
         "scripts/internal/verify_client_tile_info_overlay_health.mjs",
         "scripts/internal/verify_ui_copy_matrix.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -38582,7 +38789,8 @@
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -38778,7 +38986,8 @@
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -38880,7 +39089,8 @@
         "src/analysis/event_storage.cpp",
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -38998,7 +39208,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -39068,7 +39279,8 @@
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -39786,7 +39998,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -39856,7 +40069,8 @@
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -40196,7 +40410,10 @@
         "scripts/internal/gst_environment_test.py",
         "scripts/internal/run_v390_ui_native_diagnostic_sweep.mjs",
         "scripts/internal/v390_ui_diagnostic_selection_registry.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40213,7 +40430,8 @@
         "packaging/native-memory/patches/gst-plugins-good-1.28.1-lifetime.patch",
         "packaging/native-memory/restore-inputs.json",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
-        "test/vms/u7_integrated_impact.json"
+        "test/vms/u7_integrated_impact.json",
+        "test/vms/u7_startup_impact.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -40229,7 +40447,8 @@
         "test/vms/official_build_owner.py",
         "test/vms/official_build_owner_test.py",
         "scripts/internal/verify_v390_ui_native_diagnostic_sweep_contract.mjs",
-        "test/vms/u7_integrated.test.mjs"
+        "test/vms/u7_integrated.test.mjs",
+        "test/vms/u7_startup.test.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -40454,7 +40673,12 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/verify_v390_ui_native_diagnostic_sweep_contract.mjs",
         "test/vms/u7_integrated.test.mjs",
-        "test/vms/u7_integrated_impact.json"
+        "test/vms/u7_integrated_impact.json",
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs",
+        "test/vms/focused_sdk.mjs",
+        "test/vms/u7_startup.test.mjs",
+        "test/vms/u7_startup_impact.json"
       ],
       "uiCases": []
     },
@@ -40874,7 +41098,8 @@
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -40917,7 +41142,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -40952,7 +41178,8 @@
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -40995,7 +41222,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {
@@ -41745,7 +41973,8 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs"
       ],
       "runners": [
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/focused_sdk.mjs"
       ],
       "fixtures": [
         "test/fixtures/v390_ui_native_exact_cases.json"
@@ -41776,7 +42005,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "test/vms/focused_sdk.mjs"
       ],
       "uiCases": [
         {

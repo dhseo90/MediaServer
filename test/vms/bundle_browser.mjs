@@ -13,6 +13,7 @@ import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mj
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
+import {focusedBuild} from './focused_sdk.mjs';
 import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
 import {observationPlan, supplementalPlan, checkSupplementRows, observeContext} from './ui_observation.mjs';
 import {verifyProductShutdown} from './product_shutdown.mjs';
@@ -131,7 +132,9 @@ export function verifiedBuild(binary, source) {
   const data = fs.readFileSync(file);
   const record = JSON.parse(data);
   assert.equal(record.schema, 'media-server.vms-bundle-candidate-build.v1');
-  assert.deepEqual(record.source, source, 'build belongs to a different candidate');
+  const focused = process.env.MEDIA_SERVER_FOCUSED_SDK_RECEIPT;
+  const shared = focused && focusedBuild(root,source,record,digest(data));
+  if (!shared) assert.deepEqual(record.source, source, 'build belongs to a different candidate');
   assert.equal(record.sourceRoot, root);
   assert.equal(record.directory, directory);
   assert.equal(record.directoryDevice, owner.dev);
@@ -143,7 +146,8 @@ export function verifiedBuild(binary, source) {
   }
   const native = nativeBuild(binary);
   assert.deepEqual(record.native, native, 'candidate binary, SDK or build settings changed');
-  return {...native, candidateBuildSha256:digest(data)};
+  return {...native, candidateBuildSha256:digest(data), ...(shared
+    ? {preparedCache:shared,buildSource:record.source,transition:process.env.MEDIA_SERVER_FOCUSED_SDK_SHA256} : {})};
 }
 
 function roleAssets(surface) {
@@ -556,7 +560,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   }
   const runs = [];
   const reviewScreens = [];
-  const cache = fs.mkdtempSync(path.join(dir, 'gst-cache-'));
+  const cache = build.preparedCache || fs.mkdtempSync(path.join(dir, 'gst-cache-'));
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
   process.env.MEDIA_SERVER_RECORDING_ENABLED = (searchRunner || supplement) ? '1' : '0';
@@ -586,6 +590,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (localIce) await release('ice',()=>localIce.close());
     await release('cache',()=>{
       assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
+      if (build.preparedCache) {
+        assert.deepEqual(verifiedBuild(binary,provenance),build);
+        return;
+      }
       fs.rmSync(cache, {recursive:true});
       assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
     });
@@ -597,8 +605,17 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     // 같은 격리 캐시·scanner로 한 버퍼를 실제 전달한다. 제품이나 외부 입력을 열지 않는다.
     const [tool,args] = sdkChildCommand(path.join(build.prefix,'bin/gst-launch-1.0'),
       ['-q','fakesrc','num-buffers=1','!','fakesink'],process.env);
-    execFileSync(tool,args,{cwd:root,env:secretStrippedProcessEnv(),timeout:15000});
-    write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,at:new Date().toISOString()});
+    const started = performance.now();
+    try {
+      execFileSync(tool,args,{cwd:root,env:secretStrippedProcessEnv(),timeout:15000});
+    } catch (error) {
+      write(path.join(dir,'sdk-probe-failure.json'),{sdk:build.sdk,elapsedMs:performance.now()-started,
+        exit:error.status,code:error.code,signal:error.signal,productStarted:false,browserStarted:false});
+      throw error;
+    }
+    const elapsedMs = performance.now()-started;
+    if (build.preparedCache) assert.deepEqual(verifiedBuild(binary,provenance),build);
+    write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,elapsedMs,at:new Date().toISOString(),transition:build.transition});
     const media = option === '--source-media' ? await import('./live_browser.mjs') : null;
     if (liveRunner || effects || media) localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce();
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
@@ -634,6 +651,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     configuration = {cmakeCacheSha256:build.cmakeCacheSha256, bindingSha256:build.bindingSha256, candidateBuildSha256:build.candidateBuildSha256, serverPid:runtime.serverPid,
       httpPort:runtime.httpPort, rtspPort:runtime.rtspPort, auth:'auto', recordingEnabled:process.env.MEDIA_SERVER_RECORDING_ENABLED,
       sdkEnvironmentPrefix:build.prefix,
+      ...(build.transition && {buildSource:build.buildSource,transition:build.transition}),
       registryInputs:Object.fromEntries(Object.entries(runtime.registrySeedPayloadPaths).map(([key, file]) => [key,hash(file)])),
       playwrightVersion:dependency.moduleVersion, playwrightPackageSha256:dependency.modulePackageSha256,
       browserExecutableSha256:hash(dependency.browserExecutable), browserVersion:dependency.browserVersion};
@@ -810,6 +828,15 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   }
 }
 
+// 재검증용 결속은 소유 worker까지만 전달한다. 브라우저와 제품의 환경은 별도로 거른다.
+export function workerEnvironment(source) {
+  const allowed = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'DISPLAY', 'XAUTHORITY',
+    'SDKROOT', 'DEVELOPER_DIR', 'MACOSX_DEPLOYMENT_TARGET', 'MEDIA_SERVER_TEST_SDK_VERSION',
+    'MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH', 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH', 'CHROME_PATH',
+    'MEDIA_SERVER_FOCUSED_SDK_RECEIPT','MEDIA_SERVER_FOCUSED_SDK_SHA256'];
+  return Object.fromEntries(allowed.filter(key => source[key]).map(key => [key, source[key]]));
+}
+
 // 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
 async function runOwned(binary, commit, destination, option) {
   const provenance = candidate(commit);
@@ -820,10 +847,7 @@ async function runOwned(binary, commit, destination, option) {
   const invocationId = randomUUID().replaceAll('-', '');
   const dir = path.join(evidence, id, invocationId);
   fs.mkdirSync(dir, {recursive:true, mode:0o700});
-  const allowed = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'DISPLAY', 'XAUTHORITY',
-    'SDKROOT', 'DEVELOPER_DIR', 'MACOSX_DEPLOYMENT_TARGET', 'MEDIA_SERVER_TEST_SDK_VERSION',
-    'MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH', 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH', 'CHROME_PATH'];
-  const env = Object.fromEntries(allowed.filter(key => process.env[key]).map(key => [key, process.env[key]]));
+  const env = workerEnvironment(process.env);
   const log = fs.openSync(path.join(dir, 'runner.log'), 'wx', 0o600);
   try {
     const command = [process.execPath,path.join(root,runner),'--owned-worker',binary,commit,dir,invocationId,...(option ? [option] : [])];
