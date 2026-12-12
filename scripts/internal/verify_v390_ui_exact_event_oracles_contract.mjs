@@ -1068,8 +1068,13 @@ check("audited EVT response paths are anchored in the product response builders"
     listStart >= 0 && listEnd > listStart &&
     listBody.includes("OpsAlertDeliveryConfigJson(items[i], true)"),
   "EVT-017 masked endpoint fields are not bound to the redacted product list builder");
-  assert(incidents.includes('ParseStringField(event_json, "snapshotPath")') &&
-    incidents.includes('ParseStringField(event_json, "clipPath")'),
+  // 미기록 표식은 실제 자료가 아니다. 문자열과 객체를 모두 다루는 공통 판독기를 확인한다.
+  const evidence = incidents.slice(incidents.indexOf("std::string OpsV300EvidenceRefPath("),
+    incidents.indexOf("std::string OpsV310EncodedManifestPath("));
+  assert(incidents.includes('event_record_present ? OpsV300EvidenceRefPath(event_json, "snapshotPath")') &&
+    incidents.includes('event_record_present ? OpsV300EvidenceRefPath(event_json, "clipPath")') &&
+    evidence.includes("OpsV300NestedRefPath(event_json, key)") &&
+    evidence.includes('suffix == ".snapshot"') && evidence.includes('suffix == ".clip"'),
   "EVT-020 EventRecord evidence fields are absent from the product response builder");
   assert(candidateStart >= 0 && candidateEnd > candidateStart &&
     candidateBody.includes('"\\"sourceCandidateReport\\":"') &&

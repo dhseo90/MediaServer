@@ -4000,6 +4000,9 @@ export function createV390UiCaseRuntime({
         const active = ids(await compare("includeArchives=0&evidence=snapshot"));
         const filtered = ids(readback);
         const [current, archive] = familyExpectedRecords.map(row => row.eventId);
+        const pages=Array.from({length:24},(_,i)=>archive+"-page-"+i);
+        assert(pages.every(id=>filtered.filter(x=>x===id).length===1 && !active.includes(id)),
+          "EVT-007 archive pagination seed mismatch");
         assert([negative,current,archive].every(id => all.filter(x => x === id).length === 1) &&
           [current,archive].every(id => filtered.filter(x => x === id).length === 1) && !filtered.includes(negative) &&
           active.includes(current) && !active.includes(archive) && !active.includes(negative),
@@ -7641,6 +7644,7 @@ async function dispatchEventRecordFixtureViaProductStorage({
       scenarioName || "",
       scenarioPhase || "",
       ...(context.caseId === "EVT-007" && status === "open" ? ["with-negative"] : []),
+      ...(context.caseId === "EVT-007" && status === "archived" ? ["with-page"] : []),
       ...(receiver ? [String(receiver.address().port)] : []),
     ], env);
     const run = await promisify(execFile)(tool,args,{cwd:rootDir,encoding:"utf8",env});

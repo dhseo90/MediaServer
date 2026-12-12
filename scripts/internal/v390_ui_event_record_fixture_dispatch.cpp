@@ -194,7 +194,7 @@ const AnalysisRuntimeConfig& GetAnalysisRuntimeConfig() {
 int main(int argc, char** argv) {
     if (argc < 11 || argc > 13) {
         std::cerr << "usage: fixture-dispatch <storage> <snapshots> <clips> <event-id> "
-                     "<source-id> <stream-id> <status> <event-type> <route> <scenario> [phase] [with-negative|loopback-port]\n";
+                     "<source-id> <stream-id> <status> <event-type> <route> <scenario> [phase] [with-negative|with-page|loopback-port]\n";
         return 2;
     }
 
@@ -261,7 +261,9 @@ int main(int argc, char** argv) {
         "\"sourceId\":\"" + JsonEscape(source_id) + "\","
         "\"route\":\"" + JsonEscape(route) + "\"}";
     // 미기록 대조군은 프레임이 없는 별도 스트림에 둔다.
-    if (event_type != "re-entry" && argc == 13) {
+    const bool pagination = argc == 13 && std::string(argv[12]) == "with-page" &&
+        event_type != "re-entry" && status == "archived";
+    if (event_type != "re-entry" && argc == 13 && !pagination) {
         if (std::string(argv[12]) != "with-negative") return Fail("INVALID_NEGATIVE_MODE");
         auto negative = request;
         negative.source.source_key += "-unrecorded";
@@ -375,10 +377,36 @@ int main(int argc, char** argv) {
             after.snapshot_hook_failed_count || after.clip_hook_failed_count)
             return Fail("FIXTURE_CAPTURE_BYTES_INVALID");
     }
+    // 기본 사건의 단일 dispatch 영수증과 분리해 보관 파일에 두 번째 페이지를 만든다.
+    constexpr int kPageRows = 24;
+    if (pagination) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        constexpr int kBatch = 8;
+        for (int first = 0; first < kPageRows; first += kBatch) {
+            auto extra = request;
+            extra.events.clear();
+            for (int i = first; i < first + kBatch; ++i) {
+                auto row = request.events.front();
+                row.event_id += "-page-" + std::to_string(i);
+                extra.events.push_back(std::move(row));
+            }
+            ingress::DispatchEventRecordsForApplication(extra);
+            const auto target = after.stored_count + first + kBatch;
+            auto page = ingress::ObserveEventStorageForApplication();
+            while (page.stored_count < target && std::chrono::steady_clock::now() < end) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                page = ingress::ObserveEventStorageForApplication();
+            }
+            if (page.stored_count != target || page.queue_size || page.failed_count || page.dropped_count ||
+                page.snapshot_hook_failed_count || page.clip_hook_failed_count)
+                return Fail("PAGE_STORAGE_FAILED");
+        }
+    }
     analysis::StopEventStorage();
     std::cout << "{"
               << "\"schema\":\"media-server.v390-ui-event-record-fixture-dispatch.v1\","
               << "\"result\":\"PASS\","
+              << "\"pageRows\":" << (pagination ? kPageRows : 0) << ","
               << "\"eventId\":\"" << JsonEscape(event_id) << "\","
               << "\"sourceId\":\"" << JsonEscape(source_id) << "\","
               << "\"streamId\":\"" << JsonEscape(stream_id) << "\","

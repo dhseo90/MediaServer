@@ -1,0 +1,14 @@
+{
+  "schema": "media-server.v460-ui-closure-impact.v1",
+  "caseIds": [
+    "EVT-007",
+    "EVT-019",
+    "EVT-020"
+  ],
+  "contracts": [
+    "`VMS-ACCEPTANCE`에서 보존한 HTTP 입력은 `test/vms/soup_lifetime.mjs`로 판독한다. 한 실행의 로그와 공급자 원본을 묶고 PID, 배타적인 start~finalize 구간, 요청별 바이트와 EOF, unlock·stop·dispose, 다음 생성 전 유휴 및 공급자 반환을 확인한다. 동명 중첩과 잘못된 연결, 누락·중복은 거부한다. 실제 재기동이나 retry 취소의 근거로 쓰지 않는다.",
+    "`--rule-effects` 19조작에서 RULE-044~047·050은 같은 파일의 실제 EOS seek, dispatch 원순서, 저장 ID와 위치, 프레임 버퍼 세대 및 시각을 대조한다. 동일 세대 역행과 방향 혼입은 실패다. RULE-035~039의 실행 정책 및 종료 반환도 각각 확인한다.",
+    "`--source-media` 7조작에서 SRC-004는 실제 Live 영상, 이탈 후 alias DELETE와 소멸, 상류 201의 개별 Location에 대한 제품 DELETE 성공과 소유자 조회 404, 제품 종료를 분리한다. 감독자 삭제는 실패로 남긴다. SRC-005는 소유 loopback 게시·소비·반환을 확인한다.",
+    "`test/vms/u7_closure_impact.json`은 EVT-007·019·020을 각 한 번만 선택한다. EVT-007은 실제 미디어·미기록 대조군, 보관 범위와 snapshot 필터, 25행 다음·이전 및 재진입의 요청과 순서를 확인한다. 검토 행과 사건 행은 요소별 속성·문구·control을 각각 대조한다. 다른 요소의 중복, 오래된 행 및 값 오류를 거부한다. `test/vms/u7_closure.test.mjs`의 오프라인 반례는 실동작을 대체하지 않는다."
+  ]
+}

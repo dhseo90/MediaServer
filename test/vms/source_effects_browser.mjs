@@ -592,14 +592,27 @@ export function loopbackWhepPath(pathname,method,endpoint,sessions) {
   return null;
 }
 
+// 하나의 양성 WHEP 입력만 소유한다. 비상 정리는 정상 반환 근거가 아니다.
+export function confirmedWhep(requests) {
+  const rows=requests.filter(r=>r.route==='whep');
+  const posts=rows.filter(r=>r.method==='POST');
+  const deletes=rows.filter(r=>r.method==='DELETE');
+  if(posts.length!==1 || deletes.length!==1) return false;
+  const [start]=posts,[end]=deletes;
+  return start.status===201 && !!start.owner && start.owner===end.owner &&
+    rows.indexOf(start)<rows.indexOf(end) && [200,204].includes(end.status) && end.absent===404 &&
+    end.completed===true && !rows.some(r=>r.emergency);
+}
+
 async function openOwnedInput(operator,base) {
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const bytes=fs.readFileSync(rootFile('video/'+mediaFile));
   const prefix='/source-effects-'+randomUUID();
   const endpoint=prefix+'/whep', filePath=prefix+'/file.mp4';
   const sessions=new Map(),requests=[],faults=[];
-  let fileAvailable=true;
+  let fileAvailable=true, pending=0;
   const server=http.createServer(async (req,res)=>{
+    ++pending;
     try {
       const pathname=req.url;
       assert(typeof pathname==='string' && pathname.startsWith('/'));
@@ -648,28 +661,39 @@ async function openOwnedInput(operator,base) {
       const status=upstream.status();
       assert(status<300 || status>=400,'owned input cannot redirect');
       const headers={};
+      const receipt={route:'whep',method,status,at:Date.now()};
+      requests.push(receipt);
       if (status===201 && method==='POST') {
         const location=upstream.headers().location;
         assert.match(location,/^\/whep\/session\/[a-zA-Z0-9_-]+$/);
         const alias=prefix+'/session/'+randomUUID();
+        receipt.owner=digest(location);
         sessions.set(alias,location);
         headers.location=alias;
         headers['content-type']='application/sdp';
         headers['accept-patch']='application/trickle-ice-sdpfrag';
         const etag=upstream.headers().etag;
         if(etag && /^"[^"\r\n]+"$/.test(etag)) headers.etag=etag;
-      } else if (method==='DELETE' && status===200) {
-        sessions.delete(pathname);
       }
-      requests.push({route:'whep',method,status});
       const response=await upstream.body();
       await upstream.dispose();
       res.writeHead(status,headers).end(status<300?response:undefined);
+      if (method==='DELETE' && [200,204].includes(status)) {
+        receipt.owner=digest(target);
+        // 실제 DELETE를 전달한 다음에만 같은 상류 소유자의 상태를 독립 확인한다.
+        const gone=await operator.get(base+target+'/ice',{maxRedirects:0,timeout:8000});
+        receipt.absent=gone.status();
+        await gone.dispose();
+        assert.equal(receipt.absent,404);
+        assert.equal(sessions.get(pathname),target);
+        sessions.delete(pathname);
+        receipt.completed=true;
+      }
     } catch {
       faults.push('owned-input-request-failed');
       if (!res.headersSent) res.writeHead(502);
       res.end();
-    }
+    } finally { --pending; }
   });
   await new Promise((resolve,reject)=>{
     server.once('error',reject);
@@ -680,17 +704,26 @@ async function openOwnedInput(operator,base) {
   const own='http://127.0.0.1:'+address.port;
   return {whep:own+endpoint,http:own+filePath,failedWhep:own+prefix+'/no-samples',fileSha256:digest(bytes),
     setFileAvailable:value=>{fileAvailable=value;},requests,
+    returned:()=>!pending && sessions.size===0 && !faults.length && confirmedWhep(requests),
     close:async()=>{
-      const outstanding=sessions.size;
+      let outstanding;
+      try {
+        await eventually(()=>!pending && !sessions.size, 'upstream callbacks or sessions outstanding',8000);
+      } catch (error) { faults.push(error.message); }
+      outstanding=sessions.size;
       try {
         for(const route of sessions.values()) {
           const result=await operator.delete(base+route,{maxRedirects:0,timeout:8000});
+          requests.push({route:'whep',method:'DELETE',emergency:true,owner:digest(route),status:result.status()});
           assert([200,404].includes(result.status()));
+          await result.dispose();
         }
       } finally {
         await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));
       }
       assert.equal(server.listening,false);
+      assert.equal(pending,0);
+      assert.equal(sessions.size,outstanding);
       assert.deepEqual(faults,[]);
       assert.equal(outstanding,0,'upstream WHEP producer failed to release its session');
     }};
@@ -740,7 +773,7 @@ async function createInput(page,base,get,owned,kind,locator,onSave) {
     mutations:mutations(requests).filter(r=>r.route.startsWith(sourceRoute)||r.route.startsWith(viewRoute))};
 }
 
-async function viewVideo(page,base,admin,view,open,observe) {
+async function viewVideo(page,base,admin,view,open,observe,record) {
   const before=await resources(admin,base);
   assert.deepEqual(before,{aliases:0,peers:0});
   await open();
@@ -748,26 +781,56 @@ async function viewVideo(page,base,admin,view,open,observe) {
   const selected=page.locator('[data-source-view="'+view+'"][aria-selected="true"]');
   await selected.waitFor();
   const endpoint='/client/api/views/'+view+'/webrtc/session';
-  const created=page.waitForResponse(r=>safeRoute(r.url())===endpoint && r.request().method()==='POST');
-  await selected.press('Enter');
-  const response=await created, body=await response.json();
-  assert.equal(response.status(),200);
-  assert.match(body.sessionId,/^[a-zA-Z0-9_-]+$/);
-  const alias=endpoint+'/'+body.sessionId;
-  const video=page.locator('[data-tile="0"] video');
-  await video.waitFor();
-  await page.waitForFunction(()=>document.querySelector('[data-tile="0"] video')?.getVideoPlaybackQuality().totalVideoFrames>1);
-  const observed=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,
-    frames:v.getVideoPlaybackQuality().totalVideoFrames,mediaTime:v.currentTime}));
-  assert(observed.width>0 && observed.height>0 && observed.frames>1);
-  const pair=await selectedPair(video,Date.now()+6000,view);
-  const active=await resources(admin,base);
-  assert(active.aliases===1 && active.peers>=1);
-  const health=await observe();
-  await page.locator('.account-menu .account-shortcut').click();
-  await page.waitForURL(base+'/ops/home');
-  const returned=await released(page.context(),base,alias);
-  return {view,sessionStatus:response.status(),observed,pair,active,returned,health};
+  const matches=r=>safeRoute(r.url())===endpoint && r.request().method()==='POST';
+  const responses=[], start=Date.now();
+  const listener=r=>{
+    if(matches(r)) responses.push({response:r,elapsed:Date.now()-start,
+      body:r.status()===200 ? r.json().catch(()=>null) : null});
+  };
+  page.on('response',listener);
+  const result={view};
+  let failure;
+  try {
+    const created=page.waitForResponse(matches);
+    // 응답 제한은 그대로 둔다. 관측 만료가 브라우저 POST를 취소하지 않는다.
+    const [response]=await Promise.all([created,selected.press('Enter')]);
+    const body=await response.json();
+    assert.equal(response.status(),200);
+    assert.match(body.sessionId,/^[a-zA-Z0-9_-]+$/);
+    const video=page.locator('[data-tile="0"] video');
+    await video.waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-tile="0"] video')?.getVideoPlaybackQuality().totalVideoFrames>1);
+    const observed=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,
+      frames:v.getVideoPlaybackQuality().totalVideoFrames,mediaTime:v.currentTime}));
+    assert(observed.width>0 && observed.height>0 && observed.frames>1);
+    const pair=await selectedPair(video,Date.now()+6000,view);
+    const active=await resources(admin,base);
+    assert(active.aliases===1 && active.peers>=1);
+    const health=await observe();
+    Object.assign(result,{sessionStatus:response.status(),observed,pair,active,health});
+  } catch(error) { failure=error; }
+  try {
+    // Live 이탈이 늦은 생성을 회수할 수 있도록 listener와 상류 서비스를 모두 유지한다.
+    await page.locator('.account-menu .account-shortcut').click();
+    await page.waitForURL(base+'/ops/home');
+    for(const {response,body} of responses) {
+      if(response.status()!==200) continue;
+      const {sessionId}=await body;
+      assert.match(sessionId,/^[a-zA-Z0-9_-]+$/);
+      result.returned=await released(page.context(),base,endpoint+'/'+sessionId);
+    }
+    assert.equal(responses.length,1);
+    assert(result.returned);
+  } catch(error) {
+    result.returnError=error.message;
+    failure=failure ? new AggregateError([failure,error],failure.message+' / '+error.message) : error;
+  } finally {
+    page.off('response',listener);
+    record({phase:'live-retirement',view,posts:responses.map(r=>[r.response.status(),r.elapsed]),
+      playback:!!result.observed,returned:result.returned,error:failure?.message});
+  }
+  if(failure)throw failure;
+  return result;
 }
 
 async function expectMissingVideo(request,base,view,admin) {
@@ -859,11 +922,17 @@ async function startPublisher(page,base,id,admin) {
       throw error;
     }
   },id);
-  const state=await eventually(async()=>{
-    const status=(await admin('GET','/ops/api/runtime/status')).body;
-    return status.webrtcHttp.publishSources.find(row=>row.sourceId===id && row.active && row.hasVideo);
-  },'owned publisher has no video',10000);
-  return {state,close:()=>page.evaluate(()=>window.__sourceEffectsPublisherClose())};
+  const close=()=>page.evaluate(()=>window.__sourceEffectsPublisherClose());
+  try {
+    const state=await eventually(async()=>{
+      const status=(await admin('GET','/ops/api/runtime/status')).body;
+      return status.webrtcHttp.publishSources.find(row=>row.sourceId===id && row.active && row.hasVideo);
+    },'owned publisher has no video',10000);
+    return {state,close};
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 async function sourceDetailBoundary(page,base,get,a,b) {
@@ -1002,7 +1071,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         const found=body.sourceHealth.find(row=>row.sourceId===id);
         return found?.status==='live' && {sourceId:found.sourceId,status:found.status,reason:found.reason};
       },'source did not become live '+type,5000);
-    });
+    },row=>journal(dir,row));
     return observed;
   }
   try {
@@ -1078,6 +1147,8 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     const whepStart=fs.statSync(runtime.serverLogPath).size;
     const c=await createInput(page,base,admin,owned,'whep',input.whep);
     const whepVideo=await play(c.id,c.id,'WHEP');
+    await eventually(input.returned,'WHEP DELETE or owner absence unconfirmed',12000);
+    journal(dir,{phase:'whep-retirement',requests:input.requests.filter(r=>r.route==='whep')});
     const log=fs.readFileSync(runtime.serverLogPath).subarray(whepStart).toString('utf8');
     assert(/\[whep-source\] sample ready kind=video/.test(log));
     const failures=await createInput(page,base,admin,owned,'whep',input.failedWhep);
@@ -1186,11 +1257,13 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     journal(dir,{phase:'media-first-failure',name:error.name,message:error.message});
     throw error;
   } finally {
-      journal(dir,{phase:'owned-input',requests:input.requests,fileSha256:input.fileSha256});
     try {
       await eventually(async()=>{const l=(await status()).sourceLifecycle;return l.registryActiveStreams===0 && l.httpEgressSessions===0;},
         'owned source workers did not return',12000);
-    } finally { await input.close(); }
+    } finally {
+      try {await input.close();}
+      finally {journal(dir,{phase:'owned-input',requests:input.requests,fileSha256:input.fileSha256});}
+    }
   }
 }
 

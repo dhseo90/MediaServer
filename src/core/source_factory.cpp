@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <netdb.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -939,14 +940,24 @@ private:
             }
 
             switch (GST_MESSAGE_TYPE(message)) {
-                case GST_MESSAGE_EOS:
+                case GST_MESSAGE_EOS: {
                     // 파일 source는 VOD loop 재생을 기본 동작으로 삼아 RTSP 클라이언트가 끝에서 끊기지 않게 한다.
-                    gst_element_seek_simple(
+                    const bool accepted = gst_element_seek_simple(
                         pipeline_,
                         GST_FORMAT_TIME,
                         static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT),
                         0);
+                    // 격리 진단에서만 실제 EOS와 seek 접수를 파일 식별자에 연결한다. 경로는 남기지 않는다.
+                    if (recording::shutdown_probe::Enabled()) {
+                        struct stat file {};
+                        if (::stat(source_spec_.uri.c_str(), &file) == 0) {
+                            std::fprintf(stderr, "[file-loop] %llu %llu %d\n",
+                                         static_cast<unsigned long long>(file.st_dev),
+                                         static_cast<unsigned long long>(file.st_ino), accepted ? 1 : 0);
+                        }
+                    }
                     break;
+                }
                 case GST_MESSAGE_ERROR: {
                     GError* err = nullptr;
                     gchar* dbg = nullptr;
@@ -1077,13 +1088,9 @@ public:
             const auto quiet_deadline =
                 last_discovery_at_ + std::chrono::milliseconds(app::GetAppConfig().rtsp_track_settle_quiet_period_ms);
             const auto wait_deadline = have_av ? std::min(quiet_deadline, settle_limit) : settle_limit;
-            if (cv_.wait_until(lock, wait_deadline, [this] { return !running_.load() || !source_error_.empty(); })) {
-                break;
-            }
-            const auto now = std::chrono::steady_clock::now();
-            if ((have_av && now >= quiet_deadline) || now >= settle_limit) {
-                break;
-            }
+            // 두 번째 track이 도착하면 최초 상한 안에서 quiet 기한을 다시 계산한다.
+            if (std::chrono::steady_clock::now() >= wait_deadline) break;
+            cv_.wait_until(lock, wait_deadline);
         }
 
         std::cerr << source_log << " source ready uri=" << RedactUriForLog(source_spec_.uri)
@@ -1689,13 +1696,9 @@ public:
             const auto quiet_deadline =
                 last_discovery_at_ + std::chrono::milliseconds(config.uri_track_settle_quiet_period_ms);
             const auto wait_deadline = have_av ? std::min(quiet_deadline, settle_limit) : settle_limit;
-            if (cv_.wait_until(lock, wait_deadline, [this] { return !running_.load() || !source_error_.empty(); })) {
-                break;
-            }
-            const auto now = std::chrono::steady_clock::now();
-            if ((have_av && now >= quiet_deadline) || now >= settle_limit) {
-                break;
-            }
+            // 두 번째 track이 도착하면 최초 상한 안에서 quiet 기한을 다시 계산한다.
+            if (std::chrono::steady_clock::now() >= wait_deadline) break;
+            cv_.wait_until(lock, wait_deadline);
         }
 
         const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(

@@ -15,6 +15,8 @@ struct RtcpWorkaroundStats {
 };
 
 void ConfigurePipelineClockAndLatency(GstElement* element);
+// 소유 검증 환경에서만 ingress와 egress의 후보 주소를 같은 loopback에 제한한다.
+bool ConfigureOwnedLoopbackIce(GstElement* webrtcbin);
 void ConfigureIceServers(GstElement* webrtcbin);
 GstWebRTCSessionDescription* BuildSessionDescriptionWithoutRtcpFeedback(
     const GstWebRTCSessionDescription* description);

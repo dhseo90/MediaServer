@@ -92,7 +92,19 @@ export function focusedBuild(root,source,record,receipt) {
   assert.deepEqual(proof.execution,source);
   assert.deepEqual(proof.built,record.source);
   assert.equal(proof.receipt,receipt);
-  assert.equal(proof.cache,path.join(path.dirname(file),'sdk-new'));
+  if (proof.cacheOrigin) {
+    const origin=path.join(path.dirname(proof.cache),'reuse.json');
+    assert(origin.startsWith(root+'/.media_server.test/') && fs.realpathSync(origin)===origin && origin!==file);
+    owned(origin);
+    assert.equal(hash(origin),proof.cacheOrigin);
+    const previous=json(origin);
+    assert.equal(previous.schema,proof.schema);
+    assert(!previous.cacheOrigin);
+    for(const key of ['cache','sdk','prefix','manifest','registry','arch','platform','owner','release','profile']) {
+      assert.deepEqual(previous[key],proof[key]);
+    }
+    assert.equal(proof.cache,path.join(path.dirname(origin),'sdk-new'));
+  } else assert.equal(proof.cache,path.join(path.dirname(file),'sdk-new'));
   const git = (...args) => execFileSync('git',args,{cwd:root,encoding:'utf8',
     env:{PATH:env.PATH,GIT_NO_REPLACE_OBJECTS:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}}).trim();
   for (const target of [source,record.source]) {
@@ -103,7 +115,8 @@ export function focusedBuild(root,source,record,receipt) {
   assert.equal(git('status','--porcelain','--untracked-files=all'),'');
   git('merge-base','--is-ancestor',record.source.commit,source.commit);
   const delta = git('diff','--name-only','--no-renames',record.source.commit,source.commit,'--').split('\n');
-  assert(testOnlyDelta(delta),'product or SDK input changed');
+  if (record.source.commit===source.commit) assert.deepEqual(delta,['']);
+  else assert(testOnlyDelta(delta),'product or SDK input changed');
   assert.deepEqual(proof.delta,delta);
   for (const key of Object.keys(env)) {
     assert(!/^GST_(?:REGISTRY|PLUGIN_(?:SCANNER|PATH|SYSTEM_PATH))/.test(key), 'ambient GStreamer override');

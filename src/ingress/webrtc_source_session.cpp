@@ -307,6 +307,11 @@ bool WebRtcSourceSession::Start(const std::string& session_id, const std::string
     webrtc_gst::ConfigurePipelineClockAndLatency(pipeline_);
     g_signal_connect(pipeline_, "deep-element-added", G_CALLBACK(webrtc_gst::OnDeepElementAdded), pipeline_);
     g_object_set(webrtcbin_, "bundle-policy", GST_WEBRTC_BUNDLE_POLICY_MAX_BUNDLE, nullptr);
+    if (!webrtc_gst::ConfigureOwnedLoopbackIce(webrtcbin_)) {
+        if (error_message) *error_message = "unable to bind the owned loopback ICE address";
+        Stop();
+        return false;
+    }
     webrtc_gst::ConfigureIceServers(webrtcbin_);
     g_signal_connect(webrtcbin_, "on-ice-candidate", G_CALLBACK(OnLocalIceCandidate), this);
     g_signal_connect(webrtcbin_, "pad-added", G_CALLBACK(OnPadAdded), this);

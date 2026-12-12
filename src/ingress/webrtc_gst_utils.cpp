@@ -5,6 +5,7 @@
 #include "ingress/webrtc_gst_utils.h"
 
 #if MEDIA_SERVER_USE_GSTREAMER
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -309,6 +310,31 @@ void ConfigurePipelineClockAndLatency(GstElement* element) {
         gst_object_unref(clock);
     }
     gst_pipeline_set_latency(GST_PIPELINE(element), kWebRtcPipelineLatency);
+}
+
+// 격리 브라우저 검사에서만 libnice의 자동 NIC 열거를 소유 loopback 주소로 제한한다.
+bool ConfigureOwnedLoopbackIce(GstElement* webrtcbin) {
+    const char* port = std::getenv("MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT");
+    if (port == nullptr) return true;
+    guint64 parsed = 0;
+    const auto& config = app::GetAppConfig();
+    if (!g_ascii_string_to_unsigned(port, 10, 1, 65535, &parsed, nullptr) ||
+        config.http_listen_address != "127.0.0.1" || config.rtsp_listen_address != "127.0.0.1" ||
+        config.webrtc_stun_server != "stun://127.0.0.1:" + std::to_string(parsed) ||
+        !config.webrtc_turn_server.empty()) {
+        return false;
+    }
+    if (!g_object_class_find_property(G_OBJECT_GET_CLASS(webrtcbin), "ice-agent")) return false;
+    GObject* ice = nullptr;
+    g_object_get(webrtcbin, "ice-agent", &ice, nullptr);
+    if (!ice) return false;
+    gboolean accepted = FALSE;
+    if (g_signal_lookup("add-local-ip-address", G_OBJECT_TYPE(ice)) != 0) {
+        g_signal_emit_by_name(ice, "add-local-ip-address", "127.0.0.1", &accepted);
+    }
+    g_object_unref(ice);
+    if (accepted) g_object_set_data(G_OBJECT(webrtcbin), "owned-loopback-ice", GINT_TO_POINTER(1));
+    return accepted;
 }
 
 void ConfigureIceServers(GstElement* webrtcbin) {

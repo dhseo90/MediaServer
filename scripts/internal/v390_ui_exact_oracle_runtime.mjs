@@ -443,6 +443,9 @@ export async function executeCatalogRuntimeOracle({
         urlPath: "/ops/api/diagnostics/log-tail?limit=50",
       });
     }
+    if (item.caseId === "EVT-007") {
+      interaction = {...interaction, history:await verifyEventPages(browser,responseBodies[0],correlationId)};
+    }
     assertForbiddenNetwork([
       ...primaryNetworkEntries,
       ...browser.networkEntries().slice(networkStart),
@@ -482,6 +485,57 @@ export async function executeCatalogRuntimeOracle({
       await browser.endRequestActionOwnership(activeActionContext);
     }
   }
+}
+
+// 전체 범위의 별도 조회와 실제 화면의 25개 단위 요청, 행 순서 및 재진입을 대조한다.
+async function verifyEventPages(browser,body,correlationId) {
+  const records=body.records.records;
+  const ids=records.map(r=>r.eventId);
+  const archive=records.find(r=>r.status==="archived" && r.eventId.endsWith("-state-1"));
+  assert(archive && ids.length>25 && ids.length<=50 && new Set(ids).size===ids.length);
+  const current=archive.eventId.slice(0,-8);
+  assert(ids.includes(current) && !ids.includes(current+"-unrecorded"));
+  const history=[];
+  const include="#eventRecordsIncludeArchives", evidence="#eventRecordsEvidenceSelect";
+  const read=async (offset,archives) => {
+    await browser.waitForNetworkQuiet({correlationId,minimumObservationMs:300,quietMs:150});
+    const page=await browser.evaluate(`(() => {
+      const entries=performance.getEntriesByType('resource').map(e=>new URL(e.name))
+        .filter(u=>u.pathname==='/ops/api/events/status' && u.searchParams.get('limit')==='25');
+      return {query:entries.at(-1)?.search, total:entries.length,
+        checked:document.querySelector('#eventRecordsIncludeArchives').checked,
+        filter:document.querySelector('#eventRecordsEvidenceSelect').value,
+        prev:document.querySelector('#eventRecordsPrev').disabled,next:document.querySelector('#eventRecordsNext').disabled,
+        rows:Array.from(document.querySelectorAll('#eventRecordRows tr[data-event-semantic-event-id]'),
+          row=>row.isConnected && row.getClientRects().length ? row.getAttribute('data-event-semantic-event-id') : null)};
+    })()`);
+    const params=new URLSearchParams(page.query);
+    const expected=archives ? ids.slice(offset,offset+25) : records.filter(r=>r.status!=="archived").map(r=>r.eventId);
+    assert(params.get("offset")===String(offset) && params.get("evidence")==="snapshot" &&
+      params.get("includeArchives")===(archives?"1":null) && page.checked===archives &&
+      page.filter==="snapshot" && page.prev===(offset===0) && page.next===(!archives || offset+25>=ids.length) &&
+      JSON.stringify(expected)===JSON.stringify(page.rows),
+    "EVT-007 pagination mismatch "+JSON.stringify({offset,archives,count:page.rows.length,
+      actual:stableDigest(page.rows),expected:stableDigest(expected),query:stableDigest(page.query)}));
+    history.push({offset,archives,count:expected.length,rows:stableDigest(page.rows),query:stableDigest(page.query)});
+  };
+  const enter=async()=>{
+    if(await browser.evaluate("document.querySelector('#eventRecordsIncludeArchives').checked")) await browser.click(include);
+    await browser.select(evidence,"snapshot");
+    await read(0,false);
+    await browser.click(include);
+    await read(0,true);
+  };
+  await enter();
+  await browser.click("#eventRecordsNext");
+  await read(25,true);
+  await browser.click("#eventRecordsPrev");
+  await read(0,true);
+  const nav=await browser.navigate("/ops/events",{invocationId:"EVT-007:history-reentry",kind:"catalog-cleanup-restore-navigation"});
+  assert(nav.status===200);
+  await browser.waitForSelector(evidence,{state:"visible"});
+  await enter();
+  return history;
 }
 
 export async function applyDeclaredVisibleControlValue(browser, item, spec) {
@@ -2445,6 +2499,54 @@ async function executeDeclaredDomActions({
   return readbacks;
 }
 
+// 실제 브라우저와 오프라인 반례가 같은 수집 함수를 사용한다. 객체 참조는 이 행의 한 번의 판독 안에서만 유효하다.
+export function collectEventFields(node, descriptors) {
+  const entries = [], elements = new Map();
+  const text = value => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 4000);
+  const emit = (field, name, value, path) => {
+    if (field.isConnected === false || !node.contains(field)) throw Error("stale semantic field");
+    if (path !== "semantic" && (field.hidden ||
+        (field.checkVisibility && !field.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})))) {
+      throw Error("hidden projected field "+name);
+    }
+    if (!elements.has(field)) elements.set(field, elements.size);
+    const element = elements.get(field);
+    // 한 요소에 대한 서로 다른 두 판독만 합친다. 구분자로 나뉜 중복 표시도 보존한다.
+    const previous = entries.find(entry => entry.element === element && entry.name === name &&
+      entry.text === value && !entry.paths.includes(path));
+    if (previous) previous.paths.push(path);
+    else entries.push({ element, name, text:value, paths:[path] });
+  };
+  for (const field of node.querySelectorAll("[data-event-semantic-field]")) {
+    emit(field, field.getAttribute("data-event-semantic-field") || "",
+      text(field.getAttribute("data-event-semantic-value") ?? field.innerText ?? field.textContent), "semantic");
+  }
+  for (const [name, d] of Object.entries(descriptors)) {
+    const selector = d.selector;
+    for (const field of node.querySelectorAll(selector)) {
+      const value = text(field.innerText ?? field.textContent);
+      if (d.mode === "control-value") {
+        emit(field,name,field instanceof HTMLInputElement && field.type === "checkbox"
+          ? String(field.checked) : String(field.value ?? ""),d.mode);
+      } else if (d.mode === "prefixed-text") {
+        if (value.startsWith(d.prefix)) {
+          const visible = value.slice(d.prefix.length);
+          if (!d.canonicalEmptyValues?.includes(visible)) emit(field,name,visible,d.mode);
+          else if (field.getAttribute("data-event-semantic-value")) emit(field,name,"",d.mode);
+        } else if (field.getAttribute("data-event-semantic-field") === name &&
+          (field.getAttribute("data-event-semantic-value") || value)) {
+          emit(field,name,"",d.mode);
+        }
+      } else if (d.mode === "single-text") {
+        if (value) emit(field,name,value,d.mode);
+      } else if (d.mode === "delimiter-text") {
+        for (const part of value.split(d.delimiter).map(text).filter(Boolean)) emit(field,name,part,d.mode);
+      } else throw Error("unknown DOM field mode");
+    }
+  }
+  return entries;
+}
+
 async function observeDom(
   browser,
   item,
@@ -2573,43 +2675,7 @@ async function observeDom(
         const alertDeliveryOwner = node.closest('[data-alert-delivery-id]');
         const resolutionOwner = node.closest('[data-v320-resolution-detail]');
         const incidentMemoryOwner = node.closest('[data-incident-memory-hit]');
-        const fieldEntries = Array.from(node.querySelectorAll('[data-event-semantic-field]')).map(field => ({
-          name: String(field.getAttribute('data-event-semantic-field') || ''),
-          text: String(field.getAttribute('data-event-semantic-value') ??
-            field.innerText ?? field.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 4000),
-        }));
-        const declaredFieldEntries = Object.entries(projectionDomFields).flatMap(([name, descriptor]) => {
-          const selected = Array.from(node.querySelectorAll(String(descriptor?.selector || '')))
-            .map(field => String(field.innerText ?? field.textContent ?? '')
-              .replace(/\\s+/g, ' ').trim().slice(0, 4000));
-          if (descriptor?.mode === 'prefixed-text') {
-            const prefix = String(descriptor?.prefix || '');
-            const canonicalEmptyValues = Array.isArray(descriptor?.canonicalEmptyValues)
-              ? descriptor.canonicalEmptyValues.map(String)
-              : [];
-            return selected.filter(value => value.startsWith(prefix))
-              .map(value => value.slice(prefix.length))
-              .filter(value => !canonicalEmptyValues.includes(value))
-              .map(text => ({ name, text }));
-          }
-          if (descriptor?.mode === 'single-text') {
-            return selected.slice(0, 1).filter(Boolean).map(text => ({ name, text }));
-          }
-          if (descriptor?.mode === 'delimiter-text') {
-            const delimiter = String(descriptor?.delimiter || '');
-            return selected.flatMap(value => delimiter ? value.split(delimiter) : [value])
-              .map(value => value.trim()).filter(Boolean).map(text => ({ name, text }));
-          }
-          if (descriptor?.mode === 'control-value') {
-            return Array.from(node.querySelectorAll(String(descriptor?.selector || '')))
-              .map(field => field instanceof HTMLInputElement && field.type === 'checkbox'
-                ? String(field.checked)
-                : String(field.value ?? ''))
-              .map(text => ({ name, text }));
-          }
-          return [];
-        });
-        fieldEntries.push(...declaredFieldEntries);
+        const fieldEntries = (${collectEventFields.toString()})(node, projectionDomFields);
         const fieldNames = [...new Set(fieldEntries.map(field => field.name).filter(Boolean))];
         return {
           index,
@@ -2621,6 +2687,7 @@ async function observeDom(
           attributes: Object.fromEntries(Array.from(node.attributes || [])
             .filter(attribute => attribute.name.startsWith('data-event-semantic-'))
             .map(attribute => [semanticKey(attribute.name), String(attribute.value || '')])),
+          fieldOrigins: fieldEntries.map(({name,element,paths}) => ({name,element,paths})),
           fields: Object.fromEntries(fieldNames.map(name => [
             name,
             fieldEntries.filter(field => field.name === name).map(field => field.text),

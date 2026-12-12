@@ -10659,7 +10659,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -10713,7 +10714,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -13144,7 +13146,8 @@
       "oracles": [
         "scripts/internal/verify_ops_event_records_scope.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "action": "event records 조회",
       "expect": {
@@ -13181,7 +13184,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -13530,7 +13534,10 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_event_review_inbox.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "action": "Operator event review 목록",
       "expect": {
@@ -13561,7 +13568,10 @@
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -17101,7 +17111,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_whep_local_signaling.mjs"
@@ -17132,7 +17145,10 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17145,7 +17161,10 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_source_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_codec_matrix.sh"
@@ -17176,7 +17195,10 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "src/ingress/webrtc_source_session.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17232,7 +17254,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -17262,7 +17286,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17276,7 +17302,9 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -17306,7 +17334,9 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -21271,7 +21301,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -21428,7 +21460,9 @@
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -25802,7 +25836,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -25856,7 +25891,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -25889,7 +25925,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -25943,7 +25980,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -25976,7 +26014,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -26030,7 +26069,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26063,7 +26103,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -26116,7 +26157,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26149,7 +26191,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -26203,7 +26246,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26236,7 +26280,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
@@ -26289,7 +26334,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26322,7 +26368,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
@@ -26375,7 +26422,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26408,7 +26456,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
@@ -26461,7 +26510,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26494,7 +26544,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_va_tracking_events.sh",
@@ -26547,7 +26598,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26580,7 +26632,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -26632,7 +26685,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26665,7 +26719,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -26717,7 +26772,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26750,7 +26806,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -26802,7 +26859,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26835,7 +26893,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -26887,7 +26946,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -26920,7 +26980,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -26972,7 +27033,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -27005,7 +27067,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -27057,7 +27120,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -27090,7 +27154,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -27142,7 +27207,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -27175,7 +27241,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -27227,7 +27294,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -27260,7 +27328,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -27312,7 +27381,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "src/core/source_factory.cpp"
       ],
       "uiCases": [
         {
@@ -27756,7 +27826,8 @@
       "oracles": [
         "scripts/internal/verify_ops_event_review_inbox.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "action": "Operator event review 상세",
       "expect": {
@@ -27792,7 +27863,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -29557,7 +29629,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -29714,7 +29788,9 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -30455,7 +30531,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -30491,7 +30569,9 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -32523,7 +32603,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -32664,7 +32746,9 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -32726,7 +32810,9 @@
         "src/ingress/webrtc_egress_session.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -32755,7 +32841,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -32768,7 +32856,9 @@
         "src/ingress/webrtc_egress_session.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -32798,7 +32888,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -32811,7 +32903,9 @@
         "src/ingress/webrtc_egress_session.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -32841,7 +32935,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -32854,7 +32950,9 @@
         "src/ingress/webrtc_egress_session.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -32884,7 +32982,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_egress_session.cpp"
+        "src/ingress/webrtc_egress_session.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -32973,7 +33073,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -33127,7 +33229,9 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "test/vms/auth_browser.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -34501,7 +34605,10 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -34572,7 +34679,10 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -34606,7 +34716,10 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -34675,7 +34788,10 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -34715,7 +34831,10 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -34788,7 +34907,10 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -34823,7 +34945,10 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "src/ingress/webrtc_source_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -34892,7 +35017,10 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "src/ingress/webrtc_source_session.cpp"
       ],
       "uiCases": [
         {
@@ -35387,7 +35515,10 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "frontend/src/channels.css",
-        "frontend/src/ops.tsx"
+        "frontend/src/ops.tsx",
+        "src/ingress/webrtc_source_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_codec_matrix.sh",
@@ -35426,7 +35557,10 @@
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "src/ingress/webrtc_source_session.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -35451,7 +35585,10 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -35495,7 +35632,10 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -38354,7 +38494,9 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -38494,7 +38636,10 @@
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -38650,7 +38795,9 @@
         "frontend/src/ops-summary.tsx",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -38790,7 +38937,10 @@
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -38943,7 +39093,9 @@
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
-        "frontend/src/client-presets.tsx"
+        "frontend/src/client-presets.tsx",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "include/ingress/webrtc_gst_utils.h"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -39090,7 +39242,10 @@
         "frontend/src/events.tsx",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp"
       ],
       "uiCases": [
         {
@@ -40252,7 +40407,12 @@
         "src/analysis/snapshot_encoder.cpp",
         "packaging/native-memory/bind_macos_gio.py",
         "packaging/native-memory/install-macos-gio.sh",
-        "packaging/native-memory/media-meson.sh"
+        "packaging/native-memory/media-meson.sh",
+        "include/ingress/webrtc_gst_utils.h",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "src/ingress/webrtc_source_session.cpp"
       ],
       "consumers": [
         "docs/release-policy.md",
@@ -40413,7 +40573,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_browser_callback_boundary.mjs",
         "scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/soup_lifetime.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40431,7 +40592,8 @@
         "packaging/native-memory/restore-inputs.json",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "test/vms/u7_integrated_impact.json",
-        "test/vms/u7_startup_impact.json"
+        "test/vms/u7_startup_impact.json",
+        "test/vms/u7_closure_impact.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -40448,7 +40610,9 @@
         "test/vms/official_build_owner_test.py",
         "scripts/internal/verify_v390_ui_native_diagnostic_sweep_contract.mjs",
         "test/vms/u7_integrated.test.mjs",
-        "test/vms/u7_startup.test.mjs"
+        "test/vms/u7_startup.test.mjs",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs",
+        "test/vms/u7_closure.test.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -40678,7 +40842,16 @@
         "scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs",
         "test/vms/focused_sdk.mjs",
         "test/vms/u7_startup.test.mjs",
-        "test/vms/u7_startup_impact.json"
+        "test/vms/u7_startup_impact.json",
+        "include/ingress/webrtc_gst_utils.h",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs",
+        "src/core/source_factory.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_gst_utils.cpp",
+        "src/ingress/webrtc_source_session.cpp",
+        "test/vms/soup_lifetime.mjs",
+        "test/vms/u7_closure.test.mjs",
+        "test/vms/u7_closure_impact.json"
       ],
       "uiCases": []
     },

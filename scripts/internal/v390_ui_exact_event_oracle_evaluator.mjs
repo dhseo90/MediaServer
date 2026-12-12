@@ -791,7 +791,12 @@ function evaluateDeclaredResponseDomProjection({
     const optionalEmpty = optionsValid && emptyPolicy === "optional-empty" &&
       canonicalEmpty(expected) && canonicalEmpty(actual) && rendererOwnsCanonicalEmpty;
     const countPass = expected.length >= Number(options.minCount || 1);
-    const valuesPass = optionsValid && (optionalEmpty || (countPass && actual.length === expected.length &&
+    // 값이 있는 의미 속성만으로 화면에 표시된 값의 존재를 대체할 수 없다.
+    const visiblePaths = nodes.flatMap(node=>(node.fieldOrigins || []).filter(f=>f.name===domKey));
+    const visibleMatch = contract.domFields?.[domKey]?.mode !== "prefixed-text" ||
+      !nodes.some(node=>node.fieldOrigins) || optionalEmpty ||
+      (visiblePaths.length===rawActual.length && visiblePaths.every(f=>f.paths.includes("prefixed-text")));
+    const valuesPass = optionsValid && visibleMatch && (optionalEmpty || (countPass && actual.length === expected.length &&
       expected.every((value, index) => actual[index] === value)));
     const branchId = !optionsValid
       ? "invalid-field-presence-policy"
@@ -807,6 +812,10 @@ function evaluateDeclaredResponseDomProjection({
         ? `${contract.collectionPath}\n${identity}` : `${contract.collectionPath}\n${owners.length}`),
       projectedValueCount: expected.length,
       projectedValueDigest: sha256Text(stable(expected)),
+      ...(contract.domFields?.[domKey] && nodes.some(node=>node.fieldOrigins) ? {
+        fieldOrigins:nodes.flatMap(node=>(node.fieldOrigins || []).filter(f=>f.name===domKey)
+          .map(({element,paths})=>({row:node.index,element,paths}))),
+      } : {}),
       rawObservedValueCount: rawActual.length,
       rawObservedValueDigest: sha256Text(stable(rawActual)),
       observedValueCount: actual.length,

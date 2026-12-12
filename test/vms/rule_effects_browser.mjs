@@ -237,8 +237,91 @@ export function eventMatches(n,row) {
   return String(actual)===rule;
 }
 
+// 진단 로그의 장치와 inode가 모두 일치하는 성공 행만 센다.
+export function fileLoops(raw,marker) {
+  return raw.split('\n').filter(line=>line===marker).length;
+}
+
+// 결과 시각만으로 세대를 나누지 않는다. 같은 파일의 EOS seek와 프레임 버퍼 양쪽에 대응해야 한다.
+export function bindCrossings(polls,rows,readFrame) {
+  let last=-1, cycle=0, index=0, priorSeq=0, serial=-1;
+  const epochs=new Map(), generations=new Set(), joined=[];
+  for(const [ordinal,poll] of polls.entries()) {
+    if (poll.pts==null) {
+      assert(!poll.events.length);
+      continue;
+    }
+    assert(Number.isSafeInteger(poll.pts) && poll.pts>=0);
+    if (poll.pts<last) {
+      assert.equal(poll.loops,cycle+1,'PTS reversed without a distinct accepted EOS seek');
+      cycle++;
+    }
+    last=poll.pts;
+    for(const [offset,event] of poll.events.entries()) {
+      const row=rows[index++];
+      assert(row && row.streamId===poll.source && row.channelId===poll.source);
+      const suffix=Number(/^evt_\d+_(\d+)$/.exec(row.eventId)?.[1]);
+      assert(Number.isSafeInteger(suffix) && suffix>serial,'non-FIFO dispatch');
+      serial=suffix;
+      assert.equal(String(row.metadata.ruleId||row.metadata.eventRuleId||row.ruleId),String(event.ruleId));
+      assert.equal(row.eventType,event.type);
+      assert.equal(row.trackId,event.object.trackId);
+      assert.deepEqual(row.metadata.vlmEvidenceRefs.bboxCrop.bbox,event.object.box);
+      assert.equal(row.updateTime,Math.floor(poll.pts/1000000));
+      const frame=readFrame(row);
+      const epoch=frame.streamEpochId;
+      assert(epoch && frame.sourceId===row.streamId && frame.channelId===row.channelId);
+      assert(Number.isSafeInteger(frame.frameSeq) && frame.frameSeq>=priorSeq && frame.frameSeq>0);
+      assert.equal(frame.ptsMs,row.updateTime);
+      assert.equal(frame.relativeToEventMs,0);
+      if(!epochs.has(cycle)) {
+        assert(!generations.has(epoch) && frame.frameSeq>priorSeq,'buffer generation reused');
+        generations.add(epoch);
+        epochs.set(cycle,epoch);
+      }
+      assert.equal(epoch,epochs.get(cycle),'unexplained buffer generation change');
+      priorSeq=frame.frameSeq;
+      joined.push({eventId:row.eventId,rule:event.ruleId,track:row.trackId,ordinal,offset,cycle,frame});
+    }
+  }
+  assert.equal(index,rows.length);
+  assert(cycle>0 && epochs.size===cycle+1,'crossings on both sides of EOS not established');
+  return joined;
+}
+
+function eventFrame(root,row) {
+  const dir=path.join(root,row.eventId+'.clip');
+  assert.equal(row.clipPath,path.join(dir,'manifest.json'));
+  const read=file=>{
+    assert.equal(fs.realpathSync(file),file);
+    const stat=fs.lstatSync(file);
+    assert(stat.isFile() && stat.nlink===1 && stat.uid===process.getuid());
+    const body=JSON.parse(fs.readFileSync(file));
+    assert.equal(body.eventId,row.eventId);
+    assert.equal(body.channelId,row.channelId);
+    assert.equal(body.captureWindow.eventMs,row.updateTime);
+    return body;
+  };
+  const clip=read(row.clipPath);
+  assert(clip.recorded && clip.captureStatus==='recorded' && clip.streamId===row.streamId);
+  assert.equal(clip.frameBundleManifest,path.join(dir,'frame-bundle-manifest.json'));
+  const bundle=read(clip.frameBundleManifest);
+  assert.equal(bundle.schema,'media-server.va.frame-bundle.v1');
+  assert.equal(bundle.sourceId,row.streamId);
+  const frames=bundle.frames.filter(f=>f.phase==='event');
+  assert.equal(frames.length,1);
+  assert.equal(frames[0].frameRef.streamEpochId,bundle.streamEpochId);
+  return frames[0].frameRef;
+}
+
 // 같은 선을 같은 프레임에서 통과한 사건을 양방향과 단방향별로 대조한다.
-export function directionPartition(found) {
+export function directionPartition(found,bindings) {
+  const generation=row=>{
+    if (!bindings) return row.streamEpochId ?? null;
+    const bound=bindings.get(row.eventId);
+    assert(bound,'unobserved crossing');
+    return [row.streamEpochId ?? null,bound.frame.streamEpochId,bound.cycle];
+  };
   const tap=found.get(45).tap;
   assert(tap);
   const seen=new Set();
@@ -253,7 +336,7 @@ export function directionPartition(found) {
       assert(!seen.has(row.eventId),'reused event ID');
       seen.add(row.eventId);
       assert(row.timeBasis && [row.updateTime,row.timeAnchorUtcMs,row.timeAnchorPtsMs].every(Number.isSafeInteger));
-      const identity=JSON.stringify([tap,row.streamId,row.channelId,row.streamEpochId ?? null,
+      const identity=JSON.stringify([tap,row.streamId,row.channelId,generation(row),
         row.timeBasis,row.timeAnchorUtcMs,row.timeAnchorPtsMs,row.trackId]);
       const bbox=row.metadata?.vlmEvidenceRefs?.bboxCrop?.bbox;
       assert(bbox && Number.isFinite(bbox.x) && Number.isFinite(bbox.width) && bbox.width>0);
@@ -261,8 +344,8 @@ export function directionPartition(found) {
       const x=bbox.x+bbox.width/2;
       assert(x!==0.25 && x>=0 && x<=1,'ambiguous crossing centre');
       const occurrence=JSON.stringify([identity,row.updateTime]);
-      if (n===45) positions.set(occurrence,bbox);
-      else assert.deepEqual(positions.get(occurrence),bbox,'crossing detection differs');
+      if (n===45) positions.set(occurrence,[bbox,bindings?.get(row.eventId)?.ordinal]);
+      else assert.deepEqual(positions.get(occurrence),[bbox,bindings?.get(row.eventId)?.ordinal],'crossing detection differs');
       if (n===46 || n===47) assert.equal(x<0.25,n===46,'crossing direction differs');
       const times=sequence.get(identity) || [];
       // startTime은 트랙에 속한다. updateTime은 이번 통과의 관측 시각이다.
@@ -275,20 +358,23 @@ export function directionPartition(found) {
   }
   const any=occurrences(45), forward=occurrences(46), reverse=occurrences(47);
   assert.deepEqual(any,occurrences(44));
-  const union=new Map(forward);
-  for(const [identity,times] of reverse) {
-    union.set(identity,[...(forward.get(identity) || []),...times].sort((a,b)=>a-b));
+  for(const [identity,times] of any) {
+    const f=forward.get(identity)||[],r=reverse.get(identity)||[];
+    for(const t of times) assert.notEqual(f.includes(t),r.includes(t),'missing or double direction');
+    assert.equal(f.length+r.length,times.length);
   }
-  assert.deepEqual(union,any);
   // 역방향 시나리오가 별도로 판별한 통과 방향도 대조한다.
   const witness=found.get(50);
   assert(witness?.tap===tap && witness.records.length);
   for(const row of witness.records) {
     const meta=row.metadata?.eventMetadata;
     assert(eventMatches(50,row) && row.lineId===key(50) && meta?.lineId===key(50) && meta.allowedDirection==='forward' && meta.direction==='reverse');
-    const identity=JSON.stringify([tap,row.streamId,row.channelId,row.streamEpochId ?? null,
+    const identity=JSON.stringify([tap,row.streamId,row.channelId,generation(row),
       row.timeBasis,row.timeAnchorUtcMs,row.timeAnchorPtsMs,row.trackId]);
     assert(reverse.get(identity)?.includes(row.updateTime),'reverse witness missing');
+    if(bindings) assert.deepEqual(positions.get(JSON.stringify([identity,row.updateTime])),
+      [row.metadata.vlmEvidenceRefs.bboxCrop.bbox,bindings.get(row.eventId).ordinal]);
+
   }
 }
 
@@ -329,7 +415,12 @@ export function storageReturned(start,end) {
 }
 
 // dispatch 응답에는 저장 ID가 없다. 격리 세대에서 새로 확정된 행만 규칙·유형·트랙과 대조한다.
-async function records(api,log) {
+async function records(api,log,runtime) {
+  const polls=[],crossing=[44,45,46,47,50];
+  const media=fs.realpathSync('video/'+motion);
+  const stat=fs.statSync(media,{bigint:true});
+  const marker='[file-loop] '+stat.dev+' '+stat.ino+' 1';
+  const initial=fs.statSync(runtime.serverLogPath).size;
   const ids=numbers.slice(5), found=new Map(), observed=new Set();
   const signature=(rule,type,track)=>JSON.stringify([String(rule),type,track]);
   const status=()=>api('GET',lab+'event-storage/status');
@@ -352,6 +443,13 @@ async function records(api,log) {
     const deadline=performance.now()+36000;
     do {
       const dispatched=await api('GET',endpoint+'/events?dispatch=1');
+      assert.equal(dispatched.tapId,tap.tapId);
+      if(dispatched.hasResult) assert.equal(dispatched.result.sourceKey,'file::'+media);
+      const poll={source:dispatched.result?.sourceKey,pts:dispatched.result?.pts,
+        loops:fileLoops(fs.readFileSync(runtime.serverLogPath).subarray(initial).toString(),marker),
+        events:dispatched.events.filter(e=>crossing.some(n=>String(e.ruleId)===eventRule(n)))};
+      log({tap:tap.tapId,ordinal:polls.length,poll});
+      polls.push(poll);
       for (const e of dispatched.events) {
         const sample=signature(e.ruleId,e.type,e.object.trackId);
         if (!observed.has(sample)) log({tap:tap.tapId,dispatched:sample});
@@ -403,7 +501,10 @@ async function records(api,log) {
     }))});
     assert.deepEqual(found.get(n).records,rows,'undispatched crossing');
   }
-  directionPartition(found);
+  const relevant=[...all.values()].filter(row=>crossing.some(n=>eventMatches(n,row)));
+  const joined=bindCrossings(polls,relevant,row=>eventFrame(runtime.artifactPaths.clips,row));
+  log({tap:tap.tapId,joined});
+  directionPartition(found,new Map(joined.map(r=>[r.eventId,r])));
   return found;
 }
 
@@ -496,13 +597,32 @@ export async function checkRuleEffects(browser,{runtime},features,isolateContext
     effects.set(77,directions.map(row=>row.record.scenario.triggerLine.direction));
     await page.close();
     assert.deepEqual(writes,[...order,51,51,51].map(n=>'PUT '+saved.get(n).endpoint));
-    for(const [n,record] of await records(api,log)) effects.set(n,record);
-    for(const n of numbers.slice(0,5)) effects.set(n,await track(n,api,log));
+    const failures=[];
+    try {
+      for(const [n,record] of await records(api,log,runtime)) effects.set(n,record);
+    } catch(error) {
+      log({recordFailure:error.stack});
+      // 소유 탭과 저장 자원이 반환된 경우에만 독립 추적 검사를 계속한다.
+      const state=(await get('/ops/api/runtime/status')).sourceLifecycle;
+      const storage=await api('GET',lab+'event-storage/status');
+      if(state.activeAnalysisTaps!==0 || storage.queueSize!==0 ||
+          storage.storedCount!==storage.enqueuedCount || storage.droppedCount || storage.failedCount)throw error;
+      failures.push(error);
+    }
+    for(const n of numbers.slice(0,5)) {
+      try { effects.set(n,await track(n,api,log)); }
+      catch(error) {
+        log({trackFailure:n,error:error.stack});
+        if((await get('/ops/api/runtime/status')).sourceLifecycle.activeAnalysisTaps!==0) throw error;
+        failures.push(error);
+      }
+    }
     await eventually(async()=>{
       const state=(await get('/ops/api/runtime/status')).sourceLifecycle;
       return state.activeSessions===0 && state.resourceActiveSessions===0 && state.activeAnalysisTaps===0;
     },'분석 탭·세션 반환',15000);
     log({released:await releasedSubscriptions(admin.request,base)});
+    if(failures.length)throw new AggregateError(failures,failures[0].message);
   } catch(error) {
     primary=error;
     log({firstFailure:error.stack,writes});
