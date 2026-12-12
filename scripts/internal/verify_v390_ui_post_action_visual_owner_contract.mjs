@@ -248,17 +248,17 @@ assert.deepEqual(requestNavigationCensus.counts, {
   "document-form-redirect": 9,
   "same-route-document-form": 2,
   "readback-route-roundtrip": 5,
-  "same-route-reload": 1,
-  "same-document-no-navigation": 374,
+  "same-route-reload": 2,
+  "same-document-no-navigation": 373,
 });
 assert.equal(requestNavigationCensus.requestCompletionCount, 391);
-assert.equal(requestNavigationCensus.navigationSideEffectCount, 17);
-assert.equal(requestNavigationCensus.declaredDocumentHopCount, 33);
+assert.equal(requestNavigationCensus.navigationSideEffectCount, 18);
+assert.equal(requestNavigationCensus.declaredDocumentHopCount, 34);
 assert.equal(requestNavigationCensus.exactOneClassificationCount, 391);
 assert.deepEqual(requestNavigationCensus.caseIds["readback-route-roundtrip"], [
   "UI-008", "AUTH-036", "EVT-058", "SAFE-033", "SAFE-041",
 ]);
-assert.deepEqual(requestNavigationCensus.caseIds["same-route-reload"], ["CLIENT-010"]);
+assert.deepEqual(requestNavigationCensus.caseIds["same-route-reload"], ["EVT-007", "CLIENT-010"]);
 assert.deepEqual(requestNavigationCensus.caseIds["same-route-document-form"], [
   "AUTH-007", "AUTH-035",
 ]);
@@ -502,6 +502,23 @@ assert.equal(evt058NavigationPlan.steps.length, 2);
 const client010NavigationPlan = buildRequestNavigationLifecyclePlan(byId.get("CLIENT-010"));
 assert.equal(client010NavigationPlan.classification, "same-route-reload");
 assert.equal(client010NavigationPlan.steps.length, 1);
+const eventPlan=buildRequestNavigationLifecyclePlan(byId.get("EVT-007"));
+const eventScope=requestNavigationScope(eventPlan,1);
+const bindHistory=scope=>bindRequestNavigationLifecycle(eventPlan,scope,{
+  sourceBeforeObservation:observation(eventPlan.sourceSelector,1,true,true),
+  sourceObservation:observation(eventPlan.sourceSelector,1,true,true),
+  visualContext:context("/ops/events",2),
+});
+assert.equal(bindHistory(eventScope).epochRelation,"advanced-readback");
+for (const corrupt of [
+  s=>s.ownerLifecycles.pop(), s=>s.ownerLifecycles.push(s.ownerLifecycles[0]),
+  s=>s.ownerLifecycles[0].invocationId="wrong",
+  s=>s.ownerLifecycles[0].destinationRoute="/ops/home",
+  s=>s.ownerLifecycles[0].destinationOwner.navigationEpoch=1,
+  s=>s.ownerLifecycles[0].documentChain.hops[0].ledgerOwner="action",
+  s=>s.ownerLifecycles[0].documentChain.hops[0].responseStatus=403,
+  s=>s.ownerLifecycles[0].documentChain.hops[0].responseRequestId="stale",
+]) assert.throws(()=>bindHistory(mutateScope(eventScope,corrupt)));
 const ui109NavigationPlan = buildRequestNavigationLifecyclePlan(byId.get("UI-109"));
 assert.equal(ui109NavigationPlan.classification, "same-document-no-navigation");
 assert.equal(ui109NavigationPlan.steps.length, 0);
@@ -843,7 +860,7 @@ assert.ok(adapterSource.includes("bootstrapLedgerClosed: true") &&
 console.log("== v3.9.0 post-action visual owner contract ==");
 console.log("- latest actual RED: attempted 9 / PASS 8 / FAIL UI-010 / not-run 415 replay-bound");
 console.log("- canonical census: PASS 424/424 exact-one owner lifecycle");
-console.log("- request navigation census: PASS 391/391 exact-one classification; side-effect 17 / none 374");
+console.log("- request navigation census: PASS 391/391 exact-one classification; side-effect 18 / none 373");
 console.log("- initial route census: PASS 424/424; same 423 / redirect 1; landing 18/44/361/1");
 console.log("- initial role/status/Location census: 21+17+343+43 / 200=423,404=1 / /login=1");
 console.log("- action-owned primary request/response/additional fetch ledger: fail-closed PASS");
@@ -948,6 +965,10 @@ function requestNavigationScope(requestPlan, initialEpoch) {
           : (expectedHop.networkOwnership === "document-navigation-chain"
               ? "document-navigation-chain" : ""),
       };
+      if (step.owner==="event-history-reentry") {
+        hop.ownerPhase="bootstrap";
+        hop.requestOwnershipKind="initial-page-load";
+      }
       previousRequestId = requestId;
       caseRequestSequence += 1;
       sequence += 2;

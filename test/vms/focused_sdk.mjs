@@ -22,8 +22,8 @@ export function testOnlyDelta(files) {
   return files.length > 0 && files.every(file =>
     /^docs\/(?:development-backlog|project-feature-test-inventory)\.md$/.test(file) ||
     /^test\/fixtures\/(?:current_feature_(?:registry|attestations)|feature-reviews\/[a-f0-9]{64})\.json$/.test(file) ||
-    /^test\/vms\/(?:bundle_browser\.mjs|focused_sdk\.mjs|u7_startup\.test\.mjs|u7_startup_impact\.json)$/.test(file) ||
-    /^scripts\/internal\/(?:(?:run|verify)_v390_ui_native_(?:exact_cases|diagnostic_sweep)(?:_contract)?|verify_v390_ui_native_adapter_contract|v390_ui_(?:browser_callback_boundary|case_runtime|diagnostic_lifecycle_lib|diagnostic_selection_registry|native_adapter|native_exact_cases_lib)|feature_semantic_evidence_lib)\.mjs$/.test(file));
+    /^test\/vms\/(?:bundle_browser\.mjs|focused_sdk\.mjs|u7_startup\.test\.mjs|u7_startup_impact\.json|source_effects_browser\.mjs|u7_harness\.test\.mjs|u7_harness_impact\.json)$/.test(file) ||
+    /^scripts\/internal\/(?:(?:run|verify)_v390_ui_native_(?:exact_cases|diagnostic_sweep)(?:_contract)?|verify_v390_ui_native_adapter_contract|verify_v390_ui_post_action_visual_owner_contract|v390_ui_(?:request_navigation_lifecycle|exact_oracle_runtime|browser_callback_boundary|case_runtime|diagnostic_lifecycle_lib|diagnostic_selection_registry|native_adapter|native_exact_cases_lib)|feature_semantic_evidence_lib)\.mjs$/.test(file));
 }
 
 export function checkRegistry(record, native) {

@@ -443,7 +443,7 @@ export async function executeCatalogRuntimeOracle({
         urlPath: "/ops/api/diagnostics/log-tail?limit=50",
       });
     }
-    if (item.caseId === "EVT-007") {
+    if (item.caseId === eventHistoryReentry.caseId) {
       interaction = {...interaction, history:await verifyEventPages(browser,responseBodies[0],correlationId)};
     }
     assertForbiddenNetwork([
@@ -488,7 +488,13 @@ export async function executeCatalogRuntimeOracle({
 }
 
 // 전체 범위의 별도 조회와 실제 화면의 25개 단위 요청, 행 순서 및 재진입을 대조한다.
-async function verifyEventPages(browser,body,correlationId) {
+// 재진입은 일반 클릭과 별개의 문서 읽기다. 계획과 실행이 같은 선언을 사용한다.
+export const eventHistoryReentry = Object.freeze({
+  caseId:"EVT-007", owner:"event-history-reentry", route:"/ops/events",
+  invocationId:"EVT-007:event-history-reentry-navigation", kind:"catalog-action-reload-navigation",
+});
+
+export async function verifyEventPages(browser,body,correlationId) {
   const records=body.records.records;
   const ids=records.map(r=>r.eventId);
   const archive=records.find(r=>r.status==="archived" && r.eventId.endsWith("-state-1"));
@@ -506,6 +512,10 @@ async function verifyEventPages(browser,body,correlationId) {
         checked:document.querySelector('#eventRecordsIncludeArchives').checked,
         filter:document.querySelector('#eventRecordsEvidenceSelect').value,
         prev:document.querySelector('#eventRecordsPrev').disabled,next:document.querySelector('#eventRecordsNext').disabled,
+        fields:Array.from(document.querySelectorAll('#eventRecordRows tr[data-event-semantic-event-id]'),
+          row=>[row.getAttribute('data-event-semantic-event-id'),
+            Array.from(row.querySelectorAll('[data-event-semantic-field="ruleId"]'),e=>e.getAttribute('data-event-semantic-value')),
+            row.cells[4]?.textContent,row.getAttribute('data-event-semantic-evidence-state')]),
         rows:Array.from(document.querySelectorAll('#eventRecordRows tr[data-event-semantic-event-id]'),
           row=>row.isConnected && row.getClientRects().length ? row.getAttribute('data-event-semantic-event-id') : null)};
     })()`);
@@ -517,7 +527,10 @@ async function verifyEventPages(browser,body,correlationId) {
       JSON.stringify(expected)===JSON.stringify(page.rows),
     "EVT-007 pagination mismatch "+JSON.stringify({offset,archives,count:page.rows.length,
       actual:stableDigest(page.rows),expected:stableDigest(expected),query:stableDigest(page.query)}));
-    history.push({offset,archives,count:expected.length,rows:stableDigest(page.rows),query:stableDigest(page.query)});
+    assert(page.fields.length===expected.length && page.fields.every(([id,rules],index)=>
+      id===expected[index] && rules.length===1), "event history field owner mismatch");
+    history.push({offset,archives,count:expected.length,rows:stableDigest(page.rows),query:stableDigest(page.query),
+      fields:stableDigest(page.fields)});
   };
   const enter=async()=>{
     if(await browser.evaluate("document.querySelector('#eventRecordsIncludeArchives').checked")) await browser.click(include);
@@ -531,10 +544,15 @@ async function verifyEventPages(browser,body,correlationId) {
   await read(25,true);
   await browser.click("#eventRecordsPrev");
   await read(0,true);
-  const nav=await browser.navigate("/ops/events",{invocationId:"EVT-007:history-reentry",kind:"catalog-cleanup-restore-navigation"});
+  const {route,invocationId,kind}=eventHistoryReentry;
+  const nav=await browser.navigate(route,{invocationId,kind});
   assert(nav.status===200);
   await browser.waitForSelector(evidence,{state:"visible"});
   await enter();
+  assert(history[0].rows===history[4].rows && history[1].rows===history[5].rows &&
+    history[0].fields===history[4].fields && history[1].fields===history[3].fields &&
+    history[1].fields===history[5].fields,
+    "event rows changed after document re-entry");
   return history;
 }
 

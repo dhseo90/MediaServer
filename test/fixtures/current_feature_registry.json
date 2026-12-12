@@ -13147,7 +13147,8 @@
         "scripts/internal/verify_ops_event_records_scope.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/v390_ui_request_navigation_lifecycle.mjs"
       ],
       "action": "event records 조회",
       "expect": {
@@ -13185,7 +13186,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_browser_callback_boundary.mjs",
-        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/v390_ui_request_navigation_lifecycle.mjs"
       ],
       "uiCases": [
         {
@@ -34959,7 +34961,8 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -40574,7 +40577,8 @@
         "scripts/internal/v390_ui_browser_callback_boundary.mjs",
         "scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs",
         "test/vms/focused_sdk.mjs",
-        "test/vms/soup_lifetime.mjs"
+        "test/vms/soup_lifetime.mjs",
+        "scripts/internal/v390_ui_request_navigation_lifecycle.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40593,7 +40597,8 @@
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "test/vms/u7_integrated_impact.json",
         "test/vms/u7_startup_impact.json",
-        "test/vms/u7_closure_impact.json"
+        "test/vms/u7_closure_impact.json",
+        "test/vms/u7_harness_impact.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -40612,7 +40617,9 @@
         "test/vms/u7_integrated.test.mjs",
         "test/vms/u7_startup.test.mjs",
         "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs",
-        "test/vms/u7_closure.test.mjs"
+        "test/vms/u7_closure.test.mjs",
+        "scripts/internal/verify_v390_ui_post_action_visual_owner_contract.mjs",
+        "test/vms/u7_harness.test.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -40851,7 +40858,11 @@
         "src/ingress/webrtc_source_session.cpp",
         "test/vms/soup_lifetime.mjs",
         "test/vms/u7_closure.test.mjs",
-        "test/vms/u7_closure_impact.json"
+        "test/vms/u7_closure_impact.json",
+        "scripts/internal/v390_ui_request_navigation_lifecycle.mjs",
+        "scripts/internal/verify_v390_ui_post_action_visual_owner_contract.mjs",
+        "test/vms/u7_harness.test.mjs",
+        "test/vms/u7_harness_impact.json"
       ],
       "uiCases": []
     },

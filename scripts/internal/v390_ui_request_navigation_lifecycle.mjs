@@ -1,7 +1,7 @@
 // 파일 용도: request completion 이후 document navigation side-effect의 canonical 계획/census와 exact epoch binding을 검증한다.
 
 import { exactRuntimeOracleFor } from "./v390_ui_exact_oracle_catalog.mjs";
-import { isExistingSpecializedExactOracle } from "./v390_ui_exact_oracle_runtime.mjs";
+import { isExistingSpecializedExactOracle, eventHistoryReentry } from "./v390_ui_exact_oracle_runtime.mjs";
 import { formReadbackProfiles } from "./v390_ui_case_runtime.mjs";
 import {
   buildPostActionLifecyclePlan,
@@ -82,6 +82,13 @@ export function buildRequestNavigationLifecyclePlan(item) {
     }
   }
 
+  if (item.caseId === eventHistoryReentry.caseId) {
+    const {owner,route,kind,invocationId}=eventHistoryReentry;
+    const entry=navigationStep(item.caseId,owner,route,route,kind);
+    assert(!steps.length && lifecycle.postNavigation.route===route && entry.invocationId===invocationId,
+      "conflicting event history re-entry");
+    steps.push(entry);
+  }
   const hasRoundtrip = steps.some(step => [
     "form-readback-source-navigation",
     "catalog-source-navigation",
@@ -326,6 +333,15 @@ export function bindRequestNavigationLifecycle(plan, scope, {
           observedHop.requestOwnershipKind === "document-navigation-chain" &&
           !observedHop.initiatorActionId,
         `${plan.caseId} redirect destination ownership mismatch`);
+      }
+      if (expected.owner === eventHistoryReentry.owner) {
+        // 독립 문서 이동은 action envelope를 소유하지 않는다. 어댑터의 일반
+        // 문서 GET 진단 분류와 실제 navigation 호출의 소유권을 각각 검사한다.
+        assert(expected.ownershipPhase==="independent-readback" &&
+          expectedHop.networkOwnership==="independent-readback" &&
+          observedHop.ledgerOwner==="page" && observedHop.sourceOwner==="page" &&
+          observedHop.ownerPhase==="bootstrap" && observedHop.requestOwnershipKind==="initial-page-load" &&
+          !observedHop.initiatorActionId, "event history document ownership mismatch");
       }
       assert(observedHop.redirected === expectedHop.redirected &&
         routePath(observedHop.responseLocationPath) === expectedHop.redirectTarget,

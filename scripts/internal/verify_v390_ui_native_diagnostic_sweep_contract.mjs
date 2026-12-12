@@ -1229,6 +1229,7 @@ check("parent and child share one fail-closed diagnostic selection registry", ()
       "event-record-owner-impact-sweep",
       "event-record-optional-template-closure-sweep",
       "remaining-actual-census-sweep",
+      "v460-harness-impact",
       "v460-closure-impact",
       "v460-startup-impact",
       "v460-integrated-impact",
