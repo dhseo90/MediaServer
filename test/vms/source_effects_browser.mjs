@@ -1,6 +1,6 @@
 // 파일 용도: 실제 채널 UI의 진단, 소유 입력과 사건 상태 전이를 독립적으로 판독한다.
 import assert from 'node:assert/strict';
-import {createHash,randomUUID} from 'node:crypto';
+import {createCipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
@@ -58,15 +58,57 @@ export function validateSourceEffects(features) {
   return mode;
 }
 
-function api(request,base) {
-  return async (method,route,expected=200,data) => {
+// 원본은 실행 소유 디렉터리에만 두고 요청 본문·인증 자료·세션 별칭은 요약에 싣지 않는다.
+export function api(request,base,dir,role) {
+  const raw=path.join(dir,'source-http');
+  fs.mkdirSync(raw,{recursive:true,mode:0o700});
+  // 인증·협상 자료를 포함할 수 있는 원본은 암호화한다. 키와 원본 모두 비공개 보존하며 영수증에는 포함하지 않는다.
+  const key=randomBytes(32),keyId=randomUUID();
+  fs.writeFileSync(path.join(dir,'source-key-'+keyId),key,{flag:'wx',mode:0o600});
+  return async (method,route,expected=200,data,observe) => {
     assert(route.startsWith('/') && !route.startsWith('//'));
-    const response = await request.fetch(base+route,{method,maxRedirects:0,data,timeout:8000});
+    const id=randomUUID();
+    const record={phase:'source-http',id,role,method,expected,
+      path:safeRoute(route).replace(/(\/webrtc\/session\/)[^/]+/,'$1:alias'),
+      targetSha256:digest(route),inputSha256:digest(data===undefined?'':JSON.stringify(data)),
+      inputPresent:data!==undefined,status:null,format:'no-response'};
+    let response,body,first,cleanup;
     try {
-      assert.equal(response.status(),expected,method+' '+safeRoute(route));
-      const text = await response.text();
-      return {status:response.status(),body:text && JSON.parse(text),sha256:digest(text)};
-    } finally { await response.dispose(); }
+      response=await request.fetch(base+route,{method,maxRedirects:0,data,timeout:8000});
+      record.status=response.status();
+      record.format='unreadable';
+      const bytes=await response.body();
+      record.bytes=bytes.length;
+      record.sha256=digest(bytes);
+      const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
+      const encrypted=Buffer.concat([cipher.update(bytes),cipher.final()]);
+      fs.writeFileSync(path.join(raw,id),Buffer.concat([iv,cipher.getAuthTag(),encrypted]),{flag:'wx',mode:0o600});
+      record.keyId=keyId;
+      record.raw='source-http/'+id;
+      record.format=bytes.length?'non-json':'empty';
+      if(bytes.length) {
+        try {body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));record.format='json';}
+        catch { /* 원본을 보존한 뒤 아래에서 상태와 형식을 별도로 판정한다. */ }
+      }
+      if(typeof body?.error==='string')record.errorSha256=digest(body.error);
+    } catch(error) {
+      record.readFailure=error.name;
+      first=new Error(record.path+' '+record.format+' '+id);
+    } finally {
+      record.mismatch=record.status!==expected;
+      if(record.mismatch) first=new Error(method+' '+record.path+' expected '+expected+' received '+record.status+' '+id);
+      if(response) {
+        try {await response.dispose();record.disposed=true;}
+        catch {record.disposed=false;cleanup=new Error('response dispose failed '+id);}
+      }
+      observe?.(record.status,body);
+      journal(dir,record);
+    }
+    if(first&&cleanup)throw new AggregateError([first,cleanup],first.message+' / '+cleanup.message);
+    if(first||cleanup)throw first||cleanup;
+    assert(record.format==='json' && body!==null && typeof body==='object' ||
+      (expected===204 && record.format==='empty'),record.path+' invalid '+record.format+' response '+id);
+    return {status:record.status,body,sha256:record.sha256};
   };
 }
 
@@ -558,7 +600,7 @@ async function observeIncidents(page,runtime,get,viewer,seed,owned,dir) {
     journal(dir,{ids:sourceEffectGroups['--source-incident'],phase:'live',sample:live,audit});
   } finally { await get('DELETE',tapRoute); }
   assert(!(await get('GET','/lab/analysis/taps')).body.taps.some(x=>x.tapId===tap.tapId));
-  const viewerGet=api(viewer.request,base);
+  const viewerGet=api(viewer.request,base,dir,'viewer');
   const denials=[];
   for (const route of [reviewRoute,'/ops/api/source-health',auditRoute,tapRoute]) {
     const response=await viewerGet('GET',route,403);
@@ -1638,78 +1680,195 @@ async function sourceDetailBoundary(page,base,get,a,b) {
   return {id:a.id,hashReentry:true,selected:b.id,delayed,lateFileApplied:false,sourceDigest:a.sourceDigest};
 }
 
-async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir) {
-  const profile='882200', rule='882201', allowed='882202', refused='882203';
-  const lab='/lab/analysis/';
-  const setup=async (kind,key,body)=>{
-    await admin('PUT',lab+kind+'/'+key,200,body);
-    ownedRules.push(lab+kind+'/'+key);
-  };
+const allowed='882202',refused='882203';
+
+// 130회와 같은 YOLO·person 정책을 사용한다. 등록 충돌을 피하되 실제 선택은 명시한 vaRule로 검증한다.
+export function sourceRuleFixture(file,catalog) {
+  const profile='882200',rule='882201';
+  const ids=new Set([...catalog.profiles,...catalog.rules,...catalog.vaRules].map(r=>String(r.id??r.profileId)));
+  for(const id of [profile,rule,allowed,refused]) assert(!ids.has(id),'occupied fixture id '+id);
+  const priorities=new Set(catalog.vaRules.filter(r=>r.enabled!==false &&
+    r.source?.kind?.trim()==='file' && r.source.file?.trim()===file).map(r=>Number(r.priority??0)));
+  let priority=1;
+  const event={type:'presence',minConfidence:0.2,minDurationMs:0,region:{type:'polygon',
+    points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}};
+  return [
+    ['profiles','profile',{id:profile,displayName:'Owned source effects profile',enabled:true,detector:'yolo',
+      fps:6,maxQueue:1,confidence:0.25,nms:0.45,inputWidth:640,inputHeight:640,trackingClasses:['person']}],
+    ['rules','rule',{id:rule,displayName:'Owned event template',enabled:true,analysis:{classes:['person']},ruleKind:'basic',event}],
+    ...[allowed,refused].map(id=>{
+      while(priorities.has(priority)) priority++;
+      return ['va-rules','vaRule',{id,displayName:'Owned source rule '+id,enabled:true,priority:priority++,
+        source:{kind:'file',file},analysis:{profileId:profile,classes:['person'],trackingPolicy:{tracker:'lite',reid:'off'}},
+        templateStart:{ruleId:rule},binding:{urlMode:'vaRule='+id,sourceLocked:true,sourceOverrideAllowed:false},event}];
+    })
+  ];
+}
+
+export async function registerSourceRules(admin,ownedRules,file) {
   const catalog=(await admin('GET','/ops/api/rules/catalog')).body;
-  const existing=[...catalog.profiles,...catalog.rules,...catalog.vaRules].map(row=>row.id||row.profileId);
-  assert([profile,rule,allowed,refused].every(key=>!existing.includes(key)));
-  await setup('profiles',profile,{id:profile,displayName:'Owned source effects profile',enabled:true,detector:'yolo',
-    fps:6,maxQueue:1,confidence:0.25,nms:0.45,inputWidth:640,inputHeight:640,trackingClasses:['person']});
-  const event={type:'presence',minConfidence:0.2,minDurationMs:0,
-    region:{type:'polygon',points:[[0,0],[1,0],[1,1],[0,1]]}};
-  await setup('rules',rule,{id:rule,displayName:'Owned event template',enabled:true,ruleKind:'basic',event});
-  for(const key of [allowed,refused]) await setup('va-rules',key,{id:key,displayName:'Owned source rule '+key,enabled:true,
-    source:{kind:'file',file},analysis:{profileId:profile,classes:['person'],trackingPolicy:{tracker:'lite',reid:'off'}},
-    templateStart:{ruleId:rule},binding:{urlMode:'vaRule='+key,sourceLocked:true,sourceOverrideAllowed:false},event});
+  for(const [kind,key,input] of sourceRuleFixture(file,catalog)) {
+    const collection='/lab/analysis/'+kind,route=collection+'/'+input.id;
+    const expected=key==='vaRule'?{match:{sourceKind:'*',route:'*',vaRule:input.id},...input}:input;
+    await admin('GET',route,404);
+    // 생성 전용 POST의 201부터 소유한다. 본문 판독이 실패해도 정리 전 저장 내용을 다시 대조한다.
+    const {body}=await admin('POST',collection,201,input,status=>{
+      if(status===201)ownedRules.push({route,key,expected});
+    });
+    objectFields(body,{ok:true,status:'created',[key]:expected});
+    objectFields((await admin('GET',route)).body,{[key]:expected});
+  }
+}
+
+export async function retireSourceRules(admin,ownedRules,cleanup) {
+  for(const {route,key,expected} of [...ownedRules].reverse()) {
+    try {
+      objectFields((await admin('GET',route)).body,{[key]:expected});
+      objectFields((await admin('DELETE',route)).body,{ok:true,deleted:expected.id});
+      await admin('GET',route,404);
+    } catch(error) {cleanup.push({route,message:error.message});}
+  }
+}
+
+export function ruleIdle(state) {
+  const life=state.sourceLifecycle;
+  return ['clientSessionAliases','httpEgressSessions','activeAnalysisTaps','registryActiveStreams',
+    'resourceActiveStreams','resourceActiveSessions','activeSessions'].every(k=>life[k]===0) &&
+    state.webrtcHttp.metadataDataChannel.sessions.length===0 && state.analysisMatching.activeTaps.every(t=>t.refCount===0);
+}
+
+export function selectedSourceTap(state,file) {
+  const sessions=state.webrtcHttp.metadataDataChannel.sessions;
+  const active=state.analysisMatching.activeTaps.filter(t=>t.refCount>0);
+  objectFields(state.sourceLifecycle,{httpEgressSessions:1,clientSessionAliases:1,activeAnalysisTaps:1});
+  assert(sessions.length===1 && sessions[0].enabled===true && sessions[0].sessionId);
+  assert.equal(active.length,1);
+  const [tap]=active;
+  assert(tap.tapId && tap.profileKey && tap.clientId===sessions[0].sessionId+'-ingress-analysis');
+  objectFields(tap,{sourceKind:'file',route:'webrtc',selectedRuleId:allowed,profileSelectionSource:'query'});
+  objectFields(tap.trackingPolicy,{ruleId:allowed,source:'rule',specified:true,tracker:'lite',effectiveTracker:'lite',reid:'off'});
+  assert(tap.streamKey.startsWith('file::') &&
+    path.resolve(tap.streamKey.slice(6))===fs.realpathSync(rootFile('video/'+file)),'wrong analysis file');
+  return tap;
+}
+
+// 양쪽에서 읽은 동일 Tap의 실제 분석 시각으로 Client 요약을 감싼다. POST 직전에는 결과가 없어야 한다.
+export function sourceRuleSample(id,tap,left,summary,right) {
+  objectFields(summary.view,{viewId:id,sourceId:id,sourceKind:'file'});
+  const m=summary.metadata;
+  assert.equal(m.schema,'media-server.client.metadata-summary.v1');
+  for(const item of [left,right]) {
+    assert.equal(item.tapId,tap.tapId);
+    if(!item.hasResult) return null;
+    const r=item.result;
+    assert(r.sourceKey===tap.streamKey && r.profileKey===tap.profileKey && r.context.clientId===tap.clientId);
+    objectFields(r.context,{sourceKind:tap.sourceKind,route:tap.route});
+  }
+  if(m.provided!==true || m.status!=='fresh')return null;
+  const time=r=>r.metricsReport?.timestampMs??Math.trunc(r.pts/1e6);
+  const from=time(left.result),to=time(right.result);
+  assert([from,m.timestampMs,to].every(Number.isSafeInteger) && Number.isFinite(m.ageMs) && m.ageMs>=0);
+  assert(from<=m.timestampMs && m.timestampMs<=to,'summary outside owned tap interval');
+  return {from,to,time:m.timestampMs,age:m.ageMs};
+}
+
+// 실제 편집기는 연결된 채널을 저장할 때 녹화 정책의 revision도 올린다.
+export function verifyRuleEdit(before,after,zone) {
+  const {revision}=before.recording;
+  assert(Number.isSafeInteger(revision));
+  assert.deepEqual(after,{...before,zone,recording:{...before.recording,revision:revision+1}});
+}
+
+export function verifyRuleConflict(edited,competing,after) {
+  assert.notEqual(edited.view.maxTiles,competing.maxTiles);
+  assert.deepEqual(edited.view.allowedRuleIds,[allowed]);
+  assert.deepEqual(after,{source:edited.source,view:{...edited.view,maxTiles:competing.maxTiles}});
+}
+
+async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir) {
+  await registerSourceRules(admin,ownedRules,file);
   await page.goto(base+ops+'#channel='+id);
   await page.locator('#channel-edit-selected').click();
   const form=page.locator('#channel-form');
   const save=page.locator('#channel-save-selected');
   const original=await readPair(admin,id);
+  objectFields(original.source,{sourceId:id,kind:'file',file,enabled:true,canonicalSourceKey:'file:'+file});
+  objectFields(original.view,{sourceId:id,viewId:id,allowedRuleIds:[],defaultRuleId:'',showMetadataSummary:true});
   await form.locator('[name=allowedRuleIds]').fill(allowed);
   await save.click();await waitProgress(page,'confirmed');
   const saved=await readPair(admin,id);
-  assert.deepEqual(saved.view.allowedRuleIds,[allowed]);
+  objectFields(saved.view,{sourceId:id,viewId:id,allowedRuleIds:[allowed],defaultRuleId:original.view.defaultRuleId});
+  verifyRuleEdit(original.source,saved.source,original.source.zone);
   const prefix='/client/api/views/'+saved.view.viewId;
   const listed=(await operator('GET','/client/api/views')).body.views.find(v=>v.viewId===saved.view.viewId);
   const detail=(await operator('GET',prefix)).body.view;
-  for(const view of [listed,detail]) objectFields(view,{viewId:saved.view.viewId,allowedRuleIds:[allowed]});
+  for(const view of [listed,detail]) objectFields(view,{viewId:saved.view.viewId,sourceId:id,allowedRuleIds:[allowed]});
   const endpoint=prefix+'/webrtc/session';
   const status=async()=> (await admin('GET','/ops/api/runtime/status')).body;
-  const baseline=(await status()).sourceLifecycle;
-  const baselineRestored=row=>['clientSessionAliases','httpEgressSessions','activeAnalysisTaps'].every(
-    k=>Number.isInteger(baseline[k])&&row.sourceLifecycle[k]===baseline[k]);
-  const blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused});
-  journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256,error:blocked.body.error});
-  assert.equal(blocked.body.error,'allowed vaRule is required for va-rule mode');
-  const rejected=await status();
-  assert(baselineRestored(rejected) && !rejected.analysisMatching.activeTaps.some(t=>
-    t.refCount>0 && [t.trackingPolicy.ruleId,t.selectedRuleId].includes(refused)));
-  const {sessionId}=(await operator('POST',endpoint,200,{overlayMode:'va-rule',ruleId:allowed})).body;
-  assert.match(sessionId,/^[a-zA-Z0-9_-]+$/);
-  let applied;
+  const summary=async()=> (await operator('GET',prefix+'/metadata')).body;
+  const baseline=await eventually(async()=>{
+    const state=await status();
+    return ruleIdle(state)&&state;
+  },'prior media resources remain');
+  const before=await summary();
+  objectFields(before.view,{viewId:id,sourceId:id,sourceKind:'file'});
+  objectFields(before.metadata,{provided:false,status:'unavailable',timestampMs:null});
+  const sessions=new Set(),faults=[];
+  const remember=(_,body)=>{
+    if(typeof body?.sessionId==='string' && /^[a-zA-Z0-9_-]+$/.test(body.sessionId)) sessions.add(body.sessionId);
+  };
+  let applied,blocked;
   try {
+    blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused},remember);
+    journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256});
+    assert.equal(blocked.body.error,'allowed vaRule is required for va-rule mode');
+    const rejected=await status();
+    assert(!sessions.size && ruleIdle(rejected));
+    const priorIds=baseline.analysisMatching.activeTaps.map(t=>t.tapId);
+    assert.deepEqual(rejected.analysisMatching.activeTaps.map(t=>t.tapId),priorIds);
+    assert.equal((await summary()).metadata.provided,false);
+    const {body}=await operator('POST',endpoint,200,{overlayMode:'va-rule',ruleId:allowed},remember);
+    assert(sessions.has(body.sessionId)&&body.clientSessionId===body.sessionId&&body.offer);
+    assert(Array.isArray((await operator('GET',endpoint+'/'+body.sessionId+'/ice')).body.candidates));
+    const samples=[];
+    let initial;
     applied=await eventually(async()=>{
-      const runtime=(await admin('GET','/ops/api/runtime/status')).body;
-      const taps=runtime.analysisMatching.activeTaps.filter(t=>t.refCount>0 && t.trackingPolicy.ruleId===allowed);
-      const metadata=(await operator('GET',prefix+'/metadata')).body;
-      assert(!runtime.analysisMatching.activeTaps.some(t=>t.refCount>0 && t.trackingPolicy.ruleId===refused));
-      if (taps.length!==1 || !metadata.metadata.provided || metadata.metadata.status!=='fresh') return false;
-      objectFields(metadata.view,{viewId:saved.view.viewId,sourceId:id});
-      assert(Number.isFinite(metadata.metadata.timestampMs));
-      assert(taps[0].tapId);
-      journal(dir,{phase:'allowed-metadata',source:id,view:metadata.view.viewId,tap:taps[0].tapId,rule:allowed,
-        time:metadata.metadata.timestampMs,refCount:taps[0].refCount});
-      return {ruleId:taps[0].trackingPolicy.ruleId,tap:taps[0].tapId,metadata:metadata.metadata};
+      const tap=selectedSourceTap(await status(),file);
+      assert(!priorIds.includes(tap.tapId));
+      initial??=tap;
+      assert(tap.tapId===initial.tapId && tap.clientId===initial.clientId && tap.profileKey===initial.profileKey);
+      const result=async()=> (await admin('GET','/lab/analysis/taps/'+encodeURIComponent(tap.tapId)+'/metadata')).body;
+      const left=await result(),client=await summary(),right=await result();
+      const sample=sourceRuleSample(id,tap,left,client,right);
+      if(!sample || samples.length && sample.time<=samples.at(-1).time)return false;
+      samples.push(sample);
+      journal(dir,{phase:'allowed-metadata',source:id,view:saved.view.viewId,tap:tap.tapId,rule:allowed,
+        ...sample,refCount:tap.refCount,clientSha256:digest(tap.clientId),aliasSha256:digest(body.sessionId)});
+      return samples.length===2 && {ruleId:tap.trackingPolicy.ruleId,tap:tap.tapId,metadata:client.metadata,samples};
     },'allowed rule did not produce live metadata',10000);
-  } catch(error){journal(dir,{phase:'allowed-rule-failure',error:error.message});throw error;}
+  } catch(error){journal(dir,{phase:'allowed-rule-failure',error:error.message});faults.push(error);}
   finally {
-    const alias=endpoint+'/'+sessionId;
-    const removed=await operator('DELETE',alias);
-    const gone=await operator('GET',alias+'/ice',404);
-    await eventually(async()=>baselineRestored(await status()),'rule playback resources remain');
-    journal(dir,{phase:'rule-retirement',deleted:removed.status,absent:gone.status});
+    for(const sessionId of sessions) {
+      const alias=endpoint+'/'+sessionId;
+      try {assert.equal((await operator('DELETE',alias)).body.ok,true);}
+      catch(error){faults.push(error);}
+      try {
+        const gone=await operator('GET',alias+'/ice',404);
+        assert.equal(gone.body.error,'unknown client WebRTC session');
+        journal(dir,{phase:'rule-alias-absent',absent:gone.status,aliasSha256:digest(sessionId)});
+      } catch(error){faults.push(error);}
+    }
+    try {await eventually(async()=>ruleIdle(await status()),'rule playback resources remain');}
+    catch(error){faults.push(error);}
+    journal(dir,{phase:'rule-retirement',created:sessions.size,failures:faults.map(e=>e.message)});
   }
+  if(faults.length)throw new AggregateError(faults,faults.map(e=>e.message).join(' / '));
   await page.goto(base+ops+'#channel='+id);
   await page.locator('#channel-edit-selected').click();
   await form.locator('[name=zone]').fill('Owned unrelated zone');
   await save.click();await waitProgress(page,'confirmed');
   const edited=await readPair(admin,id);
+  verifyRuleEdit(saved.source,edited.source,'Owned unrelated zone');
   assert.deepEqual(edited.view,saved.view);
   assert.equal(edited.view.defaultRuleId,original.view.defaultRuleId);
   await page.goto(base+ops+'#channel='+id);
@@ -1717,18 +1876,63 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   await form.locator('[name=allowedRuleIds]').fill(refused);
   const competing={...edited.view,maxTiles:3};
   await admin('PUT',viewRoute+'/'+edited.view.viewId,200,competing);
+  verifyRuleConflict(edited,competing,await readPair(admin,id));
   await save.click();await waitProgress(page,'conflict');
   const after=await readPair(admin,id);
-  assert.deepEqual(after,{source:edited.source,view:competing});
+  verifyRuleConflict(edited,competing,after);
   return {normal:{allowed:[allowed],applied,listed:true,detail:true},error:{refused,status:blocked.status,conflict:true},
     boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles}};
 }
 
-async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateContext,owned,ownedRules,dir,localIcePort,stunTrace) {
+// 6개 후속 조작의 진입 전까지 이번 생성 응답으로 증명한 자원만 반환한다.
+export async function checkRuleChannel(page,base,operator,admin,dir) {
+  const item={},ownedRules=[],cleanup=[];
+  let observation,first;
+  try {
+    const ruleInput='882220',file='sample_h264_video_only.mp4';
+    const ruleInputs=[
+      ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
+      ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))],
+      ['models/coco.names',digest(fs.readFileSync(rootFile('models/coco.names')))]];
+    journal(dir,{phase:'rule-inputs',inputs:Object.fromEntries(ruleInputs)});
+    assert.deepEqual(await readPair(admin,ruleInput),{source:undefined,view:undefined});
+
+    await admin('POST',sourceRoute,201,{sourceId:ruleInput,displayName:'Owned rule source',kind:'file',file,enabled:true},
+      status=>{if(status===201){item.id=ruleInput;}});
+    await admin('POST',viewRoute,201,viewBody(ruleInput),status=>{if(status===201)item.viewId=ruleInput;});
+    observation=await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file,dir);
+  } catch(error) {
+    first=error;
+    journal(dir,{phase:'rule-first-failure',error:error.message});
+  }
+  for(const [kind,key,collection] of [['view',item.viewId,viewRoute],['source',item.id,sourceRoute]]) {
+    if(!key)continue;
+    try {
+      const pair=await readPair(admin,item.id,item.viewId);
+      if(kind==='view')objectFields(pair.view,{viewId:key,sourceId:item.id});
+      else objectFields(pair.source,{sourceId:key,kind:'file',file:'sample_h264_video_only.mp4'});
+      const {body}=await admin('DELETE',collection+'/'+key);
+      objectFields(body,{ok:true,status:'disabled'});
+      assert.equal((await readPair(admin,item.id,item.viewId))[kind]?.enabled,false);
+    } catch(error){cleanup.push({kind,message:error.message});}
+  }
+  await retireSourceRules(admin,ownedRules,cleanup);
+  journal(dir,{phase:'rule-cleanup',item,documents:ownedRules.map(r=>r.route),cleanup});
+  throwFailures([first,...cleanup.map(row=>new Error(row.message))].filter(Boolean));
+  return observation;
+}
+
+export function throwFailures(errors) {
+  if(errors.length===1)throw errors[0];
+  if(errors.length)throw new AggregateError(errors,errors.map(e=>e.message).join(' / '));
+}
+
+async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateContext,owned,dir,localIcePort,stunTrace) {
   assert(Number.isInteger(localIcePort) && localIcePort>0,'missing owned ICE fixture');
   const base=runtime.httpBase;
   const flow=await observeLocalMedia(page.context(),runtime,localIcePort,contexts[1].blocked);
-  const input=await openOwnedInput(page.context().request,base);
+  let input;
+  const failures=[];
   const observations=new Map();
   const save=(id,observation)=>{observations.set(id,observation);journal(dir,{id,...observation});};
   const rtsp='rtsp://127.0.0.1:'+runtime.rtspPort+'/dhseo?file='+mediaFile+'&owner=source-effects';
@@ -1755,7 +1959,6 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
   }
   try {
     let a,b,collision;
-    const failures=[];
     const attempt=async(id,work,available=true)=>{
       if(!available){
         journal(dir,{phase:'blocked',id});
@@ -1774,6 +1977,16 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         },'channel safety gate: resources remain',12000);
       }
     };
+    // 이 작업은 다른 여섯 조작의 생성물에 의존하지 않는다. 동일 후보의 한 묶음만 영수증을 발행할 수 있다.
+    await attempt('SRC-022',async()=>{
+      save('SRC-022',await checkRuleChannel(page,base,operator,admin,dir));
+    });
+    if(failures.length) {
+      journal(dir,{phase:'not-run',ids:sourceEffectGroups['--source-media'].filter(id=>id!=='SRC-022'),
+        reason:'single-candidate source evidence unavailable'});
+      throw failures[0];
+    }
+    input=await openOwnedInput(page.context().request,base);
     await attempt('SRC-002',async()=>{
       a=await createInput(page,base,admin,owned,'rtsp',rtsp,async({id,save,requests})=>{
         // 저장 전 조회와 다른 채널의 요청은 원래 격리 경로로 전달한다.
@@ -1868,7 +2081,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         created=true;
         const login=await viewerContext.request.post(base+'/login',{form:{username,password},maxRedirects:0});
         assert.equal(login.headers().location,'/client/live');
-        const viewer=api(viewerContext.request,base);
+        const viewer=api(viewerContext.request,base,dir,'viewer');
         const list=await viewer('GET','/client/api/views');
         assert.deepEqual(list.body.views.map(row=>row.viewId),[c.id]);
         assertDiagnosticRedaction(list.body,[input.whep]);
@@ -1962,36 +2175,23 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
       const detail=await sourceDetailBoundary(page,base,admin,a,b);
       save('SRC-007',{normal:{sourceId:a.id,detail},error:{unlinked:unlinked,linkedViewAbsent:true},
         boundary:{hashReentry:detail.hashReentry,lateFileApplied:false,selection:detail.selected}});
-
-      // 고유 격리 파일에만 룰을 결속한다. 기존 기본 소스와 규칙은 보존한다.
     },Boolean(a&&b&&collision));
-    await attempt('SRC-022',async()=>{
-      const ruleInput='882220',file='sample_h264_video_only.mp4';
-      const ruleInputs=[
-        ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
-        ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))],
-        ['models/coco.names',digest(fs.readFileSync(rootFile('models/coco.names')))]];
-      journal(dir,{phase:'rule-inputs',inputs:Object.fromEntries(ruleInputs)});
-      assert.deepEqual(await readPair(admin,ruleInput),{source:undefined,view:undefined});
-      owned.push({id:ruleInput,viewId:ruleInput});
-      await admin('POST',sourceRoute,201,{sourceId:ruleInput,displayName:'Owned rule source',kind:'file',file,enabled:true});
-      await admin('POST',viewRoute,201,viewBody(ruleInput));
-      save('SRC-022',await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file,dir));
-    });
-    if(failures.length)throw new AggregateError(failures,failures.map(e=>e.message).join(' / '));
-    return observations;
-  } catch (error) {
-    journal(dir,{phase:'media-first-failure',name:error.name,message:error.message});
-    throw error;
-  } finally {
-    try {
-      await eventually(async()=>{const l=(await status()).sourceLifecycle;return l.registryActiveStreams===0 && l.httpEgressSessions===0;},
-        'owned source workers did not return',12000);
-    } finally {
-      try {await input.close();}
-      finally {journal(dir,{phase:'owned-input',requests:input.requests,fileSha256:input.fileSha256});}
-    }
+  } catch(error) {
+    if(!failures.includes(error))failures.push(error);
   }
+  try {
+    await eventually(async()=>{const l=(await status()).sourceLifecycle;return l.registryActiveStreams===0 && l.httpEgressSessions===0;},
+      'owned source workers did not return',12000);
+  } catch(error){failures.push(error);}
+  if(input) {
+    try {await input.close();}
+    catch(error){failures.push(error);}
+    journal(dir,{phase:'owned-input',requests:input.requests,fileSha256:input.fileSha256});
+  }
+  if(failures.length)journal(dir,{phase:'media-first-failure',name:failures[0].name,message:failures[0].message,
+    following:failures.slice(1).map(e=>e.message)});
+  throwFailures(failures);
+  return observations;
 }
 
 export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,stunTrace,incidentInput}={}) {
@@ -1999,7 +2199,7 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
   const base=runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   fs.writeFileSync(path.join(dir,'source-effects.jsonl'),'',{flag:'wx',mode:0o600});
-  const contexts=[],owned=[],ownedRules=[],faults=[],cleanup=[];
+  const contexts=[],owned=[],faults=[],cleanup=[];
   let observer,observations,firstFailure;
   try {
     for(const name of (mode==='--source-incident'?['admin','operator','viewer']:['admin','operator'])) {
@@ -2010,23 +2210,19 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
         p.on('pageerror',e=>faults.push(e.name));
       });
     }
-    observer=api(contexts[0].context.request,base);
-    const request=api(contexts[1].context.request,base);
+    observer=api(contexts[0].context.request,base,dir,'admin');
+    const request=api(contexts[1].context.request,base,dir,'operator');
     const page=await contexts[1].context.newPage();
     if (mode==='--source-read') observations=await checkDiagnostics(page,runtime,observer,owned,dir);
     if (mode==='--source-incident') observations=await observeIncidents(page,runtime,observer,
       contexts[2].context,incidentInput,owned,dir);
     if (mode==='--source-media') observations=await checkMedia(page,runtime,browser,contexts,
-      observer,request,isolateContext,owned,ownedRules,dir,localIcePort,stunTrace);
+      observer,request,isolateContext,owned,dir,localIcePort,stunTrace);
     assert.deepEqual([...observations.keys()].sort(),features.map(f=>f.id).sort());
   } catch(error) {
     firstFailure=error;
     journal(dir,{phase:'first-failure',mode,name:error.name,message:error.message});
   } finally {
-    for (const route of ownedRules.reverse()) {
-      try {await observer('DELETE',route);}
-      catch(error) {cleanup.push({route,message:error.message});}
-    }
     for(const {id,viewId} of owned.reverse()) {
       try {
         if (viewId) {

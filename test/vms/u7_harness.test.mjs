@@ -1,4 +1,4 @@
-// 파일 용도: 제품을 실행하지 않고 실제 게시자의 후보 필터와 게시·반환, 격리 설정 실패를 검사한다.
+// 파일 용도: 제품을 기동하지 않고 채널 게시·수신, 규칙 적용, 화면 전이와 실패 원본·반환을 검사한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -376,4 +376,144 @@ test('actual Client reader checks the muted receiver signal with missing or zero
     if(mode!=='missingTrack'){assert(closed);assert.equal(disconnected,3);}
     if(report.complete)assert.equal(report.statistics[0].totalAudioEnergy.state,mode==='missing'?'undefined':'zero');
   }
+});
+
+import os from 'node:os';
+import path from 'node:path';
+import {createDecipheriv} from 'node:crypto';
+import {api,sourceRuleFixture,registerSourceRules,retireSourceRules,selectedSourceTap,sourceRuleSample,
+  ruleIdle,verifyRuleConflict,verifyRuleEdit,throwFailures,checkRuleChannel} from './source_effects_browser.mjs';
+
+test('source HTTP retains original private bytes on status, body and disposal errors',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'source-http-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  let count=0;
+  const data=['{"ok":true}','{"error":"classes missing"}','<bad>','',null,'{}',''];
+  const call=api({fetch:async()=>{
+    const i=count++;
+    return {status:()=>i===6?204:[1,5].includes(i)?400:200,body:async()=>Buffer.from(data[i]),
+      dispose:async()=>{if(i===5)throw Error('dispose');}};
+  }},'http://127.0.0.1:1',dir,'operator');
+  for(let i=0;i<data.length;i++){
+    const task=call('POST','/client/api/views/1/webrtc/session/opaque?secret=test',i===6?204:200,{token:'hidden'});
+    if(i===0||i===6)await task;
+    else await assert.rejects(task,i===5?/received 400 .*dispose failed/:i===1?/received 400/:/invalid|unreadable/);
+  }
+  const log=fs.readFileSync(path.join(dir,'source-effects.jsonl'),'utf8');
+  assert.doesNotMatch(log,/secret|opaque|classes missing|hidden/);
+  const rows=log.trim().split('\n').map(JSON.parse);
+  assert.equal(count,rows.length);
+  assert.deepEqual(rows.map(r=>r.format),['json','json','non-json','empty','unreadable','json','empty']);
+  for(const [i,r] of rows.entries()){
+    if(data[i]===null){assert(!r.raw && r.disposed);continue;}
+    const bytes=fs.readFileSync(path.join(dir,r.raw));
+    const cipher=createDecipheriv('aes-256-gcm',fs.readFileSync(path.join(dir,'source-key-'+r.keyId)),bytes.subarray(0,12));
+    cipher.setAuthTag(bytes.subarray(12,28));
+    assert.equal(Buffer.concat([cipher.update(bytes.subarray(28)),cipher.final()]).toString(),data[i]);
+    assert.equal(r.sha256,createHash('sha256').update(data[i]).digest('hex'));
+  }
+});
+
+const channelFile='sample_h264_video_only.mp4';
+test('create-only rule ownership survives partial registration and rejects changed bindings',async()=>{
+  const catalog={profiles:[],rules:[],vaRules:[{id:'1',enabled:true,priority:1,source:{kind:'file',file:channelFile}}]};
+  const fixture=sourceRuleFixture(channelFile,catalog);
+  assert.deepEqual(fixture.slice(2).map(x=>x[2].priority),[2,3]);
+  assert.throws(()=>sourceRuleFixture(channelFile,{...catalog,rules:[{id:'882201'}]}));
+  const owned=[],removed=[],saved=new Map();
+  async function admin(method,route,status=200,data,remember){
+    if(route.endsWith('/catalog'))return {body:catalog};
+    if(method==='POST'){
+      const key=fixture.find(x=>x[2].id===data.id)[1];
+      if(data.id==='882203'){remember(400);throw Error('refused registration');}
+      const item=key==='vaRule'?{match:{sourceKind:'*',route:'*',vaRule:data.id},...data}:data;
+      remember(201);
+      saved.set(route+'/'+item.id,structuredClone({[key]:item}));
+      return {body:{ok:true,status:'created',[key]:item}};
+    }
+    if(method==='DELETE'){
+      removed.push(route.split('/').pop());
+      saved.delete(route);
+      return {body:{ok:true,deleted:removed.at(-1)}};
+    }
+    assert.equal(saved.has(route),status===200);
+    return {body:saved.get(route)};
+  }
+  await assert.rejects(registerSourceRules(admin,owned,channelFile),/refused registration/);
+  assert.equal(owned.length,3);
+  const failures=[];
+  const va=saved.get(owned[2].route).vaRule;
+  va.binding.urlMode='vaRule=other';
+  await retireSourceRules(admin,[owned[2]],failures);
+  assert.equal(failures.length,1);
+  assert.deepEqual(removed,[]);
+  va.binding.urlMode='vaRule=882202';
+  await retireSourceRules(admin,owned,failures);
+  assert.deepEqual(removed,['882202','882201','882200']);
+  assert.equal(saved.size,0);
+});
+
+test('rule selection and fresh metadata require one matching source, view, tap and session',()=>{
+  const tap={tapId:'tap',clientId:'owned-ingress-analysis',refCount:1,route:'webrtc',sourceKind:'file',profileKey:'profile',
+    streamKey:'file::'+fs.realpathSync('video/'+channelFile),selectedRuleId:'882202',profileSelectionSource:'query',
+    trackingPolicy:{ruleId:'882202',tracker:'lite',effectiveTracker:'lite',specified:true,source:'rule',reid:'off'}};
+  const runtime={sourceLifecycle:{httpEgressSessions:1,clientSessionAliases:1,activeAnalysisTaps:1},
+    webrtcHttp:{metadataDataChannel:{sessions:[{sessionId:'owned',enabled:true}]}},analysisMatching:{activeTaps:[tap]}};
+  assert.equal(selectedSourceTap(runtime,channelFile),tap);
+  for(const patch of [{clientId:'old'},{streamKey:'file::other'},{route:'rtsp'},{selectedRuleId:'882203'},
+    {trackingPolicy:{...tap.trackingPolicy,ruleId:'882203'}},{refCount:0}])
+    assert.throws(()=>selectedSourceTap({...runtime,analysisMatching:{activeTaps:[{...tap,...patch}]}},channelFile));
+  const row={tapId:'tap',hasResult:true,result:{sourceKey:tap.streamKey,profileKey:'profile',
+    context:{clientId:tap.clientId,sourceKind:'file',route:'webrtc'},metricsReport:{timestampMs:25}}};
+  const client={view:{sourceId:'1',viewId:'1',sourceKind:'file'},metadata:{provided:true,status:'fresh',
+    schema:'media-server.client.metadata-summary.v1',timestampMs:25,ageMs:1}};
+  const sample=(c=client,r=row)=>sourceRuleSample('1',tap,row,c,r);
+  assert.equal(sample().time,25);
+  assert.throws(()=>sample({...client,view:{...client.view,sourceId:'2'}}));
+  assert.throws(()=>sample({...client,metadata:{...client.metadata,timestampMs:20}}));
+  assert.throws(()=>sample(client,{...row,tapId:'old'}));
+  assert.throws(()=>sample(client,{...row,result:{...row.result,profileKey:'other'}}));
+  assert.equal(sample({...client,metadata:{...client.metadata,status:'stale'}}),null);
+  const idle={sourceLifecycle:{clientSessionAliases:0,httpEgressSessions:0,activeAnalysisTaps:0,registryActiveStreams:0,
+    resourceActiveStreams:0,resourceActiveSessions:0,activeSessions:0},analysisMatching:{activeTaps:[]},
+    webrtcHttp:{metadataDataChannel:{sessions:[]}}};
+  assert(ruleIdle(idle));
+  for(const key of Object.keys(idle.sourceLifecycle))assert(!ruleIdle({...idle,sourceLifecycle:{...idle.sourceLifecycle,[key]:1}}));
+  assert(!ruleIdle({...idle,analysisMatching:runtime.analysisMatching}));
+  assert(!ruleIdle({...idle,webrtcHttp:runtime.webrtcHttp}));
+});
+
+test('rule conflict must keep both the prior policy and the competing edit',()=>{
+  const edited={source:{zone:'owned'},view:{defaultRuleId:'',allowedRuleIds:['882202'],maxTiles:1}};
+  const competing={...edited.view,maxTiles:3};
+  verifyRuleConflict(edited,competing,{...edited,view:competing});
+  for(const patch of [{allowedRuleIds:['882203']},{defaultRuleId:'882202'},{maxTiles:1}])
+    assert.throws(()=>verifyRuleConflict(edited,competing,{...edited,view:{...competing,...patch}}));
+});
+
+test('linked channel revision and conflict keep unrelated source fields',()=>{
+  const before={file:channelFile,zone:'old',recording:{enabled:false,revision:1}};
+  const after={...before,recording:{enabled:false,revision:2}};
+  verifyRuleEdit(before,after,'old');
+  verifyRuleEdit(before,{...after,zone:'new'},'new');
+  for(const row of [before,{...after,file:'other'},{...after,recording:{enabled:true,revision:2}}])
+    assert.throws(()=>verifyRuleEdit(before,row,'old'));
+  const errors=[Error('first'),Error('safety'),Error('retirement')];
+  assert.throws(()=>throwFailures(errors),e=>e.errors.every((x,i)=>x===errors[i])&&e.message==='first / safety / retirement');
+});
+
+test('rule setup failure returns owned input first, never disables unowned view, preserves cleanup error',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'source-owner-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  let source;
+  const deletes=[];
+  async function admin(method,route,status,data,observe) {
+    if(method==='GET')return {body:{sources:source?[source]:[],views:[]}};
+    if(method==='POST'&&route.endsWith('/sources')){source=data;observe(201);return;}
+    if(method==='POST'){observe(409);throw Error('view collision');}
+    deletes.push(route);
+    throw Error('failed return');
+  }
+  await assert.rejects(checkRuleChannel(null,'',null,admin,dir),/view collision \/ failed return/);
+  assert.deepEqual(deletes,['/ops/api/sources/882220']);
 });
