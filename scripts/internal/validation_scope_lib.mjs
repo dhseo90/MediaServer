@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 변경 구간·공식 후보·이전 실측의 입력을 대조한다. 제품과 검증 명령은 실행하지 않는다.
-import {compareLongrunApproval,definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
+import {compareLongrunApproval,verifyCampaignDuration,definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -141,7 +141,13 @@ export function resolveValidationScope(root, input, {official = false} = {}) {
   {
     const inventory = git(root, 'show', candidate + ':' + inventoryPath);
     if (splitInventory(inventory).scopes.length) {
-      requireCurrentScopeMappings(inventory, git(root,'show',candidate+':'+definitionsFile), changedFiles, features);
+      const definitions=git(root,'show',candidate+':'+definitionsFile);
+      requireCurrentScopeMappings(inventory, definitions, changedFiles, features);
+      // U7 전체 인수의 120분 승인에서는 변경 파일 매핑만으로 필수 기능을 생략할 수 없다.
+      if (input.approval120 && input.release?.ref==='refs/heads/v4.6.0') {
+        const rows=JSON.parse(definitions).features;
+        if (rows.some(row=>row.id==='VMS-ACCEPTANCE')) verifyCampaignDuration(rows,features);
+      }
     }
     let durationColumn = -1;
     for (const line of inventory.split('\n')) {

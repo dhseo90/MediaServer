@@ -42305,7 +42305,9 @@
         "src/analysis/event_post_dispatcher.cpp"
       ],
       "consumers": [
-        "include/analysis/event_post_dispatcher.h"
+        "include/analysis/event_post_dispatcher.h",
+        "scripts/internal/official_run.py",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v390_event_post_application_boundary.mjs",
@@ -42343,7 +42345,9 @@
         "src/analysis/event_post_dispatcher.cpp",
         "scripts/internal/verify_v390_event_post_application_boundary.mjs",
         "docs/config-reference.md",
-        "scripts/internal/verify_event_post_dispatch.sh"
+        "scripts/internal/verify_event_post_dispatch.sh",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/official_run.py"
       ],
       "uiCases": []
     },

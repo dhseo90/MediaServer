@@ -777,6 +777,15 @@ export function compareProductExits({processes,exits}) {
 }
 
 // 감독기 밖의 단일 예약 원본과 실행 전에 복사한 승인·범위 바이트를 함께 판독한다.
+// 통합 인수의 승인 범위는 후보의 현행 표에서 산출한다. 일반 변경분 검사의 범위와 분리한다.
+export function verifyCampaignDuration(definitions,mappings) {
+  const required=definitions.filter(d=>d.areas.includes('120min')).map(d=>d.id).sort();
+  const rows=index(mappings,'120 minute mapping');
+  const supplied=[...rows.values()].filter(r=>r.longrun120===true).map(r=>r.id).sort();
+  assert.deepEqual(supplied,required,'campaign 120 minute selection differs');
+  return required;
+}
+
 export function compareLongrunApproval(identity, claimBytes, scopeBytes, candidate) {
   assert.equal(identity.suite,'server-120');
   assert.equal(identity.approvalSha256,digest(claimBytes),'120 minute approval seal differs');
@@ -874,7 +883,7 @@ function compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,p
 }
 
 // 같은 영역은 한 실행만 허용한다. 지문을 확인한 바이트만 이번 판독 동안 공유한다.
-export function readOfficialArea(root, receipt, outcome, producer, runner, privateRoot) {
+export function readOfficialArea(root, receipt, outcome, producer, runner, privateRoot, campaign) {
   const seal=outcome.areaEvidence;
   for (const key of ['binary','sdk','platform','configuration']) {
     assert.equal(seal[key],receipt[key],'official environment differs: '+key);
@@ -894,12 +903,17 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
   compareArea(receipt,outcome,producer,predev);
   if (receipt.area==='120min') {
     compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,privateRoot);
+    if (campaign)verifyCampaignDuration(campaign,JSON.parse(originals.get('scope-120.json')).features);
     for (const file of ['approval-120.json','scope-120.json','dispatch-120.json']) files.delete(file);
   }
   if (predev) verifyStorageEvidence(path.join(root,dir,"storage"),producer.storageEvidence);
   if (!predev) assert.equal(producer.uiBuildBinding.buildSha256,seal.binary,'stabilization build differs');
   // 사전 요약의 요청값·단계명만 인용해서는 제품 관측이 되지 않는다.
   files.delete('predev-summary.json');
+  // case.txt와 요청 집계는 실행 귀속에만 쓴다. 직접 관측은 실제 송수신·응답 원본에서 읽는다.
+  for (const file of files.keys()) {
+    if (/^media_server_evtpost-[^/]+\/(?:case\.txt|summary\.json)$/.test(file))files.delete(file);
+  }
   return {files,read:file=>originals.get(file)};
 }
 
@@ -1087,6 +1101,17 @@ export function verifyRelatedUiAction(id, primary, support, readFile) {
 }
 
 // 전체 판독에서 UI에 적용되는 거부도 함께 모은다. 다른 영역의 실패는 UI 단독 판정을 바꾸지 않는다.
+// 실제 판정과 사전 조사에서 동일한 기능·영역·입력·관측 좌표의 요구를 사용한다.
+// 실행 원본과 독립 결정이 생기기 전에는 영수증이나 PASS를 생성하지 않는다.
+export function executionRequirement(feature,area) {
+  const {id,definition:def}=feature;
+  assert(def.areas.includes(area),'area outside registration');
+  const actions=area==='actual-ui'?def.uiCases:[];
+  return {id,area,file:id+'/'+area+'.json',expected:expectationsForArea(def,area),
+    actions,runners:def.runners,fixtures:def.fixtures,oracles:def.oracles,
+    support:area==='actual-ui'?relatedUiActions.get(id):undefined};
+}
+
 export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
   root=fs.realpathSync(root);
   const reasons=[], uiReasons=[];
@@ -1104,7 +1129,17 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   const runCommits=new Map();
   let boundCollection=false;
   const officialAreas=new Map(), qualified=new Map(), supplements=[];
-  const summaries=new Map();
+  // 한 동기 판정 안에서만 같은 비공개 경로와 지문을 재사용한다. 기능 원본은 개별 판독한다.
+  const shared=new Map();
+  const common=(base,ref)=>{
+    const key=JSON.stringify([base,ref?.file,ref?.sha256]);
+    if (!shared.has(key)) {
+      const data=bytes(base,ref?.file);
+      assert(hashPattern.test(ref.sha256) && digest(data)===ref.sha256,'run artifact digest differs');
+      shared.set(key,JSON.parse(data));
+    }
+    return shared.get(key);
+  };
   const reviewedUi=new Map();
   if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
   for (const f of features) {
@@ -1114,7 +1149,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     for (const area of required) {
       try {
         assert(evidenceRoot && f.evidence[area],'not-run');
-        const raw=bytes(fs.realpathSync(evidenceRoot),f.id+'/'+area+'.json');
+        const requiredInput=executionRequirement(f,area);
+        const raw=bytes(fs.realpathSync(evidenceRoot),requiredInput.file);
         assert(digest(raw)===f.evidence[area],'receipt digest differs');
         const r=JSON.parse(raw);
         assert(r.id===f.id && r.area===area && r.schema==='media-server.current-feature-execution.v1' && r.mode==='actual-product' &&
@@ -1143,9 +1179,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(runCommits.get(r.commit)===r.tree,'source tree differs');
         assert.deepEqual(r.files,f.files,'execution input identity differs');
         const evidenceBase=fs.realpathSync(evidenceRoot);
-        const outcomeBytes=bytes(evidenceBase,r.outcome?.file);
-        assert(digest(outcomeBytes)===r.outcome.sha256,'supervisor outcome digest differs');
-        const outcome=JSON.parse(outcomeBytes);
+        const outcome=common(evidenceBase,r.outcome);
         for (const [file,hash] of Object.entries(f.files)) {
           const entry=snapshot.tree(r.commit).get(file);
           if (hash===null) {
@@ -1163,9 +1197,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           return JSON.parse(data);
         };
         // 424개 자식이 있는 공통 요약도 한 판독 안에서는 같은 경로·지문으로 한 번만 읽는다.
-        const summaryKey=JSON.stringify([evidenceBase,r.summary?.file,r.summary?.sha256]);
-        if (!summaries.has(summaryKey)) summaries.set(summaryKey,artifact(r.summary));
-        const identity=artifact(r.identity), producer=summaries.get(summaryKey), observations=artifact(r.observations);
+        const identity=common(evidenceBase,r.identity), producer=common(evidenceBase,r.summary), observations=artifact(r.observations);
         const focused = area==='actual-ui' && identity.suite==='feature-ui';
         const cleanup=focused ? outcome : outcome.cleanup;
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
@@ -1189,7 +1221,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
               const runner=area==='120min' ? digest(snapshot.git('show',r.commit+':scripts/internal/verify_v390_server_longrun.mjs')) : undefined;
               const primary=area==='120min' ? snapshot.git('worktree','list','--porcelain','-z').toString()
                 .split('\0',1)[0].slice('worktree '.length) : root;
-              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer,runner,path.join(primary,'.media_server.test'))});
+              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer,runner,
+                path.join(primary,'.media_server.test'),requireCampaign?features.map(item=>item.definition):undefined)});
             }
             const sealed=officialAreas.get(area);
             assert.deepEqual(sealed.binding,binding,'mixed official runs for one area');
@@ -1215,7 +1248,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             const ref=sample?.source, child=collection.children?.get(ref?.caseId);
             assert(child && child.sha256===ref.summarySha256 && message(ref.actionId) &&
               child.actionId===ref.actionId && child.traceSha256===ref.traceSha256,'missing measured child action');
-            if (action) assert(ref.caseId===action.id && child.role===action.role && child.route===action.route,
+            const owner=action??requiredInput.actions.find(c=>c.id===ref.caseId);
+            assert(owner && ref.caseId===owner.id && child.role===owner.role && child.route===owner.route,
               'collected action role or route differs');
             assert(Array.isArray(ref.path) && ref.path.length>0,'missing child observation path');
             let value=child.observed;
@@ -1226,7 +1260,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             assert(value!==undefined && digest(JSON.stringify(value))===ref.valueSha256,'child observation differs');
           };
           for (const kind of ['normal','error','boundary']) measured(observations.checks?.[kind]);
-          for (const c of def.uiCases) measured(r.cases?.find(row=>row.id===c.id),c);
+          for (const c of requiredInput.actions) measured(r.cases?.find(row=>row.id===c.id),c);
           boundCollection=true;
         } else if (focused) {
           assert(Number.isSafeInteger(outcome.pid) && outcome.pid>1 && outcome.pgid===outcome.pid && identity.pid===outcome.pid &&
@@ -1255,7 +1289,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         } else assert(producer.suite==='stabilization' && producer.releaseVerified===false,'wrong stabilization result');
         assert(observations.featureId===f.id && observations.invocationId===r.invocationId && observations.mode==='actual-product' &&
           observations.fixture===false && observations.area===area && observations.result==='PASS','unbound feature observations');
-        const expected=expectationsForArea(def,area);
+        const expected=requiredInput.expected;
         for (const kind of ['normal','error','boundary']) {
           const sample=observations.checks?.[kind];
           assert(sample?.result==='PASS' && sample.expected===expected[kind] && message(sample.observed) &&

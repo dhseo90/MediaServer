@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -846,4 +846,13 @@ test('supplement refers to a qualified observation and states applicability',()=
   for (const change of [{id:'UI-002'},{observationsSha256:digest('other')},{reason:''},{observed:'different'}]) {
     assert.throws(()=>compareSupplement({...link,...change},qualified));
   }
+});
+
+test('campaign duration uses the registered set and retains diagnostic scope boundaries',()=>{
+  const defs=[{id:'A-001',areas:['120min']},{id:'B-002',areas:['120min']},{id:'C-003',areas:['actual-ui']}];
+  const rows=defs.map(d=>({id:d.id,longrun120:d.areas.includes('120min')}));
+  assert.deepEqual(verifyCampaignDuration(defs,rows.slice().reverse()),['A-001','B-002']);
+  for(const altered of [rows.slice(1),[...rows,rows[0]],rows.map(r=>({...r,longrun120:true})),
+    rows.map(r=>({...r,longrun120:r.id!=='A-001'}))])assert.throws(()=>verifyCampaignDuration(defs,altered));
+  assert.throws(()=>executionRequirement({id:'C-003',definition:defs[2]},'120min'));
 });

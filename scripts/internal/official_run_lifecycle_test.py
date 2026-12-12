@@ -189,6 +189,67 @@ def area_offline(root):
     summary = dict(durationMinutes=30, ports={}, command='test')
     observed = api.area_evidence(run, summary)
     require(set(observed['files']) == {'measurements/'+name+'.json','predev-summary.json'}, observed)
+    # 집계와 실제 요청·수신·응답을 서로 다른 단계에서 가져올 수 없다.
+    case = output / 'media_server_evtpost-1-2.abc'
+    case.mkdir()
+    body = dict(eventId='evt_one', source=dict(key='file', clientId='owned', pts=7),
+                object=dict(trackId=2, classId=3, **{'class':'person'}), rule=dict(id=4), timestampMs=10)
+    sent = dict(result=dict(sourceKey='file', context=dict(clientId='owned'), pts=7),
+                events=[dict(ruleId=4, object=dict(trackId=2, classId=3, label='person'),
+                             action=dict(post=dict(url='http://127.0.0.1/slow')))])
+    (case / 'case.txt').write_bytes(b'event-post-queue\n')
+    summary = dict(kind='event-post', mode='queue', receivedFile=str(case / 'received.ndjson'),
+                   receivedCount=1, receivedPathCounts={'/slow':1})
+    (case / 'summary.json').write_text(json.dumps(summary))
+    request = 'evtpost-1-2-dispatch-1'
+    (case / 'dispatch-1.json').write_text(json.dumps(dict(case='event-post-queue', mode='queue', requestId=request,
+                                                        rawFile='dispatch-1.body', startedMs=9, endedMs=11)))
+    (case / 'dispatch-1.body').write_text(json.dumps(sent))
+    (case / 'received.ndjson').write_text(json.dumps(dict(body=json.dumps(body), path='/slow', receivedMs=11)))
+    (case / 'received.ndjson.responses').write_text(json.dumps(dict(eventId='evt_one', httpStatus=204)))
+    receipt = dict(eventId='evt_one', requestIds=[request], endpoint='/slow', receivedMs=11,
+                   pts=7, ruleId='4', httpStatus=204, responseError=None)
+    link = dict(requests=[request], errors=[], receipts=[receipt])
+    (case / 'delivery-binding.json').write_text(json.dumps(link))
+    source = dict(case=hashlib.sha256(b'event-post-queue\n').hexdigest(), summary=hashlib.sha256((case / 'summary.json').read_bytes()).hexdigest())
+    sealed = {}
+    def retain(file):
+        sealed[file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
+        return sealed[file.name]
+    api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
+    require(set(sealed) == {file.name for file in case.iterdir()}, sealed)
+    foreign = json.loads((case / 'dispatch-1.json').read_bytes())
+    foreign['requestId'] = 'evtpost-3-4-dispatch-1'
+    original = (case / 'dispatch-1.json').read_bytes()
+    (case / 'dispatch-1.json').write_text(json.dumps(foreign))
+    (case / 'delivery-binding.json').write_text(json.dumps(link).replace(request, foreign['requestId']))
+    try:
+        api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
+    except ValueError as error:
+        require(str(error) == 'event-post-request-drift', error)
+    else:
+        raise AssertionError('foreign run accepted')
+    (case / 'dispatch-1.json').write_bytes(original)
+    (case / 'delivery-binding.json').write_text(json.dumps(link))
+    for file, value in [
+            ('delivery-binding.json', dict(link, requests=['other'])),
+            ('delivery-binding.json', dict(link, errors=['unbound'])),
+            ('delivery-binding.json', dict(link, receipts=[])),
+            ('delivery-binding.json', dict(link, receipts=[dict(receipt, requestIds=['other'])])),
+            ('received.ndjson', dict(body=json.dumps(dict(body, eventId='evt_other')), path='/slow', receivedMs=11)),
+            ('received.ndjson.responses', dict(eventId='evt_one', httpStatus=500)),
+            ('dispatch-1.body', dict(sent, events=[]))]:
+        target = case / file
+        before = target.read_bytes()
+        target.write_text(json.dumps(value))
+        try:
+            api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
+        except ValueError:
+            continue
+        else:
+            raise AssertionError('foreign delivery accepted')
+        finally:
+            target.write_bytes(before)
     log.write_bytes(log.read_bytes()+b' ')
     try:
         api.area_evidence(run, summary)

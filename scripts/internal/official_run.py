@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """파일 용도: 공식 런처의 실행별 출력과 직접 생성한 POSIX 세션을 소유한다."""
 import contextlib
+from collections import Counter
 import fcntl
 import hashlib
 import json
@@ -331,6 +332,79 @@ def bind_longrun_approval(run, scope):
     json_write(run.directory / 'identity.json', run.identity)
 
 
+def retain_post_delivery(directory, name, hashes, retain, output):
+    """실행기가 판독한 같은 요청의 비공개 송신·수신·응답 바이트만 측정 파일로 봉인한다."""
+    def pinned(file):
+        seal = retain(file)
+        raw = file.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != seal:
+            raise ValueError('event-post-changed-during-read')
+        return raw
+
+    for file, key in [('case.txt', 'case'), ('summary.json', 'summary')]:
+        if hashlib.sha256(pinned(directory / file)).hexdigest() != hashes[key]:
+            raise ValueError('event-post-step-identity-drift')
+    if pinned(directory / 'case.txt') != (name + '\n').encode():
+        raise ValueError('event-post-case-drift')
+    summary = json.loads(pinned(directory / 'summary.json'))
+    generation = re.fullmatch(r'media_server_(evtpost-[0-9]+-[0-9]+)\.[A-Za-z0-9]+', directory.name)
+    if (not generation or summary.get('receivedFile') != str(output / directory.name / 'received.ndjson')
+            or summary.get('mode') != name.split('-')[-1] or summary.get('kind') != 'event-post'):
+        raise ValueError('event-post-run-drift')
+    binding = json.loads(pinned(directory / 'delivery-binding.json'))
+    requests = binding['requests']
+    if not requests or binding['errors'] or len(set(requests)) != len(requests):
+        raise ValueError('event-post-request-binding')
+    recorded = {}
+    for file in directory.glob('dispatch-*.json'):
+        if not re.fullmatch(r'dispatch-[0-9]+\.json', file.name):
+            raise ValueError('event-post-dispatch-path')
+        row = json.loads(pinned(file))
+        if (row['case'] != name or row['mode'] != summary['mode']
+                or row['requestId'] != generation.group(1) + '-' + file.stem
+                or row['rawFile'] != file.with_suffix('.body').name
+                or row['requestId'] in recorded):
+            raise ValueError('event-post-request-drift')
+        recorded[row['requestId']] = row, json.loads(pinned(file.with_suffix('.body')))
+    deliveries = [json.loads(line) for line in pinned(directory / 'received.ndjson').splitlines()]
+    replies = [json.loads(line) for line in pinned(directory / 'received.ndjson.responses').splitlines()]
+    responses = {row['eventId']: row for row in replies}
+    if (set(recorded) != set(requests) or not deliveries or len(deliveries) != len(binding['receipts'])
+            or summary.get('receivedCount') != len(deliveries)
+            or summary.get('receivedPathCounts') != dict(Counter(item['path'] for item in deliveries))
+            or not replies or len(responses) != len(replies)):
+        raise ValueError('event-post-incomplete-delivery')
+    # 수신 순서와 원본의 source·규칙·객체를 실제 dispatch와 다시 결속한다.
+    # 느린 큐에서 아직 응답하지 않은 수신 건에 성공 상태를 채우지 않는다.
+    seen = set()
+    for wire, receipt in zip(deliveries, binding['receipts']):
+        body = json.loads(wire['body'])
+        event, source, obj = body['eventId'], body['source'], body['object']
+        reply = responses.get(event, {})
+        if (event in seen or not event.startswith('evt_') or event != receipt['eventId']
+                or wire['receivedMs'] != receipt['receivedMs'] or wire['path'] != receipt['endpoint']
+                or receipt['ruleId'] != str(body['rule']['id']) or receipt['pts'] != source['pts']
+                or reply.get('httpStatus') != receipt['httpStatus'] or reply.get('error') != receipt['responseError']
+                or receipt['responseError']):
+            raise ValueError('event-post-response-drift')
+        seen.add(event)
+        matches = []
+        for request, (meta, payload) in recorded.items():
+            result = payload['result']
+            if (meta['startedMs'] <= body['timestampMs'] <= meta['endedMs']
+                    and (source['key'], source['clientId'], source['pts']) ==
+                    (result['sourceKey'], result['context']['clientId'], result['pts'])
+                    and any(str(e['ruleId']) == receipt['ruleId']
+                            and (e['object']['trackId'], e['object']['classId'], e['object']['label']) ==
+                            (obj['trackId'], obj['classId'], obj['class'])
+                            and e['action']['post']['url'].endswith(wire['path']) for e in payload['events'])):
+                matches.append(request)
+        if len(matches) != 1 or matches != receipt['requestIds']:
+            raise ValueError('event-post-unbound-delivery')
+    if not responses.keys() <= seen:
+        raise ValueError('event-post-foreign-response')
+
+
 def area_evidence(run, summary):
     """정리 후 남은 입력과 관측 원본을 같은 감독 결과에 고정한다."""
     def digest(file, root):
@@ -358,18 +432,40 @@ def area_evidence(run, summary):
 
     def retain(file):
         file = Path(file)
-        files[file.relative_to(run.output).as_posix()] = digest(file, run.output)
+        relative = file.relative_to(run.output).as_posix()
+        if relative not in files:
+            files[relative] = digest(file, run.output)
+        return files[relative]
 
     if run.suite == 'stabilization':
         if summary['uiBuildBinding']['buildSha256'] != binary:
             raise ValueError('area-build-drift')
         gates, = [stage for stage in summary['stages'] if stage['id'] == 'feature-gates']
+        for stage in summary['stages']:
+            if stage['id'] in ('preflight', 'build', 'cleanup') and stage.get('logPath'):
+                retain(stage['logPath'])
         for check in gates['checks']:
             retain(check['logPath'])
         config = [check['command'] for check in gates['checks']]
     else:
         predev = run.output / 'predev-summary.json'
         retain(predev)
+        # 같은 단계 로그를 공유하는 서버 시작·통합 검사·유휴 점검은 한 번만 봉인한다.
+        for file in {row['logPath'] for row in summary.get('phases', []) if row.get('logPath')}:
+            retain(file)
+        launcher = run.output / 'launcher-contract.log'
+        if launcher.exists():
+            retain(launcher)
+        post_cases = {}
+        for directory in run.output.glob('media_server_evtpost-*'):
+            if not re.fullmatch(r'media_server_evtpost-[0-9]+-[0-9]+\.[A-Za-z0-9]+', directory.name):
+                raise ValueError('invalid-event-post-directory')
+            case = directory / 'case.txt'
+            digest(case, run.output)
+            name = case.read_text().strip()
+            if name in post_cases:
+                raise ValueError('duplicate-event-post-case')
+            post_cases[name] = directory
         for step in json.loads(predev.read_bytes())['steps']:
             name = step['name']
             if step.get('result') != 'pass':
@@ -389,6 +485,10 @@ def area_evidence(run, summary):
                         item.get('step') != name or not item.get('observed') or
                         not re.fullmatch('[0-9a-f]{64}', item['sourceSha256']['stdout'])):
                     raise ValueError('invalid-step-measurements')
+                if 'event-post-' in name:
+                    if name not in post_cases:
+                        raise ValueError('missing-event-post-case')
+                    retain_post_delivery(post_cases[name], name, item['sourceSha256'], retain, run.output)
         if not any(key.startswith('measurements/') for key in files):
             raise ValueError('missing-step-measurements')
         config = [summary['durationMinutes'], summary['ports'], summary['command']]

@@ -382,7 +382,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createDecipheriv} from 'node:crypto';
 import {api,sourceRuleFixture,registerSourceRules,retireSourceRules,selectedSourceTap,sourceRuleSample,
-  ruleIdle,verifyRuleConflict,verifyRuleEdit,throwFailures,checkRuleChannel} from './source_effects_browser.mjs';
+  ruleIdle,ruleResourcesReturned,ruleRetirement,validateSourceEffects,verifyRuleConflict,verifyRuleEdit,throwFailures,checkRuleChannel} from './source_effects_browser.mjs';
 
 test('source HTTP retains original private bytes on status, body and disposal errors',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'source-http-'));
@@ -516,4 +516,102 @@ test('rule setup failure returns owned input first, never disables unowned view,
   }
   await assert.rejects(checkRuleChannel(null,'',null,admin,dir),/view collision \/ failed return/);
   assert.deepEqual(deletes,['/ops/api/sources/882220']);
+});
+
+// 비동기 DELETE의 같은 기준 시각에서 실제 판독기를 호출한다. 제품 실행·영수증은 없다.
+test('rule retirement keeps independent deadlines on one clock and retains strict preconditions',()=>{
+  const counter=(added,removed)=>({sharedStreamSubscriberAddedCount:added,sharedStreamSubscriberRemovedCount:removed});
+  const zero={debugCounters:counter(2,2),sourceLifecycle:{clientSessionAliases:0,httpEgressSessions:0,activeAnalysisTaps:0,
+    activeSessions:0,resourceActiveSessions:0,registryActiveStreams:0,resourceActiveStreams:0},
+    analysisMatching:{activeTaps:[]},webrtcHttp:{metadataDataChannel:{sessions:[]}}};
+  const row=(ms,delta={},extra={})=>({generation:'one',requestId:String(ms),unit:'ms',atMs:100+ms,
+    state:{...zero,sourceLifecycle:{...zero.sourceLifecycle,...delta}},...extra});
+  const gate=()=>ruleRetirement('one',100,{debugCounters:counter(0,0)});
+  const subscribed=gate();
+  assert(!ruleResourcesReturned({...zero,debugCounters:counter(2,1)}));
+  assert(ruleResourcesReturned(zero));
+  assert(!subscribed(row(6,{}, {state:{...zero,debugCounters:counter(2,1)}})).complete);
+  assert.throws(()=>subscribed(row(12001)),/12s/);
+  const stale=gate();stale(row(1));assert.throws(()=>stale(row(2,{}, {state:{...zero,debugCounters:counter(0,0)}})),/stale/);
+  const held={registryActiveStreams:1,resourceActiveStreams:1};
+  const read=gate();
+  assert(!ruleIdle(row(1,held).state));
+  assert(!read(row(3,held)).complete);
+  assert(!read(row(9057,held)).complete);
+  assert(!read(row(10044,{resourceActiveStreams:1})).complete);
+  const done=read(row(10046));
+  assert(done.complete&&done.logicalMs===3&&done.streamsMs===10046);
+  assert.throws(()=>read(row(10048,held)),/reappeared/);
+  for (const field of Object.keys(zero.sourceLifecycle)){
+    const limit=field.endsWith('Streams')?12000:9000;
+    const consume=gate();
+    assert(!consume(row(6,{[field]:1})).complete);
+    assert.throws(()=>consume(row(limit+1)),/exceeded/);
+    assert(gate()(row(1)).complete);
+  }
+  for(const state of [{...zero,analysisMatching:{activeTaps:[{refCount:1}]}},
+    {...zero,webrtcHttp:{metadataDataChannel:{sessions:[{}]}}}]){
+    const sample=gate();
+    assert(!sample(row(3,{}, {state})).complete);
+    assert.throws(()=>sample(row(9001)),/9s/);
+  }
+  for (const patch of [{generation:'two'},{atMs:100},{unit:'s'},{atMs:NaN},{requestId:''},
+    {state:{...zero,sourceLifecycle:{}}},{state:{...zero,analysisMatching:{activeTaps:[{}]}}}]){
+    assert.throws(()=>gate()(row(1,{},patch)));
+  }
+  const boundary=gate();
+  assert(!boundary(row(9000,held)).complete);
+  assert(boundary(row(12000)).complete);
+  for(const invalid of [row(2),row(1),row(4,{}, {requestId:'2'})]){
+    const sample=gate();sample(row(2,held));assert.throws(()=>sample(invalid));
+  }
+});
+
+test('development selection cannot truncate or impersonate a complete channel group',()=>{
+  const c={id:'SRC-022',role:'operator',route:'/ops/sources',oracle:'registered'};
+  const input='test/vms/source_effects_browser.mjs';
+  const row={id:c.id,files:{[input]:'registered',registered:'oracle'},
+    definition:{runners:[input],oracles:[input],expect:{normal:'n',error:'e',boundary:'b'},uiCases:[c]}};
+  const option='--source-rule-only';
+  assert.equal(validateSourceEffects([row],option),option);
+  assert.throws(()=>validateSourceEffects([row]));
+  assert.throws(()=>validateSourceEffects([row],'--source-media'));
+  assert.throws(()=>validateSourceEffects([{...row,id:'SRC-005'}],option));
+  assert.throws(()=>validateSourceEffects([row,row],option));
+});
+
+test('owned callback, action and cleanup faults retain first capture order even if writing the report fails',async()=>{
+  const {browserFailures}=await import('./bundle_browser.mjs');
+  for(const order of [['observation','action','cleanup'],['action','observation','cleanup'],['cleanup','observation']]) {
+    const failures=browserFailures(),errors=order.map(k=>Error(k)),write=Error('output');
+    order.forEach((k,i)=>failures.record(k,errors[i]));
+    failures.record('observation',Error('later'));
+    let rows;
+    assert.throws(()=>failures.finish(r=>{rows=r;throw write;}),e=>{
+      assert.deepEqual(e.errors,[...errors,write]);return true;
+    });
+    assert.deepEqual(rows.map(x=>x.stage),order);
+    assert.equal(rows.find(x=>x.stage==='observation').count,2);
+  }
+});
+
+test('cleanup continues after release failure and preserves it ahead of both output failures',async()=>{
+  const {browserFailures,releaseBrowserResources}=await import('./bundle_browser.mjs');
+  const failures=browserFailures(),release=Error('close'),write=Error('write'),report=Error('report');
+  const calls=[];
+  try {
+    await releaseBrowserResources(failures,[
+      ['browser',async()=>{calls.push('browser');throw release;}],
+      ['environment',null],
+      ['cache',()=>calls.push('cache')]
+    ],results=>{assert.deepEqual(results,{browser:'FAIL',cache:'PASS'});throw write;});
+    assert.fail('incomplete cleanup');
+  } catch(error){
+    assert.deepEqual(error.errors,[release,write]);
+    failures.record('cleanup',error);
+  }
+  assert.deepEqual(calls,['browser','cache']);
+  assert.throws(()=>failures.finish(()=>{throw report;}),error=>{
+    assert.deepEqual(error.errors,[release,write,report]);return true;
+  });
 });

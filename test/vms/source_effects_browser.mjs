@@ -36,12 +36,16 @@ const objectFields = (object,expected) => {
 const keyChanged = (left,right) => JSON.stringify(left) !== JSON.stringify(right);
 const safeRoute = route => new URL(route,'http://127.0.0.1').pathname;
 
-export function validateSourceEffects(features) {
+// 개발 진단은 옵션과 정확한 등록 행을 모두 요구한다. 정식 그룹 목록은 바뀌지 않는다.
+export function validateSourceEffects(features,selection) {
   const ids = features.map(f => f.id);
-  const entry = Object.entries(sourceEffectGroups).find(([,group]) => !keyChanged(group,ids));
+  const entry = selection==='--source-rule-only' && !keyChanged(ids,['SRC-022'])
+    ? [selection] : Object.entries(sourceEffectGroups).find(([,group]) => !keyChanged(group,ids));
   assert(entry,'unknown source evidence group or order');
   const [mode] = entry;
+  if(selection!==undefined)assert.equal(mode,selection,'source plan differs from worker');
   const inputs = mode === '--source-read' ? ['test/fixtures/onvif_probe_result_stub.json'] :
+    mode === '--source-rule-only' ? ['video/sample_h264_video_only.mp4','models/yolo11n.onnx','models/coco.names'] :
     mode === '--source-media' ? ['video/sample_h264.mp4','video/sample_h264_video_only.mp4','models/yolo11n.onnx','models/coco.names'] : ['video/sample_h264.mp4'];
   for (const file of inputs) {
     const stat = fs.statSync(rootFile(file));
@@ -72,7 +76,9 @@ export function api(request,base,dir,role) {
       path:safeRoute(route).replace(/(\/webrtc\/session\/)[^/]+/,'$1:alias'),
       targetSha256:digest(route),inputSha256:digest(data===undefined?'':JSON.stringify(data)),
       inputPresent:data!==undefined,status:null,format:'no-response'};
-    let response,body,first,cleanup;
+    let response,body;
+    const errors=[];
+    const startedMs=performance.now();
     try {
       response=await request.fetch(base+route,{method,maxRedirects:0,data,timeout:8000});
       record.status=response.status();
@@ -93,22 +99,25 @@ export function api(request,base,dir,role) {
       if(typeof body?.error==='string')record.errorSha256=digest(body.error);
     } catch(error) {
       record.readFailure=error.name;
-      first=new Error(record.path+' '+record.format+' '+id);
+      errors.push(new Error(record.path+' '+record.format+' '+id));
     } finally {
       record.mismatch=record.status!==expected;
-      if(record.mismatch) first=new Error(method+' '+record.path+' expected '+expected+' received '+record.status+' '+id);
+      record.completedMs=performance.now();
+      record.startedMs=startedMs;
+      if(record.mismatch)errors.push(new Error(method+' '+record.path+' expected '+expected+' received '+record.status+' '+id));
+      if(!record.readFailure&&!(record.format==='json'&&body!==null&&typeof body==='object'||
+        expected===204&&record.format==='empty'))errors.push(new Error(record.path+' invalid '+record.format+' response '+id));
       if(response) {
         try {await response.dispose();record.disposed=true;}
-        catch {record.disposed=false;cleanup=new Error('response dispose failed '+id);}
+        catch {record.disposed=false;errors.push(new Error('response dispose failed '+id));}
       }
-      observe?.(record.status,body);
-      journal(dir,record);
+      // 생성 확인은 오류 본문이나 응답 해제 실패와 관계없이 소유권 정리에 전달한다.
+      try {observe?.(record.status,body);}
+      catch(error){record.observerFailure=error.name;errors.push(error);}
+      try {journal(dir,record);} catch(error){errors.push(error);}
     }
-    if(first&&cleanup)throw new AggregateError([first,cleanup],first.message+' / '+cleanup.message);
-    if(first||cleanup)throw first||cleanup;
-    assert(record.format==='json' && body!==null && typeof body==='object' ||
-      (expected===204 && record.format==='empty'),record.path+' invalid '+record.format+' response '+id);
-    return {status:record.status,body,sha256:record.sha256};
+    throwFailures(errors);
+    return {status:record.status,body,sha256:record.sha256,requestId:id,generation:keyId,startedMs,completedMs:record.completedMs};
   };
 }
 
@@ -1730,11 +1739,88 @@ export async function retireSourceRules(admin,ownedRules,cleanup) {
   }
 }
 
+const sessionCounters=['clientSessionAliases','httpEgressSessions','activeAnalysisTaps','resourceActiveSessions','activeSessions'];
+const streamCounters=['registryActiveStreams','resourceActiveStreams'];
+function ruleCounts(state) {
+  const counts={};
+  for(const key of [...sessionCounters,...streamCounters])counts[key]=state.sourceLifecycle[key];
+  const sessions=state.webrtcHttp.metadataDataChannel.sessions;
+  const taps=state.analysisMatching.activeTaps;
+  assert(Array.isArray(sessions)&&Array.isArray(taps),'missing rule references');
+  counts.metadata=sessions.length;
+  counts.references=taps.reduce((n,t)=>{
+    assert(Number.isSafeInteger(t.refCount)&&t.refCount>=0,'invalid Tap reference');
+    return n+t.refCount;
+  },0);
+  assert(Object.values(counts).every(v=>Number.isSafeInteger(v)&&v>=0),'invalid rule lifecycle counters');
+  return counts;
+}
+
 export function ruleIdle(state) {
-  const life=state.sourceLifecycle;
-  return ['clientSessionAliases','httpEgressSessions','activeAnalysisTaps','registryActiveStreams',
-    'resourceActiveStreams','resourceActiveSessions','activeSessions'].every(k=>life[k]===0) &&
-    state.webrtcHttp.metadataDataChannel.sessions.length===0 && state.analysisMatching.activeTaps.every(t=>t.refCount===0);
+  return Object.values(ruleCounts(state)).every(v=>v===0);
+}
+
+// 같은 DELETE 시작점에서 두 기한을 판독한다. 파일 유휴 유예는 마지막 구독·lease 이후의
+// 제품 정책이다. 외부 카운터로 내부 해제 시각을 추정하거나 유예를 다시 더하지 않는다.
+function subscribers(state) {
+  const {sharedStreamSubscriberAddedCount:added,sharedStreamSubscriberRemovedCount:removed}=state.debugCounters;
+  assert(Number.isSafeInteger(added)&&Number.isSafeInteger(removed)&&added>=removed&&removed>=0,'invalid subscriber evidence');
+  return {added,removed};
+}
+
+// 실패 뒤 독립 입력을 여는 안전 조건에도 같은 구독 반환 근거를 적용한다.
+export function ruleResourcesReturned(state) {
+  const totals=subscribers(state);
+  return ruleIdle(state)&&totals.added===totals.removed;
+}
+
+export function ruleRetirement(owner,startMs,baseline) {
+  assert(typeof owner==='string'&&owner&&Number.isFinite(startMs)&&startMs>=0);
+  let last=startMs,previous,logicalMs,streamsMs;
+  let previousTotals=subscribers(baseline);
+  assert.equal(previousTotals.added,previousTotals.removed,'subscriptions before rule session');
+  const seen=new Set();
+  return ({generation,requestId,unit,atMs,state})=>{
+    assert(generation===owner&&unit==='ms'&&Number.isFinite(atMs)&&atMs>last,'foreign or stale retirement sample');
+    assert(typeof requestId==='string'&&requestId&&!seen.has(requestId),'missing or repeated status request');
+    const counts=ruleCounts(state);
+    const totals=subscribers(state);
+    assert(totals.added>=previousTotals.added&&totals.removed>=previousTotals.removed,'stale subscription totals');
+    counts.subscriptions=totals.added-totals.removed;
+    previousTotals=totals;
+    const elapsedMs=atMs-startMs;
+    for(const [key,value] of Object.entries(counts)) {
+      assert(!previous||value<=previous[key],'rule resource reappeared: '+key);
+    }
+    if(logicalMs===undefined) {
+      assert(elapsedMs<=9000,'rule sessions, aliases or taps exceeded 9s');
+      if([...sessionCounters,'metadata','references'].every(k=>counts[k]===0))logicalMs=elapsedMs;
+    }
+    if(streamsMs===undefined) {
+      assert(elapsedMs<=12000,'rule streams exceeded 12s');
+      if(streamCounters.every(k=>counts[k]===0)&&counts.subscriptions===0)streamsMs=elapsedMs;
+    }
+    seen.add(requestId);
+    previous=counts;
+    last=atMs;
+    const complete=logicalMs!==undefined&&streamsMs!==undefined;
+    return {generation,requestId,elapsedMs,counts,logicalMs,streamsMs,complete};
+  };
+}
+
+// 별칭 부재 조회까지 같은 시간 예산에 포함한다. 실패 뒤의 안전 정리는 합격 판정을 갱신하지 않는다.
+async function waitForRuleReturn(admin,dir,owner,startMs,baseline) {
+  const read=ruleRetirement(owner,startMs,baseline);
+  for(;;) {
+    const {body,requestId,generation}=await admin('GET','/ops/api/runtime/status');
+    const atMs=performance.now();
+    const result=read({generation,requestId,atMs,unit:'ms',state:body});
+    journal(dir,{phase:'rule-return-sample',startMs,atMs,...result});
+    if(result.complete)return result;
+    const remaining=(result.logicalMs===undefined?9000:12000)-result.elapsedMs;
+    assert(remaining>0,'rule resource deadline expired');
+    await new Promise(resolve=>setTimeout(resolve,Math.min(100,remaining)));
+  }
 }
 
 export function selectedSourceTap(state,file) {
@@ -1806,10 +1892,12 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   const endpoint=prefix+'/webrtc/session';
   const status=async()=> (await admin('GET','/ops/api/runtime/status')).body;
   const summary=async()=> (await operator('GET',prefix+'/metadata')).body;
-  const baseline=await eventually(async()=>{
-    const state=await status();
-    return ruleIdle(state)&&state;
+  const {body:baseline,generation}=await eventually(async()=>{
+    const sample=await admin('GET','/ops/api/runtime/status');
+    return ruleIdle(sample.body)&&sample;
   },'prior media resources remain');
+  const beforeSubscriptions=subscribers(baseline);
+  assert.equal(beforeSubscriptions.added,beforeSubscriptions.removed,'prior subscriptions remain');
   const before=await summary();
   objectFields(before.view,{viewId:id,sourceId:id,sourceKind:'file'});
   objectFields(before.metadata,{provided:false,status:'unavailable',timestampMs:null});
@@ -1817,13 +1905,14 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   const remember=(_,body)=>{
     if(typeof body?.sessionId==='string' && /^[a-zA-Z0-9_-]+$/.test(body.sessionId)) sessions.add(body.sessionId);
   };
-  let applied,blocked;
+  let applied,blocked,retirement;
   try {
     blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused},remember);
     journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256});
     assert.equal(blocked.body.error,'allowed vaRule is required for va-rule mode');
     const rejected=await status();
     assert(!sessions.size && ruleIdle(rejected));
+    assert.deepEqual(subscribers(rejected),beforeSubscriptions,'refused request changed subscriptions');
     const priorIds=baseline.analysisMatching.activeTaps.map(t=>t.tapId);
     assert.deepEqual(rejected.analysisMatching.activeTaps.map(t=>t.tapId),priorIds);
     assert.equal((await summary()).metadata.provided,false);
@@ -1848,6 +1937,8 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
     },'allowed rule did not produce live metadata',10000);
   } catch(error){journal(dir,{phase:'allowed-rule-failure',error:error.message});faults.push(error);}
   finally {
+    const startMs=performance.now();
+    journal(dir,{phase:'rule-return-start',generation,startMs,unit:'ms',aliases:[...sessions].map(digest)});
     for(const sessionId of sessions) {
       const alias=endpoint+'/'+sessionId;
       try {assert.equal((await operator('DELETE',alias)).body.ok,true);}
@@ -1858,7 +1949,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
         journal(dir,{phase:'rule-alias-absent',absent:gone.status,aliasSha256:digest(sessionId)});
       } catch(error){faults.push(error);}
     }
-    try {await eventually(async()=>ruleIdle(await status()),'rule playback resources remain');}
+    try {retirement=await waitForRuleReturn(admin,dir,generation,startMs,baseline);}
     catch(error){faults.push(error);}
     journal(dir,{phase:'rule-retirement',created:sessions.size,failures:faults.map(e=>e.message)});
   }
@@ -1880,7 +1971,8 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   await save.click();await waitProgress(page,'conflict');
   const after=await readPair(admin,id);
   verifyRuleConflict(edited,competing,after);
-  return {normal:{allowed:[allowed],applied,listed:true,detail:true},error:{refused,status:blocked.status,conflict:true},
+  assert(ruleResourcesReturned(await status()),'rule resources reappeared after retirement');
+  return {normal:{allowed:[allowed],applied,listed:true,detail:true,retirement},error:{refused,status:blocked.status,conflict:true},
     boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles}};
 }
 
@@ -1918,7 +2010,13 @@ export async function checkRuleChannel(page,base,operator,admin,dir) {
   }
   await retireSourceRules(admin,ownedRules,cleanup);
   journal(dir,{phase:'rule-cleanup',item,documents:ownedRules.map(r=>r.route),cleanup});
-  throwFailures([first,...cleanup.map(row=>new Error(row.message))].filter(Boolean));
+  const errors=[first,...cleanup.map(row=>new Error(row.message))].filter(Boolean);
+  if(cleanup.length) {
+    const unsafe=new AggregateError(errors,errors.map(e=>e.message).join(' / '));
+    unsafe.unsafe=true;
+    throw unsafe;
+  }
+  throwFailures(errors);
   return observation;
 }
 
@@ -1971,9 +2069,8 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         // 소유권이나 격리가 불명확하면 다음 조작을 시작하지 않는다.
         if(page.isClosed()||contexts.some(c=>c.blocked.length)||error.unsafe)throw error;
         await eventually(async()=>{
-          const row=await status(),l=row.sourceLifecycle;
-          return !l.clientSessionAliases&&!l.httpEgressSessions&&!l.registryActiveStreams&&
-            !l.activeAnalysisTaps&&!row.webrtcHttp.publishSessions;
+          const row=await status();
+          return ruleResourcesReturned(row)&&row.webrtcHttp.publishSessions===0;
         },'channel safety gate: resources remain',12000);
       }
     };
@@ -1981,11 +2078,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     await attempt('SRC-022',async()=>{
       save('SRC-022',await checkRuleChannel(page,base,operator,admin,dir));
     });
-    if(failures.length) {
-      journal(dir,{phase:'not-run',ids:sourceEffectGroups['--source-media'].filter(id=>id!=='SRC-022'),
-        reason:'single-candidate source evidence unavailable'});
-      throw failures[0];
-    }
+    // 등록 계약 자체의 실패는 뒤의 독립 입력을 막지 않는다. 미반환·격리 위반은 위에서 중단한다.
     input=await openOwnedInput(page.context().request,base);
     await attempt('SRC-002',async()=>{
       a=await createInput(page,base,admin,owned,'rtsp',rtsp,async({id,save,requests})=>{
@@ -2194,8 +2287,8 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
   return observations;
 }
 
-export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,stunTrace,incidentInput}={}) {
-  const mode=validateSourceEffects(features);
+export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,stunTrace,incidentInput,selection}={}) {
+  const mode=validateSourceEffects(features,selection);
   const base=runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   fs.writeFileSync(path.join(dir,'source-effects.jsonl'),'',{flag:'wx',mode:0o600});
@@ -2216,12 +2309,22 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
     if (mode==='--source-read') observations=await checkDiagnostics(page,runtime,observer,owned,dir);
     if (mode==='--source-incident') observations=await observeIncidents(page,runtime,observer,
       contexts[2].context,incidentInput,owned,dir);
+    if (mode==='--source-rule-only') {
+      const observed=await checkRuleChannel(page,base,request,observer,dir);
+      journal(dir,{id:'SRC-022',...observed});
+      observations=new Map([['SRC-022',observed]]);
+    }
     if (mode==='--source-media') observations=await checkMedia(page,runtime,browser,contexts,
       observer,request,isolateContext,owned,dir,localIcePort,stunTrace);
     assert.deepEqual([...observations.keys()].sort(),features.map(f=>f.id).sort());
   } catch(error) {
     firstFailure=error;
     journal(dir,{phase:'first-failure',mode,name:error.name,message:error.message});
+    if(mode==='--source-media') {
+      const reached=new Set(fs.readFileSync(path.join(dir,'source-effects.jsonl'),'utf8').trim().split('\n')
+        .map(line=>JSON.parse(line)).map(row=>row.id));
+      journal(dir,{phase:'not-run',ids:features.map(f=>f.id).filter(id=>!reached.has(id))});
+    }
   } finally {
     for(const {id,viewId} of owned.reverse()) {
       try {
@@ -2240,7 +2343,9 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
     if(observer) {
       try {
         await eventually(async()=>{
-          const l=(await observer('GET','/ops/api/runtime/status')).body.sourceLifecycle;
+          const final=(await observer('GET','/ops/api/runtime/status')).body;
+          if(mode==='--source-rule-only'||mode==='--source-media')return ruleResourcesReturned(final);
+          const l=final.sourceLifecycle;
           return l.registryActiveStreams===0 && l.httpEgressSessions===0;
         },'source worker did not return',12000);
         await releasedSubscriptions(contexts[0].context.request,base);

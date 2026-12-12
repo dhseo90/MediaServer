@@ -395,7 +395,9 @@ const searchId = 'VMS-SEARCH-DETAIL';
 const channelId = 'VMS-CHANNELS';
 const sourceOracle = 'test/vms/source_effects_browser.mjs';
 const effectOracle = 'test/vms/rule_effects_browser.mjs';
+const diagnostic = '--source-rule-only';
 const suites = new Map([
+  [diagnostic, ['SRC-022']],
   ['--rule-effects', async () => (await import('./rule_effects_browser.mjs')).ruleEffectIds],
   ...['--source-read','--source-media','--source-incident'].map(option =>
     [option,async () => (await import('./source_effects_browser.mjs')).sourceEffectGroups[option]]),
@@ -489,7 +491,7 @@ export async function prepareBrowserSuite(option, registry) {
   if (searchRunner && !reviewRunner && !evidenceRunner && !workspaceRunner && !timelineRunner && !eventsRunner) searchRunner.validateSearchCases(features[4]);
   if (authRunner) authRunner.validateAuthCases(features[2]);
   if (shellRunner) shellRunner.validateShellCases(features[1]);
-  if (sources) sources.validateSourceEffects(features);
+  if (sources) sources.validateSourceEffects(features,option);
   if (effects) {
     assert.equal(option, '--rule-effects');
     effects.validateRuleEffects(features);
@@ -522,6 +524,44 @@ export async function prepareBrowserSuite(option, registry) {
   return {ids, features, plans, scenarioFeature, assignedFeatures, integrationFeature, ruleReview, effects, sources, reviewRunner, evidenceRunner, workspaceRunner, detailRegression, supplement, eventsRunner, timelineRunner, searchRunner, rulesRunner, channelRunner, scenarioRunner, usersRunner, shellRunner, authRunner, integrationRunner, clientRunner, dashboardRunner, liveRunner};
 }
 
+// 콜백·조작·정리 중 실제로 먼저 포착한 오류를 보존한다. 반복 기록 실패는 첫 원인과 횟수만 남긴다.
+export function browserFailures() {
+  const rows=[],errors=[];
+  return {
+    record(stage,error) {
+      if(stage==='cleanup' && error instanceof AggregateError && error.errors.length &&
+        error.errors.every(cause=>errors.includes(cause)))return;
+      const prior=rows.find(row=>row.stage===stage);
+      if(prior){prior.count++;return;}
+      rows.push({stage,count:1,at:new Date().toISOString(),elapsedMs:performance.now()});
+      errors.push(error);
+    },
+    finish(preserve) {
+      if(!errors.length)return;
+      try {preserve(rows);}catch(error){errors.push(error);}
+      if(errors.length===1)throw errors[0];
+      throw new AggregateError(errors,'Browser failures in capture order: '+rows.map(row=>row.stage).join(', '));
+    }
+  };
+}
+
+// 소유 자원 하나의 실패가 뒤의 반환 시도나 최초 오류를 가리지 않게 한다.
+export async function releaseBrowserResources(failures,actions,preserve) {
+  const results={},errors=[];
+  for(const [name,action] of actions) {
+    if(!action)continue;
+    try {await action();results[name]='PASS';}
+    catch(error) {
+      failures.record('cleanup-'+name,error);
+      errors.push(error);
+      results[name]='FAIL';
+    }
+  }
+  try {preserve(results);}
+  catch(error){failures.record('cleanup-report',error);errors.push(error);}
+  if(errors.length)throw new AggregateError(errors,'Owned browser cleanup failed');
+}
+
 async function runBrowser(binary, commit, dir, invocationId, option) {
   const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
   assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
@@ -547,14 +587,15 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   write(path.join(dir,'observation-plan.json'), {invocationId,option,plans});
   const journal = path.join(dir,'browser-events.jsonl');
   fs.writeFileSync(journal,'',{flag:'wx',mode:0o600});
-  let contexts = 0, observationError, snapshots = 0;
+  let contexts = 0, snapshots = 0;
+  const failures=browserFailures();
   async function isolateContext(context, base) {
     const number = ++contexts;
     observeContext(context, row => {
       try {
         fs.appendFileSync(journal, JSON.stringify({at:new Date().toISOString(),context:number,...row}) + '\n');
         if (row.event === 'dom' && row.state) snapshots++;
-      } catch (error) { observationError ??= error; }
+      } catch (error) { failures.record('observation',error); }
     });
     return restrictNetwork(context,base);
   }
@@ -566,31 +607,19 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   process.env.MEDIA_SERVER_RECORDING_ENABLED = (searchRunner || supplement) ? '1' : '0';
   const stunTrace = option === '--source-media' ? [] : undefined;
   let recordingInput;
-  let localIce, handle, browser, configuration, failure, setupObservations;
-  const close = bindChromeCleanup(async () => {
-    // 반환 순서를 지키면서 앞선 오류와 독립 자원의 반환 결과를 모두 남긴다.
-    const failures = [];
-    const results = {};
-    async function release(name, action) {
-      try {
-        await action();
-        results[name] = 'PASS';
-      } catch (error) {
-        failures.push(error);
-        results[name] = 'FAIL';
-      }
-    }
-    if (browser) await release('browser',()=>browser.close());
-    if (handle) await release('environment',async()=>{
+  let localIce, handle, browser, configuration, setupObservations;
+  const close = bindChromeCleanup(()=>releaseBrowserResources(failures,[
+    ['browser',browser&&(()=>browser.close())],
+    ['environment',handle&&(async()=>{
       const cleanup = await stopSelfContainedUiEnvironment(handle);
       write(path.join(dir, 'environment-cleanup.json'), cleanup);
       verifyProductShutdown(cleanup);
       assert(Number.isFinite(Date.parse(cleanup.stopRequestedAt)) && Number.isFinite(Date.parse(cleanup.exitObservedAt)));
       assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
-    });
-    if (localIce) await release('ice',()=>localIce.close());
-    if (localIce && stunTrace) await release('iceEvidence',()=>write(path.join(dir,'stun-transactions.json'),stunTrace));
-    await release('cache',()=>{
+    })],
+    ['ice',localIce&&(()=>localIce.close())],
+    ['iceEvidence',localIce&&stunTrace&&(()=>write(path.join(dir,'stun-transactions.json'),stunTrace))],
+    ['cache',()=>{
       assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
       if (build.preparedCache) {
         assert.deepEqual(verifiedBuild(binary,provenance),build);
@@ -598,11 +627,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       }
       fs.rmSync(cache, {recursive:true});
       assert(!fs.existsSync(cache), 'owned GStreamer cache survived cleanup');
-    });
-    write(path.join(dir,'worker-cleanup.json'),results);
-    if (failures.length) throw new AggregateError(failures,'Owned cleanup failed: '+Object.keys(results)
-      .filter(name=>results[name]==='FAIL').join(', '));
-  });
+    }],
+  ],results=>write(path.join(dir,'worker-cleanup.json'),results)));
   try {
     // 같은 격리 캐시·scanner로 한 버퍼를 실제 전달한다. 제품이나 외부 입력을 열지 않는다.
     const [tool,args] = sdkChildCommand(path.join(build.prefix,'bin/gst-launch-1.0'),
@@ -650,7 +676,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     const runtime = handle.runtime;
     assert(handle.attestation.actualRuntimeEvidence && !runtime.fixtureMode && runtime.runId === invocationId);
     assert.equal(portAllocation.attempts.at(-1).readiness.commandIdentity, binary, 'listener process differs from selected binary');
-    configuration = {cmakeCacheSha256:build.cmakeCacheSha256, bindingSha256:build.bindingSha256, candidateBuildSha256:build.candidateBuildSha256, serverPid:runtime.serverPid,
+    configuration = {selection:option??null,ids,cmakeCacheSha256:build.cmakeCacheSha256, bindingSha256:build.bindingSha256, candidateBuildSha256:build.candidateBuildSha256, serverPid:runtime.serverPid,
       httpPort:runtime.httpPort, rtspPort:runtime.rtspPort, auth:'auto', recordingEnabled:process.env.MEDIA_SERVER_RECORDING_ENABLED,
       sdkEnvironmentPrefix:build.prefix,
       ...(build.transition && {buildSource:build.buildSource,transition:build.transition}),
@@ -683,7 +709,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (effects || sources) {
       const groups = effects ? await effects.checkRuleEffects(browser,handle,features,isolateContext,dir)
         : await sources.checkSourceEffects(browser,handle,features,isolateContext,dir,
-          {localIcePort:localIce?.port,stunTrace,incidentInput:recordingInput});
+          {localIcePort:localIce?.port,stunTrace,incidentInput:recordingInput,selection:option});
       assert.equal(groups.length,features.length);
       for (const [i,feature] of features.entries()) {
         checkSupplementRows(feature,groups[i]);
@@ -785,7 +811,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       assert(run.feature.definition.oracles.includes(run.oracle) && run.feature.files[run.oracle] === hash(path.join(root, run.oracle)));
     }
   } catch (error) {
-    failure = error;
+    failures.record('action',error);
     // 예외 본문에는 인증 응답이 섞일 수 있다. 원래 예외를 유지하고 정리 전 위치와 자원만 남긴다.
     try {
       const frames = [...String(error.stack ?? '').matchAll(/(?:test\/vms|scripts\/internal)\/[a-z0-9_]+\.mjs:\d+:\d+/g)].map(m => m[0]);
@@ -798,13 +824,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     } catch { console.error('Failed to preserve failure metadata before cleanup'); }
   } finally {
     try { await close(); }
-    catch (error) {
-      if (!failure) failure = error;
-      else console.error('Additional cleanup failure:', error.message);
-    }
+    catch (error) { failures.record('cleanup',error); }
   }
-  if (failure) throw failure;
-  if (observationError) throw observationError;
+  failures.finish(rows=>write(path.join(dir,'worker-failures.json'),{invocationId,rows}));
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
     'runtime-before-actions.json',...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
@@ -817,6 +839,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   fs.copyFileSync(path.join(path.dirname(binary), buildReceipt), retainedBuild, fs.constants.COPYFILE_EXCL);
   assert.equal(hash(retainedBuild), build.candidateBuildSha256);
   write(path.join(dir, 'configuration.json'), configuration);
+  if (option===diagnostic) {
+    // 실제 판독 결과와 정리 원본만 보존한다. 부분 실행에는 기능 영수증용 PASS 파일도 만들지 않는다.
+    assert.deepEqual(runs.map(row=>row.feature.id),['SRC-022']);
+    write(path.join(dir,'diagnostic.json'),{...provenance,invocationId,option,cases:runs[0].cases});
+    return;
+  }
   for (const {feature, cases, oracle, samples} of runs) {
     const checks = {};
     for (const [kind, data] of Object.entries(samples)) {
@@ -862,9 +890,23 @@ async function runOwned(binary, commit, destination, option) {
   const artifact = name => ({file:[id, invocationId, name].join('/'), sha256:hash(path.join(dir, name))});
   const outcome = read(path.join(dir, 'exit.json'));
   const producer = read(path.join(dir, 'identity.json'));
+  const configuration = read(path.join(dir, 'configuration.json'));
+  assert.equal(configuration.selection,option??null,'parent and worker suite differ');
+  assert.deepEqual(configuration.ids,await runIds(option),'parent and worker scope differ');
   assert(producer.id === invocationId && producer.pid === outcome.pid && producer.pgid === outcome.pgid && outcome.pgid === outcome.pid &&
     read(path.join(dir, 'pid.json')) === outcome.pid && outcome.exitCode === 0 && outcome.groupAbsent &&
     outcome.errors.length === 0 && outcome.signals.length === 0 && outcome.residualAtFinish === 0, 'owner cleanup incomplete');
+  if (option===diagnostic) {
+    const observed=read(path.join(dir,'diagnostic.json'));
+    assert(observed.option===option && observed.invocationId===invocationId &&
+      observed.commit===provenance.commit && observed.tree===provenance.tree);
+    assert.deepEqual(observed.cases.map(c=>c.id),['SRC-022']);
+    const originals=['identity.json','exit.json','diagnostic.json','configuration.json',buildReceipt,
+      'environment-cleanup.json','worker-cleanup.json','source-effects.jsonl'];
+    write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',option,
+      artifacts:originals.map(artifact)});
+    return;
+  }
   if (option === '--review-supplement') {
     // 원본과 소유 종료를 함께 고정한다. 기능별 독립 판독 전에는 영수증을 발행하지 않는다.
     const files = fs.readdirSync(dir).filter(name => name.startsWith('supplement-')).sort();
