@@ -1726,10 +1726,13 @@ function caseFailureSite(stage, error) {
     ["unexpected-state", "cleanup/readback left authoritative state changed"],
     ["projection", "endpoint response projection failed"],
     ["response-timeout", "action response barrier timeout"],
+    ["body-incomplete", "registered response body evidence incomplete"],
+    ["snapshot-timeout", "pending request snapshot timeout"],
+    ["quiet-timeout", "network quiet timeout"],
   ];
   const reason = reasons.find(([, marker]) => message.includes(marker))?.[0] || "unclassified";
   const sites = [...String(error?.stack || "").matchAll(
-    /\/scripts\/internal\/(v390_ui_case_runtime|v390_ui_native_adapter|run_v390_ui_native_exact_cases)\.mjs:(\d+):(\d+)/g,
+    /\/scripts\/internal\/(v390_ui_case_runtime|v390_ui_native_adapter|v390_ui_exact_oracle_runtime|v390_ui_exact_event_oracle_evaluator|run_v390_ui_native_exact_cases)\.mjs:(\d+):(\d+)/g,
   )].slice(0, 4).map(([, module, line, column]) => ({ module, line: Number(line), column: Number(column) }));
   return { stage, reason, sites };
 }
@@ -1783,7 +1786,7 @@ function caseChildFinalCleanupAttestation(base, primaryFailure, cleanupFailure, 
     caseRuntimeRestored: pass && base?.caseRuntimeRestored !== false,
     browserCloseAttempted: Boolean(base?.browserCloseAttempted),
     browserContextClosed: base?.browserContextClosed !== false,
-    cleanupEntryCount: Math.max(1, Number(base?.cleanupEntryCount || 0)) + additionalFailures.length,
+    cleanupEntryCount: Number(base?.cleanupEntryCount ?? 0),
     failureCode: pass
       ? ""
       : allowlistedCaseChildFailureCode(
@@ -2166,16 +2169,16 @@ function buildMinimalCaseChildSummary(input) {
       failureMessage: primaryEntry.message,
       failureCensus,
       requestLifecycleEvaluation: null,
-      cleanupAttestation: {
+      cleanupAttestation: input.cleanupAttestation ? structuredClone(input.cleanupAttestation) : {
         schema: "media-server.v390-ui-case-cleanup-attestation.v1",
         pass: false,
         primaryFailurePresent: Boolean(input.primaryFailure),
         primaryFailurePreserved: Boolean(input.primaryFailure),
-        caseRuntimeRestoreAttempted: true,
+        caseRuntimeRestoreAttempted: false,
         caseRuntimeRestored: false,
         browserCloseAttempted: false,
-        browserContextClosed: true,
-        cleanupEntryCount: Math.max(1, failureCensus.length),
+        browserContextClosed: false,
+        cleanupEntryCount: null,
         failureCode: failureCensus[0]?.code || "CASE_EXECUTION_FAILED",
       },
     },

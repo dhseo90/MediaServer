@@ -1,0 +1,90 @@
+--- a/ext/soup/gstsouphttpsrc.c
++++ b/ext/soup/gstsouphttpsrc.c
+@@ -638,6 +638,8 @@
+ {
+   const gchar *proxy;
+
++  g_mutex_init (&src->retry.lock);
++  g_cond_init (&src->retry.cond);
+   g_mutex_init (&src->session_mutex);
+   g_cond_init (&src->session_cond);
+   src->cancellable = g_cancellable_new ();
+@@ -698,6 +700,8 @@
+
+   GST_DEBUG_OBJECT (src, "finalize");
+
++  g_cond_clear (&src->retry.cond);
++  g_mutex_clear (&src->retry.lock);
+   g_mutex_clear (&src->session_mutex);
+   g_cond_clear (&src->session_cond);
+   g_object_unref (src->cancellable);
+@@ -1758,7 +1762,8 @@
+
+   /* SOUP_STATUS_IS_TRANSPORT_ERROR was replaced with GError in libsoup-3.0 */
+   GST_OBJECT_LOCK (src);
+-  Retry retry = src->retry;
++  const gint retry_count = src->retry.count;
++  const gint retry_max = src->retry.max;
+   GST_OBJECT_UNLOCK (src);
+
+ #if !defined(LINK_SOUP) || LINK_SOUP == 2
+@@ -1779,7 +1784,7 @@
+             _("Secure connection setup failed."));
+         return GST_FLOW_ERROR;
+       case SOUP_STATUS_IO_ERROR:
+-        if (retry.max == -1 || retry.count < retry.max)
++        if (retry_max == -1 || retry_count < retry_max)
+           return GST_FLOW_CUSTOM_ERROR;
+         SOUP_HTTP_SRC_ERROR (src, msg, RESOURCE, READ,
+             _("A network error occurred, or the server closed the connection "
+@@ -1802,7 +1807,7 @@
+   switch (status_code) {
+     case SOUP_STATUS_SERVICE_UNAVAILABLE:
+     case SOUP_STATUS_INTERNAL_SERVER_ERROR:
+-      if (retry.max == -1 || retry.count < retry.max) {
++      if (retry_max == -1 || retry_count < retry_max) {
+         return GST_FLOW_CUSTOM_ERROR;
+       }
+       /* Error out when retry_params.max is reached. */
+@@ -2063,12 +2068,13 @@
+   }
+
+   src->retry.count++;
+-  Retry retry = src->retry;
++  const gint retry_count = src->retry.count;
++  const gdouble retry_factor = src->retry.backoff_factor;
++  const gdouble retry_cap = src->retry.backoff_max;
+   GST_OBJECT_UNLOCK (src);
+
+-  if (retry.count > 1 && retry.backoff_factor > 0.0) {
+-    gdouble backoff = MIN (retry.backoff_factor * (1 << (retry.count - 1)),
+-        retry.backoff_max);
++  if (retry_count > 1 && retry_factor > 0.0) {
++    gdouble backoff = MIN (retry_factor * (1 << (retry_count - 1)), retry_cap);
+
+     if (backoff > 0.0) {
+       gint64 end_time = g_get_monotonic_time () + (backoff * G_USEC_PER_SEC);
+@@ -2077,9 +2083,10 @@
+       while (!g_cancellable_is_cancelled (src->cancellable)
+           && remaining_time > 0) {
+         GST_INFO_OBJECT (src, "Backoff for %.2f seconds before retry %d",
+-            backoff, retry.count);
++            backoff, retry_count);
+         g_mutex_lock (&src->retry.lock);
+-        g_cond_wait_until (&src->retry.cond, &src->retry.lock, end_time);
++        if (!g_cancellable_is_cancelled (src->cancellable))
++          g_cond_wait_until (&src->retry.cond, &src->retry.lock, end_time);
+         g_mutex_unlock (&src->retry.lock);
+
+         remaining_time = end_time - g_get_monotonic_time ();
+--- a/ext/soup/gstsouploader.c
++++ b/ext/soup/gstsouploader.c
+@@ -39,7 +39,7 @@
+ #endif
+
+ #ifdef __APPLE__
+-#define LIBSOUP_3_SONAME "libsoup-3.0.0.dylib"
++#define LIBSOUP_3_SONAME "@loader_path/../libsoup-3.0.0.dylib"
+ #define LIBSOUP_2_SONAME "libsoup-2.4.1.dylib"
+ #else
+ #define LIBSOUP_3_SONAME "libsoup-3.0.so.0"

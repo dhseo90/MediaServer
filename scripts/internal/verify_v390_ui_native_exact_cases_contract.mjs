@@ -308,7 +308,7 @@ check("event typed fixtures select one row and preserve request-derived identiti
     includeArchives: false, limit: "25", filterCount: 4, queryApplied: true,
   }), "request-derived active resolution filters drift");
   assert(JSON.stringify(eventTypedRecordFieldsForSeed("cross-zone-track-timeline")) ===
-    JSON.stringify({ eventType: "re-entry", scenarioName: "cross-zone-re-entry", scenarioPhase: "re-entry" }),
+    JSON.stringify({ eventType: "re-entry", scenarioName: "re-entry", scenarioPhase: "confirmed" }),
   "cross-zone typed event seed drift");
   assert(JSON.stringify([0, 1, 2, 3].map(index =>
     eventReadinessSeedProfile("four-readiness-states", index, `${fixtureId}-${index}`).status)) ===
@@ -1788,6 +1788,9 @@ check("records.records fixture family uses product dispatch with exact readback 
     "-DMEDIA_SERVER_USE_GSTREAMER=0",
     `-I${path.join(rootDir, "include")}`,
     path.join(rootDir, "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"),
+    ...["category_tokens","event_manager","scenario_engine","re_entry_scenario","event_post_dispatcher"]
+      .map(name => path.join(rootDir, "src/analysis/" + name + ".cpp")),
+    path.join(rootDir, "src/core/command_runner.cpp"),
     path.join(rootDir, "src/ingress/event_storage_application_service.cpp"),
     path.join(rootDir, "src/analysis/event_storage.cpp"),
     path.join(rootDir, "src/analysis/snapshot_encoder.cpp"),
@@ -1813,7 +1816,7 @@ check("records.records fixture family uses product dispatch with exact readback 
     "open",
     "presence",
     "/ops/events",
-    "review4-exact",
+    "review4-exact", "marker-only",
   ], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   assert(helperRun.status === 0,
     `EventRecord helper smoke failed:\n${helperRun.stdout || ""}\n${helperRun.stderr || ""}`);

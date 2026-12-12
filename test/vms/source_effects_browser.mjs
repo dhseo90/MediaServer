@@ -984,15 +984,16 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
   const observations=new Map();
   const save=(id,observation)=>{observations.set(id,observation);journal(dir,{id,...observation});};
   const rtsp='rtsp://127.0.0.1:'+runtime.rtspPort+'/dhseo?file='+mediaFile+'&owner=source-effects';
-  const confirmView=async id=>{
+  const watchFor=view=>page.locator('[data-channel-watch][href="/client/live#view='+view+'"]');
+  const confirmView=async (id,view)=>{
     await page.goto(base+ops+'#channel='+id);
-    const watch=page.locator('[data-channel-watch]');
+    const watch=watchFor(view);
     await watch.waitFor();
     return watch;
   };
   const status=()=>admin('GET','/ops/api/runtime/status').then(r=>r.body);
   async function play(id,view=id,type) {
-    const link=await confirmView(id);
+    const link=await confirmView(id,view);
     assert.equal(await link.getAttribute('href'),'/client/live#view='+view);
     const observed=await viewVideo(page,base,contexts[0].context.request,view,()=>link.click(),async()=>{
       if (!type) return null;
@@ -1047,6 +1048,16 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     await waitProgress(page,'conflict');
     assert.deepEqual(await readPair(admin,unused),{source:undefined,view:undefined});
     assert.deepEqual(await readPair(admin,a.id),first);
+    const documentId=await page.evaluate(()=>performance.timeOrigin);
+    await confirmView(a.id,a.id);
+    await page.goto(base+ops+'#channel='+unused);
+    await watchFor(a.id).waitFor({state:'detached'});
+    await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
+    await page.goBack();
+    await watchFor(a.id).waitFor();
+    await page.goForward();
+    await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>performance.timeOrigin),documentId);
     const rtspVideo=await play(a.id,a.id,'RTSP');
     assert.equal(digest(JSON.stringify((await readPair(admin,a.id)).source)),a.sourceDigest);
     save('SRC-002',{normal:{input:a,video:rtspVideo},error:{blankNoWrites:true,duplicate:'conflict',priorPreserved:true},

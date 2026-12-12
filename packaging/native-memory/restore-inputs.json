@@ -147,5 +147,15 @@
       "https://github.com/gtk-rs/gtk4-rs": "12259c689cf3278ace2b82452cbcaba8c4942020",
       "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs": "fc295232362082c654232fbd84e95d94bc296efe"
     }
+  },
+  "macOSGio": {
+    "glib": {
+      "url": "https://download.gnome.org/sources/glib/2.86/glib-2.86.4.tar.xz",
+      "sha256": "d4e2b5d791d5015ffd8c6971ad8e975a0a55c1a14926cdb25cf843ff00682260"
+    },
+    "paths": {
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-core/1cf441a0/Patches/glib/hardcoded-paths.diff",
+      "sha256": "d846efd0bf62918350da94f850db33b0f8727fece9bfaf8164566e3094e80c97"
+    }
   }
 }

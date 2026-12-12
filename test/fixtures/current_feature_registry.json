@@ -14,7 +14,8 @@
         "src/ingress/product_ui_js.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -46,7 +47,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_js.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -75,7 +77,8 @@
         "test/vms/ui_observation.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -110,7 +113,8 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "test/vms/auth_browser.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -137,7 +141,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -168,7 +173,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -196,7 +202,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -227,7 +234,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -254,7 +262,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -285,7 +294,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -360,7 +370,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -391,7 +402,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -424,7 +436,8 @@
         "frontend/src/client.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -460,7 +473,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -491,7 +505,8 @@
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -530,7 +545,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/shell_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "frontend/src/ops-summary.tsx"
+        "frontend/src/ops-summary.tsx",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -559,7 +575,8 @@
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -594,7 +611,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -1470,7 +1488,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -1501,7 +1520,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -1528,7 +1548,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -1559,7 +1580,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -1588,7 +1610,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -1619,7 +1642,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2535,7 +2559,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2566,7 +2591,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2594,7 +2620,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2625,7 +2652,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2654,7 +2682,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2685,7 +2714,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2713,7 +2743,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2744,7 +2775,8 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2776,7 +2808,8 @@
       "runners": [
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2812,7 +2845,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2843,7 +2877,8 @@
       "runners": [
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2879,7 +2914,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -2912,7 +2948,8 @@
       "runners": [
         "scripts/internal/verify_auth_users.sh",
         "test/vms/users_browser.mjs",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -2950,7 +2987,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/users_browser.mjs",
-        "test/vms/users_cases.json"
+        "test/vms/users_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -13038,15 +13076,19 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_ops_event_records_scope.mjs"
+        "scripts/internal/verify_ops_event_records_scope.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_ops_event_records_scope.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "event records 조회",
       "expect": {
@@ -13077,7 +13119,11 @@
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -13801,15 +13847,19 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_lifecycle.mjs"
+        "scripts/internal/verify_ops_source_lifecycle.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_lifecycle.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "dashboard VA 상태 요약",
       "expect": {
@@ -13840,7 +13890,11 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -19732,7 +19786,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -19762,7 +19817,8 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -27354,7 +27410,8 @@
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27428,7 +27485,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -27572,15 +27630,19 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_ops_event_review_inbox.mjs"
+        "scripts/internal/verify_ops_event_review_inbox.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_ops_event_review_inbox.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "Operator event review 상세",
       "expect": {
@@ -27610,7 +27672,11 @@
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -27643,15 +27709,19 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_v250_explainable_incident_brief.mjs"
+        "scripts/internal/verify_v250_explainable_incident_brief.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_v250_explainable_incident_brief.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "dashboard event 요약",
       "expect": {
@@ -27681,7 +27751,11 @@
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -28054,17 +28128,21 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_v260_runtime_dashboard_trends.mjs"
+        "scripts/internal/verify_v260_runtime_dashboard_trends.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_v260_runtime_dashboard_trends.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs"
+        "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "dashboard runtime baseline/sparkline summary",
       "expect": {
@@ -28095,7 +28173,11 @@
         "scripts/internal/verify_v390_ui_exact_oracle_runtime_contract.mjs",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -28128,15 +28210,19 @@
         "frontend/src/integrations.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "action": "ScenarioEngine cross-zone re-entry candidate",
       "expect": {
@@ -28165,7 +28251,11 @@
         "frontend/src/ops.tsx",
         "frontend/src/evidence.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -29983,7 +30073,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_bootstrap.sh"
+        "scripts/internal/verify_auth_bootstrap.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30013,7 +30104,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -30040,7 +30132,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30070,7 +30163,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -30097,7 +30191,8 @@
         "src/ingress/product_ui_auth_pages.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30127,7 +30222,8 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -30426,7 +30522,8 @@
         "frontend/src/client.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30461,7 +30558,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -34251,7 +34349,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -34308,7 +34407,8 @@
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -34991,7 +35091,8 @@
         "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35070,7 +35171,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "test/vms/ui_observation.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -38895,7 +38997,8 @@
         "scripts/internal/verify_v310_operator_feature_correction.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -38964,7 +39067,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -39681,7 +39785,8 @@
         "scripts/internal/verify_auth_routes.sh",
         "test/vms/bundle_browser.mjs",
         "test/vms/review_supplement_browser.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -39750,7 +39855,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "test/vms/client_dashboard_browser.mjs",
         "test/vms/ui_observation.mjs",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -39929,7 +40035,10 @@
         "src/analysis/gst_raw_frame_layout.h",
         "src/analysis/image_frame_loader.cpp",
         "src/analysis/raw_video_decoder.cpp",
-        "src/analysis/snapshot_encoder.cpp"
+        "src/analysis/snapshot_encoder.cpp",
+        "packaging/native-memory/bind_macos_gio.py",
+        "packaging/native-memory/install-macos-gio.sh",
+        "packaging/native-memory/media-meson.sh"
       ],
       "consumers": [
         "docs/release-policy.md",
@@ -40083,7 +40192,11 @@
         "scripts/internal/run_server_foreground.sh",
         "scripts/internal/start_server.sh",
         "scripts/internal/verify_predev_stability.sh",
-        "scripts/internal/verify_v390_server_longrun.mjs"
+        "scripts/internal/verify_v390_server_longrun.mjs",
+        "scripts/internal/gst_environment_test.py",
+        "scripts/internal/run_v390_ui_native_diagnostic_sweep.mjs",
+        "scripts/internal/v390_ui_diagnostic_selection_registry.mjs",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40095,7 +40208,12 @@
         "test/fixtures/v390_structure_stabilization_execution.json",
         "test/fixtures/v390_webrtc_http_server_source_bundle_snapshots.json",
         "scripts/internal/jpeg_layout_observation.h",
-        "test/vms/linux_cgroup_observation_test.py"
+        "test/vms/linux_cgroup_observation_test.py",
+        "packaging/native-memory/patches/glib-2.86.4-osx-monitor.patch",
+        "packaging/native-memory/patches/gst-plugins-good-1.28.1-lifetime.patch",
+        "packaging/native-memory/restore-inputs.json",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "test/vms/u7_integrated_impact.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -40109,7 +40227,9 @@
         "test/vms/official_build_profile.py",
         "test/vms/official_build_profile_test.py",
         "test/vms/official_build_owner.py",
-        "test/vms/official_build_owner_test.py"
+        "test/vms/official_build_owner_test.py",
+        "scripts/internal/verify_v390_ui_native_diagnostic_sweep_contract.mjs",
+        "test/vms/u7_integrated.test.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -40320,7 +40440,21 @@
         "scripts/internal/start_server.sh",
         "test/vms/official_build_owner.py",
         "test/vms/official_build_owner_test.py",
-        "scripts/internal/official_sdk_child.mjs"
+        "scripts/internal/official_sdk_child.mjs",
+        "packaging/native-memory/bind_macos_gio.py",
+        "packaging/native-memory/install-macos-gio.sh",
+        "packaging/native-memory/media-meson.sh",
+        "packaging/native-memory/patches/glib-2.86.4-osx-monitor.patch",
+        "packaging/native-memory/patches/gst-plugins-good-1.28.1-lifetime.patch",
+        "packaging/native-memory/restore-inputs.json",
+        "scripts/internal/gst_environment_test.py",
+        "scripts/internal/run_v390_ui_native_diagnostic_sweep.mjs",
+        "scripts/internal/v390_ui_diagnostic_selection_registry.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_v390_ui_native_diagnostic_sweep_contract.mjs",
+        "test/vms/u7_integrated.test.mjs",
+        "test/vms/u7_integrated_impact.json"
       ],
       "uiCases": []
     },

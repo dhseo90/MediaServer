@@ -494,12 +494,15 @@ Phase 0에서 Linux SDK tar는 2,045,880,320바이트와 SHA-256을 직접 확�
 patches="$REPO/packaging/native-memory/patches"
 git -C "$GST/subprojects/gstreamer" apply "$patches/gstreamer-1.28.1-lifetime.patch"
 git -C "$GST/subprojects/gst-plugins-base" apply "$patches/gst-plugins-base-1.28.1-lifetime.patch"
+git -C "$GST/subprojects/gst-plugins-good" apply "$patches/gst-plugins-good-1.28.1-lifetime.patch"
 if [[ "$(uname -s)" == Darwin ]]; then
     git -C "$GST/subprojects/gst-plugins-bad" apply "$patches/gst-plugins-bad-1.28.1-lifetime.patch"
 fi
 ```
 
-공통 패치는 로그 컨텍스트와 RTSP 연결의 생성·최종 파괴에 mutex 초기화와 정리를 짝짓는다. 연결 재사용 중의 close에서는 잠금을 유지한다. AppleMedia는 macOS 형식 목록을 caps에 복사한 뒤 임시 배열을 반환한다. macOS는 아래 조립 프로필의 도구·옵션과 의존성 잠금을 유지한다. 재사용할 오프라인 소스와 캐시는 소유 사본에서 확인하고 이전 prefix 접근을 차단한다. Linux 사설 프로필은 공통 패치를 포함해 새로 조립하고 tar·이미지 지문과 실제 잠금 구현을 확인한다. 각 플랫폼에서 패치 후 소스, 조립 명령, 설치 파일·링크 목록, scanner·플러그인·제품의 실제 로딩과 제품 SDK 결속을 해당 후보에 기록한다.
+Darwin arm64는 [복원 입력](../packaging/native-memory/restore-inputs.json)의 `macOSGio`에 기록한 두 소스를 준비한다. `MEDIA_SERVER_GLIB_ARCHIVE`에는 GLib 2.86.4 tar.xz, `MEDIA_SERVER_GLIB_PATHS_PATCH`에는 Homebrew 치환 전 diff의 절대 경로를 지정한다. [설치기](../packaging/native-memory/install-macos-gio.sh)는 해시를 확인하고 경로 패치와 macOS 네트워크 모니터 패치를 적용해 GIO만 사설 prefix에 설치한다. 고정 Homebrew 라이브러리와 공개 심벌을 대조하고 [결속 도구](../packaging/native-memory/bind_macos_gio.py)로 GIO를 참조하는 모듈의 사본을 연결한다. 원래 SDK와 Homebrew 설치는 읽기 전용이다. 배포 전 scanner와 실제 로드 경로를 확인한다. GIO 모듈 경로나 dyld 경로를 외부에서 덮어쓰지 않는다.
+
+양 플랫폼은 Soup HTTP source의 retry 동기화 객체를 인스턴스 초기화와 최종 파괴에 결속한다. Darwin은 Soup와 adaptive demux가 같은 사설 libsoup를 연다. 공통 패치는 로그 컨텍스트와 RTSP 연결의 생성·최종 파괴에 mutex 초기화와 정리를 짝짓는다. 연결 재사용 중의 close에서는 잠금을 유지한다. AppleMedia는 macOS 형식 목록을 caps에 복사한 뒤 임시 배열을 반환한다. macOS는 아래 조립 프로필의 도구·옵션과 의존성 잠금을 유지한다. 재사용할 오프라인 소스와 캐시는 소유 사본에서 확인하고 이전 prefix 접근을 차단한다. Linux 사설 프로필은 공통 패치를 포함해 새로 조립하고 tar·이미지 지문과 실제 잠금 구현을 확인한다. 각 플랫폼에서 패치 후 소스, 조립 명령, 설치 파일·링크 목록, scanner·플러그인·제품의 실제 로딩과 제품 SDK 결속을 해당 후보에 기록한다.
 
 #### macOS GStreamer Rust 공급 입력 복원
 

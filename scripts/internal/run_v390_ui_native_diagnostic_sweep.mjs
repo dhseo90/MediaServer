@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { verifiedBuild } from "../../test/vms/bundle_browser.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ import { buildCanonicalSharedAdapterImpact } from "./v390_ui_shared_adapter_life
 import {
   buildDiagnosticSelectionContract,
   diagnosticSelectionModeForArtifactSchema,
+  verifyRemainingCensusSource,
   diagnosticSelectionModes,
   validateDiagnosticSelectionContract,
 } from "./v390_ui_diagnostic_selection_registry.mjs";
@@ -652,8 +654,9 @@ function selectedDiagnosticCases({
     const canonicalIds = canonical.cases.map(item => item.testId);
     assert(artifact.sourceBinding?.canonicalManifestPath ===
       "test/fixtures/ui_fulltest_case_manifest_policy_v4.json" &&
-      artifact.sourceBinding?.canonicalManifestSha256 === sha256File(
-        path.join(rootDir, artifact.sourceBinding.canonicalManifestPath)) &&
+      (artifact.sourceBinding?.canonicalManifestSha256 === sha256File(
+        path.join(rootDir, artifact.sourceBinding.canonicalManifestPath)) ||
+        (options.planOnly && verifyRemainingCensusSource(rootDir,artifact.sourceBinding,canonicalIds))) &&
       artifact.sourceBinding?.canonicalManifestOrderedIdsSha256 ===
         sha256(canonicalIds.join("\n")) &&
       stableJson(selectedIds) === stableJson(canonicalIds.slice(291)),
@@ -664,6 +667,15 @@ function selectedDiagnosticCases({
     assert(selected.every((item, index) => index === 0 ||
       manifestCases.indexOf(selected[index - 1]) < manifestCases.indexOf(item)),
     "remaining actual census order does not match the canonical manifest");
+    selected.forEach(assertDiagnosticRuntimeBinding);
+    return selected;
+  }
+  if (selectionMode === diagnosticSelectionModes.integratedImpact) {
+    assert(!caseId, "integrated impact selection cannot receive --case-id");
+    const artifact = readJson(selectionArtifact);
+    const selected = manifestCases.filter(item => artifact.caseIds.includes(item.caseId));
+    assert(JSON.stringify(artifact.caseIds) === JSON.stringify(selected.map(item => item.caseId)),
+      "integrated impact selection must follow canonical order");
     selected.forEach(assertDiagnosticRuntimeBinding);
     return selected;
   }
@@ -1269,6 +1281,23 @@ function sha256File(filePath) {
 
 function buildCurrentSourceBoundBinary() {
   const buildPath = resolveRootOrAbsolute(options.buildPath);
+  if (selectionMode === diagnosticSelectionModes.integratedImpact) {
+    const before = currentGitWorktreeStatus();
+    assert(!before && sourceCommit === currentGitCommit(), "integrated candidate drift");
+    const tree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd:rootDir, encoding:"utf8" });
+    assert(tree.status === 0 && /^[a-f0-9]{40}$/.test(tree.stdout.trim()), "missing candidate tree");
+    const native = verifiedBuild(buildPath, {commit:sourceCommit, tree:tree.stdout.trim()});
+    for (const key of ["MEDIA_SERVER_NATIVE_MEMORY_PREFIX","MEDIA_SERVER_ONNXRUNTIME_ROOT"]) {
+      assert(process.env[key] === native.prefix, "integrated SDK prefix mismatch");
+    }
+    return Object.freeze({
+      schema: "media-server.v390-ui-build-source-binding.v1",
+      sourceCommitSha: sourceCommit, sourceWorktreeStatusSha256: sha256(before),
+      buildPath, buildSha256: native.binary, buildBytes: fs.statSync(buildPath).size,
+      bindingKind: "built-media-server-binary", candidateBuildSha256:native.candidateBuildSha256,
+      sdkSha256:native.sdk,
+    });
+  }
   const canonicalBuildPath = path.join(rootDir, "build-gst-onnx", "media_server");
   assert(buildPath === canonicalBuildPath,
     "actual diagnostic execution requires the canonical current-source build path");

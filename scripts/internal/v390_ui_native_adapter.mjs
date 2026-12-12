@@ -1279,6 +1279,80 @@ export async function inspectRegisteredResponse(response, fields) {
     matches:fields.filter(key => containsForbiddenResponseMaterial(body,key,type))};
 }
 
+// 앱이 오류 응답을 읽지 않으면 Chromium의 요청 종료 통지가 지연될 수 있다.
+// 동일 출처의 유한 JSON 오류 응답 복사본만 소비한다.
+// 요청을 다시 보내거나 원본 스트림과 반환값을 바꾸지 않는다.
+export function observeErrorResponseConsumption() {
+  const fetchOriginal = window.fetch;
+  window.fetch = function (...args) {
+    const operation = Reflect.apply(fetchOriginal, this, args);
+    operation.then(response => {
+      if (response.status >= 400 && response.url && new URL(response.url).origin === location.origin &&
+          /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(response.headers.get("content-type") || "")) {
+        return response.clone().arrayBuffer().then(() => undefined);
+      }
+    }).catch(() => {});
+    return operation;
+  };
+}
+
+// Playwright가 요청 종료를 통지한 뒤에만 본문을 읽는다.
+// 본문 판독 대기와 실제 조작 완료 근거는 분리한다.
+export function registeredResponseAudit(fields) {
+  const responses = [];
+  const active = new Map();
+  const finish = (request, state) => {
+    const item = active.get(request);
+    if (!item) return;
+    item.row.state = state;
+    active.delete(request);
+  };
+  return {
+    responses,
+    observe(request, response, row) {
+      const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
+      row.terminal = "pending";
+      responses.push(row);
+      const bodyless = row.method === "HEAD" || [204,205,304].includes(row.status);
+      const redirect = [301,302,303,307,308].includes(row.status);
+      const inspect = type === "text/html" || type === "application/json" || type.endsWith("+json");
+      row.state = bodyless ? "bodyless" : redirect ? "redirect" :
+        type === "text/event-stream" ? "stream" : inspect ? "awaiting-finish" : "unsupported";
+      row.required = !bodyless && !redirect && (inspect || [401,403].includes(row.status));
+      active.set(request,{response,row});
+    },
+    terminal(request, outcome) {
+      const item = active.get(request);
+      if (!item || item.row.terminal !== "pending") return;
+      const {row,response} = item;
+      row.terminal = outcome;
+      if (outcome !== "finished") return finish(request,"cancelled");
+      if (row.state !== "awaiting-finish") return finish(request,row.state);
+      row.state = "reading";
+      return inspectRegisteredResponse(response,fields).then(observation => {
+        if (active.get(request) !== item) return;
+        row.observation = observation;
+        finish(request,"inspected");
+      }, () => finish(request,"unavailable"));
+    },
+    ready() {
+      return !responses.some(row => row.required && ["awaiting-finish","reading"].includes(row.state));
+    },
+    verify() {
+      if (responses.some(row => row.required && (row.terminal !== "finished" ||
+          row.state !== "inspected" || !row.observation || row.observation.matches.length))) {
+        throw new Error("registered response body evidence incomplete");
+      }
+    },
+    close() {
+      for (const [request,{row}] of active) {
+        if (row.terminal === "pending") row.terminal = "page-closed";
+        finish(request,"unavailable");
+      }
+    },
+  };
+}
+
 async function openNativePlaywrightPage(playwright, {
   httpBase,
   pagePath,
@@ -1310,7 +1384,8 @@ async function openNativePlaywrightPage(playwright, {
   const correlationRouteFailures = [];
   const definition = caseId && require("../../test/fixtures/current_feature_registry.json").features.find(f => f.id === caseId);
   const fields = registeredResponseFields(definition?.expect.error);
-  const inspection = {fields, responses:[]};
+  const audit = registeredResponseAudit(fields);
+  const inspection = {fields, responses:audit.responses};
   const pendingSafeResponseReads = new Set();
   const safeResponseReadFailures = [];
   let diagnosticMarkerProbe = null;
@@ -1558,6 +1633,7 @@ async function openNativePlaywrightPage(playwright, {
   await context.addInitScript(theme => {
     localStorage.setItem("mediaServerTheme", theme);
   }, colorScheme);
+  if (fields.length) await context.addInitScript(observeErrorResponseConsumption);
   const page = await context.newPage();
   page.setDefaultTimeout(timeoutMs);
   page.on("console", message => {
@@ -1926,12 +2002,7 @@ async function openNativePlaywrightPage(playwright, {
     if (fields.length && ["document-navigation","application-fetch"].includes(requestKind)) {
       const row = {requestId:entry.requestId, sequence:entry.caseRequestSequence, status:entry.status,
         method:entry.method, kind:requestKind, state:"pending"};
-      inspection.responses.push(row);
-      const read = inspectRegisteredResponse(response,fields).then(result => {
-        row.state = result ? "inspected" : "unsupported";
-        if (result) row.observation = result;
-      }).catch(() => { row.state = "unavailable"; }).finally(() => pendingSafeResponseReads.delete(read));
-      pendingSafeResponseReads.add(read);
+      audit.observe(request,response,row);
     }
     const clientLiveSessionProjection = captureClientLiveSessionResponseProjection({
       response,
@@ -2011,6 +2082,7 @@ async function openNativePlaywrightPage(playwright, {
   page.on("requestfinished", request => {
     if (requestCaptureSealed) requestLifecycleLedger.noteRequestAfterSeal("finished", request);
     if (requestCaptureSealed) return;
+    audit.terminal(request, "finished");
     requestLifecycleRecorder.recordRequestFinished(request);
     completeOwnedRequest(request);
   });
@@ -2023,6 +2095,7 @@ async function openNativePlaywrightPage(playwright, {
     } catch {
       failure = { errorText: "unreadable request failure" };
     }
+    audit.terminal(request, "failed");
     requestLifecycleRecorder.recordRequestFailed(request, failure);
     completeOwnedRequest(request);
   });
@@ -2256,7 +2329,14 @@ async function openNativePlaywrightPage(playwright, {
           if (safeResponseReadFailures.length > 0) {
             throw new Error(formatSafeResponseReadFailure(safeResponseReadFailures));
           }
-          if (seal) sealRequestCaptureBoundary();
+          if (seal) {
+            if (!audit.ready()) {
+              await page.waitForTimeout(10);
+              continue;
+            }
+            audit.verify();
+            sealRequestCaptureBoundary();
+          }
           return {
             capturedRequestCount: capturedRequestIds.size,
             unresolvedRequestCount: 0,
@@ -2266,6 +2346,7 @@ async function openNativePlaywrightPage(playwright, {
         }
         await page.waitForTimeout(10);
       }
+      if (seal) audit.verify();
       throw new Error(
         `pending request snapshot timeout: ${pendingRequests.size}`,
       );
@@ -3874,6 +3955,7 @@ async function openNativePlaywrightPage(playwright, {
           } catch (error) {
             closeFailure ||= error;
           }
+          audit.close();
           browserClosed = true;
           const finalNavigation = finalizeNavigationLedger();
           if (closeFailure) {

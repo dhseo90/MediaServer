@@ -146,6 +146,12 @@ media_server_apply_private_gst_env() {
   local root profile pc plugins scanner extra entry path_query
   media_server_private_build_env || return 1
   root="$MEDIA_SERVER_NATIVE_MEMORY_PREFIX"
+  if [[ "$(uname -s)" == Darwin && -f "$root/lib/libgio-2.0.0.dylib" ]]; then
+    [[ -f "$root/lib/gdk-pixbuf-2.0/loaders.cache" && -d "$root/lib/gio/modules" ]] || return 1
+    export GDK_PIXBUF_MODULE_FILE="$root/lib/gdk-pixbuf-2.0/loaders.cache"
+    export GIO_MODULE_DIR="$root/lib/gio/modules"
+    unset GIO_EXTRA_MODULES
+  fi
   profile="${MEDIA_SERVER_GST_PLUGIN_PROFILE:-headless}"
   case "${profile}" in headless|system) ;; *) return 1 ;; esac
   export MEDIA_SERVER_GST_PLUGIN_PROFILE="$profile"

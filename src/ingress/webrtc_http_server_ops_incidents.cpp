@@ -1,6 +1,7 @@
 // 파일 요약: WebRTC HTTP 서버의 incident, API JSON, metadata 전송 구현이다.
 #include "webrtc_http_server_detail.h"
 #include "recording_evidence_application_mapping.h"
+#include "domain/strict_json.h"
 
 namespace ingress {
 
@@ -3299,20 +3300,55 @@ bool OpsV300EventEvidenceSearchBoolQuery(
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 30846 function
+// 해당 객체의 직접 필드만 판독한다.
+// 잘못된 참조를 다른 메타데이터나 대체 필드로 보완하지 않는다.
 std::string OpsV300NestedRefPath(const std::string& object_json, const std::string& key) {
-    if (const auto nested = ExtractObjectField(object_json, key); nested.has_value()) {
-        return Trim(ParseStringField(*nested, "path").value_or(""));
+    StrictJsonObjectDocument root;
+    if (!ParseStrictJsonObjectDocumentWithoutKeyIndex(object_json, &root, nullptr)) return {};
+    auto child = [](const StrictJsonMember* item, StrictJsonObjectDocument* out) {
+        return item && item->type == StrictJsonType::Object &&
+            ParseStrictJsonObjectDocumentWithoutKeyIndex(item->raw, out, nullptr);
+    };
+    const auto owner = StrictJsonStringField(root, "eventId");
+    auto same_event = [&](const StrictJsonObjectDocument& object) {
+        return !object.Find("eventId") ||
+               (owner && !owner->empty() && StrictJsonStringField(object, "eventId") == owner);
+    };
+    auto available = [&](const StrictJsonObjectDocument& object) {
+        return same_event(object) &&
+               (!object.Find("available") || StrictJsonBoolField(object, "available").value_or(false));
+    };
+    const auto* member = root.Find(key);
+    StrictJsonObjectDocument metadata, refs, temporal;
+    if (!member || (member->type == StrictJsonType::String && member->string_value.empty())) {
+        const auto* group = root.Find("vlmEvidenceRefs");
+        if (!group && child(root.Find("metadata"), &metadata) && same_event(metadata))
+            group = metadata.Find("vlmEvidenceRefs");
+        if (!child(group, &refs) || !available(refs)) return {};
+        member = refs.Find(key);
+        if (!member && key == "snapshotPath") member = refs.Find("eventFrame");
+        if (!member && key == "clipPath") member = refs.Find("temporalContext");
+        if (!member && key == "frameBundleManifest" &&
+            child(refs.Find("temporalContext"), &temporal) && available(temporal)) {
+            member = temporal.Find(key);
+        }
     }
-    return Trim(ParseStringField(object_json, key).value_or(""));
+    if (!member) return {};
+    std::string path;
+    if (member->type == StrictJsonType::String) {
+        path = member->string_value;
+    } else if (member->type == StrictJsonType::Object) {
+        StrictJsonObjectDocument nested;
+        if (!child(member, &nested) || !available(nested)) return {};
+        path = StrictJsonStringField(nested, "path").value_or("");
+    }
+    if (path.find('\0') != std::string::npos) return {};
+    return Trim(path);
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 30853 function
 std::string OpsV300EvidenceRefPath(const std::string& event_json, const std::string& key) {
-    auto path = OpsV300NestedRefPath(event_json, key);
-    if (path.empty()) {
-        if (const auto refs = ExtractObjectField(event_json, "vlmEvidenceRefs"))
-            path = OpsV300NestedRefPath(*refs, key);
-    }
+    const auto path = OpsV300NestedRefPath(event_json, key);
     const std::filesystem::path file(path);
     const auto suffix = file.stem().extension();
     if (file.extension() == ".json" && (suffix == ".snapshot" || suffix == ".bbox-crop" || suffix == ".clip"))

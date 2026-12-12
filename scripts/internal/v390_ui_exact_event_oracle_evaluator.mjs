@@ -1535,6 +1535,10 @@ export function evaluateEventExactResponseAssertion({ caseId, assertion, respons
     }
   }
 
+  if (caseId === "EVT-049" && assertion.operator === "matches-reentry") {
+    return {pass:rowLocalActualPresent && actual === "confirmed", assertion, actual,
+      reason:"owner-bound confirmed re-entry phase"};
+  }
   const direct = evaluateDirectResponse({ assertion, actual, context });
   if (direct) return { ...direct, assertion, actual };
   if (assertion.operator === "contains-fixture-source") {

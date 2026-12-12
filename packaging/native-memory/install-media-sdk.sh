@@ -72,6 +72,7 @@ esac
 git -C "$ort" apply --reverse --check "$here/patches/onnxruntime-1.25.0.patch"
 git -C "$gst/subprojects/gst-plugins-bad" apply --reverse --check "$here/patches/gst-plugins-bad-1.28.1.patch"
 git -C "$gst/subprojects/gst-plugins-good" apply --reverse --check "$here/patches/gst-plugins-good-1.28.1.patch"
+git -C "$gst/subprojects/gst-plugins-good" apply --reverse --check "$here/patches/gst-plugins-good-1.28.1-lifetime.patch"
 git -C "$nice" apply --reverse --check "$here/patches/libnice-gstreamer-0.1.23.patch"
 git -C "$gst/subprojects/gstreamer" apply --reverse --check "$here/patches/gstreamer-1.28.1.patch"
 git -C "$gst/subprojects/gstreamer" apply --reverse --check "$here/patches/gstreamer-1.28.1-lifetime.patch"

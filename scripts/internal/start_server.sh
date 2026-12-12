@@ -306,6 +306,14 @@ start_detached() {
     env_vars+=("${name}=${!name}")
   done < <(env)
 
+  # launchd의 기본 환경이 사설 GIO와 다른 로더를 선택하지 않도록 plist에도 명시한다.
+  local sdk="${MEDIA_SERVER_NATIVE_MEMORY_PREFIX:-}"
+  if [[ -n "$sdk" && "$(uname -s)" == Darwin && -f "$sdk/lib/libgio-2.0.0.dylib" ]]; then
+    [[ "${GDK_PIXBUF_MODULE_FILE:-}" == "$sdk/lib/gdk-pixbuf-2.0/loaders.cache" &&
+       "${GIO_MODULE_DIR:-}" == "$sdk/lib/gio/modules" ]] || return 1
+    env_vars+=("GDK_PIXBUF_MODULE_FILE=$GDK_PIXBUF_MODULE_FILE" "GIO_MODULE_DIR=$GIO_MODULE_DIR" "GIO_EXTRA_MODULES=")
+  fi
+
   for passthrough in HOMEBREW_PREFIX PATH PKG_CONFIG_PATH GI_TYPELIB_PATH \
       GST_PLUGIN_SCANNER GST_PLUGIN_SCANNER_1_0 GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0 \
       GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_SYSTEM_PATH_1_0 GST_REGISTRY GST_REGISTRY_1_0 \

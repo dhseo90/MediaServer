@@ -1,7 +1,10 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
+import { sdkChildCommand, sdkChildEnvironment } from "./official_sdk_child.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -657,8 +660,8 @@ export function eventTypedRecordFieldsForSeed(seedKind) {
   if (seedKind !== "cross-zone-track-timeline") return Object.freeze({});
   return Object.freeze({
     eventType: "re-entry",
-    scenarioName: "cross-zone-re-entry",
-    scenarioPhase: "re-entry",
+    scenarioName: "re-entry",
+    scenarioPhase: "confirmed",
   });
 }
 
@@ -3762,7 +3765,7 @@ export function createV390UiCaseRuntime({
         fs.readFileSync(eventPath, "utf8").includes(`\"eventId\":\"${eventId}\"`);
       assert(!existing, `${item.caseId} exact event seed already exists: ${eventId}`);
       if (familyRecord) {
-        const dispatch = dispatchEventRecordFixtureViaProductStorage({
+        const dispatch = await dispatchEventRecordFixtureViaProductStorage({
           rootDir,
           descriptor,
           context,
@@ -3773,15 +3776,11 @@ export function createV390UiCaseRuntime({
           eventType: typedRecordFields.eventType ||
             (index === 1 && plan.related ? "related-incident" : "presence"),
           route: familyRecord.route,
+          scenarioPhase: typedRecordFields.scenarioPhase || "",
           scenarioName: typedRecordFields.scenarioName || familyRecord.scenarioName ||
             (plan.related ? "review4-related-incident" : "review4-exact"),
         });
         context.eventRecordFixtureDispatches.push(dispatch.identityEvidence);
-        if (typedRecordFields.scenarioPhase) {
-          rewriteEventRecordFixtureFields(eventPath, eventId, {
-            scenarioPhase: typedRecordFields.scenarioPhase,
-          });
-        }
       } else {
         seedEventRecordFixture(eventPath, {
           eventId,
@@ -3985,6 +3984,26 @@ export function createV390UiCaseRuntime({
         exactRecordRequest.allowedStatuses,
         { roleOverride: "operator" },
       );
+      if (item.caseId === "EVT-007") {
+        const ids = response => response.json.records.records.map(row => row.eventId);
+        const negative = context.fixtureId + "-unrecorded";
+        const compare = async query => requestEndpoint("GET", "/ops/api/events/status?limit=100&" + query,
+          null, item, context, [200], { roleOverride: "operator" });
+        const all = ids(await compare("includeArchives=1"));
+        const active = ids(await compare("includeArchives=0&evidence=snapshot"));
+        const filtered = ids(readback);
+        const [current, archive] = familyExpectedRecords.map(row => row.eventId);
+        assert([negative,current,archive].every(id => all.includes(id)) && !filtered.includes(negative) &&
+          active.includes(current) && !active.includes(archive) && !active.includes(negative),
+        "EVT-007 active, archive or uncaptured membership mismatch");
+      }
+      if (item.caseId === "EVT-049") {
+        const rows = readback.json.records.records.filter(r => r.eventId === context.fixtureId);
+        assert(rows.length === 1 && rows[0].eventType === "re-entry" &&
+          rows[0].scenarioPhase === "confirmed" && rows[0].zoneId === "restricted-b" &&
+          rows[0].trackId === 9 && rows[0].updateTime === 2500 &&
+          rows[0].metadata?.ruleId === "re-entry:restricted-b", "cross-zone storage identity mismatch");
+      }
       const expectedRecords = familyExpectedRecords;
       const exact = validateEventRecordFixtureFamilyReadback({
         caseId: item.caseId,
@@ -7483,9 +7502,9 @@ export function validateEventRecordFixtureFamilyReadback({
     }
     if (expected.evidence === "snapshot-and-clip") {
       const snapshotPresent = record && Object.hasOwn(record, "snapshotPath") &&
-        typeof record.snapshotPath === "string" && record.snapshotPath.length > 0;
+        typeof record.snapshotPath === "string" && record.snapshotPath.length > 0 && !record.snapshotPath.endsWith(".snapshot.json");
       const clipPresent = record && Object.hasOwn(record, "clipPath") &&
-        typeof record.clipPath === "string" && record.clipPath.length > 0;
+        typeof record.clipPath === "string" && record.clipPath.length > 0 && !record.clipPath.endsWith(".clip.json");
       assert(snapshotPresent && clipPresent,
         `${caseId} fixture EventRecord evidence mismatch [snapshotPath/clipPath]: ` +
         `expected=non-empty actualSha256=${digest(`${record?.snapshotPath || ""}|${record?.clipPath || ""}`)}`);
@@ -7517,7 +7536,7 @@ export function validateEventRecordFixtureFamilyReadback({
   };
 }
 
-function dispatchEventRecordFixtureViaProductStorage({
+async function dispatchEventRecordFixtureViaProductStorage({
   rootDir,
   descriptor,
   context,
@@ -7528,6 +7547,7 @@ function dispatchEventRecordFixtureViaProductStorage({
   eventType,
   route,
   scenarioName,
+  scenarioPhase,
 }) {
   assert(descriptor?.temporaryRoot && descriptor?.eventStoragePath,
     "product EventRecord fixture dispatch requires the isolated runtime descriptor");
@@ -7535,32 +7555,73 @@ function dispatchEventRecordFixtureViaProductStorage({
   const helperRoot = path.join(descriptor.temporaryRoot, "fixture-tools");
   const helperBinary = path.join(helperRoot, "v390-ui-event-record-fixture-dispatch");
   fs.mkdirSync(helperRoot, { recursive: true, mode: 0o700 });
+  const env = { ...sdkChildEnvironment(), PATH:process.env.PATH, HOME:helperRoot, TMPDIR:helperRoot,
+    MEDIA_SERVER_GST_CACHE_DIR:path.join(helperRoot,"gst-cache"), NO_PROXY:"127.0.0.1", CURL_HOME:helperRoot };
+  assert(env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX, "EventRecord media fixture requires bound SDK");
   if (!fs.existsSync(helperBinary)) {
     const compiler = process.env.CXX || "c++";
+    const encoded = execFileSync("pkg-config", ["--cflags","--libs","gstreamer-app-1.0","gstreamer-video-1.0"], {env});
+    // 공백이 있는 SDK 경로도 단일 인자로 복원한다. 셸은 실행하지 않는다.
+    const flags = JSON.parse(execFileSync("python3", ["-IB", "-c",
+      "import json,shlex,sys;print(json.dumps(shlex.split(sys.stdin.read())))"],
+      {env,input:encoded,encoding:"utf8"}));
+    assert(flags.includes("-I" + env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX + "/include/gstreamer-1.0") &&
+      flags.includes("-L" + env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX + "/lib"), "unexpected media SDK flags");
     execFileSync(compiler, [
       "-std=c++17",
       "-pthread",
-      "-DMEDIA_SERVER_USE_GSTREAMER=0",
+      "-DMEDIA_SERVER_USE_GSTREAMER=1",
       `-I${path.join(rootDir, "include")}`,
       helperSource,
+      ...["category_tokens","event_manager","scenario_engine","re_entry_scenario","event_post_dispatcher"]
+        .map(name => path.join(rootDir, "src/analysis/" + name + ".cpp")),
+      path.join(rootDir, "src/core/command_runner.cpp"),
       path.join(rootDir, "src/ingress/event_storage_application_service.cpp"),
       path.join(rootDir, "src/analysis/event_storage.cpp"),
       path.join(rootDir, "src/analysis/snapshot_encoder.cpp"),
       path.join(rootDir, "src/analysis/event_snapshot_proof.cpp"),
       path.join(rootDir, "src/domain/strict_json.cpp"),
+      ...flags,
       "-o",
       helperBinary,
-    ], { cwd: rootDir, stdio: "pipe" });
+    ], { cwd: rootDir, env, stdio: "pipe" });
     fs.chmodSync(helperBinary, 0o700);
   }
+  const roots = [descriptor.artifactPaths.snapshots, descriptor.artifactPaths.clips];
+  const beforeDirs = new Set(roots.flatMap(listFixtureDirectories));
   const beforeArtifacts = new Set([
     ...listFilesRecursively(descriptor.artifactPaths?.snapshots || ""),
     ...listFilesRecursively(descriptor.artifactPaths?.clips || ""),
   ]);
+  const received = [];
+  const receiver = eventType === "re-entry" ? createServer((request, response) => {
+    if (request.url !== "/reentry" || request.method !== "POST") return response.writeHead(400).end();
+    let payload = "";
+    request.setEncoding("utf8");
+    request.on("data", chunk => {
+      payload += chunk;
+      if (payload.length > 16384) request.destroy();
+    });
+    request.on("end", () => {
+      received.push(payload);
+      response.writeHead(204).end();
+    });
+  }) : null;
   let output = "";
   try {
-    output = execFileSync(helperBinary, [
-      descriptor.eventStoragePath,
+    let target = descriptor.eventStoragePath;
+    if (status === "archived") {
+      const {dir,name,ext} = path.parse(target);
+      target = path.join(dir, name + "." + crypto.randomUUID() + ext);
+      fs.closeSync(fs.openSync(target, "wx", 0o600));
+      context.eventRecordFixtureArtifacts.push(target);
+    }
+    if (receiver) await new Promise((resolve, reject) => {
+      receiver.once("error",reject);
+      receiver.listen(0,"127.0.0.1",resolve);
+    });
+    const [tool,args] = sdkChildCommand(helperBinary, [
+      target,
       descriptor.artifactPaths.snapshots,
       descriptor.artifactPaths.clips,
       eventId,
@@ -7570,8 +7631,24 @@ function dispatchEventRecordFixtureViaProductStorage({
       eventType,
       route,
       scenarioName || "",
-    ], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      scenarioPhase || "",
+      ...(context.caseId === "EVT-007" && status === "open" ? ["with-negative"] : []),
+      ...(receiver ? [String(receiver.address().port)] : []),
+    ], env);
+    const run = await promisify(execFile)(tool,args,{cwd:rootDir,encoding:"utf8",env});
+    output = run.stdout;
+    if (receiver) {
+      assert(received.length === 1, "cross-zone POST count mismatch");
+      const post = JSON.parse(received[0]);
+      assert(post.schema === "media-server.va.event.v1" && post.source?.key === streamId &&
+        post.source?.route === route && post.source?.pts === 2500000000 &&
+        post.rule?.id === "re-entry:restricted-b" && post.rule?.type === eventType &&
+        post.object?.trackId === 9, "cross-zone POST identity mismatch");
+    }
   } finally {
+    if (receiver?.listening) await new Promise(resolve => { receiver.close(resolve); receiver.closeAllConnections(); });
+    const dirs = roots.flatMap(listFixtureDirectories).filter(dir => !beforeDirs.has(dir));
+    (context.eventRecordFixtureDirectories ??= []).push(...dirs);
     const afterArtifacts = [
       ...listFilesRecursively(descriptor.artifactPaths?.snapshots || ""),
       ...listFilesRecursively(descriptor.artifactPaths?.clips || ""),
@@ -7614,6 +7691,7 @@ function dispatchEventRecordFixtureViaProductStorage({
   const digest = value => crypto.createHash("sha256").update(String(value || "")).digest("hex");
   const identityEvidence = {
     schema: "media-server.v390-ui-event-record-fixture-identity-evidence.v1",
+    ...(receiver ? {reentry:{exitMs:1000,entryMs:2500,track:9,postSha256:digest(received[0])}} : {}),
     helperInput: {
       eventIdSha256: digest(eventId),
       sourceIdFieldPath: "metadata.sourceId",
@@ -7660,9 +7738,21 @@ function dispatchEventRecordFixtureViaProductStorage({
   return { summary, identityEvidence, createdArtifacts };
 }
 
+function listFixtureDirectories(root) {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root,{withFileTypes:true}).filter(entry => entry.isDirectory()).flatMap(entry => {
+    const dir = path.join(root,entry.name);
+    return [dir,...listFixtureDirectories(dir)];
+  });
+}
+
 function cleanupEventRecordFixtureArtifacts(context) {
   const artifacts = [...new Set(context.eventRecordFixtureArtifacts || [])];
-  for (const artifact of artifacts) fs.rmSync(artifact, { recursive: true, force: true });
+  for (const artifact of artifacts) fs.rmSync(artifact, { force: true });
+  for (const dir of [...new Set(context.eventRecordFixtureDirectories || [])].sort((a,b)=>b.length-a.length)) {
+    if (fs.existsSync(dir)) fs.rmdirSync(dir);
+  }
+  context.eventRecordFixtureDirectories = [];
   const residue = artifacts.filter(artifact => fs.existsSync(artifact));
   assert(residue.length === 0,
     `${context.caseId} product EventRecord fixture artifact cleanup residue remains`);

@@ -45,6 +45,9 @@ finish_media_sdk() (
     pc_owner gstreamer-1.0
     pc_owner gstreamer-base-1.0
     build_meson ice-plugin "$nice" -Dgstreamer=enabled -Dgstreamer-plugin-only=true
+    if [[ "$(uname -s)" = Darwin ]]; then
+        bash "$here/install-macos-gio.sh" "$prefix" "$build" "$jobs"
+    fi
     # 이 설치본의 라이브러리로 모든 비공개 GI 네임스페이스를 컴파일한다.
     # 런타임은 플러그인을 가져오거나 검색하기 전에 생성된 메타데이터를 선택한다.
     python3 -I -B "$here/bind_typelibs.py" "$prefix" "$prefix/lib/mediaserver-girepository"

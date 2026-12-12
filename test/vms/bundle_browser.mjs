@@ -122,7 +122,7 @@ function buildCandidate(commit, destination, oldCache, jobs = '1') {
 }
 
 // 다른 후보의 build·복사한 경로·재링크된 실행 파일로는 브라우저를 시작할 수 없다.
-function verifiedBuild(binary, source) {
+export function verifiedBuild(binary, source) {
   const directory = path.dirname(binary);
   assert.equal(path.basename(binary), 'media_server');
   assert.equal(fs.realpathSync(binary), binary);

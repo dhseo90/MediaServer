@@ -111,7 +111,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     let editorMode = 'view';
     let currentChannelEnabled = true;
     let currentRecordingPolicy = null;
-    let initializedHashChannel = false;
+    let pendingChannelRoute = true;
     let pendingChannelDangerAction = '';
     let opsPrincipal = null;
     const steps = document.querySelector('#channel-steps');
@@ -150,6 +150,22 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       selectPair();
       refreshGeneration++;
     });
+    function restoreChannelRoute() {
+      selectPair();
+      pendingChannelRoute = true;
+      currentChannelId = '';
+      currentRecordingPolicy = null;
+      channelForm.reset();
+      setSelectOptions(channelForm.elements.file, []);
+      setOpsDetailPanelOpen(channelPanel, false);
+      loadedSources = [];
+      loadedViews = [];
+      renderChannels(loadedSources, loadedViews);
+      loadAll().catch(reportRefreshError);
+    }
+    window.addEventListener('hashchange', restoreChannelRoute);
+    // 이전 권한을 복원할 수 있는 문서 캐시 복귀에서만 인증부터 다시 시작한다.
+    // 같은 문서에서 채널을 바꾸는 경우에는 페이지를 다시 읽지 않는다.
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     const {
       escapeHtml,
@@ -1132,6 +1148,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         setStatus('source:write scope가 필요합니다.', true);
         return;
       }
+      setChannelRoute('');
       channelForm.reset();
       channelForm.elements.recordingQuotaBytes.value = '10737418240';
       channelForm.elements.recordingRetentionDays.value = '7';
@@ -1332,8 +1349,18 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         setOnvifProbeDraftStatus(`Probe draft 적용 실패: ${error.message}`, true);
       }
     }
+    function setChannelRoute(id) {
+      const params = hashParams();
+      if (id) params.set('channel', id);
+      else params.delete('channel');
+      const hash = params.toString();
+      const target = location.pathname + location.search + (hash ? '#' + hash : '');
+      if (target !== location.pathname + location.search + location.hash) history.pushState(null, '', target);
+      pendingChannelRoute = false;
+    }
     function openChannel(id, mode = 'view') {
       if (!id) return;
+      setChannelRoute(mode === 'view' ? id : '');
       fillChannel(id, mode);
       if (mode === 'view') steps.focus({ preventScroll: true });
       else channelForm.elements.displayName.focus();
@@ -1554,6 +1581,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
           return;
         }
         const before = plan.before.source || plan.before.view ? plan.before : null;
+        setChannelRoute(plan.deleting ? '' : id);
         fillChannel(id, 'view');
         const current = selection.signal;
         refreshDiagnostics(refreshGeneration);
@@ -1626,13 +1654,19 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         if (generation === refreshGeneration) onboardingQualityStatus.textContent = '진단 자료를 불러오지 못했습니다.';
       });
     }
+    function reportRefreshError(error) {
+      setStatus(error.message, true);
+    }
     async function loadAll() {
       const generation = ++refreshGeneration;
       const [sources, views, principal] = await Promise.all([
         requestJson('/ops/api/sources'),
         requestJson('/ops/api/views'),
         requestJson('/auth/whoami').catch(() => null)
-      ]);
+      ]).catch(error => {
+        if (generation === refreshGeneration && !saving) throw error;
+        return [null, null, null];
+      });
       if (generation !== refreshGeneration || saving) return;
       opsPrincipal = principal;
       loadedSources = sources.sources || [];
@@ -1640,14 +1674,16 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       applySourceWriteAccessUi();
       renderChannels(loadedSources, loadedViews);
       renderOpsAuditTrail('channel-audit-list', 'channels');
-      if (!initializedHashChannel) {
-        initializedHashChannel = true;
-        const channelId = String(hashParams().get('channel') || '').trim();
-        if (channelId && findSource(channelId)) {
-          openChannel(channelId, 'view');
+      setStatus('');
+      if (pendingChannelRoute) {
+        pendingChannelRoute = false;
+        const ids = hashParams().getAll('channel');
+        if (ids.length === 1 && principal && findSource(ids[0])) {
+          openChannel(ids[0], 'view');
+        } else if (ids.length) {
+          setStatus('채널을 열 수 없습니다.', true);
         }
       }
-      setStatus('');
       refreshDiagnostics(generation);
     }
     channelForm.addEventListener('submit', async event => {
@@ -1699,6 +1735,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     closeChannelButton.addEventListener('click', () => {
       const previous = currentChannelId;
       const refresh = !!pendingSave;
+      setChannelRoute('');
       selectPair();
       setOpsDetailPanelOpen(channelPanel, false);
       const trigger = Array.from(channelBody.querySelectorAll('[data-view-channel]')).find(button => button.dataset.viewChannel === previous);

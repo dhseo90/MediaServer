@@ -1,5 +1,6 @@
 // 파일 용도: parent/child diagnostic runner가 공유하는 selection mode와 selection binding을 검증한다.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const diagnosticSelectionModes = Object.freeze({
@@ -11,6 +12,7 @@ export const diagnosticSelectionModes = Object.freeze({
   eventRecordOwnerImpactSweep: "event-record-owner-impact-sweep",
   eventRecordOptionalTemplateClosureSweep: "event-record-optional-template-closure-sweep",
   remainingActualCensusSweep: "remaining-actual-census-sweep",
+  integratedImpact: "v460-integrated-impact",
 });
 
 export const diagnosticSelectionModeRegistry = Object.freeze([
@@ -69,6 +71,14 @@ export const diagnosticSelectionModeRegistry = Object.freeze([
     selectionKind: "immutable-remaining-actual-census",
     expectedCount: 133,
     expectedStartCaseId: "EVT-007",
+  }),
+  Object.freeze({
+    mode: diagnosticSelectionModes.integratedImpact,
+    artifactSchema: "media-server.v460-ui-integrated-impact.v1",
+    selectionKind: "immutable-integrated-impact",
+    expectedCount: 36,
+    expectedStartCaseId: "UI-001",
+    idsSha256: "c7e625941325fe77e6627f6ff23322a2b193b8ab01230190e85909cba3d18b4d",
   }),
 ]);
 
@@ -142,6 +152,8 @@ export function validateDiagnosticSelectionContract(
     value.targetCaseCount === value.selectedIds.length &&
     value.targetCaseIdsSha256 === sha256(value.selectedIds.join("\n")),
   "diagnostic selection contract ID binding mismatch");
+  if (entry.idsSha256) assert(value.targetCaseIdsSha256 === entry.idsSha256,
+    "diagnostic integrated impact selection drift");
   const { digest, ...payload } = value;
   assert(/^[0-9a-f]{64}$/.test(digest) && digest === sha256(stableJson(payload)),
     "diagnostic selection contract digest mismatch");
@@ -194,4 +206,18 @@ function stableJson(value) {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+
+// 기존 133건은 당시 Git 원본과 순서를 계획 단계에서 대조한다.
+// 실행 시에는 현재 파일의 바이트 일치까지 요구한다.
+export function verifyRemainingCensusSource(root, binding, currentIds) {
+  const source = "54468725f67bd83d0691e60ef90906cae4b19c2d";
+  const file = "test/fixtures/ui_fulltest_case_manifest_policy_v4.json";
+  assert(binding.canonicalSummarySourceCommit === source && binding.canonicalManifestPath === file,
+    "historical census source mismatch");
+  const raw = execFileSync("git", ["--no-replace-objects","show",source + ":" + file],
+    {cwd:root,maxBuffer:16*1024*1024});
+  const ids = JSON.parse(raw).cases.map(item => item.testId);
+  return sha256(raw) === binding.canonicalManifestSha256 && stableJson(ids) === stableJson(currentIds);
 }

@@ -59,12 +59,25 @@ test('저장 후 형상·조건과 최종 EventRecord의 유형·소유 식별�
 });
 
 test('방향별 이력은 같은 스트림·트랙·시점의 양방향 이력을 정확히 분할한다',()=>{
-  const a={streamId:'a',trackId:1,startTime:8},b={...a,startTime:12};
-  const rows=new Map([[44,{records:[a,b]}],[45,{records:[a,b]}],[46,{records:[a]}],[47,{records:[b]}]]);
+  const make=(n,times)=>({tap:'owned',records:times.map((updateTime,index)=>({
+    schema:'media-server.va.event-record.v1',eventType:template(n).event.type,eventId:n+'-'+index,
+    streamId:'s',channelId:'a',trackId:1,startTime:8,updateTime,timeBasis:'media-pts-ms',
+    timeAnchorUtcMs:0,timeAnchorPtsMs:0,lineId:template(n).id,scenarioPhase:'confirmed',
+    metadata:{ruleId:n===50?'wrong-direction:875050':template(n).id,
+      vlmEvidenceRefs:{bboxCrop:{bbox:{x:updateTime===12?0.26:0.18,width:0.08}}},
+      eventMetadata:n===50?{lineId:'875050',direction:'reverse',allowedDirection:'forward'}:{}}
+  }))});
+  const rows=new Map([[44,make(44,[8,12,16])],[45,make(45,[8,12,16])],
+    [46,make(46,[8,16])],[47,make(47,[12])],[50,make(50,[12])]]);
   directionPartition(rows);
-  for(const other of [a,{...b,streamId:'b'},{...b,trackId:2}]) {
-    rows.set(47,{records:[other]});
-    assert.throws(()=>directionPartition(rows));
+  for (const change of [{streamId:'b'},{trackId:2},{streamEpochId:1},{timeAnchorPtsMs:2},
+      {updateTime:8},{eventId:'44-0'},{lineId:'875046'}]) {
+    const bad=structuredClone(rows);
+    Object.assign(bad.get(47).records[0],change);
+    assert.throws(()=>directionPartition(bad));
+  }
+  for(const [n,times] of [[47,[8]],[44,[8,16]],[46,[16,8]],[47,[12,12]],[50,[8]],[46,[]]]) {
+    assert.throws(()=>directionPartition(new Map(rows).set(n,make(n,times))));
   }
 });
 

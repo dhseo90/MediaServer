@@ -30,6 +30,7 @@ import {
   buildDiagnosticSelectionContract,
   diagnosticSelectionModeForArtifactSchema,
   diagnosticSelectionModeRegistry,
+  verifyRemainingCensusSource,
   diagnosticSelectionModes,
   validateDiagnosticSelectionContract,
   validateDiagnosticSelectionMode,
@@ -1228,6 +1229,7 @@ check("parent and child share one fail-closed diagnostic selection registry", ()
       "event-record-owner-impact-sweep",
       "event-record-optional-template-closure-sweep",
       "remaining-actual-census-sweep",
+      "v460-integrated-impact",
     ]), "diagnostic selection registry mode set drift");
   assert(diagnosticSelectionModeForArtifactSchema(
     "media-server.v390-ui-shared-adapter-impact.v1") ===
@@ -1685,8 +1687,7 @@ check("immutable remaining actual census binds the canonical FAIL plus 132 not-r
       ? sha256File(canonicalSummaryPath) === artifact.sourceBinding.canonicalSummarySha256
       : (/^[a-f0-9]{64}$/.test(artifact.sourceBinding.canonicalSummarySha256) &&
         /^[a-f0-9]{40}$/.test(artifact.sourceBinding.canonicalSummarySourceCommit))) &&
-    sha256File(path.join(rootDir, artifact.sourceBinding.canonicalManifestPath)) ===
-      artifact.sourceBinding.canonicalManifestSha256 &&
+    verifyRemainingCensusSource(rootDir,artifact.sourceBinding,canonicalIds) &&
     stableJson(selectedIds) === stableJson(artifact.selectedIds) &&
     stableJson(failIds) === stableJson(artifact.priorFailIds) &&
     stableJson(notRunIds) === stableJson(artifact.priorNotRunIds) &&

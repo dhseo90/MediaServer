@@ -1,11 +1,15 @@
 // 파일 용도: exact UI acceptance가 product EventRecord application 경계로 test-owned record를 저장한다.
 // 동작 요약: 격리된 helper process에서 dispatch/query/queue drain을 검증하고 process 종료로 runtime state를 폐기한다.
 #include "analysis/event_storage.h"
+#include "analysis/event_post_dispatcher.h"
+#include "analysis/re_entry_scenario.h"
 #include "core/analysis_runtime_port.h"
 #include "domain/strict_json.h"
 #include "ingress/event_storage_application_service.h"
 
 #include <chrono>
+#include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -94,6 +98,79 @@ bool ParseCanonicalRecordIdentity(const std::string& record_json,
     return true;
 }
 
+// A와 B는 서로 다른 구역이며 실제 시나리오 엔진이 발생시킨 사건을 사용한다.
+// 단계, 목적지, 트랙, 규칙과 시각은 모두 그 사건에서 얻는다.
+bool ReplayReentry(ingress::EventStorageApplicationDispatchRequest* request, const std::string& port) {
+    using namespace analysis;
+    if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos ||
+        std::stoi(port) < 1024 || std::stoi(port) > 65535) return false;
+    ScenarioEngineOptions config;
+    config.enabled = true;
+    ScenarioEngine engine(config);
+    ReEntryScenarioOptions options;
+    options.enabled = true;
+    options.re_entry_window_ms = 4000;
+    options.target_class_tokens = {"person"};
+    options.target_zone_ids = {"restricted-a"};
+    options.re_entry_mode = "configured-zones";
+    options.re_entry_zone_ids = {"restricted-b"};
+    engine.RegisterScenario(std::make_unique<ReEntryScenario>(options));
+    EventManager manager;
+    SceneContext scene;
+    scene.stream_id = scene.channel_id = request->source.source_key;
+    TrackSceneContext track;
+    track.stream_id = track.channel_id = scene.stream_id;
+    track.track_id = 9;
+    track.class_id = 0;
+    track.class_name = "person";
+    track.confidence = 0.91F;
+    track.lifecycle_state = TrackLifecycleState::Active;
+    track.bbox = RectF{0.1F, 0.1F, 0.2F, 0.2F};
+    track.zone_state.has_observation = true;
+    track.zone_state.changed = true;
+    track.zone_state.previous_zone = "restricted-a";
+    track.zone_state.exited_at_ms = scene.timestamp_ms = 1000;
+    track.zone_state.exited_at_ns = scene.timestamp_ns = 1000000000;
+    track.zone_states = {track.zone_state};
+    scene.tracks = {track};
+    if (!engine.Evaluate(scene, &manager).empty()) return false;
+    track.zone_state = {};
+    track.zone_state.has_observation = track.zone_state.is_inside_restricted_zone = true;
+    track.zone_state.current_zone = "restricted-b";
+    track.zone_state.entered_at_ms = scene.timestamp_ms = 2500;
+    track.zone_state.entered_at_ns = scene.timestamp_ns = 2500000000LL;
+    track.zone_states = {track.zone_state};
+    scene.tracks = {track};
+    auto events = engine.Evaluate(scene, &manager);
+    if (events.size() != 1) return false;
+    auto& hit = events.front();
+    if (hit.track_id != 9 || hit.zone_id != "restricted-b" || hit.scenario_phase != "confirmed" ||
+        hit.event_type != "re-entry" || hit.update_time_ms != 2500) return false;
+    auto& record = request->events.front();
+    record.rule_id = hit.rule_id;
+    record.event_type = hit.event_type;
+    record.scenario_name = hit.scenario_name;
+    record.scenario_phase = hit.scenario_phase;
+    record.track_id = hit.track_id;
+    record.zone_id = hit.zone_id;
+    record.score = hit.score;
+    record.start_time_ms = hit.start_time_ms;
+    record.update_time_ms = hit.update_time_ms;
+    record.end_time_ms = hit.end_time_ms;
+    request->source.pts = scene.timestamp_ns;
+    AnalysisResult result;
+    result.source_key = scene.stream_id;
+    result.context.route = request->source.route;
+    result.pts = scene.timestamp_ns;
+    hit.post_enabled = true;
+    hit.post_url = "http://127.0.0.1:" + port + "/reentry";
+    g_config.analysis_event_post_enabled = true;
+    DispatchEventPosts(result, events);
+    StopEventPostDispatcher();
+    const auto post = GetEventPostDispatcherSnapshot();
+    return post.sent_count == 1 && !post.failed_count && !post.dropped_count && !post.queue_size;
+}
+
 int Fail(const std::string& code) {
     analysis::StopEventStorage();
     std::cerr << code << "\n";
@@ -104,6 +181,10 @@ int Fail(const std::string& code) {
 
 namespace core {
 
+CommandResult RunAnalysisCommandCapture(const std::vector<std::string>& args, int timeout_ms) {
+    return RunCommandCapture(args, timeout_ms);
+}
+
 const AnalysisRuntimeConfig& GetAnalysisRuntimeConfig() {
     return g_config;
 }
@@ -111,9 +192,9 @@ const AnalysisRuntimeConfig& GetAnalysisRuntimeConfig() {
 }  // namespace core
 
 int main(int argc, char** argv) {
-    if (argc != 11) {
+    if (argc < 11 || argc > 13) {
         std::cerr << "usage: fixture-dispatch <storage> <snapshots> <clips> <event-id> "
-                     "<source-id> <stream-id> <status> <event-type> <route> <scenario>\n";
+                     "<source-id> <stream-id> <status> <event-type> <route> <scenario> [phase] [with-negative|loopback-port]\n";
         return 2;
     }
 
@@ -145,16 +226,16 @@ int main(int argc, char** argv) {
     g_config.analysis_event_clip_dir = clip_dir;
     g_config.analysis_event_pre_event_ms = 0;
     g_config.analysis_event_post_event_ms = 0;
-    g_config.analysis_event_clip_buffer_ms = 0;
+    g_config.analysis_event_clip_buffer_ms = 1000;
 
-    const auto before = ingress::ObserveEventStorageForApplication();
+
     ingress::EventStorageApplicationDispatchRequest request;
     request.source.source_key = stream_id;
     request.source.profile_key = "v390-ui-exact-fixture";
     request.source.source_kind = "test-owned-event-record";
     request.source.route = route;
     request.source.client_id = "v390-ui-exact-fixture";
-    request.source.pts = 1;
+    request.source.pts = 1000000;
 
     ingress::EventStorageApplicationDispatchEvent event;
     event.event_id = event_id;
@@ -169,12 +250,58 @@ int main(int argc, char** argv) {
     event.update_time_ms = 1;
     event.end_time_ms = 1;
     event.scenario_name = scenario;
-    event.metadata_json =
+    if (argc >= 12 && std::string(argv[11]) != "marker-only") event.scenario_phase = argv[11];
+    request.events.push_back(event);
+    if (event_type == "re-entry" && (argc != 13 || !ReplayReentry(&request, argv[12])))
+        return Fail("CROSS_ZONE_REPLAY_FAILED");
+    request.events.front().metadata_json =
         "{\"schema\":\"media-server.v390-ui-event-record-fixture.v1\","
         "\"fixtureOwner\":\"v390-self-contained-acceptance\","
+        "\"ruleId\":\"" + JsonEscape(request.events.front().rule_id) + "\","
         "\"sourceId\":\"" + JsonEscape(source_id) + "\","
         "\"route\":\"" + JsonEscape(route) + "\"}";
-    request.events.push_back(event);
+    // 미기록 대조군은 프레임이 없는 별도 스트림에 둔다.
+    if (event_type != "re-entry" && argc == 13) {
+        if (std::string(argv[12]) != "with-negative") return Fail("INVALID_NEGATIVE_MODE");
+        auto negative = request;
+        negative.source.source_key += "-unrecorded";
+        negative.events.front().event_id += "-unrecorded";
+        const auto start = ingress::ObserveEventStorageForApplication();
+        ingress::DispatchEventRecordsForApplication(negative);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (ingress::ObserveEventStorageForApplication().stored_count == start.stored_count &&
+               std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ingress::EventStorageApplicationQueryOptions missing;
+        missing.event_id = negative.events.front().event_id;
+        missing.evidence = "missing";
+        ingress::EventStorageApplicationQueryResult result;
+        std::string error;
+        EventRecordIdentity marker;
+        if (!ingress::QueryEventRecordsForApplication(missing, &result, &error) ||
+            result.records_json.size() != 1 || !ParseCanonicalRecordIdentity(result.records_json.front(), &marker) ||
+            marker.event_id != missing.event_id || marker.stream_id != negative.source.source_key ||
+            std::filesystem::path(marker.snapshot_path).extension() != ".json" ||
+            !std::filesystem::is_regular_file(marker.snapshot_path))
+            return Fail("MISSING_MARKER_NOT_FOUND");
+        missing.evidence = "snapshot";
+        result = {};
+        if (!ingress::QueryEventRecordsForApplication(missing, &result, &error) || result.matched_records != 0)
+            return Fail("MISSING_MARKER_INCLUDED");
+    }
+    const auto before = ingress::ObserveEventStorageForApplication();
+    const bool marker_only = argc == 12 && std::string(argv[11]) == "marker-only";
+    analysis::RawVideoFrame frame;
+    frame.source_key = stream_id;
+    frame.width = 24;
+    frame.height = 16;
+    frame.format = analysis::PixelFormat::RGB;
+    frame.pts = request.source.pts;
+    for (int y = 0; y < frame.height; ++y)
+        for (int x = 0; x < frame.width; ++x)
+            frame.data.insert(frame.data.end(), {static_cast<unsigned char>(x * 10),
+                static_cast<unsigned char>(y * 16), 93});
+    if (!marker_only && !analysis::RecordEventFrame(stream_id, stream_id, frame)) return Fail("FRAME_NOT_RECORDED");
 
     EventRecordIdentity dispatched;
     dispatched.event_id = request.events.front().event_id;
@@ -202,6 +329,7 @@ int main(int argc, char** argv) {
 
     ingress::EventStorageApplicationQueryOptions query;
     query.event_id = event_id;
+    query.evidence = marker_only ? "missing" : "both";
     query.include_archives = true;
     query.limit = 2;
     ingress::EventStorageApplicationQueryResult result;
@@ -232,6 +360,21 @@ int main(int argc, char** argv) {
         return Fail("FIXTURE_DISPATCH_QUERY_IDENTITY_MISMATCH");
     }
 
+    std::ifstream image(queried.snapshot_path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(image)), {});
+    if (marker_only) {
+        if (std::filesystem::path(queried.snapshot_path).extension() != ".json" ||
+            std::filesystem::path(queried.clip_path).extension() != ".json" || bytes.empty())
+            return Fail("OFFLINE_MARKER_INVALID");
+    } else {
+        const auto clip = std::filesystem::path(queried.clip_path);
+        const bool jpeg = bytes.size() > 4 && bytes.compare(0, 2, "\xff\xd8") == 0 &&
+                          bytes.compare(bytes.size() - 2, 2, "\xff\xd9") == 0;
+        if (!jpeg || clip.filename() != "manifest.json" || !std::filesystem::is_regular_file(clip) ||
+            std::filesystem::file_size(clip.parent_path() / "encoded/event-clip.webm") == 0 ||
+            after.snapshot_hook_failed_count || after.clip_hook_failed_count)
+            return Fail("FIXTURE_CAPTURE_BYTES_INVALID");
+    }
     analysis::StopEventStorage();
     std::cout << "{"
               << "\"schema\":\"media-server.v390-ui-event-record-fixture-dispatch.v1\","

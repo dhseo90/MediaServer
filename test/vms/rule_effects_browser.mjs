@@ -239,15 +239,57 @@ export function eventMatches(n,row) {
 
 // 같은 선을 같은 프레임에서 통과한 사건을 양방향과 단방향별로 대조한다.
 export function directionPartition(found) {
-  const keys=n=>new Set(found.get(n).records.map(r=>{
-    assert(Number.isFinite(r.startTime));
-    return JSON.stringify([r.streamId,r.trackId,r.startTime]);
-  }));
-  const any=keys(45),forward=keys(46),reverse=keys(47);
-  assert(forward.size && reverse.size);
-  assert.equal(any.size,forward.size+reverse.size);
-  assert.deepEqual(any,new Set([...forward,...reverse]));
-  assert.deepEqual(any,keys(44));
+  const tap=found.get(45).tap;
+  assert(tap);
+  const seen=new Set();
+  const positions=new Map();
+  function occurrences(n) {
+    const group=found.get(n);
+    assert.equal(group.tap,tap);
+    const sequence=new Map();
+    assert(group.records.length);
+    for (const row of group.records) {
+      assert(eventMatches(n,row) && row.lineId===key(n));
+      assert(!seen.has(row.eventId),'reused event ID');
+      seen.add(row.eventId);
+      assert(row.timeBasis && [row.updateTime,row.timeAnchorUtcMs,row.timeAnchorPtsMs].every(Number.isSafeInteger));
+      const identity=JSON.stringify([tap,row.streamId,row.channelId,row.streamEpochId ?? null,
+        row.timeBasis,row.timeAnchorUtcMs,row.timeAnchorPtsMs,row.trackId]);
+      const bbox=row.metadata?.vlmEvidenceRefs?.bboxCrop?.bbox;
+      assert(bbox && Number.isFinite(bbox.x) && Number.isFinite(bbox.width) && bbox.width>0);
+      // 위에서 아래로 향하는 x=.25 선의 왼쪽에 있는 중심점은 양의 방향이다.
+      const x=bbox.x+bbox.width/2;
+      assert(x!==0.25 && x>=0 && x<=1,'ambiguous crossing centre');
+      const occurrence=JSON.stringify([identity,row.updateTime]);
+      if (n===45) positions.set(occurrence,bbox);
+      else assert.deepEqual(positions.get(occurrence),bbox,'crossing detection differs');
+      if (n===46 || n===47) assert.equal(x<0.25,n===46,'crossing direction differs');
+      const times=sequence.get(identity) || [];
+      // startTime은 트랙에 속한다. updateTime은 이번 통과의 관측 시각이다.
+      // 시각이 겹쳐 대응을 확정할 수 없는 사건은 거부한다.
+      assert(!times.length || times.at(-1)<row.updateTime,'ambiguous or reversed crossing');
+      times.push(row.updateTime);
+      sequence.set(identity,times);
+    }
+    return sequence;
+  }
+  const any=occurrences(45), forward=occurrences(46), reverse=occurrences(47);
+  assert.deepEqual(any,occurrences(44));
+  const union=new Map(forward);
+  for(const [identity,times] of reverse) {
+    union.set(identity,[...(forward.get(identity) || []),...times].sort((a,b)=>a-b));
+  }
+  assert.deepEqual(union,any);
+  // 역방향 시나리오가 별도로 판별한 통과 방향도 대조한다.
+  const witness=found.get(50);
+  assert(witness?.tap===tap && witness.records.length);
+  for(const row of witness.records) {
+    const meta=row.metadata?.eventMetadata;
+    assert(eventMatches(50,row) && row.lineId===key(50) && meta?.lineId===key(50) && meta.allowedDirection==='forward' && meta.direction==='reverse');
+    const identity=JSON.stringify([tap,row.streamId,row.channelId,row.streamEpochId ?? null,
+      row.timeBasis,row.timeAnchorUtcMs,row.timeAnchorPtsMs,row.trackId]);
+    assert(reverse.get(identity)?.includes(row.updateTime),'reverse witness missing');
+  }
 }
 
 // 반환된 행 수만큼만 전진한다. 마지막 페이지의 nextOffset은 현재 위치다.
@@ -351,6 +393,15 @@ async function records(api,log) {
     const records=[...all.values()].filter(row=>matches(n,row));
     assert(records.length);
     found.set(n,{tap:tap.tapId,records});
+  }
+  for (const n of [44,45,46,47,50]) {
+    const rows=[...all.values()].filter(row=>eventMatches(n,row));
+    log({tap:tap.tapId,directionRule:n,occurrences:rows.map(row=>({
+      eventId:row.eventId,streamId:row.streamId,channelId:row.channelId,trackId:row.trackId,
+      lineId:row.lineId,epoch:row.streamEpochId,timeBasis:row.timeBasis,anchors:[row.timeAnchorUtcMs,row.timeAnchorPtsMs],
+      start:row.startTime,at:row.updateTime,metadata:row.metadata.eventMetadata,bbox:row.metadata.vlmEvidenceRefs?.bboxCrop?.bbox
+    }))});
+    assert.deepEqual(found.get(n).records,rows,'undispatched crossing');
   }
   directionPartition(found);
   return found;

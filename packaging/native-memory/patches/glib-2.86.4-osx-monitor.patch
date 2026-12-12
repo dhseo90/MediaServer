@@ -1,0 +1,26 @@
+--- a/gio/gosxnetworkmonitor.c
++++ b/gio/gosxnetworkmonitor.c
+@@ -221,7 +221,6 @@
+                                    GError **error)
+ {
+   GPtrArray *networks;
+-  gsize n_networks;
+   struct rt_msghdr *rtm;
+   gint mib[6];
+   gsize needed;
+@@ -285,11 +284,12 @@
+       g_ptr_array_add (networks, g_steal_pointer (&network));
+     }
+
+-  n_networks = networks->len;
++  /* The base takes a reference to each mask, not the container. */
+   g_network_monitor_base_set_networks (G_NETWORK_MONITOR_BASE (self),
+-                                       (GInetAddressMask **) g_ptr_array_steal (networks, &n_networks),
+-                                       n_networks);
++                                       (GInetAddressMask **) networks->pdata,
++                                       networks->len);
++  g_ptr_array_unref (networks);
+
+   g_free (buf);
+
+   return TRUE;

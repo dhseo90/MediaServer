@@ -20,7 +20,7 @@ SELECT = ("PATH", "HOMEBREW_PREFIX", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH",
           "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH",
           "GST_REGISTRY_1_0", "GST_REGISTRY", "GST_PLUGIN_SCANNER_1_0",
           "MEDIA_SERVER_GST_INPUT_PLUGIN_PATH", "MEDIA_SERVER_GST_MANAGED_PLUGIN_PATH",
-          "MEDIA_SERVER_GST_MANAGED_REGISTRY")
+          "MEDIA_SERVER_GST_MANAGED_REGISTRY", "GIO_MODULE_DIR", "GIO_EXTRA_MODULES", "GDK_PIXBUF_MODULE_FILE")
 JSON_ENV = shlex.quote(sys.executable) + " -c " + shlex.quote(
     "import os,json;print(json.dumps({k:os.environ[k] for k in "
     + repr(SELECT) + " if k in os.environ}))")
@@ -63,7 +63,8 @@ class EnvironmentTests(unittest.TestCase):
                    + shlex.quote(str(self.brew)))
         self.cache = self.base / "cache with spaces"
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith(("GST_", "MEDIA_SERVER_GST_", "DYLD_"))}
+                    if not k.startswith(("GST_", "MEDIA_SERVER_GST_", "DYLD_", "MEDIA_SERVER_NATIVE_MEMORY_PREFIX",
+                                         "MEDIA_SERVER_ONNXRUNTIME_ROOT", "GIO_", "GDK_PIXBUF_"))}
         self.env.update(HOMEBREW_PREFIX=str(self.brew),
                         PATH=str(self.bin) + ":" + os.environ["PATH"],
                         MEDIA_SERVER_GST_CACHE_DIR=str(self.cache))
@@ -234,7 +235,7 @@ class EnvironmentTests(unittest.TestCase):
             self.assertGreater(source.index("\nmedia_server_apply_homebrew_gst_env"),
                                source.index('source "${ENV_FILE}"'), name)
 
-    def background(self, mode):
+    def background(self, mode, extra=None):
         source = (COMMON.parent / "start_server.sh").read_text()
         funcs = "\n".join(shell_function(source, n) for n in
                           ("xml_escape", "write_launchd_plist", "start_detached"))
@@ -248,6 +249,7 @@ class EnvironmentTests(unittest.TestCase):
                        "LOG_FILE": str(self.base / "log"), "MEDIA_SERVER_START_MODE": mode,
                        "MEDIA_SERVER_LISTEN_ADDRESS": "127.0.0.1", "MEDIA_SERVER_HTTP_LISTEN_PORT": "9999",
                        "MEDIA_SERVER_HTTP_LISTEN_ADDRESS": "127.0.0.1", "MEDIA_SERVER_FORCE_RTSP_TCP": "1"}
+        assignments.update(extra or {})
         script = funcs + "\n" + "\n".join(k + "=" + shlex.quote(v) for k, v in assignments.items())
         script += "\nstart_with_launchd() { write_launchd_plist; }\nstart_detached 9998\n"
         if mode == "nohup":
@@ -271,11 +273,27 @@ class EnvironmentTests(unittest.TestCase):
         self.assertTrue(result["GST_REGISTRY_1_0"])
         self.assertTrue(result["GST_PLUGIN_SCANNER_1_0"])
 
+    def test_private_gio_background(self):
+        root = self.base / "isolated SDK"
+        (root / "lib").mkdir(parents=True)
+        (root / "lib/libgio-2.0.0.dylib").touch()
+        env = {"MEDIA_SERVER_NATIVE_MEMORY_PREFIX": str(root),
+               "GDK_PIXBUF_MODULE_FILE": str(root / "lib/gdk-pixbuf-2.0/loaders.cache"),
+               "GIO_MODULE_DIR": str(root / "lib/gio/modules"),
+               "GIO_EXTRA_MODULES": "/external"}
+        for mode in ("launchd", "nohup"):
+            projected = self.background(mode, env)
+            for key in ("GDK_PIXBUF_MODULE_FILE", "GIO_MODULE_DIR"):
+                self.assertEqual(projected[key], env[key])
+            self.assertEqual(projected["GIO_EXTRA_MODULES"], "")
+        with self.assertRaises(AssertionError):
+            self.background("launchd", dict(env, GIO_MODULE_DIR="/external"))
+
     def test_dispatch_environment(self):
         project = self.base / "project"
         internal = project / "scripts/internal"
         internal.mkdir(parents=True)
-        for name in ("env_common.sh", "gst_plugin_cache.py"):
+        for name in ("env_common.sh", "official_test_environment.sh", "gst_plugin_cache.py"):
             (internal / name).write_bytes((COMMON.parent / name).read_bytes())
         (project / "server.sh").write_bytes((ROOT / "server.sh").read_bytes())
         executable(internal / "verify_v410_event_recording.sh", JSON_ENV)
@@ -290,7 +308,7 @@ class EnvironmentTests(unittest.TestCase):
         project = self.base / "cli project"
         internal = project / "scripts/internal"
         internal.mkdir(parents=True)
-        for name in ("env_common.sh", "gst_plugin_cache.py", "verify_docs_links.mjs", "script_arg_utils.mjs"):
+        for name in ("env_common.sh", "official_test_environment.sh", "gst_plugin_cache.py", "verify_docs_links.mjs", "script_arg_utils.mjs"):
             (internal / name).write_bytes((COMMON.parent / name).read_bytes())
             (internal / name).chmod(0o700)
         (project / "server.sh").write_bytes((ROOT / "server.sh").read_bytes())

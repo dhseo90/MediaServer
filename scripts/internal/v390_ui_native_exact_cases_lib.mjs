@@ -184,7 +184,8 @@ export function validateCanonicalParentAcceptanceSummary({
         childSummaries.push(child);
         if (child?.schema !== nativeExactCaseChildSchema || child?.selection?.caseId !== expectedCaseId ||
             child?.case?.caseId !== expectedCaseId || child?.result !== item.status ||
-            child?.actualBrowserExecution !== true || item?.actualBrowserExecution !== true ||
+            typeof child?.actualBrowserExecution !== "boolean" ||
+            (item.status === "PASS" && child.actualBrowserExecution !== true) ||
             child?.actualBrowserExecution !== item?.actualBrowserExecution ||
             canonicalParentStableJson(child?.case?.cleanupAttestation) !==
               canonicalParentStableJson(item?.cleanupAttestation) ||
@@ -221,7 +222,7 @@ export function validateCanonicalParentAcceptanceSummary({
                   policyRef.caseId !== expectedCaseId || policyInput.caseId !== expectedCaseId ||
                   policyRef.runId !== runBinding?.runId || policyInput.runId !== runBinding?.runId ||
                   policyInput?.result?.caseId !== expectedCaseId || policyInput?.result?.status !== item.status ||
-                  policyInput?.result?.actualBrowserExecution !== true ||
+                  (item.status === "PASS" && policyInput?.result?.actualBrowserExecution !== true) ||
                   policyInput?.result?.actualBrowserExecution !== child?.actualBrowserExecution ||
                   policyInput?.result?.manualIntervention !== false) {
                 reject(`canonical-parent-policy-input-binding-mismatch:${expectedCaseId}`);
@@ -838,7 +839,9 @@ export function validateCanonicalParentChildSummary({
       typeof cleanup?.caseRuntimeRestored !== "boolean" ||
       typeof cleanup?.browserCloseAttempted !== "boolean" ||
       typeof cleanup?.browserContextClosed !== "boolean" ||
-      !Number.isSafeInteger(cleanup?.cleanupEntryCount) || cleanup.cleanupEntryCount < 1 ||
+      !Number.isSafeInteger(cleanup?.cleanupEntryCount) || cleanup.cleanupEntryCount < 0 ||
+      (cleanup.cleanupEntryCount === 0 && (status !== "FAIL" || summary.actualBrowserExecution !== false ||
+        cleanup.browserCloseAttempted || !cleanup.primaryFailurePresent || !cleanup.primaryFailurePreserved)) ||
       (cleanup.pass ? cleanup.failureCode !== "" : !String(cleanup.failureCode || ""))) {
     errors.push("child-cleanup-attestation-missing");
   }
