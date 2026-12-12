@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import {publisherPeer,publisherProjection,inspectPlaybackResponse,readyPublisher} from './source_effects_browser.mjs';
+import {publisherPeer,publisherBindings,publisherProjection,inspectPlaybackResponse,readyPublisher} from './source_effects_browser.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
 
 const server='stun:127.0.0.1:4242';
@@ -14,7 +14,7 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
   let samples=0;
   const track=kind=>({kind,enabled:true,readyState:'live',stop(){this.readyState='ended';}});
   const signal=(dir,candidates)=>['v=0','a=group:BUNDLE 0 1','m=video 9 UDP/TLS/RTP/SAVPF 96',
-    'a=mid:0','a='+dir,'a=rtpmap:96 H264/90000',...candidates,'m=audio 9 UDP/TLS/RTP/SAVPF 111',
+    'a=mid:0','a=ice-options:trickle','a='+dir,'a=rtpmap:96 H264/90000',...candidates,'m=audio 9 UDP/TLS/RTP/SAVPF 111',
     'a=mid:1','a='+dir,'a=rtpmap:111 opus/48000/2',''].join('\r\n');
   class Audio {
     state=options.audioState||'running';
@@ -25,24 +25,50 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
     close(){this.state='closed';}
   }
   class Peer {
-    constructor(config){this.opts=config;}
+    constructor(config){this.opts=config;this.canTrickleIceCandidates=true;}
     getConfiguration(){return this.opts;}
+    addEventListener(){}
     addTransceiver(t){return {mid:t.kind==='video'?'0':'1',currentDirection:'sendonly',setCodecPreferences(){}};}
     createOffer(){return {sdp:signal('sendonly',lines)};}
     setLocalDescription(value){this.localDescription=value;this.iceGatheringState='complete';}
-    setRemoteDescription(){this.connectionState='connected';}
+    createAnswer(){return {sdp:signal('recvonly',[answer])};}
+    setRemoteDescription(desc){
+      if(desc.type==='offer'){
+        assert(!/a=(candidate:|end-of-candidates)/.test(desc.sdp));
+        this.receiver=true;
+        calls.push('deferred');
+        for(const kind of ['video','audio'])this.ontrack({track:track(kind),streams:[{}]});
+      }else calls.push(...(options.probe?['answer']:[]));
+      this.connectionState='connected';
+    }
+    addIceCandidate(c){
+      assert.equal(this.iceGatheringState,'complete');
+      if(c){
+        assert.equal(c.sdpMid,'0');assert.equal(c.sdpMLineIndex,0);
+        assert.equal(c.candidate,local.slice(2));
+      }
+      calls.push(c?'trickle':'end');
+    }
     close(){this.closed=true;this.signalingState='closed';}
     getStats(){
       const frame=++samples;
       const ep={protocol:'udp',address:'127.0.0.1',port:4321};
+      if(this.receiver){
+        const inbound=(kind,mid,codecId)=>({type:'inbound-rtp',kind,mid,codecId,transportId:'t',
+          packetsReceived:frame,bytesReceived:frame*22,framesDecoded:frame,totalSamplesReceived:frame*48,totalAudioEnergy:frame/20});
+        return new Map([['media',inbound('video','0','v')],['sound',inbound('audio','1','a')],
+          ['v',{mimeType:'video/H264'}],['a',{mimeType:options.sinkCodec||'audio/opus'}],
+          ['t',{selectedCandidatePairId:'p'}],['p',{state:'succeeded',localCandidateId:'l',remoteCandidateId:'r'}],
+          ['l',{...ep,port:options.sinkPort||4322}],['r',ep]]);
+      }
       return new Map([['media',{type:'outbound-rtp',kind:'video',mid:'0',codecId:'v',packetsSent:frame,framesEncoded:frame,bytesSent:frame*50,transportId:'t'}],
         ['sound',{type:'outbound-rtp',kind:'audio',mid:'1',codecId:'a',packetsSent:frame,bytesSent:frame*30,transportId:'t'}],
         ['v',{mimeType:'video/H264'}],['a',{mimeType:options.codec||'audio/opus'}],
         ['t',{selectedCandidatePairId:'p'}],['p',{state:'succeeded',localCandidateId:'l',remoteCandidateId:'r'}],
-        ['l',ep],['r',{...ep,address:remote}]]);
+        ['l',ep],['r',{...ep,address:remote,port:options.probe?4322:4321}]]);
     }
   }
-  const canvas={remove(){},getContext:()=>({fillRect(){}}),captureStream:()=>({addTrack(){},
+  const canvas={pause(){},remove(){},getContext:()=>({fillRect(){}}),captureStream:()=>({addTrack(){},
     getVideoTracks:()=>options.videoMissing?[]:[track('video')]})};
   const go=vm.runInNewContext('('+publisherPeer.toString()+')',{
     window,document:{body:{append(){}},createElement:()=>canvas},
@@ -236,4 +262,42 @@ test('late response, never-created alias, cancellation and failed reads retain t
     if(mode==='unreadable')assert.equal(info.bodyError,'body unavailable');
     if(mode==='delete-failure')assert.equal(result.deletions[0].status,500);
   }
+});
+
+test('both peers gather before actual approved offer candidates are delivered to the bundled transport',async()=>{
+  const run=(options={},answer=local.replace('4321','4322'))=>{
+    const f=fixture([other,local,'a=end-of-candidates'],answer,'127.0.0.1',{probe:true,...options});
+    return {f,run:f.go({...args,probe:true})};
+  };
+  const {f,run:promise}=run();
+  const audit=await promise;
+  assert.deepEqual(f.calls,['deferred','answer','trickle','end']);
+  assert.equal(audit.receiver.deferred,1);
+  assert.equal(audit.receiver.pair.remote.port,audit.pair.local.port);
+  assert(audit.progress.receivedAudio>audit.first.receivedAudio&&audit.progress.decoded>audit.first.decoded);
+  assert(audit.receivedTracks.every(t=>t.state==='ended'));
+  for(const bad of [run({},other),run({sinkPort:5500}),run({sinkCodec:'audio/PCMA'})]){
+    await assert.rejects(bad.run,/receiver has no loopback|reciprocal|inbound A\/V/);
+    assert.equal(bad.f.window.__publisherAudit.returned.receiver,'closed');
+    assert(!bad.f.calls.includes('POST'));
+  }
+});
+
+test('server transactions, endpoint, owner generation, candidate event and SDP must agree',()=>{
+  const make=(role,port)=>{
+    const candidate={type:'srflx',address:'127.0.0.1',port,protocol:'udp',mid:'0',index:0};
+    return {role,opened:100,collected:200,sections:[{mid:'0'}],events:[candidate],raw:[candidate],
+      offered:[candidate],pair:{local:candidate}};
+  };
+  const audit={port:4242,...make('sender',4321),receiver:make('receiver',4322)};
+  const tx=[4321,4322].map(port=>({
+    at:110,completed:111,accepted:true,address:'127.0.0.1',server:4242,port,
+    id:String(port).repeat(6),responseId:String(port).repeat(6),type:257,bytes:32,
+    mappedPort:port,mappedIp:0x7f000001,sent:32}));
+  assert.deepEqual(publisherBindings(audit,tx).map(r=>r.port),[4321,4322]);
+  for(const delta of [{at:99},{server:1},{port:4321},{accepted:false},{sent:0},{error:'unsent'},
+    {responseId:tx[0].id},{mappedPort:4321},{mappedIp:1},{completed:109}])
+    assert.throws(()=>publisherBindings(audit,[tx[0],{...tx[1],...delta}]));
+  for(const change of [{raw:[]},{events:[]},{offered:[]},{sections:[{mid:'1'}]},audit])
+    assert.throws(()=>publisherBindings({...audit,receiver:{...audit.receiver,...change}},tx));
 });

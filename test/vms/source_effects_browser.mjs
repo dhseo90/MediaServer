@@ -970,13 +970,35 @@ export async function bindPublisherProjection(page){
   await page.exposeFunction('__projectPublisherIce',raw=>publisherProjection(raw,interfaces));
 }
 
+// UDP 송신 완료 자체는 수신 증거가 아니다. 같은 소켓의 실제 후보 이벤트와
+// 수집된 SDP, 선택 쌍의 끝점까지 대조한다. 기간이 겹치는 거래는 포트로 구별한다.
+export function publisherBindings(audit, trace) {
+  assert(trace?.length && !trace[0].overflow, 'missing or truncated STUN trace');
+  const owners=new Set();
+  const roles=audit.receiver ? [audit,audit.receiver] : [audit];
+  return roles.map(row=>{
+    const ep=row.pair.local;
+    assert(ep.protocol==='udp'&&ep.address==='127.0.0.1'&&!owners.has(ep.port),'unbound ICE socket');
+    owners.add(ep.port);
+    const match=c=>c.protocol===ep.protocol&&c.address===ep.address&&c.port===ep.port&&c.type==='srflx';
+    assert(row.events.some(c=>match(c)&&c.mid===row.sections[0].mid&&c.index===0)&&
+      row.raw.some(c=>match(c)&&c.index===0)&&row.offered.some(match),'candidate provenance differs');
+    const tx=trace.filter(t=>t.port===ep.port&&t.server===audit.port&&t.address===ep.address&&
+      t.at>=row.opened&&t.at<=row.collected);
+    assert(tx.length&&tx.every(t=>t.accepted&&/^[0-9a-f]{24}$/.test(t.id)&&t.id===t.responseId&&
+      t.type===257&&t.bytes===32&&t.mappedPort===ep.port&&t.mappedIp===0x7f000001&&
+      !t.error&&t.sent===32&&t.completed>=t.at),'STUN transaction missing or invalid');
+    return {role:row.role,port:ep.port,ids:tx.map(t=>t.id)};
+  });
+}
+
 // 실제 게시와 제품 없는 사전검사에서 같은 트랙·협상·후보 투영·통계 판독을 사용한다.
 export async function publisherPeer({sourceId,port,server,probe=false}) {
     if(!Number.isInteger(port)||port<1||port>65535||server!=='stun:127.0.0.1:'+port)
       throw Error('invalid publisher ICE provider');
     const codecs={video:'video/h264',audio:'audio/opus'};
     const kinds=Object.keys(codecs);
-    const tracks=[],senders=[];
+    const tracks=[],senders=[],received=[];
     const config={iceServers:[{urls:server}],bundlePolicy:'max-bundle'};
     const audit=window.__publisherAudit={port,raw:[],offered:[],remote:[]};
     let peer,sink,monitor,osc,gain,audio,canvas,timer,route,closing;
@@ -1011,11 +1033,14 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
       release(()=>osc?.disconnect());
       release(()=>gain?.disconnect());
       for(const t of tracks) release(()=>t.stop());
+      for(const t of received) release(()=>t.stop());
       release(()=>peer?.close());
       release(()=>sink?.close());
       release(()=>{if(monitor){monitor.pause();monitor.srcObject=null;monitor.remove();}});
       release(()=>canvas?.remove());
       try {if(audio && audio.state!=='closed')await audio.close();}catch(error){errors.push(error);}
+      if(probe) audit.receivedTracks=received.map(t=>({kind:t.kind,state:t.readyState}));
+      if(received.some(t=>t.readyState!=='ended'))errors.push(Error('receiver tracks remain'));
       audit.returned={tracks:tracks.map(t=>t.readyState),peer:peer?.signalingState,
         receiver:sink?.signalingState,audio:audio?.state};
       if(tracks.some(t=>t.readyState!=='ended')||peer&&peer.signalingState!=='closed'||
@@ -1068,21 +1093,41 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         })]);} finally { clearTimeout(timeout); }
       }
       if(audio.state!=='running')throw Error('inactive audio context');
-      const makePeer=()=>{
+      const now=()=>Date.now();
+      const makePeer=(out,role)=>{
+        Object.assign(out,{role,opened:now(),events:[],errors:[],states:[]});
         const pc=new RTCPeerConnection(config);
-        const servers=pc.getConfiguration().iceServers;
+        const actual=pc.getConfiguration();
+        const servers=actual.iceServers;
         const urls=servers.flatMap(s=>s.urls);
         if(servers.length!==1||urls.length!==1||urls[0]!==server){pc.close();throw Error('publisher ICE configuration drift');}
-        audit.urls=urls;
+        if(actual.bundlePolicy!=='max-bundle'){pc.close();throw Error('publisher BUNDLE configuration drift');}
+        out.urls=urls;
+        out.config={urls,bundlePolicy:actual.bundlePolicy,policy:actual.iceTransportPolicy,pool:actual.iceCandidatePoolSize};
+        const state=()=>out.states.push({at:now(),gather:pc.iceGatheringState,ice:pc.iceConnectionState,
+          signaling:pc.signalingState,connection:pc.connectionState});
+        state();
+        for(const name of ['icegatheringstatechange','iceconnectionstatechange','signalingstatechange','connectionstatechange'])
+          pc.addEventListener(name,state);
+        pc.addEventListener('icecandidateerror',e=>out.errors.push({at:now(),url:e.url,
+          address:e.address,port:e.port,code:e.errorCode,text:e.errorText}));
+        pc.addEventListener('icecandidate',e=>{
+          const c=e.candidate;
+          out.events.push(c?.candidate ? {at:now(),mid:c.sdpMid,index:c.sdpMLineIndex,type:c.type,
+            address:c.address,port:c.port,protocol:c.protocol,related:c.relatedAddress,basePort:c.relatedPort,url:c.url}
+            : {at:now(),end:true,mid:c?.sdpMid});
+        });
         return pc;
       };
-      peer=makePeer();
+      peer=makePeer(audit,'sender');
       for(const [i,t] of tracks.entries()){
         const tx=peer.addTransceiver(t,{direction:'sendonly',streams:[media]});
         tx.setCodecPreferences(preferences[i]);
         senders.push(tx);
       }
       async function gather(pc,desc){
+        const out=pc===peer?audit:audit.receiver;
+        out.settingLocal=now();
         await pc.setLocalDescription(desc);
         if(pc.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
           const done=()=>{
@@ -1119,10 +1164,19 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
       async function project(pc,out){
         const lines=pc.localDescription.sdp.split(/\r?\n/);
         out.gathering=pc.iceGatheringState;
-        out.raw=candidateLine(pc.localDescription.sdp).map(parse);
+        out.collected=now();
+        const [, ...sections]=pc.localDescription.sdp.split(/^m=/m);
+        out.sections=sections.map((part,index)=>({index,mid:part.match(/^a=mid:(\S+)/m)?.[1],
+          candidates:candidateLine(part).length}));
+        out.raw=sections.flatMap((part,index)=>candidateLine(part).map(line=>({
+          ...parse(line),mid:out.sections[index].mid,index})));
+        if(out.raw.length!==candidateLine(pc.localDescription.sdp).length)
+          throw Error('unscoped ICE candidate');
         // 기본 주소도 비소유 인터페이스를 광고하지 않도록 ICE의 미지정 주소를 쓴다.
         const decisions=await window.__projectPublisherIce(out.raw);
         out.decisions=decisions;
+        out.reasons=decisions.map((d,i)=>d==='mask'?'owned socket, redact related address':
+          d==='keep'?'loopback':!loop(out.raw[i].address)?'non-loopback':'unsupported or unbound base');
         let ordinal=0;
         const offer=lines.flatMap(line=>{
           if(!line.startsWith('a=candidate:'))return [line];
@@ -1141,24 +1195,44 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
           .map(line=>/^(?:c=|a=rtcp:|o=)/.test(line)?line.replace(/IN IP(4|6) \S+$/,(_,v)=>v==='4'?'IN IP4 0.0.0.0':'IN IP6 ::'):line)
           .join('\r\n');
         out.offered=candidateLine(offer).map(parse);
-        if (!out.offered.length || out.gathering!=='complete') throw Error('publisher has no loopback candidate');
-          return offer;
+        if (!out.offered.length || out.gathering!=='complete') throw Error(out.role+' has no loopback candidate');
+        return offer;
       }
       await gather(peer,await peer.createOffer());
       const offer=await project(peer,audit);
       audit.offer=description(offer,'sendonly');
       if(!audit.offer[0].candidates)throw Error('unbound BUNDLE transport');
       let answer;
+      const deferred=[];
       if(probe){
         // 이 분기는 WHIP 신호를 만들지 않고 소유 피어 간의 실제 RTP만 확인한다.
-        sink=makePeer();
+        const receiver=audit.receiver={};
+        sink=makePeer(receiver,'receiver');
         monitor=document.createElement('video');
         monitor.muted=true;monitor.autoplay=true;
         document.body.append(monitor);
-        sink.ontrack=event=>{monitor.srcObject=event.streams[0];};
-        await sink.setRemoteDescription({type:'offer',sdp:offer});
+        sink.ontrack=event=>{received.push(event.track);monitor.srcObject=event.streams[0];};
+        // 수집이 끝나기 전에 원격 후보로 연결 검사가 시작되지 않게 한다.
+        // 소유 피어에만 실제 후보를 원래 MID와 순서대로 나중에 전달한다.
+        let index=-1;
+        const pending=offer.split('\r\n').filter(line=>{
+          if(line.startsWith('m='))index++;
+          if(line==='a=end-of-candidates')return false;
+          if(!line.startsWith('a=candidate:'))return true;
+          if(index!==0 || !ownedCandidate(line))throw Error('unbound probe BUNDLE candidate');
+          deferred.push({candidate:line.slice(2),sdpMLineIndex:index,sdpMid:audit.offer[index].mid});
+          return false;
+        }).join('\r\n');
+        if(!deferred.length||candidateLine(pending).length||!/^a=ice-options:.*\btrickle\b/m.test(pending))
+          throw Error('invalid deferred ICE offer');
+        receiver.deferred=deferred.length;
+        await sink.setRemoteDescription({type:'offer',sdp:pending});
+        if(!sink.canTrickleIceCandidates)throw Error('receiver cannot accept trickle ICE');
         await gather(sink,await sink.createAnswer());
-        answer=await project(sink,audit.receiver={});
+        answer=await project(sink,receiver);
+        if(!receiver.offered.length||receiver.offered.some(c=>c.protocol!=='udp')||
+          !receiver.sections[0].candidates||receiver.sections[1].candidates)
+          throw Error('unbound receiver BUNDLE candidate');
       } else {
         const created=await fetch('/whip/publish?sourceId='+encodeURIComponent(sourceId),
           {method:'POST',headers:{'content-type':'application/sdp'},body:offer,redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -1177,6 +1251,15 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
       audit.answer=description(answer,'recvonly');
       audit.remote.push(...candidateLine(answer).map(parse));
       await peer.setRemoteDescription({type:'answer',sdp:answer});
+      if(probe){
+        audit.receiver.delivery=[];
+        for(const item of deferred){
+          await sink.addIceCandidate(item);
+          audit.receiver.delivery.push({at:now(),mid:item.sdpMid,index:item.sdpMLineIndex,...parse('a='+item.candidate)});
+        }
+        await sink.addIceCandidate(null);
+        audit.receiver.end=now();
+      }
       if(senders.some((tx,i)=>tx.mid!==audit.offer[i].mid||tx.mid!==audit.answer[i].mid||tx.currentDirection!=='sendonly'))
         throw Error('sender MID or direction differs');
       const deadline=Date.now()+8000;
@@ -1229,10 +1312,37 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
             const sample={frames:sent.framesEncoded,bytes:sent.bytesSent,videoPackets:sent.packetsSent,
               audioBytes:sound.bytesSent,audioPackets:sound.packetsSent,clock:audio.currentTime};
             if(probe){
-              const inbound=[...(await sink.getStats()).values()].filter(r=>r.type==='inbound-rtp');
-              const a=inbound.find(r=>r.kind==='audio'),v=inbound.find(r=>r.kind==='video');
-              Object.assign(sample,{decoded:v?.framesDecoded||0,receivedAudio:a?.totalSamplesReceived||0,
-                energy:a?.totalAudioEnergy||0});
+              const rx=await sink.getStats();
+              const inbound=[...rx.values()].filter(r=>r.type==='inbound-rtp');
+              const [v,a]=kinds.map(kind=>inbound.find(r=>r.kind===kind));
+              const selected=rx.get(rx.get(v?.transportId)?.selectedCandidatePairId);
+              const endpointAt=id=>{
+                const c=rx.get(id);
+                return {address:c?.address,port:c?.port,protocol:c?.protocol,type:c?.candidateType};
+              };
+              const receiver=audit.receiver;
+              receiver.last={state:selected?.state,connection:sink.connectionState,
+                local:endpointAt(selected?.localCandidateId),remote:endpointAt(selected?.remoteCandidateId),
+                inbound:inbound.map(r=>({kind:r.kind,mid:r.mid,codec:rx.get(r.codecId)?.mimeType,
+                  packets:r.packetsReceived,bytes:r.bytesReceived}))};
+              if(selected?.state==='succeeded'&&v?.packetsReceived>0&&a?.packetsReceived>0){
+                const same=(x,y)=>x.address===y.address&&x.port===y.port&&x.protocol===y.protocol;
+                const {local,remote}=receiver.last;
+                if(!same(local,audit.pair.remote)||!same(remote,audit.pair.local))
+                  throw Error('unconfirmed reciprocal receiver pair');
+                if(v.transportId!==a.transportId||[v,a].some((r,i)=>r.mid!==audit.answer[i].mid||
+                  rx.get(r.codecId)?.mimeType?.toLowerCase()!==codecs[r.kind]))
+                  throw Error('unexpected inbound A/V transport or codec');
+                if(received.length!==2||kinds.some(kind=>!received.some(t=>t.kind===kind&&t.readyState==='live')))
+                  throw Error('missing live receiver track');
+                receiver.pair={local,remote};
+                Object.assign(sample,{decoded:v.framesDecoded||0,receivedAudio:a.totalSamplesReceived||0,
+                  energy:a.totalAudioEnergy||0,videoReceived:v.packetsReceived,audioReceived:a.packetsReceived,
+                  videoInBytes:v.bytesReceived,audioInBytes:a.bytesReceived});
+              } else {
+                await new Promise(resolve=>setTimeout(resolve,100));
+                continue;
+              }
             }
             audit.last.sample=sample;
             if(!audit.first)audit.first=sample;
@@ -1262,7 +1372,7 @@ export function readyPublisher(status,id) {
     rows[0].hasVideo && rows[0].hasAudio && rows[0];
 }
 
-async function startPublisher(page,base,id,admin,port,dir) {
+async function startPublisher(page,base,id,admin,port,dir,stunTrace) {
   const response=await page.goto(base+'/ops/home');
   assert.equal(response.status(),200);
   const config=await page.evaluate(async()=> (await fetch('/webrtc/config',{redirect:'error'})).json());
@@ -1271,6 +1381,11 @@ async function startPublisher(page,base,id,admin,port,dir) {
   await bindPublisherProjection(page);
   try {
     const audit=await page.evaluate(publisherPeer,{sourceId:id,port,server});
+    try {audit.bindings=publisherBindings(audit,stunTrace);}
+    catch(error){
+      await page.evaluate(()=>window.__sourceEffectsPublisherClose()).catch(e=>journal(dir,{phase:'publisher-cleanup-failed',cleanup:e.message}));
+      throw error;
+    }
     journal(dir,{phase:'publisher-connected',audit});
   } catch(error) {
     journal(dir,{phase:'publisher-failed',audit:await page.evaluate(()=>window.__publisherAudit).catch(()=>null)});
@@ -1434,7 +1549,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
     boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles}};
 }
 
-async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateContext,owned,ownedRules,dir,localIcePort) {
+async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateContext,owned,ownedRules,dir,localIcePort,stunTrace) {
   assert(Number.isInteger(localIcePort) && localIcePort>0,'missing owned ICE fixture');
   const base=runtime.httpBase;
   const flow=await observeLocalMedia(page.context(),runtime,localIcePort,contexts[1].blocked);
@@ -1603,7 +1718,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
       const label='owned-publish-'+randomUUID();
       let publisher;
       try {
-        publisher=await startPublisher(publishPage,base,label,admin,localIcePort,dir);
+        publisher=await startPublisher(publishPage,base,label,admin,localIcePort,dir,stunTrace);
         const d=await createInput(page,base,admin,owned,'webrtc',label);
         assert.notEqual(d.id,label);
         const published=await play(d.id,d.id,'WHIP');
@@ -1704,7 +1819,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
   }
 }
 
-export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,incidentInput}={}) {
+export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,stunTrace,incidentInput}={}) {
   const mode=validateSourceEffects(features);
   const base=runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -1727,7 +1842,7 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
     if (mode==='--source-incident') observations=await observeIncidents(page,runtime,observer,
       contexts[2].context,incidentInput,owned,dir);
     if (mode==='--source-media') observations=await checkMedia(page,runtime,browser,contexts,
-      observer,request,isolateContext,owned,ownedRules,dir,localIcePort);
+      observer,request,isolateContext,owned,ownedRules,dir,localIcePort,stunTrace);
     assert.deepEqual([...observations.keys()].sort(),features.map(f=>f.id).sort());
   } catch(error) {
     firstFailure=error;

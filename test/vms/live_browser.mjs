@@ -23,9 +23,17 @@ export function validateLiveCases(feature) {
 }
 
 // 외부 STUN 대신 이 실행이 소유한 UDP4 소켓에서 RFC 5389 Binding 응답만 반환한다.
-export async function openLocalIce() {
+export async function openLocalIce(trace) {
+  const now = () => performance.timeOrigin + performance.now();
   const socket = dgram.createSocket('udp4');
   socket.on('message', (msg, remote) => {
+    // 원시 패킷을 보존하지 않고 소유 Binding 거래와 전송 완료를 구별한다.
+    const row = trace && {at:Date.now(),received:now(), address:remote.address, port:remote.port,
+      server:socket.address().port, size:msg.length, accepted:false};
+    if (trace) {
+      if (trace.length < 512) trace.push(row);
+      else trace[0].overflow = true;
+    }
     if (remote.address !== '127.0.0.1' || msg.length < 20 || msg.readUInt16BE(0) !== 1 ||
         msg.length !== 20 + msg.readUInt16BE(2) || msg.readUInt32BE(4) !== 0x2112a442) return;
     const reply = Buffer.alloc(32);
@@ -37,7 +45,12 @@ export async function openLocalIce() {
     reply[25] = 1;
     reply.writeUInt16BE(remote.port ^ 0x2112, 26);
     reply.writeUInt32BE(0x7f000001 ^ 0x2112a442, 28);
-    socket.send(reply, remote.port, '127.0.0.1');
+    if (row) Object.assign(row,{accepted:true, id:msg.toString('hex',8,20),
+      responseId:reply.toString('hex',8,20), type:reply.readUInt16BE(), bytes:reply.length,
+      mappedPort:reply.readUInt16BE(26) ^ 0x2112, mappedIp:reply.readUInt32BE(28) ^ 0x2112a442});
+    socket.send(reply, remote.port, '127.0.0.1', row ? (error, sent) => {
+      Object.assign(row,{completed:now(),sent,error:error?.code || null});
+    } : undefined);
   });
   await new Promise((resolve, reject) => {
     socket.once('error', reject);

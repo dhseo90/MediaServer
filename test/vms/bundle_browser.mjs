@@ -564,6 +564,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   const cacheOwner = registerDirectory(cache);
   process.env.MEDIA_SERVER_GST_CACHE_DIR = cache;
   process.env.MEDIA_SERVER_RECORDING_ENABLED = (searchRunner || supplement) ? '1' : '0';
+  const stunTrace = option === '--source-media' ? [] : undefined;
   let recordingInput;
   let localIce, handle, browser, configuration, failure, setupObservations;
   const close = bindChromeCleanup(async () => {
@@ -588,6 +589,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
     });
     if (localIce) await release('ice',()=>localIce.close());
+    if (localIce && stunTrace) await release('iceEvidence',()=>write(path.join(dir,'stun-transactions.json'),stunTrace));
     await release('cache',()=>{
       assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
       if (build.preparedCache) {
@@ -617,7 +619,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (build.preparedCache) assert.deepEqual(verifiedBuild(binary,provenance),build);
     write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,elapsedMs,at:new Date().toISOString(),transition:build.transition});
     const media = option === '--source-media' ? await import('./live_browser.mjs') : null;
-    if (liveRunner || effects || media) localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce();
+    if (liveRunner || effects || media) localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce(stunTrace);
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
       localEvidence:Boolean(evidenceRunner || reviewRunner),
@@ -681,7 +683,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (effects || sources) {
       const groups = effects ? await effects.checkRuleEffects(browser,handle,features,isolateContext,dir)
         : await sources.checkSourceEffects(browser,handle,features,isolateContext,dir,
-          {localIcePort:localIce?.port,incidentInput:recordingInput});
+          {localIcePort:localIce?.port,stunTrace,incidentInput:recordingInput});
       assert.equal(groups.length,features.length);
       for (const [i,feature] of features.entries()) {
         checkSupplementRows(feature,groups[i]);
