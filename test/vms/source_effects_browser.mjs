@@ -793,35 +793,189 @@ export async function inspectPlaybackResponse(response,observation) {
   return body;
 }
 
-// 표시 중인 영상 트랙에서 같은 수신 peer를 찾는다. 음소거 여부와 별개로 비무음 디코딩을 확인한다.
-async function receivedAV(video){
-  return video.evaluate(async node=>{
-    const videoTrack=node.srcObject.getVideoTracks()[0];
-    const pc=[...window.__vmsObservedPeers].find(p=>p.getReceivers().some(r=>r.track===videoTrack));
-    if(!pc)throw Error('missing WHIP consumer peer');
-    let first;
-    const until=Date.now()+6000;
+// 실제 게시자·격리 피어·Client에서 동일한 판독기를 해당 문서에만 설치한다.
+export function installSignalOracle(){
+  function statistic(value){
+    if(value===null)return {state:'null'};
+    if(value===undefined)return {state:'undefined'};
+    if(!Number.isFinite(value))return {state:String(value)};
+    return {state:value===0?'zero':'finite',value};
+  }
+  // 440Hz 성분의 직교 투영이 나머지 성분의 합보다 큰지 확인한다.
+  // 신호 크기와 위상은 자유롭고, 기준 주파수의 양옆 한 구간도 대조한다.
+  function analyse(pcm,rate){
+    if(pcm.length!==4096||!pcm.every(Number.isFinite)||!(rate>880))throw Error('invalid PCM');
+    let power=0;
+    for(const x of pcm)power+=x*x;
+    const share=hz=>{
+      let re=0,im=0;
+      for(let i=0;i<pcm.length;++i){
+        const angle=i*2*Math.PI*hz/rate;
+        re+=pcm[i]*Math.cos(angle); im+=pcm[i]*Math.sin(angle);
+      }
+      return power?2*(re*re+im*im)/(pcm.length*power):0;
+    };
+    const tone=share(440),lo=share(440-rate/pcm.length),hi=share(440+rate/pcm.length);
+    return {rms:Math.sqrt(power/pcm.length),tone,lo,hi,match:tone>0.5&&tone>lo&&tone>hi};
+  }
+  function meter(context,track,report){
+    if(track?.kind!=='audio'||!track.id||track.readyState!=='live'||!track.enabled)
+      throw Error('missing actual audio track');
+    Object.assign(report,{track:track.id,rate:context.sampleRate,windows:[],closed:false});
+    const nodes=[];
+    function close(){
+      const errors=[];
+      for(const n of nodes)try{n.disconnect();}catch(e){errors.push(e);}
+      if(errors.length)throw new AggregateError(errors,'audio monitor disconnect');
+      report.closed=true;
+    }
+    let analyser;
+    try{
+      const source=context.createMediaStreamSource(new MediaStream([track]));
+      nodes.push(source);
+      analyser=context.createAnalyser();nodes.push(analyser);analyser.fftSize=4096;
+      const mute=context.createGain();nodes.push(mute);mute.gain.value=0;
+      source.connect(analyser);analyser.connect(mute);mute.connect(context.destination);
+      report.outputGain=mute.gain.value;
+    }catch(e){close();throw e;}
+    function sample(){
+      report.context=context.state;
+      if(report.closed||context.state!=='running'||track.readyState!=='live'||!track.enabled)
+        throw Error('inactive signal path');
+      if(report.windows.length===2)return;
+      const time=context.currentTime,prior=report.windows.at(-1);
+      if(!Number.isFinite(time)||time<(prior?.time??0)+4096/context.sampleRate)return;
+      const pcm=new Float32Array(4096);
+      analyser.getFloatTimeDomainData(pcm);
+      const point={time,muted:track.muted,...analyse(pcm,context.sampleRate)};
+      report.last=point;
+      if(!point.match||point.muted)return;
+      const bytes=btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)));
+      if(prior?.float32===bytes)return;
+      report.windows.push({...point,float32:bytes});
+    }
+    return {sample,close};
+  }
+  // 각 누적값의 첫 유효 표본과 증가 시점을 따로 둔다. 통계 객체나 트랙이 바뀌면 결합하지 않는다.
+  function progress(out){
+    const bindings=new Map();
+    Object.assign(out,{streams:{},first:{},progress:{},advancedAt:{},statistics:[]});
+    function observe(label,pc,tx,item,stats){
+      const rx=item.type==='inbound-rtp';
+      const track=(rx?tx?.receiver:tx?.sender)?.track;
+      const codec=stats.get(item.codecId)?.mimeType?.toLowerCase();
+      const identity={id:item.id,ssrc:item.ssrc,mid:item.mid,kind:item.kind,codec,track:track?.id,
+        transport:item.transportId};
+      if(!track?.id||!track.enabled||track.readyState!=='live'||track.kind!==item.kind||!item.id||
+        !Number.isInteger(item.ssrc)||!item.transportId||!item.mid||tx.mid!==item.mid||
+        codec!==(item.kind==='audio'?'audio/opus':'video/h264')||
+        (rx&&item.trackIdentifier!==track.id))
+        throw Error('unbound '+label+' RTP track');
+      const prior=bindings.get(label);
+      if(!prior){
+        bindings.set(label,{pc,tx,track});
+        out.streams[label]=identity;
+      }else if(prior.pc!==pc||prior.tx!==tx||prior.track!==track||
+        JSON.stringify(identity)!==JSON.stringify(out.streams[label]))throw Error('changed '+label+' generation');
+      if(!Number.isFinite(item.timestamp))throw Error('missing RTP timestamp');
+      const state=bindings.get(label);
+      if(item.timestamp<state.at)throw Error('stale RTP report');
+      if(item.timestamp===state.at)return;
+      state.at=item.timestamp;
+      const video=item.kind==='video';
+      const values=rx?(video?{decoded:item.framesDecoded,videoReceived:item.packetsReceived,videoInBytes:item.bytesReceived}:
+        {receivedAudio:item.totalSamplesReceived,audioReceived:item.packetsReceived,audioInBytes:item.bytesReceived}):
+        (video?{frames:item.framesEncoded,videoPackets:item.packetsSent,bytes:item.bytesSent}:
+          {audioPackets:item.packetsSent,audioBytes:item.bytesSent});
+      if(!video){
+        const point={label,at:item.timestamp};
+        const source=rx?item:stats.get(item.mediaSourceId);
+        if(!rx&&source?.trackIdentifier&&source.trackIdentifier!==track.id)throw Error('changed sender source');
+        for(const k of ['totalAudioEnergy','audioLevel','totalSamplesDuration'])point[k]=statistic(source?.[k]);
+        if(rx){
+          for(const k of ['totalSamplesReceived','concealedSamples','silentConcealedSamples','packetsLost'])
+            point[k]=statistic(item[k]);
+          if(Number.isFinite(item.concealedSamples)&&Number.isFinite(item.totalSamplesReceived))
+            values.unconcealed=item.totalSamplesReceived-item.concealedSamples;
+        }
+        out.statistics.push(point);
+      }
+      for(const [key,value] of Object.entries(values)){
+        if(!Number.isFinite(value))continue;
+        if(value<0||value<out.progress[key])throw Error('regressed '+key);
+        out.first[key]??=value;
+        out.progress[key]=value;
+        if(value>out.first[key])out.advancedAt[key]??=item.timestamp;
+      }
+    }
+    function pending(send,receive){
+      const keys=[];
+      if(send)keys.push('videoPackets','bytes','frames','audioPackets','audioBytes');
+      if(receive)keys.push('videoReceived','videoInBytes','audioReceived','audioInBytes','decoded','receivedAudio');
+      if('unconcealed' in out.first)keys.push('unconcealed');
+      return keys.filter(k=>!(k in out.advancedAt));
+    }
+    return {observe,pending};
+  }
+  window.__u7Signal={statistic,analyse,meter,progress};
+}
+
+// 실제 표시 영상의 peer에서 오디오 수신기를 선택한다. 제품 트랙과 출력 설정은 건드리지 않는다.
+export async function clientSignal(node){
+  const report={signal:{},muted:node.muted};
+  const until=Date.now()+6000;
+  let context,meter;
+  try{
+    const video=node.srcObject?.getVideoTracks()[0];
+    const peers=[...window.__vmsObservedPeers].filter(p=>p.getReceivers().some(r=>r.track===video));
+    if(!video||peers.length!==1)throw Error('missing or ambiguous WHIP consumer peer');
+    const [pc]=peers;
+    const vt=pc.getTransceivers().find(t=>t.receiver.track===video);
+    const sounds=pc.getTransceivers().filter(t=>t.receiver.track.kind==='audio'&&
+      ['recvonly','sendrecv'].includes(t.currentDirection));
+    if(!vt||sounds.length!==1)throw Error('missing or ambiguous audio receiver');
+    const [at]=sounds;
+    const oracle=window.__u7Signal;
+    const counts=oracle.progress(report);
+    context=new AudioContext({sampleRate:48000});
+    if(context.state==='suspended'){
+      let timer;
+      try{await Promise.race([context.resume(),new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('client audio suspended')),Math.min(1500,until-Date.now()));
+      })]);}finally{clearTimeout(timer);}
+    }
+    meter=oracle.meter(context,at.receiver.track,report.signal);
     do {
+      if(pc.connectionState!=='connected'||node.srcObject?.getVideoTracks()[0]!==video||node.muted!==report.muted)
+        throw Error('changed Client connection, output or video');
       const stats=await pc.getStats();
-      const sample={};
-      for(const item of stats.values()){
-        if(item.type!=='inbound-rtp'||!item.packetsReceived||!item.bytesReceived)continue;
-        const track=pc.getReceivers().find(r=>r.track?.id===item.trackIdentifier)?.track;
-        if(track?.readyState!=='live')continue;
-        const codec=stats.get(item.codecId)?.mimeType?.toLowerCase();
-        if(track===videoTrack&&codec==='video/h264')Object.assign(sample,
-          {video:item.bytesReceived,frames:item.framesDecoded});
-        if(track.kind==='audio'&&codec==='audio/opus')Object.assign(sample,
-          {audio:item.bytesReceived,samples:item.totalSamplesReceived,energy:item.totalAudioEnergy});
+      for(const [label,tx] of [['video',vt],['audio',at]]){
+        const rows=[...stats.values()].filter(r=>r.type==='inbound-rtp'&&r.kind===label&&r.mid===tx.mid);
+        if(rows.length>1)throw Error('ambiguous '+label+' SSRC');
+        if(rows.length)counts.observe(label,pc,tx,rows[0],stats);
       }
-      if(Object.keys(sample).length===5&&Object.values(sample).every(n=>n>0)){
-        if(!first)first=sample;
-        else if(Object.keys(first).every(k=>sample[k]>first[k]))return {first,progress:sample};
-      }
+      meter.sample();
+      report.pending=counts.pending(false,true);
+      if(!report.pending.length&&report.signal.windows.length===2){report.complete=true;break;}
       await new Promise(resolve=>setTimeout(resolve,100));
     }while(Date.now()<until);
-    throw Error('no decoded H264/Opus progress on WHIP consumer');
-  });
+    if(!report.complete)throw Error('Client incomplete '+(report.pending.join(',')||'440Hz audio'));
+  }catch(error){report.error=error.message;}
+  finally{
+    try{meter?.close();}catch(e){report.disconnectError=e.message;}
+    try{await context?.close();}catch(e){report.contextError=e.message;}
+    report.returned=context?.state;
+  }
+  return report;
+}
+
+async function receivedAV(video,record){
+  await video.page().evaluate(installSignalOracle);
+  const report=await video.evaluate(clientSignal);
+  record({phase:'client-signal',report});
+  assert(report.complete&&!report.error,report.error||'missing Client signal');
+  assert(report.signal.closed&&report.returned==='closed'&&!report.disconnectError&&!report.contextError,'Client analyser cleanup');
+  return report;
 }
 
 async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV) {
@@ -877,7 +1031,7 @@ async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV
     const active=await resources(admin,base);
     assert(active.aliases===1 && active.peers>=1);
     const health=await observe();
-    const av=requireAV?await receivedAV(video):null;
+    const av=requireAV?await receivedAV(video,record):null;
     Object.assign(outcome,{av,sessionStatus:response.status(),observed,pair,active,health});
   } catch(error){errors.push(error);outcome.waitExpired=error.name==='TimeoutError';}
   // 재생 단언의 만료는 확정된 실패다. 동일 POST의 지연 응답과 취소는 별도 반환 구간에서 관측한다.
@@ -966,6 +1120,7 @@ export function publisherProjection(raw,interfaces) {
 }
 
 export async function bindPublisherProjection(page){
+  await page.evaluate(installSignalOracle);
   const interfaces=new Set(Object.values(os.networkInterfaces()).flat().filter(Boolean).map(i=>i.address.split('%')[0]));
   await page.exposeFunction('__projectPublisherIce',raw=>publisherProjection(raw,interfaces));
 }
@@ -1002,6 +1157,9 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
     const config={iceServers:[{urls:server}],bundlePolicy:'max-bundle'};
     const audit=window.__publisherAudit={port,raw:[],offered:[],remote:[]};
     let peer,sink,monitor,osc,gain,audio,canvas,timer,route,closing;
+    const oracle=window.__u7Signal;
+    const counts=oracle.progress(audit.metrics={});
+    let transmit,receive;
     const headers={};
     const candidateLine=sdp=>sdp.split(/\r?\n/).filter(line=>line.startsWith('a=candidate:'));
     // BUNDLE의 첫 MID가 공유 전송을 소유한다. port=0은 종속 bundle-only 제안에만 허용한다.
@@ -1029,6 +1187,8 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
       const errors=[];
       const release=fn=>{try{fn();}catch(error){errors.push(error);}};
       clearInterval(timer);
+      release(()=>receive?.close());
+      release(()=>transmit?.close());
       release(()=>osc?.stop());
       release(()=>osc?.disconnect());
       release(()=>gain?.disconnect());
@@ -1093,6 +1253,7 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         })]);} finally { clearTimeout(timeout); }
       }
       if(audio.state!=='running')throw Error('inactive audio context');
+      transmit=oracle.meter(audio,tracks[1],audit.transmit={});
       const now=()=>Date.now();
       const makePeer=(out,role)=>{
         Object.assign(out,{role,opened:now(),events:[],errors:[],states:[]});
@@ -1264,7 +1425,7 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         throw Error('sender MID or direction differs');
       const deadline=Date.now()+8000;
       const accepted=new Set();
-      const advances=(a,b)=>Object.keys(a).every(k=>Number.isFinite(b[k])&&b[k]>a[k]);
+      audit.pending=['ICE connection'];
       do {
         if(!probe){
           const ice=await fetch(route+'/ice',{headers,redirect:'error',signal:AbortSignal.timeout(1500)});
@@ -1288,6 +1449,7 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         if(peer.connectionState==='connected') {
           if(audio.state!=='running'||tracks.some(t=>t.readyState!=='live'||!t.enabled))
             throw Error('publisher media stopped');
+          audit.pending=['outbound RTP or selected pair'];
           const stats=await peer.getStats();
           audit.last.outbound=[...stats.values()].filter(r=>r.type==='outbound-rtp').map(r=>({
             kind:r.kind,mid:r.mid,codec:stats.get(r.codecId)?.mimeType,packets:r.packetsSent,bytes:r.bytesSent,
@@ -1309,8 +1471,11 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
               return {address:c.address,port:c.port,protocol:c.protocol,type:c.candidateType};
             };
             audit.pair={local:endpoint(pair.localCandidateId,audit.offered),remote:endpoint(pair.remoteCandidateId,audit.remote)};
-            const sample={frames:sent.framesEncoded,bytes:sent.bytesSent,videoPackets:sent.packetsSent,
-              audioBytes:sound.bytesSent,audioPackets:sound.packetsSent,clock:audio.currentTime};
+            if(senders.some((tx,i)=>tx.sender.track!==tracks[i]))throw Error('publisher track replaced');
+            counts.observe('sendVideo',peer,senders[0],sent,stats);
+            counts.observe('sendAudio',peer,senders[1],sound,stats);
+            transmit.sample();
+            audit.pending=['receiver connection or inbound RTP'];
             if(probe){
               const rx=await sink.getStats();
               const inbound=[...rx.values()].filter(r=>r.type==='inbound-rtp');
@@ -1336,18 +1501,28 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
                 if(received.length!==2||kinds.some(kind=>!received.some(t=>t.kind===kind&&t.readyState==='live')))
                   throw Error('missing live receiver track');
                 receiver.pair={local,remote};
-                Object.assign(sample,{decoded:v.framesDecoded||0,receivedAudio:a.totalSamplesReceived||0,
-                  energy:a.totalAudioEnergy||0,videoReceived:v.packetsReceived,audioReceived:a.packetsReceived,
-                  videoInBytes:v.bytesReceived,audioInBytes:a.bytesReceived});
+                for(const item of [v,a]){
+                  const tx=sink.getTransceivers().find(t=>t.mid===item.mid);
+                  if(!received.includes(tx?.receiver.track))throw Error('unowned received track');
+                  counts.observe('receive-'+item.kind,sink,tx,item,rx);
+                }
+                receive??=oracle.meter(audio,received.find(t=>t.kind==='audio'),audit.receive={});
+                audit.muted=monitor.muted;
+                receive.sample();
               } else {
                 await new Promise(resolve=>setTimeout(resolve,100));
                 continue;
               }
             }
-            audit.last.sample=sample;
-            if(!audit.first)audit.first=sample;
-            else if(advances(audit.first,sample)){
-              audit.progress=sample;
+            audit.last.sample={...audit.metrics.progress,clock:audio.currentTime};
+            audit.first??={...audit.metrics.first,clock:audio.currentTime};
+            audit.pending=counts.pending(true,probe);
+            if(audio.currentTime<=audit.first.clock)audit.pending.push('audio clock');
+            if(audit.transmit.windows.length<2)audit.pending.push('transmitted 440Hz');
+            if(probe&&audit.receive.windows.length<2)audit.pending.push('received 440Hz');
+            if(!audit.pending.length){
+              audit.first={...audit.metrics.first,clock:audit.first.clock};
+              audit.progress=audit.last.sample;
               audit.tracks=tracks.map((t,i)=>({kind:t.kind,state:t.readyState,mid:senders[i].mid,codec:codecs[t.kind]}));
               if(probe)return await window.__sourceEffectsPublisherClose();
               return audit;
@@ -1356,7 +1531,7 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         }
         await new Promise(resolve=>setTimeout(resolve,100));
       } while(Date.now()<deadline);
-      throw Error('publisher did not connect');
+      throw Error('publisher incomplete: '+audit.pending.join(', '));
     } catch(error) {
       audit.firstFailure=error.message;
       try {await window.__sourceEffectsPublisherClose();}

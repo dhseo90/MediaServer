@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import {publisherPeer,publisherBindings,publisherProjection,inspectPlaybackResponse,readyPublisher} from './source_effects_browser.mjs';
+import {installSignalOracle,clientSignal,publisherPeer,publisherBindings,publisherProjection,inspectPlaybackResponse,readyPublisher} from './source_effects_browser.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
 
 const server='stun:127.0.0.1:4242';
@@ -12,11 +12,16 @@ const other='a=candidate:2 1 UDP 13 192.0.2.1 5531 typ host';
 function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
   const calls=[],window={__projectPublisherIce:raw=>publisherProjection(raw,new Set(['192.0.2.1']))};
   let samples=0;
-  const track=kind=>({kind,enabled:true,readyState:'live',stop(){this.readyState='ended';}});
+  const track=kind=>({id:kind,kind,enabled:true,readyState:'live',stop(){this.readyState='ended';}});
   const signal=(dir,candidates)=>['v=0','a=group:BUNDLE 0 1','m=video 9 UDP/TLS/RTP/SAVPF 96',
     'a=mid:0','a=ice-options:trickle','a='+dir,'a=rtpmap:96 H264/90000',...candidates,'m=audio 9 UDP/TLS/RTP/SAVPF 111',
     'a=mid:1','a='+dir,'a=rtpmap:111 opus/48000/2',''].join('\r\n');
   class Audio {
+    sampleRate=48000;
+    createMediaStreamSource(){return {connect(){},disconnect(){}};}
+    createAnalyser(){return {connect(){},disconnect(){},getFloatTimeDomainData(x){
+      for(let i=0;i<x.length;i++)x[i]=Math.sin(i*2*Math.PI*440/48000+samples);
+    }};}
     state=options.audioState||'running';
     get currentTime(){return samples/10;}
     createMediaStreamDestination(){return {stream:{getAudioTracks:()=>options.audioMissing?[]:[track('audio')]}};}
@@ -28,7 +33,8 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
     constructor(config){this.opts=config;this.canTrickleIceCandidates=true;}
     getConfiguration(){return this.opts;}
     addEventListener(){}
-    addTransceiver(t){return {mid:t.kind==='video'?'0':'1',currentDirection:'sendonly',setCodecPreferences(){}};}
+    getTransceivers(){return this.rx;}
+    addTransceiver(t){return {sender:{track:t},mid:t.kind==='video'?'0':'1',currentDirection:'sendonly',setCodecPreferences(){}};}
     createOffer(){return {sdp:signal('sendonly',lines)};}
     setLocalDescription(value){this.localDescription=value;this.iceGatheringState='complete';}
     createAnswer(){return {sdp:signal('recvonly',[answer])};}
@@ -37,7 +43,8 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
         assert(!/a=(candidate:|end-of-candidates)/.test(desc.sdp));
         this.receiver=true;
         calls.push('deferred');
-        for(const kind of ['video','audio'])this.ontrack({track:track(kind),streams:[{}]});
+        this.rx=['video','audio'].map((k,i)=>({mid:String(i),receiver:{track:track(k)}}));
+        for(const tx of this.rx)this.ontrack({track:tx.receiver.track,streams:[{}]});
       }else calls.push(...(options.probe?['answer']:[]));
       this.connectionState='connected';
     }
@@ -54,15 +61,15 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
       const frame=++samples;
       const ep={protocol:'udp',address:'127.0.0.1',port:4321};
       if(this.receiver){
-        const inbound=(kind,mid,codecId)=>({type:'inbound-rtp',kind,mid,codecId,transportId:'t',
+        const inbound=(kind,mid,codecId)=>({type:'inbound-rtp',id:kind,trackIdentifier:kind,ssrc:10+Number(mid),timestamp:frame,kind,mid,codecId,transportId:'t',
           packetsReceived:frame,bytesReceived:frame*22,framesDecoded:frame,totalSamplesReceived:frame*48,totalAudioEnergy:frame/20});
         return new Map([['media',inbound('video','0','v')],['sound',inbound('audio','1','a')],
           ['v',{mimeType:'video/H264'}],['a',{mimeType:options.sinkCodec||'audio/opus'}],
           ['t',{selectedCandidatePairId:'p'}],['p',{state:'succeeded',localCandidateId:'l',remoteCandidateId:'r'}],
           ['l',{...ep,port:options.sinkPort||4322}],['r',ep]]);
       }
-      return new Map([['media',{type:'outbound-rtp',kind:'video',mid:'0',codecId:'v',packetsSent:frame,framesEncoded:frame,bytesSent:frame*50,transportId:'t'}],
-        ['sound',{type:'outbound-rtp',kind:'audio',mid:'1',codecId:'a',packetsSent:frame,bytesSent:frame*30,transportId:'t'}],
+      return new Map([['media',{type:'outbound-rtp',id:'video',ssrc:24,timestamp:frame,kind:'video',mid:'0',codecId:'v',packetsSent:frame,framesEncoded:frame,bytesSent:frame*50,transportId:'t'}],
+        ['sound',{type:'outbound-rtp',id:'audio',ssrc:23,timestamp:frame,kind:'audio',mid:'1',codecId:'a',packetsSent:frame,bytesSent:frame*30,transportId:'t'}],
         ['v',{mimeType:'video/H264'}],['a',{mimeType:options.codec||'audio/opus'}],
         ['t',{selectedCandidatePairId:'p'}],['p',{state:'succeeded',localCandidateId:'l',remoteCandidateId:'r'}],
         ['l',ep],['r',{...ep,address:remote,port:options.probe?4322:4321}]]);
@@ -70,6 +77,7 @@ function fixture(lines,answer=local,remote='127.0.0.1',options={}) {
   }
   const canvas={pause(){},remove(){},getContext:()=>({fillRect(){}}),captureStream:()=>({addTrack(){},
     getVideoTracks:()=>options.videoMissing?[]:[track('video')]})};
+  vm.runInNewContext('('+installSignalOracle.toString()+')()',{window,btoa,MediaStream:class{}});
   const go=vm.runInNewContext('('+publisherPeer.toString()+')',{
     window,document:{body:{append(){}},createElement:()=>canvas},
     AudioContext:Audio,AggregateError,RTCRtpSender:{getCapabilities:k=>({codecs:options.absentKind===k?[]:
@@ -300,4 +308,72 @@ test('server transactions, endpoint, owner generation, candidate event and SDP m
     assert.throws(()=>publisherBindings(audit,[tx[0],{...tx[1],...delta}]));
   for(const change of [{raw:[]},{events:[]},{offered:[]},{sections:[{mid:'1'}]},audit])
     assert.throws(()=>publisherBindings({...audit,receiver:{...audit.receiver,...change}},tx));
+});
+
+function observationTools(){
+  const window={};
+  vm.runInNewContext('('+installSignalOracle.toString()+')()',{window,btoa,MediaStream:class{}});
+  return window.__u7Signal;
+}
+test('tone detection distinguishes silence, wrong frequency and invalid PCM without an amplitude floor',()=>{
+  const {analyse,statistic}=observationTools();
+  for(const [hz,level,ok] of [[440,0,false],[440,0.14,true],[440,0.00001,true],[880,0.14,false],[400,0.1,false]]){
+    const pcm=Float32Array.from({length:4096},(_,i)=>level*Math.sin(i*2*Math.PI*hz/48000+1));
+    assert.equal(analyse(pcm,48000).match,ok);
+    pcm[23]=NaN;assert.throws(()=>analyse(pcm,48000));
+  }
+  assert.deepEqual([undefined,null,NaN,0,2].map(v=>statistic(v).state),['undefined','null','NaN','zero','finite']);
+});
+test('inbound counters advance independently within the same report generation',()=>{
+  const data={},counts=observationTools().progress(data);
+  const pc={},tx={mid:'1',receiver:{track:{id:'x',kind:'audio',enabled:true,readyState:'live'}}};
+  const stats=new Map([['c',{mimeType:'audio/opus'}]]);
+  const base={id:'i',ssrc:31,codecId:'c',mid:'1',type:'inbound-rtp',kind:'audio',trackIdentifier:'x',
+    transportId:'t',timestamp:1,totalSamplesReceived:10,concealedSamples:0,bytesReceived:20,packetsReceived:2};
+  const add=(delta,p=pc)=>counts.observe('audio',p,tx,{...base,...delta},stats);
+  add({});add({packetsReceived:8});
+  assert(!data.advancedAt.audioReceived);
+  add({timestamp:2,packetsReceived:3,bytesReceived:30,totalAudioEnergy:0});
+  add({timestamp:3,packetsReceived:3,bytesReceived:30,totalSamplesReceived:30,concealedSamples:20});
+  assert(counts.pending(false,true).includes('unconcealed'));
+  add({timestamp:4,packetsReceived:3,bytesReceived:30,totalSamplesReceived:40,concealedSamples:20});
+  assert.equal(data.advancedAt.unconcealed,4);
+  for(const change of [{ssrc:80},{id:'new'},{mid:'0'},{trackIdentifier:'other'},{timestamp:0}])
+    assert.throws(()=>add(change));
+  assert.throws(()=>add({},{}));
+});
+test('actual Client reader checks the muted receiver signal with missing or zero output energy and cleans up',async()=>{
+  for(const mode of ['zero','missing','silence','repeated','suspended','missingTrack','stale','noFrames','disconnected']){
+    let n=0,closed=false,disconnected=0;
+    const tracks=['video','audio'].map(kind=>({id:kind,kind,readyState:'live',enabled:true}));
+    const tx=tracks.map((track,i)=>({mid:String(i),currentDirection:'recvonly',receiver:{track}}));
+    const peer={connectionState:mode==='disconnected'?'failed':'connected',
+      getTransceivers:()=>mode==='missingTrack'?tx.slice(0,1):tx,getReceivers:()=>tx.map(t=>t.receiver),
+      getStats(){
+        ++n;
+        const rows=tracks.map(({kind},i)=>[kind,{id:kind,mid:String(i),kind,trackIdentifier:kind,
+          type:'inbound-rtp',ssrc:i+11,transportId:'t',timestamp:mode==='stale'?1:n,
+          codecId:'c'+i,bytesReceived:n*40,packetsReceived:n,framesDecoded:mode==='noFrames'?0:n,
+          totalSamplesReceived:n*960,totalAudioEnergy:mode==='missing'?undefined:0}]);
+        return new Map([...rows,['c0',{mimeType:'video/H264'}],['c1',{mimeType:'audio/opus'}]]);
+      }};
+    const node={muted:true,srcObject:{getVideoTracks:()=>[tracks[0]]}};
+    const window={__u7Signal:observationTools(),__vmsObservedPeers:new Set([peer])};
+    const audioNode={connect(){},disconnect(){++disconnected;}};
+    class Audio{
+      state=mode==='suspended'?'interrupted':'running';sampleRate=48000;
+      get currentTime(){return n/10;}
+      createMediaStreamSource(){return audioNode;}
+      createGain(){return {...audioNode,gain:{}};}
+      createAnalyser(){return {...audioNode,getFloatTimeDomainData(x){
+        if(mode!=='silence')for(let i=0;i<x.length;i++)x[i]=Math.sin(2*Math.PI*i*440/48000+(mode==='repeated'?0:n));
+      }};}
+      close(){closed=true;this.state='closed';}
+    }
+    const go=vm.runInNewContext('('+clientSignal.toString()+')',{window,AudioContext:Audio,Date:{now:()=>n*1000},setTimeout:f=>f()});
+    const report=await go(node);
+    assert.equal(!!report.complete,['zero','missing'].includes(mode),mode);
+    if(mode!=='missingTrack'){assert(closed);assert.equal(disconnected,3);}
+    if(report.complete)assert.equal(report.statistics[0].totalAudioEnergy.state,mode==='missing'?'undefined':'zero');
+  }
 });
