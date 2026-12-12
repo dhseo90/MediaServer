@@ -42,7 +42,7 @@ export function validateSourceEffects(features) {
   assert(entry,'unknown source evidence group or order');
   const [mode] = entry;
   const inputs = mode === '--source-read' ? ['test/fixtures/onvif_probe_result_stub.json'] :
-    mode === '--source-media' ? ['video/sample_h264.mp4','video/sample_h264_video_only.mp4','models/yolo11n.onnx'] : ['video/sample_h264.mp4'];
+    mode === '--source-media' ? ['video/sample_h264.mp4','video/sample_h264_video_only.mp4','models/yolo11n.onnx','models/coco.names'] : ['video/sample_h264.mp4'];
   for (const file of inputs) {
     const stat = fs.statSync(rootFile(file));
     assert(stat.isFile() && stat.size>0,'source evidence input unavailable '+file);
@@ -775,7 +775,56 @@ async function createInput(page,base,get,owned,kind,locator,onSave) {
     mutations:mutations(requests).filter(r=>r.route.startsWith(sourceRoute)||r.route.startsWith(viewRoute))};
 }
 
-async function viewVideo(page,base,admin,view,open,observe,record) {
+// 동일 응답 바이트의 지문과 의미를 남긴다. SDP, capability 및 세션 식별자는 평문으로 기록하지 않는다.
+export async function inspectPlaybackResponse(response,observation) {
+  observation.status=response.status();
+  const bytes=await response.body();
+  observation.bytes=bytes.length;
+  observation.sha256=digest(bytes);
+  const body=JSON.parse(bytes.toString('utf8'));
+  if(!body || typeof body!=='object'||Array.isArray(body))throw Error('invalid playback response');
+  if(body.sessionId)observation.alias=digest(String(body.sessionId));
+  if(body.offer)observation.offer=digest(String(body.offer));
+  if(typeof body.error==='string'){
+    observation.errorSha256=digest(body.error);
+    observation.error=/^[a-zA-Z0-9 .,()_-]{1,192}$/.test(body.error)&&
+      !/password|session|secret|token|credential|key|bearer/i.test(body.error)?body.error:'[redacted]';
+  }
+  return body;
+}
+
+// 표시 중인 영상 트랙에서 같은 수신 peer를 찾는다. 음소거 여부와 별개로 비무음 디코딩을 확인한다.
+async function receivedAV(video){
+  return video.evaluate(async node=>{
+    const videoTrack=node.srcObject.getVideoTracks()[0];
+    const pc=[...window.__vmsObservedPeers].find(p=>p.getReceivers().some(r=>r.track===videoTrack));
+    if(!pc)throw Error('missing WHIP consumer peer');
+    let first;
+    const until=Date.now()+6000;
+    do {
+      const stats=await pc.getStats();
+      const sample={};
+      for(const item of stats.values()){
+        if(item.type!=='inbound-rtp'||!item.packetsReceived||!item.bytesReceived)continue;
+        const track=pc.getReceivers().find(r=>r.track?.id===item.trackIdentifier)?.track;
+        if(track?.readyState!=='live')continue;
+        const codec=stats.get(item.codecId)?.mimeType?.toLowerCase();
+        if(track===videoTrack&&codec==='video/h264')Object.assign(sample,
+          {video:item.bytesReceived,frames:item.framesDecoded});
+        if(track.kind==='audio'&&codec==='audio/opus')Object.assign(sample,
+          {audio:item.bytesReceived,samples:item.totalSamplesReceived,energy:item.totalAudioEnergy});
+      }
+      if(Object.keys(sample).length===5&&Object.values(sample).every(n=>n>0)){
+        if(!first)first=sample;
+        else if(Object.keys(first).every(k=>sample[k]>first[k]))return {first,progress:sample};
+      }
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }while(Date.now()<until);
+    throw Error('no decoded H264/Opus progress on WHIP consumer');
+  });
+}
+
+async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV) {
   const before=await resources(admin,base);
   assert.deepEqual(before,{aliases:0,peers:0});
   await open();
@@ -784,19 +833,38 @@ async function viewVideo(page,base,admin,view,open,observe,record) {
   await selected.waitFor();
   const endpoint='/client/api/views/'+view+'/webrtc/session';
   const matches=r=>safeRoute(r.url())===endpoint && r.request().method()==='POST';
-  const responses=[], start=Date.now();
-  const listener=r=>{
-    if(matches(r)) responses.push({response:r,elapsed:Date.now()-start,
-      body:r.status()===200 ? r.json().catch(()=>null) : null});
+  const start=Date.now(), requests=new Map(), outcome={}, errors=[];
+  const oldSessions=new Set(flow.sessions.keys());
+  const deletions=new Map();
+  // 소유 세션의 실제 DELETE 응답만 수집한다. 추가 삭제 요청을 만들지 않는다.
+  const onDelete=response=>{
+    const request=response.request(), url=new URL(request.url());
+    const alias=url.pathname;
+    if(request.method()!=='DELETE'||url.origin!==base||url.search||
+       flow.sessions.get(alias)?.pathname!==endpoint||oldSessions.has(alias))return;
+    if(deletions.has(alias))errors.push(Error('duplicate playback retirement'));
+    deletions.set(alias,{alias:digest(alias),status:response.status(),elapsed:Date.now()-start});
   };
-  page.on('response',listener);
-  const result={view};
-  let failure;
+  page.context().on('response',onDelete);
+  const requestStarted=request=>{
+    if(request.method()==='POST'&&request.url()===base+endpoint)
+      requests.set(request,{start:Date.now()-start,requestSha256:digest(request.postData()||'')});
+  };
+  const listener=response=>{
+    const request=response.request(), info=requests.get(request);
+    if(!info)return;
+    info.elapsed=Date.now()-start;
+    info.body=inspectPlaybackResponse(response,info).catch(error=>{info.bodyError=error.message;return null;});
+  };
+  const finished=r=>{const v=requests.get(r);if(v)v.finished=Date.now()-start;};
+  const failed=r=>{const v=requests.get(r);if(v)v.failed=r.failure()?.errorText||'request failed';};
+  const hooks={request:requestStarted,response:listener,requestfinished:finished,requestfailed:failed};
+  for(const [k,v] of Object.entries(hooks))page.on(k,v);
   try {
-    const created=page.waitForResponse(matches);
-    // 응답 제한은 그대로 둔다. 관측 만료가 브라우저 POST를 취소하지 않는다.
-    const [response]=await Promise.all([created,selected.press('Enter')]);
-    const body=await response.json();
+    const [response]=await Promise.all([page.waitForResponse(matches),selected.press('Enter')]);
+    const info=requests.get(response.request());
+    const body=await info.body;
+    assert(body,info.bodyError||'playback body unavailable');
     assert.equal(response.status(),200);
     assert.match(body.sessionId,/^[a-zA-Z0-9_-]+$/);
     const video=page.locator('[data-tile="0"] video');
@@ -809,45 +877,76 @@ async function viewVideo(page,base,admin,view,open,observe,record) {
     const active=await resources(admin,base);
     assert(active.aliases===1 && active.peers>=1);
     const health=await observe();
-    Object.assign(result,{sessionStatus:response.status(),observed,pair,active,health});
-  } catch(error) { failure=error; }
-  try {
-    // Live 이탈이 늦은 생성을 회수할 수 있도록 listener와 상류 서비스를 모두 유지한다.
+    const av=requireAV?await receivedAV(video):null;
+    Object.assign(outcome,{av,sessionStatus:response.status(),observed,pair,active,health});
+  } catch(error){errors.push(error);outcome.waitExpired=error.name==='TimeoutError';}
+  // 재생 단언의 만료는 확정된 실패다. 동일 POST의 지연 응답과 취소는 별도 반환 구간에서 관측한다.
+  try{
+    await eventually(()=>[...requests.values()].every(v=>v.finished!==undefined||v.failed),
+      'original playback POST did not terminate');
+    await Promise.all([...requests.values()].map(v=>v.body));
+  }catch(error){errors.push(error);}
+  try{
     await page.locator('.account-menu .account-shortcut').click();
     await page.waitForURL(base+'/ops/home');
-    for(const {response,body} of responses) {
-      if(response.status()!==200) continue;
-      const {sessionId}=await body;
-      assert.match(sessionId,/^[a-zA-Z0-9_-]+$/);
-      result.returned=await released(page.context(),base,endpoint+'/'+sessionId);
+  }catch(error){errors.push(error);}
+  try{
+    const aliases=new Set();
+    for(const info of requests.values()){
+      const body=await info.body;
+      if(info.finished===undefined||!body||info.failed)errors.push(Error(info.failed||info.bodyError||'incomplete playback response'));
+      if(body?.sessionId && /^[a-zA-Z0-9_-]+$/.test(body.sessionId))
+        aliases.add(endpoint+'/'+body.sessionId);
     }
-    assert.equal(responses.length,1);
-    assert(result.returned);
-  } catch(error) {
-    result.returnError=error.message;
-    failure=failure ? new AggregateError([failure,error],failure.message+' / '+error.message) : error;
-  } finally {
-    page.off('response',listener);
-    record({phase:'live-retirement',view,posts:responses.map(r=>[r.response.status(),r.elapsed]),
-      playback:!!result.observed,returned:result.returned,error:failure?.message});
+    for(const [alias,offer] of flow.sessions)
+      if(offer.pathname===endpoint&&!oldSessions.has(alias))aliases.add(alias);
+    outcome.created=aliases.size;
+    for(const alias of aliases){
+      try{
+        const retired=await released(page.context(),base,alias);
+        const reply=await eventually(()=>deletions.get(alias),'DELETE response missing');
+        assert.equal(reply.status,200);
+        outcome.returned={...retired,status:reply.status};
+      }catch(error){errors.push(error);}
+    }
+    const successful=[...requests.values()].some(i=>i.status===200);
+    if(requests.size!==1||aliases.size>1||(successful&&!aliases.size))
+      errors.push(Error('playback request or created session count differs'));
+    await eventually(async()=>!keyChanged(before,await resources(admin,base)),'consumer resources remain');
+  }catch(error){errors.push(error);}
+  finally {
+    for(const [k,v] of Object.entries(hooks))page.off(k,v);
+    page.context().off('response',onDelete);
+    const exchanges=[...requests.values()].map(({body,...info})=>info);
+    record({phase:'live-retirement',view,deletions:[...deletions.values()],posts:exchanges.map(r=>[r.status,r.elapsed]),exchanges,
+      playback:!!outcome.observed,created:outcome.created,returned:outcome.returned,
+      waitExpired:outcome.waitExpired,errors:errors.map(e=>e.message)});
   }
-  if(failure)throw failure;
-  return result;
+  if(errors.length)throw new AggregateError(errors,errors.map(e=>e.message).join(' / '));
+  return outcome;
 }
 
-async function expectMissingVideo(request,base,view,admin) {
+async function expectMissingVideo(request,base,view,admin,dir) {
   const before=await resources(admin,base);
   const endpoint='/client/api/views/'+view+'/webrtc/session';
   const response=await request.post(base+endpoint,{maxRedirects:0,timeout:12000,data:{overlayMode:'raw'}});
-  const status=response.status();
-  // 예기치 않게 열린 소유 세션은 먼저 반환한 뒤 실패하도록 한다.
-  if (response.ok()) {
-    const opened=await response.json();
-    if (opened.sessionId) await request.delete(base+endpoint+'/'+encodeURIComponent(opened.sessionId),{maxRedirects:0});
+  const result={status:response.status(),sessionCount:before.aliases};
+  try {
+    const body=await inspectPlaybackResponse(response,result);
+    if(body.sessionId){
+      assert.match(body.sessionId,/^[a-zA-Z0-9_-]+$/);
+      const url=base+endpoint+'/'+body.sessionId;
+      result.deleted=(await request.delete(url,{maxRedirects:0})).status();
+      result.absent=(await request.get(url+'/ice',{maxRedirects:0})).status();
+      assert.equal(result.deleted,200);assert.equal(result.absent,404);
+      throw Error('missing source unexpectedly opened a playback session');
+    }
+    assert(result.status>=400&&result.status<600&&result.errorSha256,'missing source rejection not evidenced');
+    await eventually(async()=>!keyChanged(before,await resources(admin,base)),'failed session did not return');
+    return result;
+  }finally{
+    journal(dir,{phase:'missing-source',view,result});await response.dispose();
   }
-  assert(status>=400 && status<600,'missing source unexpectedly opened a playback session');
-  await eventually(async()=>!keyChanged(before,await resources(admin,base)),'failed session did not return');
-  return {status,sessionCount:before.aliases};
 }
 
 // 로컬 STUN이 되돌린 endpoint와 관련 인터페이스를 구분한다. 소유 host는
@@ -871,59 +970,130 @@ export async function bindPublisherProjection(page){
   await page.exposeFunction('__projectPublisherIce',raw=>publisherProjection(raw,interfaces));
 }
 
-// 제품이 없는 브라우저 사전검사도 같은 게시자와 필터를 거쳐 POST 직전에 멈춘다.
+// 실제 게시와 제품 없는 사전검사에서 같은 트랙·협상·후보 투영·통계 판독을 사용한다.
 export async function publisherPeer({sourceId,port,server,probe=false}) {
     if(!Number.isInteger(port)||port<1||port>65535||server!=='stun:127.0.0.1:'+port)
       throw Error('invalid publisher ICE provider');
-    const encoding=RTCRtpSender.getCapabilities('video').codecs.filter(c=>c.mimeType.toLowerCase()==='video/h264');
-    if (!encoding.length) throw Error('H264 encoder unavailable for local publisher');
-    const canvas=document.createElement('canvas');
-    canvas.width=320;canvas.height=180;
-    document.body.append(canvas);
-    const draw=canvas.getContext('2d');
-    let frame=0;
-    const timer=setInterval(()=>{
-      draw.fillStyle='#033b68';draw.fillRect(0,0,320,180);
-      draw.fillStyle='#f7cb50';draw.fillRect(frame++ % 280,30,40,60);
-    },100);
-    const media=canvas.captureStream(10);
-    const peer=new RTCPeerConnection({iceServers:[{urls:server}]});
-    const servers=peer.getConfiguration().iceServers;
-    const urls=servers.flatMap(s=>s.urls);
-    const audit=window.__publisherAudit={port,urls,raw:[],offered:[],remote:[]};
-    const tx=peer.addTransceiver(media.getVideoTracks()[0],{direction:'sendonly',streams:[media]});
-    tx.setCodecPreferences(encoding);
-    const candidateLine=(sdp)=>sdp.split(/\r?\n/).filter(line=>line.startsWith('a=candidate:'));
-    let route,closing;
+    const codecs={video:'video/h264',audio:'audio/opus'};
+    const kinds=Object.keys(codecs);
+    const tracks=[],senders=[];
+    const config={iceServers:[{urls:server}],bundlePolicy:'max-bundle'};
+    const audit=window.__publisherAudit={port,raw:[],offered:[],remote:[]};
+    let peer,sink,monitor,osc,gain,audio,canvas,timer,route,closing;
     const headers={};
+    const candidateLine=sdp=>sdp.split(/\r?\n/).filter(line=>line.startsWith('a=candidate:'));
+    // BUNDLE의 첫 MID가 공유 전송을 소유한다. port=0은 종속 bundle-only 제안에만 허용한다.
+    function description(sdp,direction) {
+      const [session,...parts]=sdp.split(/^m=/m);
+      const groups=[...session.matchAll(/^a=group:BUNDLE\s+([^\r\n]+)/gm)];
+      const mids=groups[0]?.[1].trim().split(/\s+/);
+      if(groups.length!==1||parts.length!==2||mids.length!==2||new Set(mids).size!==2)
+        throw Error('invalid A/V BUNDLE');
+      return parts.map((text,i)=>{
+        const lines=text.trim().split(/\r?\n/);
+        const [kind,portText,,...pts]=lines[0].split(/\s+/);
+        const payloads=lines.filter(l=>l.startsWith('a=rtpmap:')).map(l=>l.slice(9).split(' '));
+        const dir=lines.filter(l=>/^a=(sendrecv|inactive|sendonly|recvonly)$/.test(l));
+        const mid=lines.filter(l=>l.startsWith('a=mid:'));
+        if(kind!==kinds[i]||mid.length!==1||mid[0]!=='a=mid:'+mids[i]||
+           dir.length!==1||dir[0]!=='a='+direction||
+           !(Number(portText)>0|| (direction==='sendonly'&&i>0&&portText==='0'&&lines.includes('a=bundle-only')))||
+           !payloads.some(([pt,c])=>pts.includes(pt)&&c?.toLowerCase()===(i?'opus/48000/2':'h264/90000')))
+          throw Error('invalid negotiated section '+kinds[i]);
+        return {kind,mid:mids[i],direction,codec:codecs[kind],candidates:candidateLine(text).length};
+      });
+    }
     window.__sourceEffectsPublisherClose=()=>closing??=(async()=>{
-
+      const errors=[];
+      const release=fn=>{try{fn();}catch(error){errors.push(error);}};
       clearInterval(timer);
-      for(const track of media.getTracks()) track.stop();
-      peer.close();
-      if (route) {
-        const result=await fetch(route,{method:'DELETE',headers,redirect:'error',signal:AbortSignal.timeout(5000)});
-        audit.deleted=result.status;
-        if (result.status!==200) throw Error('publisher session cleanup HTTP '+result.status);
-        const gone=await fetch(route+'/ice',{headers,redirect:'error',signal:AbortSignal.timeout(1500)});
-        audit.absent=gone.status;
-        if(gone.status!==404) throw Error('publisher retirement unconfirmed');
+      release(()=>osc?.stop());
+      release(()=>osc?.disconnect());
+      release(()=>gain?.disconnect());
+      for(const t of tracks) release(()=>t.stop());
+      release(()=>peer?.close());
+      release(()=>sink?.close());
+      release(()=>{if(monitor){monitor.pause();monitor.srcObject=null;monitor.remove();}});
+      release(()=>canvas?.remove());
+      try {if(audio && audio.state!=='closed')await audio.close();}catch(error){errors.push(error);}
+      audit.returned={tracks:tracks.map(t=>t.readyState),peer:peer?.signalingState,
+        receiver:sink?.signalingState,audio:audio?.state};
+      if(tracks.some(t=>t.readyState!=='ended')||peer&&peer.signalingState!=='closed'||
+         sink&&sink.signalingState!=='closed'||audio&&audio.state!=='closed')errors.push(Error('local A/V resources remain'));
+      if(route) {
+        try {
+          const result=await fetch(route,{method:'DELETE',headers,redirect:'error',signal:AbortSignal.timeout(5000)});
+          audit.deleted=result.status;
+          if(result.status!==200) throw Error('publisher session cleanup HTTP '+result.status);
+        } catch(error){errors.push(error);}
+        try {
+          const gone=await fetch(route+'/ice',{headers,redirect:'error',signal:AbortSignal.timeout(1500)});
+          audit.absent=gone.status;
+          if(gone.status!==404) throw Error('publisher retirement unconfirmed');
+        } catch(error){errors.push(error);}
       }
+      if(errors.length)throw new AggregateError(errors,errors.map(e=>e.message).join(' / '));
       return audit;
     })();
     try {
-      if(servers.length!==1||urls.length!==1||urls[0]!==server) throw Error('publisher ICE configuration drift');
-      await peer.setLocalDescription(await peer.createOffer());
-      await new Promise((resolve,reject)=>{
-        if(peer.iceGatheringState==='complete'){resolve();return;}
-        const onChange=()=>{
-          if(peer.iceGatheringState!=='complete')return;
-          clearTimeout(timeout);resolve();
-        };
-        const timeout=setTimeout(()=>reject(Error('publisher ICE gathering timeout')),6000);
-        peer.addEventListener('icegatheringstatechange',onChange);
+      const preferences=kinds.map(kind=>{
+        const selected=RTCRtpSender.getCapabilities(kind)?.codecs.filter(c=>c.mimeType.toLowerCase()===codecs[kind]);
+        if(!selected?.length)throw Error('missing '+codecs[kind]+' sender');
+        return selected;
       });
-      const lines=peer.localDescription.sdp.split(/\r?\n/);
+      canvas=document.createElement('canvas');
+      canvas.width=320;canvas.height=180;
+      document.body.append(canvas);
+      const draw=canvas.getContext('2d');
+      let frame=0;
+      const paint=()=>{
+        draw.fillStyle='#033b68';draw.fillRect(0,0,320,180);
+        draw.fillStyle='#f7cb50';draw.fillRect(frame++ % 280,30,40,60);
+      };
+      paint();timer=setInterval(paint,100);
+      const media=canvas.captureStream(10);
+      tracks.push(...media.getVideoTracks());
+      audio=new AudioContext({sampleRate:48000});
+      const dest=audio.createMediaStreamDestination();
+      tracks.push(...dest.stream.getAudioTracks());
+      if(tracks.length!==2||tracks.some((t,i)=>t.kind!==kinds[i]||t.readyState!=='live'||!t.enabled))
+        throw Error('missing live A/V track');
+      media.addTrack(tracks[1]);
+      osc=audio.createOscillator();gain=audio.createGain();gain.gain.value=0.14;
+      osc.frequency.value=440;osc.connect(gain);gain.connect(dest);osc.start();
+      if(audio.state==='suspended') {
+        let timeout;
+        try {await Promise.race([audio.resume(),new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(Error('audio resume timeout')),1500);
+        })]);} finally { clearTimeout(timeout); }
+      }
+      if(audio.state!=='running')throw Error('inactive audio context');
+      const makePeer=()=>{
+        const pc=new RTCPeerConnection(config);
+        const servers=pc.getConfiguration().iceServers;
+        const urls=servers.flatMap(s=>s.urls);
+        if(servers.length!==1||urls.length!==1||urls[0]!==server){pc.close();throw Error('publisher ICE configuration drift');}
+        audit.urls=urls;
+        return pc;
+      };
+      peer=makePeer();
+      for(const [i,t] of tracks.entries()){
+        const tx=peer.addTransceiver(t,{direction:'sendonly',streams:[media]});
+        tx.setCodecPreferences(preferences[i]);
+        senders.push(tx);
+      }
+      async function gather(pc,desc){
+        await pc.setLocalDescription(desc);
+        if(pc.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
+          const done=()=>{
+            if(pc.iceGatheringState!=='complete')return;
+            clearTimeout(timeout);pc.removeEventListener('icegatheringstatechange',done);resolve();
+          };
+          const timeout=setTimeout(()=>reject(Error('publisher ICE gathering timeout')),6000);
+          pc.addEventListener('icegatheringstatechange',done);
+          done();
+        });
+      }
       const loop=address=>['127.0.0.1','::1'].includes(address);
       const parse=line=>{
         const parts=line.trim().split(/\s+/);
@@ -946,66 +1116,109 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
         const c=parse(line);
         return loop(c.address)&&(!c.related||loop(c.related)||['0.0.0.0','::'].includes(c.related));
       };
-      audit.gathering=peer.iceGatheringState;
-      audit.raw=candidateLine(peer.localDescription.sdp).map(parse);
-      // 기본 주소도 비소유 인터페이스를 광고하지 않도록 ICE의 미지정 주소를 쓴다.
-      const decisions=await window.__projectPublisherIce(audit.raw);
-      audit.decisions=decisions;
-      let ordinal=0;
-      const offer=lines.flatMap(line=>{
-        if(!line.startsWith('a=candidate:'))return [line];
-        const decision=decisions[ordinal++];
-        if(decision==='drop')return [];
-        if(decision==='mask'){
-          const parts=line.trim().split(/\s+/);
-          const i=parts.indexOf('raddr'), j=parts.indexOf('rport');
-          if(i<8||j<8||Number(parts[j+1])!==Number(parts[5]))throw Error('mismatched publisher base port');
-          parts[i+1]='0.0.0.0';parts[j+1]='0';
-          line=parts.join(' ');
-        } else if(decision!=='keep') throw Error('invalid publisher projection');
-        if(!ownedCandidate(line)) throw Error('unsafe publisher projection');
-        return [line];
-      })
-        .map(line=>/^(?:c=|a=rtcp:|o=)/.test(line)?line.replace(/IN IP(4|6) \S+$/,(_,v)=>v==='4'?'IN IP4 0.0.0.0':'IN IP6 ::'):line)
-        .join('\r\n');
-      audit.offered=candidateLine(offer).map(parse);
-      if (!audit.offered.length || audit.gathering!=='complete') throw Error('publisher has no loopback candidate');
-      if(probe) return await window.__sourceEffectsPublisherClose();
-      const created=await fetch('/whip/publish?sourceId='+encodeURIComponent(sourceId),
-        {method:'POST',headers:{'content-type':'application/sdp'},body:offer,redirect:'error',signal:AbortSignal.timeout(8000)});
-      if(created.status!==201) throw Error('publisher signaling HTTP '+created.status);
-      audit.created=created.status;
-      const location=created.headers.get('location');
-      if(!/^\/whip\/publish\/session\/[A-Za-z0-9_-]+$/.test(location)) throw Error('invalid WHIP location');
-      const body=await created.json();
-      if(body.sourceId!==sourceId || location!=='/whip/publish/session/'+body.sessionId) throw Error('publisher ownership differs');
-      route=location;
-      if(body.sessionToken) headers['X-Session-Capability']=body.sessionToken;
-      audit.locationBound=true;
-      if(!candidateLine(body.answer).every(ownedCandidate)) throw Error('non-loopback publisher answer');
-      audit.remote.push(...candidateLine(body.answer).map(parse));
-      await peer.setRemoteDescription({type:'answer',sdp:body.answer});
+      async function project(pc,out){
+        const lines=pc.localDescription.sdp.split(/\r?\n/);
+        out.gathering=pc.iceGatheringState;
+        out.raw=candidateLine(pc.localDescription.sdp).map(parse);
+        // 기본 주소도 비소유 인터페이스를 광고하지 않도록 ICE의 미지정 주소를 쓴다.
+        const decisions=await window.__projectPublisherIce(out.raw);
+        out.decisions=decisions;
+        let ordinal=0;
+        const offer=lines.flatMap(line=>{
+          if(!line.startsWith('a=candidate:'))return [line];
+          const decision=decisions[ordinal++];
+          if(decision==='drop')return [];
+          if(decision==='mask'){
+            const parts=line.trim().split(/\s+/);
+            const i=parts.indexOf('raddr'), j=parts.indexOf('rport');
+            if(i<8||j<8||Number(parts[j+1])!==Number(parts[5]))throw Error('mismatched publisher base port');
+            parts[i+1]='0.0.0.0';parts[j+1]='0';
+            line=parts.join(' ');
+          } else if(decision!=='keep') throw Error('invalid publisher projection');
+          if(!ownedCandidate(line)) throw Error('unsafe publisher projection');
+          return [line];
+        })
+          .map(line=>/^(?:c=|a=rtcp:|o=)/.test(line)?line.replace(/IN IP(4|6) \S+$/,(_,v)=>v==='4'?'IN IP4 0.0.0.0':'IN IP6 ::'):line)
+          .join('\r\n');
+        out.offered=candidateLine(offer).map(parse);
+        if (!out.offered.length || out.gathering!=='complete') throw Error('publisher has no loopback candidate');
+          return offer;
+      }
+      await gather(peer,await peer.createOffer());
+      const offer=await project(peer,audit);
+      audit.offer=description(offer,'sendonly');
+      if(!audit.offer[0].candidates)throw Error('unbound BUNDLE transport');
+      let answer;
+      if(probe){
+        // 이 분기는 WHIP 신호를 만들지 않고 소유 피어 간의 실제 RTP만 확인한다.
+        sink=makePeer();
+        monitor=document.createElement('video');
+        monitor.muted=true;monitor.autoplay=true;
+        document.body.append(monitor);
+        sink.ontrack=event=>{monitor.srcObject=event.streams[0];};
+        await sink.setRemoteDescription({type:'offer',sdp:offer});
+        await gather(sink,await sink.createAnswer());
+        answer=await project(sink,audit.receiver={});
+      } else {
+        const created=await fetch('/whip/publish?sourceId='+encodeURIComponent(sourceId),
+          {method:'POST',headers:{'content-type':'application/sdp'},body:offer,redirect:'error',signal:AbortSignal.timeout(8000)});
+        if(created.status!==201) throw Error('publisher signaling HTTP '+created.status);
+        audit.created=created.status;
+        const location=created.headers.get('location');
+        if(!/^\/whip\/publish\/session\/[A-Za-z0-9_-]+$/.test(location)) throw Error('invalid WHIP location');
+        const body=await created.json();
+        if(body.sourceId!==sourceId || location!=='/whip/publish/session/'+body.sessionId) throw Error('publisher ownership differs');
+        route=location;
+        if(body.sessionToken) headers['X-Session-Capability']=body.sessionToken;
+        audit.locationBound=true;
+          answer=body.answer;
+      }
+      if(!candidateLine(answer).every(ownedCandidate))throw Error('non-loopback publisher answer');
+      audit.answer=description(answer,'recvonly');
+      audit.remote.push(...candidateLine(answer).map(parse));
+      await peer.setRemoteDescription({type:'answer',sdp:answer});
+      if(senders.some((tx,i)=>tx.mid!==audit.offer[i].mid||tx.mid!==audit.answer[i].mid||tx.currentDirection!=='sendonly'))
+        throw Error('sender MID or direction differs');
       const deadline=Date.now()+8000;
       const accepted=new Set();
+      const advances=(a,b)=>Object.keys(a).every(k=>Number.isFinite(b[k])&&b[k]>a[k]);
       do {
-        const ice=await fetch(route+'/ice',{headers,redirect:'error',signal:AbortSignal.timeout(1500)});
-        if(!ice.ok) throw Error('publisher ICE HTTP '+ice.status);
-        const payload=await ice.json();
-        for(const candidate of payload.candidates) {
-          if(!candidate.candidate) continue;
-          if(!ownedCandidate('a='+candidate.candidate)) throw Error('non-loopback publisher candidate');
-          const key=JSON.stringify(candidate);
-          if(!accepted.has(key)){
-            accepted.add(key);
-            audit.remote.push(parse('a='+candidate.candidate));
-            await peer.addIceCandidate(candidate);
+        if(!probe){
+          const ice=await fetch(route+'/ice',{headers,redirect:'error',signal:AbortSignal.timeout(1500)});
+          if(!ice.ok) throw Error('publisher ICE HTTP '+ice.status);
+          const payload=await ice.json();
+          for(const candidate of payload.candidates) {
+            if(!candidate.candidate) continue;
+            if(!Number.isInteger(candidate.sdpMLineIndex)||!audit.answer[candidate.sdpMLineIndex])
+              throw Error('unbound publisher candidate');
+            if(!ownedCandidate('a='+candidate.candidate)) throw Error('non-loopback publisher candidate');
+            const key=JSON.stringify(candidate);
+            if(!accepted.has(key)){
+              accepted.add(key);
+              audit.remote.push(parse('a='+candidate.candidate));
+              await peer.addIceCandidate(candidate);
+            }
           }
-        }
+          }
+        audit.last={connection:peer.connectionState,ice:peer.iceConnectionState,audio:audio.state,
+          tracks:tracks.map(t=>[t.kind,t.readyState,t.enabled])};
         if(peer.connectionState==='connected') {
+          if(audio.state!=='running'||tracks.some(t=>t.readyState!=='live'||!t.enabled))
+            throw Error('publisher media stopped');
           const stats=await peer.getStats();
-          const sent=[...stats.values()].find(r=>r.type==='outbound-rtp'&&r.kind==='video'&&r.framesEncoded>0);
+          audit.last.outbound=[...stats.values()].filter(r=>r.type==='outbound-rtp').map(r=>({
+            kind:r.kind,mid:r.mid,codec:stats.get(r.codecId)?.mimeType,packets:r.packetsSent,bytes:r.bytesSent,
+            frames:r.framesEncoded,transport:r.transportId}));
+          const [sent,sound]=kinds.map((kind,i)=>[...stats.values()].find(r=>r.type==='outbound-rtp'&&
+            r.kind===kind&&r.mid===senders[i].mid&&r.packetsSent>0&&r.bytesSent>0));
           const pair=stats.get(stats.get(sent?.transportId)?.selectedCandidatePairId);
-          if(pair?.state==='succeeded'&&sent.bytesSent>0){
+          if(pair)audit.last.endpoints=[pair.localCandidateId,pair.remoteCandidateId].map(id=>{
+            const c=stats.get(id);return {address:c?.address,port:c?.port,type:c?.candidateType,protocol:c?.protocol};
+          });
+          if(pair?.state==='succeeded'&&sent?.framesEncoded>0&&sound){
+            if(sent.transportId!==sound.transportId||
+              [sent,sound].some(r=>stats.get(r.codecId)?.mimeType?.toLowerCase()!==codecs[r.kind]))
+              throw Error('unexpected A/V transport or codec');
             const endpoint=(id,allowed)=>{
               const c=stats.get(id);
               if(!c||!loop(c.address)||!allowed.some(e=>e.address===c.address&&e.port===c.port&&e.protocol===c.protocol))
@@ -1013,10 +1226,20 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
               return {address:c.address,port:c.port,protocol:c.protocol,type:c.candidateType};
             };
             audit.pair={local:endpoint(pair.localCandidateId,audit.offered),remote:endpoint(pair.remoteCandidateId,audit.remote)};
-            const sample={frames:sent.framesEncoded,bytes:sent.bytesSent};
+            const sample={frames:sent.framesEncoded,bytes:sent.bytesSent,videoPackets:sent.packetsSent,
+              audioBytes:sound.bytesSent,audioPackets:sound.packetsSent,clock:audio.currentTime};
+            if(probe){
+              const inbound=[...(await sink.getStats()).values()].filter(r=>r.type==='inbound-rtp');
+              const a=inbound.find(r=>r.kind==='audio'),v=inbound.find(r=>r.kind==='video');
+              Object.assign(sample,{decoded:v?.framesDecoded||0,receivedAudio:a?.totalSamplesReceived||0,
+                energy:a?.totalAudioEnergy||0});
+            }
+            audit.last.sample=sample;
             if(!audit.first)audit.first=sample;
-            else if(sample.frames>audit.first.frames&&sample.bytes>audit.first.bytes){
+            else if(advances(audit.first,sample)){
               audit.progress=sample;
+              audit.tracks=tracks.map((t,i)=>({kind:t.kind,state:t.readyState,mid:senders[i].mid,codec:codecs[t.kind]}));
+              if(probe)return await window.__sourceEffectsPublisherClose();
               return audit;
             }
           }
@@ -1030,6 +1253,13 @@ export async function publisherPeer({sourceId,port,server,probe=false}) {
       catch(cleanup){audit.cleanupFailure=cleanup.message;}
       throw error;
     }
+}
+
+// 두 종류가 서로 다른 게시자에서 관측되면 준비로 인정하지 않는다.
+export function readyPublisher(status,id) {
+  const rows=status.webrtcHttp.publishSources.filter(row=>row.sourceId===id);
+  return rows.length===1 && rows[0].active && rows[0].hasDescriptor &&
+    rows[0].hasVideo && rows[0].hasAudio && rows[0];
 }
 
 async function startPublisher(page,base,id,admin,port,dir) {
@@ -1054,8 +1284,9 @@ async function startPublisher(page,base,id,admin,port,dir) {
   try {
     const state=await eventually(async()=>{
       const status=(await admin('GET','/ops/api/runtime/status')).body;
-      return status.webrtcHttp.publishSources.find(row=>row.sourceId===id && row.active && row.hasVideo);
-    },'owned publisher has no video',10000);
+      return readyPublisher(status,id);
+    },'owned publisher did not provide A/V',10000);
+    journal(dir,{phase:'publisher-ready',state});
     return {state,close};
   } catch (error) {
     try {await close();}
@@ -1078,14 +1309,20 @@ async function sourceDetailBoundary(page,base,get,a,b) {
   await page.locator('#channel-edit-selected').waitFor();
   assert.equal(await form.locator('[name=channelId]').inputValue(),a.id);
 
-  let start, release, done;
+  let start, release, done, delayed, failure;
   const started=new Promise(resolve=>{start=resolve;});
   const unblocked=new Promise(resolve=>{release=resolve;});
   const delivered=new Promise(resolve=>{done=resolve;});
   await page.route(base+'/lab/files',async route=>{
+    const req=route.request();
     start();await unblocked;
-    try {await route.fulfill({status:200,json:{files:['late-owned-a.mp4']}});}
-    catch { /* 선택 해제로 취소된 소유 A 요청이다. */ }
+    try {
+      await route.fulfill({status:200,json:{files:['late-owned-a.mp4']}});
+      delayed='released';
+    }catch(error){
+      if(/aborted|cancel/i.test(req.failure()?.errorText||''))delayed='aborted';
+      else failure=error;
+    }
     finally {done();}
   },{times:1});
   // A를 편집하며 시작된 오래된 요청이 B의 상태에 적용되는지 본다.
@@ -1094,20 +1331,24 @@ async function sourceDetailBoundary(page,base,get,a,b) {
     await Promise.race([started,new Promise((_,reject)=>setTimeout(()=>reject(Error('A file observation missing')),3500))]);
     await page.locator('[data-view-channel="'+b.id+'"]').click();
     await page.waitForURL(base+ops+'#channel='+b.id);
+    await page.waitForFunction(id=>document.querySelector('#channel-form [name=channelId]')?.value===id,b.id);
     assert.equal(await form.locator('[name=channelId]').inputValue(),b.id);
     const file=form.locator('[name=displayName]');
     const prior=await file.inputValue();
     release();await delivered;
+    if(failure)throw failure;
+    assert(delayed);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     assert.equal(await form.locator('[name=channelId]').inputValue(),b.id);
     assert.equal(await file.inputValue(),prior);
     assert.equal(await form.locator('[name=file] option[value="late-owned-a.mp4"]').count(),0);
   } finally {release();}
   const after=await readPair(get,a.id);
   assert.equal(digest(JSON.stringify(after.source)),a.sourceDigest);
-  return {id:a.id,hashReentry:true,selected:b.id,lateFileApplied:false,sourceDigest:a.sourceDigest};
+  return {id:a.id,hashReentry:true,selected:b.id,delayed,lateFileApplied:false,sourceDigest:a.sourceDigest};
 }
 
-async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file) {
+async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir) {
   const profile='882200', rule='882201', allowed='882202', refused='882203';
   const lab='/lab/analysis/';
   const setup=async (kind,key,body)=>{
@@ -1139,8 +1380,16 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file) {
   const detail=(await operator('GET',prefix)).body.view;
   for(const view of [listed,detail]) objectFields(view,{viewId:saved.view.viewId,allowedRuleIds:[allowed]});
   const endpoint=prefix+'/webrtc/session';
+  const status=async()=> (await admin('GET','/ops/api/runtime/status')).body;
+  const baseline=(await status()).sourceLifecycle;
+  const baselineRestored=row=>['clientSessionAliases','httpEgressSessions','activeAnalysisTaps'].every(
+    k=>Number.isInteger(baseline[k])&&row.sourceLifecycle[k]===baseline[k]);
   const blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused});
-  assert(/not allowed|allowedRuleIds/i.test(blocked.body.error));
+  journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256,error:blocked.body.error});
+  assert.equal(blocked.body.error,'allowed vaRule is required for va-rule mode');
+  const rejected=await status();
+  assert(baselineRestored(rejected) && !rejected.analysisMatching.activeTaps.some(t=>
+    t.refCount>0 && [t.trackingPolicy.ruleId,t.selectedRuleId].includes(refused)));
   const {sessionId}=(await operator('POST',endpoint,200,{overlayMode:'va-rule',ruleId:allowed})).body;
   assert.match(sessionId,/^[a-zA-Z0-9_-]+$/);
   let applied;
@@ -1151,10 +1400,21 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file) {
       const metadata=(await operator('GET',prefix+'/metadata')).body;
       assert(!runtime.analysisMatching.activeTaps.some(t=>t.refCount>0 && t.trackingPolicy.ruleId===refused));
       if (taps.length!==1 || !metadata.metadata.provided || metadata.metadata.status!=='fresh') return false;
-      objectFields(metadata.view,{viewId:saved.view.viewId});
+      objectFields(metadata.view,{viewId:saved.view.viewId,sourceId:id});
+      assert(Number.isFinite(metadata.metadata.timestampMs));
+      assert(taps[0].tapId);
+      journal(dir,{phase:'allowed-metadata',source:id,view:metadata.view.viewId,tap:taps[0].tapId,rule:allowed,
+        time:metadata.metadata.timestampMs,refCount:taps[0].refCount});
       return {ruleId:taps[0].trackingPolicy.ruleId,tap:taps[0].tapId,metadata:metadata.metadata};
     },'allowed rule did not produce live metadata',10000);
-  } finally { await operator('DELETE',endpoint+'/'+sessionId); }
+  } catch(error){journal(dir,{phase:'allowed-rule-failure',error:error.message});throw error;}
+  finally {
+    const alias=endpoint+'/'+sessionId;
+    const removed=await operator('DELETE',alias);
+    const gone=await operator('GET',alias+'/ice',404);
+    await eventually(async()=>baselineRestored(await status()),'rule playback resources remain');
+    journal(dir,{phase:'rule-retirement',deleted:removed.status,absent:gone.status});
+  }
   await page.goto(base+ops+'#channel='+id);
   await page.locator('#channel-edit-selected').click();
   await form.locator('[name=zone]').fill('Owned unrelated zone');
@@ -1177,7 +1437,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file) {
 async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateContext,owned,ownedRules,dir,localIcePort) {
   assert(Number.isInteger(localIcePort) && localIcePort>0,'missing owned ICE fixture');
   const base=runtime.httpBase;
-  await observeLocalMedia(page.context(),runtime,localIcePort,contexts[1].blocked);
+  const flow=await observeLocalMedia(page.context(),runtime,localIcePort,contexts[1].blocked);
   const input=await openOwnedInput(page.context().request,base);
   const observations=new Map();
   const save=(id,observation)=>{observations.set(id,observation);journal(dir,{id,...observation});};
@@ -1200,194 +1460,235 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         const found=body.sourceHealth.find(row=>row.sourceId===id);
         return found?.status==='live' && {sourceId:found.sourceId,status:found.status,reason:found.reason};
       },'source did not become live '+type,5000);
-    },row=>journal(dir,row));
+    },row=>journal(dir,row),flow,type==='WHIP');
     return observed;
   }
   try {
-    const a=await createInput(page,base,admin,owned,'rtsp',rtsp,async({id,save,requests})=>{
-      // 저장 전 조회와 다른 채널의 요청은 원래 격리 경로로 전달한다.
-      let interrupted = 0;
-      const interruptView = route => {
-        const request = route.request();
-        if (request.method() !== 'POST' || request.postDataJSON()?.viewId !== id || interrupted) {
-          return route.fallback();
+    let a,b,collision;
+    const failures=[];
+    const attempt=async(id,work,available=true)=>{
+      if(!available){
+        journal(dir,{phase:'blocked',id});
+        failures.push(Error(id+' missing owned input'));return;
+      }
+      try{await work();}
+      catch(error){
+        failures.push(error);
+        journal(dir,{phase:'operation-failure',id,error:error.message});
+        // 소유권이나 격리가 불명확하면 다음 조작을 시작하지 않는다.
+        if(page.isClosed()||contexts.some(c=>c.blocked.length)||error.unsafe)throw error;
+        await eventually(async()=>{
+          const row=await status(),l=row.sourceLifecycle;
+          return !l.clientSessionAliases&&!l.httpEgressSessions&&!l.registryActiveStreams&&
+            !l.activeAnalysisTaps&&!row.webrtcHttp.publishSessions;
+        },'channel safety gate: resources remain',12000);
+      }
+    };
+    await attempt('SRC-002',async()=>{
+      a=await createInput(page,base,admin,owned,'rtsp',rtsp,async({id,save,requests})=>{
+        // 저장 전 조회와 다른 채널의 요청은 원래 격리 경로로 전달한다.
+        let interrupted = 0;
+        const interruptView = route => {
+          const request = route.request();
+          if (request.method() !== 'POST' || request.postDataJSON()?.viewId !== id || interrupted) {
+            return route.fallback();
+          }
+          interrupted++;
+          return route.abort('failed');
+        };
+        const beforeSave = requests.length;
+        await page.route(base+viewRoute,interruptView);
+        try {
+          await save.click();
+          await waitProgress(page,'partial');
+          assert.equal(interrupted,1);
+          assert.deepEqual(mutations(requests.slice(beforeSave)).map(r=>r.method+' '+r.route),
+            ['POST '+sourceRoute,'POST '+viewRoute]);
+        } finally {
+          await page.unroute(base+viewRoute,interruptView);
         }
-        interrupted++;
-        return route.abort('failed');
-      };
-      const beforeSave = requests.length;
-      await page.route(base+viewRoute,interruptView);
-      try {
+        const partial=await readPair(admin,id);
+        assert.equal(partial.source.rtspUrl,rtsp);
+        assert.equal(partial.view,undefined);
+        const mark=mutations(requests).length;
         await save.click();
-        await waitProgress(page,'partial');
-        assert.equal(interrupted,1);
-        assert.deepEqual(mutations(requests.slice(beforeSave)).map(r=>r.method+' '+r.route),
-          ['POST '+sourceRoute,'POST '+viewRoute]);
-      } finally {
-        await page.unroute(base+viewRoute,interruptView);
-      }
-      const partial=await readPair(admin,id);
-      assert.equal(partial.source.rtspUrl,rtsp);
-      assert.equal(partial.view,undefined);
-      const mark=mutations(requests).length;
-      await save.click();
-      await waitProgress(page,'confirmed');
-      const writes=mutations(requests).slice(mark).filter(r=>[sourceRoute,viewRoute].includes(r.route));
-      assert.deepEqual(writes.map(r=>r.method+' '+r.route),['POST '+viewRoute]);
-      journal(dir,{id:'SRC-002',phase:'partial-return',source:digest(JSON.stringify(partial.source)),writes});
+        await waitProgress(page,'confirmed');
+        const writes=mutations(requests).slice(mark).filter(r=>[sourceRoute,viewRoute].includes(r.route));
+        assert.deepEqual(writes.map(r=>r.method+' '+r.route),['POST '+viewRoute]);
+        journal(dir,{id:'SRC-002',phase:'partial-return',source:digest(JSON.stringify(partial.source)),writes});
+      });
+      a.locatorSha256=digest(rtsp);
+      const first=await readPair(admin,a.id);
+      await page.goto(base+ops);
+      const {form:dupe,id:unused}=await openNew(page,'rtsp');
+      await dupe.locator('[name=displayName]').fill('Owned duplicate');
+      await dupe.locator('[name=rtspUrl]').fill(rtsp);
+      await page.locator('#channel-save-selected').click();
+      await waitProgress(page,'conflict');
+      assert.deepEqual(await readPair(admin,unused),{source:undefined,view:undefined});
+      assert.deepEqual(await readPair(admin,a.id),first);
+      const documentId=await page.evaluate(()=>performance.timeOrigin);
+      await confirmView(a.id,a.id);
+      await page.goto(base+ops+'#channel='+unused);
+      await watchFor(a.id).waitFor({state:'detached'});
+      await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
+      await page.goBack();
+      await watchFor(a.id).waitFor();
+      await page.goForward();
+      await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),documentId);
+      const rtspVideo=await play(a.id,a.id,'RTSP');
+      assert.equal(digest(JSON.stringify((await readPair(admin,a.id)).source)),a.sourceDigest);
+      save('SRC-002',{normal:{input:a,video:rtspVideo},error:{blankNoWrites:true,duplicate:'conflict',priorPreserved:true},
+        boundary:{missingViewRecovered:true,statePersisted:true}});
+
     });
-    a.locatorSha256=digest(rtsp);
-    const first=await readPair(admin,a.id);
-    await page.goto(base+ops);
-    const {form:dupe,id:unused}=await openNew(page,'rtsp');
-    await dupe.locator('[name=displayName]').fill('Owned duplicate');
-    await dupe.locator('[name=rtspUrl]').fill(rtsp);
-    await page.locator('#channel-save-selected').click();
-    await waitProgress(page,'conflict');
-    assert.deepEqual(await readPair(admin,unused),{source:undefined,view:undefined});
-    assert.deepEqual(await readPair(admin,a.id),first);
-    const documentId=await page.evaluate(()=>performance.timeOrigin);
-    await confirmView(a.id,a.id);
-    await page.goto(base+ops+'#channel='+unused);
-    await watchFor(a.id).waitFor({state:'detached'});
-    await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
-    await page.goBack();
-    await watchFor(a.id).waitFor();
-    await page.goForward();
-    await page.getByText('채널을 열 수 없습니다.',{exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>performance.timeOrigin),documentId);
-    const rtspVideo=await play(a.id,a.id,'RTSP');
-    assert.equal(digest(JSON.stringify((await readPair(admin,a.id)).source)),a.sourceDigest);
-    save('SRC-002',{normal:{input:a,video:rtspVideo},error:{blankNoWrites:true,duplicate:'conflict',priorPreserved:true},
-      boundary:{missingViewRecovered:true,statePersisted:true}});
+    await attempt('SRC-003',async()=>{
+      b=await createInput(page,base,admin,owned,'http',input.http);
+      const httpVideo=await play(b.id,b.id,'HTTP');
+      input.setFileAvailable(false);
+      // 이전 스트림의 유휴 반환을 본 뒤 같은 URI가 새 요청에서 준비될 수 없는지 확인한다.
+      await eventually(async()=>{const v=(await status()).sourceLifecycle;return v.registryActiveStreams===0;},
+        'HTTP input did not return',12000);
+      const unavailable=await expectMissingVideo(page.context().request,base,b.id,contexts[0].context.request,dir);
+      assert(input.requests.some(r=>r.route==='file' && r.status===503));
+      assert.equal(digest(JSON.stringify((await readPair(admin,b.id)).source)),b.sourceDigest);
+      save('SRC-003',{normal:{input:b,video:httpVideo},error:{blankNoWrites:true,unavailable,savedAfterFailure:true},
+        boundary:{mediaSha256:input.fileSha256,successfulSamples:input.requests.filter(r=>r.route==='file' && r.status<300).length}});
 
-    const b=await createInput(page,base,admin,owned,'http',input.http);
-    const httpVideo=await play(b.id,b.id,'HTTP');
-    input.setFileAvailable(false);
-    // 이전 스트림의 유휴 반환을 본 뒤 같은 URI가 새 요청에서 준비될 수 없는지 확인한다.
-    await eventually(async()=>{const v=(await status()).sourceLifecycle;return v.registryActiveStreams===0;},
-      'HTTP input did not return',12000);
-    const unavailable=await expectMissingVideo(page.context().request,base,b.id,contexts[0].context.request);
-    assert(input.requests.some(r=>r.route==='file' && r.status===503));
-    assert.equal(digest(JSON.stringify((await readPair(admin,b.id)).source)),b.sourceDigest);
-    save('SRC-003',{normal:{input:b,video:httpVideo},error:{blankNoWrites:true,unavailable,savedAfterFailure:true},
-      boundary:{mediaSha256:input.fileSha256,successfulSamples:input.requests.filter(r=>r.route==='file' && r.status<300).length}});
-
-    const whepStart=fs.statSync(runtime.serverLogPath).size;
-    const c=await createInput(page,base,admin,owned,'whep',input.whep);
-    const whepVideo=await play(c.id,c.id,'WHEP');
-    await eventually(input.returned,'WHEP DELETE or owner absence unconfirmed',12000);
-    journal(dir,{phase:'whep-retirement',requests:input.requests.filter(r=>r.route==='whep')});
-    const log=fs.readFileSync(runtime.serverLogPath).subarray(whepStart).toString('utf8');
-    assert(/\[whep-source\] sample ready kind=video/.test(log));
-    const failures=await createInput(page,base,admin,owned,'whep',input.failedWhep);
-    const noSamples=await expectMissingVideo(page.context().request,base,failures.id,contexts[0].context.request);
-    assert(input.requests.some(r=>r.route==='no-samples' && r.status===503));
-    const username='source-effects-'+randomUUID(),password=resolveAcceptanceRoleSecrets().viewer;
-    const viewerContext=await browser.newContext({serviceWorkers:'block'});
-    let blocked=[],created=false;
-    try {
-      blocked=await isolateContext(viewerContext,base);
-      await admin('POST','/ops/api/users',201,{username,password,displayName:'Owned WHEP scope',
-        enabled:true,mustChangePassword:false,role:'viewer',viewId:c.id});
-      created=true;
-      const login=await viewerContext.request.post(base+'/login',{form:{username,password},maxRedirects:0});
-      assert.equal(login.headers().location,'/client/live');
-      const viewer=api(viewerContext.request,base);
-      const list=await viewer('GET','/client/api/views');
-      assert.deepEqual(list.body.views.map(row=>row.viewId),[c.id]);
-      assertDiagnosticRedaction(list.body,[input.whep]);
-      const detail=await viewer('GET','/client/api/views/'+c.id);
-      assertDiagnosticRedaction(detail.body,[input.whep]);
-      const vp=await viewerContext.newPage();
-      await vp.goto(base+'/client/live#view='+c.id);
-      await vp.locator('[data-source-view="'+c.id+'"][aria-selected="true"]').waitFor();
-      assertDiagnosticRedaction(await vp.locator('body').innerText(),[input.whep]);
-      save('SRC-004',{normal:{input:c,video:whepVideo,sampleReady:true},error:{blankNoWrites:true,noSamples},
-        boundary:{viewerScope:[c.id],listSha256:list.sha256,detailSha256:detail.sha256,viewerLocatorAbsent:true}});
-    } finally {
-      try {if (created) await admin('POST','/ops/api/users/'+username+'/disable');}
-      finally {await viewerContext.close();assert.deepEqual(blocked,[]);}
-    }
-    await eventually(async()=>{const l=(await status()).sourceLifecycle;return l.httpEgressSessions===0;},
-      'local WHEP sender did not retire',12000);
-
-    const publishPage=await page.context().newPage();
-    const label='owned-publish-'+randomUUID();
-    let publisher;
-    try {
-      publisher=await startPublisher(publishPage,base,label,admin,localIcePort,dir);
-      const d=await createInput(page,base,admin,owned,'webrtc',label);
-      assert.notEqual(d.id,label);
-      const published=await play(d.id,d.id,'WHIP');
-      const {pair,first,progress,created,deleted,absent}=await publisher.close();publisher=null;
-      const publishers=await eventually(async()=>{
-        const row=await status();
-        return row.webrtcHttp.publishSessions===0 && !row.webrtcHttp.publishSources.some(s=>s.sourceId===label&&s.active) &&
-          {sessions:row.webrtcHttp.publishSessions,activeSources:row.sourceLifecycle.activePublishSources};
-      },'published input survived publisher shutdown');
-      const notPublished=await createInput(page,base,admin,owned,'webrtc',label+'-absent');
-      const denied=await expectMissingVideo(page.context().request,base,notPublished.id,contexts[0].context.request);
-      save('SRC-005',{normal:{input:d,published},error:{blankNoWrites:true,denied},
-        boundary:{channel:d.id,publishSourceId:label,return:publishers,pair,first,progress,created,deleted,absent}});
-    } catch(error) {
-      journal(dir,{phase:'publisher-scenario-failed',first:error.message});
-      if(publisher){
-        try {await publisher.close();}
-        catch(cleanup){journal(dir,{phase:'publisher-cleanup-failed',cleanup:cleanup.message});}
+    });
+    await attempt('SRC-004',async()=>{
+      const whepStart=fs.statSync(runtime.serverLogPath).size;
+      const c=await createInput(page,base,admin,owned,'whep',input.whep);
+      const whepVideo=await play(c.id,c.id,'WHEP');
+      await eventually(input.returned,'WHEP DELETE or owner absence unconfirmed',12000);
+      journal(dir,{phase:'whep-retirement',requests:input.requests.filter(r=>r.route==='whep')});
+      const log=fs.readFileSync(runtime.serverLogPath).subarray(whepStart).toString('utf8');
+      assert(/\[whep-source\] sample ready kind=video/.test(log));
+      const failures=await createInput(page,base,admin,owned,'whep',input.failedWhep);
+      const noSamples=await expectMissingVideo(page.context().request,base,failures.id,contexts[0].context.request,dir);
+      assert(input.requests.some(r=>r.route==='no-samples' && r.status===503));
+      const username='source-effects-'+randomUUID(),password=resolveAcceptanceRoleSecrets().viewer;
+      const viewerContext=await browser.newContext({serviceWorkers:'block'});
+      let blocked=[],created=false;
+      try {
+        blocked=await isolateContext(viewerContext,base);
+        await admin('POST','/ops/api/users',201,{username,password,displayName:'Owned WHEP scope',
+          enabled:true,mustChangePassword:false,role:'viewer',viewId:c.id});
+        created=true;
+        const login=await viewerContext.request.post(base+'/login',{form:{username,password},maxRedirects:0});
+        assert.equal(login.headers().location,'/client/live');
+        const viewer=api(viewerContext.request,base);
+        const list=await viewer('GET','/client/api/views');
+        assert.deepEqual(list.body.views.map(row=>row.viewId),[c.id]);
+        assertDiagnosticRedaction(list.body,[input.whep]);
+        const detail=await viewer('GET','/client/api/views/'+c.id);
+        assertDiagnosticRedaction(detail.body,[input.whep]);
+        const vp=await viewerContext.newPage();
+        await vp.goto(base+'/client/live#view='+c.id);
+        await vp.locator('[data-source-view="'+c.id+'"][aria-selected="true"]').waitFor();
+        assertDiagnosticRedaction(await vp.locator('body').innerText(),[input.whep]);
+        save('SRC-004',{normal:{input:c,video:whepVideo,sampleReady:true},error:{blankNoWrites:true,noSamples},
+          boundary:{viewerScope:[c.id],listSha256:list.sha256,detailSha256:detail.sha256,viewerLocatorAbsent:true}});
+      } finally {
+        try {if (created) await admin('POST','/ops/api/users/'+username+'/disable');}
+        finally {await viewerContext.close();assert.deepEqual(blocked,[]);}
       }
-      throw error;
-    } finally {await publishPage.close();}
+      await eventually(async()=>{const l=(await status()).sourceLifecycle;return l.httpEgressSessions===0;},
+        'local WHEP sender did not retire',12000);
 
-    // 동명 뷰가 다른 입력을 가리킬 때 그 뷰를 표시하거나 변경할 수 없다.
+    });
+    await attempt('SRC-005',async()=>{
+      const publishPage=await page.context().newPage();
+      const label='owned-publish-'+randomUUID();
+      let publisher;
+      try {
+        publisher=await startPublisher(publishPage,base,label,admin,localIcePort,dir);
+        const d=await createInput(page,base,admin,owned,'webrtc',label);
+        assert.notEqual(d.id,label);
+        const published=await play(d.id,d.id,'WHIP');
+        const state=publisher.state;
+        const {pair,first,progress,created,deleted,absent,returned,tracks}=await publisher.close();publisher=null;
+        const publishers=await eventually(async()=>{
+          const row=await status();
+          return row.webrtcHttp.publishSessions===0 && !row.webrtcHttp.publishSources.some(s=>s.sourceId===label&&s.active) &&
+            {sessions:row.webrtcHttp.publishSessions,activeSources:row.sourceLifecycle.activePublishSources};
+        },'published input survived publisher shutdown');
+        const notPublished=await createInput(page,base,admin,owned,'webrtc',label+'-absent');
+        const denied=await expectMissingVideo(page.context().request,base,notPublished.id,contexts[0].context.request,dir);
+        save('SRC-005',{normal:{input:d,published},error:{blankNoWrites:true,denied},
+          boundary:{channel:d.id,publishSourceId:label,return:publishers,pair,first,progress,created,deleted,absent,state,returned,tracks}});
+      } catch(error) {
+        journal(dir,{phase:'publisher-scenario-failed',first:error.message});
+        if(publisher){
+          try {await publisher.close();}
+          catch(cleanup){journal(dir,{phase:'publisher-cleanup-failed',cleanup:cleanup.message});}
+        }
+        throw error;
+      } finally {await publishPage.close();}
+
+      // 동명 뷰가 다른 입력을 가리킬 때 그 뷰를 표시하거나 변경할 수 없다.
+    });
     const unlinked='882211', linked='882212', other='882213', unrelated='882214';
-    const maps=[{id:unlinked,viewId:undefined},{id:linked,viewId:other},{id:unrelated}];
-    for (const pair of maps) {
-      const existing=await readPair(admin,pair.id,pair.viewId);
-      assert.deepEqual(existing,{source:undefined,view:undefined});
-      owned.push(pair);
-      const url=rtsp+'&branch='+pair.id;
-      await admin('POST',sourceRoute,201,{sourceId:pair.id,displayName:'Owned '+pair.id,kind:'rtsp',rtspUrl:url,enabled:true});
-    }
-    const colliding=viewBody(unrelated,unlinked,{maxTiles:2,showDashboard:false});
-    await admin('POST',viewRoute,201,colliding);
-    owned.push({viewId:unlinked});
-    await page.goto(base+ops+'#channel='+unlinked);
-    await page.locator('#channel-edit-selected').waitFor();
-    assert.equal(await page.locator('[data-channel-watch]').count(),0);
-    const before=await readPair(admin,unlinked,unlinked);
-    await page.locator('#channel-edit-selected').click();
-    await page.locator('#channel-form [name=displayName]').fill('Collision attempt');
-    await page.locator('#channel-save-selected').click();
-    await waitProgress(page,'conflict');
-    assert.deepEqual(await readPair(admin,unlinked,unlinked),before);
-    await admin('POST',viewRoute,201,viewBody(linked,other));
-    await page.goto(base+ops+'#channel='+linked);
-    await page.locator('#channel-edit-selected').click();
-    await page.locator('#channel-form [name=zone]').fill('Separate view source');
-    await page.locator('#channel-save-selected').click();
-    await waitProgress(page,'confirmed');
-    const mapping=(await operator('GET','/client/api/views/'+other)).body.view;
-    objectFields(mapping,{viewId:other,sourceId:linked});
-    const mapped=await play(linked,other);
-    assert.deepEqual((await readPair(admin,unlinked,unlinked)).view,before.view);
-    save('SRC-021',{normal:{sourceId:linked,viewId:other,video:mapped},error:{unlinkedWatchCount:0,conflict:true},
-      boundary:{mapping,otherViewUnchanged:true}});
-    const detail=await sourceDetailBoundary(page,base,admin,a,b);
-    save('SRC-007',{normal:{sourceId:a.id,detail},error:{unlinked:unlinked,linkedViewAbsent:true},
-      boundary:{hashReentry:detail.hashReentry,lateFileApplied:false,selection:detail.selected}});
+    await attempt('SRC-021',async()=>{
+      const maps=[{id:unlinked,viewId:undefined},{id:linked,viewId:other},{id:unrelated}];
+      for (const pair of maps) {
+        const existing=await readPair(admin,pair.id,pair.viewId);
+        assert.deepEqual(existing,{source:undefined,view:undefined});
+        owned.push(pair);
+        const url=rtsp+'&branch='+pair.id;
+        await admin('POST',sourceRoute,201,{sourceId:pair.id,displayName:'Owned '+pair.id,kind:'rtsp',rtspUrl:url,enabled:true});
+      }
+      const colliding=viewBody(unrelated,unlinked,{maxTiles:2,showDashboard:false});
+      await admin('POST',viewRoute,201,colliding);
+      owned.push({viewId:unlinked});
+      await page.goto(base+ops+'#channel='+unlinked);
+      await page.locator('#channel-edit-selected').waitFor();
+      assert.equal(await page.locator('[data-channel-watch]').count(),0);
+      const before=await readPair(admin,unlinked,unlinked);
+      await page.locator('#channel-edit-selected').click();
+      await page.locator('#channel-form [name=displayName]').fill('Collision attempt');
+      await page.locator('#channel-save-selected').click();
+      await waitProgress(page,'conflict');
+      assert.deepEqual(await readPair(admin,unlinked,unlinked),before);
+      collision=true;
+      await admin('POST',viewRoute,201,viewBody(linked,other));
+      // 직전 충돌을 판독한 문서에는 독립적으로 만든 별도 view가 아직 없다.
+      await page.goto(base+ops);
+      await page.locator('[data-view-channel="'+linked+'"]').waitFor();
+      await page.goto(base+ops+'#channel='+linked);
+      await page.locator('#channel-edit-selected').click();
+      await page.locator('#channel-form [name=zone]').fill('Separate view source');
+      await page.locator('#channel-save-selected').click();
+      await waitProgress(page,'confirmed');
+      const mapping=(await operator('GET','/client/api/views/'+other)).body.view;
+      objectFields(mapping,{viewId:other,sourceId:linked});
+      const mapped=await play(linked,other);
+      assert.deepEqual((await readPair(admin,unlinked,unlinked)).view,before.view);
+      save('SRC-021',{normal:{sourceId:linked,viewId:other,video:mapped},error:{unlinkedWatchCount:0,conflict:true},
+        boundary:{mapping,otherViewUnchanged:true}});
+    });
+    await attempt('SRC-007',async()=>{
+      const detail=await sourceDetailBoundary(page,base,admin,a,b);
+      save('SRC-007',{normal:{sourceId:a.id,detail},error:{unlinked:unlinked,linkedViewAbsent:true},
+        boundary:{hashReentry:detail.hashReentry,lateFileApplied:false,selection:detail.selected}});
 
-    // 고유 격리 파일에만 룰을 결속한다. 기존 기본 소스와 규칙은 보존한다.
-    const ruleInput='882220',file='sample_h264_video_only.mp4';
-    const ruleInputs=[
-      ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
-      ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))]];
-    journal(dir,{phase:'rule-inputs',inputs:Object.fromEntries(ruleInputs)});
-    assert.deepEqual(await readPair(admin,ruleInput),{source:undefined,view:undefined});
-    owned.push({id:ruleInput,viewId:ruleInput});
-    await admin('POST',sourceRoute,201,{sourceId:ruleInput,displayName:'Owned rule source',kind:'file',file,enabled:true});
-    await admin('POST',viewRoute,201,viewBody(ruleInput));
-    save('SRC-022',await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file));
+      // 고유 격리 파일에만 룰을 결속한다. 기존 기본 소스와 규칙은 보존한다.
+    },Boolean(a&&b&&collision));
+    await attempt('SRC-022',async()=>{
+      const ruleInput='882220',file='sample_h264_video_only.mp4';
+      const ruleInputs=[
+        ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
+        ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))],
+        ['models/coco.names',digest(fs.readFileSync(rootFile('models/coco.names')))]];
+      journal(dir,{phase:'rule-inputs',inputs:Object.fromEntries(ruleInputs)});
+      assert.deepEqual(await readPair(admin,ruleInput),{source:undefined,view:undefined});
+      owned.push({id:ruleInput,viewId:ruleInput});
+      await admin('POST',sourceRoute,201,{sourceId:ruleInput,displayName:'Owned rule source',kind:'file',file,enabled:true});
+      await admin('POST',viewRoute,201,viewBody(ruleInput));
+      save('SRC-022',await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file,dir));
+    });
+    if(failures.length)throw new AggregateError(failures,failures.map(e=>e.message).join(' / '));
     return observations;
   } catch (error) {
     journal(dir,{phase:'media-first-failure',name:error.name,message:error.message});
@@ -1465,6 +1766,8 @@ export async function checkSourceEffects(browser,{runtime},features,isolateConte
     }
     journal(dir,{phase:'cleanup',mode,owned,cleanup,faults});
   }
+  if(firstFailure&&(cleanup.length||faults.length))throw new AggregateError([firstFailure,
+    Error(JSON.stringify({cleanup,faults}))],firstFailure.message+' / source cleanup or page failure');
   if(firstFailure) throw firstFailure;
   assert.deepEqual(cleanup,[]);
   assert.deepEqual(faults,[]);
