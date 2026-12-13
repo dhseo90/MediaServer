@@ -186,6 +186,60 @@ class Observations(unittest.TestCase):
             if owned:
                 self.assertEqual(peer.http_json.call_args_list[-1].args[1], "/whip/publish/session/sid")
 
+    def test_local_provider_offer_stops_before_http(self):
+        import runpy
+        from types import SimpleNamespace
+        with patch.dict("sys.modules", {"gi": MagicMock(), "gi.repository": MagicMock()}):
+            publisher = runpy.run_path(str(Path(__file__).with_name("whip_publish_test.py")))["WhipPublisher"]
+        for codecs, expected in [([("video", "H264/90000"), ("audio", "OPUS/48000/2")], True),
+                                 ([("video", "H264/90000")], False),
+                                 ([("video", "VP8/90000"), ("audio", "OPUS/48000")], False)]:
+            peer = publisher("http://127.0.0.1", "local", 0)
+            peer.prepare_only = True
+            peer.webrtc = MagicMock()
+            peer.http_json = MagicMock(side_effect=AssertionError("unexpected HTTP"))
+            promise = MagicMock()
+            sdp = promise.get_reply().get_value().sdp
+            sections = []
+            for kind, codec in codecs:
+                section = MagicMock()
+                section.get_media.return_value = kind
+                section.attributes_len.return_value = 1
+                section.get_attribute.return_value = SimpleNamespace(key="rtpmap", value="96 " + codec)
+                sections.append(section)
+            sdp.medias_len.return_value = len(sections)
+            sdp.get_media.side_effect = sections
+            with redirect_stdout(io.StringIO()):
+                peer.on_offer_created(promise)
+            self.assertEqual(peer.negotiation_done.is_set(), expected)
+            self.assertEqual(peer.negotiation_error is None, expected)
+            peer.http_json.assert_not_called()
+
+    def test_provider_exec_isolates_macos_and_preserves_linux(self):
+        shell = Path(__file__).with_name("verify_codec_matrix.sh").read_text()
+        start = shell.index("run_python_media_provider() {")
+        function = shell[start:shell.index("\n}", start) + 2]
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for subdir in ("bin", "lib/girepository-1.0", "lib/gio/modules"):
+                (base/subdir).mkdir(parents=True)
+            python = base/"bin/python3"
+            python.write_text('#!/bin/sh\nprintf "%s|%s|%s|%s\\n" "${MEDIA_SERVER_NATIVE_MEMORY_PREFIX-unset}" '
+                              '"${GI_TYPELIB_PATH-unset}" "${GST_REGISTRY-unset}" "$1"\nexit 17\n')
+            python.chmod(0o700)
+            (base/"env_common.sh").write_text('media_server_apply_homebrew_gst_env() { '
+                'test -z "${DYLD_LIBRARY_PATH-}${GST_PLUGIN_PATH-}${PYTHONPATH-}" || return 1; '
+                'export GI_TYPELIB_PATH="$HOMEBREW_PREFIX/lib/girepository-1.0" GST_REGISTRY=provider; }\n')
+            env = {"HOME":directory, "PATH":f"{base}/bin:/usr/bin:/bin", "HOMEBREW_PREFIX":directory,
+                   "SCRIPT_DIR":directory, "MEDIA_SERVER_NATIVE_MEMORY_PREFIX":"sdk", "GI_TYPELIB_PATH":"sdk",
+                   "GST_REGISTRY":"sdk", "GST_PLUGIN_PATH":"sdk", "PYTHONPATH":"sdk", "DYLD_LIBRARY_PATH":"sdk"}
+            for platform, expected in [("Darwin", f"unset|{base}/lib/girepository-1.0|provider|-EBsu"),
+                                       ("Linux", "sdk|sdk|sdk|-u")]:
+                shell = f'uname() {{ echo {platform}; }}\n{function}\nrun_python_media_provider "$SCRIPT_DIR/serve_test_rtsp_source.py"'
+                result = subprocess.run(["/bin/bash","-c",shell], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 17, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
     def test_publish_and_consume_are_distinct(self):
         sha = observations.digest
         owner = sha(b"session")
@@ -258,6 +312,32 @@ class Observations(unittest.TestCase):
             self.assertEqual(read.returncode,expected,read.stderr)
             self.assertIn(f"[summary] pass={1-expected} fail={expected} skip=0",read.stdout)
             self.assertEqual("[pass] file: RTSP /h265 -> hevc/aac" in read.stdout,expected==0)
+
+    def test_preflight_early_return_releases_owned_rtsp_before_next_input(self):
+        text = Path(__file__).with_name("verify_codec_matrix.sh").read_text()
+        start = text.rindex('  while IFS= read -r source_json; do')
+        loop = text[start:text.index('done < <(load_config)', start)+len('done < <(load_config)')]
+        # 제품 기동 없이 실제 반복 경계를 사용해 조기 반환·정리 오류·정상 종료를 대조한다.
+        shell = """
+set -eu
+RTSP_PROVIDER_PID=
+load_config() { echo first; echo second; }
+verify_source() {
+  [[ -z "$RTSP_PROVIDER_PID" ]] || exit 9
+  RTSP_PROVIDER_PID="$1"
+  if [[ "$1" == first ]]; then echo preflight-failure; return; fi
+  stop_rtsp_provider
+}
+stop_rtsp_provider() {
+  echo "release-$RTSP_PROVIDER_PID"
+  RTSP_PROVIDER_PID=
+  return "$STOP"
+}
+""" + loop
+        for status, wanted in [(0,0),(1,2)]:
+            run = subprocess.run(["/bin/bash","-c",shell], env={"STOP":str(status)}, capture_output=True,text=True)
+            self.assertEqual(run.returncode,wanted,run.stderr)
+            self.assertEqual(run.stdout.splitlines(),["preflight-failure","release-first"]+([] if status else ["release-second"]))
 
     def test_codec_projection(self):
         with tempfile.TemporaryDirectory() as parent:

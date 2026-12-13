@@ -2363,6 +2363,8 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     storageStatePath = caseContext.primaryRoleStatePath ||
       resolveRoleState(item.accountRole, roleStateMap);
     executionPhase = "browser-open";
+    const descriptor = options.runtimeDescriptor
+      ? JSON.parse(fs.readFileSync(resolveRootOrAbsolute(options.runtimeDescriptor),"utf8")) : null;
     browser = await adapter.openPage({
       httpBase: options.httpBase,
       pagePath: item.actions[0].semanticCompletion.navigationBinding?.requestedPath ||
@@ -2371,9 +2373,8 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       width: item.viewport.width,
       height: item.viewport.height,
       storageStatePath,
-      sourcesPath: options.runtimeDescriptor
-        ? JSON.parse(fs.readFileSync(resolveRootOrAbsolute(options.runtimeDescriptor), "utf8")).registrySeedPayloadPaths?.sources
-        : "",
+      sourcesPath: descriptor?.registrySeedPayloadPaths?.sources || "",
+      responseOwner: {username:descriptor?.auth?.usernames?.[item.accountRole],runId:descriptor?.runId},
       colorScheme: item.theme,
       caseId: item.caseId,
       navigationCorrelationId: "",

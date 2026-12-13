@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createHash, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {uniqueResponseJson} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import path from 'node:path';
 import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
@@ -149,7 +150,16 @@ async function unassigned(page, guest, base, username, status) {
   return {status:rows[0].status,accounts,invitations,login:login.status(),authenticated,views:views.status()};
 }
 
-async function checkAccess(page, guest, base, viewId, dir, direct) {
+// 초대 수락부터 역할 변경 후 재인증까지 한 실행의 한 계정에만 비밀을 빌려 준다.
+export async function withApplicant(accept, change, scoped) {
+  const password = resolveAcceptanceRoleSecrets().viewer;
+  const accessResult = await accept(password);
+  const roleResult = await change();
+  const search = scoped && await scoped(password);
+  return {accessResult,roleResult,search};
+}
+
+async function checkAccess(page, guest, base, viewId, dir, direct, password) {
   for (const username of [applicant,declined]) {
     await authForm(guest, base, '/client/request-access', {username,viewId,reason:'VMS access'}, 201);
   }
@@ -199,7 +209,6 @@ async function checkAccess(page, guest, base, viewId, dir, direct) {
   const link = output.match(/\/invite\/setup\?token=[^\s]+/)?.[0];
   assert(link, 'Missing one-time setup link');
   const token = new URL(link, base).searchParams.get('token');
-  const password = resolveAcceptanceRoleSecrets().viewer;
   if (direct) {
     assert(issuance?.inviteId === approved.inviteId && issuance?.token === token &&
       issuance.setupUrl === '/invite/setup?token=' + token && /^[0-9a-f]{64}$/.test(token),
@@ -411,7 +420,7 @@ function same(actual,expected,label) {
   assert(isDeepStrictEqual(actual,expected),label);
 }
 function safeJson(bytes) {
-  try { return JSON.parse(bytes); } catch { throw Error('Invalid product JSON'); }
+  try { return uniqueResponseJson(typeof bytes==="string" ? bytes : new TextDecoder("utf-8",{fatal:true}).decode(bytes)); } catch { throw Error('Invalid product JSON'); }
 }
 function ownedFile(file,root) {
   const stat = fs.lstatSync(file);
@@ -419,6 +428,13 @@ function ownedFile(file,root) {
     'expected a regular file in the owned runtime directory');
   return fs.readFileSync(file);
 }
+// 검색 색인은 빈 시나리오를 eventType으로 채운다. 기대 요약의 첫 항목을 실제 입력에서 고정한다.
+export function seedScopedSearch(storage,eventId,source) {
+  return seedEventRecordFixture(storage,{eventId,streamId:source.canonicalSourceKey,
+    sourceId:source.sourceId,status:'ended',scenarioName:'person',eventType:'presence',className:'person',
+    metadata:{fixtureMarker:'private-users-event-marker'}});
+}
+
 function startDirect(selection,runtime) {
   assert(!runtime.fixtureMode && selection.invocationId === runtime.runId && runtime.serverPid > 1);
   const root = fs.realpathSync(runtime.temporaryRoot);
@@ -432,8 +448,7 @@ function startDirect(selection,runtime) {
   const eventId = 'users-scoped-' + runtime.runId;
   const prior = ownedFile(runtime.eventStoragePath,root);
   assert(!prior.includes(eventId),'duplicate direct event seed');
-  const event = seedEventRecordFixture(runtime.eventStoragePath,{eventId,streamId:source.canonicalSourceKey,
-    sourceId:source.sourceId,status:'ended',metadata:{fixtureMarker:'private-users-event-marker'}});
+  const event = seedScopedSearch(runtime.eventStoragePath,eventId,source);
   const records = ownedFile(runtime.eventStoragePath,root).toString().split('\n').filter(Boolean).map(safeJson);
   same(records.filter(row => row.eventId === eventId),[event],'owned event not persisted');
   return {root,runtime,view,source,other,event,samples:{}};
@@ -536,19 +551,20 @@ export function scopedProjection(bytes,{event,view,source}) {
   return {schema:body.schema,scope:body.scope,hitCount:body.hitCount,result:body.results[0],disclosure};
 }
 // 역할 전환 뒤 만든 추가 세션은 다음 시나리오가 같은 서버를 쓰기 전에 반환한다.
-async function compareScopedSearch(admin,guest,direct) {
+async function compareScopedSearch(admin,guest,direct,password) {
   const base = direct.runtime.httpBase;
-  const password = resolveAcceptanceRoleSecrets().viewer;
   let result;
   const errors = [];
   try {
     const login = await guest.request.post(base+'/login',{form:{username:applicant,password},maxRedirects:0});
-    assert.equal(login.status(),302,'scoped subject login');
+    direct.loginStatus = login.status();
+    assert.equal(direct.loginStatus,302,'scoped subject login');
     result = await readScopedSearch(admin,guest,direct);
   } catch (error) { errors.push(error); }
   try {
     const logout = await guest.request.post(base+'/logout',{maxRedirects:0});
-    assert.equal(logout.status(),302,'scoped subject logout');
+    direct.logoutStatus = logout.status();
+    assert.equal(direct.logoutStatus,302,'scoped subject logout');
     const response = await directGet(guest,direct,'returned','anonymous','/auth/whoami',401);
     assert(safeJson(response.bytes).authenticated===false,'scoped session still authenticated');
     if (result) result.returned = response.sample;
@@ -588,7 +604,7 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
   const {roles} = JSON.parse(fs.readFileSync(runtime.roleStateMapPath));
   const admin = await browser.newContext({storageState:roles.admin,serviceWorkers:'block'});
-  let guest, direct;
+  let guest, direct, firstFailure;
   try {
     guest = await browser.newContext({serviceWorkers:'block'});
     const blocked = await Promise.all([admin,guest].map(context => isolateContext(context,base)));
@@ -600,10 +616,11 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
     }
     direct = selection && startDirect(selection,runtime);
     if (direct) direct.anonymous = await readSearchDenial(visitor,direct,'anonymous',runtime.auth.defaultViewId,401);
-    const accessResult = await checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir, direct);
-    const roleResult = await checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir);
+    const {accessResult,roleResult,search:scoped} = await withApplicant(
+      password => checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir, direct, password),
+      () => checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir),
+      direct && (password => compareScopedSearch(page,visitor,direct,password)));
     if (direct) {
-      const scoped = await compareScopedSearch(page,visitor,direct);
       const invite = direct.invite;
       const features = {
         'AUTH-011':{normal:{issuance:direct.samples.issuance,stored:invite.stored,accepted:invite.accepted},
@@ -617,7 +634,8 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
         accessResult[kind].direct = Object.fromEntries(Object.entries(features).map(([id,row]) => [id,row[kind]]));
       }
       fs.writeFileSync(path.join(dir,'users-direct.json'),JSON.stringify({schema:'media-server.users-direct.v1',
-        invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,features},null,2)+'\n',{mode:0o600,flag:'wx'});
+        invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,features,
+        loginStatus:direct.loginStatus,logoutStatus:direct.logoutStatus},null,2)+'\n',{mode:0o600,flag:'wx'});
     }
     roleResult.normal.scopeChecks = await checkWriteScopes(browser,page,base,isolateContext);
     assert.deepEqual(faults, []);
@@ -625,16 +643,20 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
     return cases.map((test,index) => ({...test,result:'PASS',oracleSha256:feature.files[test.oracle],
       ...(index === 0 ? accessResult : roleResult)}));
   } catch (error) {
+    firstFailure = error;
     if (direct && !fs.existsSync(path.join(dir,'users-direct.json'))) {
       try {
         fs.writeFileSync(path.join(dir,'users-direct.json'),JSON.stringify({schema:'media-server.users-direct.v1',
-          invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,incomplete:true,samples:direct.samples}),
+          invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,incomplete:true,samples:direct.samples,
+          invite:direct.invite,loginStatus:direct.loginStatus,logoutStatus:direct.logoutStatus}),
           {flag:'wx',mode:0o600});
-      } catch (saveError) { throw new AggregateError([error,saveError],'User observation and preservation failed'); }
+      } catch (saveError) { firstFailure = new AggregateError([error,saveError],'User observation and preservation failed'); }
     }
-    throw error;
+    throw firstFailure;
   } finally {
-    await Promise.all([admin.close(),guest?.close()]);
+    const closed = await Promise.allSettled([admin.close(),guest?.close()]);
+    const errors = closed.filter(r=>r.status==='rejected').map(r=>r.reason);
+    if (errors.length) throw new AggregateError([firstFailure,...errors].filter(Boolean),'Account context return failed');
   }
 }
 

@@ -1246,7 +1246,7 @@ export function registeredResponseFields(error) {
 }
 
 // JSON.parse가 같은 키의 앞 값을 가리기 전에 객체별 키 중복을 거부한다.
-function uniqueResponseJson(text) {
+export function uniqueResponseJson(text) {
   const body = JSON.parse(text);
   const levels = [];
   for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/gu)) {
@@ -1337,6 +1337,111 @@ const counterNames = new Set([
   "metadataJsonBytesMax"
 ]);
 
+// 제품 직렬화와 같은 위치에서만 비수행 상태를 읽는다. 동일 키의 다른 위치는 계속 거부한다.
+const notice = "clientNoticeSent";
+const provider = "vlmProviderCalled";
+const cloud = "cloudProviderContacted";
+const self = "username";
+const reviewPath = "/ops/api/events/reviews";
+const whoPath = "/auth/whoami";
+const auditKeys = [notice,provider,cloud,self];
+const attestations = new Map();
+function statuses(prefix, version, entries) {
+  for (const [suffix,schema=suffix,keys=[notice]] of entries) {
+    attestations.set("/ops/api/"+prefix+"/"+suffix,{schema:"media-server.ops.v"+version+"-"+schema+".v1",keys});
+  }
+}
+
+statuses("actions",380,[
+  ["approval-decision-gate"],["capability-contract","action-capability-contract"],
+  ["client-notice-draft-queue"],["default-off-explanation","default-off-action-explanation"],
+  ["field-connector-evidence-package"],["outcome-reconciliation","outcome-observer-reconciliation"],
+  ["readiness-preflight","action-readiness-preflight"],["receipt-bundle","action-receipt-bundle"],
+  ["request-ledger","action-request-ledger-contract"],["rule-draft-package","rule-draft-action-package"],
+  ["source-recheck-pilot","source-recheck-action-pilot"],
+]);
+statuses("actions",390,[["execution-deferral-decision","action-execution-deferral-decision"]]);
+statuses("field-evidence",390,[["bridge-decision","field-evidence-bridge-decision",[provider]]]);
+statuses("live-operations",350,[
+  ["command-plan"],["field-evidence-intake",undefined,[cloud,provider]],["vlm-assisted-explanation"],
+]);
+statuses("live-operations/simulation",360,[
+  ["client-notice-preview"],["command-plan-dry-run"],["export-bundle","simulation-export-bundle"],
+  ["field-evidence-adapter","field-evidence-simulation-adapter",[cloud,provider]],
+  ["rule-va-what-if-replay-pack"],["run-ledger","simulation-run-ledger"],["safe-apply-readiness"],
+  ["vlm-assisted-explanation","vlm-assisted-simulation-explanation"],
+]);
+statuses("site-operations",370,[
+  ["approval-ticket-workflow"],["client-notice-by-site-view-group"],["export-handoff-bundle"],
+  ["field-evidence-attachment",undefined,[notice,provider]],["limited-safe-execution-pilot"],
+  ["outcome-reconciliation"],["rule-va-what-if-by-site"],["runbook-instance-ledger"],
+]);
+const digest = value => createHash("sha256").update(value).digest("hex");
+const safeParts = new Set([...auditKeys,"boundaries","queuePreview","commandPlanCandidates",
+  "commandPlanDryRunResults","unifiedResolutionWorkspace","resolutionQueue","selectedDetail",
+  "resolutionTimeline","incidentCommandHandoff","items","results","errors","data","users","account","user"]);
+
+// 이름과 임의 JSON 키는 증거에 복제하지 않는다. 경로의 미등록 부분은 지문만 남긴다.
+function responseLocations(value, key, at="$", found=new Map()) {
+  if (!value || typeof value!=="object") return found;
+  for (const [name,child] of Object.entries(value)) {
+    const part = Array.isArray(value) ? "["+name+"]" :
+      "."+(safeParts.has(name) ? name : "#"+digest(name));
+    if (name.toLowerCase()===key.toLowerCase()) found.set(at+part,child);
+    responseLocations(child,key,at+part,found);
+  }
+  return found;
+}
+
+function expectedLocations(body, route, key) {
+  if (key===self) return route===whoPath ? ["$.username"] : [];
+  if (route===reviewPath && key===notice) {
+    const w=body?.unifiedResolutionWorkspace;
+    if (body?.schema!=="media-server.ops.event-review-inbox.v1" ||
+        body.status!=="ops-event-review-inbox" || w?.schema!=="media-server.ops.v320-unified-events-workspace.v1" ||
+        !Array.isArray(w.resolutionQueue) || !Array.isArray(w.resolutionTimeline) ||
+        w.resolutionTimeline.length!==Math.min(1,w.resolutionQueue.length) ||
+        (w.resolutionQueue.length ? !w.selectedDetail : w.selectedDetail!==null)) return null;
+    const rows = w.resolutionQueue.map((item,i)=>["resolutionQueue["+i+"]",item]);
+    if (w.selectedDetail) rows.push(["selectedDetail",w.selectedDetail],["resolutionTimeline[0]",w.resolutionTimeline[0]]);
+    if (rows.some(([,item])=>item?.incidentCommandHandoff?.schema!=="media-server.ops.v350-incident-command-handoff.v1")) return null;
+    return rows.map(([name])=>"$.unifiedResolutionWorkspace."+name+".incidentCommandHandoff.boundaries."+key);
+  }
+  const contract=attestations.get(route);
+  if (!contract?.keys.includes(key)) return [];
+  if (body?.schema!==contract.schema || body.ok!==true || (body.route!==undefined && body.route!==route)) return null;
+  const paths=["$.boundaries."+key];
+  if (route==="/ops/api/actions/client-notice-draft-queue") paths.push("$.queuePreview."+key);
+  const list=route==="/ops/api/live-operations/command-plan" ? "commandPlanCandidates" :
+    route==="/ops/api/live-operations/simulation/command-plan-dry-run" ? "commandPlanDryRunResults" : null;
+  if (list) {
+    if (!Array.isArray(body[list])) return null;
+    body[list].forEach((_,i)=>paths.push("$."+list+"["+i+"]."+key));
+  }
+  return paths;
+}
+
+function inspectScopedValues(body, fields, context, matches, identified) {
+  const decisions=[];
+  for (const key of auditKeys.filter(k=>fields.includes(k))) {
+    const expected=expectedLocations(body,context.route,key);
+    const actual=responseLocations(body,key);
+    const policy=key===self ? "authenticated-self" : "inactive-only";
+    if (!expected) decisions.push({key,policy,path:"$",result:"invalid-schema"});
+    for (const p of expected || []) if (!actual.has(p)) decisions.push({key,policy,path:p,result:"missing"});
+    for (const [p,v] of actual) {
+      const result=!expected?.includes(p) ? "forbidden-location" :
+        key===self ? (identified ? "self" : "wrong-principal") :
+        v===false ? "inactive" : v===true ? "active" : "invalid-value";
+      decisions.push({key,policy,path:p,result,...(key!==self && typeof v==="boolean" ? {value:v} : {})});
+    }
+    if (decisions.some(d=>d.key===key && !["inactive","self"].includes(d.result))) {
+      if (!matches.includes(key)) matches.push(key);
+    } else if (actual.size) context.authorize?.(key);
+  }
+  return decisions;
+}
+
 // 본문과 쿠키는 저장하지 않는다. 판독 중의 세션 지문도 실행 원본에 남기지 않는다.
 export async function inspectRegisteredResponse(response, fields, context = {}) {
   const type = String(response.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
@@ -1347,17 +1452,26 @@ export async function inspectRegisteredResponse(response, fields, context = {}) 
   const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
   const json = !plain && type !== "text/html";
   const body = json ? uniqueResponseJson(text) : text;
-  if (json && context.route === "/auth/whoami" && body.authenticated === true &&
-      body.role === "operator" && Array.isArray(body.scopes) && body.scopes.includes("ops:read")) {
-    context.identify();
-  }
+  const identified = json && context.route === whoPath && body?.authenticated === true &&
+    body.role === "operator" && Array.isArray(body.scopes) && body.scopes.includes("ops:read") &&
+    (!context.bound || (body.isAuthenticated===true && !!context.username && body.username===context.username));
+  if (identified) context.identify?.();
   const [field,rest] = json ? scopedField(body,context.route,context.sourcesPath) : [];
   const matches = fields.filter(key => plain ? text.toLowerCase().includes(key.toLowerCase())
     : containsForbiddenResponseMaterial(body,key,type));
   if (field && matches.includes(field) && !containsForbiddenResponseMaterial(rest,field,type)) {
     context.authorize(field);
   }
-  return {type, bytes:bytes.length, sha256:createHash("sha256").update(bytes).digest("hex"), matches};
+  const decisions = json ? inspectScopedValues(body,fields,context,matches,identified && context.bound) : [];
+  if (context.bound && context.route && (context.route===whoPath || context.route===reviewPath ||
+      attestations.has(context.route))) {
+    if (!json) throw new Error("missing registered JSON response");
+    for (const key of ["password","passwordHash","passwordHistory","token","tokenHash","inviteToken",
+      "sessionId","sessionCookie","authorizationHeader","credential","credentialRefValue"]) {
+      if (!matches.includes(key) && containsForbiddenResponseMaterial(body,key,type)) matches.push(key);
+    }
+  }
+  return {type, bytes:bytes.length, sha256:digest(bytes), matches, ...(decisions.length ? {decisions} : {})};
 }
 
 // 앱이 오류 응답을 읽지 않으면 Chromium의 요청 종료 통지가 지연될 수 있다.
@@ -1379,7 +1493,9 @@ export function observeErrorResponseConsumption() {
 
 // Playwright가 요청 종료를 통지한 뒤에만 본문을 읽는다.
 // 본문 판독 대기와 실제 조작 완료 근거는 분리한다.
-export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseId} = {}) {
+export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseId,username,ownerSession,generation} = {}) {
+  const bound = fields.some(key=>auditKeys.includes(key));
+  const known = new Set([whoPath,reviewPath,"/ops/api/runtime/status","/ops/api/sources",...attestations.keys()]);
   const operators = new Set();
   const grants = new Map();
   const targets = new Set();
@@ -1405,7 +1521,13 @@ export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseI
       row.required = !bodyless && !redirect && (inspect || [401,403].includes(row.status));
       const url = httpBase && new URL(response.url());
       const local = url && url.origin === httpBase && row.method === "GET" && !url.search;
-      const route = local && row.status === 200 && role === "operator" ? url.pathname : "";
+      const paged = url && url.origin === httpBase && row.method==="GET" && url.pathname===reviewPath &&
+        [...url.searchParams.keys()].sort().join(",")==="limit,offset" &&
+        [...url.searchParams.values()].every(v=>/^\d+$/.test(v));
+      const route = (local || paged) && row.status === 200 && role === "operator" ? url.pathname : "";
+      if (bound && (route===whoPath || route===reviewPath || attestations.has(route))) row.required=true;
+      if (bound && url) row.policy = {role,caseId,generation,route:known.has(url.pathname) ? url.pathname : "#"+digest(url.pathname),
+        sameOrigin:url.origin===httpBase,session:"unconfirmed"};
       const negative = local && caseId === "SAFE-016" && url.pathname === "/__v390-undefined-route__";
       if (negative) {
         targets.add(row);
@@ -1413,7 +1535,7 @@ export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseI
         if (type === "text/plain") row.state = "awaiting-finish";
       }
       // headerValue는 Request.headers()에서 생략되는 실제 cookie 헤더까지 확인한다.
-      const session = ["/auth/whoami","/ops/api/runtime/status","/ops/api/sources"].includes(route)
+      const session = known.has(route)
         ? request.headerValue("cookie").then(header => {
           const values = (header || "").split(/;\s*/).filter(v => /^media_server_session=.+/.test(v));
           return values.length === 1 ? createHash("sha256").update(values[0]).digest("hex") : null;
@@ -1428,11 +1550,19 @@ export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseI
       if (outcome !== "finished") return finish(request,"cancelled");
       if (row.state !== "awaiting-finish") return finish(request,row.state);
       row.state = "reading";
-      const read = session => inspectRegisteredResponse(response,fields,{
-        negative:item.negative, route:item.route, sourcesPath,
-        identify:() => { if (session) operators.add(session); },
-        authorize:field => { if (session) grants.set(row,{session,field,route:item.route}); },
-      });
+      const read = session => {
+        const owned = session && (!bound || (generation && ownerSession===session));
+        if (row.policy) row.policy.session = owned ? "owned" : "unconfirmed";
+        return inspectRegisteredResponse(response,fields,{
+          negative:item.negative, route:item.route, sourcesPath, bound, username,
+          identify:() => { if (owned) operators.add(session); },
+          authorize:field => {
+            if (!owned || (!bound && auditKeys.includes(field))) return;
+            if (!grants.has(row)) grants.set(row,{session,allowed:[],route:item.route});
+            grants.get(row).allowed.push(field);
+          },
+        });
+      };
       return (item.session ? item.session.then(read) : read(null)).then(observation => {
         if (active.get(request) !== item) return;
         row.observation = observation;
@@ -1446,10 +1576,11 @@ export function registeredResponseAudit(fields, {httpBase,role,sourcesPath,caseI
       if (caseId === "SAFE-016" && (!targets.size || [...targets].some(row => row.status !== 404))) {
         throw new Error("missing negative route response");
       }
-      for (const [row,{session,field,route}] of grants) {
+      for (const [row,{session,allowed,route}] of grants) {
         if (row.state !== "inspected" || !operators.has(session)) continue;
-        row.observation.matches = row.observation.matches.filter(key => key !== field);
-        row.observation.scoped = {role:"operator",scope:"ops:read",route,field};
+        row.observation.matches = row.observation.matches.filter(key => !allowed.includes(key));
+        row.observation.scoped = {role:"operator",scope:"ops:read",route,field:allowed[0]};
+        if (row.policy) row.policy.authorized = allowed;
       }
       if (responses.some(row => row.required && (row.terminal !== "finished" ||
           row.state !== "inspected" || !row.observation || row.observation.matches.length))) {
@@ -1524,6 +1655,7 @@ async function createNativePage(playwright, {
   executablePath = "",
   storageStatePath = "",
   sourcesPath = "",
+  responseOwner = null,
   colorScheme = "light",
   caseId = "",
   navigationCorrelationId = "",
@@ -1548,7 +1680,15 @@ async function createNativePage(playwright, {
   const definition = caseId && require("../../test/fixtures/current_feature_registry.json").features.find(f => f.id === caseId);
   const fields = registeredResponseFields(definition?.expect.error);
   const role = definition?.uiCases?.find(item => item.id === caseId)?.role;
-  const audit = registeredResponseAudit(fields,{httpBase,role,sourcesPath,caseId});
+  let ownerSession;
+  if (responseOwner && storageStatePath && fields.some(k=>auditKeys.includes(k))) {
+    const state = JSON.parse(fs.readFileSync(storageStatePath,"utf8"));
+    const cookies = state.cookies.filter(c=>c.name==="media_server_session" && c.value &&
+      c.domain===new URL(httpBase).hostname && c.path==="/");
+    if (cookies.length===1) ownerSession = digest("media_server_session="+cookies[0].value);
+  }
+  const audit = registeredResponseAudit(fields,{httpBase,role,sourcesPath,caseId,ownerSession,
+    username:responseOwner?.username,generation:responseOwner?.runId});
   const inspection = {fields, responses:audit.responses};
   const pendingSafeResponseReads = new Set();
   const safeResponseReadFailures = [];

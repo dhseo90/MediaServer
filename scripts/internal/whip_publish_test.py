@@ -43,6 +43,7 @@ class WhipPublisher:
         self.negotiation_error = None
         self.stop_timer = threading.Event()
         self.stop_requested = threading.Event()
+        self.prepare_only = False
 
     def build_pipeline(self) -> str:
         return (
@@ -130,6 +131,23 @@ class WhipPublisher:
         local_desc_promise.interrupt()
 
         sdp_text = offer.sdp.as_text()
+        if self.prepare_only:
+            try:
+                media = {}
+                for index in range(offer.sdp.medias_len()):
+                    section = offer.sdp.get_media(index)
+                    attributes = [section.get_attribute(i) for i in range(section.attributes_len())]
+                    media[section.get_media()] = [a.value for a in attributes if a.key == "rtpmap"]
+                for kind, expected in (("video", "h264/90000"), ("audio", "opus/48000")):
+                    if not any(value.split(" ", 1)[-1].lower().split("/")[:2] == expected.split("/")
+                               for value in media.get(kind, ())):
+                        raise RuntimeError("WHIP provider missing " + kind + " codec in local offer")
+                print("[provider-local-offer] " + json.dumps(media), flush=True)
+                self.negotiation_done.set()
+            except Exception as exc:
+                self.negotiation_error = str(exc)
+            GLib.idle_add(self.loop.quit)
+            return
         try:
             status, _headers, payload = self.http_json(
                 "POST",
@@ -243,9 +261,11 @@ def main():
     parser.add_argument("--source-id", default="publisher-demo", help="published WebRTC source id")
     parser.add_argument("--duration", type=int, default=20, help="publish duration in seconds (0 means until stopped)")
     parser.add_argument("--cookie-file", default="", help="optional Netscape cookie jar for authenticated WHIP")
+    parser.add_argument("--prepare-only", action="store_true", help="observe the live local A/V pipeline and offer without contacting a product")
     args = parser.parse_args()
 
     publisher = WhipPublisher(args.http_base, args.source_id, args.duration, args.cookie_file)
+    publisher.prepare_only = args.prepare_only
     signal.signal(signal.SIGTERM, lambda *_: publisher.request_stop("SIGTERM"))
     signal.signal(signal.SIGINT, lambda *_: publisher.request_stop("SIGINT"))
     try:
@@ -253,6 +273,12 @@ def main():
         if publisher.negotiation_error:
             print(f"[publisher] failed: {publisher.negotiation_error}", file=sys.stderr)
             return 1
+        if args.prepare_only:
+            if not publisher.negotiation_done.is_set() or publisher.session_id is not None:
+                raise RuntimeError("WHIP provider local offer preparation incomplete")
+            from serve_test_rtsp_source import report_provider_identity
+            report_provider_identity(("GLib", "GObject", "Gst", "GstSdp", "GstWebRTC"),
+                                     ("webrtcbin", "x264enc", "rtph264pay", "opusenc", "rtpopuspay"))
     except KeyboardInterrupt:
         publisher.cleanup()
         return 130

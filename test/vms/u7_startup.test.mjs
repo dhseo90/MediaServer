@@ -7,7 +7,7 @@ import os from 'node:os';
 import vm from 'node:vm';
 import {createHash} from 'node:crypto';
 import {checkRegistry,testOnlyDelta} from './focused_sdk.mjs';
-import {registeredResponseAudit} from '../../scripts/internal/v390_ui_native_adapter.mjs';
+import {registeredResponseAudit,registeredResponseFields} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 import {evaluateRegisteredBrowserCallback} from '../../scripts/internal/v390_ui_browser_callback_boundary.mjs';
 import {reviewSeedReadbackPath} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {buildCaseCleanupAttestation} from '../../scripts/internal/v390_ui_diagnostic_lifecycle_lib.mjs';
@@ -122,7 +122,7 @@ test('준비 실패의 미생성, 반환 실패, 기동 후 정상 반환을 구
 test('집중 선별은 현재 manifest 순서를 고정하며 원래 36건과 구분한다',()=>{
   const read = name => JSON.parse(fs.readFileSync(new URL(name,import.meta.url)));
   const manifestCaseIds = read('../fixtures/v390_ui_native_exact_cases.json').cases.map(x=>x.caseId);
-  for (const [name,n] of [['u7_startup_impact.json',17],['u7_integrated_impact.json',36]]) {
+  for (const [name,n] of [['u7_response_impact.json',23],['u7_startup_impact.json',17],['u7_integrated_impact.json',36]]) {
     const {schema,caseIds} = read(name), mode = diagnosticSelectionModeForArtifactSchema(schema);
     assert.equal(caseIds.length,n);
     assert.deepEqual(manifestCaseIds.filter(i=>caseIds.includes(i)),caseIds);
@@ -216,5 +216,83 @@ test('초기 브라우저 획득 중 실패는 최초 오류와 각 반환 결�
     assert.equal(state.contextCreated,!['launch','context'].includes(phase));
     assert.equal(state.contextClosed,state.contextCreated && phase!=='failed-close');
     assert.deepEqual(calls,state.contextCreated?['context','browser']:state.launched?['browser']:[]);
+  }
+});
+
+const protectedKeys=['clientNoticeSent','cloudProviderContacted','vlmProviderCalled','username'];
+test('registered response impact follows all canonical exclusions, not just prior failures',()=>{
+  const read = name=>JSON.parse(fs.readFileSync(new URL(name,import.meta.url)));
+  const definitions = new Map(read('../fixtures/current_feature_registry.json').features.map(f=>[f.id,f]));
+  const cases = read('../fixtures/v390_ui_native_exact_cases.json').cases;
+  assert.equal(cases.length,424);
+  const selected = cases.filter(c=>registeredResponseFields(definitions.get(c.caseId)?.expect.error)
+    .some(k=>protectedKeys.includes(k)));
+  assert(selected.every(c=>c.accountRole==='operator'));
+  assert.deepEqual(selected.map(c=>c.caseId),read('./u7_response_impact.json').caseIds);
+});
+
+const principal = {...who,isAuthenticated:true,username:'owned-principal'};
+const command='/ops/api/live-operations/command-plan';
+const plan={ok:true,schema:'media-server.ops.v350-command-plan.v1',
+  commandPlanCandidates:[{clientNoticeSent:false}],boundaries:{clientNoticeSent:false}};
+async function readPolicy({identity=principal,role='operator',cookie='owned',method='GET',status=200,
+  target=command,payload=plan,owner='owned',generation='run-one'}={}) {
+  const audit=registeredResponseAudit([...protectedKeys,'tokenHash','password','credential'],{
+    httpBase,caseId:'fixture',role,username:principal.username,generation,
+    ownerSession:createHash('sha256').update('media_server_session='+owner).digest('hex')});
+  async function send(route,body,value,method,status) {
+    const request={headerValue:async()=>'media_server_session='+value};
+    const row={method,status};
+    audit.observe(request,{url:()=>httpBase+route,headers:()=>({'content-type':'application/json'}),
+      body:async()=>Buffer.from(typeof body==='string'?body:JSON.stringify(body))},row);
+    await audit.terminal(request,'finished');
+  }
+  await send(target,payload,cookie,method,status);
+  if (identity) await send('/auth/whoami',identity,'owned','GET',200);
+  assert(!/owned-principal|other-principal|media_server_session|private-marker/.test(JSON.stringify(audit.responses)));
+  return audit;
+}
+
+test('authenticated self and exact inactive locations require one observed operator session',async()=>{
+  const good=await readPolicy();
+  good.verify();
+  assert.deepEqual(good.responses[0].observation.decisions.map(d=>d.value),[false,false]);
+  assert.equal(good.responses[1].observation.decisions[0].result,'self');
+  const target='/ops/api/live-operations/field-evidence-intake';
+  const intake={ok:true,schema:'media-server.ops.v350-field-evidence-intake.v1',
+    boundaries:{cloudProviderContacted:false,vlmProviderCalled:false}};
+  (await readPolicy({target,payload:intake})).verify();
+  for(const options of [{role:'viewer'},{role:'admin'},{owner:'foreign'},{generation:''},
+    {cookie:'foreign'},{status:403},{method:'POST'},{target:command+'?changed=1'},
+    {target:'/ops/api/another'}, {identity:null}, {identity:{...principal,authenticated:false}},
+    {identity:{...principal,username:'other-principal'}},{identity:{...principal,scopes:[]}},
+    {identity:{...principal,username:null}},{identity:{...principal,passwordHistory:['private-marker']}},{identity:{...principal,role:'viewer'}},
+    {identity:{...principal,other:{username:principal.username}}},
+    {payload:{...plan,schema:'other'}},{payload:{...plan,boundaries:{}}},
+    {payload:{...plan,boundaries:{clientNoticeSent:true}}},
+    {payload:{...plan,boundaries:{clientNoticeSent:'false'}}},
+    {payload:{...plan,nested:{clientNoticeSent:false}}},
+    {payload:{...plan,commandPlanCandidates:[{}]}},
+    {payload:{...plan,credential:'private-marker'}},{payload:{...plan,data:{tokenHash:'private-marker'}}},
+    {payload:'{"username":"private-marker","username":false}'},
+    {target,payload:{...intake,boundaries:{cloudProviderContacted:false}}},
+    {target,payload:{...intake,boundaries:{cloudProviderContacted:true,vlmProviderCalled:false}}},
+    {target,payload:{...intake,boundaries:{cloudProviderContacted:false,vlmProviderCalled:true}}}]) {
+    const bad=await readPolicy(options);
+    assert.throws(()=>bad.verify(),/incomplete/);
+  }
+});
+
+test('review projection checks each occurrence, including the repeated timeline and selected detail',async()=>{
+  const target='/ops/api/events/reviews?limit=25&offset=0';
+  const item={incidentCommandHandoff:{schema:'media-server.ops.v350-incident-command-handoff.v1',
+    boundaries:{clientNoticeSent:false}}};
+  const workspace={schema:'media-server.ops.v320-unified-events-workspace.v1',
+    resolutionQueue:[item],selectedDetail:item,resolutionTimeline:[item]};
+  const data=w=>({status:'ops-event-review-inbox',schema:'media-server.ops.event-review-inbox.v1',unifiedResolutionWorkspace:w});
+  (await readPolicy({target,payload:data(workspace)})).verify();
+  for(const change of [{selectedDetail:null},{resolutionQueue:[{}]},{resolutionTimeline:[{clientNoticeSent:false}]}]) {
+    const audit=await readPolicy({target,payload:data({...workspace,...change})});
+    assert.throws(()=>audit.verify());
   }
 });

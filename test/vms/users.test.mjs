@@ -244,13 +244,19 @@ test('invite storage requires one pending hashed invite, absent subject and abse
   assert.throws(()=>read(escaped),/material in store/);
 });
 
-test('scoped event search checks real result fields against persisted input and rejects leaked material',async () => {
-  const {scopedProjection} = await import('./users_browser.mjs');
+test('scoped event search checks real result fields against persisted input and rejects leaked material',async t => {
+  const {scopedProjection,seedScopedSearch} = await import('./users_browser.mjs');
   const view = {viewId:'1',showDashboard:true,showEvents:true,showMetadataSummary:true,displayName:'View'};
   const source = {sourceId:'10',kind:'file',displayName:'Input',tags:[],ownerGroup:''};
-  const event = {eventId:'direct-case',updateTime:1400};
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'scoped-input-'));
+  t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const file=path.join(directory,'events.jsonl');
+  const event=seedScopedSearch(file,'direct-case',{...source,canonicalSourceKey:'scope-file'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),event);
+  assert.deepEqual([event.scenarioName,event.className,event.eventType,event.status,event.streamId,event.sourceId],
+    ['person','person','presence','ended','scope-file','10']);
   const result = {eventId:event.eventId,viewId:'1',digest:{digestId:'integrator-event-1',
-    summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',timelineHint:'ended event',time:1400}};
+    summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',timelineHint:'ended event',time:event.updateTime}};
   const response = {ok:true,schema:'media-server.integrator.scoped-event-search.v1',status:'integrator-scoped-event-search',
     route:'/client/api/views/{id}/events/search',role:'integrator',integratorOnly:true,publishedViewScoped:true,scopeGate:'event:read',
     scope:'event:read:1',query:'event:presence',limit:1,offset:0,searchDslValid:true,rejectionReason:'',
@@ -262,6 +268,9 @@ test('scoped event search checks real result fields against persisted input and 
     view:{...view,sourceId:'10',sourceDisplayName:'Input',sourceTags:[],ownerGroup:'',sourceKind:'file'},
     storage:{provided:true,storageEnabled:true,hasMore:false,error:''},hitCount:1,results:[result]};
   const project = body => scopedProjection(Buffer.from(JSON.stringify(body)),{event,view,source});
+  const duplicate = JSON.stringify(response).replace('"summaryText":',
+    '"summary\\u0054ext":"private-marker","summaryText":');
+  assert.throws(()=>scopedProjection(Buffer.from(duplicate),{event,view,source}),/^Error: Invalid product JSON$/);
   const readback=project(response);
   assert.deepEqual(readback.result,result);
   assert.deepEqual(readback.disclosure.keys,Object.keys(response).sort());
@@ -269,10 +278,42 @@ test('scoped event search checks real result fields against persisted input and 
   assert.equal(readback.disclosure.flags.rawEvidenceIncluded,false);
   const marker = 'private-leak-marker';
   for (const mutate of [r=>r.results.length=0,r=>r.results[0].eventId='wrong',r=>r.results[0].digest.time++,
+    r=>r.results[0].digest.summaryText='presence / presence / ended',
     r=>r.results[0].digest.summaryText=marker,r=>r.results[0].digest.rawEvidence=marker,r=>r.results[0].sourceUrl=marker,
     r=>r.storage.debug=marker,r=>r.view.displayName=marker,r=>r.scope='event:read:*',r=>r.debugMaterialIncluded=true]) {
     const body = structuredClone(response);
     mutate(body);
     assert.throws(()=>project(body),error=>error.message.includes('scoped response') && !error.message.includes(marker));
+  }
+});
+
+test('one invited principal keeps its password across revocation and promotion only inside its own run', async () => {
+  const {withApplicant} = await import('./users_browser.mjs');
+  const secrets = new Set();
+  for (let index=0; index<2; index++) {
+    let issued, transitioned=false;
+    const value = await withApplicant(password=>{
+      assert(password && !secrets.has(password));
+      issued=password;
+      secrets.add(password);
+      return 302;
+    },(...args)=>{
+      assert.equal(args.length,0);
+      transitioned=true;
+      return 'integrator';
+    },password=>{
+      assert(transitioned && password===issued);
+      return 200;
+    });
+    assert.deepEqual(value,{accessResult:302,roleResult:'integrator',search:200});
+  }
+  for (const stage of [0,1,2]) {
+    const seen=[];
+    const steps=[0,1,2].map(i=>async ()=>{
+      seen.push(i);
+      if (stage===i) throw new Error('fixture rejection');
+    });
+    await assert.rejects(withApplicant(...steps),/fixture rejection/);
+    assert.deepEqual(seen,[0,1,2].slice(0,stage+1));
   }
 });

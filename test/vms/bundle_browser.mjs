@@ -720,6 +720,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (usersRunner) {
       const assigned = await usersRunner.checkAssignedAccess(browser,handle.runtime,assignedFeatures,isolateContext);
       const direct=option==='--users-scenarios-integrations'?{invocationId,dir}:undefined;
+      if (direct) write(path.join(dir,'assigned-before-cleanup.json'),{
+        invocationId,source:provenance,cleanupPending:true,
+        actions:assigned.flat()});
       const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir, direct);
       write(path.join(dir, 'users-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(features[0], cases, 'test/vms/users_browser.mjs');

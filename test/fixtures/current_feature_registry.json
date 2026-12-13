@@ -1149,7 +1149,11 @@
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "src/ingress/product_ui_server_pages.cpp"
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v270_operational_action_pack.mjs"
@@ -1183,7 +1187,11 @@
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/product_ui_server_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -1702,7 +1710,8 @@
         "scripts/internal/current_feature_registry.test.mjs",
         "test/vms/users_browser.mjs",
         "test/vms/users.test.mjs",
-        "scripts/internal/v390_acceptance_ui_environment.mjs"
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh"
@@ -1737,7 +1746,8 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/users.test.mjs",
         "test/vms/users_browser.mjs",
-        "scripts/internal/v390_acceptance_ui_environment.mjs"
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -16180,7 +16190,8 @@
         "scripts/internal/current_feature_registry.test.mjs",
         "test/vms/users_browser.mjs",
         "test/vms/users.test.mjs",
-        "scripts/internal/v390_acceptance_ui_environment.mjs"
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v310_scoped_integrator_search_api.mjs"
@@ -16222,7 +16233,8 @@
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-Pb30Dzud.js",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17124,7 +17136,9 @@
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs"
@@ -17162,7 +17176,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17189,7 +17205,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/bundle_browser.mjs",
         "scripts/internal/current_feature_registry.test.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_whep_local_signaling.mjs"
@@ -17234,7 +17252,9 @@
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/v390_acceptance_ui_environment.mjs"
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17261,7 +17281,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/bundle_browser.mjs",
         "scripts/internal/current_feature_registry.test.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/serve_test_rtsp_source.py"
       ],
       "runners": [
         "scripts/internal/verify_codec_matrix.sh"
@@ -17307,7 +17328,8 @@
         "scripts/internal/whip_publish_test.py",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/v390_acceptance_ui_environment.mjs"
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/serve_test_rtsp_source.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17324,7 +17346,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/test_duration_observations.py"
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -17357,7 +17381,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_codec_matrix.sh",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17377,7 +17403,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/test_duration_observations.py"
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -17413,7 +17441,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_codec_matrix.sh",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17433,7 +17463,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/test_duration_observations.py"
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -17469,7 +17501,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_codec_matrix.sh",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -22655,7 +22689,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
@@ -22688,7 +22726,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -22765,7 +22807,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
@@ -22799,7 +22845,11 @@
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -22876,7 +22926,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v250_incident_timeline_graph.mjs"
@@ -22909,7 +22963,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -22986,7 +23044,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v250_similar_incident_lookup.mjs"
@@ -23019,7 +23081,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -23373,7 +23439,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v270_incident_decision_scorecard.mjs"
@@ -23406,7 +23476,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -23483,7 +23557,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v280_incident_action_readiness_queue.mjs"
@@ -23516,7 +23594,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24033,7 +24115,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v320_ai_review_quality_context.mjs"
@@ -24066,7 +24152,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24143,7 +24233,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v320_action_readiness_checklist.mjs"
@@ -24176,7 +24270,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24363,7 +24461,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v350_incident_to_command_handoff.mjs"
@@ -24396,7 +24498,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24693,7 +24799,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v360_ops_simulation_workspace_ui.mjs"
@@ -24726,7 +24836,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24748,7 +24862,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v360_simulation_run_ledger_comparison.mjs"
@@ -24781,7 +24899,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24803,7 +24925,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v360_client_notice_preview.mjs"
@@ -24836,7 +24962,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -24968,7 +25098,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v360_field_evidence_simulation_adapter.mjs"
@@ -25001,7 +25135,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25133,7 +25271,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v370_client_notice_by_site_view_group.mjs"
@@ -25166,7 +25308,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25243,7 +25389,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v370_field_evidence_attachment.mjs"
@@ -25276,7 +25426,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25298,7 +25452,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v370_limited_safe_execution_pilot.mjs"
@@ -25331,7 +25489,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25353,7 +25515,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v370_outcome_reconciliation.mjs"
@@ -25386,7 +25552,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25408,7 +25578,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v370_export_handoff_bundle.mjs"
@@ -25441,7 +25615,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25463,7 +25641,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v380_ops_action_control_workspace_ui.mjs"
@@ -25496,7 +25678,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25518,7 +25704,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v380_outcome_observer_reconciliation.mjs"
@@ -25551,7 +25741,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -25628,7 +25822,11 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "consumers": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v380_field_connector_evidence_package.mjs"
@@ -25661,7 +25859,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_page_scripts.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -31526,7 +31728,11 @@
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
         "src/ingress/onvif_live_import.cpp",
-        "src/ingress/product_ui_auth_pages.cpp"
+        "src/ingress/product_ui_auth_pages.cpp",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh"
@@ -31559,7 +31765,11 @@
       ],
       "changedPaths": [
         "src/ingress/product_ui_auth_pages.cpp",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/u7_response_impact.json",
+        "test/vms/u7_startup.test.mjs"
       ],
       "uiCases": [
         {
@@ -32949,7 +33159,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/test_duration_observations.py"
+        "scripts/internal/test_duration_observations.py",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs"
@@ -32984,7 +33196,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_codec_matrix.sh",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -36277,7 +36491,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/users.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
@@ -36326,7 +36541,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/users.test.mjs"
       ],
       "uiCases": [
         {
@@ -36357,7 +36573,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/users.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
@@ -36406,7 +36623,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/users.test.mjs"
       ],
       "uiCases": [
         {
@@ -36437,7 +36655,8 @@
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/v390_acceptance_ui_environment.mjs",
-        "scripts/internal/official_run_binding.mjs"
+        "scripts/internal/official_run_binding.mjs",
+        "test/vms/users.test.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
@@ -36486,7 +36705,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/users.test.mjs"
       ],
       "uiCases": [
         {
@@ -40737,7 +40957,8 @@
         "test/vms/focused_sdk.mjs",
         "test/vms/soup_lifetime.mjs",
         "scripts/internal/v390_ui_request_navigation_lifecycle.mjs",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/serve_test_rtsp_source.py"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -40757,7 +40978,8 @@
         "test/vms/u7_integrated_impact.json",
         "test/vms/u7_startup_impact.json",
         "test/vms/u7_closure_impact.json",
-        "test/vms/u7_harness_impact.json"
+        "test/vms/u7_harness_impact.json",
+        "test/vms/u7_response_impact.json"
       ],
       "oracles": [
         "scripts/internal/release_documentation_contract.mjs",
@@ -41028,7 +41250,9 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_uri_source_longrun.sh",
         "scripts/internal/verify_webrtc_ice_config.sh",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "test/vms/u7_response_impact.json"
       ],
       "uiCases": []
     },
@@ -44849,7 +45073,9 @@
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
         "scripts/internal/verify_codec_matrix.sh"
@@ -44887,7 +45113,9 @@
         "scripts/internal/test_duration_observations.py",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs"
+        "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
+        "scripts/internal/serve_test_rtsp_source.py",
+        "scripts/internal/whip_publish_test.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",

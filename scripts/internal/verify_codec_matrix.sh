@@ -7,7 +7,35 @@ SCRIPTS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 CONFIG_FILE="${MEDIA_SERVER_VERIFY_CONFIG:-${ROOT_DIR}/config/codec_test_sources.json}"
 source "${SCRIPT_DIR}/env_common.sh"
-media_server_apply_homebrew_gst_env
+if [[ "${1:-}" != --python-provider-preflight ]]; then
+  media_server_apply_homebrew_gst_env
+fi
+
+# 두 GI 공급자만 호환되는 Python, typelib, scanner와 플러그인을 함께 사용한다.
+# exec로 전환하므로 감독한 PID가 공급자와 일치한다.
+run_python_media_provider() {
+  if [[ "$1" == "${SCRIPT_DIR}/whip_publish_test.py" ]]; then trap '' HUP; fi
+  if [[ "$(uname -s)" != Darwin ]]; then
+    exec python3 -u "$@"
+  fi
+  local brew_prefix="${HOMEBREW_PREFIX:-}"
+  if [[ -z "${brew_prefix}" ]]; then
+    if command -v brew >/dev/null; then brew_prefix="$(brew --prefix)" || return 1
+    elif [[ -x /opt/homebrew/bin/brew ]]; then brew_prefix=/opt/homebrew
+    elif [[ -x /usr/local/bin/brew ]]; then brew_prefix=/usr/local; fi
+  fi
+  [[ "${brew_prefix}" == /* && -x "${brew_prefix}/bin/python3" &&
+     -d "${brew_prefix}/lib/girepository-1.0" && -d "${brew_prefix}/lib/gio/modules" ]] || return 1
+  exec /usr/bin/env -i HOME="${HOME}" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-C}" \
+    PATH="${brew_prefix}/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOMEBREW_PREFIX="${brew_prefix}" \
+    GIO_MODULE_DIR="${brew_prefix}/lib/gio/modules" "${BASH}" -c '
+      set -eu
+      source "$1/env_common.sh"
+      shift
+      media_server_apply_homebrew_gst_env
+      exec "${HOMEBREW_PREFIX}/bin/python3" -EBsu "$@"
+    ' provider "${SCRIPT_DIR}" "$@"
+}
 
 STD_AFX="${ROOT_DIR}/include/stdafx.h"
 PID_FILE="${ROOT_DIR}/.media_server.pid"
@@ -41,6 +69,9 @@ DIAG_FAILED=0
 HTTP_DIAG_PIDS=()
 HTTP_DIAG_CASES=()
 HTTP_DIAG_STOPPED=()
+RTSP_PROVIDER_PID=""
+RTSP_PROVIDER_PORT=""
+PROVIDER_EVIDENCE=""
 
 codec_launcher_diag() {
   [[ -z "${DIAG_DIR}" ]] && return 0
@@ -224,6 +255,9 @@ http_launcher_answers() {
 
 cleanup() {
   local prior=$?
+  if [[ -n "${RTSP_PROVIDER_PID}" ]]; then
+    stop_rtsp_provider || prior=2
+  fi
   for pid in "${LAUNCHER_PIDS[@]:-}"; do
     [[ -n "$pid" ]] || continue
     if [[ -n "${DIAG_DIR}" ]] && codec_wait_launcher "${pid}"; then continue; fi
@@ -270,22 +304,34 @@ start_local_launcher() {
   local video_codec="$5"
   local audio_codec="$6"
 
+  if [[ -n "${RTSP_PROVIDER_PID}" ]]; then
+    log_fail "${name}: prior RTSP provider still owned"
+    return 2
+  fi
   if media_server_is_tcp_listening "${port}"; then
-    log_info "launcher already listening on ${port} (${name})"
-    return 0
+    log_fail "${name}: RTSP provider port already occupied"
+    return 1
   fi
 
   local input_path="${ROOT_DIR}/${input_rel}"
-  local log_file="/tmp/${name}.launcher.log"
-  python3 "${SCRIPT_DIR}/serve_test_rtsp_source.py" \
+  local log_file
+  local -a observe=()
+  if [[ -n "${PROVIDER_EVIDENCE}" ]]; then
+    log_file="${PROVIDER_EVIDENCE}/rtsp.log"
+    observe=(--observe-provider)
+  else
+    log_file="$(mktemp "${TMPDIR:-/tmp}/media-server-rtsp.XXXXXXXX")" || return 1
+  fi
+  run_python_media_provider "${SCRIPT_DIR}/serve_test_rtsp_source.py" \
     --port "${port}" \
     --mount "${mount}" \
     --input "${input_path}" \
     --video-codec "${video_codec}" \
-    --audio-codec "${audio_codec}" \
+    --audio-codec "${audio_codec}" "${observe[@]+"${observe[@]}"}" \
     > "${log_file}" 2>&1 &
   local launcher_pid=$!
-  LAUNCHER_PIDS+=("${launcher_pid}")
+  RTSP_PROVIDER_PID="${launcher_pid}"
+  RTSP_PROVIDER_PORT="${port}"
   LAUNCHER_LOGS+=("${log_file}")
   LAST_LAUNCHER_PID="${launcher_pid}"
   LAST_LAUNCHER_LOG="${log_file}"
@@ -296,7 +342,8 @@ start_local_launcher() {
       tail -n 40 "${log_file}" || true
       return 1
     fi
-    if media_server_is_tcp_listening "${port}"; then
+    if grep -Fq "test rtsp source ready: rtsp://127.0.0.1:${port}${mount} " "${log_file}" &&
+       media_server_is_tcp_listening "${port}"; then
       log_info "launcher ready: rtsp://127.0.0.1:${port}${mount}"
       return 0
     fi
@@ -306,6 +353,18 @@ start_local_launcher() {
   log_fail "${name}: local launcher did not become ready"
   tail -n 40 "${log_file}" || true
   return 1
+}
+
+stop_rtsp_provider() {
+  local pid="${RTSP_PROVIDER_PID}" port="${RTSP_PROVIDER_PORT}" status=0
+  RTSP_PROVIDER_PID=""
+  RTSP_PROVIDER_PORT=""
+  if kill -0 "${pid}" 2>/dev/null; then kill -TERM "${pid}" 2>/dev/null || status=1; else status=1; fi
+  for _ in {1..20}; do kill -0 "${pid}" 2>/dev/null || break; sleep 0.25; done
+  if kill -0 "${pid}" 2>/dev/null; then kill -KILL "${pid}" 2>/dev/null || true; status=1; fi
+  wait "${pid}" || status=$?
+  wait_until_tcp_free "${port}" 20 || status=1
+  if (( status != 0 )); then log_fail "RTSP provider exit/port return failed (${status})"; return 2; fi
 }
 
 start_local_http_launcher() {
@@ -448,7 +507,7 @@ start_whip_publisher() {
   if [[ -n "${AUTH_COOKIE_FILE}" ]]; then
     auth_args=(--cookie-file "${AUTH_COOKIE_FILE}")
   fi
-  nohup python3 -u "${SCRIPT_DIR}/whip_publish_test.py" \
+  run_python_media_provider "${SCRIPT_DIR}/whip_publish_test.py" \
     --http-base "${http_base}" \
     --source-id "${source_id}" \
     --duration "${duration_s}" \
@@ -561,6 +620,7 @@ stop_tracked_launcher() {
   local pid="$1"
   local log_file="${2:-}"
   [[ -z "${pid}" ]] && return 0
+  if [[ "${pid}" == "${RTSP_PROVIDER_PID}" ]]; then stop_rtsp_provider || exit 2; return 0; fi
   # 게시자 자체 실패와 원격 세션 반환은 독립적으로 확인한다.
   if [[ -n "${PUBLISH_LOG}" && "${log_file}" == "${PUBLISH_LOG}" ]]; then
     local status=0
@@ -945,7 +1005,67 @@ PY
   stop_tracked_launcher "${LAST_LAUNCHER_PID}" "${LAST_LAUNCHER_LOG}"
 }
 
+python_provider_preflight() {
+  local evidence="$1" failures=0 status=0
+  umask 077
+  mkdir -m 700 "${evidence}" || return 1
+  PROVIDER_EVIDENCE="$(cd "${evidence}" && pwd -P)" || return 1
+  trap cleanup EXIT
+  local definition port mount input video audio timeout_us
+  definition="$(python3 -IB - "${CONFIG_FILE}" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    case, = (c for c in json.load(f)["sources"] if c["name"] == "rtsp_local_h265_opus" and c["enabled"])
+fixture = case["launcher"]
+assert fixture["type"] == "local_rtsp" and fixture["video_codec"] == "h265" and fixture["audio_codec"] == "opus"
+print(fixture["port"], fixture["mount"], fixture["input"], fixture["video_codec"],
+      fixture["audio_codec"], case["verify_profile"]["ffprobe_timeout_us"], sep="\t")
+PY
+)" || return 1
+  IFS=$'\t' read -r port mount input video audio timeout_us <<< "${definition}"
+  if start_local_launcher rtsp_local_h265_opus "${port}" "${mount}" "${input}" "${video}" "${audio}"; then
+    python3 -IB - "${PROVIDER_EVIDENCE}" "${port}" "${mount}" "${timeout_us}" <<'PY' || failures=1
+import json, pathlib, subprocess, sys
+dest, port, mount, timeout_us = sys.argv[1:]
+args = ["ffprobe", "-v", "error", "-rtsp_transport", "tcp", "-timeout", timeout_us,
+        "-read_intervals", "%+2", "-count_packets", "-show_entries", "stream=codec_type,codec_name,nb_read_packets",
+        "-of", "json", f"rtsp://127.0.0.1:{port}{mount}"]
+with open(pathlib.Path(dest)/"rtsp-media.json", "xb") as out, open(pathlib.Path(dest)/"ffprobe.log", "xb") as err:
+    subprocess.run(args, stdout=out, stderr=err, check=True, timeout=max(10, int(timeout_us)/1e6+10))
+streams = json.loads((pathlib.Path(dest)/"rtsp-media.json").read_bytes())["streams"]
+if {(s["codec_type"], s["codec_name"]) for s in streams if int(s["nb_read_packets"]) > 0} != {("audio","opus"), ("video","hevc")}:
+    raise RuntimeError("RTSP provider A/V packets missing")
+PY
+  else failures=1; fi
+  if [[ -n "${RTSP_PROVIDER_PID}" ]]; then stop_rtsp_provider || failures=1; fi
+  if ! grep -q '^\[provider-identity\] ' "${PROVIDER_EVIDENCE}/rtsp.log"; then failures=1; fi
+
+  # 동일 실행기에서 제품 HTTP 요청 직전까지만 진행한다. 시간 경계는 게시자 준비와 같다.
+  run_python_media_provider "${SCRIPT_DIR}/whip_publish_test.py" --prepare-only --duration 15 \
+    >"${PROVIDER_EVIDENCE}/whip.log" 2>&1 &
+  local pid=$!
+  LAUNCHER_PIDS+=("${pid}")
+  for _ in {1..30}; do kill -0 "${pid}" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "${pid}" 2>/dev/null; then
+    failures=1
+    kill -TERM "${pid}" 2>/dev/null || true
+    for _ in {1..20}; do kill -0 "${pid}" 2>/dev/null || break; sleep 0.25; done
+    if kill -0 "${pid}" 2>/dev/null; then kill -KILL "${pid}" 2>/dev/null || true; fi
+  fi
+  wait "${pid}" || status=$?
+  LAUNCHER_PIDS=()
+  if ((status != 0)) || ! grep -q '^\[provider-local-offer\] ' "${PROVIDER_EVIDENCE}/whip.log" ||
+     ! grep -q '^\[provider-identity\] ' "${PROVIDER_EVIDENCE}/whip.log"; then failures=1; fi
+  echo "[python-provider-preflight] whipExit=${status} failure=${failures} productStarted=false"
+  return "${failures}"
+}
+
 main() {
+  if [[ "${1:-}" == --python-provider-preflight ]]; then
+    [[ $# == 2 ]] || { echo '[fail] a new private evidence directory is required' >&2; return 1; }
+    python_provider_preflight "$2"
+    return
+  fi
   local providers_only="${MEDIA_SERVER_VERIFY_CODEC_LAUNCHERS_ONLY:-0}"
   if [[ "${providers_only}" != 0 && "${providers_only}" != 1 ]]; then
     echo '[fail] invalid codec launcher mode' >&2; exit 2
@@ -1007,6 +1127,8 @@ main() {
   while IFS= read -r source_json; do
     [[ -z "${source_json}" ]] && continue
     verify_source "${source_json}"
+    # 프로토콜 사전검사에서 조기 반환해도 다음 입력의 PID로 이전 소유자를 덮지 않는다.
+    if [[ -n "${RTSP_PROVIDER_PID}" ]]; then stop_rtsp_provider || exit 2; fi
   done < <(load_config)
 
   echo
