@@ -9200,20 +9200,6 @@
       }
     },
     {
-      "id": "VMS-ACCEPTANCE",
-      "review": "7768ce9f802cfbc29fad120aba1962ed93bca1c58dad2de72ee25ffbdac8dc0e",
-      "reviewer": "u7-integrated-source-reviewer",
-      "implementationContext": "v460-u7-integrated-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-integrated-74bf199fd741390fcbebb59acc1a1b5af6ce9c23",
-      "target": {
-        "base": "961b6686917cc12010441ccc98f1ac418385bb8e",
-        "tree": "74bf199fd741390fcbebb59acc1a1b5af6ce9c23",
-        "diffSha256": "affadc5bced816faf6e8249726c1c17c37a0c752140caf9df78b2a7350891a1c",
-        "candidate": "1279a257d27fb2d9eb9d5a1852a4d76fafa5d63e"
-      }
-    },
-    {
       "id": "EVT-061",
       "review": "7768ce9f802cfbc29fad120aba1962ed93bca1c58dad2de72ee25ffbdac8dc0e",
       "reviewer": "u7-integrated-source-reviewer",
