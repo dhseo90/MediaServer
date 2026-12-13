@@ -21,6 +21,53 @@ gi.require_version("GstWebRTC", "1.0")
 from gi.repository import GLib, Gst, GstSdp, GstWebRTC
 
 
+def local_offer_media(text: str) -> dict:
+    """Read only the two RTP payloads configured by the local test pipeline."""
+    expected = {"video": ("96", r"h264/90000"), "audio": ("111", r"opus/48000(?:/[0-9]+)?")}
+    lines = text.splitlines()
+    if not lines or lines[0] != "v=0" or "\0" in text:
+        raise ValueError("invalid local SDP")
+    media = {}
+    starts = [i for i, line in enumerate(lines) if line.startswith("m=")]
+    session = lines[:starts[0]] if starts else lines
+    groups = [line.split()[1:] for line in session if line.startswith("a=group:BUNDLE ")]
+    directions = {"a=inactive", "a=sendonly", "a=recvonly", "a=sendrecv"}
+    bundled, transports = [], []
+    for index, end in zip(starts, starts[1:] + [len(lines)]):
+        fields = lines[index][2:].split()
+        if not fields or fields[0] not in expected:
+            continue
+        kind = fields[0]
+        pt, encoding = expected[kind]
+        attributes = lines[index+1:end]
+        direction = directions.intersection(attributes) or directions.intersection(session)
+        mids = [line[6:] for line in attributes if line.startswith("a=mid:")]
+        # max-bundle 제안의 보조 bundle-only 구간은 포트 0을 사용할 수 있다.
+        if (kind in media or len(fields) < 4 or fields[2] != "UDP/TLS/RTP/SAVPF"
+                or fields[3:].count(pt) != 1 or not re.fullmatch(r"[0-9]{1,5}", fields[1])
+                or int(fields[1]) > 65535 or (not int(fields[1]) and "a=bundle-only" not in attributes)
+                or len(direction) > 1 or direction.intersection({"a=inactive", "a=recvonly"})):
+            raise ValueError("invalid local " + kind + " section")
+        if not int(fields[1]):
+            if len(mids) != 1:
+                raise ValueError("missing bundle-only MID")
+            bundled.extend(mids)
+        elif len(mids) == 1:
+            transports.extend(mids)
+        mappings = [line[9:].split() for line in attributes if line.startswith("a=rtpmap:")]
+        selected = [parts for parts in mappings if parts[:1] == [pt]]
+        if (len(selected) != 1 or len(selected[0]) != 2
+                or not re.fullmatch(encoding, selected[0][1], re.IGNORECASE)):
+            raise ValueError("missing or ambiguous local " + kind + " RTP mapping")
+        media[kind] = [" ".join(selected[0])]
+    for mid in bundled:
+        if mid in transports or not any(group and group[0] in transports and mid in group[1:] for group in groups):
+            raise ValueError("bundle-only media has no local transport")
+    if media.keys() != expected.keys():
+        raise ValueError("incomplete local A/V offer")
+    return media
+
+
 class WhipPublisher:
     def __init__(self, http_base: str, source_id: str, duration_s: int, cookie_file: str = "") -> None:
         self.http_base = http_base.rstrip("/")
@@ -67,6 +114,21 @@ class WhipPublisher:
 
     def start(self) -> None:
         Gst.init(None)
+        try:
+            self.run_pipeline()
+        except Exception as exc:
+            self.negotiation_error = self.negotiation_error or str(exc) or type(exc).__name__
+            raise
+        finally:
+            try:
+                self.cleanup()
+            except Exception as cleanup_error:
+                if self.negotiation_error:
+                    print("[publisher] first failure: " + self.negotiation_error, file=sys.stderr)
+                print("[publisher-cleanup-failure] " + type(cleanup_error).__name__, file=sys.stderr)
+                raise
+
+    def run_pipeline(self):
         self.pipeline = Gst.parse_launch(self.build_pipeline())
         self.webrtc = self.pipeline.get_by_name("webrtc")
         if self.webrtc is None:
@@ -79,16 +141,15 @@ class WhipPublisher:
         bus.add_signal_watch()
         bus.connect("message", self.on_bus_message)
 
-        if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            raise RuntimeError("failed to start publisher pipeline")
-
-        if self.duration_s > 0:
-            self.timer_thread = threading.Thread(target=self.run_timer, daemon=True)
-            self.timer_thread.start()
         try:
+            if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+                raise RuntimeError("failed to start publisher pipeline")
+            if self.duration_s > 0:
+                self.timer_thread = threading.Thread(target=self.run_timer, daemon=True)
+                self.timer_thread.start()
             self.loop.run()
         finally:
-            self.cleanup()
+            bus.remove_signal_watch()
 
     def run_timer(self):
         if not self.stop_timer.wait(self.duration_s):
@@ -105,7 +166,7 @@ class WhipPublisher:
     def on_bus_message(self, _bus, message):
         if message.type == Gst.MessageType.ERROR:
             err, dbg = message.parse_error()
-            self.negotiation_error = err.message if err else "unknown bus error"
+            self.negotiation_error = self.negotiation_error or (err.message if err else "unknown bus error")
             print(f"[publisher] bus error: {self.negotiation_error}", file=sys.stderr)
             if dbg:
                 print(f"[publisher] debug: {dbg}", file=sys.stderr)
@@ -119,36 +180,24 @@ class WhipPublisher:
         self.webrtc.emit("create-offer", None, promise)
 
     def on_offer_created(self, promise: Gst.Promise, *_args):
-        reply = promise.get_reply()
-        offer = reply.get_value("offer") if reply is not None else None
-        if offer is None:
-            self.negotiation_error = "failed to create offer"
-            self.loop.quit()
-            return
-
-        local_desc_promise = Gst.Promise.new()
-        self.webrtc.emit("set-local-description", offer, local_desc_promise)
-        local_desc_promise.interrupt()
-
-        sdp_text = offer.sdp.as_text()
-        if self.prepare_only:
-            try:
-                media = {}
-                for index in range(offer.sdp.medias_len()):
-                    section = offer.sdp.get_media(index)
-                    attributes = [section.get_attribute(i) for i in range(section.attributes_len())]
-                    media[section.get_media()] = [a.value for a in attributes if a.key == "rtpmap"]
-                for kind, expected in (("video", "h264/90000"), ("audio", "opus/48000")):
-                    if not any(value.split(" ", 1)[-1].lower().split("/")[:2] == expected.split("/")
-                               for value in media.get(kind, ())):
-                        raise RuntimeError("WHIP provider missing " + kind + " codec in local offer")
+        # 응답은 Promise 소유다. 미디어별 검사에는 직렬화한 문자열만 전달한다.
+        try:
+            reply = promise.get_reply()
+            offer = reply.get_value("offer") if reply is not None else None
+            if offer is None:
+                raise RuntimeError("failed to create offer")
+            if not self.prepare_only:
+                local_desc_promise = Gst.Promise.new()
+                self.webrtc.emit("set-local-description", offer, local_desc_promise)
+                local_desc_promise.interrupt()
+            sdp_text = offer.sdp.as_text()
+            if self.prepare_only:
+                # 준비 전용 제안은 로컬 설명을 설치하거나 제품에 전송하지 않는다.
+                media = local_offer_media(sdp_text)
                 print("[provider-local-offer] " + json.dumps(media), flush=True)
                 self.negotiation_done.set()
-            except Exception as exc:
-                self.negotiation_error = str(exc)
-            GLib.idle_add(self.loop.quit)
-            return
-        try:
+                GLib.idle_add(self.loop.quit)
+                return
             status, _headers, payload = self.http_json(
                 "POST",
                 f"/whip/publish?sourceId={urllib.parse.quote(self.source_id, safe='')}",
@@ -181,10 +230,10 @@ class WhipPublisher:
             self.negotiation_done.set()
             print("[publisher-ready] " + hashlib.sha256(session_id.encode()).hexdigest())
         except Exception as exc:  # noqa: BLE001
-            self.negotiation_error = str(exc)
+            self.negotiation_error = self.negotiation_error or str(exc) or type(exc).__name__
             # 별도 종료 오류가 뒤따라도 최초 단계와 유형을 보존한다.
             print("[publisher-negotiation-failure] " + type(exc).__name__, file=sys.stderr)
-            self.loop.quit()
+            GLib.idle_add(self.loop.quit)
 
     def set_remote_answer(self, sdp_text: str):
         _, sdpmsg = GstSdp.SDPMessage.new()
@@ -243,7 +292,10 @@ class WhipPublisher:
         if self.timer_thread is not None and self.timer_thread.is_alive():
             self.timer_thread.join(timeout=2)
         if self.pipeline is not None:
-            self.pipeline.set_state(Gst.State.NULL)
+            state = self.pipeline.set_state(Gst.State.NULL)
+            if self.prepare_only and (state != Gst.StateChangeReturn.SUCCESS or
+                                      (self.timer_thread and self.timer_thread.is_alive())):
+                raise RuntimeError("WHIP preparation cleanup incomplete")
         if self.session_id and not self.retirement_started:
             self.retirement_started = True
             status, _, body = self.http_json("DELETE", f"/whip/publish/session/{urllib.parse.quote(self.session_id, safe='')}")
@@ -274,7 +326,8 @@ def main():
             print(f"[publisher] failed: {publisher.negotiation_error}", file=sys.stderr)
             return 1
         if args.prepare_only:
-            if not publisher.negotiation_done.is_set() or publisher.session_id is not None:
+            if (not publisher.negotiation_done.is_set() or publisher.session_id is not None
+                    or publisher.stop_requested.is_set()):
                 raise RuntimeError("WHIP provider local offer preparation incomplete")
             from serve_test_rtsp_source import report_provider_identity
             report_provider_identity(("GLib", "GObject", "Gst", "GstSdp", "GstWebRTC"),

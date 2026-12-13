@@ -1,5 +1,5 @@
 # 파일 용도: 제품을 띄우지 않고 장시간 관측의 요청 순서와 누락·변동 거부를 확인한다.
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, redirect_stderr
 from email.message import Message
 import io
 import json
@@ -188,32 +188,62 @@ class Observations(unittest.TestCase):
 
     def test_local_provider_offer_stops_before_http(self):
         import runpy
-        from types import SimpleNamespace
         with patch.dict("sys.modules", {"gi": MagicMock(), "gi.repository": MagicMock()}):
-            publisher = runpy.run_path(str(Path(__file__).with_name("whip_publish_test.py")))["WhipPublisher"]
-        for codecs, expected in [([("video", "H264/90000"), ("audio", "OPUS/48000/2")], True),
-                                 ([("video", "H264/90000")], False),
-                                 ([("video", "VP8/90000"), ("audio", "OPUS/48000")], False)]:
+            module = runpy.run_path(str(Path(__file__).with_name("whip_publish_test.py")))
+        publisher = module["WhipPublisher"]
+        video = "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:v\r\na=rtpmap:96 H264/90000\r\n"
+        audio = "m=audio 0 UDP/TLS/RTP/SAVPF 111\r\na=mid:a\r\na=bundle-only\r\na=rtpmap:111 OPUS/48000/2\r\n"
+        good = "v=0\r\na=group:BUNDLE v a\r\n" + video + audio
+        for text, expected in [
+            (good, True), (good.replace("/2", "").replace("\r\n", "\n"), True),
+            (good.replace("BUNDLE v a", "BUNDLE v b"), False),
+            (good.replace("video 9", "video 0"), False),
+            (good.replace("a=group", "a=recvonly\r\na=group"), False),
+            (good.replace("a=group", "a=inactive\r\na=group"), False),
+            (good.replace("a=group", "a=inactive\r\na=group").replace("a=mid:", "a=sendonly\r\na=mid:"), True),
+            (good.replace(video, ""), False), (good.replace(audio, ""), False),
+            (good.replace("96 H264", "111 H264"), False), (good.replace("111 OPUS", "96 OPUS"), False),
+            (good.replace("SAVPF 96", "SAVPF 97"), False), (good.replace("H264", "VP8"), False),
+            (good.replace("OPUS", "PCMU"), False), (good.replace("48000", "8000"), False),
+            (good.replace("a=bundle-only", "a=inactive"), False), (good + audio, False),
+            (good.replace("m=audio", "m=application"), False),
+            (good + "a=rtpmap:111 PCMU/8000\r\n", False),
+            (good.replace("a=rtpmap:96 H264/90000", "") + "a=rtpmap:96 H264/90000\r\n", False),
+        ]:
             peer = publisher("http://127.0.0.1", "local", 0)
             peer.prepare_only = True
             peer.webrtc = MagicMock()
             peer.http_json = MagicMock(side_effect=AssertionError("unexpected HTTP"))
             promise = MagicMock()
             sdp = promise.get_reply().get_value().sdp
-            sections = []
-            for kind, codec in codecs:
-                section = MagicMock()
-                section.get_media.return_value = kind
-                section.attributes_len.return_value = 1
-                section.get_attribute.return_value = SimpleNamespace(key="rtpmap", value="96 " + codec)
-                sections.append(section)
-            sdp.medias_len.return_value = len(sections)
-            sdp.get_media.side_effect = sections
-            with redirect_stdout(io.StringIO()):
+            sdp.as_text.return_value = text
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 peer.on_offer_created(promise)
+            sdp.as_text.assert_called_once_with()
+            sdp.get_media.assert_not_called()
+            peer.webrtc.emit.assert_not_called()
             self.assertEqual(peer.negotiation_done.is_set(), expected)
             self.assertEqual(peer.negotiation_error is None, expected)
             peer.http_json.assert_not_called()
+
+        peer = publisher("http://127.0.0.1", "local", 0)
+        peer.prepare_only = True
+        gst = module["Gst"]
+        pipeline = gst.parse_launch.return_value
+        pipeline.set_state.side_effect = [gst.StateChangeReturn.FAILURE, gst.StateChangeReturn.SUCCESS]
+        with self.assertRaisesRegex(RuntimeError, "failed to start"):
+            peer.start()
+        pipeline.set_state.assert_called_with(gst.State.NULL)
+        pipeline.get_bus().remove_signal_watch.assert_called_once()
+        pipeline.set_state.side_effect = [gst.StateChangeReturn.FAILURE]
+        with self.assertRaisesRegex(RuntimeError, "cleanup incomplete"):
+            peer.cleanup()
+        errors = io.StringIO()
+        pipeline.set_state.side_effect = [gst.StateChangeReturn.FAILURE, gst.StateChangeReturn.FAILURE]
+        with redirect_stderr(errors), self.assertRaisesRegex(RuntimeError, "cleanup incomplete"):
+            peer.start()
+        self.assertIn("failed to start publisher pipeline", errors.getvalue())
+        self.assertIn("publisher-cleanup-failure", errors.getvalue())
 
     def test_provider_exec_isolates_macos_and_preserves_linux(self):
         shell = Path(__file__).with_name("verify_codec_matrix.sh").read_text()
