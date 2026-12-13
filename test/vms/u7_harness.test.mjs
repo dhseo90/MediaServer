@@ -615,3 +615,64 @@ test('cleanup continues after release failure and preserves it ahead of both out
     assert.deepEqual(error.errors,[release,write,report]);return true;
   });
 });
+
+// 실제 API 기록기와 규칙 제거 분기를 사용한다. 이 임시 응답은 실행 증거로 등록하지 않는다.
+test('existing alias survives rule removal until owned DELETE, new session remains denied',async t=>{
+  const {observeRuleRemoval}=await import('./source_effects_browser.mjs');
+  const {verifyDirectSupport,digest}=await import('../../scripts/internal/current_feature_registry.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rule-removal-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const tap={tapId:'tap',clientId:'owned-ingress-analysis',refCount:1,route:'webrtc',sourceKind:'file',profileKey:'profile',
+    streamKey:'file::'+fs.realpathSync('video/'+channelFile),selectedRuleId:'882202',profileSelectionSource:'query',
+    trackingPolicy:{ruleId:'882202',tracker:'lite',effectiveTracker:'lite',specified:true,source:'rule',reid:'off'}};
+  const runtime={sourceLifecycle:{httpEgressSessions:1,clientSessionAliases:1,activeAnalysisTaps:1},
+    webrtcHttp:{metadataDataChannel:{sessions:[{sessionId:'owned',enabled:true}]}},analysisMatching:{activeTaps:[tap]}};
+  Object.assign(runtime.sourceLifecycle,{activeSessions:1,resourceActiveSessions:1,registryActiveStreams:1,resourceActiveStreams:1});
+  runtime.debugCounters={sharedStreamSubscriberAddedCount:1,sharedStreamSubscriberRemovedCount:0};
+  const id='882220',alias='existing',ruleId='882202',aliasSha256=digest(alias);
+  const saved={source:{sourceId:id},view:{sourceId:id,viewId:id,allowedRuleIds:[ruleId]}};
+  let view=saved.view,deleted=false;
+  const request={async fetch(route,{method,data}){
+    let status=200,body={ok:true};
+    if(route.endsWith('/runtime/status')) body=runtime;
+    else if(route.endsWith('/sources')) body={sources:[saved.source]};
+    else if(route.endsWith('/views')) body={views:[view]};
+    else if(method==='PUT') view=data;
+    else if(method==='DELETE') deleted=true;
+    else if(route.endsWith('/ice') && deleted){status=404;body={error:'unknown client WebRTC session'};}
+    else if(route.endsWith('/ice') && method==='GET') body={candidates:[]};
+    else if(route.endsWith('/session')){status=400;body={error:'allowed vaRule is required for va-rule mode'};}
+    return {status:()=>status,body:async()=>Buffer.from(JSON.stringify(body)),dispose:async()=>{}};
+  }};
+  const [admin,operator]=['admin','operator'].map(role=>api(request,'http://127.0.0.1',dir,role));
+  const file='source-effects.jsonl',log=path.join(dir,file);
+  const append=row=>fs.appendFileSync(log,JSON.stringify(row)+'\n');
+  for(const time of [20,30])append({phase:'allowed-metadata',tap:'tap',clientSha256:digest(tap.clientId),
+    rule:ruleId,view:id,source:id,time,aliasSha256});
+  const proof=await observeRuleRemoval({admin,operator,id,saved,file:channelFile,alias});
+  assert.deepEqual(view.allowedRuleIds,[]);
+  append({phase:'rule-return-start',aliases:[aliasSha256]});
+  const target='/client/api/views/'+id+'/webrtc/session/'+alias;
+  const ref=r=>({id:r.requestId,sha256:r.sha256,status:r.status});
+  proof.deleted=ref(await operator('DELETE',target));
+  proof.absent=ref(await operator('GET',target+'/ice',404));
+  proof.restored=true;
+  append({phase:'existing-rule-return',...proof});
+  append({phase:'cleanup',mode:'--source-media',cleanup:[],faults:[]});
+  const rows=fs.readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const check=(records,selection='--source-media')=>{
+    const raw=Buffer.from(records.map(r=>JSON.stringify(r)).join('\n'));
+    const config=Buffer.from(JSON.stringify({selection,ids:['SRC-022'],serverPid:88,auth:'auto',observationInputs:{[file]:digest(raw)}}));
+    const candidate={commit:'c',tree:'t'};
+    const support={focused:true,receipt:{...candidate,id:'SRC-022',invocationId:'offline',configuration:digest(config)},
+      observations:{cases:[{id:'SRC-022',result:'PASS',normal:{applied:{tap:'tap',ruleId}},boundary:{ruleRemoval:proof}}]}};
+    return verifyDirectSupport('RULE-099',support,candidate,name=>name.endsWith(file)?raw:config);
+  };
+  check(rows);
+  assert.throws(()=>check(rows,'--source-rule-only'));
+  for(const [key,patch] of [['icePost',{aliasSha256:digest('other')}],['denied',{status:200}],
+    ['iceGet',{role:'viewer'}],['absent',{targetSha256:digest('other')}],['deleted',{method:'POST'}]]) {
+    assert.throws(()=>check(rows.map(r=>r.id===proof[key].id?{...r,...patch}:r)));
+  }
+  assert.throws(()=>check(rows.filter(r=>r.phase!=='cleanup')));
+});

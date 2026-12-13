@@ -93,6 +93,52 @@ EventStorageApplicationCompactedFileInfo FromCanonical(
 
 }  // namespace
 
+// 기록의 직접 증거 필드와 명시적으로 허용된 VLM 참조만 읽는다.
+// 문자열과 객체의 형태, 사건 소유권 및 이용 가능 여부를 같은 문서에서 확인한다.
+std::string ReadEventEvidenceReferenceForApplication(const std::string& object_json, const std::string& key) {
+    StrictJsonObjectDocument root;
+    if (!ParseStrictJsonObjectDocumentWithoutKeyIndex(object_json, &root, nullptr)) return {};
+    auto child = [](const StrictJsonMember* item, StrictJsonObjectDocument* out) {
+        return item && item->type == StrictJsonType::Object &&
+            ParseStrictJsonObjectDocumentWithoutKeyIndex(item->raw, out, nullptr);
+    };
+    const auto owner = StrictJsonStringField(root, "eventId");
+    auto same_event = [&](const StrictJsonObjectDocument& object) {
+        return !object.Find("eventId") ||
+               (owner && !owner->empty() && StrictJsonStringField(object, "eventId") == owner);
+    };
+    auto available = [&](const StrictJsonObjectDocument& object) {
+        return same_event(object) &&
+               (!object.Find("available") || StrictJsonBoolField(object, "available").value_or(false));
+    };
+    const auto* member = root.Find(key);
+    StrictJsonObjectDocument metadata, refs, temporal;
+    if (!member || (member->type == StrictJsonType::String && member->string_value.empty())) {
+        const auto* group = root.Find("vlmEvidenceRefs");
+        if (!group && child(root.Find("metadata"), &metadata) && same_event(metadata))
+            group = metadata.Find("vlmEvidenceRefs");
+        if (!child(group, &refs) || !available(refs)) return {};
+        member = refs.Find(key);
+        if (!member && key == "snapshotPath") member = refs.Find("eventFrame");
+        if (!member && key == "clipPath") member = refs.Find("temporalContext");
+        if (!member && key == "frameBundleManifest" &&
+            child(refs.Find("temporalContext"), &temporal) && available(temporal)) {
+            member = temporal.Find(key);
+        }
+    }
+    if (!member) return {};
+    std::string path;
+    if (member->type == StrictJsonType::String) {
+        path = member->string_value;
+    } else if (member->type == StrictJsonType::Object) {
+        StrictJsonObjectDocument nested;
+        if (!child(member, &nested) || !available(nested)) return {};
+        path = StrictJsonStringField(nested, "path").value_or("");
+    }
+    if (path.find('\0') != std::string::npos) return {};
+    return path;
+}
+
 void DispatchEventRecordsForApplication(const EventStorageApplicationDispatchRequest& request) {
     analysis::AnalysisResult result;
     result.source_key = request.source.source_key;

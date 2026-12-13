@@ -217,3 +217,62 @@ test('shutdown probe and direct child log follow the same opt-in with or without
     if (direct) assert.throws(() => vm.runInNewContext(setup,{...context,fixtureMode:true}));
   }
 });
+
+// 원본 값이 잘못된 경우 오류나 정제 결과에서 비밀을 복원할 수 없어야 한다.
+test('invite storage requires one pending hashed invite, absent subject and absent cleartext',async () => {
+  const {inviteStorageProjection} = await import('./users_browser.mjs');
+  const token = 'ab'.repeat(32), inviteId = 'invite-'+token.slice(0,16);
+  const hash = '$argon2id$v=19$m=65536,t=2,p=1$ZXhhbXBsZQ$ZXhhbXBsZQ';
+  const invite = {inviteId,username:'vms_applicant',used:false,tokenHash:hash};
+  const store = {users:[{username:'test-admin'}],invites:[invite]};
+  const read = raw => inviteStorageProjection(Buffer.from(raw),{token,inviteId});
+  const projected = read(JSON.stringify(store));
+  assert.equal(projected.algorithm,'argon2id');
+  assert.equal(projected.targetCount,0);
+  for (const secret of [token,inviteId,hash,'test-admin']) assert(!JSON.stringify(projected).includes(secret));
+  const mutations = [
+    s=>s.invites.push({...invite}), s=>s.invites.splice(0), s=>s.invites[0].used=true,
+    s=>s.invites[0].tokenHash=token, s=>s.invites[0].tokenHash='plain', s=>s.users.push({username:'vms_applicant'}),
+    s=>s.users[0].extra=token,
+  ];
+  for (const change of mutations) {
+    const copy = structuredClone(store);
+    change(copy);
+    assert.throws(()=>read(JSON.stringify(copy)),error=>![token,hash,inviteId].some(value=>error.message.includes(value)));
+  }
+  const escaped = JSON.stringify({...store,extra:token}).replace(token,'\\u0061'+token.slice(1));
+  assert.throws(()=>read(escaped),/material in store/);
+});
+
+test('scoped event search checks real result fields against persisted input and rejects leaked material',async () => {
+  const {scopedProjection} = await import('./users_browser.mjs');
+  const view = {viewId:'1',showDashboard:true,showEvents:true,showMetadataSummary:true,displayName:'View'};
+  const source = {sourceId:'10',kind:'file',displayName:'Input',tags:[],ownerGroup:''};
+  const event = {eventId:'direct-case',updateTime:1400};
+  const result = {eventId:event.eventId,viewId:'1',digest:{digestId:'integrator-event-1',
+    summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',timelineHint:'ended event',time:1400}};
+  const response = {ok:true,schema:'media-server.integrator.scoped-event-search.v1',status:'integrator-scoped-event-search',
+    route:'/client/api/views/{id}/events/search',role:'integrator',integratorOnly:true,publishedViewScoped:true,scopeGate:'event:read',
+    scope:'event:read:1',query:'event:presence',limit:1,offset:0,searchDslValid:true,rejectionReason:'',
+    featureSearchIndexBacked:true,indexedEntries:1,modelProviderDependency:false,runtimeProviderCallPerformed:false,
+    vectorSearchPerformed:false,sourceUrlIncluded:false,rawEvidenceIncluded:false,debugMaterialIncluded:false,
+    providerMaterialIncluded:false,featureProvenanceIncluded:false,internalEvidenceIncluded:false,encodedClipPathIncluded:false,
+    ruleEditorIncluded:false,actionControlsIncluded:false,eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,
+    sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,rtspOrWebrtcMediaPathChanged:false,
+    view:{...view,sourceId:'10',sourceDisplayName:'Input',sourceTags:[],ownerGroup:'',sourceKind:'file'},
+    storage:{provided:true,storageEnabled:true,hasMore:false,error:''},hitCount:1,results:[result]};
+  const project = body => scopedProjection(Buffer.from(JSON.stringify(body)),{event,view,source});
+  const readback=project(response);
+  assert.deepEqual(readback.result,result);
+  assert.deepEqual(readback.disclosure.keys,Object.keys(response).sort());
+  assert.deepEqual(readback.disclosure.viewKeys,Object.keys(response.view).sort());
+  assert.equal(readback.disclosure.flags.rawEvidenceIncluded,false);
+  const marker = 'private-leak-marker';
+  for (const mutate of [r=>r.results.length=0,r=>r.results[0].eventId='wrong',r=>r.results[0].digest.time++,
+    r=>r.results[0].digest.summaryText=marker,r=>r.results[0].digest.rawEvidence=marker,r=>r.results[0].sourceUrl=marker,
+    r=>r.storage.debug=marker,r=>r.view.displayName=marker,r=>r.scope='event:read:*',r=>r.debugMaterialIncluded=true]) {
+    const body = structuredClone(response);
+    mutate(body);
+    assert.throws(()=>project(body),error=>error.message.includes('scoped response') && !error.message.includes(marker));
+  }
+});

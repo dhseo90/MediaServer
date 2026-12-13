@@ -299,12 +299,29 @@ async function requireViewerDenial(route, options = {}) {
 }
 
 async function observeViewerScope(tapRoute) {
+  // 서버에 설정한 역할과 실제 응답을 대조한다. 토큰 계정과 세션 계정을 혼합하지 않는다.
+  const viewerScopes=["view:read:*","event:read:*","metadata:read:*","dashboard:read:*"];
+  const adminScopes=[...viewerScopes,"source:read:*","rule:read:*","debug:read","rule:write","source:write","ops:read","lab:read"];
+  for(const [role,headers,scopes] of [["",{},[]],["viewer",viewerHeaders(),viewerScopes],["admin",opsHeaders(),adminScopes]]) {
+    const route="/auth/whoami";
+    const response=await fetch(httpBase+route,{headers,redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
+    const body=await response.text();
+    observeHttp(route,{headers},response,body);
+    requireSame(response.status,role?200:401,"token identity status");
+    let who;
+    try { who=JSON.parse(body); } catch { throw new Error("invalid identity JSON"); }
+    requireSame([who.authMode,who.authenticated,who.isAuthenticated,who.role,who.scopes.slice().sort()],
+      ["token",!!role,!!role,role,scopes.slice().sort()],"token role and scopes");
+    if (runtimeCredentialMaterialExposed(who)) throw new Error("identity credential exposure");
+    console.log(JSON.stringify({identityRole:who.role,authenticated:who.authenticated,scopes:who.scopes}));
+  }
   const visible = await requestJson("/client/api/views",{headers:viewerHeaders()});
   requireSame(visible.views.map(row => row.viewId).sort(),["1","2"],"viewer positive control");
   if (runtimeSourceMaterialExposed(visible) || runtimeSourceUrlExposed(visible) || runtimeCredentialMaterialExposed(visible)) {
     throw new Error("private viewer material");
   }
   const routes = ["/lab/files","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
+    "/lab/analysis/bbox-diagnostics","/lab/analysis/state-dump","/lab/analysis/metrics-dump",
     "/lab/analysis/rules","/lab/analysis/va-rules","/lab/analysis/taps","/lab/analysis/events/records",
     "/lab/analysis/event-post/status","/lab/analysis/event-storage/status","/ops/api/vlm/profiles",
     "/ops/api/vlm/install-connection/dry-run","/ops/api/vlm/rule-suggestion-drafts","/ops/api/events/reviews"];

@@ -418,6 +418,10 @@ run_step() {
   print_line "원인" "$(infer_reason "${log_file}" "${fallback_reason}")"
   print_line "로그" "${log_file}"
   tail_log "${log_file}"
+  # 검증 소유권 미확인은 누적 모드에서도 같은 서버를 더 이상 사용하지 않는다.
+  case "$id:$rc" in
+    codec-*:2|uri-longrun:2|webrtc-ice:2) print_summary; exit 2 ;;
+  esac
   if [[ "${FAIL_FAST}" == "1" ]]; then
     print_line "중단" "--fail-fast 설정으로 첫 실패에서 중단합니다."
     print_summary

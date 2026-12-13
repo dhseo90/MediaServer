@@ -139,6 +139,9 @@ test('동일 문서 전환은 이전 요청을 무효화하며 없는 채널과 
 
 test('저장기의 문자열과 중첩 참조, 타 사건·중복 키·미기록 표식을 실제 파서로 구분한다',()=>{
   const ops=source('webrtc_http_server_ops_incidents.cpp');
+  const reader=section(source('event_storage_application_service.cpp'),
+    'std::string ReadEventEvidenceReferenceForApplication(', 'void DispatchEventRecordsForApplication(');
+  assert(!ops.includes('"domain/strict_json.h"'));
   const code=section(ops,'std::string OpsV300NestedRefPath(', '// WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 30864');
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ops-ref-'));
   try{
@@ -149,14 +152,22 @@ test('저장기의 문자열과 중첩 참조, 타 사건·중복 키·미기록
       ['{"metadata":{"vlmEvidenceRefs":{"temporalContext":{"available":true,"frameBundleManifest":"frames.json"}}}}','frameBundleManifest','frames.json'],
       ['{"vlmEvidenceRefs":{"bboxCrop":{"path":"crop.jpg"}}}','bboxCrop','crop.jpg'],
       ['{"clipPath":"ok.json"}','clipPath','ok.json'],
+      ['{"eventId":"a","clipPath":{"eventId":"a","available":true,"path":"q/manifest.json"}}','clipPath','q/manifest.json'],
+      ['{"eventId":"a","vlmEvidenceRefs":{"temporalContext":{"eventId":"b","frameBundleManifest":"wrong"}}}','frameBundleManifest',''],
+      ['{"clipPath":{"available":"true","path":"wrong"}}','clipPath',''],
+      ['{"snapshotPath":"","vlmEvidenceRefs":{"eventFrame":{"path":"v.jpg"}}}','snapshotPath','v.jpg'],
+      ['{"eventId":"a","metadata":{"eventId":"b","vlmEvidenceRefs":{"eventFrame":"wrong"}}}','snapshotPath',''],
+      ['{"snapshotPath":{"path":"x\\u0000.jpg"}}','snapshotPath',''],
+      ['{"snapshotPath":{"path":"x","path":"y"}}','snapshotPath',''],
+      ['{"snapshotPath":"x"} trailing','snapshotPath',''],
       ...['{"metadata":{"snapshotPath":"wrong"}}','{"snapshotPath":{"available":false,"path":"x"}}',
         '{"snapshotPath":{"path":3}}','{"snapshotPath":"x","snapshotPath":"y"}','{"snapshotPath":"x.snapshot.json"}',
         '{"snapshotPath":{"path":"x","eventId":"b"},"eventId":"a"}','{"snapshotPath":"bad\\u0000name"}',
         '{"snapshotPath":null,"metadata":{"vlmEvidenceRefs":{"eventFrame":{"path":"x"}}}}','{'].map(s=>[s,'snapshotPath',''])
     ];
     const calls=records.map(([s,k,v])=>'assert(OpsV300EvidenceRefPath(R"json('+s+')json","'+k+'")=="'+v+'");').join('\n');
-    const program='#include "domain/strict_json.h"\n#include <cassert>\n#include <filesystem>\nusing namespace ingress;\n'+
-      'std::string Trim(std::string s){return s;}\n'+code+'\nint main(){\n'+calls+'\n}';
+    const program='#include "ingress/event_storage_application_service.h"\n#include "domain/strict_json.h"\n#include <cassert>\n#include <filesystem>\nusing namespace ingress;\n'+
+      'namespace ingress {\n'+reader+'}\nstd::string Trim(std::string s){return s;}\n'+code+'\nint main(){\n'+calls+'\n}';
     const exe=path.join(temp,'probe');
     execFileSync('c++',['-std=c++17','-Iinclude','src/domain/strict_json.cpp','-x','c++','-','-o',exe],{input:program});
     execFileSync(exe,[],{cwd:temp});

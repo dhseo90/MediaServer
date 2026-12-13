@@ -260,6 +260,15 @@ try {
   const profilesAfterDelete = (await request("GET", "/lab/analysis/profiles", undefined, 200)).json;
   assert(deletedProfile.status === 404 && !profilesAfterDelete.profiles.some(item => item?.id === profileId), "LAB-005 profile delete/cleanup readback failed");
 
+  if (managedServer && process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    // 이미 소유한 동일 서버·파일에서만 검사한다. 정적 자산 기준과 Tap 검사를 먼저 끝낸다.
+    const {stdout}=await promisify(execFile)("python3",["-B","scripts/internal/duration_observations.py",
+      "codec-session",httpBase,"file="+encodeURIComponent(fileToken),"10",""]);
+    const [owner,detail]=stdout.trimEnd().split("\n");
+    const signaling=JSON.parse(detail);
+    assert(signaling.ownerSha256===owner && !signaling.errors.length, "generic WebRTC ownership differs");
+    console.log(JSON.stringify({signaling}));
+  }
   completed = true;
 } catch (error) {
   console.error("LAB first failure", error);

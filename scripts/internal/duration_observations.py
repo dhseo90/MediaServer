@@ -1,4 +1,5 @@
 # 파일 용도: 격리된 장시간 서버의 번들 요청 전후 값과 같은 빌드의 사건별 인코딩 실측을 보존한다.
+from decimal import Decimal
 import hashlib
 import http.client
 import json
@@ -98,7 +99,7 @@ def assets():
 def probe(port):
     requests = []
 
-    def request(method, route):
+    def request(method, route, status=200):
         # 리다이렉트·프록시·페이지 실행 없이 같은 loopback 대상의 요청 전부를 기록한다.
         started = time.monotonic_ns()
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
@@ -112,7 +113,7 @@ def probe(port):
                 response.close()
             requests.append({"method": method, "route": route, "status": response.status, "readBytes": len(body),
                              "startedNs": str(started), "finishedNs": str(time.monotonic_ns())})
-            require(response.status == 200 and len(body) <= 8 * 1024 * 1024, f"{method} {route} failed")
+            require(response.status == status and len(body) <= 8 * 1024 * 1024, f"{method} {route} failed")
             return body, response.headers
         finally:
             connection.close()
@@ -131,7 +132,23 @@ def probe(port):
                 require(sample[key] == samples[0][key], f"{method} changed {key}")
             samples.append(sample)
     require(len(samples) > 1, "no asset requests")
-    return {"loopbackPort": port, "requests": requests, "samples": samples}
+    # 정적 자산 대조가 끝난 뒤 같은 감독 서버의 잘못된 ID를 각각 확인한다.
+    asset_requests, requests = requests, []
+    rejected = []
+    for prefix, message in MISSING_SESSION.items():
+        route = prefix + "/" + os.urandom(20).hex() + "/ice"
+        body, _ = request("GET", route, 404)
+        require(body == message, "unexpected unknown session response")
+        after = state(request)
+        for key in ("lab", "ops", "health", "post", "storage"):
+            require(after[key] == samples[0][key], "invalid session changed " + key)
+        rejected.append({"requests": requests, "errorSha256": digest(body), "after": after})
+        requests = []
+    return {"loopbackPort": port, "requests": asset_requests, "samples": samples, "rejected": rejected}
+
+
+MISSING_SESSION = {"/webrtc/session": b"unknown session", "/whep/session": b"unknown session",
+                   "/whip/publish/session": b"unknown source session"}
 
 
 def decoded_clip(file, count):
@@ -142,12 +159,14 @@ def decoded_clip(file, count):
             any(bytes.fromhex("4282") + bytes([132 + n]) + b"webm" + bytes(n) in header for n in range(5)),
             "WebM document type differs")
     run = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
-                          "stream=codec_name,nb_read_frames:format=format_name", "-of", "json", str(file)],
+                          "stream=codec_name,nb_read_frames:format=format_name:frame=pts_time", "-of", "json", str(file)],
                          capture_output=True, check=True, timeout=15)
     data = read_json(run.stdout)
     require(not run.stderr and "webm" in data["format"]["format_name"].split(",")
             and data["streams"] == [{"codec_name": "vp8", "nb_read_frames": str(count)}], "decoded clip differs")
-    return {"container": "webm", "codec": "vp8", "decodedFrames": int(data["streams"][0]["nb_read_frames"])}
+    pts = [Decimal(row["pts_time"]) * 1000 for row in data["frames"]]
+    require(len(pts) == count and all(v.is_finite() and v == int(v) for v in pts), "decoded PTS missing")
+    return {"ptsMs": list(map(int, pts)), "container": "webm", "codec": "vp8", "decodedFrames": int(data["streams"][0]["nb_read_frames"])}
 
 
 def clip_evidence(directory, trigger, count, decoded):
@@ -206,7 +225,18 @@ def clip_evidence(directory, trigger, count, decoded):
     key = (file_digest(webm), count)
     if key not in decoded:
         decoded[key] = decoded_clip(webm, count)
-    return {"manifestDigests": {f: file_digest(directory / f) for f in files}, "triggerMs": trigger,
+    # 원본 PTS와 WebM의 상대 PTS는 다른 축이다. 같은 FrameRef로 양쪽 시간축을 잇는다.
+    clock = encoded["ptsMapping"]
+    actual = decoded[key]["ptsMs"]
+    mapped_pts = [r["clipPtsMs"] for r in clock["frames"]]
+    require(clock["timescale"] == 1000 and clock["eventSourcePtsMs"] == trigger
+            and mapped_pts == actual and actual[0] == 0
+            and all(a < b for a, b in zip(actual, actual[1:]))
+            and clock["eventClipPtsMs"] == actual[offsets.index(0)]
+            and all(link["frameRef"] == frame["frameRef"] and link["relativeToEventMs"] == offset
+                    for link, frame, offset in zip(clock["frames"], bundle["frames"], offsets)),
+            "decoded PTS and FrameRef differ")
+    return {"mappedPtsMs": mapped_pts, "eventClipPtsMs": clock["eventClipPtsMs"], "manifestDigests": {f: file_digest(directory / f) for f in files}, "triggerMs": trigger,
             "relativeMs": offsets, "phases": phases, "selectedIndex": offsets.index(0),
             "selectionReason": choice["selectionReason"], "cleanup": encoded["cleanup"],
             "privacy": [evidence["privacy"], encoded["privacy"]], "scope": [evidence["nonVmsBoundary"],
@@ -336,6 +366,144 @@ def event_clip(build, work):
             "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output, decoded)}
 
 
+def codec_session(request, observed):
+    """등록된 세션만 회수한다. 실패한 단계와 독립적인 후속 반환 결과를 함께 남긴다."""
+    owner = None
+    observed.update(steps=[], errors=[])
+
+    def call(phase, method, path, expected):
+        step = {"phase": phase}
+        observed["steps"].append(step)
+        status, raw = request(method, path)
+        step.update(status=status, bodySha256=digest(raw))
+        require(status == expected, phase)
+        return raw
+
+    def absent(phase, route, error):
+        require(call(phase, "GET", route + "/ice", 404) == error, phase)
+
+    def alive(phase):
+        rows = read_json(call(phase, "GET", owner + "/ice", 200))["candidates"]
+        require(isinstance(rows, list) and all(isinstance(row["candidate"], str) and row["candidate"]
+                and type(row["sdpMLineIndex"]) is int and row["sdpMLineIndex"] >= 0 for row in rows), phase)
+        observed["steps"][-1]["candidateCount"] = len(rows)
+
+    def failure(exc):
+        observed["errors"].append({"phase": observed["steps"][-1]["phase"], "type": type(exc).__name__})
+
+    try:
+        payload = read_json(call("create", "POST", "/webrtc/session", 200))
+        sid = payload["sessionId"]
+        require(isinstance(sid, str) and re.fullmatch(r"[a-zA-Z0-9_-]+", sid), "invalid owner")
+        owner = "/webrtc/session/" + sid
+        observed["ownerSha256"] = digest(sid.encode())
+        offer = payload["offer"]
+        require(offer.splitlines()[0] == "v=0" and re.search(r"^m=(video|audio) ", offer, re.M), "invalid offer")
+        observed["offerSha256"] = digest(offer.encode())
+        alive("before")
+        # 다른 실제 세션을 조작하지 않고 미등록 ID 접근 전후에 소유 세션을 확인한다.
+        missing = "/" + os.urandom(20).hex()
+        for label, (prefix, message) in zip(("invalid", "invalidWhep", "invalidWhip"), MISSING_SESSION.items()):
+            absent(label, prefix + missing, message)
+        alive("after")
+    except Exception as exc:
+        failure(exc)
+    finally:
+        if owner:
+            try:
+                require(read_json(call("delete", "DELETE", owner, 200))["ok"] is True, "delete")
+            except Exception as exc:
+                failure(exc)
+            try:
+                absent("absent", owner, b"unknown session")
+            except Exception as exc:
+                failure(exc)
+    require(not observed["errors"], "codec lifecycle failed")
+
+
+def retired_publisher(text, source, request, trace=None):
+    """게시자의 DELETE와 상위 소유자의 조회를 구분한다. 비상 회수는 정상 반환이 아니다."""
+    sid, = re.findall(r"^\[publisher\] session created: ([\w-]+) sourceId=" + re.escape(source) + "$", text, re.M | re.ASCII)
+    owner = digest(sid.encode())
+    create, = [read_json(row) for row in re.findall(r"^\[publisher-offer\] (.+)$", text, re.M)]
+    require(create["ownerSha256"] == owner and create["status"] == 201
+            and create["sourceSha256"] == digest(source.encode())
+            and re.fullmatch("[0-9a-f]{64}", create["offerSha256"]), "foreign publisher")
+    route = "/whip/publish/session/" + sid
+
+    def call(phase, method, path):
+        stage = {"phase": phase, "ownerSha256": owner}
+        if trace is not None:
+            trace.append(stage)
+        try:
+            status, raw = request(method, path)
+            stage.update(status=status, bodySha256=digest(raw))
+            return status, raw
+        except Exception as exc:
+            stage["error"] = type(exc).__name__
+            raise
+
+    status, raw = call("afterChild", "GET", route + "/ice")
+    if status == 200:
+        # 기존 비상 회수 범위는 정확히 해당 게시자 소유 세션 하나다.
+        try:
+            deleted, body = call("emergencyDelete", "DELETE", route)
+        finally:
+            # 응답이 유실되어도 소멸 확인은 독립적으로 수행한다. 유실 자체는 실패로 남긴다.
+            check, gone = call("afterEmergency", "GET", route + "/ice")
+            require(check == 404 and gone == b"unknown source session", "publisher still active")
+        require(deleted == 200 and read_json(body)["ok"] is True, "publisher delete failed")
+        raise ValueError("publisher needed emergency cleanup")
+    require(status == 404 and raw == b"unknown source session", "publisher absence unconfirmed")
+    delete, = [read_json(row) for row in re.findall(r"^\[publisher-delete\] (.+)$", text, re.M)]
+    require(delete["ownerSha256"] == owner and delete["status"] == 200
+            and re.fullmatch("[0-9a-f]{64}", delete["bodySha256"]), "foreign publisher")
+    code, body = call("registry", "GET", "/lab/runtime/status")
+    rows = read_json(body)["webrtcHttp"]["publishSources"]
+    require(code == 200 and isinstance(rows, list) and all(row["sourceId"] != source for row in rows),
+            "publisher registry still active")
+    require(re.findall(r"^\[publisher-ready\] (.+)$", text, re.M) == [owner] and
+            re.fullmatch("[0-9a-f]{64}", create["answerSha256"]), "publisher negotiation incomplete")
+    return {"created": create, "deleted": delete, "absent": status, "absentSha256": digest(raw),
+            "registryStatus": code, "registrySha256": digest(body)}
+
+
+
+def run_codec(base, query, timeout, cookie="", *, publisher=None):
+    # 응답·SDP·자격 증명은 출력하지 않는다. 하나의 POST로 얻은 소유권만 사용한다.
+    def request(method, path):
+        args = ["curl", "-q", "-sS", "--globoff", "--max-time", timeout, "-w", "\n%{http_code}"]
+        if cookie:
+            args.extend(["-b", cookie])
+        url = base + path + ("?" + query if method == "POST" else "")
+        raw = subprocess.run([*args, "-X", method, url], capture_output=True, check=True).stdout
+        body, _, status = raw.rpartition(b"\n")
+        return int(status), body
+
+    if publisher:
+        trace = []
+        try:
+            row = retired_publisher(Path(publisher).read_text(errors="replace"), query, request, trace)
+        except Exception as exc:
+            # 비공개 원문은 게시자 로그에 남긴다. 식별자를 포함하는 예외는 전파하지 않는다.
+            print("WHIP retirement failed:", type(exc).__name__, json.dumps(trace, separators=(",", ":")))
+            raise SystemExit(2)
+        print("[publisher-retired] " + json.dumps(row, separators=(",", ":")))
+        return
+    observed = {}
+    try:
+        codec_session(request, observed)
+    except ValueError:
+        print(json.dumps(observed, separators=(",", ":")))
+        # POST 응답 유실 또는 소멸 미확인은 후속 동일 서버의 검증을 중단한다.
+        confirmed = observed["steps"][-1]["phase"] == "absent" and not any(
+            error["phase"] == "absent" for error in observed["errors"])
+        raise SystemExit(1 if confirmed else 2)
+    print(observed["ownerSha256"])
+    print(json.dumps(observed, separators=(",", ":")))
+
+
+
 def step_detail(name, path):
     data = path.read_bytes()
     print(f"duration-step={name} {digest(data)}")
@@ -343,13 +511,30 @@ def step_detail(name, path):
         return
     text = data.decode("utf-8", errors="replace")
     routes = re.findall(r"^\[pass\] .*: RTSP (/[a-z0-9/]+) -> ([a-z0-9_]+/[a-z0-9_]+)$", text, re.M)
-    offers = len(re.findall(r"^\[pass\] .*: WebRTC signaling session created \(.+\)$", text, re.M))
+    owners = re.findall(r"^\[pass\] .*: WebRTC signaling session created \(([0-9a-f]{64})\)$", text, re.M)
+    sessions = [read_json(row) for row in re.findall(r"^\[codec-session\] (.+)$", text, re.M)]
+    offers = len(owners)
+    require([row["ownerSha256"] for row in sessions] == owners and len(set(owners)) == offers
+            and not any(row["errors"] for row in sessions), "codec ownership differs")
+    print(f"duration-sessions={name} " + json.dumps(sessions, separators=(",", ":")))
+    if name == "codec-webrtc_local_publish_h264_opus":
+        publisher, = re.findall(r"^\[publisher-retired\] (.+)$", text, re.M)
+        ready, = re.findall(r"^publisher-tracks=([0-9a-f]{64})$", text, re.M)
+        row = read_json(publisher)
+        require(row["created"]["sourceSha256"] == ready, "publisher source differs")
+        print(f"duration-publisher={name} " + json.dumps({**row, "readySourceSha256":ready}, separators=(",", ":")))
     (passed, failed, skipped), = re.findall(r"^\[summary\] pass=(\d+) fail=(\d+) skip=(\d+)$", text, re.M)
     require(int(passed) == len(routes) + offers and int(failed) == 0, "unaccounted codec results")
     print(f"duration-codec={name} {offers} {skipped} " + ",".join(route + "=" + pair for route, pair in routes))
 
 
 def main():
+    if len(sys.argv) in (6, 7) and sys.argv[1] == "publisher":
+        run_codec(*sys.argv[3:], publisher=sys.argv[2])
+        return
+    if len(sys.argv) in (5, 6) and sys.argv[1] == "codec-session":
+        run_codec(*sys.argv[2:])
+        return
     if len(sys.argv) == 4 and sys.argv[1] == "step":
         step_detail(sys.argv[2], Path(sys.argv[3]))
         return

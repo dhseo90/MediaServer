@@ -332,6 +332,23 @@ def bind_longrun_approval(run, scope):
     json_write(run.directory / 'identity.json', run.identity)
 
 
+def check_post_sequence(mode, receipts):
+    """수신기의 경로별 응답을 접수 순서로 대조한다. 아직 없는 slow 응답은 채우지 않는다."""
+    pairs = [(row['endpoint'], row['httpStatus']) for row in receipts]
+    if mode == 'recovery':
+        valid = len(pairs) >= 4 and all(pair == ('/flaky', 500 if i < 3 else 204)
+                                        for i, pair in enumerate(pairs))
+    elif mode == 'schema':
+        valid = set(pairs) == {('/event', 204), ('/fail', 500)}
+    elif mode == 'queue':
+        valid = ('/slow', 204) in pairs and all(path == '/slow' and code in (None, 204)
+                                               for path, code in pairs)
+    else:
+        valid = False
+    if not valid:
+        raise ValueError('event-post-response-sequence')
+
+
 def retain_post_delivery(directory, name, hashes, retain, output):
     """실행기가 판독한 같은 요청의 비공개 송신·수신·응답 바이트만 측정 파일로 봉인한다."""
     def pinned(file):
@@ -385,6 +402,7 @@ def retain_post_delivery(directory, name, hashes, retain, output):
                 or wire['receivedMs'] != receipt['receivedMs'] or wire['path'] != receipt['endpoint']
                 or receipt['ruleId'] != str(body['rule']['id']) or receipt['pts'] != source['pts']
                 or reply.get('httpStatus') != receipt['httpStatus'] or reply.get('error') != receipt['responseError']
+                or wire['selectedStatus'] != (204 if receipt['httpStatus'] is None else receipt['httpStatus'])
                 or receipt['responseError']):
             raise ValueError('event-post-response-drift')
         seen.add(event)
@@ -403,6 +421,7 @@ def retain_post_delivery(directory, name, hashes, retain, output):
             raise ValueError('event-post-unbound-delivery')
     if not responses.keys() <= seen:
         raise ValueError('event-post-foreign-response')
+    check_post_sequence(summary['mode'], binding['receipts'])
 
 
 def area_evidence(run, summary):

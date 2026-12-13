@@ -205,7 +205,7 @@ def area_offline(root):
     (case / 'dispatch-1.json').write_text(json.dumps(dict(case='event-post-queue', mode='queue', requestId=request,
                                                         rawFile='dispatch-1.body', startedMs=9, endedMs=11)))
     (case / 'dispatch-1.body').write_text(json.dumps(sent))
-    (case / 'received.ndjson').write_text(json.dumps(dict(body=json.dumps(body), path='/slow', receivedMs=11)))
+    (case / 'received.ndjson').write_text(json.dumps(dict(body=json.dumps(body), path='/slow', receivedMs=11, selectedStatus=204)))
     (case / 'received.ndjson.responses').write_text(json.dumps(dict(eventId='evt_one', httpStatus=204)))
     receipt = dict(eventId='evt_one', requestIds=[request], endpoint='/slow', receivedMs=11,
                    pts=7, ruleId='4', httpStatus=204, responseError=None)
@@ -216,6 +216,34 @@ def area_offline(root):
     def retain(file):
         sealed[file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
         return sealed[file.name]
+    wire = case / 'received.ndjson'
+    before = wire.read_bytes()
+    wire.write_text(json.dumps({**json.loads(before), 'selectedStatus':500}))
+    try:
+        api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
+    except ValueError as exc:
+        require(str(exc) == 'event-post-response-drift', exc)
+    else:
+        raise AssertionError('different callback status accepted')
+    wire.write_bytes(before)
+    sealed.clear()
+
+    def sequence(mode, *pairs):
+        api.check_post_sequence(mode, [dict(endpoint=k, httpStatus=v) for k, v in pairs])
+    failure, success = ('/flaky', 500), ('/flaky', 204)
+    sequence('recovery', failure, failure, failure, success, success)
+    sequence('queue', ('/slow', 204), ('/slow', None))
+    sequence('schema', ('/event', 204), ('/fail', 500))
+    for args in [('recovery', success, failure, failure, failure),
+                 ('recovery', failure, failure, failure, failure),
+                 ('schema', ('/event', 500), ('/fail', 204)),
+                 ('queue', ('/slow', None))]:
+        try:
+            sequence(*args)
+        except ValueError as exc:
+            require(str(exc) == 'event-post-response-sequence', exc)
+        else:
+            raise AssertionError('foreign response sequence accepted')
     api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
     require(set(sealed) == {file.name for file in case.iterdir()}, sealed)
     foreign = json.loads((case / 'dispatch-1.json').read_bytes())
@@ -236,7 +264,7 @@ def area_offline(root):
             ('delivery-binding.json', dict(link, errors=['unbound'])),
             ('delivery-binding.json', dict(link, receipts=[])),
             ('delivery-binding.json', dict(link, receipts=[dict(receipt, requestIds=['other'])])),
-            ('received.ndjson', dict(body=json.dumps(dict(body, eventId='evt_other')), path='/slow', receivedMs=11)),
+            ('received.ndjson', dict(body=json.dumps(dict(body, eventId='evt_other')), path='/slow', receivedMs=11, selectedStatus=204)),
             ('received.ndjson.responses', dict(eventId='evt_one', httpStatus=500)),
             ('dispatch-1.body', dict(sent, events=[]))]:
         target = case / file

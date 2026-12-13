@@ -719,7 +719,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
     if (usersRunner) {
       const assigned = await usersRunner.checkAssignedAccess(browser,handle.runtime,assignedFeatures,isolateContext);
-      const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir);
+      const direct=option==='--users-scenarios-integrations'?{invocationId,dir}:undefined;
+      const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir, direct);
       write(path.join(dir, 'users-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
       addCases(features[0], cases, 'test/vms/users_browser.mjs');
       for (const [i,feature] of assignedFeatures.entries()) {
@@ -831,6 +832,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
     'runtime-before-actions.json',...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
+    ...(option==='--users-scenarios-integrations'?['users-direct.json','users-before-cleanup.json']:[]),
     ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
     .map(file => [file,hash(path.join(dir,file))]));
   assert.deepEqual(candidate(commit), provenance);
@@ -918,8 +920,23 @@ async function runOwned(binary, commit, destination, option) {
       const screen = read(prefix+'-screen.json');
       assert.equal(screen.sha256,hash(prefix+'.png'),'screen bytes differ: '+name);
     }
-    const originals = [...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json','worker-cleanup.json'];
-    write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',artifacts:originals.map(artifact)});
+    const {plans}=await prepareBrowserSuite(option,currentRegistry(root));
+    const planned=read(path.join(dir,'observation-plan.json'));
+    assert.deepEqual(planned,{invocationId,option,plans});
+    const actions=plans.flatMap(plan=>plan.cases.map(row=>({
+      ...row,feature:plan.feature,oracleSha256:plan.inputs[row.oracle],source:artifact('supplement-'+row.id+'.json'),
+    })));
+    // 원래 계획과 소유자가 봉인한 비공개 입력·화면·종료를 한 번 연결한다. 판정은 종료 후 독립 검토에 남긴다.
+    const originals=[...files,'identity.json','exit.json','configuration.json',buildReceipt,'environment-cleanup.json'];
+    for(const file of ['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json',
+      'worker-cleanup.json','runtime-before-actions.json','recording-before-start.json']) {
+      assert.equal(artifact(file).sha256,configuration.observationInputs[file],'supplement input drift: '+file);
+      originals.push(file);
+    }
+    assert.deepEqual(read(path.join(dir,'worker-cleanup.json')),{browser:'PASS',environment:'PASS',cache:'PASS'});
+    assert.equal(read(path.join(dir,'environment-cleanup.json')).status,'PASS');
+    assert(actions.every(row=>/^[a-f0-9]{64}$/.test(row.oracleSha256)));
+    write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',actions,artifacts:originals.map(artifact)});
     return;
   }
   for (const featureId of await runIds(option)) publishReceipt(featureId, evidence, dir, invocationId, provenance, artifact);

@@ -384,6 +384,12 @@ run_step() {
     append_step "${name}" "pass" "${command}" "${log_file}" "${duration}" "${context}" "${stdout_file}" "${stderr_file}" "${command}"
     echo "[pass] ${name} (${duration}s)"
     return 0
+  else
+    # 반환 확인 실패를 상위의 누적 모드로 덮지 않는다. 기존 미실행 기록과 정리 경로를 따른다.
+    local step_status=$?
+    case "$name:$step_status" in
+      integrated-smoke:2|external-turn-hard-gate:2) FAIL_FAST=1 ;;
+    esac
   fi
   local duration=$((SECONDS - started_at))
   write_combined_step_log "${log_file}" "${stdout_file}" "${stderr_file}"

@@ -1,6 +1,9 @@
 // 파일 용도: 격리한 제품에서 접근 요청부터 역할 변경과 마지막 관리자 보호까지 확인한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createHash, randomBytes} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import path from 'node:path';
 import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 
@@ -26,12 +29,13 @@ async function read(page, path, expected = 200) {
   return body;
 }
 
-async function submit(page, button, path, status, method = 'POST') {
+async function submit(page, button, path, status, method = 'POST', observe) {
   const url = new URL(path, page.url()).href;
   const [response] = await Promise.all([
     page.waitForResponse(r => r.url() === url && r.request().method() === method),
     button.click(),
   ]);
+  if (observe) await observe(response);
   assert.equal(response.status(), status, method + ' ' + path);
   if (path.startsWith('/ops/api/')) await page.locator('.ops-users-access-workspace:not([inert])').waitFor();
   return response.status();
@@ -44,7 +48,7 @@ async function authForm(page, base, path, values, status) {
     try { await page.locator('.auth-card [name="' + name + '"]').fill(value); }
     catch { throw Error('Unavailable auth field ' + name); }
   }
-  await submit(page, page.locator('.auth-card button[type=submit]'), path === '/client/request-access'
+  return submit(page, page.locator('.auth-card button[type=submit]'), path === '/client/request-access'
     ? '/client/api/access-requests' : path, status);
 }
 
@@ -145,7 +149,7 @@ async function unassigned(page, guest, base, username, status) {
   return {status:rows[0].status,accounts,invitations,login:login.status(),authenticated,views:views.status()};
 }
 
-async function checkAccess(page, guest, base, viewId, dir) {
+async function checkAccess(page, guest, base, viewId, dir, direct) {
   for (const username of [applicant,declined]) {
     await authForm(guest, base, '/client/request-access', {username,viewId,reason:'VMS access'}, 201);
   }
@@ -170,13 +174,20 @@ async function checkAccess(page, guest, base, viewId, dir) {
   await page.locator('[data-users-jump=requests][data-count="1"]').waitFor();
   const rejectedAccess = await unassigned(page, guest, base, declined, 'rejected');
   const approve = page.locator('#access-requests-body tr').filter({hasText:applicant}).locator(access.control);
-  await submit(page, approve, requests + '/' + requestId(applicant) + '/approve', 200);
+  let issuance;
+  const approveRoute = requests + '/' + requestId(applicant) + '/approve';
+  await submit(page, approve, approveRoute, 200, 'POST', direct && (async response => {
+    const observed = await captureHttp(direct, 'issuance', response, 'admin', 'POST', approveRoute);
+    issuance = safeJson(observed.bytes).invite;
+  }));
   await page.locator('[data-users-jump=requests][data-count="0"]').waitFor();
   const decisions = (await read(page, requests)).accessRequests;
   assert(decisions.some(item => item.username === declined && item.status === 'rejected' && !item.inviteId));
   const approved = decisions.find(item => item.username === applicant && item.status === 'approved');
   assert(approved?.inviteId);
-  const matching = (await read(page, invites)).invites.filter(item => item.username === applicant);
+  const pendingList = direct && await directGet(page,direct,'pending','admin',invites,200);
+  const listed = pendingList ? safeJson(pendingList.bytes) : await read(page, invites);
+  const matching = listed.invites.filter(item => item.username === applicant);
   assert.equal(matching.length, 1);
   const invitation = matching[0];
   assert(invitation.inviteId === approved.inviteId && invitation.used === false);
@@ -189,7 +200,14 @@ async function checkAccess(page, guest, base, viewId, dir) {
   assert(link, 'Missing one-time setup link');
   const token = new URL(link, base).searchParams.get('token');
   const password = resolveAcceptanceRoleSecrets().viewer;
-  await authForm(guest, base, '/invite/setup', {token,password,confirm:password}, 302);
+  if (direct) {
+    assert(issuance?.inviteId === approved.inviteId && issuance?.token === token &&
+      issuance.setupUrl === '/invite/setup?token=' + token && /^[0-9a-f]{64}$/.test(token),
+      'issued invitation and one-time display differ');
+    direct.invite = await inspectPendingInvite(guest,direct,issuance,password,pendingList);
+  }
+  const accepted = await authForm(guest, base, '/invite/setup', {token,password,confirm:password}, 302);
+  if (direct) direct.invite.accepted = accepted;
   await guest.waitForURL(base + '/login');
   // 시청 권한은 동일 브라우저의 제품 응답으로 확인하고 영상 자동 재생은 시작하지 않는다.
   const login = await guest.request.post(base + '/login', {form:{username:applicant,password},maxRedirects:0});
@@ -199,8 +217,13 @@ async function checkAccess(page, guest, base, viewId, dir) {
   assert(principal.role === 'viewer' && principal.username === applicant);
   const views = (await read(guest, '/client/api/views')).views;
   assert.deepEqual(views.map(view => view.viewId), [viewId]);
+  if (direct) {
+    direct.viewer = await readSearchDenial(guest,direct,'viewer',viewId,403);
+  }
   const inviteRetry = await issueAndRetry(page, base);
-  const issued = (await read(page, invites)).invites;
+  const usedList = direct && await directGet(page,direct,'used','admin',invites,200);
+  if (direct) direct.invite.used = inviteList(usedList,issuance,true);
+  const issued = (usedList ? safeJson(usedList.bytes) : await read(page, invites)).invites;
   assert(issued.some(item => item.inviteId === approved.inviteId && item.username === applicant && item.used));
   assert(issued.some(item => item.username === invited && item.role === 'operator' && !item.used));
   assert.equal(issued.filter(item => item.username === invited).length, 1);
@@ -382,13 +405,192 @@ async function checkWriteScopes(browser, admin, base, isolateContext) {
   return result;
 }
 
-export async function checkUsers(browser, {runtime}, feature, isolateContext, dir) {
+// 정제된 판독과 실제 바이트 지문을 남긴다. 토큰·저장소·쿠키는 결과와 실패 문구에 쓰지 않는다.
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+function same(actual,expected,label) {
+  assert(isDeepStrictEqual(actual,expected),label);
+}
+function safeJson(bytes) {
+  try { return JSON.parse(bytes); } catch { throw Error('Invalid product JSON'); }
+}
+function ownedFile(file,root) {
+  const stat = fs.lstatSync(file);
+  assert(stat.isFile() && !stat.isSymbolicLink() && path.dirname(fs.realpathSync(file)) === root,
+    'expected a regular file in the owned runtime directory');
+  return fs.readFileSync(file);
+}
+function startDirect(selection,runtime) {
+  assert(!runtime.fixtureMode && selection.invocationId === runtime.runId && runtime.serverPid > 1);
+  const root = fs.realpathSync(runtime.temporaryRoot);
+  const {sources} = safeJson(fs.readFileSync(runtime.registrySeedPayloadPaths.sources));
+  const {views} = safeJson(fs.readFileSync(runtime.registrySeedPayloadPaths.views));
+  const eligible = views.filter(v => v.enabled && v.showEvents);
+  const view = eligible.find(v => v.viewId === runtime.auth.defaultViewId);
+  const source = sources.find(s => s.enabled && s.sourceId === view?.sourceId);
+  const other = eligible.find(v => v.sourceId !== source?.sourceId && sources.some(s => s.enabled && s.sourceId===v.sourceId));
+  assert(source?.canonicalSourceKey && view && other,'missing assigned and unassigned source/view');
+  const eventId = 'users-scoped-' + runtime.runId;
+  const prior = ownedFile(runtime.eventStoragePath,root);
+  assert(!prior.includes(eventId),'duplicate direct event seed');
+  const event = seedEventRecordFixture(runtime.eventStoragePath,{eventId,streamId:source.canonicalSourceKey,
+    sourceId:source.sourceId,status:'ended',metadata:{fixtureMarker:'private-users-event-marker'}});
+  const records = ownedFile(runtime.eventStoragePath,root).toString().split('\n').filter(Boolean).map(safeJson);
+  same(records.filter(row => row.eventId === eventId),[event],'owned event not persisted');
+  return {root,runtime,view,source,other,event,samples:{}};
+}
+async function captureHttp(direct,name,response,role,method,route) {
+  const url = new URL(response.url());
+  assert(url.origin===direct.runtime.httpBase && url.pathname+url.search===route,'response route differs');
+  assert(!Object.hasOwn(direct.samples,name),'duplicate direct response');
+  const sample = direct.samples[name] = {sequence:Object.keys(direct.samples).length+1,atMs:performance.now(),
+    role,method,route:name==='issuance' ? requests+'/{id}/approve' : route,status:response.status()};
+  const bytes = await response.body();
+  sample.bytes = bytes.length;
+  sample.sha256 = sha256(bytes);
+  return {bytes,sample};
+}
+async function directGet(page,direct,name,role,route,status) {
+  const response = await page.request.get(direct.runtime.httpBase+route,{maxRedirects:0});
+  const observed = await captureHttp(direct,name,response,role,'GET',route);
+  assert.equal(observed.sample.status,status,name+' status');
+  return observed;
+}
+export function inviteStorageProjection(bytes,issued) {
+  const store = safeJson(bytes);
+  const rows = store.invites.filter(i => i.inviteId === issued.inviteId);
+  assert(rows.length===1 && rows[0].username===applicant && !rows[0].used,'pending invite store identity');
+  const hash = rows[0].tokenHash;
+  assert(typeof issued.token==='string' && issued.token.length===64 && !bytes.includes(issued.token) && !JSON.stringify(store).includes(issued.token),'invite material in store');
+  const phc = typeof hash==='string' && /^\$(argon2id|argon2i)\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/.exec(hash);
+  assert(phc,'missing encoded invite hash');
+  const names = store.users.map(u=>u.username).sort();
+  assert(!names.includes(applicant),'account existed before valid invitation');
+  return {sha256:sha256(bytes),bytes:bytes.length,algorithm:phc[1],inviteRef:sha256(issued.inviteId),
+    rawPresent:false,userCount:names.length,usersSha256:sha256(JSON.stringify(names)),targetCount:0};
+}
+function inviteList({sample,bytes},issued,used) {
+  const body = safeJson(bytes);
+  same(Object.keys(body),['invites'],'unexpected invite list envelope');
+  const rows = body.invites;
+  const selected = rows.filter(i=>i.inviteId===issued.inviteId && i.username===applicant);
+  assert(selected.length===1 && selected[0].used===used,'listed invite identity or state differs');
+  const encoded = JSON.stringify(body);
+  assert(!bytes.includes(issued.token) && !encoded.includes(issued.token) &&
+    !/passwordHash|passwordHistory|tokenHash|\$argon2|setupUrl|"token"\s*:/i.test(encoded),'invite list exposed protected material');
+  return {...sample,inviteRef:sha256(issued.inviteId),used:selected[0].used,rawPresent:false,hashPresent:false};
+}
+async function inspectPendingInvite(guest,direct,issued,password,pendingList) {
+  const file = direct.runtime.auth.usersFile;
+  const inspect = name => {
+    assert.equal(fs.lstatSync(file).mode & 0o777,0o600,'private auth store permissions');
+    return direct.samples[name] = {sequence:Object.keys(direct.samples).length+1,atMs:performance.now(),
+      ...inviteStorageProjection(ownedFile(file,direct.root),issued)};
+  };
+  const pending = inviteList(pendingList,issued,false);
+  const stored = inspect('storeBefore');
+  const invalid = randomBytes(32).toString('hex');
+  assert(invalid!==issued.token);
+  const route = '/invite/setup';
+  const response = await guest.request.post(direct.runtime.httpBase+route,{
+    form:{token:invalid,password,confirm:password},maxRedirects:0});
+  const {sample,bytes} = await captureHttp(direct,'invalid',response,'anonymous','POST',route);
+  assert.equal(sample.status,401,'unissued token refusal');
+  assert(/invalid invite token|초대 토큰을 확인하세요/i.test(bytes.toString()),'invalid invite reason differs');
+  const after = inspect('storeAfter');
+  same(after.sha256,stored.sha256,'invalid invite changed the authoritative store');
+  return {stored,after,pending};
+}
+const scopedRoute = view => '/client/api/views/'+encodeURIComponent(view)+'/events/search?q=event%3Apresence&limit=1';
+async function readSearchDenial(page,direct,role,viewId,status) {
+  const {sample,bytes} = await directGet(page,direct,role+'-denied',role,scopedRoute(viewId),status);
+  const body = safeJson(bytes);
+  const expected = role==='integrator' ? {ok:false,error:'event:read scope required'} :
+    {error:role==='viewer'?'Integrator scoped search requires integrator role':'authentication session is required'};
+  same(body,expected,'unexpected scoped search denial');
+  return {...sample,...expected};
+}
+const falseFields = ['modelProviderDependency','runtimeProviderCallPerformed','vectorSearchPerformed',
+  'sourceUrlIncluded','rawEvidenceIncluded','debugMaterialIncluded','providerMaterialIncluded','featureProvenanceIncluded',
+  'internalEvidenceIncluded','encodedClipPathIncluded','ruleEditorIncluded','actionControlsIncluded','eventPostPayloadChanged',
+  'webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged','rtspOrWebrtcMediaPathChanged'];
+export function scopedProjection(bytes,{event,view,source}) {
+  const body = safeJson(bytes);
+  const expectedItem = {eventId:event.eventId,viewId:view.viewId,digest:{digestId:'integrator-event-1',
+    summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',
+    timelineHint:'ended event',time:event.updateTime}};
+  const expected = {ok:true,schema:'media-server.integrator.scoped-event-search.v1',status:'integrator-scoped-event-search',
+    route:'/client/api/views/{id}/events/search',role:'integrator',integratorOnly:true,publishedViewScoped:true,
+    scopeGate:'event:read',scope:'event:read:'+view.viewId,query:'event:presence',limit:1,offset:0,searchDslValid:true,
+    rejectionReason:'',featureSearchIndexBacked:true,indexedEntries:body.indexedEntries,
+    ...Object.fromEntries(falseFields.map(key=>[key,false])),
+    view:{viewId:view.viewId,displayName:view.displayName,sourceId:source.sourceId,sourceDisplayName:source.displayName,
+      sourceKind:source.kind,sourceTags:source.tags??[],ownerGroup:source.ownerGroup??'',showDashboard:view.showDashboard,
+      showEvents:view.showEvents,showMetadataSummary:view.showMetadataSummary},
+    storage:{provided:true,storageEnabled:true,hasMore:false,error:''},hitCount:1,results:[expectedItem]};
+  assert(Number.isSafeInteger(body.indexedEntries) && body.indexedEntries>0,'no indexed events');
+  same(body,expected,'scoped response fields, digest or redaction differ');
+  // 성공한 원본의 필드 집합과 비노출 값을 별도로 보존한다. URL·원본 사건·인증 자료를 복제하지 않는다.
+  const disclosure={keys:Object.keys(body).sort(),viewKeys:Object.keys(body.view).sort(),
+    viewId:body.view.viewId,sourceId:body.view.sourceId,storage:body.storage,
+    flags:Object.fromEntries(falseFields.map(key=>[key,body[key]]))};
+  return {schema:body.schema,scope:body.scope,hitCount:body.hitCount,result:body.results[0],disclosure};
+}
+// 역할 전환 뒤 만든 추가 세션은 다음 시나리오가 같은 서버를 쓰기 전에 반환한다.
+async function compareScopedSearch(admin,guest,direct) {
+  const base = direct.runtime.httpBase;
+  const password = resolveAcceptanceRoleSecrets().viewer;
+  let result;
+  const errors = [];
+  try {
+    const login = await guest.request.post(base+'/login',{form:{username:applicant,password},maxRedirects:0});
+    assert.equal(login.status(),302,'scoped subject login');
+    result = await readScopedSearch(admin,guest,direct);
+  } catch (error) { errors.push(error); }
+  try {
+    const logout = await guest.request.post(base+'/logout',{maxRedirects:0});
+    assert.equal(logout.status(),302,'scoped subject logout');
+    const response = await directGet(guest,direct,'returned','anonymous','/auth/whoami',401);
+    assert(safeJson(response.bytes).authenticated===false,'scoped session still authenticated');
+    if (result) result.returned = response.sample;
+  } catch (error) { errors.push(error); }
+  if (errors.length===1) throw errors[0];
+  if (errors.length) throw new AggregateError(errors,'Scope readback and session return');
+  return result;
+}
+async function readScopedSearch(admin,guest,direct) {
+  const {view,source,event,other} = direct;
+  const identity = await directGet(guest,direct,'identity','integrator','/auth/whoami',200);
+  const who = safeJson(identity.bytes);
+  assert(who.authenticated && who.username===applicant && who.role==='integrator','integrator subject differs');
+  same([...who.scopes].sort(),['event:read:'+view.viewId,'metadata:read:'+view.viewId],'integrator scope differs');
+  const principal = {...identity.sample,scopes:who.scopes,subjectSha256:sha256(applicant)};
+  const crossView = await readSearchDenial(guest,direct,'integrator',other.viewId,403);
+  const search = async name => {
+    const {sample,bytes} = await directGet(guest,direct,name,'integrator',scopedRoute(view.viewId),200);
+    return {...sample,...scopedProjection(bytes,direct)};
+  };
+  const before = await search('before');
+  const manifest = safeJson(fs.readFileSync(new URL('../../frontend/dist/ops/.vite/manifest.json',import.meta.url)));
+  const entry = manifest['src/ops.tsx'];
+  assert(entry?.isEntry && /^assets\/ops-[\w-]+\.js$/.test(entry.file),'missing Ops bundle entry');
+  const assetRoute = '/ops/assets/vms/'+path.basename(entry.file);
+  const asset = await directGet(admin,direct,'asset','admin',assetRoute,200);
+  const built = fs.readFileSync(new URL('../../frontend/dist/ops/'+entry.file,import.meta.url));
+  assert(asset.bytes.length>0 && asset.bytes.equals(built),'served bundle differs from candidate');
+  const after = await search('after');
+  same(after.sha256,before.sha256,'same scoped search changed after bundle request');
+  return {principal,crossView,before,asset:asset.sample,after,input:{viewId:view.viewId,otherViewId:other.viewId,
+    eventId:event.eventId,time:event.updateTime,sourceId:source.sourceId,eventSha256:sha256(JSON.stringify(event))}};
+}
+
+export async function checkUsers(browser, {runtime}, feature, isolateContext, dir, selection) {
   const base = runtime.httpBase;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
   const {roles} = JSON.parse(fs.readFileSync(runtime.roleStateMapPath));
   const admin = await browser.newContext({storageState:roles.admin,serviceWorkers:'block'});
-  const guest = await browser.newContext({serviceWorkers:'block'});
+  let guest, direct;
   try {
+    guest = await browser.newContext({serviceWorkers:'block'});
     const blocked = await Promise.all([admin,guest].map(context => isolateContext(context,base)));
     const [page,visitor] = await Promise.all([admin.newPage(),guest.newPage()]);
     const faults = [];
@@ -396,15 +598,43 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
       surface.setDefaultTimeout(6000);
       surface.on('pageerror', () => faults.push('pageerror'));
     }
-    const accessResult = await checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir);
+    direct = selection && startDirect(selection,runtime);
+    if (direct) direct.anonymous = await readSearchDenial(visitor,direct,'anonymous',runtime.auth.defaultViewId,401);
+    const accessResult = await checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir, direct);
     const roleResult = await checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir);
+    if (direct) {
+      const scoped = await compareScopedSearch(page,visitor,direct);
+      const invite = direct.invite;
+      const features = {
+        'AUTH-011':{normal:{issuance:direct.samples.issuance,stored:invite.stored,accepted:invite.accepted},
+          error:{invalid:direct.samples.invalid,before:invite.stored,after:invite.after},
+          boundary:{pending:invite.pending,used:invite.used}},
+        'CLIENT-026':{normal:{principal:scoped.principal,input:scoped.input,before:scoped.before},
+          error:{anonymous:direct.anonymous,viewer:direct.viewer,crossView:scoped.crossView},
+          boundary:{before:scoped.before,asset:scoped.asset,after:scoped.after,returned:scoped.returned}},
+      };
+      for (const kind of ['normal','error','boundary']) {
+        accessResult[kind].direct = Object.fromEntries(Object.entries(features).map(([id,row]) => [id,row[kind]]));
+      }
+      fs.writeFileSync(path.join(dir,'users-direct.json'),JSON.stringify({schema:'media-server.users-direct.v1',
+        invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,features},null,2)+'\n',{mode:0o600,flag:'wx'});
+    }
     roleResult.normal.scopeChecks = await checkWriteScopes(browser,page,base,isolateContext);
     assert.deepEqual(faults, []);
     assert.deepEqual(blocked.flat(), []);
     return cases.map((test,index) => ({...test,result:'PASS',oracleSha256:feature.files[test.oracle],
       ...(index === 0 ? accessResult : roleResult)}));
+  } catch (error) {
+    if (direct && !fs.existsSync(path.join(dir,'users-direct.json'))) {
+      try {
+        fs.writeFileSync(path.join(dir,'users-direct.json'),JSON.stringify({schema:'media-server.users-direct.v1',
+          invocationId:runtime.runId,serverPid:runtime.serverPid,action:access.id,incomplete:true,samples:direct.samples}),
+          {flag:'wx',mode:0o600});
+      } catch (saveError) { throw new AggregateError([error,saveError],'User observation and preservation failed'); }
+    }
+    throw error;
   } finally {
-    await Promise.all([admin.close(),guest.close()]);
+    await Promise.all([admin.close(),guest?.close()]);
   }
 }
 

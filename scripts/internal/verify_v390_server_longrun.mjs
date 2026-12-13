@@ -1122,7 +1122,17 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
       row.readBytes === (i%2 ? 0 : get.contentLength) && /^[a-f0-9]{64}$/.test(row.bodySha256),
       "invalid asset measurement");
   }
-  for (const sample of assetProbe.samples) for (const key of ["lab","ops","health","post","storage"]) {
+  const invalidRoutes = ["/webrtc/session","/whep/session","/whip/publish/session"];
+  assert(assetProbe.rejected?.length === invalidRoutes.length, "missing invalid session controls");
+  for (const [i,prefix] of invalidRoutes.entries()) {
+    const {requests,errorSha256} = assetProbe.rejected[i];
+    const first = requests[0];
+    const message = i === 2 ? "unknown source session" : "unknown session";
+    assert(first.method === "GET" && first.status === 404 && first.route.startsWith(prefix + "/") &&
+      /^[0-9a-f]{40}\/ice$/.test(first.route.slice(prefix.length+1)) &&
+      errorSha256 === createHash("sha256").update(message).digest("hex"), "invalid missing session response");
+  }
+  for (const sample of [...assetProbe.samples,...assetProbe.rejected.map(row=>row.after)]) for (const key of ["lab","ops","health","post","storage"]) {
     assert(sample[key] && Object.keys(sample[key]).length &&
       JSON.stringify(sample[key]) === JSON.stringify(assetProbe.samples[0][key]), "missing or changed asset counter");
   }
@@ -1130,7 +1140,10 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
   const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
   const absent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
   assert(sha(eventClip.eventLogSha256) && JSON.stringify(eventClip.failureAbsent) === JSON.stringify(absent) &&
-    eventClip.counts.blockedWrite === 0 && eventClip.counts.mixedWrite === 0 && eventClip.counts.retainedAfterFailure === 0,
+    eventClip.counts.frameEncodes === 14 && eventClip.counts.webmEncodes === 1 &&
+    eventClip.counts.enqueued === 42 && eventClip.counts.stored === 42 && eventClip.counts.retryBytes > 0 &&
+    ["queue","failed","dropped","snapshotFailures","clipFailures","reversedMatch","replacedMatch",
+      "blockedWrite","mixedWrite","retainedAfterFailure"].every(key=>eventClip.counts[key] === 0),
     "missing failure observations");
   function checkClip(e, trigger, frames, hash) {
     assert(e?.triggerMs === trigger && e.selectedIndex === trigger/100-1 &&
@@ -1138,6 +1151,9 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
       e.phases?.pre === e.selectedIndex && e.phases.event === 1 && e.phases.post === frames-e.selectedIndex-1 &&
       e.selectionReason === "event-frame-is-trigger-time-evidence" && e.cleanup?.partialOutputDeleted === true &&
       e.media?.container === "webm" && e.media.codec === "vp8" && e.media.decodedFrames === frames &&
+      e.mappedPtsMs?.length === frames && e.media.ptsMs?.length === frames &&
+      e.mappedPtsMs.every((pts,i) => Number.isSafeInteger(pts) && pts === e.media.ptsMs[i] &&
+        (i ? pts > e.mappedPtsMs[i-1] : pts === 0)) && e.eventClipPtsMs === e.media.ptsMs[e.selectedIndex] &&
       sha(hash) && e.mediaSha256 === hash && e.scope?.length === 2 &&
       e.scope.every(x => x.continuousRecording === false && x.archiveApi === false) &&
       e.privacy?.length === 2 && e.privacy.every(x => x.rawPromptStored === false && Object.values(x).every(v => v === false)) &&
@@ -1175,8 +1191,52 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
       step.codec.rtsp.push({route:fields[1], video:fields[2], audio:fields[3]});
     }
   }
+  // 신호 교환은 브라우저 재생과 구분한다. 동일 소유자의 반환과 삭제 후 조회를 독립 확인한다.
+  const owners = new Set();
+  for (const [,name,raw] of text.matchAll(/^duration-sessions=(codec-[a-z0-9_-]+) (.+)$/gm)) {
+    const codec = steps.get(name)?.codec;
+    assert(codec && !codec.sessions, "missing codec detail or duplicate sessions");
+    const sessions = JSON.parse(raw);
+    assert(Array.isArray(sessions) && sessions.length === codec.signalingOffers, "codec owner count differs");
+    const phases = ["create","before","invalid","invalidWhep","invalidWhip","after","delete","absent"];
+    for (const row of sessions) {
+      assert(sha(row.ownerSha256) && !owners.has(row.ownerSha256) && sha(row.offerSha256) &&
+        Array.isArray(row.errors) && row.errors.length === 0 && Array.isArray(row.steps) &&
+        row.steps.length === phases.length, "invalid codec owner");
+      owners.add(row.ownerSha256);
+      for (const [index,phase] of phases.entries()) {
+        const step = row.steps[index];
+        const missing = phase.startsWith("invalid") || phase === "absent";
+        const message = phase === "invalidWhip" ? "unknown source session" : "unknown session";
+        assert(step.phase === phase && step.status === (missing ? 404 : 200) && sha(step.bodySha256) &&
+          (!missing || step.bodySha256 === createHash("sha256").update(message).digest("hex")) &&
+          (!["before","after"].includes(phase) || count(step.candidateCount) === step.candidateCount),
+          "invalid codec lifecycle");
+      }
+    }
+    codec.sessions = sessions;
+  }
   observed.steps = [...steps.values()];
-  assert(observed.steps.every(step => !step.name.startsWith("codec-") || step.codec), "missing codec detail");
+  assert(observed.steps.every(step => !step.name.startsWith("codec-") || step.codec?.sessions?.length), "missing codec detail");
+  // test_all의 로컬 대상은 전부 있어야 한다. 일반 소비자 ID로 게시자의 소멸을 대신하지 않는다.
+  const expectedCodecs = ["file_local_h264_aac","file_local_h265_aac","rtsp_local_h265_opus","rtsp_local_h264_pcmu",
+    "rtsp_local_h264_pcma","webrtc_local_publish_h264_opus","http_local_h264_aac","http_local_h264_video_only"];
+  assert(expectedCodecs.every(id => steps.get("codec-"+id)?.codec?.sessions?.length), "missing local codec step");
+  for (const id of expectedCodecs) {
+    const routes = steps.get("codec-"+id).codec.rtsp;
+    assert(routes.length && routes.some(route=>route.video!=="none") &&
+      new Set(routes.map(route=>route.route)).size===routes.length, "missing or duplicate local RTSP playback");
+  }
+  const [,publisherName,detail] = oneMeasurement(text,/^duration-publisher=(\S+) (.+)$/gm);
+  const publisher = JSON.parse(detail);
+  const {created,deleted} = publisher;
+  assert(publisherName === "codec-webrtc_local_publish_h264_opus" && created?.status === 201 &&
+    sha(created.ownerSha256) && !owners.has(created.ownerSha256) && sha(created.offerSha256) && sha(created.answerSha256) &&
+    sha(created.sourceSha256) && created.sourceSha256 === publisher.readySourceSha256 &&
+    deleted?.ownerSha256 === created.ownerSha256 && deleted.status === 200 && sha(deleted.bodySha256) &&
+    publisher.absent === 404 && publisher.absentSha256 === createHash("sha256").update("unknown source session").digest("hex") &&
+    publisher.registryStatus === 200 && sha(publisher.registrySha256), "invalid publisher retirement");
+  steps.get(publisherName).codec.publisher = publisher;
 }
 
 function preserveMeasurements(steps, workDir, eventRoot) {

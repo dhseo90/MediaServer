@@ -5,8 +5,9 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import duration_observations as observations
 
@@ -22,16 +23,19 @@ class Connection:
         if headers != {"Connection": "close"}:
             raise AssertionError("missing close")
         self.method = method
+        self.route = route
 
     def getresponse(self):
         self.fp = io.BytesIO(self.head_body)
-        self.status = 200
+        self.status = 404 if self.route.endswith("/ice") else 200
         self.headers = Message()
         self.headers["Content-Type"] = "text/javascript"
         self.headers["Content-Length"] = "3"
         return self
 
     def read(self, limit):
+        if self.status == 404:
+            return b"unknown source session" if self.route.startswith("/whip/") else b"unknown session"
         return b"abc" if self.method == "GET" else b""
 
     def close(self):
@@ -49,6 +53,10 @@ class Observations(unittest.TestCase):
         with patch.object(observations, "state", return_value=sample(0)):
             report = observations.probe(12345)
         self.assertEqual(len(report["samples"]), 3)
+        self.assertEqual([r["requests"][0]["status"] for r in report["rejected"]], [404]*3)
+        with patch.object(observations,"state",side_effect=[sample(0)]*4+[sample(1)]):
+            with self.assertRaisesRegex(ValueError, "invalid session changed"):
+                observations.probe(12345)
         self.assertEqual([(r["method"], r["readBytes"]) for r in report["requests"]], [("GET", 3), ("HEAD", 0)])
         with patch.object(Connection, "head_body", b"x"), patch.object(observations, "state", return_value=sample(0)):
             with self.assertRaisesRegex(ValueError, "asset bytes"):
@@ -69,20 +77,206 @@ class Observations(unittest.TestCase):
         with self.assertRaises(ValueError):
             observations.read_json('{"a":0,"a":1}')
 
+    def codec_read(self, faults):
+        trace, calls = {}, []
+        sid = "/webrtc/session/secret-owner"
+        def request(method, route):
+            index = len(calls)
+            calls.append((method, route))
+            if index in faults:
+                if faults[index] is None:
+                    raise TimeoutError("private transport error")
+                return faults[index]
+            if index == 0:
+                return 200, json.dumps({"sessionId":"secret-owner", "sessionToken":"private",
+                                        "offer":"v=0\r\nm=video 9 RTP/AVP 96\r\n"}).encode()
+            if method == "DELETE":
+                return 200, b'{"ok":true}'
+            if route == sid + "/ice" and ("DELETE", sid) not in calls:
+                return 200, b'{"candidates":[]}'
+            return 404, b"unknown source session" if route.startswith("/whip/") else b"unknown session"
+        if faults:
+            with self.assertRaises(ValueError):
+                observations.codec_session(request, trace)
+        else:
+            observations.codec_session(request, trace)
+        self.assertNotIn("private", json.dumps(trace))
+        self.assertNotIn("secret-owner", json.dumps(trace))
+        if 0 in faults and faults[0] is None:
+            self.assertEqual(len(calls), 1)
+        else:
+            self.assertEqual(calls[-2:], [("DELETE", sid), ("GET", sid+"/ice")])
+        return trace
+
+    def test_codec_ownership_and_independent_retirement(self):
+        self.codec_read({0:None})
+        self.codec_read({0:(200,b'{"sessionId":"secret-owner","offer":""}')})
+        for index in (1,2,3,4,5,6,7):
+            trace = self.codec_read({index:(500,b"private")})
+            self.assertEqual(trace["steps"][index]["status"], 500)
+        self.codec_read({6:(200,b'{"ok":false}')})
+        self.codec_read({7:(404,b"foreign")})
+        trace = self.codec_read({2:None,3:None,4:(200,b"{}")})
+        self.assertEqual([r["phase"] for r in trace["errors"]], ["invalid","delete","absent"])
+
+    def test_codec_cli_preserves_auth_and_stops_on_unconfirmed_cleanup(self):
+        # 실제 HTTP 어댑터의 상태 코드 분리와 로그 정제까지 검사한다. 외부 연결은 없다.
+        created = json.dumps({"sessionId":"secret", "offer":"v=0\r\nm=video 9 RTP/AVP 96\r\n"}).encode()
+        alive = b'{"candidates":[]}\n200'
+        gone = b"unknown session\n404"
+        for index, code in [(None,0),(0,2),(2,1),(6,1),(7,2)]:
+            replies = [created+b"\n200", alive, gone, gone, b"unknown source session\n404",
+                       alive,b'{"ok":true}\n200',gone]
+            if index is not None:
+                replies[index] = b"private\n500"
+            if index == 2:
+                # 첫 거부 판독 실패 후 남은 세 요청을 건너뛰고 즉시 반환을 수행한다.
+                replies = replies[:3] + replies[-2:]
+            out = io.StringIO()
+            with patch.object(observations.subprocess,"run") as invoke, redirect_stdout(out):
+                invoke.side_effect = [observations.subprocess.CompletedProcess([],0,stdout=row) for row in replies]
+                try:
+                    observations.run_codec("http://127.0.0.1","file=local","10","cookie-path")
+                    actual = 0
+                except SystemExit as error:
+                    actual = error.code
+            self.assertEqual(actual, code, index)
+            self.assertNotRegex(out.getvalue(), "cookie-path|secret|private|m=video")
+            commands = [c.args[0] for c in invoke.call_args_list]
+            self.assertTrue(all(args[args.index("-b")+1] == "cookie-path" for args in commands))
+            self.assertEqual(sum(args[-2] == "POST" for args in commands), 1)
+            self.assertEqual(len(commands), 1 if index == 0 else (5 if index == 2 else 8))
+            if index != 0:
+                self.assertEqual([args[-2] for args in commands[-2:]], ["DELETE","GET"])
+                self.assertTrue(commands[-1][-1].endswith("/session/secret/ice"))
+
+    def test_whip_owner_precedes_cleanup(self):
+        # 실제 게시자의 응답·종료 함수를 호출한다. 미디어와 전송은 시작하지 않는다.
+        import runpy
+        with patch.dict("sys.modules", {"gi":MagicMock(), "gi.repository":MagicMock()}):
+            publisher = runpy.run_path(str(Path(__file__).with_name("whip_publish_test.py")))["WhipPublisher"]
+        for code, name, sid, owned in [(200,"src","sid",False),(201,"other","sid",False),
+                                      (201,"src","../",False),(201,"src","sid",True)]:
+            peer = publisher("http://127.0.0.1", "src", 0)
+            peer.webrtc = MagicMock()
+            promise = MagicMock()
+            promise.get_reply().get_value().sdp.as_text.return_value = "offer"
+            peer.set_remote_answer = MagicMock(side_effect=ValueError("answer refused"))
+            peer.http_json = MagicMock(side_effect=[
+                (code, {}, json.dumps(dict(sessionId=sid,sourceId=name,answer="answer")).encode()),
+                (200, {}, b'{"ok":true}')])
+            captured = io.StringIO()
+            with redirect_stdout(captured):
+                peer.on_offer_created(promise)
+                peer.cleanup()
+                peer.cleanup()
+            self.assertTrue(peer.negotiation_error)
+            self.assertNotIn("[publisher-ready]",captured.getvalue())
+            self.assertEqual("session created:" in captured.getvalue(),owned)
+            if owned:
+                reads = MagicMock(side_effect=[(404,b"unknown source session"),
+                                               (200,b'{"webrtcHttp":{"publishSources":[]}}')])
+                with self.assertRaisesRegex(ValueError,"publisher negotiation incomplete"):
+                    observations.retired_publisher(captured.getvalue(), "src", reads)
+                self.assertEqual([call.args for call in reads.call_args_list],
+                                 [("GET","/whip/publish/session/sid/ice"),("GET","/lab/runtime/status")])
+            self.assertEqual(peer.session_id, sid if owned else None)
+            self.assertEqual([call.args[0] for call in peer.http_json.call_args_list],
+                             ["POST","DELETE"] if owned else ["POST"])
+            if owned:
+                self.assertEqual(peer.http_json.call_args_list[-1].args[1], "/whip/publish/session/sid")
+
+    def test_publish_and_consume_are_distinct(self):
+        sha = observations.digest
+        owner = sha(b"session")
+        source = sha(b"source")
+        offer = dict(sourceSha256=source, ownerSha256=owner, status=201,
+                     offerSha256=sha(b"offer"), answerSha256=sha(b"answer"))
+        deleted = dict(ownerSha256=owner, status=200, bodySha256=sha(b"ok"))
+        text = ("[publisher-offer] " + json.dumps(offer) +
+                "\n[publisher] session created: session sourceId=source\n[publisher-ready] " + owner +
+                "\n[publisher-delete] " +
+                json.dumps(deleted) + "\n")
+        absent = 404, b"unknown source session"
+        registry = 200, b'{"webrtcHttp":{"publishSources":[]}}'
+        def inspect(log, replies):
+            stream = iter(replies)
+            return observations.retired_publisher(log, "source", lambda m,p: next(stream))
+        for foreign in (text.replace(owner, "f"*64, 1), text.replace(source, "f"*64, 1), text+text):
+            with self.assertRaises(ValueError):
+                observations.retired_publisher(foreign, "source", lambda *_: self.fail("foreign access"))
+        calls = []
+        def lose_reply(method, path):
+            calls.append((method, path))
+            if method == "DELETE":
+                raise TimeoutError("reply lost")
+            return (200,b"{}") if len(calls) == 1 else absent
+        with self.assertRaises(TimeoutError):
+            observations.retired_publisher(text, "source", lose_reply)
+        self.assertEqual([m for m,_ in calls], ["GET","DELETE","GET"])
+        self.assertEqual(calls[0], calls[2])
+        # 협상 이전 소유 기록만 남은 경우에도 실제 반환을 확인하며 두 실패를 분리한다.
+        early = text.split("[publisher-ready]")[0]
+        with self.assertRaises(ValueError):
+            inspect(text.replace("[publisher-ready]", "[premature]"), [absent, registry])
+        trace = []
+        replies = MagicMock(side_effect=[(200,b"{}"), TimeoutError("private"), ConnectionError("private")])
+        with self.assertRaises(ConnectionError):
+            observations.retired_publisher(early, "source", replies, trace)
+        self.assertEqual([(r["phase"],r.get("error")) for r in trace],
+                         [("afterChild",None),("emergencyDelete","TimeoutError"),("afterEmergency","ConnectionError")])
+        self.assertNotIn("private", json.dumps(trace))
+        good = inspect(text, [absent, registry])
+        self.assertEqual(good["deleted"], deleted)
+        for wrong, replies in [
+            (text.replace(owner, "f"*64, 1), [absent, registry]),
+            (text.replace("201","400",1), [absent, registry]),
+            (text, [absent, (200,b'{"webrtcHttp":{"publishSources":[{"sourceId":"source"}]}}')]),
+            (text, [(200, b"{}"), (200,b'{"ok":true}'), absent]),
+            (text, [(404,b"not found")]),
+        ]:
+            with self.assertRaises(ValueError):
+                inspect(wrong, replies)
+
+    def test_rtsp_probe_and_summary_reject_missing_or_mismatched_media(self):
+        # 실제 셸 판독과 최종 집계를 호출한다. 네트워크와 ffprobe 입력만 격리한다.
+        text = Path(__file__).with_name("verify_codec_matrix.sh").read_text()
+        def function(name):
+            start = text.index("\n"+name+"() {")
+            return text[start:text.index("\n}", start)+2]
+        summary = text[text.index('  echo "[summary] pass='):text.rindex('\n}')]
+        script = "\n".join([function(name) for name in ("log_pass","log_fail","verify_rtsp_case")] + [
+            'set -eu', 'PASS_COUNT=0 FAIL_COUNT=0 SKIP_COUNT=0 DIAG_FAILED=0 DIAG_DIR=',
+            'RTSP_ADDRESS=127.0.0.1 RTSP_PORT=0 ROUTE=offline',
+            'probe_rtsp_url() { printf "%s\\n" "$PROBE"; return "$EXIT"; }',
+            'verify_rtsp_case file q /h265 hevc aac 1 || true', summary])
+        good = "stream|hevc|video\nstream|aac|audio"
+        for probe, status, expected in [(good,0,0),(good,1,1),("",0,1),
+                                        (good.replace("hevc","h264"),0,1),(good.splitlines()[0],0,1)]:
+            read = subprocess.run(["/bin/bash","-c",script], env={"PROBE":probe,"EXIT":str(status),
+                                  "PATH":"/usr/bin:/bin"},capture_output=True,text=True)
+            self.assertEqual(read.returncode,expected,read.stderr)
+            self.assertIn(f"[summary] pass={1-expected} fail={expected} skip=0",read.stdout)
+            self.assertEqual("[pass] file: RTSP /h265 -> hevc/aac" in read.stdout,expected==0)
+
     def test_codec_projection(self):
         with tempfile.TemporaryDirectory() as parent:
             path = Path(parent) / "codec.log"
-            path.write_text("[pass] file: RTSP /default -> h264/aac\n"
-                            "[pass] file: WebRTC signaling session created (private)\n"
-                            "[summary] pass=2 fail=0 skip=1\n")
+            row = self.codec_read({})
+            line = "[codec-session] " + json.dumps(row) + "\n"
+            correct = ("[pass] file: RTSP /default -> h264/aac\n" + line +
+                       "[pass] file: WebRTC signaling session created (" + row["ownerSha256"] +
+                       ")\n[summary] pass=2 fail=0 skip=1\n")
+            path.write_text(correct)
             output = io.StringIO()
             with redirect_stdout(output):
                 observations.step_detail("codec-file", path)
             self.assertIn("duration-codec=codec-file 1 1 /default=h264/aac", output.getvalue())
-            self.assertNotIn("private", output.getvalue())
-            path.write_text("[summary] pass=2 fail=0 skip=1\n")
-            with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
-                observations.step_detail("codec-file", path)
+            for bad in (correct.replace(line,""),correct.replace(line,line+line),
+                        correct.replace(row["ownerSha256"], "0"*64, 1),"[summary] pass=2 fail=0 skip=1\n"):
+                path.write_text(bad)
+                with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                    observations.step_detail("codec-file", path)
 
     def test_decoded_media_requires_webm_vp8_and_every_frame(self):
         with tempfile.TemporaryDirectory() as parent, patch.object(observations.subprocess, "run") as run:
@@ -96,9 +290,18 @@ class Observations(unittest.TestCase):
                                          ("vp8", "13", b""), ("vp8", "14", b"decode error")]:
                 run.return_value.stderr = error
                 run.return_value.stdout = json.dumps({"format": {"format_name": "matroska,webm"},
+                    "frames":[{"pts_time":str(i / 10)} for i in range(14)],
                     "streams": [{"codec_name": codec, "nb_read_frames": frames}]}).encode()
                 if codec == "vp8" and frames == "14" and not error:
-                    self.assertEqual(observations.decoded_clip(file, 14)["decodedFrames"], 14)
+                    media = observations.decoded_clip(file, 14)
+                    self.assertEqual(media["decodedFrames"], 14)
+                    self.assertEqual(media["ptsMs"], list(range(0,1400,100)))
+                    for bad in ("nan","1.0011"):
+                        altered = json.loads(run.return_value.stdout)
+                        altered["frames"][-1]["pts_time"] = bad
+                        run.return_value.stdout = json.dumps(altered).encode()
+                        with self.assertRaisesRegex(ValueError,"decoded PTS"):
+                            observations.decoded_clip(file,14)
                 else:
                     with self.assertRaisesRegex(ValueError, "decoded clip"):
                         observations.decoded_clip(file, 14)

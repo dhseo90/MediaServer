@@ -695,7 +695,7 @@ export function readMeasurement(readBytes, source) {
 
 // runFiles는 감독 종료 시 봉인한 원본의 file → sha256이다.
 // 같은 파일을 여러 조건에서 읽을 수 있다. 각 조건에서 무엇을 확인했는지는 독립 검토한다.
-export function compareChecks(readBytes, runFiles, observations) {
+export function compareChecks(readBytes, runFiles, observations, supervision) {
   for (const kind of ['normal', 'error', 'boundary']) {
     const check = observations.checks[kind];
     assert(Array.isArray(check.sources) && check.sources.length, 'missing sources: ' + kind);
@@ -705,6 +705,28 @@ export function compareChecks(readBytes, runFiles, observations) {
       return readMeasurement(readBytes, source);
     });
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
+    // 단계·시계·반환의 원본 좌표는 직접 측정에만 덧붙인다. PASS나 요청 분 수는 인용할 수 없다.
+    if (Object.hasOwn(check,'supervision')) {
+      assert(supervision && Array.isArray(check.supervision) && check.supervision.length,'missing supervision');
+      for (const {source,observed} of check.supervision) {
+        assert(source.file==='summary.json' && source.sha256===supervision.sha256 &&
+          Array.isArray(source.path) && source.lines===undefined,'foreign supervision');
+        const [field,key,...tail]=source.path;
+        const clock=field==='durationEvidence' && ['runnerStartedMonotonicNs','runnerEndedMonotonicNs',
+          'runnerElapsedNs','runnerElapsedMilliseconds','runnerElapsedSeconds'].includes(key) && !tail.length;
+        const phase=field==='phases' && Number.isSafeInteger(key) && tail.length===1 && ['id','exitCode'].includes(tail[0]);
+        const iterations=field==='iterationEvidence' && key==='ledger' &&
+          ((tail.length===1 && tail[0]==='observedIterations') ||
+           (tail[0]==='iterations' && Number.isSafeInteger(tail[1]) &&
+            ((tail.length===3 && tail[2]==='iteration') || (tail.length===5 && tail[2]==='cases' &&
+              Number.isSafeInteger(tail[3]) && tail[4]==='caseId'))));
+        const returned=field==='cleanup' && key==='measurement' && ['exits','processes','ports','artifacts'].includes(tail[0]);
+        const build=field==='uiBuildBinding' && key==='buildSha256' && !tail.length;
+        assert(supervision.area==='stabilization' ? build : clock || phase || iterations || returned,
+          'not a measured supervisor coordinate');
+        assert.deepEqual(readMeasurement(()=>supervision.raw,source),observed,'supervision differs');
+      }
+    }
   }
 }
 
@@ -914,7 +936,12 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
   for (const file of files.keys()) {
     if (/^media_server_evtpost-[^/]+\/(?:case\.txt|summary\.json)$/.test(file))files.delete(file);
   }
-  return {files,read:file=>originals.get(file)};
+  // compareArea가 감독 원본과 위임 원장을 대조한 다음에만 제한된 보조 인용을 허용한다.
+  const raw=bytes(root,receipt.summary.file);
+  assert(digest(raw)===receipt.summary.sha256,'supervisor measurement digest differs');
+  assert.deepEqual(JSON.parse(raw),producer,'supervisor content differs');
+  assert(!files.has('summary.json'),'supervisor summary is not a gate measurement');
+  return {files,read:file=>originals.get(file),supervision:{area:receipt.area,sha256:receipt.summary.sha256,raw}};
 }
 
 // 다른 영역의 직접 관측은 독립 검토된 영수증을 모두 확인한 뒤 연결한다.
@@ -925,6 +952,194 @@ export function compareSupplement(link, qualified) {
   assert(['normal','error','boundary'].includes(link.kind) && message(link.reason),
     'missing supplemental condition or applicability');
   assert.equal(link.observed,target.checks[link.kind].observed,'supplemental observation differs');
+}
+
+// 공식 영역의 실측과 다른 역할·조작의 보조 근거를 구분한다. 같은 후보의 종료된
+// 묶음에서만 직접 관측을 읽고, 요약만 같거나 선택 진단만 있는 경우에는 거부한다.
+const directActions = new Map([
+  ['AUTH-011',['VMS-USERS','VMS-USERS-ACCESS']],
+  ['CLIENT-026',['VMS-USERS','VMS-USERS-ACCESS']],
+  ['RULE-099',['SRC-022','SRC-022']],
+  ['MEDIA-003',['SRC-004','SRC-004']],
+  ['MEDIA-004',['SRC-005','SRC-005']],
+]);
+
+function verifyUsersDirect(id,row,raw,pid,invocationId) {
+  const sealed=JSON.parse(raw);
+  assert(sealed.schema==='media-server.users-direct.v1' && sealed.invocationId===invocationId &&
+    sealed.serverPid===pid && sealed.action===row.id && !sealed.incomplete,'wrong users run');
+  const sample=sealed.features[id];
+  for (const kind of ['normal','error','boundary']) assert.deepEqual(sample[kind],row[kind].direct[id]);
+  const http=(value,role,route,status,method='GET')=>{
+    assert(value.method===method && value.role===role && value.route===route && value.status===status &&
+      hashPattern.test(value.sha256) && Number.isSafeInteger(value.bytes) && value.bytes>0,'direct response differs');
+  };
+  const ordered=(...values)=>values.forEach(({atMs,sequence},i)=>{
+    assert(Number.isFinite(atMs) && Number.isSafeInteger(sequence) && sequence>0 &&
+      (!i || (sequence>values[i-1].sequence && atMs>=values[i-1].atMs)),'stale direct response');
+  });
+  const {normal,error,boundary}=sample;
+  if (id==='AUTH-011') {
+    const {issuance,stored,accepted}=normal;
+    const {pending,used}=boundary;
+    http(issuance,'admin','/ops/api/access-requests/{id}/approve',200,'POST');
+    assert(accepted===302 && stored.targetCount===0 && stored.rawPresent===false &&
+      ['argon2id','argon2i'].includes(stored.algorithm) && hashPattern.test(stored.sha256) &&
+      hashPattern.test(stored.inviteRef) && stored.bytes>0,'invalid invitation storage');
+    http(error.invalid,'anonymous','/invite/setup',401,'POST');
+    assert.deepEqual(error.before,stored);
+    assert.deepEqual({...error.after,sequence:stored.sequence,atMs:stored.atMs},stored);
+    for (const list of [pending,used]) {
+      http(list,'admin','/ops/api/invites',200);
+      assert(list.inviteRef===stored.inviteRef && list.rawPresent===false && list.hashPresent===false);
+    }
+    assert(pending.used===false && used.used===true);
+    ordered(issuance,pending,stored,error.invalid,error.after,used);
+    return;
+  }
+  const {input,principal,before}=normal;
+  const {asset,after,returned}=boundary;
+  const {viewId,otherViewId,eventId,time}=input;
+  const route=view=>'/client/api/views/'+encodeURIComponent(view)+'/events/search?q=event%3Apresence&limit=1';
+  assert(viewId && otherViewId && viewId!==otherViewId && eventId==='users-scoped-'+invocationId &&
+    input.sourceId && hashPattern.test(input.eventSha256) && Number.isFinite(time),'unbound search input');
+  http(principal,'integrator','/auth/whoami',200);
+  assert.deepEqual([...principal.scopes].sort(),['event:read:'+viewId,'metadata:read:'+viewId]);
+  http(error.anonymous,'anonymous',route(viewId),401);
+  http(error.viewer,'viewer',route(viewId),403);
+  http(error.crossView,'integrator',route(otherViewId),403);
+  assert.equal(error.crossView.error,'event:read scope required');
+  assert.deepEqual(boundary.before,before);
+  for (const result of [before,after]) {
+    http(result,'integrator',route(viewId),200);
+    assert(result.schema==='media-server.integrator.scoped-event-search.v1' &&
+      result.scope==='event:read:'+viewId && result.hitCount===1);
+    const hidden=['modelProviderDependency','runtimeProviderCallPerformed','vectorSearchPerformed',
+      'sourceUrlIncluded','rawEvidenceIncluded','debugMaterialIncluded','providerMaterialIncluded','featureProvenanceIncluded',
+      'internalEvidenceIncluded','encodedClipPathIncluded','ruleEditorIncluded','actionControlsIncluded','eventPostPayloadChanged',
+      'webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged','rtspOrWebrtcMediaPathChanged'];
+    assert.deepEqual(result.disclosure,{
+      keys:['ok','schema','status','route','role','integratorOnly','publishedViewScoped','scopeGate','scope','query',
+        'limit','offset','searchDslValid','rejectionReason','featureSearchIndexBacked','indexedEntries',
+        ...hidden,'view','storage','hitCount','results'].sort(),
+      viewKeys:['viewId','displayName','sourceId','sourceDisplayName','sourceKind','sourceTags','ownerGroup',
+        'showDashboard','showEvents','showMetadataSummary'].sort(),
+      viewId,sourceId:input.sourceId,storage:{provided:true,storageEnabled:true,hasMore:false,error:''},
+      flags:Object.fromEntries(hidden.map(key=>[key,false])),
+    },'scoped disclosure differs');
+    assert.deepEqual(result.result,{eventId,viewId,digest:{digestId:'integrator-event-1',
+      summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',
+      timelineHint:'ended event',time}});
+  }
+  http(asset,'admin',asset.route,200);
+  assert(/^\/ops\/assets\/vms\/ops-[\w-]+\.js$/.test(asset.route) && before.sha256===after.sha256);
+  http(returned,'anonymous','/auth/whoami',401);
+  ordered(error.anonymous,error.viewer,principal,error.crossView,before,asset,after,returned);
+}
+
+function verifyChannelDirect(row,raw) {
+  const records=raw.toString().trim().split('\n').map(line=>JSON.parse(line));
+  const one=condition=>{
+    const found=records.filter(condition);
+    assert.equal(found.length,1,'ambiguous rule observation');
+    return found[0];
+  };
+  const cleanup=one(r=>r.phase==='cleanup' && r.mode==='--source-media');
+  assert.deepEqual([cleanup.cleanup,cleanup.faults],[[],[]]);
+  if (row.id!=='SRC-022') {
+    // 2xx 신호와 실제 수신, 게시자·소비자 반환을 각 소유자의 기록에 대조한다.
+    const saved=one(r=>r.id===row.id);
+    for (const kind of ['normal','error','boundary']) assert.deepEqual(saved[kind],row[kind]);
+    const whep=row.id==='SRC-004';
+    const video=whep?row.normal.video:row.normal.published;
+    assert(video.sessionStatus===200 && video.pair.state==='succeeded' && video.observed.frames>1 &&
+      video.observed.width>0 && video.observed.height>0 && video.returned.deleteRequested &&
+      video.returned.status===200 && video.returned.staleIceStatus===404,'incomplete browser playback or retirement');
+    if (whep) {
+      const exchange=one(r=>r.phase==='whep-retirement').requests;
+      assert.deepEqual(row.normal.exchange,exchange);
+      assert(row.normal.sampleReady && !exchange.some(r=>r.emergency || r.route!=='whep'));
+      const post=oneExchange('POST'),end=oneExchange('DELETE');
+      function oneExchange(method) {
+        const matches=exchange.filter(r=>r.method===method);
+        assert.equal(matches.length,1);
+        return matches[0];
+      }
+      assert(exchange.indexOf(post)<exchange.indexOf(end) && post.status===201 && hashPattern.test(post.owner) &&
+        post.owner===end.owner && [200,204].includes(end.status) && end.completed===true && end.absent===404 &&
+        post.sdp.videoOffer && post.sdp.videoAnswer && hashPattern.test(post.sdp.offerSha256) &&
+        hashPattern.test(post.sdp.answerSha256),'unbound WHEP negotiation or retirement');
+    } else {
+      const {audit}=one(r=>r.phase==='publisher-returned');
+      const proof=row.boundary;
+      for (const key of ['created','deleted','absent','pair','tracks','returned','first','progress']) {
+        assert.deepEqual(audit[key],proof[key]);
+      }
+      assert(audit.locationBound && audit.created===201 && audit.deleted===200 && audit.absent===404 &&
+        proof.channel===row.normal.input.id && proof.state.sourceId===proof.publishSourceId &&
+        proof.state.hasVideo && proof.state.hasAudio && proof.state.active && proof.return.sessions===0 &&
+        proof.return.activeSources===0 && video.av.complete && video.av.returned==='closed','unbound WHIP publisher or consumer');
+    }
+    return;
+  }
+  const proof=row.boundary.ruleRemoval;
+  const {at,phase,...observed}=one(r=>r.phase==='existing-rule-return');
+  assert.deepEqual(observed,proof);
+  const {before,after,view,rule,aliasSha256}=proof;
+  assert(proof.restored && before.tap===row.normal.applied.tap && rule===row.normal.applied.ruleId &&
+    rule==='882202' && hashPattern.test(aliasSha256) && hashPattern.test(before.session));
+  assert.deepEqual(before,after);
+  assert(before.counts.activeAnalysisTaps===1 && before.counts.clientSessionAliases===1);
+  const samples=records.filter(r=>r.phase==='allowed-metadata' && r.aliasSha256===aliasSha256);
+  assert(samples.length===2 && samples[0].time<samples[1].time && samples.every(r=>
+    r.view===view && r.source===view && r.rule===rule && r.tap===before.tap && r.clientSha256===before.session));
+  let last=records.indexOf(samples[1]);
+  const request=(key,method,status,role='operator')=>{
+    const ref=proof[key];
+    const value=one(r=>r.phase==='source-http' && r.id===ref.id);
+    assert(records.indexOf(value)>last && value.method===method && value.role===role && value.status===status &&
+      value.expected===status && ref.status===status && value.sha256===ref.sha256 && hashPattern.test(ref.sha256) &&
+      value.format==='json' && !value.readFailure,'wrong session response');
+    if (key!=='removed' && key!=='denied') assert.equal(value.aliasSha256,aliasSha256);
+    last=records.indexOf(value);
+    return value;
+  };
+  assert.equal(request('removed','PUT',200,'admin').targetSha256,digest('/ops/api/views/'+view));
+  const ice=request('icePost','POST',200);
+  assert.equal(request('iceGet','GET',200).targetSha256,ice.targetSha256);
+  const denied=request('denied','POST',400);
+  assert.equal(denied.targetSha256,digest('/client/api/views/'+view+'/webrtc/session'));
+  assert.equal(denied.inputSha256,digest(JSON.stringify({overlayMode:'va-rule',ruleId:rule})));
+  assert.equal(denied.errorSha256,digest('allowed vaRule is required for va-rule mode'));
+  const start=one(r=>r.phase==='rule-return-start' && r.aliases.includes(aliasSha256));
+  assert(records.indexOf(start)>last);
+  last=records.indexOf(start);
+  const deleted=request('deleted','DELETE',200);
+  assert.equal(deleted.path,'/client/api/views/'+view+'/webrtc/session/:alias');
+  const absent=request('absent','GET',404);
+  assert(ice.path===deleted.path+'/ice' && ice.targetSha256===absent.targetSha256 &&
+    absent.errorSha256===digest('unknown client WebRTC session'));
+}
+
+export function verifyDirectSupport(id,support,candidate,readFile) {
+  const [feature,action]=directActions.get(id);
+  assert(support?.focused && support.receipt.id===feature,'missing focused direct run');
+  const {receipt,observations}=support;
+  assert(receipt.commit===candidate.commit && receipt.tree===candidate.tree,'direct candidate differs');
+  const rows=observations.cases.filter(r=>r.id===action);
+  assert(rows.length===1 && rows[0].result==='PASS','missing direct action');
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
+  const source=readFile(prefix+'configuration.json');
+  assert.equal(digest(source),receipt.configuration);
+  const config=JSON.parse(source);
+  const channel=feature!=='VMS-USERS';
+  assert(config.ids.includes(feature) && config.auth==='auto' && config.serverPid>1 &&
+    config.selection===(channel?'--source-media':'--users-scenarios-integrations'),'wrong direct scope');
+  const file=channel?'source-effects.jsonl':'users-direct.json';
+  const raw=readFile(prefix+file);
+  assert.equal(digest(raw),config.observationInputs[file],'direct input changed');
+  if (channel) verifyChannelDirect(rows[0],raw);
+  else verifyUsersDirect(id,rows[0],raw,config.serverPid,receipt.invocationId);
 }
 
 export function currentReadiness(root, features, options) {
@@ -1226,7 +1441,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             }
             const sealed=officialAreas.get(area);
             assert.deepEqual(sealed.binding,binding,'mixed official runs for one area');
-            compareChecks(sealed.read,sealed.files,observations);
+            compareChecks(sealed.read,sealed.files,observations,sealed.supervision);
           }
         }
         if (collected) {
@@ -1315,7 +1530,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             assert(Array.isArray(links),'invalid supplements');
             for (const link of links) {
               assert(link.area!==area,'supplement must identify another area');
-              supplements.push({key,link,area});
+              supplements.push({key,link,area,kind});
             }
           }
         }
@@ -1331,6 +1546,17 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   for (const {key,link,area} of supplements) {
     try { compareSupplement(link,qualified); }
     catch (error) { reject(key+':'+error.message.split('\n')[0],area==='actual-ui'); }
+  }
+  if (requireCampaign) for (const [id,[support]] of directActions) {
+    if (!features.some(f=>f.id===id)) continue;
+    try {
+      verifyDirectSupport(id,reviewedUi.get(support),collection,file=>bytes(fs.realpathSync(evidenceRoot),file));
+      for (const area of features.find(f=>f.id===id).definition.areas) {
+        assert(supplements.some(({key,link,kind})=>key===id+'/'+area && link.id===support && link.area==='actual-ui' &&
+          kind==='normal' && link.kind==='normal'),
+          'missing direct action supplement for '+area);
+      }
+    } catch (error) { reject(id+':'+error.message.split('\n')[0],false); }
   }
   if (collection && !boundCollection) reject('missing independently reviewed UI collection',true);
   return {reasons,uiReasons};

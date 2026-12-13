@@ -28,6 +28,8 @@ SKIP_COUNT=0
 LAUNCHER_PIDS=()
 LAUNCHER_PORTS=()
 LAUNCHER_LOGS=()
+PUBLISH_LOG=""
+PUBLISH_SOURCE=""
 LAST_LAUNCHER_PID=""
 LAST_LAUNCHER_LOG=""
 AUTH_COOKIE_FILE=""
@@ -223,6 +225,7 @@ http_launcher_answers() {
 cleanup() {
   local prior=$?
   for pid in "${LAUNCHER_PIDS[@]:-}"; do
+    [[ -n "$pid" ]] || continue
     if [[ -n "${DIAG_DIR}" ]] && codec_wait_launcher "${pid}"; then continue; fi
     if kill -0 "${pid}" 2>/dev/null; then
       kill "${pid}" >/dev/null 2>&1 || true
@@ -232,12 +235,13 @@ cleanup() {
   for port in "${LAUNCHER_PORTS[@]:-}"; do
     wait_until_tcp_free "${port}" 20 || true
   done
-  for log_file in "${LAUNCHER_LOGS[@]:-}"; do
-    cleanup_whip_session_from_log "${log_file}"
-  done
+  if [[ -n "${PUBLISH_LOG}" ]]; then
+    cleanup_whip_session_from_log "${PUBLISH_LOG}" || prior=2
+  fi
   if [[ -n "${AUTH_COOKIE_FILE}" ]]; then
     rm -f "${AUTH_COOKIE_FILE}"
   fi
+  if [[ "${prior}" == 2 ]]; then exit 2; fi
   if [[ -n "${DIAG_DIR}" && "${prior}" == 0 && "${DIAG_FAILED}" != 0 ]]; then exit 2; fi
 }
 
@@ -436,7 +440,10 @@ start_whip_publisher() {
 
   # WebRTC source 검증은 WHIP publisher를 먼저 띄우고 sourceId를 MediaServer consumer 요청에서 사용한다.
   # launcher PID가 실제 Python publisher를 가리키게 해야 SIGTERM 시 cleanup DELETE가 실행된다.
-  local log_file="/tmp/${name}.publisher.log"
+  local log_file
+  log_file="$(mktemp "${TMPDIR:-/tmp}/media-server-whip.XXXXXXXX")" || return 1
+  PUBLISH_LOG="${log_file}"
+  PUBLISH_SOURCE="${source_id}"
   local auth_args=()
   if [[ -n "${AUTH_COOKIE_FILE}" ]]; then
     auth_args=(--cookie-file "${AUTH_COOKIE_FILE}")
@@ -456,10 +463,10 @@ start_whip_publisher() {
   for _ in {1..30}; do
     if ! kill -0 "${launcher_pid}" 2>/dev/null; then
       log_fail "${name}: WHIP publisher exited early"
-      tail -n 80 "${log_file}" || true
+      log_info "publisher diagnostics retained privately"
       return 1
     fi
-    if grep -q "session created:" "${log_file}" 2>/dev/null; then
+    if grep -q '^\[publisher-ready\] ' "${log_file}" 2>/dev/null; then
       local source_id_ready_status=0
       if wait_for_published_webrtc_source_ready "${http_base}" "${source_id}" 20; then
         source_id_ready_status=0
@@ -469,7 +476,7 @@ start_whip_publisher() {
       local source_json_ready_status="${source_id_ready_status}"
       if (( source_json_ready_status > 0 )); then
         log_fail "${name}: SourceJson WHIP publisher registered but media tracks did not become ready"
-        tail -n 80 "${log_file}" || true
+        log_info "publisher diagnostics retained privately"
         return 1
       fi
       if (( source_id_ready_status > 0 )); then
@@ -483,7 +490,7 @@ start_whip_publisher() {
   done
 
   log_fail "${name}: WHIP publisher did not become ready"
-  tail -n 80 "${log_file}" || true
+  log_info "publisher diagnostics retained privately"
   return 1
 }
 
@@ -494,7 +501,10 @@ wait_for_published_webrtc_source_ready() {
 
   # WHIP HTTP 응답 직후에는 sourceId가 등록됐더라도 track descriptor가 아직 준비되지 않았을 수 있다.
   # 서버 runtime status에서 video/audio readiness를 확인한 뒤 consumer 검증으로 넘어간다.
-  python3 - "${http_base}" "${source_id}" "${timeout_s}" "${AUTH_COOKIE_FILE}" <<'PY'
+  local auth_args=()
+  if [[ -n "${AUTH_COOKIE_FILE}" ]]; then auth_args=("${AUTH_COOKIE_FILE}"); fi
+  python3 - "${http_base}" "${source_id}" "${timeout_s}" "${auth_args[@]+"${auth_args[@]}"}" <<'PY'
+import hashlib
 import http.cookiejar
 import json
 import sys
@@ -504,7 +514,7 @@ import urllib.request
 http_base = sys.argv[1].rstrip("/")
 source_id = sys.argv[2]
 deadline = time.time() + float(sys.argv[3])
-cookie_file = sys.argv[4]
+cookie_file = sys.argv[4] if len(sys.argv) == 5 else ""
 opener = urllib.request.build_opener()
 if cookie_file:
     cookie_jar = http.cookiejar.MozillaCookieJar(cookie_file)
@@ -523,6 +533,7 @@ while time.time() < deadline:
         if source.get("sourceId") == source_id:
             last = source
             if source.get("active") and source.get("hasVideo") and source.get("hasAudio"):
+                print("publisher-tracks=" + hashlib.sha256(source_id.encode()).hexdigest())
                 print(
                     "published source ready: "
                     f"sourceId={source_id} hasVideo={source.get('hasVideo')} "
@@ -537,28 +548,35 @@ PY
 
 cleanup_whip_session_from_log() {
   local log_file="$1"
-  [[ -z "${log_file}" || ! -f "${log_file}" ]] && return 0
-
-  # publisher가 비정상 종료되어 자체 cleanup을 못 해도 서버 session은 검증 스크립트가 회수한다.
-  local session_id
-  while IFS= read -r session_id; do
-    [[ -z "${session_id}" ]] && continue
-    local encoded_session
-    encoded_session="$(urlencode "${session_id}")"
-    local auth_args=()
-    if [[ -n "${AUTH_COOKIE_FILE}" ]]; then
-      auth_args=(-b "${AUTH_COOKIE_FILE}")
-    fi
-    if curl -fsS "${auth_args[@]+"${auth_args[@]}"}" -X DELETE "http://${HTTP_ADDRESS}:${HTTP_PORT}/whip/publish/session/${encoded_session}" >/dev/null 2>&1; then
-      log_info "WHIP publish session deleted: ${session_id}"
-    fi
-  done < <(sed -n 's/.*session created: \([^ ]*\).*/\1/p' "${log_file}" | sort -u)
+  [[ -n "${PUBLISH_LOG}" && "${log_file}" == "${PUBLISH_LOG}" ]] || return 0
+  local auth_args=()
+  if [[ -n "${AUTH_COOKIE_FILE}" ]]; then auth_args=("${AUTH_COOKIE_FILE}"); fi
+  PUBLISH_LOG=""
+  python3 -B "${SCRIPT_DIR}/duration_observations.py" publisher "${log_file}" \
+    "http://${HTTP_ADDRESS}:${HTTP_PORT}" "${PUBLISH_SOURCE}" 10 "${auth_args[@]+"${auth_args[@]}"}" || return 2
+  if [[ "${2:-1}" == 0 ]]; then rm -f "${log_file}"; fi
 }
 
 stop_tracked_launcher() {
   local pid="$1"
   local log_file="${2:-}"
   [[ -z "${pid}" ]] && return 0
+  # 게시자 자체 실패와 원격 세션 반환은 독립적으로 확인한다.
+  if [[ -n "${PUBLISH_LOG}" && "${log_file}" == "${PUBLISH_LOG}" ]]; then
+    local status=0
+    if kill -0 "${pid}" 2>/dev/null; then
+      kill "${pid}" 2>/dev/null || true
+    fi
+    wait "${pid}" 2>/dev/null || status=$?
+    # 회수한 PID를 EXIT trap에서 다시 사용하지 않는다.
+    local slot
+    for slot in "${!LAUNCHER_PIDS[@]}"; do
+      if [[ "${LAUNCHER_PIDS[$slot]}" == "${pid}" ]]; then LAUNCHER_PIDS[$slot]=""; fi
+    done
+    if ((status != 0)); then log_fail "WHIP publisher exited ${status}"; fi
+    cleanup_whip_session_from_log "${log_file}" "${status}" || exit 2
+    return 0
+  fi
   if [[ -n "${DIAG_DIR}" ]] && codec_wait_launcher "${pid}"; then
     :
   elif kill -0 "${pid}" 2>/dev/null; then
@@ -566,7 +584,6 @@ stop_tracked_launcher() {
     wait "${pid}" 2>/dev/null || true
   fi
   if [[ -n "${log_file}" && -f "${log_file}" ]]; then
-    cleanup_whip_session_from_log "${log_file}"
     log_info "launcher stopped: pid=${pid} log=${log_file}"
   fi
 }
@@ -732,51 +749,23 @@ verify_webrtc_case() {
   local name="$1"
   local query="$2"
   local timeout_s="$3"
-  local url="http://${HTTP_ADDRESS}:${HTTP_PORT}/webrtc/session?${query}"
-  local response
+  local result owner status
   local auth_args=()
-  if [[ -n "${AUTH_COOKIE_FILE}" ]]; then
-    auth_args=(-b "${AUTH_COOKIE_FILE}")
-  fi
-  if ! response="$(curl -sS "${auth_args[@]+"${auth_args[@]}"}" --max-time "${timeout_s}" -X POST "${url}")"; then
-    log_fail "${name}: WebRTC session create failed (${url})"
+  if [[ -n "${AUTH_COOKIE_FILE}" ]]; then auth_args=("${AUTH_COOKIE_FILE}"); fi
+  # 생성과 독립 소멸 확인을 같은 인증 문맥에서 끝낸 뒤에만 성공을 기록한다.
+  if result="$(python3 -B "${SCRIPT_DIR}/duration_observations.py" codec-session \
+      "http://${HTTP_ADDRESS}:${HTTP_PORT}" "${query}" "${timeout_s}" "${auth_args[@]+"${auth_args[@]}"}")"; then
+    :
+  else
+    status=$?
+    printf '[codec-failure] %s\n' "${result}"
+    log_fail "${name}: WebRTC session lifecycle failed"
+    if [[ "${status}" != 1 || "${result}" != '{"steps":['* ]]; then exit 2; fi
     return
   fi
-
-  local session_id
-  session_id="$(python3 - "${response}" <<'PY'
-import json
-import sys
-try:
-    payload = json.loads(sys.argv[1])
-except json.JSONDecodeError:
-    print("")
-    raise SystemExit(0)
-print(payload.get("sessionId", ""))
-PY
-)"
-
-  local offer
-  offer="$(python3 - "${response}" <<'PY'
-import json
-import sys
-try:
-    payload = json.loads(sys.argv[1])
-except json.JSONDecodeError:
-    print("")
-    raise SystemExit(0)
-print(payload.get("offer", ""))
-PY
-)"
-
-  if [[ -z "${session_id}" || -z "${offer}" ]]; then
-    log_fail "${name}: WebRTC response missing sessionId/offer"
-    echo "${response}" | sed 's/^/  /'
-    return
-  fi
-
-  curl -sS "${auth_args[@]+"${auth_args[@]}"}" -X DELETE "http://${HTTP_ADDRESS}:${HTTP_PORT}/webrtc/session/${session_id}" >/dev/null 2>&1 || true
-  log_pass "${name}: WebRTC signaling session created (${session_id})"
+  owner="${result%%$'\n'*}"
+  printf '[codec-session] %s\n' "${result#*$'\n'}"
+  log_pass "${name}: WebRTC signaling session created (${owner})"
 }
 
 verify_source() {
@@ -868,7 +857,7 @@ PY
       # 서버 registry에 이전 publisher가 잠시 남아 있어도 matrix 재실행이 충돌하지 않도록 매번 고유 sourceId를 쓴다.
       launcher_source_id="${launcher_source_id:-publisher-verify}-$$-${RANDOM}"
       source="${launcher_source_id}"
-      start_whip_publisher "${name}" "http://${HTTP_ADDRESS}:${HTTP_PORT}" "${launcher_source_id}" "${launcher_duration:-60}" || return
+      start_whip_publisher "${name}" "http://${HTTP_ADDRESS}:${HTTP_PORT}" "${launcher_source_id}" "${launcher_duration:-60}" || exit 2
     fi
   fi
 

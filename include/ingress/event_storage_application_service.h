@@ -181,6 +181,9 @@ struct EventStorageApplicationCompactedFileCleanupResult {
     std::uint64_t kept_count{0};
 };
 
+// 전송 계층에 JSON 구현 자료형을 노출하지 않는 사건 증거 조회다.
+std::string ReadEventEvidenceReferenceForApplication(const std::string& object_json, const std::string& key);
+
 void DispatchEventRecordsForApplication(const EventStorageApplicationDispatchRequest& request);
 EventStorageApplicationSnapshot ObserveEventStorageForApplication();
 bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,

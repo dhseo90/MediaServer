@@ -187,11 +187,14 @@ run_codec_filter_once() {
     cat "${log_file}"
     log_pass "${label}: ${iteration}/${ITERATIONS} 통과"
   else
+    local status=$?
     cat "${log_file}"
     local classification
     classification="$(classify_failure_log "${log_file}")"
     append_failure_record "${label}" "${iteration}" "${log_file}" "${classification}"
     log_fail "${label}: ${iteration}/${ITERATIONS} 실패 classification=${classification} log=${log_file}"
+    # 로그와 분류를 보존한 후 반환 미확인 서버의 다음 반복을 막는다.
+    if [[ "$status" == 2 ]]; then exit 2; fi
   fi
 }
 
@@ -332,10 +335,12 @@ if [[ "${INCLUDE_EXTERNAL}" == "1" ]]; then
         cat "${external_log}"
         log_pass "external HTTP/HLS URI: ${iteration}/${ITERATIONS} 통과"
       else
+        external_status=$?
         cat "${external_log}"
         classification="$(classify_failure_log "${external_log}")"
         append_failure_record "external HTTP/HLS URI" "${iteration}" "${external_log}" "${classification}"
         log_fail "external HTTP/HLS URI: ${iteration}/${ITERATIONS} 실패 classification=${classification} log=${external_log}"
+        if [[ "$external_status" == 2 ]]; then exit 2; fi
       fi
     done
   fi

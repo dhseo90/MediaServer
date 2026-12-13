@@ -483,6 +483,7 @@ PY
   fi
 fi
 
+whip_status=0
 if [[ "${SKIP_WHIP}" == "1" ]]; then
   log_skip "WHIP publish 검증 생략"
 else
@@ -499,6 +500,7 @@ else
       "${ROOT_DIR}/server.sh" verify-codecs >/tmp/media_server_${RUN_ID}_whip.log 2>&1; then
     log_pass "WHIP publish -> WebRTC signaling 확인"
   else
+    whip_status=$?
     log_fail "WHIP publish -> WebRTC signaling 실패"
     tail -n 80 "/tmp/media_server_${RUN_ID}_whip.log" || true
     print_whip_failure_hints
@@ -558,6 +560,8 @@ echo "- browser config: ${CONFIG_JSON}"
 echo "- candidates: ${CANDIDATES_FILE}"
 echo "- summary: ${SUMMARY_FILE}"
 
+# 반환 미확인 상태를 요약 저장 후 상위 실행기에 전달한다.
+if (( whip_status == 2 )); then exit 2; fi
 if (( FAIL_COUNT > 0 )); then
   exit 1
 fi

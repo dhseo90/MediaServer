@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # 파일 용도: GStreamer testsrc를 WHIP endpoint로 publish하는 로컬 WebRTC source 검증 도구다.
 import argparse
+import hashlib
 import http.cookiejar
 import json
+import re
 import signal
 import sys
 import threading
@@ -33,6 +35,7 @@ class WhipPublisher:
         self.pipeline = None
         self.webrtc = None
         self.session_id = None
+        self.retirement_started = False
         self.poll_stop = threading.Event()
         self.poll_thread = None
         self.timer_thread = None
@@ -137,14 +140,32 @@ class WhipPublisher:
             if status < 200 or status >= 300:
                 raise RuntimeError(f"SourceJson WHIP publish unexpected status {status}")
             response = json.loads(payload.decode("utf-8"))
-            self.session_id = response["sessionId"]
-            answer_sdp = response["answer"]
+            session_id = response["sessionId"]
+            if (status != 201 or response["sourceId"] != self.source_id
+                    or not isinstance(session_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", session_id)):
+                raise RuntimeError("foreign WHIP session")
+            # 소유권을 확인한 뒤에만 ICE와 종료 시 DELETE에 사용한다.
+            self.session_id = session_id
+            answer_sdp = response.get("answer")
+            # 게시 소유권과 교환 원본을 분리하여 기록한다. SDP나 capability를 출력하지 않는다.
+            print("[publisher-offer] " + json.dumps({
+                "ownerSha256": hashlib.sha256(self.session_id.encode()).hexdigest(),
+                "sourceSha256": hashlib.sha256(self.source_id.encode()).hexdigest(),
+                "offerSha256": hashlib.sha256(sdp_text.encode()).hexdigest(),
+                "answerSha256": hashlib.sha256(answer_sdp.encode()).hexdigest() if isinstance(answer_sdp,str) and answer_sdp else None,
+                "status": status,
+            }))
+            print(f"[publisher] session created: {self.session_id} sourceId={response['sourceId']}")
+            if not isinstance(answer_sdp,str) or not answer_sdp:
+                raise RuntimeError("WHIP answer missing")
             self.set_remote_answer(answer_sdp)
             self.start_ice_poll()
             self.negotiation_done.set()
-            print(f"[publisher] session created: {self.session_id} sourceId={response['sourceId']}")
+            print("[publisher-ready] " + hashlib.sha256(session_id.encode()).hexdigest())
         except Exception as exc:  # noqa: BLE001
             self.negotiation_error = str(exc)
+            # 별도 종료 오류가 뒤따라도 최초 단계와 유형을 보존한다.
+            print("[publisher-negotiation-failure] " + type(exc).__name__, file=sys.stderr)
             self.loop.quit()
 
     def set_remote_answer(self, sdp_text: str):
@@ -205,11 +226,15 @@ class WhipPublisher:
             self.timer_thread.join(timeout=2)
         if self.pipeline is not None:
             self.pipeline.set_state(Gst.State.NULL)
-        if self.session_id:
-            try:
-                self.http_json("DELETE", f"/whip/publish/session/{urllib.parse.quote(self.session_id, safe='')}")
-            except Exception:
-                pass
+        if self.session_id and not self.retirement_started:
+            self.retirement_started = True
+            status, _, body = self.http_json("DELETE", f"/whip/publish/session/{urllib.parse.quote(self.session_id, safe='')}")
+            if status != 200 or json.loads(body)["ok"] is not True:
+                raise RuntimeError("WHIP retirement failed")
+            print("[publisher-delete] " + json.dumps({
+                "ownerSha256": hashlib.sha256(self.session_id.encode()).hexdigest(),
+                "status": status, "bodySha256": hashlib.sha256(body).hexdigest(),
+            }))
 
 
 def main():

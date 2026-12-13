@@ -76,6 +76,8 @@ export function api(request,base,dir,role) {
       path:safeRoute(route).replace(/(\/webrtc\/session\/)[^/]+/,'$1:alias'),
       targetSha256:digest(route),inputSha256:digest(data===undefined?'':JSON.stringify(data)),
       inputPresent:data!==undefined,status:null,format:'no-response'};
+    const alias=/^\/client\/api\/views\/[^/]+\/webrtc\/session\/([^/]+)(?:\/ice)?$/.exec(safeRoute(route));
+    if (alias) record.aliasSha256=digest(alias[1]);
     let response,body;
     const errors=[];
     const startedMs=performance.now();
@@ -730,6 +732,13 @@ async function openOwnedInput(operator,base) {
       }
       const response=await upstream.body();
       await upstream.dispose();
+      if (status===201 && method==='POST') {
+        // 실제 원본에서만 결속한다. SDP나 세션 권한은 조사 로그에 남기지 않는다.
+        const offer=Buffer.concat(data);
+        const media=bytes=>/^v=0\r?$/m.test(bytes.toString()) && /^m=video /m.test(bytes.toString());
+        receipt.sdp={offerSha256:digest(offer),answerSha256:digest(response),
+          videoOffer:media(offer),videoAnswer:media(response)};
+      }
       res.writeHead(status,headers).end(status<300?response:undefined);
       if (method==='DELETE' && [200,204].includes(status)) {
         receipt.owner=digest(target);
@@ -1871,7 +1880,34 @@ export function verifyRuleConflict(edited,competing,after) {
   assert.deepEqual(after,{source:edited.source,view:{...edited.view,maxTiles:competing.maxTiles}});
 }
 
-async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir) {
+// 전체 채널 세션에서만 기존 연결로 RULE-099를 확인한다. 별도 재생을 시작하지 않는다.
+export async function observeRuleRemoval({admin,operator,id,saved,file,alias,remember}) {
+  const status=async()=> (await admin('GET','/ops/api/runtime/status')).body;
+  const snapshot=state=>{
+    const tap=selectedSourceTap(state,file);
+    return {tap:tap.tapId,session:digest(tap.clientId),counts:ruleCounts(state),subscriptions:subscribers(state)};
+  };
+  const before=snapshot(await status());
+  const removed={...saved.view,allowedRuleIds:[]};
+  const change=await admin('PUT',viewRoute+'/'+id,200,removed);
+  assert.deepEqual(await readPair(admin,id),{source:saved.source,view:removed});
+  const endpoint='/client/api/views/'+id+'/webrtc/session';
+  const ice=endpoint+'/'+alias+'/ice';
+  const post=await operator('POST',ice,200,{candidate:'candidate:1 1 UDP 1 127.0.0.1 9 typ host',sdpMLineIndex:0});
+  assert.equal(post.body.ok,true);
+  const get=await operator('GET',ice);
+  assert(Array.isArray(get.body.candidates));
+  const denied=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:allowed},remember);
+  assert.equal(denied.body.error,'allowed vaRule is required for va-rule mode');
+  assert(!denied.body.sessionId&&!denied.body.clientSessionId);
+  const after=snapshot(await status());
+  assert.deepEqual(after,before,'existing session changed after denial');
+  const request=row=>({id:row.requestId,sha256:row.sha256,status:row.status});
+  return {view:id,rule:allowed,aliasSha256:digest(alias),before,after,
+    removed:request(change),icePost:request(post),iceGet:request(get),denied:request(denied)};
+}
+
+async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir,fullSession) {
   await registerSourceRules(admin,ownedRules,file);
   await page.goto(base+ops+'#channel='+id);
   await page.locator('#channel-edit-selected').click();
@@ -1905,7 +1941,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   const remember=(_,body)=>{
     if(typeof body?.sessionId==='string' && /^[a-zA-Z0-9_-]+$/.test(body.sessionId)) sessions.add(body.sessionId);
   };
-  let applied,blocked,retirement;
+  let applied,blocked,retirement,removal,restore=false;
   try {
     blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused},remember);
     journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256});
@@ -1935,22 +1971,51 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
         ...sample,refCount:tap.refCount,clientSha256:digest(tap.clientId),aliasSha256:digest(body.sessionId)});
       return samples.length===2 && {ruleId:tap.trackingPolicy.ruleId,tap:tap.tapId,metadata:client.metadata,samples};
     },'allowed rule did not produce live metadata',10000);
+    if(fullSession) {
+      restore=true;
+      removal=await observeRuleRemoval({admin,operator,id,saved,file,alias:body.sessionId,remember});
+      assert.equal(sessions.size,1);
+      journal(dir,{phase:'existing-rule-removed',...removal});
+    }
   } catch(error){journal(dir,{phase:'allowed-rule-failure',error:error.message});faults.push(error);}
   finally {
     const startMs=performance.now();
     journal(dir,{phase:'rule-return-start',generation,startMs,unit:'ms',aliases:[...sessions].map(digest)});
     for(const sessionId of sessions) {
       const alias=endpoint+'/'+sessionId;
-      try {assert.equal((await operator('DELETE',alias)).body.ok,true);}
+      try {
+        const deleted=await operator('DELETE',alias);
+        assert.equal(deleted.body.ok,true);
+        if(removal?.aliasSha256===digest(sessionId))
+          removal.deleted={id:deleted.requestId,status:deleted.status,sha256:deleted.sha256};
+      }
       catch(error){faults.push(error);}
       try {
         const gone=await operator('GET',alias+'/ice',404);
         assert.equal(gone.body.error,'unknown client WebRTC session');
+        if(removal?.aliasSha256===digest(sessionId))
+          removal.absent={id:gone.requestId,status:gone.status,sha256:gone.sha256};
         journal(dir,{phase:'rule-alias-absent',absent:gone.status,aliasSha256:digest(sessionId)});
       } catch(error){faults.push(error);}
     }
     try {retirement=await waitForRuleReturn(admin,dir,generation,startMs,baseline);}
     catch(error){faults.push(error);}
+    if(restore) {
+      try {
+        // 세션 종료 때까지 제거 상태를 유지한다. 경합으로 바뀐 값을 덮어쓰지 않는다.
+        const pair=await readPair(admin,id);
+        if(keyChanged(pair.view,saved.view)) {
+          assert.deepEqual(pair,{source:saved.source,view:{...saved.view,allowedRuleIds:[]}});
+          await admin('PUT',viewRoute+'/'+id,200,saved.view);
+        }
+        assert.deepEqual(await readPair(admin,id),saved);
+        if(removal) {
+          assert(removal.deleted&&removal.absent);
+          removal.restored=true;
+          journal(dir,{phase:'existing-rule-return',...removal});
+        }
+      } catch(error){faults.push(error);}
+    }
     journal(dir,{phase:'rule-retirement',created:sessions.size,failures:faults.map(e=>e.message)});
   }
   if(faults.length)throw new AggregateError(faults,faults.map(e=>e.message).join(' / '));
@@ -1973,11 +2038,11 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   verifyRuleConflict(edited,competing,after);
   assert(ruleResourcesReturned(await status()),'rule resources reappeared after retirement');
   return {normal:{allowed:[allowed],applied,listed:true,detail:true,retirement},error:{refused,status:blocked.status,conflict:true},
-    boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles}};
+    boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles,...(removal?{ruleRemoval:removal}:{})}};
 }
 
 // 6개 후속 조작의 진입 전까지 이번 생성 응답으로 증명한 자원만 반환한다.
-export async function checkRuleChannel(page,base,operator,admin,dir) {
+export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=false) {
   const item={},ownedRules=[],cleanup=[];
   let observation,first;
   try {
@@ -1992,7 +2057,7 @@ export async function checkRuleChannel(page,base,operator,admin,dir) {
     await admin('POST',sourceRoute,201,{sourceId:ruleInput,displayName:'Owned rule source',kind:'file',file,enabled:true},
       status=>{if(status===201){item.id=ruleInput;}});
     await admin('POST',viewRoute,201,viewBody(ruleInput),status=>{if(status===201)item.viewId=ruleInput;});
-    observation=await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file,dir);
+    observation=await verifyAllowedRules(page,base,operator,admin,ownedRules,ruleInput,file,dir,fullSession);
   } catch(error) {
     first=error;
     journal(dir,{phase:'rule-first-failure',error:error.message});
@@ -2076,7 +2141,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     };
     // 이 작업은 다른 여섯 조작의 생성물에 의존하지 않는다. 동일 후보의 한 묶음만 영수증을 발행할 수 있다.
     await attempt('SRC-022',async()=>{
-      save('SRC-022',await checkRuleChannel(page,base,operator,admin,dir));
+      save('SRC-022',await checkRuleChannel(page,base,operator,admin,dir,true));
     });
     // 등록 계약 자체의 실패는 뒤의 독립 입력을 막지 않는다. 미반환·격리 위반은 위에서 중단한다.
     input=await openOwnedInput(page.context().request,base);
@@ -2158,7 +2223,10 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
       const c=await createInput(page,base,admin,owned,'whep',input.whep);
       const whepVideo=await play(c.id,c.id,'WHEP');
       await eventually(input.returned,'WHEP DELETE or owner absence unconfirmed',12000);
-      journal(dir,{phase:'whep-retirement',requests:input.requests.filter(r=>r.route==='whep')});
+      const exchange=input.requests.filter(r=>r.route==='whep');
+      journal(dir,{phase:'whep-retirement',requests:exchange});
+      const {sdp}=exchange.find(row=>row.method==='POST');
+      assert(sdp.videoOffer && sdp.videoAnswer,'missing WHEP SDP evidence');
       const log=fs.readFileSync(runtime.serverLogPath).subarray(whepStart).toString('utf8');
       assert(/\[whep-source\] sample ready kind=video/.test(log));
       const failures=await createInput(page,base,admin,owned,'whep',input.failedWhep);
@@ -2184,7 +2252,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
         await vp.goto(base+'/client/live#view='+c.id);
         await vp.locator('[data-source-view="'+c.id+'"][aria-selected="true"]').waitFor();
         assertDiagnosticRedaction(await vp.locator('body').innerText(),[input.whep]);
-        save('SRC-004',{normal:{input:c,video:whepVideo,sampleReady:true},error:{blankNoWrites:true,noSamples},
+        save('SRC-004',{normal:{input:c,video:whepVideo,sampleReady:true,exchange},error:{blankNoWrites:true,noSamples},
           boundary:{viewerScope:[c.id],listSha256:list.sha256,detailSha256:detail.sha256,viewerLocatorAbsent:true}});
       } finally {
         try {if (created) await admin('POST','/ops/api/users/'+username+'/disable');}

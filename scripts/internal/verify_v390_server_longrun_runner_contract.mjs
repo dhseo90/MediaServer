@@ -449,22 +449,44 @@ check("successful delegated measurements retain typed values and reject foreign 
   const clip = (triggerMs,n) => ({
     triggerMs, selectedIndex:triggerMs/100-1, relativeMs:Array.from({length:n},(_,i)=>(i+1)*100-triggerMs),
     phases:{pre:triggerMs/100-1,event:1,post:n-triggerMs/100}, selectionReason:"event-frame-is-trigger-time-evidence",
-    cleanup:{partialOutputDeleted:true},media:{container:"webm",codec:"vp8",decodedFrames:n},mediaSha256:media.sha256,
+    cleanup:{partialOutputDeleted:true},mappedPtsMs:Array.from({length:n},(_,i)=>i*100),eventClipPtsMs:triggerMs-100,
+    media:{container:"webm",codec:"vp8",decodedFrames:n,ptsMs:Array.from({length:n},(_,i)=>i*100)},mediaSha256:media.sha256,
     scope:Array(2).fill({continuousRecording:false,archiveApi:false}),privacy:Array(2).fill({rawPromptStored:false}),
     manifestDigests:Object.fromEntries(["manifest.json","frame-bundle-manifest.json","evidence-manifest.json",
       "encoded/encoded-manifest.json"].map(name=>[name,hash(name)])),
   });
   const attempts = Object.fromEntries([["first",100,2],["second",200,2],["third",200,3],["retry",200,3]]
     .map(([name,eventMs,frames])=>[name,{...media,eventMs,frames,evidence:clip(eventMs,frames)}]));
-  const bytes = JSON.stringify({assetProbe:{loopbackPort:18000,requests,samples:Array(13).fill(sample)},
+  const rejected = ["/webrtc/session","/whep/session","/whip/publish/session"].map((prefix,i)=>({
+    requests:[{method:"GET",status:404,route:prefix+"/"+"1".repeat(40)+"/ice"}],after:sample,
+    errorSha256:hash(i===2?"unknown source session":"unknown session"),
+  }));
+  const bytes = JSON.stringify({assetProbe:{loopbackPort:18000,requests,rejected,samples:Array(13).fill(sample)},
     eventClip:{attempts,failureAbsent,eventLogSha256:hash("events"),events:Array.from({length:42}, (_,index) => ({
       event:"queued-"+index,eventMs:200,webm:media,frames:Array(14).fill(media),evidence:clip(200,14),
       snapshot:{...media,ptsMs:200,sidecarSha256:hash("sidecar")},
-    })), counts:{stored:42,blockedWrite:0,mixedWrite:0,retainedAfterFailure:0}}});
+    })), counts:{frameEncodes:14,webmEncodes:1,enqueued:42,stored:42,queue:0,failed:0,dropped:0,
+      snapshotFailures:0,clipFailures:0,reversedMatch:0,replacedMatch:0,blockedWrite:0,mixedWrite:0,retainedAfterFailure:0,retryBytes:42}}});
   fs.writeFileSync(detail, bytes);
-  const smoke = counts + "duration-observations-sha256=" + hash(bytes) + "\n" +
-    ["status","diagnose","codec-file_local_h264_aac"].map(name => "duration-step=" + name + " " + hash(name) + "\n").join("") +
-    "duration-codec=codec-file_local_h264_aac 1 0 /default=h264/aac\n";
+  const sessions = [{ownerSha256:hash("owner"),offerSha256:hash("offer"),errors:[],
+    steps:["create","before","invalid","invalidWhep","invalidWhip","after","delete","absent"].map(phase=>{
+      const missing=phase.startsWith("invalid") || phase==="absent";
+      return {phase,status:missing?404:200,bodySha256:hash(!missing?phase:
+        phase==="invalidWhip"?"unknown source session":"unknown session"),
+        ...(["before","after"].includes(phase)?{candidateCount:0}:{})};
+    })}];
+  const names = ["file_local_h264_aac","file_local_h265_aac","rtsp_local_h265_opus","rtsp_local_h264_pcmu",
+    "rtsp_local_h264_pcma","webrtc_local_publish_h264_opus","http_local_h264_aac","http_local_h264_video_only"];
+  const publisher = {readySourceSha256:hash("source"),registryStatus:200,registrySha256:hash("empty"),
+    created:{ownerSha256:hash("publisher"),sourceSha256:hash("source"),offerSha256:hash("offer"),
+      answerSha256:hash("answer"),status:201},
+    deleted:{ownerSha256:hash("publisher"),status:200,bodySha256:hash("deleted")},
+    absent:404,absentSha256:hash("unknown source session")};
+  const smoke = counts.replace("통과: 3","통과: 10") + "duration-observations-sha256=" + hash(bytes) + "\n" +
+    ["status","diagnose",...names.map(id=>"codec-"+id)].map(name => "duration-step=" + name + " " + hash(name) + "\n").join("") +
+    names.map(id=>"duration-codec=codec-"+id+" 1 0 /default=h264/aac\n" +
+      "duration-sessions=codec-"+id+" " + JSON.stringify([{...sessions[0],ownerSha256:hash(id)}]) + "\n").join("") +
+    "duration-publisher=codec-webrtc_local_publish_h264_opus " + JSON.stringify(publisher) + "\n";
   writeOutput("integrated-smoke", smoke);
   writeOutput("soak-1-redaction", counts + "duration-overlay " + hash("live") + " 21 18 2 4096\n[pass] live-va-redaction (11s)\n");
   const vaPath = writeOutput("soak-1-va-events", va);
@@ -529,7 +551,39 @@ check("successful delegated measurements retain typed values and reject foreign 
   fs.writeFileSync(detail, bytes);
   writeOutput("integrated-smoke", smoke.replace("duration-codec=", "absent="));
   reject("missing-codec", "missing codec detail");
+  writeOutput("integrated-smoke", smoke.replace("/default=h264/aac", ""));
+  reject("missing-rtsp", "missing or duplicate local RTSP playback");
   writeOutput("integrated-smoke", smoke);
+  writeOutput("integrated-smoke", smoke.replace("duration-sessions=", "absent="));
+  reject("missing-sessions", "missing codec detail");
+  writeOutput("integrated-smoke", smoke.replace('"phase":"delete","status":200', '"phase":"delete","status":500'));
+  reject("delete-failure", "invalid codec lifecycle");
+  writeOutput("integrated-smoke", smoke);
+  writeOutput("integrated-smoke", smoke.replace('"absent":404','"absent":200'));
+  reject("publisher-lingers","invalid publisher retirement");
+  writeOutput("integrated-smoke", smoke.replaceAll(hash("publisher"),hash(names[0])));
+  reject("publisher-alias","invalid publisher retirement");
+  writeOutput("integrated-smoke", smoke.replaceAll("codec-"+names[0],"codec-missing"));
+  reject("foreign-codec","missing local codec step");
+  writeOutput("integrated-smoke", smoke.replace(" 1 0 /default", " 0 0 /default")
+    .replace(/^(duration-sessions=codec-file_local_h264_aac) .+$/m,"$1 []"));
+  reject("skipped-session","missing codec detail");
+  for (const [field,value] of [["webmEncodes",2],["dropped",1],["retryBytes",0],["retainedAfterFailure",1]]) {
+    const edited = JSON.parse(bytes);
+    edited.eventClip.counts[field] = value;
+    const changed = JSON.stringify(edited);
+    fs.writeFileSync(detail,changed);
+    writeOutput("integrated-smoke",smoke.replace(hash(bytes),hash(changed)));
+    reject("clip-"+field,"missing failure observations");
+  }
+  const pts = JSON.parse(bytes);
+  pts.eventClip.events[0].evidence.media.ptsMs[1]++;
+  const drift = JSON.stringify(pts);
+  fs.writeFileSync(detail,drift);
+  writeOutput("integrated-smoke",smoke.replace(hash(bytes),hash(drift)));
+  reject("drift","invalid clip readback");
+  fs.writeFileSync(detail,bytes);
+  writeOutput("integrated-smoke",smoke);
   const originalVa = fs.readFileSync(vaPath,"utf8");
   fs.writeFileSync(vaPath,originalVa.replace("duration-directions 2 1 1 2 1 1 0","duration-directions 2 1 1 2 1 1 1"));
   reject("edge-crossing","line direction totals differ");

@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -771,6 +771,25 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     assert.throws(() => compareChecks(read, files, {checks}), /missing sources/);
   });
 
+  test('a measured repetition cannot cite a nested verdict or its parent',()=>{
+    const bytes=Buffer.from(JSON.stringify({iterationEvidence:{ledger:{
+      observedIterations:1,iterations:[{iteration:1,cases:[{caseId:'soak-1-va-events',result:'pass'}]}],
+    }}}));
+    const supervision={area:'30min',raw:bytes,sha256:digest(bytes)};
+    const observe=tail=>{
+      const path=['iterationEvidence','ledger',...tail];
+      const ref={file:'summary.json',sha256:digest(bytes),path};
+      const check={sources:[source('focus')],observed:'["main"]',
+        supervision:[{source:ref,observed:readMeasurement(()=>bytes,ref)}]};
+      compareChecks(read,files,{checks:{normal:check,error:check,boundary:check}},supervision);
+    };
+    observe(['observedIterations']);
+    observe(['iterations',0,'iteration']);
+    observe(['iterations',0,'cases',0,'caseId']);
+    for(const tail of [[],['iterations'],['iterations',0],['iterations',0,'cases',0],
+      ['iterations',0,'cases',0,'result']]) assert.throws(()=>observe(tail),/not a measured/);
+  });
+
   test('bounded log readback', () => {
     const log = Buffer.from('request\r\nresponse 403\r\ncleanup');
     const ref = {file:'gate.log',sha256:digest(log),lines:[2,2]};
@@ -797,7 +816,26 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
       Object.assign(receipt,{binary:sha256,sdk:sha256,configuration:sha256,platform:'test'});
       producer.uiBuildBinding={buildSha256:sha256};
       outcome.areaEvidence={binary:sha256,sdk:sha256,configuration:sha256,platform:'test',files:{'gate.log':sha256}};
-      assert.deepEqual(readOfficialArea(dir,receipt,outcome,producer).read('gate.log'),raw);
+      const original=Buffer.from(JSON.stringify(producer));
+      fs.writeFileSync(path.join(dir,'summary.json'),original);
+      receipt.summary.sha256=outcome.summarySha256=digest(original);
+      const {read,files,supervision}=readOfficialArea(dir,receipt,outcome,producer);
+      assert.deepEqual(read('gate.log'),raw);
+      const reference={file:'summary.json',path:['uiBuildBinding','buildSha256'],sha256:digest(original)};
+      const checks=Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{
+        sources:[{...source('count'),file:'gate.log'}],observed:'[0]',
+        supervision:[{source:reference,observed:sha256}],
+      }]));
+      const consume=()=>compareChecks(read,files,{checks},supervision);
+      consume();
+      for (const change of [{sha256},{path:['stages',0,'status']},{file:'other.json'},{lines:[1,1]}]) {
+        checks.normal.supervision[0].source={...reference,...change};
+        assert.throws(consume,/supervis/);
+      }
+      checks.normal.supervision[0].source=reference;
+      checks.normal.sources=[reference];
+      assert.throws(consume,/unbound/);
+      assert.throws(()=>readOfficialArea(dir,receipt,outcome,{...producer,extra:true}),/content differs/);
       assert.throws(()=>readOfficialArea(dir,{...receipt,platform:'other'},outcome,producer),/environment/);
       fs.writeFileSync(path.join(dir,'gate.log'),'changed');
       assert.throws(()=>readOfficialArea(dir,receipt,outcome,producer),/sealed file differs/);
@@ -855,4 +893,101 @@ test('campaign duration uses the registered set and retains diagnostic scope bou
   for(const altered of [rows.slice(1),[...rows,rows[0]],rows.map(r=>({...r,longrun120:true})),
     rows.map(r=>({...r,longrun120:r.id!=='A-001'}))])assert.throws(()=>verifyCampaignDuration(defs,altered));
   assert.throws(()=>executionRequirement({id:'C-003',definition:defs[2]},'120min'));
+});
+
+// 오프라인 판독만 수행한다. 사전 자료는 실행 영수증 경로에 기록하지 않는다.
+test('invite and scoped API projections require a single sealed owner, ordered raw observations and exact disclosure',()=>{
+  const invocationId='offline',viewId='1',otherViewId='2',eventId='users-scoped-offline',time=123;
+  const sample=(sequence,role,route,status=200,method='GET')=>({role,method,route,status,sequence,atMs:sequence,bytes:14,sha256:digest(route)});
+  const route=id=>'/client/api/views/'+id+'/events/search?q=event%3Apresence&limit=1';
+  const inviteRef=digest('owned');
+  const stored={inviteRef,sequence:4,atMs:4,bytes:300,targetCount:0,rawPresent:false,algorithm:'argon2id',sha256:digest('store')};
+  const list=used=>({...sample(used?8:3,'admin','/ops/api/invites'),inviteRef,rawPresent:false,hashPresent:false,used});
+  const hidden=['modelProviderDependency','runtimeProviderCallPerformed','vectorSearchPerformed',
+    'sourceUrlIncluded','rawEvidenceIncluded','debugMaterialIncluded','providerMaterialIncluded','featureProvenanceIncluded',
+    'internalEvidenceIncluded','encodedClipPathIncluded','ruleEditorIncluded','actionControlsIncluded','eventPostPayloadChanged',
+    'webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged','rtspOrWebrtcMediaPathChanged'];
+  const disclosure={keys:['ok','schema','status','route','role','integratorOnly','publishedViewScoped','scopeGate','scope','query',
+    'limit','offset','searchDslValid','rejectionReason','featureSearchIndexBacked','indexedEntries',
+    ...hidden,'view','storage','hitCount','results'].sort(),
+    viewKeys:['viewId','displayName','sourceId','sourceDisplayName','sourceKind','sourceTags','ownerGroup',
+      'showDashboard','showEvents','showMetadataSummary'].sort(),
+    viewId,sourceId:'one',storage:{provided:true,storageEnabled:true,hasMore:false,error:''},
+    flags:Object.fromEntries(hidden.map(key=>[key,false]))};
+  const search=sequence=>({...sample(sequence,'integrator',route(viewId)),disclosure,scope:'event:read:1',hitCount:1,
+    schema:'media-server.integrator.scoped-event-search.v1',result:{eventId,viewId,digest:{digestId:'integrator-event-1',
+      summaryText:'person / presence / ended',eventType:'presence',status:'ended',severity:'normal',timelineHint:'ended event',time}}});
+  const invite={normal:{issuance:sample(2,'admin','/ops/api/access-requests/{id}/approve',200,'POST'),stored,accepted:302},
+    error:{before:stored,invalid:sample(5,'anonymous','/invite/setup',401,'POST'),after:{...stored,atMs:6,sequence:6}},
+    boundary:{pending:list(false),used:list(true)}};
+  const scoped={normal:{principal:{...sample(9,'integrator','/auth/whoami'),scopes:['event:read:1','metadata:read:1']},
+    input:{eventId,time,viewId,otherViewId,sourceId:'one',eventSha256:digest('one')},before:search(11)},
+    error:{anonymous:sample(1,'anonymous',route(viewId),401),viewer:sample(7,'viewer',route(viewId),403),
+      crossView:{...sample(10,'integrator',route(otherViewId),403),error:'event:read scope required'}},
+    boundary:{before:search(11),asset:sample(12,'admin','/ops/assets/vms/ops-test.js'),after:search(13),
+      returned:sample(14,'anonymous','/auth/whoami',401)}};
+  const candidate={commit:'c',tree:'t'};
+  function check(id,samples,patch={}) {
+    const action='VMS-USERS-ACCESS';
+    const record={schema:'media-server.users-direct.v1',serverPid:77,action,invocationId,features:{[id]:samples},...patch};
+    const raw=Buffer.from(JSON.stringify(record));
+    const cfg=Buffer.from(JSON.stringify({selection:'--users-scenarios-integrations',ids:['VMS-USERS'],auth:'auto',
+      serverPid:77,observationInputs:{'users-direct.json':digest(raw)}}));
+    const row={id:action,result:'PASS'};
+    for(const kind of ['normal','error','boundary']) row[kind]={direct:{[id]:samples[kind]}};
+    const support={focused:true,receipt:{...candidate,id:'VMS-USERS',invocationId,configuration:digest(cfg)},observations:{cases:[row]}};
+    const read=name=>name.endsWith('/configuration.json')?cfg:raw;
+    verifyDirectSupport(id,support,candidate,read);
+    assert.throws(()=>verifyDirectSupport(id,support,{...candidate,tree:'different'},read));
+    assert.throws(()=>verifyDirectSupport(id,support,candidate,name=>name.endsWith('users-direct.json')?Buffer.from(' '):read(name)));
+  }
+  for(const [id,value,changes] of [
+    ['AUTH-011',invite,[s=>s.error.after.targetCount++,s=>s.normal.stored.rawPresent=true,s=>s.boundary.used.hashPresent=true,
+      s=>s.boundary.pending.inviteRef=digest('other'),s=>s.error.invalid.status=200]],
+    ['CLIENT-026',scoped,[s=>s.normal.principal.scopes.pop(),s=>s.boundary.after.result.debug=true,
+      s=>s.boundary.after.disclosure.keys.push('rawEvidence'),s=>s.boundary.after.disclosure.viewKeys.push('sourceUrl'),
+      s=>s.boundary.after.disclosure.flags.providerMaterialIncluded=true,s=>s.boundary.after.result.digest.time++,
+      s=>s.error.crossView.route=route(viewId),s=>s.boundary.asset.sequence=15,s=>s.boundary.returned.status=200]],
+  ]) {
+    check(id,value);
+    for(const patch of [{serverPid:42},{incomplete:true},{invocationId:'different'}])assert.throws(()=>check(id,value,patch));
+    for(const change of changes) {const mutated=structuredClone(value);change(mutated);assert.throws(()=>check(id,mutated));}
+  }
+});
+
+test('media supplements bind actual offer, owner, playback and retirement to the same source session',()=>{
+  const candidate={commit:'c',tree:'t'};
+  const video={sessionStatus:200,pair:{state:'succeeded'},observed:{frames:2,width:640,height:480},
+    returned:{deleteRequested:true,status:200,staleIceStatus:404}};
+  const exchange=[{route:'whep',method:'POST',status:201,owner:digest('owner'),
+    sdp:{videoOffer:true,videoAnswer:true,offerSha256:digest('offer'),answerSha256:digest('answer')}},
+    {route:'whep',method:'DELETE',status:200,owner:digest('owner'),completed:true,absent:404}];
+  const publisher={locationBound:true,created:201,deleted:200,absent:404,tracks:['v','a'],
+    returned:{tracks:['ended','ended'],audio:'closed',peer:'closed'},pair:{state:'succeeded'},first:{},progress:{}};
+  function check(id,modify=()=>{}) {
+    const whep=id==='MEDIA-003';
+    const feature=whep?'SRC-004':'SRC-005';
+    const row={id:feature,result:'PASS',error:{},normal:whep?{video,exchange,sampleReady:true}:
+      {input:{id:'channel'},published:{...video,av:{complete:true,returned:'closed'}}},
+      boundary:whep?{}:{...publisher,channel:'channel',publishSourceId:'owned',
+        state:{sourceId:'owned',hasAudio:true,hasVideo:true,active:true},return:{sessions:0,activeSources:0}}};
+    const record=whep?{phase:'whep-retirement',requests:exchange}:{phase:'publisher-returned',audit:publisher};
+    const data=structuredClone({row,record});
+    modify(data);
+    const raw=Buffer.from([data.record,data.row,{phase:'cleanup',mode:'--source-media',cleanup:[],faults:[]}].map(r=>JSON.stringify(r)).join('\n'));
+    const config=Buffer.from(JSON.stringify({ids:[feature],auth:'auto',serverPid:77,selection:'--source-media',
+      observationInputs:{'source-effects.jsonl':digest(raw)}}));
+    const receipt={...candidate,invocationId:'offline',id:feature,configuration:digest(config)};
+    verifyDirectSupport(id,{receipt,focused:true,observations:{cases:[data.row]}},candidate,
+      name=>name.endsWith('configuration.json')?config:raw);
+  }
+  for (const id of ['MEDIA-003','MEDIA-004']) check(id);
+  for (const change of [d=>d.record.requests[1].emergency=true,d=>d.record.requests[1].owner=digest('other'),
+    d=>d.record.requests[1].absent=200,d=>d.row.normal.video.observed.frames=0,d=>delete d.record.requests[0].sdp]) {
+    assert.throws(()=>check('MEDIA-003',change));
+  }
+  for (const change of [d=>d.record.audit.deleted=400,d=>d.row.boundary.state.hasAudio=false,
+    d=>d.row.normal.published.av.complete=false,d=>d.row.boundary.return.sessions++]) {
+    assert.throws(()=>check('MEDIA-004',change));
+  }
 });
