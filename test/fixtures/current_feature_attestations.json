@@ -9478,6 +9478,20 @@
         "diffSha256": "5c066dfbcf4edb2231565ba520ff68328cde0d751ee020160e8b49ad36afbfa0",
         "candidate": "b794b793710ca9e90151f02dc5d852832f64090f"
       }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "af24debd9a6aa73fa7c2db03ee31ec8c4aac8cd0f43a740a03f07f24c9fa52a6",
+      "reviewer": "u7-integrated-source-reviewer",
+      "implementationContext": "v460-u7-integrated-main",
+      "reviewContext": "u7-independent-integration",
+      "delivery": "u7-integrated-adb916c55cb17fe571af159ae0360f0702bfa2cc",
+      "target": {
+        "base": "b3d897ccc12318673dc3f5ef0e4dad1c446dd3c3",
+        "tree": "adb916c55cb17fe571af159ae0360f0702bfa2cc",
+        "diffSha256": "30afa2aaf1d60533b27e4e2f8d3b3f5abfe198954819ea0b103e8006be9f4ff5",
+        "candidate": "ed93693bd6c7966d4010ada12b29389e5a5a1539"
+      }
     }
   ]
 }
