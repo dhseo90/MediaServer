@@ -36684,7 +36684,8 @@
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {

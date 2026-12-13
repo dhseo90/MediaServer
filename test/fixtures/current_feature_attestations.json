@@ -6652,20 +6652,6 @@
       }
     },
     {
-      "id": "CLIENT-026",
-      "review": "ed7c150cf73269ff41460cb3db6a55a03338a760c147a1a449541792f824a29f",
-      "reviewer": "u7-integrated-source-reviewer",
-      "implementationContext": "v460-u7-integrated-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-integrated-092e632a1d680d6c6b3c4ffd4c784fa5e8516b36",
-      "target": {
-        "base": "443d57d95f11f712fbbdb3eb78bab6776d43b0b3",
-        "tree": "092e632a1d680d6c6b3c4ffd4c784fa5e8516b36",
-        "diffSha256": "a57695cbe6fb10aa315664a41db900b436e3d06fe7d8e7cfd7da405d2a75c2a2",
-        "candidate": "1113416408e6607d67c0872e1f2214d13a7bc035"
-      }
-    },
-    {
       "id": "MEDIA-002",
       "review": "ed7c150cf73269ff41460cb3db6a55a03338a760c147a1a449541792f824a29f",
       "reviewer": "u7-integrated-source-reviewer",
@@ -8165,20 +8151,6 @@
     },
     {
       "id": "AUTH-027",
-      "review": "ed7c150cf73269ff41460cb3db6a55a03338a760c147a1a449541792f824a29f",
-      "reviewer": "u7-integrated-source-reviewer",
-      "implementationContext": "v460-u7-integrated-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-integrated-092e632a1d680d6c6b3c4ffd4c784fa5e8516b36",
-      "target": {
-        "base": "443d57d95f11f712fbbdb3eb78bab6776d43b0b3",
-        "tree": "092e632a1d680d6c6b3c4ffd4c784fa5e8516b36",
-        "diffSha256": "a57695cbe6fb10aa315664a41db900b436e3d06fe7d8e7cfd7da405d2a75c2a2",
-        "candidate": "1113416408e6607d67c0872e1f2214d13a7bc035"
-      }
-    },
-    {
-      "id": "VMS-USERS",
       "review": "ed7c150cf73269ff41460cb3db6a55a03338a760c147a1a449541792f824a29f",
       "reviewer": "u7-integrated-source-reviewer",
       "implementationContext": "v460-u7-integrated-main",
