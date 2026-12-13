@@ -1187,8 +1187,13 @@ export async function bindPublisherProjection(page){
 
 // UDP 송신 완료 자체는 수신 증거가 아니다. 같은 소켓의 실제 후보 이벤트와
 // 수집된 SDP, 선택 쌍의 끝점까지 대조한다. 기간이 겹치는 거래는 포트로 구별한다.
-export function publisherBindings(audit, trace) {
+export function publisherBindings(audit, trace, generation = {
+  start: performance.timeOrigin, end: performance.timeOrigin + performance.now(),
+}) {
   assert(trace?.length && !trace[0].overflow, 'missing or truncated STUN trace');
+  const {start,end}=generation;
+  assert(Number.isFinite(start)&&Number.isFinite(end)&&start>0&&end>=start,'invalid STUN generation');
+  const ids=new Set();
   const owners=new Set();
   const roles=audit.receiver ? [audit,audit.receiver] : [audit];
   return roles.map(row=>{
@@ -1198,11 +1203,20 @@ export function publisherBindings(audit, trace) {
     const match=c=>c.protocol===ep.protocol&&c.address===ep.address&&c.port===ep.port&&c.type==='srflx';
     assert(row.events.some(c=>match(c)&&c.mid===row.sections[0].mid&&c.index===0)&&
       row.raw.some(c=>match(c)&&c.index===0)&&row.offered.some(match),'candidate provenance differs');
+    // 브라우저 수집 창과 공급자의 at은 Date.now()다. 소켓 처리 순서는
+    // 같은 Node 프로세스에서 기록한 고해상도 수신·완료 시각만 대조한다.
+    assert(Number.isSafeInteger(row.opened)&&Number.isSafeInteger(row.collected)&&
+      row.opened>0&&row.opened<=row.collected,'invalid gathering window');
     const tx=trace.filter(t=>t.port===ep.port&&t.server===audit.port&&t.address===ep.address&&
-      t.at>=row.opened&&t.at<=row.collected);
-    assert(tx.length&&tx.every(t=>t.accepted&&/^[0-9a-f]{24}$/.test(t.id)&&t.id===t.responseId&&
-      t.type===257&&t.bytes===32&&t.mappedPort===ep.port&&t.mappedIp===0x7f000001&&
-      !t.error&&t.sent===32&&t.completed>=t.at),'STUN transaction missing or invalid');
+      Number.isSafeInteger(t.at)&&t.at>=row.opened&&t.at<=row.collected);
+    assert(tx.length,'STUN transaction missing or invalid');
+    for(const t of tx) {
+      assert(t.accepted===true&&typeof t.id==='string'&&/^[0-9a-f]{24}$/.test(t.id)&&t.id===t.responseId&&!ids.has(t.id)&&
+        t.type===257&&t.bytes===32&&t.mappedPort===ep.port&&t.mappedIp===0x7f000001&&
+        !t.error&&t.sent===32&&Number.isFinite(t.received)&&Number.isFinite(t.completed)&&
+        t.received>=start&&t.completed>=t.received&&t.completed<=end,'STUN transaction missing or invalid');
+      ids.add(t.id);
+    }
     return {role:row.role,port:ep.port,ids:tx.map(t=>t.id)};
   });
 }

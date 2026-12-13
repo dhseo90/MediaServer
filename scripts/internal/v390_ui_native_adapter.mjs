@@ -3,6 +3,7 @@ import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
 import fs from "node:fs";
+import { domSnapshotDigest } from "./v390_ui_completion_oracle_lib.mjs";
 import { containsForbiddenResponseMaterial } from "./v390_ui_exact_oracle_runtime.mjs";
 import os from "node:os";
 import path from "node:path";
@@ -4244,9 +4245,13 @@ async function createNativePage(playwright, {
         controlAction,
       });
     },
-    screenshot: async outputFile => {
+    screenshot: async (outputFile, measurement, expectedRole) => {
       await assertEvidenceDomSecretsAbsent(page, observedRuntimeSecrets);
-      return page.screenshot({ path: outputFile, fullPage: false });
+      const allow = expectedRole === "operator" && measurement?.route === "/ops/sources" &&
+        measurement.accountRole === "operator" && measurement.caseBinding?.accountRole === "operator";
+      const bytes = await captureEvidenceImage(page, new URL(httpBase).origin, allow);
+      fs.writeFileSync(outputFile, bytes);
+      return bytes;
     },
     consoleEntries: () => sanitizeEvidenceValue(
       bindBrowserConsoleResponseMessages(consoleEntries, networkEntries),
@@ -4292,6 +4297,125 @@ function secretVariants(values) {
     variants.add(new URLSearchParams({ value }).toString().slice("value=".length));
   }
   return [...variants].filter(Boolean).sort((left, right) => right.length - left.length);
+}
+
+// 마스크는 운영자 화면에만 적용한다. 캡처 중 노드 교체나 이동이 있으면
+// 메모리의 이미지를 버린다. 제품 DOM과 입력값은 변경하지 않는다.
+export async function captureEvidenceImage(page, origin, allow) {
+  const guard = await page.evaluateHandle(({origin, allow}) => {
+    const address = /rtsps?:\/\//i;
+    const href = location.href;
+    const permitted = allow && location.origin === origin && location.pathname === "/ops/sources";
+    const inspect = () => {
+      const nodes = new Set();
+      const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (address.test(text.nodeValue)) nodes.add(text.parentElement);
+      }
+      // 분리된 인라인 텍스트는 주소 전체가 보이는 가장 안쪽 요소에서 확인한다.
+      const collect = node => {
+        const count = node.innerText?.match(/rtsps?:\/\//gi)?.length || 0;
+        if (!count) return 0;
+        let covered = 0;
+        for (const child of node.children) {
+          if (child.getClientRects().length) covered += collect(child);
+        }
+        if (count > covered) nodes.add(node);
+        return count;
+      };
+      if (document.body) collect(document.body);
+      for (const field of document.querySelectorAll("input,textarea,select")) {
+        if (address.test(field.value) || address.test(field.placeholder) ||
+            Array.from(field.selectedOptions || []).some(option => address.test(option.label))) nodes.add(field);
+      }
+      return [...nodes].filter(node => node && node.getClientRects().length);
+    };
+    const initial = inspect();
+    const paths = initial.map(node => {
+      const parts = [];
+      for (let el = node; el.parentElement; el = el.parentElement) {
+        parts.unshift(":nth-child(" + (Array.prototype.indexOf.call(el.parentElement.children, el) + 1) + ")");
+      }
+      return [":root", ...parts].join(" > ");
+    });
+    const rect = node => JSON.stringify(node.getBoundingClientRect());
+    const bounds = initial.map(rect);
+    let valid = !initial.length || permitted;
+    const verify = () => {
+      const current = inspect();
+      valid &&= href === location.href && current.length === initial.length &&
+        current.every((node,i) => node === initial[i] && document.querySelector(paths[i]) === node &&
+          rect(node) === bounds[i]);
+      return valid;
+    };
+    let frame;
+    const checkFrame = () => { if (verify()) frame = requestAnimationFrame(checkFrame); };
+    checkFrame();
+    return { paths, valid, finish() { cancelAnimationFrame(frame); return verify(); } };
+  }, {origin, allow});
+  let bytes, stable;
+  try {
+    const paths = await guard.evaluate(state => state.valid ? state.paths : null);
+    if (!paths) throw new Error("source address outside authorized capture");
+    bytes = await page.screenshot({fullPage:false, mask:paths.map(path => page.locator("css=" + path))});
+  } finally {
+    try { stable = await guard.evaluate(state => state.finish()); }
+    finally { await guard.dispose(); }
+  }
+  if (!stable) throw new Error("source address capture changed during screenshot");
+  return bytes;
+}
+
+// 원본의 역할·출처와 실제 필드를 검사한 뒤에만 보존용 사본을 만든다.
+// 실패 원본도 주소 원문을 저장하지 않고 거부 여부와 위치를 남긴다.
+export function projectInteractionTrace(trace, {caseId, accountRole, actionId, httpBase}) {
+  const visual = trace.postActionVisualRoleEvidence;
+  const route = "/ops/sources";
+  const local = value => {
+    try {
+      const url = new URL(value);
+      return url.origin === new URL(httpBase).origin && url.pathname === route && !url.username && !url.password;
+    } catch { return false; }
+  };
+  const authorized = trace.caseId === caseId && accountRole === "operator" &&
+    trace.requested?.accountRole === accountRole && trace.observed?.accountRole === accountRole &&
+    trace.observed?.provenance?.accountRole === "session-whoami" &&
+    trace.observed?.provenance?.screenRoute === "browser-location" &&
+    trace.observed.screenRoute === route && visual?.caseId === caseId &&
+    visual.actionId === actionId && visual.accountRole === accountRole &&
+    visual.source === "browser-auth-whoami" && visual.route === route &&
+    trace.navigation?.sameOrigin === true && trace.navigation.observedPath === route &&
+    local(trace.navigation.url);
+  const findings = [];
+  const address = /rtsps?:\/\/[^\s"'<>\\]*/gi;
+  function visit(value, path, parent) {
+    if (typeof value === "string") return value.replace(address, uri => {
+      const snapshot = /^(actions|rawPrimaryObservations|completionEvents)\.\d+\.(semanticReadback\.observation\.)?(before|after|observed)\.(text|value|title|ariaLabel|href)$/.test(path);
+      const permitted = authorized && snapshot && local(parent.url) &&
+        !/@|(?:token|password|credential|cookie|authorization)=/i.test(uri);
+      findings.push({path, permitted});
+      return "[redacted-source-address]";
+    });
+    if (Array.isArray(value)) return value.map((item, i) => visit(item, path + "." + i, value));
+    if (!value || typeof value !== "object") return value;
+    const start = findings.length;
+    const next = Object.fromEntries(Object.entries(value).map(([key, item]) => {
+      if (/rtsps?:\/\//i.test(key)) throw new Error("source address in observation key");
+      return [key, visit(item, path ? path + "." + key : key, value)];
+    }));
+    // 기존 관측의 무결성을 먼저 확인한다. 보존본에는 실제로 저장할 관측을 결속한다.
+    if (findings.length !== start && path.endsWith(".semanticReadback")) {
+      if (value.schema !== "media-server.v390-ui-semantic-readback.v2" ||
+          !value.observation || value.observationSha256 !== domSnapshotDigest(value.observation)) {
+        throw new Error("invalid original semantic observation digest");
+      }
+      next.observationSha256 = domSnapshotDigest(next.observation);
+    }
+    return next;
+  }
+  const retained = visit(trace, "", null);
+  if (findings.length) retained.sourceAddressRedactions = findings;
+  return {retained, denied:findings.some(row => !row.permitted)};
 }
 
 function sanitizeEvidenceValue(value, secrets) {

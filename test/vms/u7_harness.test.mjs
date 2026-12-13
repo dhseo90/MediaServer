@@ -4,6 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {installSignalOracle,clientSignal,publisherPeer,publisherBindings,publisherProjection,inspectPlaybackResponse,readyPublisher} from './source_effects_browser.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
+import {domSnapshotDigest} from '../../scripts/internal/v390_ui_completion_oracle_lib.mjs';
+import {projectInteractionTrace,captureEvidenceImage} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
 const server='stun:127.0.0.1:4242';
 const args={sourceId:'owned',port:4242,server};
@@ -299,15 +301,99 @@ test('server transactions, endpoint, owner generation, candidate event and SDP m
   };
   const audit={port:4242,...make('sender',4321),receiver:make('receiver',4322)};
   const tx=[4321,4322].map(port=>({
-    at:110,completed:111,accepted:true,address:'127.0.0.1',server:4242,port,
+    at:110,received:109.8074,completed:109.9478,accepted:true,address:'127.0.0.1',server:4242,port,
     id:String(port).repeat(6),responseId:String(port).repeat(6),type:257,bytes:32,
     mappedPort:port,mappedIp:0x7f000001,sent:32}));
-  assert.deepEqual(publisherBindings(audit,tx).map(r=>r.port),[4321,4322]);
+  const bind=(owner,rows)=>publisherBindings(owner,rows,{start:90,end:225});
+  assert.deepEqual(bind(audit,tx).map(r=>r.port),[4321,4322]);
+  assert.throws(()=>bind(audit,[]));
+  assert.throws(()=>bind(audit,[...tx,tx[0]]));
+  assert.throws(()=>publisherBindings(audit,tx,{start:230,end:330}));
   for(const delta of [{at:99},{server:1},{port:4321},{accepted:false},{sent:0},{error:'unsent'},
-    {responseId:tx[0].id},{mappedPort:4321},{mappedIp:1},{completed:109}])
-    assert.throws(()=>publisherBindings(audit,[tx[0],{...tx[1],...delta}]));
+    {responseId:tx[0].id},{mappedPort:4321},{mappedIp:1},{completed:109},{completed:undefined},
+    {received:null},{received:NaN},{at:110.2},{received:0.110},{completed:111000},
+    {received:1010,completed:1011},{received:109.9479},{bytes:31},{sent:31}])
+    assert.throws(()=>bind(audit,[tx[0],{...tx[1],...delta}]));
   for(const change of [{raw:[]},{events:[]},{offered:[]},{sections:[{mid:'1'}]},audit])
-    assert.throws(()=>publisherBindings({...audit,receiver:{...audit.receiver,...change}},tx));
+    assert.throws(()=>bind({...audit,receiver:{...audit.receiver,...change}},tx));
+});
+
+test('촬영 중 같은 위치의 요소 교체와 viewer 주소 노출은 저장 전에 거부한다',async()=>{
+  async function capture(allow,change,initial=true) {
+    const root={}, field={parentElement:root,value:initial?'rtsp://example.invalid/live':'',
+      getClientRects:()=>[{}],getBoundingClientRect:()=>({x:1})};
+    if (initial==='option') Object.assign(field,{value:'id',selectedOptions:[{label:field.value}]});
+    if (initial==='split') Object.assign(field,{innerText:field.value,value:'',children:[]});
+    root.children=[field];
+    let disposed=false, stopped=false, frame;
+    const location={href:'http://localhost/ops/sources',origin:'http://localhost',pathname:'/ops/sources'};
+    const page={
+      evaluateHandle:async(fn,input)=>{
+        const state=vm.runInNewContext('('+fn.toString()+')(input)',{input,location,NodeFilter:{},
+          document:{documentElement:root,body:initial==='split'?field:null,createTreeWalker:()=>({nextNode:()=>null}),
+            querySelectorAll:()=>root.children,querySelector:()=>root.children[0]},
+          requestAnimationFrame:f=>{frame=f;return 1;},cancelAnimationFrame:()=>{stopped=true;}});
+        return {evaluate:fn=>fn(state),dispose:async()=>{disposed=true;}};
+      },
+      locator:x=>x,
+      screenshot:async options=>{
+        assert.deepEqual([...options.mask],initial?['css=:root > :nth-child(1)']:[]);
+        change(root,field,frame);
+        return 'pixels';
+      },
+    };
+    try {return await captureEvidenceImage(page,location.origin,allow);}
+    finally {assert(disposed&&stopped);}
+  }
+  assert.equal(await capture(true,()=>{}),'pixels');
+  assert.equal(await capture(false,()=>{},false),'pixels');
+  for(const initial of [true,'split','option']){
+    await assert.rejects(capture(false,()=>{},initial),/outside authorized/);
+    assert.equal(await capture(true,()=>{},initial),'pixels');
+  }
+  await assert.rejects(capture(true,(root,field)=>{root.children=[{...field}];}),/changed during/);
+  await assert.rejects(capture(false,(_root,field,frame)=>{
+    field.value='rtsps://example.invalid';frame();field.value='';
+  },false),/changed during/);
+});
+
+test('실제 역할·화면·출처가 일치하는 DOM 사본만 주소를 가리고 잘못된 노출은 거부한다',()=>{
+  const owner={caseId:'SRC-007',actionId:'primary',accountRole:'operator',httpBase:'http://127.0.0.1:8012'};
+  const route='/ops/sources', url=owner.httpBase+route;
+  const text='one rtsp://127.0.0.1:8554/demo two RTSPS://example.invalid/live';
+  const trace={caseId:owner.caseId,requested:{accountRole:owner.accountRole},
+    observed:{screenRoute:route,accountRole:owner.accountRole,provenance:{accountRole:'session-whoami',screenRoute:'browser-location'}},
+    navigation:{sameOrigin:true,observedPath:route,url},
+    postActionVisualRoleEvidence:{...owner,source:'browser-auth-whoami',route},
+    actions:[{before:{url,text,candidateCount:2},after:{url,text}}]};
+  const {retained,denied}=projectInteractionTrace(trace,owner);
+  assert.equal(denied,false);
+  assert.equal(retained.sourceAddressRedactions.length,4);
+  assert.equal(retained.actions[0].before.candidateCount,2);
+  assert.equal(trace.actions[0].before.text,text);
+  const observation={before:{url,text}};
+  const readback={schema:'media-server.v390-ui-semantic-readback.v2',observation,observationSha256:domSnapshotDigest(observation)};
+  const sealed={...trace,completionEvents:[{semanticReadback:readback}]};
+  const projected=projectInteractionTrace(sealed,owner).retained.completionEvents[0].semanticReadback;
+  assert.notEqual(projected.observationSha256,readback.observationSha256);
+  assert.equal(projected.observationSha256,domSnapshotDigest(projected.observation));
+  observation.before.text+=' stale';
+  assert.throws(()=>projectInteractionTrace(sealed,owner),/invalid original/);
+  assert.doesNotMatch(JSON.stringify(retained),/rtsps?:\/\//i);
+  for(const change of [
+    r=>r.observed.provenance.accountRole='fixture',r=>r.observed.provenance.screenRoute='request',
+    r=>r.requested.accountRole='viewer',r=>r.observed.accountRole='viewer',
+    r=>r.postActionVisualRoleEvidence.source='fixture',r=>r.postActionVisualRoleEvidence.actionId='stale',
+    r=>r.navigation.sameOrigin=false,r=>r.actions[0].before.url='http://foreign.invalid/ops/sources',
+    r=>r.actions[0].after.value='rtsp://user:secret@example.invalid/input',
+    r=>r.responseInspection={nested:[{text},{attributes:{title:text}}]},
+    r=>r.actions[0].after.semanticNodes=[{nodeTexts:[text]}],
+  ]){
+    const copy=structuredClone(trace);change(copy);
+    const output=projectInteractionTrace(copy,owner);
+    assert(output.denied);
+    assert.doesNotMatch(JSON.stringify(output),/rtsps?:\/\/|user:secret/i);
+  }
 });
 
 function observationTools(){

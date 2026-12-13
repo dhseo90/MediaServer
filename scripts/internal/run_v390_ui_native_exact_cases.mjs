@@ -12,6 +12,7 @@ import {
   bindDocumentFormSubmission,
   createNativeRequestLifecycleLedger,
   createNativePlaywrightAdapter,
+  projectInteractionTrace,
 } from "./v390_ui_native_adapter.mjs";
 import { evaluateRegisteredBrowserCallback } from "./v390_ui_browser_callback_boundary.mjs";
 import {
@@ -529,7 +530,7 @@ process.on("exit", () => {
   try {
     caseRuntime.assertSecretsAbsentFromArtifacts(outputDir);
   } catch (error) {
-    console.error(`[secret-artifact-fail] ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`[secret-artifact-fail] ${safeCaseChildFailureMessage(error)}`);
     process.exitCode = 1;
   } finally {
     caseRuntime.releaseSecrets();
@@ -1724,6 +1725,10 @@ function caseFailureSite(stage, error) {
     ["timeline-identity", "EVT-004 post-cleanup runtime state identity differs"],
     ["state-return", "authoritative state cleanup restoration failed"],
     ["unexpected-state", "cleanup/readback left authoritative state changed"],
+    ["address-location", "source address outside authorized"],
+    ["address-owner", "source address capture changed"],
+    ["address-key", "source address in observation key"],
+    ["observation-integrity", "invalid original semantic observation digest"],
     ["projection", "endpoint response projection failed"],
     ["response-timeout", "action response barrier timeout"],
     ["body-incomplete", "registered response body evidence incomplete"],
@@ -2201,6 +2206,7 @@ function writeCaseChildSummaryAtomic(filePath, serialized) {
 }
 
 function writeAtomicCaseArtifact(filePath, serialized) {
+  assert(!/rtsps?:\/\//i.test(serialized), "source address in child artifact");
   const directory = path.dirname(filePath);
   const metadata = fs.statSync(directory);
   if (!metadata.isDirectory() || fs.existsSync(filePath)) {
@@ -2307,6 +2313,26 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     rawPrimaryObservations: [],
     expectedResults: structuredClone(item.workflow.expectedResults),
     cleanup: [],
+  };
+  const retainTrace = ({ failure = false } = {}) => {
+    let projection;
+    try {
+      projection = projectInteractionTrace(trace, {
+        caseId: item.caseId, accountRole: item.accountRole,
+        actionId: item.oracle.primaryActionId, httpBase: options.httpBase,
+      });
+    } catch (error) {
+      if (!failure) throw error;
+      // 잘못된 키나 손상된 원본을 정상 증거로 다시 봉인하지 않는다.
+      writeJson(tracePath, {
+        caseId: item.caseId, failureSites: trace.failureSites, status: "FAIL",
+        projectionFailure: caseFailureSite("trace-projection", error),
+      });
+      return;
+    }
+    writeJson(tracePath, projection.retained);
+    if (projection.denied && !failure) throw new Error("source address outside authorized DOM observation");
+    return projection.retained;
   };
   const runtimeState = new Map();
   let caseContext = null;
@@ -2932,7 +2958,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       accountRole: visualMeasurement.accountRole,
       source: "browser-auth-whoami",
     };
-    await browser.screenshot(screenshotPath);
+    await browser.screenshot(screenshotPath, visualMeasurement, item.accountRole);
     await executeWorkflowCleanup(browser, item, runtimeState, caseRuntime, caseContext, trace);
     await browser.waitForPendingRequestSnapshot({
       minimumObservationMs: 250,
@@ -2979,7 +3005,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       entries: browser.consoleEntries(),
     });
     if (browser.responseInspection) trace.responseInspection = browser.responseInspection();
-    writeJson(tracePath, trace);
+    const retainedTrace = retainTrace();
     caseResult = {
       caseId: item.caseId,
       featureId: item.featureId,
@@ -3046,7 +3072,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
         cleanupEntries: trace.cleanup,
       }),
       oracleSeed: item.oracle,
-      completionOracle: trace.completionEvents,
+      completionOracle: retainedTrace.completionEvents,
       screenshotPath,
       tracePath,
       browserConsolePath: consolePath,
@@ -3226,10 +3252,10 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
         writeJson(consolePath, {
           schema: "media-server.v390-ui-native-browser-console.v1",
           caseId: item.caseId,
-          entries: browser ? browser.consoleEntries() : [],
+          entries: browser ? safeFailureArtifact(browser.consoleEntries()) : [],
         });
         if (browser?.responseInspection) trace.responseInspection = browser.responseInspection();
-        writeJson(tracePath, trace);
+        retainTrace({failure:true});
       } catch (error) {
         cleanupFailure ||= error;
         failureLifecycleEvidence.cleanupAttestation = buildCaseCleanupAttestation({
@@ -3288,13 +3314,13 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
 }
 
 function createFailedCaseResult(item, error, diagnosticChild) {
-  return {
+  const failed = {
     caseId: item.caseId,
     featureId: item.featureId,
     status: "FAIL",
     reason: diagnosticChild
       ? safeDiagnosticFailureClass(error)
-      : (error instanceof Error ? error.message : String(error)),
+      : safeCaseChildFailureMessage(error),
     dispatch: "playwright-native",
     manualIntervention: false,
     actualBrowserExecution: error?.actualBrowserExecution === true,
@@ -3312,6 +3338,12 @@ function createFailedCaseResult(item, error, diagnosticChild) {
     } : {}),
     ...(error?.partialArtifacts || {}),
   };
+  return safeFailureArtifact(failed);
+}
+
+function safeFailureArtifact(artifact) {
+  return JSON.parse(JSON.stringify(artifact, (_key, value) => typeof value === "string"
+    ? value.replace(/rtsps?:\/\/[^\s"'<>\\]*/gi, "[redacted-source-address]") : value));
 }
 
 function caseExecutionFailure(
@@ -3657,7 +3689,7 @@ async function executeVisualMatrix(adapter) {
             ownershipMode: "live-visual-measurement-complete",
           });
         }
-        await browser.screenshot(screenshotPath);
+        await browser.screenshot(screenshotPath, measurement, variant.accountRole);
         probes.push({
           id,
           canonicalCaseId: variant.canonicalCaseId,
@@ -6871,7 +6903,9 @@ function readJson(relativePath) {
 }
 
 function writeJson(filePath, value) {
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  const serialized = JSON.stringify(value, null, 2);
+  assert(!/rtsps?:\/\//i.test(serialized), "source address in evidence output");
+  fs.writeFileSync(filePath, serialized + "\n", "utf8");
 }
 
 function diagnosticChildSourceBinding(caseId) {
