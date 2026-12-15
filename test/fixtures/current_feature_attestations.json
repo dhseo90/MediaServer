@@ -1780,34 +1780,6 @@
       }
     },
     {
-      "id": "SAFE-202",
-      "review": "5d73477d4ada2454f3bc7ef425b263c1595ec08ee9fce3e49d214640bf6326fa",
-      "reviewer": "u7-integrated-source-reviewer",
-      "implementationContext": "v460-u7-integrated-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-closure-627ff7a31356ca89ca0276b35009a9b5658a3334",
-      "target": {
-        "base": "601b074bb196fa4dfe554c3e05eebf10c43c9985",
-        "tree": "627ff7a31356ca89ca0276b35009a9b5658a3334",
-        "diffSha256": "e9628b43db0d82a26c58c758e5014915c39a1436d76bb3a369035fb899d6b49a",
-        "candidate": "b910282bdfbacfcd43de1ecf7a3c98fe09dc1a81"
-      }
-    },
-    {
-      "id": "OPS-169",
-      "review": "5d73477d4ada2454f3bc7ef425b263c1595ec08ee9fce3e49d214640bf6326fa",
-      "reviewer": "u7-integrated-source-reviewer",
-      "implementationContext": "v460-u7-integrated-main",
-      "reviewContext": "u7-independent-integration",
-      "delivery": "u7-closure-627ff7a31356ca89ca0276b35009a9b5658a3334",
-      "target": {
-        "base": "601b074bb196fa4dfe554c3e05eebf10c43c9985",
-        "tree": "627ff7a31356ca89ca0276b35009a9b5658a3334",
-        "diffSha256": "e9628b43db0d82a26c58c758e5014915c39a1436d76bb3a369035fb899d6b49a",
-        "candidate": "b910282bdfbacfcd43de1ecf7a3c98fe09dc1a81"
-      }
-    },
-    {
       "id": "SAFE-110",
       "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
       "reviewer": "DEV-review-trust",
@@ -9467,20 +9439,6 @@
     },
     {
       "id": "EVT-066",
-      "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
-      "reviewer": "DEV-review-trust",
-      "implementationContext": "main-u7-recovery-5c22",
-      "reviewContext": "trust-u7-independent-readonly-5c22",
-      "delivery": "team-root-trust_u7-frozen-82b3e5fded6f",
-      "target": {
-        "base": "5c22f6d697b5bbf08ed3a8919f9d5558d27a9616",
-        "tree": "82b3e5fded6f7cb783c32e31ed4e07431f0e83fd",
-        "diffSha256": "521634746b633c0279d209ae3f9cba9a8e681b330cbfa510a61ceca601a9907f",
-        "candidate": "41462a3079adcc72fec70508da53e1eb33488fe8"
-      }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
       "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
       "reviewer": "DEV-review-trust",
       "implementationContext": "main-u7-recovery-5c22",

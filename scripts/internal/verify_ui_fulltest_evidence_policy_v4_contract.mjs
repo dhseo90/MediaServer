@@ -21,7 +21,7 @@ import {
 import { expandVisualMatrixPlan } from "./v390_ui_visual_evidence.mjs";
 import * as policyLibrary from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import { qualifyRawCase } from "./v390_ui_policy_v4_independent_qualifier.mjs";
-import { materializeComposedClientPostconditions } from "./v390_ui_completion_oracle_lib.mjs";
+import { domSnapshotDigest, reviewFields, materializeComposedClientPostconditions } from "./v390_ui_completion_oracle_lib.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, "../..");
@@ -129,6 +129,23 @@ try {
     assert(result.evidenceEligibility === "eligible", result.reasons.join("; "));
     assert(result.qualifiedCaseCount === 424, "full-suite qualified count mismatch");
     assert(result.uiFulltestPass === true, "exact 424 closure should satisfy contract algorithm");
+  });
+
+  check("raw write qualification rejects a default incident or a different saved category", () => {
+    for (const id of ["EVT-037", "EVT-068", "RULE-033"]) {
+      const nativeCase = nativeById.get(id);
+      const trace = makeRawTrace(nativeCase);
+      const mutation = trace.rawPrimaryObservations[0].semanticReadback.observation.runtimeMutationReadback;
+      if (id === "RULE-033") mutation.profileChain.readback = domSnapshotDigest({
+        id:mutation.fixtureId, trackingClasses:["person","car"],
+      });
+      else mutation.reviewChain.storage.incidentStatus = reviewFields({ incidentStatus: "new" }).incidentStatus;
+      const result = qualifyRawCase({trace, requested:nativeCase.requestedProjection, observed:nativeCase.observedProjection,
+        canonicalCase:canonicalManifestSource.cases.find(row => row.testId === id), nativeCase});
+      const kind = id === "RULE-033" ? "profile" : "review";
+      assert(!result.qualified && result.reasons.includes("raw-primary-" + kind + "-owner-or-value-mismatch"),
+        id + " accepted an unrelated stored value");
+    }
   });
 
   check("full closure rejects a replayed EVT pair under another parent", () => {
@@ -986,7 +1003,10 @@ function emptyConsoleCensus() {
 function makeRawTrace(nativeCase) {
   const expected = nativeCase.workflow.expectedResults[0].completion;
   const selector = expected.controlSelector;
-  const requestId = `${nativeCase.caseId}:contract-request`;
+  const id = nativeCase.caseId;
+  const review = /^EVT-(021|037|061|068)$/.test(id);
+  const profile = /^RULE-0(2[6-9]|3[0-3])$/.test(id);
+  const requestId = id + (review ? ":request-1" : ":contract-request");
   const before = rawSnapshot(selector, expected, false);
   const after = rawSnapshot(selector, expected, true);
   const readbackExpectation = materializeContractReadbackExpectation(
@@ -1024,6 +1044,40 @@ function makeRawTrace(nativeCase) {
       url: `http://127.0.0.1${expected.request.urlPath}`,
     },
   ] : [];
+  // 이 계약 전용 입력은 실제 계정·저장소·영수증과 연결하지 않는다.
+  if (profile || review) {
+    const [start, response] = networkEntries;
+    const input = nativeCase.workflow.inputs.find(row => row.kind === "reversible-fixture-record").actualValue;
+    const mutation = readbackObservation.runtimeMutationReadback;
+    Object.assign(mutation, {fixtureId:input.id, endpoint:expected.request.urlPath});
+    const auditIdSha256 = domSnapshotDigest([id,"contract-audit"]);
+    const role = nativeCase.accountRole;
+    if (profile) {
+      const value = {"RULE-026":{detector:"yolo"}, "RULE-027":{detector:"dummy"}, "RULE-028":{fps:9},
+        "RULE-029":{maxQueue:3}, "RULE-030":{confidence:0.75}, "RULE-031":{nms:0.55},
+        "RULE-032":{inputWidth:320,inputHeight:320}, "RULE-033":{trackingClasses:["person","vehicle"]}}[id];
+      const hash = domSnapshotDigest({id:input.id,...value});
+      response.profilePut = {submitted:hash,returned:hash};
+      mutation.profileChain = {role,target:"profile:"+input.id,requestId,auditIdSha256,
+        previous:mutation.beforeSha256,audit:hash,readback:hash};
+    } else {
+      const fields = reviewFields(input);
+      const actionInvocationId = id + ":contract-action";
+      start.actionInvocationId = response.actionInvocationId = actionInvocationId;
+      start.requestBody = {reviewFields:clone(fields)};
+      response.reviewPut = {role,fields:clone(fields)};
+      mutation.mode = "event-review-joined-record";
+      const chain = {caseId:id,eventId:input.id,role,requestId,caseRequestIdentity:requestId,actionInvocationId,
+        correlationId:expected.correlationId,method:"PUT",status:200,path:mutation.endpoint,beforeStatus:"new",
+        eventBefore:"3".repeat(64),eventAfter:"3".repeat(64),auditIdSha256,
+        auditAction:{"EVT-021":"event-review-update","EVT-037":"incident-action-update",
+          "EVT-061":"operator-feature-correction-update","EVT-068":"operator-resolution-flow-update"}[id]};
+      if (id === "EVT-068") Object.assign(chain, {resolution:"resolved",close:false,reopen:true});
+      for (const stage of ["expected","selected","submitted","request","response","storage","file","audit"])
+        chain[stage] = clone(fields);
+      mutation.reviewChain = chain;
+    }
+  }
   const actions = [{
     actionId: expected.actionId,
     kind: expected.actionKind,
