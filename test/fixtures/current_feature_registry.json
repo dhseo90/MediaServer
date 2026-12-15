@@ -3714,7 +3714,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -3722,7 +3723,8 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "action": "source 활성/비활성 상태",
       "expect": {
@@ -3751,7 +3753,8 @@
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "uiCases": [
         {
@@ -4330,7 +4333,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -4338,7 +4342,8 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "action": "PublishedView 활성/비활성",
       "expect": {
@@ -4367,7 +4372,8 @@
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/source_effects_browser.mjs"
       ],
       "uiCases": [
         {
@@ -9179,7 +9185,9 @@
         "frontend/src/scenarios.css"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rules_roundtrip.mjs"
+        "scripts/internal/verify_ops_rules_roundtrip.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -9187,7 +9195,9 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "action": "tracker=none이면 Re-ID off 강제 또는 거부",
       "expect": {
@@ -9216,7 +9226,9 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [
         {
@@ -12209,7 +12221,9 @@
         "frontend/src/scenarios.css"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rule_relationships.mjs"
+        "scripts/internal/verify_ops_rule_relationships.mjs",
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -12217,7 +12231,9 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_rule_relationships.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "action": "inactive channel/View 검증",
       "expect": {
@@ -12245,7 +12261,9 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {

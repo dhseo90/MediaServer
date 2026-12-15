@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -125,10 +125,22 @@ try {
   const vaRulesAfterCreate = (await request("GET", "/lab/analysis/va-rules", undefined, 200)).json;
   assert(createdVaRule.json?.vaRule?.id === vaRuleId && duplicateVaRule.status === 400 && vaRulesAfterCreate.vaRules.some(item => item?.id === vaRuleId), "LAB-011 vaRule create/validation/readback failed");
 
-  const updatedVaRule = await request("PUT", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, vaRulePayload(vaRuleId, profileId, ruleId, 20), 200);
+  const acceptedVaRule = vaRulePayload(vaRuleId, profileId, ruleId, 20);
+  const updatedVaRule = await request("PUT", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, acceptedVaRule, 200);
   const invalidVaRule = await request("PUT", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, vaRulePayload(`${vaRuleId}-wrong`, profileId, ruleId, 30), 400);
   const vaRuleReadback = (await request("GET", `/lab/analysis/va-rules/${encodeURIComponent(vaRuleId)}`, undefined, 200)).json;
   assert(updatedVaRule.json?.vaRule?.priority === 20 && invalidVaRule.status === 400 && vaRuleReadback.vaRule?.priority === 20, "LAB-012 vaRule update/validation/readback failed");
+
+  if (managedServer && process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    // 기존 기동의 소유 VA Rule과 같은 입력에서 추적 조합만 바꾸고 재조회한다.
+    const input=structuredClone(acceptedVaRule);
+    input.analysis.trackingPolicy={tracker:"none",reid:"assist"};
+    const route="/lab/analysis/va-rules/"+encodeURIComponent(vaRuleId);
+    const refused=await request("PUT",route,input,400);
+    const readback=await request("GET",route,undefined,200);
+    console.log(JSON.stringify({rejectedTracker:rejectedTrackerObservation(
+      vaRuleId,acceptedVaRule,vaRuleReadback.vaRule,input,refused,readback.json.vaRule)}));
+  }
 
   const tapListBefore = (await request("GET", "/lab/analysis/taps", undefined, 200)).json;
   assert(Array.isArray(tapListBefore.taps), "LAB-017 tap list schema missing");

@@ -702,6 +702,59 @@ test('cleanup continues after release failure and preserves it ahead of both out
   });
 });
 
+// 같은 실행의 단일 입력으로 거부 두 건과 실제 허용 분기를 잇는다. 모의 응답은 실행 증거가 아니다.
+test('rule availability controls only the owned enabled bit before an identical allowed request',async()=>{
+  const {observeRuleAvailability}=await import('./source_effects_browser.mjs');
+  const id='882220',generation='operator';
+  const saved={source:{sourceId:id,enabled:true},view:{viewId:id,sourceId:id,enabled:true,
+    allowedOverlayModes:['raw','va-rule'],allowedRuleIds:['882202']}};
+  const idle={sourceLifecycle:{clientSessionAliases:0,httpEgressSessions:0,activeAnalysisTaps:0,resourceActiveSessions:0,
+    activeSessions:0,registryActiveStreams:0,resourceActiveStreams:0},analysisMatching:{activeTaps:[]},
+    webrtcHttp:{metadataDataChannel:{sessions:[]}},debugCounters:{sharedStreamSubscriberAddedCount:0,sharedStreamSubscriberRemovedCount:0}};
+  for(const fault of ['','reason','session','leak','role','restore','visible','request','positive','concurrent']){
+    let seq=0;
+    const pair=structuredClone(saved),posts=[];
+    const admin=async(method,route,expected,data)=>{
+      if(route.endsWith('/status')){
+        const body=structuredClone(idle);
+        if(fault==='leak'&&posts.length)body.sourceLifecycle.activeAnalysisTaps++;
+        return {body};
+      }
+      const key=route.includes('/sources')?'source':'view';
+      if(method==='PUT'){
+        assert.equal(route,'/ops/api/'+key+'s/'+id);
+        if(fault==='restore'&&data.enabled)throw Error('restore failed');
+        pair[key]=structuredClone(data);
+      } else return {body:{[key+'s']:[pair[key]]}};
+    };
+    const operator=async(method,route,expected,request)=>{
+      const active=pair.source.enabled&&pair.view.enabled;
+      const listing=route==='/client/api/views';
+      const error=pair.source.enabled?'PublishedView not found':'PublishedView source is not available';
+      if(method==='POST'){
+        assert.equal(route,'/client/api/views/'+id+'/webrtc/session');
+        posts.push(request);
+        if(fault==='concurrent')pair.view.sourceId='other';
+        if(fault==='request')throw Error('first failure');
+      }
+      const status=listing||active&&fault!=='positive'?200:404;
+      return {status,generation:fault==='role'?'other':generation,requestId:String(++seq),
+        body:listing?{views:fault==='visible'?[pair.view]:[]}:status===200?{sessionId:'owned'}:
+          {error:fault==='reason'?'other':error,sessionId:fault==='session'?'unexpected':undefined}};
+    };
+    const run=()=>observeRuleAvailability({admin,operator,id,saved,generation,remember(){}});
+    if(fault)await assert.rejects(run);
+    else {
+      const {availability}=await run();
+      assert.deepEqual(availability.refused.map(r=>r.kind),['source','view']);
+      assert.equal(availability.accepted.status,200);
+      assert.deepEqual(posts,Array(3).fill({overlayMode:'va-rule',ruleId:'882202'}));
+    }
+    if(fault==='concurrent')assert.equal(pair.view.sourceId,'other');
+    else if(fault!=='restore')assert.deepEqual(pair,saved);
+  }
+});
+
 // 실제 API 기록기와 규칙 제거 분기를 사용한다. 이 임시 응답은 실행 증거로 등록하지 않는다.
 test('existing alias survives rule removal until owned DELETE, new session remains denied',async t=>{
   const {observeRuleRemoval}=await import('./source_effects_browser.mjs');

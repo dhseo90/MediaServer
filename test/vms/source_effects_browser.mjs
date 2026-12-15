@@ -1921,6 +1921,62 @@ export async function observeRuleRemoval({admin,operator,id,saved,file,alias,rem
     removed:request(change),icePost:request(post),iceGet:request(get),denied:request(denied)};
 }
 
+// 검증용 소스·뷰의 활성 여부만 바꾸고 매번 원상 복구한다. 거부와 실제 허용 요청에서
+// 계정, 규칙, 대상, payload를 공유한다. 예상 밖에 생성된 별칭도 호출자의 반환 경로로 넘긴다.
+export async function observeRuleAvailability({admin,operator,id,saved,generation,remember}) {
+  const prefix='/client/api/views/'+id;
+  const request={overlayMode:'va-rule',ruleId:allowed};
+  const submit=expected=>operator('POST',prefix+'/webrtc/session',expected,request,remember);
+  const ref=r=>{
+    assert.equal(r.generation,generation);
+    return {id:r.requestId,status:r.status,sha256:r.sha256};
+  };
+  const idle=async()=>{
+    const state=(await admin('GET','/ops/api/runtime/status')).body;
+    assert(ruleResourcesReturned(state),'inactive rule request left resources');
+    return {counts:ruleCounts(state),subscriptions:subscribers(state)};
+  };
+  objectFields(saved.source,{sourceId:id,enabled:true});
+  objectFields(saved.view,{sourceId:id,viewId:id,enabled:true,allowedRuleIds:[allowed]});
+  assert(saved.view.allowedOverlayModes.includes(request.overlayMode));
+  const refused=[];
+  for(const [kind,route,reason] of [
+    ['source',sourceRoute,'PublishedView source is not available'],['view',viewRoute,'PublishedView not found']]) {
+    assert.deepEqual(await readPair(admin,id),saved);
+    const disabled={...saved,[kind]:{...saved[kind],enabled:false}};
+    const failures=[];
+    try {
+      await admin('PUT',route+'/'+id,200,disabled[kind]);
+      assert.deepEqual(await readPair(admin,id),disabled);
+      const before=await idle();
+      const list=await operator('GET','/client/api/views');
+      assert(Array.isArray(list.body.views)&&!list.body.views.some(view=>view.viewId===id));
+      const detail=await operator('GET',prefix,404);
+      const denied=await submit(404);
+      for(const row of [detail,denied]) {
+        assert.equal(row.status,404);
+        assert.equal(row.body.error,reason);
+        assert(!row.body.sessionId&&!row.body.clientSessionId);
+      }
+      const after=await idle();
+      assert.deepEqual(after,before);
+      refused.push({kind,reason,list:ref(list),detail:ref(detail),denied:ref(denied),before,after});
+    } catch(error){failures.push(error);}
+    try {
+      const current=await readPair(admin,id);
+      if(keyChanged(current,saved)){
+        assert.deepEqual(current,disabled,'unexpected change before rule availability restore');
+        await admin('PUT',route+'/'+id,200,saved[kind]);
+      }
+      assert.deepEqual(await readPair(admin,id),saved);
+    } catch(error){failures.push(error);}
+    throwFailures(failures);
+  }
+  const accepted=await submit(200);
+  assert.equal(accepted.status,200);
+  return {body:accepted.body,availability:{id,request,refused,accepted:ref(accepted)}};
+}
+
 async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir,fullSession) {
   await registerSourceRules(admin,ownedRules,file);
   await page.goto(base+ops+'#channel='+id);
@@ -1955,7 +2011,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   const remember=(_,body)=>{
     if(typeof body?.sessionId==='string' && /^[a-zA-Z0-9_-]+$/.test(body.sessionId)) sessions.add(body.sessionId);
   };
-  let applied,blocked,retirement,removal,restore=false;
+  let applied,blocked,retirement,removal,availability,restore=false;
   try {
     blocked=await operator('POST',endpoint,400,{overlayMode:'va-rule',ruleId:refused},remember);
     journal(dir,{phase:'rule-refusal',status:blocked.status,sha256:blocked.sha256});
@@ -1966,7 +2022,12 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
     const priorIds=baseline.analysisMatching.activeTaps.map(t=>t.tapId);
     assert.deepEqual(rejected.analysisMatching.activeTaps.map(t=>t.tapId),priorIds);
     assert.equal((await summary()).metadata.provided,false);
-    const {body}=await operator('POST',endpoint,200,{overlayMode:'va-rule',ruleId:allowed},remember);
+    const success=fullSession
+      ? await observeRuleAvailability({admin,operator,id,saved,generation:blocked.generation,remember})
+      : await operator('POST',endpoint,200,{overlayMode:'va-rule',ruleId:allowed},remember);
+    const {body}=success;
+    availability=success.availability;
+    if(availability)journal(dir,{phase:'rule-availability',...availability});
     assert(sessions.has(body.sessionId)&&body.clientSessionId===body.sessionId&&body.offer);
     assert(Array.isArray((await operator('GET',endpoint+'/'+body.sessionId+'/ice')).body.candidates));
     const samples=[];
@@ -2052,7 +2113,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   verifyRuleConflict(edited,competing,after);
   assert(ruleResourcesReturned(await status()),'rule resources reappeared after retirement');
   return {normal:{allowed:[allowed],applied,listed:true,detail:true,retirement},error:{refused,status:blocked.status,conflict:true},
-    boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles,...(removal?{ruleRemoval:removal}:{})}};
+    boundary:{retained:edited.view,competingPolicyRetained:after.view.maxTiles,...(removal?{ruleRemoval:removal,availability}:{})}};
 }
 
 // 6개 후속 조작의 진입 전까지 이번 생성 응답으로 증명한 자원만 반환한다.

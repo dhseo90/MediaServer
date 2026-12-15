@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
+import {rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
 
 test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => {
   const previous = process.env.MEDIA_SERVER_API_OBSERVATIONS;
@@ -56,4 +56,19 @@ test('자연스러운 정상 종료만 허용하고 강제 정리와 조기 종�
   const forced = child(0,true);
   await assert.rejects(stopOwnedApi(forced,[],5),/did not exit normally/);
   assert.deepEqual(forced.signals,['SIGTERM','SIGKILL']);
+});
+
+test('저장한 VA 규칙에서 tracker 조합만 바꾼 거부와 완전한 재조회를 대조한다',()=>{
+  const prior={id:'812',priority:20,analysis:{classes:['person'],trackingPolicy:{tracker:'lite',reid:'off'}}};
+  const changed=structuredClone(prior);
+  changed.analysis.trackingPolicy={tracker:'none',reid:'assist'};
+  const response={status:400,json:{error:'vaRule analysis.trackingPolicy.reid must be off when tracker is none'}};
+  const check=(input,refused,after)=>rejectedTrackerObservation('812',prior,prior,input,refused,after);
+  const record=check(changed,response,structuredClone(prior));
+  assert.equal(record.priorSha256,record.readbackSha256);
+  for(const input of [prior,{...changed,id:'813'},{...changed,priority:21}]) assert.throws(()=>check(input,response,prior));
+  for(const after of [null,changed,{...prior,priority:30}]) assert.throws(()=>check(changed,response,after));
+  for(const refused of [{...response,status:200},{status:400,json:{error:'other'}}]) {
+    assert.throws(()=>check(changed,refused,prior));
+  }
 });

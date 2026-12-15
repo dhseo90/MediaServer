@@ -1,4 +1,5 @@
 // 파일 용도: 격리 API 검사의 응답과 소유 서버 종료를 안정화 원본 로그에 남긴다.
+import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import net from 'node:net';
 import fs from 'node:fs';
@@ -38,6 +39,21 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     mime:/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mediaType) ? mediaType : undefined,
     request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
+}
+
+// 등록된 규칙에 금지된 조합만 바꾸어 제출한다. 요청 성공이나 다른 거부 사유는 인정하지 않는다.
+export function rejectedTrackerObservation(id,accepted,before,input,response,after) {
+  const invalid={tracker:'none',reid:'assist'};
+  const reason='vaRule analysis.trackingPolicy.reid must be off when tracker is none';
+  const expected={...accepted,analysis:{...accepted.analysis,trackingPolicy:invalid}};
+  if(typeof id!=='string' || !id || before?.id!==id || accepted.id!==id || !isDeepStrictEqual(input,expected) ||
+    before.analysis?.trackingPolicy?.tracker!=='lite' || before.analysis.trackingPolicy.reid!=='off' ||
+    !isDeepStrictEqual(input.analysis?.trackingPolicy,invalid) || response.status!==400 ||
+    response.json?.error!==reason || !isDeepStrictEqual(before,after))
+    throw Error('invalid tracker policy must be refused without changing the rule');
+  const fingerprint=row=>createHash('sha256').update(JSON.stringify(row)).digest('hex');
+  return {id,request:invalid,prior:{tracker:before.analysis.trackingPolicy.tracker,reid:before.analysis.trackingPolicy.reid},status:response.status,reason,
+    priorSha256:fingerprint(before),readbackSha256:fingerprint(after)};
 }
 
 // fetch는 HEAD 본문을 숨긴다. 소유한 loopback 연결에서 헤더 뒤 바이트까지 읽는다.
