@@ -1154,6 +1154,58 @@ function verifyUsersDirect(id,row,raw,pid,invocationId) {
   ordered(error.anonymous,error.viewer,principal,error.crossView,before,asset,after,returned);
 }
 
+// 공식 화면은 진입과 비변경, 안정화는 비활성 레지스트리, 전체 채널은 같은 규칙의 거부·허용을
+// 관측한다. 제공된 보조 지문의 비교 외에 각 단계의 필수 연결이 실제로 있는지도 확인한다.
+const inactiveRuleFeatures=['SRC-011','SRC-020','RULE-096'];
+export function verifyAvailabilityLinks(id,qualified) {
+  assert(inactiveRuleFeatures.includes(id));
+  const requireLink=(area,target,other,kind)=>{
+    const links=qualified.get(id+'/'+area)?.checks.normal.supplements??[];
+    const matches=links.filter(link=>link.id===target&&link.area===other&&link.kind===kind);
+    assert.equal(matches.length,1,'missing or duplicate inactive rule evidence: '+id+'/'+area);
+    compareSupplement(matches[0],qualified);
+  };
+  requireLink('actual-ui',id,'stabilization','normal');
+  requireLink('stabilization','SRC-022','actual-ui','boundary');
+}
+
+// 전체 채널에서 이미 봉인한 원본을 한 번 판독한다. 상태 코드만 맞는 타 계정·타 규칙·타 요청을 거부한다.
+function verifyAvailability(row,records,one) {
+  const proof=row.boundary.availability;
+  const {at,phase,...observed}=one(r=>r.phase==='rule-availability');
+  assert.deepEqual(observed,proof);
+  assert(row.role==='operator' && row.route==='/ops/sources' && proof.id===row.boundary.ruleRemoval.view);
+  assert.deepEqual(proof.request,{overlayMode:'va-rule',ruleId:row.normal.applied.ruleId});
+  assert.deepEqual(proof.refused.map(r=>r.kind),['source','view']);
+  const prefix='/client/api/views/'+proof.id;
+  let last=-1,owner;
+  function request(ref,method,route,status,reason) {
+    const r=one(r=>r.phase==='source-http' && r.id===ref.id);
+    owner??=r.keyId;
+    assert(records.indexOf(r)>last && owner && owner===r.keyId && r.role==='operator' &&
+      r.method===method && r.targetSha256===digest(route) && r.expected===status && r.status===status &&
+      r.status===ref.status && hashPattern.test(ref.sha256) && r.sha256===ref.sha256 && r.disposed===true &&
+      r.format==='json' && !r.readFailure && !r.observerFailure && !r.mismatch,'inactive rule response differs');
+    assert.equal(r.inputSha256,digest(method==='GET'?'':JSON.stringify(proof.request)));
+    assert.equal(r.errorSha256,reason?digest(reason):undefined);
+    last=records.indexOf(r);
+  }
+  for (const {kind,reason,list,detail,denied,before,after} of proof.refused) {
+    assert.equal(reason,kind==='source'?'PublishedView source is not available':'PublishedView not found');
+    request(list,'GET','/client/api/views',200);
+    request(detail,'GET',prefix,404,reason);
+    request(denied,'POST',prefix+'/webrtc/session',404,reason);
+    assert.deepEqual(after,before);
+    const {added,removed}=before.subscriptions;
+    assert(Number.isSafeInteger(added)&&added>=0&&added===removed);
+    assert.deepEqual(before.counts,{clientSessionAliases:0,httpEgressSessions:0,activeAnalysisTaps:0,
+      resourceActiveSessions:0,activeSessions:0,registryActiveStreams:0,resourceActiveStreams:0,metadata:0,references:0});
+  }
+  request(proof.accepted,'POST',prefix+'/webrtc/session',200);
+  assert(last<records.indexOf(one(r=>r.phase==='rule-availability')) &&
+    records.indexOf(one(r=>r.phase==='rule-availability'))<records.findIndex(r=>r.phase==='allowed-metadata'));
+}
+
 function verifyChannelDirect(row,raw) {
   const records=raw.toString().trim().split('\n').map(line=>JSON.parse(line));
   const one=condition=>{
@@ -1199,6 +1251,7 @@ function verifyChannelDirect(row,raw) {
     }
     return;
   }
+  if (row.boundary.availability) verifyAvailability(row,records,one);
   const proof=row.boundary.ruleRemoval;
   const {at,phase,...observed}=one(r=>r.phase==='existing-rule-return');
   assert.deepEqual(observed,proof);
@@ -1965,6 +2018,19 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   for (const {key,link,area} of supplements) {
     try { compareSupplement(link,qualified); }
     catch (error) { reject(key+':'+error.message.split('\n')[0],area==='actual-ui'); }
+  }
+  // 보조 증거 전부가 필요한 캠페인에서만 검사한다. UI 단독 수집 판정에는 선행시키지 않는다.
+  if (requireCampaign) for (const id of inactiveRuleFeatures) {
+    if (!features.some(f=>f.id===id)) continue;
+    try {
+      verifyAvailabilityLinks(id,qualified);
+      const support=reviewedUi.get('SRC-022');
+      const cases=support.observations.cases;
+      assert(features.some(f=>f.id==='RULE-099') && support.focused && cases.length===1 &&
+        cases[0].id==='SRC-022' && cases[0].boundary.availability,'missing full channel availability');
+      assert.deepEqual(JSON.parse(support.observations.checks.boundary.observed),
+        [{id:'SRC-022',observed:cases[0].boundary}]);
+    } catch (error) { reject(id+':'+error.message.split('\n')[0],false); }
   }
   if (requireCampaign) for (const [id,[support]] of directActions) {
     if (!features.some(f=>f.id===id)) continue;

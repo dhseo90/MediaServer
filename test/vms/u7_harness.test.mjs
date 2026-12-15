@@ -757,8 +757,8 @@ test('rule availability controls only the owned enabled bit before an identical 
 
 // 실제 API 기록기와 규칙 제거 분기를 사용한다. 이 임시 응답은 실행 증거로 등록하지 않는다.
 test('existing alias survives rule removal until owned DELETE, new session remains denied',async t=>{
-  const {observeRuleRemoval}=await import('./source_effects_browser.mjs');
-  const {verifyDirectSupport,digest}=await import('../../scripts/internal/current_feature_registry.mjs');
+  const {observeRuleRemoval,observeRuleAvailability}=await import('./source_effects_browser.mjs');
+  const {verifyDirectSupport,verifyAvailabilityLinks,digest}=await import('../../scripts/internal/current_feature_registry.mjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rule-removal-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const tap={tapId:'tap',clientId:'owned-ingress-analysis',refCount:1,route:'webrtc',sourceKind:'file',profileKey:'profile',
@@ -769,14 +769,26 @@ test('existing alias survives rule removal until owned DELETE, new session remai
   Object.assign(runtime.sourceLifecycle,{activeSessions:1,resourceActiveSessions:1,registryActiveStreams:1,resourceActiveStreams:1});
   runtime.debugCounters={sharedStreamSubscriberAddedCount:1,sharedStreamSubscriberRemovedCount:0};
   const id='882220',alias='existing',ruleId='882202',aliasSha256=digest(alias);
-  const saved={source:{sourceId:id},view:{sourceId:id,viewId:id,allowedRuleIds:[ruleId]}};
-  let view=saved.view,deleted=false;
+  const saved={source:{sourceId:id,enabled:true},view:{sourceId:id,viewId:id,enabled:true,
+    allowedOverlayModes:['raw','va-rule'],allowedRuleIds:[ruleId]}};
+  const idle={sourceLifecycle:Object.fromEntries(Object.keys(runtime.sourceLifecycle).map(k=>[k,0])),
+    webrtcHttp:{metadataDataChannel:{sessions:[]}},analysisMatching:{activeTaps:[]},
+    debugCounters:{sharedStreamSubscriberAddedCount:0,sharedStreamSubscriberRemovedCount:0}};
+  let source=saved.source,view=saved.view,deleted=false,active=false;
   const request={async fetch(route,{method,data}){
     let status=200,body={ok:true};
-    if(route.endsWith('/runtime/status')) body=runtime;
-    else if(route.endsWith('/sources')) body={sources:[saved.source]};
+    if(route.endsWith('/runtime/status')) body=active?runtime:idle;
+    else if(route.endsWith('/sources')) body={sources:[source]};
+    else if(route.endsWith('/client/api/views')) body={views:source.enabled&&view.enabled?[view]:[]};
     else if(route.endsWith('/views')) body={views:[view]};
+    else if(method==='PUT'&&route.includes('/sources/')) source=data;
     else if(method==='PUT') view=data;
+    else if(!source.enabled||!view.enabled){
+      status=404;body={error:source.enabled?'PublishedView not found':'PublishedView source is not available'};
+    }
+    else if(route.endsWith('/session')&&view.allowedRuleIds.includes(data.ruleId)){
+      active=true;body={sessionId:alias};
+    }
     else if(method==='DELETE') deleted=true;
     else if(route.endsWith('/ice') && deleted){status=404;body={error:'unknown client WebRTC session'};}
     else if(route.endsWith('/ice') && method==='GET') body={candidates:[]};
@@ -786,6 +798,9 @@ test('existing alias survives rule removal until owned DELETE, new session remai
   const [admin,operator]=['admin','operator'].map(role=>api(request,'http://127.0.0.1',dir,role));
   const file='source-effects.jsonl',log=path.join(dir,file);
   const append=row=>fs.appendFileSync(log,JSON.stringify(row)+'\n');
+  const {generation}=await operator('GET','/client/api/views');
+  const {availability}=await observeRuleAvailability({admin,operator,id,saved,generation,remember(){}});
+  append({phase:'rule-availability',...availability});
   for(const time of [20,30])append({phase:'allowed-metadata',tap:'tap',clientSha256:digest(tap.clientId),
     rule:ruleId,view:id,source:id,time,aliasSha256});
   const proof=await observeRuleRemoval({admin,operator,id,saved,file:channelFile,alias});
@@ -804,10 +819,36 @@ test('existing alias survives rule removal until owned DELETE, new session remai
     const config=Buffer.from(JSON.stringify({selection,ids:['SRC-022'],serverPid:88,auth:'auto',observationInputs:{[file]:digest(raw)}}));
     const candidate={commit:'c',tree:'t'};
     const support={focused:true,receipt:{...candidate,id:'SRC-022',invocationId:'offline',configuration:digest(config)},
-      observations:{cases:[{id:'SRC-022',result:'PASS',normal:{applied:{tap:'tap',ruleId}},boundary:{ruleRemoval:proof}}]}};
+      observations:{cases:[{id:'SRC-022',role:'operator',route:'/ops/sources',result:'PASS',normal:{applied:{tap:'tap',ruleId}},boundary:{ruleRemoval:proof,availability}}]}};
     return verifyDirectSupport('RULE-099',support,candidate,name=>name.endsWith(file)?raw:config);
   };
   check(rows);
+  for(const feature of ['SRC-011','SRC-020','RULE-096']) {
+    // 원본 지문과 대상 값이 같은 경우에도 필요한 경유 링크의 누락과 중복을 거부한다.
+    const chain=new Map();
+    const put=(id,area,kind,supplements)=>{
+      const observed='fixture '+id+area,sha256=digest(observed);
+      chain.set(id+'/'+area,{sha256,checks:{[kind]:{observed,supplements}}});
+      return {id,area,kind,observed,observationsSha256:sha256,reason:'owned rule contrast'};
+    };
+    const target=put('SRC-022','actual-ui','boundary',[]);
+    const stage=put(feature,'stabilization','normal',[target]);
+    put(feature,'actual-ui','normal',[stage]);
+    verifyAvailabilityLinks(feature,chain);
+    for(const area of ['stabilization','actual-ui']) {
+      const item=chain.get(feature+'/'+area).checks.normal;
+      const [link]=item.supplements;
+      for(const broken of [[],[link,link],[{...link,observed:'changed'}],[{...link,id:'other'}],[{...link,kind:'error'}]]){
+        item.supplements=broken;
+        assert.throws(()=>verifyAvailabilityLinks(feature,chain));
+      }
+      item.supplements=[link];
+    }
+  }
+  assert.throws(()=>check(rows.filter(r=>r.phase!=='rule-availability')));
+  for(const item of availability.refused)for(const patch of [
+    {keyId:'foreign'},{role:'viewer'},{errorSha256:digest('other')},{inputSha256:digest('raw')},{status:403},{disposed:false}
+  ])assert.throws(()=>check(rows.map(r=>r.id===item.denied.id?{...r,...patch}:r)));
   assert.throws(()=>check(rows,'--source-rule-only'));
   for(const [key,patch] of [['icePost',{aliasSha256:digest('other')}],['denied',{status:200}],
     ['iceGet',{role:'viewer'}],['absent',{targetSha256:digest('other')}],['deleted',{method:'POST'}]]) {

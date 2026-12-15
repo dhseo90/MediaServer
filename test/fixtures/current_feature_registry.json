@@ -3715,7 +3715,8 @@
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -3724,7 +3725,8 @@
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "source 활성/비활성 상태",
       "expect": {
@@ -3754,7 +3756,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "uiCases": [
         {
@@ -4334,7 +4338,8 @@
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -4343,7 +4348,8 @@
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "PublishedView 활성/비활성",
       "expect": {
@@ -4373,7 +4379,9 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "uiCases": [
         {
@@ -12223,7 +12231,8 @@
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -12233,7 +12242,8 @@
         "scripts/internal/verify_ops_rule_relationships.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "inactive channel/View 검증",
       "expect": {
@@ -12263,7 +12273,9 @@
         "frontend/src/scenarios.css",
         "frontend/src/scenarios.tsx",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs"
       ],
       "uiCases": [
         {
@@ -12445,7 +12457,8 @@
         "test/fixtures/project_feature_implementation_evidence.json"
       ],
       "oracles": [
-        "scripts/internal/verify_ops_rule_relationships.mjs"
+        "scripts/internal/verify_ops_rule_relationships.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "existing connection allowed rule 검증",
       "expect": {
@@ -35913,7 +35926,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "허용 규칙을 저장하고 공개 목록·상세의 ID와 세션·메타데이터 적용을 대조한다.",
       "expect": {
@@ -35961,7 +35975,8 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
