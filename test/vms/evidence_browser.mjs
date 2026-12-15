@@ -61,6 +61,42 @@ async function select(page,input,visual) {
     control:p+'Rows [data-evidence-create="v1"]'};
 }
 
+// 실제 제품에서 목록/근거가 허용하지 않는 seek 옵션으로 생성 전 거부를 유발한다.
+// 원래 브라우저 질의와 서버로 전달한 부정 입력, 서버의 원 응답을 별도로 기록한다.
+async function rejectCreation(page,selection) {
+  let original,forwardError;
+  await page.route(url=>url.pathname===selection.path,async handler=>{
+    try {
+    const url=new URL(handler.request().url());
+    assert.equal(handler.request().method(),'POST');
+    assert.equal(url.origin,new URL(page.url()).origin);
+    assert.deepEqual([...url.searchParams].sort(),[...selection.query].sort());
+    url.searchParams.set('originalOnly','1');
+    const response=await handler.fetch({url:url.href,maxRedirects:0});
+    original={url:response.url(),status:response.status(),sha256:hash(await response.body())};
+    await handler.fulfill({response});
+    } catch (error) {
+      forwardError=error;
+      await handler.abort().catch(()=>{});
+    }
+  },{times:1});
+  const response=await respond(page,selection.path,selection.control,400).catch(error=>{throw forwardError??error;});
+  assert.equal(response.request().method(),'POST');
+  const query=new URLSearchParams(selection.query);
+  assert.deepEqual([...new URL(response.request().url()).searchParams].sort(),[...query].sort());
+  query.set('originalOnly','1');
+  const server=new URL(original.url);
+  assert.equal(server.origin,new URL(page.url()).origin);
+  assert.equal(server.pathname,selection.path);
+  assert.deepEqual([...server.searchParams].sort(),[...query].sort());
+  assert.equal(original.status,400);
+  assert.equal(original.sha256,hash(await response.body()));
+  await page.locator('#opsEvidenceCreateStatus').filter({hasText:/선택한 검색 결과를 확인|Check the selected result/}).waitFor();
+  assert.equal(await page.locator('#opsEvidenceProvenance, [data-evidence-asset]').count(),0);
+  await list(page,[]);
+  return {path:server.pathname,hit:selection.hit,originalOnly:'1',status:original.status,responseSha256:original.sha256,packages:0};
+}
+
 async function create(page,selection,uncertain) {
   // 서버가 실제로 확정한 첫 응답만 불확실 상태로 바꾼다. 다시 생성하지 않고 목록에서 찾아야 한다.
   let committed,interceptionError;
@@ -222,14 +258,16 @@ export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
       if (r.method()==='POST' && new URL(r.url()).pathname.endsWith('/evidence')) writes.push(new URL(r.url()).pathname);
     });
     assert.equal((await page.goto(base+'/ops/search')).status(),200);
-    const a=await select(page,input,false),first=await create(page,a,true);
+    const a=await select(page,input,false);
+    const rejected=await rejectCreation(page,a);
+    const first=await create(page,a,true);
     await list(page,[first]);
     const structured=await inspect(page,input,a,first);
     assert((await page.locator('#opsEvidenceCreateStatus').innerText()).includes(first.id));
     fs.writeFileSync(path.join(dir,'evidence-step-0.json'),JSON.stringify(structured),{flag:'wx'});
     const b=await select(page,input,true),second=await create(page,b,false);
     assert.notEqual(first.id,second.id);
-    assert.deepEqual(writes,[a.path,b.path]);
+    assert.deepEqual(writes,[a.path,a.path,b.path]);
     assert.equal((await page.goto(base+'/ops/events')).status(),200);
     await list(page,[first,second]);
     const scene=await inspect(page,input,b,second);
@@ -247,7 +285,7 @@ export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
     assert.equal(await page.locator('#opsEvidenceDetail, [data-evidence-asset]').count(),0);
     assert(!(await page.locator('body').innerText()).includes(second.id));
     admin.clean();
-    return [{normal:{structured,scene},error:{uncertainAfterCommit:true,logout:401},
+    return [{normal:{structured,scene},error:{rejected,uncertainAfterCommit:true,logout:401},
       boundary:{writes,files,readback:true}},refused].map((observations,i)=>({
         ...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...observations}));
   } catch (error) {

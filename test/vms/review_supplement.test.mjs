@@ -3,6 +3,102 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {verifyDraft,verifyIntake,correctionAudit,finishContexts,verifyOriginal,verifyViewerEvent,
   verifyViewerText,denialReadback} from './review_supplement_browser.mjs';
+import {
+  assertReviewEventTransport,bindReviewEventPost,verifyReviewEventWire,verifyReviewMetadataTranscript,verifyReviewRtspFrames,
+} from './events_browser.mjs';
+
+test('metadata validation requires two fresh packets of the expected transport, source and event',() => {
+  const sourceKey = 'file::fixture.mp4', ruleId = '9761', privateValues = ['review-only-note'];
+  for (const transport of ['sse','ws','datachannel']) {
+    const dataChannel = transport === 'datachannel';
+    const schema = dataChannel ? 'media-server.webrtc.va-metadata.v1' : 'media-server.va.runtime-metadata.v1';
+    const event = {ruleId,eventType:'presence',className:'person',classId:0,status:'start',eventId:'',trackId:1,confidence:0.75};
+    const frame = {schema,streamId:sourceKey,frameId:1,pts:1000000,timestampMs:1,tracks:[],events:[event],
+      ...(dataChannel && {metadataSequence:1,syncStatus:'exact'}),
+      ...(!dataChannel && {source:{key:sourceKey,sourceKind:'file'},scenarios:[]})};
+    const next = {...frame,frameId:2,pts:2000000,timestampMs:2,...(dataChannel && {metadataSequence:2})};
+    const verify = values => verifyReviewMetadataTranscript(values.map(value => JSON.stringify(value)),{
+      transport,sourceKey,privateValues,ruleId,tapId:'owned',
+    });
+    const witness = verify([frame,next]);
+    if(dataChannel) {
+      const pending={...frame,streamId:'owned',channelId:'owned',syncStatus:'missing',
+        analysisPtsMs:0,syncDeltaMs:0,frameId:0,events:[]};
+      const repeated={...frame,syncStatus:'fallback-latest',metadataSequence:3};
+      const samples=[pending,{...frame,metadataSequence:2},repeated,{...next,metadataSequence:4}];
+      assert.deepEqual(verify(samples).fresh,[1,3]);
+      for(const value of [{...pending,streamId:'other'},{...pending,note:'private'}, {...pending,events:[event]}]) {
+        assert.throws(()=>verify([value,...samples.slice(1)]));
+      }
+      assert.throws(()=>verify(samples.slice(0,3)));
+      assert.throws(()=>verify([frame,{...repeated,pts:2000000,timestampMs:2},samples[3]]));
+      assert.throws(()=>verify([frame,{...repeated,identity:privateValues[0]},samples[3]]));
+    }
+    for (const change of [{trackId:null},{status:'unknown'},{classId:1},{eventId:null},{ruleId:'foreign'}]) {
+      const events=[{...event,...change}];
+      assert.throws(()=>verify([{...frame,events},{...next,events}]));
+    }
+    assert.equal(witness.transport,transport);
+    assert.equal(witness.eventObserved,true);
+    assert.deepEqual(JSON.parse(Buffer.from(witness.frames[1].bodyBase64,'base64')),next);
+    for (const values of [[],[frame],[frame,frame],[next,frame],
+      [frame,{...next,streamId:'other'}],[frame,{...next,schema:'other'}],
+      [frame,{...next,tracks:[{label:privateValues[0]}]}],[frame,{...next,events:[{incidentStatus:'in-progress'}]}],
+      [frame,{...next,events:[{...event,eventType:'other'}]}],
+      [{...frame,events:[]},{...next,events:[]}]]) assert.throws(() => verify(values));
+  }
+});
+
+test('RTSP media witness requires advancing decoded frames and output changes',() => {
+  const row = (pts,digit) => `0, ${pts}, ${pts}, 1, 1024, ${digit.repeat(64)}`;
+  const format = rows => ['#tb 0: 1/30',...rows].join('\n');
+  const good = [row(0,'a'),row(1,'b'),row(2,'b')];
+  assert.equal(verifyReviewRtspFrames(format(good)).frames.length,3);
+  for (const rows of [good.slice(0,2),[row(0,'a'),row(1,'a'),row(2,'a')],[row(0,'a'),row(0,'b'),row(2,'b')]]) {
+    assert.throws(() => verifyReviewRtspFrames(format(rows)));
+  }
+});
+
+test('event POST wire preserves the frozen fields and excludes protected review values',() => {
+  const timestampMs = 1800000000000;
+  const payload = {schema:'media-server.va.event.v1',eventId:'evt_1800000000000_1',
+    timestamp:new Date(timestampMs).toISOString(),timestampMs,
+    source:{key:'file::fixture.mp4',profileKey:'profile',sourceKind:'file',route:'http',clientId:'tap',pts:1500000000},
+    rule:{id:'9761',type:'presence'},object:{trackId:1,classId:0,class:'person',confidence:0.75,
+      bbox:{x:0,y:0.1,width:0.4,height:0.6}},
+    action:{highlight:{enabled:true,mode:'blink',color:'#ff0000',durationMs:100},
+      post:{enabled:true,method:'POST',payloadFormat:'media-server.va.event.v1'}}};
+  const markers = ['review-post-only-note','local-two'];
+  const verify = value => verifyReviewEventWire(Buffer.from(JSON.stringify(value)),markers);
+  assert.deepEqual(verify(payload),payload);
+  for (const edit of [
+    value => { value.action.note = 'private'; },
+    value => { value.object.class = markers[1]; },
+    value => { value.rule.correctedFeatureLabel = 'private'; },
+    value => { value.action.post.incidentStatus = 'in-progress'; },
+    value => { value.source.extra = 'unexpected'; },
+    value => { delete value.object.confidence; },
+  ]) {
+    const bad = structuredClone(payload);
+    edit(bad);
+    assert.throws(() => verify(bad));
+  }
+  assert.throws(() => assertReviewEventTransport({known:{eventMetadata:{reanalysisRequested:true}}},markers));
+  const post = payload.object;
+  const event = {ruleId:payload.rule.id,type:payload.rule.type,
+    object:{trackId:post.trackId,classId:post.classId,label:post.class,score:post.confidence,box:post.bbox},
+    action:{highlight:payload.action.highlight,post:{enabled:true}}};
+  const dispatched = {events:[event],result:{sourceKey:payload.source.key,pts:payload.source.pts,profileKey:payload.source.profileKey,
+    context:{sourceKind:'file',route:'http',clientId:'tap'}}};
+  const record = {eventId:'stored-occurrence',eventType:'presence',streamId:payload.source.key,updateTime:1500,trackId:1,
+    classId:0,className:'person',confidence:0.75,metadata:{ruleId:'9761',vlmEvidenceRefs:{bboxCrop:{bbox:post.bbox}}}};
+  assert.equal(bindReviewEventPost(dispatched,payload,record),event);
+  for (const bad of [[],[event,event],[{...event,type:'other'}]]) {
+    assert.throws(() => bindReviewEventPost({...dispatched,events:bad},payload,record));
+  }
+  assert.throws(() => bindReviewEventPost(dispatched,payload,{...record,updateTime:1501}));
+  assert.throws(() => bindReviewEventPost(dispatched,payload,{...record,streamId:'file::other.mp4'}));
+});
 
 test('viewer must receive the reviewed event once with its original type and times',() => {
   const anchor = 1800000000000;

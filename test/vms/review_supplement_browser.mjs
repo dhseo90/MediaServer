@@ -1,9 +1,15 @@
 // 파일 용도: 격리 이벤트에서 현행 추가 조작의 브라우저 원본을 수집한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as transport from './events_browser.mjs';
 import {ruleResourceCounts} from './rules_browser.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {
+  assertReviewEventTransport,reviewPostFields,installReviewDataChannelObservation,observeReviewEventPost,observeReviewRtsp,
+  observeReviewTapMetadata,observeReviewWebRtc,
+} from './events_browser.mjs';
+import {observeLocalMedia,roleContext} from './live_browser.mjs';
 
 const id = 'desk-both';
 const reviews = '/ops/api/events/reviews';
@@ -86,12 +92,14 @@ async function open(page,base,route) {
   assert.equal(response.status(),200);
   assert.equal(page.url(),base+route);
 }
-async function readEvents(page,base) {
+async function readEvents(page,base,observe) {
   const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === reviews &&
     r.request().method() === 'GET'),open(page,base,'/ops/events')]);
   assert.equal(response.status(),200);
   await page.getByTestId('ops-event-review-inbox').waitFor();
-  return response.json();
+  const bytes = await response.body();
+  if (observe) observe(digest(bytes));
+  return JSON.parse(bytes);
 }
 async function visible(locator,...tokens) {
   await locator.waitFor();
@@ -100,24 +108,27 @@ async function visible(locator,...tokens) {
   for (const token of tokens) assert(text.includes(token),'missing visible value '+token);
   return text;
 }
-const row = page => page.locator('[data-event-review-row][data-event-id="desk-both"]');
-const control = (page,key) => row(page).locator('[data-event-review-field="'+key+'"]');
+const row = (page,eventId = id) => page.locator('[data-event-review-row][data-event-id="'+eventId+'"]');
+const control = (page,key,eventId = id) => row(page,eventId).locator('[data-event-review-field="'+key+'"]');
 
-async function save(page) {
-  for (const [key,value] of Object.entries(expected)) {
-    const input = control(page,key);
+async function save(page,eventId = id,values = expected) {
+  assert.match(eventId,/^[a-zA-Z0-9_.:-]+$/);
+  for (const [key,value] of Object.entries(values)) {
+    const input = control(page,key,eventId);
     if (key === 'incidentStatus') await input.selectOption(value);
     else if (key === 'reanalysisRequested') await input.check();
     else await input.fill(Array.isArray(value) ? value.join(', ') : value);
   }
-  const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === reviews+'/'+id &&
-    r.request().method() === 'PUT'),row(page).locator('[data-event-review-save]').click()]);
+  const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === reviews+'/'+encodeURIComponent(eventId) &&
+    r.request().method() === 'PUT'),row(page,eventId).locator('[data-event-review-save]').click()]);
   assert.equal(response.status(),200);
   const payload = response.request().postDataJSON();
-  fields(payload,expected);
-  const saved = (await response.json()).review;
-  fields(saved,expected);
-  return {path:new URL(response.url()).pathname,status:response.status(),payload,saved};
+  fields(payload,values);
+  const bytes = await response.body();
+  const saved = JSON.parse(bytes).review;
+  fields(saved,values);
+  return {path:new URL(response.url()).pathname,method:response.request().method(),status:response.status(),payload,saved,
+    requestSha256:digest(response.request().postDataBuffer()),responseSha256:digest(bytes)};
 }
 async function readCorrection(page,data) {
   const record = one(data.records,r => r.event.eventId === id);
@@ -281,7 +292,95 @@ async function viewerReadback(page,response,source,input,selected) {
     examinedNodes:surface.length,surfaceSha256:digest(serialized)};
 }
 
-export async function observeSupplement(browser,handle,isolate,dir,input) {
+// 같은 검토 전후에만 허용된 전송을 원본 바이트에서 다시 판독한다.
+export function verifyReviewTransports(read) {
+  const {verifyReviewEventWire,bindReviewEventPost,verifyReviewMetadataTranscript,verifyReviewRtspFrames}=transport;
+  const json=name=>JSON.parse(read('supplement-'+name+'.json'));
+  const record=json('event-post');
+  const {review,cleanup}=record;
+  const markers=reviewMarkers();
+  const {eventId}=review;
+  assert(eventId && record.before.records[0].eventId===eventId && review.viewModel.eventId===eventId);
+  fields(review.persisted,{eventId,...correction,incidentStatus:'in-progress',incidentId:'review-post-only-incident',
+    actionTarget:'review-post-only-action',note:'review-post-only-note'});
+  fields(review.viewModel,correction);
+  assert.deepEqual(review.protectedBefore,review.protectedAfter);
+  assert.deepEqual(review.auditRows.map(({entry})=>[entry.role,entry.action,entry.target,entry.after.eventId]),[
+    ['operator','operator-feature-correction-update','event:'+eventId,eventId],
+    ['operator','incident-action-update',review.persisted.incidentId,eventId]]);
+  assert.deepEqual(record.reviewStatus.body,record.before.postStatus.body);
+  assert(cleanup.tap.status===404 && cleanup.rule.status===404);
+  const wires=read('supplement-event-post-wire.jsonl').toString().trimEnd().split('\n').map(line=>JSON.parse(line));
+  const ids=new Set();
+  let cursor=0;
+  const key=json('event-post-dispatch-before').body.result.sourceKey;
+  assert(key.startsWith('file::') && key.endsWith('/imports/va_tracking_event_1280x720_30fps_h264.mp4'));
+  const transcript=(value,kind,tapId)=>{
+    const frames=value.frames.map(frame=>Buffer.from(frame.bodyBase64,'base64').toString());
+    assert.deepEqual(value,verifyReviewMetadataTranscript(frames,{transport:kind,sourceKey:key,
+      privateValues:markers,tapId,ruleId:kind==='datachannel'?'9762':'9761'}));
+  };
+  for(const phase of ['before','after']) {
+    const dispatch=json('event-post-dispatch-'+phase), step=record[phase];
+    assert(dispatch.status===200 && dispatch.sha256===step.dispatchSha256 && dispatch.body.result.sourceKey===key);
+    assertReviewEventTransport(dispatch.body,markers);
+    const original=Buffer.from(dispatch.bodyBase64,'base64');
+    assert.equal(digest(original),dispatch.sha256);
+    assert.deepEqual(JSON.parse(original),dispatch.body);
+    const pending=new Map(step.records.map(row=>{
+      const line=Buffer.from(row.bodyBase64,'base64');
+      assert.equal(digest(line),row.sha256);
+      assert.deepEqual(JSON.parse(line),row.record);
+      assert.equal(row.eventId,row.record.eventId);
+      return [row.eventId,row.record];
+    }));
+    assert(step.records.length && pending.size===step.records.length && step.wireOrdinals.length===pending.size);
+    for(const ordinal of step.wireOrdinals) {
+      const row=wires[cursor++];
+      assert(ordinal===cursor && ordinal===row.ordinal && row.method==='POST' && row.path==='/review-event-post' && row.status===200);
+      const bytes=Buffer.from(row.bodyBase64,'base64');
+      assert(bytes.length===row.bytes && digest(bytes)===row.sha256);
+      const payload=verifyReviewEventWire(bytes,markers);
+      assert(!ids.has(payload.eventId) && payload.timestampMs>=dispatch.started && row.receivedMs>=payload.timestampMs);
+      ids.add(payload.eventId);
+      const stored=one([...pending.values()],r=>r.updateTime===Math.trunc(payload.source.pts/1000000) &&
+        r.trackId===payload.object.trackId && r.classId===payload.object.classId);
+      assert(pending.delete(stored.eventId));
+      assertReviewEventTransport(stored,markers);
+      bindReviewEventPost(dispatch.body,payload,stored);
+    }
+    const metadata=json('event-post-metadata-'+phase);
+    assert.deepEqual(metadata.denied.map(row=>row.status),[403,403]);
+    for(const field of ['activeSseClients','activeWebSocketClients']) {
+      assert(metadata.active[field]===1 && metadata.returned[field]===0);
+    }
+    for(const kind of ['sse','ws']) transcript(metadata[kind],kind);
+    const peer=json('review-webrtc-'+phase);
+    assert(peer.active.label==='va-metadata' && peer.active.sent>=peer.dataChannel.frames.length &&
+      peer.player.frames>1 && peer.returned.remainingChannels===0);
+    assert.equal(peer.ruleId,'9762');
+    assert(peer.returned.deleteRequested===true && peer.returned.staleIceStatus===404);
+    assert.deepEqual(peer.returned.subscriptions,{sessions:0,resources:0,taps:0});
+    assert.deepEqual(peer.journal.map(row=>[row.method,row.status]),
+      [['GET',404],['PUT',200],['GET',200],['DELETE',200],['GET',404]]);
+    transcript(peer.dataChannel,'datachannel',peer.active.tapId);
+    const rtsp=json('review-rtsp-'+phase);
+    const raw=Buffer.from(rtsp.framehashBase64,'base64');
+    assert(rtsp.transport==='tcp' && key.endsWith('/'+rtsp.file) && digest(raw)===rtsp.framehashSha256);
+    fields(rtsp,verifyReviewRtspFrames(raw.toString()));
+    for(const suffix of ['Started','Destroyed']) {
+      const field='rtspEgressSession'+suffix+'Count';
+      assert.equal(rtsp.returned[field],rtsp.before[field]+1);
+    }
+  }
+  assert.equal(cursor,wires.length);
+}
+
+const reviewMarkers=()=>[incident.incidentId,incident.incidentStatus,incident.actionTarget,incident.note,
+  correction.correctedFeatureLabel,...correction.featureAliases,correction.reanalysisReason,
+  'review-post-only-incident','review-post-only-note','review-post-only-action'];
+
+export async function observeSupplement(browser,handle,isolate,dir,input,eventPostReceiver,localIcePort) {
   const {runtime} = handle;
   const base = runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -295,7 +394,8 @@ export async function observeSupplement(browser,handle,isolate,dir,input) {
     const context = await browser.newContext({storageState:roles[name],serviceWorkers:'block',locale:'ko-KR',
       ...(name === 'viewer' && {timezoneId:'UTC'}),viewport:{width:1600,height:1000}});
     contexts.push(context);
-    rejected.push(await isolate(context,base));
+    const blocked = await isolate(context,base);
+    rejected.push(blocked);
     const who = await context.request.get(base+'/auth/whoami',{maxRedirects:0});
     assert.equal(who.status(),200);
     const principal = await who.json();
@@ -424,6 +524,70 @@ export async function observeSupplement(browser,handle,isolate,dir,input) {
     assert.deepEqual(after,before);
     assert.deepEqual(writes,[['operator','PUT',reviews+'/'+id]]);
     record('boundary',{before,after,writes,denied,initialResources,finalResources:await resources()});
+    assert(eventPostReceiver,'missing owned event POST receiver');
+    const markers = reviewMarkers();
+    const transportFile = 'imports/va_tracking_event_1280x720_30fps_h264.mp4';
+    const transportSource = one(registry.sources,item => item.enabled && item.kind === 'file' && item.file === transportFile);
+    const published = JSON.parse(fs.readFileSync(runtime.registrySeedPayloadPaths.views));
+    const transportView = one(published.views,item => item.enabled && item.sourceId === transportSource.sourceId &&
+      item.allowedOverlayModes.includes('va-overlay'));
+    const sourceKey = 'file::'+fs.realpathSync(new URL('../../video/'+transportFile,import.meta.url));
+    record('review-rtsp-before',await observeReviewRtsp(admin.request,runtime));
+    // 실제 Client와 동일한 세션 DELETE 관찰자를 페이지 생성 전에 설치한다.
+    assert(Number.isInteger(localIcePort) && localIcePort>0);
+    const {context:playerContext,blocked}=await roleContext(browser,runtime,'admin',isolate);
+    contexts.push(playerContext);
+    rejected.push(blocked);
+    await observeLocalMedia(playerContext,runtime,localIcePort,blocked);
+    await playerContext.addInitScript(installReviewDataChannelObservation,{privateValues:markers,forbidden:reviewPostFields.source});
+    const mediaReview=async phase=>{
+      const page=await playerContext.newPage();
+      page.on('pageerror',error=>errors.push(error.name));
+      try {
+        record('review-webrtc-'+phase,await observeReviewWebRtc(page,runtime,transportView.viewId,sourceKey,markers));
+      } finally {await page.close();}
+    };
+    await mediaReview('before');
+    await observeReviewEventPost(admin.request,runtime,eventPostReceiver,markers,async eventId => {
+      const input = {...correction,incidentId:'review-post-only-incident',incidentStatus:'in-progress',
+        actionTarget:'review-post-only-action',note:'review-post-only-note'};
+      await readEvents(operator,base);
+      assert.equal(await row(operator,eventId).count(),1);
+      const previous = stores();
+      const beforeWrite = writes.length;
+      const mutation = await save(operator,eventId,input);
+      let readbackSha256;
+      const fresh = await readEvents(operator,base,sha256 => { readbackSha256 = sha256; });
+      const actual = one(fresh.records,item => item.event.eventId === eventId);
+      fields(actual.review,input);
+      fields(actual.review.featureCorrection,correction);
+      assertReviewEventTransport(actual.event,markers);
+      const viewModel = one(fresh.operatorFeatureCorrection.items,item => item.eventId === eventId);
+      fields(viewModel,correction);
+      const persisted = one(lines('.media_server.event_reviews.jsonl'),item => item.eventId === eventId);
+      fields(persisted,input);
+      const disk = lines('.media_server.ops_audit.jsonl');
+      const auditRows = [];
+      for (const [action,target] of [['operator-feature-correction-update','event:'+eventId],
+        ['incident-action-update',input.incidentId]]) {
+        const query = new URLSearchParams({area:'events',action,target});
+        const response = await request(admin,audit+'?'+query);
+        const bytes = await response.body();
+        const entry = one(JSON.parse(bytes).entries,row => row.target === target && row.action === action);
+        fields(entry,{role:'operator',actor:runtime.auth.usernames.operator});
+        assert.equal(entry.after.eventId,eventId);
+        assert.deepEqual(one(disk,item => item.id === entry.id),entry);
+        auditRows.push({entry,responseSha256:digest(bytes)});
+      }
+      const following = stores();
+      assert.deepEqual(following,previous);
+      assert.deepEqual(writes.slice(beforeWrite),[['operator','PUT',reviews+'/'+encodeURIComponent(eventId)]]);
+      return {eventId,mutation,persisted,viewModel,readbackSha256,
+        auditRows,protectedBefore:previous,protectedAfter:following};
+    },record,parameters => observeReviewTapMetadata(admin,viewer,runtime,parameters));
+    record('event-post-resources',await resources());
+    await mediaReview('after');
+    record('review-rtsp-after',await observeReviewRtsp(admin.request,runtime));
     assert.deepEqual(errors,[]);
     assert.deepEqual(rejected.flat(),[]);
   } catch (error) {

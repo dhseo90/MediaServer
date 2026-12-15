@@ -8,7 +8,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {approvedReservation, longrunDispatch, assessEvidence, delegatedAuthority, resolveValidationScope, scopeDigest, verifyRecordedLongrun120} from './validation_scope_lib.mjs';
-import {readOfficialArea} from './current_feature_registry.mjs';
+import {readOfficialArea,compareChecks} from './current_feature_registry.mjs';
 import {buildMonotonicDurationEvidence,evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
@@ -239,6 +239,15 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   assert.equal(direct.status,0,direct.stderr);
   assert.equal(direct.summary.authorization.candidate,f.third);
   assert.equal(direct.summary.realDurationEvidence,false);
+  const stopped=runner(f,'stopped','verify_v390_server_longrun.mjs',
+    ['--duration-minutes','30','--fixture-fail-phase','integrated-smoke'],scope,{protectRuntime:true});
+  assert.notEqual(stopped.status,0);
+  const failure=stopped.summary;
+  assert.equal(failure.failedPhase,'integrated-smoke');
+  assert.equal(failure.failedCase,'fixture-integrated-smoke');
+  assert.equal(failure.failure.context,'fixture phase integrated-smoke failed');
+  assert.deepEqual(failure.phases.slice(-5).map(p=>[p.id,p.status]),[
+    ['integrated-smoke','FAIL'],['soak-case-loop','not-run'],['runtime-idle','not-run'],['cleanup','PASS'],['report','PASS']]);
   const invocationId = '1'.repeat(32);
   const owner = {id:invocationId,directory:f.directory,root:path.join(f.directory,'result')};
   const scopeBytes = JSON.stringify(scope);
@@ -306,8 +315,9 @@ test('independent 120-minute reservation, dispatch and final area readback agree
       bytesBefore:1,bytesAfter:0,removedBytes:1}]};
   retain('predev-summary.json',{monotonicDuration,steps,soakIterationLedger:ledger,serverProcessLedger:{processes}});
   // 승인 판독의 합성 파일도 요약과 같은 경로·바이트에 결속한다.
+  const recovery='event-storage-recovery-evtpost-11-1';
   const hashes = {};
-  for (const file of ['trace','events.jsonl','product-256.log','product-2.log','idle-1.json','final.json',
+  for (const file of [recovery,recovery+'.case',recovery+'.records.json',recovery+'.status.json','trace','events.jsonl','product-256.log','product-2.log','idle-1.json','final.json',
     'storage-256.json','storage-2.json','post-256.json','post-2.json']) {
     write(f.directory,'result/storage/'+file,'offline '+file);
     hashes[file]=hash('offline '+file);
@@ -347,9 +357,23 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   writeLedger([closed],{executionApprovals:[]});
   assert.throws(()=>read(),/decision differs/);
   writeLedger([closed]);
-  assert.equal(read().files.has('approval-120.json'),false);
+  const qualified=read();
+  assert.equal(qualified.files.has('approval-120.json'),false);
+  assert(!qualified.files.has('storage/product-256.log'));
+  const measures={checks:Object.fromEntries(['normal','error','boundary'].map((kind,i)=>{
+    const name=['final.json','idle-1.json','post-2.json'][i];
+    return [kind,{sources:[{file:'storage/'+name,sha256:hashes[name],lines:[1,1]}],
+      observed:JSON.stringify(['offline '+name])}];
+  }))};
+  compareChecks(qualified.read,qualified.files,measures);
+  const forged=structuredClone(measures);
+  forged.checks.boundary.sources[0].sha256=hashes['final.json'];
+  assert.throws(()=>compareChecks(qualified.read,qualified.files,forged),/unbound measurement/);
+  assert.throws(()=>read(receipt,producer,{...outcome,cleanup:{residualAtFinish:1}}));
+  assert.throws(()=>read(receipt,producer,{...outcome,failures:['first failure']}),/retained failures/);
   const trace = path.join(owner.root,'storage/trace');
   fs.appendFileSync(trace,' ');
+  assert.throws(()=>qualified.read('storage/trace'),/storage changed after seal/);
   assert.throws(()=>read(),/changed storage evidence/);
   fs.writeFileSync(trace,'offline trace');
   // 결과와 영수증을 함께 다시 봉인해도 독립 종료 행과 달라진다.
@@ -375,4 +399,7 @@ test('independent 120-minute reservation, dispatch and final area readback agree
     assert.throws(()=>read());
     fs.writeFileSync(target,raw);
   }
+  console.log('longrun-contract-only',JSON.stringify({fixture:true,first:failure.failedCase,
+    phases:failure.phases.map(({id,status})=>[id,status]),exit:stopped.status,
+    rejected:['reservation','failed','unconfirmed-cleanup','lost-approval','wrong-candidate','changed-bytes','residual','storage-substitution']}));
 });

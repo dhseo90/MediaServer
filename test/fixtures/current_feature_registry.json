@@ -596,15 +596,20 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/ops_dashboard_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/ops_dashboard_browser.mjs"
       ],
       "action": "/ops/dashboard 운영 Dashboard",
       "expect": {
@@ -632,7 +637,11 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/ops_dashboard_cases.json"
       ],
       "uiCases": [
         {
@@ -820,15 +829,20 @@
         "scripts/internal/verify_ops_route_boundaries.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "/ops/users 사용자 관리",
       "expect": {
@@ -860,7 +874,11 @@
         "frontend/src/users.tsx",
         "scripts/internal/verify_ops_audit_trail.mjs",
         "scripts/internal/verify_ops_source_group_site_management.mjs",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -1791,15 +1809,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/live_browser.mjs"
       ],
       "action": "session cookie 로그인",
       "expect": {
@@ -1824,7 +1847,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -2097,15 +2124,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "사용자 활성화",
       "expect": {
@@ -2130,7 +2162,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -2160,15 +2196,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "사용자 비밀번호 초기화",
       "expect": {
@@ -2193,7 +2234,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -2223,15 +2268,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_users.sh"
+        "scripts/internal/verify_auth_users.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "마지막 admin 비활성화 방지",
       "expect": {
@@ -2256,7 +2306,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -2285,15 +2339,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "role: admin",
       "expect": {
@@ -2318,7 +2377,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -2492,15 +2555,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "scope: client/view 접근",
       "expect": {
@@ -2525,7 +2593,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -3121,15 +3193,20 @@
         "frontend/src/users.css"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/users_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/users_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/users_browser.mjs"
       ],
       "action": "route guard",
       "expect": {
@@ -3154,7 +3231,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "frontend/src/users.css",
         "frontend/src/users.tsx",
-        "src/ingress/product_ui_ops_users_script.cpp"
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/users_browser.mjs",
+        "test/vms/users_cases.json"
       ],
       "uiCases": [
         {
@@ -4453,15 +4534,20 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/client_dashboard_browser.mjs"
       ],
       "action": "View별 dashboard",
       "expect": {
@@ -4490,7 +4576,11 @@
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard_cases.json"
       ],
       "uiCases": [
         {
@@ -4523,15 +4613,20 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/client_dashboard_browser.mjs"
       ],
       "action": "View별 events",
       "expect": {
@@ -4561,7 +4656,11 @@
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard_cases.json"
       ],
       "uiCases": [
         {
@@ -4652,15 +4751,20 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/client_dashboard_browser.mjs"
       ],
       "action": "Client preview as admin 표시",
       "expect": {
@@ -4689,7 +4793,11 @@
         "frontend/src/ops.tsx",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard_cases.json"
       ],
       "uiCases": [
         {
@@ -4794,15 +4902,20 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/client_dashboard_browser.mjs"
       ],
       "action": "viewer에게 developer URL 비노출",
       "expect": {
@@ -4835,7 +4948,11 @@
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/client_dashboard_cases.json"
       ],
       "uiCases": [
         {
@@ -7236,15 +7353,21 @@
         "frontend/src/scenarios.css"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rules_roundtrip.mjs"
+        "scripts/internal/verify_ops_rules_roundtrip.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/channels_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/rules_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/rules_browser.mjs"
       ],
       "action": "channel analysis setting source 선택",
       "expect": {
@@ -7273,7 +7396,12 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/channels_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/rules_cases.json"
       ],
       "uiCases": [
         {
@@ -7306,15 +7434,21 @@
         "frontend/src/scenarios.css"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rules_roundtrip.mjs"
+        "scripts/internal/verify_ops_rules_roundtrip.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/channels_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/rules_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/rules_browser.mjs"
       ],
       "action": "channel analysis setting event template 연결",
       "expect": {
@@ -7343,7 +7477,12 @@
         "frontend/src/rules.css",
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
-        "frontend/src/scenarios.tsx"
+        "frontend/src/scenarios.tsx",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/channels_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/rules_cases.json"
       ],
       "uiCases": [
         {
@@ -7510,15 +7649,21 @@
         "frontend/src/scenarios.css"
       ],
       "runners": [
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/channels_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/rules_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/rules_browser.mjs"
       ],
       "action": "channel analysis setting line geometry 설정",
       "expect": {
@@ -7547,7 +7692,12 @@
         "frontend/src/rules.tsx",
         "frontend/src/scenarios.css",
         "frontend/src/scenarios.tsx",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/channels_browser.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/rules_cases.json"
       ],
       "uiCases": [
         {
@@ -21761,15 +21911,20 @@
         "frontend/src/client.tsx"
       ],
       "runners": [
-        "scripts/internal/verify_ops_route_boundaries.mjs"
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "test/vms/live_browser.mjs"
       ],
       "action": "/client/live 시청자 Live",
       "expect": {
@@ -21798,7 +21953,11 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -30086,7 +30245,8 @@
       ],
       "oracles": [
         "test/vms/shell_browser.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/language.test.mjs"
       ],
       "action": "역할별 탐색 메뉴로 업무 화면을 전환하고 동일 권한으로 직접 진입한다.",
       "expect": {
@@ -33552,7 +33712,9 @@
       ],
       "oracles": [
         "test/vms/live_browser.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "test/vms/language.test.mjs",
+        "test/vms/live_ice.test.mjs"
       ],
       "action": "운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다.",
       "expect": {
@@ -34343,7 +34505,8 @@
         "scripts/internal/env_common.sh",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -34364,7 +34527,8 @@
         "test/vms/search_detail_browser.mjs",
         "scripts/internal/recording_search_application_smoke.cpp",
         "test/vms/search_playback.test.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/recording_public_timeline_smoke.cpp"
       ],
       "action": "운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다.",
       "expect": {
@@ -34469,7 +34633,8 @@
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [
         {
@@ -37563,7 +37728,8 @@
         "scripts/internal/recording_search_seek_smoke.cpp",
         "scripts/internal/recording_search_derived_seek_smoke.cpp",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -37587,7 +37753,8 @@
         "test/vms/search_playback.test.mjs",
         "scripts/internal/recording_location_resolution_smoke.cpp",
         "scripts/internal/recording_search_seek_smoke.cpp",
-        "scripts/internal/recording_search_derived_seek_smoke.cpp"
+        "scripts/internal/recording_search_derived_seek_smoke.cpp",
+        "scripts/internal/recording_public_timeline_smoke.cpp"
       ],
       "action": "운영자가 채널과 기간의 원본·이벤트 구간을 보고 UTC를 선택해 검증한 원본 위치로 이동한다.",
       "expect": {
@@ -37686,7 +37853,8 @@
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [
         {
@@ -37821,7 +37989,8 @@
         "test/vms/events_browser.mjs",
         "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -37842,7 +38011,8 @@
       "oracles": [
         "test/vms/events_browser.mjs",
         "scripts/internal/verify_v390_event_storage_application_boundary.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영자가 /ops/events에서 #eventFilter로 목록을 좁혀 상세와 기존 검토를 열고 사진·클립·연결 원본을 확인한다.",
       "expect": {
@@ -37935,7 +38105,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [
         {
@@ -38104,7 +38275,8 @@
         "test/vms/search_query.test.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -38128,7 +38300,8 @@
         "scripts/internal/recording_search_ui_state.test.mjs",
         "scripts/internal/visual_search_ui_state.test.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
-        "test/vms/search_playback.test.mjs"
+        "test/vms/search_playback.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영자가 /ops/search에서 구조화 조건과 장면 범위를 적용하고 페이지·취소·재시도·상세 원본을 확인한다.",
       "expect": {
@@ -38219,7 +38392,8 @@
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [
         {
@@ -38394,7 +38568,8 @@
         "test/vms/evidence_browser.mjs",
         "scripts/internal/evidence_package_smoke.cpp",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -38416,7 +38591,8 @@
       "oracles": [
         "test/vms/evidence_browser.mjs",
         "scripts/internal/evidence_ui_state.test.mjs",
-        "scripts/internal/evidence_package_smoke.cpp"
+        "scripts/internal/evidence_package_smoke.cpp",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영자가 /ops/search에서 구조화·장면 결과를 보존하고 /ops/events에서도 같은 채널의 목록·상세·출처와 자료를 다시 연다.",
       "expect": {
@@ -38501,7 +38677,8 @@
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [
         {
@@ -38707,7 +38884,8 @@
         "scripts/internal/va_review_confirmed_checks.h",
         "test/vms/record_review.test.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -38732,7 +38910,8 @@
         "scripts/internal/evidence_ui_state.test.mjs",
         "scripts/internal/va_review_smoke.cpp",
         "scripts/internal/va_review_confirmed_checks.h",
-        "test/vms/record_review.test.mjs"
+        "test/vms/record_review.test.mjs",
+        "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "action": "운영자가 /ops/events와 /ops/search에서 A 기록의 대상과 표본을 확인하고 명세 확인 뒤 실행, 취소 및 결과 재조회를 수행한다.",
       "expect": {
@@ -38823,7 +39002,9 @@
         "scripts/internal/env_common.sh",
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/duration_observations.py",
+        "test/vms/evidence_browser.mjs"
       ],
       "uiCases": [
         {
@@ -39828,7 +40009,11 @@
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/rules_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -39841,7 +40026,8 @@
         "scripts/internal/verify_v310_operator_feature_correction.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "test/vms/review_supplement.test.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/events_browser.mjs"
       ],
       "action": "V310-S06 operator feature correction state",
       "expect": {
@@ -39899,7 +40085,8 @@
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -40618,7 +40805,11 @@
         "test/vms/review_supplement_browser.mjs",
         "test/vms/ui_observation.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/rules_browser.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -40631,7 +40822,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "test/vms/review_supplement.test.mjs",
-        "test/vms/review_supplement_browser.mjs"
+        "test/vms/review_supplement_browser.mjs",
+        "test/vms/events_browser.mjs"
       ],
       "action": "V240-S02 EventRecord/Event POST incident workflow boundary",
       "expect": {
@@ -40689,7 +40881,8 @@
         "test/vms/ui_observation.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/live_browser.mjs"
       ],
       "uiCases": [
         {
@@ -41043,7 +41236,8 @@
         "scripts/internal/whip_publish_test.py",
         "scripts/internal/serve_test_rtsp_source.py",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "test/vms/channels_browser.mjs"
+        "test/vms/channels_browser.mjs",
+        "test/vms/evidence_browser.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -41088,7 +41282,9 @@
         "test/vms/u7_harness.test.mjs",
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_uri_source_longrun.sh",
-        "scripts/internal/verify_webrtc_ice_config.sh"
+        "scripts/internal/verify_webrtc_ice_config.sh",
+        "scripts/internal/verify_v390_event_post_application_boundary.mjs",
+        "test/vms/timeline.test.mjs"
       ],
       "action": "개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
       "expect": {
@@ -41339,7 +41535,10 @@
         "scripts/internal/serve_test_rtsp_source.py",
         "test/vms/u7_response_impact.json",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "test/vms/channels_browser.mjs"
+        "test/vms/channels_browser.mjs",
+        "scripts/internal/verify_v390_event_post_application_boundary.mjs",
+        "test/vms/evidence_browser.mjs",
+        "test/vms/timeline.test.mjs"
       ],
       "uiCases": []
     },

@@ -516,7 +516,7 @@ export async function prepareBrowserSuite(option, registry) {
       assert(stage.oracle===oracle && stage.oracleSha256===hash(path.join(root,oracle)));
       return stage;
     });
-    assert.equal(plans[0].operator.length,eventsRunner?4:1);
+    assert.equal(plans[0].operator.length,eventsRunner?4:rulesRunner?4:1);
   }
   if (supplement) {
     // 이 모드는 종료 후 독립 판독으로 영수증을 만든다. 기동 전에는 다섯 조작의 원래 역할·경로를 고정한다.
@@ -618,7 +618,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   process.env.MEDIA_SERVER_RECORDING_ENABLED = (searchRunner || supplement) ? '1' : '0';
   const stunTrace = option === '--source-media' ? [] : undefined;
   let recordingInput;
-  let localIce, handle, browser, configuration, setupObservations;
+  let localIce, handle, browser, configuration, setupObservations, eventPostReceiver;
   const close = bindChromeCleanup(()=>releaseBrowserResources(failures,[
     ['browser',browser&&(()=>browser.close())],
     ['environment',handle&&(async()=>{
@@ -629,6 +629,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
     })],
     ['ice',localIce&&(()=>localIce.close())],
+    ['eventPostReceiver',eventPostReceiver&&(()=>eventPostReceiver.close())],
     ['iceEvidence',localIce&&stunTrace&&(()=>write(path.join(dir,'stun-transactions.json'),stunTrace))],
     ['cache',()=>{
       assert(ownsDirectory(cacheOwner), 'GStreamer cache ownership changed');
@@ -656,11 +657,15 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     if (build.preparedCache) assert.deepEqual(verifiedBuild(binary,provenance),build);
     write(path.join(dir,'sdk-probe.json'),{sdk:build.sdk,exit:0,elapsedMs,at:new Date().toISOString(),transition:build.transition});
     const media = option === '--source-media' ? await import('./live_browser.mjs') : null;
-    if (liveRunner || effects || media) localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce(stunTrace);
+    if (liveRunner || effects || media || supplement) {
+      localIce = await (liveRunner || media || await import('./live_browser.mjs')).openLocalIce(stunTrace);
+    }
+    if (supplement) eventPostReceiver = await (await import('./events_browser.mjs')).openReviewEventPostReceiver(dir);
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
       localEvidence:Boolean(evidenceRunner || reviewRunner),
       localRecordReview:Boolean(reviewRunner),
+      localEventPost:Boolean(eventPostReceiver),
       ...(option === '--source-incident' && {prepareRecordingInput:async (directory,seed) => {
         recordingInput = await sources.prepareIncidentSourceEffects(directory,seed);
         write(path.join(dir,'recording-before-start.json'),recordingInput);
@@ -670,7 +675,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
-        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary, eventsRunner ? {viewerStream:true} : undefined);
+        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary, eventsRunner ? {viewerStream:true,mismatch:true} : undefined);
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
@@ -698,7 +703,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     const {playwright} = resolvePlaywrightModule({modulePath:dependency.modulePath, requireExplicit:true});
     if (!channelRunner && !rulesRunner && !dashboardRunner) {
       browser = await playwright.chromium.launch({headless:true, chromiumSandbox:true, executablePath:dependency.browserExecutable,
-        args:media ? media.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)) : ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
+        args:media || supplement ? (media || await import('./live_browser.mjs')).liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)) :
+          ownedUiChromeArgs(runtime.httpPort), env:secretStrippedProcessEnv()});
       assert.equal(browser.version(), dependency.browserVersion);
     }
     if (ids.includes(id)) {
@@ -809,7 +815,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       addCases(features[1],detail,'test/vms/search_detail_browser.mjs');
     } else if (supplement) {
       configuration.recordingInput = recordingInput;
-      await supplement.observeSupplement(browser,handle,isolateContext,dir,recordingInput);
+      configuration.localIcePort = localIce.port;
+      configuration.networkBoundary = {scope:'test-traffic',hostNetworkIsolated:false,
+        httpOrigin:runtime.httpBase,stun:'127.0.0.1',chromiumSandbox:true};
+      await supplement.observeSupplement(browser,handle,isolateContext,dir,recordingInput,eventPostReceiver,localIce.port);
     } else if (eventsRunner) {
       configuration.recordingInput = recordingInput;
       const cases = await eventsRunner.checkEvents(browser,handle,features[0],isolateContext,recordingInput,dir);
@@ -854,8 +863,17 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   failures.finish(rows=>write(path.join(dir,'worker-failures.json'),{invocationId,rows}));
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
-    'runtime-before-actions.json',...(plans[0]?.operator?['operator-writes.json']:[]),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
+    'runtime-before-actions.json',...(plans[0]?.operator?['operator-writes.json']:[]),
+    ...(channelRunner || rulesRunner ? ['operator-http.jsonl'] : []),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
+    ...(option==='--events'?['events-before-cleanup.json']:[]),
+    ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),
+    ...(option==='--timeline'?['timeline-before-cleanup.json']:[]),
+    ...(supplement?['supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
+      'supplement-event-post-dispatch-before.json','supplement-event-post-dispatch-after.json',
+      'supplement-event-post-metadata-before.json','supplement-event-post-metadata-after.json',
+      'supplement-review-webrtc-before.json','supplement-review-webrtc-after.json',
+      'supplement-review-rtsp-before.json','supplement-review-rtsp-after.json']:[]),
     ...(usersRunner?['users-before-cleanup.json']:[]),
     ...(option==='--users-scenarios-integrations'?['users-direct.json']:[]),
     ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
@@ -937,9 +955,19 @@ async function runOwned(binary, commit, destination, option) {
   if (option === '--review-supplement') {
     // 원본과 소유 종료를 함께 고정한다. 기능별 독립 판독 전에는 영수증을 발행하지 않는다.
     const files = fs.readdirSync(dir).filter(name => name.startsWith('supplement-')).sort();
+    const {verifyReviewTransports}=await import('./review_supplement_browser.mjs');
+    verifyReviewTransports(name=>fs.readFileSync(path.join(dir,name)));
     for (const name of ['RULE-104','EVT-061','SAFE-041','SRC-032','VMS-CHANNELS-INTAKE-READBACK',
       'operator','admin','viewer','mutation','correction-audit','boundary','catalog','admin-media',
-      'viewer-dashboard','viewer-events']) assert(files.includes('supplement-'+name+'.json'));
+      'viewer-dashboard','viewer-events','event-post','event-post-resources']) assert(files.includes('supplement-'+name+'.json'));
+    assert(files.includes('supplement-event-post-wire.jsonl'));
+    for (const file of ['supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
+      'supplement-event-post-dispatch-before.json','supplement-event-post-dispatch-after.json',
+      'supplement-event-post-metadata-before.json','supplement-event-post-metadata-after.json',
+      'supplement-review-webrtc-before.json','supplement-review-webrtc-after.json',
+      'supplement-review-rtsp-before.json','supplement-review-rtsp-after.json']) {
+      assert.equal(artifact(file).sha256,configuration.observationInputs[file],'event POST input drift: '+file);
+    }
     for (const name of ['sources','correction','intake','draft','audit','viewer-dashboard','viewer-events']) {
       const prefix = path.join(dir,'supplement-'+name);
       const screen = read(prefix+'-screen.json');
@@ -958,7 +986,7 @@ async function runOwned(binary, commit, destination, option) {
       assert.equal(artifact(file).sha256,configuration.observationInputs[file],'supplement input drift: '+file);
       originals.push(file);
     }
-    assert.deepEqual(read(path.join(dir,'worker-cleanup.json')),{browser:'PASS',environment:'PASS',cache:'PASS'});
+    assert.deepEqual(read(path.join(dir,'worker-cleanup.json')),{browser:'PASS',environment:'PASS',ice:'PASS',eventPostReceiver:'PASS',cache:'PASS'});
     assert.equal(read(path.join(dir,'environment-cleanup.json')).status,'PASS');
     assert(actions.every(row=>/^[a-f0-9]{64}$/.test(row.oracleSha256)));
     write(path.join(dir,'observed.json'),{invocationId,...provenance,result:'COLLECTED',actions,artifacts:originals.map(artifact)});

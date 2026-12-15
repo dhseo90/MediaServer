@@ -227,6 +227,7 @@ check("real dispatcher expires accepted keys, drains failures and preserves conc
     fs.writeFileSync(harness, `#include <cassert>
 #include <climits>
 #include <fstream>
+#include <iostream>
 #include "analysis/event_post_dispatcher.cpp"
 
 namespace core {
@@ -252,11 +253,15 @@ int main(int, char** argv) {
     using namespace std::chrono_literals;
     const CooldownTime start{std::chrono::milliseconds{INT_MAX}};
     PostCooldowns keys;
-    assert(keys.Accept("a", 2s, start));
-    assert(!keys.Accept("a", 10s, start + 1999ms));
-    assert(keys.Next() == start + 2s);
-    assert(keys.Accept("a", 10s, start + 2s));
-    assert(keys.Accept("a", 500ms, start + 2500ms));
+    const auto first = keys.Accept("a", 2s, start);
+    const auto duplicate = keys.Accept("a", 10s, start + 1999ms);
+    const auto next = keys.Next();
+    const auto edge = keys.Accept("a", 10s, start + 2s);
+    const auto shortened = keys.Accept("a", 500ms, start + 2500ms);
+    assert(first && !duplicate && next == start + 2s && edge && shortened);
+    std::cout << "cooldown-ms " << first << ' ' << duplicate << ' '
+              << std::chrono::duration_cast<std::chrono::milliseconds>(next-start).count()
+              << ' ' << edge << ' ' << shortened << std::endl;
     keys.Expire(start + 3s);
     assert(keys.Empty());
     const auto longest = std::chrono::milliseconds{INT_MAX};
@@ -298,15 +303,22 @@ int main(int, char** argv) {
     const auto status = dispatcher.Snapshot();
     assert(status.enqueued_count == 2 && status.failed_count == 1);
     assert(status.sent_count == 1 && status.queue_size == 0);
+    std::cout << "worker-stop " << status.enqueued_count << ' ' << status.failed_count << ' '
+              << status.suppressed_count << ' ' << status.sent_count << ' ' << status.queue_size << std::endl;
 }
 `);
     const binary = path.join(temp, "expiry");
     execFileSync(process.env.CXX || "c++", ["-std=c++17", "-pthread", "-I"+temp,
       "-I"+path.join(root,"src"), "-I"+path.join(root,"include"), harness, "-o", binary]);
-    execFileSync(binary, [path.join(temp, "worker.log")], {
+    const measured=execFileSync(binary, [path.join(temp, "worker.log")], {
       env: {...process.env, MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION:"1"},
-      timeout:15000, stdio:["ignore","ignore","pipe"], maxBuffer:4*1024*1024
+      timeout:15000, stdio:["ignore","pipe","pipe"], encoding:"utf8",maxBuffer:4*1024*1024
     });
+    const idle=fs.readFileSync(path.join(temp,"worker.log"),"utf8").split(/\r?\n/)
+      .find(line=>line==="[post-cooldown] active=0 deadlines=0 expired=1 suppressed=7");
+    assert(idle && measured.includes("cooldown-ms 1 0 2000 1 1") && measured.includes("worker-stop 2 1 7 1 0"),
+      "missing direct expiry or dispatcher outcome");
+    console.log("[dispatcher-contract-only] accepted duplicate deadline-ms edge shorter",measured.trim(),idle);
   } finally { fs.rmSync(temp, {recursive:true,force:true}); }
 });
 

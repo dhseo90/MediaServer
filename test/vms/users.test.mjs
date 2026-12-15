@@ -200,17 +200,21 @@ test('shutdown probe and direct child log follow the same opt-in with or without
   const env = fs.readFileSync(new URL('../../scripts/internal/v390_acceptance_ui_environment.mjs',import.meta.url),'utf8');
   const setup = env.slice(env.indexOf('  assert(typeof observeShutdown'),env.indexOf('  state.secretValues ='));
   const spawn = env.slice(env.indexOf('function spawnOwnedServer('),env.indexOf('export function secretStrippedProcessEnv'));
-  for (const [observeShutdown,localIcePort,direct] of [[false,undefined,false],[true,undefined,true],[false,53000,true]]) {
+  for (const [observeShutdown,localIcePort,direct,localEventPost=false] of [[false,undefined,false],[true,undefined,true],
+    [false,53000,true],[true,53000,true,true]]) {
     let options;
     const state = {temporaryRoot:'/fixture'};
     const stream = {on() {},write() {}};
     const context = {assert,state,observeShutdown,localIcePort,fixtureMode:false,assertLocalIceEnvironment() {},
+      localEventPost,prepareRecordingInput:localEventPost ? async()=>{} : undefined,
       localSceneIndex:false,localEvidence:false,localRecordReview:false,preserveShutdown:undefined,
       path:{join:(...parts) => parts.join('/')},secretStrippedProcessEnv:() => ({}),
       fs:{openSync:() => 7,writeSync() {},closeSync() {},createWriteStream:() => stream},
       spawn:(_cmd,_args,value) => {options=value;return {once() {},stdout:stream,stderr:stream};}};
     vm.runInNewContext(setup + spawn + '\nspawnOwnedServer(state,1);',context);
     assert.equal(state.observeShutdown,direct);
+    assert.equal(options.env.MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED,localEventPost?'1':undefined);
+    if(localEventPost) assert.throws(()=>vm.runInNewContext(setup,{...context,prepareRecordingInput:undefined}));
     assert.equal(options.env.MEDIA_SERVER_SHUTDOWN_PROBE,direct ? 'stop' : undefined);
     assert.equal(options.env.MEDIA_SERVER_TEST_LOOPBACK_ICE_PORT,localIcePort?.toString());
     assert.deepEqual(Array.from(options.stdio),direct ? ['ignore',7,7] : ['ignore','pipe','pipe']);

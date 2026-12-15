@@ -8,7 +8,10 @@ import path from 'node:path';
 import {
   eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
 } from './live_browser.mjs';
-import {operatorAudit, operatorIdentity, operatorWriteTraffic, clickRowAction} from './channels_browser.mjs';
+import {
+  assertOperatorFixtureProof, clickRowAction, createOperatorFixture, disableOperatorFixture, operatorAudit,
+  operatorFixturePreflight, operatorHttpResponse, operatorIdentity, operatorJournal, operatorWriteTraffic,
+} from './channels_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./rules_cases.json', import.meta.url)));
 const sourceId = '9611';
@@ -201,12 +204,13 @@ async function editLine(page,dir) {
   const direction = page.locator('#opsVaRuleGeometryDirectionText');
   const count = page.locator('#opsVaRuleGeometryPointCountText');
   assert(await direction.isVisible() && await count.isVisible());
-  assert.equal((await direction.innerText()).trim(),'Forward');
+  const directionLabel = (await direction.innerText()).trim();
+  assert.equal(directionLabel,'Forward');
   assert.equal((await count.innerText()).trim(),'2/2');
   assert.equal(await page.locator(overlay + ' .ops-geometry-badge:visible').count(),0);
   assert.equal(await page.locator(overlay + ' .ops-geometry-point text:visible').count(),2);
   await page.screenshot({path:path.join(dir,'rules-video-390.png')});
-  return points;
+  return {points,directionLabel};
 }
 
 // 동일 표본에서 모든 소유 자원이 반환됐는지 확인한다. 누락값은 0으로 대체하지 않는다.
@@ -247,7 +251,7 @@ async function preview(page,runtime,dir,selectedView = viewId) {
   });
   const start = await video.evaluate(node => node.getVideoPlaybackQuality().totalVideoFrames);
   const pair = await selectedPair(video,Date.now()+9000,selectedView);
-  const points = await editLine(page,dir);
+  const geometry = await editLine(page,dir);
   const frames = await eventually(async () => {
     const count = await video.evaluate(node => node.getVideoPlaybackQuality().totalVideoFrames);
     return count > start && count-start;
@@ -274,7 +278,7 @@ async function preview(page,runtime,dir,selectedView = viewId) {
   await expectLabels(page,{opsVaRulePreviewPlaceholder:'Start the preview to check the video.'});
   const bounds = await page.locator(overlay).boundingBox();
   assert((await hint.boundingBox()).y >= bounds.y + bounds.height - 1);
-  return {frames,pair,points,retired,after,samples};
+  return {frames,pair,...geometry,retired,after,samples};
 }
 
 function assertTemplate(rule) {
@@ -678,7 +682,7 @@ export async function checkRuleReview(browser,runtime,feature,isolateContext,dir
   return [row];
 }
 
-const operatorRuleSource = {sourceId:'9621',viewId:'9622',file:'sample_h264.mp4'};
+const operatorRuleSource = {sourceId:'9621',viewId:'9622',file:'sample.mp4'};
 const operatorLayoutWidths = [320,390,760,1180];
 const operatorRuleDefinitions = {
   profile:{path:'profiles',key:'profile',target:'profile',mode:'Profile',table:'profile',
@@ -693,9 +697,10 @@ function ruleProjection(row, kind, full = true) {
   assert(row && typeof row === 'object');
   const id = String(row.id ?? row.profileId ?? row.ruleId ?? '');
   if (kind === 'profile') return {id,fps:row.fps};
-  if (kind === 'template') return {id,type:row.event.type,confidence:row.event.minConfidence};
+  if (kind === 'template') return {id,type:row.event.type,confidence:row.event.minConfidence,
+    ...(full ? {direction:row.event.region.direction} : {})};
   const result = {id,name:row.name,profile:String(row.analysis.profileId),template:String(row.templateStart.ruleId)};
-  if (full) Object.assign(result,{kind:row.source.kind,file:row.source.file,
+  if (full) Object.assign(result,{kind:row.source.kind,file:row.source.file,type:row.event.type,region:row.event.region.type,
     direction:row.event.region.direction,points:row.event.region.points.map(({x,y}) => ({x,y}))});
   return result;
 }
@@ -704,9 +709,9 @@ function expectedOperatorRule(ids,kind,index,full = true) {
   const id = ids[kind];
   const value = operatorRuleDefinitions[kind].values[index];
   if (kind === 'profile') return {id,fps:Number(value)};
-  if (kind === 'template') return {id,type:'line-crossing',confidence:Number(value)};
+  if (kind === 'template') return {id,type:'line-crossing',confidence:Number(value),...(full ? {direction:'forward'} : {})};
   return {id,name:value,profile:ids.profile,template:ids.template,...(full ? {
-    kind:'file',file:operatorRuleSource.file,direction:'forward',points:expectedLine,
+    kind:'file',file:operatorRuleSource.file,type:'line-crossing',region:'line',direction:'forward',points:expectedLine,
   } : {})};
 }
 
@@ -725,7 +730,9 @@ function assertOperatorRuleProjection(observed, expected) {
 
 export function assertOperatorRules(value) {
   const {role,scope,actorSha256,route,ids,assist,validations,actions,layouts,video,link,linkTraffic,cleanup,
-    protectedBefore,protectedAfter} = value;
+    fixture,protectedBefore,protectedAfter,selectedSource} = value;
+  assert.equal(selectedSource,operatorRuleSource.sourceId);
+  assertOperatorFixtureProof(fixture,true);
   assert.equal(role,'operator');
   assert.equal(scope,'rule:write');
   assert.equal(route,'/ops/rules');
@@ -757,7 +764,21 @@ export function assertOperatorRules(value) {
     assertOperatorRuleProjection(write.submitted,expected);
     assertOperatorRuleProjection(write.returned,expected);
     assert.equal(readback.status,deleting ? 404 : 200);
+    assert.equal(readback.method,'GET');
+    assert.equal(readback.path,write.path);
+    assert.match(readback.responseSha256,/^[a-f0-9]{64}$/);
+    assert.notEqual(readback.responseSha256,write.responseSha256);
     assertOperatorRuleProjection(readback.value,expected);
+    if (kind === 'va' && !deleting) {
+      assert.deepEqual(readback.value,write.returned);
+      for (const [index,point] of write.submitted.points.entries()) {
+        const saved = readback.value.points[index];
+        assert(Math.abs(point.x-saved.x) <= 1e-6 && Math.abs(point.y-saved.y) <= 1e-6);
+        if (action === 'create') {
+          assert(Math.abs(video.points[index].x-point.x) < 0.015 && Math.abs(video.points[index].y-point.y) < 0.015);
+        }
+      }
+    }
     assert.equal(audit.area,'rules');
     assert.equal(audit.action,action);
     assert.equal(audit.target,spec.target + ':' + ids[kind]);
@@ -776,6 +797,7 @@ export function assertOperatorRules(value) {
   assert(video.frames > 0);
   assert.deepEqual(video.retired,{deleteRequested:true,staleIceStatus:404});
   assert.deepEqual(video.after,empty);
+  assert.equal(video.directionLabel,'Forward');
   assert.equal(video.points.length,expectedLine.length);
   for (const [index, point] of video.points.entries()) {
     assert(Math.abs(point.x - expectedLine[index].x) < 0.015 && Math.abs(point.y - expectedLine[index].y) < 0.015);
@@ -802,64 +824,66 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
   const {context,blocked} = await roleContext(browser,runtime,'operator',isolateContext);
   const request = context.request;
   const {sourceId:ownedSource,viewId:ownedView,file:ownedFile} = operatorRuleSource;
+  const sources = '/ops/api/sources';
   const ids = {};
   const failures = [];
-  let result, sourceOwned = false, viewOwned = false;
+  let result, createdSource, createdView, record;
   const ruleUrl = kind => '/lab/analysis/' + operatorRuleDefinitions[kind].path + '/' + ids[kind];
-  const stored = async kind => {
-    const response = await request.get(base + ruleUrl(kind),{maxRedirects:0});
+  const stored = async (kind, expectedStatus) => {
+    const route = ruleUrl(kind);
+    const response = await request.get(base + route,{maxRedirects:0});
     const code = response.status();
-    assert([200,404].includes(code));
-    return {status:code,value:code === 404 ? null : ruleProjection((await response.json())[operatorRuleDefinitions[kind].key],kind)};
+    const {body,receipt} = await operatorHttpResponse(response,'GET',route,expectedStatus ?? ([200,404].includes(code) ? code : 200),record);
+    return {method:'GET',path:route,status:code,responseSha256:receipt.responseSha256,
+      value:code === 404 ? null : ruleProjection(body[operatorRuleDefinitions[kind].key],kind)};
   };
   const matchRegistry = async (route,key,field,id) => {
     const rows = (await read(request,base + route))[key].filter(row => row[field] === id);
     assert(rows.length <= 1);
     return rows[0];
   };
-  const ownedSourceRecord = () => matchRegistry('/ops/api/sources','sources','sourceId',ownedSource);
+  const ownedSourceRecord = () => matchRegistry(sources,'sources','sourceId',ownedSource);
   const ownedViewRecord = () => matchRegistry(views,'views','viewId',ownedView);
   const viewBinding = row => ({sourceId:row.sourceId,viewId:row.viewId,defaultRuleId:row.defaultRuleId,
     allowedRuleIds:row.allowedRuleIds});
   const protectedHash = async () => {
     const rules = await read(request,base + catalog);
-    const sources = await read(request,base + '/ops/api/sources');
+    const registry = await read(request,base + sources);
     const published = await read(request,base + views);
     return digest(JSON.stringify([rules.profiles,rules.rules,rules.vaRules,
-      sources.sources.filter(row => row.sourceId !== ownedSource),
+      registry.sources.filter(row => row.sourceId !== ownedSource),
       published.views.filter(row => row.viewId !== ownedView)]));
   };
-  const disableOwnedFixture = async () => {
-    for (const [owned,reader,route] of [[viewOwned,ownedViewRecord,views + '/' + ownedView],
-      [sourceOwned,ownedSourceRecord,'/ops/api/sources/' + ownedSource]]) {
-      if (!owned) continue;
-      const row = await reader();
-      if (!row || row.enabled === false) continue;
-      assert.equal(row.sourceId,ownedSource);
-      assert.equal(row.displayName,'U7 rule preview');
-      assert.equal((await request.delete(base + route,{maxRedirects:0})).status(),200);
+  const disableOwnedFixture = async requireActive => {
+    const cleanupErrors = [];
+    for (const [created,reader,route] of [[createdView,ownedViewRecord,views],[createdSource,ownedSourceRecord,sources]]) {
+      try {
+        const status = await disableOperatorFixture(request,base,route,created,reader,['U7 rule preview'],record);
+        if (requireActive) assert.equal(status,200);
+      } catch (error) { cleanupErrors.push(error); }
     }
+    if (cleanupErrors.length === 1) throw cleanupErrors[0];
+    if (cleanupErrors.length) throw new AggregateError(cleanupErrors,'Operator rule fixture cleanup');
   };
   const ownedRules = new Set();
   try {
+    record = operatorJournal(dir);
     const identity = await operatorIdentity(request,base,'rule:write');
-    assert.equal(await ownedSourceRecord(),undefined);
-    assert.equal(await ownedViewRecord(),undefined);
+    const fixture = await operatorFixturePreflight(request,base,{...operatorRuleSource,canonicalSourceKey:'file:' + ownedFile},record);
     const protectedBefore = await protectedHash();
-    sourceOwned = true;
-    assert.equal((await request.post(base + '/ops/api/sources',{maxRedirects:0,data:{
+    createdSource = await createOperatorFixture(request,base,sources,{
       sourceId:ownedSource,displayName:'U7 rule preview',kind:'file',file:ownedFile,enabled:true,
-    }})).status(),201);
-    viewOwned = true;
-    assert.equal((await request.post(base + views,{maxRedirects:0,data:{
+    },record);
+    assert.equal(createdSource.canonicalSourceKey,'file:' + ownedFile);
+    createdView = await createOperatorFixture(request,base,views,{
       sourceId:ownedSource,viewId:ownedView,displayName:'U7 rule preview',enabled:true,allowedOverlayModes:['raw','va-overlay'],
-    }})).status(),201);
+    },record);
     await observeLocalMedia(context,runtime,localIcePort,blocked);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.name));
-    const traffic = operatorWriteTraffic(page,base,pathname => /^\/lab\/analysis\/(?:profiles|rules|va-rules)(?:\/|$)/.test(pathname));
-    const binding = operatorWriteTraffic(page,base,pathname => /^\/ops\/api\/views(?:\/|$)/.test(pathname));
+    const traffic = operatorWriteTraffic(page,base,pathname => /^\/lab\/analysis\/(?:profiles|rules|va-rules)(?:\/|$)/.test(pathname),record);
+    const binding = operatorWriteTraffic(page,base,pathname => /^\/ops\/api\/views(?:\/|$)/.test(pathname),record);
     const route = '/ops/rules';
     const channelRoute = base + route + '#channel=' + ownedSource;
     assert.equal((await page.goto(channelRoute)).status(),200);
@@ -875,12 +899,11 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       assert.deepEqual(await picker(id).selectOption(value),[value]);
       assert.equal(await picker(id).inputValue(),value);
     };
-    const actions = [], validations = [];
+    const actions = [], validations = [], linkTraffic = [];
     const identify = async kind => {
       ids[kind] = await picker('ops' + operatorRuleDefinitions[kind].mode + 'IdInput').inputValue();
       assert.match(ids[kind],/^[1-9]\d*$/);
-      assert.deepEqual(await stored(kind),{status:404,value:null});
-      ownedRules.add(kind);
+      assert.equal((await stored(kind,404)).value,null);
     };
     const invalid = async (kind,field,expected) => {
       const before = traffic.count();
@@ -897,10 +920,17 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       const deleting = action === 'delete';
       const index = action === 'create' ? 0 : 1;
       const start = traffic.count();
+      const linkStart = binding.count();
       const selector = page.locator(`[data-ops-rule-action="delete-${spec.table}"][data-ops-rule-id="${ids[kind]}"]`);
       const idControl = picker('ops' + spec.mode + 'IdInput');
       let input;
       if (deleting) {
+        if (kind === 'va') {
+          const linked = (await read(request,base + views)).views.filter(view =>
+            view.defaultRuleId === ids.va || view.allowedRuleIds.includes(ids.va));
+          assert(linked.length === 1 && linked[0].viewId === ownedView && linked[0].sourceId === ownedSource,
+            'VA rule binding ownership before removal');
+        }
         const before = await stored(kind);
         await clickRowAction(page,selector);
         await picker('opsRulesStatus').filter({hasText:'다시 누르면 실행합니다.'}).waitFor();
@@ -908,11 +938,10 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
         input = {id:await selector.getAttribute('data-ops-rule-id'),confirmationWrites:traffic.count()-start};
         assert.equal(input.confirmationWrites,0);
         await clickRowAction(page,selector);
-        await selector.waitFor({state:'detached'});
       } else {
         input = {id:await idControl.inputValue(),value:await page.locator(spec.selector).inputValue()};
         assert.deepEqual(input,{id:ids[kind],value:spec.values[index]});
-        await saveRecord(page,save);
+        await save.click();
       }
       const [write] = await traffic.read(start,[[deleting ? 'DELETE' : 'PUT',ruleUrl(kind),200]],
         (submitted,response) => {
@@ -922,9 +951,29 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
             assert.equal(response.deleted,ids[kind]);
             return {submitted:null,returned:null};
           }
-          return {submitted:ruleProjection(submitted,kind),returned:ruleProjection(response[spec.key],kind)};
+          assert(response.ok === true && response.status === (action === 'create' ? 'created' : 'updated'),
+            'operator rule mutation ownership');
+          const returned = ruleProjection(response[spec.key],kind);
+          assert.equal(returned.id,ids[kind]);
+          if (action === 'create') ownedRules.add(kind);
+          return {submitted:ruleProjection(submitted,kind),returned};
         });
-      const readback = await stored(kind);
+      if (kind === 'va' && action !== 'update') {
+        const [write] = await binding.read(linkStart,[['PUT',views + '/' + ownedView,200]],(submitted,response) => {
+          assert.equal(response.ok,true);
+          return {submitted:viewBinding(submitted),returned:viewBinding(response.view)};
+        });
+        linkTraffic.push(write);
+      }
+      if (deleting) await selector.waitFor({state:'detached'});
+      else {
+        await picker('opsRulesComposerEdit').waitFor();
+        await status(page,'complete');
+      }
+      assert.equal(traffic.count()-start,1);
+      assert.equal(binding.count(),linkTraffic.length);
+      const readback = await stored(kind,deleting ? 404 : 200);
+      if (deleting) ownedRules.delete(kind);
       const audit = await operatorAudit(request,base,identity,'rules',action,spec.target + ':' + ids[kind],
         action === 'create' ? null : expectedOperatorRule(ids,kind,deleting ? 1 : 0,false),
         deleting ? null : expectedOperatorRule(ids,kind,index,false),row => row === null ? null : ruleProjection(row,kind,false));
@@ -971,7 +1020,8 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
     await picker('opsAddVaRuleBtn').click();
     await page.locator('#opsCreateVaRuleBtn[aria-disabled="false"]').click();
     await picker('opsVaRuleChannelSelect').waitFor();
-    assert.equal(await picker('opsVaRuleChannelSelect').inputValue(),ownedSource);
+    await select('opsVaRuleChannelSelect',ownedSource);
+    const selectedSource=await picker('opsVaRuleChannelSelect').inputValue();
     await identify('va');
     await select('opsVaRuleProfileSelect',ids.profile);
     await picker('opsVaRuleNameInput').fill('U7 operator line');
@@ -994,12 +1044,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       await capture(kind,'delete');
     }
     const detached = await ownedViewRecord();
-    const linkTraffic = await binding.read(0,[[ 'PUT',views + '/' + ownedView,200],['PUT',views + '/' + ownedView,200]],
-      (submitted,response) => {
-        assert.equal(response.ok,true);
-        return {submitted:viewBinding(submitted),returned:viewBinding(response.view)};
-      });
-    await disableOwnedFixture();
+    await disableOwnedFixture(true);
     const cleanup = {profile:(await stored('profile')).status,template:(await stored('template')).status,
       va:(await stored('va')).status,source:(await ownedSourceRecord()).enabled,view:(await ownedViewRecord()).enabled,
       defaultRuleId:detached.defaultRuleId,allowedRuleIds:detached.allowedRuleIds,
@@ -1007,7 +1052,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
     assert.deepEqual(errors,[]);
     assert.deepEqual(blocked,[]);
     result = assertOperatorRules({role:identity.role,scope:identity.scope,actorSha256:identity.actorSha256,route,ids,
-      assist,validations,actions,layouts,video,link,linkTraffic,cleanup,protectedBefore,protectedAfter:await protectedHash()});
+      selectedSource,assist,validations,actions,layouts,video,link,linkTraffic,cleanup,fixture,protectedBefore,protectedAfter:await protectedHash()});
   } catch (error) {
     failures.push(error);
   } finally {
@@ -1015,9 +1060,19 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       for (const kind of ['va','template','profile']) {
         if (!ownedRules.has(kind)) continue;
         try {
-          if ((await stored(kind)).status !== 404) {
-            assert.equal((await request.delete(base + ruleUrl(kind),{maxRedirects:0})).status(),200);
-            assert.equal((await stored(kind)).status,404);
+          const current = await stored(kind);
+          if (current.status !== 404) {
+            const matching = [0,1].some(index => {
+              try {
+                assertOperatorRuleProjection(current.value,expectedOperatorRule(ids,kind,index));
+                return true;
+              } catch { return false; }
+            });
+            assert(matching,'owned rule readback differs');
+            const route = ruleUrl(kind);
+            const {body} = await operatorHttpResponse(await request.delete(base + route,{maxRedirects:0}),'DELETE',route,200,record);
+            assert(body.ok === true && body.deleted === ids[kind],'owned rule delete acknowledgment');
+            await stored(kind,404);
           }
         } catch (error) { failures.push(error); }
       }

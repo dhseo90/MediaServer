@@ -372,7 +372,30 @@ int main(){
  analysis::cleanup_result.storage=analysis::snapshot;analysis::cleanup_result.deleted_count=3;analysis::cleanup_result.deleted_bytes=4;analysis::cleanup_result.kept_count=5;analysis::succeed=false;EventStorageApplicationCompactedFileCleanupResult cu;cu.kept_count=999;if(CleanupCompactedEventRecordFilesForApplication(7,&cu,&error)||analysis::keep!=7||cu.deleted_count!=3||cu.deleted_bytes!=4||cu.kept_count!=5||cu.storage.path!="path")return 11;
  const std::vector<std::string> expected={"dispatch","dispatch","observe","query","compact","list","resolve","resolve","delete","delete","cleanup"};if(analysis::calls!=expected)return 12;return 0;
 }`}`;
-  fs.writeFileSync(harnessFile, harness);
+  // 설정 역직렬화와 실제 표시 경계의 clamp를 같은 원본으로 실행한다.
+  const foundation=read('src/ingress/webrtc_http_server_ops_foundation.cpp');
+  const clamp=foundation.match(/int ClampOpsAlertDeliveryInt\([\s\S]*?\n\}/)?.[0];
+  const limits=[...foundation.matchAll(/config\.retry_(?:max|backoff_ms) = (ClampOpsAlertDeliveryInt\(retry\.[^;]+\));/g)];
+  assert(clamp && limits.length===2,'stored delivery projection missing');
+  const projection=`
+    auto project=[](const std::string& text) {
+      const auto retry=ReadStoredAlertRetry(text);
+      return std::make_pair(${limits[0][1]},${limits[1][1]});
+    };
+    int cases=0;
+    for (const auto& row : std::vector<std::pair<std::string,std::pair<int,int>>>{
+        {R"({})",{3,2000}},
+        {R"({"retryMax":0,"retryBackoffMs":250})",{0,250}},
+        {R"({"retryMax":1,"retryBackoffMs":60000,"retryPolicy":{"maxAttempts":8}})",{8,60000}},
+        {R"({"retryMax":1,"retryBackoffMs":500,"retryPolicy":{"maxAttempts":2,"backoffMs":750}})",{2,750}},
+        {R"({"retryMax":9,"retryBackoffMs":249})",{8,250}},
+        {R"({"retryMax":-1,"retryBackoffMs":60001})",{0,60000}}}) {
+      const auto result=project(row.first);
+      if (result!=row.second) return 85;
+      std::cout<<"retry-readback "<<cases++<<" "<<result.first<<" "<<result.second<<std::endl;
+    }`;
+  fs.writeFileSync(harnessFile, '#include <algorithm>\n#include <iostream>\n#include <optional>\n#include <cstdint>\n'+
+    harness.replace('int main(){',clamp+'\nint main(){'+projection));
   const binary = path.join(temp, name, name);
   const runCompile = spawnSync(process.env.CXX || "c++", ["-std=c++17", `-I${path.join(temp,name,"include")}`, `-I${path.join(root,"include")}`, sourceFile, path.join(root,"src/domain/strict_json.cpp"), harnessFile, "-o", binary], {encoding:"utf8"});
   assert(runCompile.status === 0, `${name} compile exit=${runCompile.status} stdout=${runCompile.stdout.trim()} stderr=${runCompile.stderr.trim()}`);
@@ -384,6 +407,9 @@ check("compiled fake canonical matrix preserves all fields failure/null outputs 
   try {
     const source = read(sourcePath); const run = compileAndRunHarness(temp, source, "canonical");
     assert(run.status === 0, `canonical harness exit=${run.status} stdout=${run.stdout.trim()} stderr=${run.stderr.trim()}`);
+    const observed=run.stdout.split(/\r?\n/).filter(line=>line.startsWith('retry-readback '));
+    assert(observed.length===6,'delivery projections not measured');
+    console.log(observed.join('\n'));
     const emptySourceKind = replaceExact(read(headerPath), 'std::string source_kind{"*"};', "std::string source_kind;", "RED-runtime-default-source-kind-empty");
     const defaultRed = compileAndRunHarness(temp, source, "RED-runtime-default-source-kind-empty", emptySourceKind);
     assert(defaultRed.status !== 0, `RED-runtime-default-source-kind-empty produced false PASS stdout=${defaultRed.stdout.trim()} stderr=${defaultRed.stderr.trim()}`);
@@ -409,13 +435,16 @@ if (applicationOnly) {
   const storage="analysis::StopEventStorage();", detach="analysis::SetEventRecordingBridge(nullptr);";
   const observations="stop_observations();";
   const drain=[bridge,recorder,"analysis_sessions.Shutdown();",storage,detach,observations];
+  const timedStop="recording_supervisor.Stop(stop_context);";
   const paths=[
     {name:"supervisor 시작 실패",anchor:"if (!recording_supervisor.Start(&recording_error)) {",end:"return 1;",tokens:[bridge,detach,observations]},
     {name:"RTSP 시작 실패",anchor:"if (!rtsp_server_started) {",end:"return 1;",tokens:drain},
     {name:"HTTP 시작 실패",anchor:"if (!http_server_started) {",end:"return 1;",tokens:["gst_rtsp_server.Stop();",...drain]},
-    {name:"정상 종료",anchor:"webrtc_http_server.Stop();",end:"return 0;",tokens:["webrtc_http_server.Stop();","gst_rtsp_server.Stop();",...drain]},
+    {name:"정상 종료",anchor:"recording_supervisor.BeginStop(stop_context);",end:"return 0;",tokens:[
+      "recording_supervisor.BeginStop(stop_context);","webrtc_http_server.Stop();","gst_rtsp_server.Stop();",
+      bridge,timedStop,"recording_supervisor.JoinOwned();",...drain.slice(2)]},
   ];
-  const calls=["webrtc_http_server.Stop();","gst_rtsp_server.Stop();",...drain];
+  const calls=[...new Set(paths.flatMap(route=>route.tokens))];
   function region(source, route){
     const start=source.indexOf(route.anchor);assert(start>=0,`${route.name} 경로 누락`);
     const end=source.indexOf(route.end,start);assert(end>=0,`${route.name} 종료 누락`);
@@ -439,8 +468,9 @@ if (applicationOnly) {
       ["early detach",text=>text.replace(detach,"").replace(bridge,detach+" "+bridge)],
       ["경로 누락",text=>text.replace(route.anchor,"removed-route")],
     ];
-    if(route.tokens.includes(recorder))mutations.push(
-      ["recorder 역전",text=>text.replace(recorder,"").replace(bridge,recorder+" "+bridge)],
+    const stop=route.tokens.includes(timedStop)?timedStop:recorder;
+    if(route.tokens.includes(stop))mutations.push(
+      ["recorder 역전",text=>text.replace(stop,"").replace(bridge,stop+" "+bridge)],
       ["storage 뒤 late drain",text=>text.replace(bridge,"").replace(storage,storage+" "+bridge)]);
     for(const [name,mutate]of mutations)check(`D3B-16 ${route.name} ${name} 변형 거부`,()=>{
       const area=region(app,route);const changed=app.slice(0,area.start)+mutate(area.text)+app.slice(area.end);

@@ -57,9 +57,12 @@ function safeText(text,f){
 async function safe(page,f){
   assert.equal(await page.locator('body').getAttribute('data-client-preview'),'false');
   assert.equal(await page.locator('a[href^="/ops"],a[href^="/lab"],#ruleEditor,#profileEditor,#clientDashboardPresetConfigInput textarea').count(),0);
-  safeText(await page.locator('body').innerText(),f);
-  safeText(await page.locator('#views,#detail').evaluateAll(nodes=>nodes.flatMap(n=>[n.textContent,
-    ...Array.from(n.querySelectorAll('[title],[aria-label],input'),e=>[e.title,e.getAttribute('aria-label'),e.value].join(' '))]).join(' ')),f);
+  const text=await page.locator('body').innerText();
+  const fields=await page.locator('#views,#detail').evaluateAll(nodes=>nodes.flatMap(n=>[n.textContent,
+    ...Array.from(n.querySelectorAll('[title],[aria-label],input'),e=>[e.title,e.getAttribute('aria-label'),e.value].join(' '))]).join(' '));
+  safeText(text,f);
+  safeText(fields,f);
+  return {exposed:false,sha256:createHash('sha256').update(JSON.stringify([text,fields])).digest('hex')};
 }
 
 // 복사 내용은 브라우저 안에서만 판독하며 운영체제 클립보드에는 쓰지 않는다.
@@ -178,7 +181,7 @@ async function viewer(page,base,f,dir){
   const row='[data-client-event="'+f.event+'"]',href=link(events,f.id,f.event);
   await page.locator(row).waitFor();
   assert(await page.locator(panel+' a[href="'+link('/client/live',f.id)+'"]').isVisible());
-  await safe(page,f);
+  const disclosure=await safe(page,f);
   const copies=await copy(page,f),files=[];
   const settings=await presets(page,f,dir);
   const recovery=await recover(page,base,f);
@@ -217,7 +220,7 @@ async function viewer(page,base,f,dir){
   await selected(page,f.id);
   await get(context,base,route(f.second),403);
   await get(context,base,route(f.second,'events?limit=20'),403);
-  return {normal:{assigned,health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
+  return {normal:{assigned,disclosure,health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
     error:{recovery,otherDashboard:403,otherEvents:403},boundary:{files,focusedEvent:true,liveReturn:back,returned:true}};
 }
 

@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 
 from predev_idle_sample import unique_object
 from recording_archive_fixture import compile_command
@@ -243,10 +244,10 @@ def clip_evidence(directory, trigger, count, decoded):
             encoded["nonVmsBoundary"]], "media": decoded[key], "mediaSha256": key[0]}
 
 
-def queue_sidecars(root, rows):
+def queue_sidecars(root, rows, count=42):
     records = [read_json(line) for line in (root / "events.jsonl").read_bytes().splitlines()]
     by_id = {r["eventId"]: r for r in records}
-    require(len(records) == len(by_id) == len(rows) == 42, "missing or duplicate event")
+    require(len(records) == len(by_id) == len(rows) == count, "missing or duplicate event")
     for row in rows:
         event = row["event"]
         record = by_id[event]
@@ -264,7 +265,8 @@ def queue_sidecars(root, rows):
     return rows
 
 
-def queued_files(root, decoded=None):
+def queued_files(root, decoded=None, *, series=False):
+    count, frame_count = (440, 15) if series else (42, 14)
     if decoded is None:
         decoded = {}
     # 각 사건의 자체 manifest와 실제 파일을 대조한다. 경로와 원문 대신 순서·크기·지문을 남긴다.
@@ -279,7 +281,7 @@ def queued_files(root, decoded=None):
         return {"bytes": stat.st_size, "sha256": digest(file.read_bytes())}
 
     rows = []
-    for i in range(42):
+    for i in range(count):
         event = f"queued-{i}"
         directory = root / "clips" / (event + ".clip")
         manifest = directory / "encoded/encoded-manifest.json"
@@ -293,12 +295,12 @@ def queued_files(root, decoded=None):
                 and encoded["captureWindow"]["eventMs"] == 200 and encoded["status"] == "completed"
                 and re.fullmatch(event + r"-[0-9]+", job) and job == clip["jobId"] and job not in jobs,
                 "event or job differs")
-        require(record["eventId"] == event and record["timestampMs"] == 200 and bundle["frameCount"] == 14
-                and len(bundle["frames"]) == 14, "record or bundle differs")
+        require(record["eventId"] == event and record["timestampMs"] == 200 and bundle["frameCount"] == frame_count
+                and len(bundle["frames"]) == frame_count, "record or bundle differs")
         jobs.add(job)
         require(clip["manifestPath"] == str(manifest) and clip["mediaPath"] == encoded["clip"]["storageKey"] == str(webm)
                 and clip["byteSize"] == encoded["clip"]["byteSize"] == webm.stat().st_size
-                and clip["frameCount"] == encoded["clip"]["frameCount"] == len(encoded["frameMap"]) == 14,
+                and clip["frameCount"] == encoded["clip"]["frameCount"] == len(encoded["frameMap"]) == frame_count,
                 "clip binding differs")
         frames = []
         for index, frame in enumerate(encoded["frameMap"]):
@@ -313,12 +315,12 @@ def queued_files(root, decoded=None):
                            "relativeToEventMs": frame["relativeToEventMs"], **media(file)})
         row = {"event": event, "job": job, "eventMs": bundle["captureWindow"]["eventMs"], "webm": media(webm),
                "frames": frames, "manifestSha256": digest(manifest.read_bytes())}
-        require(len({frame["sequence"] for frame in frames}) == 14, "duplicate input sequence")
+        require(len({frame["sequence"] for frame in frames}) == frame_count, "duplicate input sequence")
         if rows:
             require(row["webm"] == rows[0]["webm"] and frames == rows[0]["frames"], "reused media differs")
-        row["evidence"] = clip_evidence(directory, 200, 14, decoded)
+        row["evidence"] = clip_evidence(directory, 200, frame_count, decoded)
         rows.append(row)
-    return queue_sidecars(root, rows)
+    return queue_sidecars(root, rows, count)
 
 
 def file_digest(path):
@@ -329,22 +331,26 @@ def file_digest(path):
     return checksum.hexdigest()
 
 
-def event_clip(build, work):
+def event_clip(build, work, *, series=False):
     source = Path(__file__).with_name("event_clip_reuse_smoke.cpp").resolve()
     binary = work / "clip-smoke"
     output = work / "artifacts"
     archive = build / "libmedia_server_runtime.a"
     command = compile_command([str(source), str(archive), "-o", str(binary)])
     subprocess.run(command, check=True, timeout=120)
-    launch = [str(binary), str(output)]
+    launch = [str(binary), str(output)] + (["--series"] if series else [])
     if os.environ.get("MEDIA_SERVER_NATIVE_MEMORY_PREFIX"):
         os.environ.setdefault("MEDIA_SERVER_GST_CACHE_DIR", str(ROOT / ".media_server.gstreamer"))
         launch[:0] = ["bash", str(source.with_name("official_test_environment.sh")), "--private-media-child"]
     run = subprocess.run(launch, cwd=work, check=True, timeout=60, stdout=subprocess.PIPE)
+    if series:
+        require(run.stdout.splitlines().count(b"quality85-encodes=1") == 1, "missing JPEG reuse measurement")
     line, = re.findall(rb"^clip-observation=(.+)$", run.stdout, re.M)
     counts = counters(read_json(line), "frameEncodes webmEncodes enqueued stored queue failed dropped snapshotFailures "
                       "clipFailures reversedMatch replacedMatch blockedWrite mixedWrite retainedAfterFailure retryBytes "
                       "limit remainingAtLimit")
+    if series:
+        counts["quality85Encodes"] = int(re.search(rb"^quality85-encodes=([0-9]+)$", run.stdout, re.M).group(1))
     decoded = {}
     attempts = {}
     for event in ("first", "second", "third", "retry"):
@@ -363,7 +369,7 @@ def event_clip(build, work):
               if not (mixed / name).exists()]
     require(len(absent) == 3 and (output / "blocked.clip").is_file(), "failed clip published")
     return {"failureAbsent": absent, "eventLogSha256": file_digest(output / "events.jsonl"), "attempts": attempts, "sourceSha256": digest(source.read_bytes()), "binarySha256": file_digest(binary),
-            "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output, decoded)}
+            "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output, decoded, series=series)}
 
 
 def codec_session(request, observed):
@@ -528,7 +534,38 @@ def step_detail(name, path):
     print(f"duration-codec={name} {offers} {skipped} " + ",".join(route + "=" + pair for route, pair in routes))
 
 
+# 기존 장시간 42건의 모수와 별도로 안정화에서만 정해진 연속 사건과 녹화 계약을 수집한다.
+def storage_contracts():
+    build = ROOT / "build-gst-onnx"
+    archive = build / "libmedia_server_runtime.a"
+    archive_hash = file_digest(archive)
+    with tempfile.TemporaryDirectory(prefix="vms-storage-contracts-") as directory:
+        work = Path(directory).resolve(strict=True)
+        for stem in ("recording_search_application_smoke", "recording_public_timeline_smoke"):
+            source = Path(__file__).with_name(stem + ".cpp").resolve()
+            binary, output = work / stem, work / (stem + "-data")
+            output.mkdir(mode=0o700)
+            subprocess.run(compile_command([str(source), str(archive), "-o", str(binary)]),
+                           check=True, timeout=120)
+            launch = [str(binary), str(output)]
+            if os.environ.get("MEDIA_SERVER_NATIVE_MEMORY_PREFIX"):
+                launch[:0] = ["bash", str(source.with_name("official_test_environment.sh")), "--private-media-child"]
+            print(stem, file_digest(source), file_digest(binary), archive_hash, flush=True)
+            subprocess.run(launch, cwd=work, check=True, timeout=60)
+        series = event_clip(build, work, series=True)
+        require(series["archiveSha256"] == archive_hash, "changed runtime archive")
+        # 긴 로그 한 줄로 합치지 않고 각 사건의 독립적인 파일, 순서, PTS를 남긴다.
+        rows = series.pop("events")
+        print("storage-series", json.dumps(series, separators=(",", ":")))
+        for row in rows:
+            print("storage-event", json.dumps(row, separators=(",", ":")))
+    require(not work.exists(), "storage test directory retained")
+
+
 def main():
+    if sys.argv[1:] == ["--acceptance-contracts"]:
+        storage_contracts()
+        return
     if len(sys.argv) in (6, 7) and sys.argv[1] == "publisher":
         run_codec(*sys.argv[3:], publisher=sys.argv[2])
         return

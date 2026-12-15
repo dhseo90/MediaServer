@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict';
 import {appendedReview,incidentStates} from '../../scripts/internal/v390_ui_completion_oracle_lib.mjs';
 import {createHash} from 'node:crypto';
+import {createServer} from 'node:http';
+import {execFileSync} from 'node:child_process';
 import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {prepareRecordingInput as seedRecording} from './search_detail_browser.mjs';
+import {eventually,observeStart,released as releasedLiveMedia,releasedSubscriptions,selectedPair} from './live_browser.mjs';
+import {parseClient} from '../../scripts/internal/rtsp_lifecycle_gate.mjs';
 
 const read = file => JSON.parse(fs.readFileSync(file));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -15,17 +19,597 @@ const media = '/ops/api/events/media';
 const files = '/ops/api/recordings/event-files';
 const reviews = '/ops/api/events/reviews';
 const original = input => '/ops/api/recordings/media/' + input.segment;
+const snapshotRoots=new WeakMap();
 const row = id => 'button[data-open-event="desk-' + id + '"]';
 const preview = '#eventPreview img, #eventPreview video';
 const write = (file,data) => fs.writeFileSync(file,data,{flag:'wx',mode:0o600});
 const identity = input => ({eventId:'desk-both',channelId:'9001',updateTime:String(input.anchor + 1000)});
+
+const reviewPostSchema = 'media-server.va.event.v1';
+const reviewPostShape = 'a746b8c23e8966df900f5c43c5eef3c94d9b59611142d1e9df8486f086b55aa0';
+const reviewPostRuleId = '9761';
+const reviewDataRuleId = '9762';
+const reviewPresenceRule = () => ({priority:100,enabled:true,match:{sourceKind:'file'},analysis:{classes:['person']},
+  event:{type:'presence',minConfidence:0.25,region:{type:'polygon',
+    points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}}});
+const reviewPostFile = 'imports/va_tracking_event_1280x720_30fps_h264.mp4';
+const reviewPostPath = '/review-event-post';
+export const reviewPostFields = /^(?:incidentId|incidentStatus|incidentWorkflow|actionTarget|note|correctedFeatureLabel|featureAliases|reanalysisRequested|reanalysisReason|passwordHash|passwordHistory|tokenHash)$/i;
+
+export function assertReviewEventTransport(value, privateValues) {
+  if (typeof value === 'string') {
+    assert(!privateValues.some(secret => value.toLowerCase().includes(secret.toLowerCase())), 'review value sent in event transport');
+  } else if (value && typeof value === 'object') {
+    for (const [key,field] of Object.entries(value)) {
+      assert(!reviewPostFields.test(key),'review field sent in event transport');
+      assertReviewEventTransport(field,privateValues);
+    }
+  }
+}
+
+export function verifyReviewEventWire(bytes, privateValues) {
+  const payload = JSON.parse(bytes);
+  assertReviewEventTransport(payload,privateValues);
+  const shape = (value, field) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key,shape(value[key],key)]));
+    }
+    if (typeof value === 'number') {
+      assert(Number.isFinite(value));
+      return !['confidence','x','y','width','height'].includes(field) && Number.isInteger(value) ? 'integer' : 'number';
+    }
+    assert(['boolean','string'].includes(typeof value), 'unexpected event POST value');
+    return typeof value;
+  };
+  assert.equal(hash(JSON.stringify(shape(payload))),reviewPostShape,'event POST shape differs');
+  assert.equal(payload.schema,reviewPostSchema);
+  assert.match(payload.eventId,/^evt_\d+_\d+$/);
+  assert.equal(payload.timestamp,new Date(payload.timestampMs).toISOString());
+  assert.equal(payload.rule.id,reviewPostRuleId);
+  assert.deepEqual(payload.action.post,{enabled:true,method:'POST',payloadFormat:reviewPostSchema});
+  return payload;
+}
+
+export function verifyReviewMetadataTranscript(samples,{transport,sourceKey,privateValues,ruleId,tapId}) {
+  const dataChannel = transport === 'datachannel';
+  const schema = dataChannel ? 'media-server.webrtc.va-metadata.v1' : 'media-server.va.runtime-metadata.v1';
+  assert(['sse','ws','datachannel'].includes(transport));
+  assert(Array.isArray(samples) && samples.length >= 2 && samples.length <= 16,'empty or unbounded metadata transcript');
+  let prior = -1, priorPts, sequence=0;
+  const fresh=[];
+  let eventObserved = false;
+  const frames = samples.map((text,index) => {
+    assert(typeof text === 'string' && Buffer.byteLength(text) <= 65536,'metadata frame byte bound');
+    let body;
+    try { body = JSON.parse(text); }
+    catch { throw Error('invalid metadata JSON frame'); }
+    assertReviewEventTransport(body,privateValues);
+    assert(body.schema === schema,'unexpected metadata schema');
+    const missing=dataChannel && body.syncStatus==='missing';
+    if (dataChannel) {
+      assert(typeof tapId==='string' && tapId && Number.isSafeInteger(body.metadataSequence) &&
+        body.metadataSequence>sequence && ['missing','exact','near','fallback-latest'].includes(body.syncStatus));
+      sequence=body.metadataSequence;
+    }
+    assert(body.streamId === (missing?tapId:sourceKey),'metadata frame belongs to another source');
+    if (!dataChannel) {
+      assert(body.source?.key === sourceKey && body.source?.sourceKind === 'file','tap metadata source differs');
+      assert(Array.isArray(body.scenarios));
+    }
+    assert(Number.isSafeInteger(body.frameId) && body.frameId >= 0 && Number.isSafeInteger(body.pts) && body.pts >= 0);
+    assert.equal(body.timestampMs,Math.trunc(body.pts/1000000));
+    assert(Array.isArray(body.events) && Array.isArray(body.tracks));
+    // 대기·같은 분석 프레임의 재전송도 원문과 비노출 검사를 유지하되 진척으로 세지 않는다.
+    const repeated=dataChannel && !missing && body.frameId===prior && body.pts===priorPts;
+    if (missing) {
+      assert(body.frameId===0 && body.channelId===tapId && !body.events.length && !body.tracks.length &&
+        body.analysisPtsMs===0 && body.syncDeltaMs===0);
+    } else if (!repeated) {
+      assert(body.frameId>prior,'metadata frame regressed or changed timestamp');
+      fresh.push(index);
+      prior=body.frameId;
+      priorPts=body.pts;
+    }
+    if (ruleId) {
+      for (const event of body.events.filter(event => event.ruleId === ruleId)) {
+        // Runtime metadata는 별도 EventRecord/POST ID를 발급하지 않는다. 식별자는 원문대로 남긴다.
+        assert(event.eventType === 'presence' && event.className === 'person' && event.classId===0 &&
+          typeof event.eventId === 'string' && ['start','update','confirmed','cooldown','end','emitted'].includes(event.status) &&
+          Number.isSafeInteger(event.trackId) && Number.isFinite(event.confidence) && event.confidence >= 0.25,
+        'owned metadata event identity differs');
+        if (!repeated) eventObserved = true;
+      }
+    }
+    return {frameId:body.frameId,pts:body.pts,events:body.events.length,sha256:hash(text),
+      bodyBase64:Buffer.from(text).toString('base64')};
+  });
+  assert(fresh.length>=2,'metadata lacks two distinct frames');
+  if (ruleId) assert(eventObserved,'owned event absent from live metadata');
+  return {transport,schema,sourceKeySha256:hash(sourceKey),frames,fresh,eventObserved};
+}
+
+const reviewMetadataQuery = 'intervalMs=100&streamMaxDurationMs=6000';
+const sideChannels = status => status.webrtcHttp.metadataSideChannel;
+const noSideChannels = {activeSseClients:0,activeWebSocketClients:0};
+
+export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourceKey,privateValues}) {
+  assert.match(tapId,/^[a-zA-Z0-9_-]+$/);
+  assert.equal(new URL(admin.url()).origin,runtime.httpBase);
+  const sse = '/lab/analysis/taps/'+tapId+'/metadata/stream?'+reviewMetadataQuery;
+  const ws = '/ws/va-metadata?tapId='+tapId+'&'+reviewMetadataQuery;
+  const denied = [];
+  for (const route of [sse,ws]) {
+    const response = await viewer.request.get(runtime.httpBase+route,{maxRedirects:0,timeout:2500});
+    assert.equal(response.status(),403);
+    const bytes = await response.body();
+    assertReviewEventTransport(JSON.parse(bytes),privateValues);
+    denied.push({path:new URL(response.url()).pathname,status:403,sha256:hash(bytes)});
+  }
+  const read = async () => {
+    const response = await admin.request.get(runtime.httpBase+'/ops/api/runtime/status',{maxRedirects:0,timeout:2500});
+    assert.equal(response.status(),200);
+    return sideChannels(await response.json());
+  };
+  assert.deepEqual(await read(),noSideChannels);
+  let observed, failure, returned;
+  try {
+    observed = await admin.evaluate(async ({sse,ws,ruleId}) => {
+      const source = new EventSource(sse);
+      const target = new URL(ws,location.origin);
+      target.protocol = 'ws:';
+      const socket = new WebSocket(target);
+      const frames = {sse:[],ws:[]};
+      let fail = false;
+      const capture = (kind,event) => {
+        if (typeof event.data !== 'string' || event.data.length > 65536 || frames[kind].length >= 16) { fail = true; return; }
+        frames[kind].push(event.data);
+      };
+      source.addEventListener('metadata',event => capture('sse',event));
+      source.addEventListener('error',() => { fail = true; });
+      socket.addEventListener('message',event => capture('ws',event));
+      socket.addEventListener('error',() => { fail = true; });
+      const eligible = samples => samples.length >= 2 && samples.some(text => {
+        try { return JSON.parse(text).events?.some(event => event.ruleId === ruleId); }
+        catch { throw Error('invalid live metadata frame'); }
+      });
+      try {
+        const end = performance.now()+5000;
+        while (performance.now() < end && !fail) {
+          if (eligible(frames.sse) && eligible(frames.ws)) {
+            const response = await fetch('/ops/api/runtime/status',{redirect:'error',signal:AbortSignal.timeout(1500)});
+            if (response.status !== 200) throw Error('metadata activity HTTP status');
+            const active = (await response.json()).webrtcHttp.metadataSideChannel;
+            if (active.activeSseClients === 1 && active.activeWebSocketClients === 1) return {frames,active};
+          }
+          await new Promise(resolve => setTimeout(resolve,50));
+        }
+        throw Error('owned SSE and WS event frames were not observed');
+      } finally { source.close(); socket.close(); }
+    },{sse,ws,ruleId:reviewPostRuleId});
+  } catch (error) { failure = error; }
+  try {
+    returned = await eventually(async () => {
+      const value = await read();
+      return value.activeSseClients === 0 && value.activeWebSocketClients === 0 && value;
+    },'owned SSE and WS clients did not return');
+  } catch (error) {
+    if (failure) throw new AggregateError([failure,error],'SSE and WS observation and cleanup',{cause:failure});
+    throw error;
+  }
+  if (failure) throw failure;
+  return {denied,active:observed.active,returned,
+    sse:verifyReviewMetadataTranscript(observed.frames.sse,{transport:'sse',sourceKey,privateValues,ruleId:reviewPostRuleId}),
+    ws:verifyReviewMetadataTranscript(observed.frames.ws,{transport:'ws',sourceKey,privateValues,ruleId:reviewPostRuleId})};
+}
+
+export function installReviewDataChannelObservation({privateValues,forbidden}) {
+  const privateKey=new RegExp(forbidden,'i');
+  const permitted=value=>typeof value==='string'
+    ? !privateValues.some(marker=>value.toLowerCase().includes(marker.toLowerCase()))
+    : !value || typeof value!=='object' || Object.entries(value).every(([key,field])=>!privateKey.test(key) && permitted(field));
+  const original = RTCPeerConnection.prototype.setRemoteDescription;
+  const peers = new WeakMap();
+  Object.defineProperty(window,'__reviewDataChannels',{value:peers});
+  RTCPeerConnection.prototype.setRemoteDescription = function(...args) {
+    if (!peers.has(this)) {
+      const channels = [];
+      peers.set(this,channels);
+      this.addEventListener('datachannel',({channel}) => {
+        const samples = [];
+        const observation = {label:channel.label,samples,opened:channel.readyState === 'open',invalid:false};
+        channels.push(observation);
+        channel.addEventListener('open',() => { observation.opened = true; });
+        channel.addEventListener('message',event => {
+          if (typeof event.data !== 'string' || event.data.length > 65536) { observation.invalid = true; return; }
+          try {
+            const frame=JSON.parse(event.data);
+            if (!Array.isArray(frame.events) || !permitted(frame)) throw Error('invalid metadata');
+            if (observation.matched) return;
+            if (samples.length===16) samples.shift();
+            samples.push(event.data);
+            const ids=new Set();
+            let owned=false;
+            for (const text of samples) {
+              const row=JSON.parse(text);
+              if (row.syncStatus==='missing' || ids.has(row.frameId)) continue;
+              ids.add(row.frameId);
+              if (row.events.some(e=>e.ruleId==='9762')) owned=true;
+            }
+            observation.matched=owned && ids.size>=2;
+          } catch { observation.invalid=true; }
+        });
+      });
+    }
+    return Reflect.apply(original,this,args);
+  };
+}
+
+// WebRTC도 실제 규칙 사건을 보내야 한다. 이 규칙은 POST를 켜지 않아 수신기 거래와 섞이지 않는다.
+export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
+  const endpoint=runtime.httpBase+'/lab/analysis/rules/'+reviewDataRuleId;
+  const journal=[];
+  const query=async (method,expected,data)=>{
+    const response=await page.request.fetch(endpoint,{method,data,timeout:2500,maxRedirects:0});
+    const raw=await response.body();
+    journal.push({method,status:response.status(),sha256:hash(raw)});
+    assert.equal(response.status(),expected);
+    return JSON.parse(raw);
+  };
+  await query('GET',404);
+  const created=await query('PUT',200,{...reviewPresenceRule(),id:reviewDataRuleId});
+  assert(created.status==='created' && created.rule.id===reviewDataRuleId);
+  const errors=[];
+  let observed;
+  try {
+    assert(created.rule.eventActions?.post?.enabled!==true);
+    observed=await readReviewWebRtc(page,runtime,view,sourceKey,privateValues);
+  } catch(error) {errors.push(error);}
+  try {
+    assert.deepEqual((await query('GET',200)).rule,created.rule);
+    assert.equal((await query('DELETE',200)).deleted,reviewDataRuleId);
+    await query('GET',404);
+  } catch(error) {errors.push(error);}
+  if(errors.length) throw new AggregateError(errors,'review media observation or cleanup failed',{cause:errors[0]});
+  return {...observed,ruleId:reviewDataRuleId,journal};
+}
+
+async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
+  assert.match(view,/^[1-9]\d*$/);
+  const context = page.context();
+  const base = runtime.httpBase;
+  const status = async () => {
+    const response = await context.request.get(base+'/ops/api/runtime/status',{maxRedirects:0,timeout:2500});
+    assert.equal(response.status(),200);
+    return response.json();
+  };
+  const before = (await status()).sourceLifecycle;
+  assert(before.idle && before.httpEgressSessions === 0 && before.clientSessionAliases === 0);
+  assert.equal((await page.goto(base+'/client/live#view='+view)).status(),200);
+  assert.equal(await page.locator('body').getAttribute('data-client-preview'),'true');
+  const selected = page.locator('[data-source-view="'+view+'"][aria-selected="true"]');
+  await selected.waitFor();
+  let session, failure, observed, returned;
+  try {
+    session = await observeStart(page,{view},() => selected.press('Enter'));
+    const video = page.locator('[data-tile][aria-current="true"] video');
+    await video.waitFor({state:'visible'});
+    const pair = await selectedPair(video,Date.now()+9000,view);
+    const sample = await eventually(async () => video.evaluate(node => {
+      const track = node.srcObject?.getVideoTracks()[0];
+      const peer = [...window.__vmsObservedPeers].find(item => item.getReceivers().some(receiver => receiver.track === track));
+      const channels = peer && window.__reviewDataChannels.get(peer);
+      const player = {width:node.videoWidth,height:node.videoHeight,frames:node.getVideoPlaybackQuality().totalVideoFrames};
+      if (channels?.some(channel => channel.invalid)) throw Error('invalid DataChannel browser message');
+      if (channels?.length === 1 && channels[0].opened && channels[0].matched && channels[0].samples.length >= 2 &&
+          player.width > 0 && player.height > 0 && player.frames > 1) return {channel:channels[0],player};
+      return null;
+    }),'owned WebRTC DataChannel frames were not observed');
+    assert.equal(sample.channel.label,'va-metadata');
+    const active = await status();
+    assert.equal(active.sourceLifecycle.clientSessionAliases,1);
+    assert.equal(active.sourceLifecycle.httpEgressSessions,1);
+    const channels = active.webrtcHttp.metadataDataChannel.sessions;
+    assert(channels.length === 1 && channels[0].enabled && channels[0].open && channels[0].sentCount >= sample.channel.samples.length);
+    assert.equal(channels[0].label,sample.channel.label);
+    const taps=active.analysisMatching.activeTaps.filter(tap => tap.streamKey === sourceKey && tap.refCount > 0);
+    assert.equal(taps.length,1);
+    const {tapId}=taps[0];
+    const dataChannel = verifyReviewMetadataTranscript(sample.channel.samples,{transport:'datachannel',sourceKey,privateValues,ruleId:reviewDataRuleId,tapId});
+    observed = {view,pair,player:sample.player,active:{tapId,aliases:1,peers:1,activeTaps:active.sourceLifecycle.activeAnalysisTaps,
+      label:channels[0].label,sent:channels[0].sentCount},dataChannel};
+  } catch (error) { failure = error; }
+  try {
+    if (session) {
+      await page.locator('.account-menu .account-shortcut').click({timeout:4000});
+      await page.waitForURL(base+'/ops/home',{timeout:4000});
+      returned = await releasedLiveMedia(context,base,session);
+    }
+    const final = await eventually(async () => {
+      const value = await status();
+      return value.sourceLifecycle.idle && value.webrtcHttp.metadataDataChannel.sessions.length === 0 && value;
+    },'owned WebRTC media and DataChannel were not returned');
+    returned = {...returned,subscriptions:await releasedSubscriptions(context.request,base),remainingChannels:final.webrtcHttp.metadataDataChannel.sessions.length};
+  } catch (error) {
+    if (failure) throw new AggregateError([failure,error],'WebRTC observation and cleanup',{cause:failure});
+    throw error;
+  }
+  if (failure) throw failure;
+  return {...observed,returned};
+}
+
+export function verifyReviewRtspFrames(stdout) {
+  const result = parseClient('',stdout,{code:0});
+  assert.match(result.timebase,/^[1-9]\d*\/[1-9]\d*$/);
+  assert.equal(result.frameRows.length,3);
+  for (const [index,row] of result.frameRows.entries()) {
+    assert(row.stream === 0 && Number.isSafeInteger(row.pts) && row.bytes > 0);
+    if (index) assert(row.pts > result.frameRows[index-1].pts);
+    assert.match(row.hash,/^[a-f0-9]{64}$/);
+  }
+  assert(new Set(result.frameRows.map(row => row.hash)).size >= 2,'RTSP decoded frames did not change');
+  return {frames:result.frameRows,timebase:result.timebase};
+}
+
+export async function observeReviewRtsp(request,runtime) {
+  assert(Number.isInteger(runtime.rtspPort) && runtime.rtspPort >= 1024 && runtime.rtspPort <= 65535);
+  const sample = async () => {
+    const response = await request.get(runtime.httpBase+'/lab/runtime/status',{maxRedirects:0,timeout:2500});
+    assert.equal(response.status(),200);
+    const debug = (await response.json()).debugCounters;
+    return Object.fromEntries(['rtspEgressSessionStartedCount','rtspEgressSessionDestroyedCount','rtspAppsrcPushOkCount']
+      .map(key => { assert(Number.isSafeInteger(debug[key])); return [key,debug[key]]; }));
+  };
+  const before = await sample();
+  const url = 'rtsp://127.0.0.1:'+runtime.rtspPort+'/dhseo?'+new URLSearchParams({file:reviewPostFile});
+  let stdout;
+  try {
+    stdout = execFileSync('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-rtsp_transport','tcp',
+      '-protocol_whitelist','rtsp,tcp','-i',url,'-map','0:v:0','-an','-frames:v','3','-f','framehash','-hash','sha256','-'],
+    {encoding:'utf8',timeout:8500,killSignal:'SIGKILL',maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+  } catch (error) { throw Error('owned RTSP decoder failed: '+(error.code ?? error.status ?? error.signal ?? 'unknown')); }
+  const frames = verifyReviewRtspFrames(stdout);
+  const returned = await eventually(async () => {
+    const counters = await sample();
+    return counters.rtspEgressSessionStartedCount === before.rtspEgressSessionStartedCount+1 &&
+      counters.rtspEgressSessionDestroyedCount === before.rtspEgressSessionDestroyedCount+1 &&
+      counters.rtspAppsrcPushOkCount >= before.rtspAppsrcPushOkCount+3 && counters;
+  },'owned RTSP session did not return');
+  return {transport:'tcp',file:reviewPostFile,framehashSha256:hash(stdout),framehashBase64:Buffer.from(stdout).toString('base64'),
+    ...frames,before,returned};
+}
+
+// 소유 루프백의 한 URL에서만 수신하며, 실패한 본문은 길이와 지문만 남긴다.
+export async function openReviewEventPostReceiver(dir) {
+  const destination = path.join(dir,'supplement-event-post-wire.jsonl');
+  write(destination,'');
+  const samples = [], rejected = [];
+  let privateValues = [];
+  const server = createServer((req,res) => {
+    if (req.socket.remoteAddress !== '127.0.0.1' || req.url !== reviewPostPath || req.method !== 'POST') {
+      rejected.push('unowned request');
+      res.writeHead(404).end();
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    let overflow = false;
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size <= 65536) chunks.push(chunk);
+      else overflow = true;
+    });
+    req.once('error',() => rejected.push('request body failed'));
+    req.once('end',() => {
+      const bytes = Buffer.concat(chunks);
+      const receipt = {ordinal:samples.length+rejected.length+1,method:'POST',path:reviewPostPath,bytes:size,
+        receivedMs:Date.now(),sha256:overflow ? null : hash(bytes)};
+      try {
+        assert(!overflow && /^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''));
+        const payload = verifyReviewEventWire(bytes,privateValues);
+        fs.appendFileSync(destination,JSON.stringify({...receipt,status:200,bodyBase64:bytes.toString('base64')})+'\n');
+        samples.push({...receipt,status:200,payload});
+        res.writeHead(200).end();
+      } catch {
+        rejected.push('invalid event POST');
+        try { fs.appendFileSync(destination,JSON.stringify({...receipt,status:400})+'\n'); }
+        catch { rejected.push('event POST evidence write failed'); }
+        res.writeHead(400).end();
+      }
+    });
+  });
+  server.requestTimeout = 3000;
+  const listen = listener => new Promise((resolve,reject) => {
+    listener.once('error',reject).listen({host:'127.0.0.1',port:0,exclusive:true},resolve);
+  });
+  const close = listener => new Promise((resolve,reject) => listener.close(error => error ? reject(error) : resolve()));
+  await listen(server);
+  server.on('error',() => rejected.push('event POST listener failed'));
+  const {port} = server.address();
+  return {url:'http://127.0.0.1:'+port+reviewPostPath,samples,rejected,
+    protect(values) { privateValues = [...values]; },
+    async close() {
+      const closing = close(server);
+      server.closeAllConnections();
+      await closing;
+      const probe = createServer();
+      await new Promise((resolve,reject) => probe.once('error',reject).listen(port,'127.0.0.1',resolve));
+      await close(probe);
+      assert.deepEqual(rejected,[]);
+    }};
+}
+
+export function bindReviewEventPost(dispatched, wire, stored) {
+  const {source,rule,object,action} = wire;
+  const candidates = dispatched.events.filter(event => event.ruleId === rule.id && event.type === rule.type &&
+    event.object.trackId === object.trackId && event.object.classId === object.classId && event.object.label === object.class);
+  assert.equal(candidates.length,1,'event POST has no unique dispatch row');
+  const [event] = candidates;
+  assert.equal(source.key,dispatched.result?.sourceKey);
+  assert.equal(source.pts,dispatched.result?.pts);
+  assert.equal(source.profileKey,dispatched.result.profileKey);
+  assert.deepEqual(dispatched.result.context,{sourceKind:'file',route:'http',clientId:source.clientId});
+  assert.equal(source.sourceKind,'file');
+  assert.equal(source.route,'http');
+  assert.deepEqual(event.object.box,object.bbox);
+  assert.equal(event.object.score,object.confidence);
+  assert.deepEqual(event.action.highlight,action.highlight);
+  assert.equal(event.action.post.enabled,true);
+  if (stored) {
+    assert.deepEqual([stored.streamId,stored.updateTime,stored.metadata?.ruleId,stored.eventType,
+      stored.trackId,stored.classId,stored.className,stored.confidence,
+      stored.metadata?.bbox ?? stored.metadata?.vlmEvidenceRefs?.bboxCrop?.bbox],
+    [source.key,Math.trunc(source.pts/1000000),rule.id,rule.type,object.trackId,object.classId,object.class,object.confidence,object.bbox]);
+  }
+  return event;
+}
+
+export async function observeReviewEventPost(request, runtime, receiver, privateValues, saveReview, record, observeMetadata) {
+  const base = runtime.httpBase;
+  const api = '/lab/analysis/';
+  const dispatcher = api+'event-post/status';
+  const storage = api+'event-storage/status';
+  const rule = api+'rules/'+reviewPostRuleId;
+  const prefix = api+'taps';
+  const ledger = () => fs.readFileSync(runtime.eventStoragePath);
+  const rowsOf = bytes => bytes.toString('utf8').split('\n').filter(Boolean).map(line => ({line,row:JSON.parse(line)}));
+  receiver.protect(privateValues);
+  let firstHttpFailure = false;
+  const get = async (route, method = 'GET', expect = 200, data) => {
+    const response = await request.fetch(base+route,{method,maxRedirects:0,timeout:2500,...(data && {data})});
+    const status = response.status();
+    const bytes = await response.body();
+    const evidence = {route,method,status,sha256:hash(bytes)};
+    if (status !== expect && !firstHttpFailure) {
+      firstHttpFailure = true;
+      record('event-post-first-http-failure',evidence);
+    }
+    assert.equal(status,expect,method+' event POST fixture HTTP status');
+    return {body:JSON.parse(bytes),...evidence,...(route.endsWith('/events?dispatch=1') && {bodyBase64:bytes.toString('base64')})};
+  };
+  const definition = {...reviewPresenceRule(),id:reviewPostRuleId,match:{sourceKind:'file',route:'http'},
+    eventActions:{highlight:{enabled:true,mode:'blink',target:'matched-object',durationMs:100,color:'#ff0000'},
+      post:{enabled:true,method:'POST',url:receiver.url,payloadFormat:reviewPostSchema}}};
+  let ruleOwned = false, endpoint, failure, result;
+  try {
+    const ruleAbsent = await get(rule,'GET',404);
+    const baseline = await get(dispatcher);
+    assert.equal(baseline.body.enabled,true);
+    assert.equal(baseline.body.queueSize,0);
+    assert.equal(receiver.samples.length,0);
+    const created = await get(rule,'PUT',200,definition);
+    assert(created.body.ok === true && created.body.status === 'created' && created.body.rule?.id === reviewPostRuleId);
+    ruleOwned = true;
+    const query = new URLSearchParams({file:reviewPostFile,va:'1',fps:'8',maxQueue:'1',trackIds:'1',trackTrails:'1'});
+    const tap = await get(prefix+'?'+query,'POST');
+    assert.match(tap.body.tapId,/^[a-zA-Z0-9_-]+$/);
+    endpoint = prefix+'/'+tap.body.tapId;
+    const dispatch = async phase => {
+      const previous = receiver.samples.length;
+      const started = Date.now();
+      const beforeStatus = await get(dispatcher);
+      const beforeStorage = (await get(storage)).body;
+      const beforeLedger = ledger();
+      const templates = (await get(api+'rules')).body.rules;
+      const vaRules = (await get(api+'va-rules')).body.vaRules;
+      assert([...templates,...vaRules].every(rule => rule.eventActions?.post?.enabled !== true ||
+        rule.id === reviewPostRuleId && rule.eventActions.post.url === receiver.url), 'unowned Event POST destination');
+      await eventually(async () => {
+        const ready = await get(endpoint+'/events');
+        const senders = ready.body.events.filter(event => event.action.post.enabled);
+        assert(senders.every(event => event.ruleId === reviewPostRuleId && event.action.post.url === receiver.url),
+          'unowned Event POST evaluation destination');
+        return ready.body.hasResult && senders.length > 0;
+      },'no eligible review event POST frame');
+      const emitted = await get(endpoint+'/events?dispatch=1');
+      const eligible = emitted.body.events.filter(event => event.ruleId === reviewPostRuleId && event.action.post.enabled);
+      assertReviewEventTransport(emitted.body,privateValues);
+      record('event-post-dispatch-'+phase,{started,...emitted});
+      assert(eligible.length > 0,'no dispatch for owned review rule');
+      const settled = await eventually(async () => {
+        assert.deepEqual(receiver.rejected,[]);
+        const status = await get(dispatcher);
+        assert.equal(status.body.failedCount,beforeStatus.body.failedCount);
+        assert.equal(status.body.droppedCount,beforeStatus.body.droppedCount);
+        const stored = (await get(storage)).body;
+        assert.equal(stored.failedCount,beforeStorage.failedCount);
+        assert.equal(stored.droppedCount,beforeStorage.droppedCount);
+        return status.body.queueSize === 0 && stored.queueSize === 0 &&
+          status.body.sentCount === beforeStatus.body.sentCount+eligible.length &&
+          stored.storedCount >= beforeStorage.storedCount+eligible.length &&
+          receiver.samples.length === previous+eligible.length && {status,stored};
+      },'owned event POST and EventRecord did not arrive');
+      const afterLedger = ledger();
+      assert(afterLedger.subarray(0,beforeLedger.length).equals(beforeLedger),'pre-dispatch ledger prefix changed');
+      const added = rowsOf(afterLedger.subarray(beforeLedger.length)).filter(({row}) => row.metadata?.ruleId === reviewPostRuleId);
+      const wires = receiver.samples.slice(previous);
+      assert.equal(added.length,wires.length);
+      const matched = new Set();
+      for (const wire of wires) {
+        assert(wire.receivedMs >= started && wire.payload.timestampMs >= started && wire.payload.timestampMs <= wire.receivedMs);
+        const match = added.filter(({row}) => row.updateTime === Math.trunc(wire.payload.source.pts/1000000) &&
+          row.trackId === wire.payload.object.trackId && row.classId === wire.payload.object.classId);
+        assert.equal(match.length,1,'event POST has no unique EventRecord row');
+        assert(!matched.has(match[0].row.eventId),'duplicate delivered EventRecord');
+        assertReviewEventTransport(match[0].row,privateValues);
+        bindReviewEventPost(emitted.body,wire.payload,match[0].row);
+        matched.add(match[0].row.eventId);
+      }
+      const metadata = await observeMetadata({tapId:tap.body.tapId,sourceKey:emitted.body.result.sourceKey,privateValues});
+      record('event-post-metadata-'+phase,metadata);
+      return {dispatchSha256:emitted.sha256,postStatus:settled.status,storedStatus:settled.stored,
+        records:added.map(({row,line}) => ({eventId:row.eventId,sha256:hash(line),bodyBase64:Buffer.from(line).toString('base64'),record:row})),
+        wireOrdinals:wires.map(wire => wire.ordinal),lastTimestamp:Math.max(...wires.map(wire => wire.payload.timestampMs))};
+    };
+    const before = await dispatch('before');
+    const ledgerBeforeReview = ledger();
+    const ruleBeforeReview = await get(rule);
+    const sentBeforeReview = receiver.samples.length;
+    const review = await saveReview(before.records[0].eventId);
+    assert(ledgerBeforeReview.equals(ledger()),'review changed the real EventRecord ledger');
+    assert.equal((await get(rule)).sha256,ruleBeforeReview.sha256);
+    assert.equal(receiver.samples.length,sentBeforeReview,'review sent an event POST');
+    const reviewStatus = await get(dispatcher);
+    assert.deepEqual(reviewStatus.body,before.postStatus.body);
+    // 기본 제품 cooldown을 유지하고, 준비 조회에서는 dispatcher를 호출하지 않는다.
+    await eventually(() => Date.now()-before.lastTimestamp >= 2100,'event POST cooldown observation');
+    const after = await dispatch('after');
+    assert.deepEqual(receiver.rejected,[]);
+    assert.equal(new Set(receiver.samples.map(w => w.payload.eventId)).size,receiver.samples.length);
+    result = {ruleAbsent,baseline,ruleBeforeReviewSha256:ruleBeforeReview.sha256,
+      eventLedgerBeforeAfterReviewSha256:hash(ledgerBeforeReview),reviewStatus,review,before,after};
+  } catch (error) { failure = error; }
+  const cleanup = {};
+  const errors = failure ? [failure] : [];
+  if (endpoint) {
+    try {
+      const detached = await get(endpoint,'DELETE');
+      assert(detached.body.ok === true && detached.body.activeTaps === 0);
+      cleanup.tap = await get(endpoint,'GET',404);
+    } catch (error) { errors.push(error); }
+  }
+  if (ruleOwned) {
+    try {
+      const current = await get(rule);
+      assert(current.body.rule?.id === reviewPostRuleId && current.body.rule?.eventActions?.post?.url === receiver.url);
+      const deleted = await get(rule,'DELETE');
+      assert.equal(deleted.body.deleted,reviewPostRuleId);
+      cleanup.rule = await get(rule,'GET',404);
+    } catch (error) { errors.push(error); }
+  }
+  if (errors.length) {
+    try { record('event-post-partial',{received:receiver.samples.map(({ordinal,sha256})=>({ordinal,sha256})),cleanup}); }
+    catch (error) { errors.push(error); }
+    throw new AggregateError(errors,'review event POST observation or cleanup failed',{cause:errors[0]});
+  }
+  record('event-post',{...result,cleanup});
+}
 
 export function validateEventsCases(feature) {
   assert.deepEqual(feature.definition.uiCases,cases);
 }
 
 // 서버 시작 전에만 합성 바이트와 동일한 행의 명세를 연결한다. 경로만 남은 행도 따로 둔다.
-export function prepareRecordingInput(directory,sources,binary,{viewerStream=false}={}) {
+export function prepareRecordingInput(directory,sources,binary,{viewerStream=false,mismatch=false}={}) {
   const input = seedRecording(directory,sources,binary,'events');
   // 녹화 seed는 실경로를 요구하지만 저장 명세는 서버에 넘긴 루트 표기를 사용한다.
   const configured=path.join(os.tmpdir(),path.basename(directory));
@@ -48,10 +632,42 @@ export function prepareRecordingInput(directory,sources,binary,{viewerStream=fal
     ...asset(snapshotPath,'image/jpeg')}));
   write(clipPath,JSON.stringify({...hook,schema:'media-server.va.event-clip-hook.v1',encodedClip:{
     schema:'media-server.encoded-event-clip-contract.v1',status:'completed',...asset(video,'video/webm')}}));
+  let conflicting,ledger;
+  if (mismatch) {
+    const folder=path.join(configured,'clips/wrong-time.clip');
+    const root=path.dirname(snapshotPath);
+    const pending=path.join(root,'.event-pending-desk-pending');
+    fs.mkdirSync(pending,{mode:0o700});
+    const legacy=Buffer.from('P3\n1 1\n255\n17 37 57\n');
+    write(path.join(root,'desk-legacy.ppm'),legacy);
+    ledger={legacy:hash(legacy)};
+    for(const [id,folder] of [['orphan',root],['pending',pending]]) {
+      const name=path.join(folder,'desk-'+id+'.snapshot.jpg');
+      fs.copyFileSync(snapshotPath,name,fs.constants.COPYFILE_EXCL);
+      write(name.replace(/\.jpg$/,'.json'),JSON.stringify({...hook,eventId:'desk-'+id,
+        schema:'media-server.va.event-snapshot-hook.v1',...asset(name,'image/jpeg')}));
+      ledger[id]=hash(fs.readFileSync(name));
+    }
+    fs.mkdirSync(folder,{mode:0o700});
+    fs.mkdirSync(path.join(folder,'encoded'),{mode:0o700});
+    const copy=path.join(folder,'encoded/event-clip.webm');
+    fs.copyFileSync(video,copy,fs.constants.COPYFILE_EXCL);
+    const file=path.join(folder,'manifest.json');
+    const original=read(clipPath);
+    write(file,JSON.stringify({...original,eventId:'desk-wrong-time',timestampMs:updateTime-1,
+      encodedClip:{...original.encodedClip,mediaPath:copy}}));
+    conflicting=[{kind:'snapshot',eventId:'desk-wrong-id',manifest:hook,asset:snapshotPath},
+      {kind:'clip',eventId:'desk-wrong-time',manifest:read(file),asset:copy}].map(({kind,eventId,manifest,asset})=>({
+        kind,eventId,storedTime:updateTime,hookId:manifest.eventId,hookTime:manifest.timestampMs,bytesSha256:hash(fs.readFileSync(asset))}));
+  }
   const rows = [
     {eventId:'desk-missing',timeBasis:'media-pts-ms',updateTime:1500,endTime:1500,startTime:1000},
     {eventId:'desk-clip',timeBasis:undefined,clipPath:path.join(configured,'clips/expired.clip/manifest.json')},
     {eventId:'desk-stale',snapshotPath:path.join(configured,'snapshots/expired.snapshot.jpg')},
+    // 실제로 존재하는 경로를 참조한다. 각각 id만, 시각만 hook과 다르다.
+    ...(mismatch ? [{eventId:'desk-legacy',snapshotPath:path.join(configured,'snapshots/desk-legacy.ppm')},
+      {eventId:'desk-wrong-id',snapshotPath},
+      {eventId:'desk-wrong-time',clipPath:path.join(configured,'clips/wrong-time.clip/manifest.json')}] : []),
     {eventId:'desk-both',snapshotPath,clipPath,recordingLinkId:'event-reference-desk'},
   ].map((entry,index) => ({
     schema:'media-server.va.event-record.v1',...common,eventType:'Intrusion',trackId:1,classId:0,className:'person',
@@ -63,7 +679,9 @@ export function prepareRecordingInput(directory,sources,binary,{viewerStream=fal
   assert(fs.lstatSync(file).isFile() && fs.statSync(file).size === 0);
   const lines = rows.map(entry => JSON.stringify(entry)).join('\n') + '\n';
   fs.appendFileSync(file,lines);
-  return {...input,eventsSha256:hash(lines),snapshot:hash(fs.readFileSync(snapshotPath)),clip:hash(fs.readFileSync(video))};
+  const result={...input,...(mismatch && {conflicting,ledger}),eventsSha256:hash(lines),snapshot:hash(fs.readFileSync(snapshotPath)),clip:hash(fs.readFileSync(video))};
+  if (mismatch) snapshotRoots.set(result,path.dirname(snapshotPath));
+  return result;
 }
 
 async function actionResponse(page,match,action) {
@@ -79,7 +697,7 @@ async function expectRows(page,ids) {
 }
 
 async function filters(page) {
-  const all = ['both','clip','missing','stale'];
+  const all = ['both','clip','missing','stale','wrong-id','wrong-time','legacy'];
   await expectRows(page,all);
   const search = page.locator(cases[0].control);
   await search.fill('desk-stale');
@@ -87,7 +705,7 @@ async function filters(page) {
   await search.fill('absent-record');
   await expectRows(page,[]);
   await search.fill('');
-  const expected = {both:['both'],snapshot:['both','stale'],clip:['both','clip'],any:['both','clip','stale'],missing:['missing'],'':all};
+  const expected = {both:['both'],snapshot:['both','stale','wrong-id','legacy'],clip:['both','clip','wrong-time'],any:['both','clip','stale','wrong-id','wrong-time','legacy'],missing:['missing'],'':all};
   for (const [value,ids] of Object.entries(expected)) {
     await page.locator('#eventEvidenceFilter').selectOption(value);
     await expectRows(page,ids);
@@ -257,8 +875,81 @@ async function review(page) {
   return {saved:saved.status(),readback:fresh.status(),reviewStatus:'reviewing',noteMatched:true};
 }
 
+export function assertMediaConflicts(conflicts,normal) {
+  assert.deepEqual(conflicts.map(c=>c.kind),['snapshot','clip']);
+  for (const c of conflicts) {
+    assert.equal(c.bytesSha256,normal[c.kind]);
+    assert.match(c.bytesSha256,/^[a-f0-9]{64}$/);
+    assert(Number.isSafeInteger(c.storedTime) && c.storedTime>0);
+    const wrongId=c.kind==='snapshot';
+    assert.equal(c.eventId,wrongId?'desk-wrong-id':'desk-wrong-time');
+    assert.equal(c.hookId,wrongId?'desk-both':c.eventId);
+    assert.equal(c.hookTime,c.storedTime-(wrongId?0:1));
+    assert.deepEqual(c.query,{kind:c.kind,eventId:c.eventId,channelId:'9001',updateTime:String(c.storedTime)});
+    assert.equal(c.status,404);
+    assert.equal(c.error,'event media unavailable');
+    assert.equal(c.playerCount,0);
+  }
+  return conflicts;
+}
+
+// 원장의 대상과 바이트를 함께 확인한다. 임시 이름은 발급 단계에서,
+// 다른 파일은 기존 사건에 연결한 내려받기 단계에서 거부되어야 한다.
+export function assertLedgerMedia(rows,input) {
+  assert.deepEqual(rows.map(r=>[r.id,r.event,r.play,r.issue,r.download]),[
+    ['pending','both',404,400,null],['orphan','both',404,200,400],
+    ['legacy','legacy',null,200,200],['both','both',200,200,200],
+  ]);
+  for (const row of rows) {
+    assert.match(row.asset,/^[a-f0-9]{64}$/);
+    assert.equal(row.asset,row.id==='both'?input.snapshot:input.ledger[row.id]);
+    assert.equal(row.embedded,row.download===200);
+    assert.equal(row.bound,row.embedded);
+    if (row.download!==null) assert.match(row.digest,/^[a-f0-9]{64}$/);
+  }
+}
+
+async function measureLedgerMedia(page,base,input) {
+  const root=snapshotRoots.get(input);
+  const api=page.request;
+  const rows=[];
+  for (const id of ['pending','orphan','legacy','both']) {
+    const event=id==='legacy'?id:'both';
+    const basename='desk-'+id+(id==='legacy'?'.ppm':'.snapshot.jpg');
+    const file=path.join(root,id==='pending'?'.event-pending-desk-pending':'',basename);
+    const bytes=fs.readFileSync(file);
+    let play=null;
+    if(id!=='legacy') {
+      const query={...identity(input),eventId:'desk-'+id,kind:'snapshot'};
+      const response=await api.get(base+media,{params:query,maxRedirects:0});
+      play=response.status();
+      if (id==='both') assert.equal(hash(await response.body()),input.snapshot);
+      else assert.equal((await response.json()).error,'event media unavailable');
+    }
+    const issue=await api.get(base+'/lab/analysis/events/evidence/bundle-token',
+      {params:{eventId:'desk-'+event,snapshotPath:file,expiresAtMs:String(Date.now()+60000)},maxRedirects:0});
+    const row={id,event,asset:hash(bytes),play,issue:issue.status(),download:null,embedded:false,bound:false};
+    if (row.issue===200) {
+      const target=new URL((await issue.json()).bundleUrl,base);
+      assert(target.origin===base && target.pathname==='/lab/analysis/events/evidence/bundle' &&
+        target.searchParams.get('eventId')==='desk-'+event && target.searchParams.has('token'));
+      const response=await api.get(target.href,{maxRedirects:0});
+      const content=await response.body();
+      row.download=response.status();
+      row.digest=hash(content);
+      row.embedded=content.includes(bytes);
+      row.bound=content.includes(Buffer.from('event-record.json')) && content.includes(Buffer.from(basename));
+      if (row.download===400) assert.equal((await response.json()).error,'evidence path differs from event record');
+    }
+    rows.push(row);
+  }
+  assertLedgerMedia(rows,input);
+  return rows;
+}
+
 async function adminCase(page,base,input,dir) {
   const filtered = await filters(page);
+  const ledger=await measureLedgerMedia(page,base,input);
   const link = await selectLinked(page,input);
   const aborted = await cancel(page);
   assert(await page.locator('#eventSnapshot').isDisabled() && await page.locator('#eventClip').isDisabled());
@@ -268,6 +959,17 @@ async function adminCase(page,base,input,dir) {
   assert.equal(missing.status(),404);
   await page.locator('#eventMessage[data-state=error]').waitFor();
   assert.equal(await page.locator(preview).count(),0);
+  const conflicts=[];
+  for (const fixture of input.conflicting) {
+    await page.locator(row(fixture.eventId.slice(5))).click();
+    const response=await actionResponse(page,url=>url.pathname===media && url.searchParams.get('eventId')===fixture.eventId,
+      ()=>page.locator(fixture.kind==='clip'?'#eventClip':'#eventSnapshot').click());
+    assert.equal(response.status(),404);
+    await page.locator('#eventMessage[data-state=error]').waitFor();
+    conflicts.push({...fixture,status:response.status(),error:(await response.json()).error,
+      query:Object.fromEntries(new URL(response.url()).searchParams),playerCount:await page.locator(preview).count()});
+  }
+  assertMediaConflicts(conflicts,input);
   await selectLinked(page,input);
   const image = await evidence(page,input,'snapshot');
   const imageUrl = await image.evaluate(n => n.src);
@@ -301,7 +1003,7 @@ async function adminCase(page,base,input,dir) {
   await selectLinked(page,input);
   const saved = await review(page);
   return {normal:{link,filtered,saved,snapshot:input.snapshot,clip:input.clip,original:input.sha256,range:transfer.status()},
-    error:{missing:missing.status()},boundary:{aborted,captures,mediaReleased:true,filterReleased:true,focusReturned:true}};
+    error:{missing:missing.status(),conflicts},boundary:{aborted,captures,ledger,mediaReleased:true,filterReleased:true,focusReturned:true}};
 }
 
 // 운영자 계정은 이번 부트스트랩에서 생성한 사용자다. 관리 UI와 같은 변경 API로 비활성화와 복구를 수행한다.

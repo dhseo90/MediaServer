@@ -277,7 +277,44 @@ export function assertRoleChange(change) {
   for (const key of ['request','response','fresh','auditAfter'])assert.deepEqual(change[key],expected,key);
 }
 
-async function checkRole(page, guest, admin, viewId, dir) {
+const accessRoutes = [
+  ['/ops/users','/ops/api/users'],['/ops/sources','/ops/api/sources'],['/ops/rules','/ops/api/rules/catalog'],
+];
+
+// 같은 쿠키를 쓰는 별도 페이지에서 주소와 API를 직접 대조한다. 권한 확인으로 부모 폼을 교체하지 않는다.
+async function roleRoutes(owner,base,role) {
+  const principal=await read(owner,'/auth/whoami');
+  assert.equal(principal.role,role);
+  const probe=await owner.context().newPage(), rows=[];
+  try {
+    for(const [page,api] of accessRoutes) {
+      const expected=role==='admin' || (role==='operator' && page!=='/ops/users')?200:403;
+      const response=await probe.goto(base+page,{waitUntil:'domcontentloaded',timeout:6000});
+      assert.equal(probe.url(),base+page);
+      const direct=await owner.request.get(base+api,{maxRedirects:0,timeout:2500});
+      const row={page,api,status:response.status(),apiStatus:direct.status(),
+        pageSha256:sha256(await response.body()),apiSha256:sha256(await direct.body())};
+      assert(row.status===expected && row.apiStatus===expected);
+      rows.push(row);
+    }
+    return {role,rows};
+  } finally {await probe.close();}
+}
+
+export function assertRouteAccess(samples) {
+  for(const role of ['admin','operator','viewer']) {
+    const sample=samples[role];
+    assert.equal(sample.role,role);
+    assert.deepEqual(sample.rows.map(row=>[row.page,row.api]),accessRoutes);
+    const expected=role==='admin'?[200,200,200]:role==='operator'?[403,200,200]:[403,403,403];
+    for(const [i,row] of sample.rows.entries()) {
+      assert(row.status===expected[i] && row.apiStatus===expected[i]);
+      for(const sha of [row.pageSha256,row.apiSha256])assert.match(sha,/^[a-f0-9]{64}$/);
+    }
+  }
+}
+
+async function checkRole(page, guest, admin, viewId, dir, signIn) {
   await page.setViewportSize({width:1180,height:900});
   const header = page.locator('header.app-chrome[data-vms-shell=wide]');
   await header.locator('.language-select').selectOption('ko');
@@ -292,6 +329,17 @@ async function checkRole(page, guest, admin, viewId, dir) {
   await toggle(page, applicant, true, 200);
   assert.equal((await account()).enabled, true);
   assert.equal((await read(guest, '/auth/whoami', 401)).authenticated, false);
+  // 복구 전 세션은 폐기된 채로 두고 같은 계정의 새 로그인에서 권한을 대조한다.
+  const base=new URL(page.url()).origin;
+  const login=await signIn();
+  assert.equal(login.status(),302);
+  const principal=await read(guest,'/auth/whoami');
+  const visible=(await read(guest,'/client/api/views')).views.map(v=>v.viewId);
+  const restoredLogin={principal:sha256(principal.username),role:principal.role,visible,status:login.status()};
+  assert.deepEqual(restoredLogin,{principal:sha256(applicant),role:'viewer',visible:[viewId],status:302});
+  const routes={admin:await roleRoutes(page,base,'admin'),viewer:await roleRoutes(guest,base,'viewer')};
+  assert.equal((await guest.request.post(base+'/logout',{maxRedirects:0})).status(),302);
+  assert.equal((await read(guest,'/auth/whoami',401)).authenticated,false);
   await page.locator('[data-user-action-username="' + applicant + '"][data-user-set-enabled=false]').waitFor({state:'attached'});
   await page.locator('[data-user-view="' + applicant + '"]').click();
   await page.locator('#user-edit-selected:focus').waitFor();
@@ -339,11 +387,91 @@ async function checkRole(page, guest, admin, viewId, dir) {
   const refused = await toggle(page, admin, false, 409);
   await page.locator('#status').filter({hasText:/마지막 활성 admin/}).waitFor();
   assert.deepEqual(await activeAdmins(), [admin]);
-  return {normal:{change,role:saved.role,scopeCount:saved.scopes.length,restored:saved.enabled},error:{lastAdmin:refused},
+  await page.locator('[data-user-view="'+admin+'"]').click();
+  await page.locator('#user-edit-selected').click();
+  assert.deepEqual(await roleField.selectOption('operator'),['operator']);
+  assert.equal(await roleField.inputValue(),'operator');
+  const demotion=await submit(page,page.locator(role.control),users+'/'+encodeURIComponent(admin),409,'PUT',async response=>{
+    assert.equal(response.request().postDataJSON().role,'operator');
+    assert((await response.text()).includes('마지막 활성 admin'));
+  });
+  await page.locator('#status').filter({hasText:'role을 변경할 수 없습니다'}).waitFor();
+  assert.deepEqual(await activeAdmins(),[admin]);
+  assert.equal((await read(page,'/auth/whoami')).role,'admin');
+  await page.goto(base+'/ops/users');
+  return {normal:{change,role:saved.role,scopeCount:saved.scopes.length,restored:saved.enabled,restoredLogin,routes},
+    error:{lastAdmin:refused,demotion,copy:true},
     boundary:{authenticatedAfterDisable:revoked.authenticated,activeAdmins:(await activeAdmins()).length,desktop}};
 }
 
 // 같은 서버에서 각 권한을 새 세션으로 검사한다. 거부된 쓰기도 관리자가 별도로 재조회한다.
+// 같은 활성 계정과 기존 세션을 유지한 채 이력 거부와 관리자 초기화의 효과를 나눠 확인한다.
+export function assertPasswordReset(reset) {
+  const owner = sha256('vms_scope_read');
+  assert.deepEqual(reset.before,{account:owner,enabled:true,mustChange:false,role:'operator'});
+  assert.deepEqual(reset.reused,{status:400,history:true,principal:owner,enabled:true,mustChange:false});
+  assert.deepEqual(reset.after,{account:owner,enabled:true,mustChange:true,role:'operator'});
+  assert.deepEqual(reset.request,{method:'POST',control:'#user-reset-password-button',account:owner,status:200,matched:true});
+  assert.equal(reset.sessionStatus,401);
+  assert.equal(reset.authenticated,false);
+  assert.deepEqual(reset.login,{status:302,path:'/password/change'});
+  assert.deepEqual(reset.audit,{role:'admin',target:owner,action:'reset-password',confirmed:true});
+  return reset;
+}
+
+async function resetActiveAccount(admin,session,base,username,password,account) {
+  const target=users+'/'+username+'/reset-password';
+  const actor=await read(admin,'/auth/whoami');
+  assert.equal(actor.role,'admin');
+  const state=async()=>{
+    const user=await account(username);
+    return {account:sha256(user.username),enabled:user.enabled,mustChange:user.mustChangePassword,role:user.role};
+  };
+  const before=await state();
+  const path='/ops/api/audit?area=users&action=reset-password&target='+encodeURIComponent('user:'+username);
+  const old=new Set((await read(admin,path)).entries.map(row=>row.id));
+  const denial=await admin.request.post(base+target,{headers:{Origin:base},data:{password},maxRedirects:0});
+  const unchanged=await state();
+  const reused={status:denial.status(),history:(await denial.text()).includes('이전에 사용한 비밀번호'),
+    principal:sha256((await read(session,'/auth/whoami')).username),enabled:unchanged.enabled,mustChange:unchanged.mustChange};
+  assert.deepEqual(unchanged,before);
+  const next=resolveAcceptanceRoleSecrets().operator;
+  assert(next && next!==password);
+  await admin.goto(base+'/ops/users');
+  const reset=admin.locator('[data-user-reset-password="'+username+'"]');
+  await admin.locator('details').filter({has:reset}).locator('summary').click();
+  await reset.click();
+  for (const selector of ['#user-reset-password','#user-reset-password-confirm']) {
+    const input=admin.locator(selector);
+    await input.fill(next);
+    assert(await input.inputValue()===next,'reset input differs');
+  }
+  const control='#user-reset-password-button';
+  let request;
+  await submit(admin,admin.locator(control),target,200,'POST',response=>{
+    const sent=response.request();
+    request={control,method:sent.method(),account:sha256(decodeURIComponent(new URL(sent.url()).pathname.split('/').at(-2))),
+      status:response.status(),matched:sent.postDataJSON().password===next};
+  });
+  await admin.locator('#user-reset-password-status').filter({hasText:'초기화 완료'}).waitFor();
+  const after=await state();
+  const changed=(await read(admin,path)).entries.filter(item=>!old.has(item.id) && item.area==='users' &&
+    item.action==='reset-password' && item.target==='user:'+username);
+  assert.equal(changed.length,1);
+  const [entry]=changed;
+  assert(entry.id && entry.actor===actor.username && entry.before.username===username && entry.after.username===username);
+  const audit={role:entry.role,target:sha256(entry.target.slice(5)),action:entry.action,
+    confirmed:entry.before.enabled===true && entry.after.enabled===true && entry.after.role==='operator' &&
+      entry.after.passwordReset==='[redacted]'};
+  const revoked=await session.request.get(base+'/auth/whoami',{maxRedirects:0});
+  const authenticated=(await revoked.json()).authenticated;
+  const login=await session.request.post(base+'/login',{form:{username,password:next},maxRedirects:0});
+  const landing=new URL(login.headers().location,base);
+  assert.equal(landing.origin,base);
+  return assertPasswordReset({before,reused,after,request,audit,sessionStatus:revoked.status(),authenticated,
+    login:{status:login.status(),path:landing.pathname+landing.search}});
+}
+
 async function checkWriteScopes(browser, admin, base, isolateContext) {
   const catalog = '/ops/api/rules/catalog';
   const owned = [];
@@ -432,6 +560,10 @@ async function checkWriteScopes(browser, admin, base, isolateContext) {
         assert.equal(userWrite,403);
         const enabled = (await account(username)).enabled;
         assert.equal(enabled,true);
+        if (kind==='read') {
+          result.routes=await roleRoutes(page,base,'operator');
+          result.reset=await resetActiveAccount(admin,page,base,username,password,account);
+        }
         await page.close();
         assert.deepEqual(blocked,[]);
         result[kind] = {scopes:principal.scopes,route:navigation.status(),locked,reads,writes,userWrite,enabled};
@@ -653,9 +785,13 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
     }
     direct = selection && startDirect(selection,runtime);
     if (direct) direct.anonymous = await readSearchDenial(visitor,direct,'anonymous',runtime.auth.defaultViewId,401);
+    let restore;
     const {accessResult,roleResult,search:scoped} = await withApplicant(
-      password => checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir, direct, password),
-      () => checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir),
+      password => {
+        restore=()=>visitor.request.post(base+'/login',{form:{username:applicant,password},maxRedirects:0});
+        return checkAccess(page, visitor, base, runtime.auth.defaultViewId, dir, direct, password);
+      },
+      () => checkRole(page, visitor, runtime.auth.usernames.admin, runtime.auth.defaultViewId, dir, restore),
       direct && (password => compareScopedSearch(page,visitor,direct,password)));
     if (direct) {
       const invite = direct.invite;
@@ -675,6 +811,8 @@ export async function checkUsers(browser, {runtime}, feature, isolateContext, di
         loginStatus:direct.loginStatus,logoutStatus:direct.logoutStatus},null,2)+'\n',{mode:0o600,flag:'wx'});
     }
     roleResult.normal.scopeChecks = await checkWriteScopes(browser,page,base,isolateContext);
+    roleResult.normal.routes.operator=roleResult.normal.scopeChecks.routes;
+    assertRouteAccess(roleResult.normal.routes);
     assert.deepEqual(faults, []);
     assert.deepEqual(blocked.flat(), []);
     return cases.map((test,index) => ({...test,result:'PASS',oracleSha256:feature.files[test.oracle],

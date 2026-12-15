@@ -178,6 +178,54 @@ async function interruptions(page,base){
   }finally{release.resolve();await page.unroute(emptyEvents);}
 }
 
+// 링크 복사 요청은 해당 페이지에서만 관찰한다. 호스트 클립보드로 시험 주소를 보내지 않는다.
+async function operatorFilters(page,base){
+  const query=page.locator('#dashIncidentTimelineSearch'), source=page.locator('#dashIncidentTimelineSource');
+  const share=page.locator('#dashIncidentTimelineShare');
+  const selectors=['.ops-workspace-dashboard .ops-workspace-diagnostic-grid','#ops-root-cause',
+    '#dashRuntimeText','#ops-incident-timeline'];
+  for(const selector of selectors) await page.locator(selector).first().waitFor({state:'visible'});
+  await query.fill('__no_match__');
+  await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('incidentQ')==='__no_match__');
+  await page.locator('#dashIncidentTimelineText').filter({hasText:/필터에 맞는|no (matching|results)|match (the|this) filter/i}).waitFor();
+  await query.fill('');
+  await page.waitForURL(url=>!new URLSearchParams(url.hash.slice(1)).has('incidentQ'));
+  assert.deepEqual(await source.selectOption('event-record'),['event-record']);
+  assert.equal(await source.inputValue(),'event-record');
+  await query.fill('event');
+  await page.waitForURL(url=>{
+    const filter=new URLSearchParams(url.hash.slice(1));
+    return filter.get('incidentQ')==='event' && filter.get('incidentSource')==='event-record';
+  });
+  const expected=page.url();
+  assert.equal(new URL(expected).origin,base);
+  assert.equal(new URL(expected).pathname,dashboard);
+  await page.evaluate(()=>{
+    const calls=[];
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{calls.push(text);}},configurable:true});
+    window.__dashboardCopy=calls;
+  });
+  try{
+    await share.click();
+    const target=await share.getAttribute('data-incident-share-url');
+    assert.equal(target,expected);
+    assert.deepEqual(await page.evaluate(()=>window.__dashboardCopy),[target]);
+    const url=new URL(target);
+    assert.equal(url.origin+url.pathname,base+dashboard);
+    const params=new URLSearchParams(url.hash.slice(1));
+    assert.equal(params.get('incidentQ'),'event');
+    assert.equal(params.get('incidentSource'),'event-record');
+    await page.goto(base+dashboard);
+    await page.goto(target);
+    await eventually(async()=>await source.inputValue()==='event-record' && await query.inputValue()==='event',
+      'copied filter was not restored');
+    return {route:dashboard,query:'event',source:'event-record',copiedSha256:createHash('sha256').update(target).digest('hex'),
+      panels:selectors,empty:true,restored:true};
+  }finally{
+    await page.evaluate(()=>{if(Object.hasOwn(window,'__dashboardCopy')){delete navigator.clipboard;delete window.__dashboardCopy;}});
+  }
+}
+
 async function jumps(page,base){
   const input=page.locator('#dashIncidentTimelineSearch');
   await input.fill('camera');
@@ -233,7 +281,8 @@ export async function checkDashboard(browser,handle,feature,isolateContext,local
         const limited=await snapshot(page,true,()=>page.goto(base+home),'partial',api+'users');
         const direct=await snapshot(page,false,()=>page.goto(base+dashboard));
         const refreshed=await snapshot(page,false,()=>page.click('#opsDashboardRefresh'));
-        observation={normal:{direct,refreshed},error:{users:403},boundary:{limited}};
+        const filters=await operatorFilters(page,base);
+        observation={normal:{direct,refreshed,filters},error:{users:403},boundary:{limited}};
       }else{
         const initial=await snapshot(page,true,()=>page.goto(base+home));
         assert(initial.channels>0 && initial.users>0);

@@ -50,6 +50,7 @@ export async function startSelfContainedUiEnvironment({
   localSceneIndex = false,
   localEvidence = false,
   localRecordReview = false,
+  localEventPost = false,
   prepareRecordingInput,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
@@ -86,6 +87,9 @@ export async function startSelfContainedUiEnvironment({
   assert(typeof localRecordReview === "boolean" && (!localRecordReview || localEvidence), "record review requires owned evidence input");
   state.localRecordReview = localRecordReview;
   state.localEvidence = localEvidence;
+  assert(typeof localEventPost === "boolean" && (!localEventPost || (!fixtureMode && typeof prepareRecordingInput === "function")),
+    "event POST observation requires owned runtime input");
+  state.localEventPost = localEventPost;
   state.observeShutdown = observeShutdown || localIcePort !== undefined;
   assert(preserveShutdown === undefined || (state.observeShutdown && typeof preserveShutdown === "function"));
   state.preserveShutdown = preserveShutdown;
@@ -107,6 +111,12 @@ export async function startSelfContainedUiEnvironment({
     const startRuntime = async () => {
       prepareRegistrySeed(state);
       if (prepareRecordingInput) await prepareRecordingInput(fs.realpathSync(state.temporaryRoot), readJson(state.sourcesPath).sources);
+      if (localEventPost) {
+        const {rules, vaRules} = readJson(state.analysisPath);
+        assert([...rules, ...vaRules].every(rule =>
+          rule.eventActions?.post?.enabled === undefined || rule.eventActions.post.enabled === false),
+        "event POST fixture must start with no configured senders");
+      }
       state.server = await startOwnedServerWithBoundedRetry(state);
       state.runtimeAcquired = true;
       return state.httpPort;
@@ -472,6 +482,7 @@ function spawnOwnedServer(state, attempt) {
       ...state.sceneIndex,
       ...(state.localRecordReview && {MEDIA_SERVER_VA_REVIEW_ENABLED: "1"}),
       ...(state.localEvidence && {MEDIA_SERVER_EVIDENCE_ENABLED: "1"}),
+      ...(state.localEventPost && {MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED: "1"}),
       ...(state.observeShutdown && {MEDIA_SERVER_SHUTDOWN_PROBE: "stop"}),
     },
     stdio: ["ignore", "pipe", "pipe"],

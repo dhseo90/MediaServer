@@ -936,7 +936,7 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
   for (let index = 0; index < commands.length; index += 1) {
     const spec = commands[index];
     const stateful = runtimeIds.has(spec.id) || Boolean(spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR);
-    const needsBuild = stateful || (spec.id.startsWith("v450-") &&
+    const needsBuild = stateful || spec.id==="storage-application-contracts" || (spec.id.startsWith("v450-") &&
       !["v450-A-ui-state", "v450-registration"].includes(spec.id));
     const reason = safetyStop || (needsBuild && buildUnavailable && "requires successful build") ||
       (stateful && runtimeBlock);
@@ -1809,6 +1809,8 @@ function buildFeatureCommands() {
     "verify-v390-external-field-smoke-no-device-closure",
     "verify-v390-truthfulness-status-vocabulary",
     "verify-v390-analysis-registry-durable-write",
+    "verify-v390-event-post-application-boundary",
+    "verify-v390-event-storage-application-boundary",
     "verify-v390-ui-policy-v4-producer-contract",
     "verify-v390-ui-visual-evidence-contract",
     "verify-release-metadata",
@@ -1823,6 +1825,12 @@ function buildFeatureCommands() {
   return [
     ...serverCommands.map(name => ({ ...command("./server.sh", [name]), id: name.replace(/^verify-/, "") })),
     ...v450ReleaseCommands(),
+    {...command('python3',['-B','scripts/internal/duration_observations.py','--acceptance-contracts']),id:'storage-application-contracts'},
+    // 이 로그는 조건별 오프라인 반례다. 실제 연속 실행과 제품 화면 측정은 별도 원본이 필요하다.
+    {...command(process.execPath,['--test','--test-reporter=tap','--test-name-pattern=independent 120-minute reservation',
+      'scripts/internal/validation_scope.test.mjs']),id:'longrun-rejection-contract'},
+    {...command(process.execPath,['--test','--test-reporter=tap',...['language','live_ice','scenarios','record_review','timeline','search_playback']
+      .map(name=>'test/vms/'+name+'.test.mjs')]),id:'vms-ui-boundary-contracts'},
     // 독립 판독에 필요한 격리 제품 응답과 정상 종료를 같은 감독 실행의 로그에 보존한다.
     ...["ops-source-registry-api", "v390-review4-lab-core-api"].map(id => ({
       ...command("./server.sh", ["verify-" + id], {MEDIA_SERVER_API_OBSERVATIONS:"1"}), id,

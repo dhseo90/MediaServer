@@ -350,10 +350,113 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
 }
 
 const operatorChannelNames = ['U7 operator channel', 'U7 operator channel edited'];
-const operatorChannelFile = 'sample_h264.mp4';
+const operatorChannelFile = 'sample_h265.mp4';
 const operatorDistinctChannel = {sourceId:'9701',viewId:'9702',
   sourceName:'U7 separate input',viewName:'U7 separate view',editedName:'U7 separate view edited'};
 const digest = value => createHash('sha256').update(value).digest('hex');
+
+export function operatorJournal(dir) {
+  const journal = path.join(dir,'operator-http.jsonl');
+  fs.writeFileSync(journal,'',{flag:'wx',mode:0o600});
+  return row => fs.appendFileSync(journal, JSON.stringify(row) + '\n');
+}
+
+export async function operatorFixturePreflight(request, base, fixture, record) {
+  const snapshot = {};
+  const responseSha256 = {};
+  for (const [route,key] of [[sources,'sources'],[views,'views']]) {
+    const result = await operatorHttpResponse(await request.get(base + route,{maxRedirects:0}), 'GET',route,200,record);
+    assert(Array.isArray(result.body[key]), 'invalid operator registry list');
+    snapshot[key] = result.body[key];
+    responseSha256[key] = result.receipt.responseSha256;
+  }
+  const {sourceId,viewId,canonicalSourceKey,file} = fixture;
+  assert(snapshot.sources.every(row => typeof row.sourceId === 'string' && typeof row.canonicalSourceKey === 'string' &&
+    typeof row.enabled === 'boolean'), 'invalid source identity in operator registry list');
+  assert(snapshot.views.every(row => typeof row.sourceId === 'string' && typeof row.viewId === 'string' &&
+    typeof row.enabled === 'boolean'), 'invalid view identity in operator registry list');
+  const counts = rows => ({enabled:rows.filter(row => row.enabled).length,disabled:rows.filter(row => !row.enabled).length});
+  const ids = new Set([sourceId,viewId]);
+  const occupancy = {
+    sources:counts(snapshot.sources.filter(row => ids.has(row.sourceId))),
+    canonicalKey:counts(snapshot.sources.filter(row => row.canonicalSourceKey === canonicalSourceKey)),
+    views:counts(snapshot.views.filter(row => ids.has(row.viewId))),
+    linkedViews:counts(snapshot.views.filter(row => ids.has(row.sourceId))),
+  };
+  const proof = {responseSha256,sourceCounts:counts(snapshot.sources),viewCounts:counts(snapshot.views),occupancy};
+  record({event:'fixture-preflight',sourceId,viewId,canonicalKeySha256:digest(canonicalSourceKey),...proof});
+  assert(Object.values(occupancy).every(({enabled,disabled}) => enabled === 0 && disabled === 0),
+    'operator fixture registry occupancy');
+  if (file) {
+    const route = '/lab/files';
+    const {body,receipt} = await operatorHttpResponse(await request.get(base + route,{maxRedirects:0}),'GET',route,200,record);
+    assert(Array.isArray(body.files) && body.files.includes(file), 'operator fixture media unavailable');
+    proof.catalogSha256 = receipt.responseSha256;
+  }
+  return proof;
+}
+
+export function assertOperatorFixtureProof(proof, file = false) {
+  const absent = {enabled:0,disabled:0};
+  assert.deepEqual(proof.occupancy,{sources:absent,canonicalKey:absent,views:absent,linkedViews:absent});
+  for (const key of ['sources','views']) assert.match(proof.responseSha256[key],/^[a-f0-9]{64}$/);
+  if (file) assert.match(proof.catalogSha256,/^[a-f0-9]{64}$/);
+  for (const counts of [proof.sourceCounts,proof.viewCounts]) {
+    assert(Number.isSafeInteger(counts.enabled) && counts.enabled > 0);
+    assert(Number.isSafeInteger(counts.disabled) && counts.disabled >= 0);
+  }
+}
+
+// 기록에는 상태와 바이트 지문, 사전에 정한 오류 분류만 남긴다.
+export async function operatorHttpResponse(response, method, route, expectedStatus, record) {
+  const status = response?.status() ?? null;
+  let bytes, body;
+  if (response) {
+    bytes = await response.body().catch(() => undefined);
+    try { if (bytes) body = JSON.parse(bytes.toString('utf8')); } catch {}
+  }
+  const reason = status === 409 ? new Map([
+    ['sourceId already exists','source-id-occupied'],['duplicate source','canonical-source-occupied'],
+    ['viewId already exists','view-id-occupied'],
+  ]).get(body?.error) ?? 'unclassified-conflict' : status === expectedStatus ? 'expected-status' : 'unexpected-status';
+  const receipt = {method,path:route,status,responseSha256:bytes ? digest(bytes) : null,reason};
+  record({event:'http-response',...receipt,expectedStatus});
+  assert.equal(status,expectedStatus,`${method} ${route} ${reason}`);
+  assert(body && typeof body === 'object' && !Array.isArray(body), `${method} ${route} has no JSON object`);
+  return {receipt,body};
+}
+
+export async function createOperatorFixture(request, base, route, fixture, record) {
+  const kind = route === sources ? 'source' : 'view';
+  const response = await request.post(base + route,{data:fixture,maxRedirects:0});
+  const {body} = await operatorHttpResponse(response,'POST',route,201,record);
+  assert(body.ok === true && body.status === 'created', 'fixture creation acknowledgment');
+  assertOperatorFixtureIdentity(body[kind],fixture);
+  return body[kind];
+}
+
+export function assertOperatorFixtureIdentity(row, fixture) {
+  for (const key of ['sourceId','viewId','kind','file','webrtcSourceId','canonicalSourceKey']) {
+    if (key in fixture) assert(row?.[key] === fixture[key], `operator fixture identity mismatch: ${key}`);
+  }
+  assert(row?.displayName === fixture.displayName && row?.enabled === fixture.enabled, 'operator fixture identity mismatch');
+}
+
+export async function disableOperatorFixture(request,base,route,created,readback,names,record) {
+  if (!created) return;
+  const endpoint = route + '/' + (created.viewId ?? created.sourceId);
+  const current = await readback();
+  assert(current && names.includes(current.displayName), 'owned fixture readback name mismatch');
+  assertOperatorFixtureIdentity(current,{...created,displayName:current.displayName,enabled:current.enabled});
+  if (current.enabled === false) return;
+  const response = await request.delete(base + endpoint,{maxRedirects:0});
+  const {body,receipt} = await operatorHttpResponse(response,'DELETE',endpoint,200,record);
+  assert(body.ok === true && body.status === 'disabled', 'fixture disable acknowledgment');
+  const disabled = {...current,enabled:false};
+  assertOperatorFixtureIdentity(body[route === sources ? 'source' : 'view'],disabled);
+  assertOperatorFixtureIdentity(await readback(),disabled);
+  return receipt.status;
+}
 
 export async function operatorIdentity(request, base, scope) {
   const response = await request.get(base + '/auth/whoami', {maxRedirects:0});
@@ -364,8 +467,8 @@ export async function operatorIdentity(request, base, scope) {
   return {username:principal.username, role:principal.role, scope, actorSha256:digest(principal.username)};
 }
 
-// Keep the original browser request paired with its response. The caller projects only fixture fields.
-export function operatorWriteTraffic(page, base, matches) {
+// 원 요청과 응답의 연결을 유지하고 호출부는 검증용 필드만 추린다.
+export function operatorWriteTraffic(page, base, matches, record) {
   const pending = [];
   page.on('request', request => {
     const url = new URL(request.url());
@@ -376,19 +479,19 @@ export function operatorWriteTraffic(page, base, matches) {
   return {
     count:() => pending.length,
     async read(start, expected, project) {
-      const rows = pending.slice(start);
-      assert.equal(rows.length, expected.length, 'unexpected browser writes');
-      return Promise.all(rows.map(async ({request, path, method}, index) => {
-        const [expectedMethod, expectedPath, expectedStatus] = expected[index];
-        assert.deepEqual([method,path], [expectedMethod,expectedPath]);
+      const rows = [];
+      for (const [index,[expectedMethod,expectedPath,expectedStatus]] of expected.entries()) {
+        const {request,path,method} = await eventually(() => pending[start + index],
+          `missing browser write ${expectedMethod} ${expectedPath}`);
+        assert(method === expectedMethod && path === expectedPath, 'unexpected browser write identity');
         const response = await request.response();
-        assert(response && !response.fromServiceWorker());
-        assert.equal(response.status(), expectedStatus);
-        const bytes = await response.body();
-        const submitted = request.postDataJSON();
-        return {method,path,status:response.status(),responseSha256:digest(bytes),
-          ...project(submitted,JSON.parse(bytes.toString('utf8')),index)};
-      }));
+        assert(!response?.fromServiceWorker(), 'unexpected service worker response');
+        const {body,receipt} = await operatorHttpResponse(response,method,path,expectedStatus,record);
+        rows.push({method,path,status:receipt.status,responseSha256:receipt.responseSha256,
+          ...project(request.postDataJSON(),body,index)});
+      }
+      assert.equal(pending.length-start,expected.length,'unexpected browser writes');
+      return rows;
     },
   };
 }
@@ -440,7 +543,8 @@ function distinctChannelPair(pair) {
 
 function assertOperatorDistinct(value, actorSha256) {
   const {sourceId,viewId,sourceName,viewName,editedName} = operatorDistinctChannel;
-  const {input,before,requests,readback,audit,cleanup} = value;
+  const {input,before,requests,readback,audit,cleanup,fixture} = value;
+  assertOperatorFixtureProof(fixture);
   assert.deepEqual(input,{sourceId,viewId,displayName:editedName});
   const source = {sourceId,displayName:sourceName,enabled:false};
   const view = {sourceId,viewId,displayName:viewName,enabled:true};
@@ -464,20 +568,19 @@ function assertOperatorDistinct(value, actorSha256) {
   assert.deepEqual(cleanup,{status:200,source,view:{...readback.view,enabled:false}});
 }
 
-async function operatorDistinct(page,request,base,traffic,identity) {
+async function operatorDistinct(page,request,base,traffic,identity,record) {
   const {sourceId,viewId,sourceName,viewName,editedName} = operatorDistinctChannel;
   const ownedSource = {sourceId,displayName:sourceName,kind:'webrtc',webrtcSourceId:'u7-operator-distinct-' + sourceId,enabled:false,
     recording:{enabled:false,continuousMaxBytes:0,continuousMaxAgeMs:1234567,eventMaxBytes:120,eventMaxAgeMs:0,revision:3}};
   const ownedView = {sourceId,viewId,displayName:viewName,enabled:true,allowedOverlayModes:['raw'],
     showEvents:false,showDashboard:false,showMetadataSummary:false,maxTiles:2,clientGroups:['North Wing','Dock, West']};
-  assert.deepEqual(await records(request,base,sourceId,viewId),{source:undefined,view:undefined});
-  assert.deepEqual(await records(request,base,viewId,sourceId),{source:undefined,view:undefined});
+  const fixture = await operatorFixturePreflight(request,base,{sourceId,viewId,
+    canonicalSourceKey:'webrtc:' + ownedSource.webrtcSourceId},record);
   const failures = [];
-  let observation, cleanup, viewAttempted = false;
+  let observation, cleanup, createdSource, createdView;
   try {
-    assert.equal((await request.post(base + sources,{data:ownedSource,maxRedirects:0})).status(),201);
-    viewAttempted = true;
-    assert.equal((await request.post(base + views,{data:ownedView,maxRedirects:0})).status(),201);
+    createdSource = await createOperatorFixture(request,base,sources,ownedSource,record);
+    createdView = await createOperatorFixture(request,base,views,ownedView,record);
     const initial = await records(request,base,sourceId,viewId);
     const before = distinctChannelPair(initial);
     const from = traffic.count();
@@ -491,36 +594,32 @@ async function operatorDistinct(page,request,base,traffic,identity) {
     const input = {sourceId:await editor.locator('[name=channelId]').inputValue(),viewId,displayName:await nameInput.inputValue()};
     assert.deepEqual(input,{sourceId,viewId,displayName:editedName});
     await page.locator('#channel-save-selected').click();
-    await progress(page,'confirmed');
     const requests = await traffic.read(from,[['PUT',sources + '/' + sourceId,200],['PUT',views + '/' + viewId,200]],
       (submitted,response,index) => {
         assert.equal(response.ok,true);
         const kind = index ? 'view' : 'source';
         return {submitted:channelProjection(submitted,kind,false),returned:channelProjection(response[kind],kind,false)};
       });
+    await progress(page,'confirmed');
+    assert.equal(traffic.count()-from,2);
     const updated = await records(request,base,sourceId,viewId);
     assert.deepEqual(updated.source,{...initial.source,recording:{...initial.source.recording,revision:initial.source.recording.revision+1}});
     assert.deepEqual(updated.view,{...initial.view,displayName:editedName});
     assert.deepEqual(await records(request,base,viewId,sourceId),{source:undefined,view:undefined});
     const readback = distinctChannelPair(updated);
     const audit = await operatorAudit(request,base,identity,'channels','update','channel:' + sourceId,before,readback,distinctChannelPair);
-    observation = {input,before,requests,readback,audit};
+    observation = {input,before,requests,readback,audit,fixture};
   } catch (error) { failures.push(error); }
   finally {
     try {
-      const previous = await records(request,base,sourceId,viewId);
-      if (viewAttempted && previous.view?.enabled === true) {
-        assert.equal(previous.view.sourceId,sourceId);
-        assert([viewName,editedName].includes(previous.view.displayName));
-        const response = await request.delete(base + views + '/' + viewId,{maxRedirects:0});
-        assert.equal(response.status(),200);
-        cleanup = {status:response.status(),...distinctChannelPair(await records(request,base,sourceId,viewId))};
-        assert.equal(cleanup.view.enabled,false);
+      if (createdView) {
+        const status = await disableOperatorFixture(request,base,views,createdView,
+          async () => (await records(request,base,sourceId,viewId)).view,[viewName,editedName],record);
+        cleanup = {status,...distinctChannelPair(await records(request,base,sourceId,viewId))};
       }
-      if (previous.source) {
-        assert.equal(previous.source.enabled,false);
-        assert.equal(previous.source.displayName,sourceName);
-      }
+    } catch (error) { failures.push(error); }
+    try {
+      if (createdSource) assertOperatorFixtureIdentity((await records(request,base,sourceId,viewId)).source,createdSource);
     } catch (error) { failures.push(error); }
   }
   if (failures.length === 1) throw failures[0];
@@ -529,7 +628,8 @@ async function operatorDistinct(page,request,base,traffic,identity) {
 }
 
 export function assertOperatorChannels(value) {
-  const {id, role, scope, actorSha256, route, validation, phases, cancellation, distinct, protectedBefore, protectedAfter} = value;
+  const {id, role, scope, actorSha256, route, validation, phases, cancellation, distinct, fixture, protectedBefore, protectedAfter} = value;
+  assertOperatorFixtureProof(fixture,true);
   assert.equal(role,'operator');
   assert.equal(scope,'source:write');
   assert.equal(route,'/ops/sources');
@@ -589,7 +689,8 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
   const base = runtime.httpBase;
   const {context,blocked} = await roleContext(browser,runtime,'operator',isolateContext);
   const request = context.request;
-  let id, result, owned = false;
+  let id, result, record;
+  const created = {};
   const failures = [];
   const protectedHash = async () => {
     const rows = [];
@@ -602,11 +703,12 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
     return digest(JSON.stringify(rows));
   };
   try {
+    record = operatorJournal(dir);
     const identity = await operatorIdentity(request,base,'source:write');
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.name));
-    const traffic = operatorWriteTraffic(page,base,pathname => /^\/ops\/api\/(?:sources|views|onvif\/channels)(?:\/|$)/.test(pathname));
+    const traffic = operatorWriteTraffic(page,base,pathname => /^\/ops\/api\/(?:sources|views|onvif\/channels)(?:\/|$)/.test(pathname),record);
     const route = '/ops/sources';
     assert.equal((await page.goto(base + route)).status(),200);
     await appearance(page,1180,'en','light');
@@ -622,7 +724,8 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
     await nameInput.waitFor();
     id = await idInput.inputValue();
     assert.match(id,/^[1-9]\d*$/);
-    assert.deepEqual(await records(request,base,id),{source:undefined,view:undefined});
+    const fixture = await operatorFixturePreflight(request,base,{sourceId:id,viewId:id,file:operatorChannelFile,
+      canonicalSourceKey:'file:' + operatorChannelFile},record);
     const protectedBefore = await protectedHash();
     assert.deepEqual(await fileInput.selectOption(operatorChannelFile),[operatorChannelFile]);
     await nameInput.fill('   ');
@@ -656,21 +759,28 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
         await nameInput.fill(operatorChannelNames[index]);
         input = {id:await idInput.inputValue(),displayName:await nameInput.inputValue(),file:await fileInput.inputValue()};
         assert.deepEqual(input,{id,displayName:operatorChannelNames[index],file:operatorChannelFile});
-        owned = true;
         await save.click();
       }
-      if (deleting) {
-        await page.locator('#status').filter({hasText:/채널 삭제 완료|Channel disabled/}).waitFor();
-        await page.locator('#channel-detail-panel').waitFor({state:'hidden'});
-      } else await progress(page,'confirmed');
       const requests = await traffic.read(from,kinds.map(kind => [method,'/ops/api/' + kind + 's' + suffix,method === 'POST' ? 201 : 200]),
         (submitted,response,offset) => {
           assert.equal(response.ok,true);
           const kind = kinds[offset];
+          if (action === 'create') {
+            const expected = expectedChannelPair(id,operatorChannelNames[0],true)[kind];
+            const identity = kind === 'source' ? {...expected,kind:'file',canonicalSourceKey:'file:' + operatorChannelFile} : expected;
+            assert.equal(response.status,'created');
+            assertOperatorFixtureIdentity(response[kind],identity);
+            created[kind] = response[kind];
+          }
           if (deleting) assert.equal(submitted,null);
           return {submitted:deleting ? null : channelProjection(submitted,kind),
             returned:channelProjection(response[kind],kind)};
         });
+      if (deleting) {
+        await page.locator('#status').filter({hasText:/채널 삭제 완료|Channel disabled/}).waitFor();
+        await page.locator('#channel-detail-panel').waitFor({state:'hidden'});
+      } else await progress(page,'confirmed');
+      assert.equal(traffic.count()-from,kinds.length);
       const readback = channelPair(await records(request,base,id));
       const audit = await operatorAudit(request,base,identity,'channels',action,target,before,after,row => channelPair(row,false));
       phases.push({action,input,requests,readback,audit});
@@ -690,28 +800,21 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
     const cancellation = {writes:traffic.count()-beforeCancel,readback:channelPair(await records(request,base,id))};
     assert.deepEqual(cancellation,{writes:0,readback:phases[1].readback});
     await savedAction('delete');
-    const distinct = await operatorDistinct(page,request,base,traffic,identity);
+    const distinct = await operatorDistinct(page,request,base,traffic,identity,record);
     assert.deepEqual(errors,[]);
     assert.deepEqual(blocked,[]);
     result = assertOperatorChannels({id,role:identity.role,scope:identity.scope,actorSha256:identity.actorSha256,route,
-      validation,phases,cancellation,distinct,protectedBefore,protectedAfter:await protectedHash()});
+      validation,phases,cancellation,distinct,fixture,protectedBefore,protectedAfter:await protectedHash()});
   } catch (error) {
     failures.push(error);
   } finally {
-    if (owned && !result) {
-      try {
-        const remaining = await records(request,base,id);
-        for (const [route, record] of [[views,remaining.view],[sources,remaining.source]]) {
-          if (record?.enabled !== false && record) {
-            assert.equal(record.sourceId,id);
-            assert(operatorChannelNames.includes(record.displayName));
-            const response = await request.delete(base + route + '/' + id,{maxRedirects:0});
-            assert.equal(response.status(),200);
-          }
-        }
-        const returned = await records(request,base,id);
-        assert([returned.source,returned.view].every(row => !row || row.enabled === false));
-      } catch (error) { failures.push(error); }
+    if (!result) {
+      for (const [route,kind] of [[views,'view'],[sources,'source']]) {
+        try {
+          await disableOperatorFixture(request,base,route,created[kind],
+            async () => (await records(request,base,id))[kind],operatorChannelNames,record);
+        } catch (error) { failures.push(error); }
+      }
     }
     try { await context.close(); } catch (error) { failures.push(error); }
   }

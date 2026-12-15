@@ -326,6 +326,9 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     Check(write("changed") && snapshot_encodes == before + 3 && Read(original) != Read(path),
           "same timestamp reused a different source frame");
     Check(snapshot() && !previous.frames.Find(sequence), "JPEG qualities mixed");
+    previous.Release();
+    Check(previous.Empty() && !snapshot(), "idle release retained snapshot");
+    Check(write("after-idle") && snapshot_encodes == before + 4, "idle reused stale pixels");
 }
 // 같은 불변 프레임의 실제 픽셀 영역만 재사용하고 fallback은 다음 호출에서 재시도한다.
 void CheckCropCache(const std::filesystem::path& root) {
@@ -377,7 +380,7 @@ void CheckCropCache(const std::filesystem::path& root) {
 }
 
 // 첫 사건의 clip 준비를 지연시켜 다음 사건의 임시 준비, 게시 순서, 실패 후 인출을 확인한다.
-// 독립 저장소 객체로 JSONL 오류 뒤의 재조회도 검사한다. 보존할 42건의 원장은 따로 둔다.
+// 독립 저장소 객체로 JSONL 오류 뒤의 재조회도 검사한다. 보존할 사건의 원장은 따로 둔다.
 void CheckPipelineRecovery(const std::filesystem::path& root, analysis::EventRecord record) {
     using namespace analysis;
     namespace fs = std::filesystem;
@@ -450,7 +453,10 @@ void CheckPipelineRecovery(const std::filesystem::path& root, analysis::EventRec
 int main(int argc, char** argv) {
     using namespace analysis;
     namespace fs = std::filesystem;
-    Check(argc == 2 && fs::create_directory(argv[1]), "need fresh output");
+    const bool series = argc == 3 && std::string(argv[2]) == "--series";
+    const int count = series ? 440 : 42;
+    const int frame_count = series ? 15 : 14;
+    Check((argc == 2 || series) && fs::create_directory(argv[1]), "need fresh output");
     Check(setenv("MEDIA_SERVER_ANALYSIS_EVENT_CLIP_HOOK_ENABLED", "1", 1) == 0, "config");
     const fs::path root(argv[1]);
     auto configure = [](const char* key, const fs::path& value) {
@@ -461,6 +467,7 @@ int main(int argc, char** argv) {
     configure("MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_HOOK_ENABLED", "1");
     configure("MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR", root/"snapshots");
     configure("MEDIA_SERVER_ANALYSIS_EVENT_CLIP_DIR", root/"clips");
+    if (series) configure("MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_MAX_QUEUE", "512");
     CheckFrameLifetime();
     CheckPublication(root);
     CheckCropCache(root);
@@ -621,37 +628,44 @@ int main(int argc, char** argv) {
     frames = RecorderFrameBuffer().FramesForClip(record, options);
     Check(write("retry") && cached() && frames.size() == 3, "retry did not regenerate");
 
-    for (int i = 4; i <= 14; ++i) add(100 * i, static_cast<unsigned char>(i));
+    for (int i = 4; i <= frame_count; ++i) add(100 * i, static_cast<unsigned char>(i));
     const auto retry_bytes = cached()->media.data.size();
     CheckFractionalPlayback(root);
     const int jpeg_before = frame_encodes;
     const int webm_before = webm_encodes;
+    const int snapshots_before = snapshot_encodes;
+    hold_publish = series;
     // 종료는 미래 프레임 대기만 취소한다. 접수 순서와 개별 산출물을 모두 확인한다.
-    for (int i = 0; i < 42; ++i) {
+    for (int i = 0; i < count; ++i) {
         record.event_id = "queued-" + std::to_string(i);
         Dispatcher().Enqueue({}, record);
     }
+    hold_publish = false;
     std::thread other_stop(StopEventStorage);
     StopEventStorage();
     other_stop.join();
     const auto state = GetEventStorageSnapshot();
-    Check(state.enqueued_count == 42 && state.stored_count == 42 && !state.queue_size &&
+    Check(state.enqueued_count == static_cast<unsigned>(count) && state.stored_count == static_cast<unsigned>(count) && !state.queue_size &&
           !state.failed_count && !state.dropped_count && !state.snapshot_hook_failed_count &&
           !state.clip_hook_failed_count, "incomplete drain");
     std::ifstream records(root/"events.jsonl");
     std::string line;
-    for (int i = 0; i < 42; ++i) {
+    for (int i = 0; i < count; ++i) {
         const auto id = "queued-" + std::to_string(i);
         Check(std::getline(records, line) && line.find("\"eventId\":\"" + id + "\"") != std::string::npos,
               "event order");
         const auto clip = root/"clips"/(id+".clip");
-        Check(Read(clip/"frame-bundle-manifest.json").find("\"frameCount\":14,") != std::string::npos,
+        Check(Read(clip/"frame-bundle-manifest.json").find("\"frameCount\":" + std::to_string(frame_count) + ",") != std::string::npos,
               "queued frame count");
         Check(!Read(clip/"encoded/event-clip.webm").empty(), "queued clip");
         Check(!Read(root/"snapshots"/(id+".snapshot.jpg")).empty(), "queued snapshot");
     }
     Check(!std::getline(records, line), "duplicate event");
-    Check(frame_encodes - jpeg_before == 14 && webm_encodes - webm_before == 1, "queued media re-encoded");
+    Check(frame_encodes - jpeg_before == frame_count && webm_encodes - webm_before == 1, "queued media re-encoded");
+    if (series) {
+        Check(snapshot_encodes - snapshots_before == 1, "immutable frame snapshot reuse");
+        std::cout << "quality85-encodes=" << snapshot_encodes - snapshots_before << std::endl;
+    }
     std::cout << "clip-observation={\"frameEncodes\":" << frame_encodes - jpeg_before
               << ",\"webmEncodes\":" << webm_encodes - webm_before
               << ",\"enqueued\":" << state.enqueued_count << ",\"stored\":" << state.stored_count

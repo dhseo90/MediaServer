@@ -28,3 +28,34 @@ test('only a matching channel and instant can supply an original Range URL',()=>
     assert.throws(()=>locate(range.channelId,utcNs,{...valid,...change}));
   assert.equal(locate(range.channelId,utcNs,{seekAvailable:false,reason:'timeline-gap'}),'timeline-gap');
 });
+
+import {matchesInputOwner,digest,storageMeasurements} from '../../scripts/internal/current_feature_registry.mjs';
+test('shared timeline reader retains original and subsequent consumers at each change parent',()=>{
+  const file='test/vms/timeline_browser.mjs', required=['VMS-TIMELINE','VMS-ACCEPTANCE'];
+  for(const [index,owners] of [[0,required],[1,[...required,'next']]]) {
+    const parent=digest('parent'+index).slice(0,40), hash=digest('reader'+index);
+    const row={reviewed:true,definition:{changedPaths:[file]},files:{[file]:hash},
+      sharedInputs:{[file]:{predecessor:parent,reason:'shared timeline',required:owners}}};
+    const check=r=>matchesInputOwner(r,file,hash,parent,owners);
+    assert(check(row));
+    for(const omit of [r=>r.reviewed=false,r=>r.sharedInputs[file].required.shift(),
+      r=>delete r.sharedInputs[file].predecessor,r=>r.sharedInputs[file].predecessor='wrong',
+      r=>r.files[file]=digest('foreign'),r=>r.definition.changedPaths=[]]) {
+      const other=structuredClone(row);omit(other);assert(!check(other));
+    }
+  }
+});
+
+test('only product storage samples and paired recovery observations are eligible',()=>{
+  const id='event-storage-recovery-evtpost-14-39';
+  const names=['trace','events.jsonl','final.json','storage-256.json','storage-2.json',
+    'post-256.json','post-2.json','idle-1.json',id+'.status.json',id+'.records.json'];
+  const hashes=Object.fromEntries([...names,id,id+'.case','idle-2.json','foreign.json'].map(name=>[name,digest(name)]));
+  const input={cycles:1,recoveryFixtures:1,hashes};
+  assert.deepEqual(storageMeasurements(input).map(([file])=>file),names);
+  for(const name of [...names,id,id+'.case']) {
+    const copy=structuredClone(input);
+    delete copy.hashes[name];
+    assert.throws(()=>storageMeasurements(copy));
+  }
+});

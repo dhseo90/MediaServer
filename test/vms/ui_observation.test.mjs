@@ -111,28 +111,114 @@ test('response inspection binds unprojected bytes without recording sensitive va
 });
 
 import {qualifiesProfileWrite,qualifiesReviewWrite} from '../../scripts/internal/v390_ui_policy_v4_independent_qualifier.mjs';
-import {assertOperatorChannels} from './channels_browser.mjs';
+import {
+  assertOperatorChannels, createOperatorFixture, disableOperatorFixture, operatorFixturePreflight, operatorWriteTraffic,
+} from './channels_browser.mjs';
 import {assertOperatorRules} from './rules_browser.mjs';
-import {assertOperatorEvents} from './events_browser.mjs';
-import {assertRoleChange} from './users_browser.mjs';
+import {assertOperatorEvents,assertMediaConflicts} from './events_browser.mjs';
+import {assertRoleChange,assertPasswordReset} from './users_browser.mjs';
 import {assertReviewedMutationOutcome} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {domSnapshotDigest,appendedReview,validatesPersistedMutationReadback,reviewFields} from '../../scripts/internal/v390_ui_completion_oracle_lib.mjs';
-import {operatorPlan,operatorActions,verifyRelatedUiAction,verifyAccountObservation,digest} from '../../scripts/internal/current_feature_registry.mjs';
+import {requireExecutedTap,operatorPlan,operatorActions,verifyRelatedUiAction,verifyAccountObservation,verifyStoredCases,digest} from '../../scripts/internal/current_feature_registry.mjs';
+
+function operatorResponse(status, body) {
+  const bytes = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  return {status:() => status,body:async () => bytes,fromServiceWorker:() => false};
+}
+
+test('operator preflight covers disabled keys, cross-namespace IDs and view ownership',async () => {
+  const source = {sourceId:'1',canonicalSourceKey:'file:sample_h264.mp4',enabled:true};
+  const view = {viewId:'1',sourceId:'1',enabled:true};
+  const base = 'http://localhost';
+  const fixture = {sourceId:'17',viewId:'18',canonicalSourceKey:'file:sample.mp4',file:'sample.mp4'};
+  const empty = [[],[]];
+  const cases = [
+    [[{...source,sourceId:'18',enabled:false}],[]],
+    [[{...source,sourceId:'24',canonicalSourceKey:fixture.canonicalSourceKey,enabled:false}],[]],
+    [[],[{...view,viewId:'17',enabled:false}]],
+    [[],[{...view,viewId:'14',sourceId:'17',enabled:false}]],
+  ];
+  for (const [extraSources,extraViews] of [empty,...cases]) {
+    const rows = [], routes = [];
+    const request = {get:async url => {
+      const route = new URL(url).pathname;
+      routes.push(route);
+      if (route === '/ops/api/sources') return operatorResponse(200,{sources:[source,...extraSources]});
+      if (route === '/ops/api/views') return operatorResponse(200,{views:[view,...extraViews]});
+      return operatorResponse(200,{files:['sample.mp4','sample_h265.mp4']});
+    }};
+    const check = operatorFixturePreflight(request,base,fixture,row => rows.push(row));
+    if (extraSources.length || extraViews.length) {
+      await assert.rejects(check,/fixture registry occupancy/);
+      assert.deepEqual(routes,['/ops/api/sources','/ops/api/views']);
+      assert(Object.values(rows.at(-1).occupancy).some(value => value.disabled === 1));
+    } else {
+      const proof = await check;
+      assert.match(proof.catalogSha256,/^[a-f0-9]{64}$/);
+      assert.deepEqual(routes,['/ops/api/sources','/ops/api/views','/lab/files']);
+    }
+  }
+});
+
+test('operator traffic records the first failed response before expecting later writes',async () => {
+  const page = new EventEmitter(), journal = [];
+  const base = 'http://localhost';
+  const traffic = operatorWriteTraffic(page,base,() => true,row => journal.push(row));
+  const path = '/ops/api/sources';
+  const body = {ok:false,error:'duplicate source',duplicateSourceId:'private-id',tokenHash:'private-value'};
+  page.emit('request',{url:() => base + path,method:() => 'POST',response:async () => operatorResponse(409,body)});
+  await assert.rejects(traffic.read(0,[['POST',path,201],['POST','/ops/api/views',201]],() => assert.fail()),
+    /canonical-source-occupied/);
+  assert.deepEqual(journal,[{event:'http-response',method:'POST',path,status:409,expectedStatus:201,
+    responseSha256:digest(Buffer.from(JSON.stringify(body))),reason:'canonical-source-occupied'}]);
+  assert(!JSON.stringify(journal).includes('private'));
+});
+
+test('operator fixture cleanup disables a confirmed partial source and leaves a conflicting view untouched',async () => {
+  const base = 'http://localhost';
+  const sourcePath = '/ops/api/sources', viewPath = '/ops/api/views';
+  const source = {sourceId:'17',displayName:'fixture',kind:'file',file:'sample.mp4',enabled:true,canonicalSourceKey:'file:sample.mp4'};
+  const view = {sourceId:'17',viewId:'18',displayName:'fixture',enabled:true};
+  const journal = [], deletes = [];
+  const record = row => journal.push(row);
+  let current = source;
+  const request = {
+    post:async url => url === base + sourcePath ? operatorResponse(201,{ok:true,status:'created',source}) :
+      operatorResponse(409,{ok:false,error:'viewId already exists',view}),
+    delete:async url => {
+      deletes.push(url);
+      current = {...current,enabled:false};
+      return operatorResponse(200,{ok:true,status:'disabled',source:current});
+    },
+  };
+  const createdSource = await createOperatorFixture(request,base,sourcePath,source,record);
+  await assert.rejects(createOperatorFixture(request,base,viewPath,view,record),/view-id-occupied/);
+  await disableOperatorFixture(request,base,viewPath,undefined,async () => assert.fail(),['fixture'],record);
+  await disableOperatorFixture(request,base,sourcePath,createdSource,async () => current,['fixture'],record);
+  assert.deepEqual(deletes,[base + sourcePath + '/17']);
+  assert.equal(current.enabled,false);
+  await assert.rejects(disableOperatorFixture(request,base,sourcePath,createdSource,
+    async () => ({...source,canonicalSourceKey:'file:other.mp4'}),['fixture'],record),/fixture identity mismatch/);
+  assert.equal(deletes.length,1);
+});
 
 test('owned operators require request, response, independent readback, audit and cleanup',()=>{
   const hash='a'.repeat(64),id='7',role='operator';
+  const emptyCounts={enabled:0,disabled:0};
+  const fixture={responseSha256:{sources:hash,views:hash},catalogSha256:hash,sourceCounts:{enabled:4,disabled:1},
+    viewCounts:{enabled:4,disabled:1},occupancy:{sources:emptyCounts,canonicalKey:emptyCounts,views:emptyCounts,linkedViews:emptyCounts}};
   const names=['U7 operator channel','U7 operator channel edited'];
   function pair(index,enabled,withFile=true) {
     const common={sourceId:id,displayName:names[index],enabled};
-    return {source:{...common,...(withFile?{file:'sample_h264.mp4'}:{})},view:{...common,viewId:id}};
+    return {source:{...common,...(withFile?{file:'sample_h265.mp4'}:{})},view:{...common,viewId:id}};
   }
   const channels={id,role,scope:'source:write',actorSha256:hash,route:'/ops/sources',
     validation:{blank:'   ',feedback:'Enter a channel name.',writes:0,source:null,view:null},
-    protectedBefore:hash,protectedAfter:hash,cancellation:{writes:0,readback:pair(1,true)}};
+    protectedBefore:hash,protectedAfter:hash,cancellation:{writes:0,readback:pair(1,true)},fixture};
   channels.phases=['create','update','delete'].map((action,index)=>{
     const enabled=index<2, readback=pair(Math.min(index,1),enabled);
     const method=['POST','PUT','DELETE'][index];
-    return {action,readback,input:enabled?{id,displayName:names[index],file:'sample_h264.mp4'}:{id,confirmationWrites:0},
+    return {action,readback,input:enabled?{id,displayName:names[index],file:'sample_h265.mp4'}:{id,confirmationWrites:0},
       requests:(enabled?['source','view']:['view','source']).map(kind=>({method,
         path:'/ops/api/'+kind+'s'+(index===0?'':'/'+id),status:index===0?201:200,responseSha256:hash,
         submitted:enabled?readback[kind]:null,returned:readback[kind]})),
@@ -144,7 +230,7 @@ test('owned operators require request, response, independent readback, audit and
   const editedView={...initialView,displayName:'U7 separate view edited'};
   const before={source,view:initialView}, readback={source,view:editedView};
   channels.distinct={
-    input:{sourceId:'9701',viewId:'9702',displayName:editedView.displayName},before,readback,
+    input:{sourceId:'9701',viewId:'9702',displayName:editedView.displayName},before,readback,fixture,
     requests:['source','view'].map((kind,index)=>({method:'PUT',path:'/ops/api/'+kind+'s/'+(index?'9702':'9701'),
       status:200,responseSha256:hash,submitted:readback[kind],returned:readback[kind]})),
     audit:{id:'audit-distinct',area:'channels',action:'update',target:'channel:9701',role,actorSha256:hash,
@@ -164,15 +250,16 @@ test('owned operators require request, response, independent readback, audit and
   function projection(kind,index,full=true) {
     const id=ids[kind];
     if (kind==='profile') return {id,fps:Number(inputs.profile[index])};
-    if (kind==='template') return {id,type:'line-crossing',confidence:Number(inputs.template[index])};
-    return {id,name:inputs.va[index],profile:ids.profile,template:ids.template,...(full?{kind:'file',file:'sample_h264.mp4',direction:'forward',points}:{})};
+    if (kind==='template') return {id,type:'line-crossing',confidence:Number(inputs.template[index]),...(full?{direction:'forward'}:{})};
+    return {id,name:inputs.va[index],profile:ids.profile,template:ids.template,
+      ...(full?{kind:'file',file:'sample.mp4',type:'line-crossing',region:'line',direction:'forward',points}:{})};
   }
-  const rules={role,scope:'rule:write',actorSha256:hash,route:'/ops/rules',ids,protectedBefore:hash,protectedAfter:hash,
+  const rules={role,scope:'rule:write',selectedSource:'9621',actorSha256:hash,route:'/ops/rules',ids,protectedBefore:hash,protectedAfter:hash,fixture,
     assist:{type:'loitering',preset:'doorway',mode:'scenario',writes:0},
     validations:[{kind:'profile',value:'0',state:'error',storedStatus:404,writes:0},
       {kind:'va',value:'',state:'error',storedStatus:404,writes:0}],
     layouts:[320,390,760,1180].map(width=>({width,right:width,left:0,overflow:0,reachable:true})),
-    video:{retired:{deleteRequested:true,staleIceStatus:404},frames:3,after:counts,points},
+    video:{retired:{deleteRequested:true,staleIceStatus:404},frames:3,after:counts,points,directionLabel:'Forward'},
     link,linkTraffic:[link,detach].map(value=>({method:'PUT',path:'/ops/api/views/9622',status:200,
       responseSha256:hash,submitted:value,returned:value})),
     cleanup:{profile:404,template:404,va:404,source:false,view:false,defaultRuleId:'',allowedRuleIds:[],counts}};
@@ -180,9 +267,11 @@ test('owned operators require request, response, independent readback, audit and
     ...Object.keys(ids).reverse().map(kind=>[kind,'delete'])].map(([kind,action],n)=>{
     const index=action==='create'?0:1,deleting=action==='delete',id=ids[kind];
     const v=deleting?null:projection(kind,index);
+    const path='/lab/analysis/'+paths[kind]+'/'+id;
     return {kind,action,input:deleting?{id,confirmationWrites:0}:{id,value:inputs[kind][index]},
-      write:{path:'/lab/analysis/'+paths[kind]+'/'+id,method:deleting?'DELETE':'PUT',status:200,responseSha256:hash,
-        submitted:v,returned:v},readback:{value:v,status:deleting?404:200},
+      write:{path,method:deleting?'DELETE':'PUT',status:200,responseSha256:hash,
+        submitted:structuredClone(v),returned:structuredClone(v)},
+      readback:{method:'GET',path,responseSha256:'d'.repeat(64),value:structuredClone(v),status:deleting?404:200},
       audit:{id:'audit-r'+n,area:'rules',action,target:targets[kind]+':'+id,role,actorSha256:hash,responseSha256:hash,
         before:action==='create'?null:projection(kind,deleting?1:0,false),after:deleting?null:projection(kind,index,false)}};
   });
@@ -194,21 +283,27 @@ test('owned operators require request, response, independent readback, audit and
       v=>v.phases[1].readback.view.displayName='default',v=>v.phases[2].requests[1].returned.enabled=true,
       v=>v.phases[0].audit.actorSha256='b'.repeat(64),v=>v.validation.writes=1,v=>v.cancellation.writes=1,
       v=>v.distinct.input.viewId=v.distinct.input.sourceId,v=>v.distinct.requests[1].path='/ops/api/views/9701',
-      v=>v.distinct.cleanup.view.enabled=true,v=>v.protectedAfter='c'.repeat(64)]],
+      v=>v.distinct.cleanup.view.enabled=true,v=>v.protectedAfter='c'.repeat(64),
+      v=>v.fixture.occupancy.canonicalKey.disabled=1]],
     [assertOperatorRules,rules,[
       v=>v.actions[1].readback.value.fps=99,v=>v.actions[4].write.submitted.points=[{x:0.3,y:0.3}],
       v=>v.actions[2].audit.before={id:'wrong'},v=>v.actions[0].audit.role='admin',v=>delete v.video,
       v=>v.cleanup.va=200,v=>v.linkTraffic[1].returned.allowedRuleIds=['99'],
-      v=>v.actions[4].input.value='U7 operator line edited',v=>v.validations[1].writes=1]],
+      v=>v.actions[4].input.value='U7 operator line edited',v=>v.validations[1].writes=1,
+      v=>v.actions[4].readback.value.direction='reverse',
+      v=>v.actions[4].readback.value.points[0].x+=0.005,
+      v=>v.actions[4].readback.responseSha256=v.actions[4].write.responseSha256,
+      v=>v.actions[4].readback.path='/lab/analysis/va-rules/999',v=>v.video.directionLabel='Reverse']],
   ]) for (const edit of edits) {
     const tampered=structuredClone(object);
     edit(tampered);
     assert.throws(()=>validate(tampered));
     rejected++;
   }
-  assert.equal(rejected,20);
+  assert.equal(rejected,26);
   verifyJoin("UI-011",channels);
   verifyJoin("UI-012",rules);
+  for (const id of ["RULE-009","RULE-010","RULE-013"]) verifyJoin(id,rules);
 });
 
 function verifyJoin(id,measurement) {
@@ -230,6 +325,25 @@ function verifyJoin(id,measurement) {
   const observationInputs={
     'observation-plan.json':put('observation-plan.json',{invocationId,option:'--'+group,plans:[{feature,oracle,inputs:files,operator}]}),
     'operator-writes.json':put('operator-writes.json',{invocationId,commit,tree,parent,plan:operator,measurement})};
+  if (group!=='events') {
+    const rows=[];
+    const request=(path,responseSha256)=>rows.push({event:'http-response',method:'GET',path,
+      responseSha256,status:200,expectedStatus:200,reason:'expected-status'});
+    function preflight(sourceId,viewId,key,proof) {
+      const {catalogSha256,...rest}=proof;
+      request('/ops/api/sources',rest.responseSha256.sources);
+      request('/ops/api/views',rest.responseSha256.views);
+      rows.push({event:'fixture-preflight',sourceId,viewId,canonicalKeySha256:digest(key),...rest});
+      if(catalogSha256)request('/lab/files',catalogSha256);
+    }
+    if(group==='channels'){
+      preflight(measurement.id,measurement.id,'file:sample_h265.mp4',measurement.fixture);
+      preflight('9701','9702','webrtc:u7-operator-distinct-9701',measurement.distinct.fixture);
+    } else preflight('9621','9622','file:sample.mp4',measurement.fixture);
+    const bytes=Buffer.from(rows.map(v=>JSON.stringify(v)).join('\n')+'\n');
+    data.set('VMS-BUNDLE/'+invocationId+'/operator-http.jsonl',bytes);
+    observationInputs['operator-http.jsonl']=digest(bytes);
+  }
   const configuration=put('configuration.json',{auth:'auto',playwrightVersion:'test',browserExecutableSha256:files[oracle],observationInputs});
   const observations={cases:[row]};
   const receipt={id:feature,invocationId,commit,tree,files,configuration,observations:{sha256:digest(JSON.stringify(observations))}};
@@ -367,4 +481,68 @@ test('account and saved rule do not inherit success from another actor or field'
   assertReviewedMutationOutcome('RULE-074',rule,{},spec);
   assert.throws(()=>assertReviewedMutationOutcome('RULE-074',rule,{},{...spec,direction:'reverse'}));
   assert.throws(()=>assertReviewedMutationOutcome('RULE-087',{scenario:{type:'loitering'}},{},{eventMode:'scenario',eventType:'loitering',groundPlane:true}));
+});
+
+test('active account reset rejects history, revokes that principal and forces a new login',()=>{
+  const account=digest('vms_scope_read');
+  const row={before:{account,role:'operator',enabled:true,mustChange:false},
+    reused:{status:400,history:true,principal:account,enabled:true,mustChange:false},
+    after:{account,role:'operator',enabled:true,mustChange:true},
+    request:{method:'POST',status:200,account,control:'#user-reset-password-button',matched:true},
+    audit:{role:'admin',target:account,action:'reset-password',confirmed:true},
+    login:{status:302,path:'/password/change'},sessionStatus:401,authenticated:false};
+  assertPasswordReset(row);
+  for(const mutate of [r=>r.before.enabled=false,r=>r.reused.history=false,r=>r.reused.principal=digest('another'),
+    r=>r.after.mustChange=false,r=>r.after.enabled=false,r=>r.request.matched=false,r=>r.sessionStatus=200,
+    r=>r.audit.action='disable',r=>r.audit.role='operator',r=>r.login.path='/ops']) {
+    const v=structuredClone(row);mutate(v);assert.throws(()=>assertPasswordReset(v));
+  }
+});
+
+test('a missing asset is not a mismatched hook, and playback must be absent',()=>{
+  const normal={snapshot:digest('jpeg'),clip:digest('webm')};
+  const sample=['snapshot','clip'].map((kind,i)=>{
+    const eventId=i?'desk-wrong-time':'desk-wrong-id';
+    return {kind,eventId,hookId:i?eventId:'desk-both',storedTime:1000,hookTime:1000-i,bytesSha256:normal[kind],
+      query:{kind,eventId,channelId:'9001',updateTime:'1000'},status:404,error:'event media unavailable',playerCount:0};
+  });
+  assertMediaConflicts(sample,normal);
+  for (const change of [s=>s.pop(),s=>s[1].playerCount=1,s=>s[0].bytesSha256=null,s=>s[0].hookId=s[0].eventId,
+    s=>s[1].hookTime=1000,s=>s[1].query.channelId='1']) {
+    const bad=structuredClone(sample);change(bad);assert.throws(()=>assertMediaConflicts(bad,normal));
+  }
+});
+
+test('evidence rejection and a lost committed response remain separate until owner sealing',()=>{
+  const source={commit:'1'.repeat(40),tree:'2'.repeat(40)};
+  const path='/ops/api/recordings/search/evidence',hit='owned-recording';
+  const row={id:'VMS-EVIDENCE-PRESERVE',role:'admin',normal:{structured:{hit}},
+    error:{rejected:{hit,path,status:400,originalOnly:'1',packages:0,responseSha256:digest('refused')},
+      uncertainAfterCommit:true,logout:401},boundary:{readback:true,writes:[path,path,path]}};
+  const run=(statuses,edit=()=>{},tamper=false)=>{
+    const cases=[structuredClone(row)];
+    edit(cases[0]);
+    const raw={'evidence-before-cleanup.json':JSON.stringify({source,cleanupPending:true,cases}),
+      'evidence-http.jsonl':statuses.map(status=>JSON.stringify({method:'POST',pathname:path,status})).join('\n')};
+    const config=JSON.stringify({selection:'--evidence',auth:'auto',serverPid:34,ids:['VMS-EVIDENCE'],
+      observationInputs:Object.fromEntries(Object.entries(raw).map(([name,data])=>[name,digest(data)]))});
+    raw['configuration.json']=config;
+    if(tamper) raw['evidence-http.jsonl']+=' ';
+    const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{observed:JSON.stringify([{id:row.id,observed:cases[0][k]}])}]));
+    verifyStoredCases({id:'VMS-EVIDENCE',invocationId:'inv',cases,configuration:digest(config),...source},
+      {checks},file=>Buffer.from(raw[file.split('/').at(-1)]));
+  };
+  const statuses=[400,503,201];
+  run(statuses);
+  for(const bad of [[503,400,201],[400,201],[400,503,400]]) assert.throws(()=>run(bad));
+  for(const edit of [r=>r.error.rejected.hit='different',r=>r.error.rejected.packages=1,
+    r=>r.error.uncertainAfterCommit=false,r=>r.role='viewer']) assert.throws(()=>run(statuses,edit));
+  assert.throws(()=>run(statuses,undefined,true));
+});
+
+test('only one completed mandatory TAP observation is eligible',()=>{
+  const title='mandatory observation', ok='ok 11 - '+title;
+  requireExecutedTap([ok],title);
+  for(const rows of [[],['# '+ok],[ok+' # SKIP'],[ok+' # TODO pending'],[ok+' extra'],
+    ['not '+ok],[ok,ok],[ok,'not '+ok],[ok,ok+' # skip']]) assert.throws(()=>requireExecutedTap(rows,title));
 });
