@@ -23,6 +23,7 @@ import {
   confirmedChannelCreates,
 } from "./v390_ui_case_runtime.mjs";
 import {
+  reviewFields, incidentStates,
   buildEndpointActionSemanticReadback,
   buildNavigationTrustEvidence,
   buildRequestCorrelationEvidence,
@@ -3907,53 +3908,38 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     await browser.waitForSelector(operation === "create"
       ? "#channels-body tr:first-child [data-view-channel]"
       : `[data-view-channel=${JSON.stringify(fixtureId)}]`);
-    await browser.evaluate(`(async () => {
-      const value = ${JSON.stringify({
-        caseId: item.caseId,
-        fixtureId,
-        operation,
-        kind,
-        displayName: input.actualValue?.displayName || `REVIEW4 ${item.caseId}`,
-        zone: input.actualValue?.zone || "",
-        allowedRuleIds: input.actualValue?.allowedRuleIds || [],
-        clientGroups: input.actualValue?.clientGroups || [],
-      })};
-      if (typeof resetChannelForm !== 'function' || typeof openChannel !== 'function') {
-        throw new Error('product channel lifecycle functions are unavailable');
-      }
-      if (value.operation === 'create') await resetChannelForm('new');
-      else openChannel(value.fixtureId, 'edit');
-      const form = document.getElementById('channel-form');
-      if (!form) throw new Error('product channel form is unavailable');
-      const set = (name, next) => {
-        const field = form.elements[name];
-        if (!field) throw new Error('channel field missing: ' + name);
-        field.value = String(next);
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-        field.dispatchEvent(new Event('change', { bubbles: true }));
-      };
-      if (form.elements.channelId.value !== value.fixtureId ||
-          document.getElementById('channel-id-display')?.textContent.trim() !== value.fixtureId) {
-        throw new Error('channel form and displayed ID must match the registry fixture');
-      }
-      set('displayName', value.displayName);
-      set('kind', value.kind);
-      if (value.caseId === 'SRC-009') set('zone', value.zone);
-      if (value.caseId === 'SRC-018') {
-        set('allowedRuleIds', value.allowedRuleIds.join(','));
-        set('clientGroups', value.clientGroups.join(','));
-      }
-      if (value.kind === 'rtsp') set('rtspUrl', 'rtsp://127.0.0.1:8554/' + value.fixtureId);
-      if (value.kind === 'http') set('httpUrl', 'https://example.invalid/' + value.fixtureId + '/index.m3u8');
-      if (value.kind === 'whep') set('whepUrl', 'https://example.invalid/whep/' + value.fixtureId);
-      if (value.kind === 'webrtc') set('webrtcSourceId', 'published-' + value.fixtureId);
-      if (value.kind === 'onvif') set('onvifStreamUrl', 'rtsp://127.0.0.1:8554/' + value.fixtureId);
-      if (typeof currentChannelEnabled !== 'undefined') currentChannelEnabled = true;
-      if (typeof updateKindFields === 'function') updateKindFields();
-      return { fixtureId: form.elements.channelId.value, kind: form.elements.kind.value };
-    })()`);
-    // 파일 목록은 폼이 열린 뒤 도착한다. 실제 옵션이 채워진 후 선택한다.
-    if (kind === "file") await browser.select("#channel-file-select", input.actualValue.file);
+    if (operation==="create") await browser.click("#add-channel");
+    else {
+      await browser.click('[data-view-channel='+JSON.stringify(fixtureId)+']');
+      await browser.click("#channel-edit-selected");
+    }
+    const form="#channel-form ";
+    const inputId=await browser.evaluate("document.querySelector('#channel-form [name=channelId]').value");
+    assert(inputId===fixtureId,"another channel was selected");
+    await browser.waitForText("#channel-id-display",fixtureId);
+    const fields={displayName:input.actualValue.displayName,kind};
+    if (item.caseId==="SRC-009") fields.zone=input.actualValue.zone;
+    if (item.caseId==="SRC-018") {
+      fields.allowedRuleIds=input.actualValue.allowedRuleIds.join(",");
+      fields.clientGroups=input.actualValue.clientGroups.join(",");
+    }
+    const [key,locator]={
+      rtsp:["rtspUrl","rtsp://127.0.0.1:8554/"+fixtureId],
+      http:["httpUrl","https://example.invalid/"+fixtureId+"/index.m3u8"],
+      whep:["whepUrl","https://example.invalid/whep/"+fixtureId],
+      webrtc:["webrtcSourceId","published-"+fixtureId],
+      onvif:["onvifStreamUrl","rtsp://127.0.0.1:8554/"+fixtureId],
+      file:["file",input.actualValue.file],
+    }[kind];
+    fields[key]=locator;
+    for(const [name,value] of Object.entries(fields)) {
+      assert(typeof value==="string" && value.length,"missing channel input");
+      const selector=form+"[name="+name+"]";
+      if (name==="kind" || name==="file") await browser.select(selector,value);
+      else await browser.fill(selector,value);
+      await browser.confirmField(selector,value);
+    }
+    for(const [name,value] of Object.entries(fields)) await browser.confirmField(form+"[name="+name+"]",value);
     return base;
   }
 
@@ -4000,175 +3986,91 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       "rule-event-save": "event-rule",
       "rule-profile-save": "profile",
     })[lifecycle.adapter];
-    await browser.evaluate(`(async () => {
-      const value = ${JSON.stringify({
-        fixtureId,
-        operation,
-        mode,
-        caseId: item.caseId,
-        detector: input.actualValue?.detector,
-        fps: input.actualValue?.fps,
-        maxQueue: input.actualValue?.maxQueue,
-        minConfidence: input.actualValue?.minConfidence,
-        nms: input.actualValue?.nms,
-        inputWidth: input.actualValue?.inputWidth,
-        inputHeight: input.actualValue?.inputHeight,
-        trackingClasses: input.actualValue?.trackingClasses,
-        tracker: input.actualValue?.tracker,
-        reid: input.actualValue?.reid,
-        eventMode: input.actualValue?.eventMode,
-        eventType: input.actualValue?.eventType,
-        direction: input.actualValue?.direction,
-        preset: input.actualValue?.preset,
-        candidateTimeMs: input.actualValue?.candidateTimeMs,
-        dwellTimeMs: input.actualValue?.dwellTimeMs,
-        cooldownMs: input.actualValue?.cooldownMs,
-        restrictedZoneIds: input.actualValue?.restrictedZoneIds,
-        reEntryMode: input.actualValue?.reEntryMode,
-        reEntryZoneIds: input.actualValue?.reEntryZoneIds,
-        reEntryWindowMs: input.actualValue?.reEntryWindowMs,
-        targetZoneIds: input.actualValue?.targetZoneIds,
-        lineDelayMs: input.actualValue?.lineDelayMs,
-        loiteringRadius: input.actualValue?.loiteringRadius,
-        loiteringPoints: input.actualValue?.loiteringPoints,
-        groundPlane: input.actualValue?.groundPlane,
-        zoneThreshold: input.actualValue?.zoneThreshold,
-        zoneDwellMs: input.actualValue?.zoneDwellMs,
-        reviewStatus: input.actualValue?.reviewStatus,
-        incidentId: input.actualValue?.incidentId,
-        incidentStatus: input.actualValue?.incidentStatus,
-        actionTarget: input.actualValue?.actionTarget,
-        note: input.actualValue?.note,
-        correctedFeatureLabel: input.actualValue?.correctedFeatureLabel,
-        featureAliases: input.actualValue?.featureAliases,
-        reanalysisRequested: input.actualValue?.reanalysisRequested,
-        reanalysisReason: input.actualValue?.reanalysisReason,
-        deliveryKind: input.actualValue?.deliveryKind,
-        deliveryLabel: input.actualValue?.deliveryLabel,
-        deliveryEndpoint: input.actualValue?.deliveryEndpoint,
-        deliveryEnabled: input.actualValue?.deliveryEnabled,
-      })};
-      if (typeof openOpsRulesEditor !== 'function') throw new Error('product rules lifecycle function is unavailable');
-      await openOpsRulesEditor(value.mode, value.operation === 'create' ? 'new' : 'edit', value.fixtureId);
-      const idByMode = { 'va-rule': 'opsVaRuleIdInput', 'event-rule': 'opsEventRuleIdInput', profile: 'opsProfileIdInput' };
-      const idInput = document.getElementById(idByMode[value.mode]);
-      if (!idInput) throw new Error('product rules ID input is unavailable');
-      idInput.value = value.fixtureId;
-      if (value.mode === 'va-rule') {
-        const name = document.getElementById('opsVaRuleNameInput');
-        if (name) name.value = 'REVIEW4 ' + value.caseId;
-        for (const id of ['opsVaRuleChannelSelect', 'opsVaRuleProfileSelect', 'opsVaRuleTemplateSeedSelect']) {
-          const field = document.getElementById(id);
-          if (field && !field.value) field.value = Array.from(field.options || []).find(option => option.value)?.value || '';
-          field?.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        const geometry = document.getElementById('opsVaRuleGeometryPointsInput');
-        if (geometry && (!geometry.value || value.caseId === 'RULE-012')) {
-          geometry.value = value.caseId === 'RULE-012'
-            ? '0.10,0.10\\n0.70,0.10\\n0.70,0.70\\n0.10,0.70'
-            : '0.20,0.20\\n0.80,0.20\\n0.80,0.80\\n0.20,0.80';
-          geometry.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        if (value.caseId === 'RULE-008') {
-          const enabled = document.getElementById('opsVaRuleEnabledInput');
-          if (enabled) enabled.value = enabled.value === 'false' ? 'true' : 'false';
-        }
-        if (value.caseId === 'RULE-011') {
-          const profile = document.getElementById('opsVaRuleProfileSelect');
-          if (!profile || !Array.from(profile.options || []).some(option => option.value === '9101')) {
-            throw new Error('reviewed profile 9101 is unavailable');
-          }
-          profile.value = '9101';
-        }
-        const tracker = document.getElementById('opsVaRuleTrackerSelect');
-        if (tracker && value.tracker) {
-          tracker.value = String(value.tracker);
-          tracker.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        const reid = document.getElementById('opsVaRuleReidSelect');
-        if (reid && value.reid) {
-          reid.value = String(value.reid);
-          reid.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-      } else if (value.mode === 'event-rule') {
-        const mode = document.getElementById('opsEventRuleModeSelect');
-        const type = document.getElementById('opsEventRuleTypeSelect');
-        if (value.eventMode && mode) mode.value = String(value.eventMode);
-        if (value.eventType) {
-          if (typeof opsEventRuleRefreshTypeOptions === 'function') opsEventRuleRefreshTypeOptions(String(value.eventType));
-          else if (type) type.value = String(value.eventType);
-          if (typeof opsEventRuleUpdateModeUi === 'function') opsEventRuleUpdateModeUi();
-        }
-        if (value.preset) {
-          const preset = document.getElementById('opsEventRulePresetSelect');
-          if (preset) preset.value = String(value.preset);
-          if (typeof opsEventRuleApplyPresetToInputs === 'function') opsEventRuleApplyPresetToInputs(String(value.preset));
-        }
-        if (value.direction) {
-          const lineDirection = document.getElementById('opsEventRuleLineDirectionSelect');
-          if (lineDirection) lineDirection.value = String(value.direction);
-          const triggerDirection = document.getElementById('opsEventRuleTriggerDirectionSelect');
-          if (triggerDirection) triggerDirection.value = String(value.direction);
-        }
-        if (type && !type.value) {
-          type.value = 'presence';
-        }
-        const confidence = document.getElementById('opsEventRuleConfidenceInput');
-        if (confidence && value.minConfidence !== undefined) confidence.value = String(value.minConfidence);
-        const candidate = document.getElementById('opsEventRuleCandidateInput');
-        if (candidate && value.candidateTimeMs !== undefined) candidate.value = String(value.candidateTimeMs);
-        const dwell = document.getElementById('opsEventRuleDwellInput');
-        if (dwell && value.dwellTimeMs !== undefined) dwell.value = String(value.dwellTimeMs);
-        const cooldown = document.getElementById('opsEventRuleCooldownInput');
-        if (cooldown && value.cooldownMs !== undefined) cooldown.value = String(value.cooldownMs);
-        const restrictedZones = document.getElementById('opsEventRuleRestrictedZonesInput');
-        if (restrictedZones && Array.isArray(value.restrictedZoneIds)) restrictedZones.value = value.restrictedZoneIds.join(', ');
-        const reEntryMode = document.getElementById('opsEventRuleReEntryModeSelect');
-        if (reEntryMode && value.reEntryMode) reEntryMode.value = String(value.reEntryMode);
-        const reEntryZones = document.getElementById('opsEventRuleReEntryZonesInput');
-        if (reEntryZones && Array.isArray(value.reEntryZoneIds)) reEntryZones.value = value.reEntryZoneIds.join(', ');
-        const reEntryWindow = document.getElementById('opsEventRuleReEntryWindowInput');
-        if (reEntryWindow && value.reEntryWindowMs !== undefined) reEntryWindow.value = String(value.reEntryWindowMs);
-        const targetZones = document.getElementById('opsEventRuleTargetZonesInput');
-        if (targetZones && Array.isArray(value.targetZoneIds)) targetZones.value = value.targetZoneIds.join(', ');
-        const lineDelay = document.getElementById('opsEventRuleLineDelayInput');
-        if (lineDelay && value.lineDelayMs !== undefined) lineDelay.value = String(value.lineDelayMs);
-        const loiteringRadius = document.getElementById('opsEventRuleLoiteringRadiusInput');
-        if (loiteringRadius && value.loiteringRadius !== undefined) loiteringRadius.value = String(value.loiteringRadius);
-        const loiteringPoints = document.getElementById('opsEventRuleLoiteringPointsInput');
-        if (loiteringPoints && value.loiteringPoints !== undefined) loiteringPoints.value = String(value.loiteringPoints);
-        const groundPlane = document.getElementById('opsEventRuleLoiteringGroundPlaneToggle');
-        if (groundPlane && value.groundPlane !== undefined) groundPlane.checked = Boolean(value.groundPlane);
-        const zoneThreshold = document.getElementById('opsEventRuleZoneThresholdInput');
-        if (zoneThreshold && value.zoneThreshold !== undefined) zoneThreshold.value = String(value.zoneThreshold);
-        const zoneDwell = document.getElementById('opsEventRuleZoneDwellInput');
-        if (zoneDwell && value.zoneDwellMs !== undefined) zoneDwell.value = String(value.zoneDwellMs);
-        const classInput = document.querySelector('#opsEventRuleClassChecks input[type="checkbox"]');
-        if (classInput && !classInput.checked) classInput.click();
-      } else {
-        const detector = document.getElementById('opsProfileDetectorSelect');
-        if (detector && value.detector) detector.value = String(value.detector);
-        const fps = document.getElementById('opsProfileFpsInput');
-        if (fps && value.fps !== undefined) fps.value = String(value.fps);
-        const maxQueue = document.getElementById('opsProfileQueueInput');
-        if (maxQueue && value.maxQueue !== undefined) maxQueue.value = String(value.maxQueue);
-        const confidence = document.getElementById('opsProfileConfidenceInput');
-        if (confidence) confidence.value = String(value.minConfidence ?? 0.66);
-        const nms = document.getElementById('opsProfileNmsInput');
-        if (nms && value.nms !== undefined) nms.value = String(value.nms);
-        const inputWidth = document.getElementById('opsProfileInputWidthInput');
-        if (inputWidth && value.inputWidth !== undefined) inputWidth.value = String(value.inputWidth);
-        const inputHeight = document.getElementById('opsProfileInputHeightInput');
-        if (inputHeight && value.inputHeight !== undefined) inputHeight.value = String(value.inputHeight);
-        const desiredClasses = Array.isArray(value.trackingClasses) ? new Set(value.trackingClasses.map(String)) : null;
-        const classInputs = Array.from(document.querySelectorAll('#opsProfileClassChecks input[type="checkbox"]'));
-        for (const classInput of classInputs) {
-          const desired = desiredClasses ? desiredClasses.has(String(classInput.value)) : classInput === classInputs[0];
-          if (classInput.checked !== desired) classInput.click();
-        }
+    // The isolated create fixture owns only the generated id. All editable fields use the product controls.
+    const value=input.actualValue;
+    const idSelector={"va-rule":"#opsVaRuleIdInput","event-rule":"#opsEventRuleIdInput",profile:"#opsProfileIdInput"}[mode];
+    const opened=await browser.evaluate("(async ({mode,operation,fixtureId,idSelector})=>{"+
+      "await openOpsRulesEditor(mode,operation==='create'?'new':'edit',fixtureId);"+
+      "const el=document.querySelector(idSelector); if(operation==='create' && el.type==='hidden')el.value=fixtureId;"+
+      "return el.value;})("+JSON.stringify({mode,operation,fixtureId,idSelector})+")");
+    assert(opened===fixtureId,"rule editor target differs");
+    const fields=new Map();
+    const set=async(selector,v,kind="fill")=>{
+      if(v===undefined)return;
+      if(Array.isArray(v))v=v.join(", ");
+      if(kind==="check"){
+        assert(typeof v==="boolean");
+        if((await browser.snapshot(selector)).checked!==v)await browser.click(selector);
+      } else await browser[kind](selector,v);
+      await browser.confirmField(selector,v);
+      fields.set(selector,v);
+    };
+    const options=async(selector)=>browser.evaluate("Array.from(document.querySelectorAll("+JSON.stringify(selector)+"),e=>e.value)");
+    if(mode==="va-rule"){
+      await set("#opsVaRuleNameInput","REVIEW4 "+item.caseId);
+      for(const kind of ["Channel","Profile","TemplateSeed"]){
+        const selector="#opsVaRule"+kind+"Select";
+        const current=await browser.evaluate("document.querySelector("+JSON.stringify(selector)+").value");
+        const choice=kind==="Profile" && value.profileId ? value.profileId :
+          current || (await options(selector+" option:enabled")).find(Boolean);
+        assert(choice,"missing rule dependency");
+        await set(selector,choice,"select");
       }
-      return { fixtureId: idInput.value, mode: value.mode };
-    })()`);
+      const geometry="#opsVaRuleGeometryPointsInput";
+      if(value.polygon || !await browser.evaluate("document.querySelector('#opsVaRuleGeometryPointsInput').value")){
+        if(!await browser.evaluate("document.querySelector('#opsVaRuleGeometryPointsInput').closest('details').open"))
+          await browser.click("details:has(#opsVaRuleGeometryPointsInput) > summary");
+        const points=value.polygon || [[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]];
+        await set(geometry,points.map(pair=>pair.join(",")).join("\n"));
+      }
+      if(item.caseId==="RULE-008")await set("#opsVaRuleEnabledInput","false","select");
+      await set("#opsVaRuleTrackerSelect",value.tracker,"select");
+      if(value.tracker==="none"){
+        assert(await browser.evaluate("document.querySelector('#opsVaRuleReidSelect').value")==="off");
+      } else await set("#opsVaRuleReidSelect",value.reid,"select");
+    } else {
+      const event=mode==="event-rule";
+      const prefix=event?"#opsEventRule":"#opsProfile";
+      if(event){
+        await set(prefix+"ModeSelect",value.eventMode,"select");
+        await set(prefix+"TypeSelect",value.eventType,"select");
+        await set(prefix+"PresetSelect",value.preset,"select");
+        await set(prefix+(value.eventType==="intrusion-after-line-crossing"?"Trigger":"Line")+"DirectionSelect",value.direction,"select");
+        await set(prefix+"ReEntryModeSelect",value.reEntryMode,"select");
+        await set(prefix+"LoiteringGroundPlaneToggle",value.groundPlane,"check");
+      } else await set(prefix+"DetectorSelect",value.detector,"select");
+      const inputs=event?{Confidence:value.minConfidence,Candidate:value.candidateTimeMs,Dwell:value.dwellTimeMs,
+        Cooldown:value.cooldownMs,RestrictedZones:value.restrictedZoneIds,ReEntryZones:value.reEntryZoneIds,
+        ReEntryWindow:value.reEntryWindowMs,TargetZones:value.targetZoneIds,LineDelay:value.lineDelayMs,
+        LoiteringRadius:value.loiteringRadius,LoiteringPoints:value.loiteringPoints,ZoneThreshold:value.zoneThreshold,
+        ZoneDwell:value.zoneDwellMs}:{Confidence:value.minConfidence??0.66,Fps:value.fps,Queue:value.maxQueue,
+        Nms:value.nms,InputWidth:value.inputWidth,InputHeight:value.inputHeight};
+      for(const [key,v] of Object.entries(inputs))await set(prefix+key+"Input",v);
+      const boxes=prefix+'ClassChecks input[type="checkbox"]';
+      const classes=await options(boxes);
+      const desired=value.trackingClasses || [classes[0]];
+      assert(classes.length && desired.length && desired.every(c=>classes.includes(c)),"missing rule class");
+      // 기본 선택과 목표가 같아도 실제 해제·재선택 및 화면 요약을 확인한다.
+      if(value.trackingClasses){
+        await browser.click("#opsProfileClassesClearBtn");
+        assert(!(await options(boxes+":checked")).length,"profile categories not cleared");
+      }
+      for (const name of event?[classes[0]]:classes) {
+        await set(boxes+"[value="+JSON.stringify(name)+"]",desired.includes(name),"check");
+      }
+      if(value.trackingClasses){
+        const rendered=await browser.evaluate(`(() => {
+          const inputs=Array.from(document.querySelectorAll('#opsProfileClassChecks input:checked'));
+          return {selected:inputs.map(box=>box.value),
+            labels:inputs.map(box=>box.closest("label").querySelector(".ops-category-title").innerText.trim()),
+            summary:document.querySelector("#opsProfileClassesSummary").innerText.trim()};
+        })()`);
+        assert(JSON.stringify(rendered.selected)===JSON.stringify(desired) &&
+          rendered.labels.every(Boolean) && rendered.summary===rendered.labels.join(", "),"tracking category summary differs");
+      }
+    }
+    for(const [selector,want] of fields)await browser.confirmField(selector,want);
+    assert(await browser.evaluate("document.querySelector("+JSON.stringify(idSelector)+").value")===fixtureId,"rule editor target changed");
     return base;
   }
 
@@ -4249,35 +4151,25 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   if (lifecycle.adapter === "event-review-save") {
     const rowSelector = `[data-event-review-row][data-event-id=${JSON.stringify(fixtureId)}]`;
     await browser.waitForSelector(`${rowSelector} [data-event-review-save]`);
-    await browser.evaluate(`(() => {
-      const row = document.querySelector(${JSON.stringify(rowSelector)});
-      const values = ${JSON.stringify({
-        reviewStatus: input.actualValue?.reviewStatus || "reviewing",
-        incidentId: input.actualValue?.incidentId,
-        incidentStatus: input.actualValue?.incidentStatus,
-        actionTarget: input.actualValue?.actionTarget,
-        note: input.actualValue?.note || `REVIEW4 ${item.caseId} runtime review`,
-        correctedFeatureLabel: input.actualValue?.correctedFeatureLabel,
-        featureAliases: input.actualValue?.featureAliases,
-        reanalysisRequested: input.actualValue?.reanalysisRequested,
-        reanalysisReason: input.actualValue?.reanalysisReason,
-      })};
-      if (!row) throw new Error('event review product row is unavailable');
-      const setValue = (name, value) => {
-        if (value === undefined || value === null) return;
-        const control = row.querySelector('[data-event-review-field="' + name + '"]');
-        if (!control) throw new Error('event review field is unavailable: ' + name);
-        if (control.type === 'checkbox') control.checked = Boolean(value);
-        else control.value = Array.isArray(value) ? value.join(', ') : String(value);
-        control.dispatchEvent(new Event('input', { bubbles: true }));
-        control.dispatchEvent(new Event('change', { bubbles: true }));
-      };
-      for (const [name, value] of Object.entries(values)) setValue(name, value);
-      return {
-        eventId: row.dataset.eventId || '',
-        fields: Object.keys(values).filter(name => values[name] !== undefined && values[name] !== null),
-      };
-    })()`);
+    const values = input.actualValue;
+    const selected = {};
+    for (const name of Object.keys(reviewFields(values))) {
+      const selector = rowSelector + ' [data-event-review-field="' + name + '"]';
+      const value = values[name];
+      await browser.waitForSelector(selector);
+      if (name==="incidentStatus" || name==="reviewStatus" || name==="classification") {
+        if (name==="incidentStatus") assert(incidentStates.includes(value),"unsupported incident status");
+        await browser.select(selector,value);
+      } else if (name==="reanalysisRequested") {
+        assert(typeof value==="boolean","non-boolean correction input");
+        if ((await browser.snapshot(selector)).checked!==value) await browser.click(selector);
+      } else {
+        await browser.fill(selector,Array.isArray(value)?value.join(", "):value);
+      }
+      await browser.confirmField(selector,Array.isArray(value)?value.join(", "):value);
+      selected[name]=value;
+    }
+    caseContext.selectedReviewFields = reviewFields(selected);
     return { ...base, selector: `${rowSelector} [data-event-review-save]` };
   }
 
@@ -4475,7 +4367,8 @@ async function applyTypedFormInputs(
       await browser.select(selector, value);
     } else if (field.control === "check") {
       const before = await browser.snapshot(selector);
-      const expectedChecked = value === "true";
+      assert(["true","false",true,false].includes(value),"invalid checkbox input");
+      const expectedChecked = value === "true" || value === true;
       if (before.checked !== expectedChecked) await browser.click(selector);
     } else if (field.control === "hidden-binding") {
       assert(field.bindingSelector, `${item.caseId} hidden field binding selector missing: ${field.name}`);
@@ -4494,6 +4387,9 @@ async function applyTypedFormInputs(
         `${item.caseId} hidden field did not bind product selection: ${field.name}`);
     } else {
       throw new Error(`${item.caseId} unsupported typed form control: ${field.control}`);
+    }
+    if (["select","check","fill"].includes(field.control)) {
+      await browser.confirmField(selector,field.control==="check" ? String(value)==="true" : value);
     }
     applied.push({
       name: field.name,
@@ -4798,7 +4694,18 @@ async function executeCaseNativeAction(browser, item, action, runtimeState, case
       workflowInput(item, action.inputId, "reversible-fixture-record");
       assert(Boolean(action.endpoint) !== Boolean(action.localAction),
         `${item.caseId} persisted action endpoint/local action must be exclusive`);
+      if (persistedLifecycle.adapter==="event-review-save") {
+        const values = workflowInput(item, action.inputId, "reversible-fixture-record").actualValue;
+        const row = '[data-event-review-row][data-event-id="'+caseContext.fixtureId+'"]';
+        for (const name of Object.keys(reviewFields(values))) {
+          const value=values[name];
+          await browser.confirmField(row+' [data-event-review-field="'+name+'"]',Array.isArray(value)?value.join(", "):value);
+        }
+        caseContext.submittedReviewFields=reviewFields(values);
+      }
       await activatePersistedControls(browser, item, action, persistedLifecycle);
+      if (/^RULE-0(2[6-9]|3[0-3])$/.test(item.caseId))
+        await browser.waitForSelector('[data-rule-save-progress][data-state="complete"]');
       executedKind = "persisted-control";
     } else {
       throw new Error(`${item.caseId} unsupported case-native action: ${action.kind}`);
@@ -5544,6 +5451,7 @@ async function executeIndependentReadback(
   const runtimeMutationReadback = item.workflow.workflowClass === "persisted-mutation"
     ? await caseRuntimeOwner.verifyMutationReadback(item, caseContext, {
         action: pending.action,
+        lifecycle: pending.actionEvidence.persistedUiLifecycle,
         networkResponses: pending.networkResponses,
         browser,
       })

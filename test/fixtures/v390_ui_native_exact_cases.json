@@ -5,9 +5,9 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "784f020e76732f899cd403451233b239e8b16060904a1def96046bdb8f8c9a7c",
+    "implementationProjectionSha256": "0af5ce5d55f914cab546e4834dd3a37956b85cee2c56e30193482ea9cc74ce97",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
-    "runtimeOracleCatalogSha256": "c81ac042f246340555e735c32edb139655393af0c79f5791a69c1598eef606fc",
+    "runtimeOracleCatalogSha256": "efc431c45da0fae23419bf9b0136a884108bc5337752cde4afbe92867dcf2b12",
     "selection": "canonical-exact-ordered-test-id"
   },
   "counts": {
@@ -147025,7 +147025,7 @@
               "operation": "read",
               "trackingClasses": [
                 "person",
-                "car"
+                "vehicle"
               ]
             },
             "seedReference": {
@@ -207223,7 +207223,9 @@
             "actualValue": {
               "id": "evt-021-review4-fixture",
               "displayName": "REVIEW4 EVT-021 fixture",
-              "operation": "write"
+              "operation": "write",
+              "reviewStatus": "reviewing",
+              "note": "REVIEW4 EVT-021 runtime review"
             },
             "seedReference": {
               "fixtureId": "evt-021-review4-fixture",
@@ -213681,10 +213683,10 @@
             "actualValue": {
               "id": "evt-037-review4-fixture",
               "displayName": "REVIEW4 EVT-037 fixture",
-              "operation": "read",
+              "operation": "write",
               "reviewStatus": "reviewing",
               "incidentId": "incident:evt-037-review4-fixture",
-              "incidentStatus": "investigating",
+              "incidentStatus": "in-progress",
               "actionTarget": "operator-triage",
               "note": "REVIEW4 EVT-037 incident action"
             },
@@ -225947,7 +225949,7 @@
             "actualValue": {
               "id": "evt-061-review4-fixture",
               "displayName": "REVIEW4 EVT-061 fixture",
-              "operation": "read",
+              "operation": "write",
               "reviewStatus": "reviewing",
               "correctedFeatureLabel": "review4-corrected-feature",
               "featureAliases": [
@@ -229223,10 +229225,10 @@
             "actualValue": {
               "id": "evt-068-review4-fixture",
               "displayName": "REVIEW4 EVT-068 fixture",
-              "operation": "read",
+              "operation": "write",
               "reviewStatus": "reviewing",
               "incidentId": "incident:evt-068-review4-fixture",
-              "incidentStatus": "resolved",
+              "incidentStatus": "closed",
               "actionTarget": "review4-operator",
               "note": "REVIEW4 EVT-068 resolution"
             },
@@ -229297,7 +229299,7 @@
           "route": "/ops/events",
           "role": "operator",
           "featureMeaning": "operator resolution flow persists assignment, note, close/reopen state and exact audit actions only to review and audit",
-          "specSha256": "a64b41271e6ee68727beb85212b34a1fabadbc0e5668e485355b84601e3406db",
+          "specSha256": "dba89931722748be46f1227b5d2e6ba9bb63c4ed11a00860f6d24e6361b9fd20",
           "requestCount": 3,
           "domAssertionCount": 1,
           "stateSnapshotCount": 12,

@@ -177,9 +177,10 @@ const AUDITED_RESPONSE_PATH_BINDINGS = Object.freeze({
   "EVT-068": {
     required: [
       "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow",
-      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeReopenAvailability",
+      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeActionAvailable",
+      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.reopenActionAvailable",
     ],
-    stale: [],
+    stale: ["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeReopenAvailability"],
   },
   "EVT-069": {
     required: [
@@ -1081,14 +1082,14 @@ specs.push(
   reviewProjectionSpec("EVT-068", {
     featureMeaning: "operator resolution flow persists assignment, note, close/reopen state and exact audit actions only to review and audit",
     visibleSelector: "[data-event-review-row][data-event-id=evt-068-review4-fixture] [data-event-review-save]",
-    selector: "#v320OperatorResolutionFlowGrid [data-v320-operator-resolution-flow=evt-068-review4-fixture]", semanticTarget: "operator-resolution-flow", seedKind: "event-and-baseline-resolution", seedFields: ["assignmentTarget", "note", "resolutionStatus", "resolutionReason"], actionKind: "persisted-mutation",
+    selector: "article[data-v320-resolution-detail=evt-068-review4-fixture] #v320OperatorResolutionFlowGrid[data-v320-operator-resolution-flow=\"media-server.ops.v320-operator-resolution-flow.v1\"]", semanticTarget: "operator-resolution-flow", seedKind: "event-and-baseline-resolution", seedFields: ["assignmentTarget", "note", "resolutionStatus", "resolutionReason"], actionKind: "persisted-mutation",
     steps: ["capture-before-snapshots", "seed-event-and-resolution", "submit-resolution-flow-put", "capture-after-snapshots", "read-item", "read-audit", "restore-byte-exact"],
     apiAssertions: [
       api("PUT", "/ops/api/events/reviews/evt-068-review4-fixture", body(["operatorResolutionFlow", "equals-requested-resolution", true], ["audit.action", "equals", "event-review-update"])),
-      api("GET", "/ops/api/events/reviews/evt-068-review4-fixture", body(["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow", "equals-put-response", true], ["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeReopenAvailability", "object", true])),
+      api("GET", "/ops/api/events/reviews/evt-068-review4-fixture", body(["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow", "equals-put-response", true], ["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeActionAvailable", "equals", false], ["unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.reopenActionAvailable", "equals", true])),
       api("GET", "/ops/api/audit?eventId=evt-068-review4-fixture", body(["entries", "contains-action", "operator-resolution-flow-update"], ["entries", "contains-resolution-transition", true])),
     ],
-    domAssertions: [dom("#v320OperatorResolutionFlowGrid [data-v320-operator-resolution-flow=evt-068-review4-fixture]", ["fields-equal-readback", "assignment/note/closeReopen/auditActions", true], ["save-completion-bound-to-put", "evt-068-review4-fixture", true])],
+    domAssertions: [dom("article[data-v320-resolution-detail=evt-068-review4-fixture] #v320OperatorResolutionFlowGrid[data-v320-operator-resolution-flow=\"media-server.ops.v320-operator-resolution-flow.v1\"]", ["fields-equal-readback", "assignment/note/closeReopen/auditActions", true], ["save-completion-bound-to-put", "evt-068-review4-fixture", true])],
     allowedStateChanges: ["ops-review", "ops-audit"], stateSnapshots: [snap("ops-review", "restore"), snap("ops-audit", "restore"), ...STATE_BOUNDARIES.map(scope => snap(scope))],
     cleanup: { required: true, strategy: "restore-byte-exact-snapshots", assertions: ["review-jsonl-restored", "audit-jsonl-restored", "event-and-transport-hashes-unchanged"] },
   }),

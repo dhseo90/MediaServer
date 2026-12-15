@@ -921,6 +921,11 @@ function validateSemanticReadback(value, action, actionBound) {
     return "untrusted-readback-observation-source";
   }
   if (value.actionId !== action.actionId) return "readback-action-id-mismatch";
+  const mutation=value.observation?.runtimeMutationReadback || value.observation?.actual?.runtimeMutationReadback;
+  const owner=String(action.actionId).split(":")[0];
+  if (mutation && /^EVT-(021|037|061|068)$/.test(owner) &&
+      (!validReviewChain(owner,mutation.reviewChain) || mutation.fixtureId!==mutation.reviewChain.eventId ||
+       mutation.reviewChain.correlationId!==action.correlationId)) return "review-chain-owner-mismatch";
   if (value.observationSource === "browser-dom") {
     if (value.selector !== action.controlSelector) return "readback-control-selector-mismatch";
     const executedSelector = action.executedControlSelector || action.controlSelector;
@@ -935,8 +940,71 @@ function validateSemanticReadback(value, action, actionBound) {
   return "";
 }
 
-function validatesPersistedMutationReadback(readback) {
+// 원래 송수신 객체에서 지정 필드만 읽는다. 메모·별칭·사용자·주소 원문은 trace에 넣지 않는다.
+export const incidentStates = Object.freeze(["new","review-needed","acknowledged","in-progress","closed","false-positive"]);
+const reviewKeys = ["reviewStatus","classification","incidentId","incidentStatus","actionTarget","note",
+  "correctedFeatureLabel","featureAliases","reanalysisRequested","reanalysisReason"];
+// 검토 파일은 같은 사건의 갱신을 줄 단위로 추가한다. 이전 행을 덮어쓰거나 재사용할 수 없다.
+export function appendedReview(before,after,eventId) {
+  if(!Buffer.isBuffer(before) || !Buffer.isBuffer(after) ||
+      (before.length && before.at(-1)!==10) || !after.subarray(0,before.length).equals(before))
+    throw new Error("event review history changed");
+  const tail=after.subarray(before.length);
+  if(tail.length<3 || tail.indexOf(10)!==tail.length-1)throw new Error("expected a single appended review");
+  const row=JSON.parse(tail.toString("utf8"));
+  if(row?.eventId!==eventId || !eventId || row.present!==true ||
+      !Number.isSafeInteger(row.updatedAtMs) || row.updatedAtMs<=0)throw new Error("appended review owner differs");
+  return row;
+}
+
+export function reviewFields(value) {
+  const result = {};
+  for (const key of reviewKeys) if (Object.hasOwn(value,key)) {
+    result[key] = crypto.createHash("sha256").update(JSON.stringify(value[key])).digest("hex");
+  }
+  return result;
+}
+
+// 전체 프로파일(모델·경로 포함)을 남기지 않고, 실제로 편집한 필드만 비교한다.
+export function profileSelection(id,row) {
+  const result={id:String(row.id??row.profileId??"")};
+  const keys={"RULE-026":["detector"],"RULE-027":["detector"],"RULE-028":["fps"],"RULE-029":["maxQueue"],
+    "RULE-030":["confidence"],"RULE-031":["nms"],"RULE-032":["inputWidth","inputHeight"],"RULE-033":["trackingClasses"]};
+  for(const key of keys[id]) {
+    result[key]=key==="confidence" ? row.confidence??row.minConfidence : row[key];
+    if(result[key]==null)throw new Error(id+" missing profile selection");
+  }
+  return result;
+}
+export function validReviewChain(id, chain) {
+  const status = {"EVT-037":"in-progress","EVT-068":"closed"}[id];
+  const required = ["reviewStatus", ...(status ? ["incidentStatus","incidentId","actionTarget","note"]
+    : id==="EVT-061" ? ["correctedFeatureLabel","featureAliases","reanalysisRequested","reanalysisReason"] : ["note"])];
+  const digest = x => typeof x==="string" && /^[a-f0-9]{64}$/.test(x);
+  const expected = chain?.expected;
+  return !!(chain && chain.caseId===id && chain.eventId===id.toLowerCase()+"-review4-fixture" &&
+    /^EVT-(021|037|061|068)$/.test(id) && chain.role==="operator" && chain.requestId && chain.correlationId &&
+    chain.caseRequestIdentity?.startsWith(id+":request-") && chain.actionInvocationId && chain.status===200 &&
+    chain.method==="PUT" && chain.path==="/ops/api/events/reviews/"+chain.eventId &&
+    expected?.reviewStatus===reviewFields({reviewStatus:"reviewing"}).reviewStatus &&
+    (!status || (chain.beforeStatus!==status && incidentStates.includes(chain.beforeStatus) &&
+      expected.incidentStatus===reviewFields({incidentStatus:status}).incidentStatus)) &&
+    required.every(key=>digest(expected[key]) &&
+      ["selected","submitted","request","response","storage","file","audit"].every(stage=>chain[stage]?.[key]===expected[key])) &&
+    chain.auditAction===(id==="EVT-061"?"operator-feature-correction-update":
+      id==="EVT-068"?"operator-resolution-flow-update":status?"incident-action-update":"event-review-update") &&
+    digest(chain.auditIdSha256) && digest(chain.eventBefore) && chain.eventBefore===chain.eventAfter &&
+    (id!=="EVT-068" || (chain.resolution==="resolved" && chain.close===false && chain.reopen===true)));
+}
+
+export function validatesPersistedMutationReadback(readback) {
   if (readback?.schema === "media-server.v390-ui-runtime-mutation-readback.v1") {
+    const event = /^evt-(021|037|061|068)-review4-fixture$/.exec(readback.fixtureId || "");
+    if (event || readback.reviewChain || readback.mode==="event-review-joined-record" ||
+        readback.endpoint?.startsWith("/ops/api/events/reviews/")) {
+      if (!event || readback.method!=="PUT" || readback.mode!=="event-review-joined-record" ||
+          !validReviewChain("EVT-"+event[1], readback.reviewChain) || readback.endpoint!==readback.reviewChain.path) return false;
+    }
     const deleteReadback = readback.method === "DELETE";
     return readback.persistedMutationObserved === true &&
       readback.changed === true &&

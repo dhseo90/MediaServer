@@ -1,4 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
+import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
@@ -1216,7 +1217,81 @@ export function verifyBoundedDashboard(oracle) {
   assert.deepEqual(evidence("delta-equals-observations").trend,Array.from({length:3},()=>({sessions,taps})));
 }
 
+// 공식 읽기 자식과 같은 후보의 명시적인 운영자 저장 구간만 연결한다.
+export const operatorActions = Object.freeze({
+  'UI-011':['VMS-CHANNELS','VMS-CHANNELS-REGISTER','channels','#channel-save-selected','create-edit-cancel-delete'],
+  'UI-012':['VMS-RULES','VMS-RULES-EDIT','rules','#opsRulesComposerSave','profile-template-va-preview-s06'],
+  'UI-014':['VMS-EVENTS','VMS-EVENTS-REVIEW','events','[data-event-review-save]','review-classification'],
+  'UI-035':['VMS-EVENTS','VMS-EVENTS-REVIEW','events','[data-event-review-field=vlmAction]','accept-dismiss-review-needed'],
+  'UI-037':['VMS-EVENTS','VMS-EVENTS-REVIEW','events','[data-event-review-field=incidentStatus]','six-incident-transitions'],
+  'UI-061':['VMS-EVENTS','VMS-EVENTS-REVIEW','events','[data-event-review-field=correctedFeatureLabel]','correction-reanalysis'],
+});
+export function operatorPlan(id,definition,files) {
+  const [feature,parent,group,control,action]=operatorActions[id];
+  const oracle='test/vms/'+group+'_browser.mjs';
+  const source=definition.uiCases.filter(c=>c.id===id);
+  const route='/ops/'+(group==='channels'?'sources':group);
+  assert(source.length===1 && source[0].role==='operator' && source[0].route===route &&
+    definition.id===id && definition.oracles.includes(oracle) && definition.runners.includes(oracle) &&
+    hashPattern.test(files[oracle]),'unregistered operator observation');
+  return {id,feature,parent,role:'operator',route,control,action,oracle,oracleSha256:files[oracle]};
+}
+const loadOperator = createRequire(import.meta.url);
+// 역할 전환은 원래 계정 세션의 종료 전 자료와 종료 후 영수증이 모두 같아야 한다.
+export function verifyAccountObservation(receipt,readFile) {
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
+  const bytes=readFile(prefix+'configuration.json');
+  assert.equal(digest(bytes),receipt.configuration);
+  const config=JSON.parse(bytes);
+  assert(receipt.id==='VMS-USERS' && config.ids.includes(receipt.id) && config.auth==='auto' &&
+    ['--users','--users-scenarios-integrations'].includes(config.selection) && config.serverPid>1);
+  const name='users-before-cleanup.json';
+  const original=readFile(prefix+name);
+  assert.equal(digest(original),config.observationInputs[name]);
+  assert.deepEqual(JSON.parse(original),{invocationId:receipt.invocationId,source:{commit:receipt.commit,tree:receipt.tree},
+    cleanupPending:true,cases:receipt.cases});
+  const changes=receipt.cases.filter(row=>row.id==='VMS-USERS-ROLE');
+  assert.equal(changes.length,1);
+  loadOperator('../../test/vms/users_browser.mjs').assertRoleChange(changes[0].normal.change);
+}
+export function verifyOperatorObservation(id,primary,support,row,readFile) {
+  const {receipt}=support;
+  const expected=operatorPlan(id,primary.definition,primary.receipt.files);
+  const {oracle,oracleSha256,parent,feature}=expected;
+  assert(row.id===parent && row.role==='admin' && row.route===expected.route && receipt.files[oracle]===oracleSha256);
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
+  const configBytes=readFile(prefix+'configuration.json');
+  assert.equal(digest(configBytes),receipt.configuration);
+  const config=JSON.parse(configBytes);
+  assert(config.auth==='auto' && message(config.playwrightVersion) && hashPattern.test(config.browserExecutableSha256));
+  const read=name=>{
+    const bytes=readFile(prefix+name);
+    assert.equal(digest(bytes),config.observationInputs[name]);
+    return JSON.parse(bytes);
+  };
+  const plan=read('observation-plan.json');
+  assert.equal(plan.invocationId,receipt.invocationId);
+  assert.equal(plan.option,'--'+operatorActions[id][2]);
+  const groups=plan.plans.filter(p=>p.feature===feature);
+  assert.equal(groups.length,1);
+  const ids=Object.keys(operatorActions).filter(key=>operatorActions[key][0]===feature);
+  assert.equal(groups[0].oracle,oracle);
+  assert.equal(groups[0].inputs[oracle],oracleSha256);
+  assert.deepEqual(groups[0].operator.map(c=>c.id),ids);
+  assert.deepEqual(groups[0].operator.find(c=>c.id===id),expected);
+  const raw=read('operator-writes.json');
+  assert.deepEqual(raw,{invocationId:receipt.invocationId,commit:receipt.commit,tree:receipt.tree,
+    parent,plan:groups[0].operator,measurement:row.boundary.operatorWrites});
+  const value=raw.measurement;
+  assert(value.role===expected.role && value.route===expected.route);
+  // 이 세 모듈의 export만 읽는다. 실제 실행 진입점은 호출하지 않는다.
+  if (id==='UI-011') loadOperator('../../test/vms/channels_browser.mjs').assertOperatorChannels(value);
+  else if (id==='UI-012') loadOperator('../../test/vms/rules_browser.mjs').assertOperatorRules(value);
+  else loadOperator('../../test/vms/events_browser.mjs').assertOperatorEvents(value);
+}
+
 export const relatedUiActions = new Map([
+  ...Object.entries(operatorActions).map(([id,items])=>[id,items.slice(0,2)]),
   ['AUTH-028',['VMS-USERS','VMS-USERS-ROLE']],
   ['AUTH-029',['VMS-USERS','VMS-USERS-ROLE']],
   ['AUTH-037',['VMS-USERS','VMS-USERS-ACCESS']],
@@ -1246,7 +1321,9 @@ export function verifyRelatedUiAction(id, primary, support, readFile) {
     file:feature+'/actual-ui.json',sha256,observations:receipt.observations,
     action,valueSha256:digest(JSON.stringify(row)),
   }],'supporting receipt or observation differs');
-  if (id==='AUTH-028' || id==='AUTH-029') {
+  if (Object.hasOwn(operatorActions,id)) {
+    verifyOperatorObservation(id,primary,support,row,readFile);
+  } else if (id==='AUTH-028' || id==='AUTH-029') {
     for (const kind of id==='AUTH-028'?['read']:['source','rule']) {
       const sample=row.normal.scopeChecks[kind];
       const scopes=kind==='read'?['ops:read']:['ops:read',kind+':write'];
@@ -1282,8 +1359,7 @@ export function verifyRelatedUiAction(id, primary, support, readFile) {
     const sample=row.boundary.sourceReliability;
     assert(sample.role==='admin' && sample.implemented===true && sample.reliability.sourceId===sample.sourceId &&
       sample.reliability.sourceRegistryWritePerformed===false);
-  } else {
-    assert.equal(id,'RULE-102');
+  } else if (id==='RULE-102') {
     assert.equal(row.role,'admin');
     const review=row.boundary.ruleReviewLoop;
     const registered=primary.definition.uiCases.find(item=>item.id===id);
@@ -1312,7 +1388,7 @@ export function verifyRelatedUiAction(id, primary, support, readFile) {
       assert.equal(config.observationInputs[screen.file],screen.sha256);
     }
     verifyRuleReview(review,name=>readFile(prefix+name));
-  }
+  } else assert.fail('unregistered related UI observation');
 }
 
 // 전체 판독에서 UI에 적용되는 거부도 함께 모은다. 다른 영역의 실패는 UI 단독 판정을 바꾸지 않는다.
@@ -1519,6 +1595,9 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             const rows=r.cases.filter(row=>row.id===c.id);
             assert(rows.length===1 && rows[0].result==='PASS' && rows[0].role===c.role && rows[0].route===c.route &&
               rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===f.files[c.oracle], 'UI action/oracle not qualified');
+          }
+          if (f.id==='VMS-USERS' && focused) {
+            verifyAccountObservation(r,file=>bytes(evidenceBase,file));
           }
           if (collection) reviewedUi.set(f.id,{definition:def,receipt:r,observations,focused,collected,sha256:f.evidence[area]});
         }

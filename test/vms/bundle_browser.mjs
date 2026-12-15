@@ -7,7 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {currentRegistry, digest, expectationsForArea} from '../../scripts/internal/current_feature_registry.mjs';
+import {currentRegistry, digest, expectationsForArea, operatorActions, operatorPlan} from '../../scripts/internal/current_feature_registry.mjs';
 import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
 import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mjs';
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
@@ -507,6 +507,17 @@ export async function prepareBrowserSuite(option, registry) {
     // 공식 주 조작과 같은 역할의 보조 관측이다. 독립 영수증을 중복 발행하지 않는다.
     plans[0].reviewLoop = supplementalPlan(ruleReview,'test/vms/rules_browser.mjs',file => hash(path.join(root,file)));
   }
+  if (channelRunner || rulesRunner || eventsRunner) {
+    const oracle=plans[0].oracle;
+    plans[0].operator=Object.keys(operatorActions).filter(id=>operatorActions[id][0]===features[0].id).map(id=>{
+      const owner=registry.find(f=>f.id===id);
+      assert(owner?.reviewed && owner.coverageComplete);
+      const stage=operatorPlan(id,owner.definition,owner.files);
+      assert(stage.oracle===oracle && stage.oracleSha256===hash(path.join(root,oracle)));
+      return stage;
+    });
+    assert.equal(plans[0].operator.length,eventsRunner?4:1);
+  }
   if (supplement) {
     // 이 모드는 종료 후 독립 판독으로 영수증을 만든다. 기동 전에는 다섯 조작의 원래 역할·경로를 고정한다.
     const expected = [
@@ -659,7 +670,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
-        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary);
+        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary, eventsRunner ? {viewerStream:true} : undefined);
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(localIce && {localIcePort:localIce.port}),
@@ -702,6 +713,12 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       }});
     }
     function addCases(feature, roleCases, oracle) {
+      if (plans[0]?.operator && feature.id===plans[0].feature) {
+        const row=roleCases.find(r=>r.id===plans[0].operator[0].parent);
+        assert(row?.boundary?.operatorWrites && row.role==='admin');
+        write(path.join(dir,'operator-writes.json'),{invocationId,commit:provenance.commit,tree:provenance.tree,
+          parent:row.id,plan:plans[0].operator,measurement:row.boundary.operatorWrites});
+      }
       const samples = Object.fromEntries(['normal','error','boundary'].map(kind =>
         [kind, roleCases.map(row => ({id:row.id, observed:row[kind]}))]));
       runs.push({feature, cases:roleCases, oracle, samples});
@@ -724,7 +741,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         invocationId,source:provenance,cleanupPending:true,
         actions:assigned.flat()});
       const cases = await usersRunner.checkUsers(browser, handle, features[0], isolateContext, dir, direct);
-      write(path.join(dir, 'users-before-cleanup.json'), {source:provenance, cleanupPending:true, cases});
+      write(path.join(dir, 'users-before-cleanup.json'), {invocationId,source:provenance, cleanupPending:true, cases});
       addCases(features[0], cases, 'test/vms/users_browser.mjs');
       for (const [i,feature] of assignedFeatures.entries()) {
         checkSupplementRows(feature,assigned[i]);
@@ -749,6 +766,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       const check = dashboardRunner ? dashboardRunner.checkDashboard : rulesRunner ? rulesRunner.checkRules : channelRunner ? channelRunner.checkChannels : liveRunner.checkLive;
       const name = dashboardRunner ? 'ops_dashboard' : rulesRunner ? 'rules' : channelRunner ? 'channels' : 'live';
       const cases = await check(browser,handle,feature,isolateContext,localIce.port,dir);
+      if (channelRunner || rulesRunner) {
+        const measure=channelRunner?.checkOperatorChannels ?? rulesRunner.checkOperatorRules;
+        cases[0].boundary.operatorWrites=await measure(browser,handle,feature,isolateContext,localIce.port,dir);
+      }
       if (rulesRunner) {
         const rows = await rulesRunner.checkRuleReview(browser,runtime,ruleReview,isolateContext,dir,cases[0].normal.ids);
         checkSupplementRows(ruleReview,rows);
@@ -833,9 +854,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   failures.finish(rows=>write(path.join(dir,'worker-failures.json'),{invocationId,rows}));
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
-    'runtime-before-actions.json',...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
+    'runtime-before-actions.json',...(plans[0]?.operator?['operator-writes.json']:[]),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
-    ...(option==='--users-scenarios-integrations'?['users-direct.json','users-before-cleanup.json']:[]),
+    ...(usersRunner?['users-before-cleanup.json']:[]),
+    ...(option==='--users-scenarios-integrations'?['users-direct.json']:[]),
     ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
     .map(file => [file,hash(path.join(dir,file))]));
   assert.deepEqual(candidate(commit), provenance);

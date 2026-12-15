@@ -264,6 +264,19 @@ async function toggle(page, name, enable, status) {
   return submit(page, button, users + '/' + encodeURIComponent(name) + (enable ? '/enable' : '/disable'), status);
 }
 
+// 계정·actor는 일방향 지문만 남기며 화면 선택과 실제 저장 결과를 따로 보관한다.
+export function assertRoleChange(change) {
+  assert.equal(change.actorRole,'admin');
+  assert.match(change.actorSha256,/^[0-9a-f]{64}$/);
+  assert.match(change.auditSha256,/^[0-9a-f]{64}$/);
+  assert(change.view && change.method==='PUT' && change.status===200);
+  const account=sha256(applicant);
+  assert.deepEqual(change.selected,{account,role:'integrator',view:change.view});
+  assert.deepEqual(change.previous,{account,role:'viewer',enabled:true});
+  const expected={account,role:'integrator',enabled:true,scopes:['event:read:'+change.view,'metadata:read:'+change.view]};
+  for (const key of ['request','response','fresh','auditAfter'])assert.deepEqual(change[key],expected,key);
+}
+
 async function checkRole(page, guest, admin, viewId, dir) {
   await page.setViewportSize({width:1180,height:900});
   const header = page.locator('header.app-chrome[data-vms-shell=wide]');
@@ -283,7 +296,10 @@ async function checkRole(page, guest, admin, viewId, dir) {
   await page.locator('[data-user-view="' + applicant + '"]').click();
   await page.locator('#user-edit-selected:focus').waitFor();
   await page.locator('#user-edit-selected').click();
-  await page.locator('#user-form [name=role]').selectOption('integrator');
+  const roleField=page.locator('#user-form [name=role]');
+  assert(await roleField.isEnabled());
+  assert.equal(await roleField.inputValue(),'viewer');
+  assert.deepEqual(await roleField.selectOption({value:'integrator'}),['integrator']);
   assert(await page.locator('[data-assignment-view][value="' + viewId + '"]').isChecked());
   assert(!await page.locator('#user-reset-password-panel').isVisible());
   await page.locator('#add-user-btn').click();
@@ -292,9 +308,30 @@ async function checkRole(page, guest, admin, viewId, dir) {
   await page.locator('#apply-view-scope-template').click();
   await page.locator('#user-effective-scopes').filter({hasText:'직접 입력한 권한 2개'}).waitFor();
   await capture(page,dir,'scopes');
-  await submit(page, page.locator(role.control), users + '/' + applicant, 200, 'PUT');
+  const auditPath='/ops/api/audit?area=users&action=update&target='+encodeURIComponent('user:'+applicant);
+  const old=new Set((await read(page,auditPath)).entries.map(row=>row.id));
+  const selected={account:sha256(await page.locator('#user-form [name=username]').inputValue()),
+    role:await roleField.inputValue(),view:await page.locator('[data-assignment-view]:checked').inputValue()};
+  const owner=user=>({account:sha256(user.username),role:user.role,enabled:user.enabled});
+  const project=user=>({...owner(user),scopes:[...user.scopes].sort()});
+  const change={view:viewId,selected,previous:owner(await account())};
+  await submit(page,page.locator(role.control),users+'/'+applicant,200,'PUT',async response=>{
+    const body=await response.json();
+    assert.equal(body.status,'updated');
+    Object.assign(change,{method:response.request().method(),status:response.status(),
+      request:project(response.request().postDataJSON()),response:project(body.user)});
+  });
   await page.locator('#user-detail-panel').waitFor({state:'hidden'});
   const saved = await account();
+  const updates=(await read(page,auditPath)).entries.filter(row=>!old.has(row.id) &&
+    row.target==='user:'+applicant && row.action==='update' && row.area==='users');
+  assert.equal(updates.length,1);
+  const [audit]=updates;
+  assert(audit.actor===admin && audit.id);
+  assert.deepEqual(owner(audit.before),change.previous);
+  Object.assign(change,{actorRole:audit.role,actorSha256:sha256(audit.actor),auditSha256:sha256(audit.id),
+    fresh:project(saved),auditAfter:project(audit.after)});
+  assertRoleChange(change);
   assert.equal(saved.role, 'integrator');
   assert.deepEqual(saved.scopes.slice().sort(), ['event:read:' + viewId,'metadata:read:' + viewId]);
   const activeAdmins = async () => (await read(page, users)).users.filter(user => user.enabled && user.role === 'admin').map(user => user.username);
@@ -302,7 +339,7 @@ async function checkRole(page, guest, admin, viewId, dir) {
   const refused = await toggle(page, admin, false, 409);
   await page.locator('#status').filter({hasText:/마지막 활성 admin/}).waitFor();
   assert.deepEqual(await activeAdmins(), [admin]);
-  return {normal:{role:saved.role,scopeCount:saved.scopes.length,restored:saved.enabled},error:{lastAdmin:refused},
+  return {normal:{change,role:saved.role,scopeCount:saved.scopes.length,restored:saved.enabled},error:{lastAdmin:refused},
     boundary:{authenticatedAfterDisable:revoked.authenticated,activeAdmins:(await activeAdmins()).length,desktop}};
 }
 

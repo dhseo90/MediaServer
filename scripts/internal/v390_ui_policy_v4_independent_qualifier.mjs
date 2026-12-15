@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 
 import {
-  evaluateSemanticExpectation,
+  evaluateSemanticExpectation, reviewFields, domSnapshotDigest, profileSelection, validatesPersistedMutationReadback,
   materializeComposedClientPostconditions,
 } from "./v390_ui_completion_oracle_lib.mjs";
 import { exactRuntimeOracleFor } from "./v390_ui_exact_oracle_catalog.mjs";
@@ -193,6 +193,13 @@ function qualifyRequest(value, expected, nativeCase, reasons) {
   }
   const start = starts[0];
   const response = responses[0];
+  if (/^RULE-0(2[6-9]|3[0-3])$/.test(nativeCase.caseId) &&
+      !qualifiesProfileWrite(nativeCase,value.semanticReadback?.observation?.runtimeMutationReadback,response))
+    reasons.push("raw-primary-profile-owner-or-value-mismatch");
+  if (/^EVT-(021|037|061|068)$/.test(nativeCase.caseId) &&
+      !qualifiesReviewWrite(nativeCase,value.semanticReadback?.observation?.runtimeMutationReadback,start,response)) {
+    reasons.push("raw-primary-review-owner-or-value-mismatch");
+  }
   if (start.initiatorActionId !== actionId || response.initiatorActionId !== actionId ||
       start.requestOwnershipKind !== ownershipKind || response.requestOwnershipKind !== ownershipKind) {
     reasons.push("raw-primary-request-action-ownership-mismatch");
@@ -309,6 +316,34 @@ function qualifyDocumentFormRequest(binding, entries, expected, reasons) {
     urlPath: binding.path,
     status: binding.status,
   };
+}
+
+// 같은 요청의 두 투영과 실제 등록값을 따로 읽는다. producer가 기록한 기대값만 신뢰하지 않는다.
+export function qualifiesProfileWrite(nativeCase,mutation,response) {
+  const inputs=nativeCase.workflow.inputs.filter(i=>i.kind==="reversible-fixture-record");
+  if (inputs.length!==1 || !mutation?.profileChain) return false;
+  const expected=profileSelection(nativeCase.caseId,inputs[0].actualValue);
+  const hash=domSnapshotDigest(expected),chain=mutation.profileChain;
+  return expected.id===mutation.fixtureId && chain.target==="profile:"+expected.id &&
+    mutation.endpoint==="/lab/analysis/profiles/"+expected.id && requestTarget(response.url)===mutation.endpoint &&
+    chain.requestId===response.requestId && chain.role===nativeCase.accountRole &&
+    /^[0-9a-f]{64}$/.test(chain.auditIdSha256) && /^[0-9a-f]{64}$/.test(chain.previous) && chain.previous!==hash &&
+    chain.audit===hash && chain.readback===hash && response.profilePut?.submitted===hash && response.profilePut.returned===hash;
+}
+
+export function qualifiesReviewWrite(nativeCase,mutation,start,response) {
+  const input=nativeCase.workflow.inputs.filter(i=>i.kind==="reversible-fixture-record");
+  if (input.length!==1 || !validatesPersistedMutationReadback(mutation)) return false;
+  const original=input[0].actualValue;
+  const chain=mutation.reviewChain;
+  return Boolean(chain && chain.caseId===nativeCase.caseId && chain.role===nativeCase.accountRole &&
+    chain.eventId===original.id && mutation.fixtureId===chain.eventId &&
+    chain.requestId===start.requestId && chain.caseRequestIdentity===start.caseRequestIdentity &&
+    chain.actionInvocationId===start.actionInvocationId && chain.actionInvocationId===response.actionInvocationId &&
+    chain.correlationId===start.correlationId && chain.path===requestTarget(start.url) &&
+    response.status===chain.status && chain.role===response.reviewPut?.role &&
+    same(chain.expected,reviewFields(original)) && same(chain.request,start.requestBody?.reviewFields) &&
+    same(chain.response,response.reviewPut?.fields));
 }
 
 function qualifyReadback(value, expected, nativeCase, reasons) {

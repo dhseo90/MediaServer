@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
-import {checkChannelPreview, roleContext} from './live_browser.mjs';
+import {checkChannelPreview, eventually, roleContext} from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./channels_cases.json', import.meta.url)));
 const file = 'sample_h264_video_only.mp4';
@@ -347,4 +347,380 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       throw error;
     } finally { await operator.context.close(); }
   } finally { await admin.context.close(); }
+}
+
+const operatorChannelNames = ['U7 operator channel', 'U7 operator channel edited'];
+const operatorChannelFile = 'sample_h264.mp4';
+const operatorDistinctChannel = {sourceId:'9701',viewId:'9702',
+  sourceName:'U7 separate input',viewName:'U7 separate view',editedName:'U7 separate view edited'};
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+export async function operatorIdentity(request, base, scope) {
+  const response = await request.get(base + '/auth/whoami', {maxRedirects:0});
+  assert.equal(response.status(), 200);
+  const principal = await response.json();
+  assert(principal.authenticated === true && principal.role === 'operator' && principal.scopes.includes(scope));
+  assert(typeof principal.username === 'string' && principal.username);
+  return {username:principal.username, role:principal.role, scope, actorSha256:digest(principal.username)};
+}
+
+// Keep the original browser request paired with its response. The caller projects only fixture fields.
+export function operatorWriteTraffic(page, base, matches) {
+  const pending = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin === base && !['GET','HEAD','OPTIONS'].includes(request.method()) && matches(url.pathname)) {
+      pending.push({request, path:url.pathname, method:request.method()});
+    }
+  });
+  return {
+    count:() => pending.length,
+    async read(start, expected, project) {
+      const rows = pending.slice(start);
+      assert.equal(rows.length, expected.length, 'unexpected browser writes');
+      return Promise.all(rows.map(async ({request, path, method}, index) => {
+        const [expectedMethod, expectedPath, expectedStatus] = expected[index];
+        assert.deepEqual([method,path], [expectedMethod,expectedPath]);
+        const response = await request.response();
+        assert(response && !response.fromServiceWorker());
+        assert.equal(response.status(), expectedStatus);
+        const bytes = await response.body();
+        const submitted = request.postDataJSON();
+        return {method,path,status:response.status(),responseSha256:digest(bytes),
+          ...project(submitted,JSON.parse(bytes.toString('utf8')),index)};
+      }));
+    },
+  };
+}
+
+export async function operatorAudit(request, base, principal, area, action, target, before, after, project) {
+  const query = new URLSearchParams({area,action,target,limit:'25'});
+  return eventually(async () => {
+    const response = await request.get(base + '/ops/api/audit?' + query, {maxRedirects:0});
+    assert.equal(response.status(),200);
+    const body = await response.body();
+    const matches = JSON.parse(body.toString('utf8')).entries.filter(
+      row => row.area === area && row.action === action && row.target === target);
+    if (!matches.length) return null;
+    assert.equal(matches.length,1, 'audit target/action is not unique');
+    const entry = matches[0];
+    assert.equal(entry.role,'operator');
+    assert.equal(entry.actor,principal.username);
+    const observedBefore = project(entry.before);
+    const observedAfter = project(entry.after);
+    assert.deepEqual(observedBefore,before);
+    assert.deepEqual(observedAfter,after);
+    assert(typeof entry.id === 'string' && entry.id);
+    return {id:entry.id,role:entry.role,actorSha256:digest(entry.actor),area,action,target,
+      before:observedBefore,after:observedAfter,responseSha256:digest(body)};
+  }, 'server audit entry missing for ' + target + ' ' + action);
+}
+
+function channelProjection(row, kind, withFile = true) {
+  assert(row && typeof row === 'object');
+  const result = {sourceId:row.sourceId, displayName:row.displayName, enabled:row.enabled};
+  if (kind === 'view') result.viewId = row.viewId;
+  else if (withFile) result.file = row.file;
+  return result;
+}
+
+function channelPair(pair, withFile = true) {
+  if (pair === null) return null;
+  return {source:channelProjection(pair.source,'source',withFile),view:channelProjection(pair.view,'view',withFile)};
+}
+
+function expectedChannelPair(id, displayName, enabled, withFile = true) {
+  const source = {sourceId:id, displayName, enabled};
+  return {source:{...source,...(withFile ? {file:operatorChannelFile} : {})},view:{...source,viewId:id}};
+}
+
+function distinctChannelPair(pair) {
+  return channelPair(pair,false);
+}
+
+function assertOperatorDistinct(value, actorSha256) {
+  const {sourceId,viewId,sourceName,viewName,editedName} = operatorDistinctChannel;
+  const {input,before,requests,readback,audit,cleanup} = value;
+  assert.deepEqual(input,{sourceId,viewId,displayName:editedName});
+  const source = {sourceId,displayName:sourceName,enabled:false};
+  const view = {sourceId,viewId,displayName:viewName,enabled:true};
+  assert.deepEqual(before,{source,view});
+  assert.deepEqual(readback,{source,view:{...view,displayName:editedName}});
+  assert.equal(requests.length,2);
+  for (const [index,kind] of ['source','view'].entries()) {
+    const request = requests[index];
+    assert.deepEqual([request.method,request.path,request.status],
+      ['PUT','/ops/api/' + kind + 's/' + (kind === 'source' ? sourceId : viewId),200]);
+    assert.deepEqual(request.submitted,readback[kind]);
+    assert.deepEqual(request.returned,readback[kind]);
+    assert.match(request.responseSha256,/^[a-f0-9]{64}$/);
+  }
+  assert.deepEqual([audit.area,audit.action,audit.target,audit.role,audit.actorSha256],
+    ['channels','update','channel:' + sourceId,'operator',actorSha256]);
+  assert.deepEqual(audit.before,before);
+  assert.deepEqual(audit.after,readback);
+  assert(typeof audit.id === 'string' && audit.id);
+  assert.match(audit.responseSha256,/^[a-f0-9]{64}$/);
+  assert.deepEqual(cleanup,{status:200,source,view:{...readback.view,enabled:false}});
+}
+
+async function operatorDistinct(page,request,base,traffic,identity) {
+  const {sourceId,viewId,sourceName,viewName,editedName} = operatorDistinctChannel;
+  const ownedSource = {sourceId,displayName:sourceName,kind:'webrtc',webrtcSourceId:'u7-operator-distinct-' + sourceId,enabled:false,
+    recording:{enabled:false,continuousMaxBytes:0,continuousMaxAgeMs:1234567,eventMaxBytes:120,eventMaxAgeMs:0,revision:3}};
+  const ownedView = {sourceId,viewId,displayName:viewName,enabled:true,allowedOverlayModes:['raw'],
+    showEvents:false,showDashboard:false,showMetadataSummary:false,maxTiles:2,clientGroups:['North Wing','Dock, West']};
+  assert.deepEqual(await records(request,base,sourceId,viewId),{source:undefined,view:undefined});
+  assert.deepEqual(await records(request,base,viewId,sourceId),{source:undefined,view:undefined});
+  const failures = [];
+  let observation, cleanup, viewAttempted = false;
+  try {
+    assert.equal((await request.post(base + sources,{data:ownedSource,maxRedirects:0})).status(),201);
+    viewAttempted = true;
+    assert.equal((await request.post(base + views,{data:ownedView,maxRedirects:0})).status(),201);
+    const initial = await records(request,base,sourceId,viewId);
+    const before = distinctChannelPair(initial);
+    const from = traffic.count();
+    await page.goto(base + '/ops/sources');
+    await page.locator('[data-view-channel="' + sourceId + '"]').click();
+    await page.locator('#channel-edit-selected').click();
+    const editor = page.locator('#channel-form');
+    const nameInput = editor.locator('[name=displayName]');
+    assert.equal(await nameInput.inputValue(),viewName);
+    await nameInput.fill(editedName);
+    const input = {sourceId:await editor.locator('[name=channelId]').inputValue(),viewId,displayName:await nameInput.inputValue()};
+    assert.deepEqual(input,{sourceId,viewId,displayName:editedName});
+    await page.locator('#channel-save-selected').click();
+    await progress(page,'confirmed');
+    const requests = await traffic.read(from,[['PUT',sources + '/' + sourceId,200],['PUT',views + '/' + viewId,200]],
+      (submitted,response,index) => {
+        assert.equal(response.ok,true);
+        const kind = index ? 'view' : 'source';
+        return {submitted:channelProjection(submitted,kind,false),returned:channelProjection(response[kind],kind,false)};
+      });
+    const updated = await records(request,base,sourceId,viewId);
+    assert.deepEqual(updated.source,{...initial.source,recording:{...initial.source.recording,revision:initial.source.recording.revision+1}});
+    assert.deepEqual(updated.view,{...initial.view,displayName:editedName});
+    assert.deepEqual(await records(request,base,viewId,sourceId),{source:undefined,view:undefined});
+    const readback = distinctChannelPair(updated);
+    const audit = await operatorAudit(request,base,identity,'channels','update','channel:' + sourceId,before,readback,distinctChannelPair);
+    observation = {input,before,requests,readback,audit};
+  } catch (error) { failures.push(error); }
+  finally {
+    try {
+      const previous = await records(request,base,sourceId,viewId);
+      if (viewAttempted && previous.view?.enabled === true) {
+        assert.equal(previous.view.sourceId,sourceId);
+        assert([viewName,editedName].includes(previous.view.displayName));
+        const response = await request.delete(base + views + '/' + viewId,{maxRedirects:0});
+        assert.equal(response.status(),200);
+        cleanup = {status:response.status(),...distinctChannelPair(await records(request,base,sourceId,viewId))};
+        assert.equal(cleanup.view.enabled,false);
+      }
+      if (previous.source) {
+        assert.equal(previous.source.enabled,false);
+        assert.equal(previous.source.displayName,sourceName);
+      }
+    } catch (error) { failures.push(error); }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures,'Operator distinct channel operation and cleanup');
+  return {...observation,cleanup};
+}
+
+export function assertOperatorChannels(value) {
+  const {id, role, scope, actorSha256, route, validation, phases, cancellation, distinct, protectedBefore, protectedAfter} = value;
+  assert.equal(role,'operator');
+  assert.equal(scope,'source:write');
+  assert.equal(route,'/ops/sources');
+  assert.match(actorSha256,/^[a-f0-9]{64}$/);
+  assert.match(id,/^[1-9]\d*$/);
+  assert.match(protectedBefore,/^[a-f0-9]{64}$/);
+  assert.equal(protectedBefore,protectedAfter);
+  assert.deepEqual(validation,{blank:'   ',feedback:'Enter a channel name.',writes:0,source:null,view:null});
+  assert.deepEqual(cancellation,{writes:0,readback:expectedChannelPair(id,operatorChannelNames[1],true)});
+  assert.deepEqual(phases.map(phase => phase.action),['create','update','delete']);
+  const auditIds = new Set();
+  for (const [index,{action, input, requests, readback, audit}] of phases.entries()) {
+    const displayName = operatorChannelNames[index === 0 ? 0 : 1];
+    const enabled = action !== 'delete';
+    const expected = expectedChannelPair(id,displayName,enabled);
+    const method = ['POST','PUT','DELETE'][index];
+    assert.deepEqual(input,enabled ? {id,displayName,file:operatorChannelFile} : {id,confirmationWrites:0});
+    assert.deepEqual(readback,expected);
+    const orderedKinds = enabled ? ['source','view'] : ['view','source'];
+    assert.equal(requests.length,orderedKinds.length);
+    for (const [offset,kind] of orderedKinds.entries()) {
+      const request = requests[offset];
+      assert.equal(request.path,'/ops/api/' + kind + 's' + (method === 'POST' ? '' : '/' + id));
+      assert.equal(request.method,method);
+      assert.equal(request.status,method === 'POST' ? 201 : 200);
+      assert.deepEqual(request.submitted,enabled ? expected[kind] : null);
+      assert.deepEqual(request.returned,expected[kind]);
+      assert.match(request.responseSha256,/^[a-f0-9]{64}$/);
+    }
+    assert.equal(audit.area,'channels');
+    assert.equal(audit.action,action);
+    assert.equal(audit.target,'channel:' + id);
+    assert.equal(audit.role,role);
+    assert.equal(audit.actorSha256,actorSha256);
+    assert.match(audit.responseSha256,/^[a-f0-9]{64}$/);
+    assert.equal(typeof audit.id,'string');
+    assert(audit.id && !auditIds.has(audit.id));
+    auditIds.add(audit.id);
+    assert.deepEqual(audit.before,index ? expectedChannelPair(id,operatorChannelNames[index-1],true,false) : null);
+    assert.deepEqual(audit.after,enabled ? expectedChannelPair(id,displayName,true,false) : null);
+  }
+  assert.notEqual(id,operatorDistinctChannel.sourceId);
+  assert.notEqual(id,operatorDistinctChannel.viewId);
+  assertOperatorDistinct(distinct,actorSha256);
+  assert(!auditIds.has(distinct.audit.id));
+  return value;
+}
+
+export async function clickRowAction(page,button) {
+  const menu=page.locator('details[data-testid="ops-context-actions"]').filter({has:button});
+  await menu.waitFor({state:'attached'});
+  if(!await menu.evaluate(el=>el.open))await menu.locator(':scope > summary').click();
+  await button.click();
+}
+
+export async function checkOperatorChannels(browser, {runtime}, feature, isolateContext, localIcePort, dir) {
+  const base = runtime.httpBase;
+  const {context,blocked} = await roleContext(browser,runtime,'operator',isolateContext);
+  const request = context.request;
+  let id, result, owned = false;
+  const failures = [];
+  const protectedHash = async () => {
+    const rows = [];
+    for (const [route,key,idKey] of [[sources,'sources','sourceId'],[views,'views','viewId']]) {
+      const response = await request.get(base + route,{maxRedirects:0});
+      assert.equal(response.status(),200);
+      rows.push((await response.json())[key].filter(row =>
+        row[idKey] !== id && row[idKey] !== operatorDistinctChannel[idKey]));
+    }
+    return digest(JSON.stringify(rows));
+  };
+  try {
+    const identity = await operatorIdentity(request,base,'source:write');
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.name));
+    const traffic = operatorWriteTraffic(page,base,pathname => /^\/ops\/api\/(?:sources|views|onvif\/channels)(?:\/|$)/.test(pathname));
+    const route = '/ops/sources';
+    assert.equal((await page.goto(base + route)).status(),200);
+    await appearance(page,1180,'en','light');
+    await page.locator('[data-testid="ops-sources-page"]').waitFor();
+    assert.equal(traffic.count(),0);
+    const add = page.locator('#add-channel');
+    await add.click();
+    const form = page.locator('#channel-form');
+    const idInput = form.locator('[name=channelId]');
+    const nameInput = form.locator('[name=displayName]');
+    const fileInput = form.locator('[name=file]');
+    const save = page.locator('#channel-save-selected');
+    await nameInput.waitFor();
+    id = await idInput.inputValue();
+    assert.match(id,/^[1-9]\d*$/);
+    assert.deepEqual(await records(request,base,id),{source:undefined,view:undefined});
+    const protectedBefore = await protectedHash();
+    assert.deepEqual(await fileInput.selectOption(operatorChannelFile),[operatorChannelFile]);
+    await nameInput.fill('   ');
+    await save.click();
+    const error = page.locator('#channel-validation').filter({hasText:'Enter a channel name.'});
+    await error.waitFor();
+    const validation = {blank:await nameInput.inputValue(),feedback:(await error.innerText()).trim(),
+      writes:traffic.count(),...channelPairForAbsent(await records(request,base,id))};
+    const phases = [];
+    const savedAction = async action => {
+      const index = phases.length;
+      const deleting = action === 'delete';
+      const target = 'channel:' + id;
+      const update = action === 'update';
+      const from = traffic.count();
+      const method = deleting ? 'DELETE' : update ? 'PUT' : 'POST';
+      const suffix = update || deleting ? '/' + id : '';
+      const kinds = deleting ? ['view','source'] : ['source','view'];
+      const before = index ? expectedChannelPair(id,operatorChannelNames[index-1],true,false) : null;
+      const after = deleting ? null : expectedChannelPair(id,operatorChannelNames[index],true,false);
+      let input;
+      if (deleting) {
+        const button = page.locator('[data-delete-channel="' + id + '"]');
+        await clickRowAction(page,button);
+        await page.locator('#status').filter({hasText:'#' + id}).waitFor();
+        assert.deepEqual(channelPair(await records(request,base,id)),phases[1].readback);
+        input = {id,confirmationWrites:traffic.count()-from};
+        assert.equal(input.confirmationWrites,0);
+        await clickRowAction(page,button);
+      } else {
+        await nameInput.fill(operatorChannelNames[index]);
+        input = {id:await idInput.inputValue(),displayName:await nameInput.inputValue(),file:await fileInput.inputValue()};
+        assert.deepEqual(input,{id,displayName:operatorChannelNames[index],file:operatorChannelFile});
+        owned = true;
+        await save.click();
+      }
+      if (deleting) {
+        await page.locator('#status').filter({hasText:/채널 삭제 완료|Channel disabled/}).waitFor();
+        await page.locator('#channel-detail-panel').waitFor({state:'hidden'});
+      } else await progress(page,'confirmed');
+      const requests = await traffic.read(from,kinds.map(kind => [method,'/ops/api/' + kind + 's' + suffix,method === 'POST' ? 201 : 200]),
+        (submitted,response,offset) => {
+          assert.equal(response.ok,true);
+          const kind = kinds[offset];
+          if (deleting) assert.equal(submitted,null);
+          return {submitted:deleting ? null : channelProjection(submitted,kind),
+            returned:channelProjection(response[kind],kind)};
+        });
+      const readback = channelPair(await records(request,base,id));
+      const audit = await operatorAudit(request,base,identity,'channels',action,target,before,after,row => channelPair(row,false));
+      phases.push({action,input,requests,readback,audit});
+    };
+    await savedAction('create');
+    await page.goto(base + route + '#channel=' + id);
+    await page.locator('#channel-edit-selected').click();
+    assert.equal(await nameInput.inputValue(),operatorChannelNames[0]);
+    await savedAction('update');
+    await page.goto(base + route);
+    const button = page.locator('[data-delete-channel="' + id + '"]');
+    const beforeCancel = traffic.count();
+    await clickRowAction(page,button);
+    await page.locator('#status').filter({hasText:'#' + id}).waitFor();
+    await page.reload();
+    await button.waitFor({state:'attached'});
+    const cancellation = {writes:traffic.count()-beforeCancel,readback:channelPair(await records(request,base,id))};
+    assert.deepEqual(cancellation,{writes:0,readback:phases[1].readback});
+    await savedAction('delete');
+    const distinct = await operatorDistinct(page,request,base,traffic,identity);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(blocked,[]);
+    result = assertOperatorChannels({id,role:identity.role,scope:identity.scope,actorSha256:identity.actorSha256,route,
+      validation,phases,cancellation,distinct,protectedBefore,protectedAfter:await protectedHash()});
+  } catch (error) {
+    failures.push(error);
+  } finally {
+    if (owned && !result) {
+      try {
+        const remaining = await records(request,base,id);
+        for (const [route, record] of [[views,remaining.view],[sources,remaining.source]]) {
+          if (record?.enabled !== false && record) {
+            assert.equal(record.sourceId,id);
+            assert(operatorChannelNames.includes(record.displayName));
+            const response = await request.delete(base + route + '/' + id,{maxRedirects:0});
+            assert.equal(response.status(),200);
+          }
+        }
+        const returned = await records(request,base,id);
+        assert([returned.source,returned.view].every(row => !row || row.enabled === false));
+      } catch (error) { failures.push(error); }
+    }
+    try { await context.close(); } catch (error) { failures.push(error); }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures,'Operator channel operation and cleanup');
+  return result;
+}
+
+function channelPairForAbsent(pair) {
+  assert.deepEqual(pair,{source:undefined,view:undefined});
+  return {source:null,view:null};
 }

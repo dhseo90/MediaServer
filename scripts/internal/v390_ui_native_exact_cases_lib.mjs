@@ -4007,7 +4007,8 @@ function buildWorkflowInputs({ canonicalCase, implementationItem, workflowClass,
       actualValue: {
         id: workflowFixtureId(caseId),
         displayName: `REVIEW4 ${caseId} fixture`,
-        operation: implementationItem.semanticEvidence?.review4Proof?.requirement?.operation || "write",
+        operation: productAction.endpoint?.method === "PUT" && productAction.endpoint.path.startsWith("/ops/api/events/reviews/")
+          ? "write" : implementationItem.semanticEvidence?.review4Proof?.requirement?.operation || "write",
         ...exactValues,
       },
       seedReference: {
@@ -4236,11 +4237,12 @@ function persistedMutationInputValues(caseId) {
       deliveryEnabled: true,
     };
   }
+  if (caseId === "EVT-021") return { reviewStatus: "reviewing", note: "REVIEW4 EVT-021 runtime review" };
   if (caseId === "EVT-037") {
     return {
       reviewStatus: "reviewing",
       incidentId: "incident:evt-037-review4-fixture",
-      incidentStatus: "investigating",
+      incidentStatus: "in-progress",
       actionTarget: "operator-triage",
       note: "REVIEW4 EVT-037 incident action",
     };
@@ -4258,7 +4260,7 @@ function persistedMutationInputValues(caseId) {
     return {
       reviewStatus: "reviewing",
       incidentId: "incident:evt-068-review4-fixture",
-      incidentStatus: "resolved",
+      incidentStatus: "closed",
       actionTarget: "review4-operator",
       note: "REVIEW4 EVT-068 resolution",
     };
@@ -4292,7 +4294,7 @@ function persistedMutationInputValues(caseId) {
   if (caseId === "RULE-029") return { maxQueue: 3, expectedValidation: "positive-integer" };
   if (caseId === "RULE-031") return { nms: 0.55, expectedValidation: "accepted-range" };
   if (caseId === "RULE-032") return { inputWidth: 320, inputHeight: 320, expectedValidation: "positive-integer" };
-  if (caseId === "RULE-033") return { trackingClasses: ["person", "car"] };
+  if (caseId === "RULE-033") return { trackingClasses: ["person", "vehicle"] };
   if (caseId === "RULE-034") return { tracker: "none", reid: "off" };
   if (caseId === "RULE-035") return { tracker: "lite", reid: "off" };
   if (caseId === "RULE-036") return { tracker: "kalman-lite", reid: "off" };

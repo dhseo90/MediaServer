@@ -1,5 +1,6 @@
 // 파일 용도: 격리 이벤트의 실제 미디어, 원본 참조, 검토 저장과 역할 변경을 브라우저에서 대조한다.
 import assert from 'node:assert/strict';
+import {appendedReview,incidentStates} from '../../scripts/internal/v390_ui_completion_oracle_lib.mjs';
 import {createHash} from 'node:crypto';
 import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import fs from 'node:fs';
@@ -429,8 +430,240 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       assert.deepEqual(errors,[]);
       results.push({...test,result:'PASS',oracleSha256:feature.files[test.oracle],...observed});
     }
+    // 기존 관리자 검토·철회·viewer 거부가 모두 끝난 다음 소유 사건 하나만 편집한다.
+    results[0].boundary.operatorWrites = await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);
     return results;
   } finally {
     await Promise.all(contexts.map(context => context.close()));
   }
+}
+
+// 운영자 저장은 관리자 최초 검토와 다른 창이다. 실제로 달라질 값만 지정한다.
+const subject = 'desk-both';
+const incident = 'incident:'+subject;
+const steps = [
+  ['UI-014',{reviewStatus:'needs-follow-up',classification:'false-positive',actionTarget:'operator-follow-up',note:'owned-operator-follow-up'}],
+  ...['accept','dismiss','review-needed'].map(action=>['UI-035',{vlmAction:action,vlmActionTarget:'summary',vlmActionNote:'owned-vlm-'+action}]),
+  ...[...incidentStates.slice(1),'new'].map(incidentStatus=>['UI-037',{incidentId:incident,incidentStatus,actionTarget:'operator-triage'}]),
+  ['UI-061',{correctedFeatureLabel:'owned-correction',featureAliases:['owned-a','owned-b'],reanalysisRequested:true,reanalysisReason:'owned-recheck'}],
+];
+const actionFor = id => id==='UI-037'?'incident-action-update':
+  id==='UI-061'?'operator-feature-correction-update':'event-review-update';
+const unique = (items,match) => {
+  const selected=items.filter(match);
+  assert.equal(selected.length,1,'ambiguous operator event');
+  return selected[0];
+};
+function projectedReview(row,fields) {
+  const vlm={vlmAction:'action',vlmActionTarget:'target',vlmActionNote:'note'};
+  return Object.fromEntries(Object.keys(fields).map(k=>[k,vlm[k]?row.vlmAction[vlm[k]]:row[k]]));
+}
+export function assertOperatorEvents(value) {
+  assert.equal(value.role,'operator');
+  assert.equal(value.scope,'event:read:*');
+  assert.equal(value.route,'/ops/events');
+  assert.match(value.actorSha256,/^[0-9a-f]{64}$/);
+  assert.equal(value.eventId,subject);
+  assert.equal(value.readWrites,0);
+  assert.equal(value.viewerDenied,403);
+  assert.match(value.viewerSha256,/^[0-9a-f]{64}$/);
+  assert.equal(value.viewerSha256,value.finalViewerSha256);
+  assert.equal(value.summaryLabel,'owned-correction');
+  assert.equal(value.initialStatus,'new');
+  assert.equal(value.detailStatus,403);
+  assert.deepEqual(value.refs,['snapshot','clip']);
+  assert.deepEqual(value.before,value.after);
+  assert.deepEqual(Object.keys(value.before).sort(),['analysis','events','sources','views']);
+  for (const v of Object.values(value.before)) assert.match(v,/^[a-f0-9]{64}$/);
+  const audits=new Set();
+  assert.equal(value.rows.length,steps.length);
+  let status=value.initialStatus;
+  for(const [index,[id,expected]] of steps.entries()) {
+    const r=value.rows[index];
+    assert.equal(r.id,id);
+    assert.equal(r.ordinal,index+1);
+    assert.equal(r.path,reviews+'/'+subject);
+    assert.equal(r.method,'PUT');
+    assert.equal(r.status,200);
+    assert.equal(r.eventId,subject);
+    assert.equal(r.actorSha256,value.actorSha256);
+    for (const key of ['selected','submitted','request','response','fresh','file','reentry','auditAfter'])
+      assert.deepEqual(r[key],expected,key);
+    assert.equal(r.auditAction,actionFor(id));
+    assert.equal(r.auditTarget,id==='UI-037'?incident:'event:'+subject);
+    assert.match(r.auditIdSha256,/^[0-9a-f]{64}$/);
+    assert(!audits.has(r.auditIdSha256)); audits.add(r.auditIdSha256);
+    assert.equal(r.beforeStatus,status);
+    if (id==='UI-037') {
+      assert.notEqual(status,expected.incidentStatus);
+      status=expected.incidentStatus;
+      assert.equal(r.visibleStatus,status);
+      assert.equal(r.visibleBefore,r.beforeStatus);
+    }
+    assert.equal(r.afterStatus,status);
+    assert.equal(r.updatedAtMs,r.auditAtMs);
+    assert(Number.isSafeInteger(r.updatedAtMs) && r.updatedAtMs>0);
+  }
+}
+
+async function operatorHistory(browser,{runtime},isolate,input,dir,contexts,roles) {
+  const base=runtime.httpBase;
+  const context=await browser.newContext({storageState:roles.operator,serviceWorkers:'block',
+    viewport:{width:1600,height:1000},locale:'ko-KR'});
+  contexts.push(context);
+  const rejected=await isolate(context,base);
+  const get=async(request,route)=>{
+    const response=await request.get(base+route,{maxRedirects:0});
+    assert.equal(response.status(),200);
+    return response.json();
+  };
+  const principal=await get(context.request,'/auth/whoami');
+  assert(principal.authenticated && principal.role==='operator' && principal.username===runtime.auth.usernames.operator);
+  assert(principal.scopes.includes('event:read:*'));
+  const admin=contexts[cases.findIndex(c=>c.role==='admin')].request;
+  const viewer=contexts[cases.findIndex(c=>c.role==='viewer')];
+  const viewerPage=await viewer.newPage();
+  const viewerRead=async()=>{
+    const route='/client/api/views/9001/dashboard';
+    await viewerPage.goto('about:blank');
+    const response=await actionResponse(viewerPage,u=>u.pathname===route,
+      ()=>viewerPage.goto(base+'/client/dashboard#view=9001'));
+    assert.equal(response.status(),200);
+    const data=await response.json();
+    const event=unique(data.events.recent,e=>e.eventId===subject);
+    await viewerPage.locator('[data-client-event="desk-both"]').waitFor();
+    const surface=await viewerPage.locator('body').evaluate(el=>[el,...el.querySelectorAll('*')]
+      .filter(e=>!e.matches('style,script')).map(e=>[...Array.from(e.attributes,a=>a.value),
+        ...Array.from(e.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent),e.value]));
+    const forbidden=/owned-(operator|correction|recheck|vlm|a\b|b\b)|incident:desk-both|incidentStatus|vlmActionNote|correctedFeatureLabel|reanalysisReason|featureAliases|rtsp[s]?:\/\//i;
+    assert(!forbidden.test(JSON.stringify([data,surface])),'viewer received operator fields');
+    return hash(JSON.stringify(event));
+  };
+  const stores=()=>Object.fromEntries(['events','sources','views','analysis'].map(k=>[k,
+    hash(fs.readFileSync(k==='events'?runtime.eventStoragePath:runtime.registrySeedPayloadPaths[k]))]));
+  const lines=name=>{
+    const file=unique(runtime.stateFiles,f=>path.basename(f)==='.media_server.'+name+'.jsonl');
+    return fs.readFileSync(file,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
+  };
+  const item=async()=>{
+    const data=await get(admin,reviews+'/'+subject);
+    return unique(data.records,r=>r.event.eventId===subject && r.review.eventId===subject);
+  };
+  const initial=await item();
+  const protectedEvent=JSON.stringify(initial.event);
+  const page=await context.newPage(), writes=[], errors=[];
+  page.on('pageerror',err=>errors.push(err.name));
+  page.on('request',r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method())) writes.push(r);});
+  const entry=page.locator('[data-event-review-row][data-event-id="desk-both"]');
+  const field=name=>entry.locator('[data-event-review-field="'+name+'"]');
+  const open=async()=>{
+    const result=await actionResponse(page,u=>u.pathname===reviews,()=>page.goto(base+'/ops/events'));
+    assert.equal(result.status(),200);
+    await entry.waitFor();
+    assert.equal(new URL(page.url()).pathname,'/ops/events');
+    assert.equal(await page.locator('nav a[href="/ops/events"]:visible').count(),0);
+  };
+  await open();
+  const detail=await actionResponse(page,u=>u.pathname===files,()=>page.locator(row('both')).click());
+  assert.equal(detail.status(),403);
+  await page.locator('#eventFilesState[data-state=denied]').waitFor();
+  const reference=unique(fs.readFileSync(runtime.eventStoragePath,'utf8').trim().split('\n').map(JSON.parse),e=>e.eventId===subject);
+  assert(reference.snapshotPath && reference.clipPath);
+  const observed={role:principal.role,scope:'event:read:*',actorSha256:hash(principal.username),route:new URL(page.url()).pathname,
+    eventId:initial.event.eventId,initialStatus:initial.review.incidentStatus,readWrites:writes.length,
+    detailStatus:detail.status(),refs:['snapshot','clip'],before:stores(),viewerSha256:await viewerRead(),rows:[]};
+  assert.equal(observed.readWrites,0);
+  const readField=async(name,expected)=>{
+    const el=field(name);
+    assert(await el.isVisible() && await el.isEnabled());
+    if(typeof expected==='boolean')return el.isChecked();
+    const value=await el.inputValue();
+    return Array.isArray(expected)?value.split(',').map(v=>v.trim()):value;
+  };
+  const readAll=async fields=>Object.fromEntries(await Promise.all(Object.entries(fields).map(async ([k,v])=>[k,await readField(k,v)])));
+  let previous=initial.review;
+  for (const [index,[id,expected]] of steps.entries()) {
+    const reviewFile=unique(runtime.stateFiles,f=>path.basename(f)==='.media_server.event_reviews.jsonl');
+    const prefix=fs.readFileSync(reviewFile);
+    const old=new Set(lines('ops_audit').map(e=>e.id));
+    const selected={};
+    for (const [name,v] of Object.entries(expected)) {
+      const el=field(name);
+      assert(await el.isVisible() && await el.isEnabled());
+      if (typeof v==='boolean') await el.setChecked(v);
+      else if(await el.evaluate(e=>e.tagName==='SELECT')) {
+        assert.equal(await el.locator('option:enabled').evaluateAll((options,want)=>options.filter(o=>o.value===want).length,v),1);
+        assert.deepEqual(await el.selectOption({value:v}),[v]);
+      } else await el.fill(Array.isArray(v)?v.join(', '):v);
+      selected[name]=await readField(name,v);
+    }
+    const submitted=await readAll(expected);
+    assert.deepEqual(selected,expected); assert.deepEqual(submitted,expected);
+    assert.equal(writes.length,index);
+    const [put,refreshed]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base+reviews+'/'+subject && r.request().method()==='PUT'),
+      page.waitForResponse(r=>new URL(r.url()).pathname===reviews && r.request().method()==='GET'),
+      entry.locator('[data-event-review-save]').click(),
+    ]);
+    const body=await put.json();
+    assert.equal(put.status(),200); assert.equal(refreshed.status(),200);
+    assert.equal(writes.length,index+1); assert.equal(put.request(),writes[index]);
+    const request=projectedReview(put.request().postDataJSON(),expected);
+    assert.deepEqual(request,expected);
+    assert(body.persistent===true && body.review.eventId===subject && body.review.role===principal.role &&
+      body.review.actor===principal.username && body.review.incidentWorkflow.eventPostPayloadChanged===false &&
+      body.review.vlmAction.eventPostPayloadChanged===false);
+    const fresh=await item();
+    assert.equal(JSON.stringify(fresh.event),protectedEvent);
+    const disk=appendedReview(prefix,fs.readFileSync(reviewFile),subject);
+    assert.deepEqual(fresh.review,body.review);
+    assert.deepEqual(disk,body.review);
+    assert.equal(disk.incidentWorkflow.status,disk.incidentStatus);
+    const auditAction=actionFor(id);
+    const target=id==='UI-037'?incident:'event:'+subject;
+    const list=await get(admin,'/ops/api/audit?area=events&action='+auditAction+'&target='+encodeURIComponent(target));
+    const audit=unique(list.entries,e=>!old.has(e.id) && e.action===auditAction && e.target===target);
+    assert.equal(audit.role,principal.role); assert.equal(audit.actor,principal.username);
+    assert.deepEqual(audit.before,previous); assert.deepEqual(audit.after,disk);
+    assert.deepEqual(unique(lines('ops_audit'),e=>e.id===audit.id),audit);
+    await open();
+    const r={id,ordinal:index+1,eventId:disk.eventId,actorSha256:hash(audit.actor),path:new URL(put.url()).pathname,
+      method:put.request().method(),status:put.status(),selected,submitted,request,response:projectedReview(body.review,expected),
+      fresh:projectedReview(fresh.review,expected),file:projectedReview(disk,expected),reentry:await readAll(expected),
+      auditAfter:projectedReview(audit.after,expected),auditTarget:audit.target,auditAction:audit.action,auditIdSha256:hash(String(audit.id)),
+      beforeStatus:audit.before.incidentStatus,afterStatus:audit.after.incidentStatus,
+      updatedAtMs:disk.updatedAtMs,auditAtMs:audit.after.updatedAtMs};
+    if(id==='UI-037') {
+      const panel=page.locator('#event-review-audit-list');
+      await panel.locator('.audit-source-label').filter({hasText:/서버 감사 로그|Server audit log/i}).waitFor();
+      const articles=panel.locator('article.audit-entry').filter({
+        has:page.locator('[data-event-semantic-field="action"][data-event-semantic-value="incident-action-update"]'),
+      });
+      const matches=await articles.evaluateAll((nodes,owner)=>nodes.map(node=>({
+        text:node.querySelector('.audit-entry-meta').innerText,
+        changes:Array.from(node.querySelectorAll('.audit-diff-grid pre'),p=>JSON.parse(p.textContent)),
+      })).filter(row=>row.text.includes(owner.target)&&row.text.includes(owner.actor)),{target,actor:audit.actor});
+      const shown=unique(matches,e=>e.changes[1]?.eventId===subject && e.changes[1].updatedAtMs===disk.updatedAtMs);
+      // 서버 원본은 위에서 전부 대조했다. 화면의 compactAuditValue가 깊은 필드를 가린다.
+      assert.equal(shown.changes.length,2);
+      for(const [i,state] of [previous,disk].entries()){
+        for(const key of ['eventId','incidentId','incidentStatus','actionTarget','updatedAtMs'])
+          assert.equal(shown.changes[i][key],state[key]);
+      }
+      r.visibleBefore=shown.changes[0].incidentStatus; r.visibleStatus=shown.changes[1].incidentStatus;
+    }
+    observed.rows.push(r);
+    write(path.join(dir,'operator-event-'+index+'.json'),JSON.stringify(r));
+    previous=disk;
+  }
+  const card=page.locator('[data-operator-feature-correction-event="desk-both"]');
+  await card.filter({hasText:'owned-correction'}).waitFor();
+  observed.summaryLabel=await field('correctedFeatureLabel').inputValue();
+  observed.viewerDenied=(await viewer.request.get(base+reviews,{maxRedirects:0})).status();
+  observed.finalViewerSha256=await viewerRead();
+  observed.after=stores();
+  assert.equal(writes.length,steps.length);
+  assert.deepEqual(errors,[]); assert.deepEqual(rejected,[]);
+  assertOperatorEvents(observed);
+  return observed;
 }

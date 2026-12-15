@@ -1,6 +1,7 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
 import crypto from "node:crypto";
+import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
@@ -1515,6 +1516,13 @@ export function createV390UiCaseRuntime({
           await materializeEventExactSeed(item, context, exactRuntimeOracleFor(item.caseId));
         }
         await preparePersistedFixture(item, context);
+        if (/^RULE-0(2[6-9]|3[0-3])$/.test(item.caseId))
+          context.auditBaseline = new Set(reviewLines("ops_audit").map(row => row.id));
+        if (context.beforeRecordEndpoint.startsWith("/ops/api/events/reviews/")) {
+          context.reviewPrefix = reviewBytes("event_reviews");
+          context.auditBaseline = new Set(reviewLines("ops_audit").map(row => row.id));
+          context.eventBaseline = sha256FileOrMissing(descriptor.eventStoragePath);
+        }
         if (["RULE-001", "RULE-002", "RULE-003"].includes(item.caseId)) {
           await seedRuleCatalogFixturesViaApi(
             item,
@@ -3825,7 +3833,7 @@ export function createV390UiCaseRuntime({
     }
 
     const reviewPayload = {
-      reviewStatus: plan.audit ? "confirmed" : "reviewing",
+      reviewStatus: item.caseId==="EVT-068" ? "new" : plan.audit ? "confirmed" : "reviewing",
       classification: plan.sourceHealth ? "needs-tuning" : "unclassified",
       note: `REVIEW4 ${item.caseId} ${kind} acceptance-owned review fixture`,
       incidentStatus: memorySearchSeed?.incidentStatus ||
@@ -5702,6 +5710,78 @@ export function createV390UiCaseRuntime({
     return readEndpointRecord(endpoint, item, context, { ...options, freshRole: true });
   }
 
+  function reviewBytes(name) {
+    const files=descriptor.stateFiles.filter(file=>path.basename(file)===".media_server."+name+".jsonl");
+    assert(files.length===1,"review store ownership");
+    return fs.existsSync(files[0]) ? fs.readFileSync(files[0]) : Buffer.alloc(0);
+  }
+
+  function reviewLines(name) {
+    return reviewBytes(name).toString("utf8").split("\n").filter(Boolean).map(JSON.parse);
+  }
+
+  // 제출한 요청 하나의 실제 응답, 새 역할 세션의 조회, 파일과 신규 감사 행을 함께 판독한다.
+  async function reviewMutation(item,context,runtime,endpoint,observed,before) {
+    const id=context.fixtureId, role=item.accountRole, actor=descriptor.auth.usernames[role];
+    const single=(rows,label)=>{
+      assert(rows.length===1,item.caseId+" ambiguous "+label);
+      return rows[0];
+    };
+    const correlationId=runtime.action.semanticCompletion.correlationId;
+    const writes=runtime.networkResponses.filter(r=>r.method==="PUT" &&
+      new URL(r.url).pathname===endpoint);
+    const start=single(writes.filter(r=>r.phase==="request-start"),"request");
+    const end=single(writes.filter(r=>r.phase==="response"),"response");
+    assert(start.requestId && start.requestId===end.requestId && start.caseRequestIdentity &&
+      start.caseRequestIdentity===end.caseRequestIdentity && end.responseRequestObjectObserved &&
+      start.correlationId===correlationId && end.correlationId===correlationId &&
+      start.actionInvocationId && start.actionInvocationId===end.actionInvocationId &&
+      end.reviewPut?.role===role && end.reviewPut.updatedAtMs===observed.updatedAtMs &&
+      observed.eventId===id && observed.role===role && observed.actor===actor,
+      "review request, generation or actor differs");
+    const read=async route=>(await requestEndpoint("GET",route,null,item,context,[200],{freshRole:true})).json;
+    const inbox=await read(endpoint);
+    const stored=selectEventReviewJoinedReview(inbox,id);
+    const disk=appendedReview(context.reviewPrefix,reviewBytes("event_reviews"),id);
+    const same=(a,b)=>stableJson(a)===stableJson(b);
+    assert(same(observed,stored) && same(disk,stored) && stored.present && stored.incidentWorkflow.status===stored.incidentStatus,
+      "review join or disk owner differs");
+    const auditAction=({"EVT-037":"incident-action-update","EVT-068":"operator-resolution-flow-update",
+      "EVT-061":"operator-feature-correction-update"})[item.caseId] || "event-review-update";
+    const target=auditAction==="incident-action-update"?stored.incidentId:"event:"+id;
+    const audit=await read("/ops/api/audit?eventId="+encodeURIComponent(id));
+    const entry=single(audit.entries.filter(e=>e.action===auditAction && e.target===target &&
+      e.after?.eventId===id && !context.auditBaseline.has(e.id)),"new audit");
+    assert(entry.id && entry.role===role && entry.actor===actor && same(entry.after,stored) &&
+      same(entry.before,before?.present?before:null) &&
+      same(entry,single(reviewLines("ops_audit").filter(e=>e.id===entry.id),"audit file")),
+      "review audit mismatch");
+    const chain={caseId:item.caseId,eventId:id,role,method:start.method,path:endpoint,correlationId,
+      requestId:start.requestId,caseRequestIdentity:start.caseRequestIdentity,actionInvocationId:start.actionInvocationId,status:end.status,expected:reviewFields(item.workflow.inputs.find(
+        i=>i.kind==="reversible-fixture-record").actualValue),
+      beforeStatus:before?.incidentStatus,selected:context.selectedReviewFields,submitted:context.submittedReviewFields,
+      request:start.requestBody?.reviewFields,response:end.reviewPut.fields,storage:reviewFields(stored),
+      file:reviewFields(disk),audit:reviewFields(entry.after),auditAction,auditIdSha256:sha256Text(entry.id),
+      eventBefore:context.eventBaseline,eventAfter:sha256FileOrMissing(descriptor.eventStoragePath)};
+    if (item.caseId==="EVT-068") {
+      const flow=single(inbox.unifiedResolutionWorkspace.resolutionQueue.filter(r=>r.eventId===id),"flow").operatorResolutionFlow;
+      assert(before.resolutionStatus==="open" && before.resolutionReason==="unreviewed" &&
+        domSnapshotDigest(flow)===end.reviewPut.flowSha256 && flow.assignmentTarget==="review4-operator" &&
+        flow.operatorNotePresent && typeof flow.resolutionNotePresent==="boolean" &&
+        flow.resolutionReason==="operator-confirmed" && flow.resolutionTransition==="close" &&
+        same(flow.auditActions,["event-review-update","incident-action-update","resolution-state-update","operator-resolution-flow-update"]),
+        "resolution projection differs");
+      const grid='article[data-v320-resolution-detail="'+id+'"] #v320OperatorResolutionFlowGrid[data-v320-operator-resolution-flow="media-server.ops.v320-operator-resolution-flow.v1"]';
+      for (const text of [flow.assignmentTarget,"close locked","reopen available","resolved","operator-confirmed",
+        "operatorNotePresent true","resolutionNotePresent "+flow.resolutionNotePresent,...flow.auditActions]) {
+        await runtime.browser.waitForText(grid,text);
+      }
+      Object.assign(chain,{resolution:flow.resolutionStatus,close:flow.closeActionAvailable,reopen:flow.reopenActionAvailable});
+    }
+    assert(validReviewChain(item.caseId,chain),"review input, request or persisted fields differ");
+    return chain;
+  }
+
   async function verifyMutationReadback(item, context, runtime = {}) {
     assert(item.workflow?.workflowClass === "persisted-mutation",
       `${item.caseId} mutation readback is only valid for persisted workflows`);
@@ -5787,9 +5867,33 @@ export function createV390UiCaseRuntime({
         assert(source.tags.includes("onvif") && source.tags.includes("live"), "ONVIF pair lost its source tags");
       }
     }
-    assertReviewedMutationOutcome(item.caseId, observed);
+    let profileChain;
+    if (/^RULE-0(2[6-9]|3[0-3])$/.test(item.caseId)) {
+      const select=row=>domSnapshotDigest(profileSelection(item.caseId,row));
+      const expected=select(item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record").actualValue);
+      const writes=runtime.networkResponses.filter(r=>r.phase==="response" && r.method==="PUT" &&
+        new URL(r.url).pathname===endpoint && r.correlationId===runtime.action.semanticCompletion.correlationId);
+      const owner="profile:"+context.fixtureId;
+      const entries=reviewLines("ops_audit").filter(e=>e.area==="rules" && e.target===owner &&
+        e.action==="update" && !context.auditBaseline.has(e.id));
+      assert(writes.length===1 && entries.length===1,"profile response or update audit is ambiguous");
+      const [entry]=entries,[write]=writes;
+      assert(entry.id && entry.actor===descriptor.auth.usernames[item.accountRole] && entry.role===item.accountRole &&
+        write.responseRequestObjectObserved && write.profilePut?.submitted===expected && write.profilePut.returned===expected &&
+        select(before)!==expected && select(observed)===expected && select(entry.before)===select(before) &&
+        select(entry.after)===expected,"profile edit, audit or readback differs");
+      profileChain={role:entry.role,target:owner,requestId:write.requestId,auditIdSha256:sha256Text(entry.id),
+        previous:select(entry.before),audit:select(entry.after),readback:select(observed)};
+    }
+    const reviewChain=readback.mode==="event-review-joined-record"
+      ? await reviewMutation(item,context,runtime,endpoint,observed,before) : null;
+    assertReviewedMutationOutcome(item.caseId, observed, runtime.lifecycle,
+      item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record")?.actualValue);
+
     return {
       schema: "media-server.v390-ui-runtime-mutation-readback.v1",
+      ...(reviewChain && {reviewChain}),
+      ...(profileChain && {profileChain}),
       fixtureId: context.fixtureId,
       ...(context.reviewedFixtureId && { reviewedFixtureId:context.reviewedFixtureId }),
       endpoint,
@@ -8168,7 +8272,38 @@ function validateDescriptor(descriptor, { rootDir, httpBase, runtimeDescriptorPa
   assert(rootDir && path.isAbsolute(rootDir), "runtime repository root missing");
 }
 
-function assertReviewedMutationOutcome(caseId, observed) {
+export function assertReviewedMutationOutcome(caseId, observed, lifecycle, input) {
+  if (input && /^RULE-/.test(caseId) && observed) {
+    const match=(key,actual)=>{
+      if(Object.hasOwn(input,key))assert(stableJson(actual)===stableJson(input[key]),
+        caseId+" persisted rule field mismatch: "+key);
+    };
+    if(input.tracker) {
+      match("tracker",observed.analysis?.trackingPolicy?.tracker);
+      match("reid",observed.analysis?.trackingPolicy?.reid);
+    }
+    if(/^RULE-0(2[6-9]|3[0-3])$/.test(caseId)){
+      for(const key of ["detector","fps","maxQueue","inputHeight","inputWidth","nms"])match(key,observed[key]);
+      match("minConfidence",observed.confidence??observed.minConfidence);
+      if(input.trackingClasses)assert(Array.isArray(observed.trackingClasses) &&
+        stableJson([...input.trackingClasses].sort())===stableJson([...observed.trackingClasses].sort()),
+        caseId+" saved classes differ");
+    }
+    if(input.eventType){
+      const scenario=observed.scenario;
+      match("eventType",input.eventMode==="scenario"?scenario?.type:observed.event?.type);
+      match("minConfidence",observed.event?.minConfidence);
+      match("direction",input.eventType==="wrong-direction"?scenario?.allowedDirection:
+        input.eventType==="intrusion-after-line-crossing"?scenario?.triggerLine?.direction:observed.event?.region?.direction);
+      if(input.eventMode==="scenario"){
+        const fields={preset:"presetId",lineDelayMs:"maxDelayAfterCrossingMs",loiteringRadius:"maxMovementRadius",
+          loiteringPoints:"minTrajectoryPoints",groundPlane:"useGroundPlaneMovementRadius",zoneThreshold:"occupancyThreshold",
+          zoneDwellMs:"minDwellTimeMs",dwellTimeMs:input.eventType==="loitering"?"minDwellTimeMs":"dwellTimeMs"};
+        for(const key of [...Object.keys(fields),"restrictedZoneIds","candidateTimeMs","cooldownMs",
+          "reEntryMode","reEntryWindowMs","reEntryZoneIds","targetZoneIds"])match(key,scenario?.[fields[key]||key]);
+      }
+    }
+  }
   if (caseId === "SRC-009") {
     assert(observed?.source?.displayName === "File Source Updated" && observed?.source?.zone === "South",
       `${caseId} source displayName/zone update is missing from authoritative readback`);
@@ -8185,9 +8320,8 @@ function assertReviewedMutationOutcome(caseId, observed) {
       `${caseId} profile mapping is missing from authoritative readback`);
   } else if (caseId === "RULE-012") {
     const points = observed?.event?.region?.points || observed?.region?.points || [];
-    const firstX = Array.isArray(points?.[0]) ? points[0][0] : points?.[0]?.x;
-    const firstY = Array.isArray(points?.[0]) ? points[0][1] : points?.[0]?.y;
-    assert(Array.isArray(points) && Number(firstX) === 0.1 && Number(firstY) === 0.1,
+    const pairs = points.map(p => Array.isArray(p) ? p : [p.x,p.y]);
+    assert(input?.polygon && stableJson(pairs)===stableJson(input.polygon),
       `${caseId} polygon mutation is missing from authoritative readback`);
   } else if (caseId === "RULE-030") {
     assert(Number(observed?.confidence ?? observed?.minConfidence) === 0.75,
@@ -8198,14 +8332,15 @@ function assertReviewedMutationOutcome(caseId, observed) {
     `${caseId} line direction mutation is missing from authoritative readback`);
   } else if (caseId === "RULE-074") {
     assert(String(observed?.scenario?.type || observed?.event?.type || "") === "wrong-direction" &&
-      ["forward", "reverse"].includes(String(observed?.scenario?.allowedDirection || observed?.event?.region?.direction || "")),
+      input?.direction==="forward" && (observed?.scenario?.allowedDirection || observed?.event?.region?.direction)==="forward",
     `${caseId} allowed direction policy is missing from authoritative readback`);
   } else if (caseId === "RULE-075") {
     assert(Number(observed?.scenario?.cooldownMs) === 9000,
       `${caseId} cooldown mutation is missing from authoritative readback`);
   } else if (caseId === "CLIENT-009") {
     const layout = observed?.userPreference?.workspaceLayout;
-    assert(layout && Number(layout.gridSize) > 0 &&
+    assert(layout && lifecycle?.configuredLayout && ["gridSize","density","dockSide"].every(
+      key=>layout[key]===lifecycle.configuredLayout[key]) && Number(layout.gridSize) > 0 &&
       ["compact", "comfortable"].includes(layout.density) &&
       ["left", "right"].includes(layout.dockSide),
     `${caseId} grid/density/dock preference is missing from authoritative readback`);

@@ -3,7 +3,7 @@ import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
 import fs from "node:fs";
-import { domSnapshotDigest } from "./v390_ui_completion_oracle_lib.mjs";
+import { domSnapshotDigest, reviewFields, profileSelection } from "./v390_ui_completion_oracle_lib.mjs";
 import { containsForbiddenResponseMaterial } from "./v390_ui_exact_oracle_runtime.mjs";
 import os from "node:os";
 import path from "node:path";
@@ -2324,6 +2324,31 @@ async function createNativePage(playwright, {
       pendingSafeResponseReads,
       safeResponseReadFailures,
     });
+    if (/^RULE-0(2[6-9]|3[0-3])$/.test(caseId) && request.method()==="PUT" &&
+        urlPath(response.url()).startsWith("/lab/analysis/profiles/") && response.ok()) {
+      const pending=response.json().then(body=>{
+        entry.profilePut={submitted:domSnapshotDigest(profileSelection(caseId,request.postDataJSON())),
+          returned:domSnapshotDigest(profileSelection(caseId,body.profile))};
+      }).catch(()=>safeResponseReadFailures.push("profile PUT readback missing"))
+        .finally(()=>pendingSafeResponseReads.delete(pending));
+      pendingSafeResponseReads.add(pending);
+    }
+    if (request.method() === "PUT" && urlPath(response.url()).startsWith("/ops/api/events/reviews/") &&
+        response.status() === 200) {
+      const pending = response.json().then(body => {
+        if (body.status !== "ops-event-review" || body.persistent !== true ||
+            body.audit?.action !== "event-review-update" ||
+            body.review?.eventId !== decodeURIComponent(urlPath(response.url()).split("/").pop())) {
+          throw new Error("event review response owner mismatch");
+        }
+        entry.reviewPut = {
+          fields: reviewFields(body.review), role: body.review.role, updatedAtMs: body.review.updatedAtMs,
+          flowSha256: domSnapshotDigest(body.operatorResolutionFlow),
+        };
+      }).catch(() => safeResponseReadFailures.push("event review PUT readback missing"))
+        .finally(() => pendingSafeResponseReads.delete(pending));
+      pendingSafeResponseReads.add(pending);
+    }
     if (endpointOwnedProjection) {
       // 공용 response listener projection이 endpoint-action evidence를 소유한다.
     } else if (captureOpsIncidentTimelineResponseProjection({
@@ -3640,6 +3665,27 @@ async function createNativePage(playwright, {
         requestLifecycleLedger.endInvocation(operation.requestLifecycleInvocation);
       }
     },
+    // 선택 직후·저장 직전 같은 실제 폼에서 값을 확인한다. 민감한 값은 반환하지 않는다.
+    confirmField: async (selector, value) => {
+      const field = page.locator(selector);
+      if (await field.count() !== 1 || !await field.isVisible() || !await field.isEnabled())
+        throw new Error("unavailable or ambiguous input");
+      const ok = await field.evaluate((el,want) => {
+        if (el.readOnly || el.matches(":disabled") || !el.isConnected) return false;
+        if (el.type==="checkbox" || el.type==="radio") {
+          if (typeof want!=="boolean" || el.indeterminate || el.checked!==want) return false;
+          if (el.type==="radio") {
+            const group=Array.from(el.form?.elements || []).filter(c=>c.type==="radio" && c.name===el.name);
+            if (!el.name || group.filter(c=>c.checked).length!==1) return false;
+          }
+          return true;
+        }
+        if (el.tagName==="SELECT" && (el.selectedIndex<0 || el.selectedOptions.length!==1 ||
+            el.selectedOptions[0].matches(":disabled") || el.selectedOptions[0].value!==String(want))) return false;
+        return el.value===String(want);
+      },value);
+      if (!ok) throw new Error("actual control value differs from input");
+    },
     fill: async (selector, value) => {
       await page.locator(selector).fill(String(value));
     },
@@ -3647,7 +3693,15 @@ async function createNativePage(playwright, {
       await page.locator(selector).pressSequentially(String(value));
     },
     select: async (selector, value) => {
-      await page.locator(selector).selectOption(String(value));
+      const field = page.locator(selector);
+      const choice = String(value);
+      await field.locator("option[value="+JSON.stringify(choice)+"]").first().waitFor({state:"attached",timeout:timeoutMs});
+      if (!await field.isEnabled() || !await field.evaluate((el,want) =>
+        [...el.options].filter(o=>o.value===want && !o.matches(":disabled")).length===1,choice))
+        throw new Error("unavailable or ambiguous option");
+      const selected = await field.selectOption({value:choice});
+      if (selected.length!==1 || selected[0]!==choice || await field.inputValue()!==choice)
+        throw new Error("selected option does not match requested value");
     },
     waitForText: async (selector, expected, waitTimeoutMs = timeoutMs) => {
       await page.locator(selector).filter({ hasText: String(expected) }).waitFor({ state: "visible", timeout: waitTimeoutMs });
@@ -4471,7 +4525,11 @@ function safeRequestBodyProjection(request) {
     } else {
       parsed = Object.fromEntries(new URLSearchParams(request.postData() || ""));
     }
-    return safePersistedRequestBodyProjection(parsed);
+    const projected = safePersistedRequestBodyProjection(parsed);
+    if (request.method() === "PUT" && pathname.startsWith("/ops/api/events/reviews/")) {
+      projected.reviewFields = reviewFields(parsed);
+    }
+    return projected;
   } catch {
     return { projectionError: true };
   }
