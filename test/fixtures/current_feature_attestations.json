@@ -1780,6 +1780,34 @@
       }
     },
     {
+      "id": "SAFE-202",
+      "review": "cb61ae8eff7b0af44aae26dbe5c12acab89b13aa0168c41f7cf77c5f32ff95fc",
+      "reviewer": "DEV-review-trust",
+      "implementationContext": "main-u7-recovery-5c22",
+      "reviewContext": "trust-u7-independent-fixture-4a377560",
+      "delivery": "team-root-trust_u7-frozen-8f8776a7bb54",
+      "target": {
+        "base": "4a3775606cf37a92d484fa095c3a855a466d8941",
+        "tree": "8f8776a7bb54935977214425a9f120b5101de276",
+        "diffSha256": "babbf7632f609268034bcc1342c13f4764e027dac1e436a84aa66de7c5cc5b43",
+        "candidate": "7f27afec5530e99129a5ee8289c64e2fb9e82bfb"
+      }
+    },
+    {
+      "id": "OPS-169",
+      "review": "cb61ae8eff7b0af44aae26dbe5c12acab89b13aa0168c41f7cf77c5f32ff95fc",
+      "reviewer": "DEV-review-trust",
+      "implementationContext": "main-u7-recovery-5c22",
+      "reviewContext": "trust-u7-independent-fixture-4a377560",
+      "delivery": "team-root-trust_u7-frozen-8f8776a7bb54",
+      "target": {
+        "base": "4a3775606cf37a92d484fa095c3a855a466d8941",
+        "tree": "8f8776a7bb54935977214425a9f120b5101de276",
+        "diffSha256": "babbf7632f609268034bcc1342c13f4764e027dac1e436a84aa66de7c5cc5b43",
+        "candidate": "7f27afec5530e99129a5ee8289c64e2fb9e82bfb"
+      }
+    },
+    {
       "id": "SAFE-110",
       "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
       "reviewer": "DEV-review-trust",
@@ -9449,6 +9477,20 @@
         "tree": "82b3e5fded6f7cb783c32e31ed4e07431f0e83fd",
         "diffSha256": "521634746b633c0279d209ae3f9cba9a8e681b330cbfa510a61ceca601a9907f",
         "candidate": "41462a3079adcc72fec70508da53e1eb33488fe8"
+      }
+    },
+    {
+      "id": "VMS-ACCEPTANCE",
+      "review": "cb61ae8eff7b0af44aae26dbe5c12acab89b13aa0168c41f7cf77c5f32ff95fc",
+      "reviewer": "DEV-review-trust",
+      "implementationContext": "main-u7-recovery-5c22",
+      "reviewContext": "trust-u7-independent-fixture-4a377560",
+      "delivery": "team-root-trust_u7-frozen-8f8776a7bb54",
+      "target": {
+        "base": "4a3775606cf37a92d484fa095c3a855a466d8941",
+        "tree": "8f8776a7bb54935977214425a9f120b5101de276",
+        "diffSha256": "babbf7632f609268034bcc1342c13f4764e027dac1e436a84aa66de7c5cc5b43",
+        "candidate": "7f27afec5530e99129a5ee8289c64e2fb9e82bfb"
       }
     }
   ]
