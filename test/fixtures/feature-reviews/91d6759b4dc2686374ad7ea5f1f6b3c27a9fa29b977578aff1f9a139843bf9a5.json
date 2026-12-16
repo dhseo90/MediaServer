@@ -1,0 +1,622 @@
+{
+  "schema": "media-server.independent-feature-review.v3",
+  "origin": "separate-read-only-context",
+  "reviewer": "DEV-review-trust",
+  "implementationContext": "V460-VMS-main-structural-29f2",
+  "reviewContext": "V460-VMS-independent-arch-87ff-B",
+  "delivery": "structural-29f2-arch-87ff-nine",
+  "executionCandidate": "87ff27f71089dfbc8a989f50bdf6e489ddc8e313",
+  "reviewedSourceTree": "402ef411cfa2dfbfd6a7d97dc33f3ee19f61e8af",
+  "sourcePublication": "87ff27f71089dfbc8a989f50bdf6e489ddc8e313",
+  "target": {
+    "base": "d5235fb1002c3993d52764ab6de937ccb569fb32",
+    "tree": "402ef411cfa2dfbfd6a7d97dc33f3ee19f61e8af",
+    "diffSha256": "f8e2de3d5796432980ec4cb3a73daeae914181fc24d5af236ad6a864a31a2090"
+  },
+  "common": "87ff의 집중 실행 241~244회에서 생성한 기존 원본을 재판독했다. 소스 승인은 87ff에서 게시된 c3ab 원문의 기능별 정의와 전이에 연결했다. 사전 예약과 기능·조작, 소유 감독기·종료, 바이너리·SDK·환경 및 원래 실행 지문을 대조했다. 242회의 수집 후 독립 판정을 거쳐 파생한 두 영수증은 해당 근거를 별도로 연결한다.",
+  "reviewEvidenceSha256": {
+    "packet": "2ca3980218e0b74804fa2bf4ff7f5eb88df1c6f0b17274d24da74f79c5542975",
+    "adjudication": "eaffbb3e52307603d819e9ac91fe033b45934abb907a0001daae99af961aeb6b",
+    "derivationDecision": "fe2bb918676c73d918748c5baa72d890f5bb37471709355475fb8c3c91e44831",
+    "priorIndependent": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+    "reviewReadback": "329bb259c8e74602d40b63dc520746eef69ae7b5500aab3b3b1a9caeeecdc44f"
+  },
+  "files": {
+    "src/ingress/webrtc_http_server_ops_foundation.cpp": "2cad578a2bf6b8d7d66eaed1dc1d82ad83cf11a49eaba388bdbb3700f8552ae7",
+    "src/ingress/product_ui_page_scripts.cpp": "9463afa281285dc94e40dfb47e4db3341f26ac19d3889d25ac4d334e5de55762",
+    "src/ingress/product_ui_server_pages.cpp": "e2ada8dbb3609bab2dec0ef798e4c2cf70402ffd60b050dd5de5958cf5dbfb22",
+    "src/ingress/webrtc_http_server_ops_incidents.cpp": "baf18bcd3609b18a3849844d414ae8d00bec5010fd7faabef5dda19d0452f340",
+    "src/ingress/webrtc_http_server_runtime.cpp": "b25e165655bb58452bdcedc0f1e5b852f11b16ddd651b43bd617acb0563ad503",
+    "src/ingress/webrtc_http_server.cpp": "e1716850583b971babc89673f4aa254f8b35eb18dfeac68a904cb83733410fec",
+    "src/ingress/product_ui_client_scripts.cpp": "f2a3e0ee86f0b868c73c441ded5e3f4d2616fc580d15a340c49151a9ef657bb6",
+    "src/analysis/event_storage.cpp": "eda6389442a37805119f9923813735f6289511449779f49b7d4bced5e09824d2",
+    "src/ingress/event_storage_application_service.cpp": "d204fec486abbcef5d247ac1acdbaea7f0ad03081de5ebc61f1f4ea0725da739",
+    "src/ingress/recording_application_service.cpp": "e52ea5367ef9a96d4d01e72e74bb256e94093bf70f0f2fa32a98e068398172e6",
+    "scripts/internal/verify_v310_operator_feature_correction.mjs": "acef68814c1016a44d5de7d60bdc5f1f1ea06e6876fa19ff3e87a0411cd50637",
+    "server.sh": "ee5d64e93c1091c43f50961b7ebe191cb59a5809116e13fff510d44725ec63d7",
+    "test/vms/product_shutdown.mjs": "f4ed919f2660e6c650b3ac4f0a9b5eef3f22ce94e86fc70cf34c4dc264aa9aa6",
+    "scripts/internal/verify_v410_recording_ui_contract.mjs": "556a6aa5c628a1655cdefe7b149b9af813be5ab31592ed4524e6ce6c62da4c3e",
+    "test/vms/events_browser.mjs": "812f3df486ff11dfa708d1f33f3f992ff9d7daa3b6a67d58965ea20f59cc7496",
+    "test/vms/rules_browser.mjs": "e18708f0538424d78b199ebbb22cf27358f78f63b30db2b2478efa14fc44e7ec",
+    "test/vms/search_detail_browser.mjs": "6f82635f8d9a430c5d6c90fad76d9c765049ed1a1f32cebe4711c781499850d1",
+    "scripts/internal/v390_ui_case_runtime.mjs": "fdc20721241675459586e3b349b6af78a1239d01c911a197aa3531c6fd5a7603",
+    "scripts/internal/v390_acceptance_ui_environment.mjs": "b894b524cd8fdf81102a185f3e5f71ea9b1a1e0f08ef26b610a43a925503c782",
+    "scripts/internal/official_run.py": "740703b30a3ca5759ec0f4056a41574e4f7747aa07a44326bd7c2c315d352069",
+    "test/vms/client_dashboard_browser.mjs": "a2dd4496182f60846a5f06e01b3fad15a73c3a8282723b4786d06b5fdcb05c6d",
+    "frontend/src/client.tsx": "bc49cea52ad1741283b991e1a20eec03f78be68cff5dba80adccc777d3664a14",
+    "frontend/src/client-dashboard-data.ts": "9111634e31dc3186e9607ceb4cc51b460430b99fb97f748d09ea569e2c0ec70a",
+    "frontend/src/client-dashboard.css": "0df7f19dea3e07fe11fcad3650ac22573d3bc46f73252100823b1fb4f508dcb5",
+    "frontend/src/client-dashboard.tsx": "1a883298d83c4daf28d7a11f22298b3ff51b867b26613f8e936abbfe2032ceb9",
+    "frontend/src/client-presets.tsx": "2bb8236bb976ee963fdc646a836d40ad9fe4e41f805fd50dbb77f309000b07ae",
+    "frontend/dist/client/.vite/manifest.json": "13c7a7a91fa478d00e8e2107343bc74f6fdf489c9a38ffec5eccbe310920f0a4",
+    "frontend/dist/client/assets/client-DKyVu2rZ.css": "93f3528691cf3b09288e06f5e851da2f149568b0449947792418b10381b55f8f",
+    "frontend/dist/client/assets/client-D0qbeOLB.js": "0f5b38e398f3b47de04ddc95257977c76251ba9189ccc395fd14fa8b5ffefa88",
+    "frontend/bundle-lock.json": "a1c759aa50200cf2607618e3f3b7378216deafba12cf23210fb677ebebb2ea79",
+    "test/vms/bundle_browser.mjs": "4148aaca24849e5fcf9e2d0d10111a08a11bdd804ad4a174499c30dbadc4da6a",
+    "test/vms/review_supplement_browser.mjs": "5ffcd766048991269cbd09dc2a20deb2d90c4581f3db432f406d96334b2f9a3f",
+    "test/vms/ui_observation.mjs": "34ad51c7b8fc5edf94c644b0caae5bcd588b14658a15a445142dfd33a93acbc3",
+    "scripts/internal/v390_ui_native_adapter.mjs": "127a9371a1d82927aa2e02a9d04c64136c95cc18f484b21d801aa936d2604cf1",
+    "test/vms/focused_sdk.mjs": "c7d3766aa138c4b5fd936e8651db625e865d8ea9857aea0b23b00ad6300667e7",
+    "test/vms/live_browser.mjs": "1c0539b2bec853c52bcf0b947c078baf9342ae6d8ecbe5f51846a3a4ec026f08",
+    "test/fixtures/ui_fulltest_case_manifest_policy_v4.json": "72a0191cee9ff1667565d633e4daed7abef02a2ececafc6477d6b473227aaaf3",
+    "test/fixtures/v390_ui_native_exact_cases.json": "af01d8c191b6430f2e556085317aefe39d5bc3d0af2499a9ea12881e7c16e85a",
+    "test/vms/search_detail_seed.cpp": "d17acbfbe7af4698acdffbe889bc92f3d746da1cca429ef702ea7f45f1d2d93c",
+    "test/vms/events_cases.json": "0e4f233520f7ffab2ac44705db41c9b21c3be44ce7d2dfd11458736412cf8d5e",
+    "test/vms/search_detail_cases.json": "a789027ac5f26057e46a40795acd14b1697359e4854fb3684def3a82ac213fd3",
+    "scripts/internal/v390_ui_exact_oracle_catalog.mjs": "f58aa0fc713cfff6d790f2fc0548c5c5281a67aade7fa725d835411fb79d3770",
+    "test/vms/review_supplement.test.mjs": "1d84b7ea1d232f0df908c208dccb305a63a6b6db4f4fde93bd9dd52a9846f7f1",
+    "scripts/internal/verify_auth_workflow.sh": "99ab664aed51ab9947ef5449694a7db5dbdbbb2fbb1c11da6eca0f6ab92e6b92",
+    "scripts/internal/verify_auth_routes.sh": "0710b1abd85b87252cba4aa79975542c0a0552727dbbdd1bf643702803a6fb2c",
+    "src/ingress/product_ui_auth_internal.h": "295958ccf1d280a6a3e75000cca5f8e72d5455a336ba0da097c89119eb15fa69",
+    "include/ingress/product_ui_auth_pages.h": "f27b9e8cfa6dd830c4dfc525e62d4522c2c0c0ddfb1b4bd3b8765160b902692a",
+    "include/ingress/product_ui_js.h": "f61abbc1aefe1b3bb0d4b2a1ed7515849f93e8080964fd8ed41a65d3c07c4752",
+    "src/ingress/webrtc_http_server_detail.h": "223738f27027689c9f4f14bfd4f1143859a1a6f3f8ee410e6c4dac98ee4b0b10",
+    "include/ingress/product_ui_assets.h": "57cd7f878fbb02fbf5961aa4cbdb32bd6a578af771ba54ed334bcb8872437278",
+    "include/ingress/product_ui_components.h": "8775e7fc7a2ae783575168749f429e81b7ba409db81e49f5823eb023f09b4cc6",
+    "include/ingress/product_ui_css.h": "1841030dce952ca62a816f0db1ef4e1d961dad48f35ea9f19579b9e45d2377c1",
+    "include/ingress/product_ui_page_scripts.h": "1371aae21b92dc0d1c19a87511b8cd4429167bfb09c8c8979845a629bcd3195d",
+    "src/ingress/product_ui_auth_pages.cpp": "c8ea1d0e45e93c452f3ae6627ca7cd40817213ebbe8609ebf5625d6de783d376",
+    "src/ingress/product_ui_js.cpp": "72281faa08969fb90a109da3fbd1038acf5401ecf00826dd401b43f770bdbe2a",
+    "include/ingress/http_auth.h": "b25ad169b07054bce69fc4a109b7d37522cd92308216112ec257795c69fce012",
+    "src/ingress/http_auth.cpp": "fcf6c9066015f59fd8fd7fcba477f9b4a572f74fc858b575941c9f05765a2ce0",
+    "src/ingress/product_ui_assets.cpp": "ab19f84c7c1cd58b5bfc21b80b6e60eb7ddd0c2d0617910b151b6851c4b7da22",
+    "src/ingress/product_ui_components.cpp": "7116df65b0c6361e6e571bb7f97e0e0d964194e844231f88a8fec3ed0768583a",
+    "src/ingress/product_ui_css.cpp": "e07b947af4248dc72e682c354d16801e27390316c03aed9b32b2488c28979e09",
+    "src/application/media_server_application.cpp": "34cde5490fa1aa2109f7ba0b3315f43725d7a681761204ea0dea96a0bce0515d",
+    "scripts/internal/run_recording_ui_acceptance.mjs": "5bf357d04e156f3082c7827684f12435b45af218562a493d6534e397346714b3",
+    "docs/ui-guide.md": "203d08366a60f3bccc6401a3018f60541ef6e72b37462352993bf13c37402e6a",
+    "src/ingress/webrtc_egress_session.cpp": "d883c905ad454ef13d4118a3457e4a9f69da63fb0c4b8ad0fa9efa3cc3dde23c",
+    "frontend/src/live-cameras.tsx": "2292425e1682612311fe2382b5d0c1c0d05689c8fc79245d611d42c24b285d71",
+    "frontend/src/live-workspace.css": "89e15632b0f1fb654286010f2813bf1b4b7af6ae0ed4e84103ab9cf3990d8ae0",
+    "frontend/src/ops-live.tsx": "ecd49c10e8aac869c938611bf7bf89a5d80424ba73cc39aa041486ad93f85887",
+    "frontend/src/ops.tsx": "5632c6a52c5517419e54390cd6cbf81b626859d98237792fc260c41312c10083",
+    "frontend/dist/ops/.vite/manifest.json": "b6db6c6bf3e12e2af8a95b179a0c17281d0d84058f888e8502fe6801c90b0b12",
+    "frontend/dist/ops/assets/ops-Pb30Dzud.js": "ae8bd7feb4d48e881da40d7944203bc125f229d7acf80ddc3e6e7104b30e8e02",
+    "frontend/dist/ops/assets/ops-CZyHaVwG.css": "2f32ee74a2538e03b73b31337e3eeaae888f5f7c9c41d81d38bccfe038572efd",
+    "frontend/src/search-detail.css": "bc3febf7b6ba0b820d539a4dec10cadc36d7c9c59abc120b96c61c3da121e98d",
+    "frontend/src/search-detail.tsx": "5732a8de641bff4c14ff815a39f33699e6722b43d672c854d7eea91187451084",
+    "frontend/src/search-playback.ts": "105988e922b54641e7170e4ce8753683f6b67a97647e93b71f5db345de2290ab",
+    "frontend/src/channel-save.ts": "8ded40bd40fdcb751714ca79b2721a4e50130df4c11f3884614ed2eb2cb7e1e4",
+    "frontend/src/channels.css": "4894045e5af3589e354340ce3b4f6318183d74341ed097c6815691c4fca9b92e",
+    "frontend/src/channels.tsx": "291994aad175196cce852a4f2dee69e759bc00be3e3526b20967b99091f95d5e",
+    "frontend/src/users.css": "7b357f33ede29bf8dd425b50c0cc30d4b20aef2776ca2bad0f123b210326f9ed",
+    "frontend/src/users.tsx": "04b5f013fdcfed4c71f9cb0b301e79fa7186aef216ae21d0861b68cecfdf3db7",
+    "frontend/src/rule-frame.ts": "799ba26325021843a781b6f650a1ccf5a16a9ab7c1e3c723649af01c8ac5c1d1",
+    "frontend/src/rules.css": "9de3a2d1356dea5b83d44c2846eb756ec60c42587530a0e942d4bc3af2b25a42",
+    "frontend/src/rules.tsx": "221173612962318156b449ab2c160bdc31cc238f3cc945b456503986bcd14ef4",
+    "frontend/src/scenarios.css": "010e305e604087ddf8cc60c65588fd30209cb9d389f5f996f6d72aaaa8127aeb",
+    "frontend/src/scenarios.tsx": "fe3521aa0a56c02da1780e38e4c5d1f184b8383db3e27f36750a431b95882b2c",
+    "frontend/src/timeline-time.ts": "d013c86ae997488e9863f5feffc7f8c239cf5f486d2d823132a6e682808b342b",
+    "frontend/src/timeline.css": "e5d7f9137c45cdac7dd5f22fba59cb0abc0f96eef18e029a7821ee79a1046c5b",
+    "frontend/src/timeline.tsx": "93cc93dad012ec37700e7288695846e59ed9da7e0f59a455b842a630420cb4c0",
+    "frontend/src/events.css": "0561b519b6bbb7ff40c663a9256d8b4a6548adbc06d2e1801d0c0b34601f0031",
+    "frontend/src/events.tsx": "a742b71950dba854c6ba21c3b361334cfbcb61dbc34c72fe22c87b0daf6377e1",
+    "frontend/src/search-query.ts": "2467c45e54d5c5516b0f64c46706e529682a20707268d235e797fb9e970a1b4e",
+    "frontend/src/search-workspace.tsx": "daf6897b6d730979edb5276f258a37f55a7c949cf46f090812cff4d037c55cf9",
+    "frontend/src/evidence.css": "5122ebd875670a78b54d6e3b6d03d7aa05b0ed11afa3621a491d772288f4bb83",
+    "frontend/src/evidence.tsx": "81795aa5bae1d233ee4c0ba528e118eca2cdc0c8a8d9763e5e10f52fe19f14bd",
+    "frontend/src/record-review-panel.tsx": "fc3112b46de31bad68d5fad6917ce47f9e16290ca77f7d0ab2beb41fafaa4d44",
+    "frontend/src/record-review.ts": "9db75f7c83544a7f28b7c70d8e5f5c2cc0842d4e88c139eb4e7e63e245bada7b",
+    "frontend/src/ops-summary-data.ts": "25694de45e94161232453a4822f099e20c33cc72f3f5b405aeee50cb40ccce8d",
+    "frontend/src/ops-summary.css": "68455efba8632b2e68cf88eb5f38d6c812f929706894973e7824fa86405cf8e6",
+    "frontend/src/ops-summary.tsx": "faca5bc7a85606ba813dbbe559c0169a1b23a47aadf7fb1de8ec85bf36da3ab4",
+    "frontend/src/integrations.css": "b2c60ed0962acac10ac7db8fedc1d79a46200bbfc0002d7f4622556807b86650",
+    "frontend/src/integrations.tsx": "d9b516ef9e5400017cbc5154a7a4a21cca5a494ecdd39cc89af805a985aeca32",
+    "src/ingress/webrtc_gst_utils.cpp": "75d93b02a453414064377ee0550f7bab52de4c06581ca5dfd73cd0bcd6710c89",
+    "include/ingress/webrtc_gst_utils.h": "f315b3669543226b14785964ddb6cbad4e15c9603e44a7f00558d2260cb6f4a1",
+    "test/vms/shell_browser.mjs": "54ae257d5f21b9e5a7e76f1eb9731e6d9df0c9787f6603457ece2a7b3034bed2",
+    "frontend/verify_bundle.py": "a41e4f6214841fe24986eac57564c700d5759e6d9ff73d128947058c9266edac",
+    "scripts/internal/official_run_binding.mjs": "72e0122ce2a805d7992c3ba5f680d96aacfdea05a7acbc9706f490bcb9cc57ca",
+    "scripts/internal/official_test_browser.mjs": "b197194c90843e0561a19920e6a3061b349e73aa4ee6644fe19cf37947ce9eb8",
+    "scripts/internal/official_sdk_child.mjs": "84067238aae978cea18ec975cccfec9b0f91df70b24699906687b8711d1ce9c4",
+    "scripts/internal/recording_ui_after_playback.mjs": "812f96da609737b5047ebc7a20e9928dabf423eab6a7ea874098a64950072821",
+    "test/vms/auth_browser.mjs": "6f4aabbeba95f394a4f5e084ec27ace015d2d2de5e2440173b01ae4dc37a2aa4",
+    "scripts/internal/prepare_manual_ui_fulltest_seed.mjs": "c40e898390cd38b809a026fc586c5c984d01b1042150595e8d79e442455da001",
+    "scripts/internal/script_arg_utils.mjs": "bfcb0ad13deaace2b42e5f425afc06a7e5f98e5d31e1df5feae06ef3bd9e447c",
+    "scripts/internal/verify_local_ice_guard.mjs": "850efb6184903429e5d0e89003746933be4b34da84426dd16d0b9c06b1178e54",
+    "test/vms/shell_cases.json": "d2246a91b77d984907f07c8e1d53ba2b456109c08ee59ad156c09e37b93ff6bb",
+    "test/vms/bundle_cases.json": "ae8a562937dfb29f18e8fc7699d8fdf6f9aa755a142e8089ad9c677b7f2cb573",
+    "scripts/internal/official_sdk_child.keys": "f1416048db3b8234fd900c0965c6b5097a1560678d4bd3278ce4002d1fc95e4a",
+    "test/fixtures/manual_ui_fulltest_va_seed_matrix.json": "331197cbfcebbcef6b0513107be635a93a0259b9de95dc1a92e589f22ad7b023",
+    "test/vms/auth_cases.json": "8d4a642a4a2a6ff0d922807271d5b574b715008173c7164a168d523b85b83a6e",
+    "config/docs_ui_assets.json": "62cb2afc1b8569bdc18c588012b9d6501ceba1feeec3e886fc44b1db32ce2cf6",
+    "VERSION": "656cd3a27fe3b73475a1fc9becaf4a4d06d25b482904d8dab14429787a23657d",
+    "test/vms/live_cases.json": "1a444fb1b00f06e9910a6fbe7c1ac20a829eef92c2791ed4a3406b698028342c",
+    "video/sample_h264.mp4": "4e7dd9a8c0a699df3e301ea07b0e251f54abe757df3de02b4cf35aa6333a3111",
+    "video/va_four_scene_sample.mp4": "bba0c676f6cfc5fcad72ecaaf1c8db104d3a96b89329f96ca3108621ec3abb0b",
+    "frontend/.npmrc": "c7d3c95bf0427456ab204c7f5c72650ae1942d59754ab849ef8040ce10278a12",
+    "frontend/package-lock.json": "8b7e850ef8aeb8bcd1b227ef1beb14bddbe6669a36536a34814b00bc2c79b7e3",
+    "frontend/package.json": "e3b08f93ed1604770d4efdb56d1030468b690bcf9485e1f89e60c9ead8cdba09",
+    "frontend/scripts/notices.mjs": "87b489ef84aa0496f9d2b4d16c3190087b499dceed0ed8c64d243915819fa96c",
+    "frontend/scripts/toolchain.mjs": "7ce17920c1f41deaf579ea1311dcf1c0591e860e15b181dff58613907138233b",
+    "frontend/src/navigation.css": "fd7a4eb281faac22edc9e02ed879644d316d3498cfab01117df49fbfeee3acf5",
+    "frontend/src/navigation.tsx": "86e5b4e0a3b464c54f4dca39a84d025f9c0d688ca6020d3b47ddf87cf2a254a5",
+    "frontend/src/skip-link.css": "56a10d1fc43cd71d15b5dfb3a84e33f8cff7723562e9f96c5494ce11c5f3bf1a",
+    "frontend/src/skip-link.tsx": "7e94ef48aeeae92ca9c392cdb5498559e059028352a22155db26d3c7eed28613",
+    "frontend/tsconfig.json": "4bb82ee752c915bfbb1f67809c16069dbb84740cbec83de6f595130124bfa2f9",
+    "frontend/vite.config.ts": "875048cf45bfb0281b23a6cfbb130e00b282f1a78dd6995b0e94595443b19317",
+    "include/ingress/vms_bundle.h": "c32b0c40678227dce83dc6b6e77f6f04c76a434788f5c19ece79db4ae9d62ee4",
+    "packaging/frontend/embed_bundle.py": "d9a6fe41d253a0feb73f145f07926f60052a4d3894991ae677d89415f9ba5089",
+    "CMakeLists.txt": "d9963147925d3925022ae2eea42758029d99ac0a118ab305c7bbce25fa874d53",
+    "frontend/THIRD_PARTY_NOTICES.txt": "98378de7c7af0d3d794289feaf07d65a1a8d0b730a4d77264cc9061616c060fe",
+    "packaging/linux/Dockerfile": "099fe78d2bccb22d3f367e6456cee5ec8cf950fa00d38590507cbc3b99101727",
+    "packaging/linux/Dockerfile.dockerignore": "6876cbc9c8efb0f974757a46566c405af62b68db6a4c710d314be9fe29dd890f",
+    "include/analysis/event_storage.h": "68d75dbd5469802fa3b0bd3e5e1437c4a8611c74bfcc1a2315ab8c09a3eaae7b",
+    "include/ingress/event_storage_application_service.h": "11a138feed04340cd803332bd96e50483c2bb79059f5c075b385754fe28a445a",
+    "include/ingress/recording_application_service.h": "12a76bd3a4567b2436a402d8681bac723322516f89b987b73cb7613e68fb111a",
+    "scripts/internal/recording_search_application_smoke.cpp": "d5d046f6b5e5053f8dac52c407519ad551f927d87dab37a09360a3676aaf3a1e",
+    "test/vms/live_ice.test.mjs": "e0796c0a9e50f0c18281c33d46acaa80d808b503ded5720d825bf1bd19446491",
+    "scripts/internal/event_clip_reuse_smoke.cpp": "bfb1e94654fcb253bc0aef27a9334cce6c72b904ccffb74a3b818cfadd83ba30",
+    "test/vms/language.test.mjs": "2fd65e5c6aba26ca6d87a5f6ef7f221da117b07020d406b0dbf2575b98183422",
+    "test/vms/search_playback.test.mjs": "2e3a3ba7b755cb4612b24f613260abe1512b51e4ed7a19cf70c60aa727ae32a3",
+    "scripts/internal/recording_search_ui_state.test.mjs": "ff306a60e902a874546be447cdaabdb0f8bace073e575e39acd8cd46d2ea1359",
+    "scripts/internal/visual_search_ui_state.test.mjs": "a553e6d2ea638f4c9cb26ef34933c6a96cc3e7b303b66275564ce63749c94ded",
+    "scripts/internal/recording_archive_fixture.py": "fa5360f77462fce2c4bdfb899f1c0f2020a08f4cd94562e0ac0b184a3d7180f4",
+    "scripts/internal/recording_build_freshness.py": "8165b570797004c5a4bd62165e8818c49b64a09e78a9ad131c01ec3fa889054b",
+    "scripts/internal/official_test_environment.sh": "e3df268a697edc93a49f2a53246883499cfd13ac5f83f80878ff58b36aba1e1a",
+    "scripts/internal/env_common.sh": "2c147e1002bbb5985cbfc3784382f912237727e3a73eea030465230ecb118f43",
+    "scripts/internal/verify_v390_event_storage_application_boundary.mjs": "5e8a3924599a2aeb70081000d11f5a63bf8862e005bbacf70581a29af01591f6",
+    "scripts/internal/duration_observations.py": "146909270e7224c6a44e301aa7ff2410f7be25b2c9293cd0b93d6687d8893d8c",
+    "scripts/internal/recording_media_test_fixture.h": "57271b2c5eb21d3d68dd07644d5f82e26420bc6cdd15c8b1aaa54d4b607e23b2",
+    "scripts/internal/v390_ui_completion_oracle_lib.mjs": "6c40a2769fa1761bd22edf3fdc69943f93db88151cada5623b2581133479d393",
+    "src/ingress/product_ui_client_css.cpp": "5c7e923d394c9e6d5c721f743ac9f77d55500a800db10339f399645553583f48",
+    "src/ingress/source_view_registry.cpp": "52cf496bb25735fe3d8dc3ae86b47005c74ed1392535652f040d818e393dc6a9",
+    "src/core/stream_key.cpp": "97e7ae8502fee34b890ebc36df6a4eb784f822db7d17cc4e181860050c96e273",
+    "src/core/source_request_parser.cpp": "a6d6c35b3eb8daa2589fb7edbe9e64be21b6106ac9dcb3cc3f87d41f16476742",
+    "src/analysis/analysis_session_service.cpp": "b9d2a591048a0a99b5882e3b2cb6c483f87ec473a648691b9e4f02b165cff8ef",
+    "scripts/internal/verify_client_live_workspace.mjs": "6d2e8da944d5d5578add3de159b2249822ba9b877780f9c1395c7e993365f794",
+    "scripts/internal/verify_client_source_dock_events.mjs": "953db7617c8756b1faf3eeed92eba81c01b69007dced292cd2dd685177e70071",
+    "scripts/internal/verify_client_tile_disconnect_contract.mjs": "1b29bf3a0df5fb1b39248439a93d30c3ed33431b059db48b39c4d548cd0a0659",
+    "scripts/internal/verify_client_tile_info_overlay_health.mjs": "57646d4400b59edc26ebd7dae2fad68a87b51f832639e2f22d0d91fe1b50b6bf",
+    "scripts/internal/verify_ops_client_ui_smoke.mjs": "a098a37bec8ad7c95717d5ddbf36030b741a57b96001bae193c57f5006e7a5a3",
+    "scripts/internal/verify_ops_source_group_site_management.mjs": "4e7698b8a14faa25a084c9a75c08600f01e71306db90721405337149b9b8489c",
+    "src/analysis/intrusion_after_line_crossing_scenario.cpp": "a26f25e04afa782bbcfeb41610be6cdd29c6eb8d125757830bd0e56b547efba8",
+    "src/analysis/intrusion_dwell_scenario.cpp": "ff7c7b30d6b2bb70216f310547cfca20c0e57c0c6eaf87e7be46fb1cc1e68d5e",
+    "src/analysis/loitering_scenario.cpp": "16811d4060e3c4adb9d872f06b78437b6cecb31e20efb03b1f1ea82aa1920a8f",
+    "src/analysis/re_entry_scenario.cpp": "ed9097fb9ff8aba12cf8a4eaf1dc17a14ac242ec25a3f0142b9a42e15cf0dfab",
+    "src/analysis/scenario_engine.cpp": "1f5505eb193f345e767654359f3ac4efca3911f8ff94f6f31e999537f2cfdef6",
+    "src/analysis/wrong_direction_scenario.cpp": "c2571804731974a022797b105a2073be9a9f17b3626a4f7b5c4b51ef96e1c695",
+    "src/analysis/zone_occupancy_scenario.cpp": "63ab657bff156f809c6827844bd5fefd5067d663d208daa40909116c52a4865b",
+    "src/analysis/event_rule_engine.cpp": "12662abf40c8459b869849dcd453e09d5848be5665e2714e9a52661817feb237",
+    "test/vms/scenarios_browser.mjs": "93dad3336575d2fecfcde398961b1611b95d6de3f8c783090e5767560907d645",
+    "test/vms/scenarios.test.mjs": "b7fcd26aab44f0905f6b08bc3b04f3cc735cce9955bd7d008eb909c2ce0ddbda",
+    "test/vms/scenarios_cases.json": "41c73fe1b5811fa31070269b9cbb88c4cd8b403d1e2b957064d8a593ef3b30b3",
+    "video/sample_h264_video_only.mp4": "b1d90231de3c6b816e58715c9b12ba54bd31583301d08e943e678e46b02ad18b",
+    "scripts/internal/verify_ops_scenario_builder_ui.mjs": "510f6f79dbd6bc22cbdd1954a3ed6f8781de15d0f8f3360300468e3f7d475bd5",
+    "scripts/internal/evidence_ui_state.test.mjs": "b39de7e1e2731d33d1da21bbb71afddfea028e1f43825f8ee1228549a5d60f16",
+    "scripts/internal/recording_playback_status.test.mjs": "95c6c1cf850fc69cb500a3860d9fdc15073fc993da38c3eb24827b5fcc385e54",
+    "scripts/internal/verify_ops_route_boundaries.mjs": "e1044cac5ea62b7dc83ff0bfcd9e139065a133cdeb77d57fbff7b291ac4afcdd",
+    "src/ingress/product_ui_ops_users_script.cpp": "7e6dff166bcd4da68e88322543ecc2546173b16ce7e6ddbbc365b0a48435bdf4",
+    "test/vms/users_cases.json": "77ffee6388f02b144ad3c213534e82a601cb8dc27f343bdd642c63b9f7ee6f4c",
+    "test/vms/users_browser.mjs": "9aaa95de29776b315ddff18efff737f8ce188aea5502cce9ae70c8696ae1c8aa",
+    "test/vms/users.test.mjs": "b55e1759918ba60601b3813a66b10af054ca19972a333356c9220a4f551bc11f",
+    "scripts/internal/verify_ops_audit_trail.mjs": "08b1abb26261893960379b7dab8994a9da5c5e3407133fbc1f1e430f82976269"
+  },
+  "transitions": [],
+  "features": [
+    {
+      "id": "EVT-061",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "d61d77aa6e0c64cc2953f07870ad94e824d43a0e7e1a6d28292f309c113364bd",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "242회의 실제 수집 원본과 후속 독립 결정의 관측 좌표를 대조하고 파생 영수증의 지문을 확인했다.",
+      "observations": {
+        "normal": "검토 폼과 영속 행에서 이름·별칭·재분석 사유를 대조했다. 별도 전송 사건의 저장 순번 251과 PUT 후 재조회, 변경 전후 전송을 확인했다.",
+        "error": "PUT 전후의 원래 사건과 보호 저장소 지문, 교정과 분리된 독립 재조회에서 원래 사건 필드가 유지됨을 확인했다.",
+        "boundary": "offset 250의 첫 조회, PUT 뒤 자동 갱신과 재진입에서 같은 사건 행과 교정 카드의 표시를 연결했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "review-supplement-reservation.json",
+            "sha256": "04b9714d54141b1a0c4cd39b42ba59668d5b1578be6ca440ad8f2d0daebfe8da"
+          },
+          "map": {
+            "file": "review-supplement-map.json",
+            "sha256": "11e25f6282b71d530f66bfcef79d28f37a69bc1f175e98d77c7984423442268f"
+          },
+          "host": {
+            "file": "review-supplement-host.json",
+            "sha256": "2b1326b25d2b2f1a652f7ea19599a41e39439e53bb9ce280d638bbb193526712"
+          },
+          "derivation": {
+            "file": "derived-supplement.json",
+            "sha256": "fe2abda72f25182b2ace27775f95bfa826877a0d142b73724e8710b656e7922e"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "57cac58aaea26e8c7638b3e2849543e5ac661e057e2990c2b3c3db17f42afacd"
+      }
+    },
+    {
+      "id": "SAFE-041",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "944ca1d1313e8a4e680a926a2e37429f6b95c2ebea0c0d444d58b346384a52e3",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "242회의 실제 수집 원본과 후속 독립 결정의 관측 좌표를 대조하고 파생 영수증의 지문을 확인했다.",
+      "observations": {
+        "normal": "incident-action-update 감사와 운영 검토 행을 확인하고 전후 전송과 viewer의 두 화면에서 허용된 결과를 확인했다.",
+        "error": "실제 POST 본문 일곱 개 및 양 시점의 메타데이터에서 운영 전용 필드가 배제된 것을 확인하고 RTSP·WebRTC 진척과 반환을 대조했다.",
+        "boundary": "Dashboard 카드와 Events 선택 행의 사건 유형과 시각, 두 응답과 선택·초점이 일치했다. 전송 사건의 저장 원본과 POST를 별도로 확인했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "review-supplement-reservation.json",
+            "sha256": "04b9714d54141b1a0c4cd39b42ba59668d5b1578be6ca440ad8f2d0daebfe8da"
+          },
+          "map": {
+            "file": "review-supplement-map.json",
+            "sha256": "11e25f6282b71d530f66bfcef79d28f37a69bc1f175e98d77c7984423442268f"
+          },
+          "host": {
+            "file": "review-supplement-host.json",
+            "sha256": "2b1326b25d2b2f1a652f7ea19599a41e39439e53bb9ce280d638bbb193526712"
+          },
+          "derivation": {
+            "file": "derived-supplement.json",
+            "sha256": "fe2abda72f25182b2ace27775f95bfa826877a0d142b73724e8710b656e7922e"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "ed6efd88bde1a81e961a283450a49272c32c1854f5efd735972dc37b86ffebdc"
+      }
+    },
+    {
+      "id": "VMS-AUTH",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "57fecd22ce7b332ebcc102ac5ce51e11db932902129619518144b806a307f645",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "초기 설정·로그인·초대·승인 대기·암호 변경의 실제 역할별 응답을 대조했다.",
+        "error": "잘못된 코드·암호·초대 요청의 응답과 표시, viewer 403과 복귀를 확인했다.",
+        "boundary": "초대 재사용 거부, 승인 전 계정·세션·뷰 부재와 기존 세션의 철회를 확인했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "live-reservation.json",
+            "sha256": "d21bca4081c61566b35997eaaf7bc6f99cbe4f28533cf6aa6aa02a5bdc0ab057"
+          },
+          "map": {
+            "file": "live-map.json",
+            "sha256": "dd96b02ff20a6adfd29b0314e9b75f0c67b51f0edf3a76a5a5438c1b7f6fb0c5"
+          },
+          "host": {
+            "file": "live-host.json",
+            "sha256": "ef240641b631ead2f8cd63face00882633bebeeb144a674c1fb7bbc4c5f1abd5"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "fd46475ff34380da696a7361a31e9335d61ed9436abc33421f695ee87688e454"
+      }
+    },
+    {
+      "id": "VMS-BUNDLE",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "5ed65ff0f030977bbd5d7e03b78b127a2a01724cb4cc8d1044322d837e2c8f47",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "운영자와 viewer 화면에서 키보드로 이동한 대상과 자산 지문·MIME을 확인했다.",
+        "error": "익명 401과 viewer의 운영 경로 403, 누락된 자산 및 이전 자산의 404를 대조했다.",
+        "boundary": "같은 출처 자산의 GET·HEAD 길이, 빈 HEAD 본문과 암호 변경 대상 역할별 GET·HEAD 이동 및 POST 거부를 확인했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "live-reservation.json",
+            "sha256": "d21bca4081c61566b35997eaaf7bc6f99cbe4f28533cf6aa6aa02a5bdc0ab057"
+          },
+          "map": {
+            "file": "live-map.json",
+            "sha256": "dd96b02ff20a6adfd29b0314e9b75f0c67b51f0edf3a76a5a5438c1b7f6fb0c5"
+          },
+          "host": {
+            "file": "live-host.json",
+            "sha256": "ef240641b631ead2f8cd63face00882633bebeeb144a674c1fb7bbc4c5f1abd5"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "dfd8bffc915a97a61c8636c647ca22417cd7124530155eb712f35daffbc44214"
+      }
+    },
+    {
+      "id": "VMS-EVENTS",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "51c117b48b247bd366c53c88dd1d87d147c0ed224e0869aff8daa0beca1bed9a",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "사건 저장 행과 재조회한 검토를 연결하고 사진·클립 재생과 Range 응답을 대조했다.",
+        "error": "서로 다른 사진 ID와 충돌하는 클립 시각의 첫 404, 검토자 권한 회수 뒤 401, 오류 표시와 미디어 미개방을 확인했다.",
+        "boundary": "선택·필터 복귀와 늦은 응답 폐기, viewer 접근 거부, 미완료 자료의 재생·다운로드 제한을 대조했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "events-reservation.json",
+            "sha256": "eb0aea21523c1320497ab1459d9273e2a3d0e96eedfd86d2f1832ae65a78bf45"
+          },
+          "map": {
+            "file": "events-map.json",
+            "sha256": "12d0871fc2b0c20dd19903bd9d0d5f2a5ab8aab450ee6ddcaec529a6e7857c74"
+          },
+          "host": {
+            "file": "events-host.json",
+            "sha256": "b1e109efeb3897d23ba3bd1247eb6b1ce125703f8d43fa92e929cc04eb2a1dd7"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "1d493f2f63449ff843cce663033319472afa4aee4594ce09a06dcf5b98cf3b7f"
+      }
+    },
+    {
+      "id": "VMS-LIVE",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "832a8f26a1ff3a02db2ec9b48a85cbddf690ab70cafd285e71bd6ad48477816c",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "viewer와 관리자 미리보기에서 실제 프레임 진행 및 같은 offer의 ICE 선택 경로를 대조했다.",
+        "error": "할당되지 않은 뷰와 운영 경로 거부를 확인하고 같은 후보의 ICE 오류 판독을 구분해 확인했다.",
+        "boundary": "준비 행 네 개를 제외한 실제 접수와 저장 448건, 종료 시 세션과 프로세스 그룹 반환을 대조했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "live-reservation.json",
+            "sha256": "d21bca4081c61566b35997eaaf7bc6f99cbe4f28533cf6aa6aa02a5bdc0ab057"
+          },
+          "map": {
+            "file": "live-map.json",
+            "sha256": "dd96b02ff20a6adfd29b0314e9b75f0c67b51f0edf3a76a5a5438c1b7f6fb0c5"
+          },
+          "host": {
+            "file": "live-host.json",
+            "sha256": "ef240641b631ead2f8cd63face00882633bebeeb144a674c1fb7bbc4c5f1abd5"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "0107975efe675877509fb4b0c49566ff4a5980004a4828753bea4a5f28b94fde"
+      }
+    },
+    {
+      "id": "VMS-SCENARIOS",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "6e9859995ec3aea1f9a4d1abfceb3184083b9e1c96b6902f6465d1bf3dcd2292",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "여섯 시나리오 유형과 선택한 영역·채널·임계값·체류 조건을 저장하고 재진입한 결과를 확인했다.",
+        "error": "빈 대상·미지원 선택과 편집 제외를 확인하고 503 이후 기존 임계값 3과 재시도해 저장한 값 5를 대조했다.",
+        "boundary": "좁은 화면과 언어별 재진입을 확인하고 같은 후보 오프라인 자료에서 숨은 조작, 이전 alias 우선순위와 유형 전환을 대조했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "users-scenarios-integrations-reservation.json",
+            "sha256": "94a22c3afdf9bf7bb507753487e29f596dbe38f8c0141e56806617e5db931fbe"
+          },
+          "map": {
+            "file": "users-scenarios-integrations-map.json",
+            "sha256": "ac11c72095a37c14164e3a444ef1ef75881b31395caeb20b022ed19d96906490"
+          },
+          "host": {
+            "file": "users-scenarios-integrations-host.json",
+            "sha256": "e69f813116f622ca4150e354d35147ecaf597558b2c54eac7a08d15649043267"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "5702a3a8d7b575cef4fd74401746cfc9097379eb5924fc07bd1918d0256d76b6"
+      }
+    },
+    {
+      "id": "VMS-SHELL",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "45764ebbc1f5c89d0cb427b28a582a150d893cacc40696c2a0ff376372c38db3",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "세 역할의 표시 링크와 실제 목적지 조회 결과가 일치했다.",
+        "error": "익명 사용자의 로그인 이동, viewer와 integrator의 운영 화면 거부, viewer 메뉴에서 운영 링크의 부재를 확인했다.",
+        "boundary": "세 역할의 다섯 화면 폭에서 메뉴와 초점 반환을 확인하고 영어·한국어 및 밝은·어두운 테마를 대조했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "live-reservation.json",
+            "sha256": "d21bca4081c61566b35997eaaf7bc6f99cbe4f28533cf6aa6aa02a5bdc0ab057"
+          },
+          "map": {
+            "file": "live-map.json",
+            "sha256": "dd96b02ff20a6adfd29b0314e9b75f0c67b51f0edf3a76a5a5438c1b7f6fb0c5"
+          },
+          "host": {
+            "file": "live-host.json",
+            "sha256": "ef240641b631ead2f8cd63face00882633bebeeb144a674c1fb7bbc4c5f1abd5"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "dfa490cc724ffda879258439f05b915f6d14427ea76fade568a2d6ffb6be5631"
+      }
+    },
+    {
+      "id": "VMS-USERS",
+      "implementer": "V460-VMS implementation",
+      "definitionSha256": "b0c79cd2875dac29da3d8be9207165c18c5dd508c6e4eae040b2760bfaed2ada",
+      "priorSourceReviewSha256": "c3abaaa394f8601f3447205b4122f8cb3fc126bbe3cea6fe48930776ca06b567",
+      "transitions": {},
+      "impact": "evidence",
+      "rationale": "해당 회차의 독립 집중 UI 조작과 원래 실행기가 발행한 영수증을 세 조건에 대조했다.",
+      "observations": {
+        "normal": "승인과 직접 초대의 응답, 배정된 뷰와 다시 읽은 권한을 대조했다.",
+        "error": "503 뒤 추가 쓰기 없는 재조회, 거절한 사용자의 권한 부재 및 마지막 관리자 비활성화·강등의 409를 확인했다.",
+        "boundary": "승인 전 계정·세션·뷰 부재, 복구·비활성화의 결과, 좁은 폭의 키보드 조작 및 같은 후보의 지연·중복 제출 자료를 대조했다."
+      },
+      "findings": [],
+      "decision": "approved",
+      "additionalObservation": null,
+      "executionInputs": {
+        "actual-ui": {
+          "approval": {
+            "file": "approval.json",
+            "sha256": "74062398bc17ca253b7ae2bc4c25bc9b68ab3304497d9485d5c1b7da4ed19bd8"
+          },
+          "plan": {
+            "file": "aux-plan.json",
+            "sha256": "5e8c8f7b6f67be720543d1e38e3f09e733881c13e521537178b3d08eb03fedd4"
+          },
+          "reservation": {
+            "file": "users-scenarios-integrations-reservation.json",
+            "sha256": "94a22c3afdf9bf7bb507753487e29f596dbe38f8c0141e56806617e5db931fbe"
+          },
+          "map": {
+            "file": "users-scenarios-integrations-map.json",
+            "sha256": "ac11c72095a37c14164e3a444ef1ef75881b31395caeb20b022ed19d96906490"
+          },
+          "host": {
+            "file": "users-scenarios-integrations-host.json",
+            "sha256": "e69f813116f622ca4150e354d35147ecaf597558b2c54eac7a08d15649043267"
+          }
+        }
+      },
+      "evidence": {
+        "actual-ui": "9ab59bb5d26cc56802d3c178ec5e95f0c42c5373244e0d64e6dce8ee8200bed2"
+      }
+    }
+  ]
+}
