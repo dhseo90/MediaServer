@@ -72,3 +72,31 @@ test('저장한 VA 규칙에서 tracker 조합만 바꾼 거부와 완전한 재
     assert.throws(()=>check(changed,refused,prior));
   }
 });
+
+test('owned token fixture and retained POST original use separate roots', async t => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const os = await import('node:os');
+  const {ensureAuthStoreExists, prepareSourceRegistryFixture, retainedPostPath} = await import('./managed_api_observations.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'owned-token-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const state = fs.mkdtempSync(path.join(root, 'state-'));
+  const {usersFile:filePath,sourceFile,viewFile,eventFile} = prepareSourceRegistryFixture(state,['1','900000','999999']);
+  assert.equal(filePath,path.join(state,'users.json'));
+  assert.equal(JSON.parse(fs.readFileSync(sourceFile)).sources[0].enabled,false);
+  assert.equal(JSON.parse(fs.readFileSync(viewFile)).views[0].sourceId,'900000');
+  assert.deepEqual(fs.readFileSync(eventFile,'utf8').trim().split('\n').map(line=>JSON.parse(line).streamId),['1','900000','999999']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(filePath)), {users:[], invites:[], accessRequests:[]});
+  assert.equal(fs.statSync(filePath).mode & 0o777, 0o600);
+  assert.throws(() => ensureAuthStoreExists({filePath, existed:false}), {code:'EEXIST'});
+  const retained = retainedPostPath(state);
+  assert.equal(fs.realpathSync(path.dirname(path.dirname(retained))), fs.realpathSync(root));
+  assert.notEqual(fs.realpathSync(path.dirname(retained)), fs.realpathSync(state));
+  assert.equal(fs.statSync(path.dirname(retained)).mode & 0o777, 0o700);
+  assert.throws(() => retainedPostPath(state, path.join(state, 'original.json')));
+  assert.throws(() => retainedPostPath(state, 'relative.json'));
+  assert.equal(retainedPostPath(state, retained), retained);
+  fs.writeFileSync(retained,'preserved first observation',{mode:0o600});
+  assert.throws(() => retainedPostPath(state, retained), /already exists/);
+  assert.equal(fs.readFileSync(retained,'utf8'),'preserved first observation');
+});

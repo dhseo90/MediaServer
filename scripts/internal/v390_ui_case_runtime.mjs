@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { uiWindows, publicFields } from "./feature_observations.mjs";
+import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -3123,6 +3123,7 @@ export function createV390UiCaseRuntime({
     prepareDeferredFormFixture,
     restoreCase,
     verifyMutationReadback,
+    observeMutationDependency,
     observeEffects,
     endpointActionRequest,
     verifyEndpointActionReadback,
@@ -5803,6 +5804,25 @@ export function createV390UiCaseRuntime({
     return chain;
   }
 
+  async function observeMutationDependency(item, context, selectedId, type) {
+    if (type === 'va-source') {
+      const result = await requestEndpoint("GET", "/ops/api/sources", null, item, context, [200],
+        {freshRole:true, roleOverride:"operator"});
+      const matches=result.json.sources.filter(source=>source.sourceId===selectedId && source.enabled!==false);
+      assert(matches.length===1,'selected VA rule channel is missing or ambiguous');
+      const source=mutationSourceWitness(matches[0]);
+      assert(source,'selected VA rule channel source locator is unavailable');
+      return {sourceId:selectedId,source};
+    }
+    const viewId=String(descriptor.auth?.defaultViewId||'');
+    assert(type==='auth-view' && selectedId===viewId,'selected account view differs from the owned fixture');
+    const result=await requestEndpoint("GET","/ops/api/views",null,item,context,[200],
+      {freshRole:true,roleOverride:"admin"});
+    assert(result.json.views.filter(view=>view.viewId===viewId && view.enabled!==false).length===1,
+      'selected account view is missing or ambiguous');
+    return {viewId};
+  }
+
   // 브라우저와 분리한 관리자 조회는 보호 대상의 상태만 읽고 주 조작의 역할을 대신하지 않는다.
   async function observeEffects(item,context) {
     const started=String(process.hrtime.bigint());
@@ -5887,14 +5907,14 @@ export function createV390UiCaseRuntime({
         runtime.browser,
         "runtime.alert-delivery-dom",
       );
-      return validateAlertDeliveryDryRunReadback({
+      return {...validateAlertDeliveryDryRunReadback({
         caseId: item.caseId,
         fixtureId: context.fixtureId,
         response,
         deliveries: deliveries.json,
         audit: audit.json,
         dom,
-      });
+      }),selection:context.mutationSelection};
     }
     const observed = await freshAuthoritativeReadback(endpoint, item, context);
     const before = context.mutationBaselineRecord;
@@ -5951,9 +5971,11 @@ export function createV390UiCaseRuntime({
       schema: "media-server.v390-ui-runtime-mutation-readback.v1",
       ...(uiWindows.get(item.caseId)==="mutation" && {values:{
         input:publicFields(item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record")?.actualValue),
-        before:publicFields(before),readback:publicFields(observed),
+        before:mutationFields(item.caseId,before,endpoint,"readback"),
+        readback:mutationFields(item.caseId,observed,endpoint,"readback"),
         controls:context.selectedControls??[],
       }}),
+      ...(context.mutationSelection && {selection:context.mutationSelection}),
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
       fixtureId: context.fixtureId,
@@ -6575,16 +6597,7 @@ export function createV390UiCaseRuntime({
   }
 }
 
-export function fixtureViewerScopes(fixtureId) {
-  const value = String(fixtureId || "");
-  assert(/^[0-9]+$/.test(value), "fixture-scoped viewer viewId must be numeric");
-  return [
-    `view:read:${value}`,
-    `dashboard:read:${value}`,
-    `event:read:${value}`,
-    `metadata:read:${value}`,
-  ];
-}
+export {fixtureViewerScopes};
 
 export async function runAuthoritativeReadbackWithSnapshotRestore({
   snapshots,
@@ -8084,21 +8097,6 @@ function vlmObservationStoragePath(eventStoragePath) {
   return path.join(parsed.dir, `${parsed.name || "events"}.vlm-observations${parsed.ext || ".jsonl"}`);
 }
 
-function expectedChannelInput(caseId, id, input) {
-  return {
-    "SRC-001": ["file", "file", input.file],
-    "SRC-002": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
-    "SRC-003": ["http", "httpUrl", "https://example.invalid/" + id + "/index.m3u8"],
-    "SRC-004": ["whep", "whepUrl", "https://example.invalid/whep/" + id],
-    "SRC-005": ["webrtc", "webrtcSourceId", "published-" + id],
-    "SRC-009": ["file", "file", input.file],
-    "SRC-017": ["file", "file", input.file],
-    "SRC-018": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
-    "UI-109": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
-    "SRC-066": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
-  }[caseId];
-}
-
 // 정리 권한은 같은 조작에서 성공한 생성 응답과 현재 행이 모두 일치하는 단계에만 있다.
 export function confirmedChannelCreates(entries, id, correlationId) {
   const owned = [];
@@ -8341,35 +8339,13 @@ function validateDescriptor(descriptor, { rootDir, httpBase, runtimeDescriptorPa
 }
 
 export function assertReviewedMutationOutcome(caseId, observed, lifecycle, input) {
-  if (input && /^RULE-/.test(caseId) && observed) {
-    const match=(key,actual)=>{
-      if(Object.hasOwn(input,key))assert(stableJson(actual)===stableJson(input[key]),
-        caseId+" persisted rule field mismatch: "+key);
-    };
-    if(input.tracker) {
-      match("tracker",observed.analysis?.trackingPolicy?.tracker);
-      match("reid",observed.analysis?.trackingPolicy?.reid);
-    }
-    if(/^RULE-0(2[6-9]|3[0-3])$/.test(caseId)){
-      for(const key of ["detector","fps","maxQueue","inputHeight","inputWidth","nms"])match(key,observed[key]);
-      match("minConfidence",observed.confidence??observed.minConfidence);
-      if(input.trackingClasses)assert(Array.isArray(observed.trackingClasses) &&
-        stableJson([...input.trackingClasses].sort())===stableJson([...observed.trackingClasses].sort()),
-        caseId+" saved classes differ");
-    }
-    if(input.eventType){
-      const scenario=observed.scenario;
-      match("eventType",input.eventMode==="scenario"?scenario?.type:observed.event?.type);
-      match("minConfidence",observed.event?.minConfidence);
-      match("direction",input.eventType==="wrong-direction"?scenario?.allowedDirection:
-        input.eventType==="intrusion-after-line-crossing"?scenario?.triggerLine?.direction:observed.event?.region?.direction);
-      if(input.eventMode==="scenario"){
-        const fields={preset:"presetId",lineDelayMs:"maxDelayAfterCrossingMs",loiteringRadius:"maxMovementRadius",
-          loiteringPoints:"minTrajectoryPoints",groundPlane:"useGroundPlaneMovementRadius",zoneThreshold:"occupancyThreshold",
-          zoneDwellMs:"minDwellTimeMs",dwellTimeMs:input.eventType==="loitering"?"minDwellTimeMs":"dwellTimeMs"};
-        for(const key of [...Object.keys(fields),"restrictedZoneIds","candidateTimeMs","cooldownMs",
-          "reEntryMode","reEntryWindowMs","reEntryZoneIds","targetZoneIds"])match(key,scenario?.[fields[key]||key]);
-      }
+  if (input && observed && caseId.startsWith("RULE-")) {
+    const item = registeredExactCase(caseId);
+    const primary = item?.workflow.controlSequence.find(row => row.actionId === item.oracle.primaryActionId);
+    const adapter = primary?.uiLifecycle?.adapter;
+    if (["rule-va-save","rule-event-save","rule-profile-save"].includes(adapter)) {
+      if (lifecycle?.adapter) assert(lifecycle.adapter === adapter, caseId+" rule adapter differs from registration");
+      assertRegisteredRuleFields(adapter,input,observed,caseId+" persisted rule",{formDefaults:Boolean(lifecycle?.adapter)});
     }
   }
   if (caseId === "SRC-009") {
@@ -8383,28 +8359,6 @@ export function assertReviewedMutationOutcome(caseId, observed, lifecycle, input
   } else if (caseId === "RULE-008") {
     assert(observed?.enabled === false,
       `${caseId} enabled-state mutation is missing from authoritative readback`);
-  } else if (caseId === "RULE-011") {
-    assert(String(observed?.analysis?.profileId || observed?.profileId || "") === "9101",
-      `${caseId} profile mapping is missing from authoritative readback`);
-  } else if (caseId === "RULE-012") {
-    const points = observed?.event?.region?.points || observed?.region?.points || [];
-    const pairs = points.map(p => Array.isArray(p) ? p : [p.x,p.y]);
-    assert(input?.polygon && stableJson(pairs)===stableJson(input.polygon),
-      `${caseId} polygon mutation is missing from authoritative readback`);
-  } else if (caseId === "RULE-030") {
-    assert(Number(observed?.confidence ?? observed?.minConfidence) === 0.75,
-      `${caseId} profile confidence mutation is missing from authoritative readback`);
-  } else if (caseId === "RULE-073") {
-    assert(String(observed?.scenario?.type || observed?.event?.type || "") === "wrong-direction" &&
-      String(observed?.event?.region?.direction || observed?.scenario?.allowedDirection || "") === "forward",
-    `${caseId} line direction mutation is missing from authoritative readback`);
-  } else if (caseId === "RULE-074") {
-    assert(String(observed?.scenario?.type || observed?.event?.type || "") === "wrong-direction" &&
-      input?.direction==="forward" && (observed?.scenario?.allowedDirection || observed?.event?.region?.direction)==="forward",
-    `${caseId} allowed direction policy is missing from authoritative readback`);
-  } else if (caseId === "RULE-075") {
-    assert(Number(observed?.scenario?.cooldownMs) === 9000,
-      `${caseId} cooldown mutation is missing from authoritative readback`);
   } else if (caseId === "CLIENT-009") {
     const layout = observed?.userPreference?.workspaceLayout;
     assert(layout && lifecycle?.configuredLayout && ["gridSize","density","dockSide"].every(

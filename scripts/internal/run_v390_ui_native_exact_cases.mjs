@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
-import { uiWindows } from "./feature_observations.mjs";
+import { editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -3902,6 +3902,12 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     lifecycle.fixtureBinding.requestPathTemplate === action.endpoint?.path,
   `${item.caseId} persisted UI lifecycle endpoint binding drift`);
   const operation = String(input.actualValue?.operation || "write");
+  const captureSelection = uiWindows.get(item.caseId)==='mutation';
+  const selected = async (selector, expected) => {
+    await browser.confirmField(selector,expected);
+    const snapshot=await browser.snapshot(selector);
+    return typeof expected==='boolean'?snapshot.checked:snapshot.value;
+  };
   const base = {
     schema: lifecycle.schema,
     adapter: lifecycle.adapter,
@@ -3959,6 +3965,17 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       await browser.confirmField(selector,value);
     }
     for(const [name,value] of Object.entries(fields)) await browser.confirmField(form+"[name="+name+"]",value);
+    if(captureSelection){
+      const observed=await browser.snapshot(form+"[name="+key+"]");
+      const [sourceKind, sourceField]=expectedChannelInput(item.caseId,fixtureId,input.actualValue);
+      caseContext.mutationSelection={
+        sourceId:inputId,
+        source:mutationSourceWitness({kind:sourceKind,[sourceField]:observed.value}),
+        kind:(await browser.snapshot(form+"[name=kind]")).value,
+        displayName:mutationTextDigest((await browser.snapshot(form+"[name=displayName]")).value),
+        ...(fields.zone && {zone:mutationTextDigest((await browser.snapshot(form+"[name=zone]")).value)}),
+      };
+    }
     return base;
   }
 
@@ -4043,28 +4060,19 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         await set(geometry,points.map(pair=>pair.join(",")).join("\n"));
       }
       if(item.caseId==="RULE-008")await set("#opsVaRuleEnabledInput","false","select");
-      await set("#opsVaRuleTrackerSelect",value.tracker,"select");
-      if(value.tracker==="none"){
-        assert(await browser.evaluate("document.querySelector('#opsVaRuleReidSelect').value")==="off");
-      } else await set("#opsVaRuleReidSelect",value.reid,"select");
+      for(const field of registeredRuleForm(lifecycle.adapter,value).filter(row=>row.path.startsWith('analysis.trackingPolicy.'))){
+        if(field.path==='analysis.trackingPolicy.reid' && value.tracker==='none'){
+          const snapshot=await browser.snapshot(field.selector);
+          assert(snapshot.exists && snapshot.value===field.value,"tracker without re-identification changed the dependent selection");
+          caseContext.trackerDependentSelection={selector:field.selector,expected:field.value};
+        }else await set(field.selector,field.value,field.kind);
+      }
     } else {
       const event=mode==="event-rule";
       const prefix=event?"#opsEventRule":"#opsProfile";
-      if(event){
-        await set(prefix+"ModeSelect",value.eventMode,"select");
-        await set(prefix+"TypeSelect",value.eventType,"select");
-        await set(prefix+"PresetSelect",value.preset,"select");
-        await set(prefix+(value.eventType==="intrusion-after-line-crossing"?"Trigger":"Line")+"DirectionSelect",value.direction,"select");
-        await set(prefix+"ReEntryModeSelect",value.reEntryMode,"select");
-        await set(prefix+"LoiteringGroundPlaneToggle",value.groundPlane,"check");
-      } else await set(prefix+"DetectorSelect",value.detector,"select");
-      const inputs=event?{Confidence:value.minConfidence,Candidate:value.candidateTimeMs,Dwell:value.dwellTimeMs,
-        Cooldown:value.cooldownMs,RestrictedZones:value.restrictedZoneIds,ReEntryZones:value.reEntryZoneIds,
-        ReEntryWindow:value.reEntryWindowMs,TargetZones:value.targetZoneIds,LineDelay:value.lineDelayMs,
-        LoiteringRadius:value.loiteringRadius,LoiteringPoints:value.loiteringPoints,ZoneThreshold:value.zoneThreshold,
-        ZoneDwell:value.zoneDwellMs}:{Confidence:value.minConfidence??0.66,Fps:value.fps,Queue:value.maxQueue,
-        Nms:value.nms,InputWidth:value.inputWidth,InputHeight:value.inputHeight};
-      for(const [key,v] of Object.entries(inputs))await set(prefix+key+"Input",v);
+      for(const {selector,value:expected,kind} of registeredRuleForm(lifecycle.adapter,value)){
+        await set(selector,expected,kind);
+      }
       const boxes=prefix+'ClassChecks input[type="checkbox"]';
       const classes=await options(boxes);
       const desired=value.trackingClasses || [classes[0]];
@@ -4074,8 +4082,10 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         await browser.click("#opsProfileClassesClearBtn");
         assert(!(await options(boxes+":checked")).length,"profile categories not cleared");
       }
-      for (const name of event?[classes[0]]:classes) {
-        await set(boxes+"[value="+JSON.stringify(name)+"]",desired.includes(name),"check");
+      for (const [index,name] of classes.entries()) {
+        const selector=boxes+"[value="+JSON.stringify(name)+"]";
+        if(event && index>0)fields.set(selector,(await browser.snapshot(selector)).checked);
+        else await set(selector,desired.includes(name),"check");
       }
       if(value.trackingClasses){
         const rendered=await browser.evaluate(`(() => {
@@ -4092,9 +4102,19 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     for(const [selector,want] of fields){
       await browser.confirmField(selector,want);
       const snapshot=await browser.snapshot(selector);
-      caseContext.selectedControls.push({selector,expected:want,observed:typeof want==="boolean"?snapshot.checked:snapshot.value});
+      caseContext.selectedControls.push({selector,observed:typeof want==="boolean"?snapshot.checked:snapshot.value});
+    }
+    if(caseContext.trackerDependentSelection){
+      const {selector,expected}=caseContext.trackerDependentSelection;
+      const snapshot=await browser.snapshot(selector);
+      assert(snapshot.exists && snapshot.value===expected,"tracker dependent selection changed before saving");
+      caseContext.selectedControls.push({selector,observed:snapshot.value});
     }
     assert(await browser.evaluate("document.querySelector("+JSON.stringify(idSelector)+").value")===fixtureId,"rule editor target changed");
+    if(mode==="va-rule" && captureSelection){
+      const channel=caseContext.selectedControls.find(row=>row.selector==="#opsVaRuleChannelSelect").observed;
+      caseContext.mutationSelection=await caseRuntimeOwner.observeMutationDependency(item,caseContext,channel,"va-source");
+    }
     return base;
   }
 
@@ -4116,6 +4136,17 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     await browser.waitForSelector(viewSelector);
     const view = await browser.snapshot(viewSelector);
     if (!view.checked) await browser.click(viewSelector);
+    if(captureSelection){
+      const selectViews=await browser.evaluate(
+        'Array.from(document.querySelectorAll("#user-form [data-assignment-view]:checked"), input=>input.value)');
+      assert(selectViews.length===1 && selectViews[0]===viewId,"fixture account view selection differs");
+      caseContext.mutationSelection={
+        ...(await caseRuntimeOwner.observeMutationDependency(item,caseContext,selectViews[0],"auth-view")),
+        username:mutationTextDigest(await selected('#user-form [name="username"]',fixtureId)),
+        displayName:mutationTextDigest(await selected('#user-form [name="displayName"]',input.actualValue.displayName)),
+        role:await selected('#user-form [name="role"]',"viewer"),
+      };
+    }
     return base;
   }
 
@@ -4125,6 +4156,20 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     await browser.click(userSelector);
     await browser.click("#user-edit-selected");
     await browser.fill('#user-form [name="displayName"]', `${input.actualValue?.displayName || fixtureId} updated`);
+    if(captureSelection){
+      const roleSelector='#user-form [name="role"]',enabledSelector='#user-form [name="enabled"]';
+      const scopeText=editedFixtureAccount.scopes.join('\n');
+      await browser.select(roleSelector,editedFixtureAccount.role);
+      await browser.fill('#user-scopes-input',scopeText);
+      if((await browser.snapshot(enabledSelector)).checked!==editedFixtureAccount.enabled)await browser.click(enabledSelector);
+      caseContext.mutationSelection={
+        username:mutationTextDigest((await browser.snapshot('#user-form [name="username"]')).value),
+        displayName:mutationTextDigest(await selected('#user-form [name="displayName"]',input.actualValue.displayName+" updated")),
+        role:await selected(roleSelector,editedFixtureAccount.role),
+        scopes:(await selected('#user-scopes-input',scopeText)).split('\n'),
+        enabled:await selected(enabledSelector,editedFixtureAccount.enabled),
+      };
+    }
     return base;
   }
 
@@ -4161,6 +4206,10 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   if (lifecycle.adapter === "vlm-profile-save") {
     await browser.click('[data-vlm-option-id="local-qwen3-vl-8b"]');
     await browser.fill("#opsVlmProfileId", fixtureId);
+    if(captureSelection)caseContext.mutationSelection={
+      id:mutationTextDigest(await selected("#opsVlmProfileId",fixtureId)),
+      selectedOptionId:mutationTextDigest(await browser.evaluate("opsVlmSelectedOptionId")),
+    };
     return base;
   }
 
@@ -4207,6 +4256,13 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     const enabled = await browser.snapshot("#alertDeliveryEnabled");
     const expectedEnabled = input.actualValue?.deliveryEnabled !== false;
     if (enabled.checked !== expectedEnabled) await browser.click("#alertDeliveryEnabled");
+    if(captureSelection)caseContext.mutationSelection={
+      id:mutationTextDigest(await selected("#alertDeliveryId",fixtureId)),
+      kind:await selected("#alertDeliveryKind",input.actualValue.deliveryKind),
+      label:mutationTextDigest(await selected("#alertDeliveryLabel",input.actualValue.deliveryLabel)),
+      endpoint:mutationTextDigest(await selected("#alertDeliveryEndpoint",input.actualValue.deliveryEndpoint)),
+      enabled:await selected("#alertDeliveryEnabled",expectedEnabled),
+    };
     const activationSelectors = lifecycle.adapter === "alert-delivery-persist-test"
       ? ["#alertDeliverySave", "#alertDeliveryTest"]
       : ["#alertDeliveryDryRun"];

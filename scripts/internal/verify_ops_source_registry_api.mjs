@@ -3,7 +3,7 @@
 
 import { gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { prepareSourceRegistryFixture, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -32,11 +32,8 @@ assertKnownOptions(rawArgs, ["timeout-ms", "h", "help"]);
 const timeoutMs = numberOption(rawArgs, "timeout-ms", 20000);
 const runId = `ops-source-registry-api-${Date.now()}-${process.pid}`;
 const stateDir = fs.mkdtempSync(path.join("/tmp", `media_server_${runId}-`));
-const sourceFile = path.join(stateDir, "sources.json");
-const viewFile = path.join(stateDir, "views.json");
+let sourceFile, viewFile, usersFile, eventFile;
 const analysisFile = path.join(stateDir, "analysis.json");
-const usersFile = path.join(stateDir, "users.json");
-const eventFile = path.join(stateDir, "events.jsonl");
 const observeIncidents = process.env.MEDIA_SERVER_API_OBSERVATIONS === "1";
 const incidentSources = ["1", "900000", "999999"];
 const managedSourceIds = new Set(["1", "2", "3", "4", "5"]);
@@ -51,44 +48,17 @@ let httpBase = "";
 let server = null;
 let output = Promise.resolve([]);
 let completed = false;
+let managedPostOriginal;
 const serverLogs = [];
 
 try {
-  // 제품은 registry가 완전히 비면 demo row를 seed한다. Disabled sentinel은 이 verifier의
-  // throwaway registry를 bootstrap 경로와 격리하며, 아래 assertion은 현재 run 소유 row만
-  // 집계한다.
-  fs.writeFileSync(sourceFile, `${JSON.stringify({ sources: [{
-    sourceId: "900000",
-    displayName: "REVIEW4 Managed Sentinel",
-    kind: "file",
-    file: "__review4_managed_sentinel__.mp4",
-    enabled: false,
-  }] })}\n`);
-  fs.writeFileSync(viewFile, `${JSON.stringify({ views: [{
-    viewId: "900000",
-    sourceId: "900000",
-    displayName: "REVIEW4 Managed Sentinel",
-    defaultRuleId: "",
-    allowedRuleIds: [],
-    allowedOverlayModes: ["raw"],
-    showDashboard: false,
-    showEvents: false,
-    showMetadataSummary: false,
-    clientGroups: [],
-    maxTiles: 1,
-    enabled: false,
-  }] })}\n`);
+  ({sourceFile, viewFile, usersFile, eventFile} = prepareSourceRegistryFixture(stateDir, observeIncidents ? incidentSources : []));
   if (observeIncidents) {
-    const now = Date.now();
-    const records = incidentSources.map((streamId, index) => ({
-      schema:"media-server.va.event-record.v1", eventId:"source-proof-" + streamId,
-      eventType:"intrusion-dwell", streamId, channelId:streamId, trackId:index + 1,
-      classId:0, className:"person", startTime:now-1000, updateTime:now, endTime:0,
-      status:"active", zoneId:"fixture", lineId:"", scenarioName:"fixture", scenarioPhase:"dwell",
-      confidence:0.9, snapshotPath:"", clipPath:"", preEventMs:0, postEventMs:0,
-      metadata:{schema:"media-server.va.event-record.metadata.v1"},
-    }));
-    fs.writeFileSync(eventFile, records.map(row => JSON.stringify(row) + "\n").join(""), {flag:"wx",mode:0o600});
+    const configured = process.env.MEDIA_SERVER_MANAGED_POST_ORIGINAL;
+    // 공개 release 묶음은 소유 상태 안에 보관한다. 단독·안정화 원본은 정리 구역 밖에서 발행한다.
+    const releaseChild = configured === "" && process.env.MEDIA_SERVER_OFFICIAL_RUN;
+    managedPostOriginal = releaseChild ? path.join(stateDir,"managed-post-originals.json") : retainedPostPath(stateDir, configured || undefined);
+    if (!releaseChild) console.log(JSON.stringify({managedPostOriginal}));
   }
   httpPort = await freePort();
   rtspPort = await freePort();
@@ -276,7 +246,7 @@ async function runSourceRegistryContract() {
     await observeIncidentRecovery();
     const {observeManagedPost} = await import("./managed_post_observations.mjs");
     await observeManagedPost({base:httpBase,headers:opsHeaders(),eventFile,stateDir,
-      originalFile:process.env.MEDIA_SERVER_MANAGED_POST_ORIGINAL || path.join(stateDir,"managed-post-originals.json"),
+      originalFile:managedPostOriginal,
       report:row=>console.log(JSON.stringify(row))});
     await observeBulkRecovery();
   }

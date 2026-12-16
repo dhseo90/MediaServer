@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,
-  renderedFields,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
+  fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
+  verifyWindow} from '../../scripts/internal/feature_observations.mjs';
+import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
+import {measureExactDomText} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {roleCoordinates,digest,intakePrimary,primaryCoordinate,attachMeasurementReferences} from '../../scripts/internal/current_feature_registry.mjs';
 import {verifyIntegrationForm} from './integrations_browser.mjs';
 
@@ -122,17 +125,66 @@ function observation(id){
   return {role,route,actionId,sha256:hash,traceSha256:hash,observed:{action:{actionId,correlationId:'c'},
     networkEntries:[],featureWindow,semanticReadback:{observation:{}}}};
 }
+function observeScreen(id, child, text, formControls=[]){
+  const {dom}=exactRuntimeOracleFor(id);
+  child.observed.semanticReadback.observation.actual={exactRuntimeOracle:{
+    caseId:id,
+    responses:[{fields:[],responseValues:{},sampleCount:1,sampleDigests:[hash],urlPath:child.route,method:'GET',
+      status:200,bodyDigest:hash,measurement:{type:'text',length:100,pageIds:[]}}],
+    dom:dom.map(contract=>{
+      const actual={locationPath:child.route,count:1,visibleCount:1,text,formControls,windowControls:[],
+        windowGeometry:[{bounds:[1,1,10,10],foreground:'black',background:'white'}]};
+      return {selector:contract.selector,responseCount:1,displayed:[],terms:[],count:1,visibleCount:1,
+        screen:screenMeasurement(actual,measureExactDomText(actual,contract.requiredTextTokens??[],
+          contract.forbiddenTextTokens??[],contract.forbiddenMaterialTokens??[]))};
+    }),
+  }};
+}
+test('screen coordinates retain exact literal and structured observations for every registered selector',()=>{
+  for(const [id,text] of [['UI-067','autoActionWritePerformed false'],['UI-093','device credential is required']]){
+    const child=observation(id);
+    observeScreen(id,child,text);
+    verifyWindow(id,child);
+    const dom=child.observed.semanticReadback.observation.actual.exactRuntimeOracle.dom;
+    dom[0].screen.textChecks.sensitive.pop();
+    assert.throws(()=>verifyWindow(id,child),/text checks/);
+    observeScreen(id,child,text);
+    child.observed.semanticReadback.observation.actual.exactRuntimeOracle.dom[0].selector='main';
+    assert.throws(()=>verifyWindow(id,child),/selector differs/);
+  }
+  const child=observation('UI-093');
+  observeScreen('UI-093',child,'credential: fixture-secret');
+  assert.throws(()=>verifyWindow('UI-093',child),/text checks/);
+  observeScreen('UI-093',child,'credential guidance',[{id:'fixture-credential',value:'fixture-secret'}]);
+  assert.throws(()=>verifyWindow('UI-093',child),/text checks/);
+  observeScreen('UI-093',child,'credential guidance',[{id:'fixture-credential',value:'masked'}]);
+  verifyWindow('UI-093',child);
+  assert.deepEqual(measureExactDomText({text:'literal-key exists'},[],['literal-key'],['literal-key']),
+    {required:[],forbidden:[true],sensitive:[false]});
+});
 test('mutation requires one original request and response, the submitted control and persisted field',()=>{
   const id='RULE-069',child=observation(id),o=child.observed;
-  const endpoint='/lab/analysis/rules/3920069',input={eventMode:'scenario',eventType:'intrusion-dwell',cooldownMs:6000};
-  const record={scenario:{type:input.eventType,cooldownMs:6000}};
+  const endpoint='/lab/analysis/rules/3920069';
+  const input=cases.get(id).workflow.inputs.find(row=>row.kind==='reversible-fixture-record').actualValue;
+  const record={id:input.id,analysis:{classes:['person']},
+    scenario:{type:input.eventType,presetId:input.preset,cooldownMs:6000,restrictedZoneIds:input.restrictedZoneIds}};
   const owner={method:'PUT',url:'http://localhost'+endpoint,initiatorActionId:child.actionId,requestId:'r',correlationId:'c'};
   const fields={request:publicFields(record),response:publicFields({rule:record})};
   o.networkEntries.push({...owner,phase:'request-start'},{...owner,phase:'response',status:200,responseRequestObjectObserved:true,fields});
   o.featureWindow.writes.push({method:'PUT',path:endpoint,requestId:'r',correlationId:'c',status:200,...structuredClone(fields)});
-  o.semanticReadback.observation.runtimeMutationReadback={method:'PUT',endpoint,observedPresent:true,changed:true,
-    values:{input:publicFields(input),before:publicFields(null),readback:publicFields(record),
-      controls:[{selector:'#cooldown',expected:6000,observed:'6000'}]}};
+  const controls=[
+    ['#opsEventRuleModeSelect','scenario'],
+    ['#opsEventRuleTypeSelect','intrusion-dwell'],
+    ['#opsEventRulePresetSelect','custom'],
+    ['#opsEventRuleCooldownInput',6000],
+    ['#opsEventRuleRestrictedZonesInput','rule-069-zone'],
+    ['#opsEventRuleClassChecks input[type="checkbox"][value="person"]',true],
+  ].map(([selector,expected])=>({selector,expected,observed:typeof expected==='boolean'?expected:String(expected)}));
+  const before={...record,scenario:{...record.scenario,cooldownMs:5000}};
+  o.semanticReadback.observation.runtimeMutationReadback={schema:'media-server.v390-ui-runtime-mutation-readback.v1',
+    method:'PUT',endpoint,fixtureId:input.id,observedPresent:true,changed:true,persistedMutationObserved:true,
+    beforeSha256:hash,observedSha256:'8'.repeat(64),
+    values:{input:publicFields(input),before:publicFields(before),readback:publicFields(record),controls}};
   verifyWindow(id,child);
   for(const edit of [x=>x.networkEntries.reverse(),x=>x.networkEntries.pop(),x=>x.networkEntries.push(x.networkEntries[0]),
     x=>{x.featureWindow.writes[0].response.selected={};},x=>{x.featureWindow.after.started='1';},
@@ -140,6 +192,94 @@ test('mutation requires one original request and response, the submitted control
     x=>{x.semanticReadback.observation.runtimeMutationReadback.values.controls[0].observed='0';}]){
     const altered=structuredClone(child);edit(altered.observed);assert.throws(()=>verifyWindow(id,altered));
   }
+  const values=x=>x.semanticReadback.observation.runtimeMutationReadback.values;
+  const cooldown=x=>values(x).controls.find(c=>c.selector==='#opsEventRuleCooldownInput');
+  for(const [reason,edit] of [
+    ['empty controls',x=>{values(x).controls=[];}],
+    ['unrelated selector',x=>{cooldown(x).selector='#other-cooldown';}],
+    ['paired control drift',x=>{Object.assign(cooldown(x),{expected:0,observed:'0'});}],
+    ['paired network drift',x=>{
+      for(const row of [x.networkEntries[1].fields,x.featureWindow.writes[0]]){
+        row.request.selected.scenario.cooldownMs=0;
+        row.response.selected.rule.scenario.cooldownMs=0;
+      }
+    }],
+    ['paired omission',x=>{
+      delete values(x).input.selected.cooldownMs;
+      delete values(x).readback.selected.scenario.cooldownMs;
+    }],
+  ]){
+    const altered=structuredClone(child);edit(altered.observed);
+    assert.throws(()=>verifyWindow(id,altered),undefined,reason);
+  }
+});
+function witnessedMutation(id,{request,response,readback,before,selection,controls=[]}){
+  const child=observation(id),o=child.observed;
+  const item=cases.get(id);
+  const action=item.workflow.controlSequence.find(row=>row.actionId===child.actionId);
+  const input=item.workflow.inputs.find(row=>row.inputId===action.inputId).actualValue;
+  const {method}=action.endpoint,status=action.endpoint.allowedStatuses[0];
+  const endpoint=action.endpoint.path.replace('{fixtureId}',input.id);
+  const fields={request:mutationFields(id,request,endpoint,'request'),response:mutationFields(id,response,endpoint,'response')};
+  const owner={method,url:'http://localhost'+endpoint,initiatorActionId:child.actionId,requestId:'r',correlationId:'c'};
+  o.networkEntries.push({...owner,phase:'request-start'},{...owner,phase:'response',status,responseRequestObjectObserved:true,fields});
+  o.featureWindow.writes.push({method,path:endpoint,requestId:'r',correlationId:'c',status,...structuredClone(fields)});
+  o.semanticReadback.observation.runtimeMutationReadback={schema:'media-server.v390-ui-runtime-mutation-readback.v1',
+    method,endpoint,fixtureId:input.id,observedPresent:readback!==null,changed:true,persistedMutationObserved:true,
+    beforeSha256:hash,observedSha256:'8'.repeat(64),selection,
+    values:{input:publicFields(input),before:mutationFields(id,before,endpoint,'readback'),
+      readback:mutationFields(id,readback,endpoint,'readback'),controls}};
+  return child;
+}
+test('VA save binds the selected channel to its authoritative locator and exact rule name without copying either value',()=>{
+  const name='REVIEW4 RULE-004';
+  const source={kind:'rtsp',url:'rtsp://fixture.invalid/private-input'};
+  const rule={id:'3920004',name,source,analysis:{profileId:'3920003'},templateStart:{ruleId:'3920002'}};
+  const controls=Object.entries({NameInput:name,ChannelSelect:'9001',ProfileSelect:'3920003',TemplateSeedSelect:'3920002'})
+    .map(([key,observed])=>({selector:'#opsVaRule'+key,observed}));
+  const selection={sourceId:'9001',source:mutationSourceWitness({kind:'rtsp',rtspUrl:source.url})};
+  const evidence={request:rule,response:{vaRule:rule},readback:rule,before:null,selection,controls};
+  const child=witnessedMutation('RULE-004',evidence);
+  verifyWindow('RULE-004',child);
+  assert(!JSON.stringify(child).includes('private-input'));
+  assert(!JSON.stringify(mutationFields('RULE-004',rule,'/lab/analysis/va-rules/3920004','request')).includes(name));
+  for(const edit of [
+    {selection:{...selection,sourceId:'9999'}},
+    {request:{...rule,source:{...source,url:'rtsp://fixture.invalid/another'}}},
+    {response:{vaRule:{...rule,name:'another'}}},
+    {readback:{...rule,source:{...source,url:'rtsp://fixture.invalid/another'}}},
+  ])assert.throws(()=>verifyWindow('RULE-004',witnessedMutation('RULE-004',{...evidence,...edit})));
+});
+test('auth create ties the chosen fixture view, actual account and granted scopes across the three product boundaries',()=>{
+  const username='auth-018-review4-fixture',displayName='REVIEW4 AUTH-018 fixture',viewId='9001';
+  const user={username,displayName,role:'viewer',enabled:true,scopes:fixtureViewerScopes(viewId)};
+  const request={...user,viewId,password:'fixture-secret',confirmPassword:'fixture-secret'};
+  const selection={username:mutationTextDigest(username),displayName:mutationTextDigest(displayName),role:'viewer',viewId};
+  const evidence={request,response:{user},readback:user,before:null,selection};
+  const child=witnessedMutation('AUTH-018',evidence);
+  verifyWindow('AUTH-018',child);
+  assert(!JSON.stringify(child).includes('fixture-secret'));
+  assert(!JSON.stringify(child.observed.featureWindow.writes).includes(username));
+  const foreign={...user,scopes:fixtureViewerScopes('9002')};
+  for(const edit of [{selection:{...selection,viewId:'9002'}},{request:{...request,viewId:'9002'}},
+    {response:{user:foreign},readback:foreign},{readback:{...user,username:'another'}}]){
+    assert.throws(()=>verifyWindow('AUTH-018',witnessedMutation('AUTH-018',{...evidence,...edit})));
+  }
+});
+test('account edit observes role, explicit scope and enabled change from the fixture viewer through list readback',()=>{
+  const username='auth-019-review4-fixture',displayName='REVIEW4 AUTH-019 fixture updated';
+  const before={username,displayName:username,role:'viewer',scopes:fixtureViewerScopes('9001'),enabled:true};
+  const updated={username,displayName,role:'operator',scopes:['ops:read'],enabled:false};
+  const selection={...updated,username:mutationTextDigest(username),displayName:mutationTextDigest(displayName)};
+  const evidence={request:updated,response:{user:updated},readback:updated,before,selection};
+  verifyWindow('AUTH-019',witnessedMutation('AUTH-019',evidence));
+  const nameOnly={...before,displayName};
+  for(const edit of [
+    {selection:{...selection,enabled:true}}, {before:updated},
+    {request:nameOnly,response:{user:nameOnly},readback:nameOnly},
+    {request:{...updated,scopes:[]},response:{user:{...updated,scopes:[]}}},
+    {readback:{...updated,scopes:['ops:read','source:write']}},
+  ])assert.throws(()=>verifyWindow('AUTH-019',witnessedMutation('AUTH-019',{...evidence,...edit})));
 });
 test('draft link and source intake need the original action on the same candidate in a separate run',()=>{
   for(const id of ['RULE-104','SRC-032']){
@@ -152,12 +292,7 @@ test('draft link and source intake need the original action on the same candidat
         panel:{visible:true,selector:'[data-testid="ops-rules-page"]',count:1}});
       o.semanticReadback.observation.exactRuntimeReadback={route:href,eventId:'1',approvalState:'approval-required',
         noAutoApply:true,noAutoSave:true,ruleWrite:false,profileWrite:false,replay:false};
-    }else o.semanticReadback.observation.actual={exactRuntimeOracle:{caseId:id,
-      responses:[{fields:[],responseValues:{},sampleCount:1,sampleDigests:[hash],urlPath:'/ops/sources',method:'GET',status:200,
-        bodyDigest:hash,measurement:{type:'text',length:100,pageIds:['ops-sources-page']}}],
-      dom:[{responseCount:1,displayed:[],terms:[],count:1,visibleCount:1,selector:'main',
-        screen:{path:'/ops/sources',count:1,visible:1,textLength:10,controls:[],geometry:[{bounds:[1,1,10,10],
-          foreground:'black',background:'white'}],required:[1],forbidden:[0],sensitive:[]}}]}};
+    }else observeScreen(id,child,'ready');
     const receipt={commit:'a',tree:'b',configuration:hash,binary:hash,sdk:hash,platform:'darwin 27.2.0 arm64',invocationId:'another'};
     const collection={...receipt,id:'original',platform:'darwin-arm64',children:new Map([[id,child]])};
     assert.throws(()=>intakePrimary(id,collection,{...receipt,binary:'8'.repeat(64)}),'different valid product binary');

@@ -7,6 +7,81 @@ import path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 
+// 빈 사용자 저장소만 생성하고 다른 실행이 먼저 준비한 파일은 덮어쓰지 않는다.
+export function ensureAuthStoreExists({filePath, existed}) {
+  if (existed) return;
+  const empty = {users: [], invites: [], accessRequests: []};
+  fs.mkdirSync(path.dirname(filePath), {recursive:true, mode:0o700});
+  fs.writeFileSync(filePath, JSON.stringify(empty, null, 2) + '\n', {flag:'wx', mode:0o600});
+  const stat = fs.lstatSync(filePath);
+  if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600 ||
+      !isDeepStrictEqual(JSON.parse(fs.readFileSync(filePath, 'utf8')), empty)) {
+    throw new Error('invalid owned token fixture');
+  }
+}
+
+// 실제 token 서버에 전달할 격리 초기 상태를 포트 할당 전에 완성한다.
+export function prepareSourceRegistryFixture(stateDir, incidentSources) {
+  const sourceFile = path.join(stateDir,"sources.json");
+  const viewFile = path.join(stateDir,"views.json");
+  const usersFile = path.join(stateDir,"users.json");
+  const eventFile = path.join(stateDir,"events.jsonl");
+  // 제품은 registry가 완전히 비면 demo row를 seed한다. Disabled sentinel은 이 verifier의
+  // throwaway registry를 bootstrap 경로와 격리하며, 아래 assertion은 현재 run 소유 row만
+  // 집계한다.
+  fs.writeFileSync(sourceFile, `${JSON.stringify({ sources: [{
+    sourceId: "900000",
+    displayName: "REVIEW4 Managed Sentinel",
+    kind: "file",
+    file: "__review4_managed_sentinel__.mp4",
+    enabled: false,
+  }] })}\n`, {flag:'wx',mode:0o600});
+  fs.writeFileSync(viewFile, `${JSON.stringify({ views: [{
+    viewId: "900000",
+    sourceId: "900000",
+    displayName: "REVIEW4 Managed Sentinel",
+    defaultRuleId: "",
+    allowedRuleIds: [],
+    allowedOverlayModes: ["raw"],
+    showDashboard: false,
+    showEvents: false,
+    showMetadataSummary: false,
+    clientGroups: [],
+    maxTiles: 1,
+    enabled: false,
+  }] })}\n`, {flag:'wx',mode:0o600});
+  if (incidentSources.length) {
+    const now = Date.now();
+    const records = incidentSources.map((streamId, index) => ({
+      schema:"media-server.va.event-record.v1", eventId:"source-proof-" + streamId,
+      eventType:"intrusion-dwell", streamId, channelId:streamId, trackId:index + 1,
+      classId:0, className:"person", startTime:now-1000, updateTime:now, endTime:0,
+      status:"active", zoneId:"fixture", lineId:"", scenarioName:"fixture", scenarioPhase:"dwell",
+      confidence:0.9, snapshotPath:"", clipPath:"", preEventMs:0, postEventMs:0,
+      metadata:{schema:"media-server.va.event-record.metadata.v1"},
+    }));
+    fs.writeFileSync(eventFile, records.map(row => JSON.stringify(row) + "\n").join(""), {flag:"wx",mode:0o600});
+  }
+  ensureAuthStoreExists({filePath:usersFile, existed:false});
+  return {sourceFile, viewFile, usersFile, eventFile};
+}
+
+// 전용 원본은 제품 상태 정리 후에도 재판독한다. 생성 자체는 수집기가 wx로 수행한다.
+export function retainedPostPath(state, supplied) {
+  const directory = fs.realpathSync(state);
+  const file = supplied ?? path.join(fs.mkdtempSync(path.join(path.dirname(directory), 'managed-post-')), 'managed-post-originals.json');
+  if (!path.isAbsolute(file)) throw new Error('absolute managed POST original path required');
+  const parent = fs.realpathSync(path.dirname(file));
+  const stat = fs.statSync(parent);
+  if (parent === directory || parent.startsWith(directory + path.sep) ||
+      stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0) {
+    throw new Error('managed POST original requires a private directory outside cleanup');
+  }
+  const destination = path.join(parent, path.basename(file));
+  if (fs.lstatSync(destination, {throwIfNoEntry:false})) throw new Error('managed POST original already exists');
+  return destination;
+}
+
 // 실제 요청 본문, 인증 헤더, URL 인자, 파일명과 자유 형식 문자열은 남기지 않는다.
 // 배열 순서와 길이, 판정에 필요한 공개 식별자와 수치는 원래 응답에 결속한다.
 export function observeResponse(method, route, status, bytes, {mime, role, request} = {}) {

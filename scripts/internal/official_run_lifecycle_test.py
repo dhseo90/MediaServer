@@ -307,6 +307,98 @@ def area_offline(root):
         raise AssertionError('foreign observation accepted')
 
 
+def focused_offline(root):
+    from unittest.mock import patch
+    unit = root/'.media_server.test'/'v460-vms'/'VMS-ACCEPTANCE'
+    scope = unit/'plan'
+    scope.mkdir(parents=True)
+    # G의 미실행 행과 자식이 생성하지 못한 행을 구분한다.
+    diagnostic = dict(cases=[dict(caseId='G-one',status='FAIL',actualBrowserExecution=True),
+                             dict(caseId='G-two',status='not-run',actualBrowserExecution=False)],
+                      counts={'target':3,'attempted':1,'pass':0,'fail':1,'notRun':2,'unsupported':0},
+                      cleanup=[],environments=[])
+    diagnostic['actualBrowserExecution']=True
+    diagnostic['sourceBinding']=dict(gitCommit='a'*40,buildSha256='b'*64,
+        selectionIdsSha256=api.hashlib.sha256(b'G-one\nG-two\nG-three').hexdigest())
+    runtime_path = str(scope/'removed')
+    runtime = dict(pid=50,httpPort=60400,rtspPort=60401,runtimeRoot=runtime_path,
+                   runtimeRootSha256=api.hashlib.sha256(runtime_path.encode()).hexdigest())
+    diagnostic['cases'][0]['environmentGeneration']=1
+    diagnostic['environments']=[dict(generation=1,status='started',runtimeOwnership=runtime)]
+    diagnostic['cleanup']=[dict(generation=1,status='PASS',serversStopped=True,temporaryArtifactsRemoved=True,
+                                portsClean=True,runtimeOwnership=runtime)]
+    record = scope/'summary.json'
+    record.write_text(json.dumps(diagnostic))
+    modes = {'conditional':{'response-impact':['G-one','G-two','G-three']}}
+    with patch.object(api.socket,'socket'):
+        returned = api.focused_return('response-impact',scope,None,1,modes,{},{'commit':'a'*40},'b'*64)
+    require(returned['absentCases']==['G-three'] and returned['notExecutedCases']==['G-two'],'diagnostic execution coverage')
+    for environments, cleanup in [([],[]),(diagnostic['environments'],[dict(diagnostic['cleanup'][0],generation=2)])]:
+        record.write_text(json.dumps(dict(diagnostic,environments=environments,cleanup=cleanup)))
+        try:
+            api.focused_return('response-impact',scope,None,1,modes,{},{'commit':'a'*40},'b'*64)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('diagnostic environment or cleanup generation is missing')
+    diagnostic['counts']['pass']=1
+    record.write_text(json.dumps(diagnostic))
+    try:
+        api.focused_return('response-impact',scope,None,1,modes,{},{'commit':'a'*40},'b'*64)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('diagnostic counts hide an unexecuted case')
+    source = dict(commit='a'*40, tree='b'*40)
+    plan = dict(source, priorL2=244, maxL2=246, order=['ops-source-registry-api','events'], official=0)
+    grant = dict(candidate=source['commit'], tree=source['tree'], focused=[244,246], noRetry=True,
+                 media=['ops-source-registry-api'], browser=['events'], conditional={}, official=[31,31])
+    feature = dict(officialExecutions=31, ownedRun=None, resourceHold=False, finalAcceptanceFocused=[])
+    baseline = dict(executions={'L2':244}, processOwnership=0, finalAcceptanceFocused=[])
+    require(api.focused_scope(plan,grant,feature,baseline,'ops-source-registry-api') == (source,245),'approved focused reservation')
+    for invalid in (dict(grant,tree='f'*40),dict(grant,focused=[244,244]),dict(grant,official=[31,32]),
+                    dict(grant,noRetry=False),dict(grant,browser=['events','events'])):
+        try:
+            api.focused_scope(plan,invalid,feature,baseline,'events')
+        except ValueError:
+            continue
+        raise AssertionError('invalid focused authority accepted')
+    returned = dict(source=source,mode='ops-source-registry-api',cleanup='returned')
+    baseline['executions']['L2'] = 245
+    baseline['finalAcceptanceFocused'].append(returned)
+    feature['finalAcceptanceFocused'].append(returned)
+    require(api.focused_scope(plan,grant,feature,baseline,'events') == (source,246),
+            'returned focused owner does not block another approved mode')
+    for altered, mode in ((feature,'ops-source-registry-api'),(dict(feature,resourceHold=True),'events'),
+                          (dict(feature,finalAcceptanceFocused=[]),'ops-source-registry-api')):
+        try:
+            api.focused_scope(plan,grant,altered,baseline,mode)
+        except ValueError:
+            continue
+        raise AssertionError('duplicate or unconfirmed execution accepted')
+    require(not api.focused_reservation_pending(unit),'unexpected reservation')
+    (scope/'pending-reservation.json').write_text('partial original')
+    require(api.focused_reservation_pending(unit),'interrupted reservation was skipped')
+    try:
+        with api.Run(root, 'ui').acquire():
+            raise AssertionError('official execution acquired interrupted focused resources')
+    except RuntimeError as error:
+        require(str(error) == 'prior-run-cleanup-unconfirmed',error)
+    observer = api.FocusedObservation.__new__(api.FocusedObservation)
+    observer.births = {100:1,101:2,102:3}
+    observer.sent = []
+    def process(pid):
+        sample = [0]*18
+        # 재사용된 PID 102의 새 세대는 이 실행의 소유 대상에서 제외한다.
+        sample[8] = {100:1,101:2,102:4}[pid]
+        return sample
+    observer.process = process
+    with patch.object(api.os,'getpgid',return_value=200), patch.object(api.os,'kill') as signal_pid:
+        observer.signal_detached(100,api.signal.SIGTERM)
+        signal_pid.assert_called_once_with(101,api.signal.SIGTERM)
+    require(observer.sent == [[101,'SIGTERM']],'detached owned instance not recorded')
+
+
 def offline():
     from unittest.mock import patch
     spec = importlib.util.spec_from_file_location('native_isolation', HERE / 'recording_native_isolation.py')
@@ -316,6 +408,7 @@ def offline():
         root = Path(private)
         collection_offline(root)
         area_offline(root)
+        focused_offline(root)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
             child = native.environment(root)
@@ -336,7 +429,7 @@ def offline():
                                     capture_output=True,text=True,timeout=8)
             require(result.returncode and message in result.stderr and 'unexpected runtime dispatch' not in result.stderr.lower()
                     and not (root/'never-created').exists(), result.stderr[-500:])
-    print('offline PASS: collection ownership and publication, native allowlist, four authority refusals before allocation, temporary root returned')
+    print('offline PASS: collection ownership, focused budget and pending reservation, detached PID identity, native allowlist, four pre-allocation refusals')
     return 0
 
 

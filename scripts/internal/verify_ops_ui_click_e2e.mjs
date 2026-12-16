@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: Ops 제품 UI의 주요 탭/패널 흐름을 실제 브라우저 포인터 클릭으로 검증한다.
 
+import { ensureAuthStoreExists } from "./managed_api_observations.mjs";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
@@ -3208,14 +3209,6 @@ function writeAccessRequestFixture(snapshot, fixture) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(store, null, 2)}\n`, { mode: snapshot.mode || 0o600 });
   fs.chmodSync(filePath, snapshot.mode || 0o600);
-}
-
-function ensureAuthStoreExists(snapshot) {
-  if (snapshot?.existed) return;
-  const filePath = snapshot.filePath;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify({ users: [], invites: [], accessRequests: [] }, null, 2)}\n`, { mode: 0o600 });
-  fs.chmodSync(filePath, 0o600);
 }
 
 function snapshotAuthStore(filePath = resolveAuthStorePath(), ownerOnly = false) {

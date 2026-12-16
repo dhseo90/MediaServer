@@ -587,8 +587,8 @@ def step_detail(name, path):
 
 
 # 기존 장시간 42건의 모수와 별도로 안정화에서만 정해진 연속 사건과 녹화 계약을 수집한다.
-def storage_contracts():
-    build = ROOT / "build-gst-onnx"
+def storage_contracts(build=None):
+    build = build or ROOT / "build-gst-onnx"
     archive = build / "libmedia_server_runtime.a"
     archive_hash = file_digest(archive)
     with tempfile.TemporaryDirectory(prefix="vms-storage-contracts-") as directory:
@@ -616,6 +616,11 @@ def storage_contracts():
 def main():
     if sys.argv[1:] == ["--acceptance-contracts"]:
         storage_contracts()
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--acceptance-contracts":
+        build = Path(sys.argv[2])
+        require(build.is_absolute() and build.resolve(strict=True) == build, "invalid owned archive directory")
+        storage_contracts(build)
         return
     if len(sys.argv) in (6, 7) and sys.argv[1] == "publisher":
         run_codec(*sys.argv[3:], publisher=sys.argv[2])

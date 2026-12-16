@@ -1,6 +1,6 @@
 // 파일 용도: exact runtime oracle catalog를 실제 브라우저 interaction/API/DOM 관찰로 실행한다.
 
-import { uiWindows, assertionFields, renderedFields, publicFields, bodyMeasurement, screenMeasurement } from "./feature_observations.mjs";
+import { uiWindows, assertionFields, renderedFields, publicFields, bodyMeasurement, exactDomSelector, screenMeasurement } from "./feature_observations.mjs";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 
@@ -2585,15 +2585,6 @@ async function observeDom(
   requestActionId = "",
   eventReviewRenderBinding = null,
 ) {
-  const projectionSelectors = [...new Set((assertion.assertions || [])
-    .map(candidate => responseDerivedDomProjectionContractFor({
-      caseId: item.caseId,
-      operator: String(candidate.operator || ""),
-      target: String(candidate.target || ""),
-    })?.selector)
-    .filter(Boolean))];
-  assert(projectionSelectors.length <= 1,
-    `${item.caseId} DOM projection contracts disagree on the owner selector`);
   const projectionContracts = (assertion.assertions || [])
     .map(candidate => responseDerivedDomProjectionContractFor({
       caseId: item.caseId,
@@ -2610,10 +2601,11 @@ async function observeDom(
   const uniqueProjectionOwnerIdentities = [...new Set(projectionOwnerIdentities)];
   assert(uniqueProjectionOwnerIdentities.length <= 1,
     `${item.caseId} DOM projection contracts disagree on the fixture owner identity`);
-  const selectorBindings = projectionSelectors.length === 1 && uniqueProjectionOwnerIdentities.length === 1
+  const declaredSelector = exactDomSelector(item.caseId, assertion);
+  const selectorBindings = projectionContracts.some(contract => contract.selector) && uniqueProjectionOwnerIdentities.length === 1
     ? { ...bindings, fixtureId: uniqueProjectionOwnerIdentities[0] }
     : bindings;
-  const selector = expand(String(projectionSelectors[0] || assertion.selector || ""), selectorBindings);
+  const selector = expand(String(declaredSelector || ""), selectorBindings);
   const declaredActionReadbacks = await executeDeclaredDomActions({
     browser,
     item,
@@ -2699,7 +2691,8 @@ async function observeDom(
         const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
         return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
       }).length,
-      text: nodes.map(node => String(node.innerText || node.textContent || '')).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 24000),
+      text: nodes.map(node => String(node.innerText || node.textContent || '')).join(' ').replace(/\\s+/g, ' ').trim()
+        .slice(0, ${uiWindows.has(item.caseId) ? "undefined" : 24000}),
       nodeTexts: nodes.slice(0, 20).map(node =>
         String(node.innerText || node.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 4000)),
       semanticNodes: nodes.slice(0, 20).map((node, index) => {
@@ -2768,7 +2761,7 @@ async function observeDom(
       formControls: nodes.flatMap(node => [
         ...(node.matches?.('input, textarea, select') ? [node] : []),
         ...Array.from(node.querySelectorAll('input, textarea, select')),
-      ]).slice(0, 200).map(control => ({
+      ]).slice(0, ${uiWindows.has(item.caseId) ? "undefined" : 200}).map(control => ({
         id: String(control.id || ''),
         name: String(control.getAttribute('name') || ''),
         dataTestid: String(control.getAttribute('data-testid') || ''),
@@ -2985,16 +2978,14 @@ async function observeDom(
     assert(compareNumber(observed.count, operator, expected),
       `${item.caseId} exact DOM cardinality mismatch ${selector}: ${observed.count} ${operator} ${expected}`);
   }
-  for (const token of requiredText) {
-    assert(observed.text.includes(token), `${item.caseId} exact DOM token missing ${selector}: ${token}`);
+  const textChecks = measureExactDomText(observed, requiredText, forbiddenText, forbiddenMaterial);
+  for (const [index, present] of textChecks.required.entries()) {
+    assert(present, `${item.caseId} exact DOM token missing ${selector}: ${requiredText[index]}`);
   }
-  for (const token of forbiddenText) {
-    assert(!containsForbiddenDomMaterial(observed, token),
-      `${item.caseId} forbidden DOM material observed ${selector}: ${token}`);
-  }
-  for (const token of forbiddenMaterial) {
-    assert(!containsForbiddenStructuredDomMaterial(observed, token),
-      `${item.caseId} forbidden DOM material observed ${selector}: ${token}`);
+  for (const [tokens, matches] of [[forbiddenText, textChecks.forbidden], [forbiddenMaterial, textChecks.sensitive]]) {
+    for (const [index, present] of matches.entries()) {
+      assert(!present, `${item.caseId} forbidden DOM material observed ${selector}: ${tokens[index]}`);
+    }
   }
   const propertyEvidence = evaluateDomPropertyAssertions(assertion.propertyAssertions || [], observed, bindings, item.caseId, selector, interaction);
   let semanticEvidence = evaluateDomSemanticAssertions(
@@ -3052,7 +3043,7 @@ async function observeDom(
     visibleCount: observed.visibleCount,
     textDigest: stableDigest(observed.text),
     ...(uiWindows.has(item.caseId) && {
-      screen:screenMeasurement(observed,requiredText,forbiddenText,forbiddenMaterial),
+      screen:screenMeasurement(observed,textChecks),
       displayed:renderedFields(observed.text,responses.flatMap(r=>[r.responseValues,...r.fields])),
       terms:[...new Set(String(observed.text).match(/(?:[a-zA-Z]+[A-Za-z-]* (?:true|false|yes|no)|media-server\.[a-z0-9.-]+|approval-required|not-run|read-only|dry-run|preview-only|disabled|enabled)/g)??[])].slice(0,96),
     }),
@@ -3598,6 +3589,14 @@ export function assertRuleResponseSafe(value, type) {
     return " ";
   });
   checkRuleText(decode(visible.replace(/<\/[\w-]+\s*>/g," ")));
+}
+
+export function measureExactDomText(observed, required, forbidden, material) {
+  return {
+    required: required.map(token => observed.text.includes(token)),
+    forbidden: forbidden.map(token => containsForbiddenDomMaterial(observed, token)),
+    sensitive: material.map(token => containsForbiddenStructuredDomMaterial(observed, token)),
+  };
 }
 
 function containsForbiddenDomMaterial(observed, needle) {

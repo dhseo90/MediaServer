@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { uiWindows, publicFields } from "./feature_observations.mjs";
+import { uiWindows, mutationFields } from "./feature_observations.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
@@ -2330,8 +2330,9 @@ async function createNativePage(playwright, {
         /^\/(ops\/api|lab\/analysis)\//.test(urlPath(response.url())) && response.ok()) {
       const pending=(response.status()===204?Promise.resolve(Buffer.alloc(0)):response.body()).then(bytes=>{
         const payload=request.postData();
-        entry.fields={request:publicFields(payload?JSON.parse(payload):null),
-          response:publicFields(bytes.length?JSON.parse(bytes.toString("utf8")):null)};
+        const pathname=urlPath(response.url());
+        entry.fields={request:mutationFields(caseId,payload?JSON.parse(payload):null,pathname,'request'),
+          response:mutationFields(caseId,bytes.length?JSON.parse(bytes.toString("utf8")):null,pathname,'response')};
       }).catch(()=>safeResponseReadFailures.push("mutation field pair missing"))
         .finally(()=>pendingSafeResponseReads.delete(pending));
       pendingSafeResponseReads.add(pending);

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {currentRegistry, digest, expectationsForArea, operatorActions, operatorPlan} from '../../scripts/internal/current_feature_registry.mjs';
+import {readValidationScope, resolveValidationScope} from '../../scripts/internal/validation_scope_lib.mjs';
 import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
 import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mjs';
 import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiEnvironment, secretStrippedProcessEnv, resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
@@ -919,6 +920,34 @@ export function workerEnvironment(source) {
   return Object.fromEntries(allowed.filter(key => source[key]).map(key => [key, source[key]]));
 }
 
+async function focusedPlan(scopeFile, planFile, evidenceBinary) {
+  const plan = read(planFile);
+  const source = candidate(plan.commit);
+  const scope = resolveValidationScope(root, readValidationScope(scopeFile));
+  assert.equal(source.tree, plan.tree);
+  assert.equal(scope.source.headCommit, source.commit);
+  assert.equal(scope.source.tree, source.tree);
+  assert.match(scope.source.release?.ref ?? '', /^refs\/heads\/[A-Za-z0-9._/-]+$/, 'focused release branch is missing');
+  const build = verifiedBuild(evidenceBinary, source);
+  const registry = currentRegistry(root);
+  const modes = new Set(plan.order);
+  assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
+  for (const mode of modes) {
+    const option = '--' + mode;
+    if (!options.includes(option)) {
+      assert(['storage-contracts-with-440', 'ops-source-registry-api', 'response-impact'].includes(mode),
+        'unknown approved focused mode ' + mode);
+      continue;
+    }
+    const {plans} = await prepareBrowserSuite(option, registry);
+    assert.deepEqual(plans.map(row => ({feature:row.feature, actions:row.cases.map(action=>action.id)})),
+      plan.roleActionPlans[option], 'focused selection differs from registered primary actions');
+  }
+  return {source, buildSource:build.buildSource ?? source, ref:scope.source.release.ref, binary:build.binary, sdk:build.sdk, prefix:build.prefix,
+    platform:[os.platform(),os.release(),os.arch()].join(' '),
+    changedFiles:scope.source.changedFiles, features:scope.features.map(row=>row.id)};
+}
+
 // 부모가 실제 owned-command의 exit.json과 자식 PID를 대조한 뒤 한 번만 영수증을 게시한다.
 async function runOwned(binary, commit, destination, option) {
   const provenance = candidate(commit);
@@ -1030,7 +1059,10 @@ function publishReceipt(featureId, evidence, dir, invocationId, provenance, arti
 // 모듈로 계획만 읽을 때는 빌드나 소유 실행을 시작하지 않는다.
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args[0] === '--build-candidate') {
+  if (args[0] === '--focused-plan') {
+    assert.equal(args.length, 4, 'supply approved scope, plan and product binary');
+    console.log(JSON.stringify(await focusedPlan(...args.slice(1))));
+  } else if (args[0] === '--build-candidate') {
     assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');
     buildCandidate(...args.slice(1));
   } else if (args[0] === '--owned-worker') {

@@ -1,6 +1,19 @@
 // 파일 용도: 실제 주 조작의 공개 가능한 필드와 안정화 시 역할별 관측 대상을 정한다.
 // 기대값은 현행 기능 정의가 소유한다. 같은 표본을 공유해도 조건별 독립 판정은 별개다.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
+import {responseDerivedDomProjectionContractFor} from './v390_ui_exact_event_oracle_evaluator.mjs';
+import {reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
+
+let exactCases;
+export function registeredExactCase(id) {
+  exactCases ??= new Map(JSON.parse(fs.readFileSync(
+    new URL('../../test/fixtures/v390_ui_native_exact_cases.json', import.meta.url), 'utf8',
+  )).cases.map(row => [row.caseId, row]));
+  return exactCases.get(id);
+}
 
 function index(groups) {
   const entries=new Map();
@@ -108,6 +121,103 @@ export function publicFields(value,field='',budget=384) {
   return {omitted,...(selected!==undefined && {selected})};
 }
 
+export function mutationTextDigest(value) {
+  return typeof value==='string' && value.length>0
+    ? createHash('sha256').update(value).digest('hex') : null;
+}
+
+// 운영 API의 소스 표현과 VA 룰 payload의 표현을 대조한다. locator 원문을 남기지 않는다.
+export function mutationSourceWitness(source) {
+  const kind=source?.kind==='hls'?'http':source?.kind;
+  const locator={
+    file:source?.file, rtsp:source?.rtspUrl||source?.url, http:source?.httpUrl||source?.url,
+    whep:source?.whepUrl||source?.url, webrtc:source?.webrtcSourceId||source?.sourceId||source?.url,
+  }[kind];
+  const locatorSha256=mutationTextDigest(locator);
+  return locatorSha256?{kind,locatorSha256}:null;
+}
+
+export function expectedChannelInput(caseId, id, input) {
+  return {
+    "SRC-001": ["file", "file", input.file],
+    "SRC-002": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "SRC-003": ["http", "httpUrl", "https://example.invalid/" + id + "/index.m3u8"],
+    "SRC-004": ["whep", "whepUrl", "https://example.invalid/whep/" + id],
+    "SRC-005": ["webrtc", "webrtcSourceId", "published-" + id],
+    "SRC-009": ["file", "file", input.file],
+    "SRC-017": ["file", "file", input.file],
+    "SRC-018": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "UI-109": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+    "SRC-066": ["rtsp", "rtspUrl", "rtsp://127.0.0.1:8554/" + id],
+  }[caseId];
+}
+
+function channelMutationWitness(record, source) {
+  if (!record) return null;
+  return {
+    sourceId:record.sourceId,
+    ...(source?{source:mutationSourceWitness(record),zone:mutationTextDigest(record.zone)}:{viewId:record.viewId}),
+    displayName:mutationTextDigest(record.displayName),
+    enabled:record.enabled!==false,
+  };
+}
+
+export function fixtureViewerScopes(fixtureId) {
+  const value=String(fixtureId||'');
+  assert(/^[0-9]+$/.test(value),'fixture-scoped viewer viewId must be numeric');
+  return ['view','dashboard','event','metadata'].map(kind=>kind+':read:'+value);
+}
+
+// verify_auth_workflow.sh의 계정 수정 원본과 같은 역할·명시 범위·비활성 전이를 사용한다.
+export const editedFixtureAccount = Object.freeze({role:'operator',scopes:Object.freeze(['ops:read']),enabled:false});
+
+// 공통 공개 투영에서 제외되는 이 조작의 필수 필드만 기존 원본 좌표에 결속한다.
+export function mutationFields(caseId, value, route, stage) {
+  const projected=publicFields(value);
+  if (!value) return projected;
+  const item=registeredExactCase(caseId);
+  const adapter=item.workflow.controlSequence.find(action=>action.actionId===item.oracle.primaryActionId)?.uiLifecycle.adapter;
+  let witness;
+  if(adapter==='rule-va-save'){
+    const record=stage==='response'?value.vaRule:value;
+    witness={name:mutationTextDigest(record?.name),source:mutationSourceWitness(record?.source)};
+  }else if(adapter==='auth-user-create'||adapter==='auth-user-update'){
+    const record=stage==='response'?value.user:value;
+    const scopes=record?.scopes;
+    witness={username:mutationTextDigest(record?.username),displayName:mutationTextDigest(record?.displayName),
+      role:record?.role,enabled:record?.enabled,mustChangePassword:record?.mustChangePassword,
+      scopeCount:Array.isArray(scopes)?scopes.length:null,scopes:Array.isArray(scopes)
+        ?scopes.filter(scope=>editedFixtureAccount.scopes.includes(scope)||/^(?:view|dashboard|event|metadata):read:[0-9]+$/.test(scope)).sort():[],
+      ...(stage==='request'&&{viewId:record?.viewId})};
+  }else if(adapter==='channel-source-view-pair'){
+    const pair=stage==='readback'||route.startsWith('/ops/api/onvif/channels/');
+    if(pair)witness={source:channelMutationWitness(value.source,true),view:channelMutationWitness(value.publishedView,false)};
+    else if(route.startsWith('/ops/api/sources'))witness={source:channelMutationWitness(stage==='response'?value.source:value,true)};
+    else if(route.startsWith('/ops/api/views'))witness={view:channelMutationWitness(stage==='response'?value.view:value,false)};
+  }else if(adapter==='vlm-profile-save'){
+    const record=stage==='response'?value.vlmProfile:value;
+    witness={id:mutationTextDigest(record?.id),selectedOptionId:mutationTextDigest(record?.selectedOptionId)};
+  }else if (adapter==='alert-delivery-persist-test'||adapter==='alert-delivery-dry-run'){
+    const record=stage==='response'?value.delivery:value;
+    if (route.endsWith('/test')) {
+      // 테스트 응답의 전송 내용과 외부 전달 판독은 기존 exact 원본이 담당한다.
+      if(stage==='request')witness={testId:mutationTextDigest(value.id||value.deliveryId)};
+    }else if(stage==='response'&&adapter==='alert-delivery-dry-run'){
+      witness={id:mutationTextDigest(value.payloadPreview?.deliveryId)};
+    }else if(record){
+      witness={id:mutationTextDigest(record.id), kind:record.kind,
+        label:mutationTextDigest(record.label),enabled:record.enabled,
+        ...(stage==='request'?{endpoint:mutationTextDigest(record.endpoint)}:{
+          endpointHidden:record.endpointRedacted===true && record.endpointMasked==='[redacted-alert-target]' &&
+            !Object.hasOwn(record,'endpoint') && !Object.hasOwn(record,'webhookUrl'),
+        })};
+    }
+  }else if(item.workflow.productAction?.endpoint?.method==='DELETE'){
+    witness={id:mutationTextDigest(stage==='response'?value.deleted:value.id||value.profileId)};
+  }
+  return witness?{...projected,witness}:projected;
+}
+
 // 응답 전체가 커도 실제 단언 위치부터 보존한다. 비어 있는 배열, 누락, 표본 절단을 구분한다.
 export function assertionFields(body,assertions) {
   return [...new Set(assertions.map(a=>a.path).filter(p=>typeof p==='string' && p && !p.startsWith('$')))]
@@ -213,16 +323,26 @@ export function bodyMeasurement(body) {
   return {type:'json',total,fields,truncated:total>fields.length};
 }
 
-export function screenMeasurement(observed,required,forbidden,material) {
-  const text=String(observed.text??'');
-  const count=token=>token?text.split(token).length-1:0;
+export function screenMeasurement(observed, textChecks) {
   return {path:observed.locationPath,count:observed.count,visible:observed.visibleCount,
-    textLength:text.length,required:required.map(count),forbidden:forbidden.map(count),sensitive:material.map(count),
+    textLength:observed.text.length,textChecks,
     geometry:observed.windowGeometry,controls:observed.windowControls};
+}
+
+export function exactDomSelector(caseId, assertion) {
+  const selectors = new Set((assertion.assertions ?? []).map(({operator,target}) =>
+    responseDerivedDomProjectionContractFor({caseId,operator:String(operator ?? ''),target:String(target ?? '')})?.selector)
+    .filter(Boolean));
+  assert(selectors.size <= 1, caseId+' DOM contracts disagree on the owner selector');
+  return [...selectors][0] ?? assertion.selector;
 }
 
 function verifyScreen(id,oracle){
   assert(oracle && oracle.caseId===id && oracle.responses.length && oracle.dom.length,'missing exact response or screen');
+  const {dom: contracts,route}=exactRuntimeOracleFor(id);
+  const screenRoute=/^\/(?:ops|client)\/api(?:\/|$)/.test(route)?registeredExactCase(id).screenRoute:route;
+  const pathname=new URL(screenRoute,'http://runtime.invalid').pathname;
+  assert.equal(oracle.dom.length,contracts.length,'missing or repeated exact DOM observation');
   for(const r of oracle.responses){
     assert(Array.isArray(r.fields) && r.responseValues && r.sampleCount>0 && r.sampleCount===r.sampleDigests.length);
     assert(Number.isInteger(r.status) && r.method && r.urlPath && /^[0-9a-f]{64}$/.test(r.bodyDigest));
@@ -232,16 +352,27 @@ function verifyScreen(id,oracle){
     else assert(body.type==='json' && body.fields.length===Math.min(384,body.total) &&
       body.truncated===(body.total>body.fields.length));
   }
-  for(const d of oracle.dom){
+  for(const [index,d] of oracle.dom.entries()){
+    const contract=contracts[index];
+    const selector=exactDomSelector(id,contract);
+    const escape=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const pieces=selector.split('{fixtureId}').map(escape);
+    const fixtureAtom='(?:[A-Za-z0-9_:.\\-]|\\\\[a-f0-9]{1,6} )+';
+    const pattern=pieces.length===1?pieces[0]:pieces[0]+'('+fixtureAtom+')'+pieces.slice(1).join('\\1');
+    assert.match(d.selector,new RegExp('^'+pattern+'$'),'exact DOM selector differs from registration');
     const screen=d.screen;
     assert(d.responseCount===oracle.responses.length && Array.isArray(d.displayed) && Array.isArray(d.terms));
     assert(d.displayed.every(v=>typeof v.value==='string' && typeof v.present==='boolean'));
-    assert(screen.path && d.selector && screen.count===d.count && screen.visible===d.visibleCount &&
+    assert(screen.path===pathname && screen.count===d.count && screen.visible===d.visibleCount &&
       screen.visible<=screen.count && Number.isSafeInteger(screen.textLength) && screen.textLength>=0);
     assert(screen.geometry.length===Math.min(screen.count,20) && screen.geometry.every(box=>
       box.bounds.length===4 && box.bounds.every(Number.isFinite) && box.foreground && box.background));
     assert(Array.isArray(screen.controls) && screen.controls.every(control=>control.kind && typeof control.disabled==='boolean'));
-    assert(screen.required.every(n=>n>0) && screen.forbidden.every(n=>n===0) && screen.sensitive.every(n=>n===0));
+    assert.deepEqual(screen.textChecks,{
+      required:(contract.requiredTextTokens??[]).map(()=>true),
+      forbidden:(contract.forbiddenTextTokens??[]).map(()=>false),
+      sensitive:(contract.forbiddenMaterialTokens??[]).map(()=>false),
+    },'registered exact DOM text checks missing or failed');
   }
 }
 
@@ -383,13 +514,216 @@ export function readGateWindow(rows,definition) {
   return samples;
 }
 
+const ruleResponseKey = {
+  'rule-va-save': 'vaRule',
+  'rule-event-save': 'rule',
+  'rule-profile-save': 'profile',
+};
+
+// 등록된 폼 필드와 저장 API의 wire 표현을 주 조작과 재판독에서 함께 사용한다.
+export function registeredRuleForm(adapter, input, {formDefaults = true} = {}) {
+  const control = (selector, value, path, kind = 'fill') => ({selector, value, path, kind});
+  if (adapter === 'rule-va-save') {
+    return [
+      control('#opsVaRuleProfileSelect',input.profileId,'analysis.profileId','select'),
+      control('#opsVaRuleGeometryPointsInput',input.polygon,'event.region.points'),
+      control('#opsVaRuleTrackerSelect',input.tracker,'analysis.trackingPolicy.tracker','select'),
+      control('#opsVaRuleReidSelect',input.reid,'analysis.trackingPolicy.reid','select'),
+    ].filter(row=>row.value!==undefined);
+  }
+  if (adapter === 'rule-profile-save') {
+    const fields = [
+      ['DetectorSelect',input.detector,'detector','select'],
+      ['ConfidenceInput',input.minConfidence??(formDefaults?0.66:undefined),'confidence'],
+      ['FpsInput',input.fps,'fps'], ['QueueInput',input.maxQueue,'maxQueue'],
+      ['NmsInput',input.nms,'nms'], ['InputWidthInput',input.inputWidth,'inputWidth'],
+      ['InputHeightInput',input.inputHeight,'inputHeight'],
+    ];
+    return fields.filter(([,value])=>value!==undefined)
+      .map(([suffix,value,path,kind])=>control('#opsProfile'+suffix,value,path,kind));
+  }
+  const scenario = input.eventMode === 'scenario';
+  const afterLine = input.eventType === 'intrusion-after-line-crossing';
+  const fields = [
+    ['ModeSelect',input.eventMode,null,'select'],
+    ['TypeSelect',input.eventType,scenario?'scenario.type':'event.type','select'],
+    ['PresetSelect',input.preset,'scenario.presetId','select'],
+    [afterLine?'TriggerDirectionSelect':'LineDirectionSelect',input.direction,
+      afterLine?'scenario.triggerLine.direction':
+        input.eventType==='wrong-direction'?'scenario.allowedDirection':'event.region.direction','select'],
+    ['ReEntryModeSelect',input.reEntryMode,'scenario.reEntryMode','select'],
+    ['LoiteringGroundPlaneToggle',input.groundPlane,'scenario.useGroundPlaneMovementRadius','check'],
+    ['ConfidenceInput',input.minConfidence,'event.minConfidence'],
+    ['CandidateInput',input.candidateTimeMs,'scenario.candidateTimeMs'],
+    ['DwellInput',input.dwellTimeMs,input.eventType==='loitering'?'scenario.minDwellTimeMs':'scenario.dwellTimeMs'],
+    ['CooldownInput',input.cooldownMs,'scenario.cooldownMs'],
+    ['RestrictedZonesInput',input.restrictedZoneIds,'scenario.restrictedZoneIds'],
+    ['ReEntryZonesInput',input.reEntryZoneIds,'scenario.reEntryZoneIds'],
+    ['ReEntryWindowInput',input.reEntryWindowMs,'scenario.reEntryWindowMs'],
+    ['TargetZonesInput',input.targetZoneIds,'scenario.targetZoneIds'],
+    ['LineDelayInput',input.lineDelayMs,'scenario.maxDelayAfterCrossingMs'],
+    ['LoiteringRadiusInput',input.loiteringRadius,'scenario.maxMovementRadius'],
+    ['LoiteringPointsInput',input.loiteringPoints,'scenario.minTrajectoryPoints'],
+    ['ZoneThresholdInput',input.zoneThreshold,'scenario.occupancyThreshold'],
+    ['ZoneDwellInput',input.zoneDwellMs,'scenario.minDwellTimeMs'],
+  ];
+  return fields.filter(([,value])=>value!==undefined)
+    .map(([suffix,value,path,kind])=>control('#opsEventRule'+suffix,value,path,kind));
+}
+
+function fieldAt(record, path) {
+  return path.split('.').reduce((value,key)=>value?.[key],record);
+}
+
+export function assertRegisteredRuleFields(adapter, input, record, context, options) {
+  for (const {path,value} of registeredRuleForm(adapter,input,options)) {
+    if (!path) continue;
+    let actual=fieldAt(record,path);
+    if (path==='event.region.points') {
+      actual=actual?.map(point=>Array.isArray(point)?point:[point.x,point.y]);
+    } else if (path==='confidence') {
+      actual??=record?.minConfidence;
+    }
+    assert.deepEqual(actual,value,context+' differs at '+path);
+  }
+  if (input.trackingClasses) {
+    assert.deepEqual(record?.trackingClasses?.slice().sort(),input.trackingClasses.slice().sort(),
+      context+' differs at trackingClasses');
+  }
+}
+
+function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
+  const {values,selection}=mutation;
+  const request=row.request.selected;
+  const response=row.response.selected?.[ruleResponseKey[adapter]];
+  const readback=values.readback.selected;
+  assert([request,response,readback].every(record=>record?.id===fixtureId),
+    'rule save request, response or readback refers to another fixture');
+  assert(Array.isArray(values.controls),'missing submitted rule controls');
+  const controls=new Map(values.controls.map(control=>[control.selector,control.observed]));
+  assert.equal(controls.size,values.controls.length,'duplicate submitted rule control');
+  const fixed=registeredRuleForm(adapter,input);
+  for(const {selector,value,path} of fixed){
+    const observed=controls.get(selector);
+    const expected=path==='event.region.points'?value.map(pair=>pair.join(',')).join('\n'):
+      Array.isArray(value)?value.join(', '):typeof value==='boolean'?value:String(value);
+    assert.equal(observed,expected,'submitted rule control differs from registration: '+selector);
+  }
+  if(adapter==='rule-va-save'){
+    const required=['#opsVaRuleNameInput','#opsVaRuleChannelSelect','#opsVaRuleProfileSelect','#opsVaRuleTemplateSeedSelect'];
+    for(const selector of required)assert(controls.get(selector),'missing VA rule control: '+selector);
+    assert.equal(controls.get('#opsVaRuleNameInput'),'REVIEW4 '+item.caseId);
+    const allowed=new Set([...required,...fixed.map(row=>row.selector),'#opsVaRuleGeometryPointsInput']);
+    assert([...controls.keys()].every(key=>allowed.has(key)),'unregistered VA rule control');
+    for(const record of [request,response,readback]){
+      assert.equal(record.analysis?.profileId,controls.get('#opsVaRuleProfileSelect'),'VA rule profile differs');
+      assert.equal(record.templateStart?.ruleId,controls.get('#opsVaRuleTemplateSeedSelect'),'VA rule template differs');
+    }
+    assert(selection?.sourceId===controls.get('#opsVaRuleChannelSelect') && selection.source?.locatorSha256,
+      'VA rule channel differs from the fresh source registry');
+    const name=mutationTextDigest(controls.get('#opsVaRuleNameInput'));
+    for(const artifact of [row.request,row.response,values.readback]){
+      assert.deepEqual(artifact.witness,{name,source:selection.source},'VA rule name or source differs from selection');
+    }
+  }else {
+    const prefix=adapter==='rule-event-save'?'opsEventRule':'opsProfile';
+    const selector=new RegExp('^#'+prefix+'ClassChecks input\\[type="checkbox"\\]\\[value="([a-z][a-z0-9-]*)"\\]$');
+    const fixedSelectors=new Set(fixed.map(row=>row.selector));
+    const classes=[...controls].flatMap(([key,selected])=>{
+      if(fixedSelectors.has(key))return [];
+      const match=selector.exec(key);
+      assert(match && typeof selected==='boolean','unregistered rule category control');
+      return selected?[match[1]]:[];
+    });
+    assert(classes.length,'missing selected rule classes');
+    for(const record of [request,response,readback]){
+      const observed=adapter==='rule-event-save'?record.analysis?.classes:record.trackingClasses;
+      assert.deepEqual(observed?.slice().sort(),classes.slice().sort(),'rule classes differ from controls');
+    }
+  }
+  for(const [name,record] of Object.entries({request,response,readback})){
+    assertRegisteredRuleFields(adapter,input,record,item.caseId+' '+name);
+  }
+}
+
+function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fixtureId) {
+  const {values,selection}=mutation;
+  const submitted=primary.request.witness;
+  const saved=primary.response.witness;
+  const readback=values?.readback?.witness;
+  const id=mutationTextDigest(fixtureId);
+  if(adapter==='auth-user-create'||adapter==='auth-user-update'){
+    const creating=adapter==='auth-user-create';
+    const name=mutationTextDigest(input.displayName+(creating?'':' updated'));
+    const identity={username:id,displayName:name};
+    const previous=values.before.witness;
+    const role=creating?'viewer':editedFixtureAccount.role;
+    const scopes=creating?fixtureViewerScopes(selection?.viewId).sort():editedFixtureAccount.scopes;
+    const enabled=creating||editedFixtureAccount.enabled;
+    if(creating)assert.equal(values.before.selected,null,'account creation baseline differs');
+    else {
+      assert(previous?.username===id && previous.role==='viewer' && previous.enabled===true,
+        'account edit must start from the enabled fixture viewer');
+      const view=previous.scopes.find(scope=>scope.startsWith('view:read:'))?.split(':').at(-1);
+      assert.deepEqual(previous.scopes,fixtureViewerScopes(view).sort(),'account edit baseline scopes differ');
+      assert.equal(previous.scopeCount,previous.scopes.length,'unexpected fixture viewer scope');
+    }
+    assert.deepEqual(selection,creating?{...identity,role,viewId:submitted?.viewId}:{...identity,role,scopes,enabled},
+      'observed account form selection differs');
+    for(const stage of [submitted,saved,readback]){
+      assert(stage?.username===id && stage.displayName===name && stage.role===role &&
+        stage.enabled===enabled && stage.scopeCount===scopes.length,
+      'account identity, role, enabled state or scope count differs');
+      assert.deepEqual(stage.scopes,scopes,'account assignment scopes differ');
+    }
+  }else if(adapter==='vlm-profile-save'){
+    const expected={id,selectedOptionId:mutationTextDigest('local-qwen3-vl-8b')};
+    for(const stage of [selection,submitted,saved,readback])assert.deepEqual(stage,expected,'VLM profile selection differs');
+  }else if(adapter==='channel-source-view-pair'){
+    const [kind,locatorField,locator]=expectedChannelInput(item.caseId,fixtureId,input);
+    const source=mutationSourceWitness({kind,[locatorField]:locator});
+    const displayName=mutationTextDigest(input.displayName);
+    const selectedKind=item.caseId==='SRC-066'?'onvif':kind;
+    assert.deepEqual(selection,{sourceId:fixtureId,source,displayName,kind:selectedKind,
+      ...(input.zone&&{zone:mutationTextDigest(input.zone)})},'channel form selection differs');
+    const all=[...writes.flatMap(write=>[write.request.witness,write.response.witness]),readback];
+    const sources=all.flatMap(witness=>witness?.source?[witness.source]:[]);
+    const views=all.flatMap(witness=>witness?.view?[witness.view]:[]);
+    assert(sources.length===3 && views.length===3,'channel mutation is missing source or view observations');
+    for(const row of sources){
+      assert(row.sourceId===fixtureId && row.displayName===displayName && row.enabled,'channel source identity differs');
+      assert.deepEqual(row.source,source,'channel source locator differs');
+      if(input.zone)assert.equal(row.zone,mutationTextDigest(input.zone),'channel source zone differs');
+    }
+    for(const row of views)assert.deepEqual(row,{sourceId:fixtureId,viewId:fixtureId,displayName,enabled:true},
+      'channel view identity or source differs');
+  }else if(adapter==='alert-delivery-persist-test'||adapter==='alert-delivery-dry-run'){
+    const expected={id,kind:input.deliveryKind,label:mutationTextDigest(input.deliveryLabel),enabled:input.deliveryEnabled};
+    const endpoint=mutationTextDigest(input.deliveryEndpoint);
+    assert.deepEqual(selection,{...expected,endpoint},'alert delivery form selection differs');
+    assert.deepEqual(submitted,{...expected,endpoint},'alert delivery request differs');
+    if(adapter==='alert-delivery-persist-test'){
+      for(const stage of [saved,readback])assert.deepEqual(stage,{...expected,endpointHidden:true},
+        'delivery saved state or endpoint masking differs');
+      const test=writes.find(row=>row.path==='/ops/api/alerts/deliveries/test');
+      assert.equal(test?.request.witness?.testId,id,'alert test refers to another delivery');
+    }else assert.deepEqual(saved,{id},'alert dry run response refers to another delivery');
+  }else if(mutation.method==='DELETE'){
+    assert.deepEqual(values.before.witness,{id},'delete baseline refers to another fixture');
+    assert.deepEqual(saved,{id},'delete response refers to another fixture');
+  }
+}
+
 // 서명된 자식 내부에서도 조작과 요청의 소유자, 실제 선택·저장·재조회 값을 다시 연결한다.
 export function verifyWindow(id,child) {
   const {observed,actionId,route,role}=child;
   const window=observed.featureWindow;
+  const item=registeredExactCase(id);
   assert(uiWindows.has(id) && window && window.caseId===id && window.kind===uiWindows.get(id) &&
     window.role===role && window.origin===route && window.actionId===actionId &&
-    actionId===observed.action.actionId,'wrong primary window');
+    item?.accountRole===role && item.workflow.primaryControl.route===route &&
+    item.oracle.primaryActionId===actionId && actionId===observed.action.actionId &&
+    /^[0-9a-f]{64}$/.test(child.traceSha256),'wrong primary window');
   const {before,after,writes}=window;
   assert(BigInt(before.started)<=BigInt(before.ended) && BigInt(before.ended)<BigInt(after.started) &&
     BigInt(after.started)<=BigInt(after.ended),'overlapping effect observations');
@@ -413,21 +747,46 @@ export function verifyWindow(id,child) {
   assert(Array.isArray(writes));
   if(window.kind==='mutation'){
     const m=observation.runtimeMutationReadback;
+    assert(validatesPersistedMutationReadback(m),'mutation baseline, readback or evidence chain is missing');
     const values=m.values;
+    const action=item.workflow.controlSequence.find(row=>row.actionId===actionId);
+    const lifecycle=action.uiLifecycle;
+    const {fixtureBinding}=lifecycle;
+    const input=item.workflow.inputs.find(row=>row.inputId===action.inputId).actualValue;
+    const fixtureId=fixtureBinding.channelIdSource==='next-registry-id'?m.fixtureId:input.id;
+    const endpoint=action.endpoint.path.replaceAll('{fixtureId}',encodeURIComponent(fixtureId));
+    assert.equal(m.fixtureId,fixtureId,'mutation fixture differs from registration');
+    if(fixtureBinding.channelIdSource==='next-registry-id')assert(/^[1-9]\d*$/.test(fixtureId),'invalid generated fixture');
     if(id==='EVT-038'){
       assert(m.responseBound && m.attemptBound && m.auditBound && m.domBound &&
         values.preview.selected.payloadRedacted===true && values.attempt.selected.dryRun===true &&
         values.attempt.selected.externalDeliveryPerformed===false && values.audit.selected.action==='alert-delivery-dry-run');
       assert.deepEqual(values.dom,{previewCount:1,resultCount:1,status:'ops-alert-delivery-dry-run',
         dryRun:'true',attemptCount:'1',external:'false'});
-    }else assert(values && values.input.selected && Object.hasOwn(values.before,'omitted') &&
-      Object.hasOwn(values.readback,'selected') && m.changed && m.observedPresent===(values.readback.selected!==null));
+    }else {
+      assert.equal(m.method,action.endpoint.method,'mutation method differs from registration');
+      assert.equal(m.endpoint,endpoint,'mutation endpoint differs from registration');
+      assert.deepEqual(values.input,publicFields(input),'mutation input differs from registration');
+      assert(Object.hasOwn(values.before,'selected') && Object.hasOwn(values.readback,'selected') &&
+        m.observedPresent===(values.readback.selected!==null),'mutation baseline or readback is missing');
+    }
     assert(writes.length && new Set(writes.map(w=>w.requestId)).size===writes.length);
     const sent=observed.networkEntries.filter(e=>e.phase==='request-start' && e.correlationId===observed.action.correlationId &&
       ['POST','PUT','PATCH','DELETE'].includes(e.method) && /^\/(ops\/api|lab\/analysis)\//.test(new URL(e.url).pathname));
     assert.deepEqual(writes.map(w=>w.requestId).sort(),sent.map(e=>e.requestId).sort(),'write set differs');
-    assert(writes.some(w=>id==='EVT-038'?w.path==='/ops/api/alerts/deliveries/dry-run' && w.method==='POST':
-      w.method===m.method && w.path===m.endpoint),'missing primary write');
+    const primaryWrites=writes.filter(w=>w.method===action.endpoint.method && w.path===endpoint);
+    assert.equal(primaryWrites.length,1,'missing or repeated primary write');
+    assert(action.endpoint.allowedStatuses.includes(primaryWrites[0].status),'primary write status differs from registration');
+    if(lifecycle.requestBinding){
+      const required=lifecycle.requestBinding.expectedRequests;
+      const indexes=required.map(({method,pathTemplate})=>{
+        const path=pathTemplate.replaceAll('{fixtureId}',encodeURIComponent(fixtureId));
+        const matches=writes.filter(row=>row.method===method && row.path===path);
+        assert.equal(matches.length,1,'missing or repeated registered mutation request '+path);
+        return writes.indexOf(matches[0]);
+      });
+      assert(indexes.every((index,order)=>!order||index>indexes[order-1]),'registered mutation request order differs');
+    }
     for(const row of writes){
       const request=sent.find(e=>e.requestId===row.requestId);
       assert(request && request.initiatorActionId===actionId && request.method===row.method &&
@@ -442,23 +801,17 @@ export function verifyWindow(id,child) {
       assert(entry.url===request.url && observed.networkEntries.indexOf(request)<observed.networkEntries.indexOf(entry));
       assert.deepEqual(entry.fields,{request:row.request,response:row.response});
     }
-    for(const control of (id==='EVT-038'?[]:values.controls)) {
-      assert(control.selector && control.observed!==undefined && String(control.expected)===String(control.observed),
-        'submitted control differs from selection');
+    if(lifecycle.adapter==='event-review-save'){
+      assert.deepEqual(m.reviewChain.expected,reviewFields(input),'event review input differs from registration');
+      assert.equal(m.reviewChain.requestId,primaryWrites[0].requestId,'event review points to another request');
+      assert.equal(m.reviewChain.correlationId,observed.action.correlationId,'event review action differs');
     }
     if(m.method==='DELETE')assert.equal(values.readback.selected,null);
-    if(/^RULE-/.test(id) && m.method!=='DELETE'){
-      const input=values.input.selected;
-      const record=values.readback.selected;
-      const dest=record.scenario??record.event;
-      for(const [field,key] of Object.entries({lineDelayMs:'maxDelayAfterCrossingMs',zoneThreshold:'occupancyThreshold',
-        loiteringRadius:'maxMovementRadius',loiteringPoints:'minTrajectoryPoints',groundPlane:'useGroundPlaneMovementRadius',
-        zoneDwellMs:'minDwellTimeMs',candidateTimeMs:'candidateTimeMs',reEntryWindowMs:'reEntryWindowMs',
-        cooldownMs:'cooldownMs',reEntryMode:'reEntryMode',preset:'presetId'})){
-        if(input.eventMode==='scenario' && Object.hasOwn(input,field))assert.deepEqual(dest?.[key],input[field]);
-      }
-      if(input.eventType)assert.equal((input.eventMode==='scenario'?record.scenario:record.event)?.type,input.eventType);
-    }
+    if(Object.hasOwn(ruleResponseKey,lifecycle.adapter)){
+      assert(input.operation==='create'?values.before.selected===null:values.before.selected?.id===fixtureId,
+        'rule save baseline refers to another fixture or operation');
+      verifyRuleSave(item,lifecycle.adapter,input,m,primaryWrites[0],fixtureId);
+    }else verifyOtherMutation(item,lifecycle.adapter,input,m,writes,primaryWrites[0],fixtureId);
   } else {
     if(['protected','draft','intake'].includes(window.kind)){
       assert.deepEqual(after.files,before.files,'protected data changed');
