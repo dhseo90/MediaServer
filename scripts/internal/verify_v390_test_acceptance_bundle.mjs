@@ -253,6 +253,12 @@ if (sharedReviewRun) {
   const binding = reviewRunBinding;
   for (const spec of featureCommands) {
     if (spec.env?.MEDIA_SERVER_TEST_OUTPUT_DIR) spec.env.MEDIA_SERVER_STABILIZATION_RUN = binding;
+    // 인수 해석과 합성 명령 목록에는 실제 출력 경로가 없다. 소유한 공식 실행에만 경로를 준다.
+    if (spec.id==="ops-source-registry-api") {
+      // release의 출력은 공개 경로다. 이때는 상속도 차단하고 자식의 비공개 임시 디렉터리에서만 대조한다.
+      spec.env.MEDIA_SERVER_MANAGED_POST_ORIGINAL=options.suite==="stabilization"
+        ? path.join(outputDir,"managed-post-originals.json") : "";
+    }
   }
 }
 

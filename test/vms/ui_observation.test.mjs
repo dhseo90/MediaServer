@@ -504,10 +504,20 @@ test('a missing asset is not a mismatched hook, and playback must be absent',()=
   const sample=['snapshot','clip'].map((kind,i)=>{
     const eventId=i?'desk-wrong-time':'desk-wrong-id';
     return {kind,eventId,hookId:i?eventId:'desk-both',storedTime:1000,hookTime:1000-i,bytesSha256:normal[kind],
-      method:'GET',requests:1,displayed:true,terminal:'finished',bodySha256:digest('{"error":"event media unavailable"}'),
+      method:'GET',requests:1,displayed:true,terminal:'finished',failure:null,
+      browser:{calls:1,query:{kind,eventId,channelId:'9001',updateTime:'1000'},steps:['fetch','response:404','abort:AbortError'],players:0},
+      transport:['request','response:404','finished'],fulfilled:true,disposed:true,bodySha256:digest('{"error":"event media unavailable"}'),
       query:{kind,eventId,channelId:'9001',updateTime:'1000'},status:404,error:'event media unavailable',playerCount:0};
   });
   assertMediaConflicts(sample,normal);
+  const cancelled=structuredClone(sample);
+  Object.assign(cancelled[0],{terminal:'failed',failure:'net::ERR_ABORTED',transport:['request','response:404','failed']});
+  assertMediaConflicts(cancelled,normal);
+  for(const change of [c=>c.failure='net::ERR_FAILED',c=>c.failure=null,c=>c.transport.shift(),
+    c=>c.transport.splice(1,1),c=>c.browser.steps.reverse(),c=>c.browser.calls++,c=>c.browser.players++,
+    c=>c.browser.query.eventId='other',c=>delete c.browser,c=>c.disposed=false,c=>c.fulfilled=false]){
+    const bad=structuredClone(cancelled);change(bad[0]);assert.throws(()=>assertMediaConflicts(bad,normal));
+  }
   for (const change of [s=>s.pop(),s=>s[1].playerCount=1,s=>s[0].bytesSha256=null,s=>s[0].hookId=s[0].eventId,
     s=>s[1].requests++,s=>s[1].bodySha256=digest('other'),s=>s[0].displayed=false,s=>s[1].terminal='failed',
     s=>s[1].hookTime=1000,s=>s[1].query.channelId='1']) {

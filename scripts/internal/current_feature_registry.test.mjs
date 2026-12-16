@@ -655,6 +655,9 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
       const post=collection=>eligibility({registryRoot:root,executionPassed:true,executionMode:'actual-ui-only',
         canonicalCaseIds:canonical,policyEvaluation:passingBaseline(),collection});
       assert.equal(post(binding).uiFulltestPass,true,post(binding).reasons.join());
+      // 종료 후 UI 검토를 통과해도 수집 전용 자료는 종료 전 일반 인수로 승격되지 않는다.
+      assert.equal(eligibility({registryRoot:root,executionPassed:true,executionMode:'actual',
+        canonicalCaseIds:canonical,policyEvaluation:passingBaseline(),collection:binding}).finalEvidenceEligible,false);
       if (bounded) {
         // 종료한 UI 수집의 영수증을 인정해도 최종 인수에는 같은 후보의 장시간 원본이 필요하다.
         const campaign=byArea(root,registry(root),{collection:binding,requireCampaign:true});
@@ -721,7 +724,7 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     copy(root,manifestFile);copy(root,policyFile);copy(root,'test/fixtures/feature_registration_base_blobs.json');
     const verifier='scripts/internal/current_feature_registry.mjs';
     copy(root,verifier);
-    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','v390_longrun_evidence_measurement_lib']) {
+    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','feature_observations','v390_longrun_evidence_measurement_lib']) {
       copy(root,'scripts/internal/'+lib+'.mjs');
     }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');

@@ -214,6 +214,170 @@ async function measureOperatorHome(page, expected) {
   return {links,sizes};
 }
 
+// 같은 문서의 실제 페인트·스크롤 영역·교차 크기를 측정한다. 비디오 재생 중의 값은 Live가 별도로 소유한다.
+export async function measureWorkspace(page) {
+  return page.evaluate(async()=>{
+    await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const root=document.documentElement;
+    const rows=[],indices=new Map();
+    const style=getComputedStyle(document.body);
+    // CSS 변수와 계산된 색을 같은 sRGB 바이트로 읽는다. 화면 텍스트나 임의의 CSS 값은 복제하지 않는다.
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=1;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const pixel=value=>{
+      if(!CSS.supports('color',value))throw Error('unresolved workspace color');
+      ctx.clearRect(0,0,1,1);
+      ctx.fillStyle=value;
+      ctx.fillRect(0,0,1,1);
+      return Array.from(ctx.getImageData(0,0,1,1).data);
+    };
+    function palette(scope,client){
+      const keys=['text','bg','primary-weak-text','primary-weak-bg',
+        'warning','warning-bg','danger','danger-bg','info','info-bg'];
+      if(client)keys.push('--accent-soft','--warn','--warn-soft','--bad','--bad-soft');
+      return Object.fromEntries(keys.map(key=>[key,
+        pixel(scope.getPropertyValue(key.startsWith('--')?key:'--color-'+key).trim())]));
+    }
+    const client=document.body.classList.contains('client-shell');
+    const tokens=palette(style,client);
+    function paint(node,css){
+      const layers=[];
+      for(let el=node;el;el=el.parentElement){
+        const rgba=pixel(getComputedStyle(el).backgroundColor);
+        if(el===node || rgba[3])layers.push(rgba);
+        if(rgba[3]===255)break;
+      }
+      const badge=node.matches('.chip')?'chip':node.matches('.badge')?'badge':null;
+      return {ink:pixel(css.color),layers,badge,...(badge && {local:palette(css,client)})};
+    }
+    function statusKind(node){
+      if(node.matches('.chip.warn,.badge.warn'))return 'warning';
+      if(node.matches('.chip.bad,.badge.bad'))return 'danger';
+      if(node.matches('.chip.info,.badge.info'))return 'info';
+      if(node.matches('.chip,.badge'))return 'primary-weak-text';
+      const state=node.getAttribute('data-state');
+      if(['idle','loading','ready','success','denied','error','failed','empty','pending'].includes(state))return state;
+      if(['homeRuntimeText','dashHealthText','eventFilesState','eventMessage'].includes(node.id))return node.id;
+      return 'message';
+    }
+    for(const node of document.querySelectorAll('nav,table,form,video,button,select,input,[role=status],.chip,.badge,h1,h2,h3,label,th,td,nav a')){
+      const rect=node.getBoundingClientRect(),css=getComputedStyle(node);
+      if(!rect.width || !rect.height || css.visibility==='hidden' || !node.checkVisibility())continue;
+      let parent=node;
+      while(parent && getComputedStyle(parent).backgroundColor==='rgba(0, 0, 0, 0)')parent=parent.parentElement;
+      let container=node.parentElement;
+      while(container && container!==root && !['scroll','auto'].includes(getComputedStyle(container).overflowX))
+        container=container.parentElement;
+      const background=parent?getComputedStyle(parent).backgroundColor:'transparent';
+      const kind=node.matches('.chip,.badge,[role=status]')?'status':node.localName;
+      const box=[rect.left,rect.top,rect.right,rect.bottom].map(x=>Math.round(x*100)/100);
+      const parents=[];
+      for(let el=node.parentElement;el;el=el.parentElement)if(indices.has(el))parents.push(indices.get(el));
+      indices.set(node,rows.length);
+      rows.push({kind,box,parents,color:css.color,background,font:css.fontSize,scroll:!!container && container!==root,
+        overflow:css.overflowX,textOverflow:css.textOverflow,
+        width:node.clientWidth,content:node.scrollWidth,disabled:node.matches(':disabled'),
+        ...(kind==='status' && {paint:paint(node,css),weight:css.fontWeight,hasText:!!node.innerText.trim()}),
+        state:kind==='status'?statusKind(node):node.matches('[aria-current=page]')?'current':
+          node.matches('[aria-pressed=true]')?'selected':'ordinary'});
+    }
+    const collisions=[];
+    const frames=rows.map((row,index)=>({row,index})).filter(v=>['table','nav','video','form'].includes(v.row.kind));
+    for(const {row:a,index:i} of frames)for(const {row:b,index:j} of frames){
+      if(i>=j || b.parents.includes(i))continue;
+      const x=Math.min(a.box[2],b.box[2])-Math.max(a.box[0],b.box[0]);
+      const y=Math.min(a.box[3],b.box[3])-Math.max(a.box[1],b.box[1]);
+      if(x>1 && y>1)collisions.push({i,j,x,y});
+    }
+    return {route:location.pathname,width:innerWidth,height:innerHeight,theme:root.dataset.theme,
+      viewport:root.clientWidth,documentWidth:root.scrollWidth,tokens,rows,collisions};
+  });
+}
+
+// 합성 전 배지 색과 의미별 토큰을 대조하고, 반투명 배경은 조상부터 합성해 기존 시각 기준을 적용한다.
+function checkStatus(row,route,theme,assessContrast){
+  const rgba=v=>Array.isArray(v) && v.length===4 && v.every(n=>Number.isInteger(n) && n>=0 && n<=255);
+  const {ink,layers}=row.paint;
+  assert(rgba(ink) && layers.length && layers.every(rgba) && layers.at(-1)[3]===255);
+  // 역할별 원본은 계속 수집하고 UI-019의 최종 판독에서만 토큰과 대비를 판정한다.
+  if(!assessContrast)return;
+  const name=row.state;
+  if(['warning','danger','info','primary-weak-text'].includes(name)){
+    const {local,badge}=row.paint;
+    assert(badge==='chip' || badge==='badge');
+    let foreground=name,background=name==='primary-weak-text'?'primary-weak-bg':name+'-bg';
+    // ClientShellCss는 chip에 별칭을 적용한다. 야간 텍스트의 우선순위도 일반 badge와 다르다.
+    if(route.startsWith('/client/') && badge==='chip'){
+      if(name==='primary-weak-text')background='--accent-soft';
+      if(name==='info' && theme==='dark')foreground='primary-weak-text';
+      if(name==='warning' || name==='danger'){
+        const alias=name==='warning'?'--warn':'--bad';
+        background=alias+'-soft';
+        if(theme!=='dark')foreground=alias;
+      }
+    }
+    assert.deepEqual(ink,local[foreground],'status token differs');
+    assert.deepEqual(layers[0],local[background],'background token differs');
+  }else assert(['idle','loading','ready','success','denied','error','failed','empty','pending',
+    'homeRuntimeText','dashHealthText','eventFilesState','eventMessage','message'].includes(name));
+  assert(typeof row.hasText==='boolean');
+  if(!row.hasText)return;
+  const over=(bg,fg)=>bg.map((v,i)=>v+(fg[i]-v)*fg[3]/255);
+  const background=layers.reduceRight(over,[0,0,0]);
+  const light=rgb=>rgb.reduce((sum,v,i)=>{
+    const c=v/255;
+    return sum+[0.2126,0.7152,0.0722][i]*(c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4);
+  },0);
+  const a=light(background),b=light(over(background,ink));
+  const ratio=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+  const font=Number.parseFloat(row.font);
+  assert(font>0 && ratio>1,'invisible status text');
+  const large=font>=24 || (font>=18.66 && Number.parseInt(row.weight,10)>=700);
+  assert(ratio+1e-6>=(large?3:4.5),'status contrast below visual criterion');
+}
+
+export function checkWorkspace(sample,route,width,theme,assessContrast=true){
+  assert.equal(sample.route,route);
+  assert.equal(sample.width,width);
+  assert.equal(sample.theme,theme);
+  assert(sample.height>0 && sample.viewport>0 && sample.documentWidth<=sample.viewport+1);
+  assert(sample.rows.length && sample.rows.some(r=>r.kind==='button'));
+  for(const key of ['text','bg','primary-weak-text','primary-weak-bg','warning','warning-bg','danger','danger-bg','info','info-bg']){
+    const color=sample.tokens[key];
+    assert(color?.length===4 && color.every(v=>Number.isInteger(v) && v>=0 && v<=255),'missing color token');
+  }
+  assert.notDeepEqual(sample.tokens.text,sample.tokens.bg);
+  const frames=[];
+  for(const [i,row] of sample.rows.entries()){
+    assert(row.color && row.background && row.font && row.box.length===4 && row.box.every(Number.isFinite));
+    if(row.kind==='status')checkStatus(row,route,theme,assessContrast);
+    assert(row.box[2]>row.box[0] && row.box[3]>row.box[1]);
+    assert(row.parents.every(j=>Number.isInteger(j) && j>=0 && j<i));
+    if(['table','nav','video','form'].includes(row.kind))frames.push(i);
+    if(row.kind==='video' || (width<=390 && !row.scroll)){
+      assert(row.box[0]>=-1 && row.box[2]<=width+1,'workspace viewport overflow');
+    }
+    if(width<=390 && ['button','label','a','h1','h2','h3','status'].includes(row.kind) && row.width>0)
+      assert(row.content<=row.width+1 || row.textOverflow==='ellipsis' || ['auto','scroll'].includes(row.overflow),
+        'unexpected text overflow');
+  }
+  const collisions=[];
+  for(const i of frames)for(const j of frames){
+    const a=sample.rows[i],b=sample.rows[j];
+    if(i>=j || b.parents.includes(i))continue;
+    const x=Math.min(a.box[2],b.box[2])-Math.max(a.box[0],b.box[0]);
+    const y=Math.min(a.box[3],b.box[3])-Math.max(a.box[1],b.box[1]);
+    if(x>1 && y>1)collisions.push({i,j,x,y});
+  }
+  assert.deepEqual(sample.collisions,collisions);
+  if(width>=1180){
+    assert(sample.rows.some(r=>r.kind==='nav'));
+    assert.equal(collisions.length,0,'workspace overlap');
+  }
+}
+
 export function validateShellCases(feature) {
   assert.deepEqual(cases, feature.definition.uiCases, 'registered shell cases differ from their independent fixture');
 }
@@ -253,7 +417,10 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         const denied = [{...await direct(anonymous, base, route, 302), role:'anonymous'}];
         const boundary = [];
         for (const [width, lang, theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','dark'],[1180,'en','light'],[1600,'ko','light']]) {
-          boundary.push(await measureShell(page, width, lang, theme, viewer));
+          const sample=await measureShell(page, width, lang, theme, viewer);
+          sample.workspace=await measureWorkspace(page);
+          checkWorkspace(sample.workspace,route,width,theme,false);
+          boundary.push(sample);
         }
         assert.notEqual(boundary[0].background, boundary[1].background, 'theme control did not change shell paint');
         if (role === 'admin') {
@@ -282,6 +449,21 @@ export async function checkShell(browser, handle, feature, isolateContext) {
           assert.equal(verifyRecordingUiStaticContract(await events.text()), 8);
           await page.locator('[data-ops-panel="events"]').waitFor();
           visits.push(new URL(page.url()).pathname);
+          // 기존 이동 검사를 마친 뒤 Ops 화면에서 두 테마와 모바일·데스크톱 폭을 측정한다.
+          home.appearance=[];
+          for(const target of ['/ops/events','/ops/dashboard','/ops/home']){
+            if(new URL(page.url()).pathname!==target)await navigate(page,base,target);
+            await page.locator('header.app-chrome').waitFor();
+            for(const [width,theme] of [[320,'light'],[390,'dark'],[1180,'dark'],[1600,'light']]){
+              await page.setViewportSize({width,height:900});
+              await page.locator('header.app-chrome[data-vms-shell="'+(width<=860?'compact':'wide')+'"]').waitFor();
+              if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('#themeToggleBtn').click();
+              await page.locator('html[data-theme="'+theme+'"]').waitFor();
+              const measured=await measureWorkspace(page);
+              checkWorkspace(measured,target,width,theme,false);
+              home.appearance.push(measured);
+            }
+          }
         } else {
           await page.setViewportSize({width:390,height:900});
           await page.locator('header[data-vms-shell="compact"]').waitFor();

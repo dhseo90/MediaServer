@@ -47,6 +47,26 @@ def sample(value):
 
 
 class Observations(unittest.TestCase):
+    def test_missing_media_rejects_substituted_path_existing_entry_and_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            names = dict(eventFrame="absent.snapshot.json", temporalContext="absent.clip.json",
+                         bboxCrop="absent.bbox-crop.json", evidenceManifest="")
+            refs = dict(schema="media-server.vlm-event-evidence-refs.v1", rawMediaEmbedded=False,
+                        sourceUrlExposed=False, credentialMaterialExposed=False)
+            refs.update({key: dict(path=name, available=False) for key, name in names.items()})
+            self.assertEqual(set(observations.missing_refs(work, refs)), set(names))
+            for key, name in names.items():
+                bad = {**refs, key: dict(path="other", available=False)}
+                with self.assertRaises(ValueError):
+                    observations.missing_refs(work, bad)
+                entry = work / (name or "evidence-manifest.json")
+                for create in (entry.touch, lambda: entry.symlink_to(work / "unknown")):
+                    create()
+                    with self.assertRaises(ValueError):
+                        observations.missing_refs(work, refs)
+                    entry.unlink()
+
     def test_private_media_child(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp).resolve()

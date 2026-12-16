@@ -122,7 +122,20 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
   const faults = [];
   page.on('pageerror', () => faults.push('pageerror'));
   try {
+    const rootRedirect=async expected=>{
+      const destination=await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+      const original=destination.request().redirectedFrom();
+      assert(original && !original.redirectedFrom() && original.url()===base+'/');
+      const first=await original.response();
+      assert.equal(first.status(),302);
+      assert.equal(first.headers().location,expected);
+      assert.equal(destination.status(),200);
+      assert.equal(page.url(),base+expected);
+      await page.locator('form.auth-form-grid').first().waitFor();
+      return {from:'/',status:first.status(),to:expected,landing:destination.status(),visible:true};
+    };
     const before = await who(context, base, '', '', true);
+    const unconfigured=await rootRedirect('/setup');
     await goto(page, base, setup.route);
     const geometry = await layout(page, 390);
     const account = page.locator('.auth-card [name="username"]');
@@ -144,13 +157,14 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     const error = {status:incorrect.status(), feedback:await feedback(page, 'alert', /비밀번호 확인이 일치하지 않습니다/)};
     const response = await submit(page, base, setup, {setupCode, password, confirm:password}, 302, '/login');
     const after = await who(context, base);
+    const configured=await rootRedirect('/login');
     const closed = await context.request.get(base + '/setup', {maxRedirects:0});
     assert.equal(closed.status(), 302);
     assert.equal(closed.headers().location, '/login');
     assert.deepEqual(faults, [], setup.id + ' uncaught page exception');
     assert.deepEqual(rejected, []);
     return {response, observations:{normal:{status:response.status(), landing:new URL(page.url()).pathname, after},
-      error:{...error,weakPolicy}, boundary:{before, wrongCode:wrongCode.status(), codeFeedback, stillRequired, reusedSetupLocation:closed.headers().location, geometry}}};
+      error:{...error,weakPolicy}, boundary:{before,unconfigured,configured, wrongCode:wrongCode.status(), codeFeedback, stillRequired, reusedSetupLocation:closed.headers().location, geometry}}};
   } finally { await page.close(); }
 }
 

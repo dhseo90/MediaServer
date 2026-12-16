@@ -118,6 +118,8 @@ void CheckFrameLifetime() {
     Check(!EventRecordMatchesQuery(parsed, query), "marker matched evidence query");
     query.evidence = "missing";
     Check(EventRecordMatchesQuery(parsed, query), "marker hidden from missing query");
+    // 실제 미기록 표식에 대한 제품의 자료별 가용성 값을 보존한다.
+    std::cout << "missing-event-refs=" << refs << std::endl;
     EventFrameBuffer buffer;
     RawVideoFrame frame;
     frame.width = frame.height = 2;

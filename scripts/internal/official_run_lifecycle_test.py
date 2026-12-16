@@ -169,6 +169,18 @@ def area_offline(root):
         dict(id='feature-gates', checks=[dict(logPath=str(log), command='check')])])
     observed = api.area_evidence(run, summary)
     require(observed['files'] == {'gate.log':hashlib.sha256(b'control').hexdigest()}, observed)
+    summary['stages'][0]['checks'][0]['id'] = 'ops-source-registry-api'
+    original = output / 'managed-post-originals.json'
+    original.write_bytes(b'original')
+    sealed = api.area_evidence(run, summary)
+    require(sealed['files'][original.name] == hashlib.sha256(b'original').hexdigest(), sealed)
+    original.unlink()
+    try:
+        api.area_evidence(run, summary)
+    except FileNotFoundError:
+        pass
+    else:
+        raise AssertionError('missing private POST data accepted')
     binary.write_bytes(b'other')
     try:
         api.area_evidence(run, summary)

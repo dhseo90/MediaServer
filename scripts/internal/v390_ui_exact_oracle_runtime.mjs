@@ -1,5 +1,6 @@
 // 파일 용도: exact runtime oracle catalog를 실제 브라우저 interaction/API/DOM 관찰로 실행한다.
 
+import { uiWindows, assertionFields, renderedFields, publicFields, bodyMeasurement, screenMeasurement } from "./feature_observations.mjs";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 
@@ -2301,6 +2302,11 @@ async function observeRequest(
       source,
       bodyDigest: sha256Digest(body),
       assertionEvidence,
+      ...(uiWindows.has(item.caseId) && {
+        measurement:bodyMeasurement(body),
+        fields:assertionFields(body,request.assertions||request.jsonAssertions||[]),
+        responseValues:publicFields(body,"",128),
+      }),
       sampleCount: samples.length,
       ...(repeatCount > 1 ? {intervalMs:repeatIntervalMs} : {}),
       sampleDigests: inspectedSamples.map(sample => sample.bodyDigest),
@@ -2679,6 +2685,15 @@ async function observeDom(
     const semanticKey = name => String(name || '').replace(/^data-event-semantic-/, '').replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
     return {
       locationPath: String(location.pathname || ''),
+      windowGeometry:nodes.slice(0,20).map((node,index)=>{
+        const style=getComputedStyle(node);
+        return {bounds:secondRects[index],foreground:style.color,background:style.backgroundColor,
+          contentWidth:node.scrollWidth,width:node.clientWidth};
+      }),
+      windowControls:nodes.slice(0,20).flatMap(node=>Array.from(node.querySelectorAll('select,input,button,textarea'))
+        .slice(0,128).map(el=>({kind:el.localName,disabled:el.matches(':disabled'),checked:el.checked===true,
+          index:el.selectedIndex??null,visible:el.getClientRects().length>0,pressed:el.getAttribute('aria-pressed')==='true',
+          name:/^(?:ops|event|alert|client|home|channel)[a-zA-Z0-9]{1,72}$/.test(el.id)?el.id:null}))).slice(0,192),
       count: nodes.length,
       visibleCount: nodes.filter(node => {
         const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
@@ -3036,6 +3051,11 @@ async function observeDom(
     count: observed.count,
     visibleCount: observed.visibleCount,
     textDigest: stableDigest(observed.text),
+    ...(uiWindows.has(item.caseId) && {
+      screen:screenMeasurement(observed,requiredText,forbiddenText,forbiddenMaterial),
+      displayed:renderedFields(observed.text,responses.flatMap(r=>[r.responseValues,...r.fields])),
+      terms:[...new Set(String(observed.text).match(/(?:[a-zA-Z]+[A-Za-z-]* (?:true|false|yes|no)|media-server\.[a-z0-9.-]+|approval-required|not-run|read-only|dry-run|preview-only|disabled|enabled)/g)??[])].slice(0,96),
+    }),
     responseCount: responses.length,
     propertyEvidence,
     semanticEvidence,

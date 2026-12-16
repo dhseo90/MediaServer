@@ -1,5 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
+import { uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -128,6 +129,9 @@ export function validateAlertDeliveryDryRunReadback({
     fixtureId,
     eventIdSha256: sha256Text(preview.eventId),
     responseSha256: sha256Text(stableJson(response)),
+    values:{preview:publicFields(preview),attempt:publicFields(attempt),audit:publicFields(matchingAudit[0]),
+      dom:{previewCount:dom.previewCount,resultCount:dom.resultCount,status:dom.result.status,
+        dryRun:dom.result.dryRun,attemptCount:dom.result.attemptCount,external:dom.result.externalDeliveryPerformed}},
     attemptSha256: sha256Text(stableJson(attempt)),
     auditSha256: sha256Text(stableJson(matchingAudit[0])),
     domSha256: sha256Text(stableJson(dom)),
@@ -3043,7 +3047,10 @@ export function createV390UiCaseRuntime({
         readiness?.contract?.runtimeVlmCallPerformed === false &&
         readiness?.contract?.cloudProviderApiCalled === false,
       `${item.caseId} approval-gated readiness exact API readback mismatch`);
-      return { schema: readiness.schema, eventId: fixture.eventId, approvalState: row.approvalState, registryUnchanged: true };
+      return { schema: readiness.schema, eventId: fixture.eventId, approvalState: row.approvalState, registryUnchanged: true,
+        noAutoSave:row.stagedDraft.noAutoSave,noAutoApply:row.stagedDraft.noAutoApply,
+        replay:row.validationSummary.fullReplayEngineExecuted,ruleWrite:row.stagedDraft.ruleRegistryWritePerformed,
+        profileWrite:row.stagedDraft.profileRegistryWritePerformed,route:row.stagedDraft.manualDraftRoute };
     }
     if (item.caseId === "RULE-111") {
       const bridge = (await get("/ops/api/vlm/rule-suggestion-draft-bridge")).json;
@@ -3063,7 +3070,8 @@ export function createV390UiCaseRuntime({
         bridge?.workflowContract?.runtimeVlmCallPerformed === false &&
         bridge?.workflowContract?.cloudProviderApiCalled === false,
       `${item.caseId} VLM bridge/draft exact no-write contract mismatch`);
-      return { schema: bridge.schema, eventId: fixture.eventId, candidateAppliedToForm: true, registryUnchanged: true };
+      return { schema: bridge.schema, eventId: fixture.eventId, candidateAppliedToForm: true, registryUnchanged: true,
+        candidate:publicFields(candidate.ruleSuggestion),policy:publicFields(bridge.workflowContract) };
     }
     throw new Error(`${item.caseId} exact runtime readback adapter is unavailable`);
   }
@@ -3115,6 +3123,7 @@ export function createV390UiCaseRuntime({
     prepareDeferredFormFixture,
     restoreCase,
     verifyMutationReadback,
+    observeEffects,
     endpointActionRequest,
     verifyEndpointActionReadback,
     verifyRejectedActionReadback,
@@ -5540,7 +5549,7 @@ export function createV390UiCaseRuntime({
         source?.enabled === false && view?.enabled === true && client.status === 404,
       `${item.caseId} disabled source response/registry/client boundary readback failed`);
       return { ...common, readbackKind: "disabled-source-and-client-boundary", sourceEnabled: false,
-        viewEnabled: true, clientStatus: client.status };
+        viewEnabled: true, clientStatus: client.status,session:client.session };
     }
     if (item.caseId === "SRC-019") {
       const client = await requestFixtureScopedViewerReadback(
@@ -5552,7 +5561,7 @@ export function createV390UiCaseRuntime({
         source?.enabled === true && view?.enabled === false && client.status === 404,
       `${item.caseId} disabled view response/registry/client boundary readback failed`);
       return { ...common, readbackKind: "disabled-view-and-client-boundary", sourceEnabled: true,
-        viewEnabled: false, clientStatus: client.status };
+        viewEnabled: false, clientStatus: client.status,session:client.session };
     }
     assert(item.caseId === "SRC-031" && safeResponse.ok === true &&
       safeResponse.credentialGate?.schema === "media-server.onvif-credential-binding-gate.v1" &&
@@ -5566,7 +5575,19 @@ export function createV390UiCaseRuntime({
       stableJson(sources.json) === context.endpointActionFixture.sourceRegistryBefore &&
       stableJson(views.json) === context.endpointActionFixture.viewRegistryBefore,
     `${item.caseId} ONVIF draft response/registry equal-before readback failed`);
+    const injected=structuredClone(request.body);
+    const selected=injected.profiles.find(p=>p.selected);
+    assert(selected.streamUri.startsWith("rtsp://"),"missing owned ONVIF stream");
+    selected.streamUri=selected.streamUri.replace("rtsp://","rtsp://fixture@");
+    const denied=await requestEndpoint("POST",request.path,injected,item,context,[400]);
+    assert(denied.json?.error?.includes("streamUri must not include credentials"),"wrong credential rejection");
+    const forbidden=await requestEndpoint("POST",request.path,request.body,item,context,[403],{freshRole:true,roleOverride:"viewer"});
+    for(const [name,baseline] of [["sources",sources],["views",views]]){
+      const fresh=await requestEndpoint("GET","/ops/api/"+name,null,item,context,[200]);
+      assert(stableJson(fresh.json)===stableJson(baseline.json),"rejected draft changed registry");
+    }
     return { ...common, readbackKind: "onvif-draft-no-registry-mutation",
+      credentialRejected:denied.status,viewerDenied:forbidden.status,
       sourceRegistryEqualBefore: true, viewRegistryEqualBefore: true };
   }
 
@@ -5782,6 +5803,42 @@ export function createV390UiCaseRuntime({
     return chain;
   }
 
+  // 브라우저와 분리한 관리자 조회는 보호 대상의 상태만 읽고 주 조작의 역할을 대신하지 않는다.
+  async function observeEffects(item,context) {
+    const started=String(process.hrtime.bigint());
+    const registry=descriptor.registrySeedPayloadPaths;
+    const files={};
+    for(const [kind,file] of Object.entries({sources:registry.sources,views:registry.views,
+      analysis:registry.analysis,events:descriptor.eventStoragePath})){
+      files[kind]=fs.existsSync(file)?{length:fs.statSync(file).size,sha256:sha256FileOrMissing(file)}:null;
+    }
+    const media={};
+    for(const [kind,dir] of Object.entries(descriptor.artifactPaths)){
+      if(!fs.existsSync(dir)){media[kind]=null;continue;}
+      const names=fs.readdirSync(dir).sort();
+      media[kind]={entries:names.length,namesSha256:sha256Text(JSON.stringify(names))};
+    }
+    const result={started,files,media};
+    if(["protected","draft","intake","supplement","display"].includes(uiWindows.get(item.caseId)) &&
+        item.accountRole!=="anonymous"){
+      context.observerState??=await freshRoleStorageState("admin",item.caseId+"-effect-observer");
+      const read=async route=>(await requestEndpoint("GET",route,null,item,context,[200],
+        {roleOverride:"admin",pollState:context.observerState,signal:AbortSignal.timeout(4000)})).json;
+      const runtime=await read("/ops/api/runtime/status");
+      const post=await read("/lab/analysis/event-post/status");
+      const select=(source,names)=>Object.fromEntries(names.map(key=>{
+        assert(Number.isSafeInteger(source?.[key]) && source[key]>=0,"missing effect counter "+key);
+        return [key,source[key]];
+      }));
+      result.counters={
+        ...select(runtime.sessionManager,["activeSessions","resourceActiveSessions","activeAnalysisTaps"]),
+        ...select(runtime.debugCounters,["analysisTapCreatedCount","sharedStreamSubscriberAddedCount","rtspEgressSessionCreatedCount"]),
+        ...select(post,["queueSize","enqueuedCount","sentCount","failedCount","droppedCount"]),
+      };
+    }
+    return {...result,ended:String(process.hrtime.bigint())};
+  }
+
   async function verifyMutationReadback(item, context, runtime = {}) {
     assert(item.workflow?.workflowClass === "persisted-mutation",
       `${item.caseId} mutation readback is only valid for persisted workflows`);
@@ -5892,6 +5949,11 @@ export function createV390UiCaseRuntime({
 
     return {
       schema: "media-server.v390-ui-runtime-mutation-readback.v1",
+      ...(uiWindows.get(item.caseId)==="mutation" && {values:{
+        input:publicFields(item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record")?.actualValue),
+        before:publicFields(before),readback:publicFields(observed),
+        controls:context.selectedControls??[],
+      }}),
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
       fixtureId: context.fixtureId,
@@ -6449,8 +6511,14 @@ export function createV390UiCaseRuntime({
               `${item.caseId} runtime ${method} ${endpoint} failed HTTP ${response.status}: ${text.slice(0, 160)}`,
             );
           }
+          // 같은 scoped viewer로 실제 신규 세션 거부까지 확인한다.
+          const offer=await fetch(httpBase+endpoint+"/webrtc/session",{method:"POST",redirect:"error",
+            headers:{Cookie:cookie,"Content-Type":"application/json",Origin:httpBase},body:JSON.stringify({overlayMode:"raw"})});
+          const answer=await offer.json();
+          assert(offer.status===404 && !answer.sessionId && !answer.clientSessionId,"disabled channel admitted a session");
           return {
             status: response.status,
+            session:{status:offer.status,viewId:context.fixtureId,role:principal.json.role,mode:"raw"},
             json,
             text,
             viewerScopeBinding: {

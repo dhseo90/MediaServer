@@ -875,12 +875,13 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     ...(option==='--events'?['events-before-cleanup.json','conflict-snapshot.json','conflict-clip.json']:[]),
     ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),
     ...(option==='--timeline'?['timeline-before-cleanup.json']:[]),
-    ...(supplement?['supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
+    ...(supplement?['supplement-operator.json','supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
       'supplement-event-post-dispatch-before.json','supplement-event-post-dispatch-after.json',
       'supplement-event-post-metadata-before.json','supplement-event-post-metadata-after.json',
       'supplement-review-webrtc-before.json','supplement-review-webrtc-after.json',
       'supplement-review-rtsp-before.json','supplement-review-rtsp-after.json']:[]),
     ...(usersRunner?['users-before-cleanup.json']:[]),
+    ...(integrationRunner?['integrations-before-cleanup.json','integrations-step-1.json','integrations-fixture-form-1180-ko.png']:[]),
     ...(option==='--users-scenarios-integrations'?['users-direct.json']:[]),
     ...(sources ? ['source-effects.jsonl'] : []),...(recordingInput ? ['recording-before-start.json'] : [])]
     .map(file => [file,hash(path.join(dir,file))]));
@@ -967,7 +968,7 @@ async function runOwned(binary, commit, destination, option) {
       'operator','admin','viewer','mutation','correction-audit','boundary','catalog','admin-media',
       'viewer-dashboard','viewer-events','event-post','event-post-resources']) assert(files.includes('supplement-'+name+'.json'));
     assert(files.includes('supplement-event-post-wire.jsonl'));
-    for (const file of ['supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
+    for (const file of ['supplement-operator.json','supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
       'supplement-event-post-dispatch-before.json','supplement-event-post-dispatch-after.json',
       'supplement-event-post-metadata-before.json','supplement-event-post-metadata-after.json',
       'supplement-review-webrtc-before.json','supplement-review-webrtc-after.json',

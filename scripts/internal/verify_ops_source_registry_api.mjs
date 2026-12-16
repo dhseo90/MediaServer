@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
+import { gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -42,6 +43,7 @@ const managedSourceIds = new Set(["1", "2", "3", "4", "5"]);
 const managedViewIds = new Set(["1", "2"]);
 const adminToken = `admin-${randomUUID()}`;
 const viewerToken = `viewer-${randomUUID()}`;
+const integratorToken = "integrator-"+randomUUID();
 const operatorToken = `operator-${randomUUID()}`;
 let httpPort = 0;
 let rtspPort = 0;
@@ -270,7 +272,12 @@ async function runSourceRegistryContract() {
   assertChannelBulkReadback(bulk, await opsJson("/ops/api/sources"), await opsJson("/ops/api/views"), bulkContract);
   await assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraft, sourceCountAfterDraft);
   if (observeIncidents) {
+    await observeRoleWindows();
     await observeIncidentRecovery();
+    const {observeManagedPost} = await import("./managed_post_observations.mjs");
+    await observeManagedPost({base:httpBase,headers:opsHeaders(),eventFile,stateDir,
+      originalFile:process.env.MEDIA_SERVER_MANAGED_POST_ORIGINAL || path.join(stateDir,"managed-post-originals.json"),
+      report:row=>console.log(JSON.stringify(row))});
     await observeBulkRecovery();
   }
 }
@@ -536,6 +543,40 @@ async function compareBundleProjections(models, baseline) {
 }
 
 // 같은 사건을 두 번 읽는다. 파일 소스만 실제 탭으로 복구하고 비활성·미등록 대조군은 유지한다.
+// token 모드의 실제 응답만 담는다. 계정 생성·세션 전환과 화면 효과는 별도 UI 조작에 결속한다.
+async function observeRoleWindows() {
+  const {features}=readJson(path.join(rootDir,"test/fixtures/current_feature_registry.json"));
+  const definitions=features.filter(f=>gateWindows.has(f.id));
+  assert(definitions.length===gateWindows.size,"missing stabilization registration");
+  const targets=new Map(definitions.flatMap(f=>gateTargets(f).map(row=>[row.join(" "),row])));
+  const actors={anonymous:{},admin:opsHeaders(),viewer:viewerHeaders(),integrator:{Authorization:"Bearer "+integratorToken},operator:{Authorization:"Bearer "+operatorToken}};
+  const rows=[];
+  const before=await effectSample();
+  console.log(JSON.stringify({roleWindow:"before",sample:before}));
+  for(const [role,route] of targets.values()){
+    assert(Object.hasOwn(actors,role) && /^\/[a-zA-Z0-9/-]*$/.test(route) && !route.startsWith("//"),"invalid observation path");
+    const response=await fetch(httpBase+route,{headers:actors[role],redirect:"manual",signal:AbortSignal.timeout(timeoutMs)});
+    const body=Buffer.from(await response.arrayBuffer());
+    const text=body.toString("utf8");
+    const type=response.headers.get("content-type")?.split(";")[0];
+    const value=type==="application/json"?JSON.parse(text):null;
+    const location=response.headers.get("location");
+    const exposed=runtimeCredentialMaterialExposed(text) || !!(value &&
+      (/"(?:passwordHash|passwordHistory|tokenHash)"\s*:/.test(text) ||
+        ["viewer","integrator"].includes(role) && (runtimeSourceMaterialExposed(value)||runtimeSourceUrlExposed(value))));
+    const entry={role,route,method:"GET",status:response.status,type,bytes:body.length,exposed,
+      location:location?.match(/^\/[a-zA-Z/-]*$/)?.[0]??null,sha256:createHash("sha256").update(body).digest("hex"),
+      data:publicFields(value,"",2048),models:modelFields(route,value)};
+    console.log(JSON.stringify({roleWindow:"response",sample:entry}));
+    rows.push(entry);
+  }
+  const after=await effectSample();
+  console.log(JSON.stringify({roleWindow:"after",sample:after}));
+  for(const key of ["files","post","storage","sessions","activity"])requireSame(after[key],before[key],"role reads "+key);
+  requireSame([before.auditCount,before.auditSha256],[after.auditCount,after.auditSha256],"role audit");
+  for(const definition of definitions)readGateWindow(rows,definition);
+}
+
 async function observeIncidentRecovery() {
   const hashes = () => [eventFile, sourceFile, viewFile].map(file =>
     createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
@@ -1119,7 +1160,7 @@ function runtimeSourceUrlExposed(payload) {
 
 function runtimeCredentialMaterialExposed(payload) {
   const text = JSON.stringify(payload);
-  return [adminToken, operatorToken, viewerToken, "operator-entered-secret"].some(token => text.includes(token));
+  return [adminToken, operatorToken, viewerToken, integratorToken, "operator-entered-secret"].some(token => text.includes(token));
 }
 
 function viewFixture(viewId, sourceId, overrides = {}) {
@@ -1148,7 +1189,7 @@ function startServer() {
       MEDIA_SERVER_SKIP_BUILD: "1",
       MEDIA_SERVER_AUTH_MODE: "token",
       MEDIA_SERVER_AUTH_ADMIN_TOKEN: adminToken,
-      ...(observeIncidents ? {MEDIA_SERVER_AUTH_VIEWER_TOKEN: viewerToken} : {}),
+      ...(observeIncidents ? {MEDIA_SERVER_AUTH_VIEWER_TOKEN: viewerToken,MEDIA_SERVER_AUTH_INTEGRATOR_TOKEN:integratorToken} : {}),
       MEDIA_SERVER_AUTH_OPERATOR_TOKEN: operatorToken,
       MEDIA_SERVER_RECORDING_STORAGE_ROOT: path.join(stateDir, "recordings"),
       MEDIA_SERVER_ANALYSIS_EVENT_SNAPSHOT_DIR: path.join(stateDir,"snapshots"),
@@ -1158,6 +1199,9 @@ function startServer() {
       MEDIA_SERVER_ANALYSIS_REGISTRY: analysisFile,
       MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_ENABLED: observeIncidents ? "1" : "0",
       MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH: eventFile,
+      ...(observeIncidents ? {MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED:"1",
+        MEDIA_SERVER_ANALYSIS_EVENT_POST_COOLDOWN_MS:"2000",MEDIA_SERVER_ANALYSIS_EVENT_POST_TIMEOUT_MS:"3000",
+        NO_PROXY:"127.0.0.1,localhost",no_proxy:"127.0.0.1,localhost"} : {}),
       MEDIA_SERVER_AUTH_USERS_FILE: usersFile,
       MEDIA_SERVER_LISTEN_ADDRESS: "127.0.0.1",
       MEDIA_SERVER_HTTP_LISTEN_ADDRESS: "127.0.0.1",
@@ -1222,6 +1266,7 @@ async function requestJsonAllowStatuses(urlPath, options, allowedStatuses) {
   } catch (error) {
     const recentLogs = serverLogs.slice(-20).join(" | ")
       .replaceAll(adminToken, "<redacted-admin-token>")
+      .replaceAll(integratorToken, "<redacted-integrator-token>")
       .replaceAll(viewerToken, "<redacted-viewer-token>")
       .replaceAll(operatorToken, "<redacted-operator-token>");
     throw new Error(
@@ -1253,6 +1298,7 @@ async function requestText(urlPath, options = {}, expectedStatus = 200) {
   } catch (error) {
     const recentLogs = serverLogs.slice(-20).join(" | ")
       .replaceAll(adminToken, "<redacted-admin-token>")
+      .replaceAll(integratorToken, "<redacted-integrator-token>")
       .replaceAll(viewerToken, "<redacted-viewer-token>")
       .replaceAll(operatorToken, "<redacted-operator-token>");
     throw new Error(

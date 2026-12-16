@@ -465,6 +465,9 @@ def area_evidence(run, summary):
                 retain(stage['logPath'])
         for check in gates['checks']:
             retain(check['logPath'])
+            if check.get('id') == 'ops-source-registry-api':
+                # 수신·저장 원본은 일반 로그에서 분리해 같은 실행의 봉인 목록에만 결속한다.
+                retain(run.output / 'managed-post-originals.json')
         config = [check['command'] for check in gates['checks']]
     else:
         predev = run.output / 'predev-summary.json'

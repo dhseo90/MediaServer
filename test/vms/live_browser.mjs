@@ -580,6 +580,7 @@ async function viewer(page, context, admin, base, test, cameras) {
   assert.equal(nextPoll.status(),200);
   const events = await selectedEvents(page, context, base, first, second);
   const displays = [];
+  const {measureWorkspace,checkWorkspace}=await import('./shell_browser.mjs');
   for (const [width,language,theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light']]) {
     await page.setViewportSize({width,height:900});
     try {
@@ -612,7 +613,10 @@ async function viewer(page, context, admin, base, test, cameras) {
     assert.equal(geometry.theme,theme);
     assert(geometry.viewport === width && geometry.left >= -1 && geometry.right <= width + 1 &&
       geometry.visibleHeight > 0 && geometry.paintWidth > 0 && geometry.paintHeight > 0 && geometry.fit === 'contain');
-    displays.push({...geometry,mediaTime:advancing.endTime});
+    const workspace=await measureWorkspace(page);
+    checkWorkspace(workspace,'/client/live',width,theme,false);
+    assert(workspace.rows.some(row=>row.kind==='video'));
+    displays.push({...geometry,mediaTime:advancing.endTime,workspace});
   }
   const info = await overlay(page, first);
   const tracks = await page.locator(tile + ' video').evaluateHandle(el => el.srcObject.getVideoTracks());

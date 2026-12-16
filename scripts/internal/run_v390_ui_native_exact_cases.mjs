@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
+import { uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -2392,6 +2393,8 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     executionPhase = "browser-open";
     const descriptor = options.runtimeDescriptor
       ? JSON.parse(fs.readFileSync(resolveRootOrAbsolute(options.runtimeDescriptor),"utf8")) : null;
+    const windowKind=uiWindows.get(item.caseId);
+    const initialEffects=windowKind && descriptor?await caseRuntime.observeEffects(item,caseContext):null;
     browser = await adapter.openPage({
       httpBase: options.httpBase,
       pagePath: item.actions[0].semanticCompletion.navigationBinding?.requestedPath ||
@@ -2959,6 +2962,22 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       accountRole: visualMeasurement.accountRole,
       source: "browser-auth-whoami",
     };
+    if(initialEffects){
+      assert(primaryVisualObservation,"missing primary effect owner");
+      const entries=primaryVisualObservation.networkEntries.filter(e=>e.phase==="response" && e.fields &&
+        e.correlationId===primaryVisualObservation.action.correlationId);
+      const writes=entries.map(e=>({method:e.method,path:new URL(e.url).pathname,status:e.status,
+        requestId:e.requestId,correlationId:e.correlationId,...e.fields}));
+      const window={caseId:item.caseId,kind:windowKind,role:item.accountRole,actionId:item.oracle.primaryActionId,
+        origin:trace.observed.screenRoute,arrival:visualRoute,before:initialEffects,writes,
+        after:await caseRuntime.observeEffects(item,caseContext)};
+      if(item.caseId==="RULE-104"){
+        window.link=trace.setup.find(s=>s.kind==="observe-approval-readiness-row-link");
+        const panel=await browser.snapshot('[data-testid="ops-rules-page"]');
+        window.panel={visible:panel.visible,selector:panel.selector,count:panel.candidateCount};
+      }
+      primaryVisualObservation.featureWindow=window;
+    }
     await browser.screenshot(screenshotPath, visualMeasurement, item.accountRole);
     await executeWorkflowCleanup(browser, item, runtimeState, caseRuntime, caseContext, trace);
     await browser.waitForPendingRequestSnapshot({
@@ -3991,7 +4010,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     const idSelector={"va-rule":"#opsVaRuleIdInput","event-rule":"#opsEventRuleIdInput",profile:"#opsProfileIdInput"}[mode];
     const opened=await browser.evaluate("(async ({mode,operation,fixtureId,idSelector})=>{"+
       "await openOpsRulesEditor(mode,operation==='create'?'new':'edit',fixtureId);"+
-      "const el=document.querySelector(idSelector); if(operation==='create' && el.type==='hidden')el.value=fixtureId;"+
+      "const el=document.getElementById(idSelector.slice(1)); if(operation==='create' && el.type==='hidden')el.value=fixtureId;"+
       "return el.value;})("+JSON.stringify({mode,operation,fixtureId,idSelector})+")");
     assert(opened===fixtureId,"rule editor target differs");
     const fields=new Map();
@@ -4069,7 +4088,12 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
           rendered.labels.every(Boolean) && rendered.summary===rendered.labels.join(", "),"tracking category summary differs");
       }
     }
-    for(const [selector,want] of fields)await browser.confirmField(selector,want);
+    caseContext.selectedControls=[];
+    for(const [selector,want] of fields){
+      await browser.confirmField(selector,want);
+      const snapshot=await browser.snapshot(selector);
+      caseContext.selectedControls.push({selector,expected:want,observed:typeof want==="boolean"?snapshot.checked:snapshot.value});
+    }
     assert(await browser.evaluate("document.querySelector("+JSON.stringify(idSelector)+").value")===fixtureId,"rule editor target changed");
     return base;
   }

@@ -244,6 +244,36 @@ def clip_evidence(directory, trigger, count, decoded):
             encoded["nonVmsBoundary"]], "media": decoded[key], "mediaSha256": key[0]}
 
 
+def evidence_refs(refs, expected):
+    require(refs["schema"] == "media-server.vlm-event-evidence-refs.v1" and
+            all(refs[key] is False for key in ("rawMediaEmbedded", "sourceUrlExposed", "credentialMaterialExposed")),
+            "unsafe media reference")
+    samples = {}
+    for key, file in expected.items():
+        ref = refs[key]
+        exists = file.is_file() and not file.is_symlink() and file.stat().st_size > 0
+        require(ref["available"] is exists and ref["path"] == str(file), "media reference differs")
+        samples[key] = {"available": ref["available"], "exists": exists}
+    return samples
+
+
+def missing_refs(work, refs):
+    # 제품의 빈 manifest 참조와 표식 이름을 구분하고 실제 자식 작업 디렉터리에서 부재를 관측한다.
+    names = {"eventFrame": "absent.snapshot.json", "bboxCrop": "absent.bbox-crop.json",
+             "temporalContext": "absent.clip.json", "evidenceManifest": ""}
+    samples = evidence_refs(refs, {})
+    for key, name in names.items():
+        require(refs[key]["path"] == name and refs[key]["available"] is False, "wrong absent reference")
+        entry = work / (name or "evidence-manifest.json")
+        try:
+            entry.lstat()
+        except FileNotFoundError:
+            samples[key] = {"available": refs[key]["available"], "exists": False, "path": name}
+        else:
+            raise ValueError("missing reference points to an existing entry")
+    return samples
+
+
 def queue_sidecars(root, rows, count=42):
     records = [read_json(line) for line in (root / "events.jsonl").read_bytes().splitlines()]
     by_id = {r["eventId"]: r for r in records}
@@ -260,6 +290,10 @@ def queue_sidecars(root, rows, count=42):
                 and snapshot["byteSize"] == image.stat().st_size > 0
                 and record["clipPath"] == str(root / "clips" / (event + ".clip") / "manifest.json"),
                 "event sidecar differs")
+        directory = root / "clips" / (event + ".clip")
+        row["references"] = evidence_refs(record["metadata"]["vlmEvidenceRefs"], {
+            "eventFrame": image, "temporalContext": directory / "manifest.json",
+            "evidenceManifest": directory / "evidence-manifest.json"})
         row["snapshot"] = {"ptsMs": snapshot["framePtsMs"], "bytes": snapshot["byteSize"],
                            "sha256": file_digest(image), "sidecarSha256": file_digest(sidecar)}
     return rows
@@ -361,6 +395,8 @@ def event_clip(build, work, *, series=False):
     run = run_media_child(launch, work)
     if series:
         require(run.stdout.splitlines().count(b"quality85-encodes=1") == 1, "missing JPEG reuse measurement")
+    marker, = re.findall(rb"^missing-event-refs=(.+)$", run.stdout, re.M)
+    missing = missing_refs(work, read_json(marker))
     line, = re.findall(rb"^clip-observation=(.+)$", run.stdout, re.M)
     counts = counters(read_json(line), "frameEncodes webmEncodes enqueued stored queue failed dropped snapshotFailures "
                       "clipFailures reversedMatch replacedMatch blockedWrite mixedWrite retainedAfterFailure retryBytes "
@@ -384,7 +420,7 @@ def event_clip(build, work, *, series=False):
     absent = [name for name in ("manifest.json", "encoded/event-clip.webm", "encoded/encoded-manifest.json")
               if not (mixed / name).exists()]
     require(len(absent) == 3 and (output / "blocked.clip").is_file(), "failed clip published")
-    return {"failureAbsent": absent, "eventLogSha256": file_digest(output / "events.jsonl"), "attempts": attempts, "sourceSha256": digest(source.read_bytes()), "binarySha256": file_digest(binary),
+    return {"missingReferences": missing, "failureAbsent": absent, "eventLogSha256": file_digest(output / "events.jsonl"), "attempts": attempts, "sourceSha256": digest(source.read_bytes()), "binarySha256": file_digest(binary),
             "archiveSha256": file_digest(archive), "counts": counts, "events": queued_files(output, decoded, series=series)}
 
 

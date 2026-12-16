@@ -223,7 +223,36 @@ async function delivery(p,base,id,dir){
   assert.match(text,/2회\s*·\s*750ms/);
   for(const token of ['[redacted-alert-target]','fixture','delivered'])assert(text.includes(token),token);
   const captures=await pictures(p,dir,'alerts',row+' [data-alert-delivery-test]');
-  return {normal:{id,transport:attempt.transport,retry:attempt.retryPolicy,attempts:2,shown,summary,previewImage},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
+  const control='#alertDeliveryTest';
+  const selected=await p.inputValue('#alertDeliveryId');
+  assert.equal(selected,id);
+  const image=await capture(p,dir,'fixture-form',control,1180,'ko','light');
+  const [response]=await Promise.all([p.waitForResponse(r=>match(base,alerts+'/test')(new URL(r.url())) &&
+    r.request().method()==='POST'),p.click(control)]);
+  const submitted=response.request().postDataJSON();
+  const reply=await response.json();
+  await state(p,'alerts');
+  const persisted=await get(p,base,alerts);
+  const primary={control,selected,image,submitted,status:response.status(),changed:reply.eventPostPayloadChanged,
+    returned:reply.attempts,stored:persisted.attempts};
+  assert(!JSON.stringify(primary).includes(endpoint));
+  verifyIntegrationForm(primary,id);
+  return {normal:{id,transport:attempt.transport,retry:attempt.retryPolicy,attempts:2,shown,summary,previewImage,primary},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
+}
+// 행 동작과 폼 동작은 같은 POST를 보내지만 ID를 선택하는 위치가 다르다.
+export function verifyIntegrationForm(primary,id){
+  assert(primary.control==='#alertDeliveryTest' && primary.selected===id && primary.status===200 &&
+    primary.changed===false && primary.image.geometry.visible && primary.image.geometry.text);
+  assert.deepEqual(primary.submitted,{deliveryId:id});
+  assert.equal(primary.returned.length,1);
+  const [item]=primary.returned;
+  assert(item.deliveryId===id && item.transport==='fixture' && item.status==='delivered' &&
+    item.externalDeliveryPerformed===false && item.eventId);
+  assert.deepEqual(item.retryPolicy,{maxAttempts:2,backoffMs:750,bounded:true});
+  assert.equal(primary.stored.length,3);
+  assert.equal(primary.stored.filter(x=>x.deliveryId===id && x.transport==='fixture' && !x.dryRun).length,2);
+  assert(primary.stored.every(x=>x.deliveryId===id && x.externalDeliveryPerformed===false));
+  assert(primary.stored.some(x=>x.eventId===item.eventId && x.status===item.status && x.transport==='fixture'));
 }
 async function viewer(p,base){
   assert.equal((await p.goto(base+'/client/dashboard')).status(),200);

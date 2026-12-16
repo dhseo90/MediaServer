@@ -1,0 +1,495 @@
+// 파일 용도: 실제 주 조작의 공개 가능한 필드와 안정화 시 역할별 관측 대상을 정한다.
+// 기대값은 현행 기능 정의가 소유한다. 같은 표본을 공유해도 조건별 독립 판정은 별개다.
+import assert from 'node:assert/strict';
+
+function index(groups) {
+  const entries=new Map();
+  for(const [group,values] of Object.entries(groups)) for(const id of values.trim().split(/\s+/)) {
+    assert(!entries.has(id),'duplicate observation owner '+id);
+    entries.set(id,group);
+  }
+  return entries;
+}
+
+export const uiWindows=index({
+  supplement:`UI-001 SRC-008 SRC-010 SRC-019 SRC-031 RULE-111`,
+  display:`UI-019 UI-020 UI-047 UI-049 UI-052 UI-053 UI-073 UI-074 UI-075 SRC-006
+    SRC-011 SRC-012 SRC-014 SRC-016 SRC-020 SRC-035 SRC-038 SRC-039 SRC-040 SRC-067
+    SRC-068 RULE-007 RULE-014 RULE-015 RULE-025 RULE-040 EVT-004 EVT-007 CLIENT-029 CLIENT-031
+    CLIENT-032 CLIENT-040 CLIENT-041 CLIENT-042 SAFE-015 SAFE-019 SAFE-020 SAFE-140 UI-016 UI-017
+    UI-025 UI-026 UI-028 UI-030 UI-032 UI-034 UI-039 UI-043 UI-044 UI-045
+    UI-046 UI-048 UI-050 UI-054 UI-056 UI-057 UI-058 UI-060 UI-062 UI-063
+    UI-066 UI-067 UI-069 UI-080 UI-081 UI-082 UI-085 UI-088 UI-089 UI-090
+    UI-091 UI-092 UI-095 UI-096 UI-097 UI-099 UI-100 UI-101 UI-102 UI-104
+    UI-105 UI-110 UI-111 UI-114 UI-115 EVT-030 SAFE-104 SAFE-138 UI-021 UI-072
+    UI-077 UI-083 UI-084 UI-103 SAFE-021 SAFE-033 SAFE-131 AUTH-012 AUTH-013 EVT-075`,
+  mutation:`AUTH-018 AUTH-019 SRC-009 SRC-017 SRC-066 RULE-004 RULE-005 RULE-006 RULE-012 RULE-016
+    RULE-018 RULE-019 RULE-020 RULE-022 RULE-023 RULE-024 RULE-026 RULE-027 RULE-028 RULE-029
+    RULE-030 RULE-031 RULE-032 RULE-033 RULE-034 RULE-054 RULE-055 RULE-056 RULE-057 RULE-058
+    RULE-059 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-065 RULE-066 RULE-067 RULE-068
+    RULE-069 RULE-070 RULE-071 RULE-072 RULE-073 RULE-074 RULE-075 RULE-076 RULE-078 RULE-079
+    RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 RULE-086 RULE-087 RULE-088 RULE-089
+    RULE-090 RULE-091 EVT-018 EVT-021 EVT-038 UI-023 UI-029 EVT-037 EVT-068`,
+  protected:`SRC-034 EVT-036 CLIENT-023 SAFE-028 SAFE-069 SAFE-110 SAFE-119 UI-022 UI-024 UI-027
+    UI-031 UI-033 UI-036 UI-038 UI-040 UI-041 UI-042 UI-051 UI-055 UI-059
+    UI-065 UI-086 UI-087 UI-093 UI-094 UI-098 UI-106 UI-107 EVT-028 EVT-048
+    EVT-049 EVT-056 EVT-057 EVT-058 SAFE-038 SAFE-045 SAFE-052 SAFE-053 SAFE-055 SAFE-058
+    SAFE-059 SAFE-060 SAFE-061 UI-068 SAFE-024 SAFE-031 SAFE-042 SAFE-046 SAFE-047 SAFE-048
+    SAFE-049 SAFE-050 SAFE-054 SAFE-056 SAFE-062 SAFE-065 SAFE-066 SAFE-068 SAFE-098 SAFE-105
+    SAFE-107 SAFE-108 SAFE-109 SAFE-111 SAFE-117 SAFE-118 SAFE-121 SAFE-122 SAFE-130 SAFE-132
+    EVT-041 EVT-042 EVT-043 EVT-044 EVT-046 EVT-047 EVT-050 EVT-051 EVT-052 EVT-053
+    EVT-054 EVT-055 EVT-064 EVT-065 EVT-067 EVT-069 EVT-070 EVT-071 EVT-072 SAFE-067`,
+  draft:`RULE-104`,
+  intake:`SRC-032`,
+});
+
+export const gateWindows=index({
+  auth:`UI-001 UI-002 UI-003 UI-004 UI-005 UI-007 UI-008 UI-009 AUTH-004 AUTH-005
+    AUTH-007 AUTH-016 AUTH-018 AUTH-019 AUTH-020 AUTH-021 AUTH-022 AUTH-023 AUTH-024 AUTH-028
+    AUTH-029 AUTH-034 AUTH-035 AUTH-036 AUTH-037 AUTH-038 AUTH-039 AUTH-040 AUTH-006 AUTH-014
+    AUTH-015 AUTH-012 AUTH-013 AUTH-025 AUTH-027`,
+  role:`UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
+    UI-026 UI-027 UI-028 UI-030 UI-031 UI-032 UI-033 UI-034 UI-041 UI-043
+    UI-048 UI-054 UI-058 UI-082 UI-085 UI-092 UI-076 UI-078`,
+  rules:`RULE-001 RULE-002 RULE-003 RULE-007 RULE-009 RULE-010 RULE-013 RULE-015 RULE-017 RULE-021
+    RULE-025 RULE-040 RULE-092 RULE-096 RULE-101 RULE-035 RULE-036 RULE-037 RULE-038 RULE-039
+    RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050
+    RULE-051 RULE-052 RULE-053 RULE-102 RULE-103`,
+  model:`EVT-076 CLIENT-034 CLIENT-037 SAFE-035 SAFE-190 OPS-098 LAB-060 SAFE-103 SAFE-116 LAB-066
+    LAB-067 LAB-070 LAB-074 LAB-075 LAB-076 LAB-077 LAB-078 SAFE-030 SAFE-044 SAFE-097`,
+  guard:`SAFE-015 SAFE-017 SAFE-019 SAFE-020 SAFE-028 SAFE-138 SAFE-016 SAFE-024 SAFE-033 SAFE-042
+    SAFE-050 SAFE-054 SAFE-056 SAFE-121 SAFE-122 SAFE-131 SAFE-132 SAFE-129 SAFE-067`,
+  media:`EVT-029`,
+  delivery:`SAFE-001 SAFE-014`,
+});
+
+// 문자열은 제품의 분류·선택지와 이 격리 fixture의 공개 식별자만 읽는다.
+// 제외한 값은 없다고 해석하지 않도록 별도로 표시한다. 자유 문구·위치·인증 자료는 복제하지 않는다.
+const scoreTerms=new Map([['rule',35],['scenario',25],['source',20],['event-status',8],['incident-status',8],['action-target',4]]);
+const closedField=/^(?:schema|role|kind|status|state|mode|type|operation|eventType|eventMode|direction|allowedDirection|preset|presetId|tracker|reid|detector|reEntryMode|classes|trackingClasses|className|reviewStatus|approvalState|validationState|action|level|result|reason|severity|phase|overlayMode|allowedOverlayModes|evidenceIntakeStatus|sourceHealthStatus|readinessState|suggestionType|engine|language|providerType|format)$/;
+const identifiers=/^(?:id|sourceId|ruleId|baseEventId|viewId|vaRuleId|profileId|defaultRuleId|eventId|zoneId|targetZoneIds|restrictedZoneIds|reEntryZoneIds|allowedRuleIds|lineId)$/;
+export function publicFields(value,field='',budget=384) {
+  let remaining=budget,omitted=0;
+  function select(x,key,depth) {
+    if(--remaining<0 || depth>10){omitted++;return undefined;}
+    if(/password|cookie|authorization|secret|credential|token|sessionId|alias|url|uri|path|filename|header|base64|^sdp$|^candidate$|__proto__|constructor/i.test(key)){
+      if(typeof x==='boolean' && /(?:Exposed|Written|Required|Stored|Rejected)$/.test(key))return x;
+      omitted++;
+      return undefined;
+    }
+    if(x===null || typeof x==='boolean' || Number.isFinite(x))return x;
+    if(typeof x==='string'){
+      if(key==='explanationTerms' && scoreTerms.has(x))return x;
+      if(closedField.test(key) && /^[a-zA-Z0-9_.:-]{1,96}$/.test(x))return x;
+      if(identifiers.test(key) && /^(?:[0-9]{1,18}|(?:desk|rule|source-proof|review4)-[a-z0-9-]{1,48})$/i.test(x))return x;
+    }
+    if(Array.isArray(x)){
+      const rows=[];
+      for(const item of x){
+        if(remaining<=0){omitted+=x.length-rows.length;break;}
+        const part=select(item,key,depth+1);
+        rows.push(part===undefined?{excluded:true}:part);
+      }
+      return rows;
+    }
+    if(x && typeof x==='object'){
+      const row={};
+      for(const [name,item] of Object.entries(x)){
+        if(remaining<=0){omitted++;break;}
+        if(!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)){omitted++;continue;}
+        const part=select(item,name,depth+1);
+        if(part!==undefined)row[name]=part;
+      }
+      return row;
+    }
+    omitted++;
+  }
+  const selected=select(value,field,0);
+  return {omitted,...(selected!==undefined && {selected})};
+}
+
+// 응답 전체가 커도 실제 단언 위치부터 보존한다. 비어 있는 배열, 누락, 표본 절단을 구분한다.
+export function assertionFields(body,assertions) {
+  return [...new Set(assertions.map(a=>a.path).filter(p=>typeof p==='string' && p && !p.startsWith('$')))]
+    .map(path=>{
+      let values=[body],truncated=false;
+      for(const segment of path.split('.')){
+        const key=segment.replace(/\[\]$/,'');
+        values=values.flatMap(o=>{
+          if(!o || typeof o!=='object' || !Object.hasOwn(o,key))return [];
+          const value=o[key];
+          return key===segment?[value]:Array.isArray(value)?value:[];
+        });
+        if(values.length>32){truncated=true;values.length=32;}
+      }
+      return {path,truncated,count:values.length,...publicFields(values,path.split('.').at(-1).replace(/\[\]$/,''),96)};
+    });
+}
+
+// 검사한 화면의 응답 토큰과 실제 표시가 일치하는 범위만 보존한다.
+export function renderedFields(text,fields) {
+  const values=new Set();
+  function visit(value) {
+    if(value && typeof value==='object')Object.values(value).forEach(visit);
+    else if(typeof value==='string' && value.length>=3 && !/^\d+$/.test(value))values.add(value);
+  }
+  fields.forEach(row=>visit(row.selected));
+  const tokens=new Set(String(text??'').match(/[A-Za-z0-9_.:-]+/g)??[]);
+  return [...values].slice(0,64).map(value=>({value,present:tokens.has(value)}));
+}
+
+// 큰 reviews 응답에서 앞부분만 남기면 뒤쪽의 개별 읽기 모델을 확인할 수 없다.
+const models={
+  'EVT-076':'/ops/api/live-operations/vlm-assisted-explanation',
+  'CLIENT-034':'/ops/api/live-operations/simulation/client-notice-preview',
+  'CLIENT-037':'/ops/api/site-operations/client-notice-by-site-view-group',
+  'SAFE-190':'/ops/api/actions/client-notice-draft-queue',
+  'SAFE-116':'/ops/api/source-registry/reliability-timeline',
+  'LAB-060':'/ops/api/vlm/rule-suggestion-drafts',
+  'SAFE-035':'/ops/api/vlm/profiles',
+};
+export function modelFields(route,body){
+  if(!body || typeof body!=='object')return {};
+  const names=route==='/ops/api/events/reviews'?
+    ['records','incidentBrief','similarIncidents','memorySearch','incidentTriageBoard','incidentDecisionScorecard',
+      'operationalActionPack','ruleWhatIfPreview','operatorOutcomeMemory','unifiedResolutionWorkspace','timelineGraph',
+      'operatorFeatureCorrection','approvalGatedRuleDraftReadiness'] :
+    route.startsWith('/client/api/views/1/')?['events','maintenanceDigest','clientActionNoticePreview','clientNoticePreview']:[];
+  const result=Object.fromEntries(names.filter(name=>Object.hasOwn(body,name)).map(name=>[name,publicFields(body[name],name,4096)]));
+  if(route==='/ops/api/events/reviews' && Array.isArray(body.records)){
+    result.actions=body.records.map(row=>({eventId:publicFields(row.event?.eventId,'eventId').selected,
+      suggestion:publicFields(row.incidentRuleSuggestionReview).selected,review:publicFields(row.vlmReview).selected}));
+    for(const [name,field] of Object.values(incidentModels)){
+      const model=body[name];
+      if(!model || !Array.isArray(model[field]))continue;
+      result[name]=publicFields({...model,[field]:undefined},name,1024);
+      result[name].selected[field]=model[field].map(item=>publicFields(item,'',384).selected);
+      if(model.contract)result[name].selected.contract=publicFields(model.contract).selected;
+      if(name==='unifiedResolutionWorkspace')for(const key of ['opsOnly','viewerClientExposureAdded','eventPostPayloadChanged'])
+        result[name].selected[key]=model[key];
+    }
+  }
+  if(route==='/client/api/views/1/events'){
+    for(const key of ['maintenanceDigest','clientActionNoticePreview','clientOperationsNotice'])
+      result[key]=publicFields(body.events?.[key]);
+  }
+  return result;
+}
+
+// 본문 원문을 복제하지 않고, 필드별 실제 복수 값과 화면에 보인 값·부재를 독립적으로 보존한다.
+// 키 경로·URL·자유 메모·세션·인증 정보는 외부 입력을 그대로 기록하지 않는다.
+export function bodyMeasurement(body) {
+  if(typeof body==='string'){
+    return {type:'text',length:body.length,headings:(body.match(/<h[1-6]\b/gi)??[]).length,
+      controls:(body.match(/<(?:button|select|input)\b/gi)??[]).length,
+      pageIds:[...new Set([...body.matchAll(/data-testid=["']([a-z][a-z0-9-]{1,80})["']/gi)].map(m=>m[1]))].slice(0,64)};
+  }
+  const fields=[];
+  let total=0;
+  function visit(value,owner){
+    if(!value || typeof value!=='object')return;
+    if(Array.isArray(value)){
+      for(const child of value)visit(child,owner);
+      return;
+    }
+    for(const [key,entry] of Object.entries(value)){
+      if(!/^[a-z][a-zA-Z0-9]{0,62}$/.test(key) || /password|secret|token|cookie|header|sessionId|url|path|authorization/i.test(key))continue;
+      if(entry && typeof entry==='object'){
+        if(Array.isArray(entry)){
+          total++;
+          if(fields.length<384)fields.push({owner,key,count:entry.length});
+        }
+        visit(entry,key);
+      }else if(typeof entry==='boolean' || Number.isFinite(entry) || closedField.test(key) || identifiers.test(key)){
+        const projected=publicFields(entry,key);
+        if(Object.hasOwn(projected,'selected')){
+          total++;
+          if(fields.length<384)fields.push({owner,key,value:projected.selected});
+        }
+      }
+    }
+  }
+  visit(body,'root');
+  return {type:'json',total,fields,truncated:total>fields.length};
+}
+
+export function screenMeasurement(observed,required,forbidden,material) {
+  const text=String(observed.text??'');
+  const count=token=>token?text.split(token).length-1:0;
+  return {path:observed.locationPath,count:observed.count,visible:observed.visibleCount,
+    textLength:text.length,required:required.map(count),forbidden:forbidden.map(count),sensitive:material.map(count),
+    geometry:observed.windowGeometry,controls:observed.windowControls};
+}
+
+function verifyScreen(id,oracle){
+  assert(oracle && oracle.caseId===id && oracle.responses.length && oracle.dom.length,'missing exact response or screen');
+  for(const r of oracle.responses){
+    assert(Array.isArray(r.fields) && r.responseValues && r.sampleCount>0 && r.sampleCount===r.sampleDigests.length);
+    assert(Number.isInteger(r.status) && r.method && r.urlPath && /^[0-9a-f]{64}$/.test(r.bodyDigest));
+    for(const field of r.fields)assert(field.path && field.count===field.selected.length && typeof field.truncated==='boolean');
+    const body=r.measurement;
+    if(body.type==='text')assert(Number.isSafeInteger(body.length) && body.length>=0 && Array.isArray(body.pageIds));
+    else assert(body.type==='json' && body.fields.length===Math.min(384,body.total) &&
+      body.truncated===(body.total>body.fields.length));
+  }
+  for(const d of oracle.dom){
+    const screen=d.screen;
+    assert(d.responseCount===oracle.responses.length && Array.isArray(d.displayed) && Array.isArray(d.terms));
+    assert(d.displayed.every(v=>typeof v.value==='string' && typeof v.present==='boolean'));
+    assert(screen.path && d.selector && screen.count===d.count && screen.visible===d.visibleCount &&
+      screen.visible<=screen.count && Number.isSafeInteger(screen.textLength) && screen.textLength>=0);
+    assert(screen.geometry.length===Math.min(screen.count,20) && screen.geometry.every(box=>
+      box.bounds.length===4 && box.bounds.every(Number.isFinite) && box.foreground && box.background));
+    assert(Array.isArray(screen.controls) && screen.controls.every(control=>control.kind && typeof control.disabled==='boolean'));
+    assert(screen.required.every(n=>n>0) && screen.forbidden.every(n=>n===0) && screen.sensitive.every(n=>n===0));
+  }
+}
+
+// 한 역할·경로 표본은 한 번만 전송한다. 후보가 요구하는 역할을 매번 현행 정의에서 찾는다.
+export function gateTargets(definition) {
+  const {id,uiCases}=definition;
+  const group=gateWindows.get(id);
+  assert(group,'unregistered gate owner');
+  const actions=uiCases.length?uiCases:[{role:'operator',route:'/ops/events'}];
+  const targets=[];
+  for(const {role,route} of actions){
+    const api={
+      '/ops/rules':'/ops/api/rules/catalog','/ops/events':'/ops/api/events/reviews',
+      '/ops/users':'/ops/api/users','/ops/sources':'/ops/api/sources','/ops/vlm':'/ops/api/vlm/profiles',
+      '/ops/dashboard':'/ops/api/runtime/status','/client/dashboard':'/client/api/views',
+      '/client/events':'/client/api/views','/ops':'/ops/api/runtime/status','/ops/home':'/ops/api/runtime/status',
+    }[route]??'/auth/whoami';
+    targets.push([role,route],[role,api],[role,'/auth/whoami']);
+    if(api.startsWith('/ops/api/'))targets.push(['viewer',api]);
+    if(group==='rules')targets.push(['operator','/lab/analysis/rules'],['operator','/lab/analysis/va-rules'],
+      ['operator','/lab/analysis/profiles'],['viewer','/lab/analysis/rules']);
+    if(group==='auth')targets.push(['anonymous','/'],['anonymous','/auth/whoami'],['viewer','/ops/api/users']);
+    if(group==='delivery')targets.push(['admin','/lab/analysis/event-post/status']);
+  }
+  if(models[id])targets.push(['operator',models[id]],['viewer',models[id]]);
+  if(['OPS-098','SAFE-190','CLIENT-034','CLIENT-037'].includes(id)){
+    targets.push(['viewer','/client/api/views/1/events'],['viewer','/client/api/views/1/dashboard']);
+  }
+  if(id==='SAFE-097'){
+    for(const role of ['anonymous','viewer','integrator']){
+      targets.push([role,'/auth/whoami'],[role,'/client/api/views/1/events/search']);
+    }
+  }
+  return [...new Map(targets.map(row=>[row.join(' '),row])).values()];
+}
+
+// 개별 제품 모델을 직접 고른다. 공통 페이지가 성공해도 대상 항목과 실제 제한값이 없으면 부족하다.
+const incidentModels={
+  'LAB-066':['incidentBrief','briefs'],'LAB-067':['similarIncidents','groups'],
+  'LAB-074':['incidentTriageBoard','cards'],'LAB-075':['incidentDecisionScorecard','scorecards'],
+  'LAB-076':['operationalActionPack','items'],'LAB-077':['ruleWhatIfPreview','items'],
+  'LAB-078':['operatorOutcomeMemory','items'],'SAFE-103':['unifiedResolutionWorkspace','resolutionQueue'],
+  'SAFE-044':['memorySearch','hits'],
+};
+export function verifyGateModel(id,rows){
+  const find=(role,route)=>rows.find(r=>r.route===route && r.role===role);
+  const reviews=find('operator','/ops/api/events/reviews');
+  if(id in incidentModels){
+    const [name,field]=incidentModels[id];
+    const item=reviews.models[name].selected;
+    assert(item.schema?.startsWith('media-server.ops.') && Array.isArray(item[field]));
+    if(id==='SAFE-044')assert(item.documentCount>0 && item.modelProviderDependency===false &&
+      item.viewerClientExposureAdded===false);
+    else assert(item[field].length && item[field][0] && !item[field][0].excluded,'missing '+name);
+    if(id==='LAB-067'){
+      assert(item.deterministicScoring && !item.modelProviderDependency && item.groupCount===item.groups.length);
+      assert(item.groups.length<=8 && item.groups.some(group=>group.related.length));
+      for(const group of item.groups){
+        assert(group.baseEventId && group.related.length>0 && group.related.length<=4 && new Set(group.related.map(r=>r.eventId)).size===group.related.length);
+        for(const [index,entry] of group.related.entries()){
+          assert(entry.eventId && entry.eventId!==group.baseEventId && Number.isInteger(entry.score) && entry.score>=35 &&
+            entry.explanationTerms.length && (!index || entry.score<=group.related[index-1].score));
+          const terms=entry.explanationTerms;
+          assert.deepEqual(terms,[...scoreTerms.keys()].filter(name=>terms.includes(name)));
+          assert.equal(entry.score,terms.reduce((sum,key)=>sum+scoreTerms.get(key),0));
+          if(index && entry.score===group.related[index-1].score)assert(group.related[index-1].eventId<entry.eventId);
+        }
+      }
+    }
+    if(id==='SAFE-103')assert(item.opsOnly && item.viewerClientExposureAdded===false && item.eventPostPayloadChanged===false);
+    if(id==='LAB-066')assert(item.defaultVlmEnrichmentEnabled===false && item.viewerClientExposureAdded===false);
+    if(['LAB-074','LAB-075','LAB-076','LAB-077','LAB-078'].includes(id)){
+      assert(item.contract.opsOnly===true && item.contract.runtimeVlmCallPerformed===false &&
+        item.contract.cloudProviderApiCalled===false && item.contract.viewerClientExposureAdded===false);
+      if(id==='LAB-076')assert.equal(item.contract.externalDeliveryPerformed,false);
+      if(id==='LAB-077')assert(item.contract.manualSaveRequired && item.contract.ruleRegistryWritePerformed===false);
+      if(id==='LAB-078')assert.equal(item.contract.operatorOutcomeMemoryPersistentWrite,false);
+    }
+  }
+  if(['LAB-060','LAB-070','SAFE-030'].includes(id)){
+    assert(reviews.models.actions.length && reviews.models.actions.every(row=>row.eventId && row.suggestion?.eventId===row.eventId &&
+      row.suggestion.schema==='media-server.ops.incident-rule-suggestion-review.v1' && row.suggestion.observationQueryOk &&
+      row.review.eventRecordPresent===true));
+  }
+  if(models[id]){
+    const model=find('operator',models[id]).data.selected;
+    if(id==='SAFE-035')assert(Array.isArray(model.profiles));
+    else if(id==='LAB-060')assert(model.sourceCandidateReport);
+    else {
+      assert(model.ok && model.schema?.startsWith('media-server.ops.'));
+      const flags={'CLIENT-034':'viewerSafeClientNoticePreview','CLIENT-037':'viewerSafeClientNoticeBySiteViewGroup',
+        'EVT-076':'defaultOff'};
+      if(flags[id])assert.equal(model[flags[id]],true);
+      if(id==='SAFE-116')assert(Array.isArray(model.reliabilityTimeline));
+      if(id==='SAFE-190')assert.equal(model.clientNoticeDraftQueue.contractOnly,true);
+    }
+  }
+  if(['OPS-098','SAFE-190','CLIENT-034','CLIENT-037'].includes(id)){
+    const key=id==='OPS-098'?'maintenanceDigest':id==='SAFE-190'?'clientActionNoticePreview':'clientOperationsNotice';
+    const item=find('viewer','/client/api/views/1/events').models[key].selected;
+    assert(item.viewerSafe && item.schema?.startsWith('media-server.client.'));
+    if(id==='SAFE-190')assert(item.previewOnly && item.actionExecutionPerformed===false && item.clientNoticeSent===false);
+  }
+  if(id==='SAFE-097'){
+    const search=find('integrator','/client/api/views/1/events/search').data.selected;
+    assert(search.schema==='media-server.integrator.scoped-event-search.v1' && search.integratorOnly && search.publishedViewScoped);
+  }
+}
+
+export function readGateWindow(rows,definition) {
+  const targets=gateTargets(definition);
+  const samples=targets.map(([role,route])=>{
+    const found=rows.filter(r=>r.role===role && r.route===route);
+    assert.equal(found.length,1,'missing or repeated gate response '+role+' '+route);
+    const [r]=found;
+    assert(r.method==='GET' && Number.isInteger(r.status) && r.status>=200 && r.status<500 &&
+      /^[a-f0-9]{64}$/.test(r.sha256) && Number.isSafeInteger(r.bytes) && r.bytes>=0 && r.exposed===false,
+      'invalid role readback');
+    if(route==='/auth/whoami'){
+      assert.equal(r.status,role==='anonymous'?401:200);
+      assert.equal(r.data.selected.authenticated,role!=='anonymous');
+      if(role!=='anonymous')assert.equal(r.data.selected.role,role);
+    }
+    if(route.startsWith('/ops/api/') || route.startsWith('/lab/') || route.startsWith('/client/api/')){
+      const forbidden=role==='viewer' && (!route.startsWith('/client/') || route.endsWith('/search'));
+      assert.equal(r.status,role==='anonymous'?401:forbidden?403:200,role+' '+route);
+      assert(r.type==='application/json' && r.bytes>0 && r.data.selected && typeof r.data.selected==='object');
+      if(route==='/ops/api/events/reviews' && role==='operator'){
+        assert(Array.isArray(r.models.records.selected) && r.models.records.selected.length>0,'no owned incident rows');
+      }
+    }else if(route!=='/auth/whoami'){
+      assert(r.status===200 && r.bytes>0 || r.status===302 && r.location ||
+        (role==='anonymous' || route==='/password/change') && [401,403,404].includes(r.status),
+        'unexpected page outcome '+role+' '+route);
+    }
+    return r;
+  });
+  if(gateWindows.get(definition.id)==='model')verifyGateModel(definition.id,samples);
+  return samples;
+}
+
+// 서명된 자식 내부에서도 조작과 요청의 소유자, 실제 선택·저장·재조회 값을 다시 연결한다.
+export function verifyWindow(id,child) {
+  const {observed,actionId,route,role}=child;
+  const window=observed.featureWindow;
+  assert(uiWindows.has(id) && window && window.caseId===id && window.kind===uiWindows.get(id) &&
+    window.role===role && window.origin===route && window.actionId===actionId &&
+    actionId===observed.action.actionId,'wrong primary window');
+  const {before,after,writes}=window;
+  assert(BigInt(before.started)<=BigInt(before.ended) && BigInt(before.ended)<BigInt(after.started) &&
+    BigInt(after.started)<=BigInt(after.ended),'overlapping effect observations');
+  for(const sample of [before,after]){
+    for(const key of ['sources','views','analysis','events']){
+      const file=sample.files[key];
+      assert(file===null || Number.isSafeInteger(file.length) && file.length>=0 && /^[0-9a-f]{64}$/.test(file.sha256));
+    }
+    for(const key of ['clips','snapshots']){
+      const folder=sample.media[key];
+      assert(folder===null || Number.isSafeInteger(folder.entries) && folder.entries>=0 && /^[0-9a-f]{64}$/.test(folder.namesSha256));
+    }
+    if(role!=='anonymous' && window.kind!=='mutation'){
+      for(const key of ['activeSessions','resourceActiveSessions','activeAnalysisTaps','analysisTapCreatedCount',
+        'sharedStreamSubscriberAddedCount','rtspEgressSessionCreatedCount','queueSize','enqueuedCount','sentCount','failedCount','droppedCount']){
+        assert(Number.isSafeInteger(sample.counters[key]) && sample.counters[key]>=0,'missing counter '+key);
+      }
+    }
+  }
+  const observation=observed.semanticReadback?.observation;
+  assert(Array.isArray(writes));
+  if(window.kind==='mutation'){
+    const m=observation.runtimeMutationReadback;
+    const values=m.values;
+    if(id==='EVT-038'){
+      assert(m.responseBound && m.attemptBound && m.auditBound && m.domBound &&
+        values.preview.selected.payloadRedacted===true && values.attempt.selected.dryRun===true &&
+        values.attempt.selected.externalDeliveryPerformed===false && values.audit.selected.action==='alert-delivery-dry-run');
+      assert.deepEqual(values.dom,{previewCount:1,resultCount:1,status:'ops-alert-delivery-dry-run',
+        dryRun:'true',attemptCount:'1',external:'false'});
+    }else assert(values && values.input.selected && Object.hasOwn(values.before,'omitted') &&
+      Object.hasOwn(values.readback,'selected') && m.changed && m.observedPresent===(values.readback.selected!==null));
+    assert(writes.length && new Set(writes.map(w=>w.requestId)).size===writes.length);
+    const sent=observed.networkEntries.filter(e=>e.phase==='request-start' && e.correlationId===observed.action.correlationId &&
+      ['POST','PUT','PATCH','DELETE'].includes(e.method) && /^\/(ops\/api|lab\/analysis)\//.test(new URL(e.url).pathname));
+    assert.deepEqual(writes.map(w=>w.requestId).sort(),sent.map(e=>e.requestId).sort(),'write set differs');
+    assert(writes.some(w=>id==='EVT-038'?w.path==='/ops/api/alerts/deliveries/dry-run' && w.method==='POST':
+      w.method===m.method && w.path===m.endpoint),'missing primary write');
+    for(const row of writes){
+      const request=sent.find(e=>e.requestId===row.requestId);
+      assert(request && request.initiatorActionId===actionId && request.method===row.method &&
+        new URL(request.url).pathname===row.path && row.request && row.response &&
+        Object.hasOwn(row.request,'selected') && Object.hasOwn(row.response,'selected'),'write projection missing');
+      const match=observed.networkEntries.filter(e=>e.phase==='response' && e.requestId===row.requestId);
+      assert.equal(match.length,1);
+      const [entry]=match;
+      assert(row.requestId && row.correlationId===observed.action.correlationId && entry.correlationId===row.correlationId &&
+        entry.method===row.method && entry.status===row.status && row.status>=200 && row.status<300 &&
+        new URL(entry.url).pathname===row.path && entry.responseRequestObjectObserved===true);
+      assert(entry.url===request.url && observed.networkEntries.indexOf(request)<observed.networkEntries.indexOf(entry));
+      assert.deepEqual(entry.fields,{request:row.request,response:row.response});
+    }
+    for(const control of (id==='EVT-038'?[]:values.controls)) {
+      assert(control.selector && control.observed!==undefined && String(control.expected)===String(control.observed),
+        'submitted control differs from selection');
+    }
+    if(m.method==='DELETE')assert.equal(values.readback.selected,null);
+    if(/^RULE-/.test(id) && m.method!=='DELETE'){
+      const input=values.input.selected;
+      const record=values.readback.selected;
+      const dest=record.scenario??record.event;
+      for(const [field,key] of Object.entries({lineDelayMs:'maxDelayAfterCrossingMs',zoneThreshold:'occupancyThreshold',
+        loiteringRadius:'maxMovementRadius',loiteringPoints:'minTrajectoryPoints',groundPlane:'useGroundPlaneMovementRadius',
+        zoneDwellMs:'minDwellTimeMs',candidateTimeMs:'candidateTimeMs',reEntryWindowMs:'reEntryWindowMs',
+        cooldownMs:'cooldownMs',reEntryMode:'reEntryMode',preset:'presetId'})){
+        if(input.eventMode==='scenario' && Object.hasOwn(input,field))assert.deepEqual(dest?.[key],input[field]);
+      }
+      if(input.eventType)assert.equal((input.eventMode==='scenario'?record.scenario:record.event)?.type,input.eventType);
+    }
+  } else {
+    if(['protected','draft','intake'].includes(window.kind)){
+      assert.deepEqual(after.files,before.files,'protected data changed');
+      assert.deepEqual(after.media,before.media,'media directory changed');
+      assert.deepEqual(after.counters,before.counters,'activity changed');
+    }
+    const oracle=observation?.actual?.exactRuntimeOracle;
+    if(['protected','display','intake'].includes(window.kind)){
+      verifyScreen(id,oracle);
+    }
+    if(id==='UI-001')assert(observation.actual.visible && window.arrival==='/login');
+    if(id==='SRC-008')assert(observation.actual.authoritativeReadback);
+    if(id==='RULE-111')assert(observation.exactRuntimeReadback?.registryUnchanged);
+    if(id==='SRC-010'||id==='SRC-019'){
+      const result=observation.actual.authoritativeReadback;
+      assert.deepEqual(result.session,{status:404,viewId:result.fixtureId,role:'viewer',mode:'raw'});
+    }
+    if(id==='SRC-031'){
+      const result=observation.actual.authoritativeReadback;
+      assert(result.credentialRejected===400 && result.viewerDenied===403 && result.sourceRegistryEqualBefore && result.viewRegistryEqualBefore);
+    }
+    if(id==='RULE-104'){
+      const draft=observation.exactRuntimeReadback;
+      assert(role==='operator' && route==='/ops/events' && window.arrival==='/ops/rules');
+      assert.deepEqual(window.panel,{visible:true,selector:'[data-testid="ops-rules-page"]',count:1});
+      assert(observed.action.controlSelector==='[data-approval-gated-rule-draft-route]' && observed.action.executedKind==='click');
+      assert(observed.before.visible && observed.before.href===window.link.href && window.link.href===draft.route &&
+        window.link.eventId===draft.eventId && draft.approvalState==='approval-required' &&
+        draft.noAutoApply && draft.noAutoSave && draft.ruleWrite===false && draft.profileWrite===false && draft.replay===false);
+      assert(!observed.networkEntries.some(e=>e.phase==='request-start' && e.method!=='GET' && new URL(e.url).pathname.startsWith('/lab/analysis/')));
+    }
+  }
+  return window;
+}

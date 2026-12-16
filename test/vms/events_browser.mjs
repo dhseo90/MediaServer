@@ -568,6 +568,8 @@ export async function observeReviewEventPost(request, runtime, receiver, private
   const prefix = api+'taps';
   const ledger = () => fs.readFileSync(runtime.eventStoragePath);
   const rowsOf = bytes => bytes.toString('utf8').split('\n').filter(Boolean).map(line => ({line,row:JSON.parse(line)}));
+  const originalLedger = bytes => ({sha256:hash(bytes),bodyBase64:bytes.toString('base64')});
+  const dispatchLedgers = {};
   receiver.protect(privateValues);
   let firstHttpFailure = false;
   const get = async (route, method = 'GET', expect = 200, data) => {
@@ -585,7 +587,7 @@ export async function observeReviewEventPost(request, runtime, receiver, private
   const definition = {...reviewPresenceRule(),id:reviewPostRuleId,match:{sourceKind:'file',route:'http'},
     eventActions:{highlight:{enabled:true,mode:'blink',target:'matched-object',durationMs:100,color:'#ff0000'},
       post:{enabled:true,method:'POST',url:receiver.url,payloadFormat:reviewPostSchema}}};
-  let ruleOwned = false, endpoint, failure, result;
+  let ruleOwned = false, endpoint, failure, result, review;
   try {
     const ruleAbsent = await get(rule,'GET',404);
     const baseline = await get(dispatcher);
@@ -605,6 +607,7 @@ export async function observeReviewEventPost(request, runtime, receiver, private
       const beforeStatus = await get(dispatcher);
       const beforeStorage = (await get(storage)).body;
       const beforeLedger = ledger();
+      const proof = dispatchLedgers[phase] = {before:originalLedger(beforeLedger),wireMatches:[]};
       const templates = (await get(api+'rules')).body.rules;
       const vaRules = (await get(api+'va-rules')).body.vaRules;
       assert([...templates,...vaRules].every(rule => rule.eventActions?.post?.enabled !== true ||
@@ -635,8 +638,14 @@ export async function observeReviewEventPost(request, runtime, receiver, private
           receiver.samples.length === previous+eligible.length && {status,stored};
       },'owned event POST and EventRecord did not arrive');
       const afterLedger = ledger();
+      proof.after = originalLedger(afterLedger);
       assert(afterLedger.subarray(0,beforeLedger.length).equals(beforeLedger),'pre-dispatch ledger prefix changed');
+      proof.orderedIds = rowsOf(afterLedger).map(({row})=>row.eventId);
       const added = rowsOf(afterLedger.subarray(beforeLedger.length)).filter(({row}) => row.metadata?.ruleId === reviewPostRuleId);
+      proof.addedIds = added.map(({row})=>row.eventId);
+      if (proof.addedIds.length) {
+        proof.target = {eventId:proof.addedIds[0],ordinal:proof.orderedIds.indexOf(proof.addedIds[0])+1};
+      }
       const wires = receiver.samples.slice(previous);
       assert.equal(added.length,wires.length);
       const matched = new Set();
@@ -645,6 +654,7 @@ export async function observeReviewEventPost(request, runtime, receiver, private
         const match = added.filter(({row}) => row.updateTime === Math.trunc(wire.payload.source.pts/1000000) &&
           row.trackId === wire.payload.object.trackId && row.classId === wire.payload.object.classId);
         assert.equal(match.length,1,'event POST has no unique EventRecord row');
+        proof.wireMatches.push({ordinal:wire.ordinal,wireEventId:wire.payload.eventId,eventRecordId:match[0].row.eventId});
         assert(!matched.has(match[0].row.eventId),'duplicate delivered EventRecord');
         assertReviewEventTransport(match[0].row,privateValues);
         bindReviewEventPost(emitted.body,wire.payload,match[0].row);
@@ -653,6 +663,7 @@ export async function observeReviewEventPost(request, runtime, receiver, private
       const metadata = await observeMetadata({tapId:tap.body.tapId,sourceKey:emitted.body.result.sourceKey,privateValues});
       record('event-post-metadata-'+phase,metadata);
       return {dispatchSha256:emitted.sha256,postStatus:settled.status,storedStatus:settled.stored,
+        ledger:proof,
         records:added.map(({row,line}) => ({eventId:row.eventId,sha256:hash(line),bodyBase64:Buffer.from(line).toString('base64'),record:row})),
         wireOrdinals:wires.map(wire => wire.ordinal),lastTimestamp:Math.max(...wires.map(wire => wire.payload.timestampMs))};
     };
@@ -660,9 +671,10 @@ export async function observeReviewEventPost(request, runtime, receiver, private
     const ledgerBeforeReview = ledger();
     const ruleBeforeReview = await get(rule);
     const sentBeforeReview = receiver.samples.length;
-    const review = await saveReview(before.records[0].eventId);
+    review = await saveReview(before.records[0].eventId,before.ledger);
     assert(ledgerBeforeReview.equals(ledger()),'review changed the real EventRecord ledger');
-    assert.equal((await get(rule)).sha256,ruleBeforeReview.sha256);
+    const ruleAfterReview = await get(rule);
+    assert.equal(ruleAfterReview.sha256,ruleBeforeReview.sha256);
     assert.equal(receiver.samples.length,sentBeforeReview,'review sent an event POST');
     const reviewStatus = await get(dispatcher);
     assert.deepEqual(reviewStatus.body,before.postStatus.body);
@@ -672,8 +684,13 @@ export async function observeReviewEventPost(request, runtime, receiver, private
     assert.deepEqual(receiver.rejected,[]);
     assert.equal(new Set(receiver.samples.map(w => w.payload.eventId)).size,receiver.samples.length);
     result = {ruleAbsent,baseline,ruleBeforeReviewSha256:ruleBeforeReview.sha256,
+      ruleAfterReviewSha256:ruleAfterReview.sha256,
       eventLedgerBeforeAfterReviewSha256:hash(ledgerBeforeReview),reviewStatus,review,before,after};
-  } catch (error) { failure = error; }
+  } catch (error) {
+    failure = error;
+    try { record('event-post-dispatch-partial',{dispatchLedgers,review,currentLedger:originalLedger(ledger())}); }
+    catch (writeError) { console.error('Event POST dispatch observation record failed',writeError); }
+  }
   const cleanup = {};
   const errors = failure ? [failure] : [];
   if (endpoint) {
@@ -696,7 +713,7 @@ export async function observeReviewEventPost(request, runtime, receiver, private
     } catch (error) { errors.push(error); }
   }
   if (errors.length) {
-    try { record('event-post-partial',{received:receiver.samples.map(({ordinal,sha256})=>({ordinal,sha256})),cleanup}); }
+    try { record('event-post-partial',{received:receiver.samples.map(({ordinal,sha256})=>({ordinal,sha256})),result,cleanup}); }
     catch (error) { errors.push(error); }
     throw new AggregateError(errors,'review event POST observation or cleanup failed',{cause:errors[0]});
   }
@@ -999,7 +1016,11 @@ export function assertMediaConflicts(conflicts,normal) {
     assert.equal(c.error,'event media unavailable');
     assert.equal(c.method,'GET');
     assert.equal(c.requests,1);
-    assert.equal(c.terminal,'finished');
+    assert(!Object.hasOwn(c,'firstFailure') && c.fulfilled===true && c.disposed===true);
+    assert.deepEqual(c.browser,{calls:1,query:c.query,steps:['fetch','response:404','abort:AbortError'],players:0});
+    assert.deepEqual(c.transport,['request','response:404',c.terminal]);
+    assert(c.terminal==='finished' && c.failure===null ||
+      c.terminal==='failed' && c.failure==='net::ERR_ABORTED','unexplained media request termination');
     assert.equal(c.displayed,true);
     assert.equal(c.bodySha256,hash('{"error":"event media unavailable"}'));
     assert.equal(c.playerCount,0);
@@ -1065,65 +1086,131 @@ async function measureLedgerMedia(page,base,input,filtered) {
 }
 
 // 실제 화면 요청 한 건을 전달한다. 응답이 화면에 전달되기 전에 원문을 판독해 객체 폐기와 분리한다.
+// 실제 fetch의 반환 Promise와 signal은 그대로 둔다. 404를 받은 동일 호출의 abort만 별도로 관찰한다.
+function watchConflict({media,eventId}) {
+  const original=window.fetch;
+  const sample={calls:0,steps:[],players:0};
+  const players=nodes=>{
+    for(const n of nodes)if(n.nodeType===1)
+      sample.players+=Number(n.matches('img,video'))+n.querySelectorAll('img,video').length;
+  };
+  const root=document.querySelector('#eventPreview');
+  players(root.children);
+  const collect=records=>records.forEach(r=>players(r.addedNodes));
+  const observer=new MutationObserver(collect);
+  observer.observe(root,{childList:true,subtree:true});
+  let signal;
+  const abort=()=>sample.steps.push('abort:'+signal.reason?.name);
+  window.fetch=function(input,options) {
+    const url=new URL(input instanceof Request?input.url:input,location.href);
+    const result=original.apply(this,arguments);
+    if(url.origin===location.origin && url.pathname===media && url.searchParams.get('eventId')===eventId &&
+      ++sample.calls===1) {
+      sample.query=Object.fromEntries(url.searchParams);
+      sample.steps.push('fetch');
+      signal=options?.signal;
+      signal?.addEventListener('abort',abort,{once:true});
+      result.then(r=>sample.steps.push('response:'+r.status),()=>sample.steps.push('rejected'));
+    }
+    return result;
+  };
+  window.finishConflict=()=>{
+    window.fetch=original;
+    signal?.removeEventListener('abort',abort);
+    collect(observer.takeRecords());
+    observer.disconnect();
+    delete window.finishConflict;
+    return sample;
+  };
+}
+
 async function conflictResponse(page,base,fixture,dir) {
-  const state={...fixture,requests:0,terminal:'pending',displayed:false};
+  const state={...fixture,requests:0,terminal:'pending',failure:null,displayed:false,transport:[]};
   const match=url=>url.origin===base && url.pathname===media && url.searchParams.get('eventId')===fixture.eventId;
   const pending=[],errors=[];
-  let owner;
-  const failed=request=>{if(request===owner)state.terminal='failed';};
-  const finished=request=>{if(request===owner)state.terminal='finished';};
+  const terminal=Promise.withResolvers();
+  let owner,timer,watching=false;
+  const request=req=>{
+    if(!match(new URL(req.url())))return;
+    ++state.requests;
+    owner??=req;
+    state.transport.push('request');
+  };
+  const response=r=>{
+    if(r.request()===owner)state.transport.push('response:'+r.status());
+  };
+  const end=(req,kind)=>{
+    if(req!==owner)return;
+    state.transport.push(kind);
+    state.terminal=kind;
+    state.failure=req.failure()?.errorText??null;
+    terminal.resolve();
+  };
+  const failed=req=>end(req,'failed');
+  const finished=req=>end(req,'finished');
   const handler=route=>{
     const task=(async()=>{
-      let response;
+      let upstream;
       try {
         const req=route.request();
-        assert.equal(++state.requests,1);
-        owner=req;
+        assert.equal(req,owner);
+        assert.equal(state.requests,1);
         state.method=req.method();
         assert.equal(state.method,'GET');
         const query=new URL(req.url()).searchParams;
         assert.equal(query.size,4);
-        assert.deepEqual(Object.fromEntries(query),{kind:fixture.kind,eventId:fixture.eventId,
-          channelId:'9001',updateTime:String(fixture.storedTime)});
         state.query=Object.fromEntries(query);
-        response=await route.fetch({maxRetries:0,maxRedirects:0});
-        state.status=response.status();
-        assert.equal(response.url(),req.url());
-        const body=await response.body();
+        assert.deepEqual(state.query,{kind:fixture.kind,eventId:fixture.eventId,
+          channelId:'9001',updateTime:String(fixture.storedTime)});
+        upstream=await route.fetch({maxRetries:0,maxRedirects:0,timeout:5000});
+        state.status=upstream.status();
+        assert.equal(upstream.url(),req.url());
+        const body=await upstream.body();
         state.bodySha256=hash(body);
         if(body.toString()==='{"error":"event media unavailable"}')state.error='event media unavailable';
-        await route.fulfill({response,body});
+        await route.fulfill({response:upstream,body});
+        state.fulfilled=true;
       }catch(error){
         errors.push(error);
         try{await route.abort();}catch(cleanup){errors.push(cleanup);}
       }finally{
-        try{await response?.dispose();}catch(cleanup){errors.push(cleanup);}
+        try{await upstream?.dispose();state.disposed=!!upstream;}catch(cleanup){errors.push(cleanup);}
       }
     })();
     pending.push(task);
     return task;
   };
-  page.on('requestfailed',failed);
-  page.on('requestfinished',finished);
-  await page.route(match,handler);
+  const listeners={request,response,requestfailed:failed,requestfinished:finished};
+  for(const [event,fn] of Object.entries(listeners))page.on(event,fn);
   try{
-    const response=await actionResponse(page,url=>match(url),
-      ()=>page.locator(fixture.kind==='clip'?'#eventClip':'#eventSnapshot').click());
-    assert.equal(response.request(),owner);
-    assert.equal(response.status(),state.status);
-    const failure=await response.finished();
-    if(failure)throw failure;
-    assert.equal(state.terminal,'finished');
-    await page.locator('#eventMessage[data-state=error]').waitFor();
+    await page.route(match,handler);
+    await page.evaluate(watchConflict,{media,eventId:fixture.eventId});
+    watching=true;
+    assert.equal(await page.locator('#eventMessage').getAttribute('data-state'),'idle');
+    await page.locator(fixture.kind==='clip'?'#eventClip':'#eventSnapshot').click({timeout:5000});
+    await Promise.race([terminal.promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('media request did not terminate')),7000);
+    })]);
+    await page.locator('#eventMessage[data-state=error]').waitFor({timeout:4000});
     state.displayed=true;
     state.playerCount=await page.locator(preview).count();
   }catch(error){errors.push(error);}
   finally{
+    clearTimeout(timer);
     try{await page.unroute(match,handler);}catch(error){errors.push(error);}
-    await Promise.all(pending);
-    page.off('requestfailed',failed);
-    page.off('requestfinished',finished);
-    fs.writeFileSync(path.join(dir,'conflict-'+fixture.kind+'.json'),JSON.stringify(state),{flag:'wx',mode:0o600});
+    // route.fetch의 전송 상한과 별개로 중단된 브라우저의 fulfill·dispose가 감독 종료를 막지 않게 한다.
+    let drain;
+    try{
+      await Promise.race([Promise.all(pending),new Promise((_,reject)=>{
+        drain=setTimeout(()=>reject(Error('media route cleanup incomplete')),5500);
+      })]);
+    }catch(error){errors.push(error);}
+    finally{clearTimeout(drain);}
+    for(const [event,fn] of Object.entries(listeners))page.off(event,fn);
+    if(watching)try{state.browser=await page.evaluate(()=>window.finishConflict());}catch(error){errors.push(error);}
+    if(errors.length)state.firstFailure=errors[0].name;
+    try{fs.writeFileSync(path.join(dir,'conflict-'+fixture.kind+'.json'),JSON.stringify(state),{flag:'wx',mode:0o600});}
+    catch(error){errors.push(error);}
   }
   if(errors.length)throw new AggregateError(errors,'event conflict failed',{cause:errors[0]});
   return state;
@@ -1142,16 +1229,17 @@ async function adminCase(page,base,input,dir) {
   assert.equal(missing.status(),404);
   await page.locator('#eventMessage[data-state=error]').waitFor();
   assert.equal(await page.locator(preview).count(),0);
-  const conflicts=[];
-  try {
-    for(const fixture of input.conflicting) {
-      await page.locator(row(fixture.eventId.slice(5))).click();
+  const conflicts=[],issues=[];
+  for(const fixture of input.conflicting) {
+    try {
+      await page.locator(row(fixture.eventId.slice(5))).click({timeout:5000});
       conflicts.push(await conflictResponse(page,base,fixture,dir));
-    }
-    assertMediaConflicts(conflicts,input);
-  } catch(error) {
-    throw new IncompleteMedia('administrator conflict evidence incomplete',{cause:error});
+    } catch(error) {issues.push(error);}
+    if(page.isClosed())break;
   }
+  try{assertMediaConflicts(conflicts,input);}catch(error){issues.push(error);}
+  if(issues.length)throw new IncompleteMedia('administrator conflict evidence incomplete',{
+    cause:new AggregateError(issues,'media conflict observations',{cause:issues[0]})});
   await selectLinked(page,input);
   const image = await evidence(page,input,'snapshot');
   const imageUrl = await image.evaluate(n => n.src);
@@ -1200,6 +1288,7 @@ async function operatorCase(browser,page,admin,base,input,isolate,errors) {
   await page.locator('#eventMessage[data-state=denied]').waitFor();
   assert.equal(await page.locator(preview).count(),0);
 
+  assert(admin,'missing verified administrator for the scoped withdrawal');
   const username='event-reviewer';
   const password=resolveAcceptanceRoleSecrets().operator;
   const scopes=['ops:read','source:read:9001'];
@@ -1292,8 +1381,12 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
   const contexts = [];
   const errors = [];
   const results = [],failures=[];
+  let verifiedAdmin;
   try {
     for (const test of cases) {
+      // 각 역할의 독립 조회는 계속한다. 계정 쓰기는 확인한 관리자 컨텍스트에만 허용한다.
+      const firstError=errors.length;
+      try {
       const context = await browser.newContext({storageState:roles[test.role],serviceWorkers:'block',
         viewport:{width:1600,height:1000},timezoneId:'UTC'});
       contexts.push(context);
@@ -1308,6 +1401,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       assert.equal(response.status(),test.role === 'viewer' ? 403 : 200);
       let observed;
       if (test.role === 'admin') {
+        verifiedAdmin=context;
         try { observed = await adminCase(page,base,input,dir); }
         catch(error) {
           if (!(error instanceof IncompleteMedia)) throw error;
@@ -1318,12 +1412,14 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
           continue;
         }
       }
-      else if (test.role === 'operator') observed = await operatorCase(browser,page,contexts[0],base,input,isolate,errors);
+      else if (test.role === 'operator') observed = await operatorCase(browser,page,verifiedAdmin,base,input,isolate,errors);
       else observed = await viewerCase(page,base,input);
       assert.deepEqual(rejected,[]);
-      assert.deepEqual(errors,[]);
+      assert.deepEqual(errors.slice(firstError),[]);
       results.push({...test,result:'PASS',oracleSha256:feature.files[test.oracle],...observed});
+      } catch(error) {failures.push(error);}
     }
+    assert.deepEqual(errors,[]);
     // 기존 관리자 검토·철회·viewer 거부가 모두 끝난 다음 소유 사건 하나만 편집한다.
     if(!failures.length)results[0].boundary.operatorWrites =
       await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);

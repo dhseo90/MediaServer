@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { uiWindows, publicFields } from "./feature_observations.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
@@ -2324,6 +2325,17 @@ async function createNativePage(playwright, {
       pendingSafeResponseReads,
       safeResponseReadFailures,
     });
+    // 쓰기와 같은 Request의 쌍만 남긴다. 비밀번호·세션·자유 입력 원문은 저장하지 않는다.
+    if (uiWindows.get(caseId)==="mutation" && correlationId && ["POST","PUT","PATCH","DELETE"].includes(request.method()) &&
+        /^\/(ops\/api|lab\/analysis)\//.test(urlPath(response.url())) && response.ok()) {
+      const pending=(response.status()===204?Promise.resolve(Buffer.alloc(0)):response.body()).then(bytes=>{
+        const payload=request.postData();
+        entry.fields={request:publicFields(payload?JSON.parse(payload):null),
+          response:publicFields(bytes.length?JSON.parse(bytes.toString("utf8")):null)};
+      }).catch(()=>safeResponseReadFailures.push("mutation field pair missing"))
+        .finally(()=>pendingSafeResponseReads.delete(pending));
+      pendingSafeResponseReads.add(pending);
+    }
     if (/^RULE-0(2[6-9]|3[0-3])$/.test(caseId) && request.method()==="PUT" &&
         urlPath(response.url()).startsWith("/lab/analysis/profiles/") && response.ok()) {
       const pending=response.json().then(body=>{
@@ -2339,7 +2351,8 @@ async function createNativePage(playwright, {
         if (body.status !== "ops-event-review" || body.persistent !== true ||
             body.audit?.action !== "event-review-update" ||
             body.review?.eventId !== decodeURIComponent(urlPath(response.url()).split("/").pop())) {
-          throw new Error("event review response owner mismatch");
+          safeResponseReadFailures.push("event review response owner mismatch");
+          return;
         }
         entry.reviewPut = {
           fields: reviewFields(body.review), role: body.review.role, updatedAtMs: body.review.updatedAtMs,
