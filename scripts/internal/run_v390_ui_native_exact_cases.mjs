@@ -3986,7 +3986,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       "rule-event-save": "event-rule",
       "rule-profile-save": "profile",
     })[lifecycle.adapter];
-    // The isolated create fixture owns only the generated id. All editable fields use the product controls.
+    // 격리된 생성 입력은 새 ID만 소유한다. 편집 가능한 필드는 제품 화면에서 조작한다.
     const value=input.actualValue;
     const idSelector={"va-rule":"#opsVaRuleIdInput","event-rule":"#opsEventRuleIdInput",profile:"#opsProfileIdInput"}[mode];
     const opened=await browser.evaluate("(async ({mode,operation,fixtureId,idSelector})=>{"+

@@ -245,7 +245,67 @@ export function installReviewDataChannelObservation({privateValues,forbidden}) {
 }
 
 // WebRTC도 실제 규칙 사건을 보내야 한다. 이 규칙은 POST를 켜지 않아 수신기 거래와 섞이지 않는다.
-export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
+// RTSP 파괴 카운터와 마지막 스트림의 유휴 만료를 같은 종료 시점으로 간주하지 않는다.
+const logical = ['activeSessions','resourceActiveSessions','activeAnalysisTaps','httpEgressSessions',
+  'clientSessionAliases','whipPublishSessions','activePublishSources','activeMetadataClients'];
+const streams = ['resourceActiveStreams','registryActiveStreams'];
+export function reviewReturnFields(sample) {
+  assert(Number.isFinite(sample.elapsedMs) && sample.elapsedMs>=0 && typeof sample.idle==='boolean');
+  for (const key of [...logical,...streams]) assert(Number.isSafeInteger(sample[key]) && sample[key]>=0,key);
+  const busy = logical.filter(key=>sample[key]!==0);
+  const remaining = streams.filter(key=>sample[key]!==0);
+  if (!sample.idle) remaining.push('idle');
+  return {busy,remaining};
+}
+
+export function verifyReviewReturn(proof,owner) {
+  assert.equal(proof.owner,owner);
+  assert(proof.samples.length>0);
+  let last=-1, logicalAt=null, idleAt=null;
+  for(const sample of proof.samples) {
+    assert(sample.elapsedMs>last && idleAt===null && sample.elapsedMs<=12000);
+    last=sample.elapsedMs;
+    const {busy,remaining}=reviewReturnFields(sample);
+    if(busy.length)assert(logicalAt===null && last<9000);
+    else if(logicalAt===null){assert(last<=9000);logicalAt=last;}
+    if(!remaining.length && !busy.length)idleAt=last;
+  }
+  assert(logicalAt!==null && idleAt!==null);
+  assert.deepEqual([proof.logicalAt,proof.idleAt],[logicalAt,idleAt]);
+}
+
+async function observeReturn(status,start,owner,report) {
+  const proof={owner,samples:[],logicalAt:null,idleAt:null};
+  let pending=['status'];
+  try {
+    return await eventually(async()=>{
+      const value=await status();
+      const sample={elapsedMs:performance.now()-start,idle:value.sourceLifecycle.idle};
+      for(const key of [...logical,...streams])sample[key]=value.sourceLifecycle[key];
+      proof.samples.push(sample);
+      const {busy,remaining}=reviewReturnFields(sample);
+      pending=[...busy,...remaining];
+      if(!busy.length && proof.logicalAt===null)proof.logicalAt=sample.elapsedMs;
+      if(proof.logicalAt!==null && busy.length)throw Error('session recreated after return');
+      if((proof.logicalAt??sample.elapsedMs)>9000 || sample.elapsedMs>12000)throw Error('media return deadline');
+      if(pending.length)return false;
+      proof.idleAt=sample.elapsedMs;
+      verifyReviewReturn(proof,owner);
+      return proof;
+    },'owned media not returned',Math.max(0,12000-(performance.now()-start)));
+  } catch(error) {
+    try{report('lifecycle-'+owner,{...proof,pending,elapsedMs:performance.now()-start});}
+    catch(write){throw new AggregateError([error,write],'lifecycle and journal failed',{cause:error});}
+    throw error;
+  }
+}
+
+// 종료 판독은 끝까지 기다리되 실패 순서는 작업 배열의 순서가 아니라 실제 거부가 도착한 때에 기록한다.
+export async function collectReturns(tasks,errors) {
+  return Promise.all(tasks.map(task=>Promise.resolve(task).catch(error=>{errors.push(error);return null;})));
+}
+
+export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report) {
   const endpoint=runtime.httpBase+'/lab/analysis/rules/'+reviewDataRuleId;
   const journal=[];
   const query=async (method,expected,data)=>{
@@ -262,7 +322,7 @@ export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateVal
   let observed;
   try {
     assert(created.rule.eventActions?.post?.enabled!==true);
-    observed=await readReviewWebRtc(page,runtime,view,sourceKey,privateValues);
+    observed=await readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report);
   } catch(error) {errors.push(error);}
   try {
     assert.deepEqual((await query('GET',200)).rule,created.rule);
@@ -273,7 +333,7 @@ export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateVal
   return {...observed,ruleId:reviewDataRuleId,journal};
 }
 
-async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
+async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report) {
   assert.match(view,/^[1-9]\d*$/);
   const context = page.context();
   const base = runtime.httpBase;
@@ -283,6 +343,9 @@ async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
     return response.json();
   };
   const before = (await status()).sourceLifecycle;
+  const entry=reviewReturnFields({...before,elapsedMs:0});
+  if(entry.busy.length||entry.remaining.length)report('entry-'+phase,{view,before,entry});
+  assert.deepEqual(entry,{busy:[],remaining:[]});
   assert(before.idle && before.httpEgressSessions === 0 && before.clientSessionAliases === 0);
   assert.equal((await page.goto(base+'/client/live#view='+view)).status(),200);
   assert.equal(await page.locator('body').getAttribute('data-client-preview'),'true');
@@ -315,20 +378,27 @@ async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues) {
     assert.equal(taps.length,1);
     const {tapId}=taps[0];
     const dataChannel = verifyReviewMetadataTranscript(sample.channel.samples,{transport:'datachannel',sourceKey,privateValues,ruleId:reviewDataRuleId,tapId});
-    observed = {view,pair,player:sample.player,active:{tapId,aliases:1,peers:1,activeTaps:active.sourceLifecycle.activeAnalysisTaps,
+    observed = {view,pair,before,player:sample.player,active:{tapId,aliases:1,peers:1,activeTaps:active.sourceLifecycle.activeAnalysisTaps,
       label:channels[0].label,sent:channels[0].sentCount},dataChannel};
   } catch (error) { failure = error; }
   try {
+    const start=performance.now();
     if (session) {
       await page.locator('.account-menu .account-shortcut').click({timeout:4000});
       await page.waitForURL(base+'/ops/home',{timeout:4000});
-      returned = await releasedLiveMedia(context,base,session);
     }
-    const final = await eventually(async () => {
-      const value = await status();
-      return value.sourceLifecycle.idle && value.webrtcHttp.metadataDataChannel.sessions.length === 0 && value;
-    },'owned WebRTC media and DataChannel were not returned');
-    returned = {...returned,subscriptions:await releasedSubscriptions(context.request,base),remainingChannels:final.webrtcHttp.metadataDataChannel.sessions.length};
+    const errors=[];
+    const [alias,lifecycle]=await collectReturns([
+      session ? releasedLiveMedia(context,base,session) : null,observeReturn(status,start,'webrtc-'+phase,report)],errors);
+    if(errors.length){
+      try { report('peer-return-'+phase,{view,before,alias,lifecycle}); }catch(error){errors.push(error);}
+      throw new AggregateError(errors,'media or alias return failed',{cause:errors[0]});
+    }
+    returned=alias;
+    const final=await status();
+    assert.deepEqual(reviewReturnFields({...final.sourceLifecycle,elapsedMs:0}),{busy:[],remaining:[]});
+    assert.equal(final.webrtcHttp.metadataDataChannel.sessions.length,0);
+    returned = {...returned,lifecycle,subscriptions:await releasedSubscriptions(context.request,base),remainingChannels:final.webrtcHttp.metadataDataChannel.sessions.length};
   } catch (error) {
     if (failure) throw new AggregateError([failure,error],'WebRTC observation and cleanup',{cause:failure});
     throw error;
@@ -350,7 +420,7 @@ export function verifyReviewRtspFrames(stdout) {
   return {frames:result.frameRows,timebase:result.timebase};
 }
 
-export async function observeReviewRtsp(request,runtime) {
+export async function observeReviewRtsp(request,runtime,phase,report) {
   assert(Number.isInteger(runtime.rtspPort) && runtime.rtspPort >= 1024 && runtime.rtspPort <= 65535);
   const sample = async () => {
     const response = await request.get(runtime.httpBase+'/lab/runtime/status',{maxRedirects:0,timeout:2500});
@@ -359,22 +429,48 @@ export async function observeReviewRtsp(request,runtime) {
     return Object.fromEntries(['rtspEgressSessionStartedCount','rtspEgressSessionDestroyedCount','rtspAppsrcPushOkCount']
       .map(key => { assert(Number.isSafeInteger(debug[key])); return [key,debug[key]]; }));
   };
+  const status=async()=>{
+    const response=await request.get(runtime.httpBase+'/ops/api/runtime/status',{maxRedirects:0,timeout:2500});
+    assert.equal(response.status(),200);
+    return response.json();
+  };
+  const initial=(await status()).sourceLifecycle;
+  const entry=reviewReturnFields({...initial,elapsedMs:0});
+  if(entry.busy.length||entry.remaining.length)report('rtsp-entry-'+phase,{initial,entry});
+  assert.deepEqual(entry,{busy:[],remaining:[]});
   const before = await sample();
   const url = 'rtsp://127.0.0.1:'+runtime.rtspPort+'/dhseo?'+new URLSearchParams({file:reviewPostFile});
-  let stdout;
+  let stdout,frames;
+  const errors=[];
   try {
     stdout = execFileSync('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-rtsp_transport','tcp',
       '-protocol_whitelist','rtsp,tcp','-i',url,'-map','0:v:0','-an','-frames:v','3','-f','framehash','-hash','sha256','-'],
     {encoding:'utf8',timeout:8500,killSignal:'SIGKILL',maxBuffer:65536,stdio:['ignore','pipe','pipe']});
-  } catch (error) { throw Error('owned RTSP decoder failed: '+(error.code ?? error.status ?? error.signal ?? 'unknown')); }
-  const frames = verifyReviewRtspFrames(stdout);
-  const returned = await eventually(async () => {
+  } catch (error) { errors.push(Error('owned RTSP decoder failed: '+(error.code ?? error.status ?? error.signal ?? 'unknown'))); }
+  const start=performance.now();
+  if(!errors.length){
+    try {frames=verifyReviewRtspFrames(stdout);}catch(error){errors.push(error);}
+  }
+  const countersSeen=[];
+  const countersReturned=eventually(async () => {
     const counters = await sample();
+    const elapsedMs=performance.now()-start;
+    countersSeen.push({elapsedMs,...counters});
+    assert(elapsedMs<=9000);
     return counters.rtspEgressSessionStartedCount === before.rtspEgressSessionStartedCount+1 &&
       counters.rtspEgressSessionDestroyedCount === before.rtspEgressSessionDestroyedCount+1 &&
       counters.rtspAppsrcPushOkCount >= before.rtspAppsrcPushOkCount+3 && counters;
   },'owned RTSP session did not return');
-  return {transport:'tcp',file:reviewPostFile,framehashSha256:hash(stdout),framehashBase64:Buffer.from(stdout).toString('base64'),
+  const [returned,lifecycle]=await collectReturns([countersReturned,
+    observeReturn(status,start,'rtsp-'+phase,report)],errors);
+  if(errors.length){
+    try {
+      report('rtsp-return-'+phase,{initial,before,countersSeen,lifecycle,decoded:Boolean(frames),
+        first:errors[0].name,failures:errors.length});
+    }catch(error){errors.push(error);}
+    throw new AggregateError(errors,'RTSP decoding or return failed',{cause:errors[0]});
+  }
+  return {initial,lifecycle,countersSeen,transport:'tcp',file:reviewPostFile,framehashSha256:hash(stdout),framehashBase64:Buffer.from(stdout).toString('base64'),
     ...frames,before,returned};
 }
 
@@ -582,9 +678,12 @@ export async function observeReviewEventPost(request, runtime, receiver, private
   const errors = failure ? [failure] : [];
   if (endpoint) {
     try {
+      const start=performance.now();
       const detached = await get(endpoint,'DELETE');
       assert(detached.body.ok === true && detached.body.activeTaps === 0);
       cleanup.tap = await get(endpoint,'GET',404);
+      cleanup.lifecycle=await observeReturn(async()=>(await get('/ops/api/runtime/status')).body,
+        start,'event-post',record);
     } catch (error) { errors.push(error); }
   }
   if (ruleOwned) {
@@ -710,7 +809,17 @@ async function filters(page) {
     await page.locator('#eventEvidenceFilter').selectOption(value);
     await expectRows(page,ids);
   }
-  return expected;
+  // 검색 입력을 실제 렌더 결과와 대조한다. 디스크에만 존재하는 두 파일명은 사건이 아니다.
+  const searches=[];
+  for(const id of ['pending','orphan','both','legacy']){
+    await search.fill('desk-'+id);
+    await expectRows(page,['both','legacy'].includes(id)?[id]:[]);
+    const visible=await page.locator('button[data-open-event]').evaluateAll(rows=>rows.map(r=>r.dataset.openEvent));
+    searches.push({id,visible});
+  }
+  await search.fill('');
+  await expectRows(page,all);
+  return {...expected,searches};
 }
 
 async function selectLinked(page,input) {
@@ -888,6 +997,11 @@ export function assertMediaConflicts(conflicts,normal) {
     assert.deepEqual(c.query,{kind:c.kind,eventId:c.eventId,channelId:'9001',updateTime:String(c.storedTime)});
     assert.equal(c.status,404);
     assert.equal(c.error,'event media unavailable');
+    assert.equal(c.method,'GET');
+    assert.equal(c.requests,1);
+    assert.equal(c.terminal,'finished');
+    assert.equal(c.displayed,true);
+    assert.equal(c.bodySha256,hash('{"error":"event media unavailable"}'));
     assert.equal(c.playerCount,0);
   }
   return conflicts;
@@ -895,7 +1009,10 @@ export function assertMediaConflicts(conflicts,normal) {
 
 // 원장의 대상과 바이트를 함께 확인한다. 임시 이름은 발급 단계에서,
 // 다른 파일은 기존 사건에 연결한 내려받기 단계에서 거부되어야 한다.
-export function assertLedgerMedia(rows,input) {
+export function assertLedgerMedia(rows,input,filtered) {
+  assert.deepEqual(filtered.searches,['pending','orphan','both','legacy'].map(id=>({
+    id,visible:['both','legacy'].includes(id)?['desk-'+id]:[]})));
+  assert.deepEqual(filtered.snapshot,['both','stale','wrong-id','legacy']);
   assert.deepEqual(rows.map(r=>[r.id,r.event,r.play,r.issue,r.download]),[
     ['pending','both',404,400,null],['orphan','both',404,200,400],
     ['legacy','legacy',null,200,200],['both','both',200,200,200],
@@ -909,7 +1026,7 @@ export function assertLedgerMedia(rows,input) {
   }
 }
 
-async function measureLedgerMedia(page,base,input) {
+async function measureLedgerMedia(page,base,input,filtered) {
   const root=snapshotRoots.get(input);
   const api=page.request;
   const rows=[];
@@ -943,13 +1060,79 @@ async function measureLedgerMedia(page,base,input) {
     }
     rows.push(row);
   }
-  assertLedgerMedia(rows,input);
+  assertLedgerMedia(rows,input,filtered);
   return rows;
 }
 
+// 실제 화면 요청 한 건을 전달한다. 응답이 화면에 전달되기 전에 원문을 판독해 객체 폐기와 분리한다.
+async function conflictResponse(page,base,fixture,dir) {
+  const state={...fixture,requests:0,terminal:'pending',displayed:false};
+  const match=url=>url.origin===base && url.pathname===media && url.searchParams.get('eventId')===fixture.eventId;
+  const pending=[],errors=[];
+  let owner;
+  const failed=request=>{if(request===owner)state.terminal='failed';};
+  const finished=request=>{if(request===owner)state.terminal='finished';};
+  const handler=route=>{
+    const task=(async()=>{
+      let response;
+      try {
+        const req=route.request();
+        assert.equal(++state.requests,1);
+        owner=req;
+        state.method=req.method();
+        assert.equal(state.method,'GET');
+        const query=new URL(req.url()).searchParams;
+        assert.equal(query.size,4);
+        assert.deepEqual(Object.fromEntries(query),{kind:fixture.kind,eventId:fixture.eventId,
+          channelId:'9001',updateTime:String(fixture.storedTime)});
+        state.query=Object.fromEntries(query);
+        response=await route.fetch({maxRetries:0,maxRedirects:0});
+        state.status=response.status();
+        assert.equal(response.url(),req.url());
+        const body=await response.body();
+        state.bodySha256=hash(body);
+        if(body.toString()==='{"error":"event media unavailable"}')state.error='event media unavailable';
+        await route.fulfill({response,body});
+      }catch(error){
+        errors.push(error);
+        try{await route.abort();}catch(cleanup){errors.push(cleanup);}
+      }finally{
+        try{await response?.dispose();}catch(cleanup){errors.push(cleanup);}
+      }
+    })();
+    pending.push(task);
+    return task;
+  };
+  page.on('requestfailed',failed);
+  page.on('requestfinished',finished);
+  await page.route(match,handler);
+  try{
+    const response=await actionResponse(page,url=>match(url),
+      ()=>page.locator(fixture.kind==='clip'?'#eventClip':'#eventSnapshot').click());
+    assert.equal(response.request(),owner);
+    assert.equal(response.status(),state.status);
+    const failure=await response.finished();
+    if(failure)throw failure;
+    assert.equal(state.terminal,'finished');
+    await page.locator('#eventMessage[data-state=error]').waitFor();
+    state.displayed=true;
+    state.playerCount=await page.locator(preview).count();
+  }catch(error){errors.push(error);}
+  finally{
+    try{await page.unroute(match,handler);}catch(error){errors.push(error);}
+    await Promise.all(pending);
+    page.off('requestfailed',failed);
+    page.off('requestfinished',finished);
+    fs.writeFileSync(path.join(dir,'conflict-'+fixture.kind+'.json'),JSON.stringify(state),{flag:'wx',mode:0o600});
+  }
+  if(errors.length)throw new AggregateError(errors,'event conflict failed',{cause:errors[0]});
+  return state;
+}
+
+class IncompleteMedia extends Error {}
 async function adminCase(page,base,input,dir) {
   const filtered = await filters(page);
-  const ledger=await measureLedgerMedia(page,base,input);
+  const ledger=await measureLedgerMedia(page,base,input,filtered);
   const link = await selectLinked(page,input);
   const aborted = await cancel(page);
   assert(await page.locator('#eventSnapshot').isDisabled() && await page.locator('#eventClip').isDisabled());
@@ -960,16 +1143,15 @@ async function adminCase(page,base,input,dir) {
   await page.locator('#eventMessage[data-state=error]').waitFor();
   assert.equal(await page.locator(preview).count(),0);
   const conflicts=[];
-  for (const fixture of input.conflicting) {
-    await page.locator(row(fixture.eventId.slice(5))).click();
-    const response=await actionResponse(page,url=>url.pathname===media && url.searchParams.get('eventId')===fixture.eventId,
-      ()=>page.locator(fixture.kind==='clip'?'#eventClip':'#eventSnapshot').click());
-    assert.equal(response.status(),404);
-    await page.locator('#eventMessage[data-state=error]').waitFor();
-    conflicts.push({...fixture,status:response.status(),error:(await response.json()).error,
-      query:Object.fromEntries(new URL(response.url()).searchParams),playerCount:await page.locator(preview).count()});
+  try {
+    for(const fixture of input.conflicting) {
+      await page.locator(row(fixture.eventId.slice(5))).click();
+      conflicts.push(await conflictResponse(page,base,fixture,dir));
+    }
+    assertMediaConflicts(conflicts,input);
+  } catch(error) {
+    throw new IncompleteMedia('administrator conflict evidence incomplete',{cause:error});
   }
-  assertMediaConflicts(conflicts,input);
   await selectLinked(page,input);
   const image = await evidence(page,input,'snapshot');
   const imageUrl = await image.evaluate(n => n.src);
@@ -1109,7 +1291,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
   const {roles} = read(runtime.roleStateMapPath);
   const contexts = [];
   const errors = [];
-  const results = [];
+  const results = [],failures=[];
   try {
     for (const test of cases) {
       const context = await browser.newContext({storageState:roles[test.role],serviceWorkers:'block',
@@ -1125,7 +1307,17 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       const response = await page.goto(base + test.route);
       assert.equal(response.status(),test.role === 'viewer' ? 403 : 200);
       let observed;
-      if (test.role === 'admin') observed = await adminCase(page,base,input,dir);
+      if (test.role === 'admin') {
+        try { observed = await adminCase(page,base,input,dir); }
+        catch(error) {
+          if (!(error instanceof IncompleteMedia)) throw error;
+          failures.push(error);
+          assert.deepEqual(rejected,[]);
+          assert.deepEqual(errors,[]);
+          await page.close();
+          continue;
+        }
+      }
       else if (test.role === 'operator') observed = await operatorCase(browser,page,contexts[0],base,input,isolate,errors);
       else observed = await viewerCase(page,base,input);
       assert.deepEqual(rejected,[]);
@@ -1133,11 +1325,23 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       results.push({...test,result:'PASS',oracleSha256:feature.files[test.oracle],...observed});
     }
     // 기존 관리자 검토·철회·viewer 거부가 모두 끝난 다음 소유 사건 하나만 편집한다.
-    results[0].boundary.operatorWrites = await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);
-    return results;
-  } finally {
-    await Promise.all(contexts.map(context => context.close()));
+    if(!failures.length)results[0].boundary.operatorWrites =
+      await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);
+  } catch(error) {failures.push(error);}
+  finally {
+    const closed=await Promise.allSettled(contexts.map(context=>context.close()));
+    for(const item of closed)if(item.status==='rejected')failures.push(item.reason);
   }
+  if(failures.length) {
+    try {
+      fs.writeFileSync(path.join(dir,'events-partial.json'),JSON.stringify({results,
+        missing:cases.filter(t=>!results.some(r=>r.id===t.id)).map(t=>t.id),
+        first:failures[0].name,stage:failures[0] instanceof IncompleteMedia?'admin-conflicts':'roles',
+        operatorHistory:'incomplete',cleanupOrLater:failures.slice(1).map(e=>e.name)}),{flag:'wx',mode:0o600});
+    }catch(error){failures.push(error);}
+    throw new AggregateError(failures,'event observations or cleanup failed',{cause:failures[0]});
+  }
+  return results;
 }
 
 // 운영자 저장은 관리자 최초 검토와 다른 창이다. 실제로 달라질 값만 지정한다.

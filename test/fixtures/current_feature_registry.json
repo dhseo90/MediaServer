@@ -32477,7 +32477,8 @@
       "oracles": [
         "scripts/internal/verify_v320_source_reliability_context.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "action": "V320 Step 5 source reliability boundary",
       "expect": {
@@ -32503,7 +32504,8 @@
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "uiCases": [
         {
@@ -34501,7 +34503,8 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "test/vms/events_browser.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -34559,7 +34562,9 @@
         "scripts/internal/recording_search_application_smoke.cpp",
         "test/vms/search_playback.test.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "scripts/internal/recording_public_timeline_smoke.cpp"
+        "scripts/internal/recording_public_timeline_smoke.cpp",
+        "scripts/internal/recording_location_resolution_smoke.cpp",
+        "scripts/internal/recording_search_seek_smoke.cpp"
       ],
       "action": "운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다.",
       "expect": {
@@ -34665,7 +34670,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/duration_observations.py"
+        "scripts/internal/duration_observations.py",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -37180,7 +37186,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -37410,7 +37417,8 @@
         "test/vms/live_ice.test.mjs",
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
-        "test/vms/channels_browser.mjs"
+        "test/vms/channels_browser.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -37616,7 +37624,8 @@
         "src/ingress/product_ui_css.cpp",
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -37887,7 +37896,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/duration_observations.py"
+        "scripts/internal/duration_observations.py",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -38139,7 +38149,8 @@
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/duration_observations.py"
+        "scripts/internal/duration_observations.py",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -38270,7 +38281,8 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "test/vms/events_browser.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -38426,7 +38438,9 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/duration_observations.py"
+        "scripts/internal/duration_observations.py",
+        "test/vms/events_browser.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -38561,7 +38575,8 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "test/vms/events_browser.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -38711,7 +38726,9 @@
         "scripts/internal/official_sdk_child.mjs",
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/duration_observations.py"
+        "scripts/internal/duration_observations.py",
+        "test/vms/events_browser.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -38873,7 +38890,8 @@
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
         "frontend/src/integrations.css",
-        "frontend/src/integrations.tsx"
+        "frontend/src/integrations.tsx",
+        "test/vms/events_browser.mjs"
       ],
       "runners": [
         "test/vms/bundle_browser.mjs",
@@ -39037,7 +39055,9 @@
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "test/vms/evidence_browser.mjs"
+        "test/vms/evidence_browser.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -39316,7 +39336,8 @@
         "include/ingress/webrtc_gst_utils.h",
         "src/ingress/webrtc_egress_session.cpp",
         "src/ingress/webrtc_gst_utils.cpp",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -39617,7 +39638,8 @@
         "test/vms/focused_sdk.mjs",
         "include/ingress/webrtc_gst_utils.h",
         "src/ingress/webrtc_egress_session.cpp",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -39923,7 +39945,8 @@
         "include/ingress/webrtc_gst_utils.h",
         "src/ingress/webrtc_egress_session.cpp",
         "src/ingress/webrtc_gst_utils.cpp",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "test/vms/product_shutdown.mjs"
       ],
       "uiCases": [
         {
@@ -41270,7 +41293,8 @@
         "scripts/internal/serve_test_rtsp_source.py",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/channels_browser.mjs",
-        "test/vms/evidence_browser.mjs"
+        "test/vms/evidence_browser.mjs",
+        "test/vms/timeline_browser.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -41571,7 +41595,8 @@
         "test/vms/channels_browser.mjs",
         "scripts/internal/verify_v390_event_post_application_boundary.mjs",
         "test/vms/evidence_browser.mjs",
-        "test/vms/timeline.test.mjs"
+        "test/vms/timeline.test.mjs",
+        "test/vms/timeline_browser.mjs"
       ],
       "uiCases": []
     },
@@ -42011,7 +42036,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "test/vms/source_effects_browser.mjs",
-        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "action": "V330 Step 5 Incident-to-Source Correlation source context",
       "expect": {
@@ -42044,7 +42070,8 @@
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "uiCases": [
         {
@@ -42881,7 +42908,8 @@
         "test/fixtures/v390_ui_native_exact_cases.json"
       ],
       "oracles": [
-        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "expect": {
         "normal": "안정화, UI | `/ops/api/events/reviews` 응답의 `unifiedResolutionWorkspace.sourceReliability`가 SourceRegistry source health snapshot과 EventRecord source identifier만 읽어 source health, recent failure context, operator recheck hint를 요약하고, `verify-v320-source-reliability-runtime-sample`이 fixture EventRecord item의 개별 `sourceReliability` 런타임 샘플을 확인하며 EventRecord/Event POST/WebRTC DataChannel/SSE/WS metadata, RTSP/WebRTC media path, Rule/Profile payload, client/viewer 출력을 바꾸지 않음",
@@ -42908,7 +42936,8 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "test/vms/source_effects.test.mjs"
       ],
       "uiCases": [
         {

@@ -504,10 +504,12 @@ test('a missing asset is not a mismatched hook, and playback must be absent',()=
   const sample=['snapshot','clip'].map((kind,i)=>{
     const eventId=i?'desk-wrong-time':'desk-wrong-id';
     return {kind,eventId,hookId:i?eventId:'desk-both',storedTime:1000,hookTime:1000-i,bytesSha256:normal[kind],
+      method:'GET',requests:1,displayed:true,terminal:'finished',bodySha256:digest('{"error":"event media unavailable"}'),
       query:{kind,eventId,channelId:'9001',updateTime:'1000'},status:404,error:'event media unavailable',playerCount:0};
   });
   assertMediaConflicts(sample,normal);
   for (const change of [s=>s.pop(),s=>s[1].playerCount=1,s=>s[0].bytesSha256=null,s=>s[0].hookId=s[0].eventId,
+    s=>s[1].requests++,s=>s[1].bodySha256=digest('other'),s=>s[0].displayed=false,s=>s[1].terminal='failed',
     s=>s[1].hookTime=1000,s=>s[1].query.channelId='1']) {
     const bad=structuredClone(sample);change(bad);assert.throws(()=>assertMediaConflicts(bad,normal));
   }
@@ -545,4 +547,120 @@ test('only one completed mandatory TAP observation is eligible',()=>{
   requireExecutedTap([ok],title);
   for(const rows of [[],['# '+ok],[ok+' # SKIP'],[ok+' # TODO pending'],[ok+' extra'],
     ['not '+ok],[ok,ok],[ok,'not '+ok],[ok,ok+' # skip']]) assert.throws(()=>requireExecutedTap(rows,title));
+});
+
+import vm from 'node:vm';
+import {isolateDashboardCopy,checkCopiedFilter} from './ops_dashboard_browser.mjs';
+import {verifyReviewReturn,assertLedgerMedia,collectReturns} from './events_browser.mjs';
+
+test('종료 작업의 첫 실패와 후속 실패는 거부 순서로 함께 보존한다',async()=>{
+  const errors=[];
+  let fail;
+  const deferred=new Promise((_,reject)=>{fail=reject;});
+  const result=collectReturns([deferred,Promise.reject(new Error('first')),true],errors);
+  await Promise.resolve();
+  fail(new Error('later'));
+  assert.deepEqual(await result,[null,null,true]);
+  assert.deepEqual(errors.map(e=>e.message),['first','later']);
+});
+import {verifyEventDrain} from './product_shutdown.mjs';
+import {primaryCoordinate} from '../../scripts/internal/current_feature_registry.mjs';
+
+test('실제 복사 함수의 이벤트, 선택 영역, 비동기 쓰기 순서와 내용 및 해제',async()=>{
+  const source=bytes('src/ingress/product_ui_page_scripts.cpp').toString();
+  const block=source.slice(source.indexOf('async function opsRulesCopyText('),source.indexOf('function opsRulesCurrentVaOutputContext('));
+  const text='http://127.0.0.1:9000/ops/dashboard#incidentQ=event&incidentSource=event-record';
+  for(const method of ['event','textarea','writeText']){
+    const handlers=new Set();
+    const document={activeElement:null,body:{appendChild(){}},createElement:()=>new TextArea(),
+      addEventListener:(_,fn)=>handlers.add(fn),removeEventListener:(_,fn)=>handlers.delete(fn),
+      dispatchEvent:e=>{for(const fn of handlers)fn(e);}};
+    class TextArea {
+      style={};isConnected=true;
+      focus(){document.activeElement=this;}
+      setAttribute(){} select(){}
+      setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=method==='writeText'?0:b;}
+      dispatchEvent(e){document.dispatchEvent(e);}
+      remove(){this.isConnected=false;document.activeElement=null;}
+    }
+    class ClipboardEvent {
+      constructor(name,init){if(method==='event')this.clipboardData=init.clipboardData;}
+      preventDefault(){this.defaultPrevented=true;}
+    }
+    class DataTransfer {
+      setData(type,text){assert.equal(type,'text/plain');this.text=text;}
+      getData(type){assert.equal(type,'text/plain');return this.text;}
+    }
+    const context={document,navigator:{},window:{isSecureContext:true,focus(){}},HTMLTextAreaElement:TextArea,
+      ClipboardEvent,DataTransfer};
+    vm.runInNewContext(block+';('+isolateDashboardCopy.toString()+')()',context);
+    await context.opsRulesCopyText(text);
+    const data=context.window.__dashboardCopy;
+    const sample=JSON.parse(JSON.stringify(data));
+    assert.equal(checkCopiedFilter(sample,text).method,method);
+    assert.throws(()=>checkCopiedFilter(sample,text+'?changed'));
+    sample.writes.push(sample.writes[0]);
+    assert.throws(()=>checkCopiedFilter(sample,text));
+    data.dispose();
+    assert(!handlers.size && !('execCommand' in document) && !('clipboard' in context.navigator));
+  }
+});
+
+test('검토 전송의 세션과 유휴 만료를 같은 기산점에서 독립 대조한다',()=>{
+  const initial={activeSessions:0,resourceActiveSessions:0,activeAnalysisTaps:0,httpEgressSessions:0,
+    clientSessionAliases:0,whipPublishSessions:0,activePublishSources:0,activeMetadataClients:0,
+    resourceActiveStreams:0,registryActiveStreams:0,idle:true};
+  const proof={owner:'rtsp-before',logicalAt:30,idleAt:10050,samples:[
+    {...initial,elapsedMs:1,activeSessions:1,idle:false},
+    {...initial,elapsedMs:30,registryActiveStreams:1,idle:false},
+    {...initial,elapsedMs:10050}]};
+  const check=p=>verifyReviewReturn(p,'rtsp-before');
+  check(proof);
+  for(const mutate of [p=>p.owner='webrtc-before',p=>p.samples[2].elapsedMs=12001,
+    p=>p.samples[1].elapsedMs=p.logicalAt=9001,p=>p.samples[1].elapsedMs=1,p=>p.samples[2].activeAnalysisTaps=1,
+    p=>delete p.samples[0].clientSessionAliases,p=>p.samples[2].idle=false,p=>p.samples[2].httpEgressSessions=1,
+    p=>p.samples[2].resourceActiveStreams=1,p=>p.samples.pop()]){
+    const p=structuredClone(proof);mutate(p);assert.throws(()=>check(p));
+  }
+});
+
+test('접수한 사건과 화면용 입력을 구분하고 PID별 접수 순서와 종료를 검사한다',()=>{
+  const stop={truncated:false,events:[{signal:15,ns:2},{stage:'storage-finish',edge:'end',ns:6}]};
+  const roles=['viewer','admin'].map(role=>({role,boundary:{eventSeeds:[0,1].map(i=>({
+    id:'vms-live-abc-'+role+'-'+i,sha256:digest(role+i)}))}}));
+  const id='evt_1_2';
+  const proof={pid:52,ledger:[...roles.flatMap(r=>r.boundary.eventSeeds),{id,sha256:digest(id)}],
+    events:['accepted','stop','stored','returned'].map((edge,i)=>({edge,id,ns:i+1,sequence:i+1,
+      accepted:1,stored:i>=2?1:0,dropped:0,failed:0,queue:0,inFlight:0,stopping:i>0}))};
+  const check=p=>verifyEventDrain(p,stop,'abc',roles);
+  assert.equal(check(proof),1);
+  for(const mutate of [p=>p.ledger[1].sha256=digest('other'),p=>p.events[2].id='evt_0_2',
+    p=>p.events[3].inFlight=1,p=>p.events[3].ns=7,p=>p.ledger.pop(),p=>p.ledger.push(p.ledger[0]),
+    p=>p.events.pop(),p=>p.events[0].sequence=0,p=>p.events[2].failed=1]){
+    const p=structuredClone(proof);mutate(p);assert.throws(()=>check(p));
+  }
+});
+
+test('공식 자식은 같은 역할, 경로와 실제 값 좌표에서만 인용한다',()=>{
+  const owner={id:'UI-035',role:'operator',route:'/ops/events'};
+  const children=new Map([[owner.id,{...owner,actionId:'save',sha256:digest('summary'),
+    traceSha256:digest('action'),observed:{after:{text:'saved'}}}]]);
+  const ref=primaryCoordinate(children,owner,['after','text']);
+  assert.equal(ref.valueSha256,digest(JSON.stringify('saved')));
+  for(const change of [{id:'UI-037'},{role:'viewer'},{route:'/ops/home'}]){
+    assert.throws(()=>primaryCoordinate(children,{...owner,...change},ref.path));
+  }
+  for(const path of [[],['status'],['after','constructor']])assert.throws(()=>primaryCoordinate(children,owner,path));
+});
+
+test('임시·고아 파일의 검색과 내보내기 및 JPEG·PPM 연결을 구별한다',()=>{
+  const input={snapshot:digest('a'),ledger:{orphan:digest('b'),pending:digest('c'),legacy:digest('d')}};
+  const filters={snapshot:['both','stale','wrong-id','legacy'],searches:['pending','orphan','both','legacy'].map(id=>
+    ({id,visible:['both','legacy'].includes(id)?['desk-'+id]:[]}))};
+  const rows=[['pending','both',404,400,null],['orphan','both',404,200,400],['legacy','legacy',null,200,200],
+    ['both','both',200,200,200]].map(([id,event,play,issue,download])=>({id,event,play,issue,download,
+      asset:input.ledger[id]??input.snapshot,embedded:download===200,bound:download===200,digest:digest(id)}));
+  assertLedgerMedia(rows,input,filters);
+  filters.searches[1].visible.push('desk-orphan');
+  assert.throws(()=>assertLedgerMedia(rows,input,filters));
 });

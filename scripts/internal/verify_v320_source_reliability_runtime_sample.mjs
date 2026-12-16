@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main();
+  // 동기 영수증 판독기에서도 순수 판독 함수를 가져온다. 직접 실행의 실패는 비정상 종료로 전파한다.
+  main().catch(error => { console.error(error); process.exitCode = 1; });
 }
 
 export function sourceReliabilityReviewRoute(eventId) {

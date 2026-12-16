@@ -47,6 +47,31 @@ def sample(value):
 
 
 class Observations(unittest.TestCase):
+    def test_private_media_child(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp).resolve()
+            seen = []
+            def child(command, **opts):
+                self.assertEqual(command[2:], ["--private-media-child", "verification-only"])
+                cache = Path(opts["env"]["MEDIA_SERVER_GST_CACHE_DIR"])
+                self.assertEqual(cache.parent, work)
+                self.assertEqual(cache.stat().st_mode & 0o777, 0o700)
+                self.assertNotIn("GST_REGISTRY", opts["env"])
+                self.assertTrue(opts["check"])
+                self.assertEqual(opts["timeout"], 60)
+                seen.append(cache)
+                if len(seen) == 2:
+                    raise subprocess.CalledProcessError(64, command)
+            with patch.dict(observations.os.environ, {"MEDIA_SERVER_NATIVE_MEMORY_PREFIX":str(work),
+                            "GST_REGISTRY":"foreign", "MEDIA_SERVER_GST_CACHE_DIR":"foreign"}), \
+                    patch.object(observations.subprocess, "run", side_effect=child):
+                observations.run_media_child(["verification-only"], work)
+                with self.assertRaises(subprocess.CalledProcessError):
+                    observations.run_media_child(["verification-only"], work, capture=False)
+                self.assertEqual(observations.os.environ["GST_REGISTRY"], "foreign")
+            self.assertEqual(len(set(seen)), 2)
+            self.assertFalse(any(path.exists() for path in seen))
+
     @patch.object(observations.http.client, "HTTPConnection", Connection)
     @patch.object(observations, "assets", lambda: [("/asset", b"abc", "text/javascript")])
     def test_each_request_has_its_own_readback(self):

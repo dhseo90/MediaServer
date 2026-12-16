@@ -82,6 +82,10 @@ if(rawArgs.includes("--v450-plan-only")){
       const target=path.join(owned,name);
       checkedChild(name,process.execPath,[bundle,"--output-dir",target,...args],30000,name==="plan"?0:1);
       const summary=JSON.parse(fs.readFileSync(path.join(target,"summary.json")));
+      assert(summary.uiFulltestQualification.finalEvidenceEligible===false &&
+        summary.uiFulltestQualification.uiFulltestPass===false &&
+        summary.uiFulltestQualification.reasons.includes('acceptance-execution-not-actual'),
+        'offline plan or fixture was promoted');
       if(name==="plan"){
         for(const spec of v450ReleaseCommands())assert(summary.localReadiness.commands.some(c=>c.includes(spec.args.join(" "))),`missing release command ${spec.id}`);
         assert(summary.stages.every(x=>x.status==="not-run"),"dry run executed a stage");
@@ -1339,7 +1343,11 @@ check("native exact manifest contract is a unique early feature gate in the comp
     assert(rejected, `negative ${label} native manifest feature fixture was accepted`);
   }
   const names = [...featureBlock.matchAll(/^\s+"([^"]+)",$/gm)].map(match => match[1]);
-  assert(names.length === 35 && names.includes("verify-v390-ui-native-exact-cases-contract"),
+  // 서버 명령과 별도 실행되는 저장·장시간 거부·화면 경계 계약을 모두 순서대로 확인한다.
+  assert(names.length === 37 && names[0] === "verify-code-comments" &&
+    names[1] === "verify-v390-ui-native-exact-cases-contract" &&
+    names[25] === "verify-v390-event-post-application-boundary" &&
+    names[26] === "verify-v390-event-storage-application-boundary",
     `server feature command count drift: ${names.length}`);
 
   const outputDir = fixtureDir("native-manifest-contract-first-failure");
@@ -1350,10 +1358,11 @@ check("native exact manifest contract is a unique early feature gate in the comp
   const expectedIds = [
     ...names.map(name => name.replace(/^verify-/, "")),
     ...v450ReleaseCommands().map(spec => spec.id),
+    "storage-application-contracts", "longrun-rejection-contract", "vms-ui-boundary-contracts",
     "ops-source-registry-api", "v390-review4-lab-core-api",
     "git-diff-check",
   ];
-  assert(expectedIds.length === 51 && new Set(expectedIds).size === expectedIds.length &&
+  assert(expectedIds.length === 56 && new Set(expectedIds).size === expectedIds.length &&
     featureStage?.command === `${expectedIds.length} current feature commands` &&
     JSON.stringify(featureStage.checks.map(check => check.id)) === JSON.stringify(expectedIds),
   "release gate registration or order differs from the complete v4.6.0 set");

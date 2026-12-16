@@ -108,9 +108,17 @@ async function boundaries(page,anchor) {
     const selected = Date.parse(await page.locator(utc).inputValue());
     assert(Math.abs(selected-anchor-30000)<500);
     const gap = await refusal(page,selected,'timeline-gap');
+    // 정수 경계와 겹치는 소수점 입력도 원본 선택으로 대체하지 않아야 한다.
+    const utcNs=nanos(selected)+'.5';
+    const reject=await page.request.get(new URL(seek,page.url()).href,
+      {params:{channelId:'9001',utcNs},maxRedirects:0});
+    const raw=await reject.body();
+    const fractional={utcNs,status:reject.status(),bodySha256:createHash('sha256').update(raw).digest('hex')};
+    assert.equal(fractional.status,400);
+    assert.equal(JSON.parse(raw).error,'timeline-query');
     const stale = await supersede(page,anchor);
     assert.equal(opened,0);
-    return {endExcluded:true,gap,stale,opened};
+    return {endExcluded:true,gap,stale,opened,fractional};
   } finally { page.off('request',count); }
 }
 

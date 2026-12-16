@@ -307,7 +307,9 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     };
     add("first-generation", 25);
     const int before = snapshot_encodes;
-    const auto sequence = RecorderFrameBuffer().ClosestFrame(event)->sequence;
+    const auto selected = RecorderFrameBuffer().ClosestFrame(event, &result.source_association);
+    Check(static_cast<bool>(selected), "snapshot has no selected frame");
+    const auto sequence = selected->sequence;
     auto snapshot = [&] { return previous.Find(EncodingKind::Snapshot, {sequence}); };
     fail_next_snapshot = true;
     Check(write("fallback") && fs::path(path).extension() == ".ppm" && !snapshot(), "fallback retained");
@@ -326,8 +328,13 @@ void CheckSnapshots(analysis::ClipEncoding& previous, const analysis::EventMedia
     Check(write("changed") && snapshot_encodes == before + 3 && Read(original) != Read(path),
           "same timestamp reused a different source frame");
     Check(snapshot() && !previous.frames.Find(sequence), "JPEG qualities mixed");
+    const auto changed = RecorderFrameBuffer().ClosestFrame(event, &result.source_association);
+    Check(changed && changed->sequence != sequence &&
+          previous.Find(EncodingKind::Snapshot, {changed->sequence}), "changed snapshot generation missing");
+    // 공유 캐시 전체의 유휴 해제는 마지막 WebM 재사용 판정이 끝난 뒤에만 수행한다.
     previous.Release();
-    Check(previous.Empty() && !snapshot(), "idle release retained snapshot");
+    Check(previous.Empty() && !snapshot() && !previous.Find(EncodingKind::Snapshot, {changed->sequence}),
+          "idle release retained snapshot");
     Check(write("after-idle") && snapshot_encodes == before + 4, "idle reused stale pixels");
 }
 // 같은 불변 프레임의 실제 픽셀 영역만 재사용하고 fallback은 다음 호출에서 재시도한다.
@@ -522,9 +529,8 @@ int main(int argc, char** argv) {
         return previous.Find(EncodingKind::Webm, sequences);
     };
     Check(write("first"), error);
-    Check(cached() != nullptr, "missing reusable encoding");
-    CheckSnapshots(previous, options);
-    const auto original = cached();
+    auto original = cached();
+    Check(original && original->sequences.size() == frames.size(), "missing reusable encoding");
     const auto first = fs::path(path).parent_path();
     std::reverse(frames.begin(), frames.end());
     const bool reversed = cached() != nullptr;
@@ -543,6 +549,7 @@ int main(int argc, char** argv) {
     Check(write("second"), error);
     const auto second = fs::path(path).parent_path();
     Check(previous.Find(EncodingKind::Webm, original->sequences) == original && first != second, "expected reuse and separate paths");
+    original.reset();
     for (const auto& file : {"frame-0001.jpg", "frame-0002.jpg", "encoded/event-clip.webm"}) {
         Check(!Read(first/file).empty() && Read(first/file) == Read(second/file), "media changed");
         Check(!fs::equivalent(first/file, second/file), "shared mutable artifact");
@@ -605,6 +612,7 @@ int main(int argc, char** argv) {
     Check(write("shift") && raw_inputs == 3 && frame_encodes == 3, "shifted clip re-encoded");
     CheckPlayback(fs::path(path).parent_path()/"encoded/event-clip.webm", {220, 90});
     options.pre_event_ms = 200;
+    CheckSnapshots(previous, options);
     // 재포장 실패 시 원래 전체 창 경로로 재시도한다.
     previous = {};
     fail_next_mux = true;
@@ -622,14 +630,17 @@ int main(int argc, char** argv) {
     error.clear();
     const bool mixed = write("mixed");
     frames = RecorderFrameBuffer().FramesForClip(record, options);
-    const auto retained = cached() ? cached()->media.data.size() : 0;
+    const auto failed_entry = cached();
+    const auto retained = failed_entry ? failed_entry->media.data.size() : 0;
     Check(!mixed && !error.empty() && !retained, "failed encoding retained");
     record.stream_id = record.channel_id = "fixture";
     frames = RecorderFrameBuffer().FramesForClip(record, options);
-    Check(write("retry") && cached() && frames.size() == 3, "retry did not regenerate");
+    Check(write("retry") && frames.size() == 3, "retry did not regenerate");
+    const auto retry = cached();
+    Check(retry && !retry->media.data.empty(), "retry encoding missing");
+    const auto retry_bytes = retry->media.data.size();
 
     for (int i = 4; i <= frame_count; ++i) add(100 * i, static_cast<unsigned char>(i));
-    const auto retry_bytes = cached()->media.data.size();
     CheckFractionalPlayback(root);
     const int jpeg_before = frame_encodes;
     const int webm_before = webm_encodes;

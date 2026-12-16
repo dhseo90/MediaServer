@@ -16,7 +16,7 @@ import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_ada
 import {focusedBuild} from './focused_sdk.mjs';
 import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
 import {observationPlan, supplementalPlan, checkSupplementRows, observeContext} from './ui_observation.mjs';
-import {verifyProductShutdown} from './product_shutdown.mjs';
+import {verifyProductShutdown,verifyEventDrain} from './product_shutdown.mjs';
 
 const runner = 'test/vms/bundle_browser.mjs';
 const root = fs.realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
@@ -625,6 +625,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
       const cleanup = await stopSelfContainedUiEnvironment(handle);
       write(path.join(dir, 'environment-cleanup.json'), cleanup);
       verifyProductShutdown(cleanup);
+      if(ids.includes(liveId) || effects){
+        const cases=ids.includes(liveId)?read(path.join(dir,'live-before-cleanup.json')).cases:null;
+        const count=verifyEventDrain(cleanup.eventDrain,cleanup.shutdown,invocationId,cases);
+        if(effects)assert(count>0,'missing actual admissions during rule effects');
+      }
       assert(Number.isFinite(Date.parse(cleanup.stopRequestedAt)) && Number.isFinite(Date.parse(cleanup.exitObservedAt)));
       assert(cleanup.status === 'PASS' && cleanup.runtimeEvidence && !cleanup.fixtureMode);
     })],
@@ -662,6 +667,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     }
     if (supplement) eventPostReceiver = await (await import('./events_browser.mjs')).openReviewEventPostReceiver(dir);
     handle = await startSelfContainedUiEnvironment({rootDir:root, runId:invocationId, buildPath:binary,
+      observeEventDrain:ids.includes(liveId) || Boolean(effects),
       localSceneIndex:Boolean(workspaceRunner || evidenceRunner),
       localEvidence:Boolean(evidenceRunner || reviewRunner),
       localRecordReview:Boolean(reviewRunner),
@@ -863,10 +869,10 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
   failures.finish(rows=>write(path.join(dir,'worker-failures.json'),{invocationId,rows}));
   assert(snapshots > 0, 'no browser DOM observation before cleanup');
   configuration.observationInputs = Object.fromEntries(['observation-plan.json','sdk-probe.json','browser-events.jsonl','shutdown-before-cleanup.json','worker-cleanup.json',
-    'runtime-before-actions.json',...(plans[0]?.operator?['operator-writes.json']:[]),
+    'runtime-before-actions.json',...(ids.includes(liveId)?['live-before-cleanup.json']:[]),...(plans[0]?.operator?['operator-writes.json']:[]),
     ...(channelRunner || rulesRunner ? ['operator-http.jsonl'] : []),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
-    ...(option==='--events'?['events-before-cleanup.json']:[]),
+    ...(option==='--events'?['events-before-cleanup.json','conflict-snapshot.json','conflict-clip.json']:[]),
     ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),
     ...(option==='--timeline'?['timeline-before-cleanup.json']:[]),
     ...(supplement?['supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',

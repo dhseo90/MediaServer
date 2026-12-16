@@ -1,6 +1,7 @@
 // 파일 용도: 추가 소스 관측이 등록 범위, 소유 경로, 실제 상태 차이를 유지하는지 오프라인에서 확인한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -70,6 +71,14 @@ test('incident setup binds exactly three cases and never overwrites an existing 
   } finally {fs.rmSync(root,{recursive:true});}
 });
 
+test('canonical source reliability context and event ownership',()=>{
+  const file=new URL('../../scripts/internal/verify_v320_source_reliability_context.mjs',import.meta.url);
+  const output=execFileSync(process.execPath,[file.pathname],{encoding:'utf8'});
+  assert.match(output,/^- schema: media-server\.ops\.v320-source-reliability-context\.v1$/m);
+  assert.match(output,/^- pass: [1-9]\d*$/m);
+  assert.match(output,/^- fail: 0$/m);
+});
+
 test('supplement reads the owned incident and rejects drift, exposure and missing boundary flags',async t=>{
   const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'source-reliability-')));
   t.after(()=>fs.rmSync(root,{recursive:true}));
@@ -102,7 +111,7 @@ test('supplement reads the owned incident and rejects drift, exposure and missin
   assert.deepEqual(sample.reliability,reliability);
   for(const [target,key,value] of [[storage,'enabled',false],[storage,'activePath','other'],
     [summary,'debugMaterialExposed',true],[reliability,'wsMetadataSchemaChanged',undefined],
-    [reliability,'sourceId','2'],[response,'extra','fixture-token'],[workspace,'resolutionQueue',[item,item]]]) {
+    [item,'eventId','source-effects-2'],[reliability,'sourceId','2'],[response,'extra','fixture-token'],[workspace,'resolutionQueue',[item,item]]]) {
     const previous=target[key];
     target[key]=value;
     await assert.rejects(observeSourceReliability(get,seed));

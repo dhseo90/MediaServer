@@ -46,6 +46,7 @@ export async function startSelfContainedUiEnvironment({
   performLocalSetup,
   localIcePort,
   observeShutdown = false,
+  observeEventDrain = false,
   preserveShutdown,
   localSceneIndex = false,
   localEvidence = false,
@@ -93,6 +94,8 @@ export async function startSelfContainedUiEnvironment({
   state.observeShutdown = observeShutdown || localIcePort !== undefined;
   assert(preserveShutdown === undefined || (state.observeShutdown && typeof preserveShutdown === "function"));
   state.preserveShutdown = preserveShutdown;
+  assert(typeof observeEventDrain==='boolean' && (!observeEventDrain || (observeShutdown && preserveShutdown)));
+  state.observeEventDrain=observeEventDrain;
   if (localIcePort !== undefined) {
     assert(!fixtureMode, "local ICE requires the owned product runtime");
     assert(Number.isInteger(localIcePort) && localIcePort > 0 && localIcePort <= 65535, "owned ICE port required");
@@ -275,6 +278,10 @@ function prepareTemporaryState(state) {
   fs.mkdirSync(state.snapshotDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(state.clipDir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(state.eventPath, "", { mode: 0o600 });
+  if(state.observeEventDrain){
+    state.eventTrace=path.join(state.temporaryRoot,'storage.trace');
+    fs.writeFileSync(state.eventTrace,'',{flag:'wx',mode:0o600});
+  }
 }
 
 export function clientLiveLayoutPreferenceStoragePath(sourceRegistryPath) {
@@ -484,6 +491,8 @@ function spawnOwnedServer(state, attempt) {
       ...(state.localEvidence && {MEDIA_SERVER_EVIDENCE_ENABLED: "1"}),
       ...(state.localEventPost && {MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED: "1"}),
       ...(state.observeShutdown && {MEDIA_SERVER_SHUTDOWN_PROBE: "stop"}),
+      ...(state.observeEventDrain && {MEDIA_SERVER_EVENT_STORAGE_TRACE:"1",
+        MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH:state.eventTrace}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   };
@@ -898,7 +907,38 @@ async function cleanupAcquired(state, requireRuntimeMeasurement) {
   // 강제 종료 때도 임시 로그 삭제 전에 이 실행의 종료 단계만 보존한다.
   const shutdown = state.observeShutdown && owned && state.server?.exited
     ? readShutdownTrace(state.serverLogPath, pid) : null;
+  // 비공개 원장을 삭제하기 전에 접수·저장 순서와 행 지문만 보존한다. 파싱 실패도 정리를 막지 않는다.
+  let eventDrain;
+  if(state.observeEventDrain && owned && state.server?.exited){
+    try {
+      const lines=file=>{
+        const text=fs.readFileSync(file,'utf8');
+        assert(!text || text.endsWith('\n'));
+        return text.split('\n').slice(0,-1);
+      };
+      // 제품과 같은 순서로 회전 파일을 먼저 읽는다. 실행 루트 외부 파일과 링크는 거부한다.
+      const archives=fs.readdirSync(state.temporaryRoot).filter(name=>/^events\.\d+\.\d+\.jsonl$/.test(name))
+        .map(name=>path.join(state.temporaryRoot,name));
+      const inputs=[...archives,state.eventPath,state.eventTrace];
+      const stamps=new Map(inputs.map(file=>{
+        const stat=fs.lstatSync(file,{bigint:true});
+        assert(stat.isFile() && stat.nlink===1n && stat.uid===BigInt(process.getuid()));
+        return [file,stat.mtimeNs];
+      }));
+      archives.sort((a,b)=>Number(stamps.get(a)-stamps.get(b)) || (a<b?-1:1));
+      const events=lines(state.eventTrace).map(line=>{
+        assert(line.startsWith('[event-storage] '));
+        const {sequence,ns,edge,id,accepted,stored,failed,dropped,queue,inFlight,stopping}=
+          JSON.parse(line.slice('[event-storage] '.length));
+        return {sequence,ns,edge,id,accepted,stored,failed,dropped,queue,inFlight,stopping};
+      });
+      const ledger=[...archives,state.eventPath].flatMap(file=>lines(file).map(line=>({id:JSON.parse(line).eventId,
+        sha256:createHash('sha256').update(line).digest('hex')})));
+      eventDrain={pid,events,ledger};
+    }catch{errors.push('event-drain-preservation-failed');}
+  }
   const lifecycle = state.observeShutdown ? {
+    ...(eventDrain && {eventDrain}),
     shutdown, exitObservedAt:state.server?.exitObservedAt ?? null,
     stopRequestedAt:state.server?.stopRequestedAt ?? null,
   } : {};

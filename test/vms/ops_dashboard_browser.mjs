@@ -179,6 +179,56 @@ async function interruptions(page,base){
 }
 
 // 링크 복사 요청은 해당 페이지에서만 관찰한다. 호스트 클립보드로 시험 주소를 보내지 않는다.
+// 제품의 순서와 실제 쓰기 인자를 보존하고 호스트의 두 클립보드 진입점만 페이지 메모리로 격리한다.
+export function isolateDashboardCopy() {
+  const writes=[], attempts=[];
+  const command=Object.getOwnPropertyDescriptor(document,'execCommand');
+  const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+  function restore(object,key,prior){
+    if(prior)Object.defineProperty(object,key,prior);
+    else delete object[key];
+  }
+  const dispose=()=>{
+    restore(document,'execCommand',command);
+    restore(navigator,'clipboard',clipboard);
+    delete window.__dashboardCopy;
+  };
+  const save=(path,text)=>{
+    if(typeof text!=='string'||!text.length)return false;
+    writes.push({path,text});
+    return true;
+  };
+  try{
+    Object.defineProperty(document,'execCommand',{configurable:true,value:name=>{
+      if(name!=='copy')throw Error('unexpected clipboard command');
+      const target=document.activeElement;
+      const selected=target instanceof HTMLTextAreaElement && target.isConnected;
+      attempts.push(selected?'textarea':'event');
+      const data=new DataTransfer();
+      const event=new ClipboardEvent('copy',{clipboardData:data,cancelable:true,bubbles:true});
+      (target??document).dispatchEvent(event);
+      if(event.defaultPrevented)return save('event',data.getData('text/plain'));
+      if(!selected)return false;
+      return save('textarea',target.value.slice(target.selectionStart,target.selectionEnd));
+    }});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+      attempts.push('writeText');
+      if(!save('writeText',text))throw Error('empty clipboard write');
+    }},configurable:true});
+    window.__dashboardCopy={writes,attempts,dispose};
+  }catch(error){dispose();throw error;}
+}
+
+export function checkCopiedFilter(value,expected) {
+  assert.equal(value.writes.length,1);
+  const [{text,path}]=value.writes;
+  const order=['event','textarea','writeText'];
+  assert(order.includes(path));
+  assert.deepEqual(value.attempts,order.slice(0,order.indexOf(path)+1));
+  assert(typeof text==='string' && text===expected,'copied filter differs');
+  return {method:path,attempts:value.attempts,copiedSha256:hash(text),expectedSha256:hash(expected)};
+}
+
 async function operatorFilters(page,base){
   const query=page.locator('#dashIncidentTimelineSearch'), source=page.locator('#dashIncidentTimelineSource');
   const share=page.locator('#dashIncidentTimelineShare');
@@ -200,29 +250,31 @@ async function operatorFilters(page,base){
   const expected=page.url();
   assert.equal(new URL(expected).origin,base);
   assert.equal(new URL(expected).pathname,dashboard);
-  await page.evaluate(()=>{
-    const calls=[];
-    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{calls.push(text);}},configurable:true});
-    window.__dashboardCopy=calls;
-  });
+  await page.evaluate(isolateDashboardCopy);
   try{
     await share.click();
     const target=await share.getAttribute('data-incident-share-url');
     assert.equal(target,expected);
-    assert.deepEqual(await page.evaluate(()=>window.__dashboardCopy),[target]);
-    const url=new URL(target);
+    const copied=await page.evaluate(()=>{
+      const {attempts,writes}=window.__dashboardCopy;
+      return {attempts,writes};
+    });
+    const proof=checkCopiedFilter(copied,expected);
+    const url=new URL(copied.writes[0].text);
     assert.equal(url.origin+url.pathname,base+dashboard);
     const params=new URLSearchParams(url.hash.slice(1));
     assert.equal(params.get('incidentQ'),'event');
     assert.equal(params.get('incidentSource'),'event-record');
-    await page.goto(base+dashboard);
-    await page.goto(target);
+    await page.goto(base+home);
+    assert.equal(page.url(),base+home);
+    await page.goto(url.href);
     await eventually(async()=>await source.inputValue()==='event-record' && await query.inputValue()==='event',
       'copied filter was not restored');
-    return {route:dashboard,query:'event',source:'event-record',copiedSha256:createHash('sha256').update(target).digest('hex'),
+    assert.equal(page.url(),url.href);
+    return {route:dashboard,query:'event',source:'event-record',...proof,restoredSha256:hash(page.url()),
       panels:selectors,empty:true,restored:true};
   }finally{
-    await page.evaluate(()=>{if(Object.hasOwn(window,'__dashboardCopy')){delete navigator.clipboard;delete window.__dashboardCopy;}});
+    await page.evaluate(()=>window.__dashboardCopy?.dispose());
   }
 }
 

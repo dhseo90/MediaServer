@@ -1247,6 +1247,9 @@ function buildActualSummary() {
 }
 
 function writeDryRun() {
+  // 실행 계획을 내기 전에 안정화의 저비용 소스 검사를 그대로 적용한다. 실제 게이트는 별도로 유지한다.
+  execFileSync(process.execPath, [path.join(scriptDir, "verify_code_comments.mjs")],
+    {cwd:rootDir, stdio:["ignore","inherit","inherit"]});
   const longrun30 = readPreservedLongrun30Evidence();
   const uiAutomation = readPreservedUiAutomationEvidence();
   const summary = {
@@ -1829,7 +1832,7 @@ function buildFeatureCommands() {
     // 이 로그는 조건별 오프라인 반례다. 실제 연속 실행과 제품 화면 측정은 별도 원본이 필요하다.
     {...command(process.execPath,['--test','--test-reporter=tap','--test-name-pattern=independent 120-minute reservation',
       'scripts/internal/validation_scope.test.mjs']),id:'longrun-rejection-contract'},
-    {...command(process.execPath,['--test','--test-reporter=tap',...['language','live_ice','scenarios','record_review','timeline','search_playback']
+    {...command(process.execPath,['--test','--test-reporter=tap',...['language','live_ice','scenarios','record_review','timeline','search_playback','source_effects']
       .map(name=>'test/vms/'+name+'.test.mjs')]),id:'vms-ui-boundary-contracts'},
     // 독립 판독에 필요한 격리 제품 응답과 정상 종료를 같은 감독 실행의 로그에 보존한다.
     ...["ops-source-registry-api", "v390-review4-lab-core-api"].map(id => ({

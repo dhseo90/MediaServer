@@ -310,6 +310,7 @@ export function verifyReviewTransports(read) {
     ['operator','incident-action-update',review.persisted.incidentId,eventId]]);
   assert.deepEqual(record.reviewStatus.body,record.before.postStatus.body);
   assert(cleanup.tap.status===404 && cleanup.rule.status===404);
+  transport.verifyReviewReturn(cleanup.lifecycle,'event-post');
   const wires=read('supplement-event-post-wire.jsonl').toString().trimEnd().split('\n').map(line=>JSON.parse(line));
   const ids=new Set();
   let cursor=0;
@@ -365,6 +366,15 @@ export function verifyReviewTransports(read) {
       [['GET',404],['PUT',200],['GET',200],['DELETE',200],['GET',404]]);
     transcript(peer.dataChannel,'datachannel',peer.active.tapId);
     const rtsp=json('review-rtsp-'+phase);
+    transport.verifyReviewReturn(peer.returned.lifecycle,'webrtc-'+phase);
+    transport.verifyReviewReturn(rtsp.lifecycle,'rtsp-'+phase);
+    for(const initial of [rtsp.initial,peer.before]){
+      assert.deepEqual(transport.reviewReturnFields({...initial,elapsedMs:0}),{busy:[],remaining:[]});
+    }
+    const {elapsedMs,...last}=rtsp.countersSeen.at(-1);
+    assert(Number.isFinite(elapsedMs)&&elapsedMs>=0&&elapsedMs<=9000);
+    assert.deepEqual(last,rtsp.returned);
+    assert(rtsp.returned.rtspAppsrcPushOkCount>=rtsp.before.rtspAppsrcPushOkCount+3);
     const raw=Buffer.from(rtsp.framehashBase64,'base64');
     assert(rtsp.transport==='tcp' && key.endsWith('/'+rtsp.file) && digest(raw)===rtsp.framehashSha256);
     fields(rtsp,verifyReviewRtspFrames(raw.toString()));
@@ -532,7 +542,7 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
     const transportView = one(published.views,item => item.enabled && item.sourceId === transportSource.sourceId &&
       item.allowedOverlayModes.includes('va-overlay'));
     const sourceKey = 'file::'+fs.realpathSync(new URL('../../video/'+transportFile,import.meta.url));
-    record('review-rtsp-before',await observeReviewRtsp(admin.request,runtime));
+    record('review-rtsp-before',await observeReviewRtsp(admin.request,runtime,'before',record));
     // 실제 Client와 동일한 세션 DELETE 관찰자를 페이지 생성 전에 설치한다.
     assert(Number.isInteger(localIcePort) && localIcePort>0);
     const {context:playerContext,blocked}=await roleContext(browser,runtime,'admin',isolate);
@@ -544,7 +554,7 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
       const page=await playerContext.newPage();
       page.on('pageerror',error=>errors.push(error.name));
       try {
-        record('review-webrtc-'+phase,await observeReviewWebRtc(page,runtime,transportView.viewId,sourceKey,markers));
+        record('review-webrtc-'+phase,await observeReviewWebRtc(page,runtime,transportView.viewId,sourceKey,markers,phase,record));
       } finally {await page.close();}
     };
     await mediaReview('before');
@@ -587,7 +597,7 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
     },record,parameters => observeReviewTapMetadata(admin,viewer,runtime,parameters));
     record('event-post-resources',await resources());
     await mediaReview('after');
-    record('review-rtsp-after',await observeReviewRtsp(admin.request,runtime));
+    record('review-rtsp-after',await observeReviewRtsp(admin.request,runtime,'after',record));
     assert.deepEqual(errors,[]);
     assert.deepEqual(rejected.flat(),[]);
   } catch (error) {

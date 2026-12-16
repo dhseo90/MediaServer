@@ -828,6 +828,8 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         const after = await resources(admin.request,base);
         assert.deepEqual(after,before);
         assert.deepEqual(blocked,[]); assert.deepEqual(errors,[]);
+        observation.boundary.eventSeeds=cameras.map(({event})=>({id:event.eventId,
+          sha256:createHash('sha256').update(JSON.stringify(event)).digest('hex')}));
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         if (role === 'viewer') {

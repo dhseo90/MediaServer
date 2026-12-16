@@ -331,6 +331,25 @@ def file_digest(path):
     return checksum.hexdigest()
 
 
+def run_media_child(launch, work, *, capture=True):
+    # 컴파일 환경은 유지한다. 실행 자식마다 소유한 캐시와 registry만 쓰고 예외 경로도 회수한다.
+    env = os.environ.copy()
+    if not env.get("MEDIA_SERVER_NATIVE_MEMORY_PREFIX"):
+        return subprocess.run(launch, cwd=work, check=True, timeout=60, stdout=subprocess.PIPE if capture else None, env=env)
+    prefix = Path(env["MEDIA_SERVER_NATIVE_MEMORY_PREFIX"])
+    require(prefix.is_absolute() and prefix.is_dir(), "invalid private SDK prefix")
+    wrapper = Path(__file__).with_name("official_test_environment.sh").resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix=".private-gst-", dir=work) as cache:
+        directory = Path(cache).resolve(strict=True)
+        require(directory.parent == work and directory.owner() == work.owner() and
+                not directory.stat().st_mode & 0o077, "unowned media cache")
+        for key in ("GST_REGISTRY", "GST_REGISTRY_1_0", "MEDIA_SERVER_GST_MANAGED_REGISTRY"):
+            env.pop(key, None)
+        env["MEDIA_SERVER_GST_CACHE_DIR"] = str(directory)
+        return subprocess.run(["bash", str(wrapper), "--private-media-child", *launch],
+                              cwd=work, check=True, timeout=60, stdout=subprocess.PIPE if capture else None, env=env)
+
+
 def event_clip(build, work, *, series=False):
     source = Path(__file__).with_name("event_clip_reuse_smoke.cpp").resolve()
     binary = work / "clip-smoke"
@@ -339,10 +358,7 @@ def event_clip(build, work, *, series=False):
     command = compile_command([str(source), str(archive), "-o", str(binary)])
     subprocess.run(command, check=True, timeout=120)
     launch = [str(binary), str(output)] + (["--series"] if series else [])
-    if os.environ.get("MEDIA_SERVER_NATIVE_MEMORY_PREFIX"):
-        os.environ.setdefault("MEDIA_SERVER_GST_CACHE_DIR", str(ROOT / ".media_server.gstreamer"))
-        launch[:0] = ["bash", str(source.with_name("official_test_environment.sh")), "--private-media-child"]
-    run = subprocess.run(launch, cwd=work, check=True, timeout=60, stdout=subprocess.PIPE)
+    run = run_media_child(launch, work)
     if series:
         require(run.stdout.splitlines().count(b"quality85-encodes=1") == 1, "missing JPEG reuse measurement")
     line, = re.findall(rb"^clip-observation=(.+)$", run.stdout, re.M)
@@ -541,17 +557,16 @@ def storage_contracts():
     archive_hash = file_digest(archive)
     with tempfile.TemporaryDirectory(prefix="vms-storage-contracts-") as directory:
         work = Path(directory).resolve(strict=True)
-        for stem in ("recording_search_application_smoke", "recording_public_timeline_smoke"):
+        for stem in ("recording_search_application_smoke", "recording_public_timeline_smoke",
+                     "recording_location_resolution_smoke", "recording_search_seek_smoke"):
             source = Path(__file__).with_name(stem + ".cpp").resolve()
             binary, output = work / stem, work / (stem + "-data")
             output.mkdir(mode=0o700)
             subprocess.run(compile_command([str(source), str(archive), "-o", str(binary)]),
                            check=True, timeout=120)
             launch = [str(binary), str(output)]
-            if os.environ.get("MEDIA_SERVER_NATIVE_MEMORY_PREFIX"):
-                launch[:0] = ["bash", str(source.with_name("official_test_environment.sh")), "--private-media-child"]
             print(stem, file_digest(source), file_digest(binary), archive_hash, flush=True)
-            subprocess.run(launch, cwd=work, check=True, timeout=60)
+            run_media_child(launch, work, capture=False)
         series = event_clip(build, work, series=True)
         require(series["archiveSha256"] == archive_hash, "changed runtime archive")
         # 긴 로그 한 줄로 합치지 않고 각 사건의 독립적인 파일, 순서, PTS를 남긴다.
