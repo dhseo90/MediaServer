@@ -143,6 +143,117 @@ scenario('compact',({root,registry,batch})=>{
   }),/input changed/);
   assert.throws(()=>registry(root),/mode differs/);
 });
+scenario('separate-execution-source',({root,registry,byArea})=>{
+  const definition=proposed('TEST-SEPARATE',true);
+  store(root,[definition]);
+  const [feature]=registry(root);
+  const source=compactReceipt(root,approve(root,feature));
+  store(root,[definition],[feature.scope],[source]);
+  git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+  git(root,'commit','-qm','Publish independent source before the reserved run');
+  const publication=git(root,'rev-parse','HEAD');
+  const artifact=(file,data)=>{
+    const raw=JSON.stringify(data);
+    write(root,'evidence/'+file,raw);
+    return {file,sha256:digest(raw)};
+  };
+  const tree=git(root,'rev-parse','HEAD^{tree}'), sourceId={commit:publication,tree};
+  const invocationId='a'.repeat(32), prefix='VMS-BUNDLE/'+invocationId+'/';
+  const identity=artifact(prefix+'identity.json',{id:invocationId,suite:'feature-ui',pid:17,pgid:17,...sourceId});
+  const exited={pid:17,pgid:17,groupAbsent:true,exitCode:0,residualAtFinish:0,errors:[],signals:[]};
+  const outcome=artifact(prefix+'exit.json',exited);
+  const binary=digest('binary'),sdk=digest('sdk');
+  const candidateBuild=artifact(prefix+'build.json',{source:sourceId,native:{binary,sdk},directory:'/fixture/native'});
+  const configurationArtifact=artifact(prefix+'config.json',{selection:'--sample',candidateBuildSha256:candidateBuild.sha256,ids:[definition.id]});
+  const cases=definition.uiCases.map(c=>({...c,result:'PASS',oracleSha256:feature.files[c.oracle]}));
+  const checks=Object.fromEntries(Object.entries(definition.expect).map(([kind,expected])=>[kind,
+    {result:'PASS',expected,observed:'sample observation '+kind,oracle:definition.oracles[0],oracleSha256:feature.files[definition.oracles[0]]}]));
+  const observations=artifact(prefix+'observations.json',{invocationId,featureId:definition.id,area:'actual-ui',fixture:false,
+    mode:'actual-product',result:'PASS',checks,cases});
+  const summary=artifact(prefix+'summary.json',{schema:'media-server.current-feature-ui-run.v1',featureId:definition.id,mode:'actual-product',
+    fixture:false,invocationId,result:'PASS',cleanup:{status:'PASS'},sourceProvenance:{commitSha:publication},actualBrowserExecution:true,
+    runner:definition.runners[0],runnerSha256:feature.files[definition.runners[0]],ownerOutcomeSha256:outcome.sha256,observationsSha256:observations.sha256});
+  const receipt=artifact(definition.id+'/actual-ui.json',{id:definition.id,area:'actual-ui',schema:'media-server.current-feature-execution.v1',
+    mode:'actual-product',fixture:false,result:'PASS',cleanup:'PASS',firstFailure:null,...sourceId,invocationId,files:feature.files,
+    binary,sdk,platform:'fixture 1 arm64',configuration:configurationArtifact.sha256,configurationArtifact,candidateBuild,
+    expect:definition.expect,outcomes:{normal:'PASS',error:'PASS',boundary:'PASS'},actualBrowserExecution:true,cases,identity,outcome,summary,observations});
+  const command=['node','test/vms/bundle_browser.mjs','--sample','/fixture/native/media_server',publication,'/fixture/sample'];
+  const owner=artifact('sample-owner.json',{pid:16,candidate:publication,command});
+  const host=artifact('sample-host.json',{candidate:publication,ownerPid:16,births:{16:1,17:2},command,
+    exit:0,reason:'success',ownerOutcomes:[exited],residual:[],sent:[],requestedSignals:[]});
+  const env=artifact('reuse.json',{execution:sourceId,platform:'fixture',release:'1',arch:'arm64',sdk});
+  const approval=artifact('approval.json',{candidate:publication,tree,browser:['sample'],focused:[0,1]});
+  const plan=artifact('aux-plan.json',{...sourceId,approvalFile:'/fixture/approval.json',approvalSha256:approval.sha256,
+    tools:{'reuse.json':env.sha256},order:['sample'],priorL2:0,maxL2:1,roleActionPlans:{'--sample':[{feature:definition.id,actions:cases.map(c=>c.id)}]}});
+  const row={cumulative:1,kind:'verification',approval:approval.sha256,collection:'same-candidate-auxiliary',mode:'sample',
+    state:'reserved-start',startedAt:new Date().toISOString(),feature:'VMS-ACCEPTANCE',source:sourceId,buildSource:sourceId,
+    binarySha256:binary,sdk,plan:plan.sha256,output:'/fixture/sample',owner:'/fixture/sample-owner.json'};
+  const originals=[identity,outcome,configurationArtifact,candidateBuild,receipt,summary,observations];
+  const pins=Object.fromEntries(originals.map(ref=>['sample/'+ref.file,ref.sha256]));
+  for(const ref of originals)write(root,'evidence/sample/'+ref.file,fs.readFileSync(path.join(root,'evidence',ref.file),'utf8'));
+  pins[host.file]=host.sha256;pins[owner.file]=owner.sha256;
+  const refs={approval,plan,host,reservation:artifact('sample-reservation.json',{row}),map:artifact('sample-map.json',pins)};
+  const bind=(mutate=()=>{})=>{
+    const candidate=git(root,'rev-parse','HEAD');
+    const att=approve(root,feature,{'actual-ui':receipt.sha256},()=>{},git(root,'rev-parse','HEAD^'));
+    const result=compactReceipt(root,att,(report,item)=>{
+      report.executionCandidate=candidate;
+      report.reviewedSourceTree=att.target.tree;
+      report.sourcePublication=publication;
+      item.priorSourceReviewSha256=source.review;
+      item.executionInputs={'actual-ui':refs};
+      mutate(report,item);
+    });
+    store(root,[definition],[feature.scope],[result]);
+  };
+  bind();
+  const [result]=registry(root);
+  assert.deepEqual(result.reviewTarget,source.target);
+  assert.equal(result.executionTarget.candidate,publication);
+  const reasons=()=>byArea(root,registry(root),{uiOnly:true,evidenceRoot:path.join(root,'evidence')}).uiReasons;
+  assert.deepEqual(reasons(),[]);
+  for(const mutation of [{cumulative:0},{output:'/other/sample'},{startedAt:'1970-01-01'},{sdk:digest('other sdk')}]){
+    refs.reservation=artifact('sample-reservation.json',{row:{...row,...mutation}});
+    bind();
+    assert(reasons().length,'foreign reservation accepted');
+  }
+  refs.reservation=artifact('sample-reservation.json',{row});
+  const savedIdentity=JSON.parse(fs.readFileSync(path.join(root,'evidence',identity.file)));
+  const wrong=artifact(identity.file,{...savedIdentity,tree:digest('wrong tree').slice(0,40)});
+  const originalReceipt=JSON.parse(fs.readFileSync(path.join(root,'evidence',receipt.file)));
+  const previousReceiptPin=receipt.sha256;
+  receipt.sha256=artifact(receipt.file,{...originalReceipt,identity:wrong}).sha256;
+  bind();
+  assert.match(reasons().join(),/invocation identity/);
+  artifact(identity.file,savedIdentity);
+  receipt.sha256=artifact(receipt.file,originalReceipt).sha256;
+  assert.equal(receipt.sha256,previousReceiptPin);
+  delete pins['sample/'+receipt.file];
+  refs.map=artifact('sample-map.json',pins);
+  bind();
+  assert(reasons().length,'missing runner-issued receipt accepted');
+  pins['sample/'+receipt.file]=receipt.sha256;refs.map=artifact('sample-map.json',pins);
+  fs.unlinkSync(path.join(root,'evidence/sample',receipt.file));
+  bind();
+  assert(reasons().length,'missing execution original accepted');
+  for(const edit of [
+    report=>{report.executionCandidate=source.target.candidate;},
+    report=>{report.sourcePublication=source.target.candidate;},
+    (_,item)=>{item.priorSourceReviewSha256=digest('another review');},
+    (_,item)=>{item.executionInputs={};},
+    (_,item)=>{item.inherited={'actual-ui':{}};},
+  ]){
+    bind(edit);
+    assert.throws(()=>registry(root));
+  }
+  store(root,[definition],[feature.scope],[source]);
+  write(root,'tests/runner','temporary change');
+  git(root,'add','tests/runner');git(root,'commit','-qm','Change runner');
+  git(root,'restore','--source='+publication,'--','tests/runner');
+  git(root,'add','tests/runner');git(root,'commit','-qm','Restore runner bytes');
+  bind();
+  assert.throws(()=>registry(root),/intervening input/);
+});
 scenario('batch',({root,registry})=>{
   const defs=[proposed('TEST-ONE'),proposed('TEST-TWO')];
   defs[1].expect.normal='second feature readback';
@@ -724,7 +835,8 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     copy(root,manifestFile);copy(root,policyFile);copy(root,'test/fixtures/feature_registration_base_blobs.json');
     const verifier='scripts/internal/current_feature_registry.mjs';
     copy(root,verifier);
-    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','feature_observations','v390_longrun_evidence_measurement_lib']) {
+    for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','feature_observations','v390_ui_exact_oracle_catalog','v390_ui_exact_event_oracle_evaluator','v390_ui_exact_event_oracles','v390_ui_exact_client_safe_oracles','v390_ui_exact_core_oracles',
+      'v390_ui_completion_oracle_lib','v390_longrun_evidence_measurement_lib']) {
       copy(root,'scripts/internal/'+lib+'.mjs');
     }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');

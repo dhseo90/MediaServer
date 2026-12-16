@@ -433,6 +433,61 @@ function productReview(root, snapshot, def, scope, receipt, files) {
   for (const pin of Object.values(item.evidence)) assert(hashPattern.test(pin),'invalid evidence pin');
   const inherited=compact ? item.inherited ?? {} : {};
   keys(inherited,Object.keys(item.evidence));
+  // 소스 소유권과 공유 전이는 실제 동결 시점에 이미 게시된 원문에서만 복구한다.
+  if (Object.hasOwn(report,'sourcePublication')) {
+    const publication=report.sourcePublication;
+    assert(compact && /^[0-9a-f]{40}$/.test(publication) && report.executionCandidate===candidate &&
+      report.reviewedSourceTree===receipt.target.tree && item.decision==='approved' &&
+      !Object.keys(inherited).length && !Object.keys(item.sharedInputs).length, 'invalid separate execution target');
+    snapshot.ancestor(publication,candidate);
+    const sourceAt=revision=>index(JSON.parse(snapshot.git('show',revision+':'+attestationsFile)).decisions,'source decision').get(def.id);
+    const published=sourceAt(publication);
+    assert(published && hashPattern.test(item.priorSourceReviewSha256) && published.review===item.priorSourceReviewSha256 &&
+      published.review!==receipt.review,'source decision was not published at freeze');
+    const sourceReport=JSON.parse(snapshot.git('show',publication+':test/fixtures/feature-reviews/'+published.review+'.json'));
+    assert(sourceReport.schema===compactSchema && !Object.hasOwn(sourceReport,'sourcePublication') &&
+      !Object.keys(sourceReport.features.find(row=>row.id===def.id)?.evidence??{}).length,'original source decision required');
+    const prior=priorInputReviews(root,snapshot,publication,[def]).get(def.id);
+    assert(prior.reviewed,'source decision was held');
+    assert.deepEqual(snapshot.defs(publication).find(d=>d.id===def.id),def);
+    assert.deepEqual(prior.scope,scope);
+    assert.deepEqual(prior.files,files);
+    const source=published.target.candidate;
+    snapshot.ancestor(source,publication);
+    // 구간 끝 지문만 같아도 삭제·복원, 실행 모드 변경이나 승인 철회는 허용하지 않는다.
+    const revisions=snapshot.git('rev-list','--reverse','--ancestry-path',source+'..'+candidate)
+      .toString().trim().split('\n').filter(Boolean);
+    let previous=source;
+    let firstPublication;
+    for (const revision of [source,...revisions]) {
+      if (revision!==source) {
+        assert.equal(snapshot.git('show','-s','--format=%P',revision).toString().trim(),previous,'unreviewed source ancestry');
+        const entries=snapshot.tree(revision), before=snapshot.tree(previous);
+        const paths=snapshot.git('diff','--name-only','--no-renames','-z',previous,revision,'--').toString().split('\0').filter(Boolean);
+        for (const file of paths) {
+          const entry=entries.get(file);
+          if (file===attestationsFile && before.get(file)?.mode==='100644' && entry?.mode==='100644') continue;
+          const name=/^test\/fixtures\/feature-reviews\/([a-f0-9]{64})\.json$/.exec(file);
+          assert(name && !before.has(file) && entry?.mode==='100644' && snapshot.blobHash(entry.blob)===name[1],
+            'intervening input change outside review publication: '+file);
+        }
+      }
+      const attestation=sourceAt(revision);
+      if (attestation?.review===published.review) firstPublication ??= revision;
+      if (firstPublication) assert.deepEqual(attestation,published,'source decision superseded before execution');
+      previous=revision;
+    }
+    assert.equal(firstPublication,publication,'original source publication required');
+    const bindings=item.executionInputs;
+    assert.deepEqual(Object.keys(item.evidence),['actual-ui'],'separate execution requires focused UI evidence');
+    assert.deepEqual(Object.keys(bindings),['actual-ui']);
+    for (const key of ['approval','reservation','plan','host','map']) {
+      const ref=bindings['actual-ui'][key];
+      assert(safeFile(ref?.file) && hashPattern.test(ref.sha256),'missing original reservation');
+    }
+    return {decision:item.decision,evidence:item.evidence,target:prior.reviewTarget,sharedInputs:prior.sharedInputs,
+      executionTarget:receipt.target,executionInputs:bindings,inherited:{}};
+  }
   return {decision:item.decision,evidence:item.evidence,target:receipt.target,sharedInputs:item.sharedInputs,inherited};
 }
 // 버전 이력에서 이미 승인한 행은 세 파일을 같이 삭제하거나 다른 범위로 덮어써도 사라지지 않는다.
@@ -605,7 +660,7 @@ function readRegistry(root,snapshot) {
     }
     const review=productReview(root,snapshot,def,scope,decisions.get(scope.id),files);
     const coverageComplete=groups.every(group=>def[group].every(file=>snapshot.source(file)!==null));
-    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs,inherited:review.inherited});
+    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs,inherited:review.inherited,executionTarget:review.executionTarget,executionInputs:review.executionInputs});
   }
   for (const feature of out) {
     for (const other of out) {
@@ -2095,7 +2150,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(r.id===f.id && r.area===area && r.schema==='media-server.current-feature-execution.v1' && r.mode==='actual-product' &&
           r.result==='PASS' && r.cleanup==='PASS' && !r.firstFailure && r.fixture===false && /^[a-f0-9]{32}$/.test(r.invocationId),'ineligible run');
         assert(/^[a-f0-9]{40}$/.test(r.commit) && /^[a-f0-9]{40}$/.test(r.tree),'source identity differs');
-        let target=f.reviewTarget;
+        let target=f.executionTarget ?? f.reviewTarget;
         if (Object.hasOwn(f.inherited ?? {},area)) {
           const link=f.inherited[area];
           assert(message(link.equivalence),'missing execution and Oracle equivalence judgment');
@@ -2103,7 +2158,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           assert(/^[a-f0-9]{40}$/.test(link.publication),'invalid original publication');
           snapshot.ancestor(link.publication,target.base);
           const prior=priorInputReviews(root,snapshot,link.publication,[f.definition]).get(f.id);
-          assert(prior.reviewed && prior.evidence[area]===f.evidence[area],'unapproved original execution');
+          assert(!prior.executionTarget && prior.reviewed && prior.evidence[area]===f.evidence[area],'inherited requires an original same-target execution');
           assert.deepEqual(prior.files,f.files,'inherited inputs differ');
           assert.deepEqual(prior.scope,f.scope,'inherited scope differs');
           assert.deepEqual(snapshot.defs(link.publication).find(d=>d.id===f.id),f.definition,'inherited contract differs');
@@ -2138,6 +2193,86 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         // 424개 자식이 있는 공통 요약도 한 판독 안에서는 같은 경로·지문으로 한 번만 읽는다.
         const identity=common(evidenceBase,r.identity), producer=common(evidenceBase,r.summary), observations=artifact(r.observations);
         const focused = area==='actual-ui' && identity.suite==='feature-ui';
+        let focusedRead=file=>bytes(evidenceBase,file);
+        if (f.executionTarget) {
+          assert(focused,'separate execution requires a focused browser invocation');
+          // 기존 집중 실행의 사전 예약과 독립 판정에서 고정한 수집 원본을 연결한다.
+          const binding=f.executionInputs[area];
+          const approval=common(evidenceBase,binding.approval);
+          const {row}=common(evidenceBase,binding.reservation),plan=common(evidenceBase,binding.plan);
+          const host=common(evidenceBase,binding.host), map=common(evidenceBase,binding.map);
+          const candidate={commit:r.commit,tree:r.tree};
+          const rootAtExecution=path.dirname(plan.approvalFile);
+          assert(path.isAbsolute(rootAtExecution) && path.basename(plan.approvalFile)===binding.approval.file);
+          assert(unique(plan.order) && plan.priorL2===approval.focused[0] && plan.maxL2===approval.focused[1]);
+          assert.equal(row.cumulative,plan.priorL2+1+plan.order.indexOf(row.mode),'reservation order differs');
+          assert.equal(row.output,path.join(rootAtExecution,row.mode));
+          const ownerFile=row.mode+'-owner.json';
+          assert.equal(row.owner,path.join(rootAtExecution,ownerFile));
+          const owner=common(evidenceBase,{file:ownerFile,sha256:map[ownerFile]});
+          if (Object.hasOwn(plan.tools,'reuse.json')) {
+            const environment=common(evidenceBase,{file:'reuse.json',sha256:plan.tools['reuse.json']});
+            assert.deepEqual(environment.execution,candidate);
+            assert(environment.sdk===r.sdk && [environment.platform,environment.release,environment.arch].join(' ')===r.platform);
+          } else {
+            assert(row.platform===r.platform && host.platform===r.platform,'reserved platform differs from the host');
+          }
+          assert.deepEqual(identity,{id:r.invocationId,suite:'feature-ui',pid:outcome.pid,pgid:outcome.pgid,...candidate},
+            'invocation identity differs from the reserved candidate');
+          assert.equal(outcome.residualAtFinish,0,'observed residual at first exit');
+          assert.equal(row.collection,'same-candidate-auxiliary');
+          assert.equal(row.feature,'VMS-ACCEPTANCE');
+          const reservedFor=plan.roleActionPlans['--'+row.mode].filter(action=>action.feature===f.id);
+          assert.deepEqual(reservedFor,[{feature:f.id,actions:r.cases.map(c=>c.id)}],'reserved feature actions differ');
+          assert.deepEqual(row.source,candidate);
+          assert.deepEqual(row.buildSource,candidate);
+          assert(plan.commit===r.commit && plan.tree===r.tree && plan.approvalSha256===binding.approval.sha256 &&
+            row.plan===binding.plan.sha256 && plan.order.includes(row.mode) && Date.parse(row.startedAt)>=1000*Number(snapshot.git('show','-s','--format=%ct',r.commit).toString()),
+            'reservation plan differs from approved candidate');
+          assert(approval.candidate===r.commit && approval.tree===r.tree && row.approval===binding.approval.sha256 &&
+            row.state==='reserved-start' && row.kind==='verification' && approval.browser.includes(row.mode) &&
+            Number.isSafeInteger(row.cumulative) && row.cumulative>approval.focused[0] && row.cumulative<=approval.focused[1] &&
+            row.binarySha256===r.binary && row.sdk===r.sdk,'wrong execution approval or reservation');
+          const config=artifact(r.configurationArtifact),build=artifact(r.candidateBuild);
+          assert.deepEqual(build.source,candidate);
+          assert(config.selection==='--'+row.mode && config.candidateBuildSha256===r.candidateBuild.sha256 &&
+            r.configurationArtifact.sha256===r.configuration && build.native.binary===r.binary && build.native.sdk===r.sdk);
+          assert(host.candidate===r.commit && host.exit===0 && host.reason==='success' &&
+            host.residual.length===0 && host.sent.length===0 && host.requestedSignals.length===0);
+          assert.deepEqual(host.ownerOutcomes,[outcome]);
+          assert.deepEqual(host.command,['node','test/vms/bundle_browser.mjs','--'+row.mode,path.join(build.directory,'media_server'),r.commit,row.output]);
+          assert.deepEqual(owner.command,host.command);
+          assert(owner.candidate===r.commit && owner.pid===host.ownerPid && owner.pid>1 &&
+            host.births[owner.pid]>0 && host.births[identity.pid]>0 && identity.pid===outcome.pid,'owner process differs');
+          const prefix='VMS-BUNDLE/'+r.invocationId+'/';
+          focusedRead=file=>{
+            if (row.mode==='review-supplement' && file===producer.independentDecision.file) return bytes(evidenceBase,file);
+            const original=row.mode+'/'+file;
+            const data=bytes(evidenceBase,original);
+            assert.equal(digest(data),map[original],'original execution artifact differs');
+            return data;
+          };
+          for(const ref of [r.configurationArtifact,r.candidateBuild,r.identity,r.outcome]) {
+            assert(ref.file.startsWith(prefix) && digest(focusedRead(ref.file))===ref.sha256,'reservation invocation differs');
+          }
+          assert.equal(map[binding.host.file],binding.host.sha256);
+          if (row.mode==='review-supplement') {
+            assert(['EVT-061','SAFE-041'].includes(f.id) && producer.collection && producer.independentDecision);
+            const derived=common(evidenceBase,binding.derivation);
+            assert.deepEqual(derived.source,candidate);
+            assert.deepEqual(derived.ids[f.id],{file:requiredInput.file,sha256:f.evidence[area]});
+            assert.deepEqual(derived.collection,producer.collection);
+            assert.deepEqual(derived.decision,producer.independentDecision);
+            assert.equal(map[row.mode+'/'+producer.collection.file],producer.collection.sha256);
+          } else {
+            assert(!producer.collection && !binding.derivation && config.ids.includes(f.id));
+            for(const ref of [r.summary,r.observations,{file:requiredInput.file,sha256:f.evidence[area]}]) {
+              assert.equal(digest(focusedRead(ref.file)),ref.sha256,'runner-issued receipt or observations differ');
+            }
+          }
+          assert.equal(binding.host.file,row.mode+'-host.json');
+          assert.equal(binding.reservation.file,row.mode+'-reservation.json');
+        }
         const cleanup=focused ? outcome : outcome.cleanup;
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
@@ -2258,13 +2393,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           }
           if (['EVT-061','SAFE-041','RULE-104','SRC-032'].includes(f.id)) {
             assert(focused,'review intake requires independent event transport evidence');
-            verifyIntakeCollection(f,r,producer,observations,file=>bytes(evidenceBase,file));
+            verifyIntakeCollection(f,r,producer,observations,focusedRead);
           }
           if (focused && ['VMS-EVENTS','VMS-EVIDENCE','VMS-TIMELINE'].includes(f.id)) {
-            verifyStoredCases(r,observations,file=>bytes(evidenceBase,file));
+            verifyStoredCases(r,observations,focusedRead);
           }
           if (f.id==='VMS-LIVE' && focused) {
-            liveAdmissions=verifyLiveShutdown(r,file=>bytes(evidenceBase,file));
+            liveAdmissions=verifyLiveShutdown(r,focusedRead);
           }
           if (f.id==='VMS-INTEGRATIONS' && focused) {
             const prefix='VMS-BUNDLE/'+r.invocationId+'/';
@@ -2517,7 +2652,7 @@ function priorInputReviews(root,snapshot,commit,definitions) {
     }
     for (const path of snapshot.originalPaths.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
     const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
-    const result={definition:def,scope:scopes.get(def.id),evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,sharedInputs:review.sharedInputs};
+    const result={definition:def,scope:scopes.get(def.id),evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,executionTarget:review.executionTarget,sharedInputs:review.sharedInputs};
     results.set(key,result);
     return [def.id,result];
   }));
