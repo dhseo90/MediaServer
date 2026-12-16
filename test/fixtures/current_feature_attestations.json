@@ -1165,16 +1165,16 @@
     },
     {
       "id": "UI-064",
-      "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
+      "review": "82565b5a733af0fe7b39512f241420bac15f2a5f8f3f8b1f3fe5262c1f95fd02",
       "reviewer": "DEV-review-trust",
-      "implementationContext": "main-u7-recovery-5c22",
-      "reviewContext": "trust-u7-independent-readonly-5c22",
-      "delivery": "team-root-trust_u7-frozen-82b3e5fded6f",
+      "implementationContext": "u7-closure-main",
+      "reviewContext": "e7-recheck-independent",
+      "delivery": "u7-closure-results-4b9f6c5438b7eb27cbf612a5211afc9546196028",
       "target": {
-        "base": "5c22f6d697b5bbf08ed3a8919f9d5558d27a9616",
-        "tree": "82b3e5fded6f7cb783c32e31ed4e07431f0e83fd",
-        "diffSha256": "521634746b633c0279d209ae3f9cba9a8e681b330cbfa510a61ceca601a9907f",
-        "candidate": "41462a3079adcc72fec70508da53e1eb33488fe8"
+        "base": "65e947b1d5f07ede78fd7efd68ecf46c39c7f14f",
+        "tree": "4b9f6c5438b7eb27cbf612a5211afc9546196028",
+        "diffSha256": "2bb27def183e92e50fdf3f24ce1ab439d2dd54f7e05aacc646a76b5291232209",
+        "candidate": "e7dc08001800095ccf08965ceff7b202a0d87a51"
       }
     },
     {
@@ -1207,30 +1207,30 @@
     },
     {
       "id": "UI-070",
-      "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
+      "review": "82565b5a733af0fe7b39512f241420bac15f2a5f8f3f8b1f3fe5262c1f95fd02",
       "reviewer": "DEV-review-trust",
-      "implementationContext": "main-u7-recovery-5c22",
-      "reviewContext": "trust-u7-independent-readonly-5c22",
-      "delivery": "team-root-trust_u7-frozen-82b3e5fded6f",
+      "implementationContext": "u7-closure-main",
+      "reviewContext": "e7-recheck-independent",
+      "delivery": "u7-closure-results-4b9f6c5438b7eb27cbf612a5211afc9546196028",
       "target": {
-        "base": "5c22f6d697b5bbf08ed3a8919f9d5558d27a9616",
-        "tree": "82b3e5fded6f7cb783c32e31ed4e07431f0e83fd",
-        "diffSha256": "521634746b633c0279d209ae3f9cba9a8e681b330cbfa510a61ceca601a9907f",
-        "candidate": "41462a3079adcc72fec70508da53e1eb33488fe8"
+        "base": "65e947b1d5f07ede78fd7efd68ecf46c39c7f14f",
+        "tree": "4b9f6c5438b7eb27cbf612a5211afc9546196028",
+        "diffSha256": "2bb27def183e92e50fdf3f24ce1ab439d2dd54f7e05aacc646a76b5291232209",
+        "candidate": "e7dc08001800095ccf08965ceff7b202a0d87a51"
       }
     },
     {
       "id": "UI-071",
-      "review": "b567656b3bd1a31d956dbaef1b35e4071d132f8a04849df4d19917f53e7e373b",
+      "review": "82565b5a733af0fe7b39512f241420bac15f2a5f8f3f8b1f3fe5262c1f95fd02",
       "reviewer": "DEV-review-trust",
-      "implementationContext": "main-u7-recovery-5c22",
-      "reviewContext": "trust-u7-independent-readonly-5c22",
-      "delivery": "team-root-trust_u7-frozen-82b3e5fded6f",
+      "implementationContext": "u7-closure-main",
+      "reviewContext": "e7-recheck-independent",
+      "delivery": "u7-closure-results-4b9f6c5438b7eb27cbf612a5211afc9546196028",
       "target": {
-        "base": "5c22f6d697b5bbf08ed3a8919f9d5558d27a9616",
-        "tree": "82b3e5fded6f7cb783c32e31ed4e07431f0e83fd",
-        "diffSha256": "521634746b633c0279d209ae3f9cba9a8e681b330cbfa510a61ceca601a9907f",
-        "candidate": "41462a3079adcc72fec70508da53e1eb33488fe8"
+        "base": "65e947b1d5f07ede78fd7efd68ecf46c39c7f14f",
+        "tree": "4b9f6c5438b7eb27cbf612a5211afc9546196028",
+        "diffSha256": "2bb27def183e92e50fdf3f24ce1ab439d2dd54f7e05aacc646a76b5291232209",
+        "candidate": "e7dc08001800095ccf08965ceff7b202a0d87a51"
       }
     },
     {
