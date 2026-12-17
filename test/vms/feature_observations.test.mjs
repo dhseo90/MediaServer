@@ -7,7 +7,8 @@ import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFiel
   verifyWindow} from '../../scripts/internal/feature_observations.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
 import {measureExactDomText} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
-import {roleCoordinates,digest,intakePrimary,primaryCoordinate,attachMeasurementReferences} from '../../scripts/internal/current_feature_registry.mjs';
+import {roleCoordinates,digest,intakePrimary,primaryCoordinate,attachMeasurementReferences,compareSupplement,
+  verifyAvailabilityLinks} from '../../scripts/internal/current_feature_registry.mjs';
 import {verifyIntegrationForm} from './integrations_browser.mjs';
 
 const read=file=>JSON.parse(fs.readFileSync(new URL('../fixtures/'+file+'.json',import.meta.url)));
@@ -112,6 +113,56 @@ test('sealed shared gate lines retain per-role ownership and unchanged side effe
   assert.equal(draft.checks.normal.supplements[0].observed,'normal');
   assert.deepEqual(draft.roleSources,result.get(definition.id));
   assert(!('result' in draft) && !('supplements' in checks.normal));
+});
+
+test('RULE-096 commits original UI and SRC-022 bytes before attaching stabilization conditions',()=>{
+  const id='RULE-096',definition=registry.find(row=>row.id===id);
+  const candidate={commit:'a'.repeat(40),tree:'b'.repeat(40)};
+  const checks=prefix=>Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{observed:prefix+' '+kind}]));
+  const encode=value=>Buffer.from(JSON.stringify(value)+'\n');
+  const qualify=raw=>({sha256:digest(raw),checks:JSON.parse(raw).checks});
+  // 독립적으로 봉인한 실제 UI 두 종류를 먼저 준비한다. 여기서는 원본의 직렬화만 재현한다.
+  const ui=encode({checks:checks('rule UI')});
+  const support=encode({checks:checks('source UI')});
+  const uiReceipt={...candidate,id,area:'actual-ui',observations:{sha256:digest(ui)}};
+  const stageChecks=checks('role response');
+  stageChecks.normal.supplements=[{id:'SRC-022',area:'actual-ui',kind:'boundary',observationsSha256:digest(support),
+    observed:JSON.parse(support).checks.boundary.observed,reason:'비활성 소스와 View의 독립 경계를 대조한다.'}];
+  const inputs={receipt:{...candidate,id,area:'stabilization'},uiReceipt,uiObservations:ui,
+    sealed:{roles:new Map([[id,[{file:'offline-gate.log'}]]])}};
+  const attachment=attachMeasurementReferences({checks:stageChecks},definition,'stabilization',inputs);
+  const stage=encode(attachment);
+  const [stageKey,uiKey,supportKey]=[id+'/stabilization',id+'/actual-ui','SRC-022/actual-ui'];
+  const qualified=new Map([[stageKey,qualify(stage)],[uiKey,qualify(ui)],[supportKey,qualify(support)]]);
+  verifyAvailabilityLinks(id,qualified);
+  for(const [kind,check] of Object.entries(attachment.checks)){
+    const [ownUi]=check.supplements.filter(link=>link.id===id && link.area==='actual-ui' && link.kind===kind);
+    compareSupplement(ownUi,qualified);
+  }
+
+  for(const patch of [{commit:'f'.repeat(40)},{tree:'f'.repeat(40)},{id:'SRC-020'},{area:'stabilization'}]){
+    assert.throws(()=>attachMeasurementReferences({checks:stageChecks},definition,'stabilization',
+      {...inputs,uiReceipt:{...uiReceipt,...patch}}));
+  }
+  const trailingSpace=raw=>Buffer.concat([raw,Buffer.from(' ')]);
+  assert.throws(()=>attachMeasurementReferences({checks:stageChecks},definition,'stabilization',
+    {...inputs,uiObservations:trailingSpace(ui)}));
+  for(const [key,original] of [[uiKey,ui],[supportKey,support]]){
+    const changed=new Map(qualified).set(key,qualify(trailingSpace(original)));
+    assert.throws(()=>verifyAvailabilityLinks(id,changed),/unqualified supplemental observations/);
+    const unapproved=new Map(qualified);
+    unapproved.delete(key);
+    assert.throws(()=>verifyAvailabilityLinks(id,unapproved),/unqualified supplemental observations/);
+  }
+  for(const index of [0,1]){
+    const links=attachment.checks.normal.supplements;
+    const [link,other]=[links[index],links[1-index]];
+    for(const broken of [[],[link,link],[{...link,id:'other'}],[{...link,kind:'error'}],[{...link,observed:'changed'}]]){
+      const changed=structuredClone(attachment);
+      changed.checks.normal.supplements=[other,...broken];
+      assert.throws(()=>verifyAvailabilityLinks(id,new Map(qualified).set(stageKey,qualify(encode(changed)))));
+    }
+  }
 });
 
 function observation(id){

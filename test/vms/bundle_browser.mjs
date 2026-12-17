@@ -920,7 +920,23 @@ export function workerEnvironment(source) {
   return Object.fromEntries(allowed.filter(key => source[key]).map(key => [key, source[key]]));
 }
 
-async function focusedPlan(scopeFile, planFile, evidenceBinary) {
+// 전용 명령의 등록 목록을 직접 사용한다. Ops 검색 세션과 녹화 검색은 별개다.
+export async function recordingSelection(demand, source, order) {
+  const {RECORDING_UI_ACTIONS} = await import('../../scripts/internal/run_recording_ui_acceptance.mjs');
+  const {plannedActions} = await import('../../scripts/internal/run_recording_search_ui_acceptance.mjs');
+  assert.deepEqual({commit:demand.commit,tree:demand.tree},source);
+  assert.deepEqual(demand.jobs, ['--live','--channels','--rules','--search','--client-dashboard','--ops-dashboard',
+    '--review','--evidence','--events','--review-supplement','--timeline','--rule-effects','--source-read',
+    '--source-media','--source-incident','--users-scenarios-integrations']);
+  assert.deepEqual(order,[...demand.jobs.map(option=>option.slice(2)),'recording','v420-search']);
+  assert.deepEqual(demand.recording, RECORDING_UI_ACTIONS);
+  assert.deepEqual(demand.search, plannedActions);
+  assert.equal(new Set(RECORDING_UI_ACTIONS.map(row=>row.id)).size,31);
+  assert.equal(new Set(plannedActions).size,38);
+  return {recording:digest(JSON.stringify(RECORDING_UI_ACTIONS)), 'v420-search':digest(JSON.stringify(plannedActions))};
+}
+
+async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
   const plan = read(planFile);
   const source = candidate(plan.commit);
   const scope = resolveValidationScope(root, readValidationScope(scopeFile));
@@ -932,7 +948,17 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary) {
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
+  let manifests;
+  if (modes.has('recording') || modes.has('v420-search')) {
+    const file = path.join(path.dirname(planFile),'campaign-demand.json');
+    const raw = fs.readFileSync(file);
+    assert.equal(digest(raw),plan.tools['campaign-demand.json']);
+    const demand = JSON.parse(raw);
+    assert.deepEqual(demand.plan,plan.roleActionPlans);
+    manifests = await recordingSelection(demand,source,plan.order);
+  }
   for (const mode of modes) {
+    if (manifests && Object.hasOwn(manifests,mode)) continue;
     const option = '--' + mode;
     if (!options.includes(option)) {
       assert(['storage-contracts-with-440', 'ops-source-registry-api', 'response-impact'].includes(mode),
@@ -942,6 +968,14 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary) {
     const {plans} = await prepareBrowserSuite(option, registry);
     assert.deepEqual(plans.map(row => ({feature:row.feature, actions:row.cases.map(action=>action.id)})),
       plan.roleActionPlans[option], 'focused selection differs from registered primary actions');
+  }
+  if (manifests && Object.hasOwn(manifests,selected)) {
+    const product = path.join(root,'build-gst-onnx/media_server');
+    assert.equal(fs.realpathSync(product),product);
+    const official = nativeBuild(product);
+    for (const key of ['binary','prefix','sdk']) assert.equal(official[key],build[key], 'different Full Profile '+key);
+    return {source, buildSource:build.buildSource ?? source, ref:scope.source.release.ref, ...official, product,
+      manifest:manifests[selected], platform:[os.platform(),os.release(),os.arch()].join(' ')};
   }
   return {source, buildSource:build.buildSource ?? source, ref:scope.source.release.ref, binary:build.binary, sdk:build.sdk, prefix:build.prefix,
     platform:[os.platform(),os.release(),os.arch()].join(' '),
@@ -1060,7 +1094,7 @@ function publishReceipt(featureId, evidence, dir, invocationId, provenance, arti
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args[0] === '--focused-plan') {
-    assert.equal(args.length, 4, 'supply approved scope, plan and product binary');
+    assert([4,5].includes(args.length), 'supply approved scope, plan, product binary and optional reserved mode');
     console.log(JSON.stringify(await focusedPlan(...args.slice(1))));
   } else if (args[0] === '--build-candidate') {
     assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');

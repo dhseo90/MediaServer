@@ -24750,7 +24750,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -38964,7 +38965,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -39464,7 +39466,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -40299,7 +40302,8 @@
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "test/vms/events_browser.mjs"
+        "test/vms/events_browser.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -42389,7 +42393,8 @@
         "test/vms/auth_browser.mjs",
         "test/vms/live_ice.test.mjs",
         "scripts/internal/official_sdk_child.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -43045,7 +43050,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -43279,7 +43285,8 @@
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
         "test/vms/channels_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -43489,7 +43496,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -43764,7 +43772,8 @@
         "scripts/internal/official_test_environment.sh",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -44020,7 +44029,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/duration_observations.py",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -44313,7 +44323,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
         "test/vms/events_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -44604,7 +44615,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
         "test/vms/events_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -44936,7 +44948,8 @@
         "scripts/internal/duration_observations.py",
         "test/vms/evidence_browser.mjs",
         "test/vms/events_browser.mjs",
-        "test/vms/product_shutdown.mjs"
+        "test/vms/product_shutdown.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -45221,7 +45234,8 @@
         "src/ingress/webrtc_gst_utils.cpp",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -45528,7 +45542,8 @@
         "src/ingress/webrtc_egress_session.cpp",
         "src/ingress/webrtc_gst_utils.cpp",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -45840,7 +45855,8 @@
         "src/ingress/webrtc_gst_utils.cpp",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "uiCases": [
         {
@@ -47251,7 +47267,13 @@
         "test/vms/timeline_browser.mjs",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/managed_post_observations.mjs",
-        "test/vms/integrations_browser.mjs"
+        "test/vms/integrations_browser.mjs",
+        "scripts/internal/run_recording_ui_acceptance.mjs",
+        "scripts/internal/run_recording_search_ui_acceptance.mjs",
+        "scripts/internal/recording_ui_before_playback.mjs",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "scripts/internal/verify_recording_current_ui_seed.sh",
+        "scripts/internal/recording_current_ui_seed.cpp"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -47564,7 +47586,8 @@
         "test/vms/integrations_browser.mjs",
         "test/vms/managed_post.test.mjs",
         "test/vms/review_pages.test.mjs",
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "scripts/internal/run_recording_search_ui_acceptance.mjs"
       ],
       "uiCases": []
     },

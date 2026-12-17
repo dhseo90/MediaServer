@@ -666,6 +666,27 @@ test('development selection cannot truncate or impersonate a complete channel gr
   assert.throws(()=>validateSourceEffects([row,row],option));
 });
 
+test('focused recording and search bind both complete action lists after the 16 browser sessions',async()=>{
+  const {recordingSelection}=await import('./bundle_browser.mjs');
+  const {RECORDING_UI_ACTIONS}=await import('../../scripts/internal/run_recording_ui_acceptance.mjs');
+  const {plannedActions}=await import('../../scripts/internal/run_recording_search_ui_acceptance.mjs');
+  const source={commit:'a'.repeat(40),tree:'b'.repeat(40)};
+  const modes='live channels rules search client-dashboard ops-dashboard review evidence events review-supplement timeline rule-effects source-read source-media source-incident users-scenarios-integrations'.split(' ');
+  const demand={...source,jobs:modes.map(x=>'--'+x),recording:RECORDING_UI_ACTIONS,search:plannedActions};
+  const order=[...modes,'recording','v420-search'];
+  const manifests=await recordingSelection(demand,source,order);
+  assert.equal(demand.recording.length,31);
+  assert.equal(demand.search.length,38);
+  assert.notEqual(manifests.recording,manifests['v420-search']);
+  for(const change of [{commit:'f'.repeat(40)},{tree:'f'.repeat(40)},{recording:demand.recording.slice(1)},
+    {search:['M03-capacity']},{search:[...plannedActions].reverse()},{jobs:[...demand.jobs.slice(0,15),'--source-rule-only']}]){
+    const other={...demand,...change};
+    await assert.rejects(recordingSelection(other,source,[...other.jobs.map(job=>job.slice(2)),...order.slice(16)]));
+  }
+  await assert.rejects(recordingSelection(demand,source,modes));
+  await assert.rejects(recordingSelection(demand,source,[...modes,'v420-search','recording']));
+});
+
 test('owned callback, action and cleanup faults retain first capture order even if writing the report fails',async()=>{
   const {browserFailures}=await import('./bundle_browser.mjs');
   for(const order of [['observation','action','cleanup'],['action','observation','cleanup'],['cleanup','observation']]) {
@@ -823,7 +844,7 @@ test('existing alias survives rule removal until owned DELETE, new session remai
     return verifyDirectSupport('RULE-099',support,candidate,name=>name.endsWith(file)?raw:config);
   };
   check(rows);
-  for(const feature of ['SRC-011','SRC-020','RULE-096']) {
+  for(const feature of ['SRC-011','SRC-020']) {
     // 원본 지문과 대상 값이 같은 경우에도 필요한 경유 링크의 누락과 중복을 거부한다.
     const chain=new Map();
     const put=(id,area,kind,supplements)=>{

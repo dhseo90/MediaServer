@@ -1247,7 +1247,10 @@ export function verifyAvailabilityLinks(id,qualified) {
     assert.equal(matches.length,1,'missing or duplicate inactive rule evidence: '+id+'/'+area);
     compareSupplement(matches[0],qualified);
   };
-  requireLink('actual-ui',id,'stabilization','normal');
+  // RULE-096의 양쪽 원본은 같은 후보에서 이미 적격 판독됐다. 안정화의 필수 UI 연결로
+  // 정상 조건을 다시 대조한다. UI 원본에 안정화 지문을 넣으면 두 최종 지문이 서로를 요구한다.
+  if (gateWindows.has(id)) requireLink('stabilization',id,'actual-ui','normal');
+  else requireLink('actual-ui',id,'stabilization','normal');
   requireLink('stabilization','SRC-022','actual-ui','boundary');
 }
 

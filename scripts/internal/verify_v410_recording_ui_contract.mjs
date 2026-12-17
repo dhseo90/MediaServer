@@ -912,6 +912,7 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
   let uiUdpPort = 0;
   let uiUdpClosed = true;
   let uiStage = 'seed';
+  let uiDriverEntered = false;
   const uiLogReport = {truncated:false,droppedBytes:0,writeFailed:false};
 
   try {
@@ -1112,6 +1113,7 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
       uiProxy = await startRecordingUiRangeProxy({root,upstreamPort:httpPort});
       if (uiDriver) {
         uiStage = 'driver';
+        uiDriverEntered = true;
         try {
           await runRecordingUiDriverBoundary(uiDriver, {
             baseUrl: uiProxy.baseUrl,
@@ -1216,7 +1218,8 @@ export async function runVerifier(requestedMode = process.argv[2] || "--full", o
     failureCount: cleanupResult?.failureCount ?? 1,
     cleanupElapsedMs: Date.now() - cleanupStartedAt,
     verifierElapsedMs: Date.now() - startedAt,
-    ...(uiAuth ? {uiUdpClosed} : {}),
+    // 준비 실패와 driver 진입 뒤 원본 누락은 서로 다른 반환 조건을 갖는다.
+    ...(uiAuth ? {uiUdpClosed,uiStage,uiDriverEntered} : {}),
   };
   if (cleanupError) {
     console.error(`[cleanup] FAIL ${JSON.stringify(cleanupPayload)}`);

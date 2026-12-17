@@ -27,11 +27,13 @@ export function validateC03Unplaced({first,held,fresh,before,after,oldQuery,newQ
   need(current.filter(x=>x.channelId!=='3').length===old.length&&old.every(x=>current.some(y=>y.id===x.id)),'C03 stationary seed membership preserved');
   return {newSegmentIds:[...segments],newResultIds:added.map(x=>x.id),oldKnown:first.knownCount,newKnown:fresh[0].knownCount,oldUnplaced:first.unplacedCount,newUnplaced:fresh[0].unplacedCount};
 }
+// 집중 계획과 실제 전체 검색 실행은 같은 순서의 조작을 사용한다.
+export const plannedActions=['F03-object','F04-track','F05-event','V420-F06','V420-F07','V420-F08-I','V420-F08-L','V420-F08-D','V420-F08-O','F09-combined','F09-same-event','M02-missing','M02-unrelated','F10-invalid','F10-unknown','F01-channels','F02-time','C01-pages','C03-live-membership','P01-original','P02-derived','E02-current-fallback','P03-missing-current-file','P03-corrupt-current-file','U02-390-light','U02-390-dark','U02-1440-light','U02-1440-dark','U01-late-search','U01-late-seek','C02-restart','C02-expiry','L01-add-restart','A01-operator','A01-denied-2','A01-denied-5','A01-denied-null','M03-capacity'];
+Object.freeze(plannedActions);
 export async function runSearchUiAcceptance(){
 const c03Observe=process.argv[3]==='--c03-observe',m03Diagnostic=process.argv[3]==='--m03-prelisten-diagnostic',m03Only=process.argv[3]==='--m03-only'||m03Diagnostic;
 if(process.argv.length>4||(process.argv[3]&&!c03Observe&&!m03Only))throw Error('expected output directory [--c03-observe|--m03-only|--m03-prelisten-diagnostic]');
 const output=prepareOutputDirectory(process.argv[2]);
-const plannedActions=['F03-object','F04-track','F05-event','V420-F06','V420-F07','V420-F08-I','V420-F08-L','V420-F08-D','V420-F08-O','F09-combined','F09-same-event','M02-missing','M02-unrelated','F10-invalid','F10-unknown','F01-channels','F02-time','C01-pages','C03-live-membership','P01-original','P02-derived','E02-current-fallback','P03-missing-current-file','P03-corrupt-current-file','U02-390-light','U02-390-dark','U02-1440-light','U02-1440-dark','U01-late-search','U01-late-seek','C02-restart','C02-expiry','L01-add-restart','A01-operator','A01-denied-2','A01-denied-5','A01-denied-null','M03-capacity'];
 const selectedActions=m03Only?plannedActions.filter(id=>id==='M03-capacity'):plannedActions;
 const results=selectedActions.map(id=>({id,status:'notRun'})),network=[],consoleRows=[],screenshots=[],trace=[],artifacts=[];let failure=null;
 const assert=(ok,message)=>{if(!ok)throw Error(message);};

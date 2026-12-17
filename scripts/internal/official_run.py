@@ -176,6 +176,7 @@ class FocusedObservation:
         self.path.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
         self.directory = directory
         self.births = {}
+        self.products = {}
         self.io = {}
         self.groups = set()
         self.sent = []
@@ -248,6 +249,8 @@ class FocusedObservation:
             name = ctypes.create_string_buffer(4096)
             if self.path(pid, name, len(name)) <= 0 and self.process(pid) is not None:
                 raise RuntimeError('cannot observe owned executable path')
+            if name.value.endswith(b'/media_server'):
+                self.products[pid] = os.fsdecode(name.value)
             scanners += name.value.endswith(b'/gst-plugin-scanner')
         self.samples += 1
         self.peak = [max(self.peak[0], rss), max(self.peak[1], footprint)]
@@ -256,7 +259,7 @@ class FocusedObservation:
         return (max(self.peak) >= 8 << 30 or self.scanner_peak > 2 or self.process_peak >= 128)
 
     def measurement(self):
-        return {'births': self.births, 'pgids': sorted(self.groups), 'sent': self.sent, 'samples': self.samples,
+        return {'births': self.births, 'products': self.products, 'pgids': sorted(self.groups), 'sent': self.sent, 'samples': self.samples,
                 'sampledDiskBytes': [sum(row[i] for row in self.io.values()) for i in (0,1)],
                 'observedRSSAndFootprintPeak': self.peak, 'observedScannerPeak': self.scanner_peak,
                 'observedProcessPeak': self.process_peak}
@@ -794,8 +797,19 @@ def pipe_command(argv):
     return 0 if record['groupAbsent'] and not record['errors'] else 1
 
 
+RECORDING_COMMANDS = {
+    'recording': ['scripts/internal/run_recording_ui_acceptance.mjs','--all','--output-dir'],
+    'v420-search': ['scripts/internal/run_recording_search_ui_acceptance.mjs'],
+}
+
+
 def focused_scope(plan, grant, feature, baseline, mode):
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
+    # 두 전용 실행을 같은 승인 구간의 마지막에 한 번씩 둔다. 이전 이력을 잘라내지 않는다.
+    if set(modes).intersection(RECORDING_COMMANDS) and (
+            grant['media'] or grant['conditional'] or len(modes) != 18 or modes[-2:] != list(RECORDING_COMMANDS)
+            or grant.get('limits', {}).get('recordingSeconds') != 3600):
+        raise ValueError('recording requires the complete focused approval and dedicated time limit')
     initial, cap = grant['focused']
     consumed = baseline['executions']['L2']
     source = {'commit':plan['commit'], 'tree':plan['tree']}
@@ -843,7 +857,158 @@ def focused_logs(temporary, leader, retained):
         retained[path] = os.fdopen(fd, 'rb')
 
 
-def focused_return(mode, output, log, status, grant, plan, source, binary_digest):
+def recording_build(root, execution, feature, measured, tools, selected):
+    """안정화 종료 원본과 승인 시 보존한 Full Profile 영수증을 전용 실행 전후에 대조한다."""
+    area = root/'.media_server.test'
+    rows = feature['acceptanceRuns']
+    row, = [r for r in rows if r['area'] == 'stabilization' and r['head'] == measured['source']['commit']]
+    proof = row['evidence']
+    outcome = Path(proof['path'])
+    if (not row['approval'] or not row['ended'] or row['tree'] != measured['source']['tree']
+            or row['ref'] != measured['ref'] or row['cleanup'] != 'returned' or row['status'] != proof['status']
+            or row['invocation'] != proof['invocation'] or not proof['sourceVerified']
+            or execution['execution_evidence'](outcome,area,row,rows) != proof):
+        raise ValueError('focused recording requires the original returned stabilization invocation')
+    if proof['cleanup'] != 'returned':
+        recovery = row['cleanupProof']
+        if execution['recovered_cleanup'](area/recovery['path'],area,row,proof) != recovery:
+            raise ValueError('stabilization recovery differs')
+    seal_file = execution['timestamped_file'](outcome.parent/'official-product-seal.json', area, row)
+    seal, pin = execution['read_record'](seal_file)
+    build = root/'build-gst-onnx'
+    identity, _ = execution['read_record'](outcome.parent/'identity.json')
+    summary, digest = execution['read_record'](Path(identity['output'])/'summary.json')
+    stage, = [item for item in summary['stages'] if item['id'] == 'build']
+    binding = stage['details']['uiBuildBinding']
+    if (tools[seal_file.name] != pin or seal['invocation'] != row['invocation']
+            or digest != proof['summarySha256'] or stage['status'] != 'PASS' or stage['exitCode'] != 0
+            or stage['details']['officialBuildProfileSha256'] != tools['official-build-profile.json']
+            or binding['sourceCommitSha'] != row['head'] or binding['buildSha256'] != measured['binary']
+            or binding['buildPath'] != measured['product']
+            or measured['product'] != str(build/'media_server')
+            or any(tools[name] != value[0] for name,value in seal['receipts'].items())):
+        raise ValueError('focused recording approval differs from stabilization build')
+    # 기존 소비 경로만 호출한다. produce는 집중 실행에서 허용하지 않는다.
+    code = (
+        'import json,runpy,sys; from pathlib import Path; '
+        'owner=runpy.run_path("test/vms/official_build_owner.py"); '
+        'owner["check_seal"](json.loads(Path(sys.argv[1]).read_bytes()),sys.argv[2]); '
+        'runpy.run_path("test/vms/official_build_profile.py")["check"]('
+        '"consume",owner["ROOT"],owner["BUILD"],Path(sys.argv[3]))'
+    )
+    subprocess.run([sys.executable,'-IB','-c',code,str(seal_file),row['invocation'],measured['prefix']],
+                   cwd=root,env=selected,check=True,timeout=120)
+    return dict(productPath=measured['product'], buildInvocation=row['invocation'], sealSha256=pin)
+
+
+def recording_results(mode, output, status, source, measured, pins, restarts=()):
+    """전용 결과의 전체 선택과 실제 보존 파일을 대조한다. 관측 수는 UI 인수 판정과 구별한다."""
+    search = mode == 'v420-search'
+    result = json.loads((output/'results.json').read_bytes())
+    origin = json.loads((output/'provenance.json').read_bytes())
+    demand = json.loads((output.parent/'campaign-demand.json').read_bytes())
+    actions = demand['search'] if search else [item['id'] for item in demand['recording']]
+    results = result['results']
+    counts = Counter(item['status'] for item in results)
+    if (origin['head' if search else 'sourceCommit'] != source['commit']
+            or origin['productSha256' if search else 'productHash'] != measured['binary']
+            or origin['runnerSha256' if search else 'runnerHash'] != measured['runner']
+            or origin['actionManifestSha256'] != measured['manifest']
+            or origin['evidenceMode'] != 'qualified-native-automation' or origin['manualIntervention'] is not False
+            or result['browserClosed'] is not True or result['visualReviewRequired'] is not True
+            or result['uiFulltestPass'] is not False or [item['id'] for item in results] != actions
+            or set(counts) - {'pass','fail','notRun'} or any(result[k] != counts[k] for k in ('pass','fail','notRun'))
+            or not status and (result['failure'] is not None or counts['pass'] != len(actions))):
+        raise ValueError('recording selection, outcome, browser return or provenance differs')
+    if search:
+        if (result['selectedActions'] != actions or result['excludedActions'] != []
+                or any(result[k] for k in ('c03Observe','m03Only','m03Diagnostic'))
+                or origin['selectionMode'] != 'existing-default' or origin['patchSha256'] != hashlib.sha256(b'').hexdigest()):
+            raise ValueError('search requires the full unmodified selection')
+        # 성공한 검색 조작이 보고한 재기동과 제품 준비 로그는 같은 종료·다음 PID를 가리켜야 한다.
+        mutations = {'C02-restart':'restart','L01-add-restart':'add','M03-capacity':'capacity'}
+        if [item['action'] for item in restarts] != list(mutations.values())[:len(restarts)]:
+            raise ValueError('search restart order differs')
+        for item in results:
+            if item['id'] not in mutations or item['status'] != 'pass':
+                continue
+            lifecycle = item['observation']['lifecycle']
+            expected = dict(action=mutations[item['id']],previousStop=lifecycle['previousStop'],
+                            pid=lifecycle['readiness']['pid'],ready=True)
+            if (expected not in restarts or lifecycle['action'] != expected['action']
+                    or lifecycle['ready'] is not True or lifecycle['readinessContractPassed'] is not True):
+                raise ValueError('search action lacks its observed restart')
+        artifacts = json.loads((output/'artifacts.json').read_bytes())
+        index = 'artifacts.json'
+    else:
+        if result['mode'] != '--all' or [{k:r[k] for k in ('id','feature','title')} for r in results] != demand['recording']:
+            raise ValueError('recording requires the full selection')
+        artifacts, index = result['artifacts'], 'results.json'
+    names = {item['path'] for item in artifacts}
+    required = {'trace.json','network.json','seed-oracle.json','server-log.txt','provenance.json',
+                'screenshots.json' if search else 'media.json', 'console.json' if search else 'browser-console.json'}
+    if (len(names) != len(artifacts) or not required <= names or names != {p.name for p in output.iterdir()} - {index}
+            or any(pins[mode+'/'+a['path']] != a['sha256'] or (output/a['path']).stat().st_size != a['bytes']
+                   for a in artifacts)):
+        raise ValueError('recording originals missing or changed')
+    return {key:counts[key] for key in ('pass','fail','notRun')}
+
+
+def recording_return(mode, output, log, status, source, measured, temporary, observation, pins):
+    """검색 재기동을 포함해 모든 세대가 관측한 실행 파일로 시작하고 정상 반환했는지 확인한다."""
+    lines = log.read_bytes().splitlines()
+    cleanup, = [json.loads(line.removeprefix(b'[cleanup] PASS ')) for line in lines if line.startswith(b'[cleanup] PASS ')]
+    state = Path(cleanup['root'])
+    process = cleanup['process']
+    ports = [p['port'] for p in cleanup['ports']]
+    kinds = [p['kind'] for p in cleanup['ports']]
+    if (state.parent != temporary or not state.name.startswith('media-server-v410-s06-')
+            or cleanup['rootAbsent'] is not True or cleanup['uiUdpClosed'] is not True or cleanup['failureCount']
+            or process['graceful'] is not True or process['signalCode'] is not None
+            or kinds != ['rtsp','http'][:len(ports)] or len(ports) != len(set(ports))
+            or not all(p['closed'] is True and p['evidence']=='ECONNREFUSED' and 0 < p['port'] <= 65535 for p in cleanup['ports'])):
+        raise ValueError('recording cleanup not confirmed')
+    events = [json.loads(line.removeprefix(b'[ui-readiness] ')) for line in lines if line.startswith(b'[ui-readiness] ')]
+    restarts = [json.loads(line.removeprefix(b'[ui-search-restart] ')) for line in lines if line.startswith(b'[ui-search-restart] ')]
+    if (status and cleanup.get('uiDriverEntered') is False and not restarts and not any(output.iterdir())
+            and cleanup.get('uiStage') in ('seed','spawn','ready','bootstrap','ice','source','proxy')):
+        # UI driver 이전 실패는 실제 미실행으로 남긴다. 기동한 제품에는 아래와 동일한 종료 대조가 필요하다.
+        demand = json.loads((output.parent/'campaign-demand.json').read_bytes())
+        count = len(demand['recording' if mode == 'recording' else 'search'])
+        details = dict(resultCounts={'pass':0,'fail':0,'notRun':count}, preparationFailure=cleanup['uiStage'])
+        if (process.get('notStarted') is True and process['pid'] is None and process['exitCode'] is None
+                and cleanup['uiStage'] == 'seed' and not events and not restarts and not observation.products):
+            return [state], ports, details
+    else:
+        if cleanup.get('uiDriverEntered') is not True:
+            raise ValueError('recording driver entry not confirmed')
+        details = dict(resultCounts=recording_results(mode,output,status,source,measured,pins,restarts), visualReviewRequired=True)
+    sequence = [e for e in events if e['kind'] in ('spawn-request','spawned','exit')]
+    pids = []
+    for offset in range(0,len(sequence),3):
+        request, start, end = sequence[offset:offset+3]
+        pid = start['pid']
+        if ([e['kind'] for e in (request,start,end)] != ['spawn-request','spawned','exit']
+                or any(e['epoch'] != len(pids)+1 for e in (request,start,end))
+                or [request['rtspPort'],request['httpPort']] != ports or request['productHash'] != measured['binary']
+                or request['environmentHash'] != sequence[0]['environmentHash'] or pid != end['pid'] or pid in pids
+                or not observation.births.get(pid) or observation.products.get(pid) != measured['product']
+                or end['exitCode'] != 0 or end['signalCode'] is not None):
+            raise ValueError('recording product generation or shutdown differs')
+        pids.append(pid)
+    if not pids or pids[-1] != process['pid'] or process['exitCode'] != 0 or set(pids) != set(observation.products) or len(ports) != 2:
+        raise ValueError('recording product or port ownership differs')
+    if (mode == 'recording' and (restarts or len(pids) != 1) or len(restarts) > len(pids)-1
+            or not status and len(restarts) != len(pids)-1):
+        raise ValueError('unexpected product restart')
+    for index, restart in enumerate(restarts):
+        if (restart['pid'] != pids[index+1] or restart['ready'] is not True
+                or restart['previousStop'] != dict(pid=pids[index],exited=True,forced=False,exitCode=0,signalCode=None)):
+            raise ValueError('search restart differs from observed generations')
+    return [state], ports, dict(details, productPids=pids)
+
+
+def focused_return(mode, output, log, status, grant, plan, source, binary_digest, *, recording=None):
     """기존 하위 판독과 부모의 임시 경로·포트 반환을 함께 대조한다."""
     paths, ports, metadata = [], [], {}
     if mode == 'ops-source-registry-api':
@@ -863,6 +1028,8 @@ def focused_return(mode, output, log, status, grant, plan, source, binary_digest
             paths.append(state)
         ports = returned['releasedLoopbackPorts']
         metadata['commandResultOnly'] = True
+    elif mode in RECORDING_COMMANDS:
+        paths, ports, metadata = recording_return(mode,output,log,status,source,*recording)
     elif mode in grant['conditional']:
         summary = json.loads((output/'summary.json').read_bytes())
         expected = grant['conditional'][mode]
@@ -998,6 +1165,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 if hashlib.file_digest(raw, 'sha256').hexdigest() != expected:
                     raise ValueError('focused input fingerprint differs: '+name)
     binary = private/'native/media_server'
+    dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
               if mode in grant['conditional'] else private/mode)
     hold = private/'pending-reservation.json'
@@ -1046,10 +1214,13 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                     if hashlib.file_digest(raw,'sha256').hexdigest() != expected:
                         raise ValueError('focused storage input differs: '+name)
     def observe_plan():
-        return json.loads(subprocess.check_output(
-            ['node','test/vms/bundle_browser.mjs','--focused-plan',str(private/'scope.json'),str(plan_path),str(binary)],
+        measured = json.loads(subprocess.check_output(
+            ['node','test/vms/bundle_browser.mjs','--focused-plan',str(private/'scope.json'),str(plan_path),str(binary),mode],
             cwd=root,env=env,text=True,timeout=120))
-    def check_environment(measured):
+        if dedicated:
+            measured['runner'] = hashlib.sha256((root/RECORDING_COMMANDS[mode][0]).read_bytes()).hexdigest()
+        return measured
+    def check_environment(measured, feature):
         if chrome:
             with Path(chrome['path']).open('rb') as raw:
                 if hashlib.file_digest(raw,'sha256').hexdigest() != chrome['sha256']:
@@ -1071,10 +1242,30 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],
                  str(private/'official-candidate-inputs.json')], cwd=root, env=selected, timeout=120)):
             raise ValueError('focused SDK, model or fixture identity differs')
+        if dedicated or ('recording' in plan['order'] and mode == plan['order'][0]):
+            official = read(private/'official-build-inputs.json')[0]
+            if dict(official,buildDirectory=pinned['buildDirectory'],buildIdentity=pinned['buildIdentity']) != pinned:
+                raise ValueError('native and Full Profile inputs differ')
+            # 최초 예약 전에 이미 확보한 공식 빌드를 대조하되, 브라우저 원장에는 격리 빌드만 기록한다.
+            product = root/'build-gst-onnx/media_server'
+            if Path(str(product)+'.native-sdk').read_bytes() != Path(str(binary)+'.native-sdk').read_bytes():
+                raise ValueError('Full Profile and focused SDK bindings differ')
+            sealed = recording_build(root,execution,feature,measured if dedicated else dict(measured,product=str(product)),
+                                     plan['tools'],selected)
+            if dedicated:
+                return sealed
+        return {}
     def read_ledgers():
         feature, feature_hash = read(feature_path)
         baseline, baseline_hash = read(baseline_path)
         source, number = focused_scope(plan, grant, feature, baseline, mode)
+        if 'recording' in plan['order']:
+            execution['execution_counts'](feature,baseline)
+            last = next(row for row in reversed(feature['acceptanceRuns']) if row['area'] in execution['OFFICIAL_SUITES'])
+            if (last['area'] != 'stabilization' or last['head'] != source['commit'] or last['tree'] != source['tree']
+                    or not last.get('ended') or last['cleanup'] != 'returned' or not last.get('approval')
+                    or not last.get('invocation') or last['status'] not in ('collected','failed')):
+                raise ValueError('focused campaign must follow the returned candidate stabilization')
         for previous in baseline['finalAcceptanceFocused']:
             if previous.get('source') == source and (previous.get('approval') != approval_digest or previous.get('plan') != digest):
                 raise ValueError('focused reservation belongs to another approval or plan')
@@ -1087,15 +1278,15 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         feature, baseline, before, source, number = read_ledgers()
         measured = observe_plan()
         check_archive(measured)
-        check_environment(measured)
+        sealed = check_environment(measured,feature)
         if mode in grant['browser'] and measured['buildSource'] != source:
             raise ValueError('focused UI evidence requires a build from the reserved candidate')
         if measured['source'] != source:
             raise ValueError('focused plan candidate differs')
-        return measured, feature, baseline, before, source, number
+        return measured, feature, baseline, before, source, number, sealed
     if check:
-        measured, _, _, _, _, number = prepare()
-        print(json.dumps(dict(measured, cumulative=number, mode=mode)))
+        measured, _, _, _, _, number, sealed = prepare()
+        print(json.dumps(dict(measured, cumulative=number, mode=mode, **sealed)))
         return 0
     caught = []
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -1103,7 +1294,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
     with locked(area/'official.lock', nonblocking=True), locked(unit/'integrated-correction.lock', nonblocking=True):
         if os.path.lexists(area/'official-active.json') or focused_reservation_pending(unit):
             raise ValueError('existing execution or pending reservation owns the checkout')
-        measured, feature, baseline, before, source, number = prepare()
+        measured, feature, baseline, before, source, number, sealed = prepare()
         if caught:
             raise ValueError('focused execution interrupted before reservation')
         execution['published_head'](dict(head=source['commit'], tree=source['tree'], ref=measured['ref']),
@@ -1123,7 +1314,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                    approval=approval_digest, collection='isolated-media-observation' if mode in grant['media'] else 'same-candidate-auxiliary', mode=mode,
                    state='reserved-start', startedAt=stamp(), feature='VMS-ACCEPTANCE', source=source,
                    buildSource=measured['buildSource'], platform=measured['platform'],
-                   binarySha256=measured['binary'], sdk=measured['sdk'], plan=digest, output=str(output), owner=str(owner_file))
+                   binarySha256=measured['binary'], sdk=measured['sdk'], plan=digest, output=str(output), owner=str(owner_file), **sealed)
         with hold.open('x') as journal:
             json.dump(dict(row=row,before=before),journal)
             journal.flush()
@@ -1138,13 +1329,28 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         reserved = [read(path)[1] for path in (baseline_path,feature_path)]
         status = reason = None
         try:
-            binding = Path(str(binary)+'.native-sdk')
+            binding = Path(str(measured['product'] if dedicated else binary)+'.native-sdk')
             prefix = binding.read_text().splitlines()[0]
+            if prefix != measured['prefix']:
+                raise ValueError('focused product SDK changed after reservation')
             env.update(MEDIA_SERVER_NATIVE_MEMORY_PREFIX=prefix, MEDIA_SERVER_ONNXRUNTIME_ROOT=prefix,
                        MEDIA_SERVER_SKIP_LOCAL_ENV='1', MEDIA_SERVER_SKIP_BUILD='1')
             if 'reuse.json' in plan['tools']:
                 env['MEDIA_SERVER_GST_CACHE_DIR'] = read(private/'reuse.json')[0]['cache']
-            if mode == 'ops-source-registry-api':
+            original_env = env.copy()
+            temporary = Path(tempfile.mkdtemp(prefix='ms46-',dir=Path('/tmp').resolve()))
+            env['TMPDIR'] = str(temporary)
+            limit = 900 if mode in grant['conditional'] else 180
+            if dedicated:
+                limit = grant['limits']['recordingSeconds']
+                # 전용 실행기는 TMPDIR 직계의 빈 소유 디렉터리만 받는다. 종료 후 같은 볼륨에서 원본을 이동한다.
+                staged = Path(tempfile.mkdtemp(prefix='media-server-recording-ui-acceptance-',dir=temporary))
+                owner = owned_dir(staged).stat()
+                if (staged.resolve(strict=True) != staged or owner.st_dev != private.stat().st_dev
+                        or stat.S_IMODE(owner.st_mode) != 0o700 or any(staged.iterdir())):
+                    raise ValueError('recording requires an empty private temporary directory on the evidence volume')
+                command = ['node',*RECORDING_COMMANDS[mode],str(staged)]
+            elif mode == 'ops-source-registry-api':
                 output.mkdir(mode=0o700)
                 env.update(MEDIA_SERVER_BIN_PATH=str(binary), MEDIA_SERVER_BUILD_DIR=str(binary.parent),
                            MEDIA_SERVER_API_OBSERVATIONS='1', MEDIA_SERVER_MANAGED_POST_ORIGINAL=str(output/'managed-post-originals.json'))
@@ -1159,20 +1365,19 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                            '--selection-artifact','test/vms/u7_response_impact.json','--build-path',str(binary),'--output-dir',str(output)]
             else:
                 command = ['node','test/vms/bundle_browser.mjs','--'+mode,str(binary),source['commit'],str(output)]
-            temporary = Path(tempfile.mkdtemp(prefix='ms46-',dir=Path('/tmp').resolve()))
-            env['TMPDIR'] = str(temporary)
             started = time.monotonic()
             parent = os.getppid()
             retained = {}
             with log.open('xb') as raw:
                 child = OwnedSession(command, observation=observation, cwd=root, env=env, stdout=raw, stderr=subprocess.STDOUT)
                 try:
-                    json_write(owner_file, dict(pid=child.pid, tmp=str(temporary), command=command, candidate=source['commit']))
+                    json_write(owner_file, dict(pid=child.pid, tmp=str(temporary), command=command, candidate=source['commit'],
+                                                limitSeconds=limit, **(dict(outputIdentity=[owner.st_dev,owner.st_ino]) if dedicated else {})))
                     while not child.exited():
                         focused_logs(temporary, child.pid, retained)
                         if caught or os.getppid() != parent or (private/(mode+'-stop')).exists():
                             reason = 'operator-signal'
-                        elif time.monotonic()-started >= (900 if mode in grant['conditional'] else 180):
+                        elif time.monotonic()-started >= limit:
                             reason = 'time-limit'
                         elif observation.sample(child.pid):
                             reason = 'owned-resource-cap'
@@ -1201,21 +1406,28 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                     with destination.open('xb') as target:
                         shutil.copyfileobj(raw,target)
                 preserved.append(destination)
-            if not end['groupAbsent'] or end['errors'] or end['residualAtFinish'] or end['signals']:
-                raise ValueError('focused process return requires recovery')
-            temporary.rmdir()
-            details = focused_return(mode,output,log,status,grant,plan,source,measured['binary'])
-            check_inputs()
-            check_archive(measured)
-            check_environment(measured)
-            if observe_plan() != measured:
-                raise ValueError('focused build or inputs changed during execution')
+            if dedicated:
+                if (staged.resolve(strict=True) != staged or not os.path.samestat(owned_dir(staged).stat(),owner)
+                        or stat.S_IMODE(staged.stat().st_mode) != 0o700 or os.path.lexists(output)):
+                    raise ValueError('recording output ownership changed')
+                staged.rename(output)
             files = [item for item in output.rglob('*') if item.is_file()] + [log,owner_file,host,*preserved]
             pins = {}
             for path in files:
                 with owned_file(path,area).open('rb') as raw:
                     pins[os.path.relpath(path,private)] = hashlib.file_digest(raw,'sha256').hexdigest()
             json_write(listing,pins)
+            if not end['groupAbsent'] or end['errors'] or end['residualAtFinish'] or end['signals']:
+                raise ValueError('focused process return requires recovery')
+            temporary.rmdir()
+            env.clear()
+            env.update(original_env)
+            check_inputs()
+            details = focused_return(mode,output,log,status,grant,plan,source,measured['binary'],
+                                     recording=(measured,temporary,observation,pins))
+            check_archive(measured)
+            if check_environment(measured,feature) != sealed or observe_plan() != measured:
+                raise ValueError('focused build or inputs changed during execution')
             row.update(details, finishedAt=stamp(), state='observed', exit=status, result=reason,
                        elapsed=time.monotonic()-started,
                        cleanup='returned', map=hashlib.sha256(listing.read_bytes()).hexdigest())
@@ -1225,6 +1437,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 raise ValueError('focused execution ledgers changed before return')
             save(baseline_path,baseline)
             save(feature_path,feature)
+            if read(baseline_path)[0] != baseline or read(feature_path)[0] != feature or os.path.lexists(reservation):
+                raise ValueError('focused return differs from the two owned ledgers')
             os.rename(hold,reservation)
             return int(status != 0 or reason != 'success')
         except BaseException as error:

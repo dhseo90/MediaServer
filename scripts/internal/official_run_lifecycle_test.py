@@ -376,6 +376,96 @@ def focused_offline(root):
         except ValueError:
             continue
         raise AssertionError('duplicate or unconfirmed execution accepted')
+    # 동일 후보의 실패 이력도 예산에 남긴다. 16회 뒤 승인·누계를 바꾸지 않고 두 전용 모드를 소비한다.
+    order = ['session-'+str(i) for i in range(16)] + ['recording','v420-search']
+    full = dict(grant,browser=order,media=[],official=[32,32],focused=[244,262],limits={'recordingSeconds':3600})
+    single = dict(plan,order=order,maxL2=262)
+    history = []
+    feature = dict(feature,officialExecutions=32,finalAcceptanceFocused=history)
+    baseline = dict(baseline,finalAcceptanceFocused=history)
+    for index, mode in enumerate(order):
+        baseline['executions']['L2'] = 244+index
+        require(api.focused_scope(single,full,feature,baseline,mode)==(source,245+index),'single approval order')
+        if index == 16:
+            for invalid in (dict(full,focused=[260,262],browser=order[-2:]),dict(full,official=[33,33]),
+                            dict(full,limits={'recordingSeconds':180}),dict(full,browser=order[:16]+order[-2:][::-1])):
+                try:
+                    api.focused_scope(dict(single,order=invalid['browser'],priorL2=invalid['focused'][0]),
+                                      invalid,feature,baseline,invalid['browser'][-2])
+                except ValueError:
+                    continue
+                raise AssertionError('split approval, modified limits or official count accepted')
+        history.append(dict(returned,mode=mode,exit=1 if index in (2,16) else 0))
+    baseline['executions']['L2'] = 262
+    try:
+        api.focused_scope(single,full,feature,baseline,'v420-search')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('dedicated retry beyond approval accepted')
+    # 실패에서 멈춘 두 형식의 원본을 분리한다. 실행 영수증이나 성공 관측은 만들지 않는다.
+    demand = dict(recording=[dict(id='first',feature='I27',title='filter'),dict(id='second',feature='I28',title='event')],
+                  search=['first','second'])
+    (scope/'campaign-demand.json').write_text(json.dumps(demand))
+    measured = dict(binary='b'*64,runner='c'*64,manifest='d'*64)
+    # 준비 실패에서 자원이 생성되지 않은 경우만 미실행으로 반환한다. 재기동 중 ready로 돌아가도 진입 이력은 남는다.
+    from types import SimpleNamespace
+    empty = scope/'empty'
+    empty.mkdir()
+    observation = SimpleNamespace(products={},births={})
+    cleanup = dict(root=str(scope/'media-server-v410-s06-absent'),rootAbsent=True,uiStage='seed',uiDriverEntered=False,
+                   failureCount=0,uiUdpClosed=True,ports=[],
+                   process=dict(notStarted=True,pid=None,graceful=True,exitCode=None,signalCode=None))
+    log = SimpleNamespace(read_bytes=lambda:b'[cleanup] PASS '+json.dumps(cleanup).encode())
+    def preparation():
+        return api.recording_return('v420-search',empty,log,1,source,measured,scope,observation,{})
+    require(preparation()[2]['resultCounts']=={'pass':0,'fail':0,'notRun':2},'failed seed consumed UI actions')
+    cleanup.update(uiDriverEntered=True,uiStage='ready')
+    try:
+        preparation()
+    except FileNotFoundError:
+        pass
+    else:
+        raise AssertionError('missing driver originals accepted as preparation failure')
+    for mode in api.RECORDING_COMMANDS:
+        output = scope/mode
+        output.mkdir()
+        search = mode == 'v420-search'
+        results = [dict(id='first',status='fail'),dict(id='second',status='notRun')]
+        summary = {'results':results,'pass':0,'fail':1,'notRun':1,'browserClosed':True,'failure':'first',
+                   'visualReviewRequired':True,'uiFulltestPass':False}
+        origin = dict(evidenceMode='qualified-native-automation',manualIntervention=False,actionManifestSha256=measured['manifest'])
+        if search:
+            summary.update(selectedActions=demand['search'],excludedActions=[],m03Only=False,m03Diagnostic=False,c03Observe=False)
+            origin.update(head=source['commit'],productSha256=measured['binary'],runnerSha256=measured['runner'],
+                          selectionMode='existing-default',patchSha256=hashlib.sha256(b'').hexdigest())
+        else:
+            summary.update(mode='--all')
+            for item, meta in zip(results,demand['recording']):
+                item.update(meta)
+            origin.update(sourceCommit=source['commit'],productHash=measured['binary'],runnerHash=measured['runner'])
+        files = {'trace.json':[], 'network.json':[], 'seed-oracle.json':{}, 'server-log.txt':'', 'provenance.json':origin,
+                 'screenshots.json' if search else 'media.json':[], 'console.json' if search else 'browser-console.json':[]}
+        if search:
+            files['results.json'] = summary
+        artifacts, pins = [], {}
+        for name, value in files.items():
+            raw = json.dumps(value).encode()
+            (output/name).write_bytes(raw)
+            pins[mode+'/'+name] = digest = hashlib.sha256(raw).hexdigest()
+            artifacts.append(dict(path=name,bytes=len(raw),sha256=digest))
+        if search:
+            (output/'artifacts.json').write_text(json.dumps(artifacts))
+        else:
+            (output/'results.json').write_text(json.dumps(dict(summary,artifacts=artifacts)))
+        require(api.recording_results(mode,output,1,source,measured,pins)=={'pass':0,'fail':1,'notRun':1},'partial recording')
+        for code, build, hashes in [(0,measured,pins),(1,dict(measured,binary='f'*64),pins),
+                                    (1,dict(measured,manifest='f'*64),pins),(1,measured,{**pins,mode+'/trace.json':'f'*64})]:
+            try:
+                api.recording_results(mode,output,code,source,build,hashes)
+            except ValueError:
+                continue
+            raise AssertionError('misreported recording exit, input or artifact accepted')
     require(not api.focused_reservation_pending(unit),'unexpected reservation')
     (scope/'pending-reservation.json').write_text('partial original')
     require(api.focused_reservation_pending(unit),'interrupted reservation was skipped')
