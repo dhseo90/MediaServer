@@ -9,11 +9,50 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 제품 개발 17/18, U7 HOLD. 87ff 실행의 집중 누계는 244회, 공식 누계는 31회다. 새 실측 예산은 별도 승인 대상이다. 제한 B의 소스 및 실행 결속 조건은 [검증 정책](stream-verification.md#현행-기능-등록과-독립-판정)에 둔다.
 
 - 87ff의 직접 영수증 11개와 파생 2개를 오프라인으로 대조했다. 기존 AUTH-025·026·027에 더해 직접 VMS-EVENTS·AUTH·BUNDLE·LIVE·SHELL·SCENARIOS·USERS와 파생 EVT-061·SAFE-041이 해당 후보의 집중 UI 조건을 충족했다. Integrations 경계는 미확인이다. [87ff 추가 독립 판정](../test/fixtures/feature-reviews/91d6759b4dc2686374ad7ea5f1f6b3c27a9fa29b977578aff1f9a139843bf9a5.json)
-- 다음 캠페인의 범위는 678개 기능, 1,181개 영역, 공식 UI 424건, 실제 UI 영역 439건과 추가 요구 230개다. 같은 원격 후보·Tree·빌드와 SDK를 고정한다. 비교 기준인 기존 계획은 16개 세션, 59개 고유 기능, 83개 기능별 조작이며 저장·녹화 31조건과 검색 38조건의 대응도 보존한다.
-- 안정화의 실제 기능 단계에서 #54의 token 사용자 저장소, 다섯 역할, incident·관리형 POST·bulk 회복, 저장 원장·미디어·디코더 진척과 종료를 읽는다. 공식 UI에서 424개 주 조작의 등록 selector·역할·원본을 수집할 때 화면 비노출, G의 해당 응답과 변경 69개의 선택·요청·응답·재조회를 함께 판정한다. 공식 자식과 같은 조건·조작을 같은 원본에서 판독할 수 있는 경우에만 중복 실행을 합친다. G 진단 전용 좌표는 대응하는 실제 원본과 비교한다.
-- 향후 집중 감독은 등록한 승인·계획 데이터를 기존 `official_run.py focused-command <checkout> <aux-plan.json> <plan-sha256> <mode>`에 전달한다. `--check`는 같은 실제 Git 영향·빌드·환경·조작 계획을 읽고 예약 번호를 계산한다. 실행 권한은 승인과 두 기존 원장의 잠금·예약에서 판단한다.
-- 역할 교체, 별도 격리 저장소, 오류 주입, 지연·철회, 자원 반환이나 독립 전송 원본이 필요한 보조 조작은 16개 세션의 기존 대응을 사용한다. 같은 세션의 상태를 공유할 때도 기능별 정상·오류·경계를 개별 대조한다. RULE-104와 SRC-032는 공식 주 조작과 같은 후보의 접수 보조 원본을 함께 요구한다. Integrations는 옛 평면·중첩 키 우선순위 및 누락·범위 오류의 실제 경계 원본을 요구한다.
-- 30분은 공식 지속 실행으로만 판정한다. 120분 21개 ID는 같은 후보에서 별도 승인·예약과 연속 시간·종료 근거가 필요하다. 한 영역의 성공을 다른 영역에 더하지 않는다. 첫 실패와 정리 결과는 보존하고 독립 실행 가능 조건이 있는 영역의 수집을 계속한다. 이 계획으로 절감된 실측 횟수는 아직 측정되지 않았다.
+#### 실행 후보와 판정 게시
+
+이 계획을 게시하는 `v4.6.0` 커밋을 실행 후보 E로 사용한다. 직접 부모는 `611eed18`이며 변경은 이 문서 하나다. `7bf82ee1` → `db4fdc14`에서 바뀐 검증 입력을 검토한 [소스 승인 526건](../test/fixtures/feature-reviews/8d38a1b1164345c60548ff8c7a7097e7f4b016451323cfc59aef75a042343cdf.json)은 `611eed18`에서 처음 게시됐다. `611eed18` 자체를 실행 대상으로 삼으면 그 부모 `db4fdc14`에서 이 게시 원문을 참조할 수 없다. E에서는 `sourceCommit=611eed18`이 실행 판정의 base다. `v390_ui_case_runtime.mjs`의 원래 변경 부모 `7bf82ee1`과 필수 소유자 314명, exact runner의 같은 부모와 294명(두 집합의 고유 소유자 315명)을 비롯해 각 입력의 원래 직접 전이와 소유자를 유지한다. Backlog는 release scope에서 `VMS-ACCEPTANCE`가 설명할 변경 경로다.
+
+실행 전에는 origin의 `refs/heads/v4.6.0`, clean checkout, 승인·예약의 SHA와 Tree가 E인지 확인한다. 실행 후 구현 미참여자가 일반 v3로 `base=611eed18`, `candidate=E`, `tree=E^{tree}`와 두 커밋의 Git raw diff·모드, 기능 정의·정상/오류/경계·입력 지문을 대조한다. `reviewReceipts`는 반환받은 원문 지문과 대상 E를 판정표에 기록한다. `productReview`와 `reviewedInputSequence`는 필수 소유자의 게시 원문을 원래 변경 부모까지 읽는다. 실제 영수증마다 `readinessByArea`가 `commit/tree=E`, 환경·invocation·원본·최초 종료·반환을 검사한다. 152개 기존 소스 판정도 해당 기능의 실제 실행을 인정할 때는 E를 대상으로 한 판정이 필요하다. [기능별 실행 소비자](../scripts/internal/current_feature_registry.mjs)
+
+공식 영역과 집중 UI를 함께 요구하는 기능은 일반 v3의 같은 기능 행에 영역별 영수증을 연결한다. 한 기능의 `actual-ui`에는 등록된 주 조작의 원본 하나를 두고 보조 조작은 별도 invocation·좌표로 연결한다. 일부 제품 기능은 등록 주 조작 자체가 집중 UI다. 제한 B의 `sourcePublication`은 `feature-ui` 단일 영역이고 최초 소스 승인부터 실행까지 판정 게시 이외의 변경을 거부한다. E의 Backlog 변경을 통과시키거나 두 판정행을 합치는 경로로 쓰지 않는다. `87ff27f7`의 집중 UI 12건은 원래 후보에만 남는다. 같은 E에서 필요한 장시간 실행까지 진행하려면 해당 예약·실행 종료 전까지 원격 브랜치도 E로 유지한다. 종료 후 허용된 판정표·새 원문·Backlog만 선형 게시한다. 원격과 일치하는 깨끗한 판정 HEAD에서 `MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT`에 실제 영수증 루트를 지정하고 `./server.sh verify-ui-fulltest-evidence-policy-v4 --review-ui <수집 ID> --output-dir <미사용 경로> --require-eligible`로 UI를 판정한다. 전체 인수는 새 출력 경로에 같은 명령과 `--require-current-areas`를 사용해 `requireCampaign`으로 네 영역을 함께 읽는다. [UI 종료 후 독립 판정 절차](manual-ui-fulltest.md)
+
+#### 승인 단위와 실행 순서
+
+한 번에 한 실행만 소유한다. 아래 상한은 다음 승인 제안이며 현재 예약은 0건이다. 같은 후보의 SDK prefix·모델·설정·macOS arm64·도구 입력을 고정한다. 바이너리는 실제 SHA-256을 비교하고, SDK는 공식 환경 원본과 집중 `.native-sdk`가 가리키는 실제 prefix·라이브러리·설정까지 대조한다. 공식 invocation마다 고유 ID와 자신의 Full Profile 빌드·seal이 필요하다. `docs/development-backlog.md` 한 파일은 `testOnlyDelta` 허용 범위지만 집중 브라우저의 `buildSource`도 E여야 한다. 과거 제품 파일의 지문 일치만으로 새 빌드를 생략할 수 없다. [공식 빌드 소유자](../test/vms/official_build_owner.py) · [집중 빌드 입력](../test/vms/focused_sdk.mjs)
+
+1. **공식 안정화 14차, 최대 1회**. E에서 기존 `verify-v390-test-acceptance-bundle --suite stabilization`의 공식 위임·예약 경로와 지정 출력 `.media_server.test/v4.6.0/stabilization-current`를 사용한다. Full Profile 빌드 1회, 기존 순서 56개를 모두 수집한다. #26 POST·#27 저장 경계, #51 저장 응용·440건, #52 장시간 예약 거부, #53 UI 경계 계약, #54 token 저장소와 다섯 역할·incident·관리형 POST 500→204/cooldown·bulk 회복, #55 LAB/클립·미디어/디코더 진척을 각 단계의 자체 로그로 판독한다. #52·53의 오프라인 계약에 장시간·브라우저 실적을 주지 않는다. #51·54·55의 별도 선행 실행은 0회다. [56개 실행 목록](../scripts/internal/verify_v390_test_acceptance_bundle.mjs)
+2. **집중 브라우저 16세션, 모드당 최대 1회**. E의 전용 `native`에 `bundle_browser.mjs --build-candidate`로 1회 빌드한다. 격리 빌드의 실제 디렉터리·inode, SDK·모델 입력과 Chrome 경로·지문을 새 계획에 고정한다. 기존 `official_run.py focused-command <checkout> <aux-plan.json> <계획 SHA-256> <모드>`에 아래 순서를 등록한다. `scope.json`은 work/release 실제 diff와 소비자를 매핑하고 `roleActionPlans`는 `prepareBrowserSuite` 결과와 맞춘다. `--check`는 예약 전 읽기다. 새 집중 승인 구간은 244→260, 이 단계의 공식 횟수는 안정화 예약 종료 뒤 원장의 실값에서 고정한다. 첫 실패가 있어도 소유 반환이 확인된 독립 모드는 계속한다. [집중 실행기](../scripts/internal/official_run.py) · [등록된 조작 계획](../test/vms/bundle_browser.mjs)
+3. **공식 실제 UI 9차, 최대 1회**. `python3 -IB scripts/internal/official_run.py collect-ui .`로 공식 Full Profile 빌드 1회, 424개 주 조작과 시각 80개를 수집한다. 응답 영향 G 23개(보호 응답 11, 표시 12)는 [등록 ID](../test/vms/u7_response_impact.json)를 공식 자식의 역할·route·주 조작·동일 요청/응답·화면·세대·정리에 대조한다. UI-067·093은 실제 민감값과 공개 문구를 Exact Oracle로 구별한다. 변경 69개는 Rule VA 5·Event 39·Profile 10·기타 15의 최초 상태, 등록 선택, 실제 요청·응답·권위 재조회를 읽는다. 누락은 해당 기능 미확인이다. 공식 자식으로 채워지는 좌표는 재실행하지 않는다. 독립 진단의 세대별 종료 등 별도 원본이 실제로 필요할 때만 G 전체 23개를 새로 승인한다. 이번 제안의 G 단독 예산은 0이다.
+4. **녹화 31조건과 녹화 검색 38조건, 각각 별도 1묶음**. 8개 녹화 ID와 30개 검색 기능의 전용 제품·브라우저 상태, 재생·검색·반환을 확인한다. 아래 `search` 세션은 Ops 검색·상세의 4조작이다. 전용 명령은 `run_recording_ui_acceptance.mjs --all --output-dir <소유 경로>`와 `run_recording_search_ui_acceptance.mjs <소유 경로>`다. 두 명령은 실제 `build-gst-onnx/media_server`를 사용하므로 후보와 공식 seal을 대조한다. 현재 `focusedPlan`에는 `recording`·`v420-search` 분기가 없고 기존 비공개 두 원장 예약기는 과거 후보·누계에 고정돼 있다. 전용 실행기와 인자를 받는 과거 `media-guard.py`만으로는 새 후보의 예산·예약 복구·반환을 연결할 수 없다. 두 조건 묶음은 전체 인수에 필수이며 **현재 예약 가능 수는 0**이다. 전체 계획상 별도 2회(260→262)를 쓰려면 기존 감독 경로에 두 전용 명령·사전 예약·소유 결과/정리 판독을 연결하거나 같은 보호를 갖춘 기존 예약 경로를 확인해야 한다. 현재 일반 집중 상한 180초는 검색의 기측정 439초보다 짧다. 검색은 기존 전용 감독의 시간 상한(3,600초)과 자원 보호를 함께 대조해 승인해야 한다. 이전 감독기의 복제나 미예약 직접 실행으로 대체하지 않는다. [녹화](../scripts/internal/run_recording_ui_acceptance.mjs) · [녹화 검색](../scripts/internal/run_recording_search_ui_acceptance.mjs)
+5. **장시간·CI는 별도 결정**. 위 승인 요청은 공식 2회, 집중 16회, 후보 제품 빌드 최대 3회(격리 1·공식 2)다. 30분 7차와 120분 5차는 각각 E에서 별도 승인·예약하고, 후자는 21개 필수 ID와 scope를 실행 전에 봉인한다. 이 두 실행에도 각각 공식 빌드가 필요하다. 공식 안정화의 실패 원인이 장시간 공통 전제에 남아 있으면 해당 실행을 예약하지 않는다. 정확한 후보의 원격 CI는 별도 승인 대상이다.
+
+| 집중 순서·모드 | 기능·조작 수 | 같은 세션에서 확보할 독립 원본 |
+|---|---|---|
+| 1 `live` | VMS-BUNDLE·SHELL·AUTH·LIVE, 13 | Ops/Client 자산, 설정·로그인·초대·신청·암호·거부, 역할별 메뉴, viewer와 admin preview, 실제 접수·종료 |
+| 2 `channels` | VMS-CHANNELS, 1 | 채널 등록 폼과 저장 후 재조회 |
+| 3 `rules` | VMS-RULES, 1 | 편집·저장·재진입 및 연결된 규칙 확인 |
+| 4 `search` | VMS-SEARCH·SEARCH-DETAIL, 4 | 페이지와 장면, 상세 재생·권한 거부·이탈 시 반환 |
+| 5 `client-dashboard` | VMS-CLIENT-DASHBOARD, 3 | viewer·요청·관리자 미리보기 상태 |
+| 6 `ops-dashboard` | VMS-OPS-DASHBOARD, 3 | 요약·운영자·거부, 복사·필터와 재진입 |
+| 7 `review` | VMS-REVIEW, 2 | 사건 확인·거부와 저장 전후 |
+| 8 `evidence` | VMS-EVIDENCE, 2 | 증거 보존·접근 거부와 원장 밖 자료 제외 |
+| 9 `events` | VMS-EVENTS, 3 | 사건 검토·권한 회수·거부, 충돌 시 첫 404와 미디어 미대체 |
+| 10 `review-supplement` | RULE-104·EVT-061·SAFE-041·SRC-032, 5 | 실제 수신·전송과 채널 접수 재조회 포함. 수집 종료 후 파생하며 RULE-104·SRC-032에는 다른 invocation의 공식 주 조작 필수 |
+| 11 `timeline` | VMS-TIMELINE, 2 | seek·시간 오류·거부와 미디어 반환 |
+| 12 `rule-effects` | RULE-035~039·041~053·077, 19 | 저장한 규칙의 실제 효과와 접수·종료 |
+| 13 `source-read` | UI-076·078·079·108·109·112, SAFE-129, 7 | 역할별 읽기·비노출·소스 조회 효과 |
+| 14 `source-media` | SRC-002~005·007·021·022, 7 | 등록·재생·제거, deny·복원, 세션과 소스 worker 반환 |
+| 15 `source-incident` | SRC-036·037, 2 | 채널별 incident와 전환·격리 |
+| 16 `users-scenarios-integrations` | VMS-USERS·SCENARIOS·INTEGRATIONS, AUTH-025~027, 9 | 계정·역할 전환, 시나리오 저장·재조회, VLM·알림·접근. 로그아웃을 포함하는 연동을 마지막에 실행 |
+
+이 59기능·83조작의 기본 대응은 비공개 `actions83.csv`다. 230개 추가 요구는 `requirements230.csv`의 (영역, 기능, 조건, 지원 조작) 행으로 연결한다. 안정화 124개·실제 UI 101개·30분 3개·120분 2개다. 예를 들어 UI-001 안정화는 #54 역할 응답과 같은 기능의 공식 UI 세 조건 및 `VMS-AUTH-SETUP`을 요구한다. 30분의 RULE-099·MEDIA-003·004는 각각 SRC-022·004·005, 120분의 MEDIA-003·004는 SRC-004·005의 집중 효과와 연결한다. 기능 하나가 여러 영역에 쓰여도 각 영역의 공식 시간·주 조작·종료 원본과 조건별 지문을 따로 대조한다. 전체 영역은 안정화 663·실제 UI 439·30분 58·120분 21이다.
+
+미결 5조건은 `search`의 VMS-SEARCH 경계, VMS-SEARCH-DETAIL 오류·경계, `review`와 `evidence`의 경계 각 하나다. 각 주 조작과 `events`의 독립 FIFO 원장을 연결해 pending/orphan의 검색·재생·내보내기 제외 및 완료 JPEG/기존 PPM 연결을 확인한다. 상세 오류는 #51의 부정 `originalOnly`·목록/근거 오용과 실제 UI 권한·만료·원본 부재 시 미대체를 대조한다. Integrations는 16번의 실제 등록 폼·동의 초기화·대상 마스킹·저장 2회/750ms 목록 및 모의 전송에 #27 `retry-readback`의 중첩·평면, 혼합 우선순위, 누락·범위 경계 원본을 연결한다. 한쪽만 성공하면 해당 경계는 미확인이다.
+
+동일 역할·경로·control·초기 상태·조작·기대·실행 세대가 맞을 때 같은 원본을 인용한다. 쓰기·권한 철회·오류 주입 전후는 각 invocation의 격리 저장소·계정·브라우저 컨텍스트를 사용한다. 최초 오류·exit·시각과 후속 미실행을 보존한다. 안정화는 실패한 준비 입력에 의존하는 단계만 차단하고, 공식 UI는 안전한 자식을 계속 수집한다. 공식 영역은 감독 identity·첫 실패·cleanup·outcome, 포트·임시 경로·빌드 seal과 해당 영역 예약 반환을 대조한다. 집중은 PID·생성 시각/그룹·자손, HTTP/RTSP 포트, 전용 임시 경로, 브라우저·서버 종료, 원본 지문과 두 원장 반환을 대조한다. 소유권·반환 미확인, 예약 불일치, 자원 보류가 있으면 공유 자원의 다음 사용을 중단한다. 정상 메모리 압력, 디스크 여유 24 GiB 이상, 집중 소유 RSS/footprint 8 GiB 미만·128 프로세스 미만·scanner 최대 2개가 기준이다.
+
+시간 기준은 실제 종료된 이전 기록이다. `e7dc0800`의 214~229회 16세션은 실패 3회 포함 606초, 녹화·녹화 검색은 각각 70초·439초였다. 같은 후보 안정화 13차는 약 26분, 공식 UI 8차는 약 46분(각 빌드 약 170초 포함), `87ff27f7` 격리 빌드는 51초였다. 직렬 배정의 관측 기준은 실행 가능한 범위 약 83분, 두 전용 묶음 포함 약 91분이다. 이는 신규 후보의 완료 시간이나 상한을 보장하지 않으며, 승인 준비·원본 보존·독립 판정과 별도 장시간 실행은 이 합계 밖이다.
 
 ### U7 동결 후보 제한 실측 · 17/18 HOLD
 
