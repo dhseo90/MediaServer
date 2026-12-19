@@ -4,6 +4,7 @@ import contextlib
 from collections import Counter
 from datetime import datetime, timezone
 import ctypes
+import errno
 import fcntl
 import hashlib
 import json
@@ -97,10 +98,22 @@ class OwnedSession:
         return child_exited(self.child)
 
     def send(self, sig):
-        if self.child.returncode is not None or os.getpgid(self.pid) != self.pid:
+        if self.child.returncode is not None:
             raise RuntimeError('unowned-process-generation')
-        os.killpg(self.pid, sig)
-        self.signals.append(sig.name)
+        # macOS는 회수 전 종료한 리더의 getpgid에도 ESRCH를 반환한다.
+        # setsid로 생성한 그룹 번호는 직접 자식의 wait 전까지만 보존된다.
+        try:
+            if os.getpgid(self.pid) != self.pid:
+                raise RuntimeError('unowned-process-generation')
+        except ProcessLookupError:
+            if not self.exited():
+                raise
+        try:
+            os.killpg(self.pid, sig)
+            self.signals.append(sig.name)
+        except ProcessLookupError:
+            if not self.exited() or any(p != self.pid for p in group_members(self.pid)):
+                raise
         if self.observation:
             self.observation.signal_detached(self.pid, sig)
 
@@ -132,7 +145,7 @@ class OwnedSession:
                 self.wait_for(drained, min(grace, 1))
             residual = residual_processes()
             self.result['residualAtFinish'] = len(residual)
-            if stop or residual or not self.exited():
+            if residual or (stop and not self.observation) or not self.exited():
                 self.send(signal.SIGTERM)
                 if not self.wait_for(drained, grace):
                     self.send(signal.SIGKILL)
@@ -154,9 +167,10 @@ class OwnedSession:
                         self.wait_for(self.exited, force)
                     if drained():
                         self.result['exitCode'] = self.child.wait(timeout=force)
-                        self.result['groupAbsent'] = not group_members(self.pid)
-                except (OSError, RuntimeError, subprocess.SubprocessError) as recovery:
-                    self.result['errors'].append('recovery:' + type(recovery).__name__)
+                        self.result['groupAbsent'] = not group_members(self.pid) and not (
+                            self.observation and self.observation.remaining(self.pid))
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as recovery:
+                    self.result['errors'].append('recovery:' + type(recovery).__name__ + ':' + str(recovery))
         return self.result
 
 
@@ -174,24 +188,45 @@ class FocusedObservation:
         self.usage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
         self.path = lib.proc_pidpath
         self.path.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        self.info = lib.proc_pidinfo
+        self.info.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
         self.directory = directory
         self.births = {}
         self.products = {}
         self.io = {}
         self.groups = set()
         self.sent = []
+        self.errors = []
         self.peak = [0, 0]
         self.process_peak = self.scanner_peak = self.samples = 0
 
+    def live_info(self, pid):
+        # proc_bsdshortinfo 첫 네 필드는 pid, ppid, pgid, status다.
+        # PROC_PIDT_SHORTBSDINFO의 arg=1은 회수 대기(SZOMB)도 조회한다.
+        info = (ctypes.c_uint32 * 16)()
+        ctypes.set_errno(0)
+        size = self.info(pid, 13, 1, info, ctypes.sizeof(info))
+        code = ctypes.get_errno()
+        if size == ctypes.sizeof(info) and info[0] == pid and info[3]:
+            return None if info[3] == 5 else info
+        if size == 0 and code == errno.ESRCH:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return None
+        raise RuntimeError(f'proc_pidinfo pid={pid} birth={self.births.get(pid)} rc={size} errno={code}')
+
     def process(self, pid):
         sample = self.Usage()
-        if self.usage(pid, 2, ctypes.byref(sample)) == 0 and sample.values[8]:
-            return sample.values
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        ctypes.set_errno(0)
+        rc = self.usage(pid, 2, ctypes.byref(sample))
+        code = ctypes.get_errno()
+        if self.live_info(pid) is None and (rc == 0 or code == errno.ESRCH):
             return None
-        raise RuntimeError('cannot identify an observed child generation')
+        if rc or not sample.values[8]:
+            raise RuntimeError(f'proc_pid_rusage pid={pid} birth={self.births.get(pid)} '
+                               f'observed={sample.values[8]} rc={rc} errno={code}')
+        return sample.values
 
     def remaining(self, leader):
         result = []
@@ -212,12 +247,19 @@ class FocusedObservation:
                         os.kill(pid, sig)
                         self.sent.append([pid, sig.name])
             except ProcessLookupError:
-                pass
+                sample = self.process(pid)
+                if sample is not None and sample[8] == self.births[pid]:
+                    raise
 
     def host_limit(self):
         pressure = subprocess.check_output(
             ['/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'], text=True, timeout=2)
         return int(pressure) != 1 or shutil.disk_usage(self.directory).free < 24 << 30
+
+    def record_error(self, stage, leader, error):
+        self.errors.append(dict(stage=stage, leader=leader, birth=self.births.get(leader),
+                                error=type(error).__name__, detail=str(error)[:512],
+                                errno=getattr(error, 'errno', None), rc=getattr(error, 'returncode', None)))
 
     def sample(self, leader):
         table = subprocess.check_output(['/bin/ps','-axo','pid=,ppid=,pgid=,stat='], text=True, timeout=3)
@@ -226,29 +268,52 @@ class FocusedObservation:
         children, groups = {}, {}
         for row in table.splitlines():
             pid, parent, group, status = row.split()
+            pid, parent, group = map(int, (pid, parent, group))
             if not status.startswith('Z'):
-                pid, parent, group = map(int, (pid, parent, group))
                 children.setdefault(parent, []).append(pid)
                 groups[pid] = group
-        todo = [leader, *self.remaining(leader)]
+        # 표를 읽은 직후 부모가 종료돼도 표에 있던 자손과 세션 그룹을 추적한다.
+        todo = [*(p for p, g in groups.items() if g == leader), *self.remaining(leader), leader]
         seen = set()
         rss = footprint = scanners = 0
         while todo:
             pid = todo.pop()
-            if pid in seen or pid not in groups:
+            if pid in seen:
                 continue
             seen.add(pid)
-            sample = self.process(pid)
-            if sample is None or self.births.setdefault(pid, sample[8]) != sample[8]:
-                continue
             todo.extend(children.get(pid, ()))
-            self.groups.add(groups[pid])
-            self.io[pid] = (sample[16], sample[17])
+            if pid not in groups:
+                if self.process(pid) is not None:
+                    raise RuntimeError(f'live pid={pid} birth={self.births.get(pid)} missing from ps')
+                continue
+            sample = self.process(pid)
+            if sample is None:
+                continue
+            birth = sample[8]
             rss += sample[6]
             footprint += sample[7]
+            info = self.live_info(pid)
+            if info is None:
+                continue
+            if pid not in self.births and info[2] != leader:
+                parent = self.process(info[1]) if info[1] in self.births else None
+                if parent is None or parent[8] != self.births[info[1]]:
+                    raise RuntimeError(f'unconfirmed descendant pid={pid} birth={birth} ppid={info[1]} pgid={info[2]}')
+            if self.births.setdefault(pid, birth) != birth:
+                raise RuntimeError(f'pid reused pid={pid} birth={self.births[pid]} observed={birth}')
+            self.groups.add(info[2])
+            self.io[pid] = (sample[16], sample[17])
             name = ctypes.create_string_buffer(4096)
-            if self.path(pid, name, len(name)) <= 0 and self.process(pid) is not None:
-                raise RuntimeError('cannot observe owned executable path')
+            ctypes.set_errno(0)
+            rc = self.path(pid, name, len(name))
+            code = ctypes.get_errno()
+            current = self.process(pid)
+            if current is not None and current[8] != birth:
+                raise RuntimeError(f'pid reused during proc_pidpath pid={pid} birth={birth} observed={current[8]}')
+            if rc <= 0 or not name.value:
+                if current is None and rc == 0 and code == errno.ESRCH:
+                    continue
+                raise RuntimeError(f'proc_pidpath pid={pid} birth={birth} rc={rc} errno={code}')
             if name.value.endswith(b'/media_server'):
                 self.products[pid] = os.fsdecode(name.value)
             scanners += name.value.endswith(b'/gst-plugin-scanner')
@@ -259,7 +324,8 @@ class FocusedObservation:
         return (max(self.peak) >= 8 << 30 or self.scanner_peak > 2 or self.process_peak >= 128)
 
     def measurement(self):
-        return {'births': self.births, 'products': self.products, 'pgids': sorted(self.groups), 'sent': self.sent, 'samples': self.samples,
+        return {'births': self.births, 'products': self.products, 'pgids': sorted(self.groups), 'sent': self.sent,
+                'observerErrors': self.errors, 'samples': self.samples,
                 'sampledDiskBytes': [sum(row[i] for row in self.io.values()) for i in (0,1)],
                 'observedRSSAndFootprintPeak': self.peak, 'observedScannerPeak': self.scanner_peak,
                 'observedProcessPeak': self.process_peak}
@@ -1370,32 +1436,53 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             retained = {}
             with log.open('xb') as raw:
                 child = OwnedSession(command, observation=observation, cwd=root, env=env, stdout=raw, stderr=subprocess.STDOUT)
+                stage = 'owner'
                 try:
                     json_write(owner_file, dict(pid=child.pid, tmp=str(temporary), command=command, candidate=source['commit'],
                                                 limitSeconds=limit, **(dict(outputIdentity=[owner.st_dev,owner.st_ino]) if dedicated else {})))
-                    while not child.exited():
+                    while True:
+                        stage = 'child-exited'
+                        if child.exited():
+                            break
+                        stage = 'focused-logs'
                         focused_logs(temporary, child.pid, retained)
+                        stage = 'operator-stop'
                         if caught or os.getppid() != parent or (private/(mode+'-stop')).exists():
                             reason = 'operator-signal'
                         elif time.monotonic()-started >= limit:
                             reason = 'time-limit'
-                        elif observation.sample(child.pid):
-                            reason = 'owned-resource-cap'
-                        elif observation.host_limit():
-                            reason = 'host-safety-cap'
+                        else:
+                            stage = 'sample'
+                            if observation.sample(child.pid):
+                                reason = 'owned-resource-cap'
+                            else:
+                                stage = 'host-limit'
+                                if observation.host_limit():
+                                    reason = 'host-safety-cap'
                         if reason:
                             break
                         time.sleep(.2)
                 except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                    observation.record_error(stage, child.pid, error)
                     reason = 'observer-error:'+type(error).__name__
                 finally:
                     end = child.finish(stop=reason is not None)
             status = end['exitCode']
-            reason = reason or ('operator-signal' if caught else 'child-exit' if status else 'success')
+            try:
+                residual = observation.remaining(child.pid)
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                observation.record_error('remaining', child.pid, error)
+                residual = None
+            if residual != []:
+                end['groupAbsent'] = False
+            returned = (end['groupAbsent'] and status is not None and not observation.errors
+                        and not end['errors'] and not end['residualAtFinish'] and not end['signals'])
+            reason = reason or ('operator-signal' if caught else 'cleanup-unconfirmed' if not returned
+                                else 'child-exit' if status else 'success')
             child_outcomes = [read(path)[0] for path in sorted(output.glob('VMS-BUNDLE/*/exit.json'))]
             system = os.uname()
             json_write(host, dict(observation.measurement(), candidate=source['commit'], ownerPid=child.pid,
-                                 command=command, ownerOutcomes=child_outcomes, residual=observation.remaining(child.pid),
+                                 command=command, ownerOutcomes=child_outcomes, residual=residual,
                                  platform=' '.join([sys.platform,system.release,system.machine]),
                                  exit=status, reason=reason, requestedSignals=caught, cleanup=end,
                                  elapsedSeconds=time.monotonic()-started))
@@ -1417,7 +1504,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 with owned_file(path,area).open('rb') as raw:
                     pins[os.path.relpath(path,private)] = hashlib.file_digest(raw,'sha256').hexdigest()
             json_write(listing,pins)
-            if not end['groupAbsent'] or end['errors'] or end['residualAtFinish'] or end['signals']:
+            if not returned:
                 raise ValueError('focused process return requires recovery')
             temporary.rmdir()
             env.clear()
@@ -1443,7 +1530,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             return int(status != 0 or reason != 'success')
         except BaseException as error:
             if [read(path)[1] for path in (baseline_path,feature_path)] == reserved:
-                row.update(state='return-unconfirmed', exit=status, result=reason or type(error).__name__,
+                row.update(state='return-unconfirmed', exit=status,
+                           result=reason if reason and reason != 'success' else type(error).__name__,
                            resourceHold=True, cleanup='unconfirmed', returnError=str(error)[:512])
                 feature['ownedRun'] = row
                 feature['resourceHold'] = True

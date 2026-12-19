@@ -2,6 +2,7 @@
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
+import { mutationTextDigest, uiWindows } from "./feature_observations.mjs";
 import { bindEvtSession, waitForEvtReturn, requireIdentifiableBaseline } from "./v390_ui_case_runtime.mjs";
 import { verifyEvtReturns } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import { deepEqual, rejects, throws } from "node:assert/strict";
@@ -186,11 +187,11 @@ check("integration controls wait for the product readback before the next activa
   const inputEnd = runnerSource.indexOf("function resolveRuntimeInputValue(", input);
   assert(start >= 0 && end > start && input >= 0 && inputEnd > input, "runner lifecycle functions missing");
   const { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls } =
-    new Function("assert", `
+    new Function("assert", "uiWindows", "mutationTextDigest", `
       ${runnerSource.slice(start, end)}
       ${runnerSource.slice(input, inputEnd)}
       return { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls };
-    `)(assert);
+    `)(assert, uiWindows, mutationTextDigest);
   const cases = [
     ["UI-023", "vlm", ["#opsVlmSaveProfile"]],
     ["UI-029", "vlm", Array(2).fill('[data-delete-vlm-profile="ui-029-review4-fixture"]')],
@@ -201,23 +202,70 @@ check("integration controls wait for the product readback before the next activa
     const item = manifest.cases.find(row => row.caseId === caseId);
     const action = item.actions.find(step => step.kind === "execute-persisted-action");
     const ready = `[data-vms-integrations="${host}"][data-state="ready"]`;
+    const input = item.workflow.inputs.find(row => row.inputId === action.inputId).actualValue;
+    deepEqual(uiWindows.get(caseId), "mutation");
+    const context = {};
     const events = [];
+    const enabled = "#alertDeliveryEnabled";
+    const fields = new Map([[enabled, caseId === "EVT-038"]]);
+    const confirmed = [];
+    let option;
     const browser = {
       waitForSelector(selector) { events.push(["wait", selector]); },
-      click(selector) { events.push(["click", selector]); },
-      fill(selector, value) { events.push(["fill", selector, value]); },
-      select() {},
-      snapshot() { return { exists: true, visible: true, disabled: false, checked: true }; },
-      waitForNetworkQuiet({ correlationId }) { events.push(["quiet", correlationId]); },
+      click(selector) {
+        events.push(["click", selector]);
+        if (selector === enabled) fields.set(enabled, !fields.get(enabled));
+        const match = selector.match(/^\[data-vlm-option-id="([^"]+)"\]$/);
+        if (match) option = match[1];
+      },
+      fill(selector, value) { fields.set(selector, value); events.push(["fill", selector, value]); },
+      select(selector, value) { fields.set(selector, value); events.push(["select", selector, value]); },
+      confirmField(selector, expected) {
+        assert(fields.has(selector), "field was never prepared");
+        deepEqual(fields.get(selector), expected, "field readback drift");
+        confirmed.push(selector);
+      },
+      snapshot(selector) {
+        if (selector === enabled) return { checked: fields.get(selector) };
+        if (fields.has(selector)) return { value: fields.get(selector) };
+        assert(selectors.includes(selector), "unexpected activation control");
+        return { exists: true, visible: true, disabled: false };
+      },
+      evaluate(expression) { deepEqual(expression, "opsVlmSelectedOptionId"); return option; },
+      waitForNetworkQuiet({ correlationId, minimumObservationMs, quietMs }) {
+        deepEqual([minimumObservationMs, quietMs], [500, 200]);
+        events.push(["quiet", correlationId]);
+      },
     };
     await waitForIntegrationReady(browser, item);
-    const lifecycle = await preparePersistedUiLifecycle(browser, item, action, null, {});
+    const lifecycle = await preparePersistedUiLifecycle(browser, item, action, null, context);
     deepEqual(events[0], ["wait", ready]);
     if (caseId === "UI-023") {
       deepEqual(events.slice(1), [
         ["click", '[data-vlm-option-id="local-qwen3-vl-8b"]'],
         ["fill", "#opsVlmProfileId", "ui-023-review4-fixture"],
       ]);
+      deepEqual(confirmed, ["#opsVlmProfileId"]);
+      deepEqual(context.mutationSelection, {
+        id: mutationTextDigest(input.id), selectedOptionId: mutationTextDigest("local-qwen3-vl-8b"),
+      });
+    } else if (host === "alerts") {
+      deepEqual(events.slice(1), [
+        ["wait", "#alertDeliveryId"], ["fill", "#alertDeliveryId", input.id],
+        ["select", "#alertDeliveryKind", input.deliveryKind],
+        ["fill", "#alertDeliveryLabel", input.deliveryLabel],
+        ["fill", "#alertDeliveryEndpoint", input.deliveryEndpoint],
+        ...(caseId === "EVT-018" ? [["click", enabled]] : []),
+      ]);
+      deepEqual(confirmed, ["#alertDeliveryId", "#alertDeliveryKind", "#alertDeliveryLabel",
+        "#alertDeliveryEndpoint", enabled]);
+      deepEqual(context.mutationSelection, {
+        id: mutationTextDigest(input.id), kind: input.deliveryKind, label: mutationTextDigest(input.deliveryLabel),
+        endpoint: mutationTextDigest(input.deliveryEndpoint), enabled: input.deliveryEnabled,
+      });
+    } else {
+      deepEqual(events.slice(1), []);
+      deepEqual(lifecycle.fixtureId, input.id);
     }
     events.length = 0;
     await activatePersistedControls(browser, item, action, lifecycle);
@@ -225,9 +273,18 @@ check("integration controls wait for the product readback before the next activa
       ["click", selector], ["wait", ready], ["quiet", action.semanticCompletion.correlationId],
     ]));
     events.length = 0;
+    const noQuiet = { ...browser, waitForNetworkQuiet() { throw new Error("network not quiet"); } };
+    await rejects(activatePersistedControls(noQuiet, item, action, lifecycle), /network not quiet/);
+    deepEqual(events, [["click", selectors[0]], ["wait", ready]]);
+    events.length = 0;
     browser.waitForSelector = () => { throw new Error("readback unavailable"); };
     await rejects(activatePersistedControls(browser, item, action, lifecycle), /readback unavailable/);
     deepEqual(events, [["click", selectors[0]]]);
+    if (caseId === "UI-023") {
+      const drift = { ...browser, fill(selector) { fields.set(selector, "wrong"); } };
+      await rejects(preparePersistedUiLifecycle(drift, item, action, null, {}), /field readback drift/);
+      deepEqual(events.at(-1), ["click", '[data-vlm-option-id="local-qwen3-vl-8b"]']);
+    }
   }
 });
 

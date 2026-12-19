@@ -488,6 +488,96 @@ def focused_offline(root):
         signal_pid.assert_called_once_with(101,api.signal.SIGTERM)
     require(observer.sent == [[101,'SIGTERM']],'detached owned instance not recorded')
 
+    # 직접 소유한 비제품 자식에서 관측한 macOS 순서를 재현한다.
+    # 회수 전에는 rusage의 세대가 남고 pidpath/getpgid만 ESRCH가 될 수 있다.
+    from unittest import TestCase
+    from unittest.mock import Mock
+    check = TestCase()
+    state = {100:2, 101:2}
+    def usage(pid, version, pointer):
+        sample = pointer._obj.values
+        sample[8] = pid + 10
+        sample[6] = 1 << 30
+        return 0
+    def info(pid, flavor, arg, result, size):
+        check.assertEqual((flavor,arg,size), (13,1,64))
+        result[:4] = (pid,100 if pid == 101 else 1,100,state[pid])
+        return size
+    def path(pid, name, size):
+        if pid == 101:
+            state[pid] = 5
+            api.ctypes.set_errno(api.errno.ESRCH)
+            return 0
+        name.value = b'/owned/worker'
+        return len(name.value)
+    with patch.object(api.sys,'platform','darwin'), patch.object(api.ctypes,'CDLL'):
+        observer = api.FocusedObservation(root)
+    observer.usage,observer.info,observer.path = usage,info,path
+    with patch.object(api.subprocess,'check_output',return_value='100 1 100 S\n101 100 100 R\n') as ps:
+        require(not observer.sample(100) and not observer.remaining(100),'zombie still live')
+        check.assertEqual((observer.births,observer.peak[0]),({100:110,101:111},2 << 30))
+        state[101] = 2
+        def unavailable(*args):
+            api.ctypes.set_errno(api.errno.ESRCH)
+            return 0
+        observer.path = unavailable
+        with check.assertRaisesRegex(RuntimeError,'proc_pidpath pid=100 birth=110 rc=0 errno=3') as failed:
+            observer.sample(100)
+        observer.record_error('sample',100,failed.exception)
+        check.assertIn('proc_pidpath',observer.measurement()['observerErrors'][0]['detail'])
+        observer.usage = unavailable
+        with check.assertRaisesRegex(RuntimeError,'proc_pid_rusage'):
+            observer.sample(100)
+        observer.info = unavailable
+        with patch.object(api.os,'kill',side_effect=ProcessLookupError):
+            check.assertIsNone(observer.process(101))
+        with patch.object(api.os,'kill',return_value=None), check.assertRaisesRegex(RuntimeError,'proc_pidinfo'):
+            observer.process(101)
+        ps.return_value = ''
+        with check.assertRaisesRegex(RuntimeError,'table unavailable'):
+            observer.sample(100)
+        ps.side_effect = subprocess.CalledProcessError(1, 'ps')
+        with check.assertRaises(subprocess.CalledProcessError):
+            observer.sample(100)
+
+    # 그룹에서 이탈한 PID는 신호 직전에도 같은 생성 시각이어야 한다.
+    with patch.object(observer,'process',side_effect=[process(101),process(102)]), \
+         patch.object(api.os,'getpgid',return_value=999), patch.object(api.os,'kill') as send:
+        observer.births = {101:2}
+        observer.signal_detached(100,signal.SIGKILL)
+        send.assert_not_called()
+    with patch.object(api.subprocess,'Popen') as launch, patch.object(api,'group_members',return_value=[]), \
+         patch.object(api.os,'killpg') as group_signal, patch.object(api.os,'getpgid',return_value=100) as pgid:
+        child = launch.return_value
+        child.pid,child.returncode = 100,None
+        monitor = Mock()
+        monitor.remaining.return_value = []
+        owner = api.OwnedSession(['offline'],observation=monitor)
+        owner.exited = Mock(side_effect=[False,False,True,True])
+        child.wait.return_value = -9
+        result = owner.finish(stop=True,grace=0,force=0)
+        check.assertEqual((result['exitCode'],result['signals'],result['errors']),(-9,['SIGTERM','SIGKILL'],[]))
+        group_signal.reset_mock()
+        pgid.side_effect = ProcessLookupError
+        owner = api.OwnedSession(['offline'],observation=monitor)
+        owner.exited = Mock(return_value=True)
+        child.wait.return_value = 0
+        result = owner.finish(stop=True)
+        check.assertEqual((result['exitCode'],result['groupAbsent'],result['errors']),(0,True,[]))
+        group_signal.assert_not_called()
+        # 리더가 먼저 종료해도 잔여 자손의 정리 신호와 최초 잔여 수를 남긴다.
+        owner = api.OwnedSession(['offline'],observation=monitor)
+        owner.exited = Mock(return_value=True)
+        monitor.remaining.side_effect = [[101],[],[],[]]
+        result = owner.finish(stop=True)
+        check.assertEqual((result['exitCode'],result['residualAtFinish'],result['signals']),(0,1,['SIGTERM']))
+        group_signal.assert_called_once_with(100,signal.SIGTERM)
+        monitor.remaining.side_effect = RuntimeError('live child status unknown')
+        owner = api.OwnedSession(['offline'],observation=monitor)
+        owner.exited = Mock(return_value=True)
+        result = owner.finish()
+        require(result['errors'] and not result['groupAbsent'] and result['exitCode'] is None,result)
+
 
 def offline():
     from unittest.mock import patch
