@@ -62,6 +62,8 @@ no-device·loopback·fixture·문서 gate를 실장비/외부 서비스 성공�
 
 ## 출시 전 검증 판정
 
+기능 개발에서 준비한 기존 검사를 이어서 사용한다. 변경 전후 제품·빌드 입력과 실행 세대, 원본 보존, 도구의 관측·판독·소유권 영향을 [기능별 독립 판정](stream-verification.md#현행-기능-등록과-독립-판정)에서 구분한다. 최초 결과의 귀속을 유지하고 검토된 동일 조건의 자료만 인용한다. 버전 전환으로 무관한 정의를 일괄 재작성하지 않는다. 공식 안정화·실제 UI·30분과 필수 120분은 유지한다. 단일 UI 수집, 동일 미디어 세대와 연속 측정 조건은 조합으로 대체하지 않는다. 출시·PR의 원격 대상과 CI 검사는 별도로 확인한다.
+
 1. 현재 cut의 필수 build/Auth/media gate와 변경 기능·영향 회귀를
    [기능별 테스트 정의](project-feature-test-inventory.md)의 ID, route/control/action,
    독립 기대값과 연결해 검증한다. Auth/Role/Scope·viewer 비노출,

@@ -350,59 +350,126 @@ def focused_offline(root):
     else:
         raise AssertionError('diagnostic counts hide an unexecuted case')
     source = dict(commit='a'*40, tree='b'*40)
+    plan_digest, approval_digest = 'c'*64, 'd'*64
     plan = dict(source, priorL2=244, maxL2=246, order=['ops-source-registry-api','events'], official=0)
     grant = dict(candidate=source['commit'], tree=source['tree'], focused=[244,246], noRetry=True,
                  media=['ops-source-registry-api'], browser=['events'], conditional={}, official=[31,31])
     feature = dict(officialExecutions=31, ownedRun=None, resourceHold=False, finalAcceptanceFocused=[])
     baseline = dict(executions={'L2':244}, processOwnership=0, finalAcceptanceFocused=[])
-    require(api.focused_scope(plan,grant,feature,baseline,'ops-source-registry-api') == (source,245),'approved focused reservation')
-    for invalid in (dict(grant,tree='f'*40),dict(grant,focused=[244,244]),dict(grant,official=[31,32]),
-                    dict(grant,noRetry=False),dict(grant,browser=['events','events'])):
+
+    def approve(selected, authority, feature_record, baseline_record, mode):
+        return api.focused_scope(selected,authority,feature_record,baseline_record,mode,plan_digest,approval_digest)
+
+    def rejects(selected, authority, feature_record, baseline_record, mode):
         try:
-            api.focused_scope(plan,invalid,feature,baseline,'events')
+            approve(selected,authority,feature_record,baseline_record,mode)
         except ValueError:
-            continue
-        raise AssertionError('invalid focused authority accepted')
-    returned = dict(source=source,mode='ops-source-registry-api',cleanup='returned')
+            return
+        raise AssertionError('invalid or duplicate focused reservation accepted')
+
+    require(approve(plan,grant,feature,baseline,'ops-source-registry-api') == (source,245),'approved focused reservation')
+    for invalid in (dict(grant,tree='f'*40),dict(grant,focused=[244,244]),dict(grant,official=[31,32]),
+                    dict(grant,noRetry=False),dict(grant,browser=['events','events']),
+                    dict(grant,limits={'browserSeconds':3600})):
+        rejects(plan,invalid,feature,baseline,'ops-source-registry-api')
+    returned = dict(source=source,mode='ops-source-registry-api',cleanup='returned',cumulative=245,
+                    plan=plan_digest,approval=approval_digest,officialAtReservation=31,exit=1)
     baseline['executions']['L2'] = 245
     baseline['finalAcceptanceFocused'].append(returned)
     feature['finalAcceptanceFocused'].append(returned)
-    require(api.focused_scope(plan,grant,feature,baseline,'events') == (source,246),
-            'returned focused owner does not block another approved mode')
-    for altered, mode in ((feature,'ops-source-registry-api'),(dict(feature,resourceHold=True),'events'),
-                          (dict(feature,finalAcceptanceFocused=[]),'ops-source-registry-api')):
+    require(approve(plan,grant,feature,baseline,'events') == (source,246),
+            'returned failure preserves its first exit and allows the next approved mode')
+    require(approve(plan,grant,dict(feature,officialExecutions=32),baseline,'events') == (source,246),
+            'a later official return does not invalidate an approval already started')
+    rejects(plan,grant,feature,baseline,'ops-source-registry-api')
+    rejects(plan,grant,dict(feature,resourceHold=True),baseline,'events')
+    rejects(plan,grant,dict(feature,finalAcceptanceFocused=[]),baseline,'events')
+    for changed in (dict(returned,plan='e'*64),dict(returned,approval='e'*64),
+                    dict(returned,cleanup='unconfirmed'),dict(returned,cumulative=244)):
+        rejects(plan,grant,dict(feature,finalAcceptanceFocused=[changed]),
+                dict(baseline,finalAcceptanceFocused=[changed]),'events')
+
+    # 이미 반환된 모드는 재예약할 수 없다. 새 승인은 소비 누계에서 필요한 모드만 고른다.
+    dedicated = dict(plan,priorL2=245,maxL2=246,order=['v420-search'])
+    search = dict(grant,focused=[245,246],media=[],browser=['v420-search'],official=[32,32],
+                  limits={'recordingSeconds':3600},stabilizationInvocation='1'*32)
+    feature = dict(feature,officialExecutions=32)
+    require(approve(dedicated,search,feature,baseline,'v420-search') == (source,246),
+            'returned candidate can receive a later approval for a single dedicated mode')
+    for invalid in (dict(search,focused=[244,245]),dict(search,official=[31,31]),
+                    dict(search,stabilizationInvocation=None),dict(search,limits={'recordingSeconds':180})):
+        rejects(dedicated,invalid,feature,baseline,'v420-search')
+    repeated = dict(dedicated,order=['ops-source-registry-api'])
+    rejects(repeated,dict(search,media=['ops-source-registry-api'],browser=[]),feature,baseline,'ops-source-registry-api')
+    rejects(dedicated,search,dict(feature,ownedRun='pending'),baseline,'v420-search')
+    rejects(dedicated,search,feature,dict(baseline,processOwnership=9),'v420-search')
+    baseline['executions']['L2'] = 246
+    rejects(dedicated,search,feature,baseline,'v420-search')
+
+    # 실제 입력 또는 영수증을 새로 쓰지 않고 snapshot에 전달한 공식 원본 정수를 확인한다.
+    first_ns, second_ns = 1797052296574923732, 1797053450434522772
+    inputs = scope/'official-build-inputs.json'
+    inputs.write_text(json.dumps(dict(buildDirectory='/original',buildIdentity=[1,2],
+        sdk={'gstreamer':{'mtime_ns':first_ns,'ctime_ns':second_ns}})))
+    native = scope/'native'
+    native.mkdir()
+
+    def observed(root, build, prefix, expected):
+        require(expected['sdk']['gstreamer'] == {'mtime_ns':first_ns,'ctime_ns':second_ns},
+                'official input lost nanosecond precision')
+        require(expected['buildDirectory'] == str(native) and expected['buildIdentity'] ==
+                [native.stat().st_dev,native.stat().st_ino], 'focused input uses the reserved build identity')
+        return expected
+
+    with patch.object(api.runpy,'run_path',return_value={'input_snapshot':observed}):
+        api.compare_focused_inputs(root,native,scope,inputs)
+    with patch.object(api.runpy,'run_path',return_value={'input_snapshot':lambda *args: {}}):
         try:
-            api.focused_scope(plan,grant,altered,baseline,mode)
+            api.compare_focused_inputs(root,native,scope,inputs)
         except ValueError:
-            continue
-        raise AssertionError('duplicate or unconfirmed execution accepted')
-    # 동일 후보의 실패 이력도 예산에 남긴다. 16회 뒤 승인·누계를 바꾸지 않고 두 전용 모드를 소비한다.
-    order = ['session-'+str(i) for i in range(16)] + ['recording','v420-search']
-    full = dict(grant,browser=order,media=[],official=[32,32],focused=[244,262],limits={'recordingSeconds':3600})
-    single = dict(plan,order=order,maxL2=262)
-    history = []
-    feature = dict(feature,officialExecutions=32,finalAcceptanceFocused=history)
-    baseline = dict(baseline,finalAcceptanceFocused=history)
-    for index, mode in enumerate(order):
-        baseline['executions']['L2'] = 244+index
-        require(api.focused_scope(single,full,feature,baseline,mode)==(source,245+index),'single approval order')
-        if index == 16:
-            for invalid in (dict(full,focused=[260,262],browser=order[-2:]),dict(full,official=[33,33]),
-                            dict(full,limits={'recordingSeconds':180}),dict(full,browser=order[:16]+order[-2:][::-1])):
-                try:
-                    api.focused_scope(dict(single,order=invalid['browser'],priorL2=invalid['focused'][0]),
-                                      invalid,feature,baseline,invalid['browser'][-2])
-                except ValueError:
-                    continue
-                raise AssertionError('split approval, modified limits or official count accepted')
-        history.append(dict(returned,mode=mode,exit=1 if index in (2,16) else 0))
-    baseline['executions']['L2'] = 262
-    try:
-        api.focused_scope(single,full,feature,baseline,'v420-search')
-    except ValueError:
-        pass
-    else:
-        raise AssertionError('dedicated retry beyond approval accepted')
+            pass
+        else:
+            raise AssertionError('changed SDK, model or fixture input was accepted')
+
+    # UI가 뒤에 종료된 경우에도 승인한 안정화 출처만 읽으며 seal 변경이나 다른 예약으로 대체할 수 없다.
+    invocation = search['stabilizationInvocation']
+    original = scope/invocation
+    original.mkdir()
+    outcome = original/'outcome.json'
+    log = original/'summary.json'
+    seal = original/'official-product-seal.json'
+    binary = str(root/'build-gst-onnx'/'media_server')
+    tools = {seal.name:'seal','official-build-profile.json':'profile'}
+    proof = dict(path=str(outcome),status='collected',invocation=invocation,sourceVerified=True,
+                 cleanup='returned',summarySha256='summary')
+    row = dict(area='stabilization',head=source['commit'],tree=source['tree'],ref='refs/heads/v4.6.0',
+               status='collected',approval='approved',ended='ended',cleanup='returned',invocation=invocation,evidence=proof)
+    later = dict(area='actualUI',invocation='2'*32,status='collected',cleanup='returned')
+    measured = dict(source=source,ref=row['ref'],prefix=str(scope),product=binary,binary='product')
+    stage = dict(id='build',status='PASS',exitCode=0,details=dict(officialBuildProfileSha256='profile',
+                 uiBuildBinding=dict(sourceCommitSha=source['commit'],buildSha256='product',buildPath=binary)))
+    originals = {seal:(dict(invocation=invocation,receipts={'official-build-profile.json':['profile',{}]}),'seal'),
+                 original/'identity.json':(dict(output=str(original)), 'identity'),
+                 log:(dict(stages=[stage]),'summary')}
+    policy = dict(execution_evidence=lambda *args:proof,read_record=originals.__getitem__,
+                  timestamped_file=lambda filename,*args:filename)
+    with patch.object(api.subprocess,'run') as preflight:
+        result = api.recording_build(root,policy,dict(acceptanceRuns=[row,later]),measured,tools,{},invocation)
+        require(result == dict(productPath=binary,buildInvocation=invocation,sealSha256='seal')
+                and preflight.call_count==1,'later official UI changes neither anchor nor sealed original')
+        for anchor, ledger, pins in [
+                (later['invocation'],[row,later],tools),
+                (invocation,[dict(row,head='e'*40),later],tools),
+                (invocation,[dict(row,cleanup='unconfirmed'),later],tools),
+                (invocation,[row,dict(row)],tools),
+                (invocation,[row,later],dict(tools,**{seal.name:'changed'}))]:
+            try:
+                api.recording_build(root,policy,dict(acceptanceRuns=ledger),measured,pins,{},anchor)
+            except ValueError:
+                continue
+            raise AssertionError('invalid anchor, ownership or original seal was accepted')
+        require(preflight.call_count==1,'invalid anchor did not reach profile consumer')
+
     # 실패에서 멈춘 두 형식의 원본을 분리한다. 실행 영수증이나 성공 관측은 만들지 않는다.
     demand = dict(recording=[dict(id='first',feature='I27',title='filter'),dict(id='second',feature='I28',title='event')],
                   search=['first','second'])

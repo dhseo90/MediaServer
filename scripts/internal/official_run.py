@@ -723,6 +723,9 @@ def area_evidence(run, summary):
                 retain(stage['logPath'])
         for check in gates['checks']:
             retain(check['logPath'])
+            if check.get('id') == 'v230-vlm-opt-in-operational-evidence':
+                # 두 자식 명령의 실제 stdout, 최초 exit와 신호가 기록된 기존 보고서를 함께 봉인한다.
+                retain(Path(check['logPath']).parent / 'vlm-operational.json')
             if check.get('id') == 'ops-source-registry-api':
                 # 수신·저장 원본은 일반 로그에서 분리해 같은 실행의 봉인 목록에만 결속한다.
                 retain(run.output / 'managed-post-originals.json')
@@ -943,30 +946,46 @@ RECORDING_COMMANDS = {
 }
 
 
-def focused_scope(plan, grant, feature, baseline, mode):
+def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest):
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
-    # 두 전용 실행을 같은 승인 구간의 마지막에 한 번씩 둔다. 이전 이력을 잘라내지 않는다.
-    if set(modes).intersection(RECORDING_COMMANDS) and (
-            grant['media'] or grant['conditional'] or len(modes) != 18 or modes[-2:] != list(RECORDING_COMMANDS)
-            or grant.get('limits', {}).get('recordingSeconds') != 3600):
-        raise ValueError('recording requires the complete focused approval and dedicated time limit')
+    limits = grant.get('limits', {})
+    stabilization = grant.get('stabilizationInvocation')
+    if stabilization is not None and (not isinstance(stabilization, str) or not re.fullmatch(r'[a-f0-9]{32}', stabilization)):
+        raise ValueError('invalid approved stabilization invocation')
+    if set(modes).intersection(RECORDING_COMMANDS) and (stabilization is None or limits.get('recordingSeconds') != 3600):
+        raise ValueError('recording requires an approved stabilization invocation and dedicated time limit')
     initial, cap = grant['focused']
     consumed = baseline['executions']['L2']
     source = {'commit':plan['commit'], 'tree':plan['tree']}
-    history = [row for row in baseline['finalAcceptanceFocused'] if row.get('source') == source]
-    if (source != {'commit':grant['candidate'], 'tree':grant['tree']} or not grant['noRetry']
+    history = baseline['finalAcceptanceFocused']
+    if history != feature['finalAcceptanceFocused']:
+        raise ValueError('focused ledgers differ')
+    counts = [row['cumulative'] for row in history]
+    if (any(type(number) is not int or not 0 < number <= consumed for number in counts)
+            or counts != sorted(set(counts)) or any(row['cleanup'] != 'returned' for row in history)):
+        raise ValueError('focused history has an unreturned or invalid reservation')
+    current = [row for row in history if row['cumulative'] > initial]
+    previous = [row for row in history if row['cumulative'] <= initial and row['source'] == source]
+    approved_official = grant['official'][0]
+    official = feature['officialExecutions']
+    # 처음에는 승인 당시 두 원장을 확인한다. 이어서 동일 승인 구간을 확인할 때는 최초 예약의 공식 누계를 사용한다.
+    start_official = current[0].get('officialAtReservation', official) if current else official
+    if (source != {'commit':grant['candidate'], 'tree':grant['tree']} or grant['noRetry'] is not True
             or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440'})
             or not set(grant['conditional']).issubset({'response-impact'})
             or plan['order'] != modes or len(modes) != len(set(modes)) or mode not in modes
+            or limits.get('browserSeconds', 180) != 180
             or [initial, cap] != [plan['priorL2'], plan['maxL2']]
             or not initial <= consumed < cap or cap - initial != len(modes)
-            or plan['official'] != 0 or grant['official'] != [feature['officialExecutions']] * 2
-            or feature.get('ownedRun') or feature.get('resourceHold')
+            or plan['official'] != 0 or grant['official'] != [start_official] * 2 or official < approved_official
+            or feature.get('ownedRun') or feature.get('resourceHold') or feature.get('hold')
             or baseline.get('processOwnership') or baseline.get('resourceHold')
-            or history != [row for row in feature['finalAcceptanceFocused'] if row.get('source') == source]
-            or consumed != initial + len(history) or [row['mode'] for row in history] != modes[:len(history)]
-            or mode != modes[consumed-initial]
-            or any(row['mode'] not in modes or row['mode'] == mode or row['cleanup'] != 'returned' for row in history)):
+            or [row['cumulative'] for row in current] != list(range(initial + 1, consumed + 1))
+            or [row['mode'] for row in current] != modes[:len(current)]
+            or any(row['source'] != source or row['plan'] != plan_digest or row['approval'] != approval_digest
+                   for row in current)
+            or any(row['mode'] in modes for row in previous)
+            or mode != modes[consumed-initial]):
         raise ValueError('focused approval, consumed budget or ownership differs')
     return source, consumed + 1
 
@@ -997,15 +1016,20 @@ def focused_logs(temporary, leader, retained):
         retained[path] = os.fdopen(fd, 'rb')
 
 
-def recording_build(root, execution, feature, measured, tools, selected):
+def recording_build(root, execution, feature, measured, tools, selected, invocation):
     """안정화 종료 원본과 승인 시 보존한 Full Profile 영수증을 전용 실행 전후에 대조한다."""
     area = root/'.media_server.test'
     rows = feature['acceptanceRuns']
-    row, = [r for r in rows if r['area'] == 'stabilization' and r['head'] == measured['source']['commit']]
+    matches = [row for row in rows if row['area'] == 'stabilization' and row.get('invocation') == invocation]
+    if len(matches) != 1 or not matches[0].get('evidence'):
+        raise ValueError('approved stabilization invocation has no unique original outcome')
+    row, = matches
     proof = row['evidence']
     outcome = Path(proof['path'])
-    if (not row['approval'] or not row['ended'] or row['tree'] != measured['source']['tree']
-            or row['ref'] != measured['ref'] or row['cleanup'] != 'returned' or row['status'] != proof['status']
+    if (not row['approval'] or not row['ended'] or row['head'] != measured['source']['commit']
+            or row['tree'] != measured['source']['tree']
+            or row['ref'] != measured['ref'] or row['cleanup'] != 'returned'
+            or row['status'] not in ('collected', 'failed') or row['status'] != proof['status']
             or row['invocation'] != proof['invocation'] or not proof['sourceVerified']
             or execution['execution_evidence'](outcome,area,row,rows) != proof):
         raise ValueError('focused recording requires the original returned stabilization invocation')
@@ -1020,13 +1044,13 @@ def recording_build(root, execution, feature, measured, tools, selected):
     summary, digest = execution['read_record'](Path(identity['output'])/'summary.json')
     stage, = [item for item in summary['stages'] if item['id'] == 'build']
     binding = stage['details']['uiBuildBinding']
-    if (tools[seal_file.name] != pin or seal['invocation'] != row['invocation']
+    if (tools.get(seal_file.name) != pin or seal['invocation'] != row['invocation']
             or digest != proof['summarySha256'] or stage['status'] != 'PASS' or stage['exitCode'] != 0
-            or stage['details']['officialBuildProfileSha256'] != tools['official-build-profile.json']
+            or stage['details']['officialBuildProfileSha256'] != tools.get('official-build-profile.json')
             or binding['sourceCommitSha'] != row['head'] or binding['buildSha256'] != measured['binary']
             or binding['buildPath'] != measured['product']
             or measured['product'] != str(build/'media_server')
-            or any(tools[name] != value[0] for name,value in seal['receipts'].items())):
+            or any(tools.get(name) != value[0] for name,value in seal['receipts'].items())):
         raise ValueError('focused recording approval differs from stabilization build')
     # 기존 소비 경로만 호출한다. produce는 집중 실행에서 허용하지 않는다.
     code = (
@@ -1039,6 +1063,16 @@ def recording_build(root, execution, feature, measured, tools, selected):
     subprocess.run([sys.executable,'-IB','-c',code,str(seal_file),row['invocation'],measured['prefix']],
                    cwd=root,env=selected,check=True,timeout=120)
     return dict(productPath=measured['product'], buildInvocation=row['invocation'], sealSha256=pin)
+
+
+def compare_focused_inputs(root, build, prefix, official_file):
+    # 공식 snapshot의 ns 정수를 Python에서 직접 읽고 격리 위치와 소유 inode만 대조 위치에서 얻는다.
+    profile = runpy.run_path(str(root/'test/vms/official_build_profile.py'))
+    approved = json.loads(official_file.read_bytes())
+    directory = owned_dir(build).stat()
+    expected = dict(approved, buildDirectory=str(build), buildIdentity=[directory.st_dev, directory.st_ino])
+    if profile['input_snapshot'](root, build, prefix, expected) != expected:
+        raise ValueError('focused SDK, model or fixture identity differs')
 
 
 def recording_results(mode, output, status, source, measured, pins, restarts=()):
@@ -1413,50 +1447,39 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             with Path(chrome['path']).open('rb') as raw:
                 if hashlib.file_digest(raw,'sha256').hexdigest() != chrome['sha256']:
                     raise ValueError('approved focused browser fingerprint differs')
-        if 'official-candidate-inputs.json' not in plan['tools']:
+        if 'official-build-inputs.json' not in plan['tools']:
             raise ValueError('focused SDK, model and fixture evidence is missing')
-        pinned = read(private/'official-candidate-inputs.json')[0]['inputs']
+        approved_file = private/'official-build-inputs.json'
+        approved = read(approved_file)[0]
         selected = dict(env, MEDIA_SERVER_NATIVE_MEMORY_PREFIX=measured['prefix'],
                         MEDIA_SERVER_ONNXRUNTIME_ROOT=measured['prefix'])
+        if any(approved['source'][key] != value for key,value in measured['source'].items()):
+            raise ValueError('focused build inputs belong to another candidate')
+        if dedicated:
+            # 녹화는 원래 Full Profile만 실행한다. 기존 consume이 canonical 경로에서 동일한 입력을 검사한다.
+            return recording_build(root,execution,feature,measured,plan['tools'],selected,grant['stabilizationInvocation'])
         # 공식 빌드가 쓴 원래 SDK, 모델, fixture 판독기를 같은 준비 입력에 적용한다.
         code = (
-            'import json,runpy,sys; from pathlib import Path; '
-            'root,build,prefix,receipt=map(Path,sys.argv[1:]); '
-            'expected=json.loads(receipt.read_text())["inputs"]; '
-            'observed=runpy.run_path("test/vms/official_build_profile.py")["input_snapshot"](root,build,prefix,expected); '
-            'sys.exit(int(observed!=expected))'
+            'import runpy,sys; from pathlib import Path; '
+            'check=runpy.run_path("scripts/internal/official_run.py")["compare_focused_inputs"]; '
+            'check(*map(Path,sys.argv[1:]))'
         )
-        if (any(pinned['source'][key] != value for key,value in measured['source'].items()) or subprocess.call(
-                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],
-                 str(private/'official-candidate-inputs.json')], cwd=root, env=selected, timeout=120)):
+        if subprocess.call(
+                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],str(approved_file)],
+                cwd=root, env=selected, timeout=120):
             raise ValueError('focused SDK, model or fixture identity differs')
-        if dedicated or ('recording' in plan['order'] and mode == plan['order'][0]):
-            official = read(private/'official-build-inputs.json')[0]
-            if dict(official,buildDirectory=pinned['buildDirectory'],buildIdentity=pinned['buildIdentity']) != pinned:
-                raise ValueError('native and Full Profile inputs differ')
-            # 최초 예약 전에 이미 확보한 공식 빌드를 대조하되, 브라우저 원장에는 격리 빌드만 기록한다.
+        if grant.get('stabilizationInvocation'):
             product = root/'build-gst-onnx/media_server'
             if Path(str(product)+'.native-sdk').read_bytes() != Path(str(binary)+'.native-sdk').read_bytes():
                 raise ValueError('Full Profile and focused SDK bindings differ')
-            sealed = recording_build(root,execution,feature,measured if dedicated else dict(measured,product=str(product)),
-                                     plan['tools'],selected)
-            if dedicated:
-                return sealed
+            recording_build(root,execution,feature,dict(measured,product=str(product)),
+                            plan['tools'],selected,grant['stabilizationInvocation'])
         return {}
     def read_ledgers():
         feature, feature_hash = read(feature_path)
         baseline, baseline_hash = read(baseline_path)
-        source, number = focused_scope(plan, grant, feature, baseline, mode)
-        if 'recording' in plan['order']:
-            execution['execution_counts'](feature,baseline)
-            last = next(row for row in reversed(feature['acceptanceRuns']) if row['area'] in execution['OFFICIAL_SUITES'])
-            if (last['area'] != 'stabilization' or last['head'] != source['commit'] or last['tree'] != source['tree']
-                    or not last.get('ended') or last['cleanup'] != 'returned' or not last.get('approval')
-                    or not last.get('invocation') or last['status'] not in ('collected','failed')):
-                raise ValueError('focused campaign must follow the returned candidate stabilization')
-        for previous in baseline['finalAcceptanceFocused']:
-            if previous.get('source') == source and (previous.get('approval') != approval_digest or previous.get('plan') != digest):
-                raise ValueError('focused reservation belongs to another approval or plan')
+        source, number = focused_scope(plan, grant, feature, baseline, mode, digest, approval_digest)
+        execution['execution_counts'](feature,baseline)
         if number == plan['priorL2'] + 1 and grant['initial'] != {
                 str(baseline_path):baseline_hash, str(feature_path):feature_hash}:
             raise ValueError('existing focused ledgers differ from the approved starting point')
@@ -1503,6 +1526,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         row = dict(cumulative=number, kind='diagnostic' if mode in grant['conditional'] else 'verification',
                    approval=approval_digest, collection='isolated-media-observation' if mode in grant['media'] else 'same-candidate-auxiliary', mode=mode,
                    state='reserved-start', startedAt=stamp(), feature='VMS-ACCEPTANCE', source=source,
+                   officialAtReservation=feature['officialExecutions'],
                    buildSource=measured['buildSource'], platform=measured['platform'],
                    binarySha256=measured['binary'], sdk=measured['sdk'], plan=digest, output=str(output), owner=str(owner_file), **sealed)
         with hold.open('x') as journal:

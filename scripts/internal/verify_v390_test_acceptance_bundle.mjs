@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 fail-collect bundle로 실행한다.
 
 import fs from "node:fs";
+import {definitionsFile,stabilizationCommands} from "./current_feature_registry.mjs";
 import {activeInvocation, delegateOfficial, markRuntimeDispatch, evidenceRoot, invocationRoot} from "./official_run_binding.mjs";
 import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
@@ -180,7 +181,13 @@ const executionMode = options.dryRun
   : (fixtureMode ? "actual-fixture" : (options.suite === "ui" ? "actual-ui-only" : "actual"));
 let canonicalUiCaseIds = isolatedFixture ? readCanonicalUiCaseIds() : [];
 let uiAcquisitionStarted = false;
-const featureCommands = buildFeatureCommands().map(spec=>withV450ArtifactOutput(spec,{artifactRoot:outputDir,runDir}));
+const featureCommands = buildFeatureCommands().map(spec=>{
+  // 옵션 판독 시에는 명령 ID만 있고 실행 경로는 소유 디렉터리를 정한 뒤에 붙인다.
+  if(spec.id==="v230-vlm-opt-in-operational-evidence"){
+    return {...spec,args:[...spec.args,"--json-report",path.join(runDir,"vlm-operational.json")]};
+  }
+  return withV450ArtifactOutput(spec,{artifactRoot:outputDir,runDir});
+});
 const finalAcceptanceCommandSet = buildFinalAcceptanceCommandSet();
 const stages = [];
 let failedStage = "";
@@ -937,7 +944,7 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
     "v390-vlm-incident-rule-provenance", "v390-vlm-promotion-trust-boundary",
     "v390-reid-readiness-consistency", "v390-onvif-source-view-atomicity",
     "v390-analysis-registry-durable-write", "v450-A-http", "v450-release-http",
-    "ops-source-registry-api", "v390-review4-lab-core-api",
+    "ops-source-registry-api", "v390-review4-lab-core-api", "auth-users",
   ]);
   for (let index = 0; index < commands.length; index += 1) {
     const spec = commands[index];
@@ -1844,6 +1851,11 @@ function buildFeatureCommands() {
     ...["ops-source-registry-api", "v390-review4-lab-core-api"].map(id => ({
       ...command("./server.sh", ["verify-" + id], {MEDIA_SERVER_API_OBSERVATIONS:"1"}), id,
     })),
+    // 기존 서버 명령·#54·#55는 한 번만 실행한다. 추가 명령도 같은 종료·로그 봉인을 거친다.
+    ...stabilizationCommands(JSON.parse(fs.readFileSync(path.join(rootDir,definitionsFile))).features)
+      .filter(name=>!serverCommands.includes(name))
+      .map(name=>({...command("./server.sh",[name],name==="verify-auth-users"
+        ? {MEDIA_SERVER_VERIFY_AUTH_VISUAL:"0",MEDIA_SERVER_VERIFY_AUTH_SCOPE_PICKER:"0"}:{}),id:name.slice(7)})),
     { ...command("git", ["diff", "--check"]), id: "git-diff-check" },
   ];
 }

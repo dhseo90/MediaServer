@@ -280,6 +280,23 @@ try {
     const signaling=JSON.parse(detail);
     assert(signaling.ownerSha256===owner && !signaling.errors.length, "generic WebRTC ownership differs");
     console.log(JSON.stringify({signaling}));
+    // 다른 서버의 기본 포트·저장소를 사용하지 않는다. 실제 표본과 복구 결과는 이 게이트에 봉인한다.
+    const storage=(await request("GET","/lab/analysis/event-storage/status",undefined,200)).json;
+    for(const [file,local] of [[storage.activePath||storage.path,"events.jsonl"],
+        [storage.snapshotHook?.directory,"snapshots"],[storage.clipHook?.directory,"clips"]]){
+      assert(file && path.resolve(file)===path.join(managedWorkDir,local),"unowned reliability fixture path");
+    }
+    const command="verify-v320-source-reliability-runtime-sample";
+    const before=crypto.createHash("sha256").update(fs.readFileSync(path.join(managedWorkDir,"events.jsonl"))).digest("hex");
+    try{
+      const sample=await promisify(execFile)("./server.sh",[command,"--http-base",httpBase]);
+      assert(before===crypto.createHash("sha256").update(fs.readFileSync(path.join(managedWorkDir,"events.jsonl"))).digest("hex"),
+        "reliability fixture not restored");
+      console.log(JSON.stringify({command,exit:0,signal:null,stdout:sample.stdout,stderr:sample.stderr,before}));
+    }catch(error){
+      console.error(JSON.stringify({command,exit:error.code,signal:error.signal,stdout:error.stdout,stderr:error.stderr}));
+      throw error;
+    }
   }
   completed = true;
 } catch (error) {

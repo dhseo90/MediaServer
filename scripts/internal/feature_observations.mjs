@@ -722,6 +722,31 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
   }
 }
 
+// 실제 조작 시점에만 남는 입력·표시다. 생산과 종료 후 판독에서 같은 기준을 사용한다.
+export function checkControlObservation(id,control) {
+  if(id==='AUTH-036'){
+    assert.deepEqual(control,{path:'/login',selector:'[data-testid="auth-login-form"]',
+      count:1,visible:true,action:'/login',method:'post'});
+  }else if(id==='RULE-069'){
+    assert.deepEqual(control,{selector:'#opsEventRuleCooldownInput',original:'6000',invalid:'-1',
+      restored:'6000',rejected:true,statusVisible:true,requests:[],
+      samples:[['0','0','1000',false,false,true],['500','0','1000',false,true,false],
+        ['-1','0','1000',true,true,false],['6000','0','1000',false,false,true]]});
+  }else if(id==='UI-093'){
+    const providers=['onvif-real-device','external-whep-turn','real-cloud-vlm-provider'];
+    assert(Array.isArray(control) && control.length===providers.length,'missing field provider');
+    for(const kind of providers){
+      const row=control.find(r=>r.kind===kind);
+      assert(row && row.id==='field-evidence-adapter:'+kind && row.visible &&
+        row.status==='not-run' && (row.blocker.endsWith(':'+kind) || row.blocker==='simulationReadinessBlockerRef:'+kind+':conditional-not-run') && row.reason &&
+        row.conditions && !row.conditions.includes('pending') &&
+        row.label.includes('conditional-not-run evidence') &&
+        row.label.includes(['ONVIF','external WHEP/TURN','cloud/VLM provider'][providers.indexOf(kind)]),
+        'missing provider evidence: '+kind);
+    }
+  }
+}
+
 // 서명된 자식 내부에서도 조작과 요청의 소유자, 실제 선택·저장·재조회 값을 다시 연결한다.
 export function verifyWindow(id,child) {
   const {observed,actionId,route,role}=child;

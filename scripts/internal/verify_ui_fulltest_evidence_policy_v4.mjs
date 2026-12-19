@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: Policy v4 UI fulltest 대체 evidence 자격과 현재 v3.9 부분 evidence 경계를 분리 판정한다.
 
-import {currentRegistry,currentReadiness} from './current_feature_registry.mjs';
+import {currentRegistry,currentReadiness,reviewedRunDelta} from './current_feature_registry.mjs';
 import assert from 'node:assert/strict';
 import {activeInvocation,invocationRoot} from './official_run_binding.mjs';
 import {collectedQualification,canonicalParentStableJson,validateCanonicalParentAcceptanceSummary,
@@ -442,15 +442,8 @@ function readClosedCollection(id) {
     !git("status","--porcelain","--untracked-files=all"),"dirty or foreign review source");
   git("merge-base","--is-ancestor",commit,reviewed);
   assert.equal(git("ls-remote","--exit-code","origin",ref),reviewed+"\t"+ref,"review not published");
-  // 실행 뒤에는 판정 연결·신규 반환 원본·진행 기록만 허용한다. 중간 변경 후 복원도 확인한다.
-  const commits=git("rev-list","--reverse",commit+".."+reviewed).split("\n");
-  let previous=commit;
-  for (const next of commits) {
-    assert.equal(git("show","-s","--format=%P",next),previous,"nonlinear review history");
-    const files=git("diff","--no-renames","--name-status",previous,next).split("\n");
-    for (const file of files) assert(/^(M\t(docs\/development-backlog\.md|test\/fixtures\/current_feature_attestations\.json)|A\ttest\/fixtures\/feature-reviews\/[0-9a-f]{64}\.json)$/.test(file),"review changed execution inputs");
-    previous=next;
-  }
+  // 공식 자식의 실행 SHA를 보존한 채 독립 판정에 연결된 도구 변경만 허용한다.
+  reviewedRunDelta(rootDir,commit,reviewed,currentRegistry(rootDir));
   const canonicalCaseIds=readJson(resolveRoot("test/fixtures/ui_fulltest_case_manifest_policy_v4.json")).cases.map(c=>c.testId);
   const parentValidation=validateCanonicalParentAcceptanceSummary({summary:parentSummary,canonicalCaseIds,
     artifactRoot:path.dirname(parentSummaryPath),summaryPath:parentSummaryPath,expectedVerificationCommitSha:commit,

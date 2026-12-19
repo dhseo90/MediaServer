@@ -264,7 +264,8 @@
       ],
       "runners": [
         "scripts/internal/verify_auth_users.sh",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -315,7 +316,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-auth-users"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator가 암호 변경 폼으로 임시 암호를 저장하고 다시 로그인한다. 직전 암호 재사용 거부와 복원 후 로그인 응답을 판독한다. 이력 회전과 제품 경유 복원은 안정화 계정에서 별도로 확인한다."
+      }
     },
     {
       "id": "UI-005",
@@ -4634,7 +4641,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. source health 조회"
+      }
     },
     {
       "id": "SRC-013",
@@ -4721,7 +4731,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v230_conditional_field_evidence.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -4781,7 +4792,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-conditional-field-evidence"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/sources · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops/sources → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SRC-015",
@@ -5413,7 +5430,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. View별 WebRTC client wrapper"
+      }
     },
     {
       "id": "SRC-025",
@@ -6519,7 +6539,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v340_field_bridge_condition_gates.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -6553,7 +6574,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-field-bridge-condition-gates"
+      ]
     },
     {
       "id": "SRC-044",
@@ -6704,7 +6728,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v350_field_evidence_intake.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -6737,7 +6762,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-field-evidence-intake"
+      ]
     },
     {
       "id": "SRC-048",
@@ -6750,7 +6778,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v350_vlm_assisted_ops_explanation.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -6783,7 +6812,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-vlm-assisted-ops-explanation"
+      ]
     },
     {
       "id": "SRC-049",
@@ -7535,7 +7567,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v390_onvif_credential_provider_status.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -7583,7 +7616,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-onvif-credential-provider-status"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/sources · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops/api/onvif/credential-provider-status → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SRC-066",
@@ -7711,7 +7750,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v390_backup_recovery_handoff_validation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -7772,7 +7812,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-backup-recovery-handoff-validation"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/sources · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops/sources → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SRC-068",
@@ -7800,7 +7846,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v390_conditional_field_ai_decisions.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -7860,7 +7907,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-conditional-field-ai-decisions"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/sources · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops/sources → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "RULE-001",
@@ -12314,7 +12367,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "actual-ui": "operator 편집기의 cooldown 하한·간격 유효성, 선택값·요청·응답·권위 재조회와 저장 표시를 대조한다."
+      }
     },
     {
       "id": "RULE-070",
@@ -14860,7 +14916,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. existing connection allowed rule 검증"
+      }
     },
     {
       "id": "RULE-100",
@@ -15227,7 +15286,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v360-rule-va-what-if-replay-pack"
+      ]
     },
     {
       "id": "RULE-110",
@@ -15270,7 +15332,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v370-rule-va-what-if-by-site"
+      ]
     },
     {
       "id": "RULE-111",
@@ -15298,7 +15363,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_vlm_rule_suggestion_draft_bridge.mjs"
+        "scripts/internal/verify_v390_vlm_rule_suggestion_draft_bridge.mjs",
+        "scripts/internal/verify_vlm_rule_suggestion_draft_workflow.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -15358,7 +15424,14 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-vlm-rule-suggestion-draft-bridge",
+        "verify-vlm-rule-suggestion-draft-workflow"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/rules · [data-vlm-rule-draft-index] · activate-control · activate [data-vlm-rule-draft-index] · `verify-v390-vlm-rule-suggestion-draft-bridge`와 `verify-vlm-rule-suggestion-draft-workflow`가 incident review provenance와 sidecar rule suggestion 후보를 `/ops/rules` 이벤트 템플릿 draft로만 연결하고 기존 저장 버튼 전 Rule/Profile registry write, auto-apply, provider/runtime call, EventRecord/Event POST/WebRTC/SSE/WS/media path 변경을 만들지 않음을 확인의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "EVT-001",
@@ -15436,7 +15509,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. ops runtime status 조회"
+      }
     },
     {
       "id": "EVT-002",
@@ -15485,7 +15561,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. lab runtime status 조회"
+      }
     },
     {
       "id": "EVT-003",
@@ -15562,7 +15641,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. ops source health 표시"
+      }
     },
     {
       "id": "EVT-004",
@@ -15777,7 +15859,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. event storage status"
+      }
     },
     {
       "id": "EVT-007",
@@ -16491,7 +16576,8 @@
         "boundary": "독립 요청 판독 GET /ops/api/runtime/status → 200; 화면에서 #dashRuntimeTrendSparkline 관측. 주 조작 operator /ops/dashboard · #dashRuntimeTrendSparkline · assert-visible-read-model · GET /ops/dashboard → 200."
       },
       "normalByArea": {
-        "actual-ui": "기준값을 기록한 뒤 250ms 간격으로 runtime 상태를 3회 읽는다. 매번 ok=true이고 activeSessions와 activeAnalysisTaps가 안정적으로 유지된다. 새로 고친 대시보드 그래프의 표본 수와 두 값의 변화량이 관측과 일치하며 30분·120분 통과를 표시하지 않는다."
+        "actual-ui": "기준값을 기록한 뒤 250ms 간격으로 runtime 상태를 3회 읽는다. 매번 ok=true이고 activeSessions와 activeAnalysisTaps가 안정적으로 유지된다. 새로 고친 대시보드 그래프의 표본 수와 두 값의 변화량이 관측과 일치하며 30분·120분 통과를 표시하지 않는다.",
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. dashboard runtime 요약"
       },
       "areas": [
         "stabilization",
@@ -16694,7 +16780,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. dashboard VA 상태 요약"
+      }
     },
     {
       "id": "EVT-036",
@@ -16815,7 +16904,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_alert_delivery_integrations.mjs"
+        "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -16863,7 +16953,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -16877,7 +16968,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-ops-alert-delivery-integrations"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator의 dry-run 조작과 preview 응답·화면·금지 요청 및 저장 전후의 효과를 대조한다. 실제 전송 계약과 분리한다."
+      }
     },
     {
       "id": "EVT-073",
@@ -17022,7 +17119,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-vlm-assisted-ops-explanation"
+      ]
     },
     {
       "id": "EVT-077",
@@ -17108,7 +17208,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v360-rule-va-what-if-replay-pack"
+      ]
     },
     {
       "id": "EVT-079",
@@ -17280,7 +17383,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v370-rule-va-what-if-by-site"
+      ]
     },
     {
       "id": "EVT-083",
@@ -17367,7 +17473,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-outcome-observer-reconciliation"
+      ]
     },
     {
       "id": "EVT-085",
@@ -17411,7 +17520,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-receipt-bundle"
+      ]
     },
     {
       "id": "EVT-086",
@@ -17525,7 +17637,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. viewer live WebRTC session 생성"
+      }
     },
     {
       "id": "CLIENT-004",
@@ -17568,7 +17683,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. viewer live ICE candidate 처리"
+      }
     },
     {
       "id": "CLIENT-005",
@@ -17653,7 +17771,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. viewer live session 종료"
+      }
     },
     {
       "id": "CLIENT-006",
@@ -18634,7 +18755,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. VA overlay 표시"
+      }
     },
     {
       "id": "CLIENT-022",
@@ -19550,7 +19674,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v360-client-notice-preview"
+      ]
     },
     {
       "id": "CLIENT-035",
@@ -19694,7 +19821,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v370-client-notice-by-site-view-group"
+      ]
     },
     {
       "id": "CLIENT-038",
@@ -19945,7 +20075,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-outcome-observer-reconciliation"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "CLIENT-042",
@@ -20022,7 +20158,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-receipt-bundle"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-boundary · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "MEDIA-002",
@@ -20084,7 +20226,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. generic WebRTC session",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. generic WebRTC session"
+      }
     },
     {
       "id": "MEDIA-003",
@@ -20166,7 +20312,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WHEP session",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. WHEP session"
+      }
     },
     {
       "id": "MEDIA-004",
@@ -20247,7 +20397,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WHIP publish session",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. WHIP publish session"
+      }
     },
     {
       "id": "MEDIA-005",
@@ -20467,7 +20621,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WebRTC session 삭제"
+      }
     },
     {
       "id": "MEDIA-016",
@@ -20535,7 +20692,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. H.264 sample playback"
+      }
     },
     {
       "id": "MEDIA-019",
@@ -20590,7 +20750,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. DataChannel metadata 송신"
+      }
     },
     {
       "id": "LAB-001",
@@ -21386,7 +21549,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. metadata stream"
+      }
     },
     {
       "id": "LAB-016",
@@ -21429,7 +21595,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WS VA metadata /ws/va-metadata"
+      }
     },
     {
       "id": "LAB-017",
@@ -21531,7 +21700,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. tap metadata stream"
+      }
     },
     {
       "id": "LAB-021",
@@ -22392,7 +22564,9 @@
         "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -22423,12 +22597,16 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence"
+      ]
     },
     {
       "id": "LAB-042",
@@ -22443,7 +22621,8 @@
         "scripts/internal/event_clip_reuse_smoke.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -22479,7 +22658,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence"
+      ]
     },
     {
       "id": "LAB-044",
@@ -23209,7 +23391,9 @@
         "src/ingress/webrtc_http_server_detail.h"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23240,7 +23424,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence",
+        "verify-vlm-runtime-opt-in-contract"
+      ]
     },
     {
       "id": "SAFE-027",
@@ -23282,7 +23470,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence"
+      ]
     },
     {
       "id": "SAFE-028",
@@ -23400,7 +23591,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence"
+      ]
     },
     {
       "id": "SAFE-035",
@@ -23575,7 +23769,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-client-safe-event-digest"
+      ]
     },
     {
       "id": "SAFE-110",
@@ -23660,7 +23857,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-client-safe-resolution-digest"
+      ],
+      "normalByArea": {
+        "actual-ui": "viewer /client/events · 직접 UI 컨트롤 없음 · assert-product-boundary · GET /client/api/views/{id}/events → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-119",
@@ -23745,7 +23948,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-client-safe-source-status-digest"
+      ],
+      "normalByArea": {
+        "actual-ui": "viewer /client/events · 직접 UI 컨트롤 없음 · assert-product-boundary · GET /client/api/views/{id}/events → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-140",
@@ -23820,7 +24029,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-ops-command-workspace-ui"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · [data-testid=\"ops-home-page\"] · assert-read-model · V350 Step 6 Ops command workspace UI boundary의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-190",
@@ -24328,7 +24543,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v390_action_execution_deferral_decision.mjs"
+        "scripts/internal/verify_v390_action_execution_deferral_decision.mjs",
+        "scripts/internal/verify_v380_ops_action_control_workspace_ui.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24359,7 +24575,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-ops-action-control-workspace-ui"
+      ]
     },
     {
       "id": "OPS-176",
@@ -24372,7 +24591,8 @@
         "scripts/internal/managed_api_observations.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v350_field_evidence_intake.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24405,7 +24625,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-field-evidence-intake"
+      ]
     },
     {
       "id": "OPS-177",
@@ -24421,7 +24644,9 @@
         "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_reid_readiness_consistency.mjs"
+        "scripts/internal/verify_v390_reid_readiness_consistency.mjs",
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
+        "scripts/internal/verify_reid_advanced_tracking_experiment.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24456,7 +24681,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-analysis-state",
+        "verify-reid-advanced-tracking"
+      ]
     },
     {
       "id": "OPS-184",
@@ -24471,7 +24700,8 @@
         "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs"
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/verify_analysis_state_review4_wrapper.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24506,7 +24736,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-analysis-state"
+      ]
     },
     {
       "id": "VMS-BUNDLE",
@@ -24930,7 +25163,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. /client/live 시청자 Live"
+      }
     },
     {
       "id": "UI-016",
@@ -28171,7 +28407,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v320_action_readiness_checklist.mjs"
+        "scripts/internal/verify_v320_action_readiness_checklist.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -28211,7 +28448,8 @@
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -28225,7 +28463,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-action-readiness-checklist"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator의 unified resolution detail에서 readiness status, rule draft, evidence bundle, notification checklist와 blocker chip 및 금지 자료·자동 쓰기 부재를 직접 판독한다."
+      }
     },
     {
       "id": "UI-069",
@@ -29256,7 +29500,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v360_field_evidence_simulation_adapter.mjs"
+        "scripts/internal/verify_v360_field_evidence_simulation_adapter.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -29296,7 +29541,8 @@
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -29310,7 +29556,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v360-field-evidence-simulation-adapter"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator 대시보드의 ONVIF, external WHEP/TURN, cloud/VLM provider별 not-run 사유·조건과 blocker를 구분하고 민감값 비노출을 확인한다."
+      }
     },
     {
       "id": "UI-094",
@@ -30437,7 +30689,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-vlm-promotion-trust-boundary"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/vlm · [data-testid=\"ops-vlm-page\"] · exact-readback · V390 VLM server-verified promotion UI의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "UI-114",
@@ -30692,7 +30950,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. tracker lite"
+      }
     },
     {
       "id": "RULE-036",
@@ -30801,7 +31062,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. tracker kalman-lite"
+      }
     },
     {
       "id": "RULE-037",
@@ -30910,7 +31174,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. tracker bytetrack"
+      }
     },
     {
       "id": "RULE-038",
@@ -31127,7 +31394,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. Re-ID assist"
+      }
     },
     {
       "id": "RULE-041",
@@ -33533,7 +33803,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_browser_callback_boundary.mjs"
+        "scripts/internal/v390_ui_browser_callback_boundary.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -33585,7 +33856,8 @@
         "scripts/internal/v390_ui_browser_callback_boundary.mjs",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "uiCases": [
         {
@@ -33599,7 +33871,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v260-runtime-dashboard-trends"
+      ],
+      "normalByArea": {
+        "actual-ui": "대시보드의 세 상태 요청과 page-local baseline 대비 delta·sparkline 표시 및 금지 요청과 전후 상태를 대조한다."
+      }
     },
     {
       "id": "EVT-049",
@@ -34067,7 +34345,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v260-runtime-dashboard-trends"
+      ]
     },
     {
       "id": "SAFE-038",
@@ -34825,7 +35106,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-unified-ops-events-workspace"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/events · body.ops-shell · assert-absence · V320 Step 3 unified workspace boundary의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-138",
@@ -34901,7 +35188,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-incident-to-command-handoff"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/events · body.ops-shell · assert-absence · V350 Step 4 handoff read-only boundary의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-189",
@@ -34943,7 +35236,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-ops-action-control-workspace-ui"
+      ]
     },
     {
       "id": "OPS-065",
@@ -34985,7 +35281,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-operator-feature-correction"
+      ]
     },
     {
       "id": "OPS-180",
@@ -36224,7 +36523,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. viewer live SDP answer 처리"
+      }
     },
     {
       "id": "CLIENT-011",
@@ -36373,7 +36675,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. multi-channel playback"
+      }
     },
     {
       "id": "SAFE-016",
@@ -36546,7 +36851,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-ui-blocking-dialog-policy"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-024",
@@ -36569,7 +36880,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -36622,7 +36934,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-vlm-privacy-transfer-guard"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-031",
@@ -37715,7 +38033,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/verify_v310_operator_feature_correction.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37767,7 +38086,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-operator-feature-correction"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-105",
@@ -37841,7 +38166,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-evidence-quality-layer"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-106",
@@ -37860,7 +38191,9 @@
       ],
       "runners": [
         "scripts/internal/verify_v320_source_reliability_context.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37900,7 +38233,8 @@
         "test/vms/source_effects.test.mjs",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [
         {
@@ -37914,7 +38248,14 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-source-reliability-context",
+        "verify-v320-source-reliability-runtime-sample"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-107",
@@ -37988,7 +38329,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-ai-review-quality-context"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-108",
@@ -38062,7 +38409,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-operator-resolution-flow"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-109",
@@ -38137,7 +38490,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-action-readiness-checklist"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-111",
@@ -38212,7 +38571,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-resolution-search-metrics"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-117",
@@ -38287,7 +38652,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-incident-source-correlation-layer"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-118",
@@ -38361,7 +38732,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-operator-recheck-recovery-queue"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-121",
@@ -38438,7 +38815,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-source-reliability-search-metrics"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-122",
@@ -38516,7 +38899,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-ops-backup-recovery-source-handoff"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-130",
@@ -38590,7 +38979,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-approval-gated-recovery-checklist-audit"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-131",
@@ -38666,7 +39061,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-client-safe-maintenance-digest"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "SAFE-132",
@@ -38742,7 +39143,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-drill-evidence-export-cleanup-manifest"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops → 200의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "VMS-AUTH",
@@ -39125,7 +39532,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. media path와 metadata path 분리"
+      }
     },
     {
       "id": "MEDIA-020",
@@ -39172,7 +39582,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WebRTC media 실패와 DataChannel 실패 분리"
+      }
     },
     {
       "id": "SAFE-009",
@@ -39219,7 +39632,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WebRTC media path 유지"
+      }
     },
     {
       "id": "VMS-LIVE",
@@ -39489,7 +39905,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다."
+      }
     },
     {
       "id": "EVT-008",
@@ -39881,7 +40301,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. V310-S02 encoded event clip encoder pipeline",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. V310-S02 encoded event clip encoder pipeline"
+      }
     },
     {
       "id": "EVT-060",
@@ -40322,7 +40746,11 @@
           "action": "운영 검색 화면과 결과·원본 요청의 거부 및 정보 비노출을 확인한다.",
           "oracle": "test/vms/search_detail_browser.mjs"
         }
-      ]
+      ],
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다."
+      }
     },
     {
       "id": "UI-076",
@@ -41039,7 +41467,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. RTSP 입력을 선택한다. 신규 입력과 공개 연결을 각각 POST로 생성하고 두 목록에서 다시 읽는다. 기존 항목 수정은 해당 ID에 PUT한다."
+      }
     },
     {
       "id": "SRC-003",
@@ -41155,7 +41586,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. HTTP 또는 HLS 입력을 선택한다. 신규 입력과 공개 연결을 각각 POST로 생성하고 두 목록에서 다시 읽는다. 기존 항목 수정은 해당 ID에 PUT한다."
+      }
     },
     {
       "id": "SRC-004",
@@ -41280,7 +41714,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 외부 WHEP 입력을 선택한다. 신규 입력과 공개 연결을 각각 POST로 생성하고 두 목록에서 다시 읽는다. 기존 항목 수정은 해당 ID에 PUT한다."
+      }
     },
     {
       "id": "SRC-005",
@@ -41400,7 +41837,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 게시된 WHIP 입력 ID를 선택한다. 신규 입력과 공개 연결을 각각 POST로 생성하고 두 목록에서 다시 읽는다. 기존 항목 수정은 해당 ID에 PUT한다."
+      }
     },
     {
       "id": "SRC-007",
@@ -41973,7 +42413,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WHIP 게시 ID와 레지스트리·공개 연결을 대조한 뒤 게시와 소비를 종료한다."
+      }
     },
     {
       "id": "MEDIA-010",
@@ -42050,7 +42493,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WHEP 입력의 저장된 주소와 공개 세션 생성·종료를 대조한다."
+      }
     },
     {
       "id": "SAFE-129",
@@ -42406,7 +42852,11 @@
           "action": "파일 채널을 등록하고 부분 저장을 재조회해 누락된 공개 연결만 복구한 뒤 실제 시청, 세션 반환과 분석 설정 이동을 확인한다.",
           "oracle": "test/vms/channels_browser.mjs"
         }
-      ]
+      ],
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 파일 채널을 등록하고 부분 저장을 재조회해 누락된 공개 연결만 복구한 뒤 실제 시청, 세션 반환과 분석 설정 이동을 확인한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 파일 채널을 등록하고 부분 저장을 재조회해 누락된 공개 연결만 복구한 뒤 실제 시청, 세션 반환과 분석 설정 이동을 확인한다."
+      }
     },
     {
       "id": "AUTH-012",
@@ -43301,7 +43751,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 프로파일과 이벤트 템플릿을 정하고 영상 좌표를 편집해 채널 분석 설정을 연결한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 프로파일과 이벤트 템플릿을 정하고 영상 좌표를 편집해 채널 분석 설정을 연결한다."
+      }
     },
     {
       "id": "VMS-SCENARIOS",
@@ -43797,7 +44251,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 채널과 기간의 원본·이벤트 구간을 보고 UTC를 선택해 검증한 원본 위치로 이동한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 채널과 기간의 원본·이벤트 구간을 보고 UTC를 선택해 검증한 원본 위치로 이동한다."
+      }
     },
     {
       "id": "VMS-EVENTS",
@@ -44063,7 +44521,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/events에서 #eventFilter로 목록을 좁혀 상세와 기존 검토를 열고 사진·클립·연결 원본을 확인한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/events에서 #eventFilter로 목록을 좁혀 상세와 기존 검토를 열고 사진·클립·연결 원본을 확인한다."
+      }
     },
     {
       "id": "VMS-SEARCH",
@@ -44350,7 +44812,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/search에서 구조화 조건과 장면 범위를 적용하고 페이지·취소·재시도·상세 원본을 확인한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/search에서 구조화 조건과 장면 범위를 적용하고 페이지·취소·재시도·상세 원본을 확인한다."
+      }
     },
     {
       "id": "VMS-EVIDENCE",
@@ -44644,7 +45110,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/search에서 구조화·장면 결과를 보존하고 /ops/events에서도 같은 채널의 목록·상세·출처와 자료를 다시 연다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/search에서 구조화·장면 결과를 보존하고 /ops/events에서도 같은 채널의 목록·상세·출처와 자료를 다시 연다."
+      }
     },
     {
       "id": "VMS-REVIEW",
@@ -44979,7 +45449,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/events와 /ops/search에서 A 기록의 대상과 표본을 확인하고 명세 확인 뒤 실행, 취소 및 결과 재조회를 수행한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/events와 /ops/search에서 A 기록의 대상과 표본을 확인하고 명세 확인 뒤 실행, 취소 및 결과 재조회를 수행한다."
+      }
     },
     {
       "id": "VMS-OPS-DASHBOARD",
@@ -45275,7 +45749,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/home에서 구성과 시청 상태를 확인하고 /ops/dashboard에서 소스·이벤트 요약과 원인·인시던트·이벤트 진단으로 이동한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/home에서 구성과 시청 상태를 확인하고 /ops/dashboard에서 소스·이벤트 요약과 원인·인시던트·이벤트 진단으로 이동한다."
+      }
     },
     {
       "id": "VMS-CLIENT-DASHBOARD",
@@ -45585,7 +46063,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. viewer가 /client/dashboard에서 허용 채널을 비교하고 기존 이벤트와 라이브로 이동하거나 접근을 요청한다. 관리자는 Preview로 확인한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. viewer가 /client/dashboard에서 허용 채널을 비교하고 기존 이벤트와 라이브로 이동하거나 접근을 요청한다. 관리자는 Preview로 확인한다."
+      }
     },
     {
       "id": "VMS-INTEGRATIONS",
@@ -45900,7 +46382,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 운영자가 /ops/vlm에서 후보 조건과 저장 프로필을 관리하고 /ops/events에서 알림 대상과 모의 전송 이력을 확인한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 운영자가 /ops/vlm에서 후보 조건과 저장 프로필을 관리하고 /ops/events에서 알림 대상과 모의 전송 이력을 확인한다."
+      }
     },
     {
       "id": "EVT-034",
@@ -46174,7 +46660,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-field-bridge-condition-gates"
+      ]
     },
     {
       "id": "LAB-060",
@@ -46277,7 +46766,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-field-bridge-condition-gates"
+      ]
     },
     {
       "id": "LAB-111",
@@ -46321,7 +46813,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-ops-action-route-boundary"
+      ]
     },
     {
       "id": "LAB-112",
@@ -46365,7 +46860,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-capability-contract"
+      ]
     },
     {
       "id": "LAB-113",
@@ -46409,7 +46907,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-request-ledger-contract"
+      ]
     },
     {
       "id": "LAB-114",
@@ -46453,7 +46954,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-approval-decision-gate"
+      ]
     },
     {
       "id": "LAB-115",
@@ -46497,7 +47001,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-readiness-preflight"
+      ]
     },
     {
       "id": "LAB-116",
@@ -46541,7 +47048,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-source-recheck-action-pilot"
+      ]
     },
     {
       "id": "LAB-117",
@@ -46585,7 +47095,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-client-notice-draft-queue"
+      ]
     },
     {
       "id": "LAB-118",
@@ -46629,7 +47142,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-rule-draft-action-package"
+      ]
     },
     {
       "id": "LAB-119",
@@ -46673,7 +47189,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-outcome-observer-reconciliation"
+      ]
     },
     {
       "id": "LAB-120",
@@ -46717,7 +47236,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v380-action-receipt-bundle"
+      ]
     },
     {
       "id": "SAFE-037",
@@ -47021,7 +47543,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-reliability-timeline-health-history"
+      ]
     },
     {
       "id": "SAFE-125",
@@ -47065,7 +47590,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-continuity-drill-contract"
+      ]
     },
     {
       "id": "VMS-ACCEPTANCE",
@@ -47239,7 +47767,9 @@
         "scripts/internal/verify_v390_longrun_evidence_measurement_contract.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_core_oracles.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "AGENTS.md",
+        "docs/development-methodology.md"
       ],
       "runners": [
         "scripts/internal/verify_release_metadata_consistency.mjs",
@@ -47601,9 +48131,17 @@
         "test/vms/managed_post.test.mjs",
         "test/vms/review_pages.test.mjs",
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
-        "scripts/internal/run_recording_search_ui_acceptance.mjs"
+        "scripts/internal/run_recording_search_ui_acceptance.mjs",
+        "AGENTS.md",
+        "docs/development-methodology.md",
+        "scripts/internal/recording_ui_after_playback.mjs",
+        "scripts/internal/run_recording_ui_acceptance.mjs"
       ],
-      "uiCases": []
+      "uiCases": [],
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 개발 후보의 소스 버전·실행 경로와 두 플랫폼 배포를 대조하고 기존 기능별 실제 UI와 안정화·장시간 판정을 통합한다. 공식 UI 수집과 종료 후 독립 적격 판정을 대조한다."
+      }
     },
     {
       "id": "OPS-041",
@@ -47779,7 +48317,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 공식 인수의 실행 순서·소유권·종료와 최초 실패를 대조한다."
+      }
     },
     {
       "id": "SAFE-202",
@@ -47946,7 +48487,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 최초 실패와 정리 결과를 보존하고 누락되거나 변조된 관측을 거부한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 최초 실패와 정리 결과를 보존하고 누락되거나 변조된 관측을 거부한다."
+      }
     },
     {
       "id": "OPS-168",
@@ -48016,7 +48561,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. 장시간 단계별 실측과 반복 순서를 종료 뒤 대조한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. 장시간 단계별 실측과 반복 순서를 종료 뒤 대조한다."
+      }
     },
     {
       "id": "SRC-036",
@@ -48930,7 +49479,9 @@
       ],
       "runners": [
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/v390_ui_native_exact_cases.json"
@@ -48968,7 +49519,8 @@
         "test/vms/source_effects.test.mjs",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [
         {
@@ -48979,7 +49531,13 @@
           "action": "assert-product-state · GET /ops/api/events/reviews → 200 · 사건별 sourceReliability 판독",
           "oracle": "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs"
         }
-      ]
+      ],
+      "stabilizationCommands": [
+        "verify-v320-source-reliability-runtime-sample"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/events · 직접 UI 컨트롤 없음 · assert-product-state · GET /ops/api/events/reviews → 200 · 사건별 sourceReliability 판독의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "OPS-089",
@@ -49024,7 +49582,10 @@
         "scripts/internal/verify_v330_ops_backup_recovery_source_handoff.mjs",
         "docs/stream-verification.md"
       ],
-      "uiCases": []
+      "uiCases": [],
+      "stabilizationCommands": [
+        "verify-v330-ops-backup-recovery-source-handoff"
+      ]
     },
     {
       "id": "SAFE-001",
@@ -49189,7 +49750,11 @@
         "test/fixtures/v390_ui_native_exact_cases.json",
         "test/vms/official_build_profile.py"
       ],
-      "uiCases": []
+      "uiCases": [],
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. Event POST 접수별 만료와 비동기 전송·미디어 비차단을 검증한다.",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. Event POST 접수별 만료와 비동기 전송·미디어 비차단을 검증한다."
+      }
     },
     {
       "id": "EVT-041",
@@ -50809,7 +51374,13 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v350-incident-to-command-handoff"
+      ],
+      "normalByArea": {
+        "actual-ui": "operator /ops/events · 직접 UI 컨트롤 없음 · OpsV320UnifiedResolutionWorkspaceItemJson · /ops/api/events/reviews의 실제 조작·응답 반영과 등록 정상 조건의 화면 표시·비노출을 확인한다. 지정 명령은 안정화에서 판독한다."
+      }
     },
     {
       "id": "LAB-061",
@@ -50897,7 +51468,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v250-incident-timeline-graph"
+      ]
     },
     {
       "id": "LAB-066",
@@ -51059,7 +51633,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v250-redacted-incident-evidence-bundle"
+      ]
     },
     {
       "id": "LAB-069",
@@ -51103,7 +51680,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v260-incident-memory-productization"
+      ]
     },
     {
       "id": "LAB-070",
@@ -51501,7 +52081,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v280-incident-action-readiness-queue"
+      ]
     },
     {
       "id": "LAB-080",
@@ -51545,7 +52128,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v280-approval-gated-rule-draft"
+      ]
     },
     {
       "id": "LAB-081",
@@ -51589,7 +52175,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v280-evidence-intake-field-readiness"
+      ]
     },
     {
       "id": "LAB-082",
@@ -51633,7 +52222,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v280-runtime-evidence-window"
+      ]
     },
     {
       "id": "SAFE-002",
@@ -52025,7 +52617,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-operator-resolution-flow"
+      ]
     },
     {
       "id": "SAFE-094",
@@ -52079,7 +52674,10 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-event-clip-contract"
+      ]
     },
     {
       "id": "MEDIA-001",
@@ -52141,7 +52739,11 @@
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. RTSP egress",
+        "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. RTSP egress"
+      }
     }
   ]
 }

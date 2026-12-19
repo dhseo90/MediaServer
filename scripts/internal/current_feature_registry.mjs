@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {gateWindows,readGateWindow,uiWindows,verifyWindow} from './feature_observations.mjs';
+import {checkControlObservation,gateWindows,readGateWindow,uiWindows,verifyWindow} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -284,23 +284,60 @@ export function verifyRuleReview(row, readArtifact) {
   assert.deepEqual(e.requests.filter(r=>r.role==='admin' && n.navigation.includes(r.path)).map(r=>r.path),n.navigation);
 }
 
+// 역할과 조작이 지정된 UI 조건은 동일 ID의 직접 관측을 한 번만 판정한다.
+// API 거부·미디어·세대·부하 조건과 별도 집중 동작은 이 분기에 들어오지 않는다.
+export function uiOwnedConditions(def) {
+  if(!def?.areas.includes('actual-ui') || !def.areas.includes('stabilization') ||
+     !def.uiCases.some(c=>c.id===def.id))return [];
+  const kinds=[];
+  if(/^(진입 화면의 독립 판독|전송 금지: (POST|PUT)|응답에서 제외:)/.test(def.expect.error))kinds.push('error');
+  if(/(화면에서 |화면 판독 |주 조작 )/.test(def.expect.boundary))kinds.push('boundary');
+  return kinds;
+}
+
+// 이미 같은 자식 명령을 실행하는 게이트의 봉인 로그에서 종료와 실제 출력을 함께 읽는다.
+const ownedGates=new Set(['verify-ops-source-registry-api','verify-v390-review4-lab-core-api']);
+const insideGate=new Map([
+  ['verify-v320-source-reliability-runtime-sample','verify-v390-review4-lab-core-api'],
+  ['verify-v360-field-evidence-simulation-adapter','verify-ops-source-registry-api'],
+  ['verify-vlm-runtime-opt-in-contract','verify-v230-vlm-opt-in-operational-evidence'],
+  ['verify-vlm-privacy-transfer-guard','verify-v230-vlm-opt-in-operational-evidence'],
+]);
+// 주 명령은 한 번만 계획하고, 결과는 해당 기능별로 서로 다른 실제 좌표에서 읽는다.
+export function stabilizationCommands(definitions) {
+  return [...new Set(definitions.flatMap(def=>def.stabilizationCommands??[])
+    .map(name=>insideGate.get(name)??name))].filter(name=>!ownedGates.has(name)).sort();
+}
+
 export function expectationsForArea(def, area) {
   assert(def.areas.includes(area),def.id+' unregistered execution area');
   if (!def.normalByArea || !Object.hasOwn(def.normalByArea,area)) return def.expect;
   return {...def.expect,normal:def.normalByArea[area]};
 }
 function validateDefinition(snapshot, def, scope, baselineIds, predecessorPaths) {
-  keys(def,['id','version','owner','implemented','sources','consumers','runners','fixtures','oracles','action','expect','normalByArea','areas','levels','impacts','changedPaths','uiCases','replacements']);
+  keys(def,['id','version','owner','implemented','sources','consumers','runners','fixtures','oracles','action','expect','normalByArea','stabilizationCommands','areas','levels','impacts','changedPaths','uiCases','replacements']);
   assert(def.version===scope.version && message(def.owner) && typeof def.implemented==='boolean' && message(def.action), def.id+' incomplete definition');
   keys(def.expect,['normal','error','boundary']);
   assert(['normal','error','boundary'].every(k=>message(def.expect[k])) && new Set(Object.values(def.expect)).size===3, def.id+' independent expected outcomes missing');
   assert(unique(def.areas) && def.areas.length && def.areas.every(a=>areas.includes(a)) && unique(def.levels) && def.levels.includes('L0') &&
     def.levels.every(l=>['L0','L1','L2','L3'].includes(l)) && (!def.areas.length || def.levels.includes('L3')), def.id+' validation levels or domains differ');
   if (Object.hasOwn(def,'normalByArea')) {
-    keys(def.normalByArea,['actual-ui']);
+    keys(def.normalByArea,['actual-ui','30min','120min']);
+    assert(Object.keys(def.normalByArea).length && Object.entries(def.normalByArea).every(([area,text])=>
+      def.areas.includes(area) && message(text) && !Object.values(def.expect).includes(text) &&
+      (area==='actual-ui'||(def.areas.includes('stabilization') && text.includes(parseInt(area)+'분')))) &&
+      unique(Object.values(def.normalByArea)),def.id+' invalid area responsibility');
     const normal=def.normalByArea['actual-ui'];
-    assert(def.areas.includes('actual-ui') && def.areas.some(area=>area==='30min' || area==='120min') &&
+    if(normal!==undefined)
+    assert(def.areas.includes('actual-ui') && (def.areas.some(area=>area==='30min' || area==='120min') ||
+      (def.areas.includes('stabilization') && def.uiCases.some(c=>c.id===def.id))) &&
       message(normal) && !Object.values(def.expect).includes(normal),def.id+' invalid bounded UI expectation');
+  }
+  if (def.stabilizationCommands!==undefined) {
+    assert(def.areas.includes('stabilization') && unique(def.stabilizationCommands) && def.stabilizationCommands.length &&
+      def.stabilizationCommands.every(c=>/^verify-[a-z0-9-]+$/.test(c) &&
+        (Object.values(def.expect).some(text=>text.includes(c)) || def.runners.includes('scripts/internal/'+c.replaceAll('-','_')+'.sh') ||
+         def.runners.includes('scripts/internal/'+c.replaceAll('-','_')+'.mjs'))),def.id+' invalid stabilization command');
   }
   assert(unique(def.impacts) && def.impacts.every(i=>['media','resource','lifetime','ui','contract','documentation'].includes(i)), def.id+' invalid impact');
   assert(def.areas.includes('120min')===scope.longrun120 && (scope.longrun120 || !def.impacts.some(i=>['media','resource','lifetime'].includes(i))), def.id+' required duration omitted');
@@ -752,9 +789,54 @@ export function readMeasurement(readBytes, source) {
 
 // runFiles는 감독 종료 시 봉인한 원본의 file → sha256이다.
 // 같은 파일을 여러 조건에서 읽을 수 있다. 각 조건에서 무엇을 확인했는지는 독립 검토한다.
-export function compareChecks(readBytes, runFiles, observations, supervision) {
+export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
+  const delegated=supervision?.area==='stabilization'?uiOwnedConditions(definition):[];
+  if(supervision?.area==='stabilization' && definition?.stabilizationCommands){
+    const stage=JSON.parse(supervision.raw).stages.find(s=>s.id==='feature-gates');
+    for(const name of definition.stabilizationCommands){
+      const command=insideGate.get(name)??name;
+      const vlm=command==='verify-v230-vlm-opt-in-operational-evidence';
+      const gates=stage.checks.filter(c=>c.command==='./server.sh '+command+
+        (vlm?' --json-report '+path.join(path.dirname(c.logPath),'vlm-operational.json'):''));
+      const gate=gates[0];
+      assert(gates.length===1 && gate.id===command.slice(7) && gate.status==='PASS' &&
+        gate.actualExitCode===0 && gate.exitCode===0 && !gate.signal && !gate.error,
+        'required command not completed: '+name);
+      const files=[...runFiles.keys()].filter(file=>path.basename(gate.logPath)===path.basename(file));
+      if(vlm && files.length===1){
+        const file=path.join(path.dirname(files[0]),'vlm-operational.json');
+        const raw=readBytes(file);
+        assert.equal(digest(raw),runFiles.get(file),'VLM evidence digest differs');
+        const report=JSON.parse(raw);
+        assert.equal(report.status,'pass');
+        if(command!==name){
+          const fileName=name.replaceAll('-','_')+'.mjs';
+          const children=report.executions.filter(c=>c.script===fileName);
+          assert(children.length===1 && children[0].exit===0 && !children[0].signal &&
+            children[0].stdout.includes('- fail: 0'),'unbound VLM child command: '+name);
+          files[0]=file;
+        }
+      }else if(command!==name && files.length===1){
+        const raw=readBytes(files[0]);
+        assert.equal(digest(raw),runFiles.get(files[0]));
+        const samples=raw.toString().split(/\r?\n/).filter(line=>line.startsWith('{"command":"'+name+'"')).map(line=>JSON.parse(line));
+        assert(samples.length===1 && samples[0].exit===0 && !samples[0].signal &&
+          message(samples[0].stdout) && (name!=='verify-v320-source-reliability-runtime-sample' ||
+          samples[0].stdout.includes('[pass] fixture item contains sourceReliability schema')),'unbound child command: '+name);
+      }
+      assert(files.length===1 && Object.values(observations.checks).some(check=>
+        check.sources?.some(source=>source.file===files[0])), 'required command has no measurement: '+name);
+    }
+  }
   for (const kind of ['normal', 'error', 'boundary']) {
     const check = observations.checks[kind];
+    if(delegated.includes(kind) && !Object.hasOwn(check,'sources')){
+      const links=check.supplements?.filter(x=>x.id===definition.id && x.area==='actual-ui' && x.kind===kind);
+      assert(observations.featureId===definition.id && links?.length===1 && !check.supervision &&
+        hashPattern.test(links[0].observationsSha256) && check.observed===links[0].observed &&
+        check.expected===definition.expect[kind], 'missing matching UI observation: '+kind);
+      continue;
+    }
     assert(Array.isArray(check.sources) && check.sources.length, 'missing sources: ' + kind);
     const measured = check.sources.map(source => {
       assert(runFiles.has(source.file) && runFiles.get(source.file) === source.sha256,
@@ -762,6 +844,40 @@ export function compareChecks(readBytes, runFiles, observations, supervision) {
       return readMeasurement(readBytes, source);
     });
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
+    if(kind==='normal' && supervision?.area==='stabilization' && definition?.stabilizationCommands){
+      // 정적 명령 성공은 실제 서버의 성공·거부·저장·전송 좌표와 구분한다.
+      const product=measured.flatMap((text,i)=>{
+        if(typeof text!=='string' || !/-(ops-source-registry-api|v390-review4-lab-core-api)\.log$/.test(check.sources[i].file))return [];
+        return text.split(/\r?\n/).filter(line=>line.startsWith('{"method":') ||
+          line.startsWith('{"managedPost":')).map(line=>JSON.parse(line));
+      });
+      const response=(role,route,status,method='GET')=>product.find(row=>row.role===role && row.method===method &&
+        row.route===route && row.status===status && hashPattern.test(row.sha256));
+      const {id}=definition;
+      if(id==='UI-067'||id==='UI-093'){
+        const route=id==='UI-067'?'/ops/api/events/reviews':'/ops/api/live-operations/simulation/field-evidence-adapter';
+        assert(response('admin',route,200)?.observed && response('viewer',route,403),'missing actual access boundary');
+      }
+      if(id==='EVT-038'||id==='EVT-048'){
+        assert(product.some(row=>row.managedPost),'missing managed POST transport observation');
+        if(id==='EVT-048')assert(response('admin','/ops/api/runtime/status',200) &&
+          response('admin','/ops/api/source-health',200),'missing dashboard API observations');
+      }
+      if(id==='LAB-038'){
+        const role='development-off',root='/ops/api/vlm/profiles';
+        const route=product.find(row=>row.method==='PUT' && row.route.startsWith(root+'/') && row.status===400)?.route;
+        assert(route && response(role,root,201,'POST') && response(role,route,400,'PUT') &&
+          response(role,route,200,'PUT') && response(role,route,200) && response(role,route,200,'DELETE') &&
+          response(role,route,404) && response('viewer',root,403),'missing VLM profile lifecycle or refusal');
+      }
+      if(id==='UI-004'){
+        const auth=measured.filter((_,i)=>check.sources[i].file.endsWith('-auth-users.log')).join('\n');
+        for(const marker of ['password_history original password immediate history reuse rejected',
+          'password history count rotation succeeds','original password restored after history count rotation',
+          'SaveUsersFile-backed password change lifecycle final login succeeds'])
+          assert(auth.includes(marker),'missing password history observation: '+marker);
+      }
+    }
     // 단계·시계·반환의 원본 좌표는 직접 측정에만 덧붙인다. PASS나 요청 분 수는 인용할 수 없다.
     if (Object.hasOwn(check,'supervision')) {
       assert(supervision && Array.isArray(check.supervision) && check.supervision.length,'missing supervision');
@@ -2064,15 +2180,19 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     verifyWindow(id,child);
     return {window:primaryCoordinate(collection.children,definition.uiCases.find(row=>row.id===id),['featureWindow'])};
   }
-  if(area==='stabilization' && gateWindows.has(id)){
-    const roleSources=sealed.roles.get(id);
-    assert(roleSources?.length,'missing sealed role observations');
-    const result={roleSources};
+  if(area==='stabilization' && (gateWindows.has(id) || uiReceipt)){
+    const result={};
+    if(gateWindows.has(id)){
+      result.roleSources=sealed.roles.get(id);
+      assert(result.roleSources?.length,'missing sealed role observations');
+    }
     if(definition.uiCases.length && uiReceipt){
       assert(uiReceipt.id===id && uiReceipt.area==='actual-ui' && uiReceipt.commit===receipt.commit &&
         uiReceipt.tree===receipt.tree && digest(uiObservations)===uiReceipt.observations.sha256);
       const {checks}=JSON.parse(uiObservations);
-      result.supplements=Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{
+      const kinds=gateWindows.has(id)?['normal','error','boundary']:uiOwnedConditions(definition);
+      if(definition.normalByArea?.['actual-ui'] && !kinds.includes('normal'))kinds.push('normal');
+      result.supplements=Object.fromEntries(kinds.map(kind=>[kind,{
         id,area:'actual-ui',kind,observationsSha256:uiReceipt.observations.sha256,observed:checks[kind].observed,
         reason:'같은 후보에서 이 조건의 실제 주 조작·화면 결과를 역할별 응답과 대조한다.',
       }]));
@@ -2091,7 +2211,12 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
     result[key]=ref;
   }
   for(const [kind,link] of Object.entries(supplements??{})){
-    const list=result.checks[kind].supplements??=[];
+    const check=result.checks[kind];
+    if(!Object.hasOwn(check,'sources') && uiOwnedConditions(definition).includes(kind)){
+      if(Object.hasOwn(check,'observed'))assert.equal(check.observed,link.observed);
+      check.observed=link.observed;
+    }
+    const list=check.supplements??=[];
     const prior=list.filter(row=>row.id===link.id && row.area===link.area && row.kind===kind);
     if(!prior.length)list.push(link);
     else assert.deepEqual(prior,[link],'conflicting supplemental observation');
@@ -2108,6 +2233,46 @@ export function executionRequirement(feature,area) {
     support:area==='actual-ui'?relatedUiActions.get(id):undefined};
 }
 
+// 같은 제품에서 도구가 바뀐 경우 최초 관측과 변경 검토를 구분한다.
+// 단일 부모 이력의 모든 모드·blob을 대조한다. 중간 복원과 새 실행물은 별도 회귀다.
+export function reviewedRunDelta(root,from,to,features) {
+  root=fs.realpathSync(root);
+  const snapshot=snapshotFor(root),{git}=snapshot;
+  assert([from,to].every(id=>/^[0-9a-f]{40}$/.test(id)));
+  snapshot.ancestor(from,to);
+  const changes=new Map();
+  let parent=from;
+  const commits=git('rev-list','--reverse','--parents',from+'..'+to).toString().trim();
+  for(const row of commits?commits.split('\n'):[]){
+    const [next,base,...extra]=row.split(' ');
+    assert(!extra.length && parent===base,'nonlinear review history');
+    const pairs=git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',parent,next,'--').toString().split('\0');
+    for(let i=0;i<pairs.length-1;i+=2){
+      const file=pairs[i+1], [oldMode,mode,before,after,status]=pairs[i].slice(1).split(' ');
+      if(status==='A' && mode==='100644' && /^test\/fixtures\/feature-reviews\/[a-f0-9]{64}\.json$/.test(file)){
+        assert.equal(snapshot.blobHash(after),path.basename(file,'.json'));continue;
+      }
+      assert(status==='M' && mode===oldMode && /^100(644|755)$/.test(mode),'execution input mode or path changed: '+file);
+      if(file===attestationsFile || file==='docs/development-backlog.md')continue;
+      // 도구·등록 변경은 원래 소유자 수를 줄이지 않고 게시한 독립 판정에서만 인정한다.
+      const policy=file===definitionsFile || file===inventoryFile || file==='AGENTS.md' || /^docs\/[\w.-]+\.md$/.test(file);
+      const tool=/^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
+        !/(?:sdk|build_profile|build_owner|official_test_environment|focused_sdk)/i.test(file);
+      assert(policy||tool,'product execution input changed: '+file);
+      assert(!changes.has(file),'intermediate tool change or restoration: '+file);
+      const owners=features.filter(f=>Object.hasOwn(f.files,file));
+      if(tool || owners.length){
+        assert(owners.length && owners.every(f=>f.reviewed && f.files[file]===snapshot.blobHash(after) &&
+          f.sharedInputs?.[file]?.predecessor===parent),'unreviewed tool transition: '+file);
+      }
+      changes.set(file,{parent,before,after,mode});
+    }
+    parent=next;
+  }
+  assert.equal(parent,to);
+  return changes;
+}
+
 export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, collection, requireCampaign=false}={}) {
   root=fs.realpathSync(root);
   const reasons=[], uiReasons=[];
@@ -2122,7 +2287,12 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     return {reasons,uiReasons};
   }
   const snapshot=snapshotFor(root);
-  const runCommits=new Map();
+  const runCommits=new Map(),deltas=new Map();
+  function changes(from,to){
+    const key=from+'/'+to;
+    if(!deltas.has(key))deltas.set(key,reviewedRunDelta(root,from,to,registered(root,snapshot)));
+    return deltas.get(key);
+  }
   let boundCollection=false;
   const officialAreas=new Map(), qualified=new Map(), supplements=[];
   // 한 동기 판정 안에서만 같은 비공개 경로와 지문을 재사용한다. 기능 원본은 개별 판독한다.
@@ -2154,17 +2324,38 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           r.result==='PASS' && r.cleanup==='PASS' && !r.firstFailure && r.fixture===false && /^[a-f0-9]{32}$/.test(r.invocationId),'ineligible run');
         assert(/^[a-f0-9]{40}$/.test(r.commit) && /^[a-f0-9]{40}$/.test(r.tree),'source identity differs');
         let target=f.executionTarget ?? f.reviewTarget;
+        let executionFiles=f.files, reviewedTools;
+
         if (Object.hasOwn(f.inherited ?? {},area)) {
           const link=f.inherited[area];
           assert(message(link.equivalence),'missing execution and Oracle equivalence judgment');
           assert.deepEqual(link.environment,[r.binary,r.sdk,r.configuration,r.platform],'inherited environment differs');
           assert(/^[a-f0-9]{40}$/.test(link.publication),'invalid original publication');
           snapshot.ancestor(link.publication,target.base);
-          const prior=priorInputReviews(root,snapshot,link.publication,[f.definition]).get(f.id);
-          assert(!prior.executionTarget && prior.reviewed && prior.evidence[area]===f.evidence[area],'inherited requires an original same-target execution');
-          assert.deepEqual(prior.files,f.files,'inherited inputs differ');
+          const original=snapshot.defs(link.publication).find(d=>d.id===f.id);
+          const prior=priorInputReviews(root,snapshot,link.publication,[original]).get(f.id);
+          assert(!prior.executionTarget && !prior.inherited?.[area] && prior.reviewed &&
+            prior.evidence[area]===f.evidence[area],'inherited requires an original same-target execution');
           assert.deepEqual(prior.scope,f.scope,'inherited scope differs');
-          assert.deepEqual(snapshot.defs(link.publication).find(d=>d.id===f.id),f.definition,'inherited contract differs');
+          if(Object.hasOwn(link,'toolDiffSha256')){
+            // 원래 승인 이후의 실제 전 구간을 묶는다. 추가 실행의 base는 변경 소스 게시 뒤일 수 있다.
+            const delta=snapshot.git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff',
+              '--ignore-submodules=none','-z',link.publication,target.candidate,'--');
+            assert.equal(link.toolDiffSha256,digest(delta),'unreviewed tool diff');
+            assert.equal(link.reviewSha256,prior.review,'original independent decision differs');
+            assert(!f.executionTarget,'focused publication is not tool inheritance');
+            const {changedPaths,normalByArea,...contract}=original;
+            const {changedPaths:updated,normalByArea:currentAreas,...currentContract}=f.definition;
+            assert.deepEqual(contract,currentContract,'inherited contract differs');
+            assert.deepEqual(expectationsForArea(original,area),expectationsForArea(f.definition,area),'inherited expectation differs');
+            assert(changedPaths.every(p=>updated.includes(p)));
+            assert.deepEqual(Object.keys(prior.files).sort(),Object.keys(f.files).sort());
+            reviewedTools=changes(prior.reviewTarget.candidate,target.candidate);
+            executionFiles=prior.files;
+          }else{
+            assert.deepEqual(prior.files,f.files,'inherited inputs differ');
+            assert.deepEqual(original,f.definition,'inherited contract differs');
+          }
           target=prior.reviewTarget;
         }
         assert(r.commit===target.candidate && r.tree===target.tree,
@@ -2174,10 +2365,10 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           runCommits.set(r.commit,snapshot.git('rev-parse',r.commit+'^{tree}').toString().trim());
         }
         assert(runCommits.get(r.commit)===r.tree,'source tree differs');
-        assert.deepEqual(r.files,f.files,'execution input identity differs');
+        assert.deepEqual(r.files,executionFiles,'execution input identity differs');
         const evidenceBase=fs.realpathSync(evidenceRoot);
         const outcome=common(evidenceBase,r.outcome);
-        for (const [file,hash] of Object.entries(f.files)) {
+        for (const [file,hash] of Object.entries(executionFiles)) {
           const entry=snapshot.tree(r.commit).get(file);
           if (hash===null) {
             assert(!entry,'run retained replaced input: '+file);
@@ -2185,7 +2376,10 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           }
           const current=snapshot.source(file);
           assert(entry && current && entry.mode===current.mode,'run source mode differs: '+file);
-          assert(entry.blob===current.blob && current.hash===hash,'run source bytes differ');
+          const delta=reviewedTools?.get(file);
+          if(delta)assert(delta.before===entry.blob && delta.after===current.blob &&
+            snapshot.blobHash(entry.blob)===hash && current.hash===f.files[file],'reviewed tool bytes differ');
+          else assert(entry.blob===current.blob && current.hash===hash,'run source bytes differ');
         }
         assert(['binary','sdk','configuration'].every(k=>hashPattern.test(r[k])) && message(r.platform),'binary or environment identity missing');
         const artifact=ref=>{
@@ -2280,6 +2474,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
         const collected = collection && area==='actual-ui' && !focused;
+        if(collected && ['AUTH-036','UI-093','RULE-069'].includes(f.id)){
+          const owner=def.uiCases.find(c=>c.id===f.id);
+          checkControlObservation(f.id,collection.children.get(f.id)?.observed.controlObservation);
+          const ref=primaryCoordinate(collection.children,owner,['controlObservation']);
+          const check=observations.checks[f.id==='UI-093'?'normal':'boundary'];
+          assert((check.sources??[check.source]).some(x=>isDeepStrictEqual(x,ref)),'missing control coordinate');
+        }
         if(collected && uiWindows.has(f.id)){
           const refs=measurementReferences(def,area,{collection,receipt:r});
           assert.deepEqual(observations.window,refs.window);
@@ -2294,20 +2495,35 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         if (area==='actual-ui' && relatedUiActions.has(f.id)) {
           assert(collected,'official collection and supporting action required');
         }
-        if (requireCampaign || area==='120min') {
-          if (requireCampaign) assert(r.commit===collection.commit && r.tree===collection.tree,'campaign candidate differs');
+        if (requireCampaign || area==='120min' || (area==='stabilization' && (reviewedTools || def.stabilizationCommands))) {
+          if(requireCampaign && r.commit!==collection.commit){
+            // 사용자가 승인한 도구 차이만 인정한다. 하나의 공식 UI, 연속 부하와 동일 세대 증명은 분할하지 않는다.
+            assert(area==='stabilization' && !f.executionTarget && !gateWindows.has(f.id) &&
+              !inactiveRuleFeatures.includes(f.id) && !directActions.has(f.id) &&
+              !def.normalByArea?.['actual-ui'] && !def.stabilizationCommands &&
+              r.binary===collection.binary && r.sdk===collection.sdk && r.platform===collection.platform &&
+              !Object.values(observations.checks).some(check=>check.supplements?.length),'campaign candidate differs');
+            snapshot.ancestor(f.reviewTarget.candidate,collection.commit);
+            const throughPublication=changes(r.commit,collection.commit);
+            for(const file of Object.keys(executionFiles))if(throughPublication.has(file)){
+              assert.deepEqual(throughPublication.get(file),reviewedTools?.get(file),'missing area tool equivalence');
+            }
+          }else if(requireCampaign)assert.equal(r.tree,collection.tree,'campaign tree differs');
           if (area!=='actual-ui') {
             const binding=[r.invocationId,r.identity,r.outcome,r.summary,r.binary,r.sdk,r.platform,r.configuration,r.approval];
-            if (!officialAreas.has(area)) {
+            const runKey=area==='stabilization'?area+'/'+r.commit:area;
+            if (!officialAreas.has(runKey)) {
               const runner=area==='120min' ? digest(snapshot.git('show',r.commit+':scripts/internal/verify_v390_server_longrun.mjs')) : undefined;
               const primary=area==='120min' ? snapshot.git('worktree','list','--porcelain','-z').toString()
                 .split('\0',1)[0].slice('worktree '.length) : root;
-              officialAreas.set(area,{binding,...readOfficialArea(evidenceBase,r,outcome,producer,runner,
+              officialAreas.set(runKey,{binding,...readOfficialArea(evidenceBase,r,outcome,producer,runner,
                 path.join(primary,'.media_server.test'),requireCampaign?features.map(item=>item.definition):undefined)});
             }
-            const sealed=officialAreas.get(area);
+            const sealed=officialAreas.get(runKey);
             assert.deepEqual(sealed.binding,binding,'mixed official runs for one area');
-            compareChecks(sealed.read,sealed.files,observations,sealed.supervision);
+            // 단독 판독에서는 다른 영역의 적격 원본이 없으므로 직접 좌표만 허용한다.
+            const direct=requireCampaign?def:{...def,uiCases:[]};
+            compareChecks(sealed.read,sealed.files,observations,sealed.supervision,direct);
             if(sealed.roles?.has(f.id))assert.deepEqual(observations.roleSources,measurementReferences(def,area,{sealed}).roleSources,
               'role measurements not connected to this feature');
           }
@@ -2377,7 +2593,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         for (const kind of ['normal','error','boundary']) {
           const sample=observations.checks?.[kind];
           assert(sample?.result==='PASS' && sample.expected===expected[kind] && message(sample.observed) &&
-            def.oracles.includes(sample.oracle) && sample.oracleSha256===f.files[sample.oracle], 'missing direct oracle '+kind);
+            def.oracles.includes(sample.oracle) && sample.oracleSha256===executionFiles[sample.oracle], 'missing direct oracle '+kind);
         }
         assert.deepEqual(r.expect,expected,'execution oracle differs');
         assert.deepEqual(r.outcomes,{normal:'PASS',error:'PASS',boundary:'PASS'},'oracle readback incomplete');
@@ -2387,7 +2603,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           for (const c of def.uiCases) {
             const rows=r.cases.filter(row=>row.id===c.id);
             assert(rows.length===1 && rows[0].result==='PASS' && rows[0].role===c.role && rows[0].route===c.route &&
-              rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===f.files[c.oracle], 'UI action/oracle not qualified');
+              rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===executionFiles[c.oracle], 'UI action/oracle not qualified');
           }
           if (['RULE-104','SRC-032'].includes(f.id)){
             assert(collection,'official primary action required for review intake');
@@ -2461,12 +2677,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   }
   // 토큰 GET만으로 세션 전환·편집·렌더를 인정하지 않는다. 같은 기능의 실제 화면 판독도 요구한다.
   if(requireCampaign)for(const {id,definition} of features){
-    if(!gateWindows.has(id) || !definition.uiCases.length)continue;
+    if((!gateWindows.has(id) && !definition.normalByArea?.['actual-ui']) || !definition.uiCases.length || !definition.areas.includes('stabilization'))continue;
     try{
       const checks=qualified.get(id+'/stabilization')?.checks;
+      if(!checks)continue; // 이 영역의 미실행 또는 최초 부적격 사유가 이미 있다.
       const primary=reviewedUi.get(id);
       assert(primary && primary.receipt.commit===collection.commit && primary.receipt.tree===collection.tree);
-      for(const kind of ['normal','error','boundary']){
+      for(const kind of gateWindows.has(id)?['normal','error','boundary']:['normal']){
         const linked=checks[kind].supplements?.filter(link=>link.id===id && link.kind===kind && link.area==='actual-ui');
         assert.equal(linked?.length,1,'missing qualified UI link for '+kind);
         compareSupplement(linked[0],qualified);
@@ -2499,6 +2716,17 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         if(!other?.focused || other.receipt.commit!==primary.receipt.commit || other.receipt.tree!==primary.receipt.tree)
           reject(id+'/actual-ui:missing boundary evidence '+support,true);
       }
+    }
+  }
+  if(requireCampaign) for(const {definition:def,id} of features){
+    for(const area of ['30min','120min']){
+      if(!def.normalByArea?.[area] || !qualified.has(id+'/'+area))continue;
+      try{
+        const links=qualified.get(id+'/'+area)?.checks.normal.supplements??[];
+        const target=links.filter(link=>link.id===id && link.area==='stabilization' && link.kind==='normal');
+        assert.equal(target.length,1,'missing functional baseline for duration');
+        compareSupplement(target[0],qualified);
+      }catch(error){reject(id+'/'+area+':'+error.message.split('\n')[0],false);}
     }
   }
   if (requireCampaign) for (const id of inactiveRuleFeatures) {
@@ -2655,7 +2883,7 @@ function priorInputReviews(root,snapshot,commit,definitions) {
     }
     for (const path of snapshot.originalPaths.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
     const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
-    const result={definition:def,scope:scopes.get(def.id),evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,executionTarget:review.executionTarget,sharedInputs:review.sharedInputs};
+    const result={definition:def,scope:scopes.get(def.id),review:decisions.get(def.id)?.review,inherited:review.inherited,evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,executionTarget:review.executionTarget,sharedInputs:review.sharedInputs};
     results.set(key,result);
     return [def.id,result];
   }));

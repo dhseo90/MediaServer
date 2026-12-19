@@ -6,7 +6,8 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {checkControlObservation} from './feature_observations.mjs';
+import {reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -666,8 +667,11 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
     for (const invalid of [{},{'actual-ui':' '},{'actual-ui':d.expect.error},{'30min':expected.normal},
       {...d.normalByArea,'120min':expected.normal},{'actual-ui':expected}]) {
       store(root,[{...d,normalByArea:invalid}]);
-      assert.throws(()=>registry(root),/unexpected record fields|invalid bounded UI expectation/);
+      assert.throws(()=>registry(root),/unexpected record fields|invalid bounded UI expectation|invalid area responsibility/);
     }
+    const duration={...d,normalByArea:{...d.normalByArea,'30min':'30분 단기 누적','120min':'120분 연속 복구'}};
+    store(root,[duration]);
+    assert.deepEqual(registry(root)[0].definition.normalByArea,duration.normalByArea);
     for (const area of ['stabilization','30min','120min']) assert.deepEqual(expectationsForArea(d,area),d.expect);
   }
   store(root,[d]);const f=registry(root)[0];
@@ -862,6 +866,33 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
   }
 });
 
+test('tool-only comparison rejects unreviewed changes, restoration and product changes',()=>{
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'registry-delta-'));
+  try{
+    git(root,'init','-q');
+    const file='scripts/internal/example.mjs';
+    function commit(file,content){
+      write(root,file,content);git(root,'add','--',file);git(root,'commit','-qm','fixture change');
+      return git(root,'rev-parse','HEAD');
+    }
+    commit('docs/development-backlog.md','existing plan');
+    const first=commit(file,'original'), second=commit(file,'new');
+    const owners=[{reviewed:true,files:{[file]:digest('new')},sharedInputs:{[file]:{predecessor:first}}}];
+    assert.throws(()=>reviewedRunDelta(root,first,second,[]),/unreviewed/);
+    assert.equal(reviewedRunDelta(root,first,second,owners).size,1);
+    const review='independent source judgment';
+    commit('test/fixtures/feature-reviews/'+digest(review)+'.json',review);
+    const next=commit('docs/development-backlog.md','new collection plan');
+    assert.deepEqual(reviewedRunDelta(root,first,next,owners),reviewedRunDelta(root,first,second,owners));
+    assert.throws(()=>reviewedRunDelta(root,first,commit(file,'original'),owners),/intermediate/);
+    const doc=commit('docs/development-backlog.md','note');
+    const note=commit('docs/development-backlog.md','edited note');
+    assert.equal(reviewedRunDelta(root,doc,note,owners).size,0);
+    const before=commit('src/user.cpp','a');
+    assert.throws(()=>reviewedRunDelta(root,before,commit('src/user.cpp','b'),owners),/product/);
+  }finally{fs.rmSync(root,{recursive:true});}
+});
+
 // 공식 종료 원본과 기능별 관측의 독립 대조를 검사한다.
 {
   const raw = Buffer.from('{"cases":[{"focus":"main","denied":401,"count":0}]}');
@@ -903,6 +934,55 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     observe(['iterations',0,'cases',0,'caseId']);
     for(const tail of [[],['iterations'],['iterations',0],['iterations',0,'cases',0],
       ['iterations',0,'cases',0,'result']]) assert.throws(()=>observe(tail),/not a measured/);
+  });
+
+  test('UI ownership keeps independent functional and named measurements',()=>{
+    const id='CASE',kind='error',definition={id,areas:['actual-ui','stabilization'],uiCases:[{id}],
+      stabilizationCommands:['verify-case'],expect:{error:'진입 화면의 독립 판독',boundary:'서버 상태'}};
+    assert.deepEqual(stabilizationCommands([definition,definition]),['verify-case']);
+    assert.deepEqual(stabilizationCommands([{stabilizationCommands:['verify-vlm-privacy-transfer-guard',
+      'verify-vlm-runtime-opt-in-contract','verify-v360-field-evidence-simulation-adapter',
+      'verify-v320-source-reliability-runtime-sample']}]),['verify-v230-vlm-opt-in-operational-evidence']);
+    const gate={command:'./server.sh verify-case',id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:'/root/child.json'};
+    const link={id,kind,area:'actual-ui',observationsSha256:sha256,observed:'excluded',reason:'entry screen'};
+    const checks={normal:{sources:[source('focus')],observed:'["main"]'},
+      error:{expected:definition.expect.error,observed:'excluded',supplements:[link]},
+      boundary:{sources:[source('count')],observed:'[0]'}};
+    const consume=()=>compareChecks(read,files,{checks,featureId:id},
+      {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},definition);
+    consume();
+    assert.throws(()=>compareSupplement(link,new Map()),/unqualified/);
+    for(const [id,reason] of [['UI-067',/access boundary/],['UI-093',/access boundary/],['LAB-038',/profile lifecycle/],
+      ['EVT-038',/managed POST/],['EVT-048',/managed POST/],['UI-004',/password history/]]){
+      assert.throws(()=>compareChecks(read,files,{checks,featureId:id},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},
+        {...definition,id}),reason);
+    }
+    for(const change of [{actualExitCode:null},{signal:'SIGTERM'},{logPath:'/other.log'},{command:'other'}]){
+      const original={...gate};Object.assign(gate,change);assert.throws(consume);
+      delete gate.signal;Object.assign(gate,original);
+    }
+    link.id='foreign';assert.throws(consume);link.id=id;
+    delete checks.boundary.sources;assert.throws(consume,/missing sources/);
+  });
+
+  test('entry form, cooldown rejection and provider coverage are measured',()=>{
+    const form={path:'/login',selector:'[data-testid="auth-login-form"]',count:1,visible:true,action:'/login',method:'post'};
+    checkControlObservation('AUTH-036',form);
+    assert.throws(()=>checkControlObservation('AUTH-036',{...form,path:'/client/request-access'}));
+    const row={selector:'#opsEventRuleCooldownInput',original:'6000',invalid:'-1',restored:'6000',
+      rejected:true,statusVisible:true,requests:[],
+      samples:[['0','0','1000',false,false,true],['500','0','1000',false,true,false],
+        ['-1','0','1000',true,true,false],['6000','0','1000',false,false,true]]};
+    checkControlObservation('RULE-069',row);
+    for(const delta of [{invalid:'0'},{samples:row.samples.slice(1)},{requests:['PUT']},{statusVisible:false},{restored:'-1'}])
+      assert.throws(()=>checkControlObservation('RULE-069',{...row,...delta}));
+    const values=['onvif-real-device','external-whep-turn','real-cloud-vlm-provider'].map((kind,i)=>({
+      kind,id:'field-evidence-adapter:'+kind,blocker:'readiness:'+kind,reason:'approval',conditions:'condition:'+kind,
+      status:'not-run',visible:true,label:['ONVIF','external WHEP/TURN','cloud/VLM provider'][i]+' conditional-not-run evidence'}));
+    checkControlObservation('UI-093',values);
+    assert.throws(()=>checkControlObservation('UI-093',values.slice(0,2)));
+    values[1].status='ran';assert.throws(()=>checkControlObservation('UI-093',values));
   });
 
   test('bounded log readback', () => {

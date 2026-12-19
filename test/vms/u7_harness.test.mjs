@@ -666,7 +666,7 @@ test('development selection cannot truncate or impersonate a complete channel gr
   assert.throws(()=>validateSourceEffects([row,row],option));
 });
 
-test('focused recording and search bind both complete action lists after the 16 browser sessions',async()=>{
+test('focused recording and search can select either complete registered action list',async()=>{
   const {recordingSelection}=await import('./bundle_browser.mjs');
   const {RECORDING_UI_ACTIONS}=await import('../../scripts/internal/run_recording_ui_acceptance.mjs');
   const {plannedActions}=await import('../../scripts/internal/run_recording_search_ui_acceptance.mjs');
@@ -675,6 +675,8 @@ test('focused recording and search bind both complete action lists after the 16 
   const demand={...source,jobs:modes.map(x=>'--'+x),recording:RECORDING_UI_ACTIONS,search:plannedActions};
   const order=[...modes,'recording','v420-search'];
   const manifests=await recordingSelection(demand,source,order);
+  assert.deepEqual(await recordingSelection(demand,source,['recording']),manifests);
+  assert.deepEqual(await recordingSelection(demand,source,['v420-search']),manifests);
   assert.equal(demand.recording.length,31);
   assert.equal(demand.search.length,38);
   assert.notEqual(manifests.recording,manifests['v420-search']);
@@ -684,7 +686,37 @@ test('focused recording and search bind both complete action lists after the 16 
     await assert.rejects(recordingSelection(other,source,[...other.jobs.map(job=>job.slice(2)),...order.slice(16)]));
   }
   await assert.rejects(recordingSelection(demand,source,modes));
-  await assert.rejects(recordingSelection(demand,source,[...modes,'v420-search','recording']));
+});
+
+test('focused build ignores shell SDK assembly selectors and refuses package link drift before compile',async()=>{
+  const {focusedBuildEnvironment,verifyConfiguredDependencies,verifiedBuild}=await import('./bundle_browser.mjs');
+  const disk=await import('node:fs'), os=await import('node:os'), crypto=await import('node:crypto');
+  const dir=disk.mkdtempSync(disk.realpathSync(os.tmpdir())+'/u7-receipt-');
+  try{
+    const binary=dir+'/media_server', file=dir+'/candidate-build.json';
+    disk.writeFileSync(binary,'non-executable fixture');
+    disk.writeFileSync(file,'{}');
+    const plan={tools:{}};
+    assert.throws(()=>verifiedBuild(binary,{},plan),/unapproved focused build/);
+    plan.tools['native/candidate-build.json']=crypto.createHash('sha256').update('{}').digest('hex');
+    assert.throws(()=>verifiedBuild(binary,{},plan),/media-server.vms-bundle-candidate-build/);
+    disk.writeFileSync(file,'{ }');
+    assert.throws(()=>verifiedBuild(binary,{},plan),/unapproved focused build/);
+  }finally{disk.rmSync(dir,{recursive:true});}
+  const parent={PATH:'/usr/bin:/bin',DEVELOPER_DIR:'/unapproved',SDKROOT:'/wrong',PKG_CONFIG_PATH:'/sqlite-assembly',
+    PKG_CONFIG:'/other-pkg-config',CMAKE_PREFIX_PATH:'/extra'};
+  const official={DEVELOPER_DIR:'/xcode',SDKROOT:'/sdk',MACOSX_DEPLOYMENT_TARGET:'27.0'};
+  const env=focusedBuildEnvironment(parent,official,'/owned/build');
+  assert.equal(env.SDKROOT,'/sdk');
+  assert.equal(env.DEVELOPER_DIR,'/xcode');
+  assert.equal(env.PKG_CONFIG_PATH,undefined);
+  assert.equal(env.PKG_CONFIG,undefined);
+  assert.equal(env.CMAKE_PREFIX_PATH,undefined);
+  const cache=new Map([['pkgcfg_lib_SQLITE3_sqlite3','/sdk/usr/lib/libsqlite3.tbd'],
+    ['pkgcfg_lib_GSTREAMER_gstreamer-1.0','/native-sdk/lib/libgstreamer-1.0.dylib']]);
+  verifyConfiguredDependencies(cache,new Map([...cache,['CMAKE_CACHEFILE_DIR','/owned']]));
+  assert.throws(()=>verifyConfiguredDependencies(cache,
+    new Map(cache).set('pkgcfg_lib_SQLITE3_sqlite3','/homebrew/lib/libsqlite3.dylib')),/package link inputs differ/);
 });
 
 test('owned callback, action and cleanup faults retain first capture order even if writing the report fails',async()=>{

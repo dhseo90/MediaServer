@@ -15,7 +15,7 @@ import {ownedUiChromeArgs, startSelfContainedUiEnvironment, stopSelfContainedUiE
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 
 import {focusedBuild} from './focused_sdk.mjs';
-import {sdkChildCommand} from '../../scripts/internal/official_sdk_child.mjs';
+import {sdkChildCommand, sdkChildEnvironment} from '../../scripts/internal/official_sdk_child.mjs';
 import {observationPlan, supplementalPlan, checkSupplementRows, observeContext} from './ui_observation.mjs';
 import {verifyProductShutdown,verifyEventDrain} from './product_shutdown.mjs';
 
@@ -56,12 +56,16 @@ function nativeBuild(binary) {
 const buildReceipt = 'candidate-build.json';
 
 // 이전 cache에서는 도구·SDK·제품 프로필 설정만 읽는다. 소스·오브젝트 경로와 빌드 명령은 여기서 정한다.
-function configureOptions(cache) {
+function cacheSettings(cache) {
   const settings = new Map();
   for (const line of fs.readFileSync(cache, 'utf8').split('\n')) {
-    const match = /^([A-Z_0-9]+):[A-Z]+=(.*)$/.exec(line);
+    const match = /^([^/#:=][^:=]*):[A-Z]+=(.*)$/.exec(line);
     if (match) settings.set(match[1], match[2]);
   }
+  return settings;
+}
+
+function configureOptions(settings) {
   const generator = settings.get('CMAKE_GENERATOR');
   assert(['Unix Makefiles', 'Ninja'].includes(generator), 'unsupported candidate generator');
   const options = ['-G', generator, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'];
@@ -87,19 +91,41 @@ function configureOptions(cache) {
   return options;
 }
 
+export function verifyConfiguredDependencies(official, focused) {
+  const packages = settings => [...settings]
+    .filter(([key]) => key.startsWith('pkgcfg_lib_'))
+    .sort(([a], [b]) => a.localeCompare(b));
+  assert(official.has('pkgcfg_lib_SQLITE3_sqlite3'), 'official SQLite selection is missing');
+  assert.deepEqual(packages(focused), packages(official), 'focused package link inputs differ from the official cache');
+}
+
+export function focusedBuildEnvironment(parent, official, directory) {
+  const inherited = ['HOME','PATH','USER','LANG','LC_ALL','TMPDIR'];
+  const env = Object.fromEntries(inherited.filter(key => parent[key]).map(key => [key, parent[key]]));
+  return {...env, ...sdkChildEnvironment({...env,...official}, {inheritPackagePath:false}),
+    CLANG_MODULE_CACHE_PATH:path.join(directory, 'modules')};
+}
+
 function buildCandidate(commit, destination, oldCache, jobs = '1') {
   const source = candidate(commit);
   assert.match(jobs, /^[1-6]$/);
-  const options = configureOptions(oldCache);
+  const officialDir = path.dirname(oldCache);
+  const inputsPath = path.join(officialDir, 'official-build-inputs.json');
+  const official = read(inputsPath);
+  const configured = read(path.join(officialDir, 'official-build-configured.json'));
+  assert.equal(configured.inputsSha256, hash(inputsPath), 'official input receipt differs');
+  assert.equal(configured.graph['CMakeCache.txt'].sha256, hash(oldCache), 'official CMake cache differs');
+  const settings = cacheSettings(oldCache);
+  const options = configureOptions(settings);
   const directory = path.join(fs.realpathSync(path.dirname(path.resolve(destination))), path.basename(path.resolve(destination)));
+  const env = focusedBuildEnvironment(process.env, official.environment, directory);
+  assert.equal(env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX, official.prefix);
+  assert.equal(settings.get('MEDIA_SERVER_NATIVE_MEMORY_PREFIX'), official.prefix);
+  assert.equal(fs.realpathSync(env.SDKROOT), fs.realpathSync(settings.get('CMAKE_OSX_SYSROOT')));
   fs.mkdirSync(directory, {mode:0o700});
   const owner = registerDirectory(directory);
   const binary = path.join(directory, 'media_server');
   const stages = [];
-  const allowed = ['HOME','PATH','USER','LANG','LC_ALL','TMPDIR','DEVELOPER_DIR','SDKROOT',
-    'MACOSX_DEPLOYMENT_TARGET','PKG_CONFIG','PKG_CONFIG_PATH','CMAKE_PREFIX_PATH'];
-  const env = Object.fromEntries(allowed.filter(key => process.env[key]).map(key => [key, process.env[key]]));
-  env.CLANG_MODULE_CACHE_PATH = path.join(directory, 'modules');
   for (const [name, args] of [
     ['configure', ['-S', root, '-B', directory, ...options]],
     ['build', ['--build', directory, '--target', 'media_server', '--parallel', jobs]],
@@ -114,6 +140,7 @@ function buildCandidate(commit, destination, oldCache, jobs = '1') {
       throw error;
     } finally { fs.closeSync(fd); }
     assert.deepEqual(candidate(commit), source, 'candidate changed during ' + name);
+    if (name === 'configure') verifyConfiguredDependencies(settings, cacheSettings(path.join(directory, 'CMakeCache.txt')));
     stages.push({name, args, exit:0, logSha256:hash(log)});
   }
   assert(ownsDirectory(owner), 'candidate build directory changed');
@@ -124,13 +151,15 @@ function buildCandidate(commit, destination, oldCache, jobs = '1') {
 }
 
 // 다른 후보의 build·복사한 경로·재링크된 실행 파일로는 브라우저를 시작할 수 없다.
-export function verifiedBuild(binary, source) {
+export function verifiedBuild(binary, source, plan) {
   const directory = path.dirname(binary);
   assert.equal(path.basename(binary), 'media_server');
   assert.equal(fs.realpathSync(binary), binary);
   const owner = registerDirectory(directory);
   const file = path.join(directory, buildReceipt);
   const data = fs.readFileSync(file);
+  // 격리 경로와 실제 산출물을 승인 시점에 동결한 영수증에 대조한다.
+  if(plan)assert.equal(digest(data),plan.tools["native/candidate-build.json"],"unapproved focused build receipt");
   const record = JSON.parse(data);
   assert.equal(record.schema, 'media-server.vms-bundle-candidate-build.v1');
   const focused = process.env.MEDIA_SERVER_FOCUSED_SDK_RECEIPT;
@@ -929,7 +958,7 @@ export async function recordingSelection(demand, source, order) {
   assert.deepEqual(demand.jobs, ['--live','--channels','--rules','--search','--client-dashboard','--ops-dashboard',
     '--review','--evidence','--events','--review-supplement','--timeline','--rule-effects','--source-read',
     '--source-media','--source-incident','--users-scenarios-integrations']);
-  assert.deepEqual(order,[...demand.jobs.map(option=>option.slice(2)),'recording','v420-search']);
+  assert(order.some(mode=>['recording','v420-search'].includes(mode)), 'recording selection is missing');
   assert.deepEqual(demand.recording, RECORDING_UI_ACTIONS);
   assert.deepEqual(demand.search, plannedActions);
   assert.equal(new Set(RECORDING_UI_ACTIONS.map(row=>row.id)).size,31);
@@ -945,7 +974,6 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
   assert.equal(scope.source.headCommit, source.commit);
   assert.equal(scope.source.tree, source.tree);
   assert.match(scope.source.release?.ref ?? '', /^refs\/heads\/[A-Za-z0-9._/-]+$/, 'focused release branch is missing');
-  const build = verifiedBuild(evidenceBinary, source);
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
@@ -955,7 +983,7 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
     const raw = fs.readFileSync(file);
     assert.equal(digest(raw),plan.tools['campaign-demand.json']);
     const demand = JSON.parse(raw);
-    assert.deepEqual(demand.plan,plan.roleActionPlans);
+    for (const [mode, actions] of Object.entries(plan.roleActionPlans)) assert.deepEqual(actions,demand.plan[mode]);
     manifests = await recordingSelection(demand,source,plan.order);
   }
   for (const mode of modes) {
@@ -974,10 +1002,10 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
     const product = path.join(root,'build-gst-onnx/media_server');
     assert.equal(fs.realpathSync(product),product);
     const official = nativeBuild(product);
-    for (const key of ['binary','prefix','sdk']) assert.equal(official[key],build[key], 'different Full Profile '+key);
-    return {source, buildSource:build.buildSource ?? source, ref:scope.source.release.ref, ...official, product,
+    return {source, buildSource:source, ref:scope.source.release.ref, ...official, product,
       manifest:manifests[selected], platform:[os.platform(),os.release(),os.arch()].join(' ')};
   }
+  const build = verifiedBuild(evidenceBinary, source, plan);
   return {source, buildSource:build.buildSource ?? source, ref:scope.source.release.ref, binary:build.binary, sdk:build.sdk, prefix:build.prefix,
     platform:[os.platform(),os.release(),os.arch()].join(' '),
     changedFiles:scope.source.changedFiles, features:scope.features.map(row=>row.id)};

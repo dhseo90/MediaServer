@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
-import { editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, uiWindows } from "./feature_observations.mjs";
+import { checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -2420,6 +2420,16 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       `${item.caseId} navigation status ${browser.navigation.status} not in ${item.oracle.allowedStatuses.join(",")}`);
     await waitForIntegrationReady(browser, item);
     const initialSnapshot = await browser.snapshot("body");
+    // 다음 문서로 이동한 뒤에는 진입 당시의 로그인 폼을 증명할 수 없다. 입력값은 수집하지 않는다.
+    let controlObservation;
+    if(item.caseId==="AUTH-036"){
+      const selector='[data-testid="auth-login-form"]';
+      const form=await browser.snapshot(selector);
+      controlObservation={selector,count:form.candidateCount,visible:form.visible,
+        ...await browser.evaluate('(() => {const f=document.querySelector('+JSON.stringify(selector)+');'+
+          'return {path:location.pathname,action:new URL(f.action).pathname,method:f.method}})()')};
+      checkControlObservation(item.caseId,controlObservation);
+    }
     await attestInitialRouteSettlingContext(browser, item, runtimeState);
     if (item.workflow.primaryControl.applicability === "not-applicable") {
       await observePrimaryControlContext(browser, item, requested, runtimeState);
@@ -2504,6 +2514,31 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
               caseRuntime,
               caseContext,
             );
+            if(item.caseId==="RULE-069"){
+              // 등록된 저장에 앞서 실제 편집기의 거부와 요청 부재를 확인한 뒤 선택값을 돌린다.
+              const selector="#opsEventRuleCooldownInput";
+              const value=()=>browser.evaluate("document.querySelector('#opsEventRuleCooldownInput').value");
+              const original=await value(), start=browser.networkEntries().length;
+              const validity=()=>browser.evaluate("(() => { const el=document.querySelector('#opsEventRuleCooldownInput');"+
+                "return [el.value,el.min,el.step,el.validity.rangeUnderflow,el.validity.stepMismatch,el.validity.valid] })()");
+              const samples=[];
+              for(const input of ["0","500","-1"]){
+                await browser.fill(selector,input);
+                samples.push(await validity());
+              }
+              const invalid=await value();
+              await browser.click("#opsRulesComposerSave");
+              const status=await browser.snapshot("#opsRulesStatus");
+              const rejected=await browser.evaluate(
+                "document.querySelector('#opsRulesStatus').innerText.includes('재알림 대기')");
+              await browser.fill(selector,original);
+              await browser.confirmField(selector,original);
+              const requests=browser.networkEntries().slice(start).filter(e=>e.phase==="request-start" &&
+                ["POST","PUT","PATCH","DELETE"].includes(e.method)).map(e=>e.requestId);
+              samples.push(await validity());
+              controlObservation={selector,original,invalid,rejected,statusVisible:status.visible,restored:await value(),samples,requests};
+              checkControlObservation(item.caseId,controlObservation);
+            }
             runtimeState.set("__persistedUiLifecycle", lifecycle);
             trace.setup.push({ kind: "prepare-persisted-ui-lifecycle", ...lifecycle, status: "PASS" });
             waitSelector = lifecycle.selector;
@@ -2962,6 +2997,23 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       accountRole: visualMeasurement.accountRole,
       source: "browser-auth-whoami",
     };
+    if(item.caseId==="UI-093"){
+      // 첫 항목만으로 세 공급 조건을 대표하지 않는다. 공개된 상태 필드만 읽는다.
+      controlObservation=await browser.evaluate('('+(()=>{
+        return [...document.querySelectorAll("#dashSimulationWorkspaceFieldEvidenceAdapterList > [data-v360-field-evidence-simulation-adapter-entry]")].map(p=>{
+          const fields=Object.fromEntries(p.querySelector("small").innerText.split(" · ").map(field=>{
+            const split=field.indexOf("=");
+            return [field.slice(0,split),field.slice(split+1).trim()];
+          }));
+          return {id:p.dataset.v360FieldEvidenceSimulationAdapterEntry,kind:p.querySelector("strong").innerText.trim(),
+            label:p.querySelector("span").innerText.trim(),visible:p.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+            status:fields.executionStatus,blocker:fields.simulationReadinessBlockerRef,
+            reason:fields.notRunReason,conditions:fields.conditionRefs};
+        });
+      }).toString()+')()');
+      checkControlObservation(item.caseId,controlObservation);
+    }
+    if(controlObservation)primaryVisualObservation.controlObservation=controlObservation;
     if(initialEffects){
       assert(primaryVisualObservation,"missing primary effect owner");
       const entries=primaryVisualObservation.networkEntries.filter(e=>e.phase==="response" && e.fields &&

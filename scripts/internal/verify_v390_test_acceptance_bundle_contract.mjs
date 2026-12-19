@@ -1355,14 +1355,21 @@ check("native exact manifest contract is a unique early feature gate in the comp
   assert(result.status !== 0, "native manifest contract failure fixture must return non-zero");
   const summary = readJson(path.join(outputDir, "summary.json"));
   const featureStage = summary.stages.find(item => item.id === "feature-gates");
+  const registered = readJson(path.join(rootDir,"test/fixtures/current_feature_registry.json")).features;
+  const required = [...new Set(registered.flatMap(f=>f.stabilizationCommands??[]))].sort();
+  const nested=["verify-v320-source-reliability-runtime-sample","verify-v360-field-evidence-simulation-adapter",
+    "verify-vlm-runtime-opt-in-contract","verify-vlm-privacy-transfer-guard"];
+  const added = required.filter(c=>!names.includes(c) && !nested.includes(c));
+  assert(required.includes("verify-auth-users") && required.includes("verify-v320-source-reliability-runtime-sample") &&
+    required.includes("verify-v230-vlm-opt-in-operational-evidence"),"missing registered functional checks");
   const expectedIds = [
     ...names.map(name => name.replace(/^verify-/, "")),
     ...v450ReleaseCommands().map(spec => spec.id),
     "storage-application-contracts", "longrun-rejection-contract", "vms-ui-boundary-contracts",
     "ops-source-registry-api", "v390-review4-lab-core-api",
-    "git-diff-check",
+    ...added.map(name=>name.slice(7)), "git-diff-check",
   ];
-  assert(expectedIds.length === 56 && new Set(expectedIds).size === expectedIds.length &&
+  assert(expectedIds.length === 56 + added.length && new Set(expectedIds).size === expectedIds.length &&
     featureStage?.command === `${expectedIds.length} current feature commands` &&
     JSON.stringify(featureStage.checks.map(check => check.id)) === JSON.stringify(expectedIds),
   "release gate registration or order differs from the complete v4.6.0 set");
