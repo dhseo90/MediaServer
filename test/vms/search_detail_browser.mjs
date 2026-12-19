@@ -78,6 +78,10 @@ async function submit(page, test, input) {
   await page.locator('#opsSearchEnd').fill(local(input.anchor + 60000));
   await page.locator('#opsSearchObject').fill('ball');
   await page.locator('#opsSearchTrack').fill('track-ui');
+  return submitQuery(page,test,input);
+}
+
+async function submitQuery(page, test, input) {
   const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === search),
     page.locator(test.control).press('Enter')]);
   assert.equal(response.status(), 200);
@@ -259,6 +263,85 @@ async function missingOriginal(page, batch, input, first) {
   }
 }
 
+// 같은 선택이 7개 추가 발급 뒤에도 재생되고 8번째에 퇴출되는지 확인한다. 시간 만료는 전용 검색에서 관측한다.
+async function evictedSelection(page, test, input) {
+  const started = performance.now();
+  const batch = await submit(page,test,input);
+  const hit = batch.items[1];
+  assert.equal(hit.selectionReason,'event-priority');
+  assert(!batch.query.has('cursor'));
+  await select(page,batch,1);
+  const issued = [];
+  const url = new URL(search,page.url());
+  url.search = batch.query.toString();
+  async function issue() {
+    const response = await page.context().request.get(url.href,{maxRedirects:0});
+    assert.equal(response.status(),200);
+    const data = await response.json();
+    assert.match(data.snapshotId,/^[0-9a-f]{32}$/);
+    assert.equal(data.searchBasis.snapshotId,data.snapshotId);
+    assert(data.snapshotId !== batch.snapshot && !issued.includes(data.snapshotId));
+    assert.deepEqual(data.items.map(row=>row.id),batch.items.map(row=>row.id));
+    issued.push(data.snapshotId);
+  }
+  for (let i=0; i<7; ++i) await issue();
+  const valid = await exact(page,batch,1,input);
+  const previous = await page.locator(player).elementHandle();
+  await issue();
+
+  // 기존 재생 요소의 반환과 새 미디어 요청·재생 부재를 각각 관측한다.
+  const seeks = [], media = [];
+  const watch = request => {
+    const path = new URL(request.url()).pathname;
+    if (path === seek) seeks.push(request.url());
+    if (request.resourceType()==='media' || path.startsWith('/ops/api/recordings/media/')) media.push(path);
+  };
+  const playback = await page.evaluateHandle(() => {
+    let count = 0;
+    const record = () => { count++; };
+    document.addEventListener('play',record,true);
+    return () => { document.removeEventListener('play',record,true); return count; };
+  });
+  page.on('request',watch);
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname===seek),
+      page.locator(play).press('Enter'),
+    ]);
+    const elapsedMs = performance.now()-started;
+    assert(elapsedMs<300000);
+    assert.equal(response.request().method(),'GET');
+    assert.equal(response.url(),valid.seekUrl);
+    assert.equal(response.status(),410);
+    const body = await response.json();
+    assert.deepEqual(body,{error:'search-snapshot-expired'});
+    const state = page.locator(detail+' [role="status"][data-playback-state="expired"]');
+    await state.waitFor({state:'visible'});
+    const phase = await state.getAttribute('data-playback-state');
+    assert.equal(phase,'expired');
+    const message = await state.innerText();
+    assert.equal(message,'These results expired. Run the search again.');
+    assert.equal(await page.locator(rows+'[aria-pressed="true"]').getAttribute('data-hit-id'),hit.id);
+    const returned = await released(previous);
+    assert.equal(await page.locator(player).count(),0);
+    const latest = await submitQuery(page,test,input);
+    assert.equal(latest.query.toString(),batch.query.toString());
+    assert(latest.snapshot !== batch.snapshot && !issued.includes(latest.snapshot));
+    assert.equal(latest.items[1].id,hit.id);
+    assert.equal(await page.locator(detail).count(),0);
+    const plays = await playback.evaluate(finish=>finish());
+    assert.deepEqual(seeks,[valid.seekUrl]);
+    assert.deepEqual(media,[]);
+    assert.equal(plays,0);
+    return {latest,expiry:{snapshotId:batch.snapshot,hitId:hit.id,issued,valid,elapsedMs,
+      request:seeks[0],status:response.status(),error:body.error,state:phase,message,returned,media,plays,
+      nextSnapshotId:latest.snapshot}};
+  } finally {
+    page.off('request',watch);
+    await playback.dispose();
+  }
+}
+
 async function layout(page, batch, width, language, theme, index, dir) {
   await page.setViewportSize({width,height:1000});
   const header = page.locator('header.app-chrome');
@@ -429,14 +512,14 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
     assert.equal((await page.goto(base + test.route)).status(),200);
     await page.locator('header.app-chrome .language-select').selectOption('en');
     await page.locator('html[lang="en"]').waitFor();
-    const latest = await submit(page,test,input);
+    const {latest,expiry} = await evictedSelection(page,test,input);
     await page.locator('#opsSearchStatus').getByText('Known time 2 · Unknown time 0 · This page 2', {exact:true}).waitFor();
     await select(page,latest,0);
     const logout = await context.request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
     assert.equal(logout.status(),302);
-    const [expired] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
+    const [loggedOut] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
       page.locator(play).press('Enter')]);
-    assert.equal(expired.status(),401);
+    assert.equal(loggedOut.status(),401);
     const notice = page.locator('body > [role="alert"]');
     // 링크가 없을 때와 표시 문구가 달라진 경우를 구분하고 실제 관측을 남긴다.
     const reopen = notice.locator('a');
@@ -452,7 +535,7 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
     admin.clean();
     const result = (definition, observations) => ({...definition,result:'PASS',
       oracleSha256:feature.files[definition.oracle],...observations});
-    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status(),recovery,missing,restored},
+    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:loggedOut.status(),recovery,missing,restored,expiry},
       boundary:{stale,switched,closed,filtered,left,captures}}),result(denied,refusal)];
   } finally { await admin.context.close(); }
 }
