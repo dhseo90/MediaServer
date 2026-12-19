@@ -9478,20 +9478,6 @@
         "diffSha256": "51d18be67130a45758c56b53902125cc43b8fb7deb4635b9483a15d77cf0a9b4",
         "candidate": "9fe270705452912bc2d54bc38af1c43633f58bf0"
       }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
-      "review": "85d969e0efb568b5fcfc468527ec1d2e22842970abef707c7db893e130550ca2",
-      "reviewer": "u7_responsibility_review",
-      "implementationContext": "Main-6c422681-responsibility",
-      "reviewContext": "u7_responsibility_review",
-      "delivery": "U7-6c422681-responsibility-source",
-      "target": {
-        "base": "74de24cd035e8419b826e420b2802eecc1097719",
-        "tree": "629b313af707886d4a66e29d81f90537a7ba6ef5",
-        "diffSha256": "51d18be67130a45758c56b53902125cc43b8fb7deb4635b9483a15d77cf0a9b4",
-        "candidate": "9fe270705452912bc2d54bc38af1c43633f58bf0"
-      }
     }
   ]
 }
