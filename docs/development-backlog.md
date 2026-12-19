@@ -27,11 +27,13 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 #### 실행 후보와 판정 게시
 
-원래 판정 게시 `4ae3bec6` → [보호 입력 검토](../test/fixtures/feature-reviews/a3e5a3f4e08a0b92c4b2fdf7bf8512282ec2d6a62cdc6ec513d38e5cda7df4b2.json)와 통합 보정 `301f164e` → [422개 독립 소스 판정](../test/fixtures/feature-reviews/451b58c58064455063c1e00336f3fc33c6eb99f49d28c81554a377edb4ffbaab.json) 최초 게시 `4cc0e530` → 이 문서만 바꾼 단일 부모 후보 E 순서다. E의 실행 판정 `base`와 신규 전이의 `sourceCommit`은 `4cc0e5305afc76de99945fc24635dc26cdccad4c`이다. 공유 전이 150개 중 새 입력 12개의 필수 소유자는 `4ae3bec6`에서 확인하고 이전 전이는 원래 판정 게시에 연결한다. 나머지 256개 소스 판정을 유지한다.
+원래 판정 게시 `4ae3bec6` → [보호 입력 검토](../test/fixtures/feature-reviews/a3e5a3f4e08a0b92c4b2fdf7bf8512282ec2d6a62cdc6ec513d38e5cda7df4b2.json)와 통합 보정 `301f164e` → [422개 독립 소스 판정](../test/fixtures/feature-reviews/451b58c58064455063c1e00336f3fc33c6eb99f49d28c81554a377edb4ffbaab.json) 최초 게시 `4cc0e530` → 이전 후보 `27e197ec` 순서로 게시됐다.
+
+상세 선택 만료 관측 `008c85e9` → [19개 기능의 독립 소스 판정](../test/fixtures/feature-reviews/d128e13f526adb1dc5dbc6f01d5c99a8262aa05bd7b927bfb6f13b67ce0ca2a8.json) 최초 게시 `50699d76` → 이 문서만 바꾼 단일 부모 후보 E로 이어진다. 실행 판정의 `base`와 변경한 상세 Runner·조작 정의 두 전이의 `sourceCommit`은 `50699d76b577c7f1d15c1351fdda20fb5bc0af7a`이다. 두 입력 모두 `27e197ec`의 필수 소유자 19개를 유지한다. 이전 143개 전이는 원래 소스 판정 게시에 연결하고 나머지 659개 기능의 판정을 유지한다.
 
 실행 전 origin의 `refs/heads/v4.6.0`, clean checkout, 승인·예약의 SHA와 Tree가 E인지 확인한다. Backlog는 release scope의 `VMS-ACCEPTANCE` 설명 경로다. 실행 후 구현 미참여자가 일반 v3로 `candidate=E`, `tree=E^{tree}`, 직접 부모와의 Git raw diff·모드, 기능 정의·정상/오류/경계·입력 지문을 대조한다. `reviewReceipts`는 반환받은 원문 지문과 대상 E를 판정표에 기록한다. `productReview`와 `reviewedInputSequence`가 원래 소유자와 중간 변경을, `readinessByArea`가 E의 영역별 환경·invocation·원본·최초 종료·반환을 확인한다. 유지한 소스 판정에서도 실행 결과는 E에 별도 결속한다. [기능별 실행 소비자](../scripts/internal/current_feature_registry.mjs)
 
-공식 영역과 집중 UI를 함께 요구하는 기능은 일반 v3의 같은 기능 행에 영역별 영수증을 연결한다. 한 기능의 `actual-ui`에는 등록된 주 조작의 원본 하나를 두고 보조 조작은 별도 invocation·좌표로 연결한다. 일부 제품 기능은 등록 주 조작 자체가 집중 UI다. 제한 B의 `sourcePublication`은 `feature-ui` 단일 영역이고 최초 소스 승인부터 실행까지 판정 게시 이외의 변경을 거부한다. E의 Backlog 변경을 통과시키거나 두 판정행을 합치는 경로로 쓰지 않는다. 직전 19건 모두 공통 실행 입력의 영향을 받는다. 과거 판정은 각 원래 후보에 보존하며 전체 판독에는 E의 SHA·Tree로 실행한 영수증만 사용한다. 같은 E에서 필요한 장시간 실행까지 진행하려면 해당 예약·실행 종료 전까지 원격 브랜치도 E로 유지한다. 종료 후 허용된 판정표·새 원문·Backlog만 선형 게시한다. 원격과 일치하는 깨끗한 판정 HEAD에서 `MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT`에 실제 영수증 루트를 지정하고 `./server.sh verify-ui-fulltest-evidence-policy-v4 --review-ui <수집 ID> --output-dir <미사용 경로> --require-eligible`로 UI를 판정한다. 전체 인수는 새 출력 경로에 같은 명령과 `--require-current-areas`를 사용해 `requireCampaign`으로 네 영역을 함께 읽는다. [UI 종료 후 독립 판정 절차](manual-ui-fulltest.md)
+공식 영역과 집중 UI를 함께 요구하는 기능은 일반 v3의 같은 기능 행에 영역별 영수증을 연결한다. 한 기능의 `actual-ui`에는 등록된 주 조작의 원본 하나를 두고 보조 조작은 별도 invocation·좌표로 연결한다. 일부 제품 기능은 등록 주 조작 자체가 집중 UI다. 제한 B의 `sourcePublication`은 `feature-ui` 단일 영역이고 최초 소스 승인부터 실행까지 판정 게시 이외의 변경을 거부한다. E의 Backlog 변경을 통과시키거나 두 판정행을 합치는 경로로 쓰지 않는다. `2e80602f`의 실행 판정 19건과 이번 소스 판정 19건은 별개다. 과거 판정은 각 원래 후보에 보존하며 전체 판독에는 E의 SHA·Tree로 실행한 영수증만 사용한다. 같은 E에서 필요한 장시간 실행까지 진행하려면 해당 예약·실행 종료 전까지 원격 브랜치도 E로 유지한다. 종료 후 허용된 판정표·새 원문·Backlog만 선형 게시한다. 원격과 일치하는 깨끗한 판정 HEAD에서 `MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT`에 실제 영수증 루트를 지정하고 `./server.sh verify-ui-fulltest-evidence-policy-v4 --review-ui <수집 ID> --output-dir <미사용 경로> --require-eligible`로 UI를 판정한다. 전체 인수는 새 출력 경로에 같은 명령과 `--require-current-areas`를 사용해 `requireCampaign`으로 네 영역을 함께 읽는다. [UI 종료 후 독립 판정 절차](manual-ui-fulltest.md)
 
 #### 승인 단위와 실행 순서
 
@@ -52,7 +54,7 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 | 1 `live` | VMS-BUNDLE·SHELL·AUTH·LIVE, 13 | Ops/Client 자산, 설정·로그인·초대·신청·암호·거부, 역할별 메뉴, viewer와 admin preview, 실제 접수·종료 |
 | 2 `channels` | VMS-CHANNELS, 1 | 채널 등록 폼과 저장 후 재조회 |
 | 3 `rules` | VMS-RULES, 1 | 편집·저장·재진입 및 연결된 규칙 확인 |
-| 4 `search` | VMS-SEARCH·SEARCH-DETAIL, 4 | 페이지용 21건과 별도 상세 2건, 장면, 원본 격리·복원, 권한 거부·이탈 시 반환 |
+| 4 `search` | VMS-SEARCH·SEARCH-DETAIL, 4 | 페이지용 21건과 별도 상세 2건, 장면, 원본 격리·복원, 이탈·viewer 거부, 선택 퇴출과 재검색, 로그아웃 |
 | 5 `client-dashboard` | VMS-CLIENT-DASHBOARD, 3 | viewer·요청·관리자 미리보기 상태 |
 | 6 `ops-dashboard` | VMS-OPS-DASHBOARD, 3 | 요약·운영자·거부, 복사·필터와 재진입 |
 | 7 `review` | VMS-REVIEW, 2 | 사건 확인·거부와 저장 전후 |
@@ -70,9 +72,13 @@ v4.5.0의 출시 절차는 완료됐다. 이 문서는 알려진 제한과 별�
 
 결과 파일은 실행 순서와 다르게 작성한다. RULE-096의 공식 UI 세 조건과 SRC-022의 집중 UI 경계(비활성 채널·View 거부 포함)를 먼저 확정한다. RULE-096 안정화의 정상·오류·경계에 같은 기능 UI의 각 값과 최종 파일 지문을, 정상에 SRC-022 경계의 값과 지문도 연결한 뒤 안정화 원본을 확정한다. 가용성 판독은 이 정상 연결을 두 적격 원본과 대조한다. SRC-011·020은 기존대로 안정화→SRC-022 경계를 먼저 확정하고 자체 UI 정상에서 안정화 정상을 참조한다. 독립 판정 후 파일을 수정하지 않는다.
 
-미결 5조건은 `search`의 VMS-SEARCH 경계, VMS-SEARCH-DETAIL 오류·경계, `review`와 `evidence`의 경계 각 하나다. 각 주 조작과 `events`의 독립 FIFO 원장을 연결해 pending/orphan의 검색·재생·내보내기 제외 및 완료 JPEG/기존 PPM 연결을 확인한다. 상세 오류는 #51의 부정 `originalOnly`·목록/근거 오용, 실제 UI 권한 거부, 로그아웃 401과 원본 부재를 각각 대조한다. 로그아웃과 전용 검색의 300초 경과 cursor 만료 410은 구별한다. 동일 상세 snapshot의 만료는 그 자체의 근거가 있어야 인정한다.
+미결 5조건은 `search`의 VMS-SEARCH 경계, VMS-SEARCH-DETAIL 오류·경계, `review`와 `evidence`의 경계 각 하나다. 각 주 조작과 `events`의 독립 FIFO 원장을 연결해 pending/orphan의 검색·재생·내보내기 제외 및 완료 JPEG/기존 PPM 연결을 확인한다. 상세 오류는 #51의 부정 `originalOnly`·목록/근거 오용, 권한 거부 403, 원본 부재 200, 선택 퇴출 410, 로그아웃 401을 각각 대조한다. 전용 검색 `C02-expiry`는 별도로 300초 자연 경과 후 목록 cursor 만료를 확인한다.
 
 `VMS-SEARCH-DETAIL-PLAY` 안에서 같은 질의·snapshot·hit의 정상 원본을 확인한 뒤 그 파일만 격리한다. 기본 seek와 파생 파일 GET이 성공해야 한다. 원본 재생 키 조작을 한 번 더 하여 `originalOnly=1`의 200·재생 및 탐색 불가·빈 URL·`media-unavailable`, 화면 `unavailable`과 대체 미디어 요청·재생 0건을 확인한다. 원본을 복원하고 기존 재생을 재확인한다. 기존 83개 등록 조작 안에서 원본 재생 입력 1회와 독립 API 확인 2회(기본 seek·파일 GET)를 추가한다.
+
+같은 조작에서 기존 선택·이탈과 viewer 403을 마친 뒤 관리자 화면의 두 번째 결과를 선택한다. 같은 인증과 질의로 cursor 없이 서로 다른 snapshot 7개를 더 발급하고, 선택했던 원본의 `originalOnly=1` 200·미디어 206·위치와 실제 재생 진척을 확인한다. 8번째 추가 발급 후 같은 선택에서 원본 재생을 눌러 동일 GET URL의 410·`search-snapshot-expired`, 화면 `expired` 안내와 이전 영상 반환을 대조한다. 동일 질의 재검색까지 추가 seek·미디어 요청·재생이 없어야 한다. 새 snapshot에서 같은 hit를 확인한 후 로그아웃 401을 검사한다. 보관 한도 퇴출의 근거는 `VMS-SEARCH-DETAIL-PLAY`의 `error.expiry`에 남긴다.
+
+퇴출 확인으로 `27e197ec` 대비 내부 키 입력 5회(선택, 원본 재생 두 번, 영상 재생, 재검색), 독립 검색 GET 8회, 화면 검색 GET 1회와 seek GET 2회가 추가된다. 실제 Range 전송은 별도 집계한다. 4번 세션의 4개 등록 조작과 180초 상한은 유지한다.
 
 Integrations 경계도 E에서 다시 대조한다. 16번의 실제 등록 폼·동의 초기화·대상 마스킹·저장 2회/750ms 목록 및 모의 전송에 #27 `retry-readback`의 중첩·평면, 혼합 우선순위, 누락·범위 경계 원본을 연결한다. 한쪽만 성공하면 해당 경계는 미확인이다.
 
