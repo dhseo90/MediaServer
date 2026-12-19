@@ -11,6 +11,7 @@ import { createNativeExactCaseChildSummary, validateCanonicalParentChildSummary 
 import { fileURLToPath } from "node:url";
 
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
+import { mutationFields, mutationTextDigest } from "./feature_observations.mjs";
 import * as nativeAdapterModule from "./v390_ui_native_adapter.mjs";
 import {
   bindDocumentFormSubmission,
@@ -2178,6 +2179,31 @@ check("endpoint-owned full product responses are projected only through the Play
   }
 });
 
+check("EVT-038 pairs the raw arrays with their one validated delivery projection", async () => {
+  const pathname = "/ops/api/alerts/deliveries/dry-run";
+  const payload = fullAlertDeliveryDryRunResponse();
+  let paired;
+  const capturePair = (body, normalized) => {
+    paired = mutationFields("EVT-038", body, pathname, "response", normalized);
+  };
+  const read = payload => captureListenerProjection({method:"POST",pathname,status:200,payload,capturePair});
+  const result = await read(payload);
+  assert(!result.failures.length && result.jsonReadCount === 1 &&
+    paired.witness.id === mutationTextDigest(payload.payloadPreviews[0].deliveryId) &&
+    paired.selected.attempts.length === 1 && paired.selected.payloadPreviews.length === 1,
+    "EVT-038 unbound mutation response");
+  for(const change of [
+    {attempts:[]}, {payloadPreviews:[]}, {attempts:payload.attempts.concat(payload.attempts)},
+    {payloadPreviews:payload.payloadPreviews.concat(payload.payloadPreviews)},
+    ...["eventId","sourceId","deliveryId","externalDeliveryPerformed"].map(key=>({
+      attempts:[{...payload.attempts[0],[key]:key==="externalDeliveryPerformed"?true:"other"}]})),
+  ]){
+    paired = undefined;
+    const failed = await read({...payload,...change});
+    assert(failed.failures.length && !paired && !failed.entry.safeResponseBody, "invalid arrays reached the mutation pair");
+  }
+});
+
 check("Ops timeline response projection preserves only safe EventRecord identity", async () => {
   const pending = new Set();
   const failures = [];
@@ -3219,7 +3245,7 @@ function withField(payload, pathSegments, value) {
   return clone;
 }
 
-async function captureListenerProjection({ method, pathname, status, payload }) {
+async function captureListenerProjection({ method, pathname, status, payload, capturePair }) {
   const entry = {
     phase: "response",
     requestId: "contract-request",
@@ -3246,6 +3272,7 @@ async function captureListenerProjection({ method, pathname, status, payload }) 
     pendingSafeResponseReads: pending,
     safeResponseReadFailures: failures,
   }) || captureEndpointOwnedResponseProjection({
+    capturePair,
     response,
     entry,
     pendingSafeResponseReads: pending,

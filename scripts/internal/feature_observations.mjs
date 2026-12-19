@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
 import {responseDerivedDomProjectionContractFor} from './v390_ui_exact_event_oracle_evaluator.mjs';
-import {reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
+import {domSnapshotDigest, reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
 
 let exactCases;
 export function registeredExactCase(id) {
@@ -81,11 +81,16 @@ export const gateWindows=index({
 const scoreTerms=new Map([['rule',35],['scenario',25],['source',20],['event-status',8],['incident-status',8],['action-target',4]]);
 const closedField=/^(?:schema|role|kind|status|state|mode|type|operation|eventType|eventMode|direction|allowedDirection|preset|presetId|tracker|reid|detector|reEntryMode|classes|trackingClasses|className|reviewStatus|approvalState|validationState|action|level|result|reason|severity|phase|overlayMode|allowedOverlayModes|evidenceIntakeStatus|sourceHealthStatus|readinessState|suggestionType|engine|language|providerType|format)$/;
 const identifiers=/^(?:id|sourceId|ruleId|baseEventId|viewId|vaRuleId|profileId|defaultRuleId|eventId|zoneId|targetZoneIds|restrictedZoneIds|reEntryZoneIds|allowedRuleIds|lineId)$/;
+// 공개 투영과 계측 모두 비공개 컨테이너에 진입하기 전에 같은 키 정책을 적용한다.
+function privateField(key) {
+  return /password|cookie|authorization|secret|credential|token|sessionId|alias|url|uri|path|filename|header|base64|^sdp$|^candidate$|__proto__|constructor|^debugCounters$/i.test(key);
+}
+
 export function publicFields(value,field='',budget=384) {
   let remaining=budget,omitted=0;
   function select(x,key,depth) {
     if(--remaining<0 || depth>10){omitted++;return undefined;}
-    if(/password|cookie|authorization|secret|credential|token|sessionId|alias|url|uri|path|filename|header|base64|^sdp$|^candidate$|__proto__|constructor/i.test(key)){
+    if(privateField(key)){
       if(typeof x==='boolean' && /(?:Exposed|Written|Required|Stored|Rejected)$/.test(key))return x;
       omitted++;
       return undefined;
@@ -172,7 +177,7 @@ export function fixtureViewerScopes(fixtureId) {
 export const editedFixtureAccount = Object.freeze({role:'operator',scopes:Object.freeze(['ops:read']),enabled:false});
 
 // 공통 공개 투영에서 제외되는 이 조작의 필수 필드만 기존 원본 좌표에 결속한다.
-export function mutationFields(caseId, value, route, stage) {
+export function mutationFields(caseId, value, route, stage, normalized) {
   const projected=publicFields(value);
   if (!value) return projected;
   const item=registeredExactCase(caseId);
@@ -203,7 +208,9 @@ export function mutationFields(caseId, value, route, stage) {
       // 테스트 응답의 전송 내용과 외부 전달 판독은 기존 exact 원본이 담당한다.
       if(stage==='request')witness={testId:mutationTextDigest(value.id||value.deliveryId)};
     }else if(stage==='response'&&adapter==='alert-delivery-dry-run'){
-      witness={id:mutationTextDigest(value.payloadPreview?.deliveryId)};
+      const id=mutationTextDigest(normalized?.payloadPreview?.deliveryId);
+      assert(id,'missing normalized dry-run delivery identity');
+      witness={id};
     }else if(record){
       witness={id:mutationTextDigest(record.id), kind:record.kind,
         label:mutationTextDigest(record.label),enabled:record.enabled,
@@ -225,6 +232,7 @@ export function assertionFields(body,assertions) {
       let values=[body],truncated=false;
       for(const segment of path.split('.')){
         const key=segment.replace(/\[\]$/,'');
+        if(privateField(key))return {path,truncated,count:0,selected:[],omitted:1};
         values=values.flatMap(o=>{
           if(!o || typeof o!=='object' || !Object.hasOwn(o,key))return [];
           const value=o[key];
@@ -303,7 +311,7 @@ export function bodyMeasurement(body) {
       return;
     }
     for(const [key,entry] of Object.entries(value)){
-      if(!/^[a-z][a-zA-Z0-9]{0,62}$/.test(key) || /password|secret|token|cookie|header|sessionId|url|path|authorization/i.test(key))continue;
+      if(!/^[a-z][a-zA-Z0-9]{0,62}$/.test(key) || privateField(key))continue;
       if(entry && typeof entry==='object'){
         if(Array.isArray(entry)){
           total++;
@@ -800,6 +808,18 @@ export function verifyWindow(id,child) {
         new URL(entry.url).pathname===row.path && entry.responseRequestObjectObserved===true);
       assert(entry.url===request.url && observed.networkEntries.indexOf(request)<observed.networkEntries.indexOf(entry));
       assert.deepEqual(entry.fields,{request:row.request,response:row.response});
+      if(lifecycle.adapter==='alert-delivery-dry-run' && row===primaryWrites[0]){
+        const response=entry.safeResponseBody;
+        assert(row.correlationId && entry.caseRequestIdentity && request.caseRequestIdentity===entry.caseRequestIdentity &&
+          entry.initiatorActionId===actionId && entry.safeResponseProjectionKind===lifecycle.adapter &&
+          entry.safeResponseProjectionSource==='playwright-response-json','missing dry-run response identity');
+        assert.equal(domSnapshotDigest(response),m.responseSha256,'dry-run response digest differs');
+        assert(row.response.selected.payloadPreviews?.length===1 && row.response.selected.attempts?.length===1,
+          'missing or repeated dry-run response values');
+        assert.equal(mutationTextDigest(response.payloadPreview.eventId),m.eventIdSha256);
+        assert.deepEqual(publicFields(response.payloadPreview),values.preview);
+        assert.equal(row.response.witness?.id,mutationTextDigest(response.payloadPreview.deliveryId));
+      }
     }
     if(lifecycle.adapter==='event-review-save'){
       assert.deepEqual(m.reviewChain.expected,reviewFields(input),'event review input differs from registration');

@@ -477,6 +477,7 @@ def focused_offline(root):
     observer = api.FocusedObservation.__new__(api.FocusedObservation)
     observer.births = {100:1,101:2,102:3}
     observer.sent = []
+    observer.signals = []
     def process(pid):
         sample = [0]*18
         # 재사용된 PID 102의 새 세대는 이 실행의 소유 대상에서 제외한다.
@@ -488,12 +489,16 @@ def focused_offline(root):
         signal_pid.assert_called_once_with(101,api.signal.SIGTERM)
     require(observer.sent == [[101,'SIGTERM']],'detached owned instance not recorded')
 
+    require(observer.signals[0]['birth']==2 and observer.signals[0]['pgid']==200 and
+            observer.signals[0]['target']=='detached' and observer.signals[0]['at'],'signal identity missing')
+
     # 직접 소유한 비제품 자식에서 관측한 macOS 순서를 재현한다.
     # 회수 전에는 rusage의 세대가 남고 pidpath/getpgid만 ESRCH가 될 수 있다.
     from unittest import TestCase
     from unittest.mock import Mock
     check = TestCase()
     state = {100:2, 101:2}
+    flags = {}
     def usage(pid, version, pointer):
         sample = pointer._obj.values
         sample[8] = pid + 10
@@ -501,7 +506,8 @@ def focused_offline(root):
         return 0
     def info(pid, flavor, arg, result, size):
         check.assertEqual((flavor,arg,size), (13,1,64))
-        result[:4] = (pid,100 if pid == 101 else 1,100,state[pid])
+        result[:4] = (pid,100 if pid != 100 else 1,100,state[pid])
+        result[8] = flags.get(pid,0)
         return size
     def path(pid, name, size):
         if pid == 101:
@@ -514,12 +520,77 @@ def focused_offline(root):
         observer = api.FocusedObservation(root)
     observer.usage,observer.info,observer.path = usage,info,path
     with patch.object(api.subprocess,'check_output',return_value='100 1 100 S\n101 100 100 R\n') as ps:
-        require(not observer.sample(100) and not observer.remaining(100),'zombie still live')
+        require(not observer.sample(100) and not observer.remaining(100,live_only=True),'zombie still live')
+        check.assertEqual(observer.remaining(100),[101])
+        with patch.object(api.os,'kill') as send:
+            observer.signal_detached(100,signal.SIGTERM)
+            send.assert_not_called()
         check.assertEqual((observer.births,observer.peak[0]),({100:110,101:111},2 << 30))
         state[101] = 2
         def unavailable(*args):
             api.ctypes.set_errno(api.errno.ESRCH)
             return 0
+        check.assertEqual(observer.departed[101],'zombie')
+        flags[101] = 4
+        observer.path = lambda pid,*args: unavailable() if pid == 101 else path(pid,*args)
+        require(not observer.sample(100) and observer.remaining(100)==[101],'INEXIT mistaken for drained')
+        check.assertEqual(observer.exiting[101]['birth'],111)
+        check.assertEqual(observer.targets({101},100)['processes'],[dict(pid=101,birth=111,pgid=100,ppid=100)])
+        check.assertEqual(observer.scanner_peak,1)
+        flags[101] = 0x4000
+        with check.assertRaisesRegex(RuntimeError,'proc_pidpath pid=101'):
+            observer.sample(100)
+        def scanner(pid,name,size):
+            name.value=b'/sdk/gst-plugin-scanner'
+            return len(name.value)
+        # 한 표본에서 일시 소실 후 다시 읽은 경로를 사용하며 같은 세대의 exec도 다시 분류한다.
+        calls=[]
+        def transient(pid,name,size):
+            calls.append(pid)
+            return unavailable() if len(calls)==1 else scanner(pid,name,size)
+        observer.path = transient
+        require(not observer.sample(100) and calls==[100,100,101] and observer.scanner_peak==2,'path resample')
+        def high_usage(pid,version,pointer):
+            usage(pid,version,pointer)
+            pointer._obj.values[7]=4 << 30
+            return 0
+        observer.usage=high_usage
+        require(observer.sample(100) and observer.peak[1]==8 << 30,'footprint limit missing')
+        observer.usage=usage
+        observer.peak=[0,0]
+        state[102]=2
+        ps.return_value += '102 100 100 S\n'
+        require(observer.sample(100) and observer.scanner_peak==3,'scanner limit missing')
+        ps.return_value = '100 1 100 S\n101 100 100 R\n'
+        state[102]=5
+        def product(pid,name,size):
+            name.value=b'/build/media_server'
+            return len(name.value)
+        observer.path=product
+        observer.sample(100)
+        check.assertEqual(observer.products[100],'/build/media_server')
+        observer.path=scanner
+        with check.assertRaisesRegex(RuntimeError,'product image changed'):
+            observer.sample(100)
+        observer.path=product
+        def exec_image(pid,version,pointer):
+            pointer._obj.uuid[0]=1
+            return usage(pid,version,pointer)
+        observer.usage=exec_image
+        with check.assertRaisesRegex(RuntimeError,'product image changed'):
+            observer.sample(100)
+        observer.usage=usage
+        def reused(pid,name,size):
+            def changed_generation(pid,version,pointer):
+                usage(pid,version,pointer)
+                pointer._obj.values[8]=999
+                return 0
+            observer.usage=changed_generation
+            return product(pid,name,size)
+        observer.path=reused
+        with check.assertRaisesRegex(RuntimeError,'pid reused during proc_pidpath'):
+            observer.sample(100)
+        observer.usage=usage
         observer.path = unavailable
         with check.assertRaisesRegex(RuntimeError,'proc_pidpath pid=100 birth=110 rc=0 errno=3') as failed:
             observer.sample(100)
@@ -531,6 +602,7 @@ def focused_offline(root):
         observer.info = unavailable
         with patch.object(api.os,'kill',side_effect=ProcessLookupError):
             check.assertIsNone(observer.process(101))
+            check.assertEqual(observer.remaining(100),[])
         with patch.object(api.os,'kill',return_value=None), check.assertRaisesRegex(RuntimeError,'proc_pidinfo'):
             observer.process(101)
         ps.return_value = ''
@@ -539,6 +611,40 @@ def focused_offline(root):
         ps.side_effect = subprocess.CalledProcessError(1, 'ps')
         with check.assertRaises(subprocess.CalledProcessError):
             observer.sample(100)
+
+    # 최초 지도 이후의 로그 추가·변경은 최초 exit나 지도를 덮어쓸 수 없다.
+    owned = api.runpy.run_path(str(HERE/'development_unit.py'))['owned_file']
+    folder=root/'partial'
+    folder.mkdir()
+    (folder/'runner.log').write_bytes(b'first')
+    snapshot=root/'initial-map.files'
+    host=root/'host.json'
+    api.json_write(host,dict(exit=None,reason='observer-error:RuntimeError'))
+    args=(folder,[host],root,root,owned,root/'map.json',root/'initial-map.json')
+    with check.assertRaisesRegex(ValueError,'evidence changed'):
+        with api.focused_map(*args) as initial:
+            (folder/'runner.log').write_bytes(b'first and late')
+            (folder/'exit.json').write_bytes(b'{}')
+    check.assertFalse((root/'map.json').exists())
+    final=api.focused_pins(folder,[host],root,root,owned,previous=initial)
+    check.assertEqual((snapshot/'partial/runner.log').read_bytes(),b'first')
+    check.assertIsNone(json.loads((snapshot/'host.json').read_bytes())['exit'])
+    check.assertNotIn('host.json',final)
+    with check.assertRaises(FileExistsError):
+        api.focused_pins(folder,[host],root,root,owned,capture=snapshot)
+    check.assertNotEqual(initial['partial/runner.log'],final['partial/runner.log'])
+    check.assertNotIn('partial/exit.json',initial)
+    check.assertIn('partial/exit.json',final)
+    check.assertEqual(json.loads((root/'initial-map.json').read_bytes()),initial)
+
+    with check.assertRaisesRegex(ValueError,'return unconfirmed'):
+        with api.focused_map(*args[:-1],root/'failed.json'):
+            raise ValueError('return unconfirmed')
+    check.assertIsNone(json.loads((root/'failed.files/host.json').read_bytes())['exit'])
+    with api.focused_map(*args[:-1],root/'unused.json') as stable:
+        check.assertFalse((root/'map.json').exists())
+    check.assertEqual(json.loads((root/'map.json').read_bytes()),stable)
+    check.assertFalse((root/'unused.files').exists())
 
     # 그룹에서 이탈한 PID는 신호 직전에도 같은 생성 시각이어야 한다.
     with patch.object(observer,'process',side_effect=[process(101),process(102)]), \
@@ -572,6 +678,8 @@ def focused_offline(root):
         result = owner.finish(stop=True)
         check.assertEqual((result['exitCode'],result['residualAtFinish'],result['signals']),(0,1,['SIGTERM']))
         group_signal.assert_called_once_with(100,signal.SIGTERM)
+        monitor.targets.assert_called_with({101},100)
+        monitor.record_signal.assert_called_with(100,100,signal.SIGTERM,'group')
         monitor.remaining.side_effect = RuntimeError('live child status unknown')
         owner = api.OwnedSession(['offline'],observation=monitor)
         owner.exited = Mock(return_value=True)

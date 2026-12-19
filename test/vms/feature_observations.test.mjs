@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
-import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,
+import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
   verifyWindow} from '../../scripts/internal/feature_observations.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
@@ -29,6 +29,21 @@ test('each observation has a registered action owner or a stabilization gate own
     assert(item.oracle.primaryActionId);
   }
   for(const id of gateWindows.keys())assert(registry.find(f=>f.id===id).areas.includes('stabilization'));
+});
+
+test('EVT-048 keeps public status and assertions without entering private response containers',()=>{
+  const value={status:'ready',activeSessions:2,passwordExposed:false,debugCounters:{sentCount:13},
+    rows:[{status:'disabled',debugCounters:[{activeSessions:91}],tokenHash:{size:4},sourceUrl:['private'],
+      passwordHash:42,credentials:[{count:7}],secret:{retry:6},sessionId:'private'}]};
+  const before=structuredClone(value);
+  const fields=assertionFields(value,[{path:'rows[].status'},{path:'rows[].debugCounters[].activeSessions'}]);
+  const projected=publicFields(value), sample=bodyMeasurement(value);
+  assert.deepEqual(projected.selected,{status:'ready',activeSessions:2,passwordExposed:false,rows:[{status:'disabled'}]});
+  assert.deepEqual(fields.map(row=>row.selected),[['disabled'],[]]);
+  assert.deepEqual(sample.fields.map(f=>[f.owner,f.key]),
+    [['root','status'],['root','activeSessions'],['root','rows'],['rows','status']]);
+  assert(!/debugCounters|sourceUrl|passwordHash|tokenHash/.test(JSON.stringify({projected,sample})));
+  assert.deepEqual(value,before);
 });
 
 test('excluded secrets, missing values, truncation and absent screen values remain distinguishable',()=>{

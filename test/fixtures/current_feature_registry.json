@@ -40311,7 +40311,7 @@
           "role": "admin",
           "route": "/ops/search",
           "control": "#opsSearchSubmit",
-          "action": "구조화 검색의 두 결과를 키보드로 바꾸고 상세와 검증 위치·실제 원본 재생, 두 언어·테마와 화면 폭별 배치를 대조한다.",
+          "action": "구조화 검색의 두 결과를 키보드로 바꾸고 상세와 검증 위치·실제 원본 재생, 두 언어·테마와 화면 폭별 배치를 대조한다. 같은 질의·snapshot·hit에서 파생 영상 접근이 가능해도 원본 부재 시 대체 요청·재생을 거부하고 복원 후 원본을 재생한다.",
           "oracle": "test/vms/search_detail_browser.mjs"
         },
         {
@@ -42394,7 +42394,8 @@
         "test/vms/live_ice.test.mjs",
         "scripts/internal/official_sdk_child.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json"
       ],
       "uiCases": [
         {
@@ -43773,7 +43774,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json"
       ],
       "uiCases": [
         {
@@ -44030,7 +44032,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/duration_observations.py",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json"
       ],
       "uiCases": [
         {
@@ -44324,7 +44327,8 @@
         "scripts/internal/duration_observations.py",
         "test/vms/events_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json"
       ],
       "uiCases": [
         {
@@ -44616,7 +44620,9 @@
         "scripts/internal/duration_observations.py",
         "test/vms/events_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -44949,7 +44955,9 @@
         "test/vms/evidence_browser.mjs",
         "test/vms/events_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -45235,7 +45243,9 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -45543,7 +45553,9 @@
         "src/ingress/webrtc_gst_utils.cpp",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {
@@ -45856,7 +45868,9 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v410_recording_ui_contract.mjs"
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_detail_seed.cpp"
       ],
       "uiCases": [
         {

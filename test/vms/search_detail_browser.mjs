@@ -17,6 +17,8 @@ const rows = '[data-search-results="structured"] button[data-hit-id]';
 const detail = '[data-search-detail]';
 const play = detail + ' button[data-play-original]';
 const player = detail + ' video';
+// 실제 저장 경로는 공개 관측·설정에 직렬화하지 않는다.
+const originals = new WeakMap();
 const widths = [[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']];
 
 export function validateSearchCases(feature) {
@@ -40,8 +42,18 @@ export function prepareRecordingInput(directory, sources, binary, mode) {
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
-  return {...result, anchor, sourceSha256:hash(fs.readFileSync(source)), toolSha256:hash(fs.readFileSync(tool)),
+  const {original,...identity} = result;
+  const input = {...identity, anchor, sourceSha256:hash(fs.readFileSync(source)), toolSha256:hash(fs.readFileSync(tool)),
     archiveSha256:hash(fs.readFileSync(archive))};
+  if (mode === 'pages') {
+    const file = fs.realpathSync(original);
+    assert(file === original && file.startsWith(fs.realpathSync(storage) + path.sep));
+    const stat = fs.lstatSync(file);
+    assert(stat.isFile() && stat.nlink === 1 && stat.uid === process.getuid());
+    assert.equal(hash(fs.readFileSync(file)), input.sha256);
+    originals.set(input,{file,dev:stat.dev,ino:stat.ino});
+  }
+  return input;
 }
 
 export async function roleContext(browser, runtime, role, isolate) {
@@ -174,6 +186,77 @@ async function exact(page, batch, index, input) {
   }, {selector:player,time:before.time,frames:before.frames});
   const advanced = await video.evaluate(v => v.currentTime);
   return {sample:expected*30, before, advanced, range:transfer.headers()['content-range'], seekUrl:response.url()};
+}
+
+// 동일 snapshot의 정상 원본을 재생한 뒤 그 파일만 잠시 격리한다. API 대조는 화면 요청에 포함하지 않는다.
+async function missingOriginal(page, batch, input, first) {
+  const hit = batch.items[1];
+  const expected = new URL(first.seekUrl);
+  assert.equal(expected.searchParams.get('snapshotId'), batch.snapshot);
+  assert.equal(expected.searchParams.get('hitId'), hit.id);
+  assert.equal(expected.searchParams.get('originalOnly'), '1');
+  assert.equal(hit.selectionReason, 'event-priority');
+  assert.match(hit.playbackUrl, /^\/ops\/api\/recordings\/media\/[a-zA-Z0-9._:-]+$/);
+  assert.notEqual(hit.playbackUrl, new URL(first.before.url).pathname);
+  const {file,dev,ino} = originals.get(input);
+  const same = name => {
+    const info = fs.lstatSync(name);
+    assert(info.isFile() && info.dev === dev && info.ino === ino && info.nlink === 1);
+    assert.equal(hash(fs.readFileSync(name)),input.sha256);
+  };
+  same(file);
+  const held = file+'.held';
+  assert(!fs.lstatSync(held,{throwIfNoEntry:false}));
+  const requested = [];
+  const watch = request => {
+    const route = new URL(request.url()).pathname;
+    if (request.resourceType() === 'media' || route.startsWith('/ops/api/recordings/media/')) requested.push(route);
+  };
+  const api = page.context().request;
+  fs.renameSync(file,held);
+  try {
+    same(held);
+    const ordinary = new URL(expected);
+    ordinary.searchParams.delete('originalOnly');
+    const response = await api.get(ordinary.href,{maxRedirects:0});
+    assert.equal(response.status(),200);
+    const derived = await response.json();
+    assert(derived.hitId === hit.id && derived.playable === true && derived.playbackUrl === hit.playbackUrl);
+    assert(derived.seekAvailable === true && derived.timeBasis === 'verified-derived-file-presentation');
+    const clip = await api.get(new URL(hit.playbackUrl,expected).href,{maxRedirects:0});
+    assert.equal(clip.status(),200);
+    const bytes = await clip.body();
+    assert(bytes.length && hash(bytes) !== input.sha256);
+    assert.equal(await page.locator(player).count(),0);
+    page.on('request',watch);
+    const [missing] = await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname===seek),
+      page.locator(play).press('Enter'),
+    ]);
+    const actual = new URL(missing.url());
+    assert.equal(actual.origin,expected.origin);
+    assert.deepEqual([...actual.searchParams].sort(),[...expected.searchParams].sort());
+    assert.equal(missing.status(),200);
+    const {hitId,playable,seekAvailable,playbackUrl,reason} = await missing.json();
+    assert.deepEqual({hitId,playable,seekAvailable,playbackUrl,reason},
+      {hitId:hit.id,playable:false,seekAvailable:false,playbackUrl:'',reason:'media-unavailable'});
+    const state = page.locator(detail+' [data-playback-state="unavailable"]');
+    await state.waitFor({state:'visible'});
+    assert.equal(await page.locator(player).count(),0);
+    assert.equal(await page.locator(rows+'[aria-pressed="true"]').getAttribute('data-hit-id'),hit.id);
+    assert(!fs.existsSync(file));
+    const phase = await state.getAttribute('data-playback-state');
+    assert.equal(phase,'unavailable');
+    assert.deepEqual(requested,[]);
+    return {snapshotId:batch.snapshot,hitId,query:actual.search,derived:derived.playbackUrl,
+      derivedStatus:clip.status(),derivedSha256:hash(bytes),derivedTimeBasis:derived.timeBasis,
+      status:missing.status(),playable,seekAvailable,playbackUrl,reason,state:phase,requested};
+  } finally {
+    page.off('request',watch);
+    assert(!fs.lstatSync(file,{throwIfNoEntry:false}));
+    fs.renameSync(held,file);
+    same(file);
+  }
 }
 
 async function layout(page, batch, width, language, theme, index, dir) {
@@ -324,7 +407,9 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
     for (const [width,language,theme] of widths) captures.push(await layout(page,batch,width,language,theme,0,dir));
     const closed = await closeSelection(page,0);
     await select(page,batch,1);
-    await exact(page,batch,1,input);
+    const missing = await missingOriginal(page,batch,input,first);
+    const restored = await exact(page,batch,1,input);
+    assert.equal(restored.seekUrl, first.seekUrl);
     const edited = await page.locator(player).elementHandle();
     await page.locator('#opsSearchTrack').fill('changed');
     const filtered = await released(edited);
@@ -367,7 +452,7 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
     admin.clean();
     const result = (definition, observations) => ({...definition,result:'PASS',
       oracleSha256:feature.files[definition.oracle],...observations});
-    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status(),recovery},
+    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:expired.status(),recovery,missing,restored},
       boundary:{stale,switched,closed,filtered,left,captures}}),result(denied,refusal)];
   } finally { await admin.context.close(); }
 }

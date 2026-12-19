@@ -1382,6 +1382,8 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
   const errors = [];
   const results = [],failures=[];
   let verifiedAdmin;
+  let stage='roles';
+  const closeFailures=[];
   try {
     for (const test of cases) {
       // 각 역할의 독립 조회는 계속한다. 계정 쓰기는 확인한 관리자 컨텍스트에만 허용한다.
@@ -1421,19 +1423,26 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
     }
     assert.deepEqual(errors,[]);
     // 기존 관리자 검토·철회·viewer 거부가 모두 끝난 다음 소유 사건 하나만 편집한다.
-    if(!failures.length)results[0].boundary.operatorWrites =
-      await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);
+    if(!failures.length){
+      stage='operator-history';
+      results[0].boundary.operatorWrites =
+        await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);
+      stage='context-close';
+    }
   } catch(error) {failures.push(error);}
   finally {
     const closed=await Promise.allSettled(contexts.map(context=>context.close()));
-    for(const item of closed)if(item.status==='rejected')failures.push(item.reason);
+    for(const [index,item] of closed.entries())if(item.status==='rejected'){
+      closeFailures.push({context:index+1,error:item.reason?.name ?? 'Error'});
+      failures.push(item.reason);
+    }
   }
   if(failures.length) {
     try {
       fs.writeFileSync(path.join(dir,'events-partial.json'),JSON.stringify({results,
         missing:cases.filter(t=>!results.some(r=>r.id===t.id)).map(t=>t.id),
-        first:failures[0].name,stage:failures[0] instanceof IncompleteMedia?'admin-conflicts':'roles',
-        operatorHistory:'incomplete',cleanupOrLater:failures.slice(1).map(e=>e.name)}),{flag:'wx',mode:0o600});
+        first:failures[0].name,stage:failures[0] instanceof IncompleteMedia?'admin-conflicts':stage,closeFailures,
+        operatorHistory:results[0]?.boundary?.operatorWrites?'complete':'incomplete',cleanupOrLater:failures.slice(1).map(e=>e.name)}),{flag:'wx',mode:0o600});
     }catch(error){failures.push(error);}
     throw new AggregateError(failures,'event observations or cleanup failed',{cause:failures[0]});
   }

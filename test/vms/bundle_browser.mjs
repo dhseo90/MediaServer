@@ -682,7 +682,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(searchRunner && {prepareRecordingInput:(temporaryRoot, sources) => {
-        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary, eventsRunner ? {viewerStream:true,mismatch:true} : undefined);
+        recordingInput = searchRunner.prepareRecordingInput(temporaryRoot, sources, binary,
+          eventsRunner ? {viewerStream:true,mismatch:true} : option === '--search-detail' ? 'pages' : undefined);
         write(path.join(dir,'recording-before-start.json'),recordingInput);
       }}),
       ...(localIce && {localIcePort:localIce.port}),

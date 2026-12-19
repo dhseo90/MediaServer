@@ -1,9 +1,11 @@
-// 파일 용도: 격리 저장소에 검색 관측과 원본을 기록하고 events 모드에서만 이벤트 참조와 미디어를 만든다.
+// 파일 용도: 격리 저장소에 검색 관측과 원본을 기록하고 pages의 실제 파생 녹화와 events의 별도 증거를 준비한다.
 #include "../../scripts/internal/recording_media_test_fixture.h"
 #include "recording/recording_frame_proof.h"
 #include "recording/recording_runtime_composition.h"
 #include "ingress/recording_application_service.h"
 #include "ingress/event_storage_application_service.h"
+#include "recording/recording_derived_job_service.h"
+#include "recording/recording_derived_selection.h"
 #include <iomanip>
 #include <sstream>
 
@@ -55,8 +57,7 @@ void encodeEvidence(const std::filesystem::path& file, const char* description) 
     require(complete && std::filesystem::file_size(file) > 0, "evidence encoding failed");
 }
 
-void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet,
-               const std::filesystem::path& parent, std::int64_t anchor) {
+recording::RecordingConsumerReferenceV1 eventReference(const media::Packet& packet) {
     const auto& sample = packet.observation.value();
     recording::RecordingConsumerReferenceV1 reference;
     reference.reference_id = "event-reference-desk";
@@ -69,6 +70,49 @@ void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet
     reference.association_quality = "timestamp-match";
     reference.original = recording::RecordingConsumerOriginalV1{
         sample.source_generation, sample.generation_order, sample.ordinal, packet.track_id, sample.pts_ns.value()};
+    return reference;
+}
+
+// 파일명만 닮은 WebM은 검색 후보가 아니다. 원본 프레임과 연결한 완료 job을 쓴다.
+void seedDerived(recording::RecordingRuntimeStorage& store, const std::filesystem::path& root,
+                 const std::vector<media::Packet>& packets, const recording::DerivedSourceEvidence& source) {
+    auto& catalog = store.catalog();
+    auto ref = eventReference(packets.at(30));
+    ref.request = recording::RecordingConsumerRequestV1{"media-pts-ms", 0, 2500, 0, 0};
+    analysis::DecodedIntervalCollector collector;
+    for (const auto& packet : packets) {
+        const auto& frame = *packet.observation;
+        analysis::DecodedIntervalEvidence sample;
+        sample.analysis_pts_ns = packet.pts;
+        sample.duration_ns = frame.duration_ns;
+        sample.association = {analysis::SourceAssociationQuality::TimestampMatch,
+            analysis::OriginalSampleIdentity{frame.source_generation, frame.generation_order,
+                                             frame.ordinal, packet.track_id, *frame.pts_ns}};
+        collector.Append(std::move(sample));
+    }
+    std::string error;
+    recording::DerivedRecordingSelection selection;
+    recording::DerivedJobIntentV1 intent;
+    const std::vector<recording::DerivedSourceEvidence> sources{source};
+    if (!recording::SelectDerivedRecording(ref, *collector.Snapshot(ref.analysis_namespace),
+                                            sources, nullptr, &selection, &error) ||
+        !recording::BuildDerivedJobIntent(selection, sources, 8 * 1024 * 1024, 10, &intent, &error))
+        throw std::runtime_error(error);
+    constexpr std::uint64_t capacity = 1024ULL * 1024 * 1024;
+    recording::RetentionCoordinator retention(catalog, [&]{ return catalog.RetentionSnapshot(); },
+        [](auto* bytes, auto*){ *bytes = capacity; return true; }, [](const auto&, auto*){ return false; },
+        {0, 1, root});
+    if (!retention.UpdateChannelPolicy("9001", {capacity, 0, capacity, 0}, &error))
+        throw std::runtime_error(error);
+    require(retention.AdmitDerivedJob(catalog, intent, 10).accepted, "derived fixture admission");
+    recording::DerivedJobService jobs(catalog, store.journal(), {root, 30000, {}});
+    const auto done = jobs.Run(intent.job_id);
+    require(done.complete, done.reason);
+}
+
+void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet,
+               const std::filesystem::path& parent, std::int64_t anchor) {
+    auto reference = eventReference(packet);
     reference.request = recording::RecordingConsumerRequestV1{"utc-ms", anchor, anchor + 1000, 0, 0};
     reference.created_at_ms = anchor + 1000;
     std::string error;
@@ -115,7 +159,12 @@ int main(int argc, char** argv) try {
     require(binding && recording::HasFrameProof(*binding) && binding->samples.size() == 120, "missing source frame proof");
     for (int frame : {30, 60}) observe(catalog, input.packets.at(frame), frame);
     // 기본 상세의 두 관측을 보존하고 별도 트랙에 20개 경계를 넘는 정확한 시각 21개를 둔다.
+    std::string original;
     if (pages) {
+        const auto file = catalog.FindSegmentMediaLocation(segment.segment_id);
+        require(file.has_value(), "missing fixture original");
+        original = std::filesystem::canonical(file->first / file->second).string();
+        seedDerived(store, root, input.packets, {segment, binding, false});
         for (int frame = 3; frame <= 69; frame += 3)
             if (frame != 30 && frame != 60) observe(catalog, input.packets.at(frame), frame, "track-pages");
     }
@@ -139,7 +188,9 @@ int main(int argc, char** argv) try {
         require(app.EventFiles(other,allowed).status==404, "wrong channel");
     }
     if (!store.Finish(&error)) throw std::runtime_error(error);
-    std::cout << "{\"segment\":" << std::quoted(segment.segment_id)
+    std::cout << "{";
+    if (pages) std::cout << "\"original\":" << std::quoted(original) << ",";
+    std::cout << "\"segment\":" << std::quoted(segment.segment_id)
               << ",\"sha256\":" << std::quoted(segment.checksum_sha256) << "}\n";
     return 0;
 } catch (const std::exception& error) {

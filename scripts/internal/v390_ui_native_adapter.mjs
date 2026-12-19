@@ -2319,21 +2319,26 @@ async function createNativePage(playwright, {
       pendingSafeResponseReads,
       safeResponseReadFailures,
     });
+    // 전용 응답은 같은 JSON 읽기와 공식 정규화가 끝난 자리에서 요청과 묶는다.
+    const pathname=urlPath(response.url());
+    const mutation=uiWindows.get(caseId)==="mutation" && correlationId && ["POST","PUT","PATCH","DELETE"].includes(request.method()) &&
+      /^\/(ops\/api|lab\/analysis)\//.test(pathname) && response.ok();
+    const capturePair=(body,normalized)=>{
+      const payload=request.postData();
+      entry.fields={request:mutationFields(caseId,payload?JSON.parse(payload):null,pathname,'request'),
+        response:mutationFields(caseId,body,pathname,'response',normalized)};
+    };
     const endpointOwnedProjection = clientLiveSessionProjection || captureEndpointOwnedResponseProjection({
       response,
       entry,
       pendingSafeResponseReads,
       safeResponseReadFailures,
+      capturePair:mutation ? capturePair : undefined,
     });
-    // 쓰기와 같은 Request의 쌍만 남긴다. 비밀번호·세션·자유 입력 원문은 저장하지 않는다.
-    if (uiWindows.get(caseId)==="mutation" && correlationId && ["POST","PUT","PATCH","DELETE"].includes(request.method()) &&
-        /^\/(ops\/api|lab\/analysis)\//.test(urlPath(response.url())) && response.ok()) {
-      const pending=(response.status()===204?Promise.resolve(Buffer.alloc(0)):response.body()).then(bytes=>{
-        const payload=request.postData();
-        const pathname=urlPath(response.url());
-        entry.fields={request:mutationFields(caseId,payload?JSON.parse(payload):null,pathname,'request'),
-          response:mutationFields(caseId,bytes.length?JSON.parse(bytes.toString("utf8")):null,pathname,'response')};
-      }).catch(()=>safeResponseReadFailures.push("mutation field pair missing"))
+    if (mutation && !entry.endpointResponseKind) {
+      const pending=(response.status()===204?Promise.resolve(null):response.body().then(bytes=>
+        bytes.length?JSON.parse(bytes.toString("utf8")):null)).then(capturePair)
+        .catch(()=>safeResponseReadFailures.push("mutation field pair missing"))
         .finally(()=>pendingSafeResponseReads.delete(pending));
       pendingSafeResponseReads.add(pending);
     }
@@ -4691,6 +4696,7 @@ function clientLiveSessionSafeResponseProjection(kind, payload) {
 }
 
 export function captureEndpointOwnedResponseProjection({
+  capturePair,
   response,
   entry,
   pendingSafeResponseReads = new Set(),
@@ -4725,6 +4731,7 @@ export function captureEndpointOwnedResponseProjection({
       });
       entry.safeResponseProjectionSource = "playwright-response-json";
       entry.safeResponseProjectionKind = descriptor.kind;
+      capturePair?.(payload,entry.safeResponseBody);
     })
     .catch(error => {
       safeResponseReadFailures.push(

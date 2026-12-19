@@ -111,6 +111,8 @@ class OwnedSession:
         try:
             os.killpg(self.pid, sig)
             self.signals.append(sig.name)
+            if self.observation:
+                self.observation.record_signal(self.pid, self.pid, sig, 'group')
         except ProcessLookupError:
             if not self.exited() or any(p != self.pid for p in group_members(self.pid)):
                 raise
@@ -145,6 +147,8 @@ class OwnedSession:
                 self.wait_for(drained, min(grace, 1))
             residual = residual_processes()
             self.result['residualAtFinish'] = len(residual)
+            if self.observation:
+                self.result['residualTargets'] = self.observation.targets(residual, self.pid)
             if residual or (stop and not self.observation) or not self.exited():
                 self.send(signal.SIGTERM)
                 if not self.wait_for(drained, grace):
@@ -196,6 +200,11 @@ class FocusedObservation:
         self.io = {}
         self.groups = set()
         self.sent = []
+        self.signals = []
+        self.images = {}
+        self.image_changes = []
+        self.exiting = {}
+        self.departed = {}
         self.errors = []
         self.peak = [0, 0]
         self.process_peak = self.scanner_peak = self.samples = 0
@@ -208,44 +217,123 @@ class FocusedObservation:
         size = self.info(pid, 13, 1, info, ctypes.sizeof(info))
         code = ctypes.get_errno()
         if size == ctypes.sizeof(info) and info[0] == pid and info[3]:
-            return None if info[3] == 5 else info
+            if info[3] != 5:
+                return info
+            self.departed[pid] = 'zombie'
+            return None
         if size == 0 and code == errno.ESRCH:
             try:
                 os.kill(pid, 0)
             except ProcessLookupError:
+                self.departed[pid] = 'absent'
                 return None
         raise RuntimeError(f'proc_pidinfo pid={pid} birth={self.births.get(pid)} rc={size} errno={code}')
 
-    def process(self, pid):
+    def measure(self, pid):
         sample = self.Usage()
         ctypes.set_errno(0)
         rc = self.usage(pid, 2, ctypes.byref(sample))
         code = ctypes.get_errno()
-        if self.live_info(pid) is None and (rc == 0 or code == errno.ESRCH):
+        info = self.live_info(pid)
+        if info is None and (rc == 0 or code == errno.ESRCH):
+            if not rc and sample.values[8] and self.births.get(pid, sample.values[8]) != sample.values[8]:
+                self.departed[pid] = 'reused'
             return None
         if rc or not sample.values[8]:
             raise RuntimeError(f'proc_pid_rusage pid={pid} birth={self.births.get(pid)} '
                                f'observed={sample.values[8]} rc={rc} errno={code}')
-        return sample.values
+        return sample.values, info, bytes(sample.uuid)
 
-    def remaining(self, leader):
+    def process(self, pid):
+        measured = self.measure(pid)
+        return None if measured is None else measured[0]
+
+    def targets(self, pids, leader):
+        targets = []
+        for pid in sorted(pids):
+            current = self.measure(pid)
+            if current is None:
+                targets.append(dict(pid=pid, birth=self.births.get(pid), state=self.departed.get(pid)))
+                continue
+            sample, info, _ = current
+            if self.births.get(pid, sample[8]) != sample[8] or (pid not in self.births and info[2] != leader):
+                raise RuntimeError(f'unconfirmed residual pid={pid} birth={sample[8]} pgid={info[2]}')
+            self.births[pid] = sample[8]
+            targets.append(dict(pid=pid, birth=sample[8], pgid=info[2], ppid=info[1]))
+        return dict(at=datetime.now(timezone.utc).isoformat(), processes=targets)
+
+    def record_signal(self, pid, pgid, sig, target):
+        self.signals.append(dict(at=datetime.now(timezone.utc).isoformat(), pid=pid, birth=self.births.get(pid),
+                                 pgid=pgid, signal=sig.name, target=target))
+
+    def scanner_cost(self, pid, birth, image):
+        # 경로는 매 표본에서 다시 읽는다. EXEC 플래그는 같은 실행 이미지임을 보장하지 않는다.
+        for _ in range(2):
+            name = ctypes.create_string_buffer(4096)
+            ctypes.set_errno(0)
+            rc = self.path(pid, name, len(name))
+            code = ctypes.get_errno()
+            measured = self.measure(pid)
+            if measured is None:
+                if rc > 0 and name.value or rc == 0 and code == errno.ESRCH:
+                    if rc > 0:
+                        self.observe_image(pid, name.value, image)
+                    return int(name.value.endswith(b'/gst-plugin-scanner'))
+                break
+            current, info, after = measured
+            if current[8] != birth:
+                raise RuntimeError(f'pid reused during proc_pidpath pid={pid} birth={birth} observed={current[8]}')
+            if rc > 0 and name.value and image == after:
+                self.observe_image(pid, name.value, after)
+                return int(name.value.endswith(b'/gst-plugin-scanner'))
+            if rc == 0 and code == errno.ESRCH:
+                # PROC_FLAG_INEXIT는 아직 살아 있는 세대다. 자원·소유권 및 scanner 한 자리를 계속 점유한다.
+                if info[8] & 4 or current[9]:
+                    if pid in self.products and self.images[pid][1] != after:
+                        raise RuntimeError(f'product image changed on exit pid={pid} birth={birth}')
+                    self.exiting[pid] = dict(birth=birth, flags=info[8], exitTime=current[9], rc=rc, errno=code)
+                    return 1
+            elif rc <= 0 or not name.value:
+                break
+            # 같은 표본 안에서만 일시적인 경로 소실 또는 exec 경계를 한 번 더 대조한다.
+            image = after
+        raise RuntimeError(f'proc_pidpath pid={pid} birth={birth} rc={rc} errno={code} image unconfirmed')
+
+    def observe_image(self, pid, path, image):
+        current = (os.fsdecode(path), image)
+        previous = self.images.get(pid)
+        if previous and previous != current:
+            self.image_changes.append(dict(pid=pid, birth=self.births[pid], before=previous[0], after=current[0],
+                                           beforeUuid=previous[1].hex(), afterUuid=image.hex()))
+            if pid in self.products:
+                raise RuntimeError(f'product image changed pid={pid} birth={self.births[pid]}')
+        self.images[pid] = current
+        if path.endswith(b'/media_server'):
+            self.products[pid] = current[0]
+
+    def remaining(self, leader, *, live_only=False):
         result = []
         for pid, birth in self.births.items():
             if pid == leader:
                 continue
             sample = self.process(pid)
+            # 그룹 밖의 회수 대기도 반환 확인을 막되 신호·실행 이미지 조회 대상에는 넣지 않는다.
             if sample is not None and sample[8] == birth:
+                result.append(pid)
+            elif not live_only and sample is None and self.departed.get(pid) == 'zombie':
                 result.append(pid)
         return result
 
     def signal_detached(self, leader, sig):
-        for pid in self.remaining(leader):
+        for pid in self.remaining(leader, live_only=True):
             try:
-                if os.getpgid(pid) != leader:
+                group = os.getpgid(pid)
+                if group != leader:
                     sample = self.process(pid)
                     if sample is not None and sample[8] == self.births[pid]:
                         os.kill(pid, sig)
                         self.sent.append([pid, sig.name])
+                        self.record_signal(pid, group, sig, 'detached')
             except ProcessLookupError:
                 sample = self.process(pid)
                 if sample is not None and sample[8] == self.births[pid]:
@@ -273,7 +361,7 @@ class FocusedObservation:
                 children.setdefault(parent, []).append(pid)
                 groups[pid] = group
         # 표를 읽은 직후 부모가 종료돼도 표에 있던 자손과 세션 그룹을 추적한다.
-        todo = [*(p for p, g in groups.items() if g == leader), *self.remaining(leader), leader]
+        todo = [*(p for p, g in groups.items() if g == leader), *self.remaining(leader, live_only=True), leader]
         seen = set()
         rss = footprint = scanners = 0
         while todo:
@@ -286,15 +374,13 @@ class FocusedObservation:
                 if self.process(pid) is not None:
                     raise RuntimeError(f'live pid={pid} birth={self.births.get(pid)} missing from ps')
                 continue
-            sample = self.process(pid)
-            if sample is None:
+            measured = self.measure(pid)
+            if measured is None:
                 continue
+            sample, info, image = measured
             birth = sample[8]
             rss += sample[6]
             footprint += sample[7]
-            info = self.live_info(pid)
-            if info is None:
-                continue
             if pid not in self.births and info[2] != leader:
                 parent = self.process(info[1]) if info[1] in self.births else None
                 if parent is None or parent[8] != self.births[info[1]]:
@@ -303,20 +389,7 @@ class FocusedObservation:
                 raise RuntimeError(f'pid reused pid={pid} birth={self.births[pid]} observed={birth}')
             self.groups.add(info[2])
             self.io[pid] = (sample[16], sample[17])
-            name = ctypes.create_string_buffer(4096)
-            ctypes.set_errno(0)
-            rc = self.path(pid, name, len(name))
-            code = ctypes.get_errno()
-            current = self.process(pid)
-            if current is not None and current[8] != birth:
-                raise RuntimeError(f'pid reused during proc_pidpath pid={pid} birth={birth} observed={current[8]}')
-            if rc <= 0 or not name.value:
-                if current is None and rc == 0 and code == errno.ESRCH:
-                    continue
-                raise RuntimeError(f'proc_pidpath pid={pid} birth={birth} rc={rc} errno={code}')
-            if name.value.endswith(b'/media_server'):
-                self.products[pid] = os.fsdecode(name.value)
-            scanners += name.value.endswith(b'/gst-plugin-scanner')
+            scanners += self.scanner_cost(pid, birth, image)
         self.samples += 1
         self.peak = [max(self.peak[0], rss), max(self.peak[1], footprint)]
         self.scanner_peak = max(scanners, self.scanner_peak)
@@ -325,7 +398,8 @@ class FocusedObservation:
 
     def measurement(self):
         return {'births': self.births, 'products': self.products, 'pgids': sorted(self.groups), 'sent': self.sent,
-                'observerErrors': self.errors, 'samples': self.samples,
+                'observerErrors': self.errors, 'samples': self.samples, 'signalTargets': self.signals,
+                'exiting': self.exiting, 'departed': self.departed, 'imageChanges': self.image_changes,
                 'sampledDiskBytes': [sum(row[i] for row in self.io.values()) for i in (0,1)],
                 'observedRSSAndFootprintPeak': self.peak, 'observedScannerPeak': self.scanner_peak,
                 'observedProcessPeak': self.process_peak}
@@ -1200,6 +1274,54 @@ def focused_return(mode, output, log, status, grant, plan, source, binary_digest
     return dict(metadata, ports=ports)
 
 
+def focused_pins(output, artifacts, private, area, owned_file, *, capture=None, previous=None):
+    """미반환 시 관측한 바이트를 고정하고, 기존 수동 반환은 작성자 종료 확인 후 lateAfterMap만 얻는다."""
+    if capture:
+        capture.mkdir(mode=0o700)
+    pins = {}
+    for path in [item for item in output.rglob('*') if item.is_file()] + artifacts:
+        relative = os.path.relpath(path, private)
+        with owned_file(path, area).open('rb') as raw:
+            if capture:
+                # 조건부 진단은 private 밖에 있다. 기존 지도 키는 유지하고 복사 경로만 소유 루트 안에 둔다.
+                target = capture/relative if private in path.parents else capture/'external'/path.relative_to(area)
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                # 작성 중인 로그의 끝을 쫓지 않는다. 열린 순간의 길이까지만 별도 파일에 보존한다.
+                remaining = os.fstat(raw.fileno()).st_size
+                with target.open('xb') as saved:
+                    while remaining:
+                        block = raw.read(min(remaining, 1 << 20))
+                        if not block:
+                            break
+                        saved.write(block)
+                        remaining -= len(block)
+                with target.open('rb') as saved:
+                    pins[relative] = hashlib.file_digest(saved, 'sha256').hexdigest()
+            else:
+                pins[relative] = hashlib.file_digest(raw, 'sha256').hexdigest()
+    if previous is not None:
+        # 최초 지도와 합치지 않는다. 이후 사라진 파일도 변경으로 기록한다.
+        return {key:pins.get(key) for key in sorted(pins.keys() | previous.keys()) if pins.get(key) != previous.get(key)}
+    return pins
+
+
+@contextlib.contextmanager
+def focused_map(output, artifacts, private, area, owned_file, listing, initial):
+    """먼저 읽은 바이트는 반환 대조가 끝날 때까지 보유한다. 실패 시에만 별도 원본으로 남긴다."""
+    with tempfile.TemporaryDirectory(dir=private) as scratch:
+        capture = Path(scratch)/'files'
+        pins = focused_pins(output, artifacts, private, area, owned_file, capture=capture)
+        try:
+            yield pins
+            if focused_pins(output, artifacts, private, area, owned_file, previous=pins):
+                raise ValueError('focused evidence changed during return')
+            json_write(listing, pins)
+        except BaseException:
+            capture.rename(initial.with_suffix('.files'))
+            json_write(initial, pins)
+            raise
+
+
 def focused_run(root, plan_path, plan_hash, mode, check=False):
     root = Path(root).resolve(strict=True)
     if root != Path(__file__).resolve().parents[2]:
@@ -1372,8 +1494,10 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         owner_file = private/(mode+'-owner.json')
         host = private/(mode+'-host.json')
         listing = private/(mode+'-map.json')
+        initial = private/(mode+'-initial-map.json')
         reservation = private/(mode+'-reservation.json')
-        if any(os.path.lexists(path) for path in (log, owner_file, host, listing, reservation, output)):
+        captured = initial.with_suffix('.files')
+        if any(os.path.lexists(path) for path in (log, owner_file, host, listing, initial, captured, reservation, output)):
             raise ValueError('focused execution evidence already exists')
         stamp = lambda: datetime.now(timezone.utc).isoformat()
         row = dict(cumulative=number, kind='diagnostic' if mode in grant['conditional'] else 'verification',
@@ -1440,6 +1564,9 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 try:
                     json_write(owner_file, dict(pid=child.pid, tmp=str(temporary), command=command, candidate=source['commit'],
                                                 limitSeconds=limit, **(dict(outputIdentity=[owner.st_dev,owner.st_ino]) if dedicated else {})))
+                    leader = observation.process(child.pid)
+                    if leader is not None:
+                        observation.births[child.pid] = leader[8]
                     while True:
                         stage = 'child-exited'
                         if child.exited():
@@ -1479,12 +1606,21 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                         and not end['errors'] and not end['residualAtFinish'] and not end['signals'])
             reason = reason or ('operator-signal' if caught else 'cleanup-unconfirmed' if not returned
                                 else 'child-exit' if status else 'success')
-            child_outcomes = [read(path)[0] for path in sorted(output.glob('VMS-BUNDLE/*/exit.json'))]
+            child_outcomes = []
+            for path in sorted(output.glob('VMS-BUNDLE/*/exit.json')):
+                try:
+                    child_outcomes.append(read(path)[0])
+                except (OSError, ValueError) as error:
+                    observation.record_error('child-outcome', child.pid, error)
+                    returned = False
+                    if reason == 'success':
+                        reason = 'cleanup-unconfirmed'
             system = os.uname()
             json_write(host, dict(observation.measurement(), candidate=source['commit'], ownerPid=child.pid,
                                  command=command, ownerOutcomes=child_outcomes, residual=residual,
                                  platform=' '.join([sys.platform,system.release,system.machine]),
                                  exit=status, reason=reason, requestedSignals=caught, cleanup=end,
+                                 writersDrained=end['groupAbsent'] and status is not None and residual == [],
                                  elapsedSeconds=time.monotonic()-started))
             preserved = []
             for index, raw in enumerate(retained.values()):
@@ -1498,23 +1634,20 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                         or stat.S_IMODE(staged.stat().st_mode) != 0o700 or os.path.lexists(output)):
                     raise ValueError('recording output ownership changed')
                 staged.rename(output)
-            files = [item for item in output.rglob('*') if item.is_file()] + [log,owner_file,host,*preserved]
-            pins = {}
-            for path in files:
-                with owned_file(path,area).open('rb') as raw:
-                    pins[os.path.relpath(path,private)] = hashlib.file_digest(raw,'sha256').hexdigest()
-            json_write(listing,pins)
-            if not returned:
-                raise ValueError('focused process return requires recovery')
-            temporary.rmdir()
-            env.clear()
-            env.update(original_env)
-            check_inputs()
-            details = focused_return(mode,output,log,status,grant,plan,source,measured['binary'],
-                                     recording=(measured,temporary,observation,pins))
-            check_archive(measured)
-            if check_environment(measured,feature) != sealed or observe_plan() != measured:
-                raise ValueError('focused build or inputs changed during execution')
+            artifacts = [log,owner_file,host,*preserved]
+            with focused_map(output, artifacts, private, area, owned_file, listing, initial) as pins:
+                if not returned:
+                    # 작성자 종료 불명·감독 실패 시 최초 지도만 보존한다. 복구 자료로 최초 exit를 대체하지 않는다.
+                    raise ValueError('focused process return requires recovery')
+                temporary.rmdir()
+                env.clear()
+                env.update(original_env)
+                check_inputs()
+                details = focused_return(mode,output,log,status,grant,plan,source,measured['binary'],
+                                         recording=(measured,temporary,observation,pins))
+                check_archive(measured)
+                if check_environment(measured,feature) != sealed or observe_plan() != measured:
+                    raise ValueError('focused build or inputs changed during execution')
             row.update(details, finishedAt=stamp(), state='observed', exit=status, result=reason,
                        elapsed=time.monotonic()-started,
                        cleanup='returned', map=hashlib.sha256(listing.read_bytes()).hexdigest())
