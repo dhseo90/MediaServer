@@ -159,7 +159,16 @@ test('failed review may release the next runtime only with owned measured cleanu
 }));
 test('actual stage ordering wires early check once after feature-gates; final source policy remains',()=>{
  assert.match(parentSource,/else await runRealStage\(stageId\);\s*if \(stageId === "feature-gates" && !fixtureMode\) verifyFeatureSourceBinding\(\);/);
- assert.match(parentSource,/buildFeatureCommands\(\)\.map\(spec=>withV450ArtifactOutput/);
+ // VLM 보고서 옵션을 붙이는 분기와 기존 두 HTTP 자식의 소유 경로를 함께 확인한다.
+ const start=parentSource.indexOf('const featureCommands = '),end=parentSource.indexOf('const finalAcceptanceCommandSet =',start);
+ assert(start>=0 && end>start);
+ const outputDir='/fixture',runDir='/fixture/runs/owned';
+ const vlm={id:'v230-vlm-opt-in-operational-evidence',args:['verify']};
+ const mapped=vm.runInNewContext(parentSource.slice(start,end)+'featureCommands',
+   {path,outputDir,runDir,withV450ArtifactOutput,buildFeatureCommands:()=>[...v450ReleaseCommands(),vlm]});
+ assert.deepEqual(mapped.filter(s=>s.env?.MEDIA_SERVER_TEST_OUTPUT_DIR).map(s=>s.env.MEDIA_SERVER_TEST_OUTPUT_DIR),
+   ['v450-A-http','v450-release-http'].map(id=>path.join(runDir,id)));
+ assert.deepEqual([...mapped.at(-1).args],['verify','--json-report',path.join(runDir,'vlm-operational.json')]);
  assert.match(parentSource,/currentUiIntegritySource = collectSourceProvenanceWithAllowedArtifacts\(rootDir, outputDir\)/);
  for(const file of ['va_review_confirmed_http.mjs','va_review_http_checks.mjs','va_review_release_ui.mjs','va_review_material_http.mjs'])assert(!fs.readFileSync(path.join(repo,'scripts/internal',file),'utf8').includes('docs/release-artifacts/'),'fixed output remains '+file);
 });

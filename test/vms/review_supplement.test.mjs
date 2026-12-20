@@ -1,11 +1,49 @@
 // 파일 용도: 보완 관측에서 집계·비노출·초안 계약 위반을 거부하는지 오프라인으로 확인한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {verifyDraft,verifyIntake,correctionAudit,finishContexts,verifyOriginal,verifyViewerEvent,
+import {createHash} from 'node:crypto';
+import {verifyTransportActions,verifyDraft,verifyIntake,correctionAudit,finishContexts,verifyOriginal,verifyViewerEvent,
   verifyViewerText,denialReadback} from './review_supplement_browser.mjs';
 import {
   assertReviewEventTransport,bindReviewEventPost,verifyReviewEventWire,verifyReviewMetadataTranscript,verifyReviewRtspFrames,
 } from './events_browser.mjs';
+
+test('transport actions bind the draft to one persisted attempt and unchanged client and stores',()=>{
+  const raw=value=>{
+    const bytes=Buffer.from(JSON.stringify(value));
+    return {bodyBase64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')};
+  };
+  const http=(route,value)=>({route,status:200,...raw(value)});
+  const eventId='offline',route='/ops/api/alerts/deliveries/dry-run';
+  const draft={id:'transport-draft-038',label:'draft-only-038',kind:'webhook',enabled:true,
+    endpoint:'https://alerts.example.invalid/transport-draft-038',retryMax:3,retryBackoffMs:2000,eventId};
+  const event={eventId,eventType:'intrusion',sourceId:'sample'};
+  const flags={externalDeliveryPerformed:false,eventPostPayloadChanged:false};
+  const preview={schema:'media-server.ops.alert-delivery-payload-preview.v1',deliveryId:draft.id,kind:draft.kind,
+    label:draft.label,payloadRedacted:true,event,body:{...event,deliveryId:draft.id,kind:draft.kind,
+      endpoint:'[redacted-alert-target]'},...flags};
+  const attempt={schema:'media-server.ops.alert-delivery-attempt.v1',deliveryId:draft.id,eventId,dryRun:true,
+    payloadPreview:preview,...flags,status:'dry-run',transport:'dry-run',kind:draft.kind,
+    retryPolicy:{maxAttempts:3,backoffMs:2000,bounded:true},attemptedAtMs:1};
+  const payload={schema:'media-server.ops.alert-delivery-dry-run.v1',status:'ops-alert-delivery-dry-run',dryRun:true,
+    ...flags,audit:{action:'alert-delivery-dry-run'},contract:{separateFromEventPostPayload:true},
+    payloadPreviews:[preview],attempts:[attempt]};
+  const events=Object.fromEntries(['eventDigest','resolutionDigest','incidentDigest','followUpDigest','sourceStatusDigest',
+    'maintenanceDigest','clientImpactForecast','clientOperationsNotice','clientActionNoticePreview']
+    .map(key=>[key,{eventPostPayloadChanged:false}]));
+  const before={targets:null,client:http('/client/api/views/9001/events?limit=20',{events}),
+    stores:Object.fromEntries(['analysis.json','events.jsonl','sources.json','views.json'].map(k=>[k,raw(k).sha256]))};
+  const dashboard=[http('/ops/api/runtime/status',{sessionManager:{},sourceLifecycle:{},webrtcHttp:{}}),
+    http('/ops/api/source-health',{sourceHealth:[]}),http('/ops/api/events/status?limit=5&includeArchives=1',{records:{records:[]}})];
+  const actions={role:'operator',request:{method:'POST',route,body:draft},response:http(route,payload),
+    attempt:raw(attempt),dashboard,before,after:structuredClone(before)};
+  verifyTransportActions(actions,eventId);
+  for(const change of [{role:'viewer'},{attempt:raw({...attempt,eventId:'another'})},{dashboard:dashboard.slice(1)},
+    {response:http(route,{...payload,attempts:[]})},{after:{...before,targets:raw('written').sha256}},
+    {before:{...before,client:http(before.client.route,{events:{...events,dryRun:true}})}}]){
+    assert.throws(()=>verifyTransportActions({...actions,...change},eventId));
+  }
+});
 
 test('metadata validation requires two fresh packets of the expected transport, source and event',() => {
   const sourceKey = 'file::fixture.mp4', ruleId = '9761', privateValues = ['review-only-note'];
@@ -21,6 +59,9 @@ test('metadata validation requires two fresh packets of the expected transport, 
       transport,sourceKey,privateValues,ruleId,tapId:'owned',
     });
     const witness = verify([frame,next]);
+    for(const field of [{dryRun:true},{payloadPreviews:[]},{attempts:[]},{sparkline:[]}]){
+      assert.throws(()=>verify([frame,{...next,...field}]),/field sent in event transport/);
+    }
     if(dataChannel) {
       const pending={...frame,streamId:'owned',channelId:'owned',syncStatus:'missing',
         analysisPtsMs:0,syncDeltaMs:0,frameId:0,events:[]};

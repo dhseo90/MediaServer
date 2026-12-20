@@ -550,6 +550,12 @@ export function registeredRuleForm(adapter, input, {formDefaults = true} = {}) {
     return fields.filter(([,value])=>value!==undefined)
       .map(([suffix,value,path,kind])=>control('#opsProfile'+suffix,value,path,kind));
   }
+  // 템플릿 수정은 기존 presence에서 유형과 조건을 함께 바꾼다. 신규 작성과
+  // 명시된 시나리오 입력은 분리하고, 선택과 wire 판독이 같은 기본값을 쓴다.
+  if(adapter==='rule-event-save' && input.operation==='update' && input.eventType===undefined){
+    input={...input,eventMode:'scenario',eventType:'intrusion-dwell',preset:'default',
+      restrictedZoneIds:['rule-'+input.id+'-zone']};
+  }
   const scenario = input.eventMode === 'scenario';
   const afterLine = input.eventType === 'intrusion-after-line-crossing';
   const fields = [
@@ -611,6 +617,15 @@ function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
   const controls=new Map(values.controls.map(control=>[control.selector,control.observed]));
   assert.equal(controls.size,values.controls.length,'duplicate submitted rule control');
   const fixed=registeredRuleForm(adapter,input);
+  if(adapter==='rule-event-save' && input.operation==='update'){
+    const baseline=values.before.selected;
+    assert(baseline?.id===fixtureId && baseline.event?.type==='presence' && !baseline.scenario,
+      'event template update has no original presence condition');
+    const type=fixed.find(row=>row.path==='scenario.type')?.value;
+    assert(type && fixed.some(row=>row.path==='scenario.restrictedZoneIds') &&
+      [request,response,readback].every(record=>record.event?.type===type && record.scenario?.enabled===true),
+    'missing event template type or condition transition');
+  }
   for(const {selector,value,path} of fixed){
     const observed=controls.get(selector);
     const expected=path==='event.region.points'?value.map(pair=>pair.join(',')).join('\n'):
@@ -722,9 +737,68 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
   }
 }
 
+export const retiredUiPaths=Object.freeze(['/lab/rules','/lab/import','/webrtc/test','/missing-product-ui-route']);
+
 // 실제 조작 시점에만 남는 입력·표시다. 생산과 종료 후 판독에서 같은 기준을 사용한다.
-export function checkControlObservation(id,control) {
-  if(id==='AUTH-036'){
+export function checkControlObservation(id,control,primary,traceSha256) {
+  const readback=primary?.semanticReadback?.observation;
+  if(id==='UI-018'){
+    assert(primary.navigation.method==='GET' && primary.navigation.status===404 &&
+      primary.navigation.observedPath==='/lab' && primary.navigation.sameOrigin &&
+      primary.after.visible && primary.after.text==='not found','wrong primary negative route');
+    assert.deepEqual(control,retiredUiPaths.map(path=>({
+      path,method:'GET',status:404,screenRoute:path,accountRole:'operator',
+      sameOrigin:true,redirected:false,contentType:'text/plain',bodySha256:mutationTextDigest('not found'),
+      visible:true,text:'not found',interactive:0,requests:['GET '+path,'GET /auth/whoami'],
+    })));
+  }else if(id==='AUTH-033'){
+    assert.deepEqual(control,{
+      entry:{path:'/invite/setup',accountRole:'anonymous',status:200,count:1,visible:true,
+        selector:'[data-testid="auth-invite-setup-form"]',action:'/invite/setup',method:'post'},
+      submission:{path:'/ops/users',accountRole:'admin',switched:true},
+    });
+    const form=readback.actual;
+    assert(form.submitted && form.authoritative && form.action==='/ops/api/invites' && form.method==='POST' &&
+      form.responseStatus===201 && form.responseRequestId && form.correlationId===primary.action.correlationId &&
+      ['inviteCreatedStatus','responseTokenBound','issuedTokenRegistered','storeHasHashOnly','listIdentity',
+        'listRedacted','uiRedacted'].every(key=>form.checks[key]===true),'missing admin invite creation');
+  }else if(id==='RULE-098'||id==='RULE-100'){
+    const result=readback.rejectedActionReadback;
+    const input=registeredExactCase(id).workflow.inputs.find(row=>row.kind==='rejected-endpoint-fixture').actualValue;
+    assert(result?.schema==='media-server.v390-ui-rejected-action-readback.v1' &&
+      result.errorMatched===true && result.registryUnchanged===true,'missing rejected request evidence');
+    assert.deepEqual(result.httpStatuses,[400]);
+    if(id==='RULE-098'){
+      assert(result.fixtureId===input.ruleId && result.viewId===input.viewId &&
+        result.allowlistUnchanged===true && result.sessionCreated===false &&
+        primary.after.selector==='#opsRulesValidationList' && primary.after.visible &&
+        primary.after.text.includes('view-rule-not-allowed PublishedView 허용 룰 목록에 '+input.ruleId+'가 없습니다.'),
+      'missing operator validation or viewer session rejection');
+      // 이전 trace는 viewer 전용 호출에서 읽은 errorMatched와 400을 함께 보존했다.
+      // 응답 지문을 남긴 이후에는 부분 삭제나 다른 응답의 지문을 허용하지 않는다.
+      if(traceSha256!=='ca023a065cacd4441bfb91dfa4b00ac8f2aa159e83ea815c91a8615034f930fd' ||
+        ['role','responseSha256','errorSha256'].some(key=>Object.hasOwn(result,key)))assert(
+        result.role===input.rejectedRequestRole &&
+        result.responseSha256===mutationTextDigest(JSON.stringify({error:input.expectedError})) &&
+        result.errorSha256===mutationTextDigest(input.expectedError),
+      'viewer rejection response differs');
+    }else{
+      const {validRuleId,conflictRuleId,priority}=input.body;
+      assert(result.validRuleId===validRuleId && result.fixtureId===conflictRuleId &&
+        result.rejectedRuleAbsent && result.runtimeProductResponseObserved && result.priority===priority &&
+        result.productErrors.length===1 && result.productErrors[0]==='vaRule priority conflicts with existing rule on same source' &&
+        result.responseSha256===mutationTextDigest(JSON.stringify({error:result.productErrors[0]})),
+      'missing same-source priority rejection');
+      const {viewId,ruleIds,rules}=result.matrix;
+      assert.deepEqual(ruleIds,[validRuleId,'98902']);
+      assert.equal(viewId,'94100');
+      assert.deepEqual(rules,ruleIds.map((id,index)=>({id,enabled:true,priority,
+        source:mutationSourceWitness({kind:'file',file:index?'93102.mp4':'93100.mp4'})})));
+      assert.deepEqual(control,{visible:true,kind:'priority-conflict',
+        title:'PublishedView '+viewId+'의 룰 priority '+priority+'가 중복됩니다.',
+        detail:'중복 룰: '+ruleIds.join(', ')+'. 저장 전 우선순위를 분리하세요.'});
+    }
+  }else if(id==='AUTH-036'){
     assert.deepEqual(control,{path:'/login',selector:'[data-testid="auth-login-form"]',
       count:1,visible:true,action:'/login',method:'post'});
   }else if(id==='RULE-069'){
@@ -733,16 +807,29 @@ export function checkControlObservation(id,control) {
       samples:[['0','0','1000',false,false,true],['500','0','1000',false,true,false],
         ['-1','0','1000',true,true,false],['6000','0','1000',false,false,true]]});
   }else if(id==='UI-093'){
-    const providers=['onvif-real-device','external-whep-turn','real-cloud-vlm-provider'];
-    assert(Array.isArray(control) && control.length===providers.length,'missing field provider');
-    for(const kind of providers){
-      const row=control.find(r=>r.kind===kind);
-      assert(row && row.id==='field-evidence-adapter:'+kind && row.visible &&
-        row.status==='not-run' && (row.blocker.endsWith(':'+kind) || row.blocker==='simulationReadinessBlockerRef:'+kind+':conditional-not-run') && row.reason &&
-        row.conditions && !row.conditions.includes('pending') &&
-        row.label.includes('conditional-not-run evidence') &&
-        row.label.includes(['ONVIF','external WHEP/TURN','cloud/VLM provider'][providers.indexOf(kind)]),
-        'missing provider evidence: '+kind);
+    const providers=[
+      ['onvif-real-device','ONVIF','ONVIF real device endpoint, credential'],
+      ['external-whep-turn','external WHEP/TURN','external WHEP endpoint, TURN relay credential'],
+      ['real-cloud-vlm-provider','cloud/VLM provider','cloud/VLM provider endpoint, credential'],
+    ];
+    const {api,rows}=control??{};
+    assert(api?.path==='/ops/api/live-operations/simulation/field-evidence-adapter' && api.status===200 &&
+      /^[0-9a-f]{64}$/.test(api.responseSha256) && api.items?.length===providers.length &&
+      rows?.length===providers.length,'missing field provider');
+    for(const [kind,label,reason] of providers){
+      const item=api.items.find(r=>r.bridgeKind===kind);
+      const blocker=item?.simulationReadinessBlockerRef;
+      assert(item && item.adapterId==='field-evidence-adapter:'+kind && item.executionStatus==='not-run' &&
+        (blocker.startsWith('safe-apply:') && blocker.endsWith(':'+kind) ||
+          blocker==='simulationReadinessBlockerRef:'+kind+':conditional-not-run') &&
+        item.conditionalNotRunEvidence.startsWith(label+' conditional-not-run evidence') &&
+        item.notRunReason==='not-run: approved '+reason+', and operator approval are required',
+      'wrong provider response: '+kind);
+      assert.deepEqual(item.conditionRefs,['endpoint','credential','operator-approval']
+        .map(suffix=>'field-evidence:'+kind+':'+suffix));
+      assert.deepEqual(rows.find(r=>r.kind===kind),{id:item.adapterId,kind,visible:true,
+        status:item.executionStatus,blocker,reason:item.notRunReason,conditions:item.conditionRefs.join(', '),
+        label:item.conditionalNotRunEvidence},'provider display differs: '+kind);
     }
   }
 }

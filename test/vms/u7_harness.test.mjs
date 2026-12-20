@@ -881,21 +881,35 @@ test('existing alias survives rule removal until owned DELETE, new session remai
     const chain=new Map();
     const put=(id,area,kind,supplements)=>{
       const observed='fixture '+id+area,sha256=digest(observed);
-      chain.set(id+'/'+area,{sha256,checks:{[kind]:{observed,supplements}}});
+      const focused=id==='SRC-022';
+      const receipt={id,area,commit:'c',tree:'t',binary:digest('product'),sdk:digest('sdk'),
+        platform:focused?'darwin 27 arm64':'darwin-arm64',invocationId:id+'/'+area,cases:[{id,role:'operator'}]};
+      chain.set(id+'/'+area,{sha256,receipt,focused,checks:{[kind]:{observed,supplements}}});
       return {id,area,kind,observed,observationsSha256:sha256,reason:'owned rule contrast'};
     };
     const target=put('SRC-022','actual-ui','boundary',[]);
-    const stage=put(feature,'stabilization','normal',[target]);
-    put(feature,'actual-ui','normal',[stage]);
+    const ui=put(feature,'actual-ui','normal',[]);
+    const stage=put(feature,'stabilization','normal',[ui,target]);
     verifyAvailabilityLinks(feature,chain);
-    for(const area of ['stabilization','actual-ui']) {
-      const item=chain.get(feature+'/'+area).checks.normal;
-      const [link]=item.supplements;
-      for(const broken of [[],[link,link],[{...link,observed:'changed'}],[{...link,id:'other'}],[{...link,kind:'error'}]]){
-        item.supplements=broken;
+    for(const id of [feature,'SRC-022']){
+      const entry=chain.get(id+'/actual-ui'),original=entry.receipt;
+      for(const patch of [{id:'other'},{tree:'other'},{binary:digest('other')},{platform:'linux-x64'},
+        {invocationId:feature+'/stabilization'},{cases:[{id,role:'viewer'}]}]){
+        entry.receipt={...original,...patch};
         assert.throws(()=>verifyAvailabilityLinks(feature,chain));
       }
-      item.supplements=[link];
+      entry.receipt=original;
+    }
+    chain.get(feature+'/actual-ui').checks.normal.supplements.push(stage);
+    assert.throws(()=>verifyAvailabilityLinks(feature,chain),/circular/);
+    chain.get(feature+'/actual-ui').checks.normal.supplements=[];
+    for(const [link,other] of [[ui,target],[target,ui]]) {
+      const item=chain.get(feature+'/stabilization').checks.normal;
+      for(const broken of [[],[link,link],[{...link,observed:'changed'}],[{...link,id:'other'}],[{...link,kind:'error'}]]){
+        item.supplements=[...broken,other];
+        assert.throws(()=>verifyAvailabilityLinks(feature,chain));
+      }
+      item.supplements=[link,other];
     }
   }
   assert.throws(()=>check(rows.filter(r=>r.phase!=='rule-availability')));

@@ -34,7 +34,7 @@ const reviewPresenceRule = () => ({priority:100,enabled:true,match:{sourceKind:'
     points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}}});
 const reviewPostFile = 'imports/va_tracking_event_1280x720_30fps_h264.mp4';
 const reviewPostPath = '/review-event-post';
-export const reviewPostFields = /^(?:incidentId|incidentStatus|incidentWorkflow|actionTarget|note|correctedFeatureLabel|featureAliases|reanalysisRequested|reanalysisReason|passwordHash|passwordHistory|tokenHash)$/i;
+export const reviewPostFields = /^(?:incidentId|incidentStatus|incidentWorkflow|actionTarget|note|correctedFeatureLabel|featureAliases|reanalysisRequested|reanalysisReason|passwordHash|passwordHistory|tokenHash|dryRun|payloadPreviews?|attempts|externalDeliveryPerformed|eventPostPayloadChanged|deliveryAttemptLog|runtimeTrend|sparkline|dashRuntimeTrendSparkline)$/i;
 
 export function assertReviewEventTransport(value, privateValues) {
   if (typeof value === 'string') {
@@ -132,7 +132,7 @@ const reviewMetadataQuery = 'intervalMs=100&streamMaxDurationMs=6000';
 const sideChannels = status => status.webrtcHttp.metadataSideChannel;
 const noSideChannels = {activeSseClients:0,activeWebSocketClients:0};
 
-export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourceKey,privateValues}) {
+export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourceKey,privateValues,during}) {
   assert.match(tapId,/^[a-zA-Z0-9_-]+$/);
   assert.equal(new URL(admin.url()).origin,runtime.httpBase);
   const sse = '/lab/analysis/taps/'+tapId+'/metadata/stream?'+reviewMetadataQuery;
@@ -153,7 +153,9 @@ export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourc
   assert.deepEqual(await read(),noSideChannels);
   let observed, failure, returned;
   try {
-    observed = await admin.evaluate(async ({sse,ws,ruleId}) => {
+    // 이미 열린 두 구독을 유지한 상태에서 원래 operator 세션으로 호출한다.
+    if(during)await admin.exposeFunction('__reviewInterval',during);
+    observed = await admin.evaluate(async ({sse,ws,ruleId,measure}) => {
       const source = new EventSource(sse);
       const target = new URL(ws,location.origin);
       target.protocol = 'ws:';
@@ -179,13 +181,24 @@ export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourc
             const response = await fetch('/ops/api/runtime/status',{redirect:'error',signal:AbortSignal.timeout(1500)});
             if (response.status !== 200) throw Error('metadata activity HTTP status');
             const active = (await response.json()).webrtcHttp.metadataSideChannel;
-            if (active.activeSseClients === 1 && active.activeWebSocketClients === 1) return {frames,active};
+            if (active.activeSseClients === 1 && active.activeWebSocketClients === 1) {
+              if(!measure)return {frames,active};
+              const counts=()=>({sse:frames.sse.length,ws:frames.ws.length});
+              const start=counts();
+              await window.__reviewInterval();
+              const finish=counts();
+              while(performance.now()<end && !fail && (frames.sse.length<=finish.sse || frames.ws.length<=finish.ws))
+                await new Promise(resolve=>setTimeout(resolve,25));
+              if(fail || source.readyState!==EventSource.OPEN || socket.readyState!==WebSocket.OPEN ||
+                 frames.sse.length<=finish.sse || frames.ws.length<=finish.ws)throw Error('live transport interval lost');
+              return {frames,active,start,finish};
+            }
           }
           await new Promise(resolve => setTimeout(resolve,50));
         }
         throw Error('owned SSE and WS event frames were not observed');
       } finally { source.close(); socket.close(); }
-    },{sse,ws,ruleId:reviewPostRuleId});
+    },{sse,ws,ruleId:during?reviewDataRuleId:reviewPostRuleId,measure:Boolean(during)});
   } catch (error) { failure = error; }
   try {
     returned = await eventually(async () => {
@@ -197,9 +210,10 @@ export async function observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourc
     throw error;
   }
   if (failure) throw failure;
-  return {denied,active:observed.active,returned,
-    sse:verifyReviewMetadataTranscript(observed.frames.sse,{transport:'sse',sourceKey,privateValues,ruleId:reviewPostRuleId}),
-    ws:verifyReviewMetadataTranscript(observed.frames.ws,{transport:'ws',sourceKey,privateValues,ruleId:reviewPostRuleId})};
+  const ruleId=during?reviewDataRuleId:reviewPostRuleId;
+  return {denied,active:observed.active,returned,...(during?{start:observed.start,finish:observed.finish}:{}),
+    sse:verifyReviewMetadataTranscript(observed.frames.sse,{transport:'sse',sourceKey,privateValues,ruleId}),
+    ws:verifyReviewMetadataTranscript(observed.frames.ws,{transport:'ws',sourceKey,privateValues,ruleId})};
 }
 
 export function installReviewDataChannelObservation({privateValues,forbidden}) {
@@ -219,11 +233,16 @@ export function installReviewDataChannelObservation({privateValues,forbidden}) {
         const observation = {label:channel.label,samples,opened:channel.readyState === 'open',invalid:false};
         channels.push(observation);
         channel.addEventListener('open',() => { observation.opened = true; });
+        channel.addEventListener('close',()=>{observation.closed=true;});
         channel.addEventListener('message',event => {
           if (typeof event.data !== 'string' || event.data.length > 65536) { observation.invalid = true; return; }
           try {
             const frame=JSON.parse(event.data);
             if (!Array.isArray(frame.events) || !permitted(frame)) throw Error('invalid metadata');
+            if(observation.interval){
+              if(observation.interval.length>=16)throw Error('transport interval overflow');
+              observation.interval.push(event.data);
+            }
             if (observation.matched) return;
             if (samples.length===16) samples.shift();
             samples.push(event.data);
@@ -305,7 +324,7 @@ export async function collectReturns(tasks,errors) {
   return Promise.all(tasks.map(task=>Promise.resolve(task).catch(error=>{errors.push(error);return null;})));
 }
 
-export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report) {
+export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report,interval) {
   const endpoint=runtime.httpBase+'/lab/analysis/rules/'+reviewDataRuleId;
   const journal=[];
   const query=async (method,expected,data)=>{
@@ -322,7 +341,7 @@ export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateVal
   let observed;
   try {
     assert(created.rule.eventActions?.post?.enabled!==true);
-    observed=await readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report);
+    observed=await readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report,interval);
   } catch(error) {errors.push(error);}
   try {
     assert.deepEqual((await query('GET',200)).rule,created.rule);
@@ -333,7 +352,7 @@ export async function observeReviewWebRtc(page,runtime,view,sourceKey,privateVal
   return {...observed,ruleId:reviewDataRuleId,journal};
 }
 
-async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report) {
+async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,report,interval) {
   assert.match(view,/^[1-9]\d*$/);
   const context = page.context();
   const base = runtime.httpBase;
@@ -380,6 +399,24 @@ async function readReviewWebRtc(page,runtime,view,sourceKey,privateValues,phase,
     const dataChannel = verifyReviewMetadataTranscript(sample.channel.samples,{transport:'datachannel',sourceKey,privateValues,ruleId:reviewDataRuleId,tapId});
     observed = {view,pair,before,player:sample.player,active:{tapId,aliases:1,peers:1,activeTaps:active.sourceLifecycle.activeAnalysisTaps,
       label:channels[0].label,sent:channels[0].sentCount},dataChannel};
+    if(interval){
+      // 조작 직전부터 종료 뒤 새 프레임까지 모두 남긴다. 일치 직후 고정한 초기 표본과 구분한다.
+      const sampleInterval=mode=>video.evaluate((node,mode)=>{
+        const track=node.srcObject.getVideoTracks()[0];
+        const peer=[...window.__vmsObservedPeers].find(p=>p.getReceivers().some(r=>r.track===track));
+        const [channel]=window.__reviewDataChannels.get(peer);
+        if(!channel.matched || channel.invalid || channel.closed)throw Error('live data channel lost');
+        if(mode==='start')channel.interval=[];
+        if(mode==='stop'){
+          const raw=channel.interval;
+          delete channel.interval;
+          return raw;
+        }
+        const fresh=channel.interval.map(JSON.parse).filter(row=>row.syncStatus!=='missing');
+        return {count:channel.interval.length,frame:fresh.at(-1)?.frameId};
+      },mode);
+      observed.interval=await interval(tapId,sampleInterval);
+    }
   } catch (error) { failure = error; }
   try {
     const start=performance.now();

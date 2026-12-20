@@ -4,7 +4,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
-  verifyWindow} from '../../scripts/internal/feature_observations.mjs';
+  checkControlObservation,registeredRuleForm,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
 import {measureExactDomText} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {roleCoordinates,digest,intakePrimary,primaryCoordinate,attachMeasurementReferences,compareSupplement,
@@ -141,6 +141,7 @@ test('RULE-096 commits original UI and SRC-022 bytes before attaching stabilizat
   const support=encode({checks:checks('source UI')});
   const uiReceipt={...candidate,id,area:'actual-ui',observations:{sha256:digest(ui)}};
   const stageChecks=checks('role response');
+  for(const [kind,check] of Object.entries(stageChecks))check.sources=[{file:'offline-gate.log',path:[kind]}];
   stageChecks.normal.supplements=[{id:'SRC-022',area:'actual-ui',kind:'boundary',observationsSha256:digest(support),
     observed:JSON.parse(support).checks.boundary.observed,reason:'비활성 소스와 View의 독립 경계를 대조한다.'}];
   const inputs={receipt:{...candidate,id,area:'stabilization'},uiReceipt,uiObservations:ui,
@@ -149,6 +150,11 @@ test('RULE-096 commits original UI and SRC-022 bytes before attaching stabilizat
   const stage=encode(attachment);
   const [stageKey,uiKey,supportKey]=[id+'/stabilization',id+'/actual-ui','SRC-022/actual-ui'];
   const qualified=new Map([[stageKey,qualify(stage)],[uiKey,qualify(ui)],[supportKey,qualify(support)]]);
+  for(const [key,name,area,focused] of [[uiKey,id,'actual-ui',false],[supportKey,'SRC-022','actual-ui',true],
+    [stageKey,id,'stabilization',false]]){
+    Object.assign(qualified.get(key),{focused,receipt:{...candidate,id:name,area,binary:hash,sdk:hash,
+      platform:focused?'darwin 27 arm64':'darwin-arm64',invocationId:key,cases:[{id:name,role:'operator'}]}});
+  }
   verifyAvailabilityLinks(id,qualified);
   for(const [kind,check] of Object.entries(attachment.checks)){
     const [ownUi]=check.supplements.filter(link=>link.id===id && link.area==='actual-ui' && link.kind===kind);
@@ -297,6 +303,85 @@ function witnessedMutation(id,{request,response,readback,before,selection,contro
       readback:mutationFields(id,readback,endpoint,'readback'),controls}};
   return child;
 }
+test('template edit needs its own presence baseline, selected type and condition through the saved record',()=>{
+  const id='RULE-019',input=cases.get(id).workflow.inputs.find(row=>row.kind==='reversible-fixture-record').actualValue;
+  const fields=registeredRuleForm('rule-event-save',input);
+  assert.deepEqual(fields.map(f=>f.path),[null,'scenario.type','scenario.presetId','scenario.restrictedZoneIds']);
+  const controls=fields.map(f=>({selector:f.selector,observed:String(f.value)}));
+  controls.push({selector:'#opsEventRuleClassChecks input[type="checkbox"][value="person"]',observed:true});
+  const before={id:'3920019',analysis:{classes:['person']},event:{type:'presence'}};
+  const rule={...before,event:{type:'intrusion-dwell'},scenario:{type:'intrusion-dwell',
+    enabled:true,presetId:'default',restrictedZoneIds:['rule-3920019-zone']}};
+  const evidence={before,request:rule,response:{rule},readback:rule,controls};
+  verifyWindow(id,witnessedMutation(id,evidence));
+  const foreign={...rule,scenario:{...rule.scenario,restrictedZoneIds:['rule-054-zone']}};
+  for(const patch of [{before:rule},{controls:controls.slice(-1)},{readback:before},{response:{rule:before}},
+    {request:before,response:{rule:before},readback:before},{request:foreign,response:{rule:foreign},readback:foreign}]){
+    assert.throws(()=>verifyWindow(id,witnessedMutation(id,{...evidence,...patch})));
+  }
+});
+test('negative navigation retains /lab and four real operator responses and rendered states',()=>{
+  const primary={navigation:{method:'GET',status:404,observedPath:'/lab',sameOrigin:true},
+    after:{visible:true,text:'not found'}};
+  const routes=['/lab/rules','/lab/import','/webrtc/test','/missing-product-ui-route'].map(path=>({
+    path,screenRoute:path,accountRole:'operator',method:'GET',status:404,sameOrigin:true,
+    redirected:false,contentType:'text/plain',bodySha256:mutationTextDigest('not found'),visible:true,
+    text:'not found',interactive:0,requests:['GET '+path,'GET /auth/whoami']}));
+  const consume=rows=>checkControlObservation('UI-018',rows,primary);
+  consume(routes);
+  assert.throws(()=>consume(routes.slice(0,3)));
+  for(const patch of [{status:200},{accountRole:'viewer'},{redirected:true},{text:'login'},
+    {interactive:1},{screenRoute:'/lab'},{bodySha256:hash},{requests:['POST /ops/api/']}]){
+    const changed=structuredClone(routes);Object.assign(changed[2],patch);assert.throws(()=>consume(changed));
+  }
+  primary.navigation.status=200;assert.throws(()=>consume(routes));
+});
+test('anonymous setup and administrator invite creation are different role observations',()=>{
+  const entry={path:'/invite/setup',accountRole:'anonymous',status:200,count:1,visible:true,
+    selector:'[data-testid="auth-invite-setup-form"]',action:'/invite/setup',method:'post'};
+  const submission={path:'/ops/users',accountRole:'admin',switched:true};
+  const actual={submitted:true,authoritative:true,action:'/ops/api/invites',method:'POST',responseStatus:201,
+    responseRequestId:'r',correlationId:'c',checks:{inviteCreatedStatus:true,responseTokenBound:true,
+      issuedTokenRegistered:true,storeHasHashOnly:true,listIdentity:true,listRedacted:true,uiRedacted:true}};
+  const primary={action:{correlationId:'c'},semanticReadback:{observation:{actual}}};
+  const consume=data=>checkControlObservation('AUTH-033',data,primary);
+  consume({entry,submission});
+  assert.throws(()=>consume({entry:{...entry,accountRole:'admin'},submission}));
+  assert.throws(()=>consume({entry,submission:{...submission,switched:false}}));
+  actual.responseStatus=400;assert.throws(()=>consume({entry,submission}));
+});
+test('server rejection must match the actual readback and priority conflict must also be displayed',()=>{
+  const check=(id,control,result,after)=>checkControlObservation(id,control,
+    {after,semanticReadback:{observation:{rejectedActionReadback:result}}});
+  const rejection={schema:'media-server.v390-ui-rejected-action-readback.v1',httpStatuses:[400],
+    registryUnchanged:true,errorMatched:true};
+  const viewer={...rejection,fixtureId:'9898',viewId:'94098',role:'viewer',allowlistUnchanged:true,
+    responseSha256:mutationTextDigest('{"error":"allowed vaRule is required for va-rule mode"}'),
+    sessionCreated:false,errorSha256:mutationTextDigest('allowed vaRule is required for va-rule mode')};
+  const after={selector:'#opsRulesValidationList',visible:true,
+    text:'view-rule-not-allowed PublishedView 허용 룰 목록에 9898가 없습니다.'};
+  check('RULE-098',null,viewer,after);
+  const {role,responseSha256,errorSha256,...missing}=viewer;
+  assert.throws(()=>check('RULE-098',null,missing,after),/response differs/);
+  for(const patch of [{errorMatched:false},{errorSha256:hash},{role:'operator'},{sessionCreated:true},{responseSha256:hash}]){
+    assert.throws(()=>check('RULE-098',null,{...viewer,...patch},after));
+  }
+  const ruleIds=['9890','98902'];
+  const conflict={...rejection,validRuleId:'9890',fixtureId:'3920100',rejectedRuleAbsent:true,priority:9890,
+    responseSha256:mutationTextDigest('{"error":"vaRule priority conflicts with existing rule on same source"}'),
+    runtimeProductResponseObserved:true,productErrors:['vaRule priority conflicts with existing rule on same source'],
+    matrix:{viewId:'94100',ruleIds,rules:ruleIds.map((id,i)=>({id,priority:9890,enabled:true,
+      source:mutationSourceWitness({kind:'file',file:i?'93102.mp4':'93100.mp4'})}))}};
+  const issue={visible:true,kind:'priority-conflict',title:'PublishedView 94100의 룰 priority 9890가 중복됩니다.',
+    detail:'중복 룰: 9890, 98902. 저장 전 우선순위를 분리하세요.'};
+  check('RULE-100',issue,conflict);
+  assert.throws(()=>check('RULE-100',null,conflict));
+  assert.throws(()=>check('RULE-100',{...issue,visible:false},conflict));
+  for(const edit of [r=>r.matrix.ruleIds.pop(),r=>r.matrix.rules[1].enabled=false,
+    r=>r.matrix.rules[1].priority=0,r=>r.matrix.viewId='94101',r=>r.rejectedRuleAbsent=false]){
+    const changed=structuredClone(conflict);edit(changed);assert.throws(()=>check('RULE-100',issue,changed));
+  }
+});
 test('VA save binds the selected channel to its authoritative locator and exact rule name without copying either value',()=>{
   const name='REVIEW4 RULE-004';
   const source={kind:'rtsp',url:'rtsp://fixture.invalid/private-input'};

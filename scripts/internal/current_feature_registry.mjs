@@ -287,7 +287,7 @@ export function verifyRuleReview(row, readArtifact) {
 // 역할과 조작이 지정된 UI 조건은 동일 ID의 직접 관측을 한 번만 판정한다.
 // API 거부·미디어·세대·부하 조건과 별도 집중 동작은 이 분기에 들어오지 않는다.
 export function uiOwnedConditions(def) {
-  if(!def?.areas.includes('actual-ui') || !def.areas.includes('stabilization') ||
+  if(!def?.areas.includes('actual-ui') || !def.areas.some(a=>a!=='actual-ui') ||
      !def.uiCases.some(c=>c.id===def.id))return [];
   const kinds=[];
   if(/^(진입 화면의 독립 판독|전송 금지: (POST|PUT)|응답에서 제외:)/.test(def.expect.error))kinds.push('error');
@@ -322,10 +322,11 @@ function validateDefinition(snapshot, def, scope, baselineIds, predecessorPaths)
   assert(unique(def.areas) && def.areas.length && def.areas.every(a=>areas.includes(a)) && unique(def.levels) && def.levels.includes('L0') &&
     def.levels.every(l=>['L0','L1','L2','L3'].includes(l)) && (!def.areas.length || def.levels.includes('L3')), def.id+' validation levels or domains differ');
   if (Object.hasOwn(def,'normalByArea')) {
-    keys(def.normalByArea,['actual-ui','30min','120min']);
+    keys(def.normalByArea,['actual-ui','stabilization','30min','120min']);
     assert(Object.keys(def.normalByArea).length && Object.entries(def.normalByArea).every(([area,text])=>
       def.areas.includes(area) && message(text) && !Object.values(def.expect).includes(text) &&
-      (area==='actual-ui'||(def.areas.includes('stabilization') && text.includes(parseInt(area)+'분')))) &&
+      (area==='actual-ui'||(area==='stabilization' ? def.areas.some(a=>a==='30min'||a==='120min') :
+        (def.areas.includes('stabilization') || def.uiCases.some(c=>c.id===def.id)) && text.includes(parseInt(area)+'분')))) &&
       unique(Object.values(def.normalByArea)),def.id+' invalid area responsibility');
     const normal=def.normalByArea['actual-ui'];
     if(normal!==undefined)
@@ -790,7 +791,8 @@ export function readMeasurement(readBytes, source) {
 // runFiles는 감독 종료 시 봉인한 원본의 file → sha256이다.
 // 같은 파일을 여러 조건에서 읽을 수 있다. 각 조건에서 무엇을 확인했는지는 독립 검토한다.
 export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
-  const delegated=supervision?.area==='stabilization'?uiOwnedConditions(definition):[];
+  const duration=['30min','120min'].includes(supervision?.area);
+  const delegated=duration || supervision?.area==='stabilization'?uiOwnedConditions(definition):[];
   if(supervision?.area==='stabilization' && definition?.stabilizationCommands){
     const stage=JSON.parse(supervision.raw).stages.find(s=>s.id==='feature-gates');
     for(const name of definition.stabilizationCommands){
@@ -830,9 +832,15 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
   }
   for (const kind of ['normal', 'error', 'boundary']) {
     const check = observations.checks[kind];
-    if(delegated.includes(kind) && !Object.hasOwn(check,'sources')){
-      const links=check.supplements?.filter(x=>x.id===definition.id && x.area==='actual-ui' && x.kind===kind);
-      assert(observations.featureId===definition.id && links?.length===1 && !check.supervision &&
+    // 연속 부하 로그에는 화면이 없다. 화면 조건은 동일 역할의 적격 UI에서만 가져온다.
+    if((delegated.includes(kind) && (duration || !Object.hasOwn(check,'sources'))) ||
+        (duration && kind!=='normal' && definition?.normalByArea?.[supervision.area] &&
+          definition.areas.includes('stabilization') && !Object.hasOwn(check,'sources') &&
+          !/30분|120분|장시간|연속 부하|누수|drift/i.test(definition.expect[kind]))){
+      const target=delegated.includes(kind)?'actual-ui':'stabilization';
+      const links=check.supplements?.filter(x=>x.id===definition.id && x.area===target && x.kind===kind);
+      assert(definition.areas.includes(target) && !Object.hasOwn(check,'sources') && !check.source &&
+        observations.featureId===definition.id && links?.length===1 && !check.supervision &&
         hashPattern.test(links[0].observationsSha256) && check.observed===links[0].observed &&
         check.expected===definition.expect[kind], 'missing matching UI observation: '+kind);
       continue;
@@ -844,7 +852,40 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       return readMeasurement(readBytes, source);
     });
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
-    if(kind==='normal' && supervision?.area==='stabilization' && definition?.stabilizationCommands){
+    if(kind==='normal' && duration && ['EVT-024','CLIENT-019'].includes(definition?.id)){
+      // 감독기가 봉인한 매 회차 runtime-idle 원본의 마지막 표본과 종료 후 기준을 대조한다.
+      const steps=JSON.parse(supervision.raw).delegatedSteps.filter(s=>/^(soak-\d+|main)-runtime-idle$/.test(s.name));
+      const expected=steps.map(s=>s.name.replaceAll('-','_')+'.ndjson');
+      assert(expected.length>=2 && expected.at(-1)==='main_runtime_idle.ndjson','missing duration runtime samples');
+      if(definition.id==='CLIENT-019'){
+        // 영상의 실제 재생·잘림은 같은 viewer UI, 연속 부하는 각 회차의 디코딩·분석 및 반환이다.
+        for(const {name} of steps.slice(0,-1)){
+          const file='measurements/'+name.replace(/runtime-idle$/,'va-events')+'.json';
+          const raw=readBytes(file);
+          assert(raw && digest(raw)===runFiles.get(file) && check.sources.some(s=>s.file===file &&
+            isDeepStrictEqual(s.path,['observed','tracking','decodedFrames'])),'missing decoding progress');
+          const sample=JSON.parse(raw);
+          assert(sample.step===path.basename(file,'.json') && sample.fixture===false &&
+            sample.invocationId===observations.invocationId && sample.observed.tracking.decodedFrames>0 &&
+            sample.observed.analyzedPackets>0,'no decoding or analysis progress');
+        }
+      }
+      let previous=-1;
+      for(const name of expected){
+        const files=[...runFiles.keys()].filter(f=>path.basename(f)===name);
+        assert(files.length===1 && check.sources.some(s=>s.file===files[0]),'missing runtime source '+name);
+        const raw=readBytes(files[0]);
+        assert.equal(digest(raw),runFiles.get(files[0]));
+        const sample=JSON.parse(raw.toString().trimEnd().split(/\r?\n/).at(-1));
+        assert(sample.state==='idle' && sample.http==='200' && sample.curlExit===0 &&
+          sample.bytes>0 && hashPattern.test(sample.responseSha256) && sample.invalid.length===0 &&
+          sample.missing.length===0 && sample.monotonicNs>previous,'runtime return differs');
+        assert.deepEqual(sample.fields,{activeSessions:0,resourceActiveStreams:0,registryActiveStreams:0,
+          activeAnalysisTaps:0,egressSessions:0,publishSessions:0,publishSources:[]},'runtime drift');
+        previous=sample.monotonicNs;
+      }
+    }
+    if(kind==='normal' && supervision?.area==='stabilization' && (definition?.stabilizationCommands || definition?.id==='EVT-024')){
       // 정적 명령 성공은 실제 서버의 성공·거부·저장·전송 좌표와 구분한다.
       const product=measured.flatMap((text,i)=>{
         if(typeof text!=='string' || !/-(ops-source-registry-api|v390-review4-lab-core-api)\.log$/.test(check.sources[i].file))return [];
@@ -854,12 +895,16 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       const response=(role,route,status,method='GET')=>product.find(row=>row.role===role && row.method===method &&
         row.route===route && row.status===status && hashPattern.test(row.sha256));
       const {id}=definition;
+      if(id==='EVT-024')assert(response('admin','/ops/api/runtime/status',200),'missing runtime baseline');
       if(id==='UI-067'||id==='UI-093'){
         const route=id==='UI-067'?'/ops/api/events/reviews':'/ops/api/live-operations/simulation/field-evidence-adapter';
         assert(response('admin',route,200)?.observed && response('viewer',route,403),'missing actual access boundary');
       }
       if(id==='EVT-038'||id==='EVT-048'){
         assert(product.some(row=>row.managedPost),'missing managed POST transport observation');
+        const links=check.supplements?.filter(link=>link.id==='EVT-061' && link.area==='actual-ui' && link.kind==='normal');
+        assert(links?.length===1 && hashPattern.test(links[0].observationsSha256) &&
+          message(links[0].observed) && message(links[0].reason),'missing qualified event transport link');
         if(id==='EVT-048')assert(response('admin','/ops/api/runtime/status',200) &&
           response('admin','/ops/api/source-health',200),'missing dashboard API observations');
       }
@@ -1105,6 +1150,23 @@ export function requireExecutedTap(lines,title) {
 
 // 기능 영수증과 별도로 안정화에서 실제 생성한 공통 반례를 한 번 판독한다.
 // 로그만으로 화면 조작, 실제 POST 전달, 연속 부하나 후속 독립 결정을 승인하지 않는다.
+// #54가 같은 실행의 선행 정적 검사를 다시 실행하지 않도록 원래 명령과 봉인 로그를 연결한다.
+export function sharedSourceChecks(gates,read){
+  const result={};
+  for(const id of ['v390-onvif-credential-provider-status','v390-backup-recovery-handoff-validation','v390-conditional-field-ai-decisions']){
+    const matches=gates.filter(row=>row.id===id);
+    const row=matches[0],command='verify-'+id;
+    assert(matches.length===1 && row.command==='./server.sh '+command &&
+      ['PASS','FAIL'].includes(row.status) && row.actualExitCode===row.exitCode && !row.signal && !row.error &&
+      (row.exitCode===0)===(row.status==='PASS') && path.basename(row.logPath).endsWith('-'+id+'.log'),
+      'missing prior source check: '+id);
+    const raw=read(row.logPath);
+    assert(raw.length,'empty source check: '+id);
+    result[command]={logPath:row.logPath,sha256:digest(raw),exit:row.exitCode};
+  }
+  return result;
+}
+
 export function verifyCampaignMeasurements(gates,files,read) {
   const lines=id=>{
     const matches=gates.filter(row=>row.id===id);
@@ -1116,7 +1178,20 @@ export function verifyCampaignMeasurements(gates,files,read) {
     assert.equal(digest(bytes),files.get(paths[0]));
     return new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/);
   };
-  const deliveries=lines('ops-source-registry-api').filter(line=>line.startsWith('{"managedPost":'));
+  const sourceLines=lines('ops-source-registry-api');
+  const shared=sharedSourceChecks(gates,log=>{
+    const matches=[...files.keys()].filter(file=>path.basename(file)===path.basename(log));
+    assert.equal(matches.length,1);
+    return read(matches[0]);
+  });
+  // 이전 실행은 #54의 별도 실제 종료와 stdout을 남겼다. 새 경로는 같은 실행의 원본 지문을 남긴다.
+  for(const [command,ref] of Object.entries(shared)){
+    const rows=sourceLines.filter(line=>line.startsWith('{"command":"'+command+'"')).map(line=>JSON.parse(line));
+    assert.equal(rows.length,1);
+    if(Object.hasOwn(rows[0],'shared'))assert.deepEqual(rows[0],{command,shared:ref});
+    else assert(rows[0].exit===0 && !rows[0].signal && message(rows[0].stdout),'missing legacy child output');
+  }
+  const deliveries=sourceLines.filter(line=>line.startsWith('{"managedPost":'));
   assert.equal(deliveries.length,1);
   const originalFile='managed-post-originals.json';
   const original=read(originalFile);
@@ -1354,6 +1429,19 @@ function verifyUsersDirect(id,row,raw,pid,invocationId) {
 
 // 공식 화면은 진입과 비변경, 안정화는 비활성 레지스트리, 전체 채널은 같은 규칙의 거부·허용을
 // 관측한다. 제공된 보조 지문의 비교 외에 각 단계의 필수 연결이 실제로 있는지도 확인한다.
+// 집중의 native-sdk와 공식 환경 지문은 각자의 빌드에서 검증한다. 서로 다른 형식을 강제로 같게 만들지 않는다.
+function compareUiExecution(stage,ui,focused){
+  for(const key of ['commit','tree','binary'])assert.equal(ui[key],stage[key],'support execution differs: '+key);
+  assert.notEqual(ui.invocationId,stage.invocationId);
+  if(focused){
+    const platform=/^(darwin|linux) [^ ]+ (arm64|x64)$/.exec(ui.platform);
+    assert(platform && stage.platform===platform[1]+'-'+platform[2] &&
+      [ui.sdk,stage.sdk].every(hash=>hashPattern.test(hash)),'different focused environment');
+  }else{
+    assert.equal(ui.sdk,stage.sdk);
+    assert.equal(ui.platform,stage.platform);
+  }
+}
 const inactiveRuleFeatures=['SRC-011','SRC-020','RULE-096'];
 export function verifyAvailabilityLinks(id,qualified) {
   assert(inactiveRuleFeatures.includes(id));
@@ -1363,11 +1451,18 @@ export function verifyAvailabilityLinks(id,qualified) {
     assert.equal(matches.length,1,'missing or duplicate inactive rule evidence: '+id+'/'+area);
     compareSupplement(matches[0],qualified);
   };
-  // RULE-096의 양쪽 원본은 같은 후보에서 이미 적격 판독됐다. 안정화의 필수 UI 연결로
-  // 정상 조건을 다시 대조한다. UI 원본에 안정화 지문을 넣으면 두 최종 지문이 서로를 요구한다.
-  if (gateWindows.has(id)) requireLink('stabilization',id,'actual-ui','normal');
-  else requireLink('actual-ui',id,'stabilization','normal');
+  // 세 기능 모두 UI를 먼저 확정한다. 안정화 정상에서 자체 UI와 독립 SRC-022를 함께 읽는다.
+  const ui=qualified.get(id+'/actual-ui'),stage=qualified.get(id+'/stabilization');
+  assert(!Object.values(ui?.checks??{}).some(c=>c.supplements?.some(l=>l.area==='stabilization' && l.id===id)),
+    'circular inactive rule evidence');
+  requireLink('stabilization',id,'actual-ui','normal');
   requireLink('stabilization','SRC-022','actual-ui','boundary');
+  assert(stage.receipt.id===id && stage.receipt.area==='stabilization');
+  for(const [target,other,focused] of [[id,ui,false],['SRC-022',qualified.get('SRC-022/actual-ui'),true]]){
+    assert(other.focused===focused && other.receipt.id===target && other.receipt.area==='actual-ui');
+    compareUiExecution(stage.receipt,other.receipt,focused);
+    assert(other.receipt.cases.some(c=>c.id===target && c.role==='operator'));
+  }
 }
 
 // 전체 채널에서 이미 봉인한 원본을 한 번 판독한다. 상태 코드만 맞는 타 계정·타 규칙·타 요청을 거부한다.
@@ -1756,7 +1851,7 @@ export function verifyIntakeCollection(f,r,producer,observations,readFile) {
       checked.evidence.observed===sample.observed && sample.coordinates.length>0);
     assert.deepEqual(sample.coordinates,checked.evidence.readbacks);
   }
-  loadOperator('../../test/vms/review_supplement_browser.mjs').verifyReviewTransports(name=>{
+  return loadOperator('../../test/vms/review_supplement_browser.mjs').verifyReviewTransports(name=>{
     assert.equal(config.observationInputs[name],files.get(name));
     return read(name);
   });
@@ -2180,9 +2275,10 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     verifyWindow(id,child);
     return {window:primaryCoordinate(collection.children,definition.uiCases.find(row=>row.id===id),['featureWindow'])};
   }
-  if(area==='stabilization' && (gateWindows.has(id) || uiReceipt)){
+  if((area==='stabilization' && (gateWindows.has(id) || uiReceipt)) ||
+     (['30min','120min'].includes(area) && uiReceipt)){
     const result={};
-    if(gateWindows.has(id)){
+    if(area==='stabilization' && gateWindows.has(id)){
       result.roleSources=sealed.roles.get(id);
       assert(result.roleSources?.length,'missing sealed role observations');
     }
@@ -2190,8 +2286,9 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       assert(uiReceipt.id===id && uiReceipt.area==='actual-ui' && uiReceipt.commit===receipt.commit &&
         uiReceipt.tree===receipt.tree && digest(uiObservations)===uiReceipt.observations.sha256);
       const {checks}=JSON.parse(uiObservations);
-      const kinds=gateWindows.has(id)?['normal','error','boundary']:uiOwnedConditions(definition);
-      if(definition.normalByArea?.['actual-ui'] && !kinds.includes('normal'))kinds.push('normal');
+      const kinds=area==='stabilization' && gateWindows.has(id)?['normal','error','boundary']:uiOwnedConditions(definition);
+      if((area==='stabilization' ? definition.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(id)
+        : !definition.areas.includes('stabilization')) && !kinds.includes('normal'))kinds.push('normal');
       result.supplements=Object.fromEntries(kinds.map(kind=>[kind,{
         id,area:'actual-ui',kind,observationsSha256:uiReceipt.observations.sha256,observed:checks[kind].observed,
         reason:'같은 후보에서 이 조건의 실제 주 조작·화면 결과를 역할별 응답과 대조한다.',
@@ -2240,7 +2337,7 @@ export function reviewedRunDelta(root,from,to,features) {
   const snapshot=snapshotFor(root),{git}=snapshot;
   assert([from,to].every(id=>/^[0-9a-f]{40}$/.test(id)));
   snapshot.ancestor(from,to);
-  const changes=new Map();
+  const changes=new Map(),paths=new Map();
   let parent=from;
   const commits=git('rev-list','--reverse','--parents',from+'..'+to).toString().trim();
   for(const row of commits?commits.split('\n'):[]){
@@ -2259,17 +2356,66 @@ export function reviewedRunDelta(root,from,to,features) {
       const tool=/^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
         !/(?:sdk|build_profile|build_owner|official_test_environment|focused_sdk)/i.test(file);
       assert(policy||tool,'product execution input changed: '+file);
-      assert(!changes.has(file),'intermediate tool change or restoration: '+file);
-      const owners=features.filter(f=>Object.hasOwn(f.files,file));
-      if(tool || owners.length){
-        assert(owners.length && owners.every(f=>f.reviewed && f.files[file]===snapshot.blobHash(after) &&
-          f.sharedInputs?.[file]?.predecessor===parent),'unreviewed tool transition: '+file);
-      }
-      changes.set(file,{parent,before,after,mode});
+      const history=paths.get(file)??[];
+      assert(!history.some(step=>step.before===after || step.after===after),'intermediate restoration: '+file);
+      history.push({parent,next,before,after,mode,tool});
+      paths.set(file,history);
     }
     parent=next;
   }
   assert.equal(parent,to);
+  // 새 판정에서 직전 판정으로 계속 위임하지 않는다. 최초 실행부터 각 변경 직전의
+  // 실제 게시본을 읽어 같은 파일의 모든 중간 전이와 마지막 소유자 집합을 대조한다.
+  for(const [file,history] of paths){
+    const owners=features.filter(f=>Object.hasOwn(f.files,file));
+    const uses=d=>d.changedPaths.includes(file) || groups.some(g=>d[g].includes(file));
+    const retained=new Set();
+    for(const [index,step] of history.entries()){
+      const {parent,next,before,after,mode,tool}=step;
+      let end=history[index+1]?.parent;
+      if(tool || owners.length){
+        // 예전 판정의 끝점 뒤에 다른 소유자가 같은 도구를 갱신한 경우 당시 게시본을 읽는다.
+        // 현재 기능에 실제 쓰인 입력은 호출자가 원본·최종 blob과 다시 비교한다.
+        if(!end && owners.length && to!==snapshot.head && snapshot.tree(snapshot.head).get(file)?.blob!==after){
+          snapshot.ancestor(to,snapshot.head);
+          const nextEdit=git('rev-list','--reverse','--first-parent',to+'..'+snapshot.head,'--',file)
+            .toString().trim().split('\n')[0];
+          assert(nextEdit,'missing later input change');
+          end=snapshot.parentOf(nextEdit);
+        }
+        const hash=snapshot.blobHash(after);
+        let rows=owners;
+        if(end){
+          const beforeOwners=snapshot.defs(parent).filter(uses);
+          const required=beforeOwners.map(d=>d.id);
+          const registered=snapshot.defs(end).filter(uses);
+          rows=[...priorInputReviews(root,snapshot,end,registered).entries()].map(([id,f])=>({...f,id}));
+          for(const id of required)retained.add(id);
+          for(const row of rows){
+            assert(row.reviewed && matchesInputOwner(row,file,hash,parent,required.length?required:registered.map(d=>d.id)),
+              'unreviewed intermediate tool owner: '+file);
+            snapshot.ancestor(next,row.reviewTarget.candidate);
+            snapshot.ancestor(row.reviewTarget.candidate,end);
+          }
+        }
+        assert(rows.length && rows.every(f=>f.reviewed && f.files[file]===hash &&
+          f.sharedInputs?.[file]?.predecessor===parent) &&
+          [...retained].every(id=>rows.some(f=>f.id===id)),'unreviewed tool transition: '+file);
+        for(const row of rows)retained.add(row.id);
+      }else if(file===definitionsFile && end){
+        const prior=new Map(snapshot.defs(parent).map(d=>[d.id,d])),updated=snapshot.defs(next);
+        const changed=updated.filter(d=>!isDeepStrictEqual(prior.get(d.id),d));
+        assert(changed.length && [...prior.keys()].every(id=>updated.some(d=>d.id===id)),'unreviewed intermediate registration');
+        for(const review of priorInputReviews(root,snapshot,end,changed).values()){
+          assert(review.reviewed,'unreviewed intermediate definition');
+          snapshot.ancestor(next,review.reviewTarget.candidate);
+          snapshot.ancestor(review.reviewTarget.candidate,end);
+        }
+      }else assert(!end,'unreviewed intermediate policy: '+file);
+      changes.set(file,{parent:history[0].parent,before:history[0].before,after,mode,
+        ...(history.length>1?{transitions:history.map(({parent,next,before,after})=>({parent,next,before,after}))}:{})});
+    }
+  }
   return changes;
 }
 
@@ -2306,10 +2452,10 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     }
     return shared.get(key);
   };
-  const reviewedUi=new Map();
+  const reviewedUi=new Map(),transportActions=new Map();
   let liveAdmissions=null;
   if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
-  for (const f of features) {
+  for (const f of [...features].sort((a,b)=>Number(a.id==='VMS-ACCEPTANCE')-Number(b.id==='VMS-ACCEPTANCE'))) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
     if (!def.implemented || !f.reviewed) {reject(f.id+':'+(def.implemented?'review-'+f.reviewDecision:'unimplemented'),required.includes('actual-ui'));continue;}
@@ -2474,11 +2620,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
         const collected = collection && area==='actual-ui' && !focused;
-        if(collected && ['AUTH-036','UI-093','RULE-069'].includes(f.id)){
+        if(collected && ['AUTH-036','UI-093','RULE-069','UI-018','AUTH-033','RULE-098','RULE-100'].includes(f.id)){
           const owner=def.uiCases.find(c=>c.id===f.id);
-          checkControlObservation(f.id,collection.children.get(f.id)?.observed.controlObservation);
-          const ref=primaryCoordinate(collection.children,owner,['controlObservation']);
-          const check=observations.checks[f.id==='UI-093'?'normal':'boundary'];
+          const raw=collection.children.get(f.id)?.observed;
+          checkControlObservation(f.id,raw?.controlObservation,raw,collection.children.get(f.id)?.traceSha256);
+          const ref=primaryCoordinate(collection.children,owner,f.id==='RULE-098'
+            ? ['semanticReadback','observation','rejectedActionReadback']:['controlObservation']);
+          const check=observations.checks[['UI-093','UI-018','RULE-098','RULE-100'].includes(f.id)?'normal':'boundary'];
           assert((check.sources??[check.source]).some(x=>isDeepStrictEqual(x,ref)),'missing control coordinate');
         }
         if(collected && uiWindows.has(f.id)){
@@ -2612,7 +2760,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           }
           if (['EVT-061','SAFE-041','RULE-104','SRC-032'].includes(f.id)) {
             assert(focused,'review intake requires independent event transport evidence');
-            verifyIntakeCollection(f,r,producer,observations,focusedRead);
+            const actions=verifyIntakeCollection(f,r,producer,observations,focusedRead);
+            if(actions)transportActions.set(f.id,actions);
           }
           if (focused && ['VMS-EVENTS','VMS-EVIDENCE','VMS-TIMELINE'].includes(f.id)) {
             verifyStoredCases(r,observations,focusedRead);
@@ -2646,7 +2795,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         }
         if (requireCampaign) {
           const key=f.id+'/'+area;
-          qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks});
+          qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks,receipt:r,focused});
           for (const kind of ['normal','error','boundary']) {
             const links=observations.checks[kind].supplements ?? [];
             assert(Array.isArray(links),'invalid supplements');
@@ -2690,6 +2839,16 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       }
     }catch(error){reject(id+'/stabilization:'+error.message.split('\n')[0],false);}
   }
+  if(requireCampaign)for(const id of ['EVT-038','EVT-048']){
+    const key=id+'/stabilization',stage=qualified.get(key);
+    if(!stage)continue;
+    try{
+      const support=reviewedUi.get('EVT-061');
+      assert(support?.focused && transportActions.has('EVT-061'),'missing real dry-run/dashboard transport interval');
+      compareUiExecution(stage.receipt,support.receipt,true);
+      assert.notEqual(support.receipt.invocationId,reviewedUi.get(id).receipt.invocationId);
+    }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
+  }
   for (const {key,link,area} of supplements) {
     try { compareSupplement(link,qualified); }
     catch (error) { reject(key+':'+error.message.split('\n')[0],area==='actual-ui'); }
@@ -2723,7 +2882,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       if(!def.normalByArea?.[area] || !qualified.has(id+'/'+area))continue;
       try{
         const links=qualified.get(id+'/'+area)?.checks.normal.supplements??[];
-        const target=links.filter(link=>link.id===id && link.area==='stabilization' && link.kind==='normal');
+        const baseline=def.areas.includes('stabilization')?'stabilization':'actual-ui';
+        const target=links.filter(link=>link.id===id && link.area===baseline && link.kind==='normal');
         assert.equal(target.length,1,'missing functional baseline for duration');
         compareSupplement(target[0],qualified);
       }catch(error){reject(id+'/'+area+':'+error.message.split('\n')[0],false);}
@@ -2753,6 +2913,9 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     } catch (error) { reject(id+':'+error.message.split('\n')[0],false); }
   }
   if (collection && !boundCollection) reject('missing independently reviewed UI collection',true);
+  // 개별 기능과 교차 영역의 판독을 먼저 끝낸다. 통합 항목으로 누락된 개별 판정을 대신할 수 없다.
+  if(requireCampaign && features.some(f=>f.id==='VMS-ACCEPTANCE') && reasons.length)
+    reject('VMS-ACCEPTANCE:individual area or campaign evidence incomplete',false);
   return {reasons,uiReasons};
 }
 

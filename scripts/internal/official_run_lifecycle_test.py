@@ -396,7 +396,7 @@ def focused_offline(root):
     feature = dict(feature,officialExecutions=32)
     require(approve(dedicated,search,feature,baseline,'v420-search') == (source,246),
             'returned candidate can receive a later approval for a single dedicated mode')
-    for invalid in (dict(search,focused=[244,245]),dict(search,official=[31,31]),
+    for invalid in (dict(search,searchReference={}),dict(search,focused=[244,245]),dict(search,official=[31,31]),
                     dict(search,stabilizationInvocation=None),dict(search,limits={'recordingSeconds':180})):
         rejects(dedicated,invalid,feature,baseline,'v420-search')
     repeated = dict(dedicated,order=['ops-source-registry-api'])

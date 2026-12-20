@@ -7,7 +7,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 import {checkControlObservation} from './feature_observations.mjs';
-import {reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -116,6 +116,39 @@ function compactReceipt(root,att,edit=()=>{}) {
   write(root,dir+digest(raw)+'.json',raw);
   return reviewReceipts(raw,att.target.candidate)[0];
 }
+scenario('successive-reviews',({root,registry})=>{
+  const file='scripts/internal/owned-test.mjs',def=proposed('TEST-DELTA');
+  def.runners.push(file);
+  def.changedPaths.push(file);
+  write(root,file,'one');store(root,[def]);
+  git(root,'add',file,definitionsFile,inventoryFile,'product','tests');
+  git(root,'commit','-qm','Original tool');
+  const from=git(root,'rev-parse','HEAD');
+  function publish(text) {
+    const predecessor=git(root,'rev-parse','HEAD');
+    store(root,[def]);write(root,file,text);
+    const [pending]=registry(root);
+    const att=compactReceipt(root,approve(root,pending,{},undefined,predecessor),(report,item)=>{
+      report.transitions=[{file,link:{predecessor,required:[def.id],reason:'observed tool change'}}];
+      item.transitions={[file]:0};
+    });
+    store(root,[def],[pending.scope],[att]);
+    git(root,'add',attestationsFile,'test/fixtures/feature-reviews/'+att.review+'.json');
+    git(root,'commit','-qm','Publish fixture decision');
+    return git(root,'rev-parse','HEAD');
+  }
+  const intermediate=publish('two');
+  const to=publish('three'),owners=registry(root);
+  assert.equal(reviewedRunDelta(root,from,intermediate,owners).get(file).after,git(root,'rev-parse',intermediate+':'+file));
+  const change=reviewedRunDelta(root,from,to,owners).get(file);
+  assert.equal(change.transitions.length,2);
+  assert.equal(change.before,git(root,'rev-parse',from+':'+file));
+  assert.equal(change.after,git(root,'rev-parse',to+':'+file));
+  assert.throws(()=>reviewedRunDelta(root,from,to,[]),/unreviewed/);
+  const restored=publish('two');
+  assert.throws(()=>reviewedRunDelta(root,from,restored,registry(root)),/restoration/);
+});
+
 scenario('compact',({root,registry,batch})=>{
   const def=proposed('TEST-COMPACT');
   store(root,[def]);
@@ -966,6 +999,86 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     delete checks.boundary.sources;assert.throws(consume,/missing sources/);
   });
 
+  test('a managed POST and static success alone cannot prove dashboard and dry-run transports',()=>{
+    const file='feature-gates-54-ops-source-registry-api.log';
+    const bytes=Buffer.from([{managedPost:{status:204}},...['runtime/status','source-health'].map(route=>
+      ({method:'GET',role:'admin',route:'/ops/api/'+route,status:200,sha256}))].map(r=>JSON.stringify(r)).join('\n'));
+    const pin=digest(bytes);
+    const gate={command:'./server.sh verify-case',id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:file};
+    const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
+    for(const id of ['EVT-038','EVT-048']){
+      const normal={sources:[{file,sha256:pin,lines:[1,3]}],observed:JSON.stringify([bytes.toString()])};
+      const def={id,areas:['stabilization'],stabilizationCommands:['verify-case']};
+      assert.throws(()=>compareChecks(()=>bytes,new Map([[file,pin]]),{featureId:id,checks:{normal}},
+        supervision,def),/transport link/);
+    }
+  });
+
+  test('owned static checks share only completed original output',()=>{
+    const ids=['v390-onvif-credential-provider-status','v390-backup-recovery-handoff-validation','v390-conditional-field-ai-decisions'];
+    const gates=ids.map(id=>({id,status:'PASS',actualExitCode:0,exitCode:0,command:'./server.sh verify-'+id,
+      logPath:'/owned/feature-gates-09-'+id+'.log'}));
+    const refs=sharedSourceChecks(gates,name=>Buffer.from(name));
+    assert.deepEqual(Object.keys(refs),ids.map(id=>'verify-'+id));
+    assert.throws(()=>sharedSourceChecks(gates,()=>Buffer.alloc(0)));
+    for(const patch of [{id:'other'},{signal:'SIGTERM'},{command:'other'},{actualExitCode:null}]){
+      assert.throws(()=>sharedSourceChecks([{...gates[0],...patch},...gates.slice(1)],()=>raw));
+    }
+  });
+
+  test('duration screen conditions cite their own UI and retain direct runtime samples',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    for(const id of ['EVT-024','CLIENT-019']){
+      const def=defs.find(d=>d.id===id);
+      const receipt={id,commit:'a',tree:'b',area:'30min'};
+      const checks={normal:{},error:{expected:def.expect.error},boundary:{expected:def.expect.boundary}};
+      const uiObservations=Buffer.from(JSON.stringify({checks:{normal:{observed:'viewport'},
+        boundary:{observed:'screen'},error:{observed:'excluded'}}}));
+      const uiReceipt={...receipt,area:'actual-ui',observations:{sha256:digest(uiObservations)}};
+      const sample={state:'idle',http:'200',curlExit:0,bytes:100,invalid:[],missing:[],responseSha256:sha256,
+        fields:{activeSessions:0,resourceActiveStreams:0,registryActiveStreams:0,activeAnalysisTaps:0,
+          egressSessions:0,publishSessions:0,publishSources:[]}};
+      const delegatedSteps=['soak-1-runtime-idle','main-runtime-idle'].map(name=>({name}));
+      const supervision={area:'30min',raw:JSON.stringify({delegatedSteps})};
+      const refs=attachMeasurementReferences({featureId:id,checks},def,'30min',{receipt,uiReceipt,uiObservations});
+      const logs=new Map();
+      let frames=12;
+      const measure=()=>{
+        refs.checks.normal.sources=delegatedSteps.map(({name},i)=>{
+          const file=name.replaceAll('-','_')+'.ndjson';
+          logs.set(file,Buffer.from(JSON.stringify({...sample,monotonicNs:i+1})));
+          return {file,lines:[1,1],sha256:digest(logs.get(file))};
+        });
+        const values=[...logs.values()].slice(0,2).map(b=>b.toString());
+        if(id==='CLIENT-019' && frames!==null){
+          const file='measurements/soak-1-va-events.json';
+          refs.invocationId='offline';
+          const bytes=Buffer.from(JSON.stringify({fixture:false,step:'soak-1-va-events',invocationId:'offline',
+            observed:{tracking:{decodedFrames:frames},analyzedPackets:2}}));
+          logs.set(file,bytes);values.push(frames);
+          refs.checks.normal.sources.push({file,path:['observed','tracking','decodedFrames'],sha256:digest(bytes)});
+        }
+        refs.checks.normal.observed=JSON.stringify(values);
+        compareChecks(name=>logs.get(name),new Map([...logs].map(([k,b])=>[k,digest(b)])),refs,supervision,def);
+      };
+      measure();
+      const link=refs.checks.boundary.supplements[0];
+      for(const patch of [{kind:'normal'},{area:'stabilization'},{id:'other'},{observed:'other'}]){
+        refs.checks.boundary.supplements=[{...link,...patch}];assert.throws(measure);
+      }
+      refs.checks.boundary.supplements=[link];
+      refs.checks.boundary.sources=refs.checks.normal.sources;assert.throws(measure);
+      delete refs.checks.boundary.sources;
+      if(id==='EVT-024'){
+        sample.fields.activeAnalysisTaps=1;
+        assert.throws(measure,/runtime drift/);
+      }else{
+        frames=0;assert.throws(measure,/no decoding/);
+        frames=null;assert.throws(measure,/missing decoding/);
+      }
+    }
+  });
+
   test('entry form, cooldown rejection and provider coverage are measured',()=>{
     const form={path:'/login',selector:'[data-testid="auth-login-form"]',count:1,visible:true,action:'/login',method:'post'};
     checkControlObservation('AUTH-036',form);
@@ -977,12 +1090,24 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     checkControlObservation('RULE-069',row);
     for(const delta of [{invalid:'0'},{samples:row.samples.slice(1)},{requests:['PUT']},{statusVisible:false},{restored:'-1'}])
       assert.throws(()=>checkControlObservation('RULE-069',{...row,...delta}));
-    const values=['onvif-real-device','external-whep-turn','real-cloud-vlm-provider'].map((kind,i)=>({
-      kind,id:'field-evidence-adapter:'+kind,blocker:'readiness:'+kind,reason:'approval',conditions:'condition:'+kind,
-      status:'not-run',visible:true,label:['ONVIF','external WHEP/TURN','cloud/VLM provider'][i]+' conditional-not-run evidence'}));
+    const items=['onvif-real-device','external-whep-turn','real-cloud-vlm-provider'].map((kind,i)=>({
+      bridgeKind:kind,adapterId:'field-evidence-adapter:'+kind,simulationReadinessBlockerRef:'safe-apply:maintenance:9001:'+kind,
+      notRunReason:'not-run: approved '+['ONVIF real device endpoint, credential','external WHEP endpoint, TURN relay credential',
+        'cloud/VLM provider endpoint, credential'][i]+', and operator approval are required',
+      conditionRefs:['endpoint','credential','operator-approval'].map(key=>'field-evidence:'+kind+':'+key),
+      executionStatus:'not-run',conditionalNotRunEvidence:['ONVIF','external WHEP/TURN','cloud/VLM provider'][i]+' conditional-not-run evidence'}));
+    const rows=items.map(r=>({kind:r.bridgeKind,id:r.adapterId,blocker:r.simulationReadinessBlockerRef,
+      reason:r.notRunReason,conditions:r.conditionRefs.join(', '),status:r.executionStatus,visible:true,label:r.conditionalNotRunEvidence}));
+    const values={rows,api:{path:'/ops/api/live-operations/simulation/field-evidence-adapter',status:200,
+      responseSha256:digest('provider response'),items}};
     checkControlObservation('UI-093',values);
-    assert.throws(()=>checkControlObservation('UI-093',values.slice(0,2)));
-    values[1].status='ran';assert.throws(()=>checkControlObservation('UI-093',values));
+    for(const change of [x=>x.rows.pop(),x=>x.rows[1].status='ran',x=>delete x.api.responseSha256,
+      x=>x.rows[1].blocker=x.rows[0].blocker,
+      x=>x.rows.forEach(r=>{r.reason=x.rows[0].reason;r.conditions=x.rows[0].conditions;}),
+      x=>{x.api.items[2].notRunReason=x.api.items[0].notRunReason;x.rows[2].reason=x.rows[0].reason;},
+      x=>{x.api.items[1].conditionRefs=x.api.items[0].conditionRefs;x.rows[1].conditions=x.rows[0].conditions;}]){
+      const sample=structuredClone(values);change(sample);assert.throws(()=>checkControlObservation('UI-093',sample));
+    }
   });
 
   test('bounded log readback', () => {

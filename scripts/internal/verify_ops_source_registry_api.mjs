@@ -2,6 +2,7 @@
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
 import { gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
+import { activeInvocation } from "./official_run_binding.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { prepareSourceRegistryFixture, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -798,6 +799,21 @@ async function assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraf
   const sourceRegistryBefore = fs.readFileSync(sourceFile, "utf8");
   const publishedViewRegistryBefore = fs.readFileSync(viewFile, "utf8");
   const clientEventsRoute = "/client/api/views/{id}/events";
+  // 단독 호출은 기존 명령을 직접 실행한다. 공식 실행에서는 같은 소유자의 실제 세 로그만 공유한다.
+  const shared=new Map();
+  if(observeIncidents && process.env.MEDIA_SERVER_SOURCE_CHECKS){
+    const output=path.dirname(process.env.MEDIA_SERVER_MANAGED_POST_ORIGINAL);
+    const active=activeInvocation(rootDir,output);
+    assert(active.suite==='stabilization' && active.root===output,'foreign source check owner');
+    const refs=JSON.parse(process.env.MEDIA_SERVER_SOURCE_CHECKS);
+    for(const command of ['verify-v390-onvif-credential-provider-status','verify-v390-backup-recovery-handoff-validation','verify-v390-conditional-field-ai-decisions']){
+      const ref=refs[command],file=ref.logPath;
+      assert(path.dirname(path.dirname(file))===path.join(output,'runs') && fs.realpathSync(file)===file &&
+        path.basename(file).endsWith('-'+command.slice(7)+'.log') && Number.isInteger(ref.exit) &&
+        createHash('sha256').update(fs.readFileSync(file)).digest('hex')===ref.sha256,'unbound source check');
+      shared.set(command,ref);
+    }
+  }
   const canonicalCommands = new Map([
     "verify-v340-recovery-candidate-package",
     "verify-v340-source-health-replay-drift-diff",
@@ -825,6 +841,11 @@ async function assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraf
     "verify-v390-backup-recovery-handoff-validation",
     "verify-v390-conditional-field-ai-decisions",
   ].map(command => {
+    if(shared.has(command)){
+      const ref=shared.get(command);
+      console.log(JSON.stringify({command,shared:ref}));
+      return [command,{command,status:ref.exit}];
+    }
     const result = spawnSync("./server.sh", [command], { cwd: rootDir, encoding: "utf8" });
     if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
       console.log(JSON.stringify({command, exit:result.status, signal:result.signal, stdout:result.stdout, stderr:result.stderr}));

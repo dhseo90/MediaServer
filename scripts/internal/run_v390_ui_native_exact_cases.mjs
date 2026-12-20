@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
-import { checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, uiWindows } from "./feature_observations.mjs";
+import { checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, retiredUiPaths, uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -2430,7 +2430,15 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
           'return {path:location.pathname,action:new URL(f.action).pathname,method:f.method}})()')};
       checkControlObservation(item.caseId,controlObservation);
     }
-    await attestInitialRouteSettlingContext(browser, item, runtimeState);
+    const initialContext=await attestInitialRouteSettlingContext(browser, item, runtimeState);
+    if(item.caseId==="AUTH-033"){
+      const selector='[data-testid="auth-invite-setup-form"]';
+      const form=await browser.snapshot(selector);
+      controlObservation={entry:{selector,count:form.candidateCount,visible:form.visible,
+        status:browser.navigation.status,accountRole:initialContext.accountRole,path:initialContext.screenRoute,
+        ...await browser.evaluate('(() => {const f=document.querySelector('+JSON.stringify(selector)+');'+
+          'return {action:new URL(f.action).pathname,method:f.method}})()')}};
+    }
     if (item.workflow.primaryControl.applicability === "not-applicable") {
       await observePrimaryControlContext(browser, item, requested, runtimeState);
     }
@@ -2636,6 +2644,18 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
             });
           } else if (item.caseId === "RULE-100") {
             const relationshipIdentity = ruleRelationshipFixtureIdentity(item.caseId);
+            // 편집창을 열기 전 제품의 실제 검증 행을 해당 View로 한정한다.
+            await browser.waitForSelector('#opsRulesValidationList article:has-text("PublishedView '+
+              relationshipIdentity.viewId+'의 룰 priority")');
+            controlObservation=await browser.evaluate('('+((viewId)=>{
+              const rows=[...document.querySelectorAll('#opsRulesValidationList article')].filter(row=>
+                row.querySelector('strong')?.innerText.includes('PublishedView '+viewId+'의 룰 priority'));
+              if(rows.length!==1)throw new Error('missing or duplicate priority-conflict issue');
+              const [row]=rows;
+              return {visible:row.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+                kind:row.querySelector('.chip').innerText.trim(),title:row.querySelector('strong').innerText.trim(),
+                detail:row.querySelector('p').innerText.trim()};
+            }).toString()+')('+JSON.stringify(relationshipIdentity.viewId)+')');
             await browser.evaluate(`(async () => {
               if (typeof openOpsRulesEditor !== 'function') throw new Error('product rules lifecycle function is unavailable');
               await openOpsRulesEditor('va-rule', 'new', '');
@@ -2656,7 +2676,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
             trace.setup.push({
               kind: "prepare-priority-conflict-no-write",
               mode: "va-rule",
-              validRuleId: "9890",
+              validRuleId: "98901",
               conflictRuleId: "3920100",
               priority: 0,
               status: "PASS",
@@ -2997,9 +3017,15 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       accountRole: visualMeasurement.accountRole,
       source: "browser-auth-whoami",
     };
+    if(item.caseId==="AUTH-033"){
+      const roleSwitch=trace.setup.find(row=>row.kind==="switch-action-role-session");
+      controlObservation.submission={accountRole:trace.observed.accountRole,path:trace.observed.screenRoute,
+        switched:roleSwitch?.switched && roleSwitch.role===trace.observed.accountRole};
+    }
+    if(item.caseId==="UI-018")controlObservation=await browser.observeRetiredRoutes(retiredUiPaths);
     if(item.caseId==="UI-093"){
       // 첫 항목만으로 세 공급 조건을 대표하지 않는다. 공개된 상태 필드만 읽는다.
-      controlObservation=await browser.evaluate('('+(()=>{
+      const rows=await browser.evaluate('('+(()=>{
         return [...document.querySelectorAll("#dashSimulationWorkspaceFieldEvidenceAdapterList > [data-v360-field-evidence-simulation-adapter-entry]")].map(p=>{
           const fields=Object.fromEntries(p.querySelector("small").innerText.split(" · ").map(field=>{
             const split=field.indexOf("=");
@@ -3011,8 +3037,10 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
             reason:fields.notRunReason,conditions:fields.conditionRefs};
         });
       }).toString()+')()');
-      checkControlObservation(item.caseId,controlObservation);
+      controlObservation={rows,api:caseContext.providerReadback};
     }
+    if(controlObservation || item.caseId==="RULE-098")
+      checkControlObservation(item.caseId,controlObservation,primaryVisualObservation);
     if(controlObservation)primaryVisualObservation.controlObservation=controlObservation;
     if(initialEffects){
       assert(primaryVisualObservation,"missing primary effect owner");
@@ -3674,6 +3702,7 @@ async function attestInitialRouteSettlingContext(browser, item, runtimeState) {
     attestation: initialRouteAttestation,
     binding: initialRouteBinding,
   });
+  return rawInitialObserved;
 }
 
 async function executeVisualMatrix(adapter) {

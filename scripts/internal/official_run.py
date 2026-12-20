@@ -948,6 +948,8 @@ RECORDING_COMMANDS = {
 
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest):
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
+    if 'searchReference' in grant and 'v420-search' in modes:
+        raise ValueError('search cannot be both reserved and cited')
     limits = grant.get('limits', {})
     stabilization = grant.get('stabilizationInvocation')
     if stabilization is not None and (not isinstance(stabilization, str) or not re.fullmatch(r'[a-f0-9]{32}', stabilization)):
@@ -1180,6 +1182,106 @@ def recording_return(mode, output, log, status, source, measured, temporary, obs
                 or restart['previousStop'] != dict(pid=pids[index],exited=True,forced=False,exitCode=0,signalCode=None)):
             raise ValueError('search restart differs from observed generations')
     return [state], ports, dict(details, productPids=pids)
+
+
+def recording_search_reference(root, history, reference, measured, inputs, environment, actions, env):
+    """전용 검색의 원래 귀속을 유지한다. 현행 Ops 검색·녹화나 공식 UI 영수증으로 바꾸지 않는다."""
+    from types import SimpleNamespace
+    mode = 'v420-search'
+    row, = (item for item in history if item['cumulative'] == reference['cumulative'])
+    source = row['source']
+    output = Path(row['output'])
+    private = owned_dir(output.parent)
+    unit = root/'.media_server.test/v460-vms/VMS-ACCEPTANCE'
+    if (private.parent != unit or output != private/mode or output.resolve(strict=True) != output
+            or row['mode'] != mode or row['buildSource'] != source or row['state'] != 'observed'
+            or row['cleanup'] != 'returned' or row['exit'] != 0 or row['result'] != 'success'
+            or row['map'] != reference['map'] or row['binarySha256'] != measured['binary']
+            or row['sdk'] != measured['sdk'] or row['platform'] != measured['platform']):
+        raise ValueError('prior search owner, return or environment differs')
+    owned = runpy.run_path(str(root/'scripts/internal/development_unit.py'))['owned_file']
+
+    def original(name, pin):
+        data = owned(private/name, private).read_bytes()
+        if hashlib.sha256(data).hexdigest() != pin:
+            raise ValueError('prior search evidence changed: '+name)
+        return data
+
+    # 독립 시각 판정은 승인 입력이 직접 지정한다. 자동 38조건만으로 판정을 생성하지 않는다.
+    review = original('review-recording-search.md', reference['reviewSha256'])
+    if row['map'].encode() not in review or b'V420-U02' not in review:
+        raise ValueError('prior search visual review does not identify its originals')
+    tools = json.loads(original('aux-plan.json', row['plan']))['tools']
+    original('approval.json', row['approval'])
+    approved = json.loads(original('official-build-inputs.json', tools['official-build-inputs.json']))
+    seal = json.loads(original('official-product-seal.json', row['sealSha256']))
+    if (seal['invocation'] != row['buildInvocation'] or
+            seal['receipts']['official-build-inputs.json'][0] != tools['official-build-inputs.json'] or
+            json.loads(original('official-env.json', tools['official-env.json'])) != environment or
+            any(approved['source'][k] != v for k,v in source.items()) or
+            any(inputs['source'][k] != v for k,v in measured['source'].items())):
+        raise ValueError('prior search build seal or environment differs')
+    def comparable(value):
+        # 모델의 ctime만 달라질 수 있다. 경로와 내용·크기·나머지 식별자는 모두 대조한다.
+        models = {k:{f:x for f,x in info.items() if f!='ctime_ns'} for k,info in value['models'].items()}
+        return dict({k:v for k,v in value.items() if k not in ('source','buildIdentity')}, models=models)
+    if comparable(approved) != comparable(inputs):
+        raise ValueError('prior search SDK, model or fixture differs')
+    pins = json.loads(original(mode+'-map.json', row['map']))
+    for name, pin in pins.items():
+        original(name,pin)
+    host = json.loads((private/(mode+'-host.json')).read_bytes())
+    owner = json.loads((private/(mode+'-owner.json')).read_bytes())
+    origin = json.loads((output/'provenance.json').read_bytes())
+    log = private/(mode+'-launcher.log')
+    required = {log.name,mode+'-host.json',mode+'-owner.json'} | {mode+'/'+f.name for f in output.iterdir()}
+    if (set(pins) != required or owner['candidate'] != source['commit'] or host['candidate'] != source['commit']
+            or host['command'] != owner['command'] or host['exit'] != 0 or host['reason'] != 'success'
+            or any(host[k] for k in ('sent','requestedSignals','residual','observerErrors'))
+            or host['cleanup'] != dict(pid=owner['pid'],pgid=owner['pid'],signals=[],groupAbsent=True,
+                                       exitCode=0,errors=[],residualAtFinish=0)
+            or actions != json.loads(original('campaign-demand.json',tools['campaign-demand.json']))['search']):
+        raise ValueError('prior search supervision or selection differs')
+    runner, = RECORDING_COMMANDS[mode]
+    files = {**origin['fingerprints'],runner:origin['runnerSha256'],'docs/manual-ui-fulltest.md':origin['policySha256']}
+    git = lambda *args: subprocess.check_output(['git',*args],cwd=root).strip()
+    git('merge-base','--is-ancestor',source['commit'],measured['source']['commit'])
+    # 기존 검색이 가져온 두 모듈은 파일 전체가 같아야 한다. adapter는 독립 대조한 판본에서
+    # 브라우저 탐색·격리 함수가 동일하고 다른 화면의 네이티브 조작만 바뀌었다.
+    for name in ('official_test_browser.mjs','run_recording_ui_acceptance.mjs'):
+        file = 'scripts/internal/'+name
+        files[file] = hashlib.sha256(subprocess.check_output(
+            ['git','show',source['commit']+':'+file],cwd=root)).hexdigest()
+    adapter = 'scripts/internal/v390_ui_native_adapter.mjs'
+    reviewed = {'18a185c72acac1b542bac617706318c090f36894d7c9c3b7ba7c7f415a109b33',
+                'a3a69b853205a36539495b545ec493eacc5cb8b94ea467ebe02f3a05f61c1612',
+                '1cd4f4072a2f5cacf32250317b653cb0ab298397fe79884980d674f479c3c30d'}
+    changes = git('rev-list',source['commit']+'..'+measured['source']['commit'],'--',adapter).decode().split()
+    for commit in [source['commit'],*changes]:
+        if hashlib.sha256(subprocess.check_output(['git','show',commit+':'+adapter],cwd=root)).hexdigest() not in reviewed:
+            raise ValueError('unreviewed search adapter change')
+    if (root/adapter).read_bytes() != subprocess.check_output(
+            ['git','show',measured['source']['commit']+':'+adapter],cwd=root):
+        raise ValueError('uncommitted search adapter change')
+    resolve = ('import {resolvePlaywrightModule,resolveNativeBrowserExecutable} from "./'+adapter+'";'
+               'const {moduleVersion,modulePath}=resolvePlaywrightModule();'
+               'console.log(JSON.stringify({moduleVersion,modulePath,browser:resolveNativeBrowserExecutable()}));')
+    selected = json.loads(subprocess.check_output(['node','--input-type=module','-e',resolve],cwd=root,env=env))
+    if (selected['moduleVersion'] != origin['moduleVersion'] or selected['moduleVersion']=='unknown'
+            or selected['browser'] != environment['browser']['path'] or not Path(selected['modulePath']).is_dir()):
+        raise ValueError('prior search browser or Playwright differs')
+    if (any(git('rev-parse',x['commit']+'^{tree}').decode()!=x['tree'] for x in (source,measured['source']))
+            or git('rev-list','-1',source['commit']+'..'+measured['source']['commit'],'--',
+                   'src','include','frontend','CMakeLists.txt',*files)
+            or any(hashlib.sha256((root/file).read_bytes()).hexdigest()!=pin for file,pin in files.items())):
+        raise ValueError('prior search product, runner or expectation changed')
+    observed = SimpleNamespace(**{k:{int(p):v for p,v in host[k].items()} for k in ('births','products')})
+    build = dict(binary=measured['binary'],runner=files[runner],product=row['productPath'],
+                 manifest=hashlib.sha256(json.dumps(actions,separators=(',',':')).encode()).hexdigest())
+    _, ports, result = recording_return(mode,output,log,0,source,build,Path(owner['tmp']),observed,pins)
+    if ports != row['ports'] or any(result[k]!=row[k] for k in result):
+        raise ValueError('prior search generation or return differs')
+    return dict(source=source, resolver=selected, **reference, **result)
 
 
 def focused_return(mode, output, log, status, grant, plan, source, binary_digest, *, recording=None):
@@ -1496,7 +1598,11 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             raise ValueError('focused plan candidate differs')
         return measured, feature, baseline, before, source, number, sealed
     if check:
-        measured, _, _, _, _, number, sealed = prepare()
+        measured, feature, _, _, _, number, sealed = prepare()
+        if mode == 'recording' and 'searchReference' in grant:
+            sealed['priorSearch'] = recording_search_reference(root,feature['finalAcceptanceFocused'],
+                grant['searchReference'],measured,read(private/'official-build-inputs.json')[0],
+                read(private/'official-env.json')[0],read(private/'campaign-demand.json')[0]['search'],env)
         print(json.dumps(dict(measured, cumulative=number, mode=mode, **sealed)))
         return 0
     caught = []

@@ -16577,7 +16577,8 @@
       },
       "normalByArea": {
         "actual-ui": "기준값을 기록한 뒤 250ms 간격으로 runtime 상태를 3회 읽는다. 매번 ok=true이고 activeSessions와 activeAnalysisTaps가 안정적으로 유지된다. 새로 고친 대시보드 그래프의 표본 수와 두 값의 변화량이 관측과 일치하며 30분·120분 통과를 표시하지 않는다.",
-        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. dashboard runtime 요약"
+        "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. dashboard runtime 요약 매 회차와 최종 idle 시점에 세션·탭·스트림·게시 자원의 누적 drift가 없음을 확인한다.",
+        "stabilization": "관리자 runtime/status 응답의 실제 성공과 대시보드의 단기 요약을 대조한다. 장시간 drift는 연속 부하에서 측정한다."
       },
       "areas": [
         "stabilization",
@@ -16901,7 +16902,9 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_alert_delivery_integrations.mjs",
@@ -16954,7 +16957,9 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "uiCases": [
         {
@@ -18611,7 +18616,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "30min": "30분 연속 실행의 각 회차에서 디코딩·분석 진척과 세션·자원 반환을 확인하고 실제 viewer의 영상 재생과 잘림 여부는 UI 정상·경계에서 대조한다."
+      }
     },
     {
       "id": "CLIENT-020",
@@ -33796,7 +33804,9 @@
         "scripts/internal/v390_ui_exact_core_oracles.mjs",
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v260_runtime_dashboard_trends.mjs",
@@ -33857,7 +33867,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/events_browser.mjs",
+        "test/vms/review_supplement_browser.mjs"
       ],
       "uiCases": [
         {

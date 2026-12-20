@@ -4286,6 +4286,39 @@ async function createNativePage(playwright, {
           video.videoWidth > 0 && video.videoHeight > 0 && liveTracks > 0);
       }, { videoSelectorValue: videoSelector, modeSelectorValue: modeSelector }, { timeout });
     },
+    // /lab 주 문서의 탐색과 시각 증거는 그대로 둔다. 같은 로그인 세션의 보조
+    // 문서에서 실제 HTTP 원문과 렌더 결과, 각 요청 및 현재 역할을 함께 읽는다.
+    observeRetiredRoutes: async paths => {
+      const probe=await context.newPage();
+      const observations=[];
+      const origin=new URL(httpBase).origin;
+      try{
+        probe.setDefaultTimeout(timeoutMs);
+        for(const path of paths){
+          const requests=[];
+          const record=request=>{
+            const target=new URL(request.url());
+            requests.push(request.method()+" "+(target.origin===origin?target.pathname+target.search:"cross-origin"));
+          };
+          probe.on("request",record);
+          const response=await probe.goto(origin+path,{waitUntil:"load",timeout:timeoutMs});
+          if(!response || response.status()!==404 || response.url()!==origin+path)
+            throw new Error("unexpected retired product route response: "+path);
+          const {screenRoute,accountRole}=await evaluateRegisteredBrowserCallback(probe,"adapter.runtime-context");
+          const body=probe.locator("body");
+          observations.push({path,screenRoute,accountRole,requests,
+            method:response.request().method(),status:response.status(),
+            redirected:Boolean(response.request().redirectedFrom()),sameOrigin:new URL(probe.url()).origin===origin,
+            contentType:response.headers()["content-type"].split(";")[0],bodySha256:digest(await response.body()),
+            visible:await body.isVisible(),text:(await body.innerText()).trim(),
+            interactive:await probe.locator("a,button,form,input,nav,script,[data-testid]").count()});
+          probe.off("request",record);
+        }
+        return observations;
+      }finally{
+        await probe.close();
+      }
+    },
     evaluate: (expression, argument) => page.evaluate(expression, argument),
     observeRequestedObservedState: async ({
       selector = null,

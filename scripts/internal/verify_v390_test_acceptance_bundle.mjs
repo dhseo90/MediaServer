@@ -2,7 +2,7 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 fail-collect bundle로 실행한다.
 
 import fs from "node:fs";
-import {definitionsFile,stabilizationCommands} from "./current_feature_registry.mjs";
+import {definitionsFile,stabilizationCommands,sharedSourceChecks} from "./current_feature_registry.mjs";
 import {activeInvocation, delegateOfficial, markRuntimeDispatch, evidenceRoot, invocationRoot} from "./official_run_binding.mjs";
 import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
 import {v450ReleaseCommands,withV450ArtifactOutput} from "./v450_release_checks.mjs";
@@ -977,6 +977,12 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
     const logPath = path.join(runDir, `${stageId}-${String(index + 1).padStart(2, "0")}-${spec.id}.log`);
     let result;
     try {
+      if(!simulate && spec.id==='ops-source-registry-api' && spec.env?.MEDIA_SERVER_MANAGED_POST_ORIGINAL && invocation){
+        spec.env.MEDIA_SERVER_SOURCE_CHECKS=JSON.stringify(sharedSourceChecks(checks,file=>{
+          assert(path.dirname(file)===runDir && fs.realpathSync(file)===file,'foreign source check');
+          return fs.readFileSync(file);
+        }));
+      }
       result = await (simulate || runCommand)(spec, logPath);
     } catch (error) {
       result = {exitCode: 1, actualExitCode: null, error: error.message, tail: [error.message]};
@@ -1122,6 +1128,7 @@ function runCommand(spec, logPath, onMessage) {
 function childProcessEnv(overrides = {}, needsRemote = false) {
   const env = { ...process.env };
   if (!needsRemote) delete env.SSH_AUTH_SOCK;
+  delete env.MEDIA_SERVER_SOURCE_CHECKS;
   delete env.MEDIA_SERVER_VERIFY_AUTH_TEST_PASSWORD;
   delete env.MEDIA_SERVER_V390_UI_ROLE_SECRETS;
   return { ...env, MEDIA_SERVER_SKIP_LOCAL_ENV: "1", ...overrides };

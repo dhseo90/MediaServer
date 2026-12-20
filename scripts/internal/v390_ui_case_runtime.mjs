@@ -1951,7 +1951,7 @@ export function createV390UiCaseRuntime({
       event: template(templateId).event, scenario: template(templateId).scenario,
       templateStart: { ruleId: templateId },
     });
-    const vaRule = vaRuleFor(vaRuleId, item.caseId === "RULE-100" ? 0 : Number(vaRuleId));
+    const vaRule = vaRuleFor(vaRuleId, Number(vaRuleId));
     const view = {
       viewId, sourceId, displayName: `REVIEW4 ${item.caseId} view`, enabled: item.caseId !== "RULE-096",
       showDashboard: true, showEvents: true, showMetadataSummary: true,
@@ -2040,6 +2040,18 @@ export function createV390UiCaseRuntime({
       payload: value,
     });
     fixtures.push(sourceFixture(source));
+    if(item.caseId==="RULE-100"){
+      // View의 중복 우선순위는 별도 소스의 정상 등록 규칙으로만 만든다.
+      // 새 편집기의 기본 우선순위 0과 등록된 API 저장 9890은 서로 다른 거부 관측이다.
+      const second={...source,sourceId:"93102",file:"93102.mp4",displayName:"REVIEW4 RULE-100 secondary"};
+      fixtures.push(sourceFixture(second));
+      view.allowedRuleIds.push("98902");
+      for(const rule of [vaRuleFor("98901",0),vaRuleFor("98902",vaRule.priority,{kind:"file",file:second.file})]){
+        const endpoint="/lab/analysis/va-rules/"+rule.id;
+        fixtures.push({createMethod:"PUT",createEndpoint:endpoint,readbackEndpoint:endpoint,
+          cleanupEndpoint:endpoint,payload:rule});
+      }
+    }
     if (["RULE-095", "RULE-096", "RULE-097", "RULE-098", "RULE-100"].includes(item.caseId)) {
       fixtures.push({
         createMethod: "PUT", createEndpoint: `/lab/analysis/va-rules/${vaRuleId}`,
@@ -2135,7 +2147,7 @@ export function createV390UiCaseRuntime({
     context.transientFixtureIds.push(profileId, templateId,
       ...(["RULE-095", "RULE-096", "RULE-097", "RULE-098", "RULE-100"].includes(item.caseId) ? [vaRuleId] : []),
       ...(["RULE-093", "RULE-094", "RULE-101"].includes(item.caseId) ? [vaRuleId] : []),
-      ...(item.caseId === "RULE-100" ? [context.fixtureId] : []),
+      ...(item.caseId === "RULE-100" ? [context.fixtureId,"98901","98902"] : []),
       ...(disallowedVaRule ? [disallowedVaRule.id] : []),
       ...(item.caseId === "RULE-101" ? ["9681"] : []),
       ...(item.caseId === "RULE-094" ? ["9684", "9784"] : []));
@@ -2898,12 +2910,23 @@ export function createV390UiCaseRuntime({
         fixtureId: fixture.vaRuleId,
         viewId: fixture.viewId,
         httpStatuses: [response.status],
+        role: "viewer",
+        responseSha256: sha256Text(response.text),
+        errorSha256: sha256Text(response.json.error),
         errorMatched: true,
         allowlistUnchanged: true,
         registryUnchanged: true,
         sessionCreated: false,
       };
     } else if (item.caseId === "RULE-100") {
+      const views=await request("GET","/ops/api/views",null,[200]);
+      const view=views.json.views.find(row=>row.viewId===fixture.viewId);
+      assert(view?.enabled && view.sourceId===fixture.sourceId && view.defaultRuleId===fixture.vaRuleId,
+        "RULE-100 missing active View");
+      const matrix={viewId:view.viewId,ruleIds:view.allowedRuleIds,rules:view.allowedRuleIds.map(id=>{
+        const rule=beforeRules.find(row=>row.id===id);
+        return {id:rule.id,enabled:rule.enabled,priority:rule.priority,source:mutationSourceWitness(rule.source)};
+      })};
       const conflict = structuredClone(fixture.vaRule);
       conflict.id = fixture.conflictVaRuleId;
       conflict.name = "REVIEW4 RULE-100 priority conflict";
@@ -2913,7 +2936,7 @@ export function createV390UiCaseRuntime({
       );
       assert(String(response.json?.error || "").includes("vaRule priority conflicts with existing rule on same source"),
         `${item.caseId} same-source priority rejection mismatch`);
-      productErrors.push("vaRule priority conflicts with existing rule on same source");
+      productErrors.push(response.json.error);
       const afterRules = (await request("GET", "/lab/analysis/va-rules", null, [200])).json?.vaRules || [];
       assert(!afterRules.some(rule => String(rule?.id || "") === fixture.conflictVaRuleId) &&
         stableJson(afterRules) === stableJson(beforeRules),
@@ -2923,6 +2946,9 @@ export function createV390UiCaseRuntime({
         fixtureId: fixture.conflictVaRuleId,
         validRuleId: fixture.vaRuleId,
         httpStatuses: [response.status],
+        matrix,
+        priority:conflict.priority,
+        responseSha256:sha256Text(response.text),
         errorMatched: true,
         rejectedRuleAbsent: true,
         registryUnchanged: true,
@@ -7115,6 +7141,13 @@ async function validateV390Ui092To105Readback(
     const model = singleModels[caseId];
     const response = await read(model.route);
     const itemCount = assertModel(response.json, model.schema, model.array, model, model.route);
+    if(caseId==="UI-093"){
+      // DOM과 별도로 조회한 원래 공급자별 응답에서 공개된 표시 필드만 남긴다.
+      context.providerReadback={path:model.route,status:response.status,responseSha256:sha256Text(response.text),
+        items:response.json[model.array].map(({adapterId,bridgeKind,executionStatus,conditionalNotRunEvidence,
+          simulationReadinessBlockerRef,notRunReason,conditionRefs})=>({adapterId,bridgeKind,executionStatus,
+          conditionalNotRunEvidence,simulationReadinessBlockerRef,notRunReason,conditionRefs}))};
+    }
     return { status: response.status, matchedFixture: true, itemCount };
   }
 

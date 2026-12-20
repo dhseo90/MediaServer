@@ -9,7 +9,7 @@ import {
   assertReviewEventTransport,reviewPostFields,installReviewDataChannelObservation,observeReviewEventPost,observeReviewRtsp,
   observeReviewTapMetadata,observeReviewWebRtc,
 } from './events_browser.mjs';
-import {observeLocalMedia,roleContext} from './live_browser.mjs';
+import {eventually,observeLocalMedia,roleContext} from './live_browser.mjs';
 
 const id = 'desk-both';
 const eventPage = '/ops/events';
@@ -440,6 +440,16 @@ export function verifyReviewJourney(review,ledgerRows,target) {
   assert.equal(review.readbackSha256,independent.sha256);
 }
 
+// 기존 viewer 요약은 계약 불변임을 명시한다. 다른 위치나 true는 허용하지 않는다.
+function verifyClientTransport(data,markers){
+  const copy=structuredClone(data);
+  for(const key of ['eventDigest','resolutionDigest','incidentDigest','followUpDigest','sourceStatusDigest',
+    'maintenanceDigest','clientImpactForecast','clientOperationsNotice','clientActionNoticePreview']){
+    assert.equal(copy.events[key].eventPostPayloadChanged,false);
+    delete copy.events[key].eventPostPayloadChanged;
+  }
+  assertReviewEventTransport(copy,markers);
+}
 export function verifyReviewBoundary(review,ledgerSha256,actor) {
   const {eventId,mutation,persisted,protectedBefore,protectedAfter,auditRows,viewerDenials} = review;
   assert.equal(typeof actor,'string');
@@ -491,7 +501,7 @@ export function verifyReviewBoundary(review,ledgerSha256,actor) {
   const reports = [review.viewerBefore,review.viewerAfter].map(response=>{
     fields(response,{route:viewerEvents,status:200});
     const data = JSON.parse(originalBytes(response));
-    assertReviewEventTransport(data,reviewMarkers());
+    verifyClientTransport(data,reviewMarkers());
     assert.equal(data.ok,true);
     fields(data.view,{viewId:'9001',sourceId:'9001'});
     fields(data.events,{provided:true,storageEnabled:true,error:''});
@@ -663,12 +673,66 @@ async function viewerReadback(page,response,source,input,selected) {
 }
 
 // 같은 검토 전후에만 허용된 전송을 원본 바이트에서 다시 판독한다.
+// 전송 전후 사이에서 같은 제품의 운영자 호출을 측정한다. 공식 화면 조작은 별도로 판독한다.
+const dryRoute='/ops/api/alerts/deliveries/dry-run';
+const trendRoutes=['/ops/api/runtime/status','/ops/api/source-health','/ops/api/events/status?limit=5&includeArchives=1'];
+const dryDraft={id:'transport-draft-038',label:'draft-only-038',kind:'webhook',enabled:true,
+  endpoint:'https://alerts.example.invalid/transport-draft-038',retryMax:3,retryBackoffMs:2000};
+export function verifyTransportActions(actions,eventId){
+  const {before,after,request,response,dashboard,role}=actions;
+  assert.equal(role,'operator');
+  assert.deepEqual(request,{method:'POST',route:dryRoute,body:{...dryDraft,eventId}});
+  fields(response,{route:dryRoute,status:200});
+  const payload=JSON.parse(originalBytes(response));
+  fields(payload,{schema:'media-server.ops.alert-delivery-dry-run.v1',status:'ops-alert-delivery-dry-run',
+    dryRun:true,externalDeliveryPerformed:false,eventPostPayloadChanged:false});
+  assert.equal(payload.audit.action,'alert-delivery-dry-run');
+  assert.equal(payload.contract.separateFromEventPostPayload,true);
+  const preview=one(payload.payloadPreviews,()=>true);
+  fields(preview,{schema:'media-server.ops.alert-delivery-payload-preview.v1',deliveryId:dryDraft.id,
+    kind:dryDraft.kind,label:dryDraft.label,payloadRedacted:true,externalDeliveryPerformed:false,eventPostPayloadChanged:false});
+  fields(preview.event,{eventId,eventType:'intrusion',sourceId:'sample'});
+  fields(preview.body,{...preview.event,deliveryId:dryDraft.id,kind:dryDraft.kind,endpoint:'[redacted-alert-target]'});
+  assert(!originalBytes(response).toString().includes(dryDraft.endpoint));
+  const attempt=JSON.parse(originalBytes(actions.attempt));
+  assert.deepEqual(attempt,payload.attempts[0]);
+  fields(attempt,{status:'dry-run',transport:'dry-run',kind:dryDraft.kind,retryPolicy:{
+    maxAttempts:dryDraft.retryMax,backoffMs:dryDraft.retryBackoffMs,bounded:true}});
+  assert(Number.isSafeInteger(attempt.attemptedAtMs) && attempt.attemptedAtMs>0);
+  assert.equal(before.targets,after.targets);
+  if(before.targets!==null)assert.match(before.targets,/^[0-9a-f]{64}$/);
+  fields(one(payload.attempts,()=>true),{schema:'media-server.ops.alert-delivery-attempt.v1',
+    deliveryId:dryDraft.id,eventId,dryRun:true,externalDeliveryPerformed:false,eventPostPayloadChanged:false,payloadPreview:preview});
+  assert.deepEqual(dashboard.map(row=>row.route),trendRoutes);
+  for(const row of dashboard){
+    assert.equal(row.status,200);
+    const value=JSON.parse(originalBytes(row));
+    assert(value && typeof value==='object' && value.ok!==false);
+    if(row.route===trendRoutes[0])assert(value.sessionManager && value.sourceLifecycle && value.webrtcHttp);
+    if(row.route===trendRoutes[1])assert(Array.isArray(value.sourceHealth));
+    if(row.route===trendRoutes[2])assert(Array.isArray(value.records?.records));
+  }
+  for(const state of [before,after]){
+    fields(state.client,{route:viewerEvents,status:200});
+    verifyClientTransport(JSON.parse(originalBytes(state.client)),[...reviewMarkers(),dryDraft.id,dryDraft.label]);
+    assert.deepEqual(Object.keys(state.stores).sort(),['analysis.json','events.jsonl','sources.json','views.json']);
+    for(const sha of Object.values(state.stores))assert.match(sha,/^[0-9a-f]{64}$/);
+  }
+  assert.deepEqual(before.stores,after.stores);
+  assert.deepEqual(JSON.parse(originalBytes(before.client)),JSON.parse(originalBytes(after.client)));
+  return [dryDraft.id,dryDraft.label,dryDraft.endpoint,payload.schema,preview.schema,payload.attempts[0].schema];
+}
+
 export function verifyReviewTransports(read) {
   const {verifyReviewEventWire,bindReviewEventPost,verifyReviewMetadataTranscript,verifyReviewRtspFrames}=transport;
   const json=name=>JSON.parse(read('supplement-'+name+'.json'));
   const record=json('event-post');
   const {review,cleanup}=record;
   const markers=reviewMarkers();
+  if(review.transportActions){
+    markers.push(...verifyTransportActions(review.transportActions,review.eventId));
+    assert.equal(review.transportActions.before.stores['events.jsonl'],record.before.ledger.after.sha256);
+  }
   const operator = json('operator');
   assert.equal(operator.role,'operator');
   const beforeRows = verifyReviewLedger(record.before.ledger);
@@ -685,13 +749,13 @@ export function verifyReviewTransports(read) {
   transport.verifyReviewReturn(cleanup.lifecycle,'event-post');
   const wires=read('supplement-event-post-wire.jsonl').toString().trimEnd().split('\n').map(line=>JSON.parse(line));
   const ids=new Set();
-  let cursor=0;
+  let cursor=0,interval;
   const key=json('event-post-dispatch-before').body.result.sourceKey;
   assert(key.startsWith('file::') && key.endsWith('/imports/va_tracking_event_1280x720_30fps_h264.mp4'));
-  const transcript=(value,kind,tapId)=>{
+  const transcript=(value,kind,tapId,ruleId=kind==='datachannel'?'9762':'9761')=>{
     const frames=value.frames.map(frame=>Buffer.from(frame.bodyBase64,'base64').toString());
     assert.deepEqual(value,verifyReviewMetadataTranscript(frames,{transport:kind,sourceKey:key,
-      privateValues:markers,tapId,ruleId:kind==='datachannel'?'9762':'9761'}));
+      privateValues:markers,tapId,ruleId}));
   };
   for(const phase of ['before','after']) {
     const dispatch=json('event-post-dispatch-'+phase), step=record[phase];
@@ -745,6 +809,21 @@ export function verifyReviewTransports(read) {
     assert.deepEqual(peer.journal.map(row=>[row.method,row.status]),
       [['GET',404],['PUT',200],['GET',200],['DELETE',200],['GET',404]]);
     transcript(peer.dataChannel,'datachannel',peer.active.tapId);
+    if(phase==='after' && peer.interval){
+      interval=peer.interval;
+      markers.push(...verifyTransportActions(interval.actions,review.eventId));
+      const {side,start,finish,data}=interval;
+      assert.deepEqual(side.denied.map(row=>row.status),[403,403]);
+      for(const field of ['activeSseClients','activeWebSocketClients'])
+        assert(side.active[field]===1 && side.returned[field]===0);
+      for(const [kind,begin,end,stream] of [['sse',side.start.sse,side.finish.sse,side.sse],
+        ['ws',side.start.ws,side.finish.ws,side.ws],['datachannel',start,finish,data]]){
+        assert(Number.isSafeInteger(begin) && Number.isSafeInteger(end) && begin>0 && begin<=end &&
+          end<stream.frames.length,'transport did not span the action');
+        transcript(stream,kind,peer.active.tapId,kind==='datachannel'?null:'9762');
+        assert(stream.fresh[0]<begin && stream.fresh.at(-1)>=end,'no progress across operation');
+      }
+    }
     const rtsp=json('review-rtsp-'+phase);
     transport.verifyReviewReturn(peer.returned.lifecycle,'webrtc-'+phase);
     transport.verifyReviewReturn(rtsp.lifecycle,'rtsp-'+phase);
@@ -764,6 +843,8 @@ export function verifyReviewTransports(read) {
     }
   }
   assert.equal(cursor,wires.length);
+  return interval && review.transportActions;
+
 }
 
 const reviewMarkers=()=>[incident.incidentId,incident.incidentStatus,incident.actionTarget,incident.note,
@@ -933,15 +1014,59 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
     rejected.push(blocked);
     await observeLocalMedia(playerContext,runtime,localIcePort,blocked);
     await playerContext.addInitScript(installReviewDataChannelObservation,{privateValues:markers,forbidden:reviewPostFields.source});
+    const measureActions=async eventId=>{
+        const folder=path.dirname(runtime.registrySeedPayloadPaths.sources);
+        const targets=path.join(folder,'.media_server.alert_deliveries.jsonl');
+        const attempts=path.join(folder,'.media_server.alert_delivery_attempts.jsonl');
+        const prior=fs.existsSync(attempts)?fs.readFileSync(attempts):Buffer.alloc(0);
+        const snapshot=async()=>({stores:stores(),client:await readHttp(viewer,viewerEvents),
+          targets:fs.existsSync(targets)?hash(targets):null});
+        const before=await snapshot();
+        const request={method:'POST',route:dryRoute,body:{...dryDraft,eventId}};
+        const dry=await operator.request.post(base+dryRoute,{data:request.body,maxRedirects:0});
+        const response={route:new URL(dry.url()).pathname,status:dry.status(),...original(await dry.body())};
+        const dashboard=[];
+        for(const route of trendRoutes)dashboard.push(await readHttp(operator,route));
+        const updated=fs.readFileSync(attempts);
+        assert(updated.subarray(0,prior.length).equals(prior));
+        const line=updated.subarray(prior.length);
+        assert(line.at(-1)===10 && line.indexOf(10)===line.length-1);
+        const actions={role:'operator',request,response,dashboard,before,after:await snapshot(),attempt:original(line)};
+        verifyTransportActions(actions,eventId);
+        return actions;
+    };
+    let reviewedEvent;
+    const transportIntervalProgress=(sample,last)=>eventually(async()=>{
+      const value=await sample();
+      return value.frame>last && value;
+    },'DataChannel did not progress across operation');
+    const interval=async(tapId,sample)=>{
+      let actions,start,finish;
+      const during=async()=>{
+        assert(!actions,'repeated transport action');
+        await sample('start');
+        start=(await transportIntervalProgress(sample,-1)).count;
+        actions=await measureActions(reviewedEvent);
+        const end=await sample();
+        finish=end.count;
+        await transportIntervalProgress(sample,end.frame);
+      };
+      const side=await observeReviewTapMetadata(admin,viewer,runtime,{tapId,sourceKey,privateValues:markers,during});
+      const frames=await sample('stop');
+      assert(start>0 && finish<frames.length);
+      const data=transport.verifyReviewMetadataTranscript(frames,{transport:'datachannel',tapId,sourceKey,privateValues:markers});
+      return {actions,side,start,finish,data};
+    };
     const mediaReview=async phase=>{
       const page=await playerContext.newPage();
       page.on('pageerror',error=>errors.push(error.name));
       try {
-        record('review-webrtc-'+phase,await observeReviewWebRtc(page,runtime,transportView.viewId,sourceKey,markers,phase,record));
+        record('review-webrtc-'+phase,await observeReviewWebRtc(page,runtime,transportView.viewId,sourceKey,markers,phase,record,phase==='after'?interval:null));
       } finally {await page.close();}
     };
     await mediaReview('before');
     await observeReviewEventPost(admin.request,runtime,eventPostReceiver,markers,async (eventId,ledger) => {
+      reviewedEvent=eventId;
       const witness = {eventId,entry:[],refresh:[],reentry:[],auditRows:[],viewerDenials:[]};
       const rawRows = (name,match)=>{
         const file = one(runtime.stateFiles,file=>path.basename(file)===name);
@@ -996,6 +1121,8 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
         witness.writes = writes.slice(beforeWrite);
         verifyReviewJourney(witness,ledgerRows,ledger.target);
         verifyReviewBoundary(witness,ledger.after.sha256,runtime.auth.usernames.operator);
+        // 기존 before/after 전송·ledger·dispatcher·수신 건수 대조 안에서만 실행한다.
+        witness.transportActions=await measureActions(eventId);
         const {refresh,...finished} = witness;
         return finished;
       } catch (error) {
