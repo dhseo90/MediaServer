@@ -433,6 +433,58 @@ scenario('ledger-successive-inputs',({root,registry,legacy})=>{
   bind([a,b],skipped,[a.id,b.id]);
   assert.throws(()=>reviewed(digest('fourth')),/reviewed inputs changed/);
 });
+scenario('ledger-reason-publication',({root,registry,legacy})=>{
+  const file='src/recording/recording_read_service.cpp',original=digest(fs.readFileSync(path.join(root,file)));
+  const defs=[proposed('TEST-OWNER'),proposed('TEST-SECOND')],predecessor=git(root,'rev-parse','HEAD'),required=defs.map(d=>d.id);
+  for(const d of defs){d.sources.push(file);d.changedPaths.push(file);}
+  write(root,file,'changed input');store(root,defs);
+  const first=approve(root,registry(root)[0],{},()=>{},predecessor);
+  const check=()=>legacy(root,()=>({original,features:[]}))(file,digest('changed input'));
+  const publish=rows=>{
+    store(root,defs,defs.map(d=>scope(d)),rows);
+    git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
+    git(root,'commit','-qm','Publish fixture review');
+    return git(root,'rev-parse','HEAD');
+  };
+  const reason='Verified both the readback and the owner of the changed input';
+  let historical;
+  const assign=(report,item,link)=>{
+    report.transitions=[{file,link}];item.transitions={[file]:0};
+    const definition=defs[1];
+    report.features.push({...item,id:definition.id,definitionSha256:digest(JSON.stringify({scope:scope(definition),definition}))});
+  };
+  assert.throws(()=>compactReceipt(root,first,(report,item)=>{
+    assign(report,item,{predecessor,required});historical=JSON.stringify(report);
+  }),/missing transition reason/);
+  const sourceCommit=publish(required.map(id=>({...first,id,review:digest(historical)})));
+  assert(!check());
+  const correction=JSON.parse(historical);
+  correction.delivery='independent-followup';
+  correction.transitions[0].link.reason=reason;
+  for(const change of [r=>r.features[0].evidence={stabilization:digest('other')},r=>r.target.tree='b'.repeat(40),
+    r=>r.transitions[0].link.required=[],r=>r.reviewer='other',r=>r.delivery=first.delivery]){
+    const wrong=structuredClone(correction);change(wrong);
+    assert.throws(()=>reviewReceipts(JSON.stringify(wrong),first.target.candidate,historical));
+  }
+  const partial=JSON.stringify({...correction,delivery:'incomplete-followup'});
+  write(root,'test/fixtures/feature-reviews/'+digest(partial)+'.json',partial);
+  const partialCommit=publish(reviewReceipts(partial,first.target.candidate,historical).slice(0,1));
+  const raw=JSON.stringify(correction),reasonReview=digest(raw);
+  write(root,'test/fixtures/feature-reviews/'+reasonReview+'.json',raw);
+  const reasonCommit=publish(reviewReceipts(raw,first.target.candidate,historical));
+  write(root,'tests/runner','later reviewed runner');
+  store(root,defs);
+  const later=approve(root,registry(root)[0],{},()=>{},reasonCommit);
+  const bind=extra=>{
+    const row=compactReceipt(root,later,(report,item)=>assign(report,item,{predecessor,required,sourceCommit,reason,...extra}));
+    store(root,defs,defs.map(d=>scope(d)),required.map(id=>({...row,id})));
+  };
+  bind({});assert(!check());
+  bind({reasonReview:digest(partial),reasonCommit:partialCommit});assert(!check());
+  bind({reasonReview,reasonCommit:sourceCommit});assert(!check());
+  bind({reasonReview:digest(historical),reasonCommit});assert(!check());
+  bind({reasonReview,reasonCommit});assert(check());
+});
 scenario('ledger-restoration-and-inheritance',({root,registry,legacy,history,validateLedger})=>{
   const file='src/recording/recording_read_service.cpp', absolute=path.join(root,file);
   const bytes=fs.readFileSync(absolute), original=digest(bytes), d=proposed('TEST-RETURN');

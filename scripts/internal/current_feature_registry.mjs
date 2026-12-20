@@ -436,9 +436,32 @@ function contextId(value) {
 // 게시 전에는 부모·Tree·raw diff를 동결한다. 게시 뒤에는 단일 부모와 후보를 추가 대조한다.
 // 기존 수신 행을 유지하므로 과거 전이 조회도 같은 원본을 읽는다.
 const compactSchema='media-server.independent-feature-review.v3';
-export function reviewReceipts(raw,candidate) {
+export function reviewReceipts(raw,candidate,original) {
   const report=JSON.parse(raw);
   assert.equal(report.schema,compactSchema);
+  for(const {link} of report.transitions??[]){
+    assert(message(link.reason),'missing transition reason');
+    assert(Object.hasOwn(link,'reasonCommit')===Object.hasOwn(link,'reasonReview') &&
+      (!Object.hasOwn(link,'reasonCommit') || (/^[a-f0-9]{40}$/.test(link.sourceCommit) &&
+        /^[a-f0-9]{40}$/.test(link.reasonCommit) && hashPattern.test(link.reasonReview))),
+      'incomplete transition reason reference');
+  }
+  if(original!==undefined){
+    // 독립 검토자가 당시 누락한 근거만 추가할 수 있다. 이미 있던 근거와 모든 판정·대상은 불변이다.
+    const before=JSON.parse(original);
+    assert(contextId(report.delivery) && report.delivery!==before.delivery,'same review delivery');
+    before.delivery=report.delivery;
+    let added=0;
+    for(const [i,{link}] of before.transitions.entries()){
+      if(Object.hasOwn(link,'reason'))continue;
+      const reason=report.transitions[i]?.link?.reason;
+      assert(message(reason),'missing transition reason');
+      link.reason=reason;
+      added++;
+    }
+    assert(added>0,'no missing transition reason');
+    assert.deepEqual(report,before,'only a new delivery and missing reasons may differ');
+  }
   const {reviewer,implementationContext,reviewContext,delivery,target}=report;
   return [...index(report.features,'review result').keys()].map(id=>({
     id,review:digest(raw),reviewer,implementationContext,reviewContext,delivery,target:{...target,candidate},
@@ -3292,6 +3315,8 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
       ancestor(change,f.reviewTarget.candidate);
       ancestor(f.reviewTarget.candidate,end);
       // 뒤 기능의 검토 범위가 변경 이후에 시작하면 그 전이를 실제로 다룬 게시 원문을 연결한다.
+      const supplement=Object.hasOwn(link,'reasonCommit') || Object.hasOwn(link,'reasonReview');
+      if(supplement && !link.sourceCommit)return false;
       if (link.sourceCommit===undefined) {
         ancestor(f.reviewTarget.base,parent);
       } else {
@@ -3299,8 +3324,53 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
         if (!/^[0-9a-f]{40}$/.test(commit)) return false;
         ancestor(commit,f.reviewTarget.base);
         const earlier=priorInputReviews(root,snapshot,commit,defs(commit).filter(uses));
+        // 후속 근거는 그 게시 이후의 검토부터 적용한다. 최초 승인 시점의 기능·파일·소유자를 바꾸지 않는다.
+        let reasons,originalPin;
+        if(supplement){
+          const {reasonCommit:at,reasonReview:pin}=link;
+          if(!/^[0-9a-f]{40}$/.test(at) || !hashPattern.test(pin) || at===commit)return false;
+          ancestor(commit,at);
+          ancestor(at,f.reviewTarget.base);
+          const cache=snapshot.reasonSources??=new Map(),key=[file,commit,at,pin].join(':');
+          if(!cache.has(key)){
+            const name='test/fixtures/feature-reviews/'+pin+'.json';
+            if(tree(at).get(name)?.mode!=='100644' || tree(parentOf(at)).has(name))return false;
+            const source=earlier.get(required[0]);
+            if(!source?.reviewed)return false;
+            originalPin=source.review;
+            const original=git('show',commit+':test/fixtures/feature-reviews/'+originalPin+'.json');
+            const raw=git('show',at+':'+name);
+            if(digest(original)!==originalPin || digest(raw)!==pin)return false;
+            const receipts=index(reviewReceipts(raw,source.reviewTarget.candidate,original),'corrected approval');
+            const current=priorInputReviews(root,snapshot,at,defs(at).filter(uses));
+            const active=snapshot.priorReviews.get(at).decisions;
+            let publishedCorrection=false;
+            for(const owner of required){
+              const reviewed=current.get(owner);
+              if(!matchesInputOwner(reviewed,file,hash,parent,required) || !receipts.has(owner))return false;
+              if(isDeepStrictEqual(active.get(owner),receipts.get(owner)))publishedCorrection=true;
+              else {
+                // 포인터 등 후속 판정으로 바뀐 소유자도 최초 전이를 직접 가리켜야 한다.
+                if(reviewed.sharedInputs[file].sourceCommit!==commit)return false;
+                ancestor(commit,reviewed.reviewTarget.base);
+                ancestor(reviewed.reviewTarget.candidate,at);
+              }
+            }
+            if(!publishedCorrection)return false;
+            const report=JSON.parse(raw);
+            const byOwner=new Map(report.features.map(item=>[item.id,report.transitions[item.transitions?.[file]]?.link]));
+            cache.set(key,{originalPin,reasons:byOwner});
+          }
+          ({originalPin,reasons}=cache.get(key));
+        }
         for (const owner of required) {
-          const source=earlier.get(owner);
+          let source=earlier.get(owner);
+          if(supplement){
+            const prior=source?.sharedInputs?.[file],updated=reasons.get(owner);
+            if(source?.review!==originalPin || !prior || Object.hasOwn(prior,'reason') || !message(updated?.reason) ||
+              !isDeepStrictEqual({...prior,reason:updated.reason},updated))return false;
+            source={...source,sharedInputs:{...source.sharedInputs,[file]:updated}};
+          }
           if (!matchesInputOwner(source,file,hash,parent,required)) return false;
           ancestor(source.reviewTarget.base,parent);
           ancestor(change,source.reviewTarget.candidate);
