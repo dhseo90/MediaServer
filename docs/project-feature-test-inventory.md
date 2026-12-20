@@ -6888,3 +6888,11 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `SAFE-094` | v4.6.0 | change | 비대상 | V310-S01 encoded clip contract boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
 | `MEDIA-001` | v4.6.0 | change | 필수 | 공유 codec matrix의 RTSP egress 재생과 세션 수명 | 기존 안정화·30분·120분 범위에서 실행하며 추가 부하를 만들지 않는다. |
 | `LAB-050` | v4.6.0 | change | 비대상 | 설치 모의 검사의 공유 판독 변경과 기존 비활성 사유·동의 경계 | 설치·실제 공급자 호출 및 제품 동작 변경 없음 |
+| `AUTH-001` | v4.6.0 | change | 비대상 | auth mode auto 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `AUTH-002` | v4.6.0 | change | 비대상 | auth mode off 개발/검증 모드 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `AUTH-008` | v4.6.0 | change | 비대상 | password hash 저장 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `AUTH-009` | v4.6.0 | change | 비대상 | password history 저장 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `AUTH-010` | v4.6.0 | change | 비대상 | token hash 저장 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `SAFE-018` | v4.6.0 | change | 비대상 | client/viewer debug 정보 비노출 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `SAFE-039` | v4.6.0 | change | 비대상 | External TURN/WHEP credential and endpoint redaction boundary 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `SAFE-095` | v4.6.0 | change | 비대상 | V310-S03 replay timeline UI boundary 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |

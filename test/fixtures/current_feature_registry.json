@@ -70,7 +70,8 @@
         "test/vms/auth_browser.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -156,7 +157,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -228,7 +230,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -302,7 +305,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -380,7 +384,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -439,7 +444,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_js.cpp",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -502,7 +508,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -591,7 +598,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -1890,12 +1898,16 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-auth-routes"
+      ]
     },
     {
       "id": "AUTH-004",
@@ -1954,7 +1966,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2026,7 +2039,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2106,7 +2120,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2180,7 +2195,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2260,7 +2276,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2323,7 +2340,8 @@
         "frontend/src/users.css",
         "frontend/src/users.tsx",
         "src/ingress/product_ui_ops_users_script.cpp",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2397,7 +2415,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2480,7 +2499,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2555,7 +2575,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2645,7 +2666,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2735,7 +2757,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2825,7 +2848,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -2914,7 +2938,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3004,7 +3029,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3094,7 +3120,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3172,7 +3199,8 @@
         "test/vms/users_cases.json",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3224,7 +3252,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -3267,7 +3296,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -3319,7 +3349,8 @@
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_auth_pages.cpp",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "scripts/internal/v390_ui_native_adapter.mjs"
+        "scripts/internal/v390_ui_native_adapter.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3392,7 +3423,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3472,7 +3504,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3551,7 +3584,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3647,7 +3681,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3736,7 +3771,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3829,7 +3865,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3918,7 +3955,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -3970,7 +4008,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -4013,7 +4052,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -5347,7 +5387,8 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -20551,7 +20592,10 @@
       "normalByArea": {
         "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. WHEP session",
         "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. WHEP session"
-      }
+      },
+      "stabilizationCommands": [
+        "verify-whep-local-signaling"
+      ]
     },
     {
       "id": "MEDIA-004",
@@ -20685,7 +20729,8 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/serve_test_rtsp_source.py",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20745,7 +20790,8 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/serve_test_rtsp_source.py",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20805,7 +20851,8 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/serve_test_rtsp_source.py",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20913,7 +20960,8 @@
         "frontend/src/client-dashboard.css",
         "frontend/src/client-dashboard.tsx",
         "frontend/src/client-presets.tsx",
-        "frontend/src/client.tsx"
+        "frontend/src/client.tsx",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [
         {
@@ -20980,7 +21028,8 @@
         "frontend/src/channels.css",
         "frontend/src/channels.tsx",
         "frontend/src/ops.tsx",
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -21825,7 +21874,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ws_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23120,7 +23170,8 @@
       ],
       "changedPaths": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_ws_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23164,7 +23215,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23208,7 +23260,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23296,7 +23349,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23367,7 +23421,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -23443,7 +23498,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -23522,7 +23578,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -23600,7 +23657,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -23654,7 +23712,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23770,7 +23829,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -23948,7 +24008,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -25710,7 +25771,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -26159,7 +26221,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -34649,7 +34712,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -34725,7 +34789,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -34801,7 +34866,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -34877,7 +34943,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -34953,7 +35020,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -35029,7 +35097,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -35105,7 +35174,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -35181,7 +35251,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -35257,7 +35328,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -36477,7 +36549,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -36548,7 +36621,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -36619,7 +36693,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -36757,7 +36832,8 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -36989,7 +37065,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37241,7 +37318,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37317,7 +37395,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37471,7 +37550,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37547,7 +37627,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37623,7 +37704,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37697,7 +37779,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -37855,7 +37938,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -38007,7 +38091,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -38083,7 +38168,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -38159,7 +38245,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -38235,7 +38322,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -38311,7 +38399,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -39719,7 +39808,8 @@
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/serve_test_rtsp_source.py",
-        "scripts/internal/whip_publish_test.py"
+        "scripts/internal/whip_publish_test.py",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -39766,7 +39856,8 @@
       "changedPaths": [
         "src/ingress/webrtc_egress_session.cpp",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -39816,7 +39907,8 @@
       "changedPaths": [
         "src/ingress/webrtc_egress_session.cpp",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -39866,7 +39958,8 @@
       "changedPaths": [
         "src/ingress/webrtc_egress_session.cpp",
         "include/ingress/webrtc_gst_utils.h",
-        "src/ingress/webrtc_gst_utils.cpp"
+        "src/ingress/webrtc_gst_utils.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -43165,7 +43258,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -43249,7 +43343,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -43349,7 +43444,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -43437,7 +43533,8 @@
         "test/vms/users.test.mjs",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -43537,7 +43634,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -47523,7 +47621,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -47656,7 +47755,8 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
-        "test/vms/official_build_profile.py"
+        "test/vms/official_build_profile.py",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -52510,7 +52610,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -52570,7 +52671,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -52615,7 +52717,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -52675,7 +52778,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -52745,7 +52849,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [
         {
@@ -53029,6 +53134,363 @@
       ],
       "changedPaths": [
         "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-001",
+      "sources": [
+        "src/app_config.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_bootstrap.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "auth mode `auto`",
+      "expect": {
+        "normal": "users/admin 상태별 setup/login/role gate 결정 일치",
+        "error": "관리자 hash 부재 시 login만으로 인증되지 않는다.",
+        "boundary": "초기 설정 전후와 로그아웃 뒤 보호 경로를 구분한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-auth-bootstrap"
+      ]
+    },
+    {
+      "id": "AUTH-002",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "auth mode `off` 개발/검증 모드",
+      "expect": {
+        "normal": "dev principal만 허용되고 제품 기본값으로 문서화되지 않음",
+        "error": "자동 모드에서 명시 개발 principal을 발급하지 않는다.",
+        "boundary": "명시한 off에서만 개발 principal의 관리자 경로를 확인한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-008",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_users.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "password hash 저장",
+      "expect": {
+        "normal": "평문/단순 hash 저장 없음",
+        "error": "평문과 단순 해시를 거부한다.",
+        "boundary": "같은 입력의 서로 다른 계정에 독립 salt를 사용한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-009",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_users.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "password history 저장",
+      "expect": {
+        "normal": "reuse rejection에 필요한 history가 저장/검증됨",
+        "error": "직전 비밀번호 재사용을 거부한다.",
+        "boundary": "기존 history 개수 회전 뒤 로그인과 저장 상태를 대조한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "AUTH-010",
+      "sources": [
+        "src/ingress/http_auth.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "token hash 저장",
+      "expect": {
+        "normal": "token 원문이 저장/API 응답에 노출되지 않음",
+        "error": "변조한 bearer token을 거부한다.",
+        "boundary": "유효한 토큰도 허용 scope 밖에서는 사용하지 못한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-018",
+      "sources": [
+        "src/ingress/source_view_registry.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "client/viewer debug 정보 비노출",
+      "expect": {
+        "normal": "client 화면/API에 debug/source/raw 정보 없음",
+        "error": "viewer 화면과 응답에 소스 URL 및 내부 진단을 노출하지 않는다.",
+        "boundary": "허용된 공개 viewId는 유지하면서 비공개 필드를 제외한다."
+      },
+      "areas": [
+        "stabilization",
+        "actual-ui"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [
+        {
+          "id": "SAFE-018",
+          "role": "viewer",
+          "route": "/client/live",
+          "control": "직접 UI 컨트롤 없음",
+          "action": "assert-product-boundary · GET /client/api/views → 200",
+          "oracle": "scripts/internal/verify_auth_workflow.sh"
+        }
+      ],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-039",
+      "sources": [
+        "src/ingress/webrtc_http_server_ops_workflows.cpp"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "External TURN/WHEP credential and endpoint redaction boundary",
+      "expect": {
+        "normal": "V230-S04 `verify-v230-conditional-field-evidence`와 `verify-external-turn-whep-field-gate`가 TURN credential material, raw TURN server, raw WHEP URL, raw ICE candidate, source URL을 report/profile/Event POST/WebRTC/SSE/WS/client에 저장하지 않고, 미실행/실패/credential-only PASS를 기본 release PASS로 기록하지 않음",
+        "error": "원문 URL 및 자격 자료를 허용하지 않는다.",
+        "boundary": "bridge 판독으로 소스와 공개 연결 저장소를 변경하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "SAFE-095",
+      "sources": [
+        "scripts/internal/verify_v310_replay_timeline_ui.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_auth_workflow.sh",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_auth_routes.sh"
+      ],
+      "fixtures": [
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "V310-S03 replay timeline UI boundary",
+      "expect": {
+        "normal": "`verify-v310-replay-timeline-ui`가 `/ops/events` replayTimeline view model/UI shell/script/CSS에서 Event POST/WebRTC DataChannel/SSE/WS metadata schema, RTSP/WebRTC media path, viewer/client exposure, source URL/raw JSON/debug material을 변경하지 않음을 확인하되 UI 풀테스트 직접 조작, 30분/120분, client digest, scoped API, cleanup execution, published metadata PASS로 대체하지 않음",
+        "error": "재생 타임라인에서 raw JSON과 내부 진단을 노출하지 않는다.",
+        "boundary": "기존 viewer 범위와 전송 계약을 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_auth_workflow.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",

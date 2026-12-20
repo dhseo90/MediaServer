@@ -286,6 +286,9 @@ function buildBrowserVerificationExpression() {
       const state = {
         sessionId: '',
         videoTrack: false,
+        postedIce: 0,
+        acceptedIce: 0,
+        decodedFrames: 0,
         trackKinds: [],
         iceConnectionState: '',
         connectionState: '',
@@ -372,6 +375,7 @@ function buildBrowserVerificationExpression() {
         for (const candidate of candidates) {
           try {
             await pc.addIceCandidate(candidate);
+            state.acceptedIce++;
           } catch (_) {
           }
         }
@@ -487,14 +491,15 @@ function buildBrowserVerificationExpression() {
         };
         pc.onicecandidate = async (event) => {
           if (!state.sessionId || !event.candidate) return;
-          await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/ice'), {
+          const received = await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/ice'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               sdpMLineIndex: event.candidate.sdpMLineIndex,
               candidate: event.candidate.candidate,
             }),
-          }).catch(() => {});
+          }).catch(() => null);
+          if (received?.status === 200 && (await received.json().catch(() => null))?.ok === true) state.postedIce++;
         };
 
         const params = new URLSearchParams();
@@ -511,6 +516,8 @@ function buildBrowserVerificationExpression() {
         assertOk(state.sessionId && session.offer, 'CreateOffer WebRTC session response missing sessionId/offer');
         assertOk(/H264/i.test(String(session.offer || '')), 'MEDIA-015 WebRTC offer missing H264 codec capability');
         await pc.setRemoteDescription({ type: 'offer', sdp: session.offer });
+        state.offerVideo = session.offer.split('m=video ').length - 1;
+        state.offerH264 = /H264/i.test(session.offer);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         const answerReadback = await fetchJson('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/answer', {
@@ -519,6 +526,15 @@ function buildBrowserVerificationExpression() {
           body: answer.sdp,
         });
         assertOk(answerReadback?.ok === true, 'set-remote-answer response was not accepted');
+        state.answerAccepted = answerReadback.ok;
+        state.answerVideo = answer.sdp.split('m=video ').length - 1;
+        const ownedProbe = ${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS === "1")};
+        if (ownedProbe) {
+          const invalid = await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/ice'), {
+            method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
+          });
+          state.invalidIce = {status:invalid.status, error:(await invalid.json()).error};
+        }
         iceTimer = setInterval(() => { pollIce().catch(() => {}); }, 500);
 
         while (stillWaiting()) {
@@ -527,7 +543,14 @@ function buildBrowserVerificationExpression() {
           const iceConnected = ['connected', 'completed'].includes(state.iceConnectionState) || state.connectionState === 'connected';
           const channelOpen = state.dataChannelOpened || (metadataChannel && ['open', 'receiving'].includes(metadataChannel.readyState || state.dataChannelState));
           if (state.videoTrack && iceConnected && channelOpen && state.metadataMessageCount > 0) {
-            break;
+            const stats = await pc.getStats();
+            for (const report of stats.values()) {
+              if (report.type === 'inbound-rtp' && report.kind === 'video') {
+                state.decodedFrames = Math.max(state.decodedFrames, report.framesDecoded || 0);
+                state.videoCodec = stats.get(report.codecId)?.mimeType;
+              }
+            }
+            if (!ownedProbe || (state.decodedFrames > 0 && state.acceptedIce > 0 && state.postedIce > 0)) break;
           }
           await wait(250);
         }
@@ -547,6 +570,26 @@ function buildBrowserVerificationExpression() {
         state.iceConnectionState = pc.iceConnectionState || state.iceConnectionState;
         state.connectionState = pc.connectionState || state.connectionState;
         state.dataChannelState = metadataChannel ? (metadataChannel.readyState || state.dataChannelState) : state.dataChannelState;
+        if (ownedProbe && metadataChannel && state.metadataMessageCount > 0) {
+          const point = async () => {
+            const runtime = await fetchJson('/lab/runtime/status', {}, {attempts:1});
+            const channel = runtime.webrtcHttp.metadataDataChannel.sessions.find(item => item.sessionId === state.sessionId);
+            assertOk(channel && channel.label === 'va-metadata', 'wrong metadata channel');
+            const stats = await pc.getStats();
+            const video = [...stats.values()].find(r=>r.type==='inbound-rtp' && r.kind==='video');
+            return {open:channel.open,sent:channel.sentCount,failed:channel.sendFailureCount,
+              skipped:channel.skippedCount,frames:video?.framesDecoded,connection:pc.connectionState};
+          };
+          const before = await point();
+          metadataChannel.close();
+          let after;
+          while (stillWaiting()) {
+            after = await point();
+            if (!after.open && after.frames > before.frames) break;
+            await wait(250);
+          }
+          state.isolation = {before,after};
+        }
         return state;
       } finally {
         if (iceTimer) clearInterval(iceTimer);
@@ -565,7 +608,11 @@ function buildBrowserVerificationExpression() {
           } catch (_) {}
         }
         if (state.sessionId) {
-          await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId)), { method: 'DELETE' }).catch(() => {});
+          const owner = '/webrtc/session/' + encodeURIComponent(state.sessionId);
+          const deleted = await fetch(endpoint(owner), { method: 'DELETE' }).catch(() => null);
+          state.deleteStatus = deleted?.status;
+          const retired = await fetch(endpoint(owner + '/ice'), {cache:'no-store'}).catch(() => null);
+          state.retiredStatus = retired?.status;
         }
       }
     })()

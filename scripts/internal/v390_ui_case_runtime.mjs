@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, ruleControls, ruleControlFixture, uiWindows, publicFields } from "./feature_observations.mjs";
+import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -6044,6 +6044,21 @@ export function createV390UiCaseRuntime({
     }
     assertReviewedMutationOutcome(item.caseId, observed, runtime.lifecycle,
       item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record")?.actualValue);
+    const adapter=runtime.lifecycle?.adapter;
+    const plan=ruleSavedDisplayPlan(item.caseId,adapter);
+    const rendered=plan?await observeRuleSavedDisplay(runtime.browser,item,context.fixtureId,plan):null;
+    if(plan)verifyRuleSavedDisplay(item.caseId,adapter,context.fixtureId,observed,rendered);
+    let fixtureAttempt;
+    if(item.caseId==='EVT-018'){
+      const {json}=await requestEndpoint('GET','/ops/api/alerts/deliveries',null,item,context,[200],
+        {freshRole:true,roleOverride:'operator'});
+      const attempts=json.attempts.filter(row=>row.deliveryId===context.fixtureId);
+      assert(attempts.length===1,'independent fixture attempt is missing or ambiguous');
+      fixtureAttempt=deliveryFixtureAttempt(attempts[0]);
+    }
+    const surface=integrationMutationSurface(item.caseId);
+    const integrationSurface=surface?await observeIntegrationMutationSurface(runtime.browser,item,context.fixtureId,surface):null;
+    if(surface)verifyIntegrationMutationSurface(item.caseId,context.fixtureId,integrationSurface,observed);
 
     return {
       schema: "media-server.v390-ui-runtime-mutation-readback.v1",
@@ -6057,6 +6072,9 @@ export function createV390UiCaseRuntime({
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
       ...(ruleReference && {ruleReference}),
+      ...(rendered && {rendered}),
+      ...(integrationSurface && {integrationSurface}),
+      ...(fixtureAttempt && {fixtureAttempt}),
       fixtureId: context.fixtureId,
       ...(context.reviewedFixtureId && { reviewedFixtureId:context.reviewedFixtureId }),
       endpoint,
@@ -6674,6 +6692,231 @@ export function createV390UiCaseRuntime({
     assert(response.status === 302, `runtime admin login failed HTTP ${response.status}`);
     return cookieFromResponse(response);
   }
+}
+
+// 실행 어댑터와 모의 어댑터 모두 실제 역할과 화면을 읽는다.
+async function assertRuleObservationOwner(browser,item){
+  const observed=await browser.observeRequestedObservedState();
+  assert(observed.accountRole==='operator' && observed.accountRole===item.accountRole &&
+    observed.screenRoute==='/ops/rules' && observed.screenRoute===item.screenRoute,
+    'wrong Rules observation role or route');
+  return observed;
+}
+
+export async function observeRuleSavedDisplay(browser,item,fixtureId,plan){
+  await assertRuleObservationOwner(browser,item);
+  await browser.waitForSelector('#opsRuleSaveProgress[data-stage="complete"]',{state:'attached'});
+  await browser.waitForSelector('#opsRulesDetailPanel');
+  return browser.evaluate(({fixtureId,plan})=>{
+    const visible=node=>Boolean(node?.checkVisibility({visibilityProperty:true,opacityProperty:true}));
+    const unique=(scope,selector)=>{
+      const matches=scope.querySelectorAll(selector);
+      if(matches.length!==1)throw Error('missing or ambiguous saved Rule control '+selector);
+      return matches[0];
+    };
+    const panel=unique(document,'#opsRulesDetailPanel');
+    const save=unique(panel,'#opsRulesComposerSave');
+    const id=unique(panel,'#opsRulesDetailId');
+    const buttons=[...document.querySelectorAll(plan.row+' button[data-ops-rule-action="'+plan.action+'"]')]
+      .filter(button=>button.dataset.opsRuleId===fixtureId);
+    const row=buttons[0]?.closest('tr');
+    const badge=row&&unique(row,plan.badge);
+    return {
+      detail:{id:id.innerText.trim(),visible:visible(panel)&&visible(id),viewMode:save.hidden,
+        saveComplete:unique(panel,'#opsRuleSaveProgress').dataset.stage==='complete'},
+      list:{id:badge?.innerText.trim()??'',count:buttons.length,visible:visible(row)&&visible(badge)},
+      fields:Object.fromEntries(Object.keys(plan.fields).map(selector=>[selector,unique(panel,selector).value])),
+    };
+  },{fixtureId,plan});
+}
+
+export async function observeIntegrationMutationSurface(browser,item,fixtureId,plan){
+  const role=await browser.observeRequestedObservedState();
+  assert(role.accountRole==='operator' && role.accountRole===item.accountRole && role.screenRoute===item.screenRoute,
+    'wrong integration screen role or route');
+  const host='[data-vms-integrations="'+plan.area+'"][data-state="ready"]';
+  await browser.waitForSelector(host,{state:'attached'});
+  // 어댑터의 상세 열기는 부착된 행을 전제한다. 삭제는 ready 목록에서 직접 부재를 확인한다.
+  if(!plan.absent)await browser.waitForSelector('tr['+plan.attribute+'='+JSON.stringify(fixtureId)+']',{state:'visible'});
+  const row=await browser.evaluate(({host,plan,fixtureId})=>{
+    const match=[...document.querySelectorAll('tr['+plan.attribute+']')]
+      .filter(row=>row.getAttribute(plan.attribute)===fixtureId);
+    const base={ready:document.querySelectorAll(host).length===1,count:match.length};
+    if(match.length!==1||plan.absent)return base;
+    const node=match[0];
+    const visible=node.checkVisibility({visibilityProperty:true,opacityProperty:true});
+    if(plan.area==='alerts'){
+      const latest=node.querySelector('.table-cell-note')?.innerText??'';
+      return {...base,visible,delivered:/(?:^|\s)delivered\s*·\s*fixture(?:\s|$)/.test(latest),
+        masked:node.cells[0].innerText.includes('[redacted-alert-target]')};
+    }
+    const cleanup=node.querySelector('button[data-delete-vlm-profile]');
+    return {...base,visible,id:node.cells[0].querySelector('strong')?.innerText.trim(),
+      selectedOptionId:node.cells[0].querySelector('span')?.innerText.trim(),
+      states:node.cells[2].innerText.split(/\s+/).filter(word=>/^[a-z-]+$/.test(word)),
+      deleteEnabled:cleanup?.dataset.deleteVlmProfile===fixtureId && !cleanup.disabled};
+  },{host,plan,fixtureId});
+  if(plan.area==='vlm'&&!plan.absent)return {...row,id:mutationTextDigest(row.id),selectedOptionId:mutationTextDigest(row.selectedOptionId)};
+  return row;
+}
+
+export async function observeRuleNumericControls(browser,item){
+  await assertRuleObservationOwner(browser,item);
+  const controlObservation=[];
+  for(const {selector,original,label,min,max,invalid} of numericRuleFields(item.caseId,item)){
+    const start=browser.networkEntries().length;
+    const sample=()=>browser.evaluate(selector=>{
+      const fields=document.querySelectorAll(selector);
+      if(fields.length!==1 || fields[0].tagName!=='INPUT' || fields[0].type!=='number')
+        throw Error('missing or ambiguous numeric Rule input');
+      const field=fields[0];
+      return {value:field.value,min:field.min,max:field.max,step:field.step,valid:field.validity.valid};
+    },selector);
+    const row={selector,original:(await sample()).value,accepted:[],denied:[]};
+    assert(row.original===original,"numeric input differs before validation");
+    try{
+      for(const value of [min,...(max?[max]:[])]){
+        await browser.fill(selector,value);row.accepted.push(await sample());
+      }
+      for(const value of invalid){
+        await browser.fill(selector,value);
+        const state=await sample();
+        await browser.click("#opsRulesComposerSave");
+        const status=await browser.snapshot("#opsRulesStatus");
+        const text=await browser.evaluate("document.querySelector('#opsRulesStatus').innerText");
+        const expected=value==="2.5"?label+"은(는) 정수여야 합니다.":label;
+        row.denied.push({...state,visible:status.visible,label:text.includes(expected)?expected:null});
+      }
+      await browser.waitForNetworkQuiet({minimumObservationMs:0,quietMs:200});
+    }finally{
+      await browser.fill(selector,original);
+      await browser.confirmField(selector,original);
+    }
+    row.restored=await sample();
+    row.requests=browser.networkEntries().slice(start).filter(e=>e.phase==="request-start" &&
+      ["POST","PUT","PATCH","DELETE"].includes(e.method)).map(e=>e.requestId);
+    controlObservation.push(row);
+  }
+  checkControlObservation(item.caseId,controlObservation);
+  return controlObservation;
+}
+
+export async function observeGeneratedRuleId(browser,item){
+  await assertRuleObservationOwner(browser,item);
+  const controlObservation=await browser.evaluate(()=>{
+    const selector='#opsVaRuleIdInput',display='#opsVaRuleIdDisplay';
+    const fields=document.querySelectorAll(selector),labels=document.querySelectorAll(display);
+    if(fields.length!==1 || labels.length!==1)throw Error('missing or ambiguous VA ID control and display');
+    const field=fields[0],label=labels[0];
+    return {selector,display,count:fields.length,labels:labels.length,tag:field.tagName,
+      type:field.type,visible:field.getClientRects().length>0,editable:field.isContentEditable,
+      generated:label.dataset.generatedId,labelEditable:label.isContentEditable,
+      labelTag:label.tagName,sameControl:field.parentElement===label.parentElement};
+  });
+  checkControlObservation(item.caseId,controlObservation);
+  return controlObservation;
+}
+
+export async function observeRuleCategorySummary(browser,item,fixtureId,desired,classes,fields){
+  await assertRuleObservationOwner(browser,item);
+  // 기본 선택과 목표가 일치해도 해제와 재선택을 관측한다.
+  await browser.click('#opsProfileClassesClearBtn');
+  const selectedCount=await browser.evaluate(()=>document.querySelectorAll('#opsProfileClassChecks input:checked').length);
+  assert(selectedCount===0,'profile categories not cleared');
+  for(const name of classes){
+    const selector='#opsProfileClassChecks input[type="checkbox"][value='+JSON.stringify(name)+']';
+    const checked=desired.includes(name);
+    if((await browser.snapshot(selector)).checked!==checked)await browser.click(selector);
+    await browser.confirmField(selector,checked);
+    fields.set(selector,checked);
+  }
+  const rendered=await browser.evaluate(()=>{
+    const inputs=Array.from(document.querySelectorAll('#opsProfileClassChecks input:checked'));
+    const summaries=document.querySelectorAll("#opsProfileClassesSummary");
+    if(summaries.length!==1)throw Error('missing or ambiguous profile category summary');
+    const [summary]=summaries;
+    return {selector:"#opsProfileClassesSummary",visible:summary.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+      selected:inputs.map(box=>box.value),
+      labels:inputs.map(box=>box.closest("label").querySelector(".ops-category-title").innerText.trim()),
+      summary:summary.innerText.trim()};
+  });
+  assert(JSON.stringify(rendered.selected)===JSON.stringify(desired) &&
+    rendered.labels.every(Boolean) && rendered.summary===rendered.labels.join(", "),"tracking category summary differs");
+  return {...rendered,fixtureId};
+}
+
+export async function observeRuleReferenceWarning(browser,id,fixture,wait=false){
+  const selector=ruleControls[id].selector;
+  const title=ruleReferenceWarning(id,fixture);
+  if(wait)await browser.waitForSelector(`${selector} article:has(strong:text-is(${JSON.stringify(title)}))`);
+  return browser.evaluate(({selector,title})=>
+    [...document.querySelectorAll(selector+' article.validation-item')].filter(row=>row.querySelector('strong')?.textContent===title)
+      .map(row=>({kind:row.querySelector('.chip')?.textContent,title:row.querySelector('strong').textContent,
+        visible:row.checkVisibility({visibilityProperty:true,opacityProperty:true})})),{selector,title});
+}
+
+export async function observeRuleOutputs(browser,caseRuntime,item,context){
+  const {accountRole:role}=await assertRuleObservationOwner(browser,item);
+  const {selector,kinds}=ruleControls[item.caseId];
+  const {vaRuleId,viewId}=context.relationshipFixture;
+  await browser.click('#opsAddVaRuleBtn');
+  const viewer=await caseRuntime.observeRuleViewerDenial(item,context);
+  const outputs=[];
+  await browser.evaluate(()=>{
+    const originalExec=Object.getOwnPropertyDescriptor(document,'execCommand');
+    const originalClipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    const state={values:[],restore(){
+      if(originalExec)Object.defineProperty(document,'execCommand',originalExec); else delete document.execCommand;
+      if(originalClipboard)Object.defineProperty(navigator,'clipboard',originalClipboard); else delete navigator.clipboard;
+      delete window.ruleOutputCapture;
+    }};
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){throw Error('native clipboard disabled');}}});
+    try{
+      Object.defineProperty(document,'execCommand',{configurable:true,value(command){
+        if(command!=='copy')throw Error('unexpected clipboard command');
+        const event=new Event('copy',{bubbles:true,cancelable:true});
+        Object.defineProperty(event,'clipboardData',{value:{setData(type,text){if(type==='text/plain')state.values.push(text);}}});
+        document.dispatchEvent(event);
+        return event.defaultPrevented;
+      }});
+      window.ruleOutputCapture=state;
+    }catch(error){state.restore();throw error;}
+  });
+  try{
+    for(const kind of kinds){
+      const target=selector+`[data-ops-rule-copy-kind="${kind}"][data-ops-rule-copy-id="${vaRuleId}"]`;
+      await browser.waitForSelector(target);
+      const snapshot=await browser.snapshot(target);
+      assert(snapshot.candidateCount===1,"ambiguous Rule output control");
+      await browser.click(target);
+      outputs.push(await browser.evaluate(({target,kind,vaRuleId,viewId,visible,enabled})=>{
+        const node=document.querySelector(target);
+        const values=window.ruleOutputCapture.values.splice(0);
+        const host=location.hostname==='localhost'?'127.0.0.1':location.hostname;
+        const query=new URLSearchParams({vaRule:vaRuleId});
+        const client=new URLSearchParams({view:viewId,mode:'va-rule',rule:vaRuleId});
+        const expected={rtsp:`rtsp://${host}:${opsRtspPort}/${encodeURIComponent(opsStreamRoute)}?${query}`,
+          whep:`${location.origin}/whep?${query}`,client:`${location.origin}/client/live#${client}`};
+        return {kind:node.dataset.opsRuleCopyKind,ruleId:node.dataset.opsRuleCopyId,viewId:node.dataset.opsRuleCopyView,
+          visible,enabled,label:node.innerText.trim(),captured:values.length,urlMatched:values[0]===expected[kind]};
+      },{target,kind,vaRuleId,viewId,visible:snapshot.visible,enabled:!snapshot.disabled}));
+    }
+  }finally{await browser.evaluate('window.ruleOutputCapture.restore()');}
+  return {selector,role,outputs,viewer};
+}
+
+export async function observeRuleReferenceReload(browser,item,caseContext){
+  await assertRuleObservationOwner(browser,item);
+  const observe=()=>observeRuleReferenceWarning(browser,item.caseId,caseContext.relationshipFixture,true);
+  const after=await observe();
+  const start=browser.networkEntries().length;
+  await browser.click('#opsRulesRefresh');
+  await browser.waitForNetworkQuiet({minimumObservationMs:500,quietMs:250});
+  const reload=browser.networkEntries().slice(start)
+    .filter(row=>row.phase==='response' && row.method==='GET' && new URL(row.url).pathname==='/ops/api/rules/catalog')
+    .map(row=>({method:row.method,path:new URL(row.url).pathname,status:row.status}));
+  return {selector:ruleControls[item.caseId].selector,
+    before:caseContext.ruleReferenceBefore,after,reloaded:await observe(),reload};
 }
 
 export {fixtureViewerScopes};

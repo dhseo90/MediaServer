@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
-import { numericRuleFields, checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, retiredUiPaths, ruleControls, ruleReferenceWarning, uiWindows } from "./feature_observations.mjs";
+import { checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, retiredUiPaths, ruleControls, uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -21,6 +21,12 @@ import {
   createV390UiCaseRuntime,
   exactOracleRuntimeBindings,
   orderedChannelWrites,
+  observeGeneratedRuleId,
+  observeRuleCategorySummary,
+  observeRuleNumericControls,
+  observeRuleOutputs,
+  observeRuleReferenceReload,
+  observeRuleReferenceWarning,
   confirmedChannelCreates,
 } from "./v390_ui_case_runtime.mjs";
 import {
@@ -2523,36 +2529,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
               caseContext,
             );
             if(ruleControls[item.caseId]?.kind==="numeric-validation"){
-              controlObservation=[];
-              for(const {selector,original,label,min,max,invalid} of numericRuleFields(item.caseId,item)){
-                const start=browser.networkEntries().length;
-                const sample=()=>browser.evaluate("(() => { const e=document.querySelector("+JSON.stringify(selector)+");"+
-                  "return {value:e.value,min:e.min,max:e.max,step:e.step,valid:e.validity.valid}; })()");
-                const row={selector,original:(await sample()).value,accepted:[],denied:[]};
-                assert(row.original===original,"numeric input differs before validation");
-                try{
-                  for(const value of [min,...(max?[max]:[])]){
-                    await browser.fill(selector,value);row.accepted.push(await sample());
-                  }
-                  for(const value of invalid){
-                    await browser.fill(selector,value);
-                    const state=await sample();
-                    await browser.click("#opsRulesComposerSave");
-                    const status=await browser.snapshot("#opsRulesStatus");
-                    const text=await browser.evaluate("document.querySelector('#opsRulesStatus').innerText");
-                    const expected=value==="2.5"?label+"은(는) 정수여야 합니다.":label;
-                    row.denied.push({...state,visible:status.visible,label:text.includes(expected)?expected:null});
-                  }
-                }finally{
-                  await browser.fill(selector,original);
-                  await browser.confirmField(selector,original);
-                }
-                row.restored=await sample();
-                row.requests=browser.networkEntries().slice(start).filter(e=>e.phase==="request-start" &&
-                  ["POST","PUT","PATCH","DELETE"].includes(e.method)).map(e=>e.requestId);
-                controlObservation.push(row);
-              }
-              checkControlObservation(item.caseId,controlObservation);
+              controlObservation=await observeRuleNumericControls(browser,item);
             }
             if(item.caseId==="RULE-069"){
               // 등록된 저장에 앞서 실제 편집기의 거부와 요청 부재를 확인한 뒤 선택값을 돌린다.
@@ -3056,15 +3033,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     }
     // 과거 exact 조작의 이벤트 ID와 제품 요구의 VA ID는 별개다.
     if(item.caseId==="RULE-017"){
-      controlObservation=await browser.evaluate('('+(()=>{
-        const selector='#opsVaRuleIdInput',display='#opsVaRuleIdDisplay';
-        const fields=document.querySelectorAll(selector),labels=document.querySelectorAll(display);
-        const field=fields[0],label=labels[0];
-        return {selector,display,count:fields.length,labels:labels.length,tag:field.tagName,
-          type:field.type,visible:field.getClientRects().length>0,editable:field.isContentEditable,
-          generated:label.dataset.generatedId,labelEditable:label.isContentEditable,
-          labelTag:label.tagName,sameControl:field.parentElement===label.parentElement};
-      }).toString()+')()');
+      controlObservation=await observeGeneratedRuleId(browser,item);
     }
     if(item.caseId==="RULE-033")controlObservation=caseContext.trackingSummary;
     if(ruleControls[item.caseId]?.kind==="reference-warning")controlObservation=caseContext.ruleReferenceWarning;
@@ -4209,28 +4178,15 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       const classes=await options(boxes);
       const desired=value.trackingClasses || [classes[0]];
       assert(classes.length && desired.length && desired.every(c=>classes.includes(c)),"missing rule class");
-      // 기본 선택과 목표가 같아도 실제 해제·재선택 및 화면 요약을 확인한다.
       if(value.trackingClasses){
-        await browser.click("#opsProfileClassesClearBtn");
-        assert(!(await options(boxes+":checked")).length,"profile categories not cleared");
-      }
-      for (const [index,name] of classes.entries()) {
-        const selector=boxes+"[value="+JSON.stringify(name)+"]";
-        if(event && index>0)fields.set(selector,(await browser.snapshot(selector)).checked);
-        else await set(selector,desired.includes(name),"check");
-      }
-      if(value.trackingClasses){
-        const rendered=await browser.evaluate(`(() => {
-          const inputs=Array.from(document.querySelectorAll('#opsProfileClassChecks input:checked'));
-          const summary=document.querySelector("#opsProfileClassesSummary");
-          return {selector:"#opsProfileClassesSummary",visible:summary.checkVisibility({visibilityProperty:true,opacityProperty:true}),
-            selected:inputs.map(box=>box.value),
-            labels:inputs.map(box=>box.closest("label").querySelector(".ops-category-title").innerText.trim()),
-            summary:summary.innerText.trim()};
-        })()`);
-        caseContext.trackingSummary={...rendered,fixtureId};
-        assert(JSON.stringify(rendered.selected)===JSON.stringify(desired) &&
-          rendered.labels.every(Boolean) && rendered.summary===rendered.labels.join(", "),"tracking category summary differs");
+        assert(!event,"tracking category summary belongs to the profile editor");
+        caseContext.trackingSummary=await observeRuleCategorySummary(browser,item,fixtureId,desired,classes,fields);
+      } else {
+        for (const [index,name] of classes.entries()) {
+          const selector=boxes+"[value="+JSON.stringify(name)+"]";
+          if(event && index>0)fields.set(selector,(await browser.snapshot(selector)).checked);
+          else await set(selector,desired.includes(name),"check");
+        }
       }
     }
     caseContext.selectedControls=[];
@@ -5622,66 +5578,6 @@ async function semanticAssertionResult(
   return { actionEvidence: { ...actionEvidence, completionStatus: "awaiting-independent-readback" }, completionOracle: null };
 }
 
-async function observeRuleReferenceWarning(browser,id,fixture,wait=false){
-  const selector=ruleControls[id].selector;
-  const title=ruleReferenceWarning(id,fixture);
-  if(wait)await browser.waitForSelector(`${selector} article:has(strong:text-is(${JSON.stringify(title)}))`);
-  return browser.evaluate(({selector,title})=>
-    [...document.querySelectorAll(selector+' article.validation-item')].filter(row=>row.querySelector('strong')?.textContent===title)
-      .map(row=>({kind:row.querySelector('.chip')?.textContent,title:row.querySelector('strong').textContent,
-        visible:row.checkVisibility({visibilityProperty:true,opacityProperty:true})})),{selector,title});
-}
-
-async function observeRuleOutputs(browser,caseRuntime,item,context,role){
-  const {selector,kinds}=ruleControls[item.caseId];
-  const {vaRuleId,viewId}=context.relationshipFixture;
-  assert(role==='operator','Rule output browser role differs');
-  await browser.click('#opsAddVaRuleBtn');
-  const viewer=await caseRuntime.observeRuleViewerDenial(item,context);
-  const outputs=[];
-  await browser.evaluate(()=>{
-    const originalExec=Object.getOwnPropertyDescriptor(document,'execCommand');
-    const originalClipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
-    const state={values:[],restore(){
-      if(originalExec)Object.defineProperty(document,'execCommand',originalExec); else delete document.execCommand;
-      if(originalClipboard)Object.defineProperty(navigator,'clipboard',originalClipboard); else delete navigator.clipboard;
-      delete window.ruleOutputCapture;
-    }};
-    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){throw Error('native clipboard disabled');}}});
-    try{
-      Object.defineProperty(document,'execCommand',{configurable:true,value(command){
-        if(command!=='copy')throw Error('unexpected clipboard command');
-        const event=new Event('copy',{bubbles:true,cancelable:true});
-        Object.defineProperty(event,'clipboardData',{value:{setData(type,text){if(type==='text/plain')state.values.push(text);}}});
-        document.dispatchEvent(event);
-        return event.defaultPrevented;
-      }});
-      window.ruleOutputCapture=state;
-    }catch(error){state.restore();throw error;}
-  });
-  try{
-    for(const kind of kinds){
-      const target=selector+`[data-ops-rule-copy-kind="${kind}"][data-ops-rule-copy-id="${vaRuleId}"]`;
-      await browser.waitForSelector(target);
-      const snapshot=await browser.snapshot(target);
-      assert(snapshot.candidateCount===1,"ambiguous Rule output control");
-      await browser.click(target);
-      outputs.push(await browser.evaluate(({target,kind,vaRuleId,viewId,visible,enabled})=>{
-        const node=document.querySelector(target);
-        const values=window.ruleOutputCapture.values.splice(0);
-        const host=location.hostname==='localhost'?'127.0.0.1':location.hostname;
-        const query=new URLSearchParams({vaRule:vaRuleId});
-        const client=new URLSearchParams({view:viewId,mode:'va-rule',rule:vaRuleId});
-        const expected={rtsp:`rtsp://${host}:${opsRtspPort}/${encodeURIComponent(opsStreamRoute)}?${query}`,
-          whep:`${location.origin}/whep?${query}`,client:`${location.origin}/client/live#${client}`};
-        return {kind:node.dataset.opsRuleCopyKind,ruleId:node.dataset.opsRuleCopyId,viewId:node.dataset.opsRuleCopyView,
-          visible,enabled,label:node.innerText.trim(),captured:values.length,urlMatched:values[0]===expected[kind]};
-      },{target,kind,vaRuleId,viewId,visible:snapshot.visible,enabled:!snapshot.disabled}));
-    }
-  }finally{await browser.evaluate('window.ruleOutputCapture.restore()');}
-  return {selector,role,outputs,viewer};
-}
-
 async function executeIndependentReadback(
   browser,
   item,
@@ -5724,20 +5620,10 @@ async function executeIndependentReadback(
     pending.actionEvidence.controlSelector || "body";
   const freshAfter = await browser.snapshot(selector);
   if(item.caseId==="RULE-014"){
-    const {accountRole}=await browser.observeRequestedObservedState();
-    caseContext.ruleOutputs=await observeRuleOutputs(browser,caseRuntimeOwner,item,caseContext,accountRole);
+    caseContext.ruleOutputs=await observeRuleOutputs(browser,caseRuntimeOwner,item,caseContext);
   }
   if(ruleControls[item.caseId]?.kind==="reference-warning"){
-    const observe=()=>observeRuleReferenceWarning(browser,item.caseId,caseContext.relationshipFixture,true);
-    const after=await observe();
-    const start=browser.networkEntries().length;
-    await browser.click('#opsRulesRefresh');
-    await browser.waitForNetworkQuiet({minimumObservationMs:500,quietMs:250});
-    const reload=browser.networkEntries().slice(start)
-      .filter(row=>row.phase==='response' && row.method==='GET' && new URL(row.url).pathname==='/ops/api/rules/catalog')
-      .map(row=>({method:row.method,path:new URL(row.url).pathname,status:row.status}));
-    caseContext.ruleReferenceWarning={selector:ruleControls[item.caseId].selector,
-      before:caseContext.ruleReferenceBefore,after,reloaded:await observe(),reload};
+    caseContext.ruleReferenceWarning=await observeRuleReferenceReload(browser,item,caseContext);
   }
   const runtimeMutationReadback = item.workflow.workflowClass === "persisted-mutation"
     ? await caseRuntimeOwner.verifyMutationReadback(item, caseContext, {

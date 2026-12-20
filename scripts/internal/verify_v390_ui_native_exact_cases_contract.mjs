@@ -2,7 +2,7 @@
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
-import { mutationTextDigest, uiWindows } from "./feature_observations.mjs";
+import { mutationTextDigest, ruleControls, uiWindows } from "./feature_observations.mjs";
 import { bindEvtSession, waitForEvtReturn, requireIdentifiableBaseline } from "./v390_ui_case_runtime.mjs";
 import { verifyEvtReturns } from "./ui_fulltest_evidence_policy_v4_lib.mjs";
 import { deepEqual, rejects, throws } from "node:assert/strict";
@@ -178,6 +178,24 @@ check("generated manifest validates against canonical exact ordered 424", () => 
   assert(result.unsupported === 0, `unsupported must be zero: ${result.unsupported}`);
   assert(result.positiveNative === 423, `positiveNative mismatch: ${result.positiveNative}`);
   assert(result.negativeRoute === 1, `negativeRoute mismatch: ${result.negativeRoute}`);
+});
+
+check("registered Rule observations execute DOM actions, independent readback and restoration", () => {
+  const requiredCalls=[
+    [runnerSource,'await observeRuleNumericControls(browser,item)'],
+    [runnerSource,'await observeGeneratedRuleId(browser,item)'],
+    [runnerSource,'await observeRuleOutputs(browser,caseRuntimeOwner,item,caseContext)'],
+    [runnerSource,'await observeRuleReferenceWarning(browser,item.caseId,caseContext.relationshipFixture)'],
+    [runnerSource,'await observeRuleReferenceReload(browser,item,caseContext)'],
+    [runnerSource,'await observeRuleCategorySummary(browser,item,fixtureId,desired,classes,fields)'],
+    [runtimeSource,'await observeRuleSavedDisplay(runtime.browser,item,context.fixtureId,plan)'],
+  ];
+  for(const [source,call] of requiredCalls)assert(source.includes(call),'missing Rule observation execution: '+call);
+  const tests=spawnSync(process.execPath,['--test','--test-reporter=tap','--test-name-pattern',
+    'drives numeric editor|reads the generated VA ID|reads selected categories|reads the retained reference|operates three owned copy|saved Rule list and detail',
+    'test/vms/feature_observations.test.mjs'],{cwd:rootDir,encoding:'utf8'});
+  assert(tests.status===0 && new RegExp('^# pass '+(Object.keys(ruleControls).length+1)+'$','m').test(tests.stdout),
+    'Rule observation simulation failed: '+(tests.stdout||tests.stderr));
 });
 
 check("integration controls wait for the product readback before the next activation", async () => {

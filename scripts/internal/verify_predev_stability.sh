@@ -797,6 +797,10 @@ run_soak_loop() {
     local child_env="MEDIA_SERVER_SKIP_LOCAL_ENV=${MEDIA_SERVER_VERIFY_PREDEV_SKIP_LOCAL_ENV:-1} MEDIA_SERVER_LISTEN_PORT=${RTSP_PORT} MEDIA_SERVER_HTTP_LISTEN_PORT=${HTTP_PORT} MEDIA_SERVER_LISTEN_ADDRESS=${RTSP_LISTEN_ADDRESS} MEDIA_SERVER_HTTP_LISTEN_ADDRESS=${HTTP_LISTEN_ADDRESS}"
     log_info "soak iteration ${iteration} 시작"
     local va_command="${child_env} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_EVENTS_DURATION_S=${VA_EVENT_DURATION_S} ./server.sh verify-va-events --duration ${VA_EVENT_DURATION_S}"
+    # 같은 감독 자식 안에서 동작시킨다. 회수 실패 시 뒤의 부하가 성공해도 가릴 수 없다.
+    if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
+      va_command="python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} && ${va_command}"
+    fi
     local schema_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode schema"
     local recovery_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode recovery"
     local redaction_command="${child_env} MEDIA_SERVER_VERIFY_REDACTION_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} ./server.sh verify-redaction --live-only --duration ${REDACTION_DURATION_S}"

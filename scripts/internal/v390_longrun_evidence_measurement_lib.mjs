@@ -6,6 +6,25 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {createHash} from "node:crypto";
 
+// 통합 smoke와 회차별 동일 세션의 생성·대조군·회수를 한 곳에서 확인한다.
+export function assertOwnedSession(row, owners) {
+  const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  const phases = ["create","before","invalid","invalidWhep","invalidWhip","after","delete","absent"];
+  assert(sha(row.ownerSha256) && !owners.has(row.ownerSha256) && sha(row.offerSha256) &&
+    Array.isArray(row.errors) && row.errors.length === 0 && Array.isArray(row.steps) &&
+    row.steps.length === phases.length, "invalid codec owner");
+  owners.add(row.ownerSha256);
+  for (const [index,phase] of phases.entries()) {
+    const step = row.steps[index];
+    const missing = phase.startsWith("invalid") || phase === "absent";
+    const message = phase === "invalidWhip" ? "unknown source session" : "unknown session";
+    assert(step.phase === phase && step.status === (missing ? 404 : 200) && sha(step.bodySha256) &&
+      (!missing || step.bodySha256 === createHash("sha256").update(message).digest("hex")) &&
+      (!["before","after"].includes(phase) || Number.isSafeInteger(step.candidateCount) && step.candidateCount >= 0),
+      "invalid codec lifecycle");
+  }
+}
+
 // 큰 힙 그래프와 서버 로그는 한 번에 메모리에 올리지 않는다.
 function storageDigest(root, name) {
   assert(/^[\w.-]+$/.test(name) && ![".", ".."].includes(name), "invalid storage filename");

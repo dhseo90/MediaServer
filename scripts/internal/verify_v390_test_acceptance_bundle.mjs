@@ -944,7 +944,7 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
     "v390-vlm-incident-rule-provenance", "v390-vlm-promotion-trust-boundary",
     "v390-reid-readiness-consistency", "v390-onvif-source-view-atomicity",
     "v390-analysis-registry-durable-write", "v450-A-http", "v450-release-http",
-    "ops-source-registry-api", "v390-review4-lab-core-api", "auth-users",
+    "ops-source-registry-api", "v390-review4-lab-core-api", "auth-users", "auth-bootstrap", "auth-routes", "whep-local-signaling",
   ]);
   for (let index = 0; index < commands.length; index += 1) {
     const spec = commands[index];
@@ -1861,7 +1861,7 @@ function buildFeatureCommands() {
     // 기존 서버 명령·#54·#55는 한 번만 실행한다. 추가 명령도 같은 종료·로그 봉인을 거친다.
     ...stabilizationCommands(JSON.parse(fs.readFileSync(path.join(rootDir,definitionsFile))).features)
       .filter(name=>!serverCommands.includes(name))
-      .map(name=>({...command("./server.sh",[name],name==="verify-auth-users"
+      .map(name=>({...command("./server.sh",name==="verify-whep-local-signaling"?[name,"--run"]:[name],name.startsWith("verify-auth-")
         ? {MEDIA_SERVER_VERIFY_AUTH_VISUAL:"0",MEDIA_SERVER_VERIFY_AUTH_SCOPE_PICKER:"0"}:{}),id:name.slice(7)})),
     { ...command("git", ["diff", "--check"]), id: "git-diff-check" },
   ];

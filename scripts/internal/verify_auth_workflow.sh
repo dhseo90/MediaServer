@@ -3,6 +3,8 @@
 set +x
 set +a
 set -euo pipefail
+# 여기서 실행하는 Python 단언은 공식 판독의 근거다. 최적화로 빠뜨릴 수 없다.
+unset PYTHONOPTIMIZE
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE="${1:-}"
@@ -502,6 +504,7 @@ def walk(value):
 walk(payload)
 for forbidden in ('id="opsVlmRawDetails"', 'data-vlm-task="raw-debug"', 'sourceUrl', 'rtsp://', 'whepUrl', 'internalSession'):
     assert (forbidden not in client_html), f"client HTML/UI debug/source/raw material must remain absent: {forbidden}"
+print(json.dumps({"authCheck":"client_projection","target":None,"values":['viewId' in serialized,any(json.dumps(key)+':' in serialized for key in forbidden_keys),any(value in client_html for value in ('sourceUrl','rtsp://','whepUrl','internalSession'))]}))
 PY
 }
 
@@ -620,6 +623,8 @@ assert (whoami.get("scopes") == ["*"]), "bootstrap admin wildcard scope exact wh
 assert ("media_server_session" in cookie_text), "Set-Cookie login session cookie readback failed"
 assert (protected_allow_code == "200" and protected_deny_location == "302:/login" and logout_landing == "302:/login"), "session protected route cookie allow-deny and logout role landing failed"
 assert (setup_ui_policy == "1" and login_ui_policy == "1" and users_ui_policy == "1" and any(user.get("username") == "admin" for user in public_users.get("users", []))), "admin setup/login/users UI and public user policy readback failed"
+import json
+print(json.dumps({"authCheck":"bootstrap","target":None,"values":[before_setup,hashless_setup,hashless_login_code,passwordless_login_code,after_setup,whoami["role"],whoami["scopes"],protected_allow_code,protected_deny_location,logout_landing]}))
 PY
 }
 
@@ -635,6 +640,7 @@ viewer = next(user for user in store.get("users", []) if user.get("username") ==
 history = viewer.get("passwordHistory") or []
 assert (sys.argv[2] == "400" and len(history) == 2 and all(isinstance(value, str) and value for value in history)), "password_history reuse rejected with authoritative storage rotation readback failed"
 assert (all(secret not in store_raw for secret in sys.argv[3:])), "password_history raw password absence failed"
+print(json.dumps({"authCheck":"password_history","target":None,"values":[sys.argv[2],len(history),any(secret in store_raw for secret in sys.argv[3:])]}))
 PY
 }
 
@@ -653,6 +659,7 @@ pattern = re.compile(r"^\$argon2id\$v=\d+\$m=(\d+),t=(\d+),p=(\d+)\$([^$]+)\$([^
 matches = [pattern.match(value) for value in hashes]
 assert (all(matches) and all(all(int(value) > 0 for value in match.groups()[:3]) for match in matches)), "crypto_pwhash argon2id algorithm format and positive work-factor readback failed"
 assert (hashes[1] != hashes[2] and matches[1].group(4) != matches[2].group(4) and sys.argv[2] not in store_raw), "passwordHash per-record salt independence and plaintext absence failed"
+print(json.dumps({"authCheck":"password_hash","target":None,"values":[len(matches),all(matches),hashes[1] != hashes[2],matches[1].group(4) != matches[2].group(4),sys.argv[2] in store_raw]}))
 PY
 }
 
@@ -675,6 +682,7 @@ assert (invalid_code == "400"), "user create validation rejection failed"
 assert ("passwordHash" not in public), "AppendPublicUserJson password_hash API and /ops/users UI absence failed"
 assert ("passwordHistory" not in public), "AppendPublicUserJson password_history API and /ops/users UI absence failed"
 assert ("tokenHash" not in public), "AppendPublicUserJson token_hash API and /ops/users UI absence failed"
+print(json.dumps({"authCheck":"user_creation","target":None,"values":[created["status"],stored["username"],invalid_code,[key for key in ("passwordHash","passwordHistory","tokenHash") if key in public]]}))
 PY
 }
 
@@ -692,6 +700,7 @@ stored = next(user for user in store.get("users", []) if user.get("username") ==
 listed_user = next(user for user in listed.get("users", []) if user.get("username") == "edit-smoke")
 detail = updated.get("user") or {}
 assert (updated.get("status") == "updated" and stored.get("displayName") == "Edit Smoke Updated" and stored.get("role") == "operator" and stored.get("scopes") == ["ops:read"] and stored.get("enabled") is False and listed_user.get("role") == "operator" and listed_user.get("scopes") == ["ops:read"] and listed_user.get("enabled") is False and detail.get("role") == "operator"), "SaveUsersFile role/scope/status edit response-detail/store/list readback failed"
+print(json.dumps({"authCheck":"user_update","target":None,"values":[updated["status"],stored["role"],listed_user["scopes"],stored["enabled"]]}))
 PY
 }
 
@@ -714,6 +723,7 @@ if expected:
     assert (stored.get("enabled") is True and listed_user.get("enabled") is True and sys.argv[3] == "302" and sys.argv[4] == "200"), "user.enabled enable/restore API/store/login and protected client access readback failed"
 else:
     assert (stored.get("enabled") is False and listed_user.get("enabled") is False and sys.argv[3] == "401" and sys.argv[4] == "401"), "user.enabled disable/delete API/store/login and existing session revoke readback failed"
+print(json.dumps({"authCheck":"user_enabled","target":None,"values":[stored["enabled"],listed_user["enabled"],sys.argv[3],sys.argv[4]]}))
 PY
 }
 
@@ -731,6 +741,7 @@ store = json.loads(pathlib.Path(sys.argv[4]).read_text())
 stored = next(user for user in store.get("users", []) if user.get("username") == "viewer-smoke")
 listed_user = next(user for user in listed.get("users", []) if user.get("username") == "viewer-smoke")
 assert (stored.get("mustChangePassword") is True and listed_user.get("mustChangePassword") is True and sys.argv[2] == "401" and sys.argv[3] == "302:/password/change"), "must_change_password reset/session revoke/forced-change readback failed"
+print(json.dumps({"authCheck":"password_reset","target":None,"values":[stored["mustChangePassword"],listed_user["mustChangePassword"],sys.argv[2],sys.argv[3]]}))
 PY
 }
 
@@ -750,6 +761,7 @@ store = json.loads(pathlib.Path(sys.argv[5]).read_text())
 stored = next(user for user in store.get("users", []) if user.get("username") == "admin")
 listed_admin = next(user for user in listed.get("users", []) if user.get("username") == "admin")
 assert (sys.argv[1:3] == ["409", "409"] and stored.get("enabled") is True and stored.get("role") == "admin" and listed_admin.get("role") == "admin" and "마지막 활성 admin이면 서버가 비활성화를 거부합니다." in users_html), "HasAnotherEnabledAdmin last-admin disable/downgrade and UI rejection copy readback failed"
+print(json.dumps({"authCheck":"last_admin","target":None,"values":[sys.argv[1],sys.argv[2],stored["enabled"],stored["role"]]}))
 PY
 }
 
@@ -772,6 +784,7 @@ listed = json.loads(list_raw)
 assert (token_hash and token_hash != raw_token and raw_token not in store_raw), "token_hash invite authoritative hash/raw-token absence failed"
 assert (raw_token not in list_raw and "tokenHash" not in list_raw and raw_token not in users_html and "tokenHash" not in users_html), "AppendInviteSummaryJson invite API/UI token absent readback failed"
 assert (any(item.get("inviteId") == invite_id for item in listed.get("invites", []))), "invite list independent readback missing"
+print(json.dumps({"authCheck":"invite_hash_redaction","target":invite["inviteId"],"values":[bool(token_hash),raw_token in store_raw,raw_token in list_raw,"tokenHash" in list_raw,"tokenHash" in users_html]}))
 PY
 }
 
@@ -810,6 +823,8 @@ observed = {
     "scopes": whoami.get("scopes") or [],
 }
 assert (unauth_code == "401" and mutated_code == "401" and sources_code == "200" and rules_code == "200" and users_code == "403" and whoami.get("username") == "operator-smoke" and whoami.get("role") == "operator" and "ops:read" in observed["scopes"]), f"PrincipalFromUserToken bearer principal and scope-specific endpoint guard readback failed: {observed}"
+import json
+print(json.dumps({"authCheck":"bearer","target":None,"values":[unauth_code,mutated_code,sources_code,rules_code,users_code,whoami["role"]]}))
 PY
 }
 
@@ -824,6 +839,8 @@ import sys
 
 whoami = json.loads(sys.argv[2])
 assert (sys.argv[4] == "302:/setup" and sys.argv[1] == "302:/ops/home" and sys.argv[3] == "200" and whoami.get("role") == "admin" and whoami.get("username") == ""), "AuthMode::Off explicit non-default development principal versus default Auto runtime readback failed"
+import json
+print(json.dumps({"authCheck":"off","target":None,"values":[sys.argv[4],sys.argv[1],sys.argv[3],whoami["role"]]}))
 PY
 }
 
@@ -844,6 +861,8 @@ observed = {
     "usersDom": 'data-testid="ops-users-page"' in users_html,
 }
 assert (users_page_code == "200" and rules_page_code == "200" and sources_page_code == "200" and users_api_code == "200" and source_action_code == "201" and rule_action_code == "200" and admin_action_code == "201" and operator_admin_action_code == "403" and observed["usersDom"]), f"IsAdmin ops/users/rules/sources routes and admin action allow/operator deny readback failed: {observed}"
+import json
+print(json.dumps({"authCheck":"admin","target":None,"values":[*sys.argv[1:9],bool(observed["usersDom"])]}))
 PY
 }
 
@@ -879,6 +898,17 @@ assert (cross_view_dashboard_code == "403" and cross_view_webrtc_code == "403" a
 forbidden_serialized = unauth_body + forbidden_body
 assert (unauth_code == "401" and forbidden_code == "403" and all(token not in forbidden_serialized for token in ("passwordHash", "passwordHistory", "tokenHash", "sessionId", "credential"))), "403 unauthorized/forbidden API payload redaction failed"
 assert (cors_actual_code == "403" and cors_preflight_code == "403" and cors_allow_origin == ""), "CorsForbiddenResponse disallowed origin actual/preflight rejection failed"
+# 비공개 본문이나 자격 자료는 남기지 않고 실제 역할별 호출 결과만 기록한다.
+for operation, values in (
+    ("viewer", [viewer_landing, viewer_ops_code, viewer_lab_code, viewer_ids]),
+    ("integrator", [integrator_landing, integrator_client_code, integrator_ids, integrator_event_code, integrator_metadata_code, integrator_dashboard_code]),
+    ("readOnly", [readonly_read_code, readonly_source_write_code, readonly_rule_write_code]),
+    ("operator", [operator_source["status"], operator_source_record["sourceId"], operator_rule_code, readonly_source_write_code, readonly_rule_write_code]),
+    ("lab", [lab_read_code, lab_viewer_code, lab_write_performed]),
+    ("crossView", [cross_view_dashboard_code, cross_view_webrtc_code, viewer_ops_code]),
+    ("protected", [unauth_code, forbidden_code, any(token in forbidden_serialized for token in ("passwordHash", "passwordHistory", "tokenHash", "sessionId", "credential"))]),
+    ("cors", [cors_actual_code, cors_preflight_code, cors_allow_origin])):
+    print(json.dumps({"authCheck":operation, "target":None, "values":values}))
 PY
 }
 
@@ -891,6 +921,7 @@ store_raw = pathlib.Path(users_file).read_text(); store = json.loads(store_raw)
 invite = next(item for item in store.get("invites", []) if item.get("inviteId") == invite_id)
 raw_token_write = raw_token
 assert (created.get("status") == "inviteCreated" and invite.get("tokenHash") and any(item.get("inviteId") == invite_id for item in listed.get("invites", [])) and raw_token_write not in store_raw and raw_token_write not in listed_raw), "store.invites invite create API/store/list raw token absent no-write readback failed"
+print(json.dumps({"authCheck":"invite_creation","target":invite["inviteId"],"values":[created["status"],bool(invite["tokenHash"]),any(item.get("inviteId")==invite_id for item in listed["invites"]),raw_token in store_raw,raw_token in listed_raw]}))
 PY
 }
 
@@ -902,6 +933,7 @@ whoami = json.loads(whoami_raw); store = json.loads(pathlib.Path(users_file).rea
 user = next(item for item in store.get("users", []) if item.get("username") == "invite-smoke")
 invite = next(item for item in store.get("invites", []) if item.get("username") == "invite-smoke")
 assert (setup_code == "302" and login_code == "302" and client_code == "200" and invite.get("used") is True and user.get("enabled") is True and whoami.get("role") == "viewer" and "view:read:1" in (whoami.get("scopes") or [])), "invite.used setup/login/client role-scope acceptance readback failed"
+print(json.dumps({"authCheck":"invite_accept","target":invite["inviteId"],"values":[setup_code,login_code,client_code,invite["used"],user["enabled"],whoami["role"],"view:read:1" in whoami["scopes"]]}))
 PY
 }
 
@@ -912,6 +944,7 @@ consumed_code, expired_code, invite_id, users_file = sys.argv[1:5]
 store = json.loads(pathlib.Path(users_file).read_text())
 invite = next(item for item in store.get("invites", []) if item.get("inviteId") == invite_id)
 assert (consumed_code == "401" and expired_code == "410" and invite.get("used") is True), "invite.used consumed/expired token status split with authoritative store readback failed"
+print(json.dumps({"authCheck":"invite_invalid","target":invite["inviteId"],"values":[consumed_code,expired_code,invite["used"]]}))
 PY
 }
 
@@ -926,6 +959,7 @@ request = next(item for item in store.get("accessRequests", []) if item.get("req
 assert (created.get("status") == "pending" and request.get("status") == "pending" and any(item.get("requestId") == request_id and item.get("status") == "pending" for item in listed.get("accessRequests", [])) and 'data-testid="auth-access-request-form"' in form_html), "store.access_requests public request pending API/store/auth-access-request-form readback failed"
 pending_users = [item for item in store.get("users", []) if item.get("username") == "request-smoke"]
 assert (pending_login == "401" and not pending_users and not request.get("inviteId")), "store.access_requests pending user/session/view scope absence failed"
+print(json.dumps({"authCheck":"access_request_pending","target":request_id,"values":[created["status"],request["status"],pending_login,len(pending_users),bool(request.get("inviteId"))]}))
 PY
 }
 
@@ -937,6 +971,7 @@ users = json.loads(users_raw); store_raw = pathlib.Path(users_file).read_text();
 request = next(item for item in store.get("accessRequests", []) if item.get("requestId") == request_id)
 invite = next(item for item in store.get("invites", []) if item.get("inviteId") == request.get("inviteId"))
 assert (request.get("status") == "approved" and invite.get("viewId") == "2" and invite.get("tokenHash") and raw_token not in store_raw and all(item.get("username") != "request-smoke" for item in users.get("users", []))), "store->invites access request approve invite/view scope API/store readback failed"
+print(json.dumps({"authCheck":"access_request_approved","target":request_id,"values":[request["status"],invite["viewId"],bool(invite["tokenHash"])]}))
 PY
 }
 
@@ -947,6 +982,7 @@ request_id, listed_raw, users_file = sys.argv[1:4]
 listed = json.loads(listed_raw); store = json.loads(pathlib.Path(users_file).read_text())
 request = next(item for item in store.get("accessRequests", []) if item.get("requestId") == request_id); username = request.get("username")
 assert (request.get("status") == "rejected" and any(item.get("requestId") == request_id and item.get("status") == "rejected" for item in listed.get("accessRequests", [])) and all(item.get("username") != username for item in store.get("users", [])) and all(item.get("username") != username for item in store.get("invites", []))), "request.status rejected invite/session/view scope absence readback failed"
+print(json.dumps({"authCheck":"access_request_rejected","target":request_id,"values":[request["status"],sum(u.get("username")==username for u in store.get("users",[])),sum(i.get("username")==username for i in store.get("invites",[]))]}))
 PY
 }
 
@@ -1157,6 +1193,7 @@ assert (memory.get("viewerClientExposureAdded") is False and "rawJson" not in me
 assert (timeline.get("viewerClientExposureAdded") is False and "rawJson" not in timeline and "debugCounters" not in timeline and "providerMaterial" not in timeline and "providerCall" not in timeline), "timeline raw/debug/provider client exposure must remain absent"
 assert (brief.get("viewerClientExposureAdded") is False and "rawJson" not in brief and "debugCounters" not in brief and "providerMaterial" not in brief and "providerCall" not in brief), "incident brief raw/debug/provider client exposure must remain absent"
 assert (similar.get("modelProviderDependency") is False and "rawJson" not in similar and "debugCounters" not in similar and "providerMaterial" not in similar and "providerCall" not in similar), "similar incident raw/debug/provider dependency must remain absent"
+print(json.dumps({"authCheck":"timeline","target":None,"values":[timeline["viewerClientExposureAdded"],[k for k in ("rawJson","debugCounters","providerMaterial","providerCall") if k in timeline]]}))
 PY
 }
 
@@ -1303,6 +1340,7 @@ assert (
     and boundary.get("publishedViewWritePerformed") is False
     and len(rawSourceUrlCredentialMaterialLeaks) == 0
 ), "field bridge no-write/raw/sourceUrl/credential runtime boundary failed"
+print(json.dumps({"authCheck":"field_bridge","target":None,"values":[boundary["rawEndpointIncluded"],boundary["rawCredentialMaterialIncluded"],boundary["sourceRegistryWritePerformed"],boundary["publishedViewWritePerformed"],len(rawSourceUrlCredentialMaterialLeaks)]}))
 PY
 }
 

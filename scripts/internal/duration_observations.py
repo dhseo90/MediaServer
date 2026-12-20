@@ -527,7 +527,7 @@ def retired_publisher(text, source, request, trace=None):
 
 
 
-def run_codec(base, query, timeout, cookie="", *, publisher=None):
+def codec_request(base, query, timeout, cookie):
     # 응답·SDP·자격 증명은 출력하지 않는다. 하나의 POST로 얻은 소유권만 사용한다.
     def request(method, path):
         args = ["curl", "-q", "-sS", "--globoff", "--max-time", timeout, "-w", "\n%{http_code}"]
@@ -538,6 +538,32 @@ def run_codec(base, query, timeout, cookie="", *, publisher=None):
         body, _, status = raw.rpartition(b"\n")
         return int(status), body
 
+    return request
+
+
+def observe_iteration(invocation, iteration, pid, port, request):
+    """직전 반환 이후 같은 서버에서 상태를 읽고 한 세션을 만들고 돌려준다."""
+    row = dict(invocation=invocation, iteration=iteration, pid=pid, port=port,
+               startedNs=str(time.monotonic_ns()), requests=[], session={})
+
+    def get(method, route):
+        status, body = request(method, route)
+        row["requests"].append(dict(method=method, route=route, status=status, sha256=digest(body)))
+        require(status == 200, "iteration readback failed: " + route)
+        return body, None
+
+    try:
+        require(os.getpgid(pid) == pid, "foreign runtime process")
+        row["state"] = state(get)
+        codec_session(request, row["session"])
+        require(os.getpgid(pid) == pid, "runtime exited during iteration")
+    finally:
+        row["finishedNs"] = str(time.monotonic_ns())
+        print("duration-cycle " + json.dumps(row, separators=(",", ":"), allow_nan=False), flush=True)
+
+
+def run_codec(base, query, timeout, cookie="", *, publisher=None):
+    request = codec_request(base, query, timeout, cookie)
     if publisher:
         trace = []
         try:
@@ -614,6 +640,12 @@ def storage_contracts(build=None):
 
 
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == "cycle":
+        iteration, pid, port = map(int, sys.argv[2:])
+        require(iteration > 0 and pid > 1 and 0 < port <= 65535, "invalid owned iteration")
+        request = codec_request(f"http://127.0.0.1:{port}", "file=sample_h264.mp4", "10", "")
+        observe_iteration(os.environ["MEDIA_SERVER_LONGRUN_INVOCATION"], iteration, pid, port, request)
+        return
     if sys.argv[1:] == ["--acceptance-contracts"]:
         storage_contracts()
         return

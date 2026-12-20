@@ -17,6 +17,7 @@ import { collectSourceProvenance, scanArtifactTree } from "./evidence_integrity_
 import {
   buildMonotonicDurationEvidence,
   reconcileStorage,
+  assertOwnedSession,
   validateCleanupMeasurement,
   validateIterationLedger,
 } from "./v390_longrun_evidence_measurement_lib.mjs";
@@ -1198,22 +1199,7 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
     assert(codec && !codec.sessions, "missing codec detail or duplicate sessions");
     const sessions = JSON.parse(raw);
     assert(Array.isArray(sessions) && sessions.length === codec.signalingOffers, "codec owner count differs");
-    const phases = ["create","before","invalid","invalidWhep","invalidWhip","after","delete","absent"];
-    for (const row of sessions) {
-      assert(sha(row.ownerSha256) && !owners.has(row.ownerSha256) && sha(row.offerSha256) &&
-        Array.isArray(row.errors) && row.errors.length === 0 && Array.isArray(row.steps) &&
-        row.steps.length === phases.length, "invalid codec owner");
-      owners.add(row.ownerSha256);
-      for (const [index,phase] of phases.entries()) {
-        const step = row.steps[index];
-        const missing = phase.startsWith("invalid") || phase === "absent";
-        const message = phase === "invalidWhip" ? "unknown source session" : "unknown session";
-        assert(step.phase === phase && step.status === (missing ? 404 : 200) && sha(step.bodySha256) &&
-          (!missing || step.bodySha256 === createHash("sha256").update(message).digest("hex")) &&
-          (!["before","after"].includes(phase) || count(step.candidateCount) === step.candidateCount),
-          "invalid codec lifecycle");
-      }
-    }
+    for (const row of sessions) assertOwnedSession(row,owners);
     codec.sessions = sessions;
   }
   observed.steps = [...steps.values()];
@@ -1254,6 +1240,13 @@ function preserveMeasurements(steps, workDir, eventRoot) {
     let observed;
     if (step.name.endsWith("-va-events")) {
       observed = vaMeasurements(text);
+      if (invocation && !fixtureMode) {
+        const cycle = JSON.parse(oneMeasurement(text, /^duration-cycle (.+)$/gm)[1]);
+        assert(cycle.invocation === invocation.id && step.name === "soak-" + cycle.iteration + "-va-events" &&
+          cycle.port === allocatedPorts.http, "foreign iteration measurement");
+        sourceSha256.cycle = createHash("sha256").update(JSON.stringify(cycle)).digest("hex");
+        observed.cycle = cycle;
+      }
     } else if (step.name.includes("event-post-")) {
       observed = postMeasurements(eventRoot, step.name, text, sourceSha256);
     } else {
@@ -1724,6 +1717,7 @@ function longrunChildEnv() {
     // 재시작 간 상태는 같은 감독 실행 안에서만 공유한다. 개발자의 기본 레지스트리와 감사를 건드리지 않는다.
     ...(ownedWork ? {
       MEDIA_SERVER_PREDEV_OWNED_WORK:ownedWork.directory,
+      MEDIA_SERVER_LONGRUN_INVOCATION:invocation?.id || "",
       MEDIA_SERVER_PREDEV_WORK_ID:`${ownedWork.dev}:${ownedWork.ino}`,
       MEDIA_SERVER_SOURCE_REGISTRY:path.join(ownedWork.directory,"sources.json"),
       MEDIA_SERVER_PUBLISHED_VIEWS:path.join(ownedWork.directory,"views.json"),

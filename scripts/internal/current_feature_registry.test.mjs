@@ -1119,8 +1119,101 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     }
   });
 
+  // 실제 shell의 제품 응답·저장소 대조 본문에 비제품 입력을 전달한다.
+  test('authentication producer and reader reject wrong target, success and setup-only rows',()=>{
+    const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'invitation-readback-'));
+    const store=path.join(dir,'users.json');
+    const run=(name,...args)=>{
+      const begin=script.indexOf('assert_invite_'+name+'_authoritative_runtime() {');
+      assert(begin>=0);
+      const start=script.indexOf("<<'PY'\n",begin)+7, end=script.indexOf('\nPY\n',start);
+      assert(end>start);
+      return JSON.parse(execFileSync('python3',['-IB','-c',script.slice(start,end),...args,store]));
+    };
+    try{
+      const invite={inviteId:'fixture-id',username:'invite-smoke',tokenHash:'fixture-digest',used:false};
+      const listed=JSON.stringify({invites:[{inviteId:invite.inviteId}]});
+      fs.writeFileSync(store,JSON.stringify({invites:[invite]}));
+      const rows=[run('hash_redaction',invite.inviteId,'not-stored',listed,'<main/>'),
+        run('creation','{"status":"inviteCreated"}',invite.inviteId,'not-stored',listed)];
+      invite.used=true;
+      fs.writeFileSync(store,JSON.stringify({invites:[invite],users:[{username:invite.username,enabled:true}]}));
+      rows.push(run('accept','302','302','{"role":"viewer","scopes":["view:read:1"]}','200'),
+        run('invalid','401','410',invite.inviteId));
+      assert(!JSON.stringify(rows).includes('fixture-digest'));
+      const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+      for(const id of ['AUTH-011','AUTH-033']){
+        const def=defs.find(d=>d.id===id),file='feature-gates-57-auth-users.log';
+        const verify=(change=()=>{},ranges=[[4,5],[7,7],[4,4]],mode='users')=>{
+          const copy=structuredClone(rows);change(copy);
+          const lines=['server started','ice deferred','server healthy',...copy.map(r=>JSON.stringify(r))];
+          const data=Buffer.from(lines.join('\n')),sha256=digest(data);
+          const gate={logPath:file,id:'auth-users',command:'./server.sh verify-auth-'+mode,status:'PASS',actualExitCode:0,exitCode:0};
+          const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>[kind,{
+            expected:def.expect[kind],sources:[{file,sha256,lines:ranges[i]}],
+            observed:JSON.stringify([lines.slice(ranges[i][0]-1,ranges[i][1]).join('\n')])}]));
+          compareChecks(()=>data,new Map([[file,sha256]]),{featureId:id,area:'stabilization',checks},
+            {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+        };
+        verify();
+        for(const ranges of [[[1,1],[2,2],[3,3]],[[4,5],[6,6],[4,4]]])
+          assert.throws(()=>verify(undefined,ranges),/outside selected/);
+        assert.throws(()=>verify(r=>r[1].target='another'),/target or order/);
+        assert.throws(()=>verify(r=>r[2].values[5]='admin'),/missing authentication effect/);
+        assert.throws(()=>verify(r=>r[3].values[0]='200'),/missing authentication effect/);
+        assert.throws(()=>verify(r=>r[0].authCheck='other'),/missing authentication effect/);
+        assert.throws(()=>verify(r=>r.reverse()),/target or order/);
+        assert.throws(()=>verify(undefined,undefined,'routes'),/another mode/);
+      }
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  });
+
   test('duration screen conditions cite their own UI and retain direct runtime samples',()=>{
     const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    // 같은 실행기의 Python 세션 회수·상태 투영을 호출한다. HTTP 경계만 메모리 응답이다.
+    const produced=execFileSync('python3',['-B','-c',String.raw`
+import json, os
+from collections import defaultdict
+import duration_observations as d
+zero = defaultdict(int)
+def request(method, route):
+    if route == "/webrtc/session":
+        return 200,json.dumps({"sessionId":str(iteration),"offer":"v=0\r\nm=video 9 RTP/AVP 96\r\n"}).encode()
+    if method == "DELETE":
+        deleted.add(route)
+        return 200,b'{"ok":true}'
+    if route.endswith("/ice"):
+        if route == "/webrtc/session/"+str(iteration)+"/ice" and route[:-4] not in deleted:
+            return 200,b'{"candidates":[]}'
+        return 404,b"unknown source session" if route.startswith("/whip/") else b"unknown session"
+    if route.endswith("/runtime/status"):
+        result={"ok":True,"sourceLifecycle":{"idle":True,"clientSessionAliases":0,"activePublishSources":0,"activeMetadataClients":0},
+                "debugCounters":{},"sessionManager":{},"webrtcHttp":{"metadataDataChannel":{"sessions":[]},"publishSources":[],"metadataSideChannel":{}},"analysisMatching":{}}
+    elif route.endswith("/source-health"):
+        result={"ok":True,"schema":"media-server.ops.source-health.v1","sourceHealth":[],"summary":{"total":0}}
+    else:
+        result={"enabled":True,"sentCount":iteration,"enqueuedCount":iteration,"storedCount":iteration}
+    return 200,json.dumps(result).encode()
+# 누락 카운터는 실제 응답에서 거부한다. 여기서만 모의 응답에 필수 0 값을 채운다.
+orig=d.counters
+def fields(data,names):
+    return orig({**dict.fromkeys(names.split(),0),**data},names)
+d.counters=fields
+deleted=set()
+for iteration in (1,2):
+    d.observe_iteration("offline",iteration,os.getpgrp(),12345,request)
+`],{cwd:path.join(projectRoot,'scripts/internal'),encoding:'utf8'}).trimEnd().split('\n')
+      .map(line=>JSON.parse(line.slice('duration-cycle '.length)));
+    const pid=produced[0].pid;
+    const storageEvidence={pid,cycles:2,hashes:{}};
+    const returns=produced.map((cycle,i)=>{
+      const file='storage/idle-'+(i+1)+'.json';
+      const raw=Buffer.from(JSON.stringify({pid,monotonicNs:Number(cycle.finishedNs)+10,
+        'event-post':{enabled:true,sentCount:i+2},'event-storage':{...cycle.state.storage,enqueuedCount:i+2,storedCount:i+2}}));
+      storageEvidence.hashes[file.slice(8)]=digest(raw);
+      return [file,raw];
+    });
     for(const id of ['EVT-024','CLIENT-019']){
       const def=defs.find(d=>d.id===id);
       const receipt={id,commit:'a',tree:'b',area:'30min'};
@@ -1138,12 +1231,12 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         iterations,observedIterations:iterations.length};
       const delegatedSteps=[...iterations.flatMap(row=>row.cases.map(({caseId:name,result})=>({name,result}))),
         {name:'main-runtime-idle',result:'pass'}];
-      const supervision={area:'30min',raw:JSON.stringify({delegatedSteps,iterationEvidence:{ledger}})};
+      const supervision={area:'30min',raw:JSON.stringify({delegatedSteps,storageEvidence,iterationEvidence:{ledger}})};
       const refs=attachMeasurementReferences({featureId:id,checks,invocationId:'offline'},def,'30min',{receipt,uiReceipt,uiObservations});
       let frames=12;
       const side={forward:2,reverse:1,any:3};
       const measure=(mutate=()=>{},owner=def,area='30min',extra=false)=>{
-        const logs=new Map(),values=[],sources=[];
+        const logs=new Map(returns),values=[],sources=[];
         for(const [i,{name}] of delegatedSteps.entries()){
           if(name.endsWith('runtime-idle')){
             const file=name.replaceAll('-','_')+'.ndjson';
@@ -1159,10 +1252,16 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
               flakyReceived:4,schemaSha256:sha256};
           const row={schema:'media-server.longrun-step-measurements.v1',step:name,fixture:false,
             sourceSha256:{live:sha256,stdout:sha256,case:sha256,summary:sha256},invocationId:'offline',observed};
+          if(name.endsWith('va-events'))observed.cycle=structuredClone(produced[Number(name.split('-')[1])-1]);
           mutate(row);
+          if(observed.cycle)row.sourceSha256.cycle=digest(JSON.stringify(observed.cycle));
           const bytes=Buffer.from(JSON.stringify(row));
           logs.set(file,bytes);
           if(name.endsWith('va-events') && frames!==null){
+            if(observed.cycle){
+              values.push(observed.cycle);
+              sources.push({file,path:['observed','cycle'],sha256:digest(bytes)});
+            }
             values.push(frames);
             sources.push({file,path:['observed','tracking','decodedFrames'],sha256:digest(bytes)});
             if(extra){
@@ -1193,6 +1292,20 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         ['va-events',r=>r.observed.directions.edge=1]])
         assert.throws(()=>measure(row=>{if(row.step==='soak-1-'+step)edit(row);}));
       measure();
+      for(const [change,reason] of [
+        [v=>delete v.cycle,/missing operation cycle/],
+        [v=>v.cycle.invocation='old',/foreign or missing/],
+        [v=>v.cycle=structuredClone(produced[0]),/foreign or missing/],
+        [v=>v.cycle.requests[1].route='/lab/runtime/status',/targeted status/],
+        [v=>v.cycle.session.ownerSha256=produced[0].session.ownerSha256,/invalid codec owner/],
+        [v=>v.cycle.session.steps.at(-1).status=200,/invalid codec lifecycle/],
+        [v=>v.cycle.state.storage.storedCount=100,/inconsistent cumulative/],
+        [v=>v.cycle.state.post.sentCount=3,/per-cycle/],
+        [v=>v.cycle.pid++,/changed cycle owner/],
+        [v=>v.cycle.startedNs=produced[0].startedNs,/out of order/],
+      ])assert.throws(()=>measure(r=>{if(r.step==='soak-2-va-events')change(r.observed);}),reason);
+      const [held]=returns.splice(0,1);
+      assert.throws(measure,/missing cycle return/);returns.unshift(held);
       const link=refs.checks.boundary.supplements[0];
       for(const patch of [{kind:'normal'},{area:'stabilization'},{id:'other'},{observed:'other'}]){
         refs.checks.boundary.supplements=[{...link,...patch}];assert.throws(measure);

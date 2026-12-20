@@ -106,7 +106,7 @@ async function readWebSocketSession(pathname, options = {}) {
   const wsUrl = new URL(pathname, wsBase).toString();
   return await new Promise((resolve, reject) => {
     const controls = [];
-    let metadata = null;
+    let metadata = null, first = null;
     let settled = false;
     let opened = false;
     const expectedControlCount = Number(options.expectedControlCount || 0);
@@ -141,12 +141,12 @@ async function readWebSocketSession(pathname, options = {}) {
       if (expectedControlCount > 0 && controls.length < expectedControlCount) {
         return;
       }
-      if (expectMetadata && metadata == null) {
+      if (expectMetadata && (metadata == null || (options.progress && metadata === first))) {
         return;
       }
       finishResolve({
         controls,
-        metadata,
+        first,metadata,
       });
     }
 
@@ -173,6 +173,12 @@ async function readWebSocketSession(pathname, options = {}) {
         if (payload.schema === "media-server.va.metadata-control.v1") {
           controls.push(payload);
         } else {
+          if (options.progress) {
+            assertRuntimeMetadata(payload,"continuing tap");
+            if (!first) first=payload;
+            else if (payload.frameId===first.frameId && payload.pts===first.pts) return;
+            else if (!(payload.frameId>first.frameId && payload.pts>first.pts)) fail("WS metadata regressed");
+          }
           metadata = payload;
         }
         maybeResolve();
@@ -232,8 +238,8 @@ const tapId = created.tapId;
 if (!tapId) fail("failed to create explicit analysis tap");
 
 const tapPayload = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=100&maxMessages=1&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 1000)}`,
-  { expectMetadata: true }
+  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=100&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 1000)}`,
+  { expectMetadata: true, progress:true }
 );
 assertRuntimeMetadata(tapPayload.metadata, "tapId WebSocket");
 logPass("WebSocket tapId 재사용 metadata schema 확인");
@@ -325,4 +331,11 @@ logPass("WebSocket reset 기본값 복원 확인");
 await fetchJson(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, { method: "DELETE" });
 logPass("WebSocket smoke용 명시적 analysis tap 삭제 확인");
 
+if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+  const projection = row => ({schema:row.schema,frameId:row.frameId,pts:row.pts,
+    tracks:row.tracks.length,events:row.events.length,scenarios:row.scenarios.length});
+  console.log(JSON.stringify({webSocket:{temporary:projection(temp.metadata),first:projection(tapPayload.first),selected:projection(tapPayload.metadata),
+    target:tapId,filter:subscribeAck.filter.eventTypes,paused:unsubscribeAck.subscribed,status:statusAck.subscribed,
+    resumed:resumeAck.subscribed,reset:resetAck.filter.eventTypes,metrics:resetAck.includeMetrics}}));
+}
 console.log("[summary] pass=9 fail=0");

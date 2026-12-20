@@ -297,6 +297,7 @@ try {
       console.error(JSON.stringify({command,exit:error.code,signal:error.signal,stdout:error.stdout,stderr:error.stderr}));
       throw error;
     }
+    await observeMediaTransports();
   }
   completed = true;
 } catch (error) {
@@ -512,6 +513,89 @@ async function observeSelectedTap() {
   assert(returned.activeTaps === 0 && returned.taps.length === 0 && registry() === original,
     "LAB-019 selected tap was not returned independently");
   tapId = "";
+}
+
+// 자식이 시작 시 tap을 정리하므로 격리 서버의 기존 작업이 모두 반환된 뒤에만 호출한다.
+async function observeMediaTransports() {
+  const root="/lab/analysis/taps";
+  const idle=async()=>{
+    const state=(await request("GET",root,undefined,200)).json;
+    assert(state.activeTaps===0 && state.taps.length===0,"unreturned transport tap");
+  };
+  await idle();
+  // 정적 redaction의 원본 쌍과 픽셀 비교를 그대로 사용한다. 다른 서버나 공용 결과 경로는 금지한다.
+  const directory=path.join(managedWorkDir,"redaction");
+  const report=path.join(managedWorkDir,"redaction.json");
+  const asset="va-four-scene-sample.png";
+  const env={...process.env,MEDIA_SERVER_SKIP_LOCAL_ENV:"1",MEDIA_SERVER_VERIFY_REDACTION_HTTP_BASE:httpBase,
+    MEDIA_SERVER_VERIFY_REDACTION_WORK_DIR:directory,MEDIA_SERVER_VERIFY_REDACTION_IMAGE_FILE:"",
+    MEDIA_SERVER_VERIFY_REDACTION_MIN_INSIDE_DIFF:"2.0",MEDIA_SERVER_VERIFY_REDACTION_REQUIRE_IDLE_PRECHECK:"1"};
+  await promisify(execFile)("./server.sh",["verify-redaction","--static-only","--asset",asset,"--summary-file",report],{env});
+  const summary=JSON.parse(fs.readFileSync(report));
+  assert(summary.status==="pass" && summary.httpBase===httpBase && summary.workDir===directory &&
+    summary.imageAsset===asset && !summary.imageFile,"wrong redaction input");
+  const file=name=>fs.readFileSync(path.join(directory,"static_"+name));
+  const readback=JSON.parse(file("metadata.json")), pixels=JSON.parse(file("pixel_diff.json"));
+  const {normalOverlay,redactedOverlay,...comparison}=pixels;
+  const dimensions=name=>{
+    const raw=file(name);
+    assert(raw[0]===255 && raw[1]===216,"expected JPEG");
+    // JPEG의 실제 SOF에서 차원을 읽는다. 압축 데이터의 marker 유사 바이트는 검색하지 않는다.
+    for(let at=2;at+9<raw.length && raw[at]===255;){
+      const type=raw[at+1],size=raw.readUInt16BE(at+2);
+      if(type===218 || size<2 || at+2+size>raw.length)break;
+      if([192,193,194].includes(type)){
+        return {height:raw.readUInt16BE(at+5),width:raw.readUInt16BE(at+7),
+          sha256:crypto.createHash("sha256").update(raw).digest("hex")};
+      }
+      at+=size+2;
+    }
+    throw new Error("redaction image has no dimensions");
+  };
+  const images=["snapshot.jpg","overlay.jpg","redaction_overlay.jpg"].map(dimensions);
+  assert(images.every(img=>img.width===readback.image.width && img.height===readback.image.height) &&
+    Array.isArray(readback.result.detections),"LAB-014 image content differs");
+  console.log(JSON.stringify({command:"verify-redaction",exit:0,signal:null,asset,images,comparison,
+    role:"development-off",detections:readback.result.detections.length}));
+  const ws="verify-ws-metadata",rtc="verify-webrtc-va-metadata";
+  for(const command of [ws,rtc]){
+    const args=[command,"--http-base",httpBase,"--file",fileToken];
+    const summary=path.join(managedWorkDir,"webrtc-metadata.json");
+    let port;
+    if(command===rtc){
+      port=await freePort();
+      ownedPorts.push(port);
+      args.push("--debug-port",String(port),"--summary-file",summary,"--log-file",path.join(managedWorkDir,"chrome.log"));
+    }
+    try {
+      const {stdout,stderr}=await promisify(execFile)("./server.sh",args,{env:{...process.env,
+        MEDIA_SERVER_SKIP_LOCAL_ENV:"1",TMPDIR:managedWorkDir}});
+      let observed;
+      if(command===ws){
+        const rows=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"webSocket":'));
+        assert(rows.length===1,"missing WS progression");
+        observed=JSON.parse(rows[0]).webSocket;
+      }else{
+        observed=JSON.parse(fs.readFileSync(summary,"utf8"));
+        assert(observed.ok && !observed.cleanupError && observed.httpBase===httpBase &&
+          observed.file===fileToken && observed.debugPort===port && observed.deleteStatus===200 &&
+          observed.retiredStatus===404 && observed.decodedFrames>0 && observed.acceptedIce>0,
+          "missing WebRTC decode, ICE or retirement");
+      }
+      // SDP·세션 ID와 파일 경로가 포함된 원문을 gate에 복사하지 않는다.
+      const digest=value=>crypto.createHash("sha256").update(value).digest("hex");
+      const fields=["offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",
+        "videoTrack","connectionState","iceConnectionState","deleteStatus","retiredStatus","dataChannelLabel",
+        "metadataMessageCount","metadataSequence","metadataSchema","metadataFieldTypes","metadataStalled","postedIce","invalidIce","isolation"];
+      console.log(JSON.stringify({command,exit:0,signal:null,httpBase,role:"development-off",
+        inputSha256:digest(fileToken),stdoutSha256:digest(stdout),stderrSha256:digest(stderr),
+        observed:command===ws?observed:Object.fromEntries(fields.map(key=>[key,observed[key]]))}));
+      await idle();
+    }catch(error){
+      console.error(JSON.stringify({command,exit:error.code,signal:error.signal,stdout:error.stdout,stderr:error.stderr}));
+      throw error;
+    }
+  }
 }
 
 async function readSseMetadata(route) {

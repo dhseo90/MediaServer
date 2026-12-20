@@ -265,7 +265,7 @@ async function requireViewerDenial(route, options = {}) {
   });
   const mime = response.headers.get("content-type");
   const bytes = Buffer.from(await response.arrayBuffer());
-  const error = route.startsWith("/lab/") ? "lab scope required" : "operator role and ops:read scope required";
+  const error = (route.startsWith("/lab/") || route==="/ws/va-metadata") ? "lab scope required" : "operator role and ops:read scope required";
   // 거부 응답이 예상 밖의 내용을 담아도 본문이나 인증 자료를 실패 로그에 남기지 않는다.
   console.log(JSON.stringify({viewerCheck:route.split("?")[0],status:response.status,length:bytes.length}));
   requireSame([response.status,mime?.split(";")[0]],[403,"application/json"],route + " viewer denial");
@@ -298,7 +298,7 @@ async function observeViewerScope(tapRoute) {
   if (runtimeSourceMaterialExposed(visible) || runtimeSourceUrlExposed(visible) || runtimeCredentialMaterialExposed(visible)) {
     throw new Error("private viewer material");
   }
-  const routes = ["/lab/files","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
+  const routes = ["/lab/files","/lab/analysis/image","/ws/va-metadata","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
     "/lab/analysis/bbox-diagnostics","/lab/analysis/state-dump","/lab/analysis/metrics-dump",
     "/lab/analysis/rules","/lab/analysis/va-rules","/lab/analysis/taps","/lab/analysis/events/records",
     "/lab/analysis/event-post/status","/lab/analysis/event-storage/status","/ops/api/vlm/profiles",

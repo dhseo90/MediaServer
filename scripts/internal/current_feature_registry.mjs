@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
-import {validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
+import {assertOwnedSession,validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -852,13 +852,15 @@ export function stabilizationProducers(definition){
   for(const command of definition.stabilizationCommands??[])ids.add((insideGate.get(command)??command).slice(7));
   const source='ops-source-registry-api',lab='v390-review4-lab-core-api',storage='storage-application-contracts';
   if(gateWindows.has(definition.id))ids.add(source);
+  if(mediaOperations.has(definition.id) || ['MEDIA-002','MEDIA-003','MEDIA-008'].includes(definition.id))ids.add(lab);
+  if(mediaOperations.has(definition.id) && definition.id.startsWith('LAB-'))ids.add(source);
   for(const runner of definition.runners??[]){
     const name=path.basename(runner).split('.')[0].replaceAll('_','-');
     if(name==='verify-project-feature-test-inventory')ids.add('project-inventory');
     if(name==='verify-release-metadata-consistency')ids.add('release-metadata');
     if(name.startsWith('verify-'))ids.add((insideGate.get(name)??name).slice(7));
     if(['verify-auth-routes','verify-auth-workflow','verify-auth-users'].includes(name)){
-      ids.add('auth-users');ids.add(source);
+      ids.add(source);
     }
     if(['bundle-browser','verify-ops-ui-click-e2e','verify-ops-client-ui-smoke','verify-ops-event-records-scope',
       'verify-ops-event-review-inbox','verify-ops-source-lifecycle','verify-ops-rules-roundtrip',
@@ -879,13 +881,123 @@ export function stabilizationProducers(definition){
     if(name==='verify-v390-server-longrun-runner-contract')ids.add('longrun-rejection-contract');
     if(runner.startsWith('test/vms/') && runner.endsWith('.test.mjs'))ids.add('vms-ui-boundary-contracts');
   }
+  for(const gate of ['auth-users','auth-routes','auth-bootstrap','auth-workflow'])ids.delete(gate);
+  if(authOperations.has(definition.id))ids.add(authOperations.get(definition.id).gate);
   return ids;
+}
+
+// 제품 API·저장소 단언 직후 출력한 값만 쓴다. 자격 자료는 원본에도 남기지 않는다.
+const authOperations=new Map();
+for(const [mode,groups] of Object.entries({
+  users:{
+    password_hash:['AUTH-008',3,true,true,true,false],
+    password_history:['UI-004 AUTH-009','400',2,false],
+    user_creation:['AUTH-012 AUTH-013 AUTH-014 AUTH-018','created','viewer-smoke','400',[]],
+    user_update:['AUTH-019','updated','operator',['ops:read'],false],
+    user_enabled:['AUTH-020 AUTH-021'],
+    password_reset:['AUTH-022',true,true,'401','302:/password/change'],
+    last_admin:['AUTH-023','409','409',true,'admin'],
+    invite_hash_redaction:['AUTH-011 AUTH-015',true,false,false,false,false],
+    invite_creation:['AUTH-033','inviteCreated',true,true,false,false],
+    invite_accept:['UI-007 AUTH-034','302','302','200',true,true,'viewer',true],
+    invite_invalid:['AUTH-035','401','410',true],
+    access_request_pending:['UI-008 AUTH-036 AUTH-039','pending','pending','401',0,false],
+    access_request_approved:['AUTH-037','approved','2',true],
+    access_request_rejected:['AUTH-038','rejected',0,0],
+  },
+  routes:{
+    client_projection:['SAFE-018',true,false,false],
+    timeline:['SAFE-095',false,[]],
+    field_bridge:['SAFE-039',false,false,false,false,0],
+    bearer:['AUTH-003 AUTH-010','401','401','200','200','403','operator'],
+    off:['AUTH-002','302:/setup','302:/ops/home','200','admin'],
+    admin:['AUTH-024','200','200','200','200','201','200','201','403',true],
+    viewer:['AUTH-026 AUTH-030 SRC-023','302:/client/live','403','403',['1']],
+    integrator:['AUTH-027','302:/auth/whoami','403',[],'200','200','403'],
+    readOnly:['AUTH-028','200','403','403'],
+    operator:['AUTH-029','created','30','200','403','403'],
+    lab:['AUTH-031 AUTH-032','200','403',false],
+    crossView:['AUTH-040','403','403','403'],
+    protected:['AUTH-041','401','403',false],
+    cors:['AUTH-042','403','403',''],
+  },
+  bootstrap:{
+    bootstrap:['AUTH-001 UI-002 UI-003 UI-005 AUTH-004 AUTH-005 AUTH-006 AUTH-007',
+      '302:/setup','302:/setup','403','401','302:/login','admin',['*'],'200','302:/login','302:/login'],
+  },
+}))for(const [op,[ids,...values]] of Object.entries(groups))for(const id of ids.split(' '))
+  authOperations.set(id,{gate:'auth-'+mode,op,values});
+
+function authObservation(id,kind,gate,source,readBytes){
+  const required=authOperations.get(id);
+  assert(required && required.gate===gate.id && gate.command==='./server.sh verify-'+gate.id,
+    'authentication operation belongs to another mode');
+  const lines=readBytes(source.file).toString().split(/\r?\n/);
+  const records=lines.flatMap((line,i)=>line.startsWith('{"authCheck":')?[{...JSON.parse(line),line:i+1}]:[]);
+  const single=({op,values})=>{
+    const rows=records.filter(row=>row.authCheck===op);
+    assert(rows.length===1 && isDeepStrictEqual(rows[0].values,values),'missing authentication effect: '+op);
+    return rows[0];
+  };
+  let fact;
+  if(required.op==='user_enabled'){
+    const changes=records.filter(row=>row.authCheck===required.op);
+    assert.deepEqual(changes.map(r=>r.values),[[false,false,'401','401'],[true,true,'302','200']],'wrong enable transition');
+    fact=changes[Number(id==='AUTH-021')];
+  }else if(required.op.startsWith('invite_')){
+    const sequence=['AUTH-011','AUTH-033','AUTH-034','AUTH-035'].map(key=>single(authOperations.get(key)));
+    assert(sequence.every((r,i)=>message(r.target) && r.target===sequence[0].target &&
+      (!i || r.line>sequence[i-1].line)),'invitation target or order differs');
+    fact=kind==='error'?sequence[3]:kind==='boundary'?sequence[0]:sequence.find(r=>r.authCheck===required.op);
+  }else fact=single(required);
+  assert(source.lines && source.lines[0]<=fact.line && fact.line<=source.lines[1],
+    'authentication assertion outside selected measurement: '+kind);
+}
+
+// 같은 권한 검사를 이미 실행한 토큰 서버에서도 요청·거부·부작용 원본을 확인한다.
+function checkScopeResponse(op,kind,rows){
+  const sample=(role,route,status)=>rows.some(({roleWindow,sample:r})=>roleWindow==='response' &&
+    r.role===role && r.route===route && r.method==='GET' && r.status===status && r.type==='application/json' &&
+    r.bytes>0 && hashPattern.test(r.sha256) && r.exposed===false);
+  if(op==='lab'){
+    const route='/lab/analysis/rules';
+    assert(kind==='error'?sample('viewer',route,403):
+      sample('operator',route,200) && (kind==='normal'?sample('operator','/lab/analysis/profiles',200):
+        rows.some(r=>r.method==='GET' && r.role==='admin' && r.status===200 &&
+          r.route?.startsWith('/ops/assets/') && hashPattern.test(r.sha256))),'missing LAB authorization comparison');
+  }else if(op==='protected'){
+    const route='/client/api/views/1/events/search';
+    if(kind!=='boundary'){
+      assert(sample('anonymous',route,401) && (kind==='normal'?sample('viewer',route,403):
+        sample('anonymous','/auth/whoami',401)),'missing separate anonymous and forbidden responses');
+      return;
+    }
+    const denied=rows.find(r=>r.bulkStage==='denied'),restored=rows.find(r=>r.bulkStage==='restored');
+    assert(denied?.sources?.length && isDeepStrictEqual(denied.sources,restored?.sources) &&
+      rows.some(r=>r.method==='POST' && r.role==='viewer' && r.status===403 && r.route==='/ops/api/channels/bulk' &&
+        r.request?.operation==='disable' && r.request.dryRun===false && hashPattern.test(r.sha256)) &&
+      rows.some(r=>r.viewerDenied==='/ops/api/channels/bulk' && isDeepStrictEqual(r.fields,['error'])),
+      'missing rejected operation or state comparison');
+  }else assert.fail('missing assigned authentication assertion: '+op);
+}
+
+function checkSignaling(kind,gate,text){
+  assert.equal(gate.command,'./server.sh verify-whep-local-signaling --run','missing WHEP runtime');
+  const phases=[...text.matchAll(/^\[pass\] WLR(\d\d) /gm)].map(m=>Number(m[1]));
+  const required={normal:[4,5,6,7,8],error:[9,10],boundary:[11,12]}[kind];
+  assert.deepEqual(phases.filter(p=>required.includes(p)),required,'missing ordered WHEP exchange: '+kind);
 }
 
 // 반복 단계가 직접 제공하는 사실만 연결한다. 임의의 로그를 하나 더 인용해도
 // 시청·검색·설정 변경 등 실제로 수행하지 않은 동작의 생산자가 생기지 않는다.
 function durationProducer(id){
   switch(id){
+    case 'SRC-012':
+    case 'EVT-003': return 'GET /ops/api/source-health';
+    case 'EVT-001': return 'GET /ops/api/runtime/status';
+    case 'EVT-006': return 'GET /lab/analysis/event-storage/status';
+    case 'MEDIA-002':
+    case 'MEDIA-008': return 'owned WebRTC offer, ICE and retirement';
     case 'EVT-002': return 'GET /lab/runtime/status';
     case 'EVT-024': return 'runtime-idle drift';
     case 'CLIENT-019': return 'va-events decoding and runtime-idle';
@@ -896,6 +1008,52 @@ function durationProducer(id){
   }
 }
 
+// 회차마다 직전 회수 상태 → 새 세션 → 원래 VA/POST/복구/마스킹 → 같은 프로세스의 반환을 연결한다.
+function compareCycle(read,files,summary,row,iteration,owners,previous){
+  const c=row.observed.cycle;
+  assert(c && c.invocation===row.invocationId && c.iteration===iteration &&
+    row.sourceSha256.cycle===digest(JSON.stringify(c)),'foreign or missing operation cycle');
+  const {pid,port,state:s,session}=c;
+  assert(pid===summary.storageEvidence?.pid && Number.isSafeInteger(pid) && pid>1 &&
+    Number.isSafeInteger(port) && port>0 && port<65536 && (!previous || previous.port===port),'changed cycle owner');
+  const routes=['/lab/runtime/status','/ops/api/runtime/status','/ops/api/source-health',
+    '/lab/analysis/event-post/status','/lab/analysis/event-storage/status'];
+  assert(c.requests?.length===routes.length && routes.every((route,i)=>{
+    const r=c.requests[i];
+    return r.method==='GET' && r.route===route && r.status===200 && hashPattern.test(r.sha256) &&
+      r.sha256===s?.responseSha256?.[route];
+  }),'missing targeted status readback');
+  assert.deepEqual(s.lab,s.ops,'different runtime projections');
+  const idle=s.lab?.sessions;
+  assert(['activeSessions','resourceActiveSessions','registryActiveStreams','resourceActiveStreams','activeAnalysisTaps']
+    .every(k=>idle?.[k]===0) && s.lab.http?.egressSessions===0 && s.lab.http?.publishSessions===0,
+    'sessions active at cycle boundary');
+  const counts=['total','live','connecting','stale','offline','unknown'].map(k=>s.health?.[k]);
+  assert(counts.every(n=>Number.isSafeInteger(n) && n>=0) &&
+    counts[0]===counts.slice(1).reduce((x,y)=>x+y,0),'source state totals differ');
+  assertOwnedSession(session,owners);
+  const file='storage/idle-'+iteration+'.json',raw=read(file);
+  assert(raw && files.get(file)===digest(raw) && summary.storageEvidence.hashes[file.slice(8)]===digest(raw),
+    'missing cycle return');
+  const end=JSON.parse(raw);
+  assert(end.pid===pid && [c.startedNs,s.monotonicNs,c.finishedNs].every(t=>/^[1-9]\d*$/.test(t)) &&
+    BigInt(c.startedNs)>BigInt(previous?.time??0) && BigInt(c.startedNs)<BigInt(s.monotonicNs) &&
+    BigInt(s.monotonicNs)<BigInt(c.finishedNs) && BigInt(c.finishedNs)<BigInt(end.monotonicNs),
+    'repeated or out of order cycle');
+  const storage=end['event-storage'],post=end['event-post'];
+  for(const [before,after,last,field] of [[s.storage,storage,previous?.storage,'enqueuedCount'],
+    [s.post,post,previous?.post,'sentCount']]){
+    assert(before?.enabled===true && after?.enabled===true &&
+      [before[field],after[field]].every(v=>Number.isSafeInteger(v) && v>=0) &&
+      before[field]>=(last?.[field]??0) && after[field]>before[field],'missing per-cycle storage or POST progress');
+  }
+  assert([s.storage,storage].every(v=>v.failedCount===0 && v.writeFailedCount===0 && v.droppedCount===0 &&
+    Number.isSafeInteger(v.storedCount) && v.storedCount>=0 && v.storedCount<=v.enqueuedCount) &&
+    storage.storedCount>=s.storage.storedCount && s.storage.storedCount>=(previous?.storage.storedCount??0),
+    'inconsistent cumulative storage');
+  return {time:end.monotonicNs,port,storage,post};
+}
+
 // 연속 부하의 공통 원본이다. 기능별 조작·독립 판정이나 같은 후보의 기준 동작을 대체하지 않는다.
 function durationSamples(read,files,invocation,summary){
   assert(summary?.iterationEvidence?.ledger && Array.isArray(summary.delegatedSteps),'missing sealed iteration ledger');
@@ -903,7 +1061,9 @@ function durationSamples(read,files,invocation,summary){
   assert.deepEqual(validateIterationLedger(ledger,steps),[]);
   assert(message(invocation) && steps.filter(s=>s.name==='main-runtime-idle' && s.result==='pass').length===1,
     'missing final runtime return');
-  const idle=[];
+  const idle=[],owners=new Set();
+  let previous;
+  assert(summary.storageEvidence?.cycles===ledger.iterations.length,'missing cycle count');
   for(const iteration of ledger.iterations)for(const {caseId:name,result} of iteration.cases){
     assert.equal(result,'pass','incomplete load phase');
     if(name.endsWith('-runtime-idle')){idle.push(name);continue;}
@@ -913,6 +1073,7 @@ function durationSamples(read,files,invocation,summary){
     assert(row.schema==='media-server.longrun-step-measurements.v1' && row.invocationId===invocation &&
       row.fixture===false && row.step===name && hashPattern.test(row.sourceSha256.stdout),'foreign duration sample');
     if(name.endsWith('-va-events')){
+      previous=compareCycle(read,files,summary,row,iteration.iteration,owners,previous);
       assert(v.tracking.decodedFrames>0 && v.analyzedPackets>0,'no decoding or analysis progress');
       assert(v.directions.edge===0 && [v.directions.left,v.directions.right].every(side=>
         side.forward>0 && side.reverse>0 && side.any===side.forward+side.reverse),'missing direction controls');
@@ -945,6 +1106,111 @@ function gateRecords(sources,measured,assigned){
   }
   return rows;
 }
+// 같은 LAB 게이트의 다른 API·다른 전송이나 단순 종료 코드를 미디어 동작으로 읽지 않는다.
+const mediaOperations=new Map([
+  ...['MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-015','MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020',
+    'SAFE-002','SAFE-009'].map(id=>[id,'verify-webrtc-va-metadata']),
+  ['LAB-016','verify-ws-metadata'],['SAFE-004','verify-ws-metadata'],['LAB-014','image'],
+  ['SAFE-003','SSE'],['LAB-015','SSE'],['LAB-020','SSE'],
+]);
+function checkMediaCondition(id,kind,rows){
+  const operation=mediaOperations.get(id);
+  if(kind==='error' && id.startsWith('LAB-')){
+    const denied=rows.find(r=>r.role==='viewer' && r.status===403 && r.method==='GET' && hashPattern.test(r.sha256) &&
+      (operation==='image'?r.route==='/lab/analysis/image':operation==='verify-ws-metadata'?r.route==='/ws/va-metadata':
+        /^\/lab\/analysis\/taps\/[^/]+\/metadata\/stream$/.test(r.route)));
+    assert(denied && rows.some(r=>r.viewerDenied===denied.route && r.error==='lab scope required' &&
+      isDeepStrictEqual(r.fields,['error'])),'missing target-specific viewer denial');
+    return;
+  }
+  if(['MEDIA-002','MEDIA-008'].includes(id) || (kind==='error' && ['MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-019'].includes(id))){
+    const signaling=rows.find(r=>r.signaling)?.signaling;
+    assert(signaling,'missing session error control');
+    assertOwnedSession(signaling,new Set());
+    return;
+  }
+  if(operation)checkTransport(operation,rows);
+  if(['MEDIA-018','MEDIA-020'].includes(id)){
+    const {before:a,after:b}=rows.find(r=>r.command===operation).observed.isolation??{};
+    assert(a?.open===true && a.sent>0 && b?.open===false && b.connection==='connected' && b.frames>a.frames &&
+      b.failed>a.failed,'missing separate metadata failure and media progression');
+  }
+}
+
+function checkAssetReturn(rows,lab){
+  if(lab){
+    // 토큰 서버의 권한 있는 자산 조회와 LAB 서버의 활성 tap 전후를 각각 같은 실행 안에서 묶는다.
+    const effects=rows.filter(r=>r.effects),active=rows.find(r=>r.activeTapAssets)?.activeTapAssets;
+    const assets=rows.filter(r=>r.role==='admin' && r.route?.startsWith('/ops/assets/') && r.status===200);
+    assert(assets.some(r=>r.method==='GET' && r.length>0 && hashPattern.test(r.sha256)) &&
+      effects.length===2 && effects[0].effects.sessions && effects[0].effects.files &&
+      isDeepStrictEqual(effects[0].effects,effects[1].effects),'missing authorized asset comparison');
+    const a=active?.before;
+    assert(active?.requests===12 && a?.tapId && a.counts?.activeAnalysisTaps>0 &&
+      a.documents?.length===3 && a.documents.every(h=>hashPattern.test(h)) && hashPattern.test(a.registry) &&
+      isDeepStrictEqual(a,active.after),'missing active tap comparison');
+    return;
+  }
+  const probe=rows.find(r=>r.durationObservations)?.durationObservations.assetProbe;
+  const samples=probe?.samples;
+  assert(Array.isArray(samples) && samples.length>1,'missing asset state comparison');
+  const pairs=probe.requests.filter(r=>r.bodySha256);
+  assert(pairs.length===samples.length-1 && pairs.length>=2 && !(pairs.length%2) && pairs.every((r,i)=>
+    r.method===(i%2?'HEAD':'GET') && r.route===pairs[i-i%2].route && r.status===200 && r.contentLength>0 &&
+    r.readBytes===(i%2?0:r.contentLength) && hashPattern.test(r.bodySha256)),'missing asset request pair');
+  for(const s of samples){
+    assert(s.lab?.http?.egressSessions===0 && s.lab.http.publishSessions===0 && s.lab.sessions?.activeSessions===0 &&
+      s.lab.analysis?.activeTapCount===0 && s.lab.dataChannel && isDeepStrictEqual(s.lab,s.ops) &&
+      isDeepStrictEqual(s.lab,samples[0].lab) && isDeepStrictEqual(s.post,samples[0].post) &&
+      isDeepStrictEqual(s.storage,samples[0].storage),'asset caused runtime change');
+  }
+}
+
+function checkTransport(operation,rows){
+  if(operation==='image'){
+    const r=rows.find(r=>r.command==='verify-redaction'),c=r?.comparison;
+    assert(r?.role==='development-off' && r.exit===0 && r.signal===null && r.asset==='va-four-scene-sample.png' &&
+      c?.image?.width>0 && c.image.height>0 && c.personDetections>0 && r.detections>=c.personDetections &&
+      c.insidePixels>0 && c.insidePixels+c.outsidePixels===c.image.width*c.image.height &&
+      c.minInsideDiff===2 && c.insideAvgDiff>=c.minInsideDiff && r.images?.length===3 &&
+      r.images.every(i=>i.width===c.image.width && i.height===c.image.height && hashPattern.test(i.sha256)) &&
+      r.images[1].sha256!==r.images[2].sha256,'missing image dimensions or redaction pixels');
+    return;
+  }
+  if(operation==='SSE'){
+    const samples=rows.filter(r=>r.role==='development-off' && r.method==='SSE' && r.status===200 &&
+      r.mime==='text/event-stream' && /^\/lab\/analysis\/taps\/[^/]+\/metadata\/stream$/.test(r.route));
+    const a=samples[0],b=samples.at(-1);
+    assert(samples.length>=2 && samples.every(s=>s.route===a.route && hashPattern.test(s.sha256) &&
+      s.observed?.schema==='media-server.va.runtime-metadata.v1' && Array.isArray(s.observed.tracks) &&
+      Array.isArray(s.observed.events)) && b.observed.frameId>a.observed.frameId && b.observed.pts>a.observed.pts,
+      'missing same-tap SSE progression');
+    return;
+  }
+  const selected=rows.filter(r=>r.command===operation);
+  const [child]=selected,v=child?.observed;
+  assert(selected.length===1 && child.exit===0 && child.signal===null && child.role==='development-off' &&
+    hashPattern.test(child.inputSha256) && hashPattern.test(child.stdoutSha256) &&
+    /^http:\/\/127\.0\.0\.1:\d+$/.test(child.httpBase) && v,'missing owned media child');
+  if(operation==='verify-ws-metadata'){
+    assert(message(v.target) && v.selected?.frameId>v.first?.frameId && v.selected?.pts>v.first?.pts &&
+      [v.temporary,v.first,v.selected].every(r=>r?.schema==='media-server.va.runtime-metadata.v1' &&
+      [r.tracks,r.events,r.scenarios].every(n=>Number.isSafeInteger(n) && n>=0)) &&
+      isDeepStrictEqual(v.filter,['loitering']) && v.paused===false && v.status===false &&
+      v.resumed===true && isDeepStrictEqual(v.reset,[]) && v.metrics===true,'missing WS control transitions');
+    return;
+  }
+  assert(v.offerVideo>0 && v.offerH264===true && v.answerVideo>0 && v.answerAccepted===true &&
+    v.acceptedIce>0 && v.postedIce>0 && v.invalidIce?.status===400 &&
+    v.invalidIce.error==='candidate and sdpMLineIndex are required' && v.decodedFrames>0 && v.videoCodec?.toLowerCase()==='video/h264' &&
+    v.videoTrack===true && (['connected','completed'].includes(v.iceConnectionState) || v.connectionState==='connected') &&
+    v.deleteStatus===200 && v.retiredStatus===404,'missing SDP, ICE, decoded video or retirement');
+  assert(v.dataChannelLabel==='va-metadata' && v.metadataMessageCount>0 && v.metadataSequence>0 &&
+    v.metadataSchema==='media-server.webrtc.va-metadata.v1' && v.metadataStalled===false &&
+    digest(JSON.stringify(v.metadataFieldTypes))==='e11c527612491bf82f60f64015b9e4aadac7b96d81af51e475f8559bc008a76d',
+    'missing independent DataChannel delivery');
+}
+
 function checkBulk(id,kind,rows){
   if(kind==='error'){
     assert(rows.some(r=>r.method==='POST' && r.route==='/ops/api/channels/bulk' && r.role==='viewer' &&
@@ -1067,7 +1333,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       const command=insideGate.get(name)??name;
       const vlm=command==='verify-v230-vlm-opt-in-operational-evidence';
       const gates=stage.checks.filter(c=>c.command==='./server.sh '+command+
-        (vlm?' --json-report '+path.join(path.dirname(c.logPath),'vlm-operational.json'):''));
+        (command==='verify-whep-local-signaling'?' --run':vlm?' --json-report '+path.join(path.dirname(c.logPath),'vlm-operational.json'):''));
       const gate=gates[0];
       assert(gates.length===1 && gate.id===command.slice(7) && gate.status==='PASS' &&
         gate.actualExitCode===0 && gate.exitCode===0 && !gate.signal && !gate.error,
@@ -1137,9 +1403,33 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
     const product=registered && supervision.area==='stabilization'?gateRecords(check.sources,measured,assigned):null;
     if(product){
+      const gates=summary.stages.find(s=>s.id==='feature-gates').checks;
+      const auth=authOperations.get(definition.id);
+      let authMeasured=false,whepMeasured=false;
+      for(const source of assigned){
+        const matched=gates.filter(g=>path.basename(g.logPath)===path.basename(source.file));
+        if(!matched.length && path.basename(source.file)==='vlm-operational.json')continue;
+        assert.equal(matched.length,1,'ambiguous gate log');
+        const [gate]=matched;
+        if(['auth-users','auth-routes','auth-bootstrap'].includes(gate.id)){
+          authObservation(definition.id,kind,gate,source,readBytes);
+          authMeasured=true;
+        }
+        if(gate.id==='whep-local-signaling'){
+          checkSignaling(kind,gate,measured[check.sources.indexOf(source)]);
+          whepMeasured=true;
+        }
+      }
+      if(definition.id==='MEDIA-003')assert(whepMeasured,'missing owned WHEP signaling');
+      if(auth && !authMeasured)checkScopeResponse(auth.op,kind,product);
       if([...assigned].some(s=>/-(ops-source-registry-api|v390-review4-lab-core-api)\.log$/.test(s.file)))
         assert(product.length,'missing response or state observation: '+kind);
       if(['SRC-013','SRC-015'].includes(definition.id))checkBulk(definition.id,kind,product);
+      if(mediaOperations.has(definition.id) || ['MEDIA-002','MEDIA-003','MEDIA-008'].includes(definition.id)){
+        if(kind==='boundary' && /^(정적 자산 GET|권한이 있는 계정의 자산 조회)/.test(definition.expect.boundary))
+          checkAssetReturn(product,definition.id.startsWith('LAB-'));
+        else checkMediaCondition(definition.id,kind,product);
+      }
       if(kind==='normal')verifyOperationalPart(definition,check,product,assigned);
     }
     if(kind==='normal' && duration && registered){
@@ -1150,6 +1440,8 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const file='measurements/'+name.replace(/runtime-idle$/,'va-events')+'.json';
         assert(check.sources.some(s=>s.file===file && isDeepStrictEqual(s.path,['observed','tracking','decodedFrames'])),
           'missing decoding progress');
+        assert(check.sources.some(s=>s.file===file && isDeepStrictEqual(s.path,['observed','cycle'])),
+          'missing operation coordinate');
       }
       const producer=durationProducer(definition.id);
       assert(producer,'missing feature measurement beyond common load: '+definition.id);

@@ -205,8 +205,10 @@ export function mutationFields(caseId, value, route, stage, normalized) {
   }else if (adapter==='alert-delivery-persist-test'||adapter==='alert-delivery-dry-run'){
     const record=stage==='response'?value.delivery:value;
     if (route.endsWith('/test')) {
-      // 테스트 응답의 전송 내용과 외부 전달 판독은 기존 exact 원본이 담당한다.
       if(stage==='request')witness={testId:mutationTextDigest(value.id||value.deliveryId)};
+      if(stage==='response'&&caseId==='EVT-018')witness={
+        attempts:value.attempts?.map(deliveryFixtureAttempt),
+      };
     }else if(stage==='response'&&adapter==='alert-delivery-dry-run'){
       const id=mutationTextDigest(normalized?.payloadPreview?.deliveryId);
       assert(id,'missing normalized dry-run delivery identity');
@@ -223,6 +225,41 @@ export function mutationFields(caseId, value, route, stage, normalized) {
     witness={id:mutationTextDigest(stage==='response'?value.deleted:value.id||value.profileId)};
   }
   return witness?{...projected,witness}:projected;
+}
+
+export function deliveryFixtureAttempt(attempt){
+  return {
+    owner:mutationTextDigest(attempt?.deliveryId),
+    time:attempt?.attemptedAtMs,
+    delivered:attempt?.status==='delivered'&&attempt.transport==='fixture',
+    external:attempt?.externalDeliveryPerformed,
+    dryRun:attempt?.dryRun,
+    eventPostChanged:attempt?.eventPostPayloadChanged,
+    masked:attempt?.endpointMasked==='[redacted-alert-target]',
+  };
+}
+
+export function integrationMutationSurface(id){
+  if(id==='EVT-018')return {area:'alerts',attribute:'data-alert-delivery-id',absent:false};
+  if(id==='UI-023'||id==='UI-029')return {area:'vlm',attribute:'data-vlm-profile-row',absent:id==='UI-029'};
+  return null;
+}
+
+export function verifyIntegrationMutationSurface(id,fixtureId,observation,readback){
+  const plan=integrationMutationSurface(id);
+  if(!plan)return;
+  assert(observation?.ready===true && observation.count===(plan.absent?0:1),'missing integration list or wrong row cardinality');
+  if(plan.absent)return;
+  assert(observation.visible===true,'integration row is hidden');
+  if(plan.area==='alerts'){
+    assert(observation.delivered && observation.masked,'fixture delivery status or endpoint mask missing from the screen');
+  } else {
+    assert.equal(observation.id,mutationTextDigest(fixtureId),'VLM screen identifies another profile');
+    assert.equal(observation.selectedOptionId,mutationTextDigest(readback.selectedOptionId),'VLM screen option differs');
+    assert(observation.states.includes(readback.evaluation?.status) && observation.states.includes(readback.activation?.status),
+      'VLM screen evaluation or activation differs');
+    assert(observation.deleteEnabled,'VLM screen does not show the operator deletion control');
+  }
 }
 
 // 응답 전체가 커도 실제 단언 위치부터 보존한다. 비어 있는 배열, 누락, 표본 절단을 구분한다.
@@ -543,6 +580,62 @@ const ruleResponseKey = {
   'rule-profile-save': 'profile',
 };
 
+const ruleDisplayFields={
+  'rule-va-save':{
+    action:'view-va', row:'#opsVaRuleRows', badge:'.table-identity-id',
+    fields:{
+      '#opsVaRuleProfileSelect':'analysis.profileId',
+      '#opsVaRuleTemplateSeedSelect':'templateStart.ruleId',
+      '#opsVaRuleGeometryPointsInput':'event.region.points',
+    },
+  },
+  'rule-event-save':{
+    action:'view-event-template', row:'#opsEventRuleRows', badge:'.table-identity-template',
+    fields:{'#opsEventRuleModeSelect':'mode','#opsEventRuleTypeSelect':'type'},
+  },
+  'rule-profile-save':{
+    action:'view-profile', row:'#opsProfileRows', badge:'.table-identity-profile',
+    fields:{
+      '#opsProfileDetectorSelect':'detector','#opsProfileFpsInput':'fps','#opsProfileQueueInput':'maxQueue',
+      '#opsProfileConfidenceInput':'confidence','#opsProfileNmsInput':'nms',
+      '#opsProfileInputWidthInput':'inputWidth','#opsProfileInputHeightInput':'inputHeight',
+    },
+  },
+};
+
+// 기존 원본에서 화면 관측이 부족했던 저장 사례는 실제 목록과 저장 후 상세를 읽는다.
+const savedRuleDisplayOwners=new Set(['RULE-004','RULE-005','RULE-012','RULE-016','RULE-018','RULE-022','RULE-074']);
+export function ruleSavedDisplayPlan(id,adapter){
+  if(!savedRuleDisplayOwners.has(id))return null;
+  const plan=ruleDisplayFields[adapter];
+  assert(plan,'missing registered Rule display adapter');
+  if(id==='RULE-074')return {...plan,fields:{...plan.fields,'#opsEventRuleLineDirectionSelect':'scenario.allowedDirection'}};
+  return plan;
+}
+
+export function verifyRuleSavedDisplay(id,adapter,fixtureId,readback,display){
+  const plan=ruleSavedDisplayPlan(id,adapter);
+  if(!plan)return;
+  assert(display?.detail?.visible && display.detail.id===fixtureId &&
+    display.detail.viewMode && display.detail.saveComplete,'missing saved Rule detail or wrong identity');
+  assert.deepEqual(display.list,{id:fixtureId,count:1,visible:true},'missing saved Rule list row or wrong identity');
+  const expected={};
+  for(const [selector,path] of Object.entries(plan.fields)){
+    let value;
+    if(path==='mode')value=readback.scenario?'scenario':'event';
+    else if(path==='type')value=readback.scenario?.type??readback.event?.type;
+    else value=path.split('.').reduce((obj,key)=>obj?.[key],readback);
+    if(path==='event.region.points'){
+      assert(Array.isArray(value) && value.length>=2 && value.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),
+        'missing saved Rule geometry coordinates');
+      value=value.map(p=>p.x+','+p.y).join('\n');
+    }
+    assert(typeof value==='string'||Number.isFinite(value),'missing authoritative saved Rule field '+path);
+    expected[selector]=String(value);
+  }
+  assert.deepEqual(display.fields,expected,'saved Rule screen differs from authoritative fields');
+}
+
 // 등록된 폼 필드와 저장 API의 wire 표현을 주 조작과 재판독에서 함께 사용한다.
 export function registeredRuleForm(adapter, input, {formDefaults = true} = {}) {
   const control = (selector, value, path, kind = 'fill') => ({selector, value, path, kind});
@@ -682,6 +775,7 @@ function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
   for(const [name,record] of Object.entries({request,response,readback})){
     assertRegisteredRuleFields(adapter,input,record,item.caseId+' '+name);
   }
+  verifyRuleSavedDisplay(item.caseId,adapter,fixtureId,readback,mutation.rendered);
 }
 
 function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fixtureId) {
@@ -717,6 +811,8 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
   }else if(adapter==='vlm-profile-save'){
     const expected={id,selectedOptionId:mutationTextDigest('local-qwen3-vl-8b')};
     for(const stage of [selection,submitted,saved,readback])assert.deepEqual(stage,expected,'VLM profile selection differs');
+    verifyIntegrationMutationSurface(item.caseId,fixtureId,mutation.integrationSurface,
+      {...values.readback.selected,selectedOptionId:'local-qwen3-vl-8b'});
   }else if(adapter==='channel-source-view-pair'){
     const [kind,locatorField,locator]=expectedChannelInput(item.caseId,fixtureId,input);
     const source=mutationSourceWitness({kind,[locatorField]:locator});
@@ -745,10 +841,19 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
         'delivery saved state or endpoint masking differs');
       const test=writes.find(row=>row.path==='/ops/api/alerts/deliveries/test');
       assert.equal(test?.request.witness?.testId,id,'alert test refers to another delivery');
+      const attempts=test.response.witness?.attempts;
+      assert.equal(attempts?.length,1,'missing or ambiguous fixture attempt response');
+      const [attempt]=attempts;
+      assert(attempt.owner===id && Number.isSafeInteger(attempt.time) && attempt.time>0 && attempt.delivered &&
+        attempt.external===false && attempt.dryRun===false && attempt.eventPostChanged===false && attempt.masked,
+      'wrong fixture attempt or side effects');
+      assert.deepEqual(mutation.fixtureAttempt,attempt,'independent fixture attempt readback differs');
+      verifyIntegrationMutationSurface(item.caseId,fixtureId,mutation.integrationSurface);
     }else assert.deepEqual(saved,{id},'alert dry run response refers to another delivery');
   }else if(mutation.method==='DELETE'){
     assert.deepEqual(values.before.witness,{id},'delete baseline refers to another fixture');
     assert.deepEqual(saved,{id},'delete response refers to another fixture');
+    verifyIntegrationMutationSurface(item.caseId,fixtureId,mutation.integrationSurface);
   }
 }
 
@@ -865,8 +970,12 @@ export function checkControlObservation(id,control,primary,traceSha256) {
     const fixture=ruleControlFixture(id),target=ruleControls[id];
     const fixtureId=target.warning==='missing-profile'?fixture.profileId:fixture.templateId;
     const warning=[{kind:target.warning,title:ruleReferenceWarning(id,fixture),visible:true}];
-    assert.deepEqual(control,{selector:target.selector,before:[],after:warning,reloaded:warning,
-      reload:[{method:'GET',path:'/ops/api/rules/catalog',status:200}]});
+    assert.equal(control?.selector,target.selector,'wrong Rule reference warning control');
+    assert.deepEqual(control.before,[],'Rule reference warning existed before deletion');
+    assert.deepEqual(control.after,warning,'missing Rule reference warning after deletion');
+    assert.deepEqual(control.reload,[{method:'GET',path:'/ops/api/rules/catalog',status:200}],
+      'missing Rule catalog refresh response');
+    assert.deepEqual(control.reloaded,warning,'Rule reference warning did not survive refresh');
     const mutation=readback?.runtimeMutationReadback;
     assert(mutation?.fixtureId===fixtureId && mutation.method==='DELETE' && mutation.observedPresent===false,
       'deleted fixture remains present or its readback is missing');
@@ -946,16 +1055,18 @@ export function checkControlObservation(id,control,primary,traceSha256) {
       count:1,visible:true,action:'/login',method:'post'});
   }else if(ruleControls[id]?.kind==='numeric-validation'){
     const required=numericRuleFields(id);
-    assert.equal(control?.length,required.length);
+    assert.equal(control?.length,required.length,'missing numeric Rule measurements');
     for(const [i,{selector,original,min,step,max,label,invalid}] of required.entries()){
       const {accepted,denied,restored,requests}=control[i];
       assert.equal(control[i].selector,selector);
       assert.equal(control[i].original,original);
-      assert.deepEqual(accepted,[min,...(max?[max]:[])].map(value=>({value,min,step,max,valid:true})));
+      assert.deepEqual(accepted,[min,...(max?[max]:[])].map(value=>({value,min,step,max,valid:true})),
+        'numeric Rule boundary did not reach expected state');
       assert.deepEqual(denied,invalid.map(value=>({value,min,step,max,valid:false,
-        label:value==='2.5'?label+'은(는) 정수여야 합니다.':label,visible:true})));
-      assert.deepEqual(restored,{value:original,min,step,max,valid:true});
-      assert.deepEqual(requests,[]);
+        label:value==='2.5'?label+'은(는) 정수여야 합니다.':label,visible:true})),
+        'missing numeric Rule rejection or displayed reason');
+      assert.deepEqual(restored,{value:original,min,step,max,valid:true},'numeric Rule input was not restored');
+      assert.deepEqual(requests,[],'numeric Rule validation issued a write');
     }
   }else if(id==='RULE-069'){
     assert.deepEqual(control,{selector:'#opsEventRuleCooldownInput',original:'6000',invalid:'-1',
@@ -1053,8 +1164,10 @@ export function verifyWindow(id,child) {
     const primaryWrites=writes.filter(w=>w.method===action.endpoint.method && w.path===endpoint);
     assert.equal(primaryWrites.length,1,'missing or repeated primary write');
     assert(action.endpoint.allowedStatuses.includes(primaryWrites[0].status),'primary write status differs from registration');
-    if(lifecycle.requestBinding){
-      const required=lifecycle.requestBinding.expectedRequests;
+    {
+      const required=lifecycle.requestBinding?.expectedRequests??
+        [{method:action.endpoint.method,pathTemplate:action.endpoint.path}];
+      assert.equal(writes.length,required.length,'unexpected write outside registered mutation');
       const indexes=required.map(({method,pathTemplate})=>{
         const path=pathTemplate.replaceAll('{fixtureId}',encodeURIComponent(fixtureId));
         const matches=writes.filter(row=>row.method===method && row.path===path);
@@ -1095,6 +1208,11 @@ export function verifyWindow(id,child) {
       assert.equal(m.reviewChain.correlationId,observed.action.correlationId,'event review action differs');
     }
     if(m.method==='DELETE')assert.equal(values.readback.selected,null);
+    if(['UI-029','EVT-037','EVT-068'].includes(id)){
+      const files=id==='UI-029'?['sources','views','events']:['sources','views','events','analysis'];
+      for(const key of files)assert.deepEqual(after.files[key],before.files[key],'mutation changed unrelated '+key+' file');
+      assert.deepEqual(after.media,before.media,'mutation changed recorded evidence directory');
+    }
     if(Object.hasOwn(ruleResponseKey,lifecycle.adapter)){
       assert(input.operation==='create'?values.before.selected===null:values.before.selected?.id===fixtureId,
         'rule save baseline refers to another fixture or operation');
