@@ -9478,20 +9478,6 @@
         "diffSha256": "966d5068c05d8f475e079f5e79882c3d08379533c9d7838046675a245029e12c",
         "candidate": "63500b9447b7ee999974f8a1ebb7a1dd4d2bd937"
       }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
-      "review": "9eb90729f3227c43b29acea4315f4374af36b3fb446c51662c9a68969a201903",
-      "reviewer": "DEV-review-trust",
-      "implementationContext": "mediaServer-main-preaccept-43e7a699",
-      "reviewContext": "preaccept_review",
-      "delivery": "U7-43e7a699-preaccept-source",
-      "target": {
-        "base": "43e7a6996b6442cdfdcf7bb0de0f3bd08ec47597",
-        "tree": "0d987876011fb79be7b673854888436d2294f9d6",
-        "diffSha256": "966d5068c05d8f475e079f5e79882c3d08379533c9d7838046675a245029e12c",
-        "candidate": "63500b9447b7ee999974f8a1ebb7a1dd4d2bd937"
-      }
     }
   ]
 }
