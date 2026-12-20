@@ -930,7 +930,7 @@ for(const [mode,groups] of Object.entries({
 
 function authObservation(id,kind,gate,source,readBytes){
   const required=authOperations.get(id);
-  assert(required && required.gate===gate.id && gate.command==='./server.sh verify-'+gate.id,
+  assert(required && required.gate===gate.id && gate.command===['./server.sh','verify-'+required.gate].join(' '),
     'authentication operation belongs to another mode');
   const lines=readBytes(source.file).toString().split(/\r?\n/);
   const records=lines.flatMap((line,i)=>line.startsWith('{"authCheck":')?[{...JSON.parse(line),line:i+1}]:[]);
@@ -952,6 +952,34 @@ function authObservation(id,kind,gate,source,readBytes){
   }else fact=single(required);
   assert(source.lines && source.lines[0]<=fact.line && fact.line<=source.lines[1],
     'authentication assertion outside selected measurement: '+kind);
+  if(required.op.startsWith('access_request_'))assert(message(fact.target),'missing access request target');
+  // 같은 줄에 기록한 경우에도 실제로 대조한 요청·거부·사후 상태를 구분한다.
+  // 전체 값과 서버 모드를 검증한 뒤에만 해당 제품 단언의 필드를 선택한다.
+  const [a,b,c,d,e,f,g,h,i,j]=fact.values;
+  const parts={
+    bootstrap:[{before:a,after:e,principal:f,scopes:g},{emptyStore:b,hashless:c,passwordless:d},
+      {authorized:h,denied:i,logout:j}],
+    bearer:[{sources:c,rules:d,role:f},{anonymous:a,mutated:b},{users:e}],
+    off:[{landing:b},{auto:a},{users:c,principal:d}],
+    admin:[{users:a,rules:b,sources:c,usersApi:d,usersDom:i},{operatorAdmin:h},{source:e,rule:f,admin:g}],
+    protected:[{anonymous:a,forbidden:b},{anonymous:a,exposure:c},{forbidden:b,exposure:c}],
+    password_hash:[{count:a,encoded:b},{plaintext:e},{separateHashes:c,separateSalts:d}],
+    password_history:[{history:b},{reuse:a},{plaintext:c}],
+    user_creation:[{status:a,stored:b},{invalid:c},{exposed:d}],
+    user_enabled:[{stored:a,listed:b},{login:c},{protected:d}],
+    password_reset:[{stored:a,listed:b},{priorSession:c},{landing:d}],
+    last_admin:[{enabled:c,role:d},{disable:a},{demote:b}],
+    access_request_pending:[{created:a,stored:b},{login:c},{createdUsers:d,issued:e}],
+    viewer:[{landing:a},{ops:b,lab:c},{views:d}],
+    client_projection:[{view:a},{forbidden:b},{clientHtml:c}],
+    integrator:[{landing:a,events:d,metadata:e},{client:b,dashboard:f},{views:c}],
+    readOnly:[{read:a},{sourceWrite:b},{ruleWrite:c}],
+    operator:[{created:a,source:b},{readOnlySource:d,readOnlyRule:e},{rule:c}],
+    crossView:[{dashboard:a},{webrtc:b},{ops:c}],
+    cors:[{actual:a,preflight:b},{actual:a,allowOrigin:c},{preflight:b,allowOrigin:c}],
+  }[required.op];
+  if(parts)return parts[['normal','error','boundary'].indexOf(kind)];
+  return fact;
 }
 
 // 같은 권한 검사를 이미 실행한 토큰 서버에서도 요청·거부·부작용 원본을 확인한다.
@@ -1121,20 +1149,27 @@ function checkMediaCondition(id,kind,rows){
         /^\/lab\/analysis\/taps\/[^/]+\/metadata\/stream$/.test(r.route)));
     assert(denied && rows.some(r=>r.viewerDenied===denied.route && r.error==='lab scope required' &&
       isDeepStrictEqual(r.fields,['error'])),'missing target-specific viewer denial');
-    return;
+    return [denied];
   }
   if(['MEDIA-002','MEDIA-008'].includes(id) || (kind==='error' && ['MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-019'].includes(id))){
     const signaling=rows.find(r=>r.signaling)?.signaling;
     assert(signaling,'missing session error control');
     assertOwnedSession(signaling,new Set());
-    return;
+    return [signaling];
   }
-  if(operation)checkTransport(operation,rows);
+  if(!operation)return rows;
+  const samples=checkTransport(operation,rows);
   if(['MEDIA-018','MEDIA-020'].includes(id)){
-    const {before:a,after:b}=rows.find(r=>r.command===operation).observed.isolation??{};
-    assert(a?.open===true && a.sent>0 && b?.open===false && b.connection==='connected' && b.frames>a.frames &&
+    const v=samples[0].observed,{before:a,after:b}=v.isolation??{};
+    assert(a?.open===true && b?.open===false && b.connection==='connected' &&
+      [a.sent,a.frames,b.frames,a.failed,b.failed].every(n=>Number.isSafeInteger(n) && n>=0) &&
+      a.sent>0 && b.frames>a.frames &&
       b.failed>a.failed,'missing separate metadata failure and media progression');
+    if(kind==='normal')return [{framesBefore:a.frames,framesAfter:b.frames,connection:b.connection}];
+    if(kind==='error')return [{openBefore:a.open,openAfter:b.open,failedBefore:a.failed,failedAfter:b.failed}];
+    return [{sentBefore:a.sent,accepted:v.acceptedIce,posted:v.postedIce,deleted:v.deleteStatus,retired:v.retiredStatus}];
   }
+  return samples;
 }
 
 function checkAssetReturn(rows,lab){
@@ -1175,7 +1210,7 @@ function checkTransport(operation,rows){
       c.minInsideDiff===2 && c.insideAvgDiff>=c.minInsideDiff && r.images?.length===3 &&
       r.images.every(i=>i.width===c.image.width && i.height===c.image.height && hashPattern.test(i.sha256)) &&
       r.images[1].sha256!==r.images[2].sha256,'missing image dimensions or redaction pixels');
-    return;
+    return [r];
   }
   if(operation==='SSE'){
     const samples=rows.filter(r=>r.role==='development-off' && r.method==='SSE' && r.status===200 &&
@@ -1185,7 +1220,7 @@ function checkTransport(operation,rows){
       s.observed?.schema==='media-server.va.runtime-metadata.v1' && Array.isArray(s.observed.tracks) &&
       Array.isArray(s.observed.events)) && b.observed.frameId>a.observed.frameId && b.observed.pts>a.observed.pts,
       'missing same-tap SSE progression');
-    return;
+    return samples;
   }
   const selected=rows.filter(r=>r.command===operation);
   const [child]=selected,v=child?.observed;
@@ -1198,7 +1233,7 @@ function checkTransport(operation,rows){
       [r.tracks,r.events,r.scenarios].every(n=>Number.isSafeInteger(n) && n>=0)) &&
       isDeepStrictEqual(v.filter,['loitering']) && v.paused===false && v.status===false &&
       v.resumed===true && isDeepStrictEqual(v.reset,[]) && v.metrics===true,'missing WS control transitions');
-    return;
+    return selected;
   }
   assert(v.offerVideo>0 && v.offerH264===true && v.answerVideo>0 && v.answerAccepted===true &&
     v.acceptedIce>0 && v.postedIce>0 && v.invalidIce?.status===400 &&
@@ -1209,6 +1244,7 @@ function checkTransport(operation,rows){
     v.metadataSchema==='media-server.webrtc.va-metadata.v1' && v.metadataStalled===false &&
     digest(JSON.stringify(v.metadataFieldTypes))==='e11c527612491bf82f60f64015b9e4aadac7b96d81af51e475f8559bc008a76d',
     'missing independent DataChannel delivery');
+  return selected;
 }
 
 function checkBulk(id,kind,rows){
@@ -1315,6 +1351,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
   const registered=definition && supervision;
   const summary=registered?JSON.parse(supervision.raw):null;
   const coordinates=new Set();
+  const assertions=[];
   const producers=registered && !duration?stabilizationProducers(definition):null;
   if(registered){
     assert(observations.featureId===definition.id && definition.areas.includes(supervision.area) &&
@@ -1386,7 +1423,6 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     const assigned=new Set();
     if(registered){
       coordinates.add(JSON.stringify(check.sources.map(s=>[s.file,s.path,s.lines]).sort()));
-      if(kind==='boundary' && Object.values(observations.checks).every(c=>c.sources))assert(coordinates.size>1,'one measurement reused for all conditions');
       if(supervision.area==='stabilization'){
         const gates=summary.stages.find(s=>s.id==='feature-gates').checks;
         for(const s of check.sources)if(gates.some(g=>producers.has(g.id) && g.status==='PASS' && g.exitCode===0 &&
@@ -1405,6 +1441,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     if(product){
       const gates=summary.stages.find(s=>s.id==='feature-gates').checks;
       const auth=authOperations.get(definition.id);
+      const facts=[];
       let authMeasured=false,whepMeasured=false;
       for(const source of assigned){
         const matched=gates.filter(g=>path.basename(g.logPath)===path.basename(source.file));
@@ -1412,8 +1449,12 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         assert.equal(matched.length,1,'ambiguous gate log');
         const [gate]=matched;
         if(['auth-users','auth-routes','auth-bootstrap'].includes(gate.id)){
-          authObservation(definition.id,kind,gate,source,readBytes);
+          facts.push(authObservation(definition.id,kind,gate,source,readBytes));
           authMeasured=true;
+        }
+        if(gate.id==='ops-source-registry-api' || gate.id==='v390-review4-lab-core-api'){
+          assert(gate.command===['./server.sh','verify-'+gate.id].join(' ') &&
+            path.basename(source.file).endsWith('-'+gate.id+'.log'),'mismatched API invocation');
         }
         if(gate.id==='whep-local-signaling'){
           checkSignaling(kind,gate,measured[check.sources.indexOf(source)]);
@@ -1424,13 +1465,28 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(auth && !authMeasured)checkScopeResponse(auth.op,kind,product);
       if([...assigned].some(s=>/-(ops-source-registry-api|v390-review4-lab-core-api)\.log$/.test(s.file)))
         assert(product.length,'missing response or state observation: '+kind);
-      if(['SRC-013','SRC-015'].includes(definition.id))checkBulk(definition.id,kind,product);
+      let used=authMeasured?facts:product;
+      if(['SRC-013','SRC-015'].includes(definition.id)){
+        used=product.filter(r=>r.bulkStage || r.bulkOperation || r.command==='verify-ops-channel-bulk' ||
+          (r.method==='POST' && ['/ops/api/source-health/bulk','/ops/api/channels/bulk'].includes(r.route)));
+        checkBulk(definition.id,kind,used);
+      }
       if(mediaOperations.has(definition.id) || ['MEDIA-002','MEDIA-003','MEDIA-008'].includes(definition.id)){
         if(kind==='boundary' && /^(정적 자산 GET|권한이 있는 계정의 자산 조회)/.test(definition.expect.boundary))
           checkAssetReturn(product,definition.id.startsWith('LAB-'));
-        else checkMediaCondition(definition.id,kind,product);
+        else used=checkMediaCondition(definition.id,kind,product);
       }
       if(kind==='normal')verifyOperationalPart(definition,check,product,assigned);
+      // 안내문을 덧붙이거나 같은 응답을 중복 인용해 원본 좌표만 바꾼 경우를 구별한다.
+      // 서로 다른 단계에서 확정한 복합 관측은 여러 조건이 함께 사용할 수 있다.
+      if(used.length){
+        assertions.push(JSON.stringify([...new Set(used.map(row=>JSON.stringify(row)))].sort()));
+        if(assertions.length===3)assert(new Set(assertions).size>1,'one assertion reused for all conditions');
+      }
+    }
+    if(registered && kind==='boundary' && Object.values(observations.checks).every(c=>c.sources)){
+      // 한 좌표를 공유하려면 세 조건에서 각각 검증한 실제 필드가 모두 달라야 한다.
+      assert(coordinates.size>1 || new Set(assertions).size===3,'one measurement reused for all conditions');
     }
     if(kind==='normal' && duration && registered){
       // 감독기가 봉인한 매 회차 runtime-idle 원본의 마지막 표본과 종료 후 기준을 대조한다.

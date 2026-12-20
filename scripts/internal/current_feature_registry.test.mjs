@@ -7,7 +7,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {verifyPrimaryAction,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -1149,7 +1149,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
           const copy=structuredClone(rows);change(copy);
           const lines=['server started','ice deferred','server healthy',...copy.map(r=>JSON.stringify(r))];
           const data=Buffer.from(lines.join('\n')),sha256=digest(data);
-          const gate={logPath:file,id:'auth-users',command:'./server.sh verify-auth-'+mode,status:'PASS',actualExitCode:0,exitCode:0};
+          const gate={logPath:file,id:'auth-users',command:fixtureCommand('verify-auth-'+mode),status:'PASS',actualExitCode:0,exitCode:0};
           const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>[kind,{
             expected:def.expect[kind],sources:[{file,sha256,lines:ranges[i]}],
             observed:JSON.stringify([lines.slice(ranges[i][0]-1,ranges[i][1]).join('\n')])}]));
@@ -1167,6 +1167,61 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         assert.throws(()=>verify(undefined,undefined,'routes'),/another mode/);
       }
     }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  });
+
+  // 복합 로그도 전체 필드가 검증된 실제 단계만 한 줄에서 공유한다.
+  test('compound observations distinguish login phases and media failure from playback',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const verify=(id,gateId,row)=>{
+      const def=defs.find(d=>d.id===id),file='feature-gates-55-'+gateId+'.log';
+      const text=JSON.stringify(row),raw=Buffer.from(text),sha256=digest(raw);
+      const gate={id:gateId,command:fixtureCommand('verify-'+gateId),status:'PASS',actualExitCode:0,exitCode:0,logPath:file};
+      const checks=Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{
+        expected:def.expect[kind],sources:[{file,sha256,lines:[1,1]}],observed:JSON.stringify([text])}]));
+      compareChecks(()=>raw,new Map([[file,sha256]]),{area:'stabilization',featureId:id,checks},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+    };
+    const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
+    const begin=script.indexOf('assert_auth_bootstrap_authoritative_runtime() {');
+    const start=script.indexOf("<<'PY'\n",begin)+7,end=script.indexOf('\nPY\n',start);
+    assert(begin>=0 && start>begin && end>start);
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'setup-readback-')),store=path.join(dir,'users.json');
+    try{
+      const admin={username:'admin',role:'admin',enabled:true};
+      fs.writeFileSync(store,JSON.stringify({users:[{...admin,passwordHash:'fixture-opaque'}]}));
+      const input=['302:/setup','302:/setup','403','302:/login','401',
+        JSON.stringify({...admin,authenticated:true,scopes:['*']}),'media_server_session',store,'200',
+        '302:/login','302:/login','1','1','1',JSON.stringify({users:[admin]}),'fixture-secret'];
+      const bootstrap=JSON.parse(execFileSync('python3',['-IB','-c',script.slice(start,end),...input]));
+      verify('AUTH-001','auth-bootstrap',bootstrap);
+      for(const i of [0,2,3,4,7,8,9]){
+        const changed=structuredClone(bootstrap);changed.values[i]='unexpected';
+        assert.throws(()=>verify('AUTH-001','auth-bootstrap',changed),/missing authentication effect: bootstrap/);
+      }
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+    const media={command:'verify-webrtc-va-metadata',exit:0,signal:null,role:'development-off',
+      httpBase:'http://127.0.0.1:3302',inputSha256:digest('input'),stdoutSha256:digest('out'),observed:{
+        offerVideo:1,offerH264:true,answerVideo:1,answerAccepted:true,acceptedIce:2,postedIce:1,
+        invalidIce:{status:400,error:'candidate and sdpMLineIndex are required'},decodedFrames:24,
+        videoCodec:'video/H264',videoTrack:true,connectionState:'connected',deleteStatus:200,retiredStatus:404,
+        dataChannelLabel:'va-metadata',metadataMessageCount:3,metadataSequence:2,
+        metadataSchema:'media-server.webrtc.va-metadata.v1',metadataStalled:false,
+        metadataFieldTypes:{schema:'string',tracks:'array',events:'array',syncStatus:'string',metadataSequence:'number',
+          sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
+          syncToleranceMs:'number',coordinateSpace:'string'},
+        isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
+    for(const id of ['MEDIA-018','MEDIA-020']){
+      const read=row=>verify(id,'v390-review4-lab-core-api',row);
+      read(media);
+      for(const patch of [{open:true},{failed:0},{frames:12},{connection:'disconnected'},{failed:'1'}]){
+        const copy=structuredClone(media);Object.assign(copy.observed.isolation.after,patch);
+        assert.throws(()=>read(copy),/missing separate metadata failure/);
+      }
+      for(const patch of [{retiredStatus:200},{acceptedIce:0},{postedIce:0},{invalidIce:{status:200}}]){
+        const copy=structuredClone(media);Object.assign(copy.observed,patch);
+        assert.throws(()=>read(copy),/missing SDP, ICE/);
+      }
+    }
   });
 
   test('duration screen conditions cite their own UI and retain direct runtime samples',()=>{
@@ -1235,7 +1290,7 @@ for iteration in (1,2):
       const refs=attachMeasurementReferences({featureId:id,checks,invocationId:'offline'},def,'30min',{receipt,uiReceipt,uiObservations});
       let frames=12;
       const side={forward:2,reverse:1,any:3};
-      const measure=(mutate=()=>{},owner=def,area='30min',extra=false)=>{
+      const measure=(mutate=()=>{},owner=def,area='30min',extra=false,draft=refs)=>{
         const logs=new Map(returns),values=[],sources=[];
         for(const [i,{name}] of delegatedSteps.entries()){
           if(name.endsWith('runtime-idle')){
@@ -1276,8 +1331,8 @@ for iteration in (1,2):
           sources.push({file,path:['status'],sha256:digest(bytes)});
           values.push('ok');
         }
-        refs.checks.normal={...refs.checks.normal,sources,observed:JSON.stringify(values)};
-        compareChecks(name=>logs.get(name),new Map([...logs].map(([k,b])=>[k,digest(b)])),{...refs,featureId:owner.id},{...supervision,area},owner);
+        draft.checks.normal={...draft.checks.normal,sources,observed:JSON.stringify(values)};
+        compareChecks(name=>logs.get(name),new Map([...logs].map(([k,b])=>[k,digest(b)])),{...draft,featureId:owner.id},{...supervision,area},owner);
       };
       for(const other of defs)for(const area of other.areas.filter(a=>a.endsWith('min'))){
         const {durationProducer}=executionRequirement({id:other.id,definition:other},area);
@@ -1286,11 +1341,29 @@ for iteration in (1,2):
         if(durationProducer===null){
           for(const extra of [true,false])assert.throws(()=>measure(()=>{},other,area,extra),/missing feature measurement/);
         }
+        if(id==='EVT-024' && /^(GET |owned WebRTC )/.test(durationProducer)){
+          const expected=expectationsForArea(other,area);
+          const draft={area,featureId:other.id,invocationId:'offline',checks:{normal:{expected:expected.normal}}};
+          for(const kind of ['error','boundary']){
+            const source=uiOwnedConditions(other).includes(kind)?'actual-ui':'stabilization';
+            const observed=source+' '+kind;
+            draft.checks[kind]={expected:expected[kind],observed,supplements:[
+              {id:other.id,kind,area:source,observed,observationsSha256:digest(observed)}]};
+          }
+          measure(undefined,other,area,false,draft);
+          assert.throws(()=>measure(r=>{
+            if(r.step==='soak-1-va-events')delete r.observed.cycle;
+          },other,area,false,draft),/missing operation cycle/);
+          draft.checks.boundary.supplements[0].id='unrelated';
+          assert.throws(()=>measure(undefined,other,area,false,draft),/missing matching UI observation: boundary/);
+        }
       }
-      for(const [step,edit] of [['redaction',r=>r.invocationId='other'],['event-post-schema',r=>r.fixture=true],
-        ['event-post-recovery',r=>r.observed.after.failedCount=0],['redaction',r=>r.observed.overlay.jpegBytes=0],
-        ['va-events',r=>r.observed.directions.edge=1]])
-        assert.throws(()=>measure(row=>{if(row.step==='soak-1-'+step)edit(row);}));
+      for(const [step,edit,reason] of [['redaction',r=>r.invocationId='other',/foreign duration sample/],
+        ['event-post-schema',r=>r.fixture=true,/foreign duration sample/],
+        ['event-post-recovery',r=>r.observed.after.failedCount=0,/missing failed delivery before recovery/],
+        ['redaction',r=>r.observed.overlay.jpegBytes=0,/missing live overlay/],
+        ['va-events',r=>r.observed.directions.edge=1,/missing direction controls/]])
+        assert.throws(()=>measure(row=>{if(row.step==='soak-1-'+step)edit(row);}),reason);
       measure();
       for(const [change,reason] of [
         [v=>delete v.cycle,/missing operation cycle/],
@@ -1308,10 +1381,10 @@ for iteration in (1,2):
       assert.throws(measure,/missing cycle return/);returns.unshift(held);
       const link=refs.checks.boundary.supplements[0];
       for(const patch of [{kind:'normal'},{area:'stabilization'},{id:'other'},{observed:'other'}]){
-        refs.checks.boundary.supplements=[{...link,...patch}];assert.throws(measure);
+        refs.checks.boundary.supplements=[{...link,...patch}];assert.throws(measure,/missing matching UI observation: boundary/);
       }
       refs.checks.boundary.supplements=[link];
-      refs.checks.boundary.sources=refs.checks.normal.sources;assert.throws(measure);
+      refs.checks.boundary.sources=refs.checks.normal.sources;assert.throws(measure,/missing matching UI observation: boundary/);
       delete refs.checks.boundary.sources;
       if(id==='EVT-024'){
         sample.fields.activeAnalysisTaps=1;
@@ -1397,7 +1470,8 @@ for iteration in (1,2):
   test('assigned API gate excludes setup logs, foreign responses and incomplete bulk results',()=>{
     const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(f=>f.id==='SRC-013');
     const file='feature-gates-54-ops-source-registry-api.log';
-    const gate={id:'ops-source-registry-api',logPath:file,status:'PASS',exitCode:0,actualExitCode:0};
+    const gate={id:'ops-source-registry-api',command:fixtureCommand('verify-ops-source-registry-api'),
+      logPath:file,status:'PASS',exitCode:0,actualExitCode:0};
     const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
     const body={ok:true,schema:'media-server.ops.source-health.bulk.v1',operation:'check',status:'source-health-bulk',
       partialFailure:true,requestedCount:2,okCount:1,failCount:1,
@@ -1406,17 +1480,23 @@ for iteration in (1,2):
       request:{operation:'check',sourceIds:['1','9']},observed:body};
     const denied={method:'POST',route:'/ops/api/channels/bulk',status:403,role:'viewer',request:{dryRun:false}};
     const state={sources:['1'],views:['1'],visible:['1']};
-    const readback=(patch={})=>{
-      const rows=[health,denied,{bulkStage:'denied',...state},{bulkStage:'restored',...state},health];
+    const readback=(patch={},ranges=[['normal',1,1],['error',2,4],['boundary',5,5]],command=gate.command)=>{
+      const rows=[health,denied,{bulkStage:'denied',...state},{bulkStage:'restored',...state},health,'ok','done'];
       Object.assign(rows,patch);
       const lines=rows.map(r=>typeof r==='string'?r:JSON.stringify(r));
       const bytes=Buffer.from(lines.join('\n')),sha256=digest(bytes);
-      const checks=Object.fromEntries([['normal',1,1],['error',2,4],['boundary',5,5]].map(([kind,a,b])=>
+      const checks=Object.fromEntries(ranges.map(([kind,a,b])=>
         [kind,{expected:def.expect[kind],sources:[{file,sha256,lines:[a,b]}],
           observed:JSON.stringify([lines.slice(a-1,b).join('\n')])}]));
-      compareChecks(()=>bytes,new Map([[file,sha256]]),{featureId:def.id,area:'stabilization',checks},supervision,def);
+      const edited={...supervision,raw:JSON.stringify({stages:[{id:'feature-gates',checks:[{...gate,command}]}]})};
+      compareChecks(()=>bytes,new Map([[file,sha256]]),{featureId:def.id,area:'stabilization',checks},edited,def);
     };
     readback();
+    const padded=[['normal',1,5],['error',1,6],['boundary',1,7]];
+    assert.throws(()=>readback({},padded),/one assertion reused/);
+    const runtime={role:'admin',method:'GET',status:200,route:'/ops/api/runtime/status',sha256};
+    assert.throws(()=>readback({5:runtime,6:{...runtime,route:'/ops/api/source-health'}},padded),/one assertion reused/);
+    assert.throws(()=>readback({},undefined,fixtureCommand('verify-auth-users')),/mismatched API invocation/);
     for(const patch of [{0:'server ready'},{0:{...health,route:'/ops/api/channels/bulk'}},{1:{...denied,status:200}},
       {3:{...state,visible:[],bulkStage:'restored'}},{4:{...health,observed:{...body,okCount:2}}}])
       assert.throws(()=>readback(patch));
