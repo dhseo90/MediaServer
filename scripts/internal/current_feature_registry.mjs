@@ -1134,6 +1134,139 @@ function gateRecords(sources,measured,assigned){
   }
   return rows;
 }
+
+// runSourceRegistryContract는 변경 직후 목록과 디스크를 대조한 뒤 기능별 assertion을 출력한다.
+// 한 원본 구간에서 해당 assertion 직전의 요청과 상태만 사용한다. 뒤의 재활성화 PUT은 편집 증거가 아니다.
+const registryStages=new Map([
+  ...['SRC-001','SRC-002','SRC-003','SRC-004','SRC-005','SRC-006','SRC-007'].map(id=>[id,'sources']),
+  ['SRC-008','invalid'],['SRC-009','edit'],['SRC-010','disableSource'],
+  ['SRC-016','views'],['SRC-017','views'],['SRC-019','disableView'],
+  ...['SRC-018','SRC-021','SRC-022'].map(id=>[id,'mapping']),
+]);
+function checkRegistryStage(id,sources,measured,assigned){
+  const stage=registryStages.get(id);
+  if(!stage)return;
+  const sections=[];
+  for(const [index,source] of sources.entries()){
+    if(!assigned.has(source) || !source.file.endsWith('-ops-source-registry-api.log'))continue;
+    const lines=measured[index].split(/\r?\n/);
+    const end=lines.findIndex(line=>line.startsWith('[pass] '+id+' '));
+    if(end<0)continue;
+    sections.push(lines.slice(0,end).filter(line=>line.startsWith('{')).map(line=>JSON.parse(line)));
+  }
+  assert.equal(sections.length,1,'missing source registry assertion: '+id);
+  const [rows]=sections;
+  const call=(offset,method,route,status)=>{
+    const row=rows.at(-offset);
+    assert(row?.method===method && row.route===route && row.status===status && row.role==='admin' &&
+      hashPattern.test(row.sha256) && row.observed,'wrong registry operation: '+id);
+    return row.observed;
+  };
+  const sourcesPath='/ops/api/sources',viewsPath='/ops/api/views',client='/client/api/views';
+  const single=(list,key,value)=>{
+    const matches=list?.filter(row=>row[key]===value);
+    assert(matches?.length===1,'missing unique registry target: '+id);
+    return matches[0];
+  };
+  if(stage==='sources'){
+    const list=call(1,'GET',sourcesPath,200);
+    for(const [i,kind] of ['file','rtsp','hls','whep','webrtc'].entries()){
+      const write=call(6-i,'POST',sourcesPath,201);
+      const sourceId=String(i+1),stored=single(list.sources,'sourceId',sourceId);
+      assert(write.status==='created' && write.source?.sourceId===sourceId && write.source.kind===kind &&
+        stored.kind===kind && stored.enabled===true,'wrong created source: '+id);
+    }
+  }else if(stage==='invalid'){
+    assert.equal(call(1,'POST',sourcesPath,400).ok,false,'missing actual creation rejection');
+  }else if(stage==='views'){
+    const views=call(2,'GET',viewsPath,200).views,visible=call(1,'GET',client,200).views;
+    for(const [i,viewId] of ['1','2'].entries()){
+      const write=call(4-i,'POST',viewsPath,201);
+      assert(write.status==='created' && write.view?.viewId===viewId && write.view.sourceId===viewId &&
+        [views,visible].every(list=>single(list,'viewId',viewId).sourceId===viewId),'wrong created view: '+id);
+    }
+  }else if(stage==='mapping'){
+    const write=call(2,'PUT',viewsPath+'/1',200),read=call(1,'GET',client+'/1',200);
+    assert(write.status==='updated' && [write.view,read.view].every(v=>v?.viewId==='1' && v.sourceId==='2' &&
+      isDeepStrictEqual(v.allowedRuleIds,['13','14'])),'wrong client mapping: '+id);
+  }else{
+    const edit=stage==='edit',key=stage==='disableView'?'view':'source',field=key+'Id';
+    const path=key==='view'?viewsPath:sourcesPath;
+    const write=call(edit?2:4,edit?'PUT':'DELETE',path+'/1',200);
+    const listed=single(call(edit?1:3,'GET',path,200)[key+'s'],field,'1');
+    assert(write.status===(edit?'updated':'disabled') && write[key]?.[field]==='1' &&
+      [write[key],listed].every(r=>r.enabled===edit && (key==='view'?r.sourceId==='1':r.kind==='file')),
+    'wrong registry readback: '+id);
+    if(!edit)assert(call(2,'GET',client+'/1',404).ok===false &&
+      call(1,'POST',client+'/1/webrtc/session',404).ok===false,'missing disabled client and session refusal');
+  }
+}
+
+// 세 조건 모두 API 창을 쓰면 대상이 일치하는 대조가 필요하다. 단순 성공 응답 세 개나
+// 다른 요청의 거부를 조합할 수 없다. 구체적인 기능 효과는 해당 판독과 독립 검토에서 확인한다.
+const compactActions=new Map([['EVT-008','create'],['EVT-009','list'],['EVT-010','delete'],['EVT-011','download']]);
+function compareApiWindows(definition,{normal,error,boundary}){
+  const action=compactActions.get(definition.id);
+  if(action)assert(normal && error && boundary,'missing compaction API window');
+  if(definition.id==='LAB-019')assert(normal && error && boundary,'missing tap return window');
+  if(!normal || !error || !boundary)return;
+  const response=r=>message(r.route) && message(r.role) && message(r.method) &&
+    Number.isSafeInteger(r.status) && hashPattern.test(r.sha256);
+  const success=r=>response(r) && r.status>=200 && r.status<300;
+  const reads=[...normal,...boundary].filter(success);
+  const denied=error.filter(r=>response(r) && r.status>=400 && r.status<500);
+  if(action){
+    const compact='/lab/analysis/events/records/compact',compactions=compact+'ions';
+    const row=error.find(r=>r.selected);
+    assert(message(row?.name) && message(row.selected) && row.ids?.includes(row.selected) &&
+      row.removed===row.name && row.remaining?.length===0 && hashPattern.test(row.compactSha256) &&
+      row.before?.length && row.before.every(hash=>hashPattern.test(hash)) && isDeepStrictEqual(row.before,row.after) &&
+      row.ids.length===row.retained?.length && row.ids.every(id=>row.retained.includes(id)) &&
+      boundary.some(r=>isDeepStrictEqual(r,row)),'missing compact selection or original preservation');
+    const route=compactions+'/'+encodeURIComponent(row.name);
+    const at=(r,method,path)=>r.method===method && r.route===path && r.role==='development-off' && success(r);
+    const download=r=>at(r,'GET',route) && r.sha256===row.compactSha256 && r.observed?.eventId===row.selected;
+    // 공개 투영에는 파일명이 없다. 목록 크기와 대상 GET의 바이트 수, 실제 파일 지문을 함께 읽는다.
+    const file=error.find(download);
+    const listed=r=>at(r,'GET',compactions) && r.observed?.files?.length===1 &&
+      r.observed.files[0].sizeBytes===file.length;
+    const remove=r=>at(r,'DELETE',route) && r.observed?.deleted===true;
+    const create=r=>at(r,'POST',compact) && r.observed?.retainedRecords===1;
+    assert(file?.length>0 && (action==='delete'?
+      normal.some(remove) && normal.some(r=>at(r,'GET',compactions) && r.observed?.files?.length===0):
+      normal.some(listed) && (action==='download'?normal.some(download) && boundary.some(create):
+        normal.some(create) && boundary.some(remove) && (action==='list' || normal.some(download)))),
+    'missing matching compact request, response or file');
+    return;
+  }
+  if(definition.id==='LAB-019'){
+    const owned=r=>response(r) && r.role==='development-off';
+    const drop=normal.find(r=>owned(r) && r.method==='DELETE' && r.status===200 &&
+      /^\/lab\/analysis\/taps\/[^/]+$/.test(r.route) && r.observed?.ok===true && r.observed.activeTaps===0);
+    assert(drop && normal.some(r=>owned(r) && r.route==='/lab/analysis/taps' && r.status===200 &&
+      r.method==='GET' && r.observed?.activeTaps===0 && isDeepStrictEqual(r.observed.taps,[])) &&
+      denied.some(r=>owned(r) && r.route===drop.route && r.method==='GET' && r.status===404),
+    'missing tap retirement and same-target refusal');
+    for(const resource of ['va-rules','rules','profiles']){
+      const index=boundary.findIndex(r=>owned(r) && r.method==='DELETE' && r.status===200 &&
+        r.route.startsWith('/lab/analysis/'+resource+'/') && r.observed?.ok===true);
+      assert(index>=0 && boundary.slice(index+1).some(r=>owned(r) && r.route===boundary[index].route &&
+        r.method==='GET' && r.status===404),'missing separate deletion: '+resource);
+    }
+    return;
+  }
+  if(denied.some(r=>reads.some(q=>q.route===r.route && (
+    (r.status===404 && q.method==='DELETE' && r.method==='GET' && q.role===r.role) ||
+    (q.method===r.method && (![401,403].includes(r.status) || q.role!==r.role))))))return;
+  // 같은 API의 성공 응답에 명시된 차단 상태나 저장 불변은 별도의 원본으로 대조한다.
+  for(const {comparedProjection:route,previous,next} of boundary){
+    if(!route || !hashPattern.test(previous) || previous!==next)continue;
+    if(normal.some(n=>success(n) && n.method==='GET' && n.route===route &&
+      [error,boundary].every(rows=>rows.some(r=>success(r) && r.method===n.method && r.role===n.role &&
+        r.route===n.route && r.observed))))return;
+  }
+  assert.fail('missing correlated API refusal or state comparison');
+}
 // 같은 LAB 게이트의 다른 API·다른 전송이나 단순 종료 코드를 미디어 동작으로 읽지 않는다.
 const mediaOperations=new Map([
   ...['MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-015','MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020',
@@ -1352,6 +1485,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
   const summary=registered?JSON.parse(supervision.raw):null;
   const coordinates=new Set();
   const assertions=[];
+  const apiWindows={};
   const producers=registered && !duration?stabilizationProducers(definition):null;
   if(registered){
     assert(observations.featureId===definition.id && definition.areas.includes(supervision.area) &&
@@ -1439,6 +1573,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
     const product=registered && supervision.area==='stabilization'?gateRecords(check.sources,measured,assigned):null;
     if(product){
+      if(kind==='normal')checkRegistryStage(definition.id,check.sources,measured,assigned);
       const gates=summary.stages.find(s=>s.id==='feature-gates').checks;
       const auth=authOperations.get(definition.id);
       const facts=[];
@@ -1476,6 +1611,8 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           checkAssetReturn(product,definition.id.startsWith('LAB-'));
         else used=checkMediaCondition(definition.id,kind,product);
       }
+      if(!auth && used===product && product.some(row=>row.method && row.route))apiWindows[kind]=product;
+      if(kind==='boundary')compareApiWindows(definition,apiWindows);
       if(kind==='normal')verifyOperationalPart(definition,check,product,assigned);
       // 안내문을 덧붙이거나 같은 응답을 중복 인용해 원본 좌표만 바꾼 경우를 구별한다.
       // 서로 다른 단계에서 확정한 복합 관측은 여러 조건이 함께 사용할 수 있다.
@@ -3068,6 +3205,22 @@ export function reviewedRunDelta(root,from,to,features) {
           f.sharedInputs?.[file]?.predecessor===parent) &&
           [...retained].every(id=>rows.some(f=>f.id===id)),'unreviewed tool transition: '+file);
         for(const row of rows)retained.add(row.id);
+      }else if(file===inventoryFile && end){
+        // 기존 표를 그대로 두고 같은 단일 부모 변경에서 정의와 함께 추가한 승인 범위만 인정한다.
+        const original=git('show',parent+':'+file),updated=git('show',next+':'+file);
+        const previous=splitInventory(original),current=splitInventory(updated);
+        assert(digest(previous.historical)===legacyInventoryHash && original.at(-1)===10 &&
+          updated.subarray(0,original.length).equals(original) && updated.at(-1)===10 &&
+          current.scopes.length>previous.scopes.length,'intermediate inventory is not append-only');
+        const added=current.scopes.slice(previous.scopes.length);
+        const ids=new Set(snapshot.defs(parent).map(d=>d.id));
+        const fresh=snapshot.defs(next).filter(d=>!ids.has(d.id));
+        assert.deepEqual(fresh.map(d=>d.id).sort(),added.map(s=>s.id).sort(),'scope and definition additions differ');
+        for(const [id,review] of priorInputReviews(root,snapshot,end,fresh)){
+          assert(review.reviewed && review.reviewTarget.base===parent && review.reviewTarget.candidate===next &&
+            isDeepStrictEqual(review.scope,added.find(s=>s.id===id)),'missing independent inventory addition: '+id);
+          snapshot.ancestor(next,end);
+        }
       }else if(file===definitionsFile && end){
         const prior=new Map(snapshot.defs(parent).map(d=>[d.id,d])),updated=snapshot.defs(next);
         const changed=updated.filter(d=>!isDeepStrictEqual(prior.get(d.id),d));

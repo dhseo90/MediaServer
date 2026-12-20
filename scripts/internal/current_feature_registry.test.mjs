@@ -118,6 +118,38 @@ function compactReceipt(root,att,edit=()=>{}) {
   write(root,dir+digest(raw)+'.json',raw);
   return reviewReceipts(raw,att.target.candidate)[0];
 }
+// 새 범위가 다른 표 변경보다 먼저 독립 판정을 받은 경우만 과거 판정과 연결한다.
+scenario('appended-scope-history',({root,registry})=>{
+  const commit=(name,...files)=>{
+    git(root,'add','--',...files);
+    git(root,'commit','-qm',name);
+    return git(root,'rev-parse','HEAD');
+  };
+  const from=commit('Existing product inputs','product','tests');
+  const one=proposed('TEST-FIRST'),two=proposed('TEST-SECOND'),three=proposed('TEST-THIRD');
+  store(root,[one]);
+  const [pending]=registry(root);
+  const receipt=compactReceipt(root,approve(root,pending,{},undefined,from));
+  store(root,[one],[pending.scope],[receipt]);
+  commit('Publish only the first decision',attestationsFile,'test/fixtures/feature-reviews/'+receipt.review+'.json');
+  store(root,[one,two],[scope(one),scope(two)],[receipt]);
+  const second=commit('Second registration',inventoryFile,definitionsFile);
+  const approved=reviewedRunDelta(root,from,second,[]);
+  assert.equal(approved.get(inventoryFile).transitions.length,2);
+  store(root,[one,two,three],[scope(one),scope(two),scope(three)],[receipt]);
+  const late=commit('No intervening decision',inventoryFile,definitionsFile);
+  assert.throws(()=>reviewedRunDelta(root,from,late,[]),/missing independent inventory addition/);
+  const altered={...scope(one),scope:'another purpose'};
+  write(root,inventoryFile,inventory([altered,scope(two),scope(three)]));
+  const changed=commit('Rewrite earlier row',inventoryFile);
+  write(root,inventoryFile,inventory([altered,scope(two),scope(three),scope(proposed('TEST-OTHER'))]));
+  const mismatch=commit('Extra row without definition',inventoryFile);
+  assert.throws(()=>reviewedRunDelta(root,late,mismatch,[]),/not append-only/);
+  write(root,inventoryFile,inventory([altered,scope(two),scope(three),scope(proposed('TEST-OTHER')),scope(proposed('TEST-END'))]));
+  const last=commit('Unrelated scope cannot supply approval',inventoryFile);
+  assert.throws(()=>reviewedRunDelta(root,changed,last,[]),/scope and definition additions differ/);
+});
+
 scenario('successive-reviews',({root,registry})=>{
   const file='scripts/internal/owned-test.mjs',def=proposed('TEST-DELTA');
   def.runners.push(file);
@@ -1507,6 +1539,92 @@ for iteration in (1,2):
     assert.throws(()=>compareChecks(name=>logs.get(name),new Map(refs.map(s=>[s.file,s.sha256])),
       {featureId:channel.id,checks:{normal:{sources:refs,observed:JSON.stringify([setup,noise])}}},supervision,channel),
       /missing response or state/);
+  });
+
+  test('source registry edit requires the actual PUT and same-target list before its storage assertion',()=>{
+    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='SRC-009');
+    const id='ops-source-registry-api',file='feature-gates-54-'+id+'.log';
+    const gate={id,logPath:file,command:fixtureCommand('verify-'+id),status:'PASS',exitCode:0,actualExitCode:0};
+    const route='/ops/api/sources',source={sourceId:'1',kind:'file',enabled:true};
+    const response=(method,path,status,observed)=>({method,route:path,status,observed,role:'admin',
+      sha256:digest(JSON.stringify(observed))});
+    const edit=response('PUT',route+'/1',200,{status:'updated',source});
+    const list=response('GET',route,200,{sources:[source]});
+    const marker='[pass] SRC-009 source PUT/list/storage update readback';
+    const verify=rows=>{
+      const value=rows.map(r=>typeof r==='string'?r:JSON.stringify(r)).join('\n');
+      const bytes=Buffer.from(value),sha256=digest(bytes);
+      const checks={normal:{expected:def.expect.normal,sources:[{file,sha256,lines:[1,rows.length]}],
+        observed:JSON.stringify([value])}};
+      for(const kind of ['error','boundary']){
+        const observed='offline UI reference '+kind;
+        checks[kind]={expected:def.expect[kind],observed,supplements:[{area:'actual-ui',id:def.id,kind,
+          observationsSha256:digest(observed),observed}]};
+      }
+      compareChecks(()=>bytes,new Map([[file,sha256]]),{featureId:def.id,area:'stabilization',checks},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+    };
+    verify([edit,list,marker]);
+    assert.throws(()=>verify([edit,list,marker.replace('009','010')]),/missing source registry assertion/);
+    const create=response('POST',route,201,{status:'created',source});
+    assert.throws(()=>verify([create,response('POST',route,400,{ok:false}),create,marker]),/wrong registry operation/);
+    for(const change of [{method:'POST'},{route:route+'/2'},{role:'viewer'},{status:404}])
+      assert.throws(()=>verify([{...edit,...change},list,marker]),/wrong registry operation/);
+    assert.throws(()=>verify([list,edit,marker]),/wrong registry operation/);
+    assert.throws(()=>verify([edit,marker]),/wrong registry operation/);
+    assert.throws(()=>verify([edit,response('GET',route,200,{sources:[{...source,sourceId:'2'}]}),marker]),
+      /missing unique registry target/);
+    assert.throws(()=>verify([edit,response('GET',route,200,{sources:[{...source,enabled:false}]}),marker]),
+      /wrong registry readback/);
+  });
+
+  test('API windows bind refusal, cleanup and retrieval to the observed target',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const gateId='v390-review4-lab-core-api',file='feature-gates-55-'+gateId+'.log';
+    const gate={id:gateId,logPath:file,command:fixtureCommand('verify-'+gateId),status:'PASS',exitCode:0,actualExitCode:0};
+    const api=(method,route,status,observed)=>({method,route,status,observed,role:'development-off',
+      sha256:digest(JSON.stringify(observed))});
+    const verify=(id,groups)=>{
+      const def=defs.find(f=>f.id===id);
+      const lines=groups.flat().map(row=>JSON.stringify(row)),data=Buffer.from(lines.join('\n'));
+      const sha256=digest(data),checks={};let start=0;
+      for(const [index,kind] of ['normal','error','boundary'].entries()){
+        const end=start+groups[index].length;
+        checks[kind]={expected:def.expect[kind],sources:[{file,sha256,lines:[start+1,end]}],
+          observed:JSON.stringify([lines.slice(start,end).join('\n')])};
+        start=end;
+      }
+      compareChecks(()=>data,new Map([[file,sha256]]),{featureId:id,area:'stabilization',checks},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+    };
+    const root='/lab/analysis/',tap=root+'taps/tap-1',gone=api('GET',tap,404,{});
+    const granted=[api('DELETE',tap,200,{ok:true,activeTaps:0}),api('GET',root+'taps',200,{activeTaps:0,taps:[]})];
+    const cleanup=['va-rules','rules','profiles'].flatMap(prefix=>[
+      api('DELETE',root+prefix+'/123',200,{ok:true}),api('GET',root+prefix+'/123',404,{})]);
+    verify('LAB-019',[granted,[gone],cleanup]);
+    for(const patch of [{role:'admin'},{status:200},{route:root+'taps/tap-2'}])
+      assert.throws(()=>verify('LAB-019',[granted,[{...gone,...patch}],cleanup]),/same-target refusal/);
+    assert.throws(()=>verify('LAB-019',[granted,[gone],cleanup.slice(0,-1)]),/separate deletion: profiles/);
+    const unrelated=['event-storage/status','events/records/compact','events/records/compactions']
+      .map((suffix,i)=>[api(i===1?'POST':'GET',root+suffix,200,{ok:true})]);
+    assert.throws(()=>verify('SRC-009',unrelated),/missing source registry assertion/);
+    const compact=root+'events/records/compact',name='events.compact.1.jsonl',route=compact+'ions/'+name;
+    const download={...api('GET',route,200,{eventId:'a'}),length:73};
+    const list=api('GET',compact+'ions',200,{files:[{sizeBytes:73}]});
+    const create=api('POST',compact,200,{retainedRecords:1}),remove=api('DELETE',route,200,{deleted:true});
+    const selection={selected:'a',ids:['a','b'],name,removed:name,remaining:[],retained:['a','b'],
+      compactSha256:download.sha256,before:[sha256],after:[sha256]};
+    const scope=[[create,list,download],[download,selection],[remove,selection]];
+    verify('EVT-008',scope);
+    for(const patch of [{selected:'c'},{name:'other'},{remaining:[name]},{retained:['b']},{after:[]}]){
+      const changed=structuredClone(scope);
+      for(const group of changed)for(const row of group)if(row.selected)Object.assign(row,patch);
+      assert.throws(()=>verify('EVT-008',changed),/compact selection or original preservation/);
+    }
+    for(const patch of [{sha256:digest('foreign')},{length:100},{route:route+'-other'}]){
+      const changed=structuredClone(scope);Object.assign(changed[1][0],patch);
+      assert.throws(()=>verify('EVT-008',changed),/matching compact request/);
+    }
   });
 
   test('static contract rows alone cannot prove actual storage, delivery or a separate role action',()=>{
