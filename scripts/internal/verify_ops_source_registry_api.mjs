@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
-import { gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
+import { generatedIdFields, gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { activeInvocation } from "./official_run_binding.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { prepareSourceRegistryFixture, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
@@ -538,6 +538,7 @@ async function observeRoleWindows() {
     const entry={role,route,method:"GET",status:response.status,type,bytes:body.length,exposed,
       location:location?.match(/^\/[a-zA-Z/-]*$/)?.[0]??null,sha256:createHash("sha256").update(body).digest("hex"),
       data:publicFields(value,"",2048),models:modelFields(route,value)};
+    if(role==="operator" && route==="/ops/rules")entry.generatedId=generatedIdFields(text);
     console.log(JSON.stringify({roleWindow:"response",sample:entry}));
     rows.push(entry);
   }

@@ -6887,3 +6887,4 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `OPS-075` | v4.6.0 | change | 비대상 | V320 Step 7 Operator Resolution Flow 게이트 | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
 | `SAFE-094` | v4.6.0 | change | 비대상 | V310-S01 encoded clip contract boundary | 기존 기능과 권한 범위를 유지하며 새 실행의 판정은 해당 관측에 한정한다. |
 | `MEDIA-001` | v4.6.0 | change | 필수 | 공유 codec matrix의 RTSP egress 재생과 세션 수명 | 기존 안정화·30분·120분 범위에서 실행하며 추가 부하를 만들지 않는다. |
+| `LAB-050` | v4.6.0 | change | 비대상 | 설치 모의 검사의 공유 판독 변경과 기존 비활성 사유·동의 경계 | 설치·실제 공급자 호출 및 제품 동작 변경 없음 |

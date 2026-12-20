@@ -490,6 +490,16 @@ export function verifyGateModel(id,rows){
   }
 }
 
+// HTML에서 해당 VA 제어만 고른다. script 문자열·다른 편집기·숨긴 부모는 입력 자체의 형식을 대신하지 않는다.
+export function generatedIdFields(html){
+  const page=html.replace(/<!--[^]*?-->|<script\b[^>]*>[^]*?<\/script>/gi,'');
+  const tags=page.match(/<(?:input|span)\b[^>]*>/gi)??[];
+  const find=id=>tags.filter(tag=>new RegExp('\\sid=["\']'+id+'["\']').test(tag));
+  const fields=find('opsVaRuleIdInput'),displays=find('opsVaRuleIdDisplay');
+  return {count:fields.length,labels:displays.length,hidden:/^<input\b[^>]*\stype=["']hidden["']/i.test(fields[0]),
+    generated:/^<span\b[^>]*\sdata-generated-id=["']va-rule["']/i.test(displays[0])};
+}
+
 export function readGateWindow(rows,definition) {
   const targets=gateTargets(definition);
   const samples=targets.map(([role,route])=>{
@@ -518,6 +528,11 @@ export function readGateWindow(rows,definition) {
     }
     return r;
   });
+  if(definition.uiCases?.some(c=>c.observation?.kind==='generated-id')){
+    const page=samples.find(row=>row.role==='operator' && row.route==='/ops/rules');
+    assert.equal(page?.status,200);
+    assert.deepEqual(page.generatedId,{count:1,labels:1,hidden:true,generated:true});
+  }
   if(gateWindows.get(definition.id)==='model')verifyGateModel(definition.id,samples);
   return samples;
 }
@@ -739,10 +754,138 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
 
 export const retiredUiPaths=Object.freeze(['/lab/rules','/lab/import','/webrtc/test','/missing-product-ui-route']);
 
+// 기본 동작과 별도로 필요한 실제 제어를 등록한다. 구 버전의 주 조작 자체는 보존한다.
+// 입력 한계는 제품 폼·저장 거부 계약에서, 정상 값은 등록된 가역 fixture에서 가져온다.
+// 삭제·참조 검증과 저장만 확인하는 시나리오는 여기에 포함되지 않는다.
+const numberLimits={
+  Fps:['분석 FPS',1,1], Queue:['분석 Queue',1,1], Confidence:['Confidence',0,0.01,1], Nms:['NMS',0,0.01,1],
+  InputWidth:['입력 해상도',1,1], InputHeight:['입력 해상도',1,1], Candidate:['후보 판단 시간',0,500],
+  Dwell:['확정/체류 시간',0,500], ReEntryWindow:['재진입 허용 시간',0,1000], Cooldown:['재알림 대기',0,1000],
+  LineDelay:['라인 후 최대 지연',0,1000], LoiteringRadius:['최대 이동 반경',0.01,0.01,1],
+  LoiteringPoints:['최소 이동 경로 점수',2,1], ZoneThreshold:['점유 임계값',1,1], ZoneDwell:['최소 점유 체류',0,1000],
+};
+export function numericRuleFields(id,item=registeredExactCase(id)){
+  const target=ruleControls[id];
+  if(target?.kind!=='numeric-validation')return [];
+  const input=item.workflow.inputs.find(x=>x.kind==='reversible-fixture-record').actualValue;
+  const controls=registeredRuleForm(target.adapter,input,{formDefaults:false});
+  return target.fields.map(field=>{
+    const selector=(target.adapter==='rule-profile-save'?'#opsProfile':'#opsEventRule')+field+'Input';
+    const found=controls.filter(c=>c.selector===selector && c.kind==='fill');
+    const [label,min,step,max]=numberLimits[field];
+    assert(found.length===1 && Number.isFinite(found[0].value) && found[0].value>=min &&
+      (max===undefined || found[0].value<=max),'missing or invalid registered numeric value '+selector);
+    return {selector,original:String(found[0].value),min:String(min),step:String(step),max:max===undefined?'':String(max),
+      label:field==='Dwell' && input.eventType==='loitering'?'최소 체류 시간':label,
+      invalid:max!==undefined?['-1','1.01']:['LoiteringPoints','ZoneThreshold'].includes(field)?['-1','2.5']:['-1']};
+  });
+}
+
+export const ruleControls={
+  'RULE-028':{kind:'numeric-validation',adapter:'rule-profile-save',fields:['Fps']},
+  'RULE-029':{kind:'numeric-validation',adapter:'rule-profile-save',fields:['Queue']},
+  'RULE-030':{kind:'numeric-validation',adapter:'rule-profile-save',fields:['Confidence']},
+  'RULE-031':{kind:'numeric-validation',adapter:'rule-profile-save',fields:['Nms']},
+  'RULE-032':{kind:'numeric-validation',adapter:'rule-profile-save',fields:['InputWidth','InputHeight']},
+  'RULE-067':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Candidate']},
+  'RULE-068':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Dwell']},
+  'RULE-071':{kind:'numeric-validation',adapter:'rule-event-save',fields:['ReEntryWindow']},
+  'RULE-072':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Cooldown']},
+  'RULE-075':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Cooldown']},
+  'RULE-079':{kind:'numeric-validation',adapter:'rule-event-save',fields:['LineDelay']},
+  'RULE-080':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Dwell']},
+  'RULE-081':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Cooldown']},
+  'RULE-083':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Dwell']},
+  'RULE-084':{kind:'numeric-validation',adapter:'rule-event-save',fields:['LoiteringRadius']},
+  'RULE-085':{kind:'numeric-validation',adapter:'rule-event-save',fields:['LoiteringPoints']},
+  'RULE-086':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Cooldown']},
+  'RULE-089':{kind:'numeric-validation',adapter:'rule-event-save',fields:['ZoneThreshold']},
+  'RULE-090':{kind:'numeric-validation',adapter:'rule-event-save',fields:['ZoneDwell']},
+  'RULE-091':{kind:'numeric-validation',adapter:'rule-event-save',fields:['Cooldown']},
+  'RULE-014':{kind:'output-copy',selector:'[data-ops-rule-copy-kind]',kinds:['rtsp','whep','client']},
+  'RULE-017':{kind:'generated-id',selector:'#opsVaRuleIdInput',display:'#opsVaRuleIdDisplay'},
+  'RULE-020':{kind:'reference-warning',selector:'#opsRulesValidationList',adapter:'rule-event-delete',warning:'missing-template'},
+  'RULE-024':{kind:'reference-warning',selector:'#opsRulesValidationList',adapter:'rule-profile-delete',warning:'missing-profile'},
+  'RULE-033':{kind:'selection-summary',selector:'#opsProfileClassesSummary',adapter:'rule-profile-save'},
+};
+
+export function ruleControlFixture(id,item=registeredExactCase(id)){
+  const target=ruleControls[id];
+  if(!['output-copy','reference-warning'].includes(target?.kind))return null;
+  const suffix=id.slice(-3);
+  const fixtureId=item.workflow.inputs.find(input=>input.kind==='reversible-fixture-record')?.actualValue?.id;
+  const vaRuleId='98'+suffix;
+  const profileId=target.warning==='missing-profile'?fixtureId:'96'+suffix;
+  const templateId=target.warning==='missing-template'?fixtureId:'97'+suffix;
+  return {vaRuleId,profileId,templateId,sourceId:'93'+suffix,viewId:'94'+suffix};
+}
+
+export function ruleReferenceWarning(id,fixture){
+  const profile=ruleControls[id].warning==='missing-profile';
+  return `채널 분석 설정 ${fixture.vaRuleId}의 ${profile?'프로파일 '+fixture.profileId:'템플릿 '+fixture.templateId}을 찾을 수 없습니다.`;
+}
+
+export function requireRuleControl(owner,item){
+  const target=ruleControls[owner.id];
+  if(!target)return;
+  item??=registeredExactCase(owner.id);
+  assert.deepEqual(owner.observation,target,owner.id+' missing or wrong registered control');
+  assert(item.caseId===owner.id && owner.role===item.accountRole && owner.role==='operator' &&
+    owner.route===item.screenRoute && owner.route==='/ops/rules','wrong rule screen or role');
+  const action=item.actions.find(a=>a.actionId===item.oracle.primaryActionId);
+  assert(action && (action.selector??'직접 UI 컨트롤 없음')===owner.control,'wrong primary action');
+  if(target.adapter){
+    assert.equal(action.uiLifecycle?.adapter,target.adapter);
+    const input=item.workflow.inputs.find(i=>i.kind==='reversible-fixture-record')?.actualValue;
+    assert(input?.id && action.uiLifecycle.fixtureBinding.fixtureId===input.id,'unowned rule input');
+    if(target.kind==='numeric-validation')numericRuleFields(owner.id,item);
+    if(target.kind==='selection-summary')assert(input.trackingClasses?.length,'missing expected categories');
+    if(target.kind==='reference-warning'){
+      const collection=target.warning==='missing-profile'?'profiles':'rules';
+      const path=`/lab/analysis/${collection}/{fixtureId}`;
+      assert(input.operation==='delete' && action.endpoint?.method==='DELETE' && action.endpoint.path===path &&
+        action.uiLifecycle.fixtureBinding.requestPathTemplate===path,'missing owned deletion action');
+    }
+  }
+  if(target.kind==='output-copy')assert(action.semanticCompletion?.request?.method==='GET' &&
+    action.semanticCompletion.request.urlPath==='/ops/rules','missing operator output read action');
+}
+
 // 실제 조작 시점에만 남는 입력·표시다. 생산과 종료 후 판독에서 같은 기준을 사용한다.
 export function checkControlObservation(id,control,primary,traceSha256) {
   const readback=primary?.semanticReadback?.observation;
-  if(id==='UI-018'){
+  if(id==='RULE-014'){
+    const {vaRuleId,viewId}=ruleControlFixture(id);
+    const {selector,kinds}=ruleControls[id];
+    assert(control?.selector===selector && control.role==='operator','wrong Rules output role or control');
+    assert.deepEqual(control.outputs,kinds.map(kind=>({kind,ruleId:vaRuleId,viewId,visible:true,enabled:true,
+      label:{rtsp:'RTSP',whep:'WHEP',client:'WebRTC'}[kind],captured:1,urlMatched:true})));
+    assert.deepEqual(control.viewer,{role:'viewer',path:'/ops/rules',status:403,outputControls:false});
+  }else if(ruleControls[id]?.kind==='reference-warning'){
+    const fixture=ruleControlFixture(id),target=ruleControls[id];
+    const fixtureId=target.warning==='missing-profile'?fixture.profileId:fixture.templateId;
+    const warning=[{kind:target.warning,title:ruleReferenceWarning(id,fixture),visible:true}];
+    assert.deepEqual(control,{selector:target.selector,before:[],after:warning,reloaded:warning,
+      reload:[{method:'GET',path:'/ops/api/rules/catalog',status:200}]});
+    const mutation=readback?.runtimeMutationReadback;
+    assert(mutation?.fixtureId===fixtureId && mutation.method==='DELETE' && mutation.observedPresent===false,
+      'deleted fixture remains present or its readback is missing');
+    assert.deepEqual(mutation.ruleReference,{id:fixture.vaRuleId,profileId:fixture.profileId,templateId:fixture.templateId},
+      'authoritative rule lost the deleted reference or came from another fixture');
+  }else if(id==='RULE-017'){
+    const {selector,display}=ruleControls[id];
+    assert.deepEqual(control,{selector,display,count:1,labels:1,tag:'INPUT',type:'hidden',
+      visible:false,editable:false,generated:'va-rule',labelEditable:false,labelTag:'SPAN',sameControl:true});
+  }else if(id==='RULE-033'){
+    const input=registeredExactCase(id).workflow.inputs.find(x=>x.kind==='reversible-fixture-record').actualValue;
+    assert(control?.selector===ruleControls[id].selector && control.visible===true &&
+      control.fixtureId===input.id,'missing category summary or wrong profile');
+    assert.deepEqual(control.selected,input.trackingClasses);
+    assert.deepEqual(control.labels,input.trackingClasses.map(value=>({person:'사람',vehicle:'차량'})[value]));
+    assert(control.labels.every(Boolean) && control.summary===control.labels.join(', '),'category summary differs');
+    const saved=readback.runtimeMutationReadback.values.readback.selected;
+    assert.equal(saved.id,input.id);assert.deepEqual(saved.trackingClasses,control.selected);
+  }else if(id==='UI-018'){
     assert(primary.navigation.method==='GET' && primary.navigation.status===404 &&
       primary.navigation.observedPath==='/lab' && primary.navigation.sameOrigin &&
       primary.after.visible && primary.after.text==='not found','wrong primary negative route');
@@ -801,6 +944,19 @@ export function checkControlObservation(id,control,primary,traceSha256) {
   }else if(id==='AUTH-036'){
     assert.deepEqual(control,{path:'/login',selector:'[data-testid="auth-login-form"]',
       count:1,visible:true,action:'/login',method:'post'});
+  }else if(ruleControls[id]?.kind==='numeric-validation'){
+    const required=numericRuleFields(id);
+    assert.equal(control?.length,required.length);
+    for(const [i,{selector,original,min,step,max,label,invalid}] of required.entries()){
+      const {accepted,denied,restored,requests}=control[i];
+      assert.equal(control[i].selector,selector);
+      assert.equal(control[i].original,original);
+      assert.deepEqual(accepted,[min,...(max?[max]:[])].map(value=>({value,min,step,max,valid:true})));
+      assert.deepEqual(denied,invalid.map(value=>({value,min,step,max,valid:false,
+        label:value==='2.5'?label+'은(는) 정수여야 합니다.':label,visible:true})));
+      assert.deepEqual(restored,{value:original,min,step,max,valid:true});
+      assert.deepEqual(requests,[]);
+    }
   }else if(id==='RULE-069'){
     assert.deepEqual(control,{selector:'#opsEventRuleCooldownInput',original:'6000',invalid:'-1',
       restored:'6000',rejected:true,statusVisible:true,requests:[],

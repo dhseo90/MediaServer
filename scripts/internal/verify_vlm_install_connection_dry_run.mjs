@@ -90,6 +90,10 @@ check("dry-run outputs match expected selectable and disabled options", () => {
     }
     assertNoSideEffects(output, item.id);
     assertNoSensitiveLeak(output, item.id);
+    console.log(JSON.stringify({dryRun:item.id,privacy:output.privacy.mode,cloudOptIn:output.privacy.cloudOptInState,
+      status:output.decision.status,selectable:output.decision.selectableOptionIds.length,
+      blocked:output.decision.blockedReason,disabled:output.options.map(option=>option.disabledReasons),
+      invariants:output.contractInvariants}));
   }
   return { fixtureCases: fixture.cases.length };
 });
@@ -173,6 +177,44 @@ check("roadmap, verification docs, feature inventory, docs index, and server com
   }
 });
 
+// 승인·등록의 설명문에 인용된 제품 자료형과 실제 sidecar 입력을 구분한다.
+// 경로와 schema가 모두 맞을 때만 알려진 설명 필드의 자료형 이름을 지운다.
+function artifactText(file, text) {
+  if (!file.startsWith("test/fixtures/") || !file.endsWith(".json") || !/\b(VLMObservation|vlm[_-]?sidecar)\b/i.test(text)) return text;
+  const doc = JSON.parse(text);
+  const clean = (row, key) => {
+    if (typeof row?.[key] === "string") row[key] = row[key].replace(/\b(VLMObservation|vlm[_-]?sidecar)\b/gi, "");
+  };
+  if (file === "test/fixtures/current_feature_registry.json" && doc.schema === "media-server.current-feature-registry.v1") {
+    for (const feature of doc.features) {
+      clean(feature, "action");
+      clean(feature.expect, "normal");
+      for (const item of feature.uiCases) clean(item, "action");
+    }
+  } else if (/^test\/fixtures\/feature-reviews\/[a-f0-9]{64}\.json$/.test(file) &&
+      /^media-server\.independent-feature-review\.v[23]$/.test(doc.schema)) {
+    for (const feature of doc.features) {
+      clean(feature, "rationale");
+      for (const kind of ["normal", "error", "boundary"]) {
+        clean(feature.expected, kind);
+        clean(feature.observations, kind);
+      }
+    }
+  } else if (file === "test/fixtures/v390_review4_feature_semantic_source_approvals.json" &&
+      doc.schema === "media-server.v390-review4-feature-semantic-source-approvals.v1") {
+    for (const row of doc.approvals) clean(row, "reason");
+  } else if ((file === "test/fixtures/v390_review4_feature_semantic_source_audit.json" &&
+      doc.schema === "media-server.v390-review4-feature-semantic-source-audit.v1") ||
+      (/^test\/fixtures\/v390_review4_semantic_proofs_\w+\.json$/.test(file) &&
+      doc.schema === "media-server.v390-review4-semantic-proof-candidates.v1")) {
+    for (const row of doc.items) {
+      clean(row, "evidenceMode");
+      clean(row.semanticObligation?.requiredOutcome, "normalized");
+    }
+  } else return text;
+  return JSON.stringify(doc);
+}
+
 check("source tree does not add sidecar, runtime, client VLM, or model artifacts beyond S05 profile storage", () => {
   const sourceFiles = gitLsFiles(["src", "include", "config", "test/fixtures"])
     .filter(file => !isBinaryPath(file));
@@ -195,9 +237,17 @@ check("source tree does not add sidecar, runtime, client VLM, or model artifacts
     /\/client\/vlm/i,
     /\.(gguf|safetensors|ggml|ckpt)\b/i,
   ];
+  const registry = "test/fixtures/current_feature_registry.json";
+  const example = {schema:"media-server.current-feature-registry.v1",
+    features:[{action:"VLMObservation",uiCases:[]}]};
+  const contains = (name, value) => forbidden.some(pattern => pattern.test(artifactText(name, JSON.stringify(value))));
+  assert(!contains(registry, example) && contains(fixturePath, example) &&
+    contains(registry, {...example, schema:"other"}) && contains(registry, {...example, payload:"vlm_sidecar"}) &&
+    contains(registry, {...example, features:[{action:"VLMObservation /client/vlm",uiCases:[]}]}),
+    "review text, executable inputs and client paths must be distinguished");
   for (const file of sourceFiles) {
     if (allowlisted.has(file)) continue;
-    const text = readText(file);
+    const text = artifactText(file, readText(file));
     for (const pattern of forbidden) {
       if (pattern.test(text)) hits.push(`${file}: ${pattern}`);
     }

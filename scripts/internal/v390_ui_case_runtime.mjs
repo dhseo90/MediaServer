@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, uiWindows, publicFields } from "./feature_observations.mjs";
+import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, ruleControls, ruleControlFixture, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1534,7 +1534,7 @@ export function createV390UiCaseRuntime({
             descriptor.auth?.defaultViewId || "9001",
           );
           context.transientStateSeeded = true;
-        } else if (ruleRelationshipFixtureCaseIds.has(item.caseId)) {
+        } else if (ruleRelationshipFixtureCaseIds.has(item.caseId) || ruleControlFixture(item.caseId,item)) {
           await seedRuleRelationshipFixturesViaApi(item, context);
           context.transientStateSeeded = true;
         } else if (["UI-036", "UI-046", "UI-053", "RULE-104", "RULE-111", "SAFE-038"].includes(item.caseId)) {
@@ -1845,17 +1845,27 @@ export function createV390UiCaseRuntime({
       activeCases.set(item.caseId, context);
       return context;
     } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      const errors = [];
+      const cleanup = async (stage, run) => {
+        try { await run(); } catch (cause) { errors.push({stage, name:cause.name}); }
+      };
       if (context.eventSourceHealthFixture) {
-        await disableEvt003SourceHealthFixtureForTeardown(item, context);
+        await cleanup("event-source",()=>disableEvt003SourceHealthFixtureForTeardown(item, context));
       }
       if (context.transientApiCleanup.length > 0) {
-        await cleanupTransientApiSeeds(item, context);
+        await cleanup("related-seeds",()=>cleanupTransientApiSeeds(item, context));
       }
-      cleanupEventRecordFixtureArtifacts(context);
-      const failure = error instanceof Error ? error : new Error(String(error));
+      if (context.ownedReferenceTarget) {
+        await cleanup("reference-target",()=>restoreProductMutationState(item, context));
+      }
+      await cleanup("event-files",()=>cleanupEventRecordFixtureArtifacts(context));
       const generated = item.workflow.controlSequence?.some(action =>
         action.uiLifecycle?.fixtureBinding?.channelIdSource === "next-registry-id");
-      failure.runtimeCleanup = restorePreparationFailure(context.snapshots, generated, descriptor?.registrySeedPayloadPaths);
+      await cleanup("snapshots",()=>{
+        failure.runtimeCleanup = restorePreparationFailure(context.snapshots, generated, descriptor?.registrySeedPayloadPaths);
+      });
+      if (errors.length) failure.runtimeCleanup = {...failure.runtimeCleanup,status:"FAIL",errors};
       throw failure;
     }
   }
@@ -1921,10 +1931,11 @@ export function createV390UiCaseRuntime({
 
   async function seedRuleRelationshipFixturesViaApi(item, context) {
     const digit = item.caseId.slice(-1);
-    const relationshipIdentity = ruleRelationshipFixtureIdentity(item.caseId);
-    const profileId = `969${digit}`;
-    const templateId = `979${digit}`;
-    const vaRuleId = `989${digit}`;
+    const controlFixture = ruleControlFixture(item.caseId,item);
+    const relationshipIdentity = controlFixture ?? ruleRelationshipFixtureIdentity(item.caseId);
+    const profileId = controlFixture?.profileId ?? `969${digit}`;
+    const templateId = controlFixture?.templateId ?? `979${digit}`;
+    const vaRuleId = controlFixture?.vaRuleId ?? `989${digit}`;
     // SourceRegistry는 10진수 source identity를 요구하므로 충돌을 피하는 숫자 ID를 사용하고,
     // 사람이 읽을 수 있는 case 결속은 displayName과 file에 유지한다.
     const { sourceId, viewId } = relationshipIdentity;
@@ -1956,8 +1967,8 @@ export function createV390UiCaseRuntime({
       viewId, sourceId, displayName: `REVIEW4 ${item.caseId} view`, enabled: item.caseId !== "RULE-096",
       showDashboard: true, showEvents: true, showMetadataSummary: true,
       allowedOverlayModes: ["raw", "va-overlay", "va-rule"],
-      defaultRuleId: ["RULE-095", "RULE-096", "RULE-097", "RULE-100"].includes(item.caseId) ? vaRuleId : "",
-      allowedRuleIds: ["RULE-095", "RULE-096", "RULE-097", "RULE-100"].includes(item.caseId) ? [vaRuleId] : [],
+      defaultRuleId: controlFixture || ["RULE-095", "RULE-096", "RULE-097", "RULE-100"].includes(item.caseId) ? vaRuleId : "",
+      allowedRuleIds: controlFixture || ["RULE-095", "RULE-096", "RULE-097", "RULE-100"].includes(item.caseId) ? [vaRuleId] : [],
       clientGroups: [], maxTiles: 1,
     };
     const fixtures = [
@@ -1979,7 +1990,7 @@ export function createV390UiCaseRuntime({
         item.caseId === "RULE-101" ? ["vehicle"] : ["person"],
         ),
       },
-    ];
+    ].filter(fixture=>ruleControls[item.caseId]?.kind!=="reference-warning" || fixture.payload.id!==context.fixtureId);
     if (["RULE-093", "RULE-094", "RULE-101"].includes(item.caseId)) {
       await requestEndpoint("GET", `/lab/analysis/va-rules/${vaRuleId}`, null, item, context, [404], {
         roleOverride: "operator",
@@ -2052,7 +2063,7 @@ export function createV390UiCaseRuntime({
           cleanupEndpoint:endpoint,payload:rule});
       }
     }
-    if (["RULE-095", "RULE-096", "RULE-097", "RULE-098", "RULE-100"].includes(item.caseId)) {
+    if (controlFixture || ["RULE-095", "RULE-096", "RULE-097", "RULE-098", "RULE-100"].includes(item.caseId)) {
       fixtures.push({
         createMethod: "PUT", createEndpoint: `/lab/analysis/va-rules/${vaRuleId}`,
         readbackEndpoint: `/lab/analysis/va-rules/${vaRuleId}`,
@@ -2145,6 +2156,7 @@ export function createV390UiCaseRuntime({
       }
     }
     context.transientFixtureIds.push(profileId, templateId,
+      ...(controlFixture ? [vaRuleId] : []),
       ...(["RULE-095", "RULE-096", "RULE-097", "RULE-098", "RULE-100"].includes(item.caseId) ? [vaRuleId] : []),
       ...(["RULE-093", "RULE-094", "RULE-101"].includes(item.caseId) ? [vaRuleId] : []),
       ...(item.caseId === "RULE-100" ? [context.fixtureId,"98901","98902"] : []),
@@ -2368,6 +2380,17 @@ export function createV390UiCaseRuntime({
     return { switched: true, role: binding.accountRole, storageStatePath: statePath };
   }
 
+  async function observeRuleViewerDenial(item, context) {
+    const viewer = {pollState:await freshRoleStorageState("viewer",`${item.caseId}-output-role`),roleOverride:"viewer"};
+    const principal = await requestEndpoint("GET","/auth/whoami",null,item,context,[200],viewer);
+    assert(principal.json?.authenticated===true && principal.json.role==="viewer","missing viewer role");
+    const route = "/ops/rules";
+    const response = await fetch(`${httpBase}${route}`,{redirect:"manual",
+      headers:{Cookie:cookieHeaderFromStorageState(viewer.pollState)}});
+    return {role:principal.json.role,path:route,status:response.status,
+      outputControls:/data-ops-rule-copy-kind|opsVaRuleRows|data-testid="ops-rules-page"/.test(await response.text())};
+  }
+
   async function restoreCase(item, caseContext, browser = null) {
     assert(caseContext?.prepared === true, `${item.caseId} case runtime was not prepared`);
     if (caseContext.eventSourceHealthFixture) {
@@ -2390,7 +2413,12 @@ export function createV390UiCaseRuntime({
         const restoreType = cleanup.inverseAction?.localAction?.type || "";
         try {
           if (restoreType === "restore-product-fixture-snapshot") {
-            await restoreProductMutationState(item, caseContext);
+            if (ruleControls[item.caseId]?.kind === "reference-warning") {
+              const errors=[];
+              try { await cleanupTransientApiSeeds(item, caseContext); } catch (error) { errors.push(error); }
+              try { await restoreProductMutationState(item, caseContext); } catch (error) { errors.push(error); }
+              if (errors.length) throw new AggregateError(errors,"reference cleanup failed");
+            } else await restoreProductMutationState(item, caseContext);
           } else if (restoreType === "restore-source-view-snapshot") {
             await restoreSourceViewState(item, caseContext);
           } else {
@@ -3141,6 +3169,7 @@ export function createV390UiCaseRuntime({
     enabled: Boolean(descriptor),
     descriptor,
     prepareCase,
+    observeRuleViewerDenial,
     refreshDiagnosticMarkerForDashboard,
     freshRoleStorageState,
     resolveSecretRef,
@@ -5300,6 +5329,9 @@ export function createV390UiCaseRuntime({
     const expanded = expandFixturePath(endpoint.path, context.fixtureId);
     context.beforeRecordEndpoint = expanded;
     context.mutationBaselineRecord = await readEndpointRecord(expanded, item, context);
+    if (ruleControls[item.caseId]?.kind === "reference-warning") {
+      assert(context.mutationBaselineRecord === null,`${item.caseId} owned delete fixture collides with product state`);
+    }
     if (!context.cleanupOriginalRecordCaptured) {
       context.cleanupOriginalRecord = context.mutationBaselineRecord;
       context.cleanupOriginalRecordCaptured = true;
@@ -5344,9 +5376,14 @@ export function createV390UiCaseRuntime({
       } else {
         const payload = fixturePayload(item, context.fixtureId, fixtureInput?.actualValue || {});
         await requestEndpoint("PUT", expanded, payload, item, context, [200, 201]);
+        // 원래 없던 삭제 대상만 소유한다. 후속 참조 준비나 첫 재조회 실패에도 반환한다.
+        if (ruleControls[item.caseId]?.kind === "reference-warning") context.ownedReferenceTarget = expanded;
       }
       context.mutationBaselineRecord = await readEndpointRecord(expanded, item, context);
       assert(context.mutationBaselineRecord !== null, `${item.caseId} authoritative fixture seed readback missing`);
+      if (ruleControls[item.caseId]?.kind === "reference-warning") {
+        assert(context.mutationBaselineRecord.id===context.fixtureId,`${item.caseId} seeded deletion fixture differs`);
+      }
     }
   }
 
@@ -5669,7 +5706,14 @@ export function createV390UiCaseRuntime({
     assert(context.cleanupOriginalRecordCaptured,
       `${item.caseId} cleanup original record was not captured`);
     if (context.cleanupOriginalRecord === null) {
+      if (ruleControls[item.caseId]?.kind === "reference-warning") {
+        assert(context.ownedReferenceTarget===endpoint,"unowned reference target");
+      }
       await requestEndpoint("DELETE", endpoint, null, item, context, [200, 204, 404], { freshRole: true });
+      if (context.ownedReferenceTarget) {
+        assert(await readEndpointRecord(endpoint,item,context,{freshRole:true})===null,"reference fixture was not returned");
+        context.ownedReferenceTarget = null;
+      }
       return;
     }
     await requestEndpoint("PUT", endpoint, context.cleanupOriginalRecord, item, context, [200, 201], { freshRole: true });
@@ -5990,6 +6034,14 @@ export function createV390UiCaseRuntime({
     }
     const reviewChain=readback.mode==="event-review-joined-record"
       ? await reviewMutation(item,context,runtime,endpoint,observed,before) : null;
+    let ruleReference;
+    if (ruleControls[item.caseId]?.kind === "reference-warning") {
+      const {vaRuleId,profileId,templateId} = context.relationshipFixture;
+      const {json} = await requestEndpoint("GET",`/lab/analysis/va-rules/${vaRuleId}`,null,item,context,[200],
+        {freshRole:true,roleOverride:"operator"});
+      ruleReference = {id:json?.vaRule?.id,profileId:json?.vaRule?.analysis?.profileId,templateId:json?.vaRule?.templateStart?.ruleId};
+      assert(ruleReference.id===vaRuleId && ruleReference.profileId===profileId && ruleReference.templateId===templateId,`${item.caseId} retained reference changed`);
+    }
     assertReviewedMutationOutcome(item.caseId, observed, runtime.lifecycle,
       item.workflow.inputs.find(i=>i.kind==="reversible-fixture-record")?.actualValue);
 
@@ -6004,6 +6056,7 @@ export function createV390UiCaseRuntime({
       ...(context.mutationSelection && {selection:context.mutationSelection}),
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
+      ...(ruleReference && {ruleReference}),
       fixtureId: context.fixtureId,
       ...(context.reviewedFixtureId && { reviewedFixtureId:context.reviewedFixtureId }),
       endpoint,
@@ -7213,7 +7266,7 @@ async function validateV390Ui092To105Readback(
 
 function caseNeedsRuntimeOwner(item) {
   const exactSpec = exactRuntimeOracleFor(item.caseId);
-  return Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
+  return Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
     (item.workflow.inputs || []).some(input => input.kind === "rejected-endpoint-fixture") ||
     (item.workflow.inputs || []).some(input => input.kind === "exact-runtime-fixture") ||
     (item.workflow.setup || []).some(setup => setup.kind === "bind-action-role-session" ||

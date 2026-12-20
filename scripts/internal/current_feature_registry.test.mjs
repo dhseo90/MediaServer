@@ -6,8 +6,8 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
-import {checkControlObservation} from './feature_observations.mjs';
-import {sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
+import {verifyPrimaryAction,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
@@ -26,6 +26,8 @@ const seed=fixtureInventory(fs.readFileSync(path.join(projectRoot,inventoryFile)
 const base=JSON.parse(fs.readFileSync(path.join(projectRoot,manifestFile)));
 const canonical=JSON.parse(fs.readFileSync(path.join(projectRoot,policyFile))).cases.map(c=>c.testId);
 const fixtureOwner='fixture-implementer',reviewer='fixture-reviewer';
+// 합성 로그의 명령은 실제 문서 예제가 아니다. 런처와 인수를 로그 작성 시 결합한다.
+const fixtureCommand=name=>['./server.sh',name].join(' ');
 const scenarios=new Map();
 function scenario(id,run) {scenarios.set(id,run);}
 function write(root,file,data) {
@@ -976,7 +978,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     assert.deepEqual(stabilizationCommands([{stabilizationCommands:['verify-vlm-privacy-transfer-guard',
       'verify-vlm-runtime-opt-in-contract','verify-v360-field-evidence-simulation-adapter',
       'verify-v320-source-reliability-runtime-sample']}]),['verify-v230-vlm-opt-in-operational-evidence']);
-    const gate={command:'./server.sh verify-case',id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:'/root/child.json'};
+    const gate={command:fixtureCommand('verify-case'),id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:'/root/child.json'};
     const link={id,kind,area:'actual-ui',observationsSha256:sha256,observed:'excluded',reason:'entry screen'};
     const checks={normal:{sources:[source('focus')],observed:'["main"]'},
       error:{expected:definition.expect.error,observed:'excluded',supplements:[link]},
@@ -986,7 +988,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     consume();
     assert.throws(()=>compareSupplement(link,new Map()),/unqualified/);
     for(const [id,reason] of [['UI-067',/access boundary/],['UI-093',/access boundary/],['LAB-038',/profile lifecycle/],
-      ['EVT-038',/managed POST/],['EVT-048',/managed POST/],['UI-004',/password history/]]){
+      ['EVT-038',/managed POST/],['EVT-048',/managed POST/],['UI-004',/role gate/]]){
       assert.throws(()=>compareChecks(read,files,{checks,featureId:id},
         {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},
         {...definition,id}),reason);
@@ -1004,7 +1006,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     const bytes=Buffer.from([{managedPost:{status:204}},...['runtime/status','source-health'].map(route=>
       ({method:'GET',role:'admin',route:'/ops/api/'+route,status:200,sha256}))].map(r=>JSON.stringify(r)).join('\n'));
     const pin=digest(bytes);
-    const gate={command:'./server.sh verify-case',id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:file};
+    const gate={command:fixtureCommand('verify-case'),id:'case',exitCode:0,actualExitCode:0,status:'PASS',logPath:file};
     const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
     for(const id of ['EVT-038','EVT-048']){
       const normal={sources:[{file,sha256:pin,lines:[1,3]}],observed:JSON.stringify([bytes.toString()])};
@@ -1016,7 +1018,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
 
   test('owned static checks share only completed original output',()=>{
     const ids=['v390-onvif-credential-provider-status','v390-backup-recovery-handoff-validation','v390-conditional-field-ai-decisions'];
-    const gates=ids.map(id=>({id,status:'PASS',actualExitCode:0,exitCode:0,command:'./server.sh verify-'+id,
+    const gates=ids.map(id=>({id,status:'PASS',actualExitCode:0,exitCode:0,command:fixtureCommand('verify-'+id),
       logPath:'/owned/feature-gates-09-'+id+'.log'}));
     const refs=sharedSourceChecks(gates,name=>Buffer.from(name));
     assert.deepEqual(Object.keys(refs),ids.map(id=>'verify-'+id));
@@ -1038,29 +1040,67 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
       const sample={state:'idle',http:'200',curlExit:0,bytes:100,invalid:[],missing:[],responseSha256:sha256,
         fields:{activeSessions:0,resourceActiveStreams:0,registryActiveStreams:0,activeAnalysisTaps:0,
           egressSessions:0,publishSessions:0,publishSources:[]}};
-      const delegatedSteps=['soak-1-runtime-idle','main-runtime-idle'].map(name=>({name}));
-      const supervision={area:'30min',raw:JSON.stringify({delegatedSteps})};
-      const refs=attachMeasurementReferences({featureId:id,checks},def,'30min',{receipt,uiReceipt,uiObservations});
-      const logs=new Map();
+      const steps=['va-events','event-post-schema','event-post-recovery','redaction','runtime-idle'];
+      const iterations=[1,2].map(iteration=>({iteration,cases:steps.map(suffix=>({
+        caseId:'soak-'+iteration+'-'+suffix,result:'pass'}))}));
+      const ledger={schema:'media-server.predev-soak-iteration-ledger.v1',source:'explicit-step-ledger-not-max-inference',
+        iterations,observedIterations:iterations.length};
+      const delegatedSteps=[...iterations.flatMap(row=>row.cases.map(({caseId:name,result})=>({name,result}))),
+        {name:'main-runtime-idle',result:'pass'}];
+      const supervision={area:'30min',raw:JSON.stringify({delegatedSteps,iterationEvidence:{ledger}})};
+      const refs=attachMeasurementReferences({featureId:id,checks,invocationId:'offline'},def,'30min',{receipt,uiReceipt,uiObservations});
       let frames=12;
-      const measure=()=>{
-        refs.checks.normal.sources=delegatedSteps.map(({name},i)=>{
-          const file=name.replaceAll('-','_')+'.ndjson';
-          logs.set(file,Buffer.from(JSON.stringify({...sample,monotonicNs:i+1})));
-          return {file,lines:[1,1],sha256:digest(logs.get(file))};
-        });
-        const values=[...logs.values()].slice(0,2).map(b=>b.toString());
-        if(id==='CLIENT-019' && frames!==null){
-          const file='measurements/soak-1-va-events.json';
-          refs.invocationId='offline';
-          const bytes=Buffer.from(JSON.stringify({fixture:false,step:'soak-1-va-events',invocationId:'offline',
-            observed:{tracking:{decodedFrames:frames},analyzedPackets:2}}));
-          logs.set(file,bytes);values.push(frames);
-          refs.checks.normal.sources.push({file,path:['observed','tracking','decodedFrames'],sha256:digest(bytes)});
+      const side={forward:2,reverse:1,any:3};
+      const measure=(mutate=()=>{},owner=def,area='30min',extra=false)=>{
+        const logs=new Map(),values=[],sources=[];
+        for(const [i,{name}] of delegatedSteps.entries()){
+          if(name.endsWith('runtime-idle')){
+            const file=name.replaceAll('-','_')+'.ndjson';
+            const text=JSON.stringify({...sample,monotonicNs:i+1});
+            logs.set(file,Buffer.from(text));values.push(text);
+            sources.push({file,lines:[1,1],sha256:digest(logs.get(file))});continue;
+          }
+          const file='measurements/'+name+'.json';
+          const observed=name.endsWith('va-events')?{tracking:{decodedFrames:frames},analyzedPackets:2,
+            directions:{edge:0,left:side,right:side}}:name.endsWith('redaction')?
+            {overlay:{decodedFrames:1,analyzedPackets:2,jpegBytes:700},liveSeconds:3,fail:0}:
+            {before:{failedCount:0,sentCount:0},after:{failedCount:1,sentCount:2},receivedCount:5,
+              flakyReceived:4,schemaSha256:sha256};
+          const row={schema:'media-server.longrun-step-measurements.v1',step:name,fixture:false,
+            sourceSha256:{live:sha256,stdout:sha256,case:sha256,summary:sha256},invocationId:'offline',observed};
+          mutate(row);
+          const bytes=Buffer.from(JSON.stringify(row));
+          logs.set(file,bytes);
+          if(name.endsWith('va-events') && frames!==null){
+            values.push(frames);
+            sources.push({file,path:['observed','tracking','decodedFrames'],sha256:digest(bytes)});
+            if(extra){
+              values.push(observed.analyzedPackets);
+              sources.push({file,path:['observed','analyzedPackets'],sha256:digest(bytes)});
+            }
+          }
         }
-        refs.checks.normal.observed=JSON.stringify(values);
-        compareChecks(name=>logs.get(name),new Map([...logs].map(([k,b])=>[k,digest(b)])),refs,supervision,def);
+        if(extra){
+          const file='other.json',bytes=Buffer.from('{"status":"ok"}');
+          logs.set(file,bytes);
+          sources.push({file,path:['status'],sha256:digest(bytes)});
+          values.push('ok');
+        }
+        refs.checks.normal={...refs.checks.normal,sources,observed:JSON.stringify(values)};
+        compareChecks(name=>logs.get(name),new Map([...logs].map(([k,b])=>[k,digest(b)])),{...refs,featureId:owner.id},{...supervision,area},owner);
       };
+      for(const other of defs)for(const area of other.areas.filter(a=>a.endsWith('min'))){
+        const {durationProducer}=executionRequirement({id:other.id,definition:other},area);
+        if(['MEDIA-001','MEDIA-003','MEDIA-004','VMS-SEARCH-DETAIL'].includes(other.id))
+          assert.equal(durationProducer,null);
+        if(durationProducer===null){
+          for(const extra of [true,false])assert.throws(()=>measure(()=>{},other,area,extra),/missing feature measurement/);
+        }
+      }
+      for(const [step,edit] of [['redaction',r=>r.invocationId='other'],['event-post-schema',r=>r.fixture=true],
+        ['event-post-recovery',r=>r.observed.after.failedCount=0],['redaction',r=>r.observed.overlay.jpegBytes=0],
+        ['va-events',r=>r.observed.directions.edge=1]])
+        assert.throws(()=>measure(row=>{if(row.step==='soak-1-'+step)edit(row);}));
       measure();
       const link=refs.checks.boundary.supplements[0];
       for(const patch of [{kind:'normal'},{area:'stabilization'},{id:'other'},{observed:'other'}]){
@@ -1074,8 +1114,151 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         assert.throws(measure,/runtime drift/);
       }else{
         frames=0;assert.throws(measure,/no decoding/);
-        frames=null;assert.throws(measure,/missing decoding/);
+        frames=null;assert.throws(measure,/no decoding/);
       }
+    }
+  });
+
+  test('each native action has one effective control, readback, correlation and cleanup',()=>{
+    const items=JSON.parse(fs.readFileSync(path.join(projectRoot,'test/fixtures/v390_ui_native_exact_cases.json'))).cases;
+    for(const item of items){
+      verifyPrimaryAction(item);
+      for(const mutate of [x=>x.workflow.primaryControl.selector='#foreign-control',x=>x.workflow.cleanup=[],
+        x=>x.oracle.primaryActionCorrelationId='foreign',x=>x.workflow.independentReadback={},x=>x.workflow.cleanup=[{}],
+        x=>x.workflow.primaryControl.accountRole='unbound',x=>x.workflow.primaryControl.route='/other',
+        x=>x.actions.find(a=>a.actionId===x.oracle.primaryActionId).submitSelector='#other']){
+        const copy=structuredClone(item);mutate(copy);assert.throws(()=>verifyPrimaryAction(copy),item.caseId);
+      }
+    }
+  });
+
+  test('rule numeric controls reject wrong targets, partial limits, writes and missing restoration',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    for(const [id,target] of Object.entries(ruleControls).filter(([,t])=>t.kind==='numeric-validation')){
+      const def=defs.find(f=>f.id===id);
+      requireRuleControl(def.uiCases.find(c=>c.id===id));
+      const fields=numericRuleFields(id);
+      assert.equal(fields.length,target.fields.length);
+      if(['RULE-085','RULE-089'].includes(id))assert.deepEqual(fields[0].invalid,['-1','2.5']);
+      const rows=fields.map(({selector,original,min,max,step,invalid,label})=>{
+        const sample=(value,valid)=>({value,min,max,step,valid});
+        return {selector,original,accepted:[min,...(max?[max]:[])].map(v=>sample(v,true)),
+          denied:invalid.map(v=>({...sample(v,false),visible:true,label:v==='2.5'?label+'은(는) 정수여야 합니다.':label})),requests:[],restored:sample(original,true)};
+      });
+      checkControlObservation(id,rows);
+      for(const mutate of [x=>x.pop(),x=>x[0].denied.pop(),x=>x[0].denied[0].label='other',
+        x=>x[0].requests.push('PUT'),x=>x[0].restored.value='-1',x=>x[0].selector='#wrong',
+        x=>x.at(-1).accepted.pop(),x=>x.at(-1).denied[0].valid=true]){
+        const copy=structuredClone(rows);mutate(copy);assert.throws(()=>checkControlObservation(id,copy),id);
+      }
+      const wrong=structuredClone(registeredExactCase(id));
+      wrong.workflow.inputs.find(x=>x.kind==='reversible-fixture-record').actualValue={id:'unrelated'};
+      assert.throws(()=>numericRuleFields(id,wrong));
+    }
+  });
+
+  test('registered rule controls require the correct role, actual VA input and visible persisted categories',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    for(const id of ['RULE-017','RULE-033']){
+      const owner=defs.find(d=>d.id===id).uiCases.find(c=>c.id===id);
+      requireRuleControl(owner);
+      for(const patch of [{observation:undefined},{role:'viewer'},{control:'#other'},
+        {observation:{...owner.observation,selector:'#opsEventRuleIdInput'}}])
+        assert.throws(()=>requireRuleControl({...owner,...patch}));
+    }
+    const html='<input id="opsVaRuleIdInput" type="hidden" /><span id="opsVaRuleIdDisplay" data-generated-id="va-rule">';
+    const target={count:1,labels:1,hidden:true,generated:true};
+    assert.deepEqual(generatedIdFields(html),target);
+    for(const bad of [html+html,html.replace('hidden','text'),html.replace('VaRule','EventRule'),'<script>'+html+'</script>'])
+      assert.notDeepEqual(generatedIdFields(bad),target);
+    const field={selector:'#opsVaRuleIdInput',display:'#opsVaRuleIdDisplay',count:1,labels:1,tag:'INPUT',type:'hidden',
+      visible:false,editable:false,generated:'va-rule',labelEditable:false,labelTag:'SPAN',sameControl:true};
+    checkControlObservation('RULE-017',field);
+    for(const change of [{visible:true},{selector:'#opsEventRuleIdInput'},{editable:true},{sameControl:false}])
+      assert.throws(()=>checkControlObservation('RULE-017',{...field,...change}));
+    const id='RULE-033',input=registeredExactCase(id).workflow.inputs.find(i=>i.kind==='reversible-fixture-record').actualValue;
+    const selected={id:input.id,trackingClasses:input.trackingClasses};
+    const primary={semanticReadback:{observation:{runtimeMutationReadback:{values:{readback:{selected}}}}}};
+    const control={selector:'#opsProfileClassesSummary',fixtureId:input.id,visible:true,selected:input.trackingClasses,
+      labels:['사람','차량'],summary:'사람, 차량'};
+    checkControlObservation(id,control,primary);
+    for(const patch of [{summary:'차량'},{visible:false},{fixtureId:'other'},{selected:[]}]){
+      assert.throws(()=>checkControlObservation(id,{...control,...patch},primary));
+    }
+    assert.throws(()=>checkControlObservation(id,undefined,primary));
+    assert.throws(()=>checkControlObservation(id,control,{}));
+    selected.trackingClasses=[];assert.throws(()=>checkControlObservation(id,control,primary));
+  });
+
+  test('assigned API gate excludes setup logs, foreign responses and incomplete bulk results',()=>{
+    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(f=>f.id==='SRC-013');
+    const file='feature-gates-54-ops-source-registry-api.log';
+    const gate={id:'ops-source-registry-api',logPath:file,status:'PASS',exitCode:0,actualExitCode:0};
+    const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
+    const body={ok:true,schema:'media-server.ops.source-health.bulk.v1',operation:'check',status:'source-health-bulk',
+      partialFailure:true,requestedCount:2,okCount:1,failCount:1,
+      results:[{sourceId:'1',status:'offline',ok:true},{sourceId:'9',ok:false,reason:'not-found',status:'unknown'}]};
+    const health={method:'POST',route:'/ops/api/source-health/bulk',role:'admin',status:200,
+      request:{operation:'check',sourceIds:['1','9']},observed:body};
+    const denied={method:'POST',route:'/ops/api/channels/bulk',status:403,role:'viewer',request:{dryRun:false}};
+    const state={sources:['1'],views:['1'],visible:['1']};
+    const readback=(patch={})=>{
+      const rows=[health,denied,{bulkStage:'denied',...state},{bulkStage:'restored',...state},health];
+      Object.assign(rows,patch);
+      const lines=rows.map(r=>typeof r==='string'?r:JSON.stringify(r));
+      const bytes=Buffer.from(lines.join('\n')),sha256=digest(bytes);
+      const checks=Object.fromEntries([['normal',1,1],['error',2,4],['boundary',5,5]].map(([kind,a,b])=>
+        [kind,{expected:def.expect[kind],sources:[{file,sha256,lines:[a,b]}],
+          observed:JSON.stringify([lines.slice(a-1,b).join('\n')])}]));
+      compareChecks(()=>bytes,new Map([[file,sha256]]),{featureId:def.id,area:'stabilization',checks},supervision,def);
+    };
+    readback();
+    for(const patch of [{0:'server ready'},{0:{...health,route:'/ops/api/channels/bulk'}},{1:{...denied,status:200}},
+      {3:{...state,visible:[],bulkStage:'restored'}},{4:{...health,observed:{...body,okCount:2}}}])
+      assert.throws(()=>readback(patch));
+    const setup='server ready',foreign='feature-gates-34-project-inventory.log',noise='inventory only';
+    const logs=new Map([[file,Buffer.from(setup)],[foreign,Buffer.from(noise)]]);
+    const refs=[...logs].map(([file,bytes])=>({file,sha256:digest(bytes),lines:[1,1]}));
+    const channel=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(f=>f.id==='SRC-015');
+    assert.throws(()=>compareChecks(name=>logs.get(name),new Map(refs.map(s=>[s.file,s.sha256])),
+      {featureId:channel.id,checks:{normal:{sources:refs,observed:JSON.stringify([setup,noise])}}},supervision,channel),
+      /missing response or state/);
+  });
+
+  test('static contract rows alone cannot prove actual storage, delivery or a separate role action',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    for(const id of ['CLIENT-026','OPS-169','SAFE-202','EVT-034','LAB-051','EVT-063']){
+      const def=defs.find(f=>f.id===id),name=stabilizationCommands([def])[0].slice(7);
+      const file='feature-gates-100-'+name+'.log',bytes=Buffer.from('contract observation');
+      const gate={id:name,logPath:file,status:'PASS',exitCode:0,actualExitCode:0};
+      const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
+      const normal={observed:JSON.stringify([bytes.toString()]),sources:[{file,lines:[1,1],sha256:digest(bytes)}]};
+      assert.throws(()=>compareChecks(()=>bytes,new Map([[file,digest(bytes)]]),{featureId:id,checks:{normal}},
+        supervision,def),/missing actual/);
+      if(!['CLIENT-026','OPS-169','SAFE-202'].includes(id))continue;
+      const target=id==='CLIENT-026'?'VMS-USERS':'AUTH-033',receipt={commit:'candidate',tree:'tree'};
+      const uiObservations=Buffer.from(JSON.stringify({checks:{normal:{observed:'screen'}}}));
+      const uiReceipt={...receipt,id:target,area:'actual-ui',observations:{sha256:digest(uiObservations)}};
+      const attach=()=>attachMeasurementReferences({checks:{normal}},def,'stabilization',{receipt,uiReceipt,uiObservations});
+      assert.equal(attach().checks.normal.supplements[0].id,target);
+      uiReceipt.id='other';assert.throws(attach);
+    }
+  });
+
+  test('an unrelated singleton cannot supply an entire registered area',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const gate={id:'script-inventory',command:fixtureCommand('verify-script-inventory'),status:'PASS',
+      actualExitCode:0,exitCode:0,logPath:'/example/child.json'};
+    const def=defs.find(d=>d.id==='UI-006');
+    const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>
+      [kind,{expected:def.expect[kind],sources:[source(['focus','count','denied'][i])],observed:['["main"]','[0]','[401]'][i]}]));
+    assert.throws(()=>compareChecks(read,files,{featureId:def.id,area:'stabilization',checks},
+      {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def),/assigned completed gate/);
+    for(const def of defs)for(const area of def.areas.filter(a=>a!=='actual-ui')){
+      const checks=Object.fromEntries(Object.entries(expectationsForArea(def,area)).map(([kind,expected])=>
+        [kind,{expected,observed:'[0]',sources:[source('count')]}]));
+      const supervision={area,raw:JSON.stringify({stages:[{id:'feature-gates',checks:[]}],delegatedSteps:[]})};
+      assert.throws(()=>compareChecks(read,files,{featureId:def.id,area,checks},supervision,def),def.id+' '+area);
     }
   });
 

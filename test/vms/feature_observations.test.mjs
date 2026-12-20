@@ -4,7 +4,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
-  checkControlObservation,registeredRuleForm,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
+  checkControlObservation,registeredRuleForm,requireRuleControl,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
 import {measureExactDomText} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {roleCoordinates,digest,intakePrimary,primaryCoordinate,attachMeasurementReferences,compareSupplement,
@@ -15,6 +15,57 @@ const read=file=>JSON.parse(fs.readFileSync(new URL('../fixtures/'+file+'.json',
 const registry=read('current_feature_registry').features;
 const cases=new Map(read('v390_ui_native_exact_cases').cases.map(row=>[row.caseId,row]));
 const hash='7'.repeat(64);
+test('Rules output and referenced deletions require registered semantic controls before execution',()=>{
+  for(const id of ['RULE-014','RULE-020','RULE-024']){
+    const owner=registry.find(row=>row.id===id).uiCases[0];
+    assert.doesNotThrow(()=>requireRuleControl(owner,cases.get(id)));
+    assert.throws(()=>requireRuleControl({...owner,observation:undefined},cases.get(id)),/registered control/);
+    assert.throws(()=>requireRuleControl({...owner,role:'viewer'},cases.get(id)),/wrong rule screen or role/);
+    const item=structuredClone(cases.get(id));
+    const action=item.actions.find(row=>row.actionId===item.oracle.primaryActionId);
+    if(id==='RULE-014')action.semanticCompletion.request.method='POST';
+    else action.endpoint.method='PUT';
+    assert.throws(()=>requireRuleControl(owner,item));
+  }
+});
+
+test('Rules output requires each owned copied URL and the viewer denial',()=>{
+  const baseline={selector:'[data-ops-rule-copy-kind]',role:'operator',outputs:[
+    {kind:'rtsp',label:'RTSP'},{kind:'whep',label:'WHEP'},{kind:'client',label:'WebRTC'},
+  ].map(row=>({...row,ruleId:'98014',viewId:'94014',visible:true,enabled:true,captured:1,urlMatched:true})),
+  viewer:{role:'viewer',path:'/ops/rules',status:403,outputControls:false}};
+  assert.doesNotThrow(()=>checkControlObservation('RULE-014',baseline));
+  for(const mutate of [row=>row.outputs.pop(),row=>row.outputs[0].urlMatched=false,
+    row=>row.outputs[1].viewId='other',row=>row.outputs[2].enabled=false,
+    row=>row.viewer.status=200,row=>row.viewer.outputControls=true]){
+    const changed=structuredClone(baseline);
+    mutate(changed);
+    assert.throws(()=>checkControlObservation('RULE-014',changed));
+  }
+});
+
+test('Missing references after deletion require visible retained warnings and fresh authoritative fixtures',()=>{
+  for(const [id,fixtureId,warning,reference,title] of [
+    ['RULE-020','3920020','missing-template',{id:'98020',profileId:'96020',templateId:'3920020'},
+      '채널 분석 설정 98020의 템플릿 3920020을 찾을 수 없습니다.'],
+    ['RULE-024','3920024','missing-profile',{id:'98024',profileId:'3920024',templateId:'97024'},
+      '채널 분석 설정 98024의 프로파일 3920024을 찾을 수 없습니다.'],
+  ]){
+    const after=[{kind:warning,title,visible:true}];
+    const control={selector:'#opsRulesValidationList',before:[],after,reloaded:structuredClone(after),
+      reload:[{method:'GET',path:'/ops/api/rules/catalog',status:200}]};
+    const runtimeMutationReadback={fixtureId,method:'DELETE',observedPresent:false,ruleReference:reference};
+    const primary={semanticReadback:{observation:{runtimeMutationReadback}}};
+    assert.doesNotThrow(()=>checkControlObservation(id,control,primary));
+    for(const patch of [{before:after},{after:[]},{reloaded:[]},{reload:[]},
+      {after:[{...after[0],visible:false}]},{reloaded:[{...after[0],title:'저장 전 확인이 필요한 항목 1개'}]}])
+      assert.throws(()=>checkControlObservation(id,{...control,...patch},primary));
+    assert.throws(()=>checkControlObservation(id,undefined,primary));
+    assert.throws(()=>checkControlObservation(id,control,{semanticReadback:{observation:{runtimeMutationReadback:
+      {...runtimeMutationReadback,ruleReference:{...reference,id:'other'}}}}}),/another fixture/);
+  }
+});
+
 test('each observation has a registered action owner or a stabilization gate owner',()=>{
   assert.equal(uiWindows.size,267);
   assert.equal(gateWindows.size,140);
@@ -89,6 +140,7 @@ function roleLog(){
     if(role==='integrator' && route.endsWith('/search'))Object.assign(body,{
       schema:'media-server.integrator.scoped-event-search.v1',integratorOnly:true,publishedViewScoped:true});
     rows.push({roleWindow:'response',sample:{role,route,method:'GET',status:auth?401:denied?403:200,
+      ...(role==='operator' && route==='/ops/rules' && {generatedId:{count:1,labels:1,hidden:true,generated:true}}),
       type:'application/json',bytes:53,sha256:hash,exposed:false,data:publicFields(body),models:modelFields(route,body)}});
   }
   rows.push({roleWindow:'after',sample:structuredClone(measured)});
@@ -111,6 +163,12 @@ test('sealed shared gate lines retain per-role ownership and unchanged side effe
     const altered=structuredClone(rows);edit(altered);assert.throws(()=>read(altered));
   }
   assert.throws(()=>read(rows,hash));
+  for(const generatedId of [undefined,{count:1,labels:1,hidden:false,generated:true},
+    {count:1,labels:1,hidden:true,generated:false},{count:2,labels:1,hidden:true,generated:true}]){
+    const altered=structuredClone(rows);
+    altered.find(row=>row.sample.role==='operator' && row.sample.route==='/ops/rules').sample.generatedId=generatedId;
+    assert.throws(()=>read(altered));
+  }
   for(const edit of [x=>{delete x.similarIncidents;},x=>{x.similarIncidents.selected.groups[0].related[0].score=0;},
     x=>{x.similarIncidents.selected.groups[0].related[0].score=48;},
     x=>{x.similarIncidents.selected.groups[0].related[0].explanationTerms=['unobserved'];},

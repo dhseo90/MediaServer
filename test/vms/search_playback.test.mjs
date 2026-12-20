@@ -1,7 +1,9 @@
 // 파일 용도: 선택과 다른 파일, 늦은 미디어 이벤트와 검증되지 않은 위치를 성공에서 배제한다.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { verifyProductShutdown } from './product_shutdown.mjs';
+import { observeExpiry } from './search_detail_browser.mjs';
 import { attachVideo, hitQuery, resolveTarget } from '../../frontend/src/search-playback.ts';
 
 const prefix = '/ops/api/recordings/media/';
@@ -72,6 +74,95 @@ test('파일 시작, 첫 프레임, 범위 밖과 한 프레임 초과를 구분
     v.emit('seeked'); v.emit('loadeddata');
     assert.deepEqual(phases, [expected]);
     close();
+  }
+});
+
+const seekUrl = 'http://127.0.0.1:1/ops/api/recordings/search/seek?snapshotId=fixture&hitId=observation&originalOnly=1';
+const expiryBytes = Buffer.from('{"error":"search-snapshot-expired"}\n');
+
+function expiryFixture({terminal='requestfinished', afterHeaders=false, body=async()=>expiryBytes, url=seekUrl}={}) {
+  const page = new EventEmitter();
+  const request = {method:()=> 'GET'};
+  page.waitForResponse = async predicate => {
+    const response = {url:()=>url, status:()=>410, request:()=>request, body};
+    assert(predicate(response));
+    if (terminal && afterHeaders) setImmediate(()=>page.emit(terminal,request));
+    else if (terminal) page.emit(terminal,request);
+    return response;
+  };
+  const stages = [];
+  const record = (stage,fields) => stages.push({stage,...fields});
+  const run = () => observeExpiry(page,seekUrl,async()=>{
+    page.emit('requestfinished',{method:request.method});
+    record('dom',{state:'expired'});
+    record('returned',{removed:true,paused:true,noSource:true});
+    return 'page';
+  },async()=>{
+    record('requery',{state:'observed'});
+    record('logout',{status:401});
+    return 'recovery';
+  },record,20);
+  return {page,stages,run};
+}
+
+test('동일 410 응답의 수신 바이트와 만료 의미를 확인한 뒤 복구까지 판정한다', {timeout:1000}, async () => {
+  for (const afterHeaders of [false,true]) {
+    const {page,stages,run} = expiryFixture({afterHeaders});
+    const [response,ui,recovery] = await run();
+    assert.deepEqual({status:response.status,request:response.request,error:response.error},
+      {status:410,request:seekUrl,error:'search-snapshot-expired'});
+    assert.equal(ui,'page');
+    assert.equal(recovery,'recovery');
+    const body = stages.find(({stage})=>stage==='body');
+    assert.equal(body.state,'received');
+    assert.equal(body.transport,'finished');
+    assert.deepEqual(Buffer.from(body.base64,'base64'),expiryBytes);
+    assert.equal(body.bodySha256,response.bodySha256);
+    assert.equal(page.listenerCount('requestfinished')+page.listenerCount('requestfailed'),0);
+  }
+});
+
+test('종료가 없거나 본문 판독이 멈춘 410에서 독립 관측을 보존하고 실패한다', {timeout:1000}, async () => {
+  for (const terminal of [null,'requestfinished']) {
+    let bodyReads = 0;
+    const {page,stages,run} = expiryFixture({terminal,body:()=>{ bodyReads++; return new Promise(()=>{}); }});
+    await assert.rejects(run(),/response body: incomplete/);
+    assert.equal(bodyReads,terminal ? 1 : 0);
+    const names = stages.map(({stage})=>stage);
+    assert(names.indexOf('dom') < names.indexOf('body'));
+    assert(names.indexOf('returned') < names.indexOf('body'));
+    assert.deepEqual(names.slice(-2),['requery','logout']);
+    assert.deepEqual(stages.find(({stage})=>stage==='body'),
+      {stage:'body',state:'incomplete',transport:terminal ? 'finished' : 'pending'});
+    assert.equal(page.listenerCount('requestfinished')+page.listenerCount('requestfailed'),0);
+  }
+});
+
+test('만료 화면과 응답 종료가 모두 없을 때에도 재조회와 로그아웃을 시도한다', {timeout:1000},async()=>{
+  const {page}=expiryFixture({terminal:null});
+  const records=[];
+  await assert.rejects(observeExpiry(page,seekUrl,async()=>new Promise(()=>{}),async()=>{
+    records.push('requery','logout');
+  },stage=>records.push(stage),20),error=>error instanceof AggregateError &&
+    error.errors.length===2 && /response body: incomplete/.test(error.errors[0].message) &&
+    /page: incomplete/.test(error.errors[1].message));
+  assert.deepEqual(records.slice(-2),['requery','logout']);
+  assert.equal(page.listenerCount('requestfinished')+page.listenerCount('requestfailed'),0);
+});
+
+test('같은 410의 다른 의미, 잘못된 본문과 요청, 전송 실패를 다시 거부한다', {timeout:1000}, async () => {
+  for (const [change,expected,state] of [
+    [{body:async()=>Buffer.from('{"error":"search-hit-unavailable"}')},/search-snapshot-expired/,'received'],
+    [{body:async()=>Buffer.from('{"error":')},SyntaxError,'received'],
+    [{url:seekUrl.replace('hitId=observation','hitId=other')},/hitId=observation/,undefined],
+    [{terminal:'requestfailed'},/response body: request-failed/,'request-failed'],
+    [{body:async()=>{ throw Error('body unavailable'); }},/response body: read-failed/,'read-failed'],
+  ]) {
+    const {page,stages,run} = expiryFixture(change);
+    await assert.rejects(run(),expected);
+    assert.deepEqual(stages.slice(-2).map(({stage})=>stage),['requery','logout']);
+    assert.equal(stages.find(({stage})=>stage==='body')?.state,state);
+    assert.equal(page.listenerCount('requestfinished')+page.listenerCount('requestfailed'),0);
   }
 });
 

@@ -9063,7 +9063,8 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs"
@@ -9111,7 +9112,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -9120,7 +9122,16 @@
           "route": "/ops/rules",
           "control": "직접 UI 컨트롤 없음",
           "action": "assert-product-state · GET /ops/rules → 200",
-          "oracle": "scripts/internal/verify_ops_ui_click_e2e.mjs"
+          "oracle": "scripts/internal/verify_ops_ui_click_e2e.mjs",
+          "observation": {
+            "kind": "output-copy",
+            "selector": "[data-ops-rule-copy-kind]",
+            "kinds": [
+              "rtsp",
+              "whep",
+              "client"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -9319,10 +9330,12 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rules_roundtrip.mjs"
+        "scripts/internal/verify_ops_rules_roundtrip.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -9358,7 +9371,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
       ],
       "uiCases": [
         {
@@ -9367,12 +9382,20 @@
           "route": "/ops/rules",
           "control": "#opsEventRuleIdInput",
           "action": "assert-hidden-control · GET /ops/rules → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "generated-id",
+            "selector": "#opsVaRuleIdInput",
+            "display": "#opsVaRuleIdDisplay"
+          }
         }
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "normalByArea": {
+        "stabilization": "operator가 받은 규칙 페이지의 VA ID 원본은 단일 hidden 입력과 자동 배정 표시이고, 같은 실행 후보의 UI에서 직접 입력과 수정을 차단한다."
+      }
     },
     {
       "id": "RULE-018",
@@ -9574,7 +9597,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9622,7 +9646,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -9631,7 +9656,13 @@
           "route": "/ops/rules",
           "control": "[data-ops-rule-action=\"delete-event-template\"]",
           "action": "execute-persisted-action · DELETE /lab/analysis/rules/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "reference-warning",
+            "selector": "#opsRulesValidationList",
+            "adapter": "rule-event-delete",
+            "warning": "missing-template"
+          }
         }
       ],
       "version": "v4.6.0",
@@ -9920,7 +9951,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -9968,7 +10000,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -9977,7 +10010,13 @@
           "route": "/ops/rules",
           "control": "[data-ops-rule-action=\"delete-profile\"]",
           "action": "execute-persisted-action · DELETE /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "reference-warning",
+            "selector": "#opsRulesValidationList",
+            "adapter": "rule-profile-delete",
+            "warning": "missing-profile"
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10274,7 +10313,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10322,7 +10362,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10331,7 +10372,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-profile-save",
+            "fields": [
+              "Fps"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10362,7 +10410,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10410,7 +10459,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10419,7 +10469,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-profile-save",
+            "fields": [
+              "Queue"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10450,7 +10507,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10498,7 +10556,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10507,7 +10566,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-profile-save",
+            "fields": [
+              "Confidence"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10538,7 +10604,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10586,7 +10653,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10595,7 +10663,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-profile-save",
+            "fields": [
+              "Nms"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10626,7 +10701,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10674,7 +10750,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10683,7 +10760,15 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-profile-save",
+            "fields": [
+              "InputWidth",
+              "InputHeight"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -10714,7 +10799,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -10761,7 +10847,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -10770,7 +10857,12 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/profiles/{fixtureId} → 200/201",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "selection-summary",
+            "selector": "#opsProfileClassesSummary",
+            "adapter": "rule-profile-save"
+          }
         }
       ],
       "version": "v4.6.0",
@@ -12129,7 +12221,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -12177,7 +12270,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -12186,7 +12280,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Candidate"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -12217,7 +12318,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -12265,7 +12367,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -12274,7 +12377,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Dwell"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -12484,7 +12594,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -12532,7 +12643,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -12541,7 +12653,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "ReEntryWindow"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -12572,7 +12691,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -12620,7 +12740,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -12629,7 +12750,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Cooldown"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -12836,7 +12964,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -12884,7 +13013,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -12893,7 +13023,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Cooldown"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13197,7 +13334,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13245,7 +13383,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13254,7 +13393,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "LineDelay"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13285,7 +13431,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13333,7 +13480,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13342,7 +13490,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Dwell"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13373,7 +13528,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13421,7 +13577,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13430,7 +13587,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Cooldown"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13549,7 +13713,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13597,7 +13762,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13606,7 +13772,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Dwell"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13637,7 +13810,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13685,7 +13859,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13694,7 +13869,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "LoiteringRadius"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13725,7 +13907,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13773,7 +13956,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13782,7 +13966,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "LoiteringPoints"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -13813,7 +14004,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -13861,7 +14053,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -13870,7 +14063,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Cooldown"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -14077,7 +14277,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -14125,7 +14326,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -14134,7 +14336,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "ZoneThreshold"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -14165,7 +14374,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -14213,7 +14423,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -14222,7 +14433,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "ZoneDwell"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -14253,7 +14471,8 @@
         "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs"
@@ -14301,7 +14520,8 @@
         "scripts/internal/v390_ui_native_adapter.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/v390_ui_exact_event_oracles.mjs"
+        "scripts/internal/v390_ui_exact_event_oracles.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [
         {
@@ -14310,7 +14530,14 @@
           "route": "/ops/rules",
           "control": "#opsRulesComposerSave",
           "action": "execute-persisted-action · PUT /lab/analysis/rules/{fixtureId} → 200",
-          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs"
+          "oracle": "scripts/internal/verify_ops_rules_roundtrip.mjs",
+          "observation": {
+            "kind": "numeric-validation",
+            "adapter": "rule-event-save",
+            "fields": [
+              "Cooldown"
+            ]
+          }
         }
       ],
       "version": "v4.6.0",
@@ -44241,7 +44468,8 @@
         "scripts/internal/duration_observations.py",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
-        "test/vms/search_detail_cases.json"
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_playback.test.mjs"
       ],
       "uiCases": [
         {
@@ -44503,7 +44731,8 @@
         "scripts/internal/duration_observations.py",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
-        "test/vms/search_detail_cases.json"
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_playback.test.mjs"
       ],
       "uiCases": [
         {
@@ -44802,7 +45031,8 @@
         "test/vms/events_browser.mjs",
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
-        "test/vms/search_detail_cases.json"
+        "test/vms/search_detail_cases.json",
+        "test/vms/search_playback.test.mjs"
       ],
       "uiCases": [
         {
@@ -45100,7 +45330,8 @@
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/search_playback.test.mjs"
       ],
       "uiCases": [
         {
@@ -45439,7 +45670,8 @@
         "test/vms/product_shutdown.mjs",
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
         "test/vms/search_detail_cases.json",
-        "test/vms/search_detail_seed.cpp"
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/search_playback.test.mjs"
       ],
       "uiCases": [
         {
@@ -46437,7 +46669,8 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_ops_foundation.cpp"
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -52756,6 +52989,51 @@
         "30min": "등록 기능의 실제 반복 동작과 누적 상태, 30분 연속 진척·단기 자원 추세와 반환을 해당 실행에서 확인한다. RTSP egress",
         "120min": "등록 기능의 연속 부하에서 120분 동안 누수·드리프트·수명주기·복구와 최종 반환을 대조한다. RTSP egress"
       }
+    },
+    {
+      "id": "LAB-050",
+      "sources": [
+        "scripts/internal/vlm_install_connection_dry_run.mjs"
+      ],
+      "consumers": [
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs",
+        "server.sh"
+      ],
+      "runners": [
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/vlm_install_connection_dry_run/cases.json",
+        "test/fixtures/vlm_pc_capability/cases.json",
+        "test/fixtures/vlm_recommendation/cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+      ],
+      "action": "VLM install dry-run disabled-option matrix",
+      "expect": {
+        "normal": "unsupported, missing-runtime, cloud-opt-in-required 후보가 disabled reason을 보존하고 install/profile/runtime/provider call side effect를 만들지 않음",
+        "error": "미지원 환경과 런타임 부재에서 선택할 수 없는 후보의 사유를 유지하고 자격 정보와 요청 원문을 노출하지 않는다.",
+        "boundary": "같은 클라우드 허용 정책에서 명시적 동의 전후의 선택 가능 후보를 구분한다. 동의 후에도 설치·저장·공급자 호출은 발생하지 않는다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
     }
   ]
 }

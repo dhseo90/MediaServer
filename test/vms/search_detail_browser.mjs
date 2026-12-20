@@ -112,12 +112,14 @@ async function select(page, batch, index) {
   assert.equal(await page.locator(rows + '[aria-pressed="true"]').count(), 1);
 }
 
-async function released(element) {
-  await element.waitForElementState('hidden');
-  const result = await element.evaluate(v => ({removed:!v.isConnected, paused:v.paused, noSource:!v.hasAttribute('src') && !v.srcObject}));
-  assert.deepEqual(result, {removed:true, paused:true, noSource:true});
-  await element.dispose();
-  return result;
+async function released(element, record, options) {
+  try {
+    await element.waitForElementState('hidden',options);
+    const result = await element.evaluate(v => ({removed:!v.isConnected, paused:v.paused, noSource:!v.hasAttribute('src') && !v.srcObject}));
+    record?.('returned',result);
+    assert.deepEqual(result, {removed:true, paused:true, noSource:true});
+    return result;
+  } finally { await element.dispose(); }
 }
 
 async function closeSelection(page, index) {
@@ -263,8 +265,90 @@ async function missingOriginal(page, batch, input, first) {
   }
 }
 
+async function expiryResponse(page, expectedUrl, record, timeout) {
+  const terminal = new WeakMap();
+  const completion = Promise.withResolvers();
+  let owner;
+  const end = (request,state) => {
+    terminal.set(request,state);
+    if (request === owner) completion.resolve(state);
+  };
+  const finished = request => end(request,'finished');
+  const failed = request => end(request,'failed');
+  page.on('requestfinished',finished);
+  page.on('requestfailed',failed);
+  let timer;
+  try {
+    const response = await page.waitForResponse(r=>new URL(r.url()).pathname===seek,{timeout});
+    const request = response.request();
+    const header = {request:response.url(), method:request.method(), status:response.status()};
+    record('response',header);
+    assert.equal(header.method,'GET');
+    assert.equal(header.request,expectedUrl);
+    assert.equal(header.status,410);
+    // Playwright의 본문 판독에는 기한이 없다. 같은 응답의 실제 바이트만 판정한다.
+    owner = request;
+    const readBody = async () => {
+      const state = terminal.get(request) ?? await completion.promise;
+      if (state === 'failed') return {state:'request-failed'};
+      try { return {bytes:await response.body()}; }
+      catch { return {state:'read-failed'}; }
+    };
+    const body = await Promise.race([
+      readBody(),
+      new Promise(resolve=>{ timer=setTimeout(()=>resolve({state:'incomplete'}),timeout); }),
+    ]);
+    const transport = terminal.get(request) ?? 'pending';
+    if (!body.bytes) {
+      record('body',{state:body.state,transport});
+      throw Error('Search expiry response body: '+body.state);
+    }
+    // 원본 바이트는 실행 전용 비공개 기록에만 보존한다.
+    const bodySha256 = hash(body.bytes);
+    record('body',{state:'received',transport,bodySha256,base64:body.bytes.toString('base64')});
+    const decoded = JSON.parse(body.bytes.toString('utf8'));
+    assert.deepEqual(decoded,{error:'search-snapshot-expired'});
+    return {...header,error:decoded.error,bodySha256};
+  } finally {
+    clearTimeout(timer);
+    page.off('requestfinished',finished);
+    page.off('requestfailed',failed);
+  }
+}
+
+function observedValues(outcomes) {
+  const errors = outcomes.filter(row=>row.status==='rejected').map(row=>row.reason);
+  if (errors.length === 1) throw errors[0];
+  if (errors.length) throw new AggregateError(errors,'Search expiry observations failed');
+  return outcomes.map(row=>row.value);
+}
+
+export async function observeExpiry(page, expectedUrl, inspectPage, recover, record, timeout=5000) {
+  const observe = async (stage, action) => {
+    try { return await action(); }
+    catch (error) { record(stage,{state:'failed'}); throw error; }
+  };
+  // 응답과 화면 판독은 독립적으로 종료한다. 만료 UI를 기다리는 동안에도 복구 예산을 남긴다.
+  const inspect = async () => {
+    const controller=new AbortController();
+    let timer;
+    try {
+      return await Promise.race([inspectPage(timeout,controller.signal),new Promise((_,reject)=>{
+        timer=setTimeout(()=>{ controller.abort();reject(Error('Search expiry page: incomplete')); },timeout);
+      })]);
+    } finally { clearTimeout(timer); }
+  };
+  const outcomes = await Promise.allSettled([
+    observe('wire',()=>expiryResponse(page,expectedUrl,record,timeout)),
+    observe('page',inspect),
+  ]);
+  // 재조회는 이전 선택의 fetch를 취소한다. 본문 판독 기한 뒤에는 결과와 관계없이 복구를 관측한다.
+  outcomes.push(...await Promise.allSettled([observe('recovery',recover)]));
+  return observedValues(outcomes);
+}
+
 // 같은 선택이 7개 추가 발급 뒤에도 재생되고 8번째에 퇴출되는지 확인한다. 시간 만료는 전용 검색에서 관측한다.
-async function evictedSelection(page, test, input) {
+async function evictedSelection(page, test, input, record) {
   const started = performance.now();
   const batch = await submit(page,test,input);
   const hit = batch.items[1];
@@ -286,8 +370,8 @@ async function evictedSelection(page, test, input) {
   }
   for (let i=0; i<7; ++i) await issue();
   const valid = await exact(page,batch,1,input);
-  const previous = await page.locator(player).elementHandle();
   await issue();
+  record('boundary',{snapshotId:batch.snapshot,hitId:hit.id,issued,valid});
 
   // 기존 재생 요소의 반환과 새 미디어 요청·재생 부재를 각각 관측한다.
   const seeks = [], media = [];
@@ -302,44 +386,72 @@ async function evictedSelection(page, test, input) {
     document.addEventListener('play',record,true);
     return () => { document.removeEventListener('play',record,true); return count; };
   });
-  page.on('request',watch);
-  try {
-    const [response] = await Promise.all([
-      page.waitForResponse(r=>new URL(r.url()).pathname===seek),
-      page.locator(play).press('Enter'),
-    ]);
-    const elapsedMs = performance.now()-started;
-    assert(elapsedMs<300000);
-    assert.equal(response.request().method(),'GET');
-    assert.equal(response.url(),valid.seekUrl);
-    assert.equal(response.status(),410);
-    const body = await response.json();
-    assert.deepEqual(body,{error:'search-snapshot-expired'});
-    const state = page.locator(detail+' [role="status"][data-playback-state="expired"]');
-    await state.waitFor({state:'visible'});
-    const phase = await state.getAttribute('data-playback-state');
-    assert.equal(phase,'expired');
-    const message = await state.innerText();
-    assert.equal(message,'These results expired. Run the search again.');
-    assert.equal(await page.locator(rows+'[aria-pressed="true"]').getAttribute('data-hit-id'),hit.id);
-    const returned = await released(previous);
-    assert.equal(await page.locator(player).count(),0);
+  let watching = true;
+  const stopWatching = async () => {
+    if (!watching) return;
+    watching = false;
+    page.off('request',watch);
+    try {
+      record('replacement-requests',{seeks,media});
+      const plays = await playback.evaluate(finish=>finish());
+      record('replacement-playback',{plays});
+      return plays;
+    }
+    finally { await playback.dispose(); }
+  };
+  const inspectPage = async (timeout,signal) => {
+    const previous = await page.locator(player).elementHandle({timeout});
+    try { signal.throwIfAborted();await page.locator(play).press('Enter',{timeout}); }
+    catch (error) { await previous.dispose(); throw error; }
+    const dom = async () => {
+      const state = page.locator(detail+' [role="status"][data-playback-state="expired"]');
+      await state.waitFor({state:'visible',timeout});
+      const phase = await state.getAttribute('data-playback-state',{timeout});
+      const message = await state.innerText({timeout});
+      const selected = await page.locator(rows+'[aria-pressed="true"]').getAttribute('data-hit-id',{timeout});
+      const videos = await page.locator(player).count();
+      signal.throwIfAborted();
+      record('dom',{phase,message,selected,videos});
+      assert.equal(phase,'expired');
+      assert.equal(message,'These results expired. Run the search again.');
+      assert.equal(selected,hit.id);
+      assert.equal(videos,0);
+      return {state:phase,message};
+    };
+    const outcomes = await Promise.allSettled([dom(),released(previous,(...args)=>{if(!signal.aborted)record(...args);},{timeout})]);
+    signal.throwIfAborted();
+    const [domOutcome,releaseOutcome] = outcomes;
+    if (domOutcome.status==='rejected') record('dom',{state:'failed'});
+    if (releaseOutcome.status==='rejected') record('returned',{state:'failed'});
+    const [state,returned] = observedValues(outcomes);
+    return {...state,returned};
+  };
+  const recover = async () => {
     const latest = await submitQuery(page,test,input);
+    const details = await page.locator(detail).count();
+    record('requery',{query:latest.query.toString(),snapshotId:latest.snapshot,hitId:latest.items[1].id,details});
+    const plays = await stopWatching();
+    const logout = await checkSearchLogout(page,test,latest,input,record);
     assert.equal(latest.query.toString(),batch.query.toString());
     assert(latest.snapshot !== batch.snapshot && !issued.includes(latest.snapshot));
     assert.equal(latest.items[1].id,hit.id);
-    assert.equal(await page.locator(detail).count(),0);
-    const plays = await playback.evaluate(finish=>finish());
+    assert.equal(details,0);
     assert.deepEqual(seeks,[valid.seekUrl]);
     assert.deepEqual(media,[]);
     assert.equal(plays,0);
-    return {latest,expiry:{snapshotId:batch.snapshot,hitId:hit.id,issued,valid,elapsedMs,
-      request:seeks[0],status:response.status(),error:body.error,state:phase,message,returned,media,plays,
-      nextSnapshotId:latest.snapshot}};
-  } finally {
-    page.off('request',watch);
-    await playback.dispose();
-  }
+    return {nextSnapshotId:latest.snapshot,media,plays,logout};
+  };
+  let elapsedMs;
+  const checkpoint = (stage, fields) => {
+    if (stage === 'response') elapsedMs = performance.now()-started;
+    record(stage,stage === 'response' ? {...fields,elapsedMs} : fields);
+  };
+  page.on('request',watch);
+  const outcomes = await Promise.allSettled([observeExpiry(page,valid.seekUrl,inspectPage,recover,checkpoint)]);
+  outcomes.push(...await Promise.allSettled([stopWatching()]));
+  const [[wire, state, {logout,...recovery}]] = observedValues(outcomes);
+  assert(elapsedMs<300000);
+  return {logout,expiry:{snapshotId:batch.snapshot,hitId:hit.id,issued,valid,elapsedMs,...wire,...state,...recovery}};
 }
 
 async function layout(page, batch, width, language, theme, index, dir) {
@@ -464,12 +576,42 @@ async function deniedViewer(context, base, test, urls, input) {
   return {normal:{role:'viewer',routeStatus:response.status()},error:statuses,boundary:{noPlayer:true,noSearchData:true}};
 }
 
+// 같은 브라우저의 아직 열린 상세가 로그아웃 뒤 다음 요청에서 폐기되는지 확인한다.
+async function checkSearchLogout(page, test, latest, input, record) {
+  const base = new URL(test.route,page.url()).origin;
+  await page.locator('#opsSearchStatus').getByText('Known time 2 · Unknown time 0 · This page 2', {exact:true}).waitFor();
+  await select(page,latest,0);
+  const logout = await page.context().request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
+  record('logout',{status:logout.status()});
+  assert.equal(logout.status(),302);
+  const [loggedOut] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
+    page.locator(play).press('Enter')]);
+  record('logout-seek',{status:loggedOut.status()});
+  assert.equal(loggedOut.status(),401);
+  const notice = page.locator('body > [role="alert"]');
+  const reopen = notice.locator('a');
+  await reopen.waitFor({state:'visible'});
+  const recovery = {href:await reopen.getAttribute('href'), label:await reopen.innerText(),
+    warning:await notice.innerText(), language:await page.locator('html').getAttribute('lang')};
+  const restricted = await page.locator('#opsSearchForm, [data-search-detail], video').count();
+  const leaksSegment = (await page.locator('body').innerText()).includes(input.segment);
+  record('logout-dom',{...recovery,restricted,leaksSegment});
+  assert.equal(recovery.href, '/ops/search');
+  assert.equal(recovery.label, 'Reopen with current permissions');
+  assert.match(recovery.warning, /Access changed or could not be verified/);
+  assert.match(recovery.language, /^en(?:-|$)/);
+  assert.equal(restricted,0);
+  assert(!leaksSegment);
+  return {logout:loggedOut.status(),recovery};
+}
+
 export async function checkSearch(browser, handle, feature, isolate, input, dir) {
   const {runtime} = handle;
   const base = runtime.httpBase;
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const [test,denied] = cases;
   const admin = await roleContext(browser,runtime,test.role,isolate);
+  let actionError;
   try {
     const {context} = admin;
     const page = await context.newPage();
@@ -508,34 +650,26 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
       viewer.clean();
     } finally { await viewer.context.close(); }
 
-    // 같은 브라우저에서 정상 로그아웃한 뒤 아직 열린 상세가 다음 요청에서 폐기되는지 확인한다.
     assert.equal((await page.goto(base + test.route)).status(),200);
     await page.locator('header.app-chrome .language-select').selectOption('en');
     await page.locator('html[lang="en"]').waitFor();
-    const {latest,expiry} = await evictedSelection(page,test,input);
-    await page.locator('#opsSearchStatus').getByText('Known time 2 · Unknown time 0 · This page 2', {exact:true}).waitFor();
-    await select(page,latest,0);
-    const logout = await context.request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
-    assert.equal(logout.status(),302);
-    const [loggedOut] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
-      page.locator(play).press('Enter')]);
-    assert.equal(loggedOut.status(),401);
-    const notice = page.locator('body > [role="alert"]');
-    // 링크가 없을 때와 표시 문구가 달라진 경우를 구분하고 실제 관측을 남긴다.
-    const reopen = notice.locator('a');
-    await reopen.waitFor({state:'visible'});
-    const recovery = {href:await reopen.getAttribute('href'), label:await reopen.innerText(),
-      warning:await notice.innerText(), language:await page.locator('html').getAttribute('lang')};
-    assert.equal(recovery.href, '/ops/search');
-    assert.equal(recovery.label, 'Reopen with current permissions');
-    assert.match(recovery.warning, /Access changed or could not be verified/);
-    assert.match(recovery.language, /^en(?:-|$)/);
-    assert.equal(await page.locator('#opsSearchForm, [data-search-detail], video').count(),0);
-    assert(!(await page.locator('body').innerText()).includes(input.segment));
+    const evidence = fs.openSync(path.join(dir,'search-detail-expiry.jsonl'),'wx',0o600);
+    const record = (stage, fields) => fs.writeSync(evidence,JSON.stringify({at:new Date().toISOString(),stage,...fields})+'\n');
+    let expiryResult;
+    try { expiryResult = await evictedSelection(page,test,input,record); }
+    finally { fs.closeSync(evidence); }
+    const {expiry,logout} = expiryResult;
     admin.clean();
     const result = (definition, observations) => ({...definition,result:'PASS',
       oracleSha256:feature.files[definition.oracle],...observations});
-    return [result(test,{normal:{first,second,sha256:input.sha256},error:{logout:loggedOut.status(),recovery,missing,restored,expiry},
+    return [result(test,{normal:{first,second,sha256:input.sha256},error:{...logout,missing,restored,expiry},
       boundary:{stale,switched,closed,filtered,left,captures}}),result(denied,refusal)];
-  } finally { await admin.context.close(); }
+  } catch (error) { actionError = error; throw error; }
+  finally {
+    try { await admin.context.close(); }
+    catch (error) {
+      if (actionError) throw new AggregateError([actionError,error],'Search detail observation and context cleanup failed');
+      throw error;
+    }
+  }
 }
