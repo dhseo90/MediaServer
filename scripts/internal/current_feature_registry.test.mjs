@@ -743,9 +743,22 @@ scenario('H',({root,registry,readiness})=>{
   assert.match(readiness(root,registry(root),{evidenceRoot:path.join(root,'evidence')}).join(),/receipt digest differs/);
   write(root,'product/reader','altered consumer');assert.throws(()=>registry(root),/reviewed inputs changed/);
 });
-for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,eligibility,byArea})=>{
-  const inherit=mode==='inherit', bounded=mode==='bounded-ui';
-  const d=proposed('TEST-I',true);
+for (const mode of ['I','inherit','inherit-tool','bounded-ui']) scenario(mode,({root,registry,eligibility,byArea})=>{
+  const tool=mode==='inherit-tool', inherit=mode==='inherit'||tool, bounded=mode==='bounded-ui';
+  // 격리 수집 예시는 기존 UI 전용 조작의 원래 소유자와 역할·컨트롤을 함께 사용한다.
+  const item=registeredExactCase('CLIENT-018');
+  const d=proposed(inherit?'TEST-I':item.caseId,true);
+  const control=item.workflow.primaryControl, action=item.actions.find(a=>a.actionId===item.oracle.primaryActionId);
+  if(!inherit){
+    d.changedPaths=[d.runners[0]];
+    Object.assign(d.uiCases[0],{id:d.id,role:control.accountRole,route:control.route,
+      control:control.selector,action:action.kind});
+  }
+  if(tool){
+    const file='scripts/internal/fixture_runner.mjs';
+    d.runners=[file];d.changedPaths=[file];
+    write(root,file,'original runner');git(root,'add',file);
+  }
   const expected={...d.expect};
   if (bounded) {
     d.areas.push('stabilization','30min','120min');
@@ -753,15 +766,15 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
     d.normalByArea={'actual-ui':expected.normal};
     for (const invalid of [{},{'actual-ui':' '},{'actual-ui':d.expect.error},{'30min':expected.normal},
       {...d.normalByArea,'120min':expected.normal},{'actual-ui':expected}]) {
-      store(root,[{...d,normalByArea:invalid}]);
+      store(root,[{...d,normalByArea:invalid}],[scope(d,'change')]);
       assert.throws(()=>registry(root),/unexpected record fields|invalid bounded UI expectation|invalid area responsibility/);
     }
     const duration={...d,normalByArea:{...d.normalByArea,'30min':'30분 단기 누적','120min':'120분 연속 복구'}};
-    store(root,[duration]);
+    store(root,[duration],[scope(duration,'change')]);
     assert.deepEqual(registry(root)[0].definition.normalByArea,duration.normalByArea);
     for (const area of ['stabilization','30min','120min']) assert.deepEqual(expectationsForArea(d,area),d.expect);
   }
-  store(root,[d]);const f=registry(root)[0];
+  store(root,[d],[scope(d,inherit?'new':'change')]);const f=registry(root)[0];
   git(root,'add',inventoryFile,definitionsFile,'product','tests');git(root,'commit','-qm','Synthetic focused candidate');
   const commit=git(root,'rev-parse','HEAD'),tree=git(root,'rev-parse','HEAD^{tree}'),invocationId='a'.repeat(32);
   const artifact=(file,data)=>{
@@ -815,6 +828,26 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
         git(root,'add',attestationsFile,'test/fixtures/feature-reviews');
         git(root,'commit','-qm','Original decision');
         const publication=git(root,'rev-parse','HEAD');
+        if(tool){
+          const file=d.runners[0];
+          write(root,file,'reviewed runner change');store(root,[d]);
+          const current=registry(root)[0],att=approve(root,current,{'actual-ui':pin.sha256},()=>{},publication);
+          const link={publication,equivalence:'Same action and Oracle, reviewed tool change',
+            reviewSha256:JSON.parse(git(root,'show',publication+':'+attestationsFile)).decisions[0].review,
+            toolDiffSha256:att.target.diffSha256,environment:[receipt.binary,receipt.sdk,receipt.configuration,receipt.platform]};
+          const bind=value=>store(root,[d],[f.scope],[compactReceipt(root,att,(report,item)=>{
+            report.transitions=[{file,link:{predecessor:publication,reason:'Changed logging only',required:[d.id]}}];
+            item.transitions={[file]:0};item.inherited={'actual-ui':value};
+          })]);
+          bind(link);
+          assert.notEqual(current.files[file],f.files[file]);
+          const verdict=evaluate();
+          assert.equal(verdict.finalEvidenceEligible,true,verdict.reasons.join());
+          for(const change of [{reviewSha256:digest('unrelated')},{toolDiffSha256:digest('wrong')},{environment:[]}]){
+            bind({...link,...change});assert.equal(evaluate().finalEvidenceEligible,false);
+          }
+          return;
+        }
         write(root,'note','record only');
         git(root,'add','note');
         const att=approve(root,f,{'actual-ui':pin.sha256},()=>{},publication);
@@ -840,8 +873,10 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
         reportedCleanup:'PASS',resourceHold:false,publishProducer:false,summaryErrors:[],summarySha256:producer.sha256,
         cleanup:{groupAbsent:true,exitCode:0,errors:[],signals:[],residualAtFinish:0}});
       const c=d.uiCases[0], value='measured fixture output';
-      const child={role:c.role,route:c.route,actionId:'observed-action',traceSha256:digest('trace'),
-        sha256:digest('child'),observed:{after:{value}}};
+      const child={caseId:c.id,role:c.role,route:c.route,actionId:action.actionId,traceSha256:digest('trace'),
+        sha256:digest('child'),observed:{after:{value},semanticReadback:{observation:{value}},
+          action:{actionId:action.actionId,actionKind:c.action,controlSelector:c.control,
+            correlationId:item.oracle.primaryActionCorrelationId}}};
       const source={caseId:c.id,summarySha256:child.sha256,traceSha256:child.traceSha256,
         actionId:child.actionId,path:['after','value'],valueSha256:digest(JSON.stringify(value))};
       const binding={id:invocationId,commit,tree,identity:collectedIdentity.sha256,outcome:closed.sha256,summary:producer.sha256,
@@ -871,6 +906,10 @@ for (const mode of ['I','inherit','bounded-ui']) scenario(mode,({root,registry,e
       for (const key of Object.keys(child)) {
         const children=new Map([[c.id,{...child,[key]:'foreign'}]]);
         assert.equal(post({...binding,children}).uiFulltestPass,false,key);
+      }
+      for(const key of Object.keys(child.observed.action)){
+        const changed=structuredClone(child);changed.observed.action[key]='foreign';
+        assert.equal(post({...binding,children:new Map([[c.id,changed]])}).uiFulltestPass,false,key);
       }
       write(root,'evidence/closed.json','{}');
       assert.equal(post(binding).uiFulltestPass,false);

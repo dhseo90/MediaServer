@@ -3032,7 +3032,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         } else if (focused) {
           assert(Number.isSafeInteger(outcome.pid) && outcome.pid>1 && outcome.pgid===outcome.pid && identity.pid===outcome.pid &&
             producer.ownerOutcomeSha256===r.outcome.sha256 && def.runners.includes(producer.runner) &&
-            producer.runnerSha256===f.files[producer.runner], 'focused runner ownership differs');
+            producer.runnerSha256===executionFiles[producer.runner], 'focused runner ownership differs');
         } else {
           assert(identity.purpose!=='collect-ui' && producer.purpose!=='collect-ui' && outcome.purpose!=='collect-ui' &&
             outcome.id===r.invocationId && outcome.result==='PASS' && outcome.firstFailure===null &&
@@ -3079,7 +3079,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           }
           if (['EVT-061','SAFE-041','RULE-104','SRC-032'].includes(f.id)) {
             assert(focused,'review intake requires independent event transport evidence');
-            const actions=verifyIntakeCollection(f,r,producer,observations,focusedRead);
+            // 계획과 조작은 위에서 Git 원본 및 도구 전이를 확인한 실행 당시 입력에 귀속된다.
+            const actions=verifyIntakeCollection({id:f.id,definition:def,files:executionFiles},r,producer,observations,focusedRead);
             if(actions)transportActions.set(f.id,actions);
           }
           if (focused && ['VMS-EVENTS','VMS-EVIDENCE','VMS-TIMELINE'].includes(f.id)) {
