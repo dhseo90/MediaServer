@@ -47,6 +47,21 @@ def sample(value):
 
 
 class Observations(unittest.TestCase):
+    def test_screen_span_requires_all_screens_same_session_and_full_interval(self):
+        first = dict(iteration=1, primaryPid=81, pid=82, invocation="offline",
+                     features={"live": {"startNs":"10","finishNs":"15"}, "search":{"startNs":"20","finishNs":"25"}})
+        for minutes in (30, 120):
+            end = minutes * 60_000_000_000
+            last = {**first, "iteration": 2, "features":{key:{"startNs":str(end),"finishNs":str(end+n)}
+                    for key, n in (("live", 10), ("search", 20))}}
+            self.assertTrue(observations.screen_span(first, last, minutes, 2, 81, "offline"))
+            last["features"]["search"]["finishNs"] = str(end+19)
+            self.assertFalse(observations.screen_span(first, last, minutes, 2, 81, "offline"))
+            for field, value in (("pid", 108), ("primaryPid", 108), ("invocation","other"), ("iteration",3)):
+                with self.assertRaises(ValueError):
+                    observations.screen_span(first, {**last, field:value}, minutes, 2, 81, "offline")
+
+
     def test_missing_media_rejects_substituted_path_existing_entry_and_symlink(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)

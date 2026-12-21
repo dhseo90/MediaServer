@@ -23,7 +23,7 @@ export function validateTimelineCases(feature) {
   assert.deepEqual(cases.map(test => test.id),['VMS-TIMELINE-SEEK','VMS-TIMELINE-DENY']);
 }
 
-async function query(page,anchor) {
+async function query(page,anchor,snapshot) {
   // datetime-local은 브라우저 시간대, 선택 입력은 UTC다.
   const [start,end] = await page.evaluate(ms => [ms,ms+60000].map(value =>
     new Date(value-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16)),anchor);
@@ -36,7 +36,8 @@ async function query(page,anchor) {
   assert.equal(params.get('channelId'),'9001');
   assert.equal(params.get('startTimeMs'),String(anchor));
   assert.equal(params.get('endTimeMs'),String(anchor+60000));
-  await page.locator('#opsRecordingTimelineRows button').waitFor();
+  if(snapshot)Object.assign(snapshot,await response.json());
+  await page.locator('#opsRecordingTimelineRows button').first().waitFor();
   return response.url();
 }
 
@@ -90,12 +91,20 @@ async function supersede(page,anchor) {
   }
 }
 
-async function boundaries(page,anchor) {
+async function boundaries(page,anchor,items) {
   const bar = page.locator('.recording-band.continuous i:not(.uncertain)');
   await bar.waitFor();
   const fraction = await bar.evaluate(node => node.getBoundingClientRect().width/node.parentElement.clientWidth);
   assert(Math.abs(fraction-4/60)<0.002);
-  assert.equal(await page.locator('.recording-band.event i').count(),0);
+  const expected=(items??[]).filter(r=>r.kind==='event' && Number(r.endTimeMs)>Math.max(anchor,Number(r.startTimeMs)) &&
+    Number(r.startTimeMs)<anchor+60000);
+  const bars=page.locator('.recording-band.event i');
+  assert.equal(await bars.count(),expected.length);
+  for(const [i,r] of expected.entries()){
+    assert(['desk-both','search-derived'].includes(r.eventId),'event interval from another fixture');
+    const width=await bars.nth(i).evaluate(e=>parseFloat(e.style.width));
+    assert(Math.abs(width-100*(Math.min(anchor+60000,Number(r.endTimeMs))-Math.max(anchor,Number(r.startTimeMs)))/60000)<0.01);
+  }
   assert.deepEqual(await page.locator('.recording-axis time').allTextContents(),[iso(anchor),iso(anchor+60000)]);
   let opened = 0;
   const count = request => { if (matches(media)(request)) opened++; };
@@ -220,7 +229,7 @@ async function switchToFile(page,input) {
     const v = document.querySelector(selector);
     return !v.paused && !v.error && v.currentTime>1.1 && window.timelineFrame(v)>1;
   },player);
-  await page.locator('#opsRecordingTimelineRows button').click();
+  await page.locator('#opsRecordingTimelineRows button').filter({hasText:/상시녹화|Continuous/i}).click();
   await page.locator(player).waitFor({state:'detached'});
   const released = await video.evaluate(v => !v.isConnected && v.paused && !v.hasAttribute('src') && !v.srcObject);
   await video.dispose();
@@ -268,8 +277,9 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
     page.on('pageerror',error => errors.push(error.name));
     await observeFrames(page);
     assert.equal((await page.goto(base+test.route)).status(),200);
-    const list = await query(page,recordingInput.anchor);
-    const refusals = await boundaries(page,recordingInput.anchor);
+    const window=runtime.durationIteration?{}:null;
+    const list = await query(page,recordingInput.anchor,window);
+    const refusals = await boundaries(page,recordingInput.anchor,window?.items);
     const {seekUrl,mediaUrl,...normal} = await exact(page,recordingInput);
     const captures = [];
     for (const width of [320,390,1600]) {

@@ -564,3 +564,57 @@ function isAllowedTemporaryArtifactPath(value) {
 function unique(values) {
   return [...new Set(values)];
 }
+
+// 통합 실행과 회차 원본은 같은 인코딩 단언을 사용한다. 독립 작업별 manifest는 별도로 판독한다.
+export function assertClipSeries(eventClip,owned=false) {
+  const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  assert(eventClip?.events?.length===42,"missing clip series");
+  if(owned)assert(["binarySha256","sourceSha256","archiveSha256"].every(k=>sha(eventClip[k])) &&
+    eventClip.counts.limit===16777216 && eventClip.counts.remainingAtLimit===1,"wrong encoding input or capacity");
+  const absent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
+  assert(sha(eventClip.eventLogSha256) && JSON.stringify(eventClip.failureAbsent) === JSON.stringify(absent) &&
+    eventClip.counts.frameEncodes === 14 && eventClip.counts.webmEncodes === 1 &&
+    eventClip.counts.enqueued === 42 && eventClip.counts.stored === 42 && eventClip.counts.retryBytes > 0 &&
+    ["queue","failed","dropped","snapshotFailures","clipFailures","reversedMatch","replacedMatch",
+      "blockedWrite","mixedWrite","retainedAfterFailure"].every(key=>eventClip.counts[key] === 0),
+    "missing failure observations");
+  function checkClip(e, trigger, frames, hash) {
+    assert(e?.triggerMs === trigger && e.selectedIndex === trigger/100-1 &&
+      e.relativeMs?.length === frames && e.relativeMs.every((ms,i) => ms === (i+1)*100-trigger) &&
+      e.phases?.pre === e.selectedIndex && e.phases.event === 1 && e.phases.post === frames-e.selectedIndex-1 &&
+      e.selectionReason === "event-frame-is-trigger-time-evidence" && e.cleanup?.partialOutputDeleted === true &&
+      e.media?.container === "webm" && e.media.codec === "vp8" && e.media.decodedFrames === frames &&
+      e.mappedPtsMs?.length === frames && e.media.ptsMs?.length === frames &&
+      e.mappedPtsMs.every((pts,i) => Number.isSafeInteger(pts) && pts === e.media.ptsMs[i] &&
+        (i ? pts > e.mappedPtsMs[i-1] : pts === 0)) && e.eventClipPtsMs === e.media.ptsMs[e.selectedIndex] &&
+      sha(hash) && e.mediaSha256 === hash && e.scope?.length === 2 &&
+      e.scope.every(x => x.continuousRecording === false && x.archiveApi === false) &&
+      e.privacy?.length === 2 && e.privacy.every(x => x.rawPromptStored === false && Object.values(x).every(v => v === false)) &&
+      ["manifest.json","frame-bundle-manifest.json","evidence-manifest.json","encoded/encoded-manifest.json"]
+        .every(name => sha(e.manifestDigests?.[name])), "invalid clip readback");
+  }
+  for (const [name,time,n] of [["first",100,2],["second",200,2],["third",200,3],["retry",200,3]]) {
+    const trial = eventClip.attempts?.[name];
+    assert(trial?.eventMs === time && trial.frames === n && trial.bytes > 0,"missing clip attempt");
+    checkClip(trial.evidence,time,n,trial.sha256);
+  }
+  const seen=new Set();
+  for (const [i,row] of eventClip.events.entries()) {
+    checkClip(row.evidence,200,14,row.webm?.sha256);
+    if(owned){
+      assert(new RegExp("^queued-"+i+"-[0-9]+$").test(row.job) && sha(row.manifestSha256) &&
+        !seen.has(row.manifestSha256),"different or repeated clip identity");
+      seen.add(row.manifestSha256);
+      assert(row.frames.length===14 && row.frames.every((f,j)=>f.index===j && f.ptsMs===100*(j+1) &&
+        f.relativeToEventMs===f.ptsMs-200 && Number.isSafeInteger(f.sequence)) &&
+        new Set(row.frames.map(f=>f.sequence)).size===14,"invalid shared frame order");
+      assert.deepEqual(row.frames,eventClip.events[0].frames,"different shared input");
+      assert.deepEqual(row.webm,eventClip.events[0].webm,"lost encoded output reuse");
+    }
+    assert(row.eventMs === 200 && row.snapshot?.ptsMs === 200 && row.snapshot.bytes > 0 &&
+      sha(row.snapshot.sha256) && sha(row.snapshot.sidecarSha256),"invalid snapshot readback");
+    assert(row.event === "queued-"+i && row.frames?.length === 14 && row.webm?.bytes > 0 &&
+      /^[a-f0-9]{64}$/.test(row.webm.sha256) && row.frames.every(frame =>
+        frame.bytes > 0 && /^[a-f0-9]{64}$/.test(frame.sha256)), "invalid event media observations");
+  }
+}

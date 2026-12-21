@@ -145,6 +145,8 @@ try {
   const tapListBefore = (await request("GET", "/lab/analysis/taps", undefined, 200)).json;
   assert(Array.isArray(tapListBefore.taps), "LAB-017 tap list schema missing");
 
+  // 일반 파일 스트림은 명시 tap이 존재하기 전에 독립 요청한다.
+  if (eventInput) await readSseMetadata(`/lab/analysis/metadata/stream?file=${encodeURIComponent(fileToken)}&va=1&intervalMs=100&maxMessages=30&streamMaxDurationMs=7000`);
   const createdTap = (await request("POST", `/lab/analysis/taps?file=${encodeURIComponent(fileToken)}&va=1`, undefined, 200)).json;
   tapId = String(createdTap.tapId || "");
   const tapListAfterCreate = (await request("GET", "/lab/analysis/taps", undefined, 200)).json;
@@ -162,7 +164,6 @@ try {
   assert(metadata.tapId === tapId && metadata.hasResult === true && Number.isFinite(Number(metadata.result?.pts)) && Array.isArray(metadata.result?.detections), "LAB-021 tap metadata authoritative readback failed");
 
   const streamMetadata = await readSseMetadata(`/lab/analysis/taps/${encodeURIComponent(tapId)}/metadata/stream`);
-  assert(streamMetadata.schema === "media-server.va.runtime-metadata.v1" && Array.isArray(streamMetadata.tracks) && Array.isArray(streamMetadata.events), "LAB-015 metadata stream schema/delivery readback failed");
   assert(streamMetadata.schema === "media-server.va.runtime-metadata.v1" && Array.isArray(streamMetadata.tracks) && Array.isArray(streamMetadata.events), "LAB-020 tap metadata stream independent SSE readback failed");
 
   const ptsMs = Math.trunc(Number(metadata.result.pts) / 1_000_000);
@@ -298,6 +299,8 @@ try {
       throw error;
     }
     await observeMediaTransports();
+    await observeOwnedPlayback();
+
   }
   completed = true;
 } catch (error) {
@@ -516,6 +519,42 @@ async function observeSelectedTap() {
 }
 
 // 자식이 시작 시 tap을 정리하므로 격리 서버의 기존 작업이 모두 반환된 뒤에만 호출한다.
+// 공식 LAB의 격리 서버를 공유한다. 디코더·프로브·규칙 대조를 별도 서버나 브라우저 없이 수행한다.
+async function observeOwnedPlayback() {
+  const [httpPort,rtspPort]=ownedPorts;
+  const {observeReviewRtsp}=await import("../../test/vms/events_browser.mjs");
+  const reader={get:async (url,options)=>{
+    assert(new URL(url).origin===httpBase,"outside owned RTSP server");
+    const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(options.timeout)});
+    return {status:()=>res.status,json:()=>res.json()};
+  }};
+  const sample=await observeReviewRtsp(reader,{rtspPort,httpBase},"lab",
+    (phase,result)=>console.error(JSON.stringify({phase,result})));
+  console.log(JSON.stringify({playback:{httpPort,rtspPort,sample}}));
+  const run=async (cmd,args,env={})=>{
+    try{
+      const {stdout,stderr}=await promisify(execFile)("./server.sh",[cmd,...args],{env:{...process.env,...env}});
+      return {command:cmd,args,httpPort,rtspPort,stdout,stderr,exit:0};
+    }catch(e){
+      console.error(JSON.stringify({command:cmd,args,exit:e.code,signal:e.signal,stdout:e.stdout,stderr:e.stderr}));
+      throw e;
+    }
+  };
+  console.log(JSON.stringify(await run("verify-codecs",["--owned-rtsp",String(rtspPort)])));
+  const state=async()=>Promise.all(["rules","taps"].map(async key=>{
+    const list=(await request("GET","/lab/analysis/"+key,undefined,200)).json[key];
+    return list.map(item=>key==="rules"?item.id:item.tapId).sort();
+  }));
+  const before=await state();
+  assert(before.every(list=>list.length===0),"nonempty tracking fixture");
+  const line=await run("verify-va-events",[],{MEDIA_SERVER_VERIFY_VA_HTTP_BASE:httpBase,
+    MEDIA_SERVER_VERIFY_VA_EVENTS_FILE:"imports/va_tracking_event_1280x720_30fps_h264.mp4",
+    MEDIA_SERVER_VERIFY_VA_EVENTS_DISPATCH_RECORDS:"0",MEDIA_SERVER_LONGRUN_DETAIL:"1",MEDIA_SERVER_LAB_LINE_SAMPLE:"1"});
+  const after=await state();
+  console.log(JSON.stringify({...line,before,after}));
+  assert(JSON.stringify(before)===JSON.stringify(after),"tracking fixture retained");
+}
+
 async function observeMediaTransports() {
   const root="/lab/analysis/taps";
   const idle=async()=>{
@@ -585,6 +624,7 @@ async function observeMediaTransports() {
       // SDP·세션 ID와 파일 경로가 포함된 원문을 gate에 복사하지 않는다.
       const digest=value=>crypto.createHash("sha256").update(value).digest("hex");
       const fields=["offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",
+        "offerH264Pts","answerH264Pts","videoPayloadType","missingAnswer","emptyAnswer",
         "videoTrack","connectionState","iceConnectionState","deleteStatus","retiredStatus","dataChannelLabel",
         "metadataMessageCount","metadataSequence","metadataSchema","metadataFieldTypes","metadataStalled","postedIce","invalidIce","isolation"];
       console.log(JSON.stringify({command,exit:0,signal:null,httpBase,role:"development-off",
@@ -618,8 +658,15 @@ async function readSseMetadata(route) {
         const event = block.split(/\r?\n/).find(line => line.startsWith("event:"))?.slice(6).trim();
         const data = block.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
         if (event === "metadata" && data) {
-          if (managedServer) observeResponse("SSE", route, response.status, data,
-            {mime:response.headers.get("content-type"),role:"development-off"});
+          if (managedServer) {
+            const url = new URL(route, httpBase);
+            const request = url.pathname === "/lab/analysis/metadata/stream" ? {
+              inputSha256:crypto.createHash("sha256").update(url.searchParams.get("file")).digest("hex"),
+              va:url.searchParams.get("va") === "1"
+            } : undefined;
+            observeResponse("SSE", route, response.status, data,
+              {mime:response.headers.get("content-type"),role:"development-off",request});
+          }
           const sample = JSON.parse(data);
           if (eventInput) {
             assert(sample.schema === "media-server.va.runtime-metadata.v1" && Array.isArray(sample.tracks) &&

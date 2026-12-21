@@ -786,23 +786,26 @@ PY
 run_soak_loop() {
   local deadline=$((SECONDS + SOAK_MINUTES * 60))
   local next_sample=0 sample_start detailed
-  local iteration=1
+  local iteration=1 screen_pending=0
   if [[ "${SOAK_MINUTES}" -eq 0 ]]; then
     echo "[skip] soak loop: --soak-minutes 0"
     SKIP_COUNT=$((SKIP_COUNT + 1))
     append_step "soak-loop" "skip" "disabled" "" 0
     return 0
   fi
-  while (( SECONDS < deadline || iteration == 1 )); do
+  while (( SECONDS < deadline || iteration == 1 || screen_pending )); do
     local child_env="MEDIA_SERVER_SKIP_LOCAL_ENV=${MEDIA_SERVER_VERIFY_PREDEV_SKIP_LOCAL_ENV:-1} MEDIA_SERVER_LISTEN_PORT=${RTSP_PORT} MEDIA_SERVER_HTTP_LISTEN_PORT=${HTTP_PORT} MEDIA_SERVER_LISTEN_ADDRESS=${RTSP_LISTEN_ADDRESS} MEDIA_SERVER_HTTP_LISTEN_ADDRESS=${HTTP_LISTEN_ADDRESS}"
     log_info "soak iteration ${iteration} 시작"
     local va_command="${child_env} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_EVENTS_DURATION_S=${VA_EVENT_DURATION_S} ./server.sh verify-va-events --duration ${VA_EVENT_DURATION_S}"
     # 같은 감독 자식 안에서 동작시킨다. 회수 실패 시 뒤의 부하가 성공해도 가릴 수 없다.
     if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
-      va_command="python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} && ${va_command}"
+      va_command="python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} ${RTSP_PORT} && ${va_command}"
     fi
     local schema_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode schema"
     local recovery_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode recovery"
+    if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
+      recovery_command="MEDIA_SERVER_DURATION_POST_PRIMARY_PID=${SERVER_PID} ${recovery_command}"
+    fi
     local redaction_command="${child_env} MEDIA_SERVER_VERIFY_REDACTION_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} ./server.sh verify-redaction --live-only --duration ${REDACTION_DURATION_S}"
     local sequence_status=0
     if [[ "${INCLUDE_REDACTION}" == "1" ]]; then
@@ -849,6 +852,14 @@ run_soak_loop() {
       # 관측 비용을 필수 부하 시간에서 제외한다. 외부 감독 상한은 그대로 적용한다.
       deadline=$((deadline + SECONDS - sample_start))
       if [[ "${detailed}" == 1 ]]; then next_sample=$((SECONDS + 900)); fi
+    fi
+    if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
+      if ! screen_pending="$(python3 -B "${SCRIPT_DIR}/duration_observations.py" screen-span "${SOAK_MINUTES}" "${iteration}" "${SERVER_PID}")"; then
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+        mark_first_failure "soak-${iteration}-observation"
+        append_step "soak-${iteration}-observation" "fail" "screen duration span" "" 0
+        return 1
+      fi
     fi
     iteration=$((iteration + 1))
   done

@@ -75,9 +75,13 @@ recording::RecordingConsumerReferenceV1 eventReference(const media::Packet& pack
 
 // 파일명만 닮은 WebM은 검색 후보가 아니다. 원본 프레임과 연결한 완료 job을 쓴다.
 void seedDerived(recording::RecordingRuntimeStorage& store, const std::filesystem::path& root,
-                 const std::vector<media::Packet>& packets, const recording::DerivedSourceEvidence& source) {
+                 const std::vector<media::Packet>& packets, const recording::DerivedSourceEvidence& source, bool separate_event = false) {
     auto& catalog = store.catalog();
     auto ref = eventReference(packets.at(30));
+    if (separate_event) {
+        ref.reference_id = "event-reference-search";
+        ref.owner_id = "search-derived";
+    }
     ref.request = recording::RecordingConsumerRequestV1{"media-pts-ms", 0, 2500, 0, 0};
     analysis::DecodedIntervalCollector collector;
     for (const auto& packet : packets) {
@@ -128,8 +132,9 @@ void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet
 } // namespace
 
 int main(int argc, char** argv) try {
-    const bool events = argc == 4 && std::string(argv[3]) == "events";
-    const bool pages = argc == 4 && std::string(argv[3]) == "pages";
+    const bool duration = argc == 4 && std::string(argv[3]) == "duration";
+    const bool events = duration || (argc == 4 && std::string(argv[3]) == "events");
+    const bool pages = duration || (argc == 4 && std::string(argv[3]) == "pages");
     if (argc != 3 && !events && !pages) return 2;
     const std::filesystem::path root(argv[1]);
     const auto parent = std::filesystem::canonical(root.parent_path());
@@ -164,7 +169,7 @@ int main(int argc, char** argv) try {
         const auto file = catalog.FindSegmentMediaLocation(segment.segment_id);
         require(file.has_value(), "missing fixture original");
         original = std::filesystem::canonical(file->first / file->second).string();
-        seedDerived(store, root, input.packets, {segment, binding, false});
+        seedDerived(store, root, input.packets, {segment, binding, false}, duration);
         for (int frame = 3; frame <= 69; frame += 3)
             if (frame != 30 && frame != 60) observe(catalog, input.packets.at(frame), frame, "track-pages");
     }

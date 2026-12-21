@@ -284,11 +284,12 @@ test('saved Rule list and detail must display the owned record after the product
         '#opsProfileConfidenceInput':'0.66','#opsProfileNmsInput':'0.45','#opsProfileInputWidthInput':'640','#opsProfileInputHeightInput':'480'},
     },
   };
-  for(const id of ['RULE-004','RULE-005','RULE-012','RULE-016','RULE-018','RULE-022','RULE-074']){
+  for(const id of ['RULE-004','RULE-005','RULE-008','RULE-011','RULE-012','RULE-016','RULE-018','RULE-022','RULE-074']){
     const item=cases.get(id),action=item.actions.find(a=>a.actionId===item.oracle.primaryActionId);
     const {adapter,fixtureBinding:{fixtureId}}=action.uiLifecycle;
-    const {row,badge,record,form}=fixtureStates[adapter];
+    const {row,badge,record,form}=structuredClone(fixtureStates[adapter]);
     const state={...form};
+    if(id==='RULE-008'){record.enabled=false;state['#opsVaRuleEnabledInput']='false';}
     if(id==='RULE-074')state['#opsEventRuleLineDirectionSelect']='forward';
     let fault;
     const visible=()=>true;
@@ -427,8 +428,12 @@ test('Missing references after deletion require visible retained warnings and fr
 });
 
 test('each observation has a registered action owner or a stabilization gate owner',()=>{
-  assert.equal(uiWindows.size,267);
-  assert.equal(gateWindows.size,140);
+  assert.equal(uiWindows.size,269);
+  const edits=[...uiWindows].filter(([id,kind])=>id.startsWith('RULE-') && kind==='mutation' &&
+    registry.find(d=>d.id===id).areas.includes('stabilization'));
+  for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
+  assert.equal(gateWindows.get('EVT-022'),'role');
+  assert.equal(gateWindows.size,140+1+edits.length);
   for(const [id,kind] of uiWindows){
     const item=cases.get(id),definition=registry.find(f=>f.id===id);
     assert(definition.areas.includes('actual-ui'));
@@ -513,7 +518,7 @@ test('sealed shared gate lines retain per-role ownership and unchanged side effe
     return roleCoordinates('gates.log',forced??digest(bytes),bytes,definitions);
   };
   const result=read(rows);
-  assert.equal(result.size,140);
+  assert.equal(result.size,gateWindows.size);
   for(const d of definitions)assert.equal(result.get(d.id).length,gateTargets(d).length+2);
   const denied=r=>r.sample.role==='viewer' && r.sample.status===403;
   for(const edit of [list=>list.splice(1,1),list=>list.splice(2,0,list[1]),list=>list.reverse(),
@@ -558,13 +563,20 @@ test('RULE-096 commits original UI and SRC-022 bytes before attaching stabilizat
   const ui=encode({checks:checks('rule UI')});
   const support=encode({checks:checks('source UI')});
   const uiReceipt={...candidate,id,area:'actual-ui',observations:{sha256:digest(ui)}};
-  const stageChecks=checks('role response');
-  for(const [kind,check] of Object.entries(stageChecks))check.sources=[{file:'offline-gate.log',path:[kind]}];
+  const stageChecks={normal:{observed:'role response',sources:[{file:'offline-gate.log',path:['normal']}]},
+    error:{},boundary:{}};
   stageChecks.normal.supplements=[{id:'SRC-022',area:'actual-ui',kind:'boundary',observationsSha256:digest(support),
     observed:JSON.parse(support).checks.boundary.observed,reason:'비활성 소스와 View의 독립 경계를 대조한다.'}];
   const inputs={receipt:{...candidate,id,area:'stabilization'},uiReceipt,uiObservations:ui,
     sealed:{roles:new Map([[id,[{file:'offline-gate.log'}]]])}};
   const attachment=attachMeasurementReferences({checks:stageChecks},definition,'stabilization',inputs);
+  for(const kind of ['error','boundary']){
+    assert.equal(attachment.checks[kind].observed,JSON.parse(ui).checks[kind].observed);
+    const substitute=structuredClone(stageChecks);
+    substitute[kind].sources=stageChecks.normal.sources;
+    assert.throws(()=>attachMeasurementReferences({checks:substitute},definition,'stabilization',inputs),
+      /UI condition cannot use a substitute gate log/);
+  }
   const stage=encode(attachment);
   const [stageKey,uiKey,supportKey]=[id+'/stabilization',id+'/actual-ui','SRC-022/actual-ui'];
   const qualified=new Map([[stageKey,qualify(stage)],[uiKey,qualify(ui)],[supportKey,qualify(support)]]);
@@ -798,6 +810,40 @@ test('server rejection must match the actual readback and priority conflict must
   for(const edit of [r=>r.matrix.ruleIds.pop(),r=>r.matrix.rules[1].enabled=false,
     r=>r.matrix.rules[1].priority=0,r=>r.matrix.viewId='94101',r=>r.rejectedRuleAbsent=false]){
     const changed=structuredClone(conflict);edit(changed);assert.throws(()=>check('RULE-100',issue,changed));
+  }
+});
+test('VA edit requires an explicit disable and the registered profile across request, response, readback and screen',()=>{
+  for(const id of ['RULE-008','RULE-011','RULE-012']){
+    const input=cases.get(id).workflow.inputs.find(v=>v.kind==='reversible-fixture-record').actualValue;
+    const source={kind:'file',file:'sample_h264.mp4'},profile='9101',name='REVIEW4 '+id;
+    const points=(id==='RULE-012'?[[.1,.1],[.7,.1],[.7,.7],[.1,.7]]:[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x,y}));
+    const rule={id:input.id,enabled:id!=='RULE-008',name,source,analysis:{profileId:profile},
+      templateStart:{ruleId:'9201'},event:{region:{type:'polygon',points}}};
+    const fields={'#opsVaRuleProfileSelect':profile,'#opsVaRuleTemplateSeedSelect':'9201',
+      '#opsVaRuleGeometryPointsInput':points.map(p=>p.x+','+p.y).join('\n')};
+    if(id==='RULE-008')fields['#opsVaRuleEnabledInput']='false';
+    const controls=Object.entries({...fields,'#opsVaRuleNameInput':name,'#opsVaRuleChannelSelect':'9001'})
+      .map(([selector,observed])=>({selector,observed}));
+    const evidence={request:rule,response:{vaRule:rule},readback:rule,before:{id:input.id,enabled:true},controls,
+      selection:{sourceId:'9001',source:mutationSourceWitness(source)},
+      rendered:{detail:{id:input.id,visible:true,viewMode:true,saveComplete:true},
+        list:{id:input.id,count:1,visible:true},fields}};
+    const verify=data=>verifyWindow(id,witnessedMutation(id,data));
+    verify(evidence);
+    for(const altered of [undefined,id==='RULE-008'?true:'9999']){
+      const copy=structuredClone(evidence);
+      if(id==='RULE-008')copy.readback.enabled=altered;
+      else copy.readback.analysis.profileId=altered;
+      assert.throws(()=>verify(copy),/VA rule did not persist|VA rule profile differs/);
+    }
+    const bad=structuredClone(evidence);
+    bad.rendered.fields['#opsVaRuleProfileSelect']='another';
+    assert.throws(()=>verify(bad),/screen differs/);
+    if(id==='RULE-011'){
+      bad.controls.find(c=>c.selector==='#opsVaRuleProfileSelect').observed='9999';
+      bad.request.analysis.profileId=bad.rendered.fields['#opsVaRuleProfileSelect']='9999';
+      assert.throws(()=>verify(bad),/submitted rule control differs/);
+    }
   }
 });
 test('VA save binds the selected channel to its authoritative locator and exact rule name without copying either value',()=>{

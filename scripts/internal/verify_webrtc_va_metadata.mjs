@@ -3,6 +3,8 @@ import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironm
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
+import {assertLocalIceConfig} from "./verify_local_ice_guard.mjs";
+import {validateOffer, validateCreated, validateIce, validateDeleted, validateMalformed} from './verify_whep_local_signaling.mjs';
 import fs from "node:fs";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -247,8 +249,24 @@ try {
   await fetchJson("/health");
   logPass("HTTP health ok");
 
+  if(process.env.MEDIA_SERVER_DURATION_TRANSPORT === "1"){
+    assertLocalIceConfig(await fetchJson("/webrtc/config"),Number(process.env.MEDIA_SERVER_LONGRUN_ICE_PORT));
+  }
   browser = await launchBrowser(debugPort);
   const result = await browser.evaluate(buildBrowserVerificationExpression(), timeoutMs + holdMs + 5000);
+  if(process.env.MEDIA_SERVER_DURATION_TRANSPORT === "1"){
+    const run=await browser.evaluate(`(${durationWhep.toString()})(${JSON.stringify(httpBase)},${JSON.stringify("sample_h264_video_only.mp4")})`,25000);
+    const offer=validateOffer(run.offer);
+    const {location}=validateCreated(run.created,offer);
+    validateMalformed(run.malformed);
+    validateDeleted(run.deleted,false);
+    validateDeleted(run.repeated,true);
+    const hash=s=>crypto.createHash("sha256").update(s).digest("hex");
+    result.whep={file:"sample_h264_video_only.mp4",owner:hash(location),offerSha256:hash(run.offer),
+      answerSha256:hash(run.created.body),offer,created:run.created.status,
+      before:validateIce(run.before),after:validateIce(run.after),malformed:run.malformed.status,
+      deleted:run.deleted.status,repeated:run.repeated.status};
+  }
   validateResult(result);
   Object.assign(summary, result, { ok: true, pass: 8, fail: 0 });
   logPass("WebRTC video track 수신 확인");
@@ -276,6 +294,43 @@ try {
   process.exitCode = summary.ok ? 0 : 1;
   console.log(`[summary] pass=${summary.pass} fail=${summary.fail}`);
   writeSummary(summaryFile, summary);
+}
+
+// 브라우저의 recvonly 제안과 실제 장시간 서버에서 얻은 소유 Location만 사용한다.
+async function durationWhep(base,file) {
+  const peer=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
+  const result={};
+  let location;
+  async function call(route,options={}){
+    const response=await fetch(new URL(route,base),{...options,redirect:'error',signal:AbortSignal.timeout(4000)});
+    const body=await response.text();
+    if(body.length>65536)throw Error('oversized WHEP response');
+    return {status:response.status,location:response.headers.get('location'),
+      contentType:response.headers.get('content-type'),body};
+  }
+  try{
+    const transceiver=peer.addTransceiver('video',{direction:'recvonly'});
+    const codec=RTCRtpReceiver.getCapabilities('video').codecs.find(codec=>
+      codec.mimeType.toLowerCase()==='video/h264' && /packetization-mode=1/.test(codec.sdpFmtpLine));
+    if(!codec)throw Error('missing browser H264 receiver');
+    transceiver.setCodecPreferences([codec]);
+    result.offer=(await peer.createOffer()).sdp;
+    const route='/whep?'+new URLSearchParams({file});
+    const post=body=>call(route,{method:'POST',headers:{'Content-Type':'application/sdp'},body});
+    result.created=await post(result.offer);
+    if(!/^\/whep\/session\/[A-Za-z0-9_-]{1,160}$/.test(result.created.location))throw Error('missing owned WHEP location');
+    location=result.created.location;
+    result.before=await call(location+'/ice');
+    result.malformed=await post('invalid-local-offer');
+    result.after=await call(location+'/ice');
+  }finally{
+    peer.close();
+    if(location){
+      result.deleted=await call(location,{method:'DELETE'});
+      result.repeated=await call(location,{method:'DELETE'});
+    }
+  }
+  return result;
 }
 
 function buildBrowserVerificationExpression() {
@@ -511,6 +566,12 @@ function buildBrowserVerificationExpression() {
         if (${JSON.stringify(maxBufferedBytes)} > 0) {
           params.set('vaMetadataMaxBufferedBytes', ${JSON.stringify(String(maxBufferedBytes))});
         }
+        const ownedProbe = ${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS === "1")};
+        if(ownedProbe){
+          const missing=await fetch(endpoint('/webrtc/session/'+crypto.randomUUID()+'/answer'),{
+            method:'POST',headers:{'Content-Type':'application/sdp'},body:''});
+          state.missingAnswer={status:missing.status,error:await missing.text()};
+        }
         const session = await fetchJson('/webrtc/session?' + params.toString(), { method: 'POST' }, { attempts: 6 });
         state.sessionId = session.sessionId || '';
         assertOk(state.sessionId && session.offer, 'CreateOffer WebRTC session response missing sessionId/offer');
@@ -520,6 +581,22 @@ function buildBrowserVerificationExpression() {
         state.offerH264 = /H264/i.test(session.offer);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        if(ownedProbe){
+          const empty=await fetch(endpoint('/webrtc/session/'+encodeURIComponent(state.sessionId)+'/answer'),{
+            method:'POST',headers:{'Content-Type':'application/sdp'},body:''});
+          state.emptyAnswer={status:empty.status,error:(await empty.json()).error};
+          const videoPts=sdp=>{
+            const video=sdp.split(/^m=/m).find(block=>block.startsWith('video '));
+            const lines=video.trim().split(/\\r?\\n/);
+            const offered=lines[0].split(/\\s+/).slice(3);
+            return lines.flatMap(line=>{
+              const map=/^a=rtpmap:(\\d+) H264\\/90000$/i.exec(line);
+              return map && offered.includes(map[1])?[Number(map[1])]:[];
+            });
+          };
+          state.offerH264Pts=videoPts(session.offer);
+          state.answerH264Pts=videoPts(answer.sdp);
+        }
         const answerReadback = await fetchJson('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/answer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/sdp' },
@@ -528,7 +605,6 @@ function buildBrowserVerificationExpression() {
         assertOk(answerReadback?.ok === true, 'set-remote-answer response was not accepted');
         state.answerAccepted = answerReadback.ok;
         state.answerVideo = answer.sdp.split('m=video ').length - 1;
-        const ownedProbe = ${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS === "1")};
         if (ownedProbe) {
           const invalid = await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/ice'), {
             method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
@@ -548,6 +624,7 @@ function buildBrowserVerificationExpression() {
               if (report.type === 'inbound-rtp' && report.kind === 'video') {
                 state.decodedFrames = Math.max(state.decodedFrames, report.framesDecoded || 0);
                 state.videoCodec = stats.get(report.codecId)?.mimeType;
+                state.videoPayloadType = stats.get(report.codecId)?.payloadType;
               }
             }
             if (!ownedProbe || (state.decodedFrames > 0 && state.acceptedIce > 0 && state.postedIce > 0)) break;

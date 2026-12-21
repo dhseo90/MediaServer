@@ -659,7 +659,7 @@ export function confirmedWhep(requests) {
     end.completed===true && !rows.some(r=>r.emergency);
 }
 
-async function openOwnedInput(operator,base) {
+async function openOwnedInput(operator,base,fileOnly=false) {
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const bytes=fs.readFileSync(rootFile('video/'+mediaFile));
   const prefix='/source-effects-'+randomUUID();
@@ -691,6 +691,7 @@ async function openOwnedInput(operator,base) {
         res.end(req.method==='HEAD'?undefined:bytes.subarray(start,end+1));
         return;
       }
+      if(fileOnly){res.writeHead(404).end();return;}
       if (pathname===endpoint && req.method==='OPTIONS') {
         res.writeHead(204,{'accept-post':'application/sdp','allow':'OPTIONS, POST'}).end();
         return;
@@ -2117,11 +2118,12 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
 }
 
 // 6개 후속 조작의 진입 전까지 이번 생성 응답으로 증명한 자원만 반환한다.
-export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=false) {
+export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=false,ruleInput='882220') {
+  assert.match(ruleInput,/^[1-9]\d*$/);
   const item={},ownedRules=[],cleanup=[];
   let observation,first;
   try {
-    const ruleInput='882220',file='sample_h264_video_only.mp4';
+    const file='sample_h264_video_only.mp4';
     const ruleInputs=[
       ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
       ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))],
@@ -2428,6 +2430,83 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
     following:failures.slice(1).map(e=>e.message)});
   throwFailures(failures);
   return observations;
+}
+
+// 같은 장시간 감독기의 실제 입력·공개 뷰를 UI에서 만들고 수정한 후 이 회차 소유자만 비활성화한다.
+export async function checkDurationInput(browser,{runtime},feature,isolate,localIcePort,dir){
+  const kinds={'SRC-002':'rtsp','SRC-003':'http','SRC-004':'whep','SRC-005':'webrtc'};
+  const kind=kinds[feature.id],base=runtime.httpBase,upstream=runtime.durationPrimary;
+  assert(kind && runtime.durationIteration && /^http:\/\/127\.0\.0\.1:\d+$/.test(upstream.http));
+  const owner=await roleContext(browser,runtime,'operator',isolate);
+  let admin,publisher,input,proof;
+  const owned=[],failures=[];
+  try{
+    admin=await roleContext(browser,runtime,'admin',isolate);
+    const get=api(admin.context.request,base,dir,'admin');
+    const page=await owner.context.newPage();
+    const flow=await observeLocalMedia(owner.context,runtime,localIcePort,owner.blocked);
+    let locator;
+    const label='duration-'+runtime.runId;
+    if(kind==='rtsp')locator='rtsp://127.0.0.1:'+upstream.rtsp+'/dhseo?file='+mediaFile+'&owner='+label;
+    if(kind==='http'){input=await openOwnedInput(owner.context.request,base,true);locator=input.http;}
+    if(kind==='whep')locator=upstream.http+'/whep?file=sample_h264_video_only.mp4&owner='+label;
+    if(kind==='webrtc'){
+      const publisherPage=await owner.context.newPage();
+      runtime.durationStunTrace.length=0;
+      publisher=await startPublisher(publisherPage,base,label,get,localIcePort,dir,runtime.durationStunTrace);
+      locator=label;
+    }
+    const registered=await createInput(page,base,get,owned,kind,locator);
+    const id=registered.id;
+    const {source,view}=await readPair(get,id);
+    const saved={sourceId:source.sourceId,viewId:view.viewId,viewSource:view.sourceId,kind:source.kind,
+      enabled:source.enabled && view.enabled,locatorSha256:digest(source[registered.field])};
+    const link=page.locator('[data-channel-watch][href="/client/live#view='+id+'"]');
+    await page.goto(base+ops+'#channel='+id);
+    const trace=[];
+    const video=await viewVideo(page,base,admin.context.request,id,()=>link.click(),async()=>{
+      return eventually(async()=>{
+        const {body}=await get('GET','/ops/api/source-health');
+        const item=body.sourceHealth.find(x=>x.sourceId===id);
+        return item?.status==='live' && {sourceId:id,status:item.status};
+      },'owned source never became live',5000);
+    },r=>{journal(dir,r);if(r.phase==='live-retirement')trace.push(r);},flow,kind==='webrtc');
+    assert.equal(trace.length,1);
+    proof={kind,registered,saved,locatorSha256:digest(locator),primaryHttp:upstream.http,primaryRtsp:upstream.rtsp,
+      video,retirement:trace[0].deletions};
+    if(publisher){
+      const {sourceId,active,hasDescriptor,hasVideo,hasAudio}=publisher.state;
+      const state=await publisher.close();publisher=null;
+      proof.publisher={sourceId,active,hasDescriptor,hasVideo,hasAudio,created:state.created,deleted:state.deleted,
+        absent:state.absent,first:state.first,progress:state.progress,tracks:state.tracks,returned:state.returned};
+      await eventually(async()=>!(await get('GET','/ops/api/runtime/status')).body.webrtcHttp.publishSources.some(
+        item=>item.sourceId===label && item.active),'publisher remained active');
+    }
+    if(input)proof.file={sha256:input.fileSha256,requests:input.requests};
+    await releasedSubscriptions(admin.context.request,base);
+  }catch(error){failures.push(error);}
+  finally{
+    const safely=async fn=>{try{await fn();}catch(error){failures.push(error);}};
+    if(publisher)await safely(()=>publisher.close());
+    if(input)await safely(()=>input.close());
+    if(admin){
+      const get=api(admin.context.request,base,dir,'admin');
+      for(const item of owned.reverse())await safely(async()=>{
+        for(const [route,key] of [[viewRoute,'view'],[sourceRoute,'source']]){
+          const current=(await readPair(get,item.id))[key];
+          if(!current)continue;
+          assert.equal(current.sourceId,item.id);
+          if(current.enabled)await get('DELETE',route+'/'+item.id);
+          assert.equal((await readPair(get,item.id))[key].enabled,false);
+        }
+        if(proof)proof.disabled=Object.fromEntries(Object.entries(await readPair(get,item.id)).map(([k,v])=>[k,v.enabled===false]));
+      });
+      await safely(()=>admin.context.close());await safely(()=>assert.deepEqual(admin.blocked,[]));
+    }
+    await safely(()=>owner.context.close());await safely(()=>assert.deepEqual(owner.blocked,[]));
+  }
+  if(failures.length)throw new AggregateError(failures,failures.map(e=>e.message).join(' / '));
+  return row(feature,{normal:proof,error:{emptyLocatorWrites:0},boundary:{disabled:proof.disabled}});
 }
 
 export async function checkSourceEffects(browser,{runtime},features,isolateContext,dir,{localIcePort,stunTrace,incidentInput,selection}={}) {

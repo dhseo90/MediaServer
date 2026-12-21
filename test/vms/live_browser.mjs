@@ -1,4 +1,5 @@
 // 파일 용도: 소유한 파일 소스의 실제 WebRTC 영상, 채널별 이벤트 및 시청 종료를 두 제품 역할에서 관측한다.
+import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import dgram from 'node:dgram';
@@ -190,7 +191,7 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
     /^\/client\/api\/views\/[^/]+\/webrtc\/session(?:\/[^/]+\/(?:answer|ice))?$/.test(url.pathname)), async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
-    const session = flow.sessions.get(pathname.slice(0, -4));
+    const session = flow.sessions.get(pathname.slice(0,pathname.lastIndexOf('/')));
     try {
       if (request.method() === 'POST' && pathname.endsWith('/ice')) {
         const endpoint = trickleEndpoint(request.postDataJSON(), session?.mediaCount, own);
@@ -211,6 +212,21 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
       }
       if (request.method() === 'POST' && pathname.endsWith('/answer')) checkDescription(request.postData());
     } catch (error) { await rejectSignaling(route, errors, 'outbound', error); return; }
+    if(flow.durationAnswers && pathname.endsWith('/answer') && request.method()==='POST'){
+      try{
+        requireIce(session && !session.answers,'missing or repeated duration answer');
+        const empty=await route.fetch({postData:Buffer.alloc(0),maxRedirects:0});
+        const emptyError=(await empty.json()).error;
+        assert.equal(empty.status(),400);assert.equal(emptyError,'failed to parse remote SDP answer');
+        const accepted=await route.fetch({maxRedirects:0});
+        const ok=(await accepted.json()).ok;
+        assert.equal(accepted.status(),200);assert.equal(ok,true);
+        session.answers={empty:empty.status(),emptyError,accepted:accepted.status(),ok};
+        await route.fulfill({response:accepted});
+        await Promise.all([empty.dispose(),accepted.dispose()]);
+      }catch(error){await rejectSignaling(route,errors,'duration-answer',error);}
+      return;
+    }
     if (pathname.endsWith('/answer') || (pathname.endsWith('/ice') && request.method() === 'POST')) {
       await route.continue(); return;
     }
@@ -381,8 +397,8 @@ async function playingSource(admin, base, camera) {
   }, 'active media source differs from selected camera');
 }
 
-async function playing(surface, camera) {
-  const selected = surface.locator('[data-tile][aria-current="true"]');
+async function playing(surface, camera, tileSelector='[data-tile][aria-current="true"]') {
+  const selected = surface.locator(tileSelector);
   const video = selected.locator('video');
   await video.waitFor({state:'visible'});
   await video.scrollIntoViewIfNeeded();
@@ -483,7 +499,7 @@ async function denied(context, base, target, expected) {
   return {route:target, status:response.status()};
 }
 
-export async function roleContext(browser, runtime, role, isolateContext, freshViewerPassword) {
+export async function roleContext(browser, runtime, role, isolateContext, freshViewerPassword,fixtureUsername=runtime.auth.usernames.viewer) {
   // 로그아웃은 서버의 세션도 폐기한다. 후속 검색이 쓸 저장 쿠키를 복제하지 않는다.
   const fresh = freshViewerPassword !== undefined;
   if (fresh) assert(role==='viewer' && freshViewerPassword);
@@ -494,7 +510,7 @@ export async function roleContext(browser, runtime, role, isolateContext, freshV
     const blocked = await isolateContext(context, runtime.httpBase);
     if (fresh) {
       const login = await context.request.post(runtime.httpBase+'/login',{
-        form:{username:runtime.auth.usernames.viewer,password:freshViewerPassword},maxRedirects:0,
+        form:{username:fixtureUsername,password:freshViewerPassword},maxRedirects:0,
       });
       assert.equal(login.status(),302);
     }
@@ -507,7 +523,7 @@ export async function roleContext(browser, runtime, role, isolateContext, freshV
     const who = await context.request.get(runtime.httpBase + '/auth/whoami', {maxRedirects:0});
     const identity = await who.json();
     assert(who.status() === 200 && identity.authenticated && identity.role === role);
-    if (fresh) assert.equal(identity.username,runtime.auth.usernames.viewer);
+    if (fresh) assert.equal(identity.username,fixtureUsername);
     return {context, blocked, role:identity.role};
   } catch (error) { await context.close(); throw error; }
 }
@@ -787,6 +803,60 @@ export async function checkChannelPreview(page, runtime, localIcePort, blocked, 
   return {frames, source, retired, before, after, subscriptions, ice:flow.ice};
 }
 
+async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras){
+  const base=runtime.httpBase,name='duration-two-view',owner=runtime.durationTileViewer;
+  const users=base+'/ops/api/users',data={username:name,role:'viewer',displayName:'Duration two-view fixture',
+    viewId:cameras[0].view,scopes:[...new Set(cameras.flatMap(c=>fixtureViewerScopes(c.view)))],enabled:true,mustChangePassword:false};
+  const get=async()=>{
+    const r=await admin.get(users,{maxRedirects:0});assert.equal(r.status(),200);
+    return (await r.json()).users.find(u=>u.username===name);
+  };
+  const change=async(action)=>{
+    const r=await admin.post(users+'/'+name+'/'+action,{headers:{Origin:base},maxRedirects:0});
+    assert.equal(r.status(),200);assert.equal((await r.json()).user.enabled,action==='enable');
+  };
+  const before=await get();
+  if(owner.created){
+    assert(before && !before.enabled && before.role==='viewer');assert.deepEqual([...before.scopes].sort(),[...data.scopes].sort());
+  }else assert.equal(before,undefined);
+  let role,proof,acquired=false;
+  try{
+    if(owner.created){await change('enable');acquired=true;}
+    else{
+      const r=await admin.post(users,{data:{...data,password:owner.password},headers:{Origin:base},maxRedirects:0});
+      assert.equal(r.status(),201);owner.created=true;acquired=true;
+    }
+    role=await roleContext(browser,runtime,'viewer',isolate,owner.password,name);
+    const {context,blocked}=role;
+    const visible=await context.request.get(base+'/client/api/views',{maxRedirects:0});
+    assert.equal(visible.status(),200);assert.deepEqual((await visible.json()).views.map(v=>v.viewId).sort(),cameras.map(c=>c.view).sort());
+    await observeLocalMedia(context,runtime,localIcePort,blocked);
+    const page=await context.newPage();
+    await page.goto(base+'/client/live');await page.locator('#liveGridSize').selectOption('4');
+    const sessions=[];
+    for(const [i,c] of cameras.entries()){
+      await page.locator('[data-tile="'+i+'"]').click();
+      sessions.push(await observeStart(page,c,()=>page.locator('[data-source-view="'+c.view+'"]').click()));
+    }
+    const active=await resources(admin,base);assert.deepEqual(active,{aliases:2,peers:2});
+    const frames=await Promise.all(cameras.map((c,i)=>playing(page,c,'[data-tile="'+i+'"]')));
+    const layout=await page.locator('[data-tile]').evaluateAll(els=>els.map(e=>{
+      const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+    }));
+    assert.equal(layout.length,4);assert(layout.every(r=>r.right>r.left && r.bottom>r.top));
+    assert.deepEqual(await resources(admin,base),active);
+    await page.locator('nav.image-nav-tabs a[href="/client/dashboard"]').click();
+    const retired=await Promise.all(sessions.map(session=>released(context,base,session)));
+    assert.deepEqual(await resources(admin,base),{aliases:0,peers:0});assert.deepEqual(blocked,[]);
+    proof={role:'viewer',active,frames,layout,aliases:sessions.map(digest),retired};
+  }finally{
+    try{await role?.context.close();}
+    finally{if(acquired)await change('disable');}
+  }
+  assert.equal((await get()).enabled,false);
+  return {...proof,accountReturned:true};
+}
+
 export async function checkLive(browser, handle, feature, isolateContext, localIcePort) {
   const {runtime} = handle;
   const base = runtime.httpBase;
@@ -806,6 +876,15 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       const {context,blocked,role} = await roleContext(browser,runtime,test.role,isolateContext,password);
       try {
         const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
+        flow.durationAnswers=runtime.durationIteration && role==='viewer';
+        const wire=new Map();
+        if(runtime.durationIteration)context.on('response',r=>{
+          const u=new URL(r.url()),match=/^(.*\/webrtc\/session\/[^/]+)\/(answer|ice)$/.exec(u.pathname);
+          if(u.origin!==base || !match)return;
+          const rows=wire.get(match[1]) ?? new Set();
+          rows.add(r.request().method()+' '+match[2]+' '+r.status());
+          wire.set(match[1],rows);
+        });
         const before = await resources(admin.request, base);
         assert.deepEqual(before,{aliases:0,peers:0});
         const page = await context.newPage();
@@ -837,6 +916,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         if (role === 'viewer') {
+          if(runtime.durationIteration)observation.boundary.twoViews=await durationTiles(browser,runtime,admin.request,isolateContext,localIcePort,cameras);
           observation.boundary.logout = await logoutPlaying(page,context,admin.request,base,cameras[0],test.control);
           const retained = await roleContext(browser,runtime,'viewer',isolateContext);
           try {
@@ -851,6 +931,12 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
           if (offer.confirmed) assert.deepEqual(serverPair(log, offer.key), offer.confirmed);
         }
         observation.boundary.iceSignaling = flow.ice;
+        if(runtime.durationIteration){
+          observation.boundary.ownerSessions=[...flow.sessions].map(([route,offer])=>({
+            path:offer.pathname,aliasSha256:digest(route),offerKey:offer.key,
+            ...(offer.answers && {answers:offer.answers}),confirmed:Boolean(offer.confirmed),deleteObserved:observedDeletes.get(context).has(route),wire:[...(wire.get(route) ?? [])],
+          }));
+        }
         results.push({...test,role,result:'PASS',oracleSha256:feature.files[test.oracle],...observation});
       } finally { await context.close(); }
     }

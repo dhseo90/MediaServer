@@ -762,8 +762,8 @@ export function validateEventsCases(feature) {
 }
 
 // 서버 시작 전에만 합성 바이트와 동일한 행의 명세를 연결한다. 경로만 남은 행도 따로 둔다.
-export function prepareRecordingInput(directory,sources,binary,{viewerStream=false,mismatch=false}={}) {
-  const input = seedRecording(directory,sources,binary,'events');
+export function prepareRecordingInput(directory,sources,binary,{viewerStream=false,mismatch=false,input:seeded}={}) {
+  const input = seeded ?? seedRecording(directory,sources,binary,'events');
   // 녹화 seed는 실경로를 요구하지만 저장 명세는 서버에 넘긴 루트 표기를 사용한다.
   const configured=path.join(os.tmpdir(),path.basename(directory));
   assert.equal(fs.realpathSync(configured),directory);
@@ -849,15 +849,16 @@ async function expectRows(page,ids) {
   },ids.map(id => 'desk-' + id).sort());
 }
 
-async function filters(page) {
+async function filters(page,prefix='') {
   const all = ['both','clip','missing','stale','wrong-id','wrong-time','legacy'];
-  await expectRows(page,all);
   const search = page.locator(cases[0].control);
+  if(prefix)await search.fill(prefix);
+  await expectRows(page,all);
   await search.fill('desk-stale');
   await expectRows(page,['stale']);
   await search.fill('absent-record');
   await expectRows(page,[]);
-  await search.fill('');
+  await search.fill(prefix);
   const expected = {both:['both'],snapshot:['both','stale','wrong-id','legacy'],clip:['both','clip','wrong-time'],any:['both','clip','stale','wrong-id','wrong-time','legacy'],missing:['missing'],'':all};
   for (const [value,ids] of Object.entries(expected)) {
     await page.locator('#eventEvidenceFilter').selectOption(value);
@@ -871,7 +872,7 @@ async function filters(page) {
     const visible=await page.locator('button[data-open-event]').evaluateAll(rows=>rows.map(r=>r.dataset.openEvent));
     searches.push({id,visible});
   }
-  await search.fill('');
+  await search.fill(prefix);
   await expectRows(page,all);
   return {...expected,searches};
 }
@@ -1013,7 +1014,7 @@ async function layout(page,dir) {
   return captures;
 }
 
-async function review(page) {
+async function review(page,suffix='') {
   const selector = '#eventReviewRows [data-event-id=desk-both]';
   const entry = page.locator(selector);
   const status = entry.locator('[data-event-review-field=reviewStatus]');
@@ -1021,7 +1022,7 @@ async function review(page) {
   await page.locator('#eventReviewJump').press('Enter');
   assert(await status.evaluate(n => n === document.activeElement));
   await status.selectOption('reviewing');
-  const text = 'Reviewed original and event clip';
+  const text = 'Reviewed original and event clip'+suffix;
   await note.fill(text);
   const saved = await actionResponse(page,(url,r) => url.pathname === reviews + '/desk-both' && r.request().method() === 'PUT',
     () => entry.locator('[data-event-review-save]').click());
@@ -1035,7 +1036,7 @@ async function review(page) {
   assert.equal(matches[0].review.note,text);
   assert.equal(await status.inputValue(),'reviewing');
   assert.equal(await note.inputValue(),text);
-  return {saved:saved.status(),readback:fresh.status(),reviewStatus:'reviewing',noteMatched:true};
+  return {saved:saved.status(),readback:fresh.status(),reviewStatus:'reviewing',noteMatched:true,...(suffix && {noteSha256:hash(text)})};
 }
 
 export function assertMediaConflicts(conflicts,normal) {
@@ -1254,8 +1255,8 @@ async function conflictResponse(page,base,fixture,dir) {
 }
 
 class IncompleteMedia extends Error {}
-async function adminCase(page,base,input,dir) {
-  const filtered = await filters(page);
+async function adminCase(page,base,input,dir,cycle) {
+  const filtered = await filters(page,cycle?'desk-':'');
   const ledger=await measureLedgerMedia(page,base,input,filtered);
   const link = await selectLinked(page,input);
   const aborted = await cancel(page);
@@ -1308,7 +1309,7 @@ async function adminCase(page,base,input,dir) {
   await released(filteredImage,filteredUrl);
   await page.locator('#eventFilter').fill('');
   await selectLinked(page,input);
-  const saved = await review(page);
+  const saved = await review(page,cycle?' '+cycle:'');
   return {normal:{link,filtered,saved,snapshot:input.snapshot,clip:input.clip,original:input.sha256,range:transfer.status()},
     error:{missing:missing.status(),conflicts},boundary:{aborted,captures,ledger,mediaReleased:true,filterReleased:true,focusReturned:true}};
 }
@@ -1316,7 +1317,7 @@ async function adminCase(page,base,input,dir) {
 // 운영자 계정은 이번 부트스트랩에서 생성한 사용자다. 관리 UI와 같은 변경 API로 비활성화와 복구를 수행한다.
 // 기본 운영자의 거부와 명시적으로 한 채널만 부여한 운영자의 성공을 별개로 관측한다.
 // 계정은 이 실행의 새 임시 저장소에서만 만들며 비밀번호는 증거에 기록하지 않는다.
-async function operatorCase(browser,page,admin,base,input,isolate,errors) {
+async function operatorCase(browser,page,admin,base,input,isolate,errors,account) {
   const restricted=await actionResponse(page,url=>url.pathname===files,()=>page.locator(row('both')).click());
   assert.equal(restricted.status(),403);
   await page.locator('#eventFilesState[data-state=denied]').waitFor();
@@ -1327,13 +1328,20 @@ async function operatorCase(browser,page,admin,base,input,isolate,errors) {
 
   assert(admin,'missing verified administrator for the scoped withdrawal');
   const username='event-reviewer';
-  const password=resolveAcceptanceRoleSecrets().operator;
+  const password=account?.password ?? resolveAcceptanceRoleSecrets().operator;
   const scopes=['ops:read','source:read:9001'];
+  if(account?.created){
+    const list=await admin.request.get(base+'/ops/api/users',{maxRedirects:0});assert.equal(list.status(),200);
+    const user=(await list.json()).users.find(u=>u.username===username);
+    assert(user?.enabled && user.role==='operator');assert.deepEqual([...user.scopes].sort(),scopes);
+  }else{
   const created=await admin.request.post(base+'/ops/api/users',{headers:{Origin:base},maxRedirects:0,
     data:{username,displayName:'Event reviewer',role:'operator',enabled:true,mustChangePassword:false,scopes,password}});
   assert.equal(created.status(),201);
   const saved=await created.json();
   assert(saved.status==='created' && saved.user.username===username && saved.user.enabled===true);
+    if(account)account.created=true;
+  }
   const scoped=await browser.newContext({serviceWorkers:'block',timezoneId:'UTC'});
   try {
     const rejected=await isolate(scoped,base);
@@ -1441,7 +1449,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
       let observed;
       if (test.role === 'admin') {
         verifiedAdmin=context;
-        try { observed = await adminCase(page,base,input,dir); }
+        try { observed = await adminCase(page,base,input,dir,runtime.durationIteration && runtime.runId); }
         catch(error) {
           if (!(error instanceof IncompleteMedia)) throw error;
           failures.push(error);
@@ -1451,7 +1459,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
           continue;
         }
       }
-      else if (test.role === 'operator') observed = await operatorCase(browser,page,verifiedAdmin,base,input,isolate,errors);
+      else if (test.role === 'operator') observed = await operatorCase(browser,page,verifiedAdmin,base,input,isolate,errors,runtime.durationEventAccount);
       else observed = await viewerCase(page,base,input);
       assert.deepEqual(rejected,[]);
       assert.deepEqual(errors.slice(firstError),[]);
@@ -1460,7 +1468,7 @@ export async function checkEvents(browser,handle,feature,isolate,input,dir) {
     }
     assert.deepEqual(errors,[]);
     // 기존 관리자 검토·철회·viewer 거부가 모두 끝난 다음 소유 사건 하나만 편집한다.
-    if(!failures.length){
+    if(!failures.length && !runtime.durationIteration){
       stage='operator-history';
       results[0].boundary.operatorWrites =
         await operatorHistory(browser,handle,isolate,input,dir,contexts,roles);

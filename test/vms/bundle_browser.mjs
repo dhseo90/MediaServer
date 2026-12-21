@@ -603,6 +603,161 @@ export async function releaseBrowserResources(failures,actions,preserve) {
   if(errors.length)throw new AggregateError(errors,'Owned browser cleanup failed');
 }
 
+// 장시간 감독기가 소유한 한 제품과 브라우저에서만 회차를 실행한다.
+export async function openDurationScreens(invocationId,localIcePort,primary,stunTrace) {
+  const live=await import('./live_browser.mjs');
+  const timeline=await import('./timeline_browser.mjs');
+  const workspace=await import('./search_browser.mjs');
+  const detail=await import('./search_detail_browser.mjs');
+  const dashboard=await import('./ops_dashboard_browser.mjs');
+  const client=await import('./client_dashboard_browser.mjs');
+  const evidence=await import('./evidence_browser.mjs');
+  const integrations=await import('./integrations_browser.mjs');
+  const integrationHistory={integrations:[],attempts:[]};
+  const review=await import('./review_browser.mjs');
+  const events=await import('./events_browser.mjs');
+  const eventAccount={created:false},tileViewer={created:false,password:resolveAcceptanceRoleSecrets().viewer};
+  const reviewHistory=[];
+  const source=await import('./source_effects_browser.mjs');
+  const channels=await import('./channels_browser.mjs');
+  const rules=await import('./rules_browser.mjs');
+  const packages=[];
+  const suites=[
+    ['VMS-INTEGRATIONS',integrations.validateIntegrationCases,integrations.checkIntegrations,'dashboard'],
+    ['VMS-CLIENT-DASHBOARD',client.validateClientCases,client.checkClient,'dashboard'],
+    ['VMS-EVIDENCE',evidence.validateEvidenceCases,evidence.checkEvidence,'recording'],
+    ['VMS-REVIEW',review.validateReviewCases,review.checkReview,'review'],
+    ['VMS-EVENTS',events.validateEventsCases,events.checkEvents,'events'],
+    ['VMS-CHANNELS',channels.validateChannelCases,channels.checkChannels,'media'],
+    ['VMS-RULES',rules.validateRuleCases,rules.checkRules,'media'],
+    ['VMS-LIVE',live.validateLiveCases,live.checkLive,'media'],
+    ['VMS-OPS-DASHBOARD',dashboard.validateDashboardCases,dashboard.checkDashboard,'media'],
+    ['VMS-TIMELINE',timeline.validateTimelineCases,timeline.checkTimeline,'recording'],
+    ['VMS-SEARCH',workspace.validateWorkspaceCases,workspace.checkWorkspace,'recording'],
+    ['VMS-SEARCH-DETAIL',detail.validateSearchCases,detail.checkSearch,'recording'],
+    ...['SRC-002','SRC-003','SRC-004','SRC-005'].map(id=>[id,f=>{
+      assert.equal(f.definition.uiCases.length,1);assert.equal(f.definition.uiCases[0].id,id);
+    },source.checkDurationInput,'media']),
+  ];
+  const registry=currentRegistry(root);
+  const binary=fs.realpathSync(path.join(root,'build-gst-onnx/media_server'));
+  const features=suites.map(([id,validate])=>{
+    const feature=registry.find(f=>f.id===id);
+    validate(feature);
+    for(const c of feature.definition.uiCases)assert.equal(hash(path.join(root,c.oracle)),feature.files[c.oracle]);
+    return feature;
+  });
+  const previousSetting=process.env.MEDIA_SERVER_RECORDING_ENABLED;
+  let input,reviewInput,eventInput,handle,browser;
+  async function close(){
+    const results=await Promise.allSettled([Promise.resolve().then(()=>browser?.close())]);
+    let cleanup;
+    try{
+      cleanup=await stopSelfContainedUiEnvironment(handle);
+      if(handle)verifyProductShutdown(cleanup);
+    }finally{handle?.releaseSecrets();}
+    if(results[0].status==='rejected')throw results[0].reason;
+    return cleanup;
+  }
+  try{
+    process.env.MEDIA_SERVER_RECORDING_ENABLED='1';
+    try{
+      handle=await startSelfContainedUiEnvironment({rootDir:root,runId:invocationId,buildPath:binary,
+        localIcePort,maxPortAttempts:1,observeShutdown:true,localSceneIndex:true,localEvidence:true,localRecordReview:true,
+        prepareRecordingInput:(directory,sources)=>{
+          input=detail.prepareRecordingInput(directory,sources,binary,'duration');
+          eventInput=events.prepareRecordingInput(directory,sources,binary,{viewerStream:true,mismatch:true,input});
+          // A 패키지는 내부에 보존된 PNG·분석 관측이 원본이다. 채널의 녹화 카탈로그를 교체하지 않는다.
+          const seed=fs.mkdtempSync(path.join(directory,'review-source-'));
+          reviewInput=review.prepareRecordingInput(seed,sources,binary);
+          const target=path.join(directory,'recordings','evidence-packages');
+          fs.mkdirSync(target,{recursive:true,mode:0o700});
+          for(const p of [reviewInput.normal,reviewInput.missing]){
+            const file=p.id+'.evp',dest=path.join(target,file);
+            fs.copyFileSync(path.join(seed,'recordings','evidence-packages',file),dest,fs.constants.COPYFILE_EXCL);
+            assert.equal('ep-'+hash(dest),p.id);
+          }
+        }});
+    }finally{
+      if(previousSetting===undefined)delete process.env.MEDIA_SERVER_RECORDING_ENABLED;
+      else process.env.MEDIA_SERVER_RECORDING_ENABLED=previousSetting;
+    }
+    const {runtime,attestation}=handle;
+    eventAccount.password=JSON.parse(handle.exactCaseEnv.MEDIA_SERVER_V390_UI_ROLE_SECRETS).roles.operator;
+    assert(attestation.actualRuntimeEvidence && !runtime.fixtureMode && runtime.runId===invocationId);
+    assert.equal(attestation.portAllocation.attempts.at(-1).readiness.commandIdentity,binary);
+    const dep=attestation.dependency;
+    const {playwright}=resolvePlaywrightModule({modulePath:dep.modulePath,requireExplicit:true});
+    browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,executablePath:dep.browserExecutable,
+      args:live.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)),env:secretStrippedProcessEnv()});
+    assert.equal(browser.version(),dep.browserVersion);
+    const identity={invocation:invocationId,pid:runtime.serverPid,httpPort:runtime.httpPort,rtspPort:runtime.rtspPort,
+      binarySha256:hash(binary),recordingSha256:input.sha256,localIcePort};
+    // 로그아웃이 실제 서버 세션을 폐기한 경우에만 같은 소유 계정의 저장 상태를 갱신한다.
+    async function adminSession(){
+      const stateFile=runtime.auth.storageStatePaths.admin;
+      const context=await browser.newContext({storageState:stateFile,serviceWorkers:'block'});
+      try{
+        await restrictNetwork(context,runtime.httpBase);
+        const who=()=>context.request.get(runtime.httpBase+'/auth/whoami',{maxRedirects:0});
+        let response=await who();
+        if(response.status()===401){
+          const {admin}=JSON.parse(handle.exactCaseEnv.MEDIA_SERVER_V390_UI_ROLE_SECRETS).roles;
+          const login=await context.request.post(runtime.httpBase+'/login',{maxRedirects:0,
+            form:{username:runtime.auth.usernames.admin,password:admin}});
+          assert.equal(login.status(),302);
+          response=await who();
+          assert.equal(fs.lstatSync(stateFile).mode & 0o777,0o600);
+          await context.storageState({path:stateFile});
+        }
+        assert.equal(response.status(),200);
+        const principal=await response.json();
+        assert(principal.authenticated && principal.role==='admin' && principal.username===runtime.auth.usernames.admin);
+        return {...await live.resources(context.request,runtime.httpBase),...await live.releasedSubscriptions(context.request,runtime.httpBase)};
+      }finally{await context.close();}
+    }
+    let last=0;
+    const seedRows=()=>{
+      const folder=path.dirname(runtime.eventStoragePath);
+      const archives=fs.readdirSync(folder).filter(name=>/^events\.\d+\.\d+\.jsonl$/.test(name))
+        .map(name=>path.join(folder,name)).sort((a,b)=>Number(fs.statSync(a,{bigint:true}).mtimeNs-fs.statSync(b,{bigint:true}).mtimeNs) || a.localeCompare(b));
+      return [...archives,runtime.eventStoragePath].flatMap(file=>{
+        const st=fs.lstatSync(file);assert(st.isFile() && st.nlink===1 && st.uid===process.getuid());
+        const bytes=fs.readFileSync(file,'utf8');assert(!bytes || bytes.endsWith('\n'));
+        return bytes.split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(r=>r.eventId?.startsWith('vms-live-'+invocationId+'-'))
+          .map(r=>({id:r.eventId,sha256:digest(JSON.stringify(r))}));
+      });
+    };
+    return {identity,close,async cycle(iteration,primaryPid,dir){
+      assert.equal(iteration,++last);
+      const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
+      const beforeSeeds=seedRows();
+      const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
+      for(const [index,[id,,check,type]] of suites.entries()){
+        const before=await adminSession();
+        const startNs=process.hrtime.bigint().toString();
+        const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
+        const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
+        const rows=await check(browser,scoped,features[index],restrictNetwork,...args);
+        if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
+        assert.deepEqual(rows.map(r=>r.id),features[index].definition.uiCases.map(r=>r.id));
+        const finishNs=process.hrtime.bigint().toString();
+        const after=await adminSession();
+        assert.deepEqual(after,before);
+        assert.equal(browser.contexts().length,0);
+        const bytes=JSON.stringify(rows);
+        fs.writeFileSync(path.join(dir,id+'.json'),bytes,{flag:'wx',mode:0o600});
+        result.features[id]={before,after,startNs,finishNs,rawSha256:digest(bytes)};
+      }
+      result.afterSeeds=seedRows();
+      return result;
+    }};
+  }catch(error){
+    try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Duration screen setup and cleanup failed');}
+    throw error;
+  }
+}
+
 async function runBrowser(binary, commit, dir, invocationId, option) {
   const pgid = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {encoding:'utf8'}));
   assert.equal(pgid, process.pid, 'worker requires its own supervisor session');
@@ -1122,7 +1277,23 @@ function publishReceipt(featureId, evidence, dir, invocationId, provenance, arti
 // 모듈로 계획만 읽을 때는 빌드나 소유 실행을 시작하지 않는다.
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args[0] === '--focused-plan') {
+  if (args[0] === '--duration-rtsp') {
+    assert.equal(args.length,4);
+    const [iteration,httpPort,rtspPort] = args.slice(1).map(Number);
+    assert(Number.isSafeInteger(iteration) && iteration > 0 && process.env.MEDIA_SERVER_LONGRUN_INVOCATION);
+    assert.equal(String(httpPort),process.env.MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT);
+    assert.equal(String(rtspPort),process.env.MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT);
+    const httpBase = 'http://127.0.0.1:'+httpPort;
+    const request = {get:async (url,options)=>{
+      assert.equal(new URL(url).origin,httpBase);
+      const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(options.timeout)});
+      return {status:()=>response.status,json:()=>response.json()};
+    }};
+    const {observeReviewRtsp}=await import('./events_browser.mjs');
+    const sample=await observeReviewRtsp(request,{rtspPort,httpBase},String(iteration),
+      (phase,result)=>console.error(JSON.stringify({phase,result})));
+    console.log(JSON.stringify({iteration,httpPort,rtspPort,sample}));
+  } else if (args[0] === '--focused-plan') {
     assert([4,5].includes(args.length), 'supply approved scope, plan, product binary and optional reserved mode');
     console.log(JSON.stringify(await focusedPlan(...args.slice(1))));
   } else if (args[0] === '--build-candidate') {

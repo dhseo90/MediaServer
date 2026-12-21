@@ -112,11 +112,21 @@ check("required sections exist", () => {
   }
 });
 
+// 실제 문서에서 세 원문을 각각 지워도 검출하는지 같은 판정식으로 확인한다.
+function historicalReadback(id,parts) {
+  const matches=text=>parts.every(part=>text.includes(part));
+  const missing=parts.map(part=>!matches(inventory.replaceAll(part,'')));
+  const valid=matches(inventory);
+  console.log(JSON.stringify({inventoryCheck:id,parts:parts.map(part=>inventory.includes(part)?part:null),
+    missing,current:currentTag,execution:false}));
+  assert(missing.every(Boolean),'historical source accepted after removing a required input');
+  return valid;
+}
+
 check("historical V280 source-of-truth keeps the 2.x runway boundary explicit", () => {
   const v280SourceTruth = "source `2.8.0`, latest published `v2.7.0`";
   const v280Runway = "`2.8.0`/`2.9.0`/`3.0.0` 경계 문서화 기준";
-  const v280SourceTruthObserved = inventory.includes("V280-S00/S01") &&
-    inventory.includes(v280SourceTruth) && inventory.includes(v280Runway);
+  const v280SourceTruthObserved = historicalReadback('SAFE-064',["V280-S00/S01",v280SourceTruth,v280Runway]);
   console.log(JSON.stringify({v280SourceTruth,v280Runway,v280SourceTruthObserved}));
   assert(v280SourceTruthObserved,
     "V280-S00/S01 source 2.8.0, v2.7.0 published, 2.9.0/3.0.0 runway boundary missing");
@@ -125,8 +135,7 @@ check("historical V280 source-of-truth keeps the 2.x runway boundary explicit", 
 check("historical V290 source-of-truth keeps source, published, and roadmap distinct", () => {
   const v290SourceTruth = "source `2.9.0`, latest published `v2.8.0`";
   const v290Roadmap = "v2.9.0 Final 2.x Closure & Compatibility Baseline";
-  const v290SourceTruthObserved = inventory.includes("V290-S00") &&
-    inventory.includes(v290SourceTruth) && inventory.includes(v290Roadmap);
+  const v290SourceTruthObserved = historicalReadback('SAFE-071',["V290-S00",v290SourceTruth,v290Roadmap]);
   console.log(JSON.stringify({v290SourceTruth,v290Roadmap,v290SourceTruthObserved}));
   assert(v290SourceTruthObserved,
     "V290-S00 source 2.9.0, v2.8.0 published, current roadmap boundary missing");

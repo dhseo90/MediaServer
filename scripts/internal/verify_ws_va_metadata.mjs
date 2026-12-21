@@ -73,15 +73,6 @@ async function waitForTapCleanup(timeout = 2000) {
   fail(`temporary WebSocket tap was not cleaned up: activeTaps=${taps.activeTaps}`);
 }
 
-async function deleteAllTaps() {
-  const taps = await fetchJson("/lab/analysis/taps");
-  for (const tap of Array.isArray(taps.taps) ? taps.taps : []) {
-    const tapId = String(tap.tapId || "");
-    if (!tapId) continue;
-    await fetchJson(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, { method: "DELETE" });
-  }
-}
-
 function assertRuntimeMetadata(payload, label) {
   if (payload.schema !== "media-server.va.runtime-metadata.v1") {
     throw new Error(`${label}: WebSocket metadata unexpected schema: ${payload.schema}`);
@@ -214,8 +205,7 @@ async function readWebSocketSession(pathname, options = {}) {
 
 await fetchJson("/health");
 logPass("HTTP health ok");
-await deleteAllTaps();
-logPass("WebSocket smoke 시작 전 기존 analysis tap 정리");
+await waitForTapCleanup();
 
 const temp = await readWebSocketSession(tempPath, { expectMetadata: true });
 assertRuntimeMetadata(temp.metadata, "temporary source WebSocket");
@@ -237,105 +227,114 @@ const created = await fetchJson(`/lab/analysis/taps?file=${encodeURIComponent(fi
 const tapId = created.tapId;
 if (!tapId) fail("failed to create explicit analysis tap");
 
-const tapPayload = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=100&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 1000)}`,
-  { expectMetadata: true, progress:true }
-);
-assertRuntimeMetadata(tapPayload.metadata, "tapId WebSocket");
-logPass("WebSocket tapId 재사용 metadata schema 확인");
-logPass("WebSocket tapId 재사용 metadata tracks array 확인");
-logPass("WebSocket tapId 재사용 metadata events array 확인");
-logPass("WebSocket tapId 재사용 metadata scenarios array 확인");
+let observation;
+try {
+  const tapPayload = await readWebSocketSession(
+    `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=100&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 1000)}`,
+    { expectMetadata: true, progress:true }
+  );
+  assertRuntimeMetadata(tapPayload.metadata, "tapId WebSocket");
+  logPass("WebSocket tapId 재사용 metadata schema 확인");
+  logPass("WebSocket tapId 재사용 metadata tracks array 확인");
+  logPass("WebSocket tapId 재사용 metadata events array 확인");
+  logPass("WebSocket tapId 재사용 metadata scenarios array 확인");
 
-const subscribed = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
-  {
-    command: {
-      type: "subscribe",
-      eventType: "loitering",
-      includeMetrics: false,
-      maxEvents: 3,
-      staleAfterMs: 300,
-      maxMessages: 2,
-    },
-    expectedControlCount: 1,
-    expectMetadata: false,
+  const subscribed = await readWebSocketSession(
+    `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
+    {
+      command: {
+        type: "subscribe",
+        eventType: "loitering",
+        includeMetrics: false,
+        maxEvents: 3,
+        staleAfterMs: 300,
+        maxMessages: 2,
+      },
+      expectedControlCount: 1,
+      expectMetadata: false,
+    }
+  );
+  const subscribeAck = subscribed.controls?.[0];
+  if (!Array.isArray(subscribeAck?.filter?.eventTypes) ||
+      subscribeAck.filter.eventTypes[0] !== "loitering" ||
+      subscribeAck.includeMetrics !== false ||
+      Number(subscribeAck.maxEvents) !== 3 ||
+      Number(subscribeAck.staleAfterMs) !== 1000 ||
+      Number(subscribeAck.maxMessages) !== 2) {
+    fail(`WebSocket subscribe ack mismatch: ${JSON.stringify(subscribeAck)}`);
   }
-);
-const subscribeAck = subscribed.controls?.[0];
-if (!Array.isArray(subscribeAck?.filter?.eventTypes) ||
-    subscribeAck.filter.eventTypes[0] !== "loitering" ||
-    subscribeAck.includeMetrics !== false ||
-    Number(subscribeAck.maxEvents) !== 3 ||
-    Number(subscribeAck.staleAfterMs) !== 1000 ||
-    Number(subscribeAck.maxMessages) !== 2) {
-  fail(`WebSocket subscribe ack mismatch: ${JSON.stringify(subscribeAck)}`);
-}
-logPass("WebSocket subscribe control ack 확인");
+  logPass("WebSocket subscribe control ack 확인");
 
-const paused = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
-  {
-    commands: [{ type: "unsubscribe" }, { type: "status" }],
-    expectedControlCount: 2,
-    expectMetadata: false,
-    commandDelayMs: 50,
+  const paused = await readWebSocketSession(
+    `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
+    {
+      commands: [{ type: "unsubscribe" }, { type: "status" }],
+      expectedControlCount: 2,
+      expectMetadata: false,
+      commandDelayMs: 50,
+    }
+  );
+  const unsubscribeAck = paused.controls?.[0];
+  const statusAck = paused.controls?.[1];
+  if (unsubscribeAck?.subscribed !== false || statusAck?.subscribed !== false || statusAck?.action !== "status") {
+    fail(`WebSocket unsubscribe/status subscribed state mismatch: ${JSON.stringify(paused.controls)}`);
   }
-);
-const unsubscribeAck = paused.controls?.[0];
-const statusAck = paused.controls?.[1];
-if (unsubscribeAck?.subscribed !== false || statusAck?.subscribed !== false || statusAck?.action !== "status") {
-  fail(`WebSocket unsubscribe/status subscribed state mismatch: ${JSON.stringify(paused.controls)}`);
-}
-logPass("WebSocket unsubscribe control ack 확인");
-logPass("WebSocket status control ack 확인");
+  logPass("WebSocket unsubscribe control ack 확인");
+  logPass("WebSocket status control ack 확인");
 
-const resumed = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
-  {
-    commands: [{ type: "unsubscribe" }, { type: "resume" }],
-    expectedControlCount: 2,
-    expectMetadata: false,
-    commandDelayMs: 50,
+  const resumed = await readWebSocketSession(
+    `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
+    {
+      commands: [{ type: "unsubscribe" }, { type: "resume" }],
+      expectedControlCount: 2,
+      expectMetadata: false,
+      commandDelayMs: 50,
+    }
+  );
+  const resumeAck = resumed.controls?.[1];
+  if (resumeAck?.subscribed !== true || resumeAck?.action !== "resume") {
+    fail(`WebSocket resume ack mismatch: ${JSON.stringify(resumed.controls)}`);
   }
-);
-const resumeAck = resumed.controls?.[1];
-if (resumeAck?.subscribed !== true || resumeAck?.action !== "resume") {
-  fail(`WebSocket resume ack mismatch: ${JSON.stringify(resumed.controls)}`);
-}
-logPass("WebSocket resume control ack 확인");
+  logPass("WebSocket resume control ack 확인");
 
-const reset = await readWebSocketSession(
-  `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
-  {
-    commands: [
-      { type: "subscribe", eventType: "loitering", includeMetrics: false, maxMessages: 2 },
-      { type: "reset" },
-    ],
-    expectedControlCount: 2,
-    expectMetadata: false,
-    commandDelayMs: 50,
+  const reset = await readWebSocketSession(
+    `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=1000&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 2000)}`,
+    {
+      commands: [
+        { type: "subscribe", eventType: "loitering", includeMetrics: false, maxMessages: 2 },
+        { type: "reset" },
+      ],
+      expectedControlCount: 2,
+      expectMetadata: false,
+      commandDelayMs: 50,
+    }
+  );
+  const resetAck = reset.controls?.[1];
+  if (!Array.isArray(resetAck?.filter?.eventTypes) ||
+      resetAck.filter.eventTypes.length !== 0 ||
+      resetAck.includeMetrics !== true ||
+      Number(resetAck.maxMessages) !== 0 ||
+      resetAck.action !== "reset") {
+    fail(`WebSocket reset ack mismatch: ${JSON.stringify(reset.controls)}`);
   }
-);
-const resetAck = reset.controls?.[1];
-if (!Array.isArray(resetAck?.filter?.eventTypes) ||
-    resetAck.filter.eventTypes.length !== 0 ||
-    resetAck.includeMetrics !== true ||
-    Number(resetAck.maxMessages) !== 0 ||
-    resetAck.action !== "reset") {
-  fail(`WebSocket reset ack mismatch: ${JSON.stringify(reset.controls)}`);
-}
-logPass("WebSocket reset control ack 확인");
-logPass("WebSocket reset 기본값 복원 확인");
+  logPass("WebSocket reset control ack 확인");
+  logPass("WebSocket reset 기본값 복원 확인");
 
-await fetchJson(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, { method: "DELETE" });
-logPass("WebSocket smoke용 명시적 analysis tap 삭제 확인");
-
-if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
-  const projection = row => ({schema:row.schema,frameId:row.frameId,pts:row.pts,
-    tracks:row.tracks.length,events:row.events.length,scenarios:row.scenarios.length});
-  console.log(JSON.stringify({webSocket:{temporary:projection(temp.metadata),first:projection(tapPayload.first),selected:projection(tapPayload.metadata),
-    target:tapId,filter:subscribeAck.filter.eventTypes,paused:unsubscribeAck.subscribed,status:statusAck.subscribed,
-    resumed:resumeAck.subscribed,reset:resetAck.filter.eventTypes,metrics:resetAck.includeMetrics}}));
+  if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    const projection = row => ({schema:row.schema,frameId:row.frameId,pts:row.pts,
+      stream:crypto.createHash("sha256").update(row.streamId).digest("hex"),
+      tracks:row.tracks.length,events:row.events.length,scenarios:row.scenarios.length});
+    observation = {temporary:projection(temp.metadata),first:projection(tapPayload.first),selected:projection(tapPayload.metadata),
+      target:tapId,filter:subscribeAck.filter.eventTypes,paused:unsubscribeAck.subscribed,status:statusAck.subscribed,
+      resumed:resumeAck.subscribed,reset:resetAck.filter.eventTypes,metrics:resetAck.includeMetrics};
+  }
+} finally {
+  await fetchJson(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, {method:"DELETE"});
+  const absent = await fetch(new URL(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, base));
+  if (absent.status !== 404) fail("owned tap still present");
+  await absent.arrayBuffer();
+  await waitForTapCleanup();
+  if (observation) observation.retiredStatus = absent.status;
 }
+if (observation) console.log(JSON.stringify({webSocket:observation}));
 console.log("[summary] pass=9 fail=0");

@@ -36,7 +36,7 @@ export const uiWindows=index({
     UI-091 UI-092 UI-095 UI-096 UI-097 UI-099 UI-100 UI-101 UI-102 UI-104
     UI-105 UI-110 UI-111 UI-114 UI-115 EVT-030 SAFE-104 SAFE-138 UI-021 UI-072
     UI-077 UI-083 UI-084 UI-103 SAFE-021 SAFE-033 SAFE-131 AUTH-012 AUTH-013 EVT-075`,
-  mutation:`AUTH-018 AUTH-019 SRC-009 SRC-017 SRC-066 RULE-004 RULE-005 RULE-006 RULE-012 RULE-016
+  mutation:`AUTH-018 AUTH-019 SRC-009 SRC-017 SRC-066 RULE-004 RULE-005 RULE-006 RULE-008 RULE-011 RULE-012 RULE-016
     RULE-018 RULE-019 RULE-020 RULE-022 RULE-023 RULE-024 RULE-026 RULE-027 RULE-028 RULE-029
     RULE-030 RULE-031 RULE-032 RULE-033 RULE-034 RULE-054 RULE-055 RULE-056 RULE-057 RULE-058
     RULE-059 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-065 RULE-066 RULE-067 RULE-068
@@ -61,13 +61,14 @@ export const gateWindows=index({
     AUTH-007 AUTH-016 AUTH-018 AUTH-019 AUTH-020 AUTH-021 AUTH-022 AUTH-023 AUTH-024 AUTH-028
     AUTH-029 AUTH-034 AUTH-035 AUTH-036 AUTH-037 AUTH-038 AUTH-039 AUTH-040 AUTH-006 AUTH-014
     AUTH-015 AUTH-012 AUTH-013 AUTH-025 AUTH-027`,
-  role:`UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
+  role:`EVT-022 UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
     UI-026 UI-027 UI-028 UI-030 UI-031 UI-032 UI-033 UI-034 UI-041 UI-043
     UI-048 UI-054 UI-058 UI-082 UI-085 UI-092 UI-076 UI-078`,
   rules:`RULE-001 RULE-002 RULE-003 RULE-007 RULE-009 RULE-010 RULE-013 RULE-015 RULE-017 RULE-021
     RULE-025 RULE-040 RULE-092 RULE-096 RULE-101 RULE-035 RULE-036 RULE-037 RULE-038 RULE-039
     RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050
-    RULE-051 RULE-052 RULE-053 RULE-102 RULE-103`,
+    RULE-051 RULE-052 RULE-053 RULE-102 RULE-103
+    ${[...uiWindows].filter(([id,kind])=>kind==='mutation' && id.startsWith('RULE-') && id!=='RULE-033').map(([id])=>id).join(' ')}`,
   model:`EVT-076 CLIENT-034 CLIENT-037 SAFE-035 SAFE-190 OPS-098 LAB-060 SAFE-103 SAFE-116 LAB-066
     LAB-067 LAB-070 LAB-074 LAB-075 LAB-076 LAB-077 LAB-078 SAFE-030 SAFE-044 SAFE-097`,
   guard:`SAFE-015 SAFE-017 SAFE-019 SAFE-020 SAFE-028 SAFE-138 SAFE-016 SAFE-024 SAFE-033 SAFE-042
@@ -604,11 +605,12 @@ const ruleDisplayFields={
 };
 
 // 기존 원본에서 화면 관측이 부족했던 저장 사례는 실제 목록과 저장 후 상세를 읽는다.
-const savedRuleDisplayOwners=new Set(['RULE-004','RULE-005','RULE-012','RULE-016','RULE-018','RULE-022','RULE-074']);
+const savedRuleDisplayOwners=new Set(['RULE-004','RULE-005','RULE-008','RULE-011','RULE-012','RULE-016','RULE-018','RULE-022','RULE-074']);
 export function ruleSavedDisplayPlan(id,adapter){
   if(!savedRuleDisplayOwners.has(id))return null;
   const plan=ruleDisplayFields[adapter];
   assert(plan,'missing registered Rule display adapter');
+  if(id==='RULE-008')return {...plan,fields:{...plan.fields,'#opsVaRuleEnabledInput':'enabled'}};
   if(id==='RULE-074')return {...plan,fields:{...plan.fields,'#opsEventRuleLineDirectionSelect':'scenario.allowedDirection'}};
   return plan;
 }
@@ -630,7 +632,8 @@ export function verifyRuleSavedDisplay(id,adapter,fixtureId,readback,display){
         'missing saved Rule geometry coordinates');
       value=value.map(p=>p.x+','+p.y).join('\n');
     }
-    assert(typeof value==='string'||Number.isFinite(value),'missing authoritative saved Rule field '+path);
+    if(path==='enabled')assert.equal(value,false,'saved VA rule still enabled or missing');
+    else assert(typeof value==='string'||Number.isFinite(value),'missing authoritative saved Rule field '+path);
     expected[selector]=String(value);
   }
   assert.deepEqual(display.fields,expected,'saved Rule screen differs from authoritative fields');
@@ -745,6 +748,14 @@ function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
     for(const selector of required)assert(controls.get(selector),'missing VA rule control: '+selector);
     assert.equal(controls.get('#opsVaRuleNameInput'),'REVIEW4 '+item.caseId);
     const allowed=new Set([...required,...fixed.map(row=>row.selector),'#opsVaRuleGeometryPointsInput']);
+    if(item.caseId==='RULE-008'){
+      const selector='#opsVaRuleEnabledInput';
+      allowed.add(selector);
+      assert.equal(controls.get(selector),'false','inactive VA control was not selected');
+      assert.equal(values.before.selected.enabled,true,'VA rule is not active at entry');
+      for(const record of [request,response,readback])
+        assert.equal(record.enabled,false,'VA rule did not persist explicit inactive state');
+    }
     assert([...controls.keys()].every(key=>allowed.has(key)),'unregistered VA rule control');
     for(const record of [request,response,readback]){
       assert.equal(record.analysis?.profileId,controls.get('#opsVaRuleProfileSelect'),'VA rule profile differs');

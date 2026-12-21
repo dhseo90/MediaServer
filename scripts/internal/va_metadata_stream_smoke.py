@@ -116,7 +116,7 @@ def build_stream_path(args: argparse.Namespace) -> str:
     return f"/lab/analysis/metadata/stream?{query}"
 
 
-def read_sse_metadata(base: str, path: str, timeout_s: float, max_messages: int) -> dict[str, Any]:
+def read_sse_metadata(base: str, path: str, timeout_s: float, max_messages: int, *, observe=None) -> dict[str, Any]:
     conn, prefix = connection_for(base, timeout_s)
     started_at = time.monotonic()
     messages: list[dict[str, Any]] = []
@@ -144,6 +144,8 @@ def read_sse_metadata(base: str, path: str, timeout_s: float, max_messages: int)
                 if event_name == "metadata" and data_lines:
                     latest_payload = json.loads("\n".join(data_lines))
                     messages.append(latest_payload)
+                    if observe and observe(latest_payload):
+                        break
                     if max_messages > 0 and len(messages) >= max_messages:
                         break
                 event_name = ""

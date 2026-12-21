@@ -131,8 +131,7 @@ async function saved(page,p,question,verdict) {
 
 // 서버가 접수한 뒤 브라우저에 응답을 주기 전에 화면을 떠난다.
 // 재접속한 화면은 이전 페이지 메모리 없이 같은 작업을 찾아야 한다.
-async function recover(page,base,p,other) {
-  const question='Recover after admission';
+async function recover(page,base,p,other,question='Recover after admission') {
   const {prefix}=await prepare(page,p,question);
   const pattern='**'+prefix+'/execute';
   let release,resolve,reject,timer;
@@ -284,13 +283,19 @@ export async function checkReview(browser,handle,feature,isolate,input,dir) {
       if(pathname.startsWith(packs)||pathname.startsWith(reviews))
         fs.appendFileSync(path.join(dir,'review-http.jsonl'),JSON.stringify({pathname,status:r.status(),method:r.request().method()})+'\n',{mode:0o600});
     });
+    const histories=runtime.durationReviews;
+    const suffix=histories?' '+runtime.runId:'';
+    for(const old of histories??[]){
+      const r=await admin.context.request.get(base+reviews+'/'+old.id,{maxRedirects:0});
+      assert.equal(r.status(),200);assert.equal(hash(JSON.stringify(await r.json())),old.detail);
+    }
     const pack=await open(page,base,'/ops/events',input.normal);
     await images(page,input.normal);
-    const good=await saved(page,input.normal,'Is the last observation to the right?','supported');
-    const recovery=await recover(page,base,input.normal,input.missing);
+    const good=await saved(page,input.normal,'Is the last observation to the right?'+suffix,'supported');
+    const recovery=await recover(page,base,input.normal,input.missing,'Recover after admission'+suffix);
     save('step-0',{good,recovery});
     await open(page,base,'/ops/events',input.missing);
-    const gaps=await saved(page,input.missing,'Does this track have both observations?','insufficient');
+    const gaps=await saved(page,input.missing,'Does this track have both observations?'+suffix,'insufficient');
     const race=await cancel(page,input.missing);
     save('step-1',{gaps,race});
     await open(page,base,'/ops/search',input.normal);
@@ -306,7 +311,9 @@ export async function checkReview(browser,handle,feature,isolate,input,dir) {
     const text=await page.locator('body').innerText();
     assert(!text.includes(good.question) && !text.includes(good.packageId));
     admin.clean();
-    return [{normal:{good,original:input.normal,readback:true},error:{gaps,logout:401},
+    const history=histories && {prior:histories.length,original:input.normal.id};
+    if(histories)histories.push(...[good,gaps].map(({id,detail})=>({id,detail})));
+    return [{normal:{good,original:input.normal,readback:true,...(history && {history})},error:{gaps,logout:401},
       boundary:{race,recovery,files,images:8}},refused].map((observations,i)=>({...cases[i],result:'PASS',
         oracleSha256:feature.files[cases[i].oracle],...observations}));
   } catch(error) {

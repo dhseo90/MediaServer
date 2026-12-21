@@ -726,6 +726,9 @@ verify_rtsp_case() {
     return 1
   fi
 
+  if [[ "${owned_probe:-0}" == 1 ]]; then
+    printf 'rtsp-streams\n%s\nend-streams\n' "${output}"
+  fi
   local video_codec=""
   local audio_codec=""
   while IFS='|' read -r _ codec kind; do
@@ -1061,6 +1064,14 @@ PY
 }
 
 main() {
+  # LAB이 이미 소유한 포트에만 기존 파일의 기본 경로를 적용한다. 공급자는 시작하지 않는다.
+  if [[ "${1:-}" == --owned-rtsp ]]; then
+    [[ $# == 2 && "$2" =~ ^[1-9][0-9]{3,4}$ && "$2" -ge 1024 && "$2" -le 65535 ]] || return 2
+    local RTSP_ADDRESS=127.0.0.1 RTSP_PORT="$2" ROUTE=dhseo owned_probe=1
+    verify_rtsp_case file_local_h264_aac file=sample_h264.mp4 "" h264 aac 8000000 || return 1
+    [[ "${FAIL_COUNT}" == 0 && "${PASS_COUNT}" == 1 ]]
+    return
+  fi
   if [[ "${1:-}" == --python-provider-preflight ]]; then
     [[ $# == 2 ]] || { echo '[fail] a new private evidence directory is required' >&2; return 1; }
     python_provider_preflight "$2"

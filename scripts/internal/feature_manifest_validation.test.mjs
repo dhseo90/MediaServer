@@ -135,6 +135,21 @@ test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·�
     git('init','-q');
     git('add','server.sh',...gates.map(([,file]) => 'scripts/internal/'+file));
     git('commit','-qm','fixture');
+    const {definitionsFile,projectRoot,inventoryFile,compareChecks,readMeasurement}=await import('./current_feature_registry.mjs');
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const inventoryPath=path.join(projectRoot,inventoryFile);
+    const module=fs.readFileSync(path.join(source,gates[1][1]),'utf8');
+    const historical=module.slice(module.indexOf('function historicalReadback('),module.indexOf('check("summary counts'));
+    const helper='import assert from "node:assert/strict";import fs from "node:fs";'+
+      'const currentTag='+JSON.stringify(defs.find(d=>d.id==='SAFE-064').version)+
+      ',inventory=fs.readFileSync('+JSON.stringify(inventoryPath)+',"utf8"),check=(_,fn)=>fn();\n';
+    const coverage=[
+      {rejectedCoverage:'manifest missing feature ID UI-019'},
+      {rejectedCoverage:'manifest contains duplicate feature IDs'},
+      {rejectedCoverage:'UI-001 REVIEW4 verifier evidence compatibility binding drift'},
+      {inventoryCheck:'SAFE-200',total:12,covered:12,missing:0,execution:false},
+    ].map(row=>JSON.stringify(row)).join('\n');
+    fs.appendFileSync(path.join(scripts,gates[2][1]),'\nconsole.log('+JSON.stringify(coverage)+');');
     const bundle = fs.readFileSync(path.join(source,'verify_v390_test_acceptance_bundle.mjs'),'utf8');
     const body = bundle.slice(bundle.indexOf('async function runInventoryCommands('),bundle.indexOf('function childProcessEnv('));
     for (const [name, action, expected] of [
@@ -143,16 +158,49 @@ test('MANIFEST-SPLIT-07 실제 묶음 자식의 개별 로그·중간 실패·�
       ['limit','process.exit(137)','PASS,FAIL,not-run'],
       ['premature','process.exit(0)','PASS,FAIL,PASS'],
     ]) {
-      fs.writeFileSync(path.join(scripts,gates[1][1]),'console.log("observed middle");'+action);
+      fs.writeFileSync(path.join(scripts,gates[1][1]),helper+historical+action);
       const runDir = path.join(root,name);
       fs.mkdirSync(runDir);
       const context = vm.createContext({fs,path,spawn,process,rootDir:root,runDir,stages:[],failedStage:'',failedCommand:'',
-        command:(file,args)=>({file,args}), commandText:spec=>spec.args.join(' '), childProcessEnv:()=>process.env,
+        sha256File:file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex'),
+        command:(file,args)=>({file,args}), commandText:spec=>[spec.file,...spec.args].join(' '), childProcessEnv:()=>process.env,
         makeStage:value=>value,tailLines:text=>text.split('\n')});
       vm.runInContext(body,context);
       await context.runCommandListStage('feature-gates',gates.map(([name])=>({file:'./server.sh',args:[name],id:name.slice(7)})));
       const checks = context.stages[0].checks;
       assert.equal(checks.map(check=>check.status).join(','),expected);
+      if(name==='complete')for(const [index,check] of checks.entries()){
+        assert.equal(check.actualExitCode,null);
+        assert.equal(check.batchCompletion.index,index);
+        assert.equal(check.batchCompletion.command,gates[index][0]);
+        assert.equal(check.batchCompletion.logSha256,context.sha256File(check.logPath));
+        assert.equal(check.batchPid,check.batchCompletion.pid);
+        assert.equal(check.batchExitCode,0);
+      }
+      // 실제 IPC 완료와 세 원본을 함께 읽는다. 다른 형제의 종료·PID·로그 이식도 거부한다.
+      if(name==='complete'){
+        const files=new Map(checks.map(g=>[path.basename(g.logPath),context.sha256File(g.logPath)]));
+        const read=file=>fs.readFileSync(path.join(runDir,file));
+        for(const id of ['SAFE-064','SAFE-071','SAFE-200']){
+          const def=defs.find(d=>d.id===id),file=path.basename(checks[id==='SAFE-200'?2:1].logPath);
+          const list=String(read(file)).trim().split(/\r?\n/),first=list.findIndex(l=>l.includes(id))+1;
+          const source={file,sha256:files.get(file),lines:id==='SAFE-200'?[2,list.length]:[first,first]};
+          const samples=Object.fromEntries(Object.keys(def.expect).map(k=>[k,{expected:def.expect[k],
+            sources:[source],observed:JSON.stringify([readMeasurement(read,source)])}]));
+          const consume=(change=()=>{},inventoryTotal=12)=>{
+            const stages=structuredClone(context.stages);
+            change(stages[0].checks);
+            compareChecks(read,files,{featureId:id,area:'stabilization',checks:samples},
+              {area:'stabilization',raw:JSON.stringify({stages}),inventoryTotal},def);
+          };
+          consume();
+          for(const change of [g=>g[0].batchCompletion.pid++,g=>g[1].batchExitCode=1,
+            g=>g[2].batchCompletion.logSha256=g[0].batchCompletion.logSha256,g=>g.reverse()]){
+            assert.throws(()=>consume(change),/missing assigned completed gate/);
+          }
+          if(id==='SAFE-200')assert.throws(()=>consume(undefined,11),/incomplete coverage/);
+        }
+      }
       assert.match(fs.readFileSync(checks[0].logPath,'utf8'),/observed verify_feature_implementation/);
       if (name === 'failure') assert.equal(checks[1].exitCode,7);
       if(name==='limit'){assert.equal(checks[1].actualExitCode,137);assert.match(checks[2].reason,/interrupted/);continue;}

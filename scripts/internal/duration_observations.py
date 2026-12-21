@@ -384,13 +384,21 @@ def run_media_child(launch, work, *, capture=True):
                               cwd=work, check=True, timeout=60, stdout=subprocess.PIPE if capture else None, env=env)
 
 
-def event_clip(build, work, *, series=False):
+def event_clip(build, work, *, series=False, prepared=None):
     source = Path(__file__).with_name("event_clip_reuse_smoke.cpp").resolve()
     binary = work / "clip-smoke"
     output = work / "artifacts"
     archive = build / "libmedia_server_runtime.a"
-    command = compile_command([str(source), str(archive), "-o", str(binary)])
-    subprocess.run(command, check=True, timeout=120)
+    if prepared is None:
+        command = compile_command([str(source), str(archive), "-o", str(binary)])
+        subprocess.run(command, check=True, timeout=120)
+    else:
+        # 같은 감독의 통합 smoke가 이미 만든 바이너리만 회차별 새 작업 디렉터리에서 사용한다.
+        binary = prepared / "clip-smoke"
+        original = read_json((prepared / "observed.json").read_bytes())["eventClip"]
+        require(not binary.is_symlink() and binary.is_file() and binary.stat().st_nlink == 1
+                and file_digest(binary) == original["binarySha256"] and file_digest(source) == original["sourceSha256"]
+                and file_digest(archive) == original["archiveSha256"], "different prepared clip input")
     launch = [str(binary), str(output)] + (["--series"] if series else [])
     run = run_media_child(launch, work)
     if series:
@@ -529,11 +537,13 @@ def retired_publisher(text, source, request, trace=None):
 
 def codec_request(base, query, timeout, cookie):
     # 응답·SDP·자격 증명은 출력하지 않는다. 하나의 POST로 얻은 소유권만 사용한다.
-    def request(method, path):
+    def request(method, path, payload=None):
         args = ["curl", "-q", "-sS", "--globoff", "--max-time", timeout, "-w", "\n%{http_code}"]
+        if payload is not None:
+            args.extend(["-H", "Content-Type: application/json", "--data-binary", json.dumps(payload)])
         if cookie:
             args.extend(["-b", cookie])
-        url = base + path + ("?" + query if method == "POST" else "")
+        url = base + path + ("?" + query if method == "POST" and path == "/webrtc/session" else "")
         raw = subprocess.run([*args, "-X", method, url], capture_output=True, check=True).stdout
         body, _, status = raw.rpartition(b"\n")
         return int(status), body
@@ -541,7 +551,187 @@ def codec_request(base, query, timeout, cookie):
     return request
 
 
-def observe_iteration(invocation, iteration, pid, port, request):
+def cycle_streams(request, port, observed):
+    from va_metadata_stream_smoke import read_sse_metadata
+
+    base = f"http://127.0.0.1:{port}"
+    tail = "intervalMs=100&maxMessages=30&streamMaxDurationMs=7000"
+
+    def sample(route):
+        rows = []
+
+        def capture(payload):
+            require(payload["schema"] == "media-server.va.runtime-metadata.v1"
+                    and all(isinstance(payload[k], list) for k in ("tracks", "events", "scenarios"))
+                    and isinstance(payload["metrics"], dict), "invalid stream payload")
+            point = {key: payload[key] for key in ("schema", "frameId", "pts")}
+            require(all(type(point[k]) is int and 0 <= point[k] < 2**53 for k in ("frameId", "pts")),
+                    "invalid stream coordinate")
+            require(isinstance(payload["streamId"], str) and payload["streamId"], "missing SSE stream ID")
+            point["stream"] = digest(payload["streamId"].encode())
+            require(not rows or rows[0]["stream"] == point["stream"], "changed SSE stream ID")
+            point["sha256"] = digest(json.dumps(payload, separators=(",", ":")).encode())
+            if rows and point["frameId"] == rows[0]["frameId"] and point["pts"] == rows[0]["pts"]:
+                return False
+            rows.append(point)
+            return len(rows) == 2
+
+        read_sse_metadata(base, route, 8, 30, observe=capture)
+        require(len(rows) == 2 and rows[1]["frameId"] > rows[0]["frameId"] and rows[1]["pts"] > rows[0]["pts"],
+                "SSE stream did not advance")
+        return dict(route=route.split("?")[0], samples=rows)
+
+    def taps():
+        status, body = request("GET", "/lab/analysis/taps")
+        result = read_json(body)
+        require(status == 200 and result["activeTaps"] == len(result["taps"]), "invalid tap registry")
+        return {item["tapId"] for item in result["taps"]}
+
+    require(not taps(), "existing tap at SSE entry")
+    observed["file"] = sample("/lab/analysis/metadata/stream?file=sample_h264.mp4&va=1&" + tail)
+    deadline = time.monotonic() + 5
+    while taps():
+        require(time.monotonic() < deadline, "temporary SSE tap retained")
+        time.sleep(.1)
+    status, body = request("POST", "/lab/analysis/taps?file=sample_h264.mp4&va=1")
+    tap = read_json(body)["tapId"]
+    require(status == 200 and isinstance(tap, str) and re.fullmatch(r"[A-Za-z0-9_-]+", tap), "invalid tap owner")
+    target = "/lab/analysis/taps/" + tap
+    try:
+        require(taps() == {tap}, "foreign explicit tap")
+        observed["tap"] = sample(target + "/metadata/stream?" + tail)
+    finally:
+        observed["deleted"] = request("DELETE", target)[0]
+        observed["absent"] = request("GET", target)[0]
+        require(observed["deleted"] == 200 and observed["absent"] == 404 and not taps(), "SSE tap retained")
+
+
+def cycle_tracker(request, iteration, observed):
+    from contextlib import ExitStack
+    from secrets import randbelow
+    root = "/lab/analysis/"
+    file = "imports/va_tracking_event_1280x720_30fps_h264.mp4"
+
+    def api(method, path, expected, body=None):
+        code, raw = request(method, path, body) if body is not None else request(method, path)
+        require(code == expected, f"tracker {method} {path}: {code}")
+        return read_json(raw)
+
+    def retire(path, record):
+        record["deleted"] = request("DELETE", path)[0]
+        record["absent"] = request("GET", path)[0]
+        require((record["deleted"], record["absent"]) == (200, 404), "owned tracker object retained")
+
+    def documents():
+        return [digest(json.dumps(api("GET", root + name, 200)[key], sort_keys=True).encode())
+                for name, key in [("rules", "rules"), ("va-rules", "vaRules")]]
+
+    observed["before"] = documents()
+    observed["policies"] = []
+    with ExitStack() as stack:
+        rule = str(100000000 + randbelow(900000000))
+        event = {"type": "presence", "minConfidence": 0.1, "region": {"type": "polygon",
+                 "points": [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 1, "y": 1}, {"x": 0, "y": 1}]}}
+        path = root + "rules/" + rule
+        result = api("POST", root + "rules", 201, {"id": rule, "enabled": True, "ruleKind": "basic",
+                     "analysis": {"classes": ["person", "vehicle"]}, "event": event})
+        require(result["rule"]["id"] == rule, "wrong rule creation")
+        observed["rule"] = {"id": rule}
+        stack.callback(retire, path, observed["rule"])
+        for tracker, reid in [("lite", "off"), ("kalman-lite", "off"), ("bytetrack", "assist")]:
+            with ExitStack() as phase:
+                policy = {"tracker": tracker, "reid": reid}
+                va = str(100000000 + randbelow(900000000))
+                record = {"iteration": iteration, "vaRule": va, "template": rule}
+                observed["policies"].append(record)
+                doc = {"id": va, "enabled": True, "priority": 900000, "source": {"kind": "file", "file": file},
+                       "analysis": {"profileId": "3", "classes": ["person", "vehicle"], "trackingPolicy": policy},
+                       "templateStart": {"ruleId": rule}, "event": event}
+                result = api("POST", root + "va-rules", 201, doc)
+                require(result["vaRule"]["id"] == va, "wrong tracker rule creation")
+                path = root + "va-rules/" + va
+                phase.callback(retire, path, record)
+                saved = api("GET", path, 200)["vaRule"]
+                require(saved["id"] == va and saved["templateStart"]["ruleId"] == rule
+                        and saved["source"]["file"] == file, "wrong stored policy")
+                record["saved"] = {k: saved["analysis"]["trackingPolicy"][k] for k in policy}
+                require(record["saved"] == policy, "tracker policy not saved")
+                tap = api("POST", root + "taps?vaRule=" + va + "&fps=8&maxQueue=1&trackIds=1", 200)["tapId"]
+                require(isinstance(tap, str) and re.fullmatch("[A-Za-z0-9_-]+", tap), "missing tracker tap")
+                path = root + "taps/" + tap
+                record["tap"] = {"id": tap}
+                phase.callback(retire, path, record["tap"])
+                record["samples"] = []
+                deadline = time.monotonic() + 9
+                while len(record["samples"]) < 2:
+                    require(time.monotonic() < deadline, "tracker progress missing")
+                    data = api("GET", path, 200)["tap"]
+                    require(data["tapId"] == tap and data["profileSelection"]["ruleId"] == va, "foreign tracker tap")
+                    active = data["trackingPolicy"]
+                    require(active["tracker"] == active["effectiveTracker"] == tracker and active["reid"] == reid,
+                            "unexpected active tracker")
+                    sample = {**counters(data, "decodedFrames analyzedPackets"),
+                              **counters(data["analyticsState"]["trackState"], "totalTracks appearanceProfiles")}
+                    if sample["totalTracks"] and sample["analyzedPackets"] and sample["decodedFrames"] and (
+                            not record["samples"] or all(sample[k] > record["samples"][0][k]
+                                                         for k in ("decodedFrames", "analyzedPackets"))):
+                        record["samples"].append(sample)
+                        record["effective"] = {k: active[k] for k in ("tracker", "effectiveTracker", "reid")}
+                    if len(record["samples"]) < 2:
+                        time.sleep(.1)
+    observed["after"] = documents()
+    require(observed["before"] == observed["after"], "tracker documents not restored")
+
+
+def cycle_transports(row, request, rtsp_port):
+    import socket
+    port = row["port"]
+    base = f"http://127.0.0.1:{port}"
+    file = "sample_h264.mp4"
+    work = Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"]) / ("transport-" + str(row["iteration"]))
+    work.mkdir(mode=0o700)
+    child_env = {**os.environ, "MEDIA_SERVER_API_OBSERVATIONS": "1", "MEDIA_SERVER_DURATION_TRANSPORT": "1", "TMPDIR": str(work)}
+
+    def run(tag, args):
+        stdout, stderr = work / (tag + ".stdout"), work / (tag + ".stderr")
+        with stdout.open("xb") as out, stderr.open("xb") as err:
+            result = subprocess.run(args, stdout=out, stderr=err, env=child_env)
+        require(result.returncode == 0, f"{tag} exit {result.returncode}")
+        return stdout.read_bytes()
+
+    rtsp = run("rtsp", ["node", "test/vms/bundle_browser.mjs", "--duration-rtsp",
+                         str(row["iteration"]), str(port), str(rtsp_port)])
+    row["rtsp"] = read_json(rtsp)
+    cycle_streams(request, port, row.setdefault("sse", {}))
+    cycle_tracker(request, row["iteration"], row.setdefault("trackingPolicies", {}))
+    for cmd in ("verify-ws-metadata", "verify-webrtc-va-metadata"):
+        args = ["./server.sh", cmd, "--http-base", base, "--file", file]
+        if cmd == "verify-webrtc-va-metadata":
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                debug_port = sock.getsockname()[1]
+            args.extend(["--debug-port", str(debug_port), "--summary-file", str(work / "rtc.json"),
+                         "--hold-ms", "1000", "--log-file", str(work / "chrome.log")])
+        raw = run(cmd, args)
+        if cmd == "verify-ws-metadata":
+            observed, = [read_json(line)["webSocket"] for line in raw.splitlines() if line.startswith(b'{"webSocket":')]
+        else:
+            report = read_json((work / "rtc.json").read_bytes())
+            require(report["ok"] and not report.get("cleanupError") and report["httpBase"] == base
+                    and report["file"] == file and report["debugPort"] == debug_port, "unbound WebRTC report")
+            with socket.socket() as sock:
+                require(sock.connect_ex(("127.0.0.1", debug_port)) != 0, "Chrome port retained")
+            keys = ("offerVideo offerH264 answerVideo answerAccepted acceptedIce decodedFrames videoCodec videoTrack "
+                    "connectionState iceConnectionState deleteStatus retiredStatus dataChannelLabel metadataMessageCount "
+                    "metadataSequence metadataSequenceFirst metadataSequenceLast metadataSchema metadataFieldTypes "
+                    "metadataStalled postedIce invalidIce isolation whep offerH264Pts answerH264Pts videoPayloadType missingAnswer emptyAnswer").split()
+            observed = {k: report[k] for k in keys}
+            observed["ownerSha256"] = digest(report["sessionId"].encode())
+        row.setdefault("transports", []).append(dict(command=cmd, exit=0, signal=None, role="development-off",
+            httpBase=base, inputSha256=digest(file.encode()), stdoutSha256=digest(raw), observed=observed))
+
+
+def observe_iteration(invocation, iteration, pid, port, request, rtsp_port=None):
     """직전 반환 이후 같은 서버에서 상태를 읽고 한 세션을 만들고 돌려준다."""
     row = dict(invocation=invocation, iteration=iteration, pid=pid, port=port,
                startedNs=str(time.monotonic_ns()), requests=[], session={})
@@ -555,6 +745,24 @@ def observe_iteration(invocation, iteration, pid, port, request):
     try:
         require(os.getpgid(pid) == pid, "foreign runtime process")
         row["state"] = state(get)
+        if rtsp_port is not None:
+            with os.fdopen(os.dup(3), "r+b", buffering=0) as screen_pipe:
+                screen_pipe.write(f"{iteration} {pid}\n".encode())
+                require(screen_pipe.readline(64) == f"ok {iteration}\n".encode(), "duration screen cycle failed")
+            screen = Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"]) / f"screens-{iteration}" / "cycle.json"
+            row["screens"] = read_json(screen.read_bytes())
+            require(row["screens"]["invocation"] == invocation and row["screens"]["primaryPid"] == pid
+                    and row["screens"]["iteration"] == iteration, "foreign screen observation")
+            cycle_transports(row, request, rtsp_port)
+            root = Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"]).resolve(strict=True)
+            build = Path(os.environ.get("MEDIA_SERVER_VERIFY_PREDEV_BUILD_DIR", "build-gst-onnx")).resolve(strict=True)
+            started = time.monotonic_ns()
+            with tempfile.TemporaryDirectory(prefix=f"clip-{iteration}-", dir=root) as tmp:
+                work = Path(tmp)
+                clip = event_clip(build, work, prepared=root / "duration-observations")
+            require(not work.exists(), "clip trial retained")
+            row["encoding"] = dict(invocation=invocation, iteration=iteration, primaryPid=pid,
+                                   begin=str(started), returned=str(time.monotonic_ns()), eventClip=clip)
         codec_session(request, row["session"])
         require(os.getpgid(pid) == pid, "runtime exited during iteration")
     finally:
@@ -639,12 +847,37 @@ def storage_contracts(build=None):
     require(not work.exists(), "storage test directory retained")
 
 
+def screen_span(first, latest, minutes, iteration, pid, invocation):
+    require(minutes in (30, 120) and iteration >= 1 and pid > 1, "invalid screen span request")
+    require(first["iteration"] == 1 and latest["iteration"] == iteration
+            and first["primaryPid"] == latest["primaryPid"] == pid
+            and first["invocation"] == latest["invocation"] == invocation
+            and first["pid"] == latest["pid"] != pid
+            and set(first["features"]) == set(latest["features"]) and first["features"], "foreign screen span")
+    spans = []
+    for key, before in first["features"].items():
+        after = latest["features"][key]
+        t0, t1 = int(before["startNs"]), int(after["finishNs"])
+        require(t1 >= int(after["startNs"]) >= t0 > 0, "invalid screen clock")
+        spans.append(t1 - t0)
+    return iteration >= 2 and min(spans) >= minutes * 60_000_000_000
+
+
 def main():
-    if len(sys.argv) == 5 and sys.argv[1] == "cycle":
-        iteration, pid, port = map(int, sys.argv[2:])
-        require(iteration > 0 and pid > 1 and 0 < port <= 65535, "invalid owned iteration")
+    if len(sys.argv) == 5 and sys.argv[1] == "screen-span":
+        minutes, iteration, pid = map(int, sys.argv[2:])
+        work = Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"])
+        def cycle(number):
+            return read_json((work / f"screens-{number}" / "cycle.json").read_bytes())
+        complete = screen_span(cycle(1), cycle(iteration), minutes, iteration, pid,
+                               os.environ["MEDIA_SERVER_LONGRUN_INVOCATION"])
+        print(0 if complete else 1)
+        return
+    if len(sys.argv) == 6 and sys.argv[1] == "cycle":
+        iteration, pid, port, rtsp_port = map(int, sys.argv[2:])
+        require(iteration > 0 and pid > 1 and 0 < port <= 65535 and 0 < rtsp_port <= 65535 and rtsp_port != port, "invalid owned iteration")
         request = codec_request(f"http://127.0.0.1:{port}", "file=sample_h264.mp4", "10", "")
-        observe_iteration(os.environ["MEDIA_SERVER_LONGRUN_INVOCATION"], iteration, pid, port, request)
+        observe_iteration(os.environ["MEDIA_SERVER_LONGRUN_INVOCATION"], iteration, pid, port, request, rtsp_port)
         return
     if sys.argv[1:] == ["--acceptance-contracts"]:
         storage_contracts()

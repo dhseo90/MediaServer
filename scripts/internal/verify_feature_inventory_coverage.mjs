@@ -167,6 +167,7 @@ check("negative missing-ID fixture fails", () => {
       rootDir, inventoryText:inventory, rows, manifest:{...implementationManifest, items},
     });
     assert(!result.ok && result.errors.includes(expected), "negative fixture must identify " + expected);
+    console.log(JSON.stringify({rejectedCoverage:result.errors.find(error=>error===expected)}));
   }
 });
 
@@ -174,6 +175,7 @@ check("SAFE-200 canonical coverage wording truthfulness boundary", () => {
   const coverageReport = buildCoverageReport(rows, implementationManifest);
   const safe200BoundaryObserved = coverageReport.items.every((item) => ["covered", "missing"].includes(item.coverageStatus));
   const executionPassClaimed = coverageReport.items.some((item) => item.executionEvidenceStatus !== "not-execution-evidence");
+  console.log(JSON.stringify({inventoryCheck:'SAFE-200',...coverageReport.summary,execution:executionPassClaimed}));
   assert(safe200BoundaryObserved && executionPassClaimed === false,
     "SAFE-200 coverageStatus covered missing must retain executionEvidenceStatus not-execution-evidence");
 });

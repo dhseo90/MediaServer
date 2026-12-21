@@ -9,7 +9,7 @@ import {
   eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
 } from './live_browser.mjs';
 import {
-  assertOperatorFixtureProof, clickRowAction, createOperatorFixture, disableOperatorFixture, operatorAudit,
+  durationChannelState, retireDurationChannels, assertOperatorFixtureProof, clickRowAction, createOperatorFixture, disableOperatorFixture, operatorAudit,
   operatorFixturePreflight, operatorHttpResponse, operatorIdentity, operatorJournal, operatorWriteTraffic,
 } from './channels_browser.mjs';
 
@@ -34,13 +34,13 @@ async function read(request, url) {
   return response.json();
 }
 
-async function currentView(request, base) {
-  const found = (await read(request,base + views)).views.filter(view => view.viewId === viewId);
+async function currentView(request, base, selected = viewId) {
+  const found = (await read(request,base + views)).views.filter(view => view.viewId === selected);
   assert.equal(found.length,1);
   return found[0];
 }
 
-async function seed(request, base) {
+async function seed(request, base, sourceId = "9611", viewId = "9612") {
   const source = {sourceId,displayName:'Rules camera',kind:'file',file,enabled:true};
   const view = {sourceId,viewId,displayName:'Rules preview',enabled:true,allowedOverlayModes:['raw','va-overlay'],
     showDashboard:true,showEvents:false,showMetadataSummary:false,maxTiles:2,clientGroups:['North Wing']};
@@ -323,7 +323,7 @@ async function storedRule(request,base,ids) {
 async function recover(page,base,save,ids,view,dir) {
   const request = page.context().request;
   const rulePath = '/lab/analysis/va-rules/' + ids.rule;
-  const viewPath = views + '/' + viewId;
+  const viewPath = views + '/' + view.viewId;
   const writes = [];
   const reads = new Set();
   let retrying = false;
@@ -362,7 +362,7 @@ async function recover(page,base,save,ids,view,dir) {
   assert.deepEqual(writes.map(write => write.pathname),[rulePath,viewPath]);
   assertRule(writes[0].payload,ids);
   const saved = await storedRule(request,base,ids);
-  const partial = await currentView(request,base);
+  const partial = await currentView(request,base,view.viewId);
   assert(!partial.defaultRuleId && !partial.allowedRuleIds?.includes(ids.rule));
   const retry = page.locator('[data-rule-retry]');
   const layout = await visibleControl(retry);
@@ -371,7 +371,7 @@ async function recover(page,base,save,ids,view,dir) {
 
   const update = await request.put(base + viewPath,{data:{...view,maxTiles:3},maxRedirects:0});
   assert(update.ok());
-  assert.equal((await currentView(request,base)).maxTiles,3);
+  assert.equal((await currentView(request,base,view.viewId)).maxTiles,3);
   retrying = true;
   await retry.click();
   await status(page,'complete');
@@ -379,7 +379,7 @@ async function recover(page,base,save,ids,view,dir) {
   assert.deepEqual(writes.map(write => write.pathname),[rulePath,viewPath,viewPath]);
   assert(readsAtLink.has(views) && (readsAtLink.has(catalog) || readsAtLink.has(rulePath)));
   assert.deepEqual(await storedRule(request,base,ids),saved);
-  const linked = await currentView(request,base);
+  const linked = await currentView(request,base,view.viewId);
   for (const key of ['sourceId','displayName','enabled','showDashboard','showEvents','showMetadataSummary','clientGroups']) {
     assert.deepEqual(linked[key],view[key],key);
   }
@@ -391,7 +391,7 @@ async function recover(page,base,save,ids,view,dir) {
     linkAttempts:writes.filter(write => write.pathname === viewPath).length,policyTiles:linked.maxTiles};
 }
 
-async function reopen(page,base,ids,dir) {
+async function reopen(page,base,ids,dir,selectedSource=sourceId) {
   await appearance(page,1600,'ko','light');
   await page.goto(base + '/ops/rules');
   await page.reload();
@@ -407,7 +407,7 @@ async function reopen(page,base,ids,dir) {
   assert.equal(await page.locator('#opsEventRuleLineDirectionSelect').inputValue(),'forward');
   await open('VaRule','va',ids.rule);
   assert.equal(await page.locator('#opsVaRuleNameInput').inputValue(),'Door line');
-  assert.equal(await page.locator('#opsVaRuleChannelSelect').inputValue(),sourceId);
+  assert.equal(await page.locator('#opsVaRuleChannelSelect').inputValue(),selectedSource);
   assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),ids.profile);
   assert.equal(await page.locator('#opsVaRuleTemplateSeedSelect').inputValue(),ids.template);
   const desktop = await visibleControl(page.locator('#opsRulesComposerEdit'));
@@ -423,7 +423,12 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const {context,blocked} = await roleContext(browser,runtime,test.role,isolateContext);
   try {
-    const view = await seed(context.request,base);
+    const baseline=runtime.durationIteration && await durationChannelState(context.request,base);
+    const initialCatalog=baseline && await read(context.request,base+catalog);
+    const max=baseline && Math.max(...baseline.sources.map(r=>Number(r.sourceId)).filter(Number.isSafeInteger),
+      ...baseline.views.map(r=>Number(r.viewId)).filter(Number.isSafeInteger));
+    const view=await seed(context.request,base,baseline?String(max+1):undefined,baseline?String(max+2):undefined);
+    const {sourceId,viewId}=view;
     const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
     const page = await context.newPage();
     const errors = [];
@@ -444,13 +449,39 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
     await page.locator('#opsVaRuleProfileSelect').selectOption(profile);
     await page.locator('#opsVaRuleNameInput').fill('Door line');
     const ids = {profile,template,rule:await page.locator('#opsVaRuleIdInput').inputValue()};
-    const video = await preview(page,runtime,dir);
+    const video = await preview(page,runtime,dir,viewId);
     const recovery = await recover(page,base,save,ids,view,dir);
-    const reentry = await reopen(page,base,ids,dir);
+    const reentry = await reopen(page,base,ids,dir,sourceId);
+    let restoration;
+    if(baseline){
+      const reset=await context.request.put(base+views+'/'+viewId,{data:{...view,allowedRuleIds:[],defaultRuleId:''},maxRedirects:0});
+      assert.equal(reset.status(),200);
+      const link=await currentView(context.request,base,viewId);
+      assert(!link.defaultRuleId && !link.allowedRuleIds?.length);
+      const removed=[];
+      for(const [group,route,id] of [['vaRules','va-rules',ids.rule],['rules','rules',ids.template],['profiles','profiles',ids.profile]]){
+        assert(!initialCatalog[group].some(r=>(r.id??r.profileId)===id));
+        const endpoint=base+'/lab/analysis/'+route+'/'+id;
+        assert.equal((await context.request.delete(endpoint,{maxRedirects:0})).status(),200);
+        const absent=(await context.request.get(endpoint,{maxRedirects:0})).status();assert.equal(absent,404);
+        removed.push({group,id,absent});
+      }
+      const current=await read(context.request,base+catalog);
+      for(const key of ['vaRules','rules','profiles'])assert.deepEqual(current[key],initialCatalog[key]);
+      restoration={removed,channels:await retireDurationChannels(context.request,base,baseline,[view])};
+      const source=await import('./source_effects_browser.mjs');
+      const role=await roleContext(browser,runtime,'operator',isolateContext);
+      try{
+        const rules=await source.checkRuleChannel(await role.context.newPage(),base,
+          source.api(role.context.request,base,dir,'operator'),source.api(context.request,base,dir,'admin'),dir,true,String(max+3));
+        restoration.existing=rules.boundary.ruleRemoval;
+        assert.deepEqual(role.blocked,[]);
+      }finally{await role.context.close();}
+    }
     assert.deepEqual(errors,[]);
     assert.deepEqual(blocked,[]);
     return [{...test,result:'PASS',oracleSha256:feature.files[test.oracle],
-      normal:{ids,sourceId,viewId,video,ice:flow.ice,reentry},error:{recovery,profileWrites},boundary:{narrow,mobile}}];
+      normal:{ids,sourceId,viewId,video,ice:flow.ice,reentry},error:{recovery,profileWrites},boundary:{narrow,mobile,...(restoration && {restoration})}}];
   } catch (error) {
     console.error('Rule failure before cleanup', error.stack || error.message);
     const page = context.pages().at(-1);

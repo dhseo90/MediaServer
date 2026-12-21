@@ -290,6 +290,44 @@ async function revoked(page, observer, base, id, writes) {
   return {state, writes:writes.length - count};
 }
 
+// 장시간 서버의 기존 행 전체를 보존하고 이번 회차에 생성한 입력과 공개 뷰만 비활성화한다.
+export async function durationChannelState(request,base){
+  const result={};
+  for(const [key,route] of [['sources',sources],['views',views]]){
+    const response=await request.get(base+route,{maxRedirects:0});
+    assert.equal(response.status(),200);result[key]=(await response.json())[key];
+  }
+  return result;
+}
+
+export async function retireDurationChannels(request,base,before,pairs){
+  const proof={};
+  for(const [key,field,route] of [['views','viewId',views],['sources','sourceId',sources]]){
+    const ids=pairs.map(pair=>pair[field]);
+    const previous=before[key];
+    const current=(await durationChannelState(request,base))[key];
+    assert.deepEqual(current.filter(r=>!ids.includes(r[field])),previous);
+    assert(ids.every(id=>!previous.some(r=>r[field]===id)));
+    const disabled=[];
+    for(const pair of pairs){
+      const id=pair[field],rows=current.filter(r=>r[field]===id && r.sourceId===pair.sourceId);
+      assert.equal(rows.length,1);
+      let status=null;
+      if(rows[0].enabled){
+        const reply=await request.delete(base+route+'/'+id,{maxRedirects:0});
+        status=reply.status();assert.equal(status,200);
+        assert.equal((await reply.json()).status,'disabled');
+      }
+      disabled.push({id,status});
+    }
+    const after=(await durationChannelState(request,base))[key];
+    assert.deepEqual(after.filter(r=>!ids.includes(r[field])),previous);
+    assert(ids.every(id=>after.some(r=>r[field]===id && r.enabled===false)));
+    proof[key]={priorCount:previous.length,afterCount:after.length,priorSha256:digest(JSON.stringify(previous)),disabled};
+  }
+  return proof;
+}
+
 export async function checkChannels(browser, {runtime}, feature, isolateContext, localIcePort, dir) {
   const [test] = cases;
   const base = runtime.httpBase;
@@ -302,6 +340,7 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       const errors = [];
       page.on('pageerror', error => errors.push(error.name));
       const observer = operator.context.request;
+      const baseline=runtime.durationIteration && await durationChannelState(observer,base);
       const registration = await register(page, observer, base, test, dir);
       const {id, writes, partial, confirmed, revision, mobile, retry} = registration;
       const attempts = [...writes];
@@ -336,8 +375,10 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       assert.deepEqual(errors, []);
       assert.deepEqual(admin.blocked, []);
       assert.deepEqual(operator.blocked, []);
+      const restoration=baseline && await retireDurationChannels(observer,base,baseline,
+        [{sourceId:id,viewId:id},{sourceId:distinct.id,viewId:distinct.viewId}]);
       return [{...test, result:'PASS', oracleSha256:feature.files[test.oracle],
-        normal:{id, confirmed, revision, preview, rules}, error:{partial, attempts, conflict, denied}, boundary:{mobile, retry, widths, distinct}}];
+        normal:{id, confirmed, revision, preview, rules}, error:{partial, attempts, conflict, denied}, boundary:{mobile, retry, widths, distinct,...(restoration && {restoration})}}];
     } catch (error) {
       const active = admin.context.pages().at(-1);
       if (active) {

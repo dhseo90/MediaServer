@@ -913,11 +913,18 @@ async function runInventoryCommands(stageId, commands, first) {
   let invalid = false;
   const worker = command(process.execPath, ["scripts/internal/inventory_gate_batch.mjs", ...logs]);
   const result = await runCommand(worker, path.join(runDir, stageId + "-inventory-batch.log"), message => {
-    if (message?.index !== completed.length || completed.length >= commands.length ||
+    if (invalid || message?.index !== completed.length || completed.length >= commands.length ||
+        message.command!==commands[completed.length].args[0] || message.logPath!==logs[completed.length] ||
+        message.file!==['verify_feature_implementation_evidence.mjs','verify_project_feature_test_inventory.mjs',
+          'verify_feature_inventory_coverage.mjs'][completed.length] ||
         !Number.isSafeInteger(message.durationMs) || message.durationMs < 0) invalid = true;
-    else completed.push(message.durationMs);
+    else completed.push(message);
   });
-  const success = !invalid && result.exitCode === 0 && completed.length === commands.length;
+  const drift=completed.findIndex((item,index)=>item.pid!==result.pid ||
+    !fs.existsSync(logs[index]) || item.logSha256!==sha256File(logs[index]));
+  if(drift>=0){invalid=true;completed.length=drift;}
+  const success = !invalid && result.exitCode === 0 && result.actualExitCode===0 &&
+    !result.error && !result.signal && completed.length === commands.length;
   const failed = success ? -1 : Math.min(completed.length, commands.length - 1);
   return commands.slice(0, success ? commands.length : failed + 1).map((spec, index) => {
     const logPath = logs[index];
@@ -925,8 +932,9 @@ async function runInventoryCommands(stageId, commands, first) {
     if (failure) fs.appendFileSync(logPath, "\nInventory batch failed or incomplete\n" + result.tail.join("\n") + "\n");
     const output = fs.readFileSync(logPath, "utf8");
     process.stdout.write(output);
-    const durationMs = failure ? result.durationMs - completed.slice(0,index).reduce((a,b) => a+b,0) : completed[index];
+    const durationMs = failure ? result.durationMs - completed.slice(0,index).reduce((a,b) => a+b.durationMs,0) : completed[index].durationMs;
     return {id:spec.id, status:failure ? "FAIL" : "PASS", command:commandText(spec),
+      batchCompletion:completed[index]??null, batchExitCode:result.actualExitCode, batchPid:result.pid,
       exitCode:failure ? result.exitCode || 1 : 0, durationMs, logPath, tail:tailLines(output),
       actualExitCode:failure ? result.actualExitCode : null, signal:failure ? result.signal : null,
       error:failure ? result.error : null, batchLogPath:path.join(runDir, stageId + "-inventory-batch.log"),
@@ -1113,6 +1121,7 @@ function runCommand(spec, logPath, onMessage) {
       const ended = Date.now();
       stream.end(() => resolve({
         exitCode: actualExitCode ?? 1, actualExitCode, signal, error: error?.message || null,
+        ...(onMessage?{pid:child.pid}:{}),
         startedAt,
         endedAt: new Date(ended).toISOString(),
         durationMs: ended - started,

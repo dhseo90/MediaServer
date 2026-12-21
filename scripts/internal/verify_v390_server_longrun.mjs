@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import {delegatedAuthority, approvedReservation, longrunDispatch} from "./validation_scope_lib.mjs";
 import {deepStrictEqual} from "node:assert";
 import net from "node:net";
+import {createInterface} from "node:readline";
 import path from "node:path";
 import process from "node:process";
 import { execFileSync, spawn } from "node:child_process";
@@ -17,7 +18,7 @@ import { collectSourceProvenance, scanArtifactTree } from "./evidence_integrity_
 import {
   buildMonotonicDurationEvidence,
   reconcileStorage,
-  assertOwnedSession,
+  assertOwnedSession, assertClipSeries,
   validateCleanupMeasurement,
   validateIterationLedger,
 } from "./v390_longrun_evidence_measurement_lib.mjs";
@@ -123,6 +124,8 @@ let delegatedPhaseLedger = null;
 let failure = null;
 let predevSummaryPath = "";
 let storageEvidence = null;
+const durationStunTrace=[];
+let localIce, durationScreens, durationScreenCleanup;
 let cleanup = {
   status: "pending",
   verificationSource: "predev-summary-filesystem-and-port-observation",
@@ -189,6 +192,7 @@ const summary = {
   runEndedAt,
   durationEvidence,
   storageEvidence,
+  ...(durationScreens && {durationScreens:{identity:durationScreens.identity,cleanup:durationScreenCleanup}}),
   iterationEvidence,
   delegatedSteps: Array.isArray(finalPredevSummary?.steps)
     ? finalPredevSummary.steps.map(step => ({ name: step?.name, result: step?.result }))
@@ -466,6 +470,7 @@ async function runRealPhase(phaseId) {
     ownedWork = registerDirectory(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "media_server_predev-")));
     fs.mkdirSync(path.join(outputDir, "storage"), {mode:0o700});
     fs.writeFileSync(path.join(outputDir, "storage/trace"), "", {flag:"wx", mode:0o600});
+    if(invocation) localIce=await (await import("../../test/vms/live_browser.mjs")).openLocalIce(durationStunTrace);
     if (authorization.approvalSha256) {
       const bytes = JSON.stringify(dispatchIdentity());
       fs.writeFileSync(path.join(outputDir,"dispatch-120.json"),bytes,{flag:"wx",mode:0o600});
@@ -497,7 +502,12 @@ async function runRealPhase(phaseId) {
   } else if (phaseId === "runtime-idle") {
     printProgress(phaseId, "delegated-pending");
   } else if (phaseId === "cleanup") {
-    cleanup = await measureAndApplyCleanup();
+    try {
+      cleanup = await measureAndApplyCleanup();
+    } finally {
+      try { if(durationScreens) durationScreenCleanup=await durationScreens.close(); }
+      finally { if(localIce) await localIce.close(); }
+    }
     if (invocation && process.platform === "darwin" && phases.some(p => p.id === "build" && p.status === "PASS")) {
       execFileSync("python3", ["-IB", path.join(rootDir, "test/vms/official_build_owner.py"), "final"], {stdio:"pipe"});
     }
@@ -1092,7 +1102,7 @@ function postMeasurements(root, name, text, sourceSha256) {
   const fields = ["queueSize","maxQueueSize","enqueuedCount","sentCount","failedCount","droppedCount","suppressedCount"];
   const counters = status => Object.fromEntries(fields.map(key => [key,count(status?.[key])]));
   const observed = {
-    before:counters(summary.statusBefore), after:counters(summary.statusAfter),
+    deliveryDirectory:dir,before:counters(summary.statusBefore), after:counters(summary.statusAfter),
     receivedCount:count(summary.receivedCount), skip:count(summary.skip),
   };
   if (mode === "schema") {
@@ -1139,41 +1149,7 @@ function integratedMeasurements(workDir, text, observed, sourceSha256) {
   }
   // 요약을 재판독할 때 저장 실패와 대표 선택, 디코딩 및 사건별 상대 시각이 빠진 자료를 거부한다.
   const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-  const absent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
-  assert(sha(eventClip.eventLogSha256) && JSON.stringify(eventClip.failureAbsent) === JSON.stringify(absent) &&
-    eventClip.counts.frameEncodes === 14 && eventClip.counts.webmEncodes === 1 &&
-    eventClip.counts.enqueued === 42 && eventClip.counts.stored === 42 && eventClip.counts.retryBytes > 0 &&
-    ["queue","failed","dropped","snapshotFailures","clipFailures","reversedMatch","replacedMatch",
-      "blockedWrite","mixedWrite","retainedAfterFailure"].every(key=>eventClip.counts[key] === 0),
-    "missing failure observations");
-  function checkClip(e, trigger, frames, hash) {
-    assert(e?.triggerMs === trigger && e.selectedIndex === trigger/100-1 &&
-      e.relativeMs?.length === frames && e.relativeMs.every((ms,i) => ms === (i+1)*100-trigger) &&
-      e.phases?.pre === e.selectedIndex && e.phases.event === 1 && e.phases.post === frames-e.selectedIndex-1 &&
-      e.selectionReason === "event-frame-is-trigger-time-evidence" && e.cleanup?.partialOutputDeleted === true &&
-      e.media?.container === "webm" && e.media.codec === "vp8" && e.media.decodedFrames === frames &&
-      e.mappedPtsMs?.length === frames && e.media.ptsMs?.length === frames &&
-      e.mappedPtsMs.every((pts,i) => Number.isSafeInteger(pts) && pts === e.media.ptsMs[i] &&
-        (i ? pts > e.mappedPtsMs[i-1] : pts === 0)) && e.eventClipPtsMs === e.media.ptsMs[e.selectedIndex] &&
-      sha(hash) && e.mediaSha256 === hash && e.scope?.length === 2 &&
-      e.scope.every(x => x.continuousRecording === false && x.archiveApi === false) &&
-      e.privacy?.length === 2 && e.privacy.every(x => x.rawPromptStored === false && Object.values(x).every(v => v === false)) &&
-      ["manifest.json","frame-bundle-manifest.json","evidence-manifest.json","encoded/encoded-manifest.json"]
-        .every(name => sha(e.manifestDigests?.[name])), "invalid clip readback");
-  }
-  for (const [name,time,n] of [["first",100,2],["second",200,2],["third",200,3],["retry",200,3]]) {
-    const trial = eventClip.attempts?.[name];
-    assert(trial?.eventMs === time && trial.frames === n && trial.bytes > 0,"missing clip attempt");
-    checkClip(trial.evidence,time,n,trial.sha256);
-  }
-  for (const [i,row] of eventClip.events.entries()) {
-    checkClip(row.evidence,200,14,row.webm?.sha256);
-    assert(row.eventMs === 200 && row.snapshot?.ptsMs === 200 && row.snapshot.bytes > 0 &&
-      sha(row.snapshot.sha256) && sha(row.snapshot.sidecarSha256),"invalid snapshot readback");
-    assert(row.event === "queued-"+i && row.frames?.length === 14 && row.webm?.bytes > 0 &&
-      /^[a-f0-9]{64}$/.test(row.webm.sha256) && row.frames.every(frame =>
-        frame.bytes > 0 && /^[a-f0-9]{64}$/.test(frame.sha256)), "invalid event media observations");
-  }
+  assertClipSeries(eventClip);
   observed.assetProbe = assetProbe;
   observed.eventClip = eventClip;
   const steps = new Map();
@@ -1243,7 +1219,17 @@ function preserveMeasurements(steps, workDir, eventRoot) {
       if (invocation && !fixtureMode) {
         const cycle = JSON.parse(oneMeasurement(text, /^duration-cycle (.+)$/gm)[1]);
         assert(cycle.invocation === invocation.id && step.name === "soak-" + cycle.iteration + "-va-events" &&
-          cycle.port === allocatedPorts.http, "foreign iteration measurement");
+          cycle.port === allocatedPorts.http && cycle.rtsp?.httpPort === allocatedPorts.http &&
+          cycle.rtsp.rtspPort === allocatedPorts.rtsp && cycle.rtsp.iteration === cycle.iteration, "foreign iteration measurement");
+        assertClipSeries(cycle.encoding?.eventClip,true);
+        for(const [id,feature] of Object.entries(cycle.screens.features)){
+          assert(/^(?:VMS-[A-Z-]+|SRC-00[2-5])$/.test(id),"invalid duration feature id");
+          const source=measuredInput(path.join(workDir,"screens-"+cycle.iteration),id+".json");
+          assert(source.sha256===feature.rawSha256,"screen original differs");
+          fs.mkdirSync(directory,{recursive:true,mode:0o700});
+          fs.writeFileSync(path.join(directory,step.name+"-"+id+".json"),source.text,{flag:"wx",mode:0o600});
+          created=true;
+        }
         sourceSha256.cycle = createHash("sha256").update(JSON.stringify(cycle)).digest("hex");
         observed.cycle = cycle;
       }
@@ -1361,11 +1347,47 @@ function runCommandPhase(phaseId, commandParts, phaseSummaryPath = "") {
     const logStream = fs.createWriteStream(logPath, { flags: "w" });
     let settled = false;
 
+    const screenPipe=phaseId==="soak-case-loop" && invocation && !fixtureMode;
     const child = spawn(commandParts[0], commandParts.slice(1), {
       cwd: rootDir,
       env: longrunChildEnv(),
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: screenPipe ? ["ignore","pipe","pipe","pipe"] : ["ignore","pipe","pipe"],
     });
+    let screenWork=Promise.resolve();
+    if(screenPipe){
+      const pipe=child.stdio[3];
+      let requested=0;
+      const reader=createInterface({input:pipe});
+      pipe.on("error",error=>stderrChunks.push("duration screen pipe: "+error.message));
+      reader.on("line",line=>{
+        screenWork=screenWork.then(async()=>{
+          try{
+            const fields=/^([1-9]\d*) ([1-9]\d*)$/.exec(line);
+            assert(fields && ownsDirectory(ownedWork),"invalid duration screen request");
+            const [iteration,pid]=fields.slice(1).map(Number);
+            assert(iteration===++requested,"duration screen cycle is out of order");
+            const ownerPorts=[ports.http,ports.rtsp];
+            for(const port of ownerPorts)deepStrictEqual(listListenerPids(port),[pid]);
+            const binary=fs.realpathSync(path.join(rootDir,"build-gst-onnx/media_server"));
+            const primaryCommand=execFileSync("/bin/ps",["-p",String(pid),"-o","comm="],{encoding:"utf8"}).trim();
+            assert(primaryCommand===binary,"primary duration binary differs");
+            if(!durationScreens){
+              const {openDurationScreens}=await import("../../test/vms/bundle_browser.mjs");
+              durationScreens=await openDurationScreens(invocation.id,localIce.port,{http:"http://127.0.0.1:"+ports.http,rtsp:ports.rtsp},durationStunTrace);
+            }
+            const dir=path.join(ownedWork.directory,"screens-"+iteration);
+            fs.mkdirSync(dir,{mode:0o700});
+            const proof=await durationScreens.cycle(iteration,pid,dir);
+            fs.writeFileSync(path.join(dir,"cycle.json"),JSON.stringify(proof),{flag:"wx",mode:0o600});
+            pipe.write("ok "+iteration+"\n");
+          }catch(error){
+            const message="duration screen failure: "+error.message+"\n";
+            stderrChunks.push(message);logStream.write(message);
+            pipe.write("failed\n");
+          }
+        });
+      });
+    }
 
     const collect = (chunk, stream, chunks) => {
       const text = String(chunk);
@@ -1385,7 +1407,8 @@ function runCommandPhase(phaseId, commandParts, phaseSummaryPath = "") {
       finishCommandPhase(phaseId, commandParts, logPath, stdoutChunks.join(""), stderrChunks.join(""), 1, phaseSummaryPath);
       logStream.end(resolve);
     });
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
+      await screenWork;
       if (settled) return;
       settled = true;
       const phaseExitCode = Number.isInteger(code) ? code : 1;
@@ -1699,6 +1722,7 @@ function dispatchIdentity() {
   const settings = ["MEDIA_SERVER_SKIP_LOCAL_ENV","MEDIA_SERVER_LONGRUN_DETAIL","MEDIA_SERVER_GST_PLUGIN_PROFILE",
     "MEDIA_SERVER_ONNXRUNTIME_ROOT","MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT","MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT",
     "MEDIA_SERVER_ANALYSIS_EVENT_STORAGE_PATH","MEDIA_SERVER_LONGRUN_STORAGE_ROOT",
+    "MEDIA_SERVER_WEBRTC_STUN_SERVER","MEDIA_SERVER_LONGRUN_ICE_PORT",
     "PKG_CONFIG_PATH","PATH"].map(key => [key,env[key] || ""]);
   settings.push(["predevSha256", createHash("sha256").update(fs.readFileSync(path.join(scriptDir, "verify_predev_stability.sh"))).digest("hex")]);
   return longrunDispatch(rootDir,activeInvocation(rootDir,outputDir),authorization,commandLine,ports,settings);
@@ -1715,6 +1739,8 @@ function longrunChildEnv() {
   return {
     ...env,
     // 재시작 간 상태는 같은 감독 실행 안에서만 공유한다. 개발자의 기본 레지스트리와 감사를 건드리지 않는다.
+    ...(localIce ? {MEDIA_SERVER_WEBRTC_STUN_SERVER:"stun://127.0.0.1:"+localIce.port,
+      MEDIA_SERVER_WEBRTC_TURN_SERVER:"", MEDIA_SERVER_LONGRUN_ICE_PORT:String(localIce.port)} : {}),
     ...(ownedWork ? {
       MEDIA_SERVER_PREDEV_OWNED_WORK:ownedWork.directory,
       MEDIA_SERVER_LONGRUN_INVOCATION:invocation?.id || "",

@@ -626,6 +626,21 @@ def retain_post_delivery(directory, name, hashes, retain, output):
     if (not generation or summary.get('receivedFile') != str(output / directory.name / 'received.ndjson')
             or summary.get('mode') != name.split('-')[-1] or summary.get('kind') != 'event-post'):
         raise ValueError('event-post-run-drift')
+    if 'recoveryMedia' in summary:
+        media = summary['recoveryMedia']
+        if (summary['mode'] != 'recovery' or media['case'] != name or media['decoded'] != 72
+                or len(media['frames']) != 4):
+            raise ValueError('event-post-recovery-context')
+        earlier, first, second, later = media['frames']
+        if (not 1 <= earlier['frame'] < first['frame'] < second['frame'] < later['frame'] <= 72
+                or earlier['sha256'] == later['sha256'] or first['sha256'] == second['sha256']
+                or not earlier['savedMs'] < first['savedMs'] < second['savedMs'] < later['savedMs']):
+            raise ValueError('event-post-recovery-progress')
+        for point in media['frames']:
+            raw = pinned(directory / 'media' / f"{point['frame']:03d}.jpg")
+            if (len(raw) != point['bytes'] or hashlib.sha256(raw).hexdigest() != point['sha256']
+                    or not raw.startswith(b'\xff\xd8') or not raw.endswith(b'\xff\xd9')):
+                raise ValueError('event-post-recovery-frame')
     binding = json.loads(pinned(directory / 'delivery-binding.json'))
     requests = binding['requests']
     if not requests or binding['errors'] or len(set(requests)) != len(requests):
@@ -649,10 +664,30 @@ def retain_post_delivery(directory, name, hashes, retain, output):
             or summary.get('receivedPathCounts') != dict(Counter(item['path'] for item in deliveries))
             or not replies or len(responses) != len(replies)):
         raise ValueError('event-post-incomplete-delivery')
+    if re.fullmatch(r'soak-[1-9][0-9]*-event-post-recovery', name):
+        reply = responses.get(json.loads(deliveries[0]['body'])['eventId'], {})
+        if ('recoveryMedia' not in summary or reply.get('httpStatus') != 500
+                or not earlier['savedMs'] < deliveries[0]['receivedMs'] < first['savedMs']
+                or not second['savedMs'] <= reply.get('sentMs', -1) < later['savedMs']
+                or later['savedMs'] <= max(row['receivedMs'] for row in deliveries)
+                or reply.get('heldFrames') != [{k: row[k] for k in ('frame','savedMs','sha256')}
+                                                for row in (first, second)]):
+            raise ValueError('event-post-recovery-held-frames')
     # 수신 순서와 원본의 source·규칙·객체를 실제 dispatch와 다시 결속한다.
     # 느린 큐에서 아직 응답하지 않은 수신 건에 성공 상태를 채우지 않는다.
     seen = set()
-    for wire, receipt in zip(deliveries, binding['receipts']):
+    # 발급 번호는 억제나 queue drop으로 비연속일 수 있다. 실제 접수·벡터 위치와 수신 순서를 대조한다.
+    if requests != [generation.group(1)+'-dispatch-'+str(i+1) for i in range(len(recorded))]:
+        raise ValueError('event-post-dispatch-order')
+    frontier = -1
+    for request in requests:
+        meta = recorded[request][0]
+        if not frontier < meta['startedMs'] <= meta['endedMs']:
+            raise ValueError('event-post-dispatch-window')
+        frontier = meta['endedMs']
+    previous = (0, 0)
+    last_sequence = 0
+    for ordinal, (wire, receipt) in enumerate(zip(deliveries, binding['receipts']), 1):
         body = json.loads(wire['body'])
         event, source, obj = body['eventId'], body['source'], body['object']
         reply = responses.get(event, {})
@@ -664,19 +699,30 @@ def retain_post_delivery(directory, name, hashes, retain, output):
                 or receipt['responseError']):
             raise ValueError('event-post-response-drift')
         seen.add(event)
+        identity = re.fullmatch(r'evt_([0-9]+)_([1-9][0-9]*)', event)
+        if (not identity or identity[1] != str(body['timestampMs']) or int(identity[2]) <= last_sequence
+                or type(receipt.get('receivedOrdinal')) is not int or receipt['receivedOrdinal'] != ordinal
+                or type(receipt.get('eventIndex')) is not int or body['timestampMs'] > wire['receivedMs']):
+            raise ValueError('event-post-admission-order')
+        last_sequence = int(identity[2])
         matches = []
         for request, (meta, payload) in recorded.items():
             result = payload['result']
             if (meta['startedMs'] <= body['timestampMs'] <= meta['endedMs']
                     and (source['key'], source['clientId'], source['pts']) ==
-                    (result['sourceKey'], result['context']['clientId'], result['pts'])
-                    and any(str(e['ruleId']) == receipt['ruleId']
+                    (result['sourceKey'], result['context']['clientId'], result['pts'])):
+                for index, e in enumerate(payload['events'], 1):
+                    if (str(e['ruleId']) == receipt['ruleId']
                             and (e['object']['trackId'], e['object']['classId'], e['object']['label']) ==
                             (obj['trackId'], obj['classId'], obj['class'])
-                            and e['action']['post']['url'].endswith(wire['path']) for e in payload['events'])):
-                matches.append(request)
-        if len(matches) != 1 or matches != receipt['requestIds']:
+                            and e['action']['post']['url'].endswith(wire['path'])):
+                        matches.append((requests.index(request)+1, index))
+        if (len(matches) != 1 or matches[0][1] != receipt['eventIndex']
+                or receipt['requestIds'] != [requests[matches[0][0]-1]]):
             raise ValueError('event-post-unbound-delivery')
+        if matches[0] <= previous:
+            raise ValueError('event-post-admission-order')
+        previous = matches[0]
     if not responses.keys() <= seen:
         raise ValueError('event-post-foreign-response')
     check_post_sequence(summary['mode'], binding['receipts'])
@@ -768,6 +814,19 @@ def area_evidence(run, summary):
                         item.get('step') != name or not item.get('observed') or
                         not re.fullmatch('[0-9a-f]{64}', item['sourceSha256']['stdout'])):
                     raise ValueError('invalid-step-measurements')
+                if name.endswith('-va-events'):
+                    screens = item['observed'].get('cycle', {}).get('screens')
+                    if screens is not None or 'durationScreens' in summary:
+                        if (not isinstance(screens, dict) or screens.get('invocation') != run.id
+                                or screens.get('iteration') != int(name.split('-')[1])
+                                or not isinstance(screens.get('features'), dict) or not screens['features']):
+                            raise ValueError('invalid-step-screen-ownership')
+                        for owner, sample in screens['features'].items():
+                            if not re.fullmatch(r'SRC-00[2-5]|VMS-[A-Z]+(?:-[A-Z]+)*', owner):
+                                raise ValueError('invalid-step-screen-owner')
+                            original = file.with_name(name+'-'+owner+'.json')
+                            if retain(original) != sample.get('rawSha256'):
+                                raise ValueError('step-screen-original-drift')
                 if 'event-post-' in name:
                     if name not in post_cases:
                         raise ValueError('missing-event-post-case')

@@ -7,8 +7,9 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
+
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
 import {parseFeatureRows} from './feature_implementation_manifest_lib.mjs';
 import {validateReview4AppliedManifest} from './feature_semantic_evidence_lib.mjs';
@@ -906,7 +907,9 @@ for (const mode of ['I','inherit','inherit-tool','bounded-ui']) scenario(mode,({
         cleanup:{groupAbsent:true,exitCode:0,errors:[],signals:[],residualAtFinish:0}});
       const c=d.uiCases[0], value='measured fixture output';
       const child={caseId:c.id,role:c.role,route:c.route,actionId:action.actionId,traceSha256:digest('trace'),
-        sha256:digest('child'),observed:{after:{value},semanticReadback:{observation:{value}},
+        sha256:digest('child'),observed:{after:{value},semanticReadback:{observation:{value,actual:{
+            exactRuntimeOracle:{caseId:c.id,responses:[{method:'GET',urlPath:'/client/live',status:200}],
+              dom:[{selector:'.client-preview-redaction-strip'},{selector:'.client-preview-redaction-strip'}]}}}},
           action:{actionId:action.actionId,actionKind:c.action,controlSelector:c.control,
             correlationId:item.oracle.primaryActionCorrelationId}}};
       const source={caseId:c.id,summarySha256:child.sha256,traceSha256:child.traceSha256,
@@ -998,7 +1001,7 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     const verifier='scripts/internal/current_feature_registry.mjs';
     copy(root,verifier);
     for (const lib of ['feature_semantic_evidence_lib','feature_semantic_review4_trust_lib','feature_observations','v390_ui_exact_oracle_catalog','v390_ui_exact_event_oracle_evaluator','v390_ui_exact_event_oracles','v390_ui_exact_client_safe_oracles','v390_ui_exact_core_oracles',
-      'v390_ui_completion_oracle_lib','v390_longrun_evidence_measurement_lib']) {
+      'v390_ui_completion_oracle_lib','v390_longrun_evidence_measurement_lib','v390_ui_exact_oracle_runtime','v390_ui_browser_callback_boundary']) {
       copy(root,'scripts/internal/'+lib+'.mjs');
     }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');
@@ -1151,7 +1154,123 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     }
   });
 
+  // 판정 자료의 문자열이 일치해도 역할·조작·관측값이 원래 집중 세션과 다르면 거부한다.
+  test('qualified focused supplement consumes the original ordered actions of all three conditions',()=>{
+    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='SRC-002');
+    const {id}=def,kinds=['normal','error','boundary'],make=fn=>Object.fromEntries(kinds.map(k=>[k,fn(k)]));
+    const cases=def.uiCases.map((c,i)=>({...c,result:'PASS',...make(k=>({source:1+i,value:k}))}));
+    const checks=make(k=>({observed:JSON.stringify(cases.map(c=>({id:c.id,observed:c[k]})))}));
+    const sha256=digest(JSON.stringify(checks)),common={id,commit:'base',tree:'tree',binary:digest('product'),sdk:digest('sdk')};
+    const stage={receipt:{...common,invocationId:'api',platform:'darwin-arm64'},
+      checks:make(k=>({supplements:[{id,area:'actual-ui',kind:k,observationsSha256:sha256,
+        reason:'same fixture',observed:checks[k].observed}]}))};
+    const ui={focused:true,checks,sha256,receipt:{...common,cases,platform:'darwin 25 arm64',invocationId:'ui',
+      expect:expectationsForArea(def,'actual-ui')}};
+    const consume=(v=ui)=>verifyScreenLinks(def,new Map([[id+'/stabilization',stage],[id+'/actual-ui',v]]));
+    consume();
+    for(const change of [c=>c.pop(),c=>c[0].role='another',c=>c[0].route='/other',c=>delete c[0].normal,
+      c=>c[0].error=c[0].normal,c=>c[0].boundary.source++]){
+      const v=structuredClone(ui);change(v.receipt.cases);
+      assert.throws(()=>consume(v),/missing or reordered|incomplete focused|focused action evidence differs/);
+    }
+    for(const k of ['binary','tree','commit']){
+      const v=structuredClone(ui);v.receipt[k]='different';assert.throws(()=>consume(v),/support execution differs/);
+    }
+  });
+
+  // 실제 자식의 성공·실패 반환과 명령 로그를 같은 소비자에 전달한다.
+  test('owned LAB playback, directional counts and failed probes cannot be replaced by gate success',()=>{
+    const definitions=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const gateId='v390-review4-lab-core-api',file='feature-gates-55-'+gateId+'.log';
+    const gate={logPath:file,id:gateId,command:fixtureCommand('verify-'+gateId),status:'PASS',actualExitCode:0,exitCode:0};
+    const verify=(id,rows,ranges)=>{
+      const d=definitions.find(d=>d.id===id),lines=rows.map(o=>JSON.stringify(o)),data=Buffer.from(lines.join('\n')),sha256=digest(data);
+      const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>{
+        const [start,end]=ranges[i];
+        return [kind,{expected:d.expect[kind],sources:[{file,sha256,lines:[start,end]}],
+          observed:JSON.stringify([lines.slice(start-1,end).join('\n')])}];
+      }));
+      compareChecks(()=>data,new Map([[file,sha256]]),{featureId:id,area:'stabilization',checks},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},d);
+    };
+    const base={httpPort:12301,rtspPort:12302},ids=['11','12','13','14','15','16','17'];
+    const aliases=['line-left','line-left-forward','line-left-reverse','line-right','line-right-forward','line-right-reverse','line-edge'];
+    const line={tap:'tap1',run:'vaevt-123-1',origin:'http://127.0.0.1:12301',rules:Object.fromEntries(aliases.map((s,i)=>[s,ids[i]])),
+      counts:{11:3,12:1,13:2,14:2,15:1,16:1,17:0},types:{'line-crossing':10,enter:1,exit:2}};
+    const read=(patch={},extra={})=>verify('SAFE-006',[{command:'verify-va-events',args:[],exit:0,...base,before:[[],[]],after:[[],[]],
+      stdout:['analysis tap 생성: tap1',...ids.map(id=>'rule 저장: '+id),JSON.stringify({lineControl:{...line,...patch}})].join('\n'),
+      ...extra}],[[1,1],[1,1],[1,1]]);
+    read();
+    assert.throws(()=>read({counts:{...line.counts,17:1}}),/noncrossing/);
+    assert.throws(()=>read({counts:{...line.counts,12:2}}),/direction mismatch/);
+    assert.throws(()=>read({types:{...line.types,'line-crossing':9}}),/type totals/);
+    assert.throws(()=>read({tap:'other'}),/tracking owner/);
+    assert.throws(()=>read({}, {after:[['17'],[]]}),/owner not released/);
+    const body=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_codec_matrix.sh'),'utf8');
+    const extract=(name,end)=>body.slice(body.indexOf(name+'() {'),body.indexOf('\n}',body.indexOf(name+'() {'))+2);
+    const mock=(output,status=0)=>spawnSync('bash',['-c',[
+      'set -eu; PASS_COUNT=0; FAIL_COUNT=0; DIAG_DIR=""',
+      ...['log_fail','log_pass','verify_rtsp_case','main'].map(extract),
+      'probe_rtsp_url() { echo "$INPUT"; return "$STATUS"; }','main --owned-rtsp 12302',
+    ].join('\n')],{encoding:'utf8',env:{...process.env,INPUT:output,STATUS:String(status)}});
+    const streams='0|h264|video\n1|aac|audio',good=mock(streams);
+    assert.equal(good.status,0,good.stderr);
+    for(const [input,n,reason] of [[streams,1,/RTSP probe failed/],[streams.replace('aac','opus'),0,/expected h264\/aac/]]){
+      const bad=mock(input,n);assert.equal(bad.status,1,bad.stderr);assert.match(bad.stdout,reason);
+    }
+    const probe={...base,command:'verify-codecs',args:['--owned-rtsp','12302'],stdout:good.stdout,exit:0};
+    const raw=Buffer.from([1,2,3].map(i=>'0, '+i+', '+i+', 1, 1024, '+digest(String(i))).join('\n'));
+    const counters=n=>({rtspEgressSessionStartedCount:n,rtspEgressSessionDestroyedCount:n,rtspAppsrcPushOkCount:n*5});
+    const sample={file:'imports/va_tracking_event_1280x720_30fps_h264.mp4',transport:'tcp',framehashBase64:raw.toString('base64'),
+      framehashSha256:digest(raw),before:counters(1),returned:counters(2),countersSeen:[{elapsedMs:500,...counters(2)}],
+      lifecycle:{owner:'rtsp-lab',samples:[{idle:true,activeSessions:0,resourceActiveSessions:0,httpEgressSessions:0,
+        activeAnalysisTaps:0,registryActiveStreams:0,resourceActiveStreams:0}]}};
+    const lab={http:{egressSessions:0,publishSessions:0},sessions:{activeSessions:0},analysis:{activeTapCount:0},dataChannel:{}};
+    const assets={durationObservations:{assetProbe:{samples:Array(3).fill({lab,ops:lab}),
+      requests:['GET','HEAD'].map(method=>({route:'/ops/assets/a',method,contentLength:3,status:200,
+        readBytes:method==='GET'?3:0,bodySha256:digest('abc')}))}}};
+    const watch=(patch={},played=sample)=>verify('MEDIA-001',[{playback:{...base,sample:played}},{...probe,...patch},assets],
+      [[1,2],[1,2],[3,3]]);
+    watch();
+    assert.throws(()=>watch({stdout:good.stdout.replace('h264','hevc')}),/wrong RTSP codecs/);
+    assert.throws(()=>watch({exit:1}),/missing owned LAB/);
+    assert.throws(()=>watch({rtspPort:12304}),/probe target/);
+    assert.throws(()=>watch({}, {...sample,framehashSha256:digest('wrong')}),/strictly equal/);
+  });
+
   // 실제 shell의 제품 응답·저장소 대조 본문에 비제품 입력을 전달한다.
+  test('shared UI evidence keeps the original owner, condition, action and receipt across all registered areas',()=>{
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const keys=['normal','error','boundary'];
+    const make=fn=>Object.fromEntries(keys.map(k=>[k,fn(k)]));
+    for(const def of defs){
+      const {id}=def,owned=uiOwnedConditions(def);
+      if(!owned.length)continue;
+      const checks=make(k=>({observed:id+' sealed '+k}));
+      const raw=Buffer.from(JSON.stringify({checks})),sha256=digest(raw);
+      const uiReceipt={id,area:'actual-ui',commit:'one',tree:'tree',observations:{sha256}};
+      const approved=new Map([[id+'/actual-ui',{checks,sha256}]]);
+      for(const area of def.areas.filter(area=>area!=='actual-ui')){
+        const draft={featureId:id,area,checks:make(k=>({expected:expectationsForArea(def,area)[k]}))};
+        const attached=attachMeasurementReferences(draft,def,area,{uiReceipt,uiObservations:raw,
+          receipt:{id,area,commit:'one',tree:'tree'},sealed:{roles:new Map([[id,[{file:'fixture'}]]])}});
+        for(const kind of owned){
+          const row=attached.checks[kind],read=v=>compareSupplement(compareLinkedMeasurement(def,kind,v,'actual-ui'),approved);
+          read(row);
+          for(const patch of [{sources:[]},{expected:'wrong'},{observed:'elsewhere'},{supplements:[]}]){
+            assert.throws(()=>read({...row,...patch}),/missing matching UI/);
+          }
+          const link=row.supplements[0];
+          for(const patch of [{id:'FOREIGN'},{kind:'normal'},{area:'stabilization'},{observationsSha256:digest('another')}]){
+            assert.throws(()=>read({...row,supplements:[{...link,...patch}]}),/unqualified|missing matching UI/);
+          }
+          assert.throws(()=>read({...row,observed:'foreign',supplements:[{...link,observed:'foreign'}]}),
+            /supplemental observation differs/);
+        }
+      }
+    }
+  });
+
   test('authentication producer and reader reject wrong target, success and setup-only rows',()=>{
     const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'invitation-readback-'));
@@ -1186,7 +1305,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
             expected:def.expect[kind],sources:[{file,sha256,lines:ranges[i]}],
             observed:JSON.stringify([lines.slice(ranges[i][0]-1,ranges[i][1]).join('\n')])}]));
           compareChecks(()=>data,new Map([[file,sha256]]),{featureId:id,area:'stabilization',checks},
-            {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+            {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},{...def,uiCases:[]});
         };
         verify();
         for(const ranges of [[[1,1],[2,2],[3,3]],[[4,5],[6,6],[4,4]]])
@@ -1242,6 +1361,17 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
           sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
           syncToleranceMs:'number',coordinateSpace:'string'},
         isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
+    for(const [id,terms,invalid,why] of [
+      ['MEDIA-015',{offerH264Pts:[96,97],answerH264Pts:[97],videoPayloadType:97},
+        [{offerH264Pts:[]},{answerH264Pts:[96]},{videoPayloadType:'97'},{videoPayloadType:96}],/negotiated H264/],
+      ['CLIENT-003',{missingAnswer:{status:404,error:'unknown session'},
+        emptyAnswer:{status:400,error:'failed to parse remote SDP answer'}},
+        [{missingAnswer:null},{emptyAnswer:{status:200}},{missingAnswer:{status:404,error:'other'}}],/empty SDP/],
+    ]){
+      const read=patch=>verify(id,'v390-review4-lab-core-api',{...media,observed:{...media.observed,...terms,...patch}});
+      read({});
+      for(const patch of invalid)assert.throws(()=>read(patch),why);
+    }
     for(const id of ['MEDIA-018','MEDIA-020']){
       const read=row=>verify(id,'v390-review4-lab-core-api',row);
       read(media);
@@ -1254,6 +1384,144 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         assert.throws(()=>read(copy),/missing SDP, ICE/);
       }
     }
+  });
+
+  test('duration transport cycles reject cross-owner samples, stalled tracks and unreturned sessions',async()=>{
+    const {compareTransportCycle}=await import('./current_feature_registry.mjs');
+    const hash=digest('sample_h264.mp4'), summary={ports:{http:12001,rtsp:12002}};
+    const cycle={port:12001,iteration:2};
+    const view=(id,seen=new Set(),previous)=>compareTransportCycle(id,cycle,summary,seen,previous);
+    const frame=i=>({schema:'media-server.va.runtime-metadata.v1',stream:hash,frameId:i,pts:i*1000,sha256:digest(String(i)),
+      tracks:0,events:0,scenarios:0});
+    cycle.sse={deleted:200,absent:404,file:{route:'/lab/analysis/metadata/stream',samples:[frame(1),frame(2)]},
+      tap:{route:'/lab/analysis/taps/id2/metadata/stream',samples:[frame(3),frame(4)]}};
+    for(const id of ['LAB-015','LAB-020']){
+      const seen=new Set();view(id,seen);assert.throws(()=>view(id,seen),/reused SSE owner/);
+      cycle.sse.tap.samples.reverse();assert.throws(()=>view(id),/missing SSE stream progress/);cycle.sse.tap.samples.reverse();
+    }
+    const child=(command,observed)=>({command,observed,httpBase:'http://127.0.0.1:12001',
+      inputSha256:hash,stdoutSha256:hash,exit:0,signal:null,role:'development-off'});
+    const ws={target:'id3',temporary:frame(2),first:frame(3),selected:frame(4),
+      filter:['loitering'],paused:false,status:false,resumed:true,reset:[],metrics:true,retiredStatus:404};
+    cycle.transports=[child('verify-ws-metadata',ws)];
+    view('LAB-016');ws.retiredStatus=200;assert.throws(()=>view('LAB-016'),/tap retained/);
+    const accepted={offerVideo:1,offerH264:true,answerVideo:1,answerAccepted:true,acceptedIce:2,postedIce:1,
+      invalidIce:{status:400,error:'candidate and sdpMLineIndex are required'},decodedFrames:24,
+      videoCodec:'video/H264',videoTrack:true,connectionState:'connected',deleteStatus:200,retiredStatus:404,
+      dataChannelLabel:'va-metadata',metadataMessageCount:3,metadataSequence:3,metadataSequenceFirst:1,metadataSequenceLast:3,
+      metadataSchema:'media-server.webrtc.va-metadata.v1',metadataStalled:false,
+      metadataFieldTypes:{schema:'string',tracks:'array',events:'array',syncStatus:'string',metadataSequence:'number',
+        sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
+        syncToleranceMs:'number',coordinateSpace:'string'},ownerSha256:digest('rtc2'),
+      offerH264Pts:[96],answerH264Pts:[96],videoPayloadType:96,
+      missingAnswer:{status:404,error:'unknown session'},emptyAnswer:{status:400,error:'failed to parse remote SDP answer'},
+      isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}};
+    cycle.transports.push(child('verify-webrtc-va-metadata',accepted));
+    for(const id of ['MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020','SAFE-009']){
+      const seen=new Set();view(id,seen);assert.throws(()=>view(id,seen),/repeated transport owner/);
+      accepted.videoPayloadType=97;assert.throws(()=>view(id),/H264 PT/);accepted.videoPayloadType=96;
+      accepted.emptyAnswer.status=200;assert.throws(()=>view(id),/missing rejected SDP/);accepted.emptyAnswer.status=400;
+    }
+    accepted.isolation.after.failed=0;assert.throws(()=>view('MEDIA-018'),/missing separate metadata failure/);
+    accepted.whep={file:'sample_h264_video_only.mp4',owner:digest('whep'),offerSha256:digest('offer'),answerSha256:digest('answer'),
+      offer:{mid:'video0',payload:96},created:201,malformed:400,before:0,after:1,deleted:200,repeated:404};
+    view('MEDIA-003');accepted.whep.after=-1;assert.throws(()=>view('MEDIA-003'),/owned WHEP/);
+    const counters=n=>({rtspEgressSessionStartedCount:n,rtspEgressSessionDestroyedCount:n,rtspAppsrcPushOkCount:n*10});
+    const raw=Buffer.from('#tb 0: 1/30\n'+[1,2,3].map(i=>'0, '+i+', '+i+', 1, 1024, '+digest(String(i))).join('\n'));
+    cycle.rtsp={iteration:2,httpPort:12001,rtspPort:12002,sample:{file:'imports/va_tracking_event_1280x720_30fps_h264.mp4',
+      transport:'tcp',framehashBase64:raw.toString('base64'),framehashSha256:digest(raw),before:counters(1),returned:counters(2),
+      countersSeen:[{elapsedMs:500,...counters(2)}],lifecycle:{owner:'rtsp-2',samples:[{idle:true,activeSessions:0,
+        resourceActiveSessions:0,httpEgressSessions:0,activeAnalysisTaps:0,registryActiveStreams:0,resourceActiveStreams:0}]}}};
+    view('MEDIA-001');assert.throws(()=>view('MEDIA-001',new Set(),{rtsp:counters(3)}),/RTSP cumulative progress/);
+    cycle.rtsp.rtspPort++;assert.throws(()=>view('MEDIA-001'),/foreign RTSP cycle/);
+    const retired={deleted:200,absent:404};
+    cycle.trackingPolicies={before:[hash,hash],after:[hash,hash],rule:{id:'2',...retired},
+      policies:['lite','kalman-lite','bytetrack'].map((tracker,i)=>{
+        const reid=i===2?'assist':'off';
+        return {iteration:2,template:'2',vaRule:String(10+i),...retired,tap:{id:'tap'+i,...retired},
+          saved:{tracker,reid},effective:{tracker,effectiveTracker:tracker,reid},samples:[1,2].map(n=>({
+            decodedFrames:n*3,analyzedPackets:n,totalTracks:1,appearanceProfiles:i===2?1:0}))};
+      })};
+    for(const id of ['RULE-035','RULE-036','RULE-037','RULE-039']){
+      const seen=new Set();view(id,seen);assert.throws(()=>view(id,seen),/fresh template/);
+      cycle.trackingPolicies.policies[1].samples.reverse();assert.throws(()=>view(id),/tracker progression/);
+      cycle.trackingPolicies.policies[1].samples.reverse();
+    }
+    cycle.trackingPolicies.policies[2].samples[1].appearanceProfiles=0;
+    assert.throws(()=>view('RULE-039'),/appearance observations/);
+  });
+
+  test('duration screen samples require the returned upstream and the decoded selected search hits',async()=>{
+    const {compareDurationScreenCases:compare}=await import('./current_feature_registry.mjs');
+    const h=digest('offline'),scope={invocation:'offline',iteration:1,primaryHttpPort:18001,primaryRtspPort:18554,recordingSha256:h};
+    const locator=digest('duration-offline-1');
+    const pub={sourceId:'duration-offline-1',active:true,hasDescriptor:true,hasVideo:true,hasAudio:true,created:201,deleted:200,absent:404,
+      returned:{peer:'closed',tracks:['ended','ended']}};
+    const input={id:'SRC-005',role:'operator',result:'PASS',oracleSha256:h,error:{emptyLocatorWrites:0},
+      boundary:{disabled:{source:true,view:true}},normal:{kind:'webrtc',saved:{sourceId:'91',viewId:'91',viewSource:'91',kind:'webrtc',enabled:true,locatorSha256:locator},
+        registered:{id:'91',sourceDigest:h,viewDigest:h,mutations:[
+          {method:'POST',route:'/ops/api/sources'},{method:'POST',route:'/ops/api/views'},{method:'PUT',route:'/ops/api/sources/91'}]},
+        locatorSha256:locator,primaryHttp:'http://127.0.0.1:18001',primaryRtsp:18554,retirement:[{status:200,alias:h}],
+        video:{observed:{frames:10,width:320,height:180},pair:{decoded:10,received:30},sessionStatus:200,health:{sourceId:'91',status:'live'},
+          created:1,returned:{status:200,staleIceStatus:404},av:true},publisher:pub}};
+    const play=sample=>({sample,before:{time:sample/30,frames:3,width:640,height:360},advanced:sample/30+1});
+    const snaps=Array.from({length:10},(_,i)=>String(i+1).padStart(32,'0'));
+    const admin={id:'VMS-SEARCH-DETAIL-PLAY',role:'admin',result:'PASS',oracleSha256:h,
+      normal:{first:play(30),second:play(60),sha256:h},error:{logout:401,expiry:{status:410,error:'search-snapshot-expired',
+        state:'expired',issued:snaps.slice(1,-1),snapshotId:snaps[0],nextSnapshotId:snaps.at(-1),plays:0,media:[]}},
+      boundary:{closed:{removed:true,paused:true,noSource:true}}};
+    const viewer={id:'VMS-SEARCH-DETAIL-DENY',role:'viewer',result:'PASS',oracleSha256:h,
+      normal:{routeStatus:403},error:[{status:403}],boundary:{noPlayer:true}};
+    for(const id of ['SRC-005','MEDIA-004','MEDIA-009']){
+      const seen=new Set();compare(id,[input],scope,seen);assert.throws(()=>compare(id,[input],scope,seen));
+      const changed=structuredClone(input);changed.normal.video.health.sourceId='other';assert.throws(()=>compare(id,[changed],scope,new Set()));
+      changed.normal.video.health.sourceId='91';changed.normal.publisher.returned.tracks.pop();assert.throws(()=>compare(id,[changed],scope,new Set()));
+    }
+    const search=()=>compare('VMS-SEARCH-DETAIL',[admin,viewer],scope,new Set());search();
+    admin.normal.second.before.time=1;assert.throws(search,/decoded hit/);admin.normal.second.before.time=2;
+    admin.error.expiry.issued[1]=snaps[0];assert.throws(search,/reused search snapshot/);
+  });
+
+  test('duration POST recovery binds admitted events and actual video across a failed endpoint',async()=>{
+    const {compareDurationDelivery:compare}=await import('./current_feature_registry.mjs');
+    const dir='media_server_evtpost-12-34.suffix',name='soak-1-event-post-recovery',request='evtpost-12-34-dispatch-1';
+    const summary={ports:{http:8010,rtsp:8551},storageEvidence:{pid:345}};
+    const ledger=new Map(),write=(k,v)=>ledger.set(dir+'/'+k,Buffer.isBuffer(v)?v:Buffer.from(typeof v==='string'?v:JSON.stringify(v)));
+    const frames=[1,2,3,4].map((n,i)=>{
+      const data=Buffer.from([255,216,n,255,217]);write('media/00'+n+'.jpg',data);
+      return {frame:n,savedMs:[100,132,133,150][i],bytes:data.length,sha256:digest(data)};
+    });
+    const step={receivedCount:4,mode:'recovery',file:'imports/va_tracking_event_1280x720_30fps_h264.mp4',httpBase:'http://127.0.0.1:8010',
+      recoveryMedia:{invocation:'offline',case:name,pid:345,port:8551,frames,decoded:72}};
+    const row={step:name,invocationId:'offline',sourceSha256:{},observed:{receivedCount:4,deliveryDirectory:dir}};
+    const records=[],receipts=[],responses=[],events=[];
+    for(let i=1;i<=4;i++){
+      const obj={trackId:1,classId:2,class:'person'},ruleId=String(i),time=121,eventId='evt_'+time+'_'+i,httpStatus=i===4?204:500;
+      records.push({receivedMs:130+i,path:'/flaky',body:JSON.stringify({eventId,timestampMs:time,source:{key:'k',clientId:'c',pts:99},
+        rule:{id:ruleId},object:obj})});
+      receipts.push({receivedOrdinal:i,requestIds:[request],eventIndex:i,eventId,receivedMs:130+i,ruleId,pts:99,endpoint:'/flaky',httpStatus});
+      events.push({ruleId,object:{trackId:1,classId:2,label:'person'},action:{post:{url:'http://127.0.0.1:8011/flaky'}}});
+      responses.push({eventId,httpStatus});
+    }
+    write('dispatch-1.json',{case:name,requestId:request,startedMs:119,endedMs:125});
+    write('dispatch-1.body',{result:{sourceKey:'k',context:{clientId:'c'},pts:99},events});
+    write('received.ndjson',records.map(x=>JSON.stringify(x)).join('\n'));
+    responses[0].sentMs=134;
+    responses[0].heldFrames=frames.slice(1,3).map(({frame,savedMs,sha256})=>({frame,savedMs,sha256}));
+    write('case.txt',name+'\n');
+    const check=()=>{
+      write('received.ndjson.responses',responses.map(x=>JSON.stringify(x)).join('\n'));
+      write('summary.json',step);write('delivery-binding.json',{requests:[request],errors:[],receipts});
+      const files=new Map([...ledger].map(([k,b])=>[k,digest(b)]));
+      row.sourceSha256={case:files.get(dir+'/case.txt'),summary:files.get(dir+'/summary.json')};
+      compare(row,summary,k=>ledger.get(k),files,new Set());
+    };
+    check();receipts[1].eventIndex=1;assert.throws(check,/accepted event/);receipts[1].eventIndex=2;
+    const held=frames.splice(1,2);assert.throws(check,/missing concurrent recovery video/);frames.splice(1,0,...held);
+    responses[0].sentMs=132;assert.throws(check,/during failed POST/);responses[0].sentMs=134;
+    frames[1].savedMs=130;assert.throws(check,/during failed POST/);frames[1].savedMs=132;
+    responses[0].heldFrames.reverse();assert.throws(check,/held frame differs/);responses[0].heldFrames.reverse();
+    write('media/002.jpg',Buffer.from('other'));assert.throws(check,/unsealed delivery source/);
   });
 
   test('duration screen conditions cite their own UI and retain direct runtime samples',()=>{
@@ -1368,8 +1636,10 @@ for iteration in (1,2):
       };
       for(const other of defs)for(const area of other.areas.filter(a=>a.endsWith('min'))){
         const {durationProducer}=executionRequirement({id:other.id,definition:other},area);
-        if(['MEDIA-001','MEDIA-003','MEDIA-004','VMS-SEARCH-DETAIL'].includes(other.id))
-          assert.equal(durationProducer,null);
+        if(['MEDIA-004','VMS-SEARCH-DETAIL'].includes(other.id)){
+          assert.match(durationProducer,/owned duration screen/);
+          assert.throws(()=>measure(undefined,other,area),/fixed screen runtime/);
+        }
         if(durationProducer===null){
           for(const extra of [true,false])assert.throws(()=>measure(()=>{},other,area,extra),/missing feature measurement/);
         }
@@ -1895,4 +2165,59 @@ test('media supplements bind actual offer, owner, playback and retirement to the
     d=>d.row.normal.published.av.complete=false,d=>d.row.boundary.return.sessions++]) {
     assert.throws(()=>check('MEDIA-004',change));
   }
+});
+
+test('development projection retains only registered rule variants and source stream identity',async()=>{
+  const {observeResponse}=await import('./managed_api_observations.mjs');
+  const {compareLabDocument,checkMediaCondition}=await import('./current_feature_registry.mjs');
+  const project=(method,route,status,body,request,role='development-off')=>{
+    const prior=process.env.MEDIA_SERVER_API_OBSERVATIONS,log=console.log;
+    const seen=[];
+    try {
+      process.env.MEDIA_SERVER_API_OBSERVATIONS='1';
+      console.log=line=>seen.push(JSON.parse(line));
+      observeResponse(method,route,status,JSON.stringify(body),{role,request,
+        mime:method==='SSE'?'text/event-stream':'application/json'});
+    } finally {
+      console.log=log;
+      if(prior===undefined)delete process.env.MEDIA_SERVER_API_OBSERVATIONS;
+      else process.env.MEDIA_SERVER_API_OBSERVATIONS=prior;
+    }
+    assert.equal(seen.length,1);
+    return seen[0];
+  };
+  const base='/lab/analysis/rules',id='712345678',target=base+'/'+id;
+  const file='55-v390-review4-lab-core-api.log';
+  for(const edit of [false,true]){
+    const key=edit?'LAB-008':'LAB-007',method=edit?'PUT':'POST',url=edit?target:base;
+    const rule={id,name:edit?'review4-updated':'review4-created',enabled:true,event:{type:'presence'},
+      analysis:{trackingPolicy:{tracker:'lite',reid:'off'}}};
+    const denied={...rule,id:edit?id+'-wrong':id,name:edit?'review4-invalid':'review4-duplicate'};
+    const list=project('GET',base,200,{rules:[rule,{name:'private',id:'1'}]});
+    assert(!Object.hasOwn(list.observed.rules[1],'name'));
+    const rows=[project(method,url,edit?200:201,{ok:true,status:edit?'updated':'created',rule},rule),
+      project(method,url,400,{error:'invalid'},denied),...(edit?[project('GET',target,200,{rule})]:[]),list];
+    const consume=r=>compareLabDocument(key,'normal',r,[{file,lines:[1,3]},...(edit?[{file,lines:[8,8]}]:[])]);
+    consume(rows);
+    for(const change of [r=>delete r[0].request.name,r=>delete r[1].request.name,
+      r=>r[0].observed.rule.name=edit?'review4-created':'review4-updated',
+      r=>delete r.at(-1).observed.rules[0].name]){
+      const copy=structuredClone(rows);change(copy);assert.throws(()=>consume(copy),/rule|LAB list/);
+    }
+  }
+  const source='/lab/analysis/metadata/stream',tap='/lab/analysis/taps/id3/metadata/stream';
+  const stream=url=>[1,2].map(i=>project('SSE',url+'?file=sample_h264.mp4&va=1',200,
+    {schema:'media-server.va.runtime-metadata.v1',tracks:[],events:[],frameId:i,pts:i*100},
+    {inputSha256:digest('sample_h264.mp4'),va:true}));
+  const denial=url=>[project('GET',url,403,{error:'lab scope required'},undefined,'viewer'),
+    {viewerDenied:url,error:'lab scope required',fields:['error']}];
+  for(const [key,url,other] of [['LAB-015',source,tap],['LAB-020',tap,source]]){
+    checkMediaCondition(key,'normal',stream(url));
+    checkMediaCondition(key,'error',denial(url));
+    assert.throws(()=>checkMediaCondition(key,'error',denial(other)),/viewer denial/);
+    for(const wrong of [stream(other),stream(url).reverse(),stream(url).slice(1)])
+      assert.throws(()=>checkMediaCondition(key,'normal',wrong),/SSE progression/);
+  }
+  const foreign=stream(source);foreign[0].request.inputSha256=digest('foreign');
+  assert.throws(()=>checkMediaCondition('LAB-015','normal',foreign),/source SSE/);
 });

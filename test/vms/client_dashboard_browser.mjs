@@ -30,7 +30,7 @@ function owned(runtime){
   assert(source.enabled && source.kind==='file' && other);
   const event=seedEventRecordFixture(runtime.eventStoragePath,{eventId:'client-summary-'+runtime.runId,
     sourceId:source.sourceId,streamId:source.canonicalSourceKey,scenarioName:'Dashboard observation'});
-  return {id:first.viewId,name:first.displayName,second:other.viewId,other:other.displayName,event:event.eventId,
+  return {...(runtime.durationIteration && {requestUsername:"summary_"+hash(runtime.runId).slice(0,12)}),id:first.viewId,name:first.displayName,second:other.viewId,other:other.displayName,event:event.eventId,
     files:sources.filter(s=>s.file).map(s=>s.file)};
 }
 async function get(context,base,url,status=200){
@@ -234,7 +234,7 @@ async function requestAccess(page,admin,base,f){
     await page.locator('.client-access-link[href="'+access+'"]').click();
     await page.waitForURL(base+access);
   }finally{await page.unroute(target);}
-  const username='summary_request',submit=()=>page.click('#request-form button[type=submit]');
+  const username=f.requestUsername ?? 'summary_request',submit=()=>page.click('#request-form button[type=submit]');
   await page.fill('[name=username]','invalid viewer name');
   await page.fill('[name=viewId]',f.second);
   await page.fill('[name=reason]','Client summary fixture');
@@ -253,7 +253,7 @@ async function requestAccess(page,admin,base,f){
   assert(!(await get(admin,base,'/ops/api/users')).users.some(item=>item.username===username));
   assert.deepEqual((await get(page.context(),base,list)).views.map(v=>v.viewId),[f.id]);
   await get(page.context(),base,route(f.second),403);
-  return {normal:{pending:1,readback:true},error:{invalid:400,unassigned:403},boundary:{injectedEmptyList:true,newAccount:false,unchanged:true}};
+  return {normal:{pending:1,readback:true,...(f.requestUsername && {requestId:id,requestUsername:username,viewId:f.second})},error:{invalid:400,unassigned:403},boundary:{injectedEmptyList:true,newAccount:false,unchanged:true}};
 }
 
 async function bounded(promise){

@@ -44,7 +44,10 @@ function owned(runtime){
   for(const name of ['deliveries','delivery_attempts']){
     const file=path.join(path.dirname(analysis),'.media_server.alert_'+name+'.jsonl');
     assert(runtime.stateFiles.includes(file));
-    assert(!fs.lstatSync(file,{throwIfNoEntry:false}));
+    const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+    if(runtime.durationIteration>1){
+      assert(stat?.isFile() && stat.nlink===1 && stat.uid===process.getuid() && fs.realpathSync(file)===file);
+    }else assert(!stat);
   }
   return 'settings-'+hash(runtime.runId).slice(0,12);
 }
@@ -153,10 +156,12 @@ async function vlm(p,base,id,dir){
   assert.equal(await p.locator(host('vlm')).count(),0);
   return {normal:{id,activation:profile.activation.status,deleted:404},error:{notice,logout:401,readback:503,recovered:true},boundary:{superseded:true,consentReset:true,captures}};
 }
-async function delivery(p,base,id,dir){
+async function delivery(p,base,id,dir,previous){
   await p.goto(base+'/ops/events');await state(p,'alerts');
   const before=await get(p,base,alerts);
-  assert.deepEqual(before.integrations,[]);assert.deepEqual(before.attempts,[]);
+  const prior=previous ?? {integrations:[],attempts:[]};
+  assert.deepEqual(before.integrations,prior.integrations);assert.deepEqual(before.attempts,prior.attempts);
+  assert(!prior.integrations.some(row=>row.id===id));
   const endpoint='https://alerts.example.invalid/'+id,row='[data-alert-delivery-id="'+id+'"]';
   for(const [key,value] of Object.entries({Id:id,Label:'Fixture '+id,Endpoint:endpoint,RetryMax:'2',RetryBackoff:'750'}))
     await p.fill('#alertDelivery'+key,value);
@@ -170,7 +175,7 @@ async function delivery(p,base,id,dir){
   await state(p,'alerts');
   await p.locator(host('alerts')+' p[role=status]').filter({hasText:/요청을 거부|rejected the request/}).waitFor();
   assert.equal(await p.inputValue('#alertDeliveryId'),id);
-  assert.deepEqual((await get(p,base,alerts)).integrations,[]);
+  assert.deepEqual((await get(p,base,alerts)).integrations,prior.integrations);
   await p.fill('#alertDeliveryEndpoint',endpoint);
   const saved=await observe(p,base,alerts,'POST',()=>p.click('#alertDeliverySave'));
   assert.equal(saved.delivery.id,id);assert.equal(saved.audit.action,'alert-delivery-upsert');
@@ -212,12 +217,19 @@ async function delivery(p,base,id,dir){
   assert(!await p.locator(row).isVisible());
   await p.click('#alertDeliveryRefresh');await state(p,'alerts');
   const after=await get(p,base,alerts);
-  assert.deepEqual(after.integrations.map(x=>x.id),[id]);
-  assert.deepEqual(after.integrations[0].retryPolicy,expected);
-  assert.equal(after.attempts.length,2);
-  for(const record of after.attempts)assert.deepEqual(record.retryPolicy,expected);
-  assert(after.attempts.some(x=>x.dryRun && x.externalDeliveryPerformed===false));
-  assert(after.attempts.some(x=>x.eventId===attempt.eventId && x.transport==='fixture'));
+  const oldRows=(rows,key)=>rows.filter(x=>x[key]!==id);
+  const retained=body=>{
+    assert.deepEqual(oldRows(body.integrations,'id'),prior.integrations);
+    assert.deepEqual(oldRows(body.attempts,'deliveryId'),prior.attempts);
+    return {integrations:body.integrations.filter(x=>x.id===id),attempts:body.attempts.filter(x=>x.deliveryId===id)};
+  };
+  const owned=retained(after);
+  assert.deepEqual(owned.integrations.map(x=>x.id),[id]);
+  assert.deepEqual(owned.integrations[0].retryPolicy,expected);
+  assert.equal(owned.attempts.length,2);
+  for(const record of owned.attempts)assert.deepEqual(record.retryPolicy,expected);
+  assert(owned.attempts.some(x=>x.dryRun && x.externalDeliveryPerformed===false));
+  assert(owned.attempts.some(x=>x.eventId===attempt.eventId && x.transport==='fixture'));
   assert(!JSON.stringify([after,preview,fixture]).includes(endpoint));
   const text=await p.innerText(row);
   assert.match(text,/2회\s*·\s*750ms/);
@@ -234,10 +246,16 @@ async function delivery(p,base,id,dir){
   await state(p,'alerts');
   const persisted=await get(p,base,alerts);
   const primary={control,selected,image,submitted,status:response.status(),changed:reply.eventPostPayloadChanged,
-    returned:reply.attempts,stored:persisted.attempts};
+    returned:reply.attempts,stored:retained(persisted).attempts};
   assert(!JSON.stringify(primary).includes(endpoint));
   verifyIntegrationForm(primary,id);
-  return {normal:{id,transport:attempt.transport,retry:attempt.retryPolicy,attempts:2,shown,summary,previewImage,primary},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
+  let history;
+  if(previous){
+    history={before:{integrations:prior.integrations.length,attempts:prior.attempts.length},
+      after:{integrations:persisted.integrations.length,attempts:persisted.attempts.length}};
+    Object.assign(previous,{integrations:persisted.integrations,attempts:persisted.attempts});
+  }
+  return {normal:{...(history && {history}),id,transport:attempt.transport,retry:attempt.retryPolicy,attempts:2,shown,summary,previewImage,primary},error:{invalid:400,list:503,recovered:true},boundary:{externalDeliveryPerformed:false,masked:true,captures}};
 }
 // 행 동작과 폼 동작은 같은 POST를 보내지만 ID를 선택하는 위치가 다르다.
 export function verifyIntegrationForm(primary,id){
@@ -281,7 +299,7 @@ export async function checkIntegrations(browser,handle,feature,isolate,dir){
         if(route.startsWith('/ops/') || route==='/auth/whoami')fs.appendFileSync(path.join(dir,'integrations-http.jsonl'),
           JSON.stringify({role:owner.role,route,status:r.status()})+'\n',{mode:0o600});
       });
-      const data=await check(p,base,id,dir);
+      const data=await check(p,base,id,dir,runtime.durationIntegrations);
       save('step-'+i,data);
       assert.deepEqual([...owner.blocked,...errors],[]);
       results.push({...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...data});

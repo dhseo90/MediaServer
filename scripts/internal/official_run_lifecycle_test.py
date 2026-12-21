@@ -201,10 +201,33 @@ def area_offline(root):
     summary = dict(durationMinutes=30, ports={}, command='test')
     observed = api.area_evidence(run, summary)
     require(set(observed['files']) == {'measurements/'+name+'.json','predev-summary.json'}, observed)
+    # 동일 실행·회차의 각 조작 원본도 개별 파일로 봉인한다.
+    screen = log.with_name(name+'-VMS-LIVE.json')
+    screen.write_text('[{"id":"VMS-LIVE-VIEWER"}]')
+    pin = hashlib.sha256(screen.read_bytes()).hexdigest()
+    def observe_screen(owner='VMS-LIVE', iteration=1, expected=pin):
+        data=json.loads(log.read_bytes())
+        data['observed']={'cycle':{'screens':dict(invocation=run.id,iteration=iteration,
+                          features={owner:dict(rawSha256=expected)})}}
+        log.write_text(json.dumps(data))
+        step['measurementsSha256']=hashlib.sha256(log.read_bytes()).hexdigest()
+        predev.write_text(json.dumps(dict(steps=[step])))
+        return api.area_evidence(run,summary)['files']
+    require(observe_screen()['measurements/'+screen.name]==pin,'unsealed screen original')
+    for kwargs, reason in [({'iteration':2},'invalid-step-screen-ownership'),
+                           ({'owner':'../VMS-LIVE'},'invalid-step-screen-owner'),
+                           ({'expected':'0'*64},'step-screen-original-drift')]:
+        try:
+            observe_screen(**kwargs)
+        except ValueError as error:
+            require(str(error)==reason,error)
+        else:
+            raise AssertionError('foreign screen original accepted')
+    observe_screen()
     # 집계와 실제 요청·수신·응답을 서로 다른 단계에서 가져올 수 없다.
     case = output / 'media_server_evtpost-1-2.abc'
     case.mkdir()
-    body = dict(eventId='evt_one', source=dict(key='file', clientId='owned', pts=7),
+    body = dict(eventId='evt_10_1', source=dict(key='file', clientId='owned', pts=7),
                 object=dict(trackId=2, classId=3, **{'class':'person'}), rule=dict(id=4), timestampMs=10)
     sent = dict(result=dict(sourceKey='file', context=dict(clientId='owned'), pts=7),
                 events=[dict(ruleId=4, object=dict(trackId=2, classId=3, label='person'),
@@ -218,11 +241,17 @@ def area_offline(root):
                                                         rawFile='dispatch-1.body', startedMs=9, endedMs=11)))
     (case / 'dispatch-1.body').write_text(json.dumps(sent))
     (case / 'received.ndjson').write_text(json.dumps(dict(body=json.dumps(body), path='/slow', receivedMs=11, selectedStatus=204)))
-    (case / 'received.ndjson.responses').write_text(json.dumps(dict(eventId='evt_one', httpStatus=204)))
-    receipt = dict(eventId='evt_one', requestIds=[request], endpoint='/slow', receivedMs=11,
+    (case / 'received.ndjson.responses').write_text(json.dumps(dict(eventId='evt_10_1', httpStatus=204)))
+    receipt = dict(eventId='evt_10_1', receivedOrdinal=1, eventIndex=1, requestIds=[request], endpoint='/slow', receivedMs=11,
                    pts=7, ruleId='4', httpStatus=204, responseError=None)
     link = dict(requests=[request], errors=[], receipts=[receipt])
-    (case / 'delivery-binding.json').write_text(json.dumps(link))
+    # 운영 shell의 원본 결속 함수를 그대로 사용하되 네트워크나 제품은 시작하지 않는다.
+    runner = (HERE / 'verify_event_post_dispatch.sh').read_text()
+    binder = runner.split('bind_received_events() {', 1)[1].split("<<'PY'\n", 1)[1].split('\nPY\n', 1)[0]
+    def bind():
+        subprocess.run([sys.executable, '-IB', '-c', binder, str(case), str(case/'received.ndjson'), 'queue'], check=True)
+    bind()
+    require(json.loads((case/'delivery-binding.json').read_bytes()) == link, 'event-post producer projection')
     source = dict(case=hashlib.sha256(b'event-post-queue\n').hexdigest(), summary=hashlib.sha256((case / 'summary.json').read_bytes()).hexdigest())
     sealed = {}
     def retain(file):
@@ -258,6 +287,42 @@ def area_offline(root):
             raise AssertionError('foreign response sequence accepted')
     api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
     require(set(sealed) == {file.name for file in case.iterdir()}, sealed)
+    for field, reason in [('eventIndex','event-post-unbound-delivery'),('receivedOrdinal','event-post-admission-order')]:
+        (case / 'delivery-binding.json').write_text(json.dumps(dict(link,receipts=[dict(receipt,**{field:2})])))
+        try:
+            api.retain_post_delivery(case, 'event-post-queue', source, retain, output)
+        except ValueError as error:
+            require(str(error) == reason, error)
+        else:
+            raise AssertionError('foreign dispatch position accepted')
+    (case / 'delivery-binding.json').write_text(json.dumps(link))
+    # PTS·객체는 같고 접수 창만 다른 두 건에서 수신 순서를 다시 매겨도 이식을 거부한다.
+    saved = {file:file.read_bytes() for file in case.iterdir()}
+    second = dict(body,eventId='evt_20_4',timestampMs=20)
+    (case/'dispatch-2.json').write_text(json.dumps(dict(json.loads((case/'dispatch-1.json').read_bytes()),
+        startedMs=19,endedMs=20,requestId=request[:-1]+'2',rawFile='dispatch-2.body')))
+    (case/'dispatch-2.body').write_text(json.dumps(sent))
+    (case/'summary.json').write_text(json.dumps(dict(summary,receivedCount=2,receivedPathCounts={'/slow':2})))
+    responses=case/'received.ndjson.responses'
+    responses.write_text(responses.read_text()+'\n'+json.dumps(dict(eventId=second['eventId'],httpStatus=204)))
+    other=dict(json.loads(before),body=json.dumps(second),receivedMs=21)
+    refs={**source,'summary':retain(case/'summary.json')}
+    for swapped in [False,True]:
+        items=[before.decode(),json.dumps(other)]
+        wire.write_text('\n'.join(reversed(items) if swapped else items))
+        (case/'delivery-binding.json').unlink()
+        bind()
+        try:
+            api.retain_post_delivery(case,'event-post-queue',refs,retain,output)
+        except ValueError as error:
+            require(swapped and str(error)=='event-post-admission-order',error)
+        else:
+            require(not swapped,'reordered callbacks accepted')
+    for file in case.iterdir():
+        if file in saved:
+            file.write_bytes(saved[file])
+        else:
+            file.unlink()
     foreign = json.loads((case / 'dispatch-1.json').read_bytes())
     foreign['requestId'] = 'evtpost-3-4-dispatch-1'
     original = (case / 'dispatch-1.json').read_bytes()
@@ -277,7 +342,7 @@ def area_offline(root):
             ('delivery-binding.json', dict(link, receipts=[])),
             ('delivery-binding.json', dict(link, receipts=[dict(receipt, requestIds=['other'])])),
             ('received.ndjson', dict(body=json.dumps(dict(body, eventId='evt_other')), path='/slow', receivedMs=11, selectedStatus=204)),
-            ('received.ndjson.responses', dict(eventId='evt_one', httpStatus=500)),
+            ('received.ndjson.responses', dict(eventId='evt_10_1', httpStatus=500)),
             ('dispatch-1.body', dict(sent, events=[]))]:
         target = case / file
         before = target.read_bytes()
@@ -290,6 +355,52 @@ def area_offline(root):
             raise AssertionError('foreign delivery accepted')
         finally:
             target.write_bytes(before)
+    # 수신기에서 관측한 진행이 첫 500 응답 안에 있는지 실제 shell 생산자와 감독기가 함께 판독한다.
+    window = output / 'media_server_evtpost-1-2.window'
+    media = window / 'media'
+    media.mkdir(parents=True)
+    name = 'soak-1-event-post-recovery'
+    (window/'case.txt').write_text(name+'\n')
+    for i in range(1,73):
+        frame = media / f'{i:03d}.jpg'
+        frame.write_bytes(bytes([255,216,i,255,217]))
+        os.utime(frame, ns=(i*100000000, i*100000000))
+    receiver = runner.split('start_receiver() {',1)[1].split("<<'PY' &\n",1)[1].split('received_path = sys.argv',1)[0]
+    scope = {}
+    exec(receiver,scope)
+    held = scope['held_frames'](media,250)
+    require([point['frame'] for point in held] == [3,4], 'earlier frame substituted for held progress')
+    events, records, replies = [], [], []
+    for i, stamp in enumerate([250,510,540,580], 1):
+        key, status = 'evt_10_'+str(i), 500 if i<=3 else 204
+        events.append(dict(sent['events'][0],ruleId=i,action=dict(post=dict(url='http://127.0.0.1/flaky'))))
+        payload=dict(body,rule=dict(id=i),eventId=key)
+        records.append(dict(receivedMs=stamp,selectedStatus=status,path='/flaky',body=json.dumps(payload)))
+        replies.append(dict(eventId=key,httpStatus=status))
+    replies[0].update(heldFrames=held,sentMs=441)
+    (window/'dispatch-1.json').write_text(json.dumps(dict(json.loads(original),case=name,mode='recovery')))
+    (window/'dispatch-1.body').write_text(json.dumps(dict(sent,events=events)))
+    receipts=window/'received.ndjson'
+    receipts.write_text('\n'.join(map(json.dumps,records)))
+    ack=window/'received.ndjson.responses'
+    ack.write_text('\n'.join(map(json.dumps,replies)))
+    subprocess.run([sys.executable,'-IB','-c',binder,str(window),str(receipts),'recovery'],check=True)
+    writer=runner.split('write_summary() {',1)[1].split("<<'PY'\n",1)[1].split('\nPY\n',1)[0]
+    subprocess.run([sys.executable,'-IB','-c',writer,str(window/'summary.json'),'recovery',
+                    'http://127.0.0.1:8000','imports/va_tracking_event_1280x720_30fps_h264.mp4',
+                    '1','0','0',str(window/'before'),str(window/'after'),str(receipts),'{}'],check=True,
+                   env=dict(os.environ,MEDIA_SERVER_DURATION_POST_PRIMARY_PID='11',MEDIA_SERVER_LISTEN_PORT='8551',
+                            MEDIA_SERVER_LONGRUN_INVOCATION='offline',MEDIA_SERVER_VERIFY_EVENT_POST_CASE=name))
+    refs = dict(case=retain(window/'case.txt'),summary=retain(window/'summary.json'))
+    api.retain_post_delivery(window,name,refs,retain,output)
+    for change in [dict(sentMs=390),dict(heldFrames=held[::-1]),dict(heldFrames=[])]:
+        ack.write_text('\n'.join(map(json.dumps,[dict(replies[0],**change),*replies[1:]])))
+        try:
+            api.retain_post_delivery(window,name,refs,retain,output)
+        except ValueError as error:
+            require(str(error)=='event-post-recovery-held-frames',error)
+        else:
+            raise AssertionError('missing decoder progress before 500 accepted')
     log.write_bytes(log.read_bytes()+b' ')
     try:
         api.area_evidence(run, summary)

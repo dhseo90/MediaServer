@@ -1722,7 +1722,7 @@ export function validateClientRuntimeFixtureBindings(spec, bindings = {}) {
   };
 }
 
-function normalizeClientComposedRuntimeSpec(spec) {
+export function normalizeClientComposedRuntimeSpec(spec) {
   const fixtures = new Set((spec?.setup?.fixtures || []).map(value => String(value)));
   if (!fixtures.has("va-metadata-sample") || spec?.action?.kind !== "activate") return spec;
   const modeSelector = '[data-tile="0"] [data-mode-action="va-overlay"]';

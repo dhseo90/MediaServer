@@ -38,14 +38,14 @@ export function prepareRecordingInput(directory, sources, binary, mode) {
   const env = {...process.env, CLANG_MODULE_CACHE_PATH:path.join(directory,'modules')};
   execFileSync('python3', ['-B', path.join(root,'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool],
     {cwd:directory, env, stdio:['ignore','inherit','inherit']});
-  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages'].includes(mode) ? [mode] : [])], env);
+  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages','duration'].includes(mode) ? [mode] : [])], env);
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
   const {original,...identity} = result;
   const input = {...identity, anchor, sourceSha256:hash(fs.readFileSync(source)), toolSha256:hash(fs.readFileSync(tool)),
     archiveSha256:hash(fs.readFileSync(archive))};
-  if (mode === 'pages') {
+  if (mode === 'pages' || mode==='duration') {
     const file = fs.realpathSync(original);
     assert(file === original && file.startsWith(fs.realpathSync(storage) + path.sep));
     const stat = fs.lstatSync(file);

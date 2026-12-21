@@ -607,6 +607,11 @@ if os.environ.get("MEDIA_SERVER_LONGRUN_DETAIL") == "1":
     if len(set(ids)) != len(ids) or not all(ids) or rule_count("line-edge") != 0:
         raise RuntimeError("line control or rule identity differs")
     print("duration-directions", *(rule_count(alias) for alias in aliases))
+    # 같은 규칙별 원본에서 선 방향과 비통과 대조를 재구성한다.
+    if os.environ.get("MEDIA_SERVER_LAB_LINE_SAMPLE") == "1":
+        print(json.dumps(dict(lineControl=dict(tap=tap_id,run=run_id,origin=http_base,
+        rules=dict(zip(aliases,ids)),counts={key:counts[key] for key in ids},
+        types={key:counts[key] for key in ("line-crossing","enter","exit")})),separators=(",",":")))
 if directed_line_total <= 0:
     errors.append("forward/reverse line-crossing 이벤트가 없습니다")
 for event_type in ("enter", "exit", "line-crossing"):

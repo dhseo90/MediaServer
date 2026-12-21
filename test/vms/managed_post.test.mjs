@@ -52,7 +52,7 @@ function fixture() {
     for (const trackId of [1,2]) {
       const timestampMs=startedMs+5;
       const object={trackId,classId:0,class:'person',confidence:0.875,bbox};
-      const payload={schema:'media-server.va.event.v1',eventId:'evt_'+timestampMs+'_'+trackId,
+      const payload={schema:'media-server.va.event.v1',eventId:'evt_'+timestampMs+'_'+(trackId+(failed?0:2)),
         timestamp:new Date(timestampMs).toISOString(),timestampMs,source:{...source,pts},rule:{id:'9761',type:'presence'},object,action};
       const bytes=pack({...payload,source:{...payload.source,...privateSource}});
       rawWire.push(encode(bytes));
@@ -139,6 +139,19 @@ test('well-formed replacement digests, lengths and missing originals are rejecte
     mutate(proof);
     assert.throws(()=>verifyManagedPostObservation(proof,bytes));
   }
+});
+
+test('receiver and projection cannot jointly reorder admissions after a 500',()=>{
+  const {proof,original}=fixture();
+  const row=proof.phases.recovered;
+  const raw=original.phases.recovered;
+  const body={...JSON.parse(decode(raw.wire[0])),eventId:'evt_'+row.wire[0].payload.timestampMs+'_1'};
+  raw.wire[0]=encode(pack(body));
+  const item=row.wire[0];
+  Object.assign(item,identity(pack(body)));
+  item.payload.eventId=body.eventId;
+  item.publicSha256=sha(pack(item.payload));
+  assert.throws(()=>verifyManagedPostObservation(proof,reseal(proof,original)),/POST sequence or timestamp/);
 });
 
 test('resealed file still requires exact wire and ledger bytes, order, source and projections',()=>{

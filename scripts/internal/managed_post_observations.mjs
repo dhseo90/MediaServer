@@ -162,7 +162,7 @@ export function verifyManagedPostObservation(proof,originalBytes) {
   assert.equal(proof.resourcesActive.activeAnalysisTaps,1);
   assert.deepEqual(interesting(proof.resourcesAfter,resourceNames),interesting(proof.resourcesBefore,resourceNames));
   assert.deepEqual(Object.keys(proof.phases),phases.map(([name])=>name));
-  let prior,priorLedger;
+  let prior,priorLedger,priorSequence=0n;
   const wireIds = new Set(), storedIds = new Set();
   for (const [name,status] of phases) {
     const row = proof.phases[name];
@@ -213,14 +213,17 @@ export function verifyManagedPostObservation(proof,originalBytes) {
         payload.timestampMs<=item.receivedMs && item.receivedMs<=item.sentMs);
       assert(!wireIds.has(payload.eventId));
       wireIds.add(payload.eventId);
-      const found = ledger.records.filter(record=>record.value.updateTime===Math.trunc(payload.source.pts/1000000) &&
-        record.value.trackId===payload.object.trackId && record.value.classId===payload.object.classId);
-      assert.equal(found.length,1,'POST EventRecord did not match uniquely');
-      const record = found[0];
+      // 한 제품의 발급 순번은 두 접수 창에 걸쳐 증가한다. 다른 작업·억제의 빈 번호는 허용한다.
+      const identity=/^evt_(\d+)_([1-9]\d*)$/.exec(payload.eventId);
+      assert(identity && identity[1]===String(payload.timestampMs) && BigInt(identity[2])>priorSequence,
+        'POST sequence or timestamp differs');
+      priorSequence=BigInt(identity[2]);
+      const record=ledger.records[index];
       assert(sha(record.sha256) && record.value.eventId && !storedIds.has(record.value.eventId));
       storedIds.add(record.value.eventId);
       matched.add(record.value.eventId);
-      bindReviewEventPost(dispatch.body,payload,record.value);
+      // 전송과 파일 저장은 동일 events 벡터의 순서다. 동일 PTS와 객체의 다음 접수도 구분한다.
+      bindReviewEventPost({...dispatch.body,events:[dispatch.body.events[index]]},payload,record.value);
     }
     assert.equal(matched.size,ledger.records.length);
     for (const sample of [media.before,media.after,...(name==='failed'?[media.heldStart,media.heldProgress]:[])]) {

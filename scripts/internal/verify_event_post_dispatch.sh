@@ -26,6 +26,7 @@ SUMMARY_FILE="${MEDIA_SERVER_VERIFY_EVENT_POST_SUMMARY_FILE:-${CASE_DIR}/summary
 RULE_IDS=()
 TAP_ID=""
 RECEIVER_PID=""
+MEDIA_DECODE_PID=""
 SCHEMA_SUCCESS_RULE_ID=""
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -118,6 +119,10 @@ cleanup() {
       bind_received_events > "${CASE_DIR}/failure-binding.log" 2>&1
     fi
   fi
+  if [[ -n "${MEDIA_DECODE_PID}" ]]; then
+    kill "${MEDIA_DECODE_PID}" >/dev/null 2>&1
+    wait "${MEDIA_DECODE_PID}" >/dev/null 2>&1
+  fi
   if [[ -n "${TAP_ID}" ]]; then
     curl -fsS -X DELETE "${HTTP_BASE}/lab/analysis/taps/${TAP_ID}" >/dev/null 2>&1
   fi
@@ -143,6 +148,27 @@ import pathlib
 import threading
 receipt_lock = threading.Lock()
 
+
+def held_frames(root, received_ms):
+    # 첫 500 전송만 같은 수신 구간 안에서 새 원자 저장 두 건을 기다린다.
+    # curl의 최소 1초 제한보다 짧게 종료하며 진척이 없으면 관측을 실패시킨다.
+    import hashlib
+    limit = time.monotonic() + 0.8
+    progress = []
+    while time.monotonic() < limit:
+        for path in sorted(root.glob("*.jpg")):
+            saved = path.stat().st_mtime_ns // 1000000
+            if saved <= received_ms or progress and saved <= progress[0]["savedMs"]:
+                continue
+            data = path.read_bytes()
+            point = dict(frame=int(path.stem), savedMs=saved, sha256=hashlib.sha256(data).hexdigest())
+            if not progress:
+                progress.append(point)
+            elif point["frame"] > progress[0]["frame"] and point["sha256"] != progress[0]["sha256"]:
+                return progress + [point]
+        time.sleep(0.01)
+    return progress
+
 received_path = sys.argv[1]
 port = int(sys.argv[2])
 
@@ -153,17 +179,23 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0") or "0")
         body = self.rfile.read(length).decode("utf-8", errors="replace")
         with receipt_lock:
+            hold = False
             if self.path.startswith("/flaky"):
                 Handler.flaky_count += 1
                 status = 500 if Handler.flaky_count <= 3 else 204
+                media = pathlib.Path(received_path).parent / "media"
+                hold = Handler.flaky_count == 1 and media.is_dir()
             else:
                 status = 500 if self.path.startswith("/fail") else 204
+            received_ms = time.time_ns() // 1000000
             with open(received_path, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps({"path": self.path, "body": body, "receivedMs": time.time_ns() // 1000000,
+                handle.write(json.dumps({"path": self.path, "body": body, "receivedMs": received_ms,
                                          "selectedStatus": status}, ensure_ascii=False) + "\n")
         if self.path.startswith("/slow"):
             time.sleep(1.5)
         event_id = json.loads(body).get("eventId")
+        progress = held_frames(media, received_ms) if hold else None
+        sent_ms = time.time_ns() // 1000000
         try:
             self.send_response(status)
             self.end_headers()
@@ -173,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             outcome = {"eventId":event_id, "error":str(error)}
             raise
         finally:
+            if hold:
+                outcome.update(heldFrames=progress, sentMs=sent_ms)
             with receipt_lock, open(received_path + ".responses", "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(outcome) + "\n")
 
@@ -325,7 +359,7 @@ mode = sys.argv[3]
 expected = {'schema': {'/event','/fail'}, 'recovery': {'/flaky'}, 'queue': {'/slow'}}[mode]
 outputs = []
 requests = []
-for path in sorted(root.glob('dispatch-*.json')):
+for path in sorted(root.glob('dispatch-*.json'),key=lambda p:int(p.stem.split('-')[-1])):
     meta = json.loads(path.read_text())
     body = json.loads((root / meta['rawFile']).read_bytes())
     requests.append((meta, body))
@@ -338,22 +372,25 @@ for line in received.read_text().splitlines():
     body = json.loads(row['body'])
     source, obj = body['source'], body['object']
     rule = str(body['rule']['id'])
-    candidates = []
+    candidates, positions = [], []
     for meta, payload in requests:
         result = payload['result']
         if not(meta['startedMs'] <= body['timestampMs'] <= meta['endedMs'] and
                (source['key'],source['clientId'],source['pts']) ==
                (result['sourceKey'],result['context']['clientId'],result['pts'])):
             continue
-        if any(str(e['ruleId']) == rule and e['object']['trackId'] == obj['trackId']
+        for index, e in enumerate(payload['events'], 1):
+            if (str(e['ruleId']) == rule and e['object']['trackId'] == obj['trackId']
                and e['object']['classId'] == obj['classId'] and e['object']['label'] == obj['class']
-               and e['action']['post']['url'].endswith(row['path']) for e in payload['events']):
-            candidates.append(meta['requestId'])
+               and e['action']['post']['url'].endswith(row['path']) ):
+                candidates.append(meta['requestId'])
+                positions.append(index)
     event = body['eventId']
     if len(candidates) != 1 or event in seen or not event.startswith('evt_'):
         errors.append('unbound, ambiguous or repeated event ' + event)
     seen.add(event)
     outputs.append(dict(eventId=event,requestIds=candidates,ruleId=rule,pts=source['pts'],
+                        eventIndex=positions[0] if len(positions)==1 else None,receivedOrdinal=len(outputs)+1,
                         endpoint=row['path'],httpStatus=ack.get(event,{}).get('httpStatus'),
                         responseError=ack.get(event,{}).get('error'),receivedMs=row['receivedMs']))
 if {r['endpoint'] for r in outputs} != expected:
@@ -582,6 +619,25 @@ validate_recovery_mode() {
   before_failed="$(json_field "${before_json}" "failedCount")"
   before_sent="$(json_field "${before_json}" "sentCount")"
 
+  if [[ -n "${MEDIA_SERVER_DURATION_POST_PRIMARY_PID:-}" ]]; then
+    [[ "${MEDIA_SERVER_VERIFY_EVENT_POST_CASE}" =~ ^soak-[1-9][0-9]*-event-post-recovery$ ]]
+    [[ "${MEDIA_SERVER_DURATION_POST_PRIMARY_PID}" =~ ^[1-9][0-9]+$ ]]
+    [[ "${MEDIA_SERVER_LISTEN_PORT}" == "${MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT}" ]]
+    [[ "${FILE_TOKEN}" == "imports/va_tracking_event_1280x720_30fps_h264.mp4" ]]
+    local decoder_url="rtsp://127.0.0.1:${MEDIA_SERVER_LISTEN_PORT}/dhseo?file=${FILE_TOKEN}&owner=${RUN_ID}"
+    mkdir -m 700 "${CASE_DIR}/media"
+    ffmpeg -hide_banner -nostdin -loglevel error -rtsp_transport tcp -protocol_whitelist rtsp,tcp \
+      -timeout 5000000 -i "${decoder_url}" -map 0:v:0 -an -vf fps=6,scale=128:-2 -frames:v 72 \
+      -atomic_writing 1 "${CASE_DIR}/media/%03d.jpg" 2>"${CASE_DIR}/decoder.log" &
+    MEDIA_DECODE_PID=$!
+    local ready=0 attempt
+    for ((attempt=0;attempt<120;attempt++)); do
+      if [[ -f "${CASE_DIR}/media/002.jpg" ]]; then ready=1; break; fi
+      kill -0 "${MEDIA_DECODE_PID}" || break
+      sleep 0.05
+    done
+    [[ "${ready}" == 1 ]] || { log_fail "POST 실패 전 같은 서버의 RTSP 프레임 미관측"; return 1; }
+  fi
   dispatch_events
   if ! wait_for_status_delta "failedCount" "${before_failed}" 1 50; then
     log_fail "recovery 모드에서 failedCount 증가를 확인하지 못했습니다"
@@ -613,6 +669,10 @@ if status.get("failedCount", 0) < 1 or status.get("sentCount", 0) < 1:
 print("recovery_status=", status)
 print("flaky_received=", len(flaky_hits))
 PY
+  if [[ -n "${MEDIA_DECODE_PID}" ]]; then
+    wait "${MEDIA_DECODE_PID}" || { log_fail "회차 RTSP 디코더 반환 실패"; return 1; }
+    MEDIA_DECODE_PID=""
+  fi
   log_pass "POST endpoint recovery 실패 counter 검증"
   log_pass "POST endpoint recovery 성공 counter 검증"
 }
@@ -834,6 +894,32 @@ summary = {
     "receivedCount": len(received),
     "receivedPathCounts": path_counts,
 }
+if (received_path.parent / "media").is_dir():
+    import hashlib, os
+    windows = [r["receivedMs"] for r in received]
+    frames = []
+    for f in sorted((received_path.parent/"media").glob("*.jpg")):
+        data=f.read_bytes()
+        if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+            raise ValueError("incomplete recovery video frame")
+        frames.append({"frame":int(f.stem),"savedMs":f.stat().st_mtime_ns//1000000,
+                       "bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+    if len(frames)!=72 or any(r["frame"]!=i or r["savedMs"]<frames[i-2]["savedMs"]
+                              for i,r in enumerate(frames,1) if i>1):
+        raise ValueError("missing recovery decoder frames")
+    left=next(r for r in reversed(frames) if r["savedMs"]<min(windows))
+    right=next(r for r in frames if r["savedMs"]>max(windows) and r["sha256"]!=left["sha256"])
+    event = json.loads(received[0]["body"])["eventId"]
+    replies = [json.loads(line) for line in pathlib.Path(str(received_path)+".responses").read_text().splitlines()]
+    reply, = [r for r in replies if r["eventId"] == event and r["httpStatus"] == 500]
+    held = [frames[mark["frame"]-1] for mark in reply["heldFrames"]]
+    if (len(held) != 2 or not windows[0] < held[0]["savedMs"] < held[1]["savedMs"] <= reply["sentMs"]
+            or any(any(point[k] != mark[k] for k in ("frame","savedMs","sha256"))
+                   for point, mark in zip(held, reply["heldFrames"]))):
+        raise ValueError("no decoded progress during first failing POST")
+    summary["recoveryMedia"]={"pid":int(os.environ["MEDIA_SERVER_DURATION_POST_PRIMARY_PID"]),
+        "port":int(os.environ["MEDIA_SERVER_LISTEN_PORT"]),"invocation":os.environ["MEDIA_SERVER_LONGRUN_INVOCATION"],
+        "case":os.environ["MEDIA_SERVER_VERIFY_EVENT_POST_CASE"],"frames":[left,*held,right],"decoded":len(frames)}
 pathlib.Path(sys.argv[1]).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 PY
 }

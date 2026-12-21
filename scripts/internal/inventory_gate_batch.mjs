@@ -1,5 +1,6 @@
 // 파일 용도: 연속된 Inventory 세 검사를 한 자식에서 실행하고 각 검사 로그와 완료 순서를 보존한다.
 import {Console} from "node:console";
+import {createHash} from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {finished} from "node:stream/promises";
@@ -46,7 +47,10 @@ await withInventoryBatch(path.resolve(root), async assertCurrent => {
       await closed;
     }
     if (process.exitCode) break;
-    process.send?.({index, durationMs:Date.now() - started});
+    // import가 반환하고 그 명령의 로그가 닫힌 사실을 알린다. 프로세스의 종료는 부모가 관측한다.
+    process.send?.({index, command, file:path.basename(file), logPath:logs[index], pid:process.pid,
+      logSha256:createHash('sha256').update(fs.readFileSync(logs[index])).digest('hex'),
+      durationMs:Date.now() - started});
     console.log("verified", file, logs[index]);
   }
 });
