@@ -9480,20 +9480,6 @@
       }
     },
     {
-      "id": "VMS-ACCEPTANCE",
-      "review": "93e9f38ecf51a35035347cd0c4c1d99daf878def2db4f12d2c79f1b988ce20ba",
-      "reviewer": "DEV-review-trust",
-      "implementationContext": "Main-complete-3ea",
-      "reviewContext": "trust3ea",
-      "delivery": "U7-3ea-03",
-      "target": {
-        "base": "3ea0be353fb152ca6f9e253fc9315f1a49e74ce2",
-        "tree": "e3e79fa4a2c8935d025a66e737da967645b0e41f",
-        "diffSha256": "bebb2c64bef055e57e7839eed6c9f060fc34c92660ed5ec16dd065c1b5d8703c",
-        "candidate": "48d9ed13bd208ae41328cc298ab402c07fc0d205"
-      }
-    },
-    {
       "id": "LAB-050",
       "review": "561a5139a2e8843679cb37b288da380c6054c8f8cc57d68a4aef39aa5dc1e77a",
       "reviewer": "DEV-review-trust",
