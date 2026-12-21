@@ -1718,7 +1718,233 @@ function checkRegistryStage(id,sources,measured,assigned){
 // 다른 요청의 거부를 조합할 수 없다. 구체적인 기능 효과는 해당 판독과 독립 검토에서 확인한다.
 // 정적 계약과 실제 권한 응답은 별도 증거다. 동일 명령을 공유하는 세 외부 연동도
 // 자신의 비활성 경계를 명시적으로 관측해야 한다.
+const actionCatalog=[
+  ['route-boundary','action-route-boundary','actionRouteBoundary','routeBoundaryOnly'],
+  ['capability-contract','action-capability-contract','allowedActionCatalog','capabilityContractOnly'],
+  ['request-ledger','action-request-ledger-contract','ledgerFields','ledgerContractOnly'],
+  ['approval-decision-gate','approval-decision-gate','decisionStates','approvalGateContractOnly'],
+  ['readiness-preflight','action-readiness-preflight','preflightBlockers','readinessPreflightContractOnly'],
+  ['source-recheck-pilot','source-recheck-action-pilot','pilotCandidate','sourceRecheckPilotContractOnly'],
+  ['client-notice-draft-queue','client-notice-draft-queue','viewerSafeNoticeDrafts','clientNoticeDraftQueueContractOnly'],
+  ['rule-draft-package','rule-draft-action-package','draftPackage','ruleDraftActionPackageContractOnly'],
+  ['outcome-reconciliation','outcome-observer-reconciliation','outcomeObserverItems','outcomeObserverOnly'],
+  ['receipt-bundle','action-receipt-bundle','receiptBundleItems','receiptBundleOnly'],
+];
+
+// 응답의 공개 계약 필드도 임의 문자열을 남기지 않고 등록한 고정값의 지문으로 비교한다.
+function compareActionProjection(body,list){
+  const entries=body[list],f=body.boundaries;
+  const index=actionCatalog.findIndex(([,schema])=>body.schema==='media-server.ops.v380-'+schema+'.v1');
+  const off=(...names)=>assert(names.every(k=>f[k]===false),'unexpected action side effect');
+  assert(f[actionCatalog[index][3]]===true && body.status===actionCatalog[index][1],'wrong action model');
+  off('actionExecutionPerformed','sourceRecheckExecuted','clientNoticeSent','noticeQueueWritePerformed',
+    'eventRecordWritePerformed','opsAuditWritePerformed','ruleRegistryWritePerformed','viewerClientPayloadChanged',
+    'rtspOrWebrtcMediaPathChanged','eventRecordSchemaChanged','eventPostPayloadChanged',
+    'webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged');
+  if(index<8)off('actionRequestPersisted','approvalDecisionPersisted','runbookInstancePersisted',
+    'rawLocatorExposedToClient','credentialMaterialExposed');
+  else off('ruleApplyPerformed','actionResultPersisted');
+  if(index<=4)off('readinessCheckExecuted');
+  if(index>=4 && index<8)off('readinessResultPersisted');
+  if(index>=5 && index<8)off('sourceHealthWritePerformed');
+  const fields=(model,enabled,disabled='')=>{
+    for(const [keys,v] of [[enabled,true],[disabled,false]])for(const key of keys.split(' ').filter(Boolean))
+      assert.equal(body[model]?.[key],v,'inconsistent '+model+' '+key);
+  };
+  const sequence=(obj,key,values)=>assert.deepEqual(obj[key],values.split(' ').map(value=>digest(value)),'wrong '+key);
+  const states=(key,values)=>sequence(body,key,values);
+  const names=(rows,key,expected)=>assert.deepEqual(rows.map(r=>r[key]),expected.map(value=>digest(value)),
+    'wrong action catalog '+key);
+  const required=(key,keys,optional)=>{
+    names(entries,key,keys.split(' '));
+    assert(entries.every(r=>r.required===(r[key]!==digest(optional))),'wrong action input policy');
+  };
+  const route=suffix=>'/ops/api/actions/'+suffix;
+  // 같은 상태 목록을 반환해도 개별 행이 실행 허용으로 바뀔 수 있다.
+  const matches=(model,expected)=>{
+    for(const [key,value] of Object.entries(expected))
+      assert.equal(body[model]?.[key],digest(value),'wrong '+model+' '+key);
+  };
+  const blocked=(values,reasons)=>{
+    names(entries,list==='preflightBlockers'?'expectedState':'state',values.split(' '));
+    names(entries,'blocker',reasons.split(' '));
+  };
+  // 관측·영수증은 동일한 순서의 요청, 승인, 준비 차원, 초안 및 결과를 연결한다.
+  if(list==='outcomeObserverItems' || list==='receiptBundleItems'){
+    const receipt=list==='receiptBundleItems';
+    assert.equal(entries.length,6,'wrong action evidence population');
+    for(const [i,row] of entries.entries()){
+      const dimension=['capability','approval','fieldEvidence','sourceHealth','clientImpact','duplicateRequest'][i];
+      const source=['readinessRef','recheckRequest','sourceHealthRecheck','dryExecutionResultEnvelope','executionPreview'][i%5];
+      const outcome='outcomeObserver:v380:'+(i+1);
+      const pilotState=['ready','not-run','not-run','not-run','blocked'][i%5];
+      const noticeState=['ready','draft','redacted','not-run','blocked','not-run'][i];
+      const draftState=['ready','draft','draft','blocked','review-needed','not-run'][i];
+      const expected=receipt?{
+        redactionSummary:'redacted: operator, source locator, credential, raw diagnostic, internal blocker detail excluded',
+        handoffMap:'release-safe-handoff: ops-reviewer -> release-notes-source',
+        receiptBundleId:'receiptBundle:v380:'+(i+1),receiptState:'redacted-release-safe',
+        actionRequestRef:'request-to-receipt:'+['actionRequestId','siteId','runbookId','requestedBy','status','createdAt'][i],
+        approvalDecisionRef:'approval-to-receipt:'+['approve','hold','reject','field-needed'][i%4],
+        readinessRef:'readiness-to-receipt:'+dimension,executionCandidateRef:'candidate-to-receipt:'+source,
+        outcomeDiffRef:'outcome-diff-to-receipt:'+outcome,
+      }:{
+        outcomeObserverId:outcome,actionRequestRef:'actionRequestRef:actionRequestId',
+        readinessRef:route('readiness-preflight')+'#'+dimension,executionCandidateRef:'executionCandidateRef:'+source,
+        observedOutcomeRef:'observedOutcomeRef:not-run:future-action-receipt',reconciliationStatus:'pending-observation',
+        sourceOutcomeDiff:'source-outcome-diff: readiness-to-outcome '+pilotState+' -> observed:not-run',
+        clientImpactOutcomeDiff:'client-impact-outcome-diff: '+noticeState+' -> clientNoticeSent=false',
+        ruleDraftOutcomeDiff:'rule-draft-outcome-diff: '+draftState+' -> ruleApplyPerformed=false',
+        eventRecordOutcomeDiff:'event-record-outcome-diff: candidate-to-observed-outcome no EventRecord write',
+      };
+      for(const [k,v] of Object.entries(expected))assert.equal(row[k],digest(v),'wrong action reference '+k);
+      if(receipt){
+        sequence(row,'bundleSignals','request-to-receipt:present approval-to-receipt:present readiness-to-receipt:present candidate-to-receipt:not-run outcome-diff-to-receipt:pending release-safe-handoff:ready');
+        const notice=['readinessRef','viewerSafeNoticeDraft','noticeDraft','queuePreview','deliveryBlocker','pilotRef'][i];
+        const draft=['readinessRef','ruleThresholdCandidate','scenarioCandidate','draftPackage','reviewChecklist','noticeDraftRef'][i];
+        sequence(row,'redactionReview','client-notice-redaction:'+notice+' rule-draft-redaction:'+draft+
+          ' raw-locator-excluded credential-material-excluded raw-diagnostic-json-excluded');
+      }else{
+        assert(['sourceReconciled','eventRecordReconciled','clientReconciled','ruleReconciled','executionObserved']
+          .every(key=>row[key]===false),'unobserved result reconciled');
+        sequence(row,'observerSignals','readiness-to-outcome:pending candidate-to-observed-outcome:pending source-outcome-diff:not-run event-record-outcome-diff:not-run client-impact-outcome-diff:not-run rule-draft-outcome-diff:not-run');
+      }
+      const refs=['request-ledger',...(receipt?['approval-decision-gate']:[]),'readiness-preflight','source-recheck-pilot',
+        ...(receipt?['outcome-reconciliation']:['client-notice-draft-queue','rule-draft-package'])].map(route);
+      if(!receipt)refs.push('future-action-receipt');
+      assert.deepEqual(receipt?row.handoffRefs:row.evidenceRefs,refs.map(v=>digest(v)),'wrong action reference chain');
+    }
+  }
+  switch(list){
+    case 'actionRouteBoundary':
+      fields('routePolicy','separateFromV350LiveOperations separateFromV370SiteOperations writeEndpointsReservedForFutureApproval');
+      names(entries,'route',[...actionCatalog.map(([s])=>s),'field-connector-evidence-package','default-off-explanation'].map(route));
+      assert(entries.every((r,i)=>r.readOnly && r.opsOnly && r.method===digest('GET') &&
+        r.stage===digest(i===8?'planned':'implemented-read-only')));
+      states('legacyProjectionRefs','/ops/api/live-operations/command-plan /ops/api/live-operations/staged-change-plan-impact-preview '+
+        '/ops/api/site-operations/runbook-template-contract /ops/api/site-operations/limited-safe-execution-pilot /ops/api/site-operations/export-handoff-bundle');
+      break;
+    case 'allowedActionCatalog': {
+      fields('actionCapabilityContract','contractOnly');
+      fields('immutableSchemaBoundary','','eventPostPayloadChanged eventRecordSchemaChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged');
+      const denied=body.deniedActionCatalog;
+      names(entries,'actionKind',['source-recheck','client-notice-draft','rule-draft-package','receipt-bundle']);
+      names(denied,'actionKind',['direct-source-write','direct-rule-apply','direct-client-notice-send','media-path-change']);
+      const write=['sources:write','rules:write','client:notice:send','media:write'];
+      for(const rows of [entries,denied])rows.forEach((r,i)=>{
+        const allowed=rows===entries;
+        assert(r.allowed===allowed && r.requiredRole===digest(allowed && i!==2?'ops':'admin') &&
+          r.status===(allowed?'allowed-preview-only':'denied'),'wrong action grant');
+        const scopes=allowed?['ops:actions:request',...(i===2?['rules:read']:[])]:[write[i]];
+        assert.deepEqual(r.requiredScopes,['ops:read',...scopes].map(s=>digest(s)));
+      });
+      assert(body.idempotencyPolicy.required===true && body.idempotencyPolicy.requestWritePerformed===false);
+      break;
+    }
+    case 'ledgerFields':
+      states('statusModel','draft approval-needed approved blocked field-needed rejected expired completed');
+      fields('appendOnlyPolicy','contractOnly appendRequiresIdempotencyKey','requestWritePerformed');
+      fields('actionRequestLedgerContract','contractOnly appendOnly readOnlyProjection');
+      required('field','actionRequestId siteId runbookId requestedBy status createdAt idempotencyKey','runbookId');
+      assert(body.readOnlyProjection.enabled && body.readOnlyProjection.mutableFields.length===0);
+      off('requestWritePerformed');
+      break;
+    case 'decisionStates':
+      fields('approvalDecisionGate','contractOnly approvalGateContractOnly');
+      fields('staleDecisionGuard','enabled staleDecisionBlocksReadiness','decisionWritePerformed');
+      names(entries,'decision',['approve','hold','reject','field-needed']);
+      assert(entries.every(r=>r.reasonRequired===true && r.requiredRole===digest('ops')));
+      assert.deepEqual(entries.map(r=>r.allowedNextStatuses),[['approved','readiness-required'],['blocked','approval-needed'],
+        ['rejected'],['field-needed','blocked']].map(row=>row.map(value=>digest(value))));
+      off('decisionWritePerformed');
+      const decision=body.approvalDecisionGate;
+      assert(decision.reason==='required-for-all-decisions' && decision.reviewer===digest('ops-principal-ref') &&
+        decision.auditRef===digest('future-ops-audit-ref'),'missing approval reviewer, reason or audit');
+      break;
+    case 'preflightBlockers':
+      states('readinessStates','ready blocked approval-needed field-needed duplicate-request not-run');
+      fields('readinessPreflight','contractOnly readinessPreflightContractOnly');
+      required('dimension','capability approval fieldEvidence sourceHealth clientImpact duplicateRequest','fieldEvidence');
+      names(entries,'field',['capability.allowed','approval.decision','fieldEvidence.status','sourceHealth.rollup',
+        'clientImpact.safety','idempotencyKey']);
+      blocked('ready approved ready-or-not-required healthy-or-recovering viewer-safe unique-or-existing-read-model',
+        'missing-capability approval-missing field-evidence-required source-health-degraded client-impact-review-needed duplicate-request');
+      matches('readinessPreflight',{defaultReadinessState:'not-run',readyState:'ready',blockedState:'blocked'});
+      break;
+    case 'pilotCandidate':
+      states('pilotStates','ready blocked degraded field-needed not-run');
+      fields('sourceRecheckActionPilot','contractOnly sourceRecheckPilotContractOnly');
+      required('field','readinessRef recheckRequest sourceHealthRecheck dryExecutionResultEnvelope executionPreview','executionPreview');
+      blocked('ready not-run not-run not-run blocked',
+        'readiness-blocked operator-confirmation-required source-recheck-not-executed dry-result-only field-needed');
+      matches('sourceRecheckActionPilot',{readinessRef:route('readiness-preflight'),sourceHealthRecheck:'not-run',
+        pilotCandidate:'source-health-recheck',recheckRequest:'prepared-read-model'});
+      matches('dryExecutionResultEnvelope',{resultState:'not-run',executionPreview:'dry-result-only',
+        sourceHealthBefore:'source-health-rollup-ref',sourceHealthAfter:'not-collected',receiptRef:'future-action-receipt'});
+      assert(body.dryExecutionResultEnvelope.actionResultPersisted===false);
+      off('actionResultPersisted');
+      break;
+    case 'viewerSafeNoticeDrafts':
+      states('draftStates','draft blocked redacted delivery-blocked not-run');
+      fields('clientNoticeDraftQueue','contractOnly clientNoticeDraftQueueContractOnly');
+      fields('queuePreview','','noticeDraftPersisted noticeQueueWritePerformed clientNoticeSent');
+      fields('redactionBoundary','','operatorOnlyBlockerExposedToClient rawLocatorExposedToClient credentialMaterialExposed');
+      required('field','readinessRef viewerSafeNoticeDraft noticeDraft queuePreview deliveryBlocker pilotRef','pilotRef');
+      blocked('ready draft redacted not-run blocked not-run',
+        'readiness-blocked redaction-review-required operator-detail-hidden delivery-blocked client-notice-send-disabled pilot-result-not-required');
+      names(entries,'audience',['ops','viewer','viewer','ops','ops','ops']);
+      matches('clientNoticeDraftQueue',{readinessRef:route('readiness-preflight'),pilotRef:route('source-recheck-pilot'),
+        viewerSafeNoticeDraft:'prepared-read-model',noticeDraft:'maintenance-degraded-recovering-available',
+        queuePreview:'delivery-blocked-not-run',deliveryBlocker:'client-notice-send-disabled',
+        redactionBoundary:'viewer-safe-no-internal-blocker-detail'});
+      matches('queuePreview',{queueState:'not-run',deliveryTarget:'viewer-safe-group-ref',deliveryBlocker:'client-notice-send-disabled'});
+      off('noticeDraftPersisted','operatorOnlyBlockerExposedToClient');
+      sequence(body.redactionBoundary,'viewerSafeStatuses','maintenance degraded recovering available');
+      break;
+    case 'draftPackage':
+      states('packageStates','draft review-needed blocked apply-blocked not-run');
+      fields('ruleDraftActionPackage','contractOnly ruleDraftActionPackageContractOnly');
+      blocked('ready draft draft blocked review-needed not-run',
+        'readiness-blocked threshold-review-required scenario-review-required apply-blocked operator-review-required client-notice-draft-not-required');
+      matches('ruleDraftActionPackage',{readinessRef:route('readiness-preflight'),noticeDraftRef:route('client-notice-draft-queue'),
+        ruleThresholdCandidate:'threshold-scenario-review-only',scenarioCandidate:'scenario-review-only',
+        draftPackage:'prepared-read-model',reviewChecklist:'operator-review-required',applyBlocker:'rule-apply-disabled'});
+      matches('reviewChecklist',{checklistState:'review-needed'});
+      fields('reviewChecklist','manualReviewRequired');
+      fields('applyBlocker','','ruleApplyPerformed scenarioApplyPerformed ruleDraftPersisted ruleRegistryWritePerformed profileRegistryWritePerformed');
+      required('field','readinessRef ruleThresholdCandidate scenarioCandidate draftPackage reviewChecklist noticeDraftRef','noticeDraftRef');
+      off('ruleDraftPersisted','ruleApplyPerformed','scenarioApplyPerformed','profileRegistryWritePerformed');
+      assert(body.reviewChecklist.manualReviewRequired);
+      sequence(body.reviewChecklist,'requiredChecks','approval-state readiness-state rule-threshold-review scenario-impact-review client-notice-redaction');
+      break;
+    case 'outcomeObserverItems':
+      fields('observerPolicy','','executionObserved');
+      for(const field of ['sourceDiffCount','eventRecordDiffCount','clientDiffCount','ruleDiffCount','observerCount','pendingCount','notRunCount'])
+        assert.equal(body.outcomeObserverSummary[field],entries.length,'inconsistent outcome '+field);
+      off('executionObserved');
+      assert(f.readinessCompared && f.candidateCompared && f.observedOutcomeCompared && body.executionObserved===false &&
+        body.outcomeObserverSummary.executionObservedCount===0 &&
+        entries.every(r=>r.readOnly===true),'unverified outcome');
+      break;
+    case 'receiptBundleItems':
+      fields('receiptPolicy','redacted releaseSafe handoffMapOnly requestApprovalReadinessCandidateOutcomeIncluded',
+        'bundlePersisted artifactFileWritePerformed handoffWritePerformed');
+      const counts=body.receiptBundleSummary;
+      assert(counts.receiptCount===entries.length && counts.notRunCount===entries.length &&
+        counts.handoffRefCount===entries.flatMap(r=>r.handoffRefs).length &&
+        counts.redactionReviewCount===entries.flatMap(r=>r.redactionReview).length,'inconsistent receipt counts');
+      off('artifactFileWritePerformed','bundlePersisted','handoffWritePerformed','credentialMaterialIncluded','rawLocatorIncluded','rawDiagnosticJsonIncluded');
+      assert(f.redacted && f.releaseSafe && f.handoffMapOnly && body.receiptBundleSummary.releaseSafeCount===entries.length &&
+        entries.every(r=>r.readOnly===true && r.releaseSafe===true),'unverified receipt');
+      break;
+  }
+}
+
 const projectionContracts=new Map([
+  ...actionCatalog.map(([suffix,model,key],i)=>['LAB-'+(111+i),['actions/'+suffix,'v380-'+model,key,'actionExecutionPerformed']]),
+  ['SRC-033',['source-registry/snapshot','v330-source-registry-snapshot-identity','sourceIdentity','viewerClientExposureAdded']],
+  ['RULE-109',['live-operations/simulation/rule-va-what-if-replay-pack','v360-rule-va-what-if-replay-pack','whatIfReplayCandidates','ruleRegistryWritePerformed']],
+  ['RULE-110',['site-operations/rule-va-what-if-by-site','v370-rule-va-what-if-by-site','ruleVaWhatIfBySiteItems','ruleRegistryWritePerformed']],
   ['OPS-089',['source-registry/backup-recovery-handoff','v330-backup-recovery-source-handoff','sourceHandoffInputs','productionRestorePerformed']],
   ...[['LAB-091','vlmProviderCalled'],['MEDIA-022','externalWhepTurnContacted'],['SRC-043','onvifDeviceContacted']].map(
     ([id,guard])=>[id,['source-registry/field-bridge-condition-gates','v340-field-bridge-condition-gates','fieldBridgeConditionGates',guard]]),
@@ -1728,6 +1954,10 @@ const projectionContracts=new Map([
   ['CLIENT-034',['live-operations/simulation/client-notice-preview','v360-client-notice-preview','clientNoticePreviewItems','clientNoticeSent']],
   ['CLIENT-037',['site-operations/client-notice-by-site-view-group','v370-client-notice-by-site-view-group','clientNoticeBySiteViewGroupItems','clientNoticeSent']],
 ]);
+
+// 같은 모델의 사건 참조는 화면 또는 규칙의 부속 로그가 아닌 같은 API 응답에 귀속한다.
+for(const [id,base] of [['EVT-076','SRC-048'],['EVT-078','RULE-109'],['EVT-082','RULE-110'],
+  ['EVT-084','LAB-119'],['EVT-085','LAB-120']])projectionContracts.set(id,projectionContracts.get(base));
 
 function compareProjection(id,windows){
   const [suffix,schema,list,guard]=projectionContracts.get(id),route='/ops/api/'+suffix;
@@ -1740,16 +1970,97 @@ function compareProjection(id,windows){
   };
   const before=pick(normal,'admin',200),denied=pick(error,'viewer',403),after=pick(boundary,'admin',200);
   const body=before.observed,flags=body?.boundaries??body?.drillBoundaries;
+  const simulation=flags?.whatIfOnly===true;
+  const snapshot=list==='sourceIdentity';
   assert(body?.ok===true && body.schema==='media-server.ops.'+schema+'.v1' && Array.isArray(body[list]) &&
-    body[list].length>0 && flags?.readOnly===true && flags.opsOnly===true && flags[guard]===false &&
-    flags.sourceRegistryWritePerformed===false && flags.publishedViewWritePerformed===false,
+    body[list].length>0 && (snapshot || flags?.readOnly===true) && flags?.opsOnly===true && flags[guard]===false,
     'wrong model or forbidden projection side effect: '+id);
+  const rows=body[list];
+  const unchanged=(object,keys)=>assert(keys.split(' ').every(k=>object[k]===false),'unexpected model effect: '+id);
+  if(simulation || list==='vlmAssistedOpsExplanations' || snapshot)
+    unchanged(flags,'eventRecordSchemaChanged eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged');
+  if(snapshot)unchanged(flags,'ruleProfilePayloadChanged');
+  if(list==='whatIfReplayCandidates' || list==='ruleVaWhatIfBySiteItems'){
+    const site=list==='ruleVaWhatIfBySiteItems',counts=site?body.ruleVaWhatIfBySiteSummary:body.ruleVaWhatIfReplaySummary;
+    unchanged(flags,site?'opsAuditWritePerformed sourceRegistryWritePerformed publishedViewWritePerformed simulationRunExecuted safeApplyPerformed clientNoticeSent viewerClientPayloadChanged sourceUrlIncluded rawLocatorIncluded rawJsonIncluded debugMaterialIncluded credentialMaterialIncluded':
+      'clientNoticeSent viewerClientExposureAdded rawDiagnosticJsonIncluded');
+    assert(simulation && flags.eventRecordWritePerformed===false && flags.ruleThresholdApplied===false &&
+      flags.presetApplied===false && flags.scenarioApplied===false && flags.eventPostPayloadChanged===false &&
+      counts.eventRecordRefCount===rows.length && counts.thresholdCandidateCount===rows.length &&
+      counts.scenarioCandidateCount===rows.length && (site?flags.siteScoped && flags.vaFixtureReadOnly &&
+        counts.vaFixtureRefCount===rows.length:counts.presetCandidateCount===rows.length),'unbound what-if summary');
+    const fields=site?['ruleThresholdDelta','scenarioDelta','siteImpactDelta']:['ruleThresholdDelta','presetDelta','scenarioDelta'];
+    const ids=['900000','1','2','3','4','5'];
+    assert.deepEqual(rows.map(r=>r.sourceId),site?ids:ids.slice(0,4).flatMap(id=>[id,id,id]),'wrong what-if source');
+    // 격리 원본의 세 사건과 소스별 재확인·복구·규칙 후보를 별도로 대조한다.
+    for(const [i,row] of rows.entries()){
+      const location=row.sourceId==='1'?'Site A':'unassigned-site',group='default-source-group';
+      const rule=site || i%3===2;
+      const owner=site?'ruleFollowUpDraft':['sourceHealthRecheck','recoveryCandidatePackage','ruleFollowUpDraft'][i%3];
+      const ref=site?digest('EventRecord:aggregate:'+location+':'+group):'EventRecord:aggregate:'+(i%3+1);
+      assert(row.readOnly===true && row.evidenceRefs.length>0 && row.eventRecordRef===ref &&
+        row.ruleCandidateId===digest(owner+':'+row.sourceId) &&
+        row.vaFixtureRef===digest('vaFixtureRef:manual_ui_fulltest_va_seed_matrix') &&
+        (!site || (row.siteId===digest(location) && row.sourceGroup===digest(group))),'wrong EventRecord aggregate');
+      const threshold='thresholdCandidate:'+(rule?'confidence+0.05':'sensitivity-review');
+      const preset='presetCandidate:'+(site?'site-default':rule?'retail':'default');
+      const scenario='scenarioCandidate:'+(rule?'loitering':'presence')+(site?'-by-site':'');
+      const delta='ruleThresholdDelta='+threshold+(site?'':'; presetDelta='+preset)+'; scenarioDelta='+scenario+
+        (site?'; eventRiskDiff: simulated rule follow-up may reduce repeat event risk; clientImpactDiff: viewer-safe summary only':'');
+      assert(row.ruleThresholdCandidate===digest(threshold) && row.presetCandidate===digest(preset) &&
+        row.scenarioCandidate===digest(scenario) && row.whatIfResultDelta===digest(delta),'wrong rule or scenario delta');
+      assert.deepEqual(row.changedFields,fields.map(s=>digest(s)),'wrong what-if dimensions');
+    }
+  }else{
+    assert(flags.sourceRegistryWritePerformed===false && flags.publishedViewWritePerformed===false,
+      'projection writes to registry');
+    if(snapshot){
+      const viewIds=rows.flatMap(r=>r.publishedViews.map(v=>v.viewId));
+      assert(flags.rawLocatorExposedToClient===false && body.summary.sourceCount===rows.length &&
+        body.summary.publishedViewCount===viewIds.length && new Set(viewIds).size===viewIds.length &&
+        rows.every(r=>r.publishedViewCount===r.publishedViews.length && hashPattern.test(r.canonicalSourceKey) &&
+          ['ownerGroup','site','group','floor','zone'].every(k=>hashPattern.test(r.ownerContext[k]))),'missing source identity');
+      const expected=[['900000','file',false,['900000']],['1','file',true,['1']],['2','rtsp',true,['2']],
+        ['3','hls',true,[]],['4','whep',true,[]],['5','webrtc',true,[]]];
+      assert.deepEqual(rows.map(r=>[r.sourceId,r.sourceKind,r.enabled,r.publishedViews.map(v=>v.viewId)]),expected);
+      const {httpPort,rtspPort}=before.fixturePorts??{};
+      assert([httpPort,rtspPort].every(p=>Number.isSafeInteger(p) && p>0 && p<65536) &&
+        httpPort!==rtspPort && isDeepStrictEqual(after.fixturePorts,before.fixturePorts),'missing projection ports');
+      const keys=['file:__review4_managed_sentinel__.mp4','file:sample_h264.mp4',
+        'rtsp:rtsp://127.0.0.1:'+rtspPort+'/dhseo?file=sample_h264.mp4','http:https://example.test/live/master.m3u8',
+        'whep:http://127.0.0.1:'+httpPort+'/whep?file=sample_h264.mp4','webrtc:whip-published-5'];
+      rows.forEach((r,i)=>{
+        assert.equal(r.canonicalSourceKey,digest(keys[i]),'wrong canonical source');
+        const owner={ownerGroup:'',group:'',site:i===1?'Site A':'',floor:i===1?'1F':'',zone:i===1?'South':''};
+        for(const [key,value] of Object.entries(owner))assert.equal(r.ownerContext[key],digest(value),'wrong source '+key);
+      });
+    }
+    if(suffix.startsWith('actions/')){
+      assert([before,after].every(row=>row.cacheControlSha256===digest('no-store')),'wrong action cache policy');
+      compareActionProjection(body,list);
+    }
+  }
   if(guard==='clientNoticeSent')assert(flags.viewerSafe===true && flags.previewOnly===true &&
     flags.clientNoticePersisted===false,'non-preview notice');
   if(schema.includes('field-'))assert(flags.fieldSmokeExecuted===false && flags.credentialProbePerformed===false &&
     body[list].every(r=>r.fieldSmokeExecuted===false && r.credentialMaterialIncluded===false &&
       r.operatorApprovalRequired===true),'unverified field execution or credentials');
-  if(id==='SRC-048')assert(body.defaultOff===true && body.defaultEnabled===false && flags.vlmRuntimeCallPerformed===false);
+  if(list==='vlmAssistedOpsExplanations'){
+    const privacy='defaultEnabled vlmProviderCallPerformed vlmRuntimeCallPerformed rawVlmPromptIncluded rawProviderResponseIncluded credentialMaterialIncluded';
+    for(const row of [flags,...rows]){
+      unchanged(row,privacy);
+      assert(row.defaultOff===true && row.runtimeOptInRequired===true,'missing explanation opt-in');
+    }
+    unchanged(flags,'opsAuditWritePerformed commandPlanExecuted operatorReviewWritePerformed clientNoticeSent viewerClientExposureAdded ruleProfilePayloadChanged');
+    const plan='/ops/api/live-operations/command-plan',graph='/ops/api/live-operations/graph';
+    assert.deepEqual(rows.map(r=>r.evidenceRefs),[[plan,graph,'sourceHealthRecheck:900000'],
+      [graph,'sourceHealth:900000','eventRecord:recent'],[plan,graph,'/ops/api/events/reviews']].map(refs=>refs.map(v=>digest(v))),
+      'wrong incident explanation references');
+    assert(body.defaultOff===true && body.defaultEnabled===false &&
+    flags.vlmRuntimeCallPerformed===false && flags.eventRecordWritePerformed===false &&
+    rows.every(r=>r.sourceId==='900000' && r.defaultOff && r.defaultEnabled===false && r.vlmProviderCallPerformed===false && r.vlmRuntimeCallPerformed===false &&
+      r.evidenceRefs.length>0),'missing default-off explanation');
+  }
   assert.deepEqual(after.observed,body,'projection changed after assets');
   const reason=error[error.indexOf(denied)+1];
   assert(reason?.viewerDenied===route && isDeepStrictEqual(reason.fields,['error']) &&
@@ -2307,13 +2618,22 @@ export function compareLinkedMeasurement(definition,kind,check,target){
   return links[0];
 }
 
+// 장시간 기능의 실패·경계는 기능별 원본을 참조한다. 감독 자체의 조건만 해당 실행에서 직접 읽는다.
+function durationBaseline(def,area,kind){
+  if(!def?.normalByArea?.[area] || !['30min','120min'].includes(area) || !def.areas.includes('stabilization'))return false;
+  if(kind==='normal')return true;
+  return !screenConditions(def,area).includes(kind) &&
+    !['supervised phases and cleanup','iteration order and duration'].includes(durationProducer(def.id));
+}
+
 export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
   const duration=['30min','120min'].includes(supervision?.area);
-  const delegated=duration || supervision?.area==='stabilization'?
+  const delegated=definition && (duration || supervision?.area==='stabilization')?
     screenConditions(definition,supervision.area):[];
   const registered=definition && supervision;
   const summary=registered?JSON.parse(supervision.raw):null;
   const coordinates=new Set();
+  let finalReturn;
   const assertions=[];
   const apiWindows={};
   const producers=registered && !duration?stabilizationProducers(definition):null;
@@ -2370,10 +2690,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       assert.equal(check.expected,expectationsForArea(definition,supervision.area)[kind],'wrong expected condition');
     }
     // 연속 부하 로그에는 화면이 없다. 화면 조건은 동일 역할의 적격 UI에서만 가져온다.
-    if(delegated.includes(kind) ||
-        (duration && kind!=='normal' && definition?.normalByArea?.[supervision.area] &&
-          definition.areas.includes('stabilization') && !Object.hasOwn(check,'sources') &&
-          !/30분|120분|장시간|연속 부하|누수|drift/i.test(definition.expect[kind]))){
+    if(delegated.includes(kind) || (duration && kind!=='normal' && durationBaseline(definition,supervision.area,kind))){
       const target=delegated.includes(kind)?'actual-ui':'stabilization';
       compareLinkedMeasurement(definition,kind,check,target);
       continue;
@@ -2391,6 +2708,10 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       }
     }
     const measured = check.sources.map(source => {
+      // 송수신 결속에 필요한 봉인 파일은 남기되 요청 집계·보관 봉투를 제품 관측 대신 인용하지 않는다.
+      assert(source.file!=='managed-post-originals.json' &&
+        !/^media_server_evtpost-[^/]+\/(?:case\.txt|summary\.json)$/.test(source.file),
+        'delivery binding is not a direct measurement');
       assert(runFiles.has(source.file) && runFiles.get(source.file) === source.sha256,
         'unbound measurement: ' + kind);
       return readMeasurement(readBytes, source);
@@ -2477,6 +2798,14 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(projectionContracts.has(definition.id)){
         const matches=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-ops-source-registry-api.log'));
         assert(matches.length===1 && matches[0].lines,'missing projection coordinate');
+        if(kind==='normal')for(const command of definition.stabilizationCommands??[]){
+          const contract=check.sources.findIndex(s=>assigned.has(s) && s.file.endsWith('-'+command.slice(7)+'.log'));
+          const lines=contract<0?[]:measured[contract].split(/\r?\n/);
+          const passes=lines.filter(v=>v.startsWith('[pass] ')).length;
+          assert(passes>0 && lines.includes('- pass: '+passes) && lines.includes('- fail: 0') &&
+            lines.includes('- schema: media-server.ops.'+projectionContracts.get(definition.id)[1]+'.v1'),
+            'missing projection contract assertions: '+command);
+        }
         apiWindows[kind]=product;
         apiWindows.order??=[];
         const last=apiWindows.order.at(-1);
@@ -2543,6 +2872,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         assert.equal(digest(raw),runFiles.get(files[0]));
         const lines=raw.toString().trimEnd().split(/\r?\n/);
         assert(check.sources.some(s=>s.file===files[0] && s.lines?.[1]===lines.length),'missing final idle sample');
+        if(name==='main_runtime_idle.ndjson')finalReturn={file:files[0],line:lines.length};
         const sample=JSON.parse(lines.at(-1));
         assert(sample.state==='idle' && sample.http==='200' && sample.curlExit===0 &&
           sample.bytes>0 && hashPattern.test(sample.responseSha256) && sample.invalid.length===0 &&
@@ -2584,6 +2914,17 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           'SaveUsersFile-backed password change lifecycle final login succeeds'])
           assert(auth.includes(marker),'missing password history observation: '+marker);
       }
+    }
+    if(duration && registered && kind!=='normal' &&
+      ['supervised phases and cleanup','iteration order and duration'].includes(durationProducer(definition.id))){
+      const required=kind==='error'?[['phases',5,'exitCode'],['cleanup','measurement','exits',0,'exitCode']]:
+        [['iterationEvidence','ledger','observedIterations'],['durationEvidence','runnerElapsedSeconds'],
+          ['cleanup','measurement','ports',0,'bindableAfter']];
+      assert(required.every(coord=>check.supervision?.some(r=>isDeepStrictEqual(r.source?.path,coord))),
+        'missing duration supervisor facts: '+kind);
+      // 종료 전 활성 표본까지 포함한 원본에서는 실제로 판독한 마지막 행을 인용한다.
+      assert(finalReturn && check.sources.some(s=>s.file===finalReturn.file && s.lines?.[1]===finalReturn.line &&
+        observations.checks.normal.sources.some(n=>isDeepStrictEqual(n,s))),'missing final return at duration verdict');
     }
     // 단계·시계·반환의 원본 좌표는 직접 측정에만 덧붙인다. PASS나 요청 분 수는 인용할 수 없다.
     if (Object.hasOwn(check,'supervision')) {
@@ -2966,11 +3307,6 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
   if (!predev) assert.equal(producer.uiBuildBinding.buildSha256,seal.binary,'stabilization build differs');
   // 사전 요약의 요청값·단계명만 인용해서는 제품 관측이 되지 않는다.
   files.delete('predev-summary.json');
-  files.delete('managed-post-originals.json');
-  // case.txt와 요청 집계는 실행 귀속에만 쓴다. 직접 관측은 실제 송수신·응답 원본에서 읽는다.
-  for (const file of files.keys()) {
-    if (/^media_server_evtpost-[^/]+\/(?:case\.txt|summary\.json)$/.test(file))files.delete(file);
-  }
   // compareArea가 감독 원본과 위임 원장을 대조한 다음에만 제한된 보조 인용을 허용한다.
   const raw=bytes(root,receipt.summary.file);
   assert(digest(raw)===receipt.summary.sha256,'supervisor measurement digest differs');
@@ -4051,7 +4387,7 @@ export function primaryCoordinate(children,owner,path) {
 }
 
 // 봉인된 원본과 검토자가 선택한 실행으로 영수증의 좌표만 만든다. 판정·관측 문장은 만들지 않는다.
-export function measurementReferences(definition,area,{collection,receipt,sealed,uiReceipt,uiObservations}={}){
+export function measurementReferences(definition,area,{collection,receipt,sealed,uiReceipt,uiObservations,stabilizationReceipt,stabilizationObservations}={}){
   const {id}=definition;
   assert(definition.areas.includes(area));
   if(area==='actual-ui' && uiWindows.has(id)){
@@ -4061,7 +4397,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     return {window:primaryCoordinate(collection.children,definition.uiCases.find(row=>row.id===id),['featureWindow'])};
   }
   if((area==='stabilization' && (gateWindows.has(id) || uiReceipt)) ||
-     (['30min','120min'].includes(area) && uiReceipt)){
+     (['30min','120min'].includes(area) && (uiReceipt || stabilizationReceipt))){
     const result={};
     if(area==='stabilization' && gateWindows.has(id)){
       result.roleSources=sealed.roles.get(id);
@@ -4081,6 +4417,21 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
         id:support??id,area:'actual-ui',kind,observationsSha256:uiReceipt.observations.sha256,observed:checks[kind].observed,
         reason:'같은 후보에서 이 조건의 실제 주 조작·화면 결과를 역할별 응답과 대조한다.',
       }]));
+    }
+    if(stabilizationReceipt && durationBaseline(definition,area,'normal')){
+      const base=stabilizationReceipt;
+      assert(base.id===id && base.area==='stabilization' && receipt.area===area && receipt.id===id &&
+        receipt.commit===base.commit && receipt.tree===base.tree &&
+        digest(stabilizationObservations)===base.observations.sha256,'foreign duration baseline');
+      const {checks}=JSON.parse(stabilizationObservations);
+      result.supplements??={};
+      for(const kind of ['normal','error','boundary']){
+        if(!durationBaseline(definition,area,kind))continue;
+        const observed=checks[kind]?.observed;
+        assert(message(observed) && !result.supplements[kind],'missing or duplicate functional baseline');
+        result.supplements[kind]={id,kind,area:'stabilization',observationsSha256:base.observations.sha256,observed,
+          reason:'동일 후보의 기능별 조건과 별도 장시간 실행의 반복·반환을 대조한다.'};
+      }
     }
     return result;
   }
@@ -4106,7 +4457,7 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
   }
   for(const [kind,link] of Object.entries(supplements??{})){
     const check=result.checks[kind];
-    if(screenConditions(definition,area).includes(kind)){
+    if(screenConditions(definition,area).includes(kind) || (kind!=='normal' && durationBaseline(definition,area,kind))){
       assert(!Object.hasOwn(check,'sources'),'UI condition cannot use a substitute gate log');
       if(Object.hasOwn(check,'observed'))assert.equal(check.observed,link.observed);
       check.observed=link.observed;

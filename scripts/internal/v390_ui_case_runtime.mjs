@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -2413,7 +2413,7 @@ export function createV390UiCaseRuntime({
         const restoreType = cleanup.inverseAction?.localAction?.type || "";
         try {
           if (restoreType === "restore-product-fixture-snapshot") {
-            if (ruleControls[item.caseId]?.kind === "reference-warning") {
+            if (item.caseId === "RULE-006" || ruleControls[item.caseId]?.kind === "reference-warning") {
               const errors=[];
               try { await cleanupTransientApiSeeds(item, caseContext); } catch (error) { errors.push(error); }
               try { await restoreProductMutationState(item, caseContext); } catch (error) { errors.push(error); }
@@ -5329,7 +5329,7 @@ export function createV390UiCaseRuntime({
     const expanded = expandFixturePath(endpoint.path, context.fixtureId);
     context.beforeRecordEndpoint = expanded;
     context.mutationBaselineRecord = await readEndpointRecord(expanded, item, context);
-    if (ruleControls[item.caseId]?.kind === "reference-warning") {
+    if (item.caseId === "RULE-006" || ruleControls[item.caseId]?.kind === "reference-warning") {
       assert(context.mutationBaselineRecord === null,`${item.caseId} owned delete fixture collides with product state`);
     }
     if (!context.cleanupOriginalRecordCaptured) {
@@ -5377,10 +5377,18 @@ export function createV390UiCaseRuntime({
         const payload = fixturePayload(item, context.fixtureId, fixtureInput?.actualValue || {});
         await requestEndpoint("PUT", expanded, payload, item, context, [200, 201]);
         // 원래 없던 삭제 대상만 소유한다. 후속 참조 준비나 첫 재조회 실패에도 반환한다.
-        if (ruleControls[item.caseId]?.kind === "reference-warning") context.ownedReferenceTarget = expanded;
+        if (item.caseId === "RULE-006" || ruleControls[item.caseId]?.kind === "reference-warning") context.ownedReferenceTarget = expanded;
       }
       context.mutationBaselineRecord = await readEndpointRecord(expanded, item, context);
       assert(context.mutationBaselineRecord !== null, `${item.caseId} authoritative fixture seed readback missing`);
+      if (item.caseId === "RULE-006") {
+        const id=context.fixtureId;
+        const request=(method,url,body,role,status)=>requestEndpoint(method,url,body,item,context,[status],
+          {roleOverride:role,freshRole:true});
+        const own=endpoint=>context.transientApiCleanup.push({endpoint});
+        context.attachedView=await prepareRuleView(id,request,own);
+        scopeRuntimeViewerToView(id);
+      }
       if (ruleControls[item.caseId]?.kind === "reference-warning") {
         assert(context.mutationBaselineRecord.id===context.fixtureId,`${item.caseId} seeded deletion fixture differs`);
       }
@@ -6034,6 +6042,12 @@ export function createV390UiCaseRuntime({
     }
     const reviewChain=readback.mode==="event-review-joined-record"
       ? await reviewMutation(item,context,runtime,endpoint,observed,before) : null;
+    let detachment;
+    if (item.caseId === "RULE-006") {
+      detachment=await observeDetachedRule(context.fixtureId,context.attachedView,
+        (method,url,body,role,status)=>requestEndpoint(method,url,body,item,context,[status],
+          {roleOverride:role,freshRole:true}));
+    }
     let ruleReference;
     if (ruleControls[item.caseId]?.kind === "reference-warning") {
       const {vaRuleId,profileId,templateId} = context.relationshipFixture;
@@ -6072,6 +6086,7 @@ export function createV390UiCaseRuntime({
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
       ...(ruleReference && {ruleReference}),
+      ...(detachment && {detachment}),
       ...(rendered && {rendered}),
       ...(integrationSurface && {integrationSurface}),
       ...(fixtureAttempt && {fixtureAttempt}),
@@ -7966,6 +7981,44 @@ export function seedExactAccessRequestFixture(usersFile, {
   store.accessRequests.push(record);
   writePrivateJson(usersFile, store);
   return record;
+}
+
+// 주 조작이 실제로 제거할 참조 하나를 소유한다. POST 성공분만 역순 정리 대상에 넣는다.
+export async function prepareRuleView(id,request,own){
+  const source={sourceId:id,displayName:"REVIEW4 VA source",kind:"file",file:"sample_h264.mp4",
+    enabled:true,allowDuplicateSource:true,tags:["review4"],ownerGroup:"review4"};
+  const view={viewId:id,sourceId:id,displayName:"REVIEW4 VA view",enabled:true,
+    allowedRuleIds:[id],defaultRuleId:id,allowedOverlayModes:["raw","va-rule"],clientGroups:[],maxTiles:1,
+    showDashboard:true,showEvents:true,showMetadataSummary:true};
+  for(const [name,payload] of [["source",source],["view",view]]){
+    const path="/ops/api/"+name+"s",key=name+"Id";
+    const existing=(await request("GET",path,null,"operator",200)).json[name+"s"];
+    assert(Array.isArray(existing) && !existing.some(row=>row[key]===id || name==='view' &&
+      (row.defaultRuleId===id || row.allowedRuleIds?.includes(id))),"foreign rule deletion fixture");
+    const {json}=await request("POST",path,payload,"operator",201);
+    assert(json[name]?.[key]===id,"wrong rule deletion seed");
+    own(path+"/"+id);
+    assert(json[name].enabled===true,"inactive rule deletion seed");
+  }
+  const before=await readRuleView(id,request);
+  assert(stableJson(before)===stableJson(ruleViewBinding(view)),"missing VA reference at entry");
+  return before;
+}
+
+async function readRuleView(id,request){
+  const list=(await request("GET","/ops/api/views",null,"operator",200)).json?.views;
+  const matches=list.filter(row=>row.viewId===id);
+  assert(matches.length===1,"deleted or duplicated VA view");
+  return ruleViewBinding(matches[0]);
+}
+
+export async function observeDetachedRule(id,before,request){
+  const after=await readRuleView(id,request);
+  const role="viewer",input={ruleId:id,overlayMode:"va-rule"};
+  const {status,json}=await request("POST","/client/api/views/"+id+"/webrtc/session",input,role,400);
+  const denial={viewId:id,role,...input,status,reason:json?.error,created:Boolean(json?.sessionId)};
+  const returned=await readRuleView(id,request);
+  return {before,after,denial,returned};
 }
 
 function defaultPublishedSourceIdentity(descriptor) {

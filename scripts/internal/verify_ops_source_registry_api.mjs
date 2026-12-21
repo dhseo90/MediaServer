@@ -1314,7 +1314,8 @@ function observeHttp(route, options, response, text) {
   const role = options.headers?.Authorization === viewerHeaders().Authorization ? "viewer"
     : options.headers?.Authorization === opsHeaders().Authorization ? "admin" : "anonymous";
   observeResponse(options.method || "GET", route, response.status, text, {
-    mime:response.headers.get("content-type"), role, request:options.body,
+    mime:response.headers.get("content-type"), role, request:options.body, fixturePorts:{httpPort,rtspPort},
+    cacheControl:response.headers.get("cache-control"),
   });
 }
 

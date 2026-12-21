@@ -991,3 +991,48 @@ test('reviewer recomputes wide frame collisions and checks narrow text overflow'
   sample.rows[2].content=60;
   assert.throws(check,/overflow/);
 });
+
+test('VA deletion removes the seeded view reference and rejects a fresh viewer session',async()=>{
+  const {prepareRuleView,observeDetachedRule}=await import('../../scripts/internal/v390_ui_case_runtime.mjs');
+  const id='RULE-006',key=cases.get(id).workflow.inputs.find(x=>x.kind==='reversible-fixture-record').actualValue.id;
+  const owned=[],calls=[],db={sources:[],views:[]};
+  const transport=async(method,url,payload,role,status)=>{
+    calls.push([method,url,role,status]);
+    if(role==='viewer'){
+      assert.deepEqual([method,url,status,payload],['POST','/client/api/views/'+key+'/webrtc/session',400,
+        {ruleId:key,overlayMode:'va-rule'}]);
+      return {status:400,json:{error:'allowed vaRule is required for va-rule mode'}};
+    }
+    assert.equal(role,'operator');
+    const name=url.split('/').at(-1);
+    if(method==='GET')return {json:{[name]:structuredClone(db[name])}};
+    assert.equal(method,'POST');assert.equal(status,201);
+    db[name].push(structuredClone(payload));
+    return {json:{[name.slice(0,-1)]:payload}};
+  };
+  const start=await prepareRuleView(key,transport,path=>owned.push(path));
+  assert.deepEqual(owned,['/ops/api/sources/'+key,'/ops/api/views/'+key]);
+  await assert.rejects(prepareRuleView(key,transport,()=>assert.fail()),/foreign rule deletion fixture/);
+  const child=witnessedMutation(id,{request:null,response:{deleted:key},before:{id:key},readback:null});
+  const o=child.observed,url='/ops/api/views/'+key,view=db.views[0];
+  Object.assign(view,{allowedRuleIds:[],defaultRuleId:''});
+  const fields={request:mutationFields(id,view,url,'request'),response:mutationFields(id,{view},url,'response')};
+  const owner={method:'PUT',url:'http://localhost'+url,initiatorActionId:child.actionId,requestId:'view',correlationId:'c'};
+  o.networkEntries.push({...owner,phase:'request-start'},{...owner,phase:'response',status:200,responseRequestObjectObserved:true,fields});
+  o.featureWindow.writes.push({method:'PUT',path:url,requestId:'view',correlationId:'c',status:200,...structuredClone(fields)});
+  const readback=c=>c.observed.semanticReadback.observation.runtimeMutationReadback;
+  readback(child).detachment=await observeDetachedRule(key,start,transport);
+  assert.deepEqual(calls.slice(-3).map(r=>r[2]),['operator','viewer','operator']);
+  verifyWindow(id,child);
+  for(const [edit,reason] of [
+    [x=>x.observed.featureWindow.writes.reverse(),/request order/],
+    [x=>readback(x).detachment.before.allowedRuleIds=[],/original VA/],
+    [x=>readback(x).detachment.after.allowedRuleIds=[key],/VA reference/],
+    [x=>readback(x).detachment.returned.defaultRuleId=key,/VA reference/],
+    [x=>readback(x).detachment.denial.role='operator',/session denial/],
+    [x=>readback(x).detachment.denial.created=true,/session denial/],
+    [x=>readback(x).detachment.denial.reason='scope required',/session denial/],
+  ]){
+    const altered=structuredClone(child);edit(altered);assert.throws(()=>verifyWindow(id,altered),reason);
+  }
+});

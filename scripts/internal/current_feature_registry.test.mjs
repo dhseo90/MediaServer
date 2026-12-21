@@ -1656,6 +1656,22 @@ for iteration in (1,2):
           assert.throws(()=>measure(r=>{
             if(r.step==='soak-1-va-events')delete r.observed.cycle;
           },other,area,false,draft),/missing operation cycle/);
+          const replaced=structuredClone(draft);
+          replaced.checks.error.sources=draft.checks.normal.sources.slice(-1);
+          replaced.checks.error.observed=JSON.stringify([JSON.parse(draft.checks.normal.observed).at(-1)]);
+          assert.throws(()=>measure(undefined,other,area,false,replaced),/missing matching UI observation: error/);
+          if(!uiOwnedConditions(other).length && other.areas.includes('stabilization')){
+            const raw=Buffer.from(JSON.stringify({checks:{normal:{observed:'initial'},error:{observed:'refused'},boundary:{observed:'returned'}}}));
+            const receipt={id:other.id,area,commit:'offline',tree:'fixture'};
+            const baseline={...receipt,area:'stabilization',observations:{sha256:digest(raw)}};
+            const link=stabilizationReceipt=>attachMeasurementReferences({area,invocationId:'offline',checks:{normal:{expected:expected.normal},error:{expected:other.expect.error},
+              boundary:{expected:other.expect.boundary}}},other,area,{receipt,stabilizationReceipt,stabilizationObservations:raw});
+            assert.throws(()=>link({...baseline,commit:'other'}),/foreign duration baseline/);
+            const linked=link(baseline);
+            assert.equal(linked.checks.error.observed,'refused');
+            assert.equal(linked.checks.boundary.observed,'returned');
+            measure(undefined,other,area,false,linked);
+          }
           draft.checks.boundary.supplements[0].id='unrelated';
           assert.throws(()=>measure(undefined,other,area,false,draft),/missing matching UI observation: boundary/);
         }
@@ -1991,6 +2007,13 @@ for iteration in (1,2):
       Object.assign(receipt,{binary:sha256,sdk:sha256,configuration:sha256,platform:'test'});
       producer.uiBuildBinding={buildSha256:sha256};
       outcome.areaEvidence={binary:sha256,sdk:sha256,configuration:sha256,platform:'test',files:{'gate.log':sha256}};
+      const owner='media_server_evtpost-100-200.abc';
+      fs.mkdirSync(path.join(dir,owner));
+      const delivery=['managed-post-originals.json',owner+'/case.txt',owner+'/summary.json'];
+      for(const file of delivery){
+        fs.writeFileSync(path.join(dir,file),raw);
+        outcome.areaEvidence.files[file]=sha256;
+      }
       const original=Buffer.from(JSON.stringify(producer));
       fs.writeFileSync(path.join(dir,'summary.json'),original);
       receipt.summary.sha256=outcome.summarySha256=digest(original);
@@ -2008,6 +2031,11 @@ for iteration in (1,2):
         assert.throws(consume,/supervis/);
       }
       checks.normal.supervision[0].source=reference;
+      for(const file of delivery){
+        assert.equal(files.get(file),digest(read(file)));
+        checks.normal.sources=[{...source('count'),file}];
+        assert.throws(consume,/delivery binding is not a direct measurement/);
+      }
       checks.normal.sources=[reference];
       assert.throws(consume,/unbound/);
       assert.throws(()=>readOfficialArea(dir,receipt,outcome,{...producer,extra:true}),/content differs/);
@@ -2170,13 +2198,13 @@ test('media supplements bind actual offer, owner, playback and retirement to the
 test('development projection retains only registered rule variants and source stream identity',async()=>{
   const {observeResponse}=await import('./managed_api_observations.mjs');
   const {compareLabDocument,checkMediaCondition}=await import('./current_feature_registry.mjs');
-  const project=(method,route,status,body,request,role='development-off')=>{
+  const project=(method,route,status,body,request,role='development-off',cacheControl='no-store')=>{
     const prior=process.env.MEDIA_SERVER_API_OBSERVATIONS,log=console.log;
     const seen=[];
     try {
       process.env.MEDIA_SERVER_API_OBSERVATIONS='1';
       console.log=line=>seen.push(JSON.parse(line));
-      observeResponse(method,route,status,JSON.stringify(body),{role,request,
+      observeResponse(method,route,status,JSON.stringify(body),{role,request,cacheControl,
         mime:method==='SSE'?'text/event-stream':'application/json'});
     } finally {
       console.log=log;
@@ -2186,6 +2214,57 @@ test('development projection retains only registered rule variants and source st
     assert.equal(seen.length,1);
     return seen[0];
   };
+  // 등록 명령이 정상이어도 실제 역할·허용 전이·저장 효과를 바꾼 응답을 거부한다.
+  const route='/ops/api/actions/approval-decision-gate',schema='media-server.ops.v380-approval-decision-gate.v1';
+  const body={ok:true,schema,status:'approval-decision-gate',decisionStates:
+    ['approve','hold','reject','field-needed'].map((decision,i)=>({decision,requiredRole:'ops',reasonRequired:true,
+      allowedNextStatuses:[['approved','readiness-required'],['blocked','approval-needed'],['rejected'],['field-needed','blocked']][i]})),
+    approvalDecisionGate:{contractOnly:true,approvalGateContractOnly:true,reviewer:'ops-principal-ref',
+      reason:'required-for-all-decisions',auditRef:'future-ops-audit-ref'},
+    staleDecisionGuard:{enabled:true,staleDecisionBlocksReadiness:true,decisionWritePerformed:false},
+    boundaries:{opsOnly:true,readOnly:true,approvalGateContractOnly:true,sourceRegistryWritePerformed:false,
+      actionRequestPersisted:false,runbookInstancePersisted:false,rawLocatorExposedToClient:false,
+      credentialMaterialExposed:false,readinessCheckExecuted:false,
+      publishedViewWritePerformed:false,actionExecutionPerformed:false,sourceRecheckExecuted:false,clientNoticeSent:false,
+      noticeQueueWritePerformed:false,eventRecordWritePerformed:false,opsAuditWritePerformed:false,
+      ruleRegistryWritePerformed:false,viewerClientPayloadChanged:false,rtspOrWebrtcMediaPathChanged:false,
+      eventRecordSchemaChanged:false,eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,
+      sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,decisionWritePerformed:false,approvalDecisionPersisted:false}};
+  const permission='v380-approval-decision-gate',api='ops-source-registry-api',sha=digest('original');
+  const d=JSON.parse(fs.readFileSync(definitionsFile)).features.find(x=>x.id==='LAB-114');
+  const gate=(id,i)=>({id,logPath:'feature-gates-'+i+'-'+id+'.log',command:'./server.sh verify-'+id,
+    status:'PASS',exitCode:0,actualExitCode:0});
+  const endpoints=[gate(api,54),gate(permission,105)];
+  const accept=(before,viewer='viewer',effect=sha,cacheControl='no-store')=>{
+    const response=project('GET',route,200,before,null,'admin',cacheControl);
+    assert(!JSON.stringify(response).includes('readiness-required'));
+    const denied=project('GET',route,403,{error:'operator role and ops:read scope required'},null,viewer);
+    const sample=(monotonicNs,auditSha256)=>({monotonicNs,effects:{auditSha256,files:{'sources.json':sha,'views.json':sha}}});
+    const lines=[response,denied,{viewerDenied:route,fields:['error'],error:'operator role and ops:read scope required'},
+      sample('1',sha),...Array.from({length:12},(_,i)=>({bundleAsset:'asset-'+Math.floor(i/2),
+        method:i%2?'HEAD':'GET',bodyBytes:i%2?0:100,contentLength:100})),sample('2',effect),response,
+      {comparedProjection:route,previous:sha,next:sha}];
+    const raw=[Buffer.from(lines.map(x=>JSON.stringify(x)).join('\n')),
+      Buffer.from('[pass] approval decision contract\n- schema: '+schema+'\n- pass: 1\n- fail: 0')];
+    const src=(i,start,end)=>({file:endpoints[i].logPath,lines:[start,end],sha256:digest(raw[i])});
+    const files=new Map(endpoints.map((e,i)=>[e.logPath,digest(raw[i])]));
+    const get=file=>raw[endpoints.findIndex(e=>e.logPath===file)];
+    const checks={};
+    for(const [kind,sources] of Object.entries({normal:[src(1,1,4),src(0,1,1)],error:[src(0,2,3)],boundary:[src(0,4,lines.length)]})){
+      checks[kind]={expected:d.expect[kind],sources,observed:JSON.stringify(sources.map(s=>readMeasurement(get,s)))};
+    }
+    compareChecks(get,files,{featureId:d.id,checks},{area:'stabilization',
+      raw:JSON.stringify({stages:[{id:'feature-gates',checks:endpoints}]})},d);
+  };
+  accept(body);
+  for(const cache of ['public',null])assert.throws(()=>accept(body,'viewer',sha,cache),/wrong action cache/);
+  assert.throws(()=>accept(body,'admin'),/projection response/);
+  assert.throws(()=>accept(body,'viewer',digest('write')),/projection effect window/);
+  for(const edit of [b=>b.decisionStates[1].allowedNextStatuses=['approved'],b=>delete b.decisionStates[0].decision,
+    b=>b.staleDecisionGuard.enabled=false,b=>b.staleDecisionGuard.decisionWritePerformed=true,
+    b=>b.boundaries.decisionWritePerformed=true]){
+    const copy=structuredClone(body);edit(copy);assert.throws(()=>accept(copy),{code:'ERR_ASSERTION'});
+  }
   const base='/lab/analysis/rules',id='712345678',target=base+'/'+id;
   const file='55-v390-review4-lab-core-api.log';
   for(const edit of [false,true]){

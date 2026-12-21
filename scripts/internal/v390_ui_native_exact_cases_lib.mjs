@@ -4407,6 +4407,12 @@ function persistedUiLifecycle(caseId, productAction, inputs) {
   else if (caseId === "CLIENT-009") adapter = "client-layout-save";
   assert(adapter, `${caseId} persisted UI lifecycle adapter is not classified`);
   let requestBinding = null;
+  if (adapter === "rule-va-delete") {
+    requestBinding = {mode:"ordered-exact-requests",expectedRequests:[
+      {method:"DELETE",pathTemplate:"/lab/analysis/va-rules/{fixtureId}"},
+      {method:"PUT",pathTemplate:"/ops/api/views/{fixtureId}"},
+    ]};
+  }
   if (adapter === "channel-source-view-pair") {
     const atomicOnvif = ["UI-109", "SRC-066"].includes(caseId);
     const creating = productAction.endpoint.method === "POST";

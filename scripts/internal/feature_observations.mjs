@@ -184,7 +184,9 @@ export function mutationFields(caseId, value, route, stage, normalized) {
   const item=registeredExactCase(caseId);
   const adapter=item.workflow.controlSequence.find(action=>action.actionId===item.oracle.primaryActionId)?.uiLifecycle.adapter;
   let witness;
-  if(adapter==='rule-va-save'){
+  if(adapter==='rule-va-delete' && route.startsWith('/ops/api/views/')){
+    witness=ruleViewBinding(stage==='response'?value.view:value);
+  }else if(adapter==='rule-va-save'){
     const record=stage==='response'?value.vaRule:value;
     witness={name:mutationTextDigest(record?.name),source:mutationSourceWitness(record?.source)};
   }else if(adapter==='auth-user-create'||adapter==='auth-user-update'){
@@ -789,6 +791,24 @@ function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
   verifyRuleSavedDisplay(item.caseId,adapter,fixtureId,readback,mutation.rendered);
 }
 
+// 허용 목록과 기본 규칙은 각각 없어져야 한다. 조회 실패나 비활성 View는 삭제 효과가 아니다.
+export function ruleViewBinding(view){
+  const {viewId,sourceId,allowedRuleIds,defaultRuleId,enabled,allowedOverlayModes}=view;
+  return {viewId,sourceId,allowedRuleIds,defaultRuleId,enabled,mode:allowedOverlayModes?.includes('va-rule')};
+}
+
+function verifyRuleDetach(mutation,writes,id) {
+  const {before,after,denial,returned}=mutation.detachment;
+  const expected={viewId:id,sourceId:id,allowedRuleIds:[],defaultRuleId:'',enabled:true,mode:true};
+  assert.deepEqual(before,{...expected,allowedRuleIds:[id],defaultRuleId:id},'missing original VA reference');
+  const put=writes[1];
+  assert(put.method==='PUT' && put.path==='/ops/api/views/'+id && put.status===200,'wrong VA view update');
+  for(const row of [put.request.witness,put.response.witness,after,returned])
+    assert.deepEqual(row,expected,'VA reference retained or view changed');
+  assert.deepEqual(denial,{role:'viewer',viewId:id,ruleId:id,overlayMode:'va-rule',status:400,
+    reason:'allowed vaRule is required for va-rule mode',created:false},'missing deleted rule session denial');
+}
+
 function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fixtureId) {
   const {values,selection}=mutation;
   const submitted=primary.request.witness;
@@ -864,6 +884,7 @@ function verifyOtherMutation(item, adapter, input, mutation, writes, primary, fi
   }else if(mutation.method==='DELETE'){
     assert.deepEqual(values.before.witness,{id},'delete baseline refers to another fixture');
     assert.deepEqual(saved,{id},'delete response refers to another fixture');
+    if(adapter==='rule-va-delete')verifyRuleDetach(mutation,writes,fixtureId);
     verifyIntegrationMutationSurface(item.caseId,fixtureId,mutation.integrationSurface);
   }
 }

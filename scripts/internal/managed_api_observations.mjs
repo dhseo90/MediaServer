@@ -84,7 +84,7 @@ export function retainedPostPath(state, supplied) {
 
 // 실제 요청 본문, 인증 헤더, URL 인자, 파일명과 자유 형식 문자열은 남기지 않는다.
 // 배열 순서와 길이, 판정에 필요한 공개 식별자와 수치는 원래 응답에 결속한다.
-export function observeResponse(method, route, status, bytes, {mime, role, request} = {}) {
+export function observeResponse(method, route, status, bytes, {mime, role, request, fixturePorts, cacheControl} = {}) {
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS !== '1') return;
   const fields = /^(?:id|sourceIds?|viewIds?|allowedRuleIds|allowedOverlayModes|overlayMode|profileId|ruleId|vaRuleId|tapId|eventId|schema|eventType|kind|status|role|mode|type|operation|result|tracker|effectiveTracker|reid|direction|evidenceFileDeletePermission|reason|resultSourceId|resultViewId|rollbackMode|rollbackSourceId|candidateType|sourceChangeCandidate|ruleChangeCandidate|readinessState|readinessStateCatalog|blockers|blockedReason|crossSiteImpact|affectedSourceIds|sourceHealthStatus|sourceHealthReason|queueStatus|retryCandidate|dryRunResultStatus)$/;
   function project(value, key = '') {
@@ -104,6 +104,28 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
         /^review4-(?:created|duplicate|updated|invalid)$/.test(value)) return value;
     if (key === 'inputSha256' && role === 'development-off' && method === 'SSE' &&
         route.startsWith('/lab/analysis/metadata/stream?') && /^[a-f0-9]{64}$/.test(value)) return value;
+    // 운영 모델의 동적 주소·필드·참조는 고정 계약과 비교할 지문만 보존한다.
+    if(role==='admin' && method==='GET' && status===200){
+      const hash=()=>createHash('sha256').update(value).digest('hex');
+      if(route.startsWith('/ops/api/actions/') &&
+        /^(?:expectedState|blocker|state|audience|defaultReadinessState|readyState|blockedState|pilotCandidate|sourceHealthRecheck|recheckRequest|resultState|executionPreview|sourceHealthBefore|sourceHealthAfter|receiptRef|pilotRef|viewerSafeNoticeDraft|noticeDraft|queuePreview|deliveryBlocker|redactionBoundary|queueState|deliveryTarget|noticeDraftRef|ruleThresholdCandidate|scenarioCandidate|draftPackage|reviewChecklist|applyBlocker|checklistState)$/.test(key))return hash();
+      if(route==='/ops/api/live-operations/vlm-assisted-explanation' && key==='evidenceRefs')return hash();
+      if(route.startsWith('/ops/api/actions/') &&
+        /^(?:reviewer|auditRef|viewerSafeStatuses|requiredChecks|redactionReview|legacyProjectionRefs|sourceOutcomeDiff|clientImpactOutcomeDiff|ruleDraftOutcomeDiff|redactionSummary|handoffMap)$/.test(key))return hash();
+      if(route.startsWith('/ops/api/actions/') &&
+        /^(?:actionRequestRef|approvalDecisionRef|executionCandidateRef|readinessRef|observedOutcomeRef|outcomeDiffRef|eventRecordOutcomeDiff|outcomeObserverId|receiptBundleId|evidenceRefs|reconciliationStatus|receiptState)$/.test(key))return hash();
+      if(route.startsWith('/ops/api/actions/') &&
+        /^(?:route|stage|method|statusModel|readinessStates|pilotStates|draftStates|packageStates|actionKind|requiredRole|requiredScopes|field|dimension|decision|allowedNextStatuses|observerSignals|bundleSignals|handoffRefs)$/.test(key))return hash();
+      if(route==='/ops/api/source-registry/snapshot'){
+        if(key==='sourceKind' && /^[a-z]{1,10}$/.test(value))return value;
+        if(/^(?:canonicalSourceKey|ownerGroup|site|group|floor|zone)$/.test(key))return hash();
+      }
+      if(route.includes('/rule-va-what-if-')){
+        if(/^(?:changedFields|vaFixtureRef|ruleCandidateId|ruleThresholdCandidate|presetCandidate|scenarioCandidate|whatIfResultDelta)$/.test(key))return hash();
+        if(key==='eventRecordRef')return /^EventRecord:aggregate:[1-9]\d*$/.test(value)?value:hash();
+        if(key==='siteId' || key==='sourceGroup')return hash();
+      }
+    }
     if (fields.test(key) && /^[A-Za-z0-9_.-]{1,64}$/.test(value)) return value;
     return undefined;
   }
@@ -117,6 +139,10 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
   console.log(JSON.stringify({method,route:route.split(/[?#]/)[0].replace(/(\/session\/)[^/]+/g,'$1[omitted]'),status,
     role:['admin','operator','viewer','client','integrator','anonymous','development-off'].includes(role) ? role : undefined,
     mime:/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mediaType) ? mediaType : undefined,
+    cacheControlSha256:method==='GET' && role==='admin' && status===200 && route.startsWith('/ops/api/actions/') &&
+      typeof cacheControl==='string' ? createHash('sha256').update(cacheControl).digest('hex') : undefined,
+    fixturePorts:route==='/ops/api/source-registry/snapshot' && method==='GET' && status===200 && role==='admin'
+      ? fixturePorts : undefined,
     request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
 }

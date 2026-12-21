@@ -5,7 +5,7 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "0af5ce5d55f914cab546e4834dd3a37956b85cee2c56e30193482ea9cc74ce97",
+    "implementationProjectionSha256": "90e0c25ccc72a84281319b0213f07c24c9d564991a243af11c0ae5f01922c5ce",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
     "runtimeOracleCatalogSha256": "efc431c45da0fae23419bf9b0136a884108bc5337752cde4afbe92867dcf2b12",
     "selection": "canonical-exact-ordered-test-id"
@@ -127765,7 +127765,19 @@
               "requestMethod": "DELETE",
               "requestPathTemplate": "/lab/analysis/va-rules/{fixtureId}"
             },
-            "requestBinding": null,
+            "requestBinding": {
+              "mode": "ordered-exact-requests",
+              "expectedRequests": [
+                {
+                  "method": "DELETE",
+                  "pathTemplate": "/lab/analysis/va-rules/{fixtureId}"
+                },
+                {
+                  "method": "PUT",
+                  "pathTemplate": "/ops/api/views/{fixtureId}"
+                }
+              ]
+            },
             "requiredPhases": [
               "select-or-open",
               "populate-valid-product-input",
@@ -128095,7 +128107,19 @@
                 "requestMethod": "DELETE",
                 "requestPathTemplate": "/lab/analysis/va-rules/{fixtureId}"
               },
-              "requestBinding": null,
+              "requestBinding": {
+                "mode": "ordered-exact-requests",
+                "expectedRequests": [
+                  {
+                    "method": "DELETE",
+                    "pathTemplate": "/lab/analysis/va-rules/{fixtureId}"
+                  },
+                  {
+                    "method": "PUT",
+                    "pathTemplate": "/ops/api/views/{fixtureId}"
+                  }
+                ]
+              },
               "requiredPhases": [
                 "select-or-open",
                 "populate-valid-product-input",
