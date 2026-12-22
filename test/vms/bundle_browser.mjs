@@ -933,7 +933,11 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
         addCases(feature,groups[i],effects ? effectOracle : sourceOracle);
       }
     }
-    if (shellRunner) addCases(features[1], await shellRunner.checkShell(browser, handle, features[1], isolateContext), 'test/vms/shell_browser.mjs');
+    if (shellRunner) {
+      const cases=await shellRunner.checkShell(browser,handle,features[1],isolateContext);
+      write(path.join(dir,'shell-before-cleanup.json'),{source:provenance,cleanupPending:true,cases});
+      addCases(features[1],cases,'test/vms/shell_browser.mjs');
+    }
     if (usersRunner) {
       const assigned = await usersRunner.checkAssignedAccess(browser,handle.runtime,assignedFeatures,isolateContext);
       const direct=option==='--users-scenarios-integrations'?{invocationId,dir}:undefined;
@@ -1060,6 +1064,8 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     'runtime-before-actions.json',...(ids.includes(liveId)?['live-before-cleanup.json']:[]),...(plans[0]?.operator?['operator-writes.json']:[]),
     ...(channelRunner || rulesRunner ? ['operator-http.jsonl'] : []),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
+    ...(shellRunner?['shell-before-cleanup.json']:[]),
+    ...(clientRunner?['client_dashboard-before-cleanup.json','client_dashboard-step-0.json','client_dashboard-step-1.json','client_dashboard-http.jsonl']:[]),
     ...(dashboardRunner?['ops_dashboard-before-cleanup.json','ops_dashboard-step-0.json','ops_dashboard-step-1.json']:[]),
     ...(option==='--events'?['events-before-cleanup.json','conflict-snapshot.json','conflict-clip.json']:[]),
     ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),

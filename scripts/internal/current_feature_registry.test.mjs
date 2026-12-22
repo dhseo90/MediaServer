@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {buildExactDomAttributeBindingEvidence} from './v390_ui_exact_oracle_runtime.mjs';
 import {domSnapshotDigest} from './v390_ui_completion_oracle_lib.mjs';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
@@ -2277,6 +2277,18 @@ for iteration in (1,2):
     assert.equal(readMeasurement(() => log,ref),'response 403');
     assert.throws(() => readMeasurement(() => log,{...ref,lines:[2,4]}), /invalid/);
     assert.throws(() => readMeasurement(() => log,{...ref,path:['status']}), /ambiguous/);
+  });
+
+  test('overlay sampling requires both languages and the return of every leased map', () => {
+    const lines=[1,2,3,4].map(n=>'[overlay] '+[n,n*10,n*10,2,2,2,0,0,156,264,39,24,78,24].join(' '));
+    assert.deepEqual(overlayRounds(lines),lines);
+    assert.throws(()=>overlayRounds(lines.slice(1)),/missing overlay rounds/);
+    for(const [index,value] of [[1,2],[2,29],[3,29],[4,1],[5,3],[6,3],[7,1],[8,1],[9,0],[10,1],[11,1],[12,0],[13,0],[14,1]]){
+      const samples=[...lines],fields=samples[2].split(' ');
+      fields[index]=String(value);
+      samples[2]=fields.join(' ');
+      assert.throws(()=>overlayRounds(samples),index<9?/overlay usage/:/overlay pixels/);
+    }
   });
 
   test('supervisor seals summary, cleanup and all stages are required', () => {

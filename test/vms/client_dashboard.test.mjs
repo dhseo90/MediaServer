@@ -1,7 +1,39 @@
 // 파일 용도: 허용 채널과 상세 응답의 교집합, 공개 요약, 빈 기록과 제공 불가의 차이를 검사한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {runInNewContext} from 'node:vm';
 import {eligibleViews,projectSummary} from '../../frontend/src/client-dashboard-data.ts';
+
+
+test('viewer scope retains selector, response, navigation and structured form observations', async()=>{
+  const {observeViewerScope,verifyViewerScope}=await import('./client_dashboard_browser.mjs');
+  const owner={files:['source-private.mp4'],other:'Unassigned'};
+  const menus=['/client/live','/client/dashboard'];
+  const form={id:'sourceUrl',name:'',dataset:{},getAttribute:()=>'',value:'masked'};
+  const sample=async ({menu=menus,input=form,key='',response={views:[]},text='Live'}={})=>{
+    const document={
+      body:{innerText:text,getAttribute:name=>name==='data-client-preview'?'false':null},
+      querySelectorAll(selector){
+        if(selector==='nav.image-nav-tabs a[href]')return menu.map(path=>({getAttribute:()=>path}));
+        if(selector==='input,select,textarea')return [input];
+        return selector===key?[{}]:[];
+      }
+    };
+    const page={evaluate:(fn,selectors)=>JSON.parse(JSON.stringify(runInNewContext('('+fn+')(selectors)',{selectors,document})))};
+    return verifyViewerScope(await observeViewerScope(page,response,owner));
+  };
+  await sample();
+  for(const key of ['a[href^="/ops"]','a[href^="/lab"]','pre.raw-json','[data-debug-counter]',
+    '[data-bbox-diagnostics]','[data-rule-editor]','[data-profile-editor]','iframe[src^="/lab"]','[data-vlm-model]']){
+    await assert.rejects(sample({key}),/viewer editor/);
+  }
+  for(const field of ['sourceUrl','rawJson','bboxDiagnostics','password','prompt','rawProviderResponse']){
+    await assert.rejects(sample({response:{views:[{[field]:'leak'}]}}),/form or response/);
+  }
+  for(const value of ['private','[masked]'])await assert.rejects(sample({input:{...form,value}}),/form or response/);
+  await assert.rejects(sample({text:'Unassigned'}),/unassigned or private/);
+  await assert.rejects(sample({menu:menus.concat('/ops/home')}),/unexpected client navigation/);
+});
 
 const view={viewId:'lobby',displayName:'Lobby',showDashboard:true,showEvents:true,showMetadataSummary:true};
 const assigned=eligibleViews({views:[view]},'dashboard')[0];
@@ -66,4 +98,52 @@ test('display and copy keep public fields and drop unavailable metadata and unre
     assert(!JSON.stringify(result).includes('private-marker'));
     for(const key of ['eventDigest','incidentDigest','resolutionDigest','followUpDigest'])assert.equal(result.events[key],undefined);
   }
+});
+
+test('client and operator navigation keep every direct denial, including anonymous search',async()=>{
+  const {verifyShellAccess}=await import('./shell_browser.mjs');
+  const ops=['/ops/home','/ops/dashboard','/ops/recordings','/ops/search','/ops/sources','/ops/rules'];
+  const denied=(role,route)=>({role,route,status:403,location:null});
+  const login=route=>({role:'anonymous',route,status:302,location:'/login'});
+  const row=(role,route,visits,links,error)=>({id:'VMS-SHELL-'+role.toUpperCase(),role,route,result:'PASS',
+    normal:{visits,links:links.map(path=>({path,label:path,current:path===route?'page':null})),
+      access:{direct:{route:role==='admin'?'/ops/users':'/ops',status:role==='viewer'?403:200,location:null},embedded:[0,0]}},
+    error:[login(route),...error],boundary:[320,390,760,1180,1600].map(width=>({width}))});
+  const restricted=['/ops/recordings','/ops/search','/ops/events'];
+  const rows=[
+    row('admin','/ops/home',['/client/live','/ops/home'],[...ops,'/ops/users','/client/live'],[]),
+    row('operator','/ops/recordings',restricted,[...ops,'/client/live'],[login('/ops/search'),denied('operator','/ops/users'),
+      denied('integrator','/ops/recordings'),denied('integrator','/ops/search')]),
+    row('viewer','/client/live',['/client/dashboard'],['/client/live','/client/dashboard'],restricted.map(p=>denied('viewer',p))),
+  ];
+  rows[1].normal.access.debug={route:'/ops/vlm',details:1,raw:1,outside:0,open:false};
+  verifyShellAccess(rows);
+  for(const r of rows)for(const response of [...r.error]){
+    r.error.push({...response,status:200,location:null});
+    assert.throws(()=>verifyShellAccess(rows),/route refusal/);
+    r.error.pop();
+  }
+  rows[1].error.splice(1,1);
+  assert.throws(()=>verifyShellAccess(rows),/route refusal/);
+});
+
+test('client request history must contain restoration, rejected submission, creation, preview failure and logout',async()=>{
+  const {verifyDashboardRequests}=await import('./client_dashboard_browser.mjs');
+  const list='/client/api/views',home='/client/dashboard',events='/client/events',live='/client/live';
+  const first=list+'/9001/dashboard',second=list+'/9002/dashboard',history=list+'/9001/events',form='/client/api/access-requests';
+  const samples=[{route:home,endpoint:first},{route:events,endpoint:history+'?limit=20'},{route:live,endpoint:history+'?limit=6'}];
+  const log=[],view=(route,status=200)=>log.push({role:'viewer',route,status});
+  const admin=(route,status=200)=>log.push({role:'admin',route,status});
+  view(home);view(first);view(first,503);view(first);view(first);view(first);
+  view(events);view(history);view(live);view(history);view(events);view(history);view(home);view(first);
+  view('/client/request-access');view(form,400);view(form,201);
+  admin(home);admin(second,503);admin(second);admin(home);admin(first);admin(list,401);
+  const replay=rows=>verifyDashboardRequests(samples,rows.map(r=>JSON.stringify(r)).join('\n'));
+  replay(log);
+  for(const [i,item] of log.entries()){
+    const copy=structuredClone(log);
+    if(item.status===200)copy.splice(i,1);else copy[i].status=200;
+    assert.throws(()=>replay(copy),/wrong dashboard error|missing viewer request order/);
+  }
+  assert.throws(()=>replay([...log,log.at(-2)]),/after logout/);
 });

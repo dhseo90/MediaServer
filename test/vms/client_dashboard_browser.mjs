@@ -1,8 +1,11 @@
 // 파일 용도: 허용 뷰 응답, 저장 이벤트, 접근 요청과 관리자 미리보기를 실제 브라우저에서 대조한다.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
+import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
+import {measureExactDomText,containsForbiddenResponseMaterial} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {roleContext} from './live_browser.mjs';
 import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 
@@ -30,7 +33,7 @@ function owned(runtime){
   assert(source.enabled && source.kind==='file' && other);
   const event=seedEventRecordFixture(runtime.eventStoragePath,{eventId:'client-summary-'+runtime.runId,
     sourceId:source.sourceId,streamId:source.canonicalSourceKey,scenarioName:'Dashboard observation'});
-  return {...(runtime.durationIteration && {requestUsername:"summary_"+hash(runtime.runId).slice(0,12)}),id:first.viewId,name:first.displayName,second:other.viewId,other:other.displayName,event:event.eventId,
+  return {...(runtime.durationIteration && {requestUsername:"summary_"+hash(runtime.runId).slice(0,12)}),time:event.updateTime,id:first.viewId,name:first.displayName,second:other.viewId,other:other.displayName,event:event.eventId,
     files:sources.filter(s=>s.file).map(s=>s.file)};
 }
 async function get(context,base,url,status=200){
@@ -38,9 +41,9 @@ async function get(context,base,url,status=200){
   assert.equal(response.status(),status,url);
   return response.json();
 }
-async function observe(page,base,path,action,status=200){
+async function observe(page,base,path,action,status=200,raw=false){
   const [response]=await Promise.all([page.waitForResponse(r=>match(base,path)(new URL(r.url())) && r.status()===status),action()]);
-  return response.json();
+  return raw?response:response.json();
 }
 async function selected(page,id){
   await page.locator(byView(id)+'[aria-pressed="true"]').waitFor();
@@ -162,11 +165,295 @@ async function recover(page,base,f){
   await page.click(byView(f.id));await selected(page,f.id);
   return {injected503:true,injectedUnavailable:true,restored:f.event,unassignedHashRejected:true};
 }
+// 격리된 단일 사건과 offline 파일 소스를 기준으로 세 화면을 각각 대조한다.
+// API는 관측 대상이다. 기대 텍스트와 상태는 seed에서 결정한다.
+// 노출 검사는 현행 Exact Oracle의 selector와 literal/structured 구분을 사용한다.
+// 폼 값이나 서버 응답 원문을 공개 관측에 옮기지 않는다.
+const restrictionIds=['CLIENT-012','CLIENT-013','CLIENT-014','CLIENT-015','CLIENT-016','CLIENT-017',
+  'SAFE-015','SAFE-019','SAFE-031'];
+const contracts=restrictionIds.map(exactRuntimeOracleFor);
+const forbiddenSelectors=[...new Set(contracts.flatMap(c=>c.dom.flatMap(d=>d.cardinality?.value===0?[d.selector]:[])))];
+const restrictedKeys=[...new Set(contracts.flatMap(c=>c.forbiddenFields))];
+export async function observeViewerScope(page,payload,f){
+  const sample=await page.evaluate(selectors=>{
+    const formControls=Array.from(document.querySelectorAll('input,select,textarea'),el=>({
+      id:el.id,name:el.name,dataTestid:el.dataset.testid,ariaLabel:el.getAttribute('aria-label'),value:el.value
+    }));
+    const labels=Array.from(document.querySelectorAll('[title],[aria-label]'),el=>
+      [el.title,el.getAttribute('aria-label')].join(' '));
+    return {text:[document.body.innerText,...labels].join('\n'),formControls,
+      menu:Array.from(document.querySelectorAll('nav.image-nav-tabs a[href]'),a=>a.getAttribute('href')),
+      preview:document.body.getAttribute('data-client-preview'),
+      counts:selectors.map(s=>[s,document.querySelectorAll(s).length])};
+  },forbiddenSelectors);
+  const values=sample.formControls.map(c=>c.value);
+  safeText([sample.text,...values].join('\n'),f);
+  const strings=[];
+  function collect(node){
+    if(typeof node==='string')strings.push(node);
+    else if(node && typeof node==='object')Object.values(node).forEach(collect);
+  }
+  collect(payload);
+  safeText(strings.join('\n'),f);
+  const material=measureExactDomText(sample,[],[],restrictedKeys);
+  return {menu:sample.menu,preview:sample.preview,counts:sample.counts,
+    fields:restrictedKeys.map((k,i)=>[k,material.sensitive[i],containsForbiddenResponseMaterial(payload,k,'application/json')]),
+    textSha256:hash(sample.text),responseSha256:hash(JSON.stringify(payload))};
+}
+export function verifyViewerScope(scope){
+  assert(scope?.preview==='false' && /^[0-9a-f]{64}$/.test(scope.textSha256) &&
+    /^[0-9a-f]{64}$/.test(scope.responseSha256),'missing viewer scope observations');
+  assert.deepEqual(scope.menu,['/client/live','/client/dashboard'],'unexpected client navigation');
+  assert.deepEqual(scope.counts,forbiddenSelectors.map(s=>[s,0]),'viewer editor, diagnostic or navigation exposed');
+  assert.deepEqual(scope.fields,restrictedKeys.map(k=>[k,false,false]),'viewer form or response exposed');
+}
+
+const surfaces={
+  incidentDigest:'client-safe-incident-digest',followUpDigest:'client-safe-followup-digest',
+  eventDigest:'client-safe-event-digest',resolutionDigest:'client-safe-resolution-digest',
+  sourceStatusDigest:'client-safe-source-status-digest',maintenanceDigest:'client-safe-maintenance-digest',
+  clientImpactForecast:'client-impact-forecast',clientOperationsNotice:'client-operations-notice',
+  clientActionNoticePreview:'client-action-notice-preview'
+};
+const hidden='sourceUrlIncluded rawEvidenceIncluded debugMaterialIncluded providerMaterialIncluded ruleEditorIncluded actionControlsIncluded eventPostPayloadChanged eventSchemaChanged mediaPathChanged';
+const audit='sourceUrlIncluded rawLocatorIncluded rawJsonIncluded debugMaterialIncluded credentialMaterialIncluded operatorMaterialIncluded eventRecordWritePerformed eventPostPayloadChanged eventSchemaChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged ruleProfilePayloadChanged';
+const neutral=audit+' sourceRegistryWritePerformed publishedViewWritePerformed searchMetricsChanged';
+const forecast=neutral+' commandPlanDetailsIncluded actionControlsIncluded';
+const provenance=hidden+' featureProvenanceIncluded internalEvidenceIncluded';
+const summary='Dashboard observation';
+const severity='attention';
+function offlineView(time,formatted){
+  const signal={sourceStatus:'offline',connectionStatus:'disconnected',videoFrameStatus:'unavailable',
+    metadataStatus:'unavailable',summaryText:'source offline / disconnected',severity,timelineHint:'source unavailable',
+    lastFrameAgeMs:null,metadataAgeMs:null};
+  const forecastItem={sourceImpact:'source may affect live view',viewImpact:'published view available',
+    commandPlanImpact:'command plan impact is summarized without command plan details',
+    liveImpact:'client live may show degraded signal',dashboardImpact:'dashboard shows degraded or recovering summary',
+    eventDigestImpact:'event digest remains viewer-safe',
+    summaryText:'viewer-safe forecast: client surfaces may show unavailable status.',severity,timelineHint:'unavailable'};
+  const notice={noticeStatus:'degraded',viewerSafeTitle:'Degraded notice',
+    viewerSafeBody:'Some live views may be degraded while operators review service status.',timelineHint:'degraded'};
+  const event={eventType:'presence',status:'recorded',severity,time};
+  return {
+    incidentDigest:['incident-digest','incident','sourceLocatorIncluded rawEvidenceIncluded debugMaterialIncluded providerMaterialIncluded eventPostPayloadChanged',
+      {...event,summaryText:summary+' / recorded'},[summary+' / recorded','presence · recorded · '+formatted,severity]],
+    followUpDigest:['follow-up-digest','follow-up',hidden,{followUpStatus:'recorded',severity,time},['recorded',formatted,severity]],
+    eventDigest:['event-digest','event',provenance+' encodedClipPathIncluded',
+      {...event,summaryText:summary+' / presence / recorded',timelineHint:'active event'},
+      [summary+' / presence / recorded','presence · recorded · active event · '+formatted,severity]],
+    resolutionDigest:['resolution-digest','resolution',provenance+' operatorNotesIncluded resolutionStateWritePerformed',
+      {resolutionStatus:'review-needed',resolutionLabel:'review needed',summaryText:summary+' / review needed',
+        timelineHint:'updated resolution',severity,time},
+      [summary+' / review needed','review-needed · review needed · updated resolution · '+formatted,severity]],
+    sourceStatusDigest:['source-status-digest','source-status',neutral+' ruleEditorIncluded actionControlsIncluded',signal,
+      [signal.summaryText,'offline · disconnected · video unavailable · metadata unavailable · source unavailable',severity]],
+    maintenanceDigest:['v340-maintenance-digest','maintenance',neutral+' opsAuditLinkageIncluded dryRunResultIncluded approvalChecklistIncluded recoveryActionIncluded',
+      {maintenanceState:'unavailable',summaryText:'service unavailable summary',severity,timelineHint:'unavailable'},
+      ['service unavailable summary','unavailable · unavailable',severity]],
+    clientImpactForecast:['v350-impact-forecast','impact-forecast',forecast,forecastItem,
+      [forecastItem.summaryText,[forecastItem.sourceImpact,forecastItem.viewImpact,forecastItem.commandPlanImpact].join(' · '),
+        [forecastItem.liveImpact,forecastItem.dashboardImpact,forecastItem.eventDigestImpact,'unavailable'].join(' · '),severity]],
+    clientOperationsNotice:['v350-operations-notice','operations-notice',forecast+' incidentDetailsIncluded',
+      {operationsStatus:'degraded',timelineHint:'degraded'},['degraded','degraded']],
+    clientActionNoticePreview:['v380-action-notice-preview','action-notice-preview',
+      audit+' operatorOnlyBlockerDetailIncluded approvalDecisionDetailIncluded readinessBlockerDetailIncluded actionControlsIncluded actionExecutionPerformed clientNoticeSent noticeDraftPersisted noticeQueueWritePerformed',notice,
+      [notice.viewerSafeTitle,notice.viewerSafeBody,'degraded · degraded']]
+  };
+}
+
+function normalized(value){
+  return value.replace(/\s+/gu,' ').trim();
+}
+
+export function verifyViewerDigests(samples,seed){
+  const {time,event,view}=seed;
+  assert(Number.isSafeInteger(time) && time>1e12 && view==='9001' && event.startsWith('client-summary-'),'wrong event seed');
+  assert.deepEqual(samples.map(s=>s.route),[home,events,'/client/live'],'missing viewer screen');
+  for(const sample of samples){
+    const {api,dom,route:path,locale,zone}=sample;
+    const live=path==='/client/live',leaf=path===home?'dashboard':live?'events?limit=6':'events?limit=20';
+    assert(sample.role==='viewer' && sample.view===view && sample.event===event && sample.status===200 &&
+      sample.method==='GET' && sample.endpoint===route(view,leaf) && Array.isArray(sample.writes) && sample.writes.length===0,'wrong viewer request or write');
+    assert.deepEqual(api.recent,[{eventId:event,eventType:'presence',status:'recorded',className:'person',trackId:1,
+      startTime:time,updateTime:time,endTime:time,zoneId:'',lineId:'',scenarioName:summary,scenarioPhase:''}],'wrong scoped event');
+    verifyViewerScope(sample.scope);
+    const value=normalized(new Date(time).toLocaleString(locale,{timeZone:zone}));
+    const expected=offlineView(time,value);
+    assert.deepEqual(Object.keys(api).sort(),['recent',...Object.keys(expected)].sort(),'wrong scoped client fields');
+    assert.deepEqual(Object.keys(dom).sort(),Object.keys(expected).sort(),'missing client panel');
+    for(const [key,[schema,id,denied,fields,words]] of Object.entries(expected)){
+      const isNotice=key.includes('Notice'),preview=key==='clientActionNoticePreview';
+      const item={...fields,[isNotice?'noticeId':'digestId']:'client-'+id+'-1'};
+      const model={schema:'media-server.client.'+schema+'.v1',provided:true,viewerSafe:true,
+        ...(key!=='incidentDigest' && {publishedViewScoped:true}),
+        ...(preview && {viewerSafeActionNoticePreview:true,previewOnly:true,statusTimelineOnly:true,
+          noticeStatusCatalog:['maintenance','degraded','recovering','available']}),
+        ...Object.fromEntries(denied.split(' ').map(k=>[k,false])),
+        itemCount:1,[isNotice?'noticeItems':'digestItems']:[item]};
+      assert.deepEqual(api[key],model,'wrong scoped client model: '+key);
+      assert.deepEqual(dom[key],{id:surfaces[key],visible:true,controls:0,rows:[words]},'wrong viewer display: '+key);
+    }
+  }
+}
+
+// 3개 화면의 브라우저 응답과 표시를 이동 전에 보존한다. 다른 네트워크 응답은 섞지 않는다.
+export async function recordViewerPanel(page,response,f,writes){
+  const url=new URL(response.url()),payload=await response.json(),path=new URL(page.url()).pathname;
+  assert.equal(url.origin,new URL(page.url()).origin);
+  const root=path==='/client/live'?'#liveDockEvents':'.client-digests';
+  const panel=page.locator(root);
+  await panel.locator('[data-testid="client-safe-event-digest"] article strong').waitFor();
+  const {dom,locale,zone}=await panel.evaluate((host,markers)=>{
+    const visible=el=>el.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
+      !el.closest('[aria-hidden="true"],[hidden]') && getComputedStyle(el).opacity!=='0';
+    const dom={};
+    for(const [name,id] of Object.entries(markers)){
+      const nodes=host.querySelectorAll('[data-testid="'+id+'"]');
+      if(nodes.length!==1)continue;
+      const node=nodes[0];
+      const leaves=Array.from(node.querySelectorAll('article'),item=>Array.from(item.querySelectorAll('strong,span,small')));
+      dom[name]={id:node.dataset.testid,visible:visible(node)&&leaves.every(row=>row.every(visible)),
+        controls:node.querySelectorAll('button,input,select,textarea,a,[role=button]').length,
+        rows:leaves.map(row=>row.map(el=>el.textContent.replace(/\s+/gu,' ').trim()))};
+    }
+    const {locale,timeZone}=Intl.DateTimeFormat().resolvedOptions();
+    return {dom,locale,zone:timeZone};
+  },surfaces);
+  const who=await get(page.context(),url.origin,'/auth/whoami');
+  assert(who.authenticated);
+  assert(payload.events.provided===true && payload.view.showEvents===true);
+  const api=Object.fromEntries(['recent',...Object.keys(surfaces)].map(k=>[k,payload.events[k]]));
+  for(const record of Object.values(api)){
+    assert(!/(?:rtsp|https?|wss?):\/\/|passwordHash|tokenHash|sessionId/i.test(JSON.stringify(record)));
+  }
+  const locator=path==='/client/live'?'#liveDockEvents .live-dock-event a[href*="event='+f.event+'"]':'[data-client-event="'+f.event+'"]';
+  await page.locator(locator).first().waitFor();
+  const scope=await observeViewerScope(page,payload,f);
+  return {scope,role:who.role,view:payload.view.viewId,event:f.event,route:path,api,dom,locale,zone,
+    status:response.status(),method:response.request().method(),endpoint:url.pathname+url.search,writes:[...writes]};
+}
+
+// 다른 한 뷰에만 범위를 가진 별도 로그인으로 첫 계정의 사건이 넘어오지 않는지 확인한다.
+async function isolatedViewer(browser,runtime,admin,isolate,f){
+  const base=runtime.httpBase,name='dashboard-peer',users='/ops/api/users';
+  const password='Vw7!'+randomBytes(20).toString('hex');
+  const fields={username:name,role:'viewer',displayName:'Dashboard peer',viewId:f.second,
+    scopes:fixtureViewerScopes(f.second),enabled:true,mustChangePassword:false};
+  const getUser=async()=>(await get(admin,base,users)).users.find(u=>u.username===name);
+  assert.equal(await getUser(),undefined);
+  let role,result;
+  const created=await admin.request.post(base+users,{data:{...fields,password},headers:{Origin:base},maxRedirects:0});
+  assert.equal(created.status(),201);
+  try{
+    role=await roleContext(browser,runtime,'viewer',isolate,password,name);
+    const {context}=role;
+    const assigned=(await get(context,base,list)).views.map(v=>v.viewId);
+    assert.deepEqual(assigned,[f.second]);
+    const denied=[];
+    for(const path of [route(f.id),route(f.id,'events?limit=20')]){
+      const response=await context.request.get(base+path,{maxRedirects:0});
+      const body=await response.text();
+      assert.equal(response.status(),403);
+      assert(!body.includes(f.event) && !body.includes(summary));
+      denied.push([path,response.status(),hash(body)]);
+    }
+    const page=await context.newPage();
+    const next=await observe(page,base,route(f.second),()=>page.goto(base+link(home,f.second)));
+    await selected(page,f.second);
+    assert.equal(next.view.viewId,f.second);
+    assert(!JSON.stringify(next).includes(f.event) && !JSON.stringify(next).includes(summary));
+    const text=await page.locator('body').innerText();
+    safeText(text,{...f,other:f.name});
+    assert(!text.includes(summary) && !text.includes(f.event));
+    assert.deepEqual(role.blocked,[]);
+    result={role:role.role,assigned,denied,view:next.view.viewId,events:next.events.recent.map(r=>r.eventId),
+      cards:await page.locator('[data-client-event]').evaluateAll(nodes=>nodes.map(n=>n.dataset.clientEvent)),pageSha256:hash(text)};
+  }finally{
+    try{await role?.context.close();}
+    finally{
+      const disabled=await admin.request.post(base+users+'/'+name+'/disable',{headers:{Origin:base},maxRedirects:0});
+      assert.equal(disabled.status(),200);
+      assert.equal((await getUser()).enabled,false);
+    }
+  }
+  return {...result,disabled:true};
+}
+
+// 페이지 요청과 격리 계정의 API 호출은 발생 지점이 다르다. 자동 갱신 GET은
+// 허용하되 실패·복원·접근 요청·미리보기·로그아웃의 순서와 응답은 각각 한정한다.
+export function verifyDashboardRequests(samples,raw){
+  const rows=raw.toString().trim().split('\n').map(line=>JSON.parse(line))
+    .filter(r=>!r.route.startsWith('/client/assets/'));
+  const form='/client/api/access-requests',first=route('9001'),second=route('9002');
+  const point=r=>[r.role,r.route,r.status];
+  const viewer=(url,status=200)=>['viewer',url,status],admin=(url,status=200)=>['admin',url,status];
+  const critical=rows.filter(r=>r.status!==200 || r.route===form);
+  assert.deepEqual(critical.map(point),[viewer(first,503),viewer(form,400),viewer(form,201),
+    admin(second,503),admin(list,401)],'wrong dashboard error or access response');
+  let at=-1;
+  function next(point){
+    const [role,url,status]=point;
+    at=rows.findIndex((r,i)=>i>at && r.role===role && r.route===url && r.status===status);
+    assert(at>=0,'missing viewer request order');
+  }
+  for(const [index,item] of samples.entries()){
+    next(viewer(item.route));
+    next(viewer(item.endpoint.split('?')[0]));
+    if(index===0){
+      next(viewer(first,503));
+      // 복원, 제공 불가 주입, 원래 사건 복원
+      for(let i=0;i<3;i++)next(viewer(first));
+    }
+  }
+  for(const step of [viewer(events),viewer(route('9001','events')),viewer(home),viewer(first),viewer(access),
+    viewer(form,400),viewer(form,201),admin(home),admin(second,503),admin(second),admin(home),admin(first),admin(list,401)])
+    next(step);
+  assert(at===rows.length-1 && rows.every((r,i)=>r.role===(i<=rows.indexOf(critical[2])?'viewer':'admin') &&
+    !(r.role==='viewer' && r.route.startsWith(list+'/') && !r.route.startsWith(list+'/9001/'))),
+    'unexpected client access or response after logout');
+}
+
+export function verifyDashboardEvidence(rows,invocation,http){
+  const key=({id,role,route,control})=>[id,role,route,control];
+  assert.deepEqual(rows.map(key),cases.map(key),'wrong client action or principal');
+  assert(rows.every(r=>r.result==='PASS'),'failed client action');
+  verifyDashboardRequests(rows[0].normal.samples,http);
+  const [one,pending,preview]=rows,n=one.normal,b=one.boundary,e=one.error;
+  const event='client-summary-'+invocation,view='9001',other='9002',peer=e.isolated;
+  assert(one.role==='viewer' && one.route===home && one.id===cases[0].id &&
+    n.assigned.length===1 && n.assigned[0]===view && n.event===event && n.health==='offline' &&
+    n.digestRows===1 && n.disclosure?.exposed===false && /^[a-f0-9]{64}$/.test(n.disclosure.sha256),'wrong viewer or view');
+  verifyViewerDigests(n.samples,{time:n.seedTime,event,view});
+  assert(e.otherDashboard===403 && e.otherEvents===403 && e.recovery?.injected503===true && e.recovery.injectedUnavailable===true &&
+    e.recovery.restored===event && e.recovery.unassignedHashRejected===true && b.focusedEvent===true &&
+    b.liveReturn===link('/client/live',view) && b.returned===true,'missing dashboard refusal or return');
+  assert(peer?.role==='viewer' && peer.assigned.length===1 && peer.assigned[0]===other && peer.view===other &&
+    peer.events.length===0 && peer.cards.length===0 && peer.disabled===true && /^[a-f0-9]{64}$/.test(peer.pageSha256),
+    'wrong isolated viewer or retained account');
+  assert.deepEqual(peer.denied.map(([url,status,sha])=>[url,status,/^[a-f0-9]{64}$/.test(sha)]),
+    [[route(view),403,true],[route(view,'events?limit=20'),403,true]],'wrong isolated refusal');
+  assert(pending.id===cases[1].id && pending.normal.pending===1 && pending.normal.readback===true &&
+    pending.error.invalid===400 && pending.error.unassigned===403 && pending.boundary.injectedEmptyList===true &&
+    pending.boundary.unchanged===true && pending.boundary.newAccount===false &&
+    /^released$|request is already canceled/i.test(preview.boundary.settled) && preview.id===cases[2].id &&
+    preview.role==='admin' && preview.boundary.selected===other && preview.normal.preview===true && preview.normal.returned===true &&
+    preview.error.injectedPeer===503 && preview.error.logout===401,'wrong dashboard preview or pending access');
+}
+
 async function viewer(page,base,f,dir){
+  const writes=[],samples=[];
+  const collect=!f.requestUsername;
+  const monitor=r=>{
+    const path=new URL(r.url()).pathname;
+    if(!['GET','HEAD','OPTIONS'].includes(r.method()))
+      writes.push([r.method(),path]);
+  };
+  if(collect)page.on('request',monitor);
   const context=page.context();
   const assigned=(await get(context,base,list)).views.map(v=>v.viewId);
   assert.deepEqual(assigned,[f.id]);
-  const data=await observe(page,base,route(f.id),()=>page.goto(base+home));
+  const initial=await observe(page,base,route(f.id),()=>page.goto(base+home),200,true);
+  const data=await initial.json();
   await selected(page,f.id);
   assert.equal(data.view.viewId,f.id);assert.equal(data.health.status,'offline');
   assert.equal(data.events.provided,true);
@@ -182,6 +469,7 @@ async function viewer(page,base,f,dir){
   await page.locator(row).waitFor();
   assert(await page.locator(panel+' a[href="'+link('/client/live',f.id)+'"]').isVisible());
   const disclosure=await safe(page,f);
+  if(collect)samples.push(await recordViewerPanel(page,initial,f,writes));
   const copies=await copy(page,f),files=[];
   const settings=await presets(page,f,dir);
   const recovery=await recover(page,base,f);
@@ -200,7 +488,8 @@ async function viewer(page,base,f,dir){
     await safe(page,f);
   }
   const target=page.locator(row+' a[href="'+href+'"]');
-  const dataEvents=await observe(page,base,route(f.id,'events'),()=>target.click());
+  const detailResponse=await observe(page,base,route(f.id,'events'),()=>target.click(),200,true);
+  const dataEvents=await detailResponse.json();
   await page.waitForURL(base+href);
   assert(dataEvents.events.recent.some(item=>item.eventId===f.event));
   const active=page.locator(row+'[aria-current=true]');
@@ -209,18 +498,28 @@ async function viewer(page,base,f,dir){
   assert.deepEqual(await page.locator('[data-client-event]').evaluateAll(nodes=>nodes.map(n=>n.dataset.clientEvent)),
     dataEvents.events.recent.map(item=>item.eventId));
   await safe(page,f);
+  if(collect)samples.push(await recordViewerPanel(page,detailResponse,f,writes));
   for(const layout of layouts)files.push(await capture(page,dir,'detail',row,...layout));
   const back=link('/client/live',f.id);
   const live=page.locator('.client-events-head a[href^="/client/live"]');
   assert.equal(await live.getAttribute('href'),back);
-  await live.press('Enter');await page.waitForURL(base+back);
+  const dock=collect?await observe(page,base,route(f.id,'events'),()=>live.press('Enter'),200,true):await live.press('Enter');
+  await page.waitForURL(base+back);
   await page.locator('[data-source-view="'+f.id+'"][aria-selected="true"]').waitFor();
+  if(collect){
+    samples.push(await recordViewerPanel(page,dock,f,writes));
+  }
   await page.goto(base+href);await active.waitFor();
   await page.locator(detail+' a[href="'+link(home,f.id)+'"]').click();
   await selected(page,f.id);
   await get(context,base,route(f.second),403);
   await get(context,base,route(f.second,'events?limit=20'),403);
-  return {normal:{assigned,disclosure,health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
+  if(collect){
+    page.off('request',monitor);
+    assert.deepEqual(writes,[],'viewer write before dashboard return');
+    verifyViewerDigests(samples,{view:f.id,time:f.time,event:f.event});
+  }
+  return {normal:{assigned,disclosure,...(collect && {samples,seedTime:f.time}),health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
     error:{recovery,otherDashboard:403,otherEvents:403},boundary:{files,focusedEvent:true,liveReturn:back,returned:true}};
 }
 
@@ -332,13 +631,17 @@ export async function checkClient(browser,handle,feature,isolate,dir){
     user=await roleContext(browser,runtime,'viewer',isolate);
     current=await open(user);
     const viewing=await viewer(current,base,f,dir);
+    if(!runtime.durationIteration)viewing.error.isolated=await isolatedViewer(browser,runtime,admin.context,isolate,f);
     save('step-0',viewing);
     const pending=await requestAccess(current,admin.context,base,f);
     save('step-1',pending);
     current=await open(admin);
     const management=await preview(current,base,f);
     assert.deepEqual([...user.blocked,...admin.blocked,...errors],[]);
-    return [viewing,pending,management].map((data,i)=>({...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...data}));
+    const rows=[viewing,pending,management].map((data,i)=>({...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...data}));
+    if(!runtime.durationIteration)verifyDashboardEvidence(rows,runtime.runId,
+      fs.readFileSync(path.join(dir,'client_dashboard-http.jsonl')));
+    return rows;
   }catch(error){
     const state=await current?.locator('body').innerText({timeout:1000}).then(s=>s.slice(0,2400)).catch(()=>null);
     save('failure',{message:error.message,stack:error.stack,state,errors});

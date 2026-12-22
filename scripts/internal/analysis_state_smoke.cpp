@@ -43,6 +43,158 @@
 #include <vector>
 #include <unistd.h>
 
+#if MEDIA_SERVER_USE_PANGOCAIRO
+// 기존 분석 단위 검사 안에서 실제 렌더러의 글꼴 대여와 화소를 관측한다.
+// 실행 파일의 다른 Pango 사용자나 제품 빌드에는 관측 함수를 노출하지 않는다.
+#include <pango/pangocairo.h>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <set>
+
+namespace overlay_observation {
+struct Trace {
+    std::mutex mutex;
+    std::condition_variable concurrent;
+    std::set<PangoFontMap*> owned;
+    std::atomic<unsigned> contexts{0}, layouts{0}, maps{0}, created{0};
+    unsigned claims{0}, releases{0}, peak{0};
+    bool invalid{false};
+};
+inline Trace trace;
+
+inline void Released(gpointer count, GObject*) {
+    --*static_cast<std::atomic<unsigned>*>(count);
+}
+inline void Track(GObject* object, std::atomic<unsigned>& count) {
+    ++count;
+    g_object_weak_ref(object, Released, &count);
+}
+inline PangoFontMap* NewMap() {
+    auto* map = pango_cairo_font_map_new();
+    if (map) {
+        ++trace.created;
+        Track(G_OBJECT(map), trace.maps);
+    }
+    return map;
+}
+inline PangoContext* Context(PangoFontMap* map) {
+    {
+        std::unique_lock<std::mutex> lock(trace.mutex);
+        if (!trace.owned.insert(map).second) trace.invalid = true;
+        ++trace.claims;
+        // 첫 대여 두 건을 겹쳐 실제 동시 대여를 확인한다. 실패 시 교착하지 않는다.
+        if (trace.claims == 2) trace.concurrent.notify_one();
+        if (trace.claims == 1 && !trace.concurrent.wait_for(lock, std::chrono::seconds(5),
+                [] { return trace.claims >= 2; })) trace.invalid = true;
+        trace.peak = std::max(trace.peak, static_cast<unsigned>(trace.owned.size()));
+    }
+    auto* context = pango_font_map_create_context(map);
+    Track(G_OBJECT(context), trace.contexts);
+    return context;
+}
+inline PangoLayout* Layout(PangoContext* context) {
+    auto* layout = pango_layout_new(context);
+    Track(G_OBJECT(layout), trace.layouts);
+    return layout;
+}
+inline void Return(GAsyncQueue* queue, PangoFontMap* map) {
+    {
+        std::lock_guard<std::mutex> lock(trace.mutex);
+        if (trace.owned.erase(map) != 1) trace.invalid = true;
+        ++trace.releases;
+    }
+    g_async_queue_push(queue, map);
+}
+}  // namespace overlay_observation
+
+// macOS 전용 풀의 생성·대여·반환을 그대로 호출하고 그 수명만 센다.
+#define pango_cairo_font_map_new overlay_observation::NewMap
+#define pango_font_map_create_context overlay_observation::Context
+#define pango_layout_new overlay_observation::Layout
+#define g_async_queue_push overlay_observation::Return
+#include "../../src/analysis/overlay_renderer.cpp"
+#undef g_async_queue_push
+#undef pango_layout_new
+#undef pango_font_map_create_context
+#undef pango_cairo_font_map_new
+
+namespace overlay_observation {
+inline std::array<unsigned, 2> pixel_counts{};
+inline std::array<std::pair<int, int>, 2> sizes{};
+inline void Draw(unsigned index) {
+    analysis::RawVideoFrame rgb;
+    rgb.width = 720;
+    rgb.height = 64;
+    rgb.format = analysis::PixelFormat::RGB;
+    rgb.data.assign(rgb.width * rgb.height * 3, 0);
+    auto bgr = rgb;
+    bgr.format = analysis::PixelFormat::BGR;
+    const std::string label = index == 0 ? "사람" : "Person";
+    const auto size = analysis::MeasureOverlayText(rgb, label, 1);
+    const analysis::Color ink{233, 117, 23};
+    analysis::DrawOverlayText(&rgb, 2, 2, label, ink, 1);
+    analysis::DrawOverlayText(&bgr, 2, 2, label, ink, 1);
+    unsigned colored = 0;
+    for (size_t i = 0; i < rgb.data.size(); i += 3) {
+        if (rgb.data[i] != bgr.data[i + 2] || rgb.data[i + 1] != bgr.data[i + 1] ||
+            rgb.data[i + 2] != bgr.data[i]) throw std::runtime_error("overlay channel mismatch");
+        if (rgb.data[i] > rgb.data[i + 1] && rgb.data[i + 1] > rgb.data[i + 2]) ++colored;
+    }
+    if (!colored || size.width <= 0 || size.height <= 0) throw std::runtime_error("overlay text absent");
+    pixel_counts[index] = colored;
+    static std::array<std::vector<unsigned char>, 2> reference;
+    const auto measured = std::make_pair(size.width, size.height);
+    if (reference[index].empty()) sizes[index] = measured;
+    if (measured != sizes[index]) throw std::runtime_error("overlay measurement drift");
+    if (reference[index].empty()) reference[index] = rgb.data;
+    if (rgb.data != reference[index]) throw std::runtime_error("overlay changed after thread replacement");
+}
+
+inline void Verify() {
+    for (int round = 1; round <= 4; ++round) {
+        std::array<std::exception_ptr, 2> failures{};
+        std::mutex mutex;
+        std::condition_variable ready;
+        unsigned entered = 0;
+        const auto request = [&](unsigned i) {
+            try {
+                std::unique_lock<std::mutex> lock(mutex);
+                ++entered;
+                ready.notify_all();
+                ready.wait(lock, [&] { return entered >= 2; });
+                lock.unlock();
+                Draw(i);
+            } catch (...) { failures[i] = std::current_exception(); }
+        };
+        std::thread first(request, 0);
+        try {
+            std::thread second(request, 1);
+            second.join();
+        } catch (...) {
+            { std::lock_guard<std::mutex> lock(mutex); entered = 2; }
+            ready.notify_all();
+            first.join();
+            throw;
+        }
+        first.join();
+        for (auto failure : failures) if (failure) std::rethrow_exception(failure);
+        std::cout << "[overlay] " << round << " " << trace.claims << " " << trace.releases << " "
+                  << trace.peak << " " << trace.created << " " << trace.maps << " " << trace.contexts << " "
+                  << trace.layouts << " " << pixel_counts[0] << " " << pixel_counts[1]
+                  << " " << sizes[0].first << " " << sizes[0].second
+                  << " " << sizes[1].first << " " << sizes[1].second << "\n";
+#ifdef __APPLE__
+        if (trace.invalid || trace.claims != 10u * round || trace.releases != trace.claims ||
+            !trace.owned.empty() || trace.peak != 2 || trace.created != trace.maps || trace.created != 2 || trace.contexts || trace.layouts)
+            throw std::runtime_error("overlay map or context lifetime");
+#endif
+    }
+}
+}  // namespace overlay_observation
+
+#endif
+
 namespace {
 
 using namespace analysis;
@@ -3272,6 +3424,9 @@ int main(int argc, char** argv) {
         unsigned failures = 0;
         for (const auto check : {VerifyEventRecorderMediaHooks, VerifyVaRuntimeMetadataBuilder,
                                  VerifyVaMetadataSubscriptionFilter, VerifyRuleTrackingPolicyProfileContract,
+#if MEDIA_SERVER_USE_PANGOCAIRO
+                                 overlay_observation::Verify,
+#endif
                                  VerifyJpegLayouts}) {
             try { check(); }
             catch (const std::exception& ex) { ++failures; std::cerr << "[fail] " << ex.what() << "\n"; }

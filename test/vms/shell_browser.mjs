@@ -382,6 +382,36 @@ export function validateShellCases(feature) {
   assert.deepEqual(cases, feature.definition.uiCases, 'registered shell cases differ from their independent fixture');
 }
 
+// 메뉴, 다른 역할의 직접 접근 및 운영 전용 진단을 같은 브라우저 실행에서 대조한다.
+export function verifyShellAccess(rows){
+  assert.deepEqual(rows.map(r=>[r.id,r.role,r.route]),cases.map(r=>[r.id,r.role,r.route]),'wrong shell roles');
+  const [admin,operator,viewer]=rows;
+  for(const row of rows){
+    const {links,access}=row.normal;
+    const expected=row===viewer?clientLinks:[...opsLinks,...(row===admin?['/ops/users']:[]),'/client/live'];
+    assert.deepEqual(links.map(item=>item.path).sort(),[...expected].sort(),'unexpected shell navigation');
+    assert.deepEqual(links.filter(l=>l.current==='page').map(l=>l.path),[row.route],'wrong current shell route');
+    assert(links.every(l=>l.label.trim()) && row.result==='PASS','missing shell labels');
+    assert.deepEqual(row.boundary.map(b=>b.width),[320,390,760,1180,1600],'missing shell layout');
+    const url=row===admin?'/ops/users':'/ops';
+    assert.deepEqual(access.direct,{route:url,status:row===viewer?403:200,location:null},'wrong shell access');
+    assert.deepEqual(access.embedded,[0,0],'Lab embedded in shell');
+    // 성공 응답이 거부 행과 함께 남는 경우도 검사한다. 순서는 direct 호출과 같다.
+    const anonymous=route=>({route,status:302,role:'anonymous',location:'/login'});
+    const denied=(role,route)=>({route,status:403,role,location:null});
+    const refusals=[anonymous(row.route)];
+    if(row===operator)refusals.push(anonymous('/ops/search'),denied('operator','/ops/users'),
+      denied('integrator','/ops/recordings'),denied('integrator','/ops/search'));
+    if(row===viewer)refusals.push(...['/ops/recordings','/ops/search','/ops/events'].map(route=>denied('viewer',route)));
+    assert.deepEqual(row.error,refusals,'missing or conflicting shell route refusal');
+  }
+  assert.deepEqual(viewer.normal.visits,['/client/dashboard']);
+  assert.deepEqual(admin.normal.visits,['/client/live','/ops/home']);
+  assert.deepEqual(operator.normal.visits,['/ops/recordings','/ops/search','/ops/events']);
+  assert.deepEqual(operator.normal.access.debug,{route:'/ops/vlm',details:1,raw:1,outside:0,open:false},
+    'operator diagnostics escaped folded details');
+}
+
 export async function checkShell(browser, handle, feature, isolateContext) {
   const base = handle.runtime.httpBase;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -415,6 +445,8 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         assert.equal(selected, route);
         const links = await menu(page, expected, route);
         const denied = [{...await direct(anonymous, base, route, 302), role:'anonymous'}];
+        const access={direct:await direct(context,base,role==='admin'?'/ops/users':'/ops',viewer?403:200),
+          embedded:await Promise.all(['[data-lab-editor]','iframe[src^="/lab"]'].map(s=>page.locator(s).count()))};
         const boundary = [];
         for (const [width, lang, theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','dark'],[1180,'en','light'],[1600,'ko','light']]) {
           const sample=await measureShell(page, width, lang, theme, viewer);
@@ -464,6 +496,12 @@ export async function checkShell(browser, handle, feature, isolateContext) {
               home.appearance.push(measured);
             }
           }
+          await navigate(page,base,'/ops/vlm');
+          const folded='details#opsVlmRawDetails[data-vlm-task="raw-debug"]';
+          access.debug={route:new URL(page.url()).pathname,details:await page.locator(folded).count(),
+            raw:await page.locator(folded+' pre#opsVlmRaw').count(),
+            outside:await page.locator('pre#opsVlmRaw').count()-await page.locator(folded+' pre#opsVlmRaw').count(),
+            open:await page.locator(folded).evaluate(el=>el.open)};
         } else {
           await page.setViewportSize({width:390,height:900});
           await page.locator('header[data-vms-shell="compact"]').waitFor();
@@ -476,9 +514,10 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         }
         assert.deepEqual(rejected, []);
         results.push({...test, role:principal.role, route:selected, result:'PASS', oracleSha256:feature.files[test.oracle],
-          normal:{links, visits, workspaces,...(home && {home})}, error:denied, boundary});
+          normal:{links, visits, workspaces,access,...(home && {home})}, error:denied, boundary});
       } finally { await context.close(); }
     }
   } finally { await anonymous.close(); }
+  verifyShellAccess(results);
   return results;
 }

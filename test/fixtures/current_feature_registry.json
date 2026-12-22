@@ -6345,7 +6345,13 @@
       "id": "SRC-029",
       "sources": [
         "src/ingress/source_view_application_service.cpp",
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -6356,22 +6362,36 @@
         "frontend/src/ops.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 source URL 비노출",
       "expect": {
@@ -6406,7 +6426,26 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -20476,7 +20515,8 @@
       "id": "CLIENT-013",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20488,15 +20528,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -20506,7 +20559,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 Lab navigation 숨김",
       "expect": {
@@ -20545,7 +20599,21 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -20566,7 +20634,8 @@
       "sources": [
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20577,15 +20646,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -20595,7 +20677,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 raw JSON 비노출",
       "expect": {
@@ -20634,7 +20717,21 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -20655,7 +20752,8 @@
       "sources": [
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20666,15 +20764,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -20684,7 +20795,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 debugCounters 비노출",
       "expect": {
@@ -20723,7 +20835,21 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -20744,7 +20870,8 @@
       "sources": [
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20755,15 +20882,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -20773,7 +20913,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 BBox diagnostics 비노출",
       "expect": {
@@ -20812,7 +20953,21 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -20833,7 +20988,8 @@
       "sources": [
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20844,15 +21000,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -20862,7 +21031,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 rule/profile editor 비노출",
       "expect": {
@@ -20901,7 +21071,21 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21392,7 +21576,8 @@
       "id": "CLIENT-023",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21413,14 +21598,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v250_client_safe_incident_digest.mjs"
+        "scripts/internal/verify_v250_client_safe_incident_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v250_client_safe_incident_digest.mjs",
@@ -21462,7 +21657,18 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21482,7 +21688,8 @@
       "id": "CLIENT-024",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21494,22 +21701,34 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v280_client_safe_followup_digest.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v280_client_safe_followup_digest.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "Client-safe follow-up digest API/UI",
       "expect": {
@@ -21544,7 +21763,19 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21564,7 +21795,8 @@
       "id": "CLIENT-025",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21576,22 +21808,34 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v310_client_safe_event_digest.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v310_client_safe_event_digest.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "V310-S04 Client-safe event digest API/UI",
       "expect": {
@@ -21626,7 +21870,19 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21640,7 +21896,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-client-safe-event-digest"
+      ]
     },
     {
       "id": "CLIENT-026",
@@ -21716,7 +21975,8 @@
       "id": "CLIENT-027",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21728,22 +21988,34 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "V320 Step 9 Client-safe resolution digest API/UI",
       "expect": {
@@ -21778,7 +22050,19 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21792,13 +22076,17 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-client-safe-resolution-digest"
+      ]
     },
     {
       "id": "CLIENT-028",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21810,22 +22098,34 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v330_client_safe_source_status_digest.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v330_client_safe_source_status_digest.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "V330 Step 7 Client-safe source status digest API/UI",
       "expect": {
@@ -21860,7 +22160,19 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21874,13 +22186,17 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v330-client-safe-source-status-digest"
+      ]
     },
     {
       "id": "CLIENT-029",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -21901,14 +22217,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs"
+        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
@@ -21950,7 +22276,18 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -21964,7 +22301,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-client-safe-maintenance-digest"
+      ]
     },
     {
       "id": "CLIENT-030",
@@ -22017,7 +22357,8 @@
       "id": "CLIENT-031",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -22038,14 +22379,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v350_client_impact_forecast.mjs"
+        "scripts/internal/verify_v350_client_impact_forecast.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v350_client_impact_forecast.mjs",
@@ -22087,7 +22438,18 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -22107,7 +22469,8 @@
       "id": "CLIENT-032",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -22128,14 +22491,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v350_client_safe_operations_notice.mjs"
+        "scripts/internal/verify_v350_client_safe_operations_notice.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v350_client_safe_operations_notice.mjs",
@@ -22177,7 +22550,18 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -22562,7 +22946,8 @@
       "id": "CLIENT-040",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -22583,14 +22968,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs"
+        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
@@ -22632,7 +23027,18 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26156,7 +26562,13 @@
     {
       "id": "SAFE-015",
       "sources": [
-        "src/ingress/product_ui_server_pages.cpp"
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26171,17 +26583,29 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "scripts/internal/v390_ui_native_exact_cases_lib.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_case_runtime.mjs"
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26222,7 +26646,25 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26325,7 +26767,12 @@
       "id": "SAFE-019",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26342,14 +26789,26 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26389,7 +26848,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26408,7 +26884,13 @@
     {
       "id": "SAFE-020",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26425,14 +26907,26 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26472,7 +26966,25 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26906,7 +27418,13 @@
     {
       "id": "SAFE-069",
       "sources": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26922,14 +27440,23 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26970,7 +27497,22 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -26989,19 +27531,40 @@
     {
       "id": "SAFE-096",
       "sources": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v310_client_safe_event_digest.mjs"
+        "scripts/internal/verify_v310_client_safe_event_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
-        "scripts/internal/verify_v310_client_safe_event_digest.mjs"
+        "scripts/internal/verify_v310_client_safe_event_digest.mjs",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "V310-S04 client-safe event digest boundary",
       "expect": {
@@ -27021,7 +27584,26 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27303,7 +27885,13 @@
     {
       "id": "SAFE-190",
       "sources": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -27315,18 +27903,29 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs"
+        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "action": "V380 Step 11 Client-safe Action Notice Preview redaction boundary",
       "expect": {
@@ -27354,7 +27953,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27420,7 +28036,13 @@
     {
       "id": "OPS-098",
       "sources": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -27432,18 +28054,29 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs"
+        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "action": "V340 Step 8 Client-safe Maintenance Digest 게이트",
       "expect": {
@@ -27471,12 +28104,32 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json",
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-client-safe-maintenance-digest"
+      ]
     },
     {
       "id": "OPS-120",
@@ -28517,7 +29170,10 @@
     {
       "id": "UI-016",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -28538,14 +29194,23 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_route_boundaries.mjs"
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -28589,7 +29254,19 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -28608,7 +29285,10 @@
     {
       "id": "UI-017",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -28629,14 +29309,23 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_route_boundaries.mjs"
+        "scripts/internal/verify_ops_route_boundaries.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -28680,7 +29369,19 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -38347,7 +39048,10 @@
     {
       "id": "CLIENT-012",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -38358,15 +39062,28 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -38376,7 +39093,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer에게 Ops navigation 숨김",
       "expect": {
@@ -38413,7 +39131,23 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -39893,7 +40627,10 @@
     {
       "id": "UI-068",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -39912,14 +40649,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v320_client_safe_resolution_digest.mjs"
+        "scripts/internal/verify_v320_client_safe_resolution_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v320_client_safe_resolution_digest.mjs",
@@ -39959,7 +40706,20 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -39973,7 +40733,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v320-client-safe-resolution-digest"
+      ]
     },
     {
       "id": "UI-072",
@@ -40063,7 +40826,10 @@
     {
       "id": "UI-077",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -40082,14 +40848,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs"
+        "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v340_client_safe_maintenance_digest.mjs",
@@ -40129,7 +40905,20 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -40143,12 +40932,18 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-client-safe-maintenance-digest"
+      ]
     },
     {
       "id": "UI-083",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -40167,14 +40962,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v350_client_impact_forecast.mjs"
+        "scripts/internal/verify_v350_client_impact_forecast.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v350_client_impact_forecast.mjs",
@@ -40214,7 +41019,20 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -40233,7 +41051,10 @@
     {
       "id": "UI-084",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -40252,14 +41073,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v350_client_safe_operations_notice.mjs"
+        "scripts/internal/verify_v350_client_safe_operations_notice.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v350_client_safe_operations_notice.mjs",
@@ -40299,7 +41130,20 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -40318,7 +41162,10 @@
     {
       "id": "UI-103",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -40337,14 +41184,24 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs"
+        "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v380_client_safe_action_notice_preview.mjs",
@@ -40384,7 +41241,20 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -41360,7 +42230,14 @@
     {
       "id": "SAFE-031",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41376,14 +42253,26 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41424,7 +42313,26 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -41443,7 +42351,14 @@
     {
       "id": "SAFE-033",
       "sources": [
-        "scripts/internal/verify_auth_workflow.sh"
+        "scripts/internal/verify_auth_workflow.sh",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41459,14 +42374,26 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41505,7 +42432,26 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "scripts/internal/verify_v410_recording_ui_contract.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/shell_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/shell_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -41855,7 +42801,14 @@
     {
       "id": "SAFE-049",
       "sources": [
-        "scripts/internal/verify_auth_workflow.sh"
+        "scripts/internal/verify_auth_workflow.sh",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41870,14 +42823,23 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -41917,7 +42879,23 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "frontend/src/client-dashboard.css",
+        "test/vms/client_dashboard.test.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/client_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -51673,7 +52651,9 @@
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
       ],
       "action": "viewer가 /client/dashboard에서 허용 채널을 비교하고 기존 이벤트와 라이브로 이동하거나 접근을 요청한다. 관리자는 Preview로 확인한다.",
       "expect": {
@@ -53703,7 +54683,10 @@
         "src/core/source_factory.cpp",
         "src/ingress/webrtc_egress_session.cpp",
         "src/ingress/webrtc_gst_utils.cpp",
-        "src/ingress/webrtc_source_session.cpp"
+        "src/ingress/webrtc_source_session.cpp",
+        "include/analysis/category_tokens.h",
+        "src/analysis/category_tokens.cpp",
+        "include/analysis/overlay_renderer.h"
       ],
       "consumers": [
         "docs/release-policy.md",

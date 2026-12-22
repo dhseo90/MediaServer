@@ -20,6 +20,17 @@ fi
 read -r -a GST_CFLAGS <<<"$(pkg-config --cflags gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)"
 read -r -a GST_LIBS <<<"$(pkg-config --libs gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)"
 
+# 공식 macOS와 동일한 PangoCairo 경로를 분석 단위 실행에서만 계측한다.
+if pkg-config --exists pangocairo; then
+  read -r -a PANGO_CFLAGS <<<"$(pkg-config --cflags pangocairo)"
+  read -r -a PANGO_LIBS <<<"$(pkg-config --libs pangocairo)"
+  GST_CFLAGS+=(-DMEDIA_SERVER_USE_PANGOCAIRO=1 "${PANGO_CFLAGS[@]}")
+  GST_LIBS+=("${PANGO_LIBS[@]}")
+elif [[ "$(uname -s)" == Darwin ]]; then
+  echo "[fail] analysis overlay measurements require pangocairo"
+  exit 1
+fi
+
 mkdir -p "${BUILD_DIR}"
 
 echo "[verify] build analysis state smoke: ${BUILD_DIR}"

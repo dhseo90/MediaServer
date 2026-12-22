@@ -329,7 +329,10 @@ function staticCommands(def){
   return def.areas?.includes('stabilization')?(def.runners??[]).map(path=>staticRunners.get(path)).filter(Boolean):[];
 }
 // 실제 조작이 있는 계약은 안정화의 별도 원본과 현재 기능의 화면 참조를 함께 요구한다.
-const operatorScreens=new Set(['UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
+const clientRoles=new Set('CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015 CLIENT-016 CLIENT-017 SAFE-015 SAFE-019 SAFE-020 SAFE-031 SAFE-033 SRC-029'.split(' '));
+const clientSummaryUi=new Set('CLIENT-023 CLIENT-024 CLIENT-025 CLIENT-027 CLIENT-028 CLIENT-029 CLIENT-031 CLIENT-032 CLIENT-040 SAFE-049 SAFE-069 UI-016 UI-017 UI-068 UI-077 UI-083 UI-084 UI-103'.split(' '));
+const clientSummaries=new Set([...clientSummaryUi,'OPS-098','SAFE-096','SAFE-190']);
+const operatorScreens=new Set([...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
 const recoveryScreens=new Set(['SRC-036','SRC-037']);
 function needsUiNormal(def){
   return operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
@@ -852,8 +855,13 @@ export function readMeasurement(readBytes, source) {
 // 명령 귀속은 원본 선택의 필요조건이며 성공 문구가 기능별 판정을 대신하지 않는다.
 export function stabilizationProducers(definition){
   const ids=new Set();
+  if(clientSummaries.has(definition.id) || clientRoles.has(definition.id))ids.add('ops-source-registry-api');
   if(supervisedOperations.has(definition.id))ids.add('longrun-rejection-contract');
-  if(definition.id==='OPS-179')ids.add('v450-registration');
+  if(['OPS-179','VMS-ACCEPTANCE'].includes(definition.id))ids.add('v450-registration');
+  if(definition.id==='VMS-ACCEPTANCE'){
+    ids.add('analysis-state');
+    ids.add('release-metadata');
+  }
   if(definition.id==='VMS-INTEGRATIONS')ids.add('v390-event-storage-application-boundary');
   for(const gate of supportingApi.get(definition.id)??[])ids.add(gate);
   for(const command of definition.stabilizationCommands??[])ids.add((insideGate.get(command)??command).slice(7));
@@ -2271,7 +2279,7 @@ function labQueryMeasurements(id,load){
 
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
 function hasOperatorMeasurement(id){
-  return operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
+  return id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
 }
 function operatorMeasurements(def,{files,read}){
   const result={normal:[],error:[],boundary:[]},kinds=Object.keys(result);
@@ -2364,6 +2372,54 @@ function operatorMeasurements(def,{files,read}){
       add('normal',records.findIndex(match('admin',200)));
       add('error',denied,denied+1);
       add('boundary',before,after+1);
+    }
+  }
+  if(clientSummaries.has(def.id) || def.id==='SRC-029'){
+    const {lines,add}=load('ops-source-registry-api');
+    const select=(kind,route,status=200)=>{
+      const rows=lines.flatMap((line,i)=>{
+        if(!line.startsWith('{"roleWindow":"response"'))return [];
+        const r=JSON.parse(line).sample;
+        return r?.role==='viewer' && r.route===route?[{r,i}]:[];
+      });
+      assert.equal(rows.length,1,'missing scoped measurement '+route);
+      const [{r,i}]=rows;
+      assert(r.status===status && r.bytes>0 && r.method==='GET' && r.type==='application/json' &&
+        r.exposed===false && hashPattern.test(r.sha256),'wrong scoped viewer response '+route);
+      add(kind,i);
+      return r.data.selected;
+    };
+    const empty=select('normal','/client/api/views/1/events');
+    const panel=select('normal','/client/api/views/1/dashboard');
+    assert(empty.ok && panel.ok && empty.view.viewId==='1' && empty.view.sourceId==='1' &&
+      empty.view.showDashboard && empty.view.showEvents && panel.health.status==='offline' &&
+      !panel.health.live && panel.health.lastFrameAgeMs===null,'wrong offline dashboard');
+    assert.deepEqual(panel.view,empty.view,'wrong viewer source');
+    const values=empty.events;
+    assert(values.provided && values.storageEnabled && !values.hasMore && !values.warning && values.recent.length===0,
+      'wrong empty event baseline');
+    for(const [key,schema] of Object.entries({
+      incidentDigest:'incident-digest',eventDigest:'event-digest',followUpDigest:'follow-up-digest',
+      resolutionDigest:'resolution-digest',sourceStatusDigest:'source-status-digest',
+      maintenanceDigest:'v340-maintenance-digest',clientImpactForecast:'v350-impact-forecast',
+      clientOperationsNotice:'v350-operations-notice',clientActionNoticePreview:'v380-action-notice-preview'
+    })){
+      const value=values[key],count=['incidentDigest','eventDigest','followUpDigest','resolutionDigest'].includes(key)?0:1;
+      assert(value?.schema==='media-server.client.'+schema+'.v1' && value.viewerSafe===true &&
+        value.itemCount===count && (value.digestItems??value.noticeItems)?.length===count &&
+        value.eventPostPayloadChanged===false && Object.entries(value).every(([k,v])=>
+          !/(?:Included|Performed|Persisted|Sent|Changed)$/.test(k) || v===false),'wrong scoped event baseline '+key);
+      assert.deepEqual(value,panel.events[key],'dashboard digest mismatch '+key);
+    }
+    if(['UI-016','UI-017'].includes(def.id)){
+      const route=def.uiCases[0].route;
+      const index=lines.findIndex(l=>l.startsWith('{"roleWindow":"response"') &&
+        JSON.parse(l).sample.role==='viewer' && JSON.parse(l).sample.route===route);
+      add('normal',index);
+    }
+    if(!def.uiCases.length){
+      select('error','/client/api/views/1/events/search',403);
+      select('boundary','/client/api/views/1/dashboard');
     }
   }
   return result;
@@ -3343,7 +3399,41 @@ function durationBaseline(def,area,kind){
     !['supervised phases and cleanup','iteration order and duration'].includes(durationProducer(def.id));
 }
 
-const supervisedOperations=new Set(['SAFE-201','OPS-168','OPS-179']);
+// macOS 정식 빌드의 분석 단위 원본. 전용 Linux 검사와 실제 연속 부하 측정은 별도로 남는다.
+export function overlayRounds(lines){
+  const samples=lines.filter(l=>l.startsWith('[overlay]'));
+  assert.equal(samples.length,4,'missing overlay rounds');
+  let reference;
+  for(const [index,line] of samples.entries()){
+    assert(/^\[overlay\](?: (?:0|[1-9]\d*)){14}$/.test(line),'invalid overlay sample');
+    const [round,claims,releases,peak,created,alive,contexts,layouts,...pixels]=line.split(' ').slice(1).map(Number);
+    assert(round===index+1 && claims===10*round && releases===claims && peak===2 && created===peak &&
+      alive===created && !contexts && !layouts,'overlay usage, ownership or return changed');
+    const [ko,en,kw,kh,ew,eh]=pixels;
+    assert(pixels.every(n=>Number.isSafeInteger(n) && n>0) && kw<=720 && ew<=720 && kh<=64 && eh<=64 &&
+      ko<=(kw+2)*(kh+2) && en<=(ew+2)*(eh+2) && (!reference || isDeepStrictEqual(pixels,reference)),
+      'overlay pixels or measurements changed');
+    reference=pixels;
+  }
+  return samples;
+}
+
+function acceptanceSmoke(lines){
+  const version=lines('release-metadata',/^\.\/server\.sh verify-release-metadata$/);
+  const fields=version.filter(line=>/^- (current version|current tag|release target tag|cut-prior published tag|published metadata|fail): /.test(line));
+  assert.deepEqual(fields,['- current version: 4.6.0','- current tag: v4.6.0','- release target tag: v4.6.0',
+    '- cut-prior published tag: v4.5.0','- published metadata: external-not-checked','- fail: 0'],'wrong candidate release');
+  const analysis=lines('analysis-state',/^\.\/server\.sh verify-analysis-state$/);
+  assert.deepEqual(analysis.filter(l=>l.startsWith('[jpeg]')),[
+    ...[2,3,4,1].flatMap(format=>[1,32,33,34,35].map(width=>'[jpeg] '+format+'-'+width+' PASS')),
+    '[jpeg] invalid-2147483647 PASS invalid packed JPEG frame byte count','[jpeg] invalid-0 PASS missing raw frame data'
+  ],'missing JPEG plane or rejection');
+  assert(analysis.includes('[pass] JPEG decoded pixels match packed RGB BGR GRAY8 and I420 including odd planes'),
+    'missing JPEG readback');
+  return overlayRounds(analysis);
+}
+
+const supervisedOperations=new Set(['SAFE-201','OPS-168','OPS-179','VMS-ACCEPTANCE']);
 function readDurationRejection(duration){
   requireExecutedTap(duration,'independent 120-minute reservation, dispatch and final area readback agree on one offline fixture');
   const failures=duration.filter(line=>line.includes('longrun-contract-only '));
@@ -3424,9 +3514,11 @@ function supervisorFacts(id,kind,summary,observations,check,gates,assigned,measu
     }else assert(summary.result==='PASS' && group.status==='PASS' && group.exitCode===0 &&
       summary.firstFailure===null && summary.failures?.length===0 && gates.every(g=>g.status==='PASS' && g.exitCode===0),
       'unconfirmed stabilization completion');
-    return [build,summary.invocationId,summary.cleanup,stages.map(s=>[s.id,s.exitCode,s.durationMs])];
+    const result=[build,summary.invocationId,summary.cleanup,stages.map(s=>[s.id,s.exitCode,s.durationMs])];
+    if(id==='VMS-ACCEPTANCE')result.push(acceptanceSmoke(lines));
+    return result;
   }
-  if(id==='OPS-179'){
+  if(id==='OPS-179' || id==='VMS-ACCEPTANCE'){
     const reported=lines('v450-registration',/^node scripts\/internal\/verify_v390_test_acceptance_bundle_contract\.mjs --v450-plan-only$/);
     const children=reported.filter(line=>line.startsWith('[registration] {')).map(line=>JSON.parse(line.slice(15)));
     assert.deepEqual(children.map(row=>[row.name,row.status]),[['registration',0],['plan',0],['fail',1],['quality',0]],
@@ -4815,6 +4907,46 @@ export function verifyIntakeCollection(f,r,producer,observations,readFile) {
     assert.equal(config.observationInputs[name],files.get(name));
     return read(name);
   });
+}
+
+// 각 UI 주 조작은 자체 원본에 귀속한다. 비어 있는 안정화 목록과 같은 후보의
+// 사건 한 건이 들어 있는 세 화면이 모두 있어야 캠페인의 해당 기능을 인정한다.
+export function verifyClientShellSupport(primary,shell,readFile){
+  assert(shell?.focused && shell.receipt.id==='VMS-SHELL','missing reviewed role navigation');
+  const {receipt}=shell;
+  compareUiExecution(primary,receipt,true);
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
+  const settings=readFile(prefix+'configuration.json'),raw=readFile(prefix+'shell-before-cleanup.json');
+  const cfg=JSON.parse(settings);
+  assert(digest(settings)===receipt.configuration && cfg.selection==='--live' && cfg.auth==='auto' && cfg.serverPid>1 &&
+    cfg.observationInputs['shell-before-cleanup.json']===digest(raw),'invalid role navigation source');
+  assert.deepEqual(cfg.ids,['VMS-BUNDLE','VMS-SHELL','VMS-AUTH','VMS-LIVE'],'wrong shell invocation');
+  assert.deepEqual(JSON.parse(raw),{source:{commit:receipt.commit,tree:receipt.tree},cleanupPending:true,cases:receipt.cases},
+    'shell navigation changed after cleanup');
+  loadOperator('../../test/vms/shell_browser.mjs').verifyShellAccess(receipt.cases);
+}
+
+export function verifyClientSummarySupport(primary,support,readFile){
+  assert(support?.focused && support.receipt.id==='VMS-CLIENT-DASHBOARD','missing qualified client dashboard');
+  const {receipt}=support;
+  compareUiExecution(primary,receipt,true);
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/',bytes=readFile(prefix+'configuration.json');
+  assert.equal(digest(bytes),receipt.configuration,'wrong client configuration');
+  const cfg=JSON.parse(bytes);
+  assert(cfg.auth==='auto' && cfg.serverPid>1 && cfg.selection==='--client-dashboard' &&
+    isDeepStrictEqual(cfg.ids,[receipt.id]),'wrong client invocation');
+  const read=name=>{
+    const raw=readFile(prefix+name);
+    assert.equal(digest(raw),cfg.observationInputs[name],'client observation digest differs');
+    return raw;
+  };
+  const before=JSON.parse(read('client_dashboard-before-cleanup.json'));
+  assert.deepEqual(before,{source:{commit:receipt.commit,tree:receipt.tree},cleanupPending:true,cases:receipt.cases},
+    'client screens changed after cleanup');
+  for(const [index,{normal,error,boundary}] of receipt.cases.slice(0,2).entries())
+    assert.deepEqual(JSON.parse(read('client_dashboard-step-'+index+'.json')),{normal,error,boundary},'client step differs');
+  loadOperator('../../test/vms/client_dashboard_browser.mjs').verifyDashboardEvidence(
+    receipt.cases,receipt.invocationId,read('client_dashboard-http.jsonl'));
 }
 
 export function verifyDashboardSupport(id,stage,support,readFile){
@@ -6332,6 +6464,25 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       assert(primary && primary.receipt.commit===collection.commit && primary.receipt.tree===collection.tree);
       verifyScreenLinks(definition,qualified);
     }catch(error){reject(id+'/stabilization:'+error.message.split('\n')[0],false);}
+  }
+  if(requireCampaign)for(const id of clientRoles){
+    const key=id+'/stabilization',stage=qualified.get(key);
+    if(!stage)continue;
+    const read=file=>bytes(fs.realpathSync(evidenceRoot),file);
+    try{
+      verifyClientSummarySupport(stage.receipt,qualified.get('VMS-CLIENT-DASHBOARD/actual-ui'),read);
+      verifyClientShellSupport(stage.receipt,qualified.get('VMS-SHELL/actual-ui'),read);
+    }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
+  }
+  if(requireCampaign)for(const id of clientSummaries){
+    const area=clientSummaryUi.has(id)?'actual-ui':'stabilization',key=id+'/'+area;
+    const owner=qualified.get(key);
+    if(!owner)continue;
+    try{
+      if(area==='actual-ui')assert(reviewedUi.get(id)?.collected,'missing official viewer action');
+      verifyClientSummarySupport(owner.receipt,qualified.get('VMS-CLIENT-DASHBOARD/actual-ui'),
+        file=>bytes(fs.realpathSync(evidenceRoot),file));
+    }catch(error){reject(key+':'+error.message.split('\n')[0],area==='actual-ui');}
   }
   // 역할별 공식 화면과 독립적인 Live 재생·권한·ICE·종료는 같은 후보의 격리 실행을 공유한다.
   if(requireCampaign)for(const id of ['CLIENT-002','CLIENT-004','CLIENT-021','MEDIA-017','SRC-024']){
